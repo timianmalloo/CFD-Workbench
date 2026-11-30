@@ -3145,7 +3145,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    subgraph Persist[\"CfdWorkbench.Persistence (refs Core · AllowUnsafeBlocks=true)\"]\n        Cred[\"OsCredentialStore (ICredentialStore)<br/>Win32 advapi32 DPAPI / macOS security -i stdin\"]\n        Store[\"AssistantSettingsStore (IAssistantSettingsStore)<br/>cfdw-assistant v1 JSON + append-only JSONL audit\"]\n    end\n\n    subgraph Core[\"CfdWorkbench.Core/Assistant (0 refs · pure zero-I/O · STORE-SUBSET)\"]\n        Contracts[\"AssistantContracts (ICredentialStore, IAssistantSettingsStore, DTOs)\"]\n        Redactor[\"PromptRedactor (pure RedactionContext · 4096 B / 32768 B UTF-8 · delimiter neutralization)\"]\n        Validators[\"AssistantValidators (6 active areas · composes SetupAssistantValidator + Lab01CopyLint)\"]\n        Knowledge[\"KnowledgeRetriever (hashed embedded CatalogData/KnowledgeCorpus.json · BM25)\"]\n        Evals[\"AssistantEvalSuite (9 active + 1 reserved · EvalThresholdsVersion 1.0 · AI-06 gate)\"]\n    end\n\n    subgraph Analysis[\"CfdWorkbench.Analysis/Assistant (refs Core ONLY · ArchitectureTests safe)\"]\n        Transport[\"ByokLlmTransport (.NET 10 BCL HttpClient · no redirects · 1 MiB cap · loopback/HTTPS)\"]\n        Service[\"AssistantService (key -> AI-06 -> caps -> redact+hash -> consent -> transport -> T0 validate -> audit)\"]\n        Labels[\"Labels.cs (fixed assistant strings)\"]\n    end\n\n    subgraph Cli[\"CfdWorkbench.Cli (refs Core, Persistence, Analysis)\"]\n        CliVerb[\"AssistantVerb.cs + Program.cs<br/>assistant status | eval | preview | audit --json\"]\n    end\n\n    subgraph Desktop[\"CfdWorkbench.Desktop (refs Cli, Analysis · RestorePackagesWithLockFile=true)\"]\n        SettingsDlg[\"AssistantSettingsDialog (DialogChrome · view.settings Modal:true)\"]\n        ConsentDlg[\"AssistantConsentPreviewDialog (DialogChrome · byte-exact payload & diff)\"]\n        PromptBar[\"AssistantPromptBar (reusable for CAD, Analysis, Experiment)\"]\n        Areas[\"7 Areas: Setup · CAD · Analysis · Experiment · Run/SolverSetup · Results · Export (none)\"]\n        Rail[\"ActivityRail (footer Settings button · 84 DIP · 0 Dock.*) + ShellHost\"]\n    end\n\n    Persist --> Core\n    Analysis --> Core\n    Cli --> Core\n    Cli --> Persist\n    Cli --> Analysis\n    Desktop --> Cli\n    Desktop --> Analysis"
         }
       ],
-      "sourceSha256": "8fc8d78b9382e371f57ee8bb008510de5ac5df1b50c20ec16d51f0182eb3f4f6"
+      "sourceSha256": "947df3a45cddee4a6b5c0caf61f4dbd7a6ae02bacf6aa102b6cd7345b898d6ca"
     },
     {
       "id": "design-cfd-run-pipeline",
@@ -11058,6 +11058,50 @@ window.DOCS_INDEX = {
       "sourceSha256": "338b8b1e05a348bdd6c05d28c17129715b39041fc981d0545e26cdcced7b450c"
     },
     {
+      "id": "investigation-notebook-schema-refusal",
+      "path": "docs/investigations/notebook-schema-refusal.md",
+      "title": "Investigation: Notebook brief refused — \\\"unknown field 'schema' is not allowed in requirement-decomp\\\"",
+      "type": "investigation",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "investigate",
+      "reviewBy": "2026-12-30",
+      "reviewSuggested": [],
+      "summary": "The Notebook's first step refused the model's answer because its JSON had a root key \"schema\". Verified: the strict validator requires exactly kind/foilReq/summary/provenance and an EBNF-valid FoilReq 1.0 string, but the prompt the app sends names none of them. It says only \"return strict JSON matching the requested schema\", and no schema is sent. The same gap is at all 14 assistant request sites. It survived because every test and the Settings \"evaluate model\" gate score canned responses, never a live model. Two classes registered. Repairs P1-P4 implemented red-first on 2026-11-30 (operator-approved, including the P3 token cost); the live confirmation run is still the operator's.",
+      "tags": [
+        "assistant",
+        "notebook",
+        "byok",
+        "validator",
+        "prompt-contract",
+        "eval-gate"
+      ],
+      "links": [
+        {
+          "to": "spec-ai-guided-design-notebook",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-ai-guided-design-notebook",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-notebook-schema-refusal",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "17e19b3cadfcf0ba6aa0fc99580e8679262dedc4783dd2a720ce00bb460ddfe9"
+    },
+    {
       "id": "investigation-pce-escape-flake",
       "path": "docs/proof/pce/investigation.md",
       "title": "Investigation PCE - PlanCanvas_Escape_DismissTooltipThenClearSelection fails when any refresh lands after the first Escape",
@@ -18496,6 +18540,33 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "ea91f4960495f21b428612c898dd80b200b72d581580eb40aa349c099972fb6e"
+    },
+    {
+      "id": "proof-notebook-schema-refusal",
+      "path": "docs/proof/notebook-schema-refusal/README.md",
+      "title": "Proof: Notebook requirement-decomp refusal — validator contract never sent to the model",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "investigate",
+      "reviewBy": "2026-12-30",
+      "reviewSuggested": [],
+      "summary": "One probe reproduces the refusal and shows its cause. E1 runs the real requirement-decomp validator on a valid fixture with and without a root \"schema\" key. E2 builds the exact Notebook decomp payload and shows it names none of the fields the validator requires.",
+      "tags": [
+        "assistant",
+        "notebook",
+        "byok",
+        "validator",
+        "prompt-contract"
+      ],
+      "links": [
+        {
+          "to": "investigation-notebook-schema-refusal",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4f788f069b20039184015cdc20cdf3395f61a6bfe8d0fd1d0e3e9934587c2bf3"
     },
     {
       "id": "proof-num-red-first",
@@ -26716,6 +26787,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-m12d-catalog"
     },
     {
+      "id": "surface-investigations-notebook-schema-refusal",
+      "path": "docs/investigations/notebook-schema-refusal.html",
+      "title": "Notebook Schema Refusal",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "investigation-notebook-schema-refusal"
+    },
+    {
       "id": "surface-coordination-openfoam-gpu-status-r220",
       "path": "docs/coordination/openfoam-gpu-status-r220.html",
       "title": "OpenFOAM GPU status — Ruling 220",
@@ -26762,6 +26841,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-cad-export-measure"
+    },
+    {
+      "id": "surface-proof-notebook-schema-refusal-readme",
+      "path": "docs/proof/notebook-schema-refusal/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-notebook-schema-refusal"
     },
     {
       "id": "surface-proof-spike-cad-01-readme",
@@ -26964,5 +27051,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-windows-w0-w5-execution"
     }
   ],
-  "graphSha256": "845041ef51325797c5d010687ad61b08a516212592bc0e53a4d1beae11a1a5b9"
+  "graphSha256": "66715971db0cbe65be27dc586eace77b16e0ddc52dd0e5f84a98990153edce24"
 };

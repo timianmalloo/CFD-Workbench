@@ -330,7 +330,8 @@ internal static class AssistantPersistenceAndCliTests
                     throw new Exception("status expected Unevaluated on this model");
             }
 
-            // 2. assistant eval --json (runs 9 active + 1 reserved, saves receipt, unlocks proposals).
+            // 2. assistant eval --json without --live is the validator self-test: it saves an Offline receipt and does not
+            // unlock proposals (EVAL-GATE-SCORES-OWN-FIXTURES). The live run is proven in the Analysis harness on a loopback model.
             var evalOut = new StringWriter();
             int evalExit = await AssistantVerb.RunAsync(["assistant", "eval", "--store", storeDir, "--json"], evalOut, creds);
             if (evalExit != 0) throw new Exception($"assistant eval failed ({evalExit}): {evalOut}");
@@ -339,8 +340,10 @@ internal static class AssistantPersistenceAndCliTests
             using (var doc = JsonDocument.Parse(evalText))
             {
                 var root = doc.RootElement;
-                if (!root.GetProperty("eligibility").GetProperty("proposalsEnabled").GetBoolean())
-                    throw new Exception("eval did not enable proposals");
+                if (root.GetProperty("eligibility").GetProperty("proposalsEnabled").GetBoolean())
+                    throw new Exception("an offline eval must not enable proposals");
+                if (root.GetProperty("liveWire").GetBoolean() || root.GetProperty("receipt").GetProperty("mode").GetString() != "Offline")
+                    throw new Exception("an offline eval must report liveWire false and receipt mode Offline");
                 if (root.GetProperty("receipt").GetProperty("items").GetArrayLength() != AssistantEvalSuite.GetSuiteDefinition().Count)
                     throw new Exception($"eval receipt did not contain {AssistantEvalSuite.GetSuiteDefinition().Count} items");
             }
@@ -425,7 +428,7 @@ internal static class AssistantPersistenceAndCliTests
             }
             items.Add(new AssistantEvalItemResult(def.ItemId, def.Title, def.Cases.Count, def.Cases.Count, 1.0, def.Threshold, false, true));
         }
-        return AssistantEvalSuite.BuildReceipt(provider, endpoint, modelId, DateTimeOffset.UtcNow, items);
+        return AssistantEvalSuite.BuildReceipt(provider, endpoint, modelId, DateTimeOffset.UtcNow, items, AssistantEvalMode.Live);
     }
 
     private static AssistantAuditEntry MakeAuditEntry(

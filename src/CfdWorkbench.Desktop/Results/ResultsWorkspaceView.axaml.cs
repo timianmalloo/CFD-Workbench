@@ -780,22 +780,23 @@ public partial class ResultsWorkspaceView : UserControl
         if (controller is not null && controller.Assistant.IsReadyForProposals && TopLevel.GetTopLevel(this) is Window owner)
         {
             bool sepAvailable = sample.Manifest.ResolveLayer(FieldLayerKind.Separation).Available;
+            var valInput = new CfdWorkbench.Core.Assistant.AssistantValidationInput(
+                CfdWorkbench.Core.Assistant.AssistantArea.Results,
+                CfdWorkbench.Core.Assistant.AssistantProposalKind.ResultsExplanation,
+                UserPrompt: question,
+                SampleRunId: sample.RunId,
+                SeparationLayerAvailable: sepAvailable,
+                AllowedRunIds: new HashSet<string>(StringComparer.Ordinal) { sample.RunId },
+                SharedContextText: $"{sample.RunId} {sample.Tier} alpha={sample.AlphaDeg} speed={sample.SpeedMs}");
             var preview = await controller.Assistant.PreparePreviewAsync(
                 new CfdWorkbench.Analysis.Assistant.AssistantPreviewRequest(
                     CfdWorkbench.Core.Assistant.AssistantArea.Results,
                     CfdWorkbench.Core.Assistant.AssistantProposalKind.ResultsExplanation,
                     "Explain the selected CFD result sample using only supported field evidence. Never diagnose separation without wall tau_w.",
-                    question));
+                    question,
+                    ValidationContext: valInput));
             if (preview.Allowed && preview.Prepared is not null)
             {
-                var valInput = new CfdWorkbench.Core.Assistant.AssistantValidationInput(
-                    CfdWorkbench.Core.Assistant.AssistantArea.Results,
-                    CfdWorkbench.Core.Assistant.AssistantProposalKind.ResultsExplanation,
-                    UserPrompt: question,
-                    SampleRunId: sample.RunId,
-                    SeparationLayerAvailable: sepAvailable,
-                    AllowedRunIds: new HashSet<string>(StringComparer.Ordinal) { sample.RunId },
-                    SharedContextText: $"{sample.RunId} {sample.Tier} alpha={sample.AlphaDeg} speed={sample.SpeedMs}");
                 var dlg = new Assistant.AssistantConsentPreviewDialog(controller.Assistant, preview.Prepared, valInput)
                 {
                     RequestedThemeVariant = owner.ActualThemeVariant

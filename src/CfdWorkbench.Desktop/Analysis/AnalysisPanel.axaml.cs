@@ -124,11 +124,17 @@ public partial class AnalysisPanel : UserControl
         var view = boundController.AnalysisView;
         string runId = view.RunKey ?? "no-run";
         string contextText = $"{view.StatusText}. {view.Banner ?? ""}";
+        var valInput = new CfdWorkbench.Core.Assistant.AssistantValidationInput(
+            CfdWorkbench.Core.Assistant.AssistantArea.Analysis,
+            CfdWorkbench.Core.Assistant.AssistantProposalKind.AnalysisExplanation,
+            AllowedRunIds: new HashSet<string>(StringComparer.Ordinal) { runId },
+            SharedContextText: contextText);
         var req = new CfdWorkbench.Analysis.Assistant.AssistantPreviewRequest(
             CfdWorkbench.Core.Assistant.AssistantArea.Analysis,
             CfdWorkbench.Core.Assistant.AssistantProposalKind.AnalysisExplanation,
-            "Explain the selected CFD-Workbench hydrofoil calculation using only values present in context. Return strict JSON.",
-            prompt);
+            "Explain the selected CFD-Workbench hydrofoil calculation using only values present in the validation context.",
+            prompt,
+            ValidationContext: valInput);
         var preview = await boundController.Assistant.PreparePreviewAsync(req);
         if (!preview.Allowed || preview.Prepared is null)
         {
@@ -138,11 +144,6 @@ public partial class AnalysisPanel : UserControl
 
         if (TopLevel.GetTopLevel(this) is Window owner)
         {
-            var valInput = new CfdWorkbench.Core.Assistant.AssistantValidationInput(
-                CfdWorkbench.Core.Assistant.AssistantArea.Analysis,
-                CfdWorkbench.Core.Assistant.AssistantProposalKind.AnalysisExplanation,
-                AllowedRunIds: new HashSet<string>(StringComparer.Ordinal) { runId },
-                SharedContextText: contextText);
             var dlg = new Assistant.AssistantConsentPreviewDialog(
                 boundController.Assistant,
                 preview.Prepared,

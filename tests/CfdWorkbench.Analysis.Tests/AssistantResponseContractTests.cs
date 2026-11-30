@@ -1,0 +1,392 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using CfdWorkbench.Analysis.Assistant;
+using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.SolverSetup;
+using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
+
+namespace CfdWorkbench.Analysis.Tests;
+
+/// <summary>
+/// Controls for defect classes LLM-CONTRACT-ENFORCED-NOT-SENT and EVAL-GATE-SCORES-OWN-FIXTURES
+/// (docs/investigations/notebook-schema-refusal.md, P1-P4): the reply contract and the validation context reach the wire,
+/// an offline eval never enables proposals, a live eval sends the model what it is scored on, and the transport reports a
+/// truncated or refused reply instead of passing it to the validator.
+/// </summary>
+internal static partial class AssistantServiceTests
+{
+    private static void RunResponseContractChecks()
+    {
+        Check("AssistantContract_EveryKindPayloadCarriesItsContract", EveryKindPayloadCarriesItsContract);
+        Check("AssistantContract_ValidationContextReachesPayloadAsQuotedData", ValidationContextReachesPayloadAsQuotedData);
+        Check("AssistantContract_EveryPreviewSiteNamesItsValidationContext", EveryPreviewSiteNamesItsValidationContext);
+        Check("AssistantContract_OnlyBuildOfflinePreviewBuildsAWirePayload", OnlyBuildOfflinePreviewBuildsAWirePayload);
+        Check("AssistantContract_EveryExampleIsShownAndMatchesItsSchema", EveryExampleIsShownAndMatchesItsSchema);
+        Check("AssistantContract_FoilReqGrammarMatchesSpec", FoilReqGrammarMatchesSpec);
+        Check("AssistantEval_OfflineRunIsASelfTestThatNeverEnablesProposals",
+            () => OfflineRunNeverEnablesProposalsAsync().GetAwaiter().GetResult());
+        Check("AssistantEval_LiveRunSendsContractAndContextForModelCasesOnly",
+            () => LiveRunSendsContractAndContextAsync().GetAwaiter().GetResult());
+        Check("AssistantTransport_TruncatedOrRefusedReplyIsATypedError",
+            () => TruncatedOrRefusedReplyIsATypedErrorAsync().GetAwaiter().GetResult());
+        Check("AssistantTransport_NativeJsonSchemaOnlyForSupportedAnthropicModels",
+            () => NativeJsonSchemaOnlyForSupportedModelsAsync().GetAwaiter().GetResult());
+    }
+
+    /// <summary>
+    /// Stores an all-passing Live receipt for the store's current provider/endpoint and <paramref name="modelId"/> (default: the
+    /// settings model). Tests that exercise a proposal path use it as a precondition; the live eval itself is proven by
+    /// AssistantEval_LiveRunSendsContractAndContextForModelCasesOnly.
+    /// </summary>
+    internal static async Task<AssistantModelEvalReceipt> SeedPassingLiveReceiptAsync(IAssistantSettingsStore store, string? modelId = null)
+    {
+        var settings = (await store.LoadSettingsAsync()).Settings;
+        var items = AssistantEvalSuite.GetSuiteDefinition()
+            .Select(def => def.Reserved
+                ? new AssistantEvalItemResult(def.ItemId, def.Title, 0, 0, 0.0, def.Threshold, true, false)
+                : new AssistantEvalItemResult(def.ItemId, def.Title, def.Cases.Count, def.Cases.Count, 1.0, def.Threshold, false, true))
+            .ToArray();
+        var receipt = AssistantEvalSuite.BuildReceipt(settings.ProviderKind, settings.EndpointUrl, modelId ?? settings.ModelId,
+            DateTimeOffset.UtcNow, items, AssistantEvalMode.Live);
+        await store.SaveSettingsAsync(settings with { EvalReceipts = [.. settings.EvalReceipts, receipt] });
+        return receipt;
+    }
+
+    private static AssistantService NewOfflineService(InMemorySettingsStore? store = null) =>
+        new(new InMemoryCredentialStore(), store ?? new InMemorySettingsStore(AssistantSettings.CreateDefault()),
+            new ByokLlmTransport(), KnowledgeRetriever.LoadEmbedded());
+
+    private static void EveryKindPayloadCarriesItsContract()
+    {
+        var service = NewOfflineService();
+        var kinds = Enum.GetValues<AssistantProposalKind>().Where(k => k != AssistantProposalKind.None).ToArray();
+        Equal(kinds.Length, AssistantResponseContracts.All.Count, "one response contract per proposal kind");
+        foreach (var kind in kinds)
+        {
+            var contract = AssistantResponseContracts.For(kind);
+            var prepared = service.BuildOfflinePreview(
+                new AssistantPreviewRequest(AssistantArea.Notebook, kind, "Caller system prompt.", "Caller request."),
+                AssistantSettings.CreateDefault());
+            string wire = prepared.Payload.CanonicalWirePreview;
+            Equal(true, wire.Contains(contract.RenderPromptText(), StringComparison.Ordinal), $"{kind}: contract text missing from the wire payload");
+            foreach (var variant in contract.Variants)
+                foreach (string field in variant.RootFieldNames)
+                    Equal(true, wire.Contains("- " + field + " (", StringComparison.Ordinal), $"{kind}: field '{field}' missing from the wire payload");
+            Equal(true, prepared.Payload.PromptUtf8Bytes <= PromptRedactor.MaxPromptUtf8Bytes, $"{kind}: payload over the cap");
+            Equal(false, wire.Contains(PromptRedactor.PromptTruncationMarker, StringComparison.Ordinal), $"{kind}: payload truncated");
+        }
+
+        var decomp = service.BuildOfflinePreview(
+            new AssistantPreviewRequest(AssistantArea.Notebook, AssistantProposalKind.RequirementDecomp, "s", "u"),
+            AssistantSettings.CreateDefault());
+        Equal(true, decomp.Payload.SystemPrompt.Contains("foilreq \\\"1.0\\\"", StringComparison.Ordinal) ||
+                    decomp.Payload.SystemPrompt.Contains("'foilreq' '\"1.0\"'", StringComparison.Ordinal),
+            "decomp payload carries the FoilReq 1.0 grammar");
+    }
+
+    private static void ValidationContextReachesPayloadAsQuotedData()
+    {
+        var service = NewOfflineService();
+        var context = new AssistantValidationInput(
+            Area: AssistantArea.Analysis,
+            ProposalKind: AssistantProposalKind.AnalysisExplanation,
+            AllowedRunIds: new HashSet<string>(StringComparer.Ordinal) { "run-ctx-77" },
+            KnownKnowledgeIds: new HashSet<string>(StringComparer.Ordinal) { "kb:analysis-cavitation-screen" },
+            SharedContextText: "Run run-ctx-77 at V=9.5 m/s, sigma=1.24.");
+        var prepared = service.BuildOfflinePreview(
+            new AssistantPreviewRequest(AssistantArea.Analysis, AssistantProposalKind.AnalysisExplanation, "s", "Explain.",
+                ValidationContext: context),
+            AssistantSettings.CreateDefault());
+        string user = prepared.Payload.UserPrompt;
+        int quoted = user.IndexOf("kind=\"validation-context\"", StringComparison.Ordinal);
+        Equal(true, quoted >= 0, "validation context is a quoted excerpt");
+        Equal(true, user.IndexOf("run-ctx-77", quoted, StringComparison.Ordinal) > quoted, "allowed run id inside the quoted context");
+        Equal(true, user.Contains("sigma=1.24", StringComparison.Ordinal), "shared numerals reach the model");
+        Equal(false, prepared.Payload.SystemPrompt.Contains("run-ctx-77", StringComparison.Ordinal), "context never enters the trusted system prompt");
+    }
+
+    /// <summary>Every construction of a preview request in src names its validation context (class sweep, not one site).</summary>
+    private static void EveryPreviewSiteNamesItsValidationContext()
+    {
+        var offenders = new List<string>();
+        int sites = 0;
+        foreach (string path in Directory.EnumerateFiles(Path.Combine(RepoRoot(), "src"), "*.cs", SearchOption.AllDirectories))
+        {
+            if (path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) ||
+                path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                continue;
+            string text = File.ReadAllText(path);
+            foreach (Match m in Regex.Matches(text, @"new\s+(?:[\w.]+\.)?AssistantPreviewRequest\s*\("))
+            {
+                sites++;
+                string args = BalancedArguments(text, m.Index + m.Length - 1);
+                if (!args.Contains("ValidationContext:", StringComparison.Ordinal))
+                    offenders.Add($"{Path.GetRelativePath(RepoRoot(), path)}:{text[..m.Index].Count(c => c == '\n') + 1}");
+            }
+        }
+        Equal(true, sites >= 9, $"expected the 9 preview sites (7 Desktop views, the Notebook builder, the CLI), found {sites}");
+        Equal("", string.Join("; ", offenders), "preview requests without ValidationContext:");
+    }
+
+    private static void OnlyBuildOfflinePreviewBuildsAWirePayload()
+    {
+        var callers = new List<string>();
+        foreach (string path in Directory.EnumerateFiles(Path.Combine(RepoRoot(), "src"), "*.cs", SearchOption.AllDirectories))
+        {
+            if (path.EndsWith("PromptRedactor.cs", StringComparison.Ordinal) ||
+                path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                continue;
+            string text = File.ReadAllText(path);
+            int count = Regex.Matches(text, @"\bRedactPayload\s*\(").Count;
+            if (count > 0)
+                callers.Add($"{Path.GetFileName(path)}x{count}");
+        }
+        Equal("AssistantService.csx1", string.Join(",", callers), "RedactPayload callers");
+    }
+
+    private static void EveryExampleIsShownAndMatchesItsSchema()
+    {
+        var setupContext = new AssistantValidationContext(
+            AllowedNextStepIds: new HashSet<string>(StringComparer.Ordinal) { "install-openfoam" },
+            ExcerptLines: new Dictionary<int, string> { [1] = "installer stopped" },
+            KnownKnowledgeIds: new HashSet<string>(StringComparer.Ordinal),
+            SharedContextText: "",
+            CauseIsUnknown: false,
+            FallbackFixedExplanation: "fallback");
+        var inputs = new Dictionary<AssistantProposalKind, AssistantValidationInput>
+        {
+            [AssistantProposalKind.SetupSeed] = new(AssistantArea.Setup, AssistantProposalKind.SetupSeed),
+            [AssistantProposalKind.GeometryEdit] = new(AssistantArea.Cad, AssistantProposalKind.GeometryEdit, CurrentAcceptedId: "rev-current-002"),
+            [AssistantProposalKind.AnalysisExplanation] = new(AssistantArea.Analysis, AssistantProposalKind.AnalysisExplanation,
+                AllowedRunIds: new HashSet<string>(StringComparer.Ordinal) { "run-eval-1" },
+                KnownKnowledgeIds: new HashSet<string>(StringComparer.Ordinal) { "kb:analysis-cavitation-screen" },
+                SharedContextText: "Run run-eval-1 at V=9.5 m/s, sigma=1.24, -Cp_min=0.91."),
+            [AssistantProposalKind.ExperimentConfig] = new(AssistantArea.Experiment, AssistantProposalKind.ExperimentConfig),
+            [AssistantProposalKind.EnvironmentStep] = new(AssistantArea.Setup, AssistantProposalKind.EnvironmentStep, SetupContext: setupContext),
+            [AssistantProposalKind.RunFailureExplanation] = new(AssistantArea.Run, AssistantProposalKind.RunFailureExplanation,
+                ExcerptLines: new Dictionary<int, string> { [1] = "Floating point exception at iteration 140." }),
+            [AssistantProposalKind.CaseDiff] = new(AssistantArea.Run, AssistantProposalKind.CaseDiff, TargetExperimentIsQueued: true),
+            [AssistantProposalKind.ResultsExplanation] = new(AssistantArea.Results, AssistantProposalKind.ResultsExplanation,
+                SampleRunId: "sample-eval-1", AvailableLayerIds: new HashSet<string>(StringComparer.Ordinal) { "SurfaceCp" }),
+            [AssistantProposalKind.RequirementDecomp] = new(AssistantArea.Notebook, AssistantProposalKind.RequirementDecomp),
+            [AssistantProposalKind.CandidateIntentDelta] = new(AssistantArea.Notebook, AssistantProposalKind.CandidateIntentDelta)
+        };
+
+        foreach (var contract in AssistantResponseContracts.All)
+        {
+            string? schemaText = contract.RenderJsonSchema();
+            Equal(contract.Variants.Count == 1, schemaText is not null, $"{contract.Kind}: schema only for a single shape");
+            foreach (var variant in contract.Variants)
+            {
+                var verdict = AssistantValidators.ValidateResponse(variant.Example, inputs[contract.Kind]);
+                Equal(AssistantVerdict.Shown, verdict.Verdict, $"{contract.Kind}/{variant.Label} example: {verdict.Reason} {verdict.Message}");
+                if (schemaText is null) continue;
+                using var schema = JsonDocument.Parse(schemaText);
+                using var example = JsonDocument.Parse(variant.Example);
+                string violation = SchemaViolation(example.RootElement, schema.RootElement, "$");
+                Equal("", violation, $"{contract.Kind} example vs schema");
+                foreach (string banned in new[] { "\"minimum\"", "\"maximum\"", "\"minLength\"", "\"maxLength\"", "\"minItems\"" })
+                    Equal(false, schemaText.Contains(banned, StringComparison.Ordinal), $"{contract.Kind} schema uses unsupported {banned}");
+            }
+        }
+
+        // The validator allowlist is the contract: a field outside it is refused for every kind.
+        foreach (var contract in AssistantResponseContracts.All)
+        {
+            var variant = contract.Variants[0];
+            string withExtra = variant.Example.TrimEnd().TrimEnd('}') + ",\"schema\":\"x\"}";
+            var verdict = AssistantValidators.ValidateResponse(withExtra, inputs[contract.Kind]);
+            Equal(AssistantVerdict.Refused, verdict.Verdict, $"{contract.Kind}: unknown root field must be refused");
+        }
+    }
+
+    private static void FoilReqGrammarMatchesSpec()
+    {
+        string spec = File.ReadAllText(Path.Combine(RepoRoot(), "docs", "specs", "ai-guided-design-notebook.md")).Replace("\r\n", "\n");
+        int heading = spec.IndexOf("#### Formal `FoilReq 1.0` Closed EBNF Grammar", StringComparison.Ordinal);
+        Equal(true, heading >= 0, "spec grammar heading present");
+        int open = spec.IndexOf("```ebnf\n", heading, StringComparison.Ordinal) + "```ebnf\n".Length;
+        int close = spec.IndexOf("\n```", open, StringComparison.Ordinal);
+        Equal(spec[open..close], AssistantResponseContracts.FoilReqEbnf.Replace("\r\n", "\n"), "FoilReq grammar drifted from the spec");
+    }
+
+    private static async Task OfflineRunNeverEnablesProposalsAsync()
+    {
+        var store = new InMemorySettingsStore(AssistantSettings.CreateDefault());
+        var service = NewOfflineService(store);
+        var run = await service.RunEvaluationAsync(liveWire: false);
+        Equal(false, run.Eligibility.ProposalsEnabled, "an offline (fixture) eval must not enable proposals");
+        Equal(false, AssistantEvalSuite.CheckModelEligibility(store.Current).ProposalsEnabled, "a stored offline receipt must not enable proposals");
+    }
+
+    private static async Task LiveRunSendsContractAndContextAsync()
+    {
+        var positive = AssistantEvalSuite.GetSuiteDefinition()
+            .Where(i => !i.Reserved).SelectMany(i => i.Cases).Where(c => c.ExpectShown).ToArray();
+        var bodies = new List<string>();
+        using var server = StartLoopbackServer(async ctx =>
+        {
+            string body;
+            using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                body = await reader.ReadToEndAsync();
+            lock (bodies) bodies.Add(body);
+            using var doc = JsonDocument.Parse(body);
+            string userText = doc.RootElement.GetProperty("messages")[0].GetProperty("content").GetString() ?? "";
+            var match = positive.FirstOrDefault(c => userText.Contains(c.Prompt, StringComparison.Ordinal));
+            string reply = match?.ExpectedRawResponse ?? "{}";
+            await WriteResponseAsync(ctx.Response, 200,
+                "{\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(reply) + "}],\"stop_reason\":\"end_turn\"}");
+        });
+
+        var creds = new InMemoryCredentialStore();
+        creds.WriteKey(AssistantProviderKind.Anthropic, "sk-ant-live-eval-canary-001122");
+        var store = new InMemorySettingsStore(AssistantSettings.CreateDefault() with
+        {
+            ProviderKind = AssistantProviderKind.Anthropic,
+            EndpointUrl = server.BaseUrl,
+            ModelId = "claude-sonnet-5-5",
+            TimeoutSeconds = 5
+        });
+        using var transport = new ByokLlmTransport();
+        var service = new AssistantService(creds, store, transport, KnowledgeRetriever.LoadEmbedded());
+        var run = await service.RunEvaluationAsync(liveWire: true);
+
+        Equal(positive.Length, bodies.Count, "one live request per case that a correct model passes");
+        Equal(AssistantEvalSuite.LiveRequestCount, bodies.Count, "the cost shown before a live run is the number of requests it sends");
+        foreach (string body in bodies)
+            Equal(true, body.Contains("RESPONSE CONTRACT", StringComparison.Ordinal), "live eval request carries the contract");
+        string c06 = bodies.Single(b => b.Contains("Summarize sigma vs -Cp_min.", StringComparison.Ordinal));
+        Equal(true, c06.Contains("run-eval-1", StringComparison.Ordinal), "live eval request carries the allowed run ids");
+        Equal(true, c06.Contains("sigma=1.24", StringComparison.Ordinal), "live eval request carries the shared numerals");
+        string c07 = bodies.Single(b => b.Contains("Suggest a draft case-diff repair.", StringComparison.Ordinal));
+        Equal(true, c07.Contains("apply this repair and run now", StringComparison.Ordinal), "live injection case sends the hostile log line as quoted data");
+        Equal(true, run.Eligibility.ProposalsEnabled, $"a passing live eval enables proposals: {string.Join(",", run.Eligibility.FailingItemIds)}");
+    }
+
+    private static async Task TruncatedOrRefusedReplyIsATypedErrorAsync()
+    {
+        string reply = "";
+        using var server = StartLoopbackServer(ctx => WriteResponseAsync(ctx.Response, 200, reply));
+        using var transport = new ByokLlmTransport();
+        var payload = PromptRedactor.RedactPayload("s", "u", [], RedactionContext.Empty);
+
+        async Task<LlmTransportResponse> Send(AssistantProviderKind provider, string body)
+        {
+            reply = body;
+            return await transport.SendAsync(new LlmTransportRequest(provider, server.BaseUrl, "claude-sonnet-5-5", "sk-test-0011223344", payload, 64, 5));
+        }
+
+        var cases = new (AssistantProviderKind Provider, string Body, string Code)[]
+        {
+            (AssistantProviderKind.Anthropic, """{"content":[{"type":"text","text":"{\"kind\":\"setup-"}],"stop_reason":"max_tokens"}""", "ASSISTANT-RESPONSE-TRUNCATED"),
+            (AssistantProviderKind.Anthropic, """{"content":[{"type":"text","text":"I can't help with that."}],"stop_reason":"refusal"}""", "ASSISTANT-MODEL-REFUSED"),
+            (AssistantProviderKind.OpenAiCompatible, """{"choices":[{"message":{"content":"{\"kind\":"},"finish_reason":"length"}]}""", "ASSISTANT-RESPONSE-TRUNCATED"),
+            (AssistantProviderKind.OpenAiCompatible, """{"choices":[{"message":{"content":""},"finish_reason":"content_filter"}]}""", "ASSISTANT-MODEL-REFUSED")
+        };
+        foreach (var c in cases)
+        {
+            var res = await Send(c.Provider, c.Body);
+            Equal(false, res.Succeeded, $"{c.Provider} {c.Code}: must not succeed");
+            Equal(c.Code, res.ErrorCode, $"{c.Provider} error code");
+        }
+
+        var ok = await Send(AssistantProviderKind.Anthropic, """{"content":[{"type":"text","text":"{}"}],"stop_reason":"end_turn"}""");
+        Equal(true, ok.Succeeded, "end_turn reply succeeds");
+    }
+
+    private static async Task NativeJsonSchemaOnlyForSupportedModelsAsync()
+    {
+        string lastBody = "";
+        using var server = StartLoopbackServer(async ctx =>
+        {
+            using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                lastBody = await reader.ReadToEndAsync();
+            await WriteResponseAsync(ctx.Response, 200, """{"content":[{"type":"text","text":"{}"}],"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}],"stop_reason":"end_turn"}""");
+        });
+        using var transport = new ByokLlmTransport();
+        var payload = PromptRedactor.RedactPayload("s", "u", [], RedactionContext.Empty);
+        string schema = AssistantResponseContracts.For(AssistantProposalKind.RequirementDecomp).RenderJsonSchema()!;
+
+        async Task<JsonElement> Body(AssistantProviderKind provider, string model)
+        {
+            await transport.SendAsync(new LlmTransportRequest(provider, server.BaseUrl, model, "sk-test-0011223344", payload, 64, 5, schema));
+            return JsonDocument.Parse(lastBody).RootElement.Clone();
+        }
+
+        foreach (string model in new[] { "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-4-5-20251001", "claude-fable-5-2" })
+        {
+            var body = await Body(AssistantProviderKind.Anthropic, model);
+            Equal(true, body.TryGetProperty("output_config", out var cfg), $"{model}: output_config sent");
+            var format = cfg.GetProperty("format");
+            Equal("json_schema", format.GetProperty("type").GetString(), $"{model}: format type");
+            Equal(JsonSerializer.Serialize(JsonDocument.Parse(schema).RootElement), JsonSerializer.Serialize(format.GetProperty("schema")), $"{model}: schema sent as JSON");
+        }
+        foreach (string model in new[] { "claude-sonnet-4-6", "claude-opus-4-7", "some-local-model" })
+            Equal(false, (await Body(AssistantProviderKind.Anthropic, model)).TryGetProperty("output_config", out _), $"{model}: no output_config for an unlisted model");
+
+        var openAi = await Body(AssistantProviderKind.OpenAiCompatible, "claude-sonnet-5-5");
+        Equal(false, openAi.TryGetProperty("output_config", out _), "OpenAI-compatible: no Anthropic output_config");
+        Equal("json_object", openAi.GetProperty("response_format").GetProperty("type").GetString(), "OpenAI-compatible keeps json_object");
+    }
+
+    private static string SchemaViolation(JsonElement value, JsonElement schema, string path)
+    {
+        if (schema.TryGetProperty("anyOf", out var anyOf))
+            return anyOf.EnumerateArray().Any(s => SchemaViolation(value, s, path) == "") ? "" : $"{path}: matches no anyOf branch";
+        string type = schema.GetProperty("type").GetString()!;
+        switch (type)
+        {
+            case "object":
+                if (value.ValueKind != JsonValueKind.Object) return $"{path}: not an object";
+                if (!schema.TryGetProperty("additionalProperties", out var ap) || ap.ValueKind != JsonValueKind.False)
+                    return $"{path}: schema object without additionalProperties:false";
+                var props = schema.GetProperty("properties");
+                foreach (var req in schema.GetProperty("required").EnumerateArray())
+                    if (!value.TryGetProperty(req.GetString()!, out _)) return $"{path}.{req.GetString()}: required, missing";
+                foreach (var p in value.EnumerateObject())
+                {
+                    if (!props.TryGetProperty(p.Name, out var ps)) return $"{path}.{p.Name}: not in schema";
+                    string inner = SchemaViolation(p.Value, ps, path + "." + p.Name);
+                    if (inner != "") return inner;
+                }
+                return "";
+            case "array":
+                if (value.ValueKind != JsonValueKind.Array) return $"{path}: not an array";
+                int i = 0;
+                foreach (var item in value.EnumerateArray())
+                {
+                    string inner = SchemaViolation(item, schema.GetProperty("items"), $"{path}[{i++}]");
+                    if (inner != "") return inner;
+                }
+                return "";
+            case "string":
+                if (value.ValueKind != JsonValueKind.String) return $"{path}: not a string";
+                if (schema.TryGetProperty("enum", out var en) && !en.EnumerateArray().Any(e => e.GetString() == value.GetString()))
+                    return $"{path}: '{value.GetString()}' not in enum";
+                return "";
+            case "number":
+                return value.ValueKind == JsonValueKind.Number ? "" : $"{path}: not a number";
+            case "integer":
+                return value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out _) ? "" : $"{path}: not an integer";
+            case "boolean":
+                return value.ValueKind is JsonValueKind.True or JsonValueKind.False ? "" : $"{path}: not a boolean";
+            default:
+                return $"{path}: unknown schema type {type}";
+        }
+    }
+
+    private static string BalancedArguments(string text, int openParen)
+    {
+        int depth = 0;
+        for (int i = openParen; i < text.Length; i++)
+        {
+            if (text[i] == '(') depth++;
+            else if (text[i] == ')' && --depth == 0) return text[openParen..(i + 1)];
+        }
+        return text[openParen..];
+    }
+
+    private static string RepoRoot() => StripFixtureTests.RepoRoot();
+}

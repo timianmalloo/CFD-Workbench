@@ -101,12 +101,16 @@ public partial class ExperimentSetupView : UserControl
     private async Task HandleExperimentAssistantSubmitAsync(string prompt)
     {
         if (assistantHub is null || controller is null) return;
+        var valInput = new CfdWorkbench.Core.Assistant.AssistantValidationInput(
+            CfdWorkbench.Core.Assistant.AssistantArea.Experiment,
+            CfdWorkbench.Core.Assistant.AssistantProposalKind.ExperimentConfig);
         var preview = await assistantHub.PreparePreviewAsync(
             new CfdWorkbench.Analysis.Assistant.AssistantPreviewRequest(
                 CfdWorkbench.Core.Assistant.AssistantArea.Experiment,
                 CfdWorkbench.Core.Assistant.AssistantProposalKind.ExperimentConfig,
-                "Return strict experiment-config JSON (sweep or multipoint optimize). Preview only; never queue or execute.",
-                prompt));
+                "Propose an experiment (a sweep or a multipoint optimization). Preview only; never queue or execute.",
+                prompt,
+                ValidationContext: valInput));
         if (!preview.Allowed || preview.Prepared is null)
         {
             ExperimentAssistantBar.ShowFeedback(preview.Message ?? Assistant.AssistantCopy.NoKeyNotice);
@@ -118,9 +122,7 @@ public partial class ExperimentSetupView : UserControl
             var dlg = new Assistant.AssistantConsentPreviewDialog(
                 assistantHub,
                 preview.Prepared,
-                new CfdWorkbench.Core.Assistant.AssistantValidationInput(
-                    CfdWorkbench.Core.Assistant.AssistantArea.Experiment,
-                    CfdWorkbench.Core.Assistant.AssistantProposalKind.ExperimentConfig))
+                valInput)
             {
                 RequestedThemeVariant = owner.ActualThemeVariant
             };

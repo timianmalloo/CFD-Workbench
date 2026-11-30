@@ -46,6 +46,7 @@ public partial class AssistantSettingsDialog : Window
         TimeoutLabelText.Text = AssistantCopy.TimeoutLabel;
         EvalSectionHeadingText.Text = AssistantCopy.EvalSectionHeading;
         RunEvalButton.Content = AssistantCopy.RunEvalButton;
+        EvalCostText.Text = AssistantCopy.LiveEvaluationCostNote;
         RunFastEvalButton.Content = AssistantCopy.RunFastEvalButton;
         CancelEvalButton.Content = AssistantCopy.CancelConsentButton;
         EvalBusyStatusText.Text = AssistantCopy.RunningEvaluationStatus;
@@ -92,8 +93,11 @@ public partial class AssistantSettingsDialog : Window
         BindSettings(hub.CurrentSettings, hub.Eligibility, hub.DailyRequestsUsedUtc);
     }
 
-    /// <summary>Optional flag allowing tests or operators to toggle live-wire vs deterministic suite evaluation.</summary>
-    public bool UseLiveWireEval { get; set; }
+    /// <summary>
+    /// Live by default: only a live run asks the model and can enable proposals. False runs the offline validator self-test
+    /// (fixtures only, never enables proposals; EVAL-GATE-SCORES-OWN-FIXTURES).
+    /// </summary>
+    public bool UseLiveWireEval { get; set; } = true;
 
     public void CancelEvaluation()
     {
@@ -171,10 +175,22 @@ public partial class AssistantSettingsDialog : Window
                 await hub.SaveSettingsAsync(candidate!, linkedCts.Token);
             }
 
+            if (UseLiveWireEval && !hub.HasApiKey)
+            {
+                SettingsFeedbackText.Text = AssistantCopy.LiveEvaluationNeedsKeyNotice;
+                SettingsFeedbackText.IsVisible = true;
+                return null;
+            }
+
             var res = await hub.RunEvaluationAsync(liveWire: UseLiveWireEval, targetModelId: targetModelId, ct: linkedCts.Token);
             var audit = await hub.ReadAuditEntriesAsync(50, linkedCts.Token);
             BindSettings(hub.CurrentSettings, hub.Eligibility, hub.DailyRequestsUsedUtc);
             RenderAudit(audit);
+            if (!res.LiveWire)
+            {
+                SettingsFeedbackText.Text = AssistantCopy.OfflineSelfTestNotice;
+                SettingsFeedbackText.IsVisible = true;
+            }
             return res;
         }
         catch (OperationCanceledException)

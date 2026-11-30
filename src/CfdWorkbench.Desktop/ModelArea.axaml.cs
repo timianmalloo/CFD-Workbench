@@ -1008,20 +1008,20 @@ public partial class ModelArea : UserControl
                     DailyCap: 0), null);
             }
             string? currentAcceptedId = controller.Inspection.Authored.Binding.AcceptedId;
+            var context = new CfdWorkbench.Core.Assistant.AssistantValidationInput(
+                CfdWorkbench.Core.Assistant.AssistantArea.Cad,
+                CfdWorkbench.Core.Assistant.AssistantProposalKind.GeometryEdit,
+                CurrentAcceptedId: currentAcceptedId);
             var prep = await controller.Assistant.PreparePreviewAsync(
                 new CfdWorkbench.Analysis.Assistant.AssistantPreviewRequest(
                     CfdWorkbench.Core.Assistant.AssistantArea.Cad,
                     CfdWorkbench.Core.Assistant.AssistantProposalKind.GeometryEdit,
-                    $"Return strict geometry-edit JSON referencing baseAcceptedId '{currentAcceptedId}'. Never emit raw coordinates or meshes.",
-                    prompt));
+                    "Propose typed geometry edits on the current accepted revision. Never emit raw coordinates or meshes.",
+                    prompt,
+                    ValidationContext: context));
             if (!prep.Allowed || prep.Prepared is null)
                 return (prep, null);
-            var input = new CfdWorkbench.Core.Assistant.AssistantValidationInput(
-                CfdWorkbench.Core.Assistant.AssistantArea.Cad,
-                CfdWorkbench.Core.Assistant.AssistantProposalKind.GeometryEdit,
-                ProposalId: prep.Prepared.RequestId,
-                CurrentAcceptedId: currentAcceptedId);
-            return (prep, input);
+            return (prep, context with { ProposalId = prep.Prepared.RequestId });
         }
 
         var (preview, valInput) = await PrepareForCurrentRevisionAsync();

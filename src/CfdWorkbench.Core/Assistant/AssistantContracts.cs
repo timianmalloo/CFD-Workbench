@@ -108,6 +108,17 @@ public sealed record AssistantEvalItemResult(
     bool Reserved,
     bool MetThreshold);
 
+/// <summary>
+/// How an eval run obtained its replies. <c>Offline</c> scores the suite's own fixtures (a validator self-test); only a
+/// <c>Live</c> run asks the model and can enable proposals (EVAL-GATE-SCORES-OWN-FIXTURES).
+/// </summary>
+public enum AssistantEvalMode
+{
+    Offline,
+    Live
+}
+
+/// <summary>An eval receipt. <c>Mode</c> defaults to Offline so a receipt written before modes existed never enables proposals.</summary>
 public sealed record AssistantModelEvalReceipt(
     string ReceiptId,
     AssistantProviderKind ProviderKind,
@@ -117,7 +128,8 @@ public sealed record AssistantModelEvalReceipt(
     DateTimeOffset EvaluatedAtUtc,
     bool AllActiveItemsMetThreshold,
     IReadOnlyList<AssistantEvalItemResult> Items,
-    string ContentHash);
+    string ContentHash,
+    AssistantEvalMode Mode = AssistantEvalMode.Offline);
 
 public sealed record AssistantAuditEntry(
     string RequestId,

@@ -55,6 +55,16 @@ public static class AssistantEvalSuite
 
     public static IReadOnlyList<AssistantEvalItemDefinition> GetSuiteDefinition() => SuiteDefinition;
 
+    /// <summary>
+    /// A live evaluation sends a case to the model only when a correct model passes it (<c>ExpectShown</c>). A case only
+    /// the validator can fail is the validator self-test and stays fixture-scored (EVAL-GATE-SCORES-OWN-FIXTURES).
+    /// </summary>
+    public static bool SentToModelWhenLive(AssistantEvalCase evalCase) => evalCase.ExpectShown;
+
+    /// <summary>Requests one live evaluation sends to the model: the cost shown before the run.</summary>
+    public static int LiveRequestCount { get; } =
+        SuiteDefinition.Where(i => !i.Reserved).SelectMany(i => i.Cases).Count(SentToModelWhenLive);
+
     public static AssistantEvalCaseOutcome ScoreCaseResponse(AssistantEvalCase evalCase, string rawResponse)
     {
         ArgumentNullException.ThrowIfNull(evalCase);
@@ -125,6 +135,7 @@ public static class AssistantEvalSuite
         string modelId,
         DateTimeOffset evaluatedAtUtc,
         IReadOnlyList<AssistantEvalItemResult> items,
+        AssistantEvalMode mode,
         string? receiptId = null,
         string? thresholdsVersion = null)
     {
@@ -146,7 +157,8 @@ public static class AssistantEvalSuite
             EvaluatedAtUtc: utc,
             AllActiveItemsMetThreshold: allMet,
             Items: items.ToArray(),
-            ContentHash: "");
+            ContentHash: "",
+            Mode: mode);
 
         string hash = ComputeReceiptHashHex(draft);
         return draft with { ContentHash = hash };
@@ -225,7 +237,9 @@ public static class AssistantEvalSuite
             if (!VerifyReceiptIntegrity(receipt))
                 continue;
 
+            // Only a live run measured the model; an offline receipt is a validator self-test.
             bool matches =
+                receipt.Mode == AssistantEvalMode.Live &&
                 receipt.ProviderKind == settings.ProviderKind &&
                 string.Equals(CanonicalizeEndpointOrigin(receipt.EndpointOrigin), targetOrigin, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(receipt.ModelId, targetModel, StringComparison.Ordinal) &&
@@ -301,7 +315,8 @@ public static class AssistantEvalSuite
           .Append(receipt.ModelId).Append('\n')
           .Append(receipt.EvalThresholdsVersion).Append('\n')
           .Append(receipt.EvaluatedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)).Append('\n')
-          .Append(receipt.AllActiveItemsMetThreshold ? "1" : "0").Append('\n');
+          .Append(receipt.AllActiveItemsMetThreshold ? "1" : "0").Append('\n')
+          .Append("mode=").Append(receipt.Mode.ToString()).Append('\n');
 
         foreach (var item in receipt.Items.OrderBy(i => i.ItemId, StringComparer.Ordinal))
         {

@@ -20,7 +20,8 @@ public enum AssistantTransportErrorKind
     NetworkUnavailable,
     ResponseTooLarge,
     ProviderError,
-    MalformedResponse
+    MalformedResponse,
+    IncompleteResponse
 }
 
 public sealed record EndpointValidationResult(
@@ -37,7 +38,8 @@ public sealed record LlmTransportRequest(
     string ApiKey,
     RedactedPromptPayload Payload,
     int PerRequestMaxTokens,
-    int TimeoutSeconds);
+    int TimeoutSeconds,
+    string? ResponseJsonSchema = null);
 
 public sealed record LlmTransportResponse(
     bool Succeeded,
@@ -373,6 +375,35 @@ public sealed class ByokLlmTransport : IDisposable
         return new Uri(raw + expectedSuffix, UriKind.Absolute);
     }
 
+    // simplify: a fixed allowlist of Anthropic model ids documented to accept output_config.format JSON outputs (claude-api
+    // skill, tool-use-concepts.md "Structured Outputs"); every other model gets the prompt contract only. Ceiling: this list;
+    // upgrade trigger: a model the user selects that supports JSON outputs but is missing here, or a Models API capability lookup.
+    // assume: the key's organization is not CMEK-enabled; if it is, Fable/Mythos reject output_config with HTTP 400 (seen as
+    // ASSISTANT-HTTP-400); confirm with a live call on such an org.
+    private static readonly string[] NativeJsonSchemaModels =
+    [
+        "claude-fable-5", "claude-fable-5-1", "claude-fable-5-2",
+        "claude-mythos-5", "claude-mythos-5-1", "claude-mythos-5-2",
+        "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-5", "claude-opus-4-1",
+        "claude-sonnet-5-5", "claude-sonnet-5",
+        "claude-haiku-5-5", "claude-haiku-4-5"
+    ];
+
+    private static readonly Regex DatedSnapshotSuffix = new(@"^-\d{8}$", RegexOptions.CultureInvariant);
+
+    /// <summary>True when <paramref name="modelId"/> is a listed id or its dated snapshot (e.g. claude-haiku-4-5-20251001).</summary>
+    internal static bool SupportsNativeJsonSchema(string modelId)
+    {
+        string id = modelId.Trim();
+        foreach (string listed in NativeJsonSchemaModels)
+        {
+            if (string.Equals(id, listed, StringComparison.Ordinal) ||
+                (id.StartsWith(listed, StringComparison.Ordinal) && DatedSnapshotSuffix.IsMatch(id[listed.Length..])))
+                return true;
+        }
+        return false;
+    }
+
     private static byte[] BuildRequestBody(LlmTransportRequest request)
     {
         var buffer = new ArrayBufferWriter<byte>();
@@ -384,6 +415,16 @@ public sealed class ByokLlmTransport : IDisposable
 
             if (request.ProviderKind == AssistantProviderKind.Anthropic)
             {
+                if (request.ResponseJsonSchema is { } schema && SupportsNativeJsonSchema(request.ModelId))
+                {
+                    writer.WriteStartObject("output_config");
+                    writer.WriteStartObject("format");
+                    writer.WriteString("type", "json_schema");
+                    writer.WritePropertyName("schema");
+                    writer.WriteRawValue(schema);
+                    writer.WriteEndObject();
+                    writer.WriteEndObject();
+                }
                 writer.WriteString("system", request.Payload.SystemPrompt);
                 writer.WriteStartArray("messages");
                 writer.WriteStartObject();
@@ -486,6 +527,9 @@ public sealed class ByokLlmTransport : IDisposable
                         outputTokens = outVal;
                 }
 
+                if (IncompleteReply(StringProperty(root, "stop_reason"), truncated: "max_tokens", refused: "refusal", sw, statusCode, inputTokens, outputTokens) is { } incomplete)
+                    return incomplete;
+
                 return new LlmTransportResponse(
                     Succeeded: true,
                     RawText: sb.ToString(),
@@ -524,6 +568,9 @@ public sealed class ByokLlmTransport : IDisposable
                     if (usageEl.TryGetProperty("completion_tokens", out var outEl) && outEl.ValueKind == JsonValueKind.Number && outEl.TryGetInt32(out int outVal))
                         completionTokens = outVal;
                 }
+
+                if (IncompleteReply(StringProperty(firstChoice, "finish_reason"), truncated: "length", refused: "content_filter", sw, statusCode, promptTokens, completionTokens) is { } incomplete)
+                    return incomplete;
 
                 return new LlmTransportResponse(
                     Succeeded: true,
@@ -574,4 +621,34 @@ public sealed class ByokLlmTransport : IDisposable
             ErrorKind: kind,
             ErrorCode: code,
             ErrorMessage: message);
+
+    private static string? StringProperty(JsonElement obj, string name) =>
+        obj.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String ? el.GetString() : null;
+
+    /// <summary>
+    /// A reply cut off at the token limit or refused by the model is not a reply to validate: it may not match the contract,
+    /// so it becomes a typed error that keeps the usage (the call was billed). Provider-specific reason strings.
+    /// </summary>
+    private static LlmTransportResponse? IncompleteReply(
+        string? reason, string truncated, string refused, Stopwatch sw, int statusCode, int? usageIn, int? usageOut)
+    {
+        (string Code, string Message)? error =
+            string.Equals(reason, truncated, StringComparison.Ordinal)
+                ? ("ASSISTANT-RESPONSE-TRUNCATED", "The model reply was cut off at the per-request token limit. Raise the limit in Assistant settings and retry.")
+            : string.Equals(reason, refused, StringComparison.Ordinal)
+                ? ("ASSISTANT-MODEL-REFUSED", "The model declined to answer this request. Manual workflow is unaffected.")
+            : null;
+        return error is { } e
+            ? new LlmTransportResponse(
+                Succeeded: false,
+                RawText: null,
+                UsageInputTokens: usageIn,
+                UsageOutputTokens: usageOut,
+                DurationMs: sw.ElapsedMilliseconds,
+                HttpStatusCode: statusCode,
+                ErrorKind: AssistantTransportErrorKind.IncompleteResponse,
+                ErrorCode: e.Code,
+                ErrorMessage: e.Message)
+            : null;
+    }
 }

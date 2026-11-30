@@ -345,8 +345,8 @@ public static class NotebookDesktopTests
                 OptionalFastModelId = fastModel
             };
             Pump(hub.SaveSettingsAsync(settings));
-            Pump(hub.RunEvaluationAsync(liveWire: false, targetModelId: primaryModel));
-            Pump(hub.RunEvaluationAsync(liveWire: false, targetModelId: fastModel));
+            Pump(Wave11AiUiTests.SeedPassingLiveReceiptAsync(hub, primaryModel));
+            Pump(Wave11AiUiTests.SeedPassingLiveReceiptAsync(hub, fastModel));
 
             // 1. Verify EffectiveModelId (fastModel != primaryModel) + RequirementDecomp provenance!
             string decompJson = JsonSerializer.Serialize(new
@@ -490,10 +490,18 @@ public static class NotebookDesktopTests
                 Require(hub.CurrentSettings.OptionalFastModelId == "claude-haiku-4-5", "OptionalFastModelId did not persist");
                 Require(Need<Button>(dlg, "RunFastEvalButton").IsVisible, "RunFastEvalButton must be visible when OptionalFastModelId is set");
 
+                // A test never reaches a real endpoint: the fast-model run here is the offline self-test (Offline receipt, never
+                // eligibility); a passing Live receipt then enables the fast model (EVAL-GATE-SCORES-OWN-FIXTURES).
+                dlg.UseLiveWireEval = false;
                 var fastEvalRes = Pump(dlg.RunFastEvaluationNowAsync());
                 Settle(dlg);
-                Require(fastEvalRes is not null && fastEvalRes.Receipt.ModelId == "claude-haiku-4-5" && fastEvalRes.Receipt.AllActiveItemsMetThreshold,
-                    "Fast-model evaluation must produce passing receipt for claude-haiku-4-5");
+                Require(fastEvalRes is not null && fastEvalRes.Receipt.ModelId == "claude-haiku-4-5" && fastEvalRes.Receipt.AllActiveItemsMetThreshold
+                        && fastEvalRes.Receipt.Mode == AssistantEvalMode.Offline,
+                    "Fast-model self-test must produce an Offline all-met receipt for claude-haiku-4-5");
+                Require(hub.FastModelEligibility?.ProposalsEnabled != true, "An offline fast-model self-test must not enable proposals");
+                Pump(Wave11AiUiTests.SeedPassingLiveReceiptAsync(hub, "claude-haiku-4-5"));
+                Pump(dlg.RefreshFromStoreAsync());
+                Settle(dlg);
                 Require(hub.FastModelEligibility?.ProposalsEnabled == true,
                     "Hub FastModelEligibility must enable proposals after fast-model evaluation passes");
             }
@@ -640,7 +648,7 @@ public static class NotebookDesktopTests
                 ModelId = "local-loopback-model"
             };
             Pump(controller.Assistant.SaveSettingsAsync(settings));
-            Pump(controller.Assistant.RunEvaluationAsync(liveWire: false));
+            Pump(Wave11AiUiTests.SeedPassingLiveReceiptAsync(controller.Assistant));
 
             Pump(host.RunCommand("view.notebook"));
             Settle(window);

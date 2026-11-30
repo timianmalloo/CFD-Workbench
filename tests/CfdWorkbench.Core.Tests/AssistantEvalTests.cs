@@ -69,9 +69,25 @@ internal static class AssistantEvalTests
             endpointOrigin: "https://api.anthropic.com",
             modelId: "claude-sonnet-4-5",
             evaluatedAtUtc: new DateTimeOffset(2026, 11, 24, 12, 0, 0, TimeSpan.Zero),
-            items: passingItems);
+            items: passingItems,
+            mode: AssistantEvalMode.Live);
         Equal(true, validReceipt.AllActiveItemsMetThreshold);
         Equal(true, AssistantEvalSuite.VerifyReceiptIntegrity(validReceipt));
+
+        // EVAL-GATE-SCORES-OWN-FIXTURES: an all-passing offline (fixture) receipt is a validator self-test, never eligibility,
+        // and flipping a receipt's mode without re-hashing breaks its integrity.
+        var offlineReceipt = AssistantEvalSuite.BuildReceipt(
+            providerKind: AssistantProviderKind.Anthropic,
+            endpointOrigin: "https://api.anthropic.com",
+            modelId: "claude-sonnet-4-5",
+            evaluatedAtUtc: new DateTimeOffset(2026, 11, 24, 12, 1, 0, TimeSpan.Zero),
+            items: passingItems,
+            mode: AssistantEvalMode.Offline);
+        Equal(true, AssistantEvalSuite.VerifyReceiptIntegrity(offlineReceipt));
+        var offlineOnly = AssistantEvalSuite.CheckModelEligibility(settings with { EvalReceipts = [offlineReceipt] });
+        Equal(false, offlineOnly.ProposalsEnabled);
+        Equal(AssistantEvalSuite.UnevaluatedStatusLabel, offlineOnly.StatusLabel);
+        Equal(false, AssistantEvalSuite.VerifyReceiptIntegrity(offlineReceipt with { Mode = AssistantEvalMode.Live }));
 
         var evaluatedSettings = settings with { EvalReceipts = [validReceipt] };
         var ok = AssistantEvalSuite.CheckModelEligibility(evaluatedSettings);
@@ -101,6 +117,7 @@ internal static class AssistantEvalTests
             modelId: "claude-sonnet-4-5",
             evaluatedAtUtc: new DateTimeOffset(2026, 11, 24, 12, 5, 0, TimeSpan.Zero),
             items: passingItems,
+            mode: AssistantEvalMode.Live,
             thresholdsVersion: "1.0");
         var changedThreshold = AssistantEvalSuite.CheckModelEligibility(settings with { EvalReceipts = [oldThresholdReceipt] });
         Equal(false, changedThreshold.ProposalsEnabled);
@@ -118,7 +135,8 @@ internal static class AssistantEvalTests
             endpointOrigin: "https://api.anthropic.com",
             modelId: "claude-haiku-4-5",
             evaluatedAtUtc: new DateTimeOffset(2026, 11, 24, 12, 6, 0, TimeSpan.Zero),
-            items: passingItems);
+            items: passingItems,
+            mode: AssistantEvalMode.Live);
         var fastEvaluated = AssistantEvalSuite.CheckModelEligibility(
             withFastModel with { EvalReceipts = [validReceipt, fastReceipt] },
             modelIdOverride: withFastModel.OptionalFastModelId);
@@ -136,7 +154,8 @@ internal static class AssistantEvalTests
             endpointOrigin: "https://api.anthropic.com",
             modelId: "claude-sonnet-4-5",
             evaluatedAtUtc: new DateTimeOffset(2026, 11, 24, 12, 10, 0, TimeSpan.Zero),
-            items: oneFailingItems);
+            items: oneFailingItems,
+            mode: AssistantEvalMode.Live);
         Equal(false, failingReceipt.AllActiveItemsMetThreshold);
         var failedElig = AssistantEvalSuite.CheckModelEligibility(settings with { EvalReceipts = [failingReceipt] });
         Equal(false, failedElig.ProposalsEnabled);
@@ -180,7 +199,8 @@ internal static class AssistantEvalTests
             "http://127.0.0.1:18080",
             "local-eval-model",
             new DateTimeOffset(2026, 11, 24, 13, 0, 0, TimeSpan.Zero),
-            results);
+            results,
+            AssistantEvalMode.Live);
         Equal(true, receipt.AllActiveItemsMetThreshold);
         Equal(true, AssistantEvalSuite.VerifyReceiptIntegrity(receipt));
 

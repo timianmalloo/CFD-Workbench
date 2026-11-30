@@ -68,7 +68,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         "evaluatedAtUtc",
         "allActiveItemsMetThreshold",
         "items",
-        "contentHash"
+        "contentHash",
+        "mode"
     };
 
     private static readonly HashSet<string> AllowedEvalItemProperties = new(StringComparer.Ordinal)
@@ -630,6 +631,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                     }
                     writer.WriteEndArray();
                     writer.WriteString("contentHash", r.ContentHash);
+                    writer.WriteString("mode", r.Mode.ToString());
                     writer.WriteEndObject();
                 }
             }
@@ -760,6 +762,14 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             return false;
         if (!TryGetBool(el, "allActiveItemsMetThreshold", out bool allMet)) return false;
         if (!TryGetString(el, "contentHash", out string contentHash)) return false;
+        // A receipt written before eval modes existed has no "mode": it is read as Offline and never enables proposals.
+        var mode = AssistantEvalMode.Offline;
+        if (el.TryGetProperty("mode", out _))
+        {
+            if (!TryGetString(el, "mode", out string modeStr)) return false;
+            if (modeStr == nameof(AssistantEvalMode.Live)) mode = AssistantEvalMode.Live;
+            else if (modeStr != nameof(AssistantEvalMode.Offline)) return false;
+        }
         if (!el.TryGetProperty("items", out var itemsEl) || itemsEl.ValueKind != JsonValueKind.Array) return false;
 
         var items = new List<AssistantEvalItemResult>();
@@ -791,7 +801,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             EvaluatedAtUtc: evaluatedAtUtc.ToUniversalTime(),
             AllActiveItemsMetThreshold: allMet,
             Items: items,
-            ContentHash: contentHash);
+            ContentHash: contentHash,
+            Mode: mode);
         return true;
     }
 

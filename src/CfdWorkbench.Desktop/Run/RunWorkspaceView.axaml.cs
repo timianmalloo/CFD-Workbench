@@ -135,13 +135,18 @@ public partial class RunWorkspaceView : UserControl
         var excerpts = string.IsNullOrWhiteSpace(activeLogExcerpt)
             ? Array.Empty<CfdWorkbench.Core.Assistant.UntrustedExcerpt>()
             : [new CfdWorkbench.Core.Assistant.UntrustedExcerpt("solver-log", "lines:1-50", activeLogExcerpt)];
+        var valInput = new CfdWorkbench.Core.Assistant.AssistantValidationInput(
+            CfdWorkbench.Core.Assistant.AssistantArea.Run,
+            CfdWorkbench.Core.Assistant.AssistantProposalKind.CaseDiff,
+            TargetExperimentIsQueued: true);
         var preview = await controller.Assistant.PreparePreviewAsync(
             new CfdWorkbench.Analysis.Assistant.AssistantPreviewRequest(
                 CfdWorkbench.Core.Assistant.AssistantArea.Run,
                 CfdWorkbench.Core.Assistant.AssistantProposalKind.CaseDiff,
-                "Analyze the failed CFD run and propose a typed case-diff JSON creating a Draft experiment version.",
+                "Analyze the failed CFD run and propose a typed case-diff creating a Draft experiment version.",
                 $"Propose repair for failed run {run.RunId}.",
-                Excerpts: excerpts));
+                Excerpts: excerpts,
+                ValidationContext: valInput));
         if (!preview.Allowed || preview.Prepared is null)
         {
             CaseDiffResultText.Text = preview.Message ?? Assistant.AssistantCopy.NoKeyNotice;
@@ -154,10 +159,7 @@ public partial class RunWorkspaceView : UserControl
             var dlg = new Assistant.AssistantConsentPreviewDialog(
                 controller.Assistant,
                 preview.Prepared,
-                new CfdWorkbench.Core.Assistant.AssistantValidationInput(
-                    CfdWorkbench.Core.Assistant.AssistantArea.Run,
-                    CfdWorkbench.Core.Assistant.AssistantProposalKind.CaseDiff,
-                    TargetExperimentIsQueued: true))
+                valInput)
             {
                 RequestedThemeVariant = owner.ActualThemeVariant
             };

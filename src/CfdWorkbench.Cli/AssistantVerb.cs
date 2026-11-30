@@ -165,6 +165,7 @@ public static class AssistantVerb
                         modelId = evalRes.Receipt.ModelId,
                         evalThresholdsVersion = evalRes.Receipt.EvalThresholdsVersion,
                         evaluatedAtUtc = evalRes.Receipt.EvaluatedAtUtc,
+                        mode = evalRes.Receipt.Mode.ToString(),
                         allActiveItemsMetThreshold = evalRes.Receipt.AllActiveItemsMetThreshold,
                         contentHash = evalRes.Receipt.ContentHash,
                         items = evalRes.Receipt.Items.Select(i => new
@@ -184,7 +185,13 @@ public static class AssistantVerb
                 int activeCount = evalRes.Receipt.Items.Count(i => !i.Reserved);
                 int activeMet = evalRes.Receipt.Items.Count(i => !i.Reserved && i.MetThreshold);
                 if (json) await Cli.WriteAsync(output, payload).ConfigureAwait(false);
-                else await output.WriteLineAsync($"Eval ({evalRes.Receipt.ModelId}, v{evalRes.Receipt.EvalThresholdsVersion}): {evalRes.Eligibility.StatusLabel} ({activeMet}/{activeCount} active met)").ConfigureAwait(false);
+                else
+                {
+                    await output.WriteLineAsync($"Eval ({evalRes.Receipt.ModelId}, v{evalRes.Receipt.EvalThresholdsVersion}, {evalRes.Receipt.Mode}): {evalRes.Eligibility.StatusLabel} ({activeMet}/{activeCount} active met)").ConfigureAwait(false);
+                    // EVAL-GATE-SCORES-OWN-FIXTURES: an offline run scores the suite's own fixtures and never enables proposals.
+                    if (!evalRes.LiveWire)
+                        await output.WriteLineAsync($"Offline self-test only. Run 'assistant eval --live' ({AssistantEvalSuite.LiveRequestCount} requests, billed to your API key) to enable proposals.").ConfigureAwait(false);
+                }
                 return evalRes.SaveResult.Succeeded ? 0 : 3;
             }
 
@@ -229,10 +236,12 @@ public static class AssistantVerb
                 var previewReq = new AssistantPreviewRequest(
                     Area: area,
                     ProposalKind: defaultKind,
-                    SystemPrompt: $"CFD-Workbench {area} assistant — return strict JSON matching the area schema.",
+                    SystemPrompt: $"CFD-Workbench {area} assistant. Reply following the response contract below.",
                     UserPrompt: promptArg,
                     Excerpts: excerpts,
-                    KnowledgeQuery: promptArg);
+                    KnowledgeQuery: promptArg,
+                    // The CLI preview has no open project state: the context is the kind's defaults (e.g. admitted profiles).
+                    ValidationContext: new AssistantValidationInput(area, defaultKind));
 
                 var prepared = service.BuildOfflinePreview(previewReq, status.Settings, redaction);
                 var payload = new

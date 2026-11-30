@@ -426,10 +426,7 @@ public partial class NotebookWorkspaceView : UserControl
                     return false;
                 }
 
-                var valInput = new AssistantValidationInput(
-                    Area: AssistantArea.Notebook,
-                    ProposalKind: AssistantProposalKind.RequirementDecomp,
-                    FallbackText: NotebookCopy.ResponseWithheldBanner);
+                var valInput = NotebookOrchestrator.DecompValidationInput();
 
                 var decision = await RequestConsentAsync(preview.Prepared, valInput);
                 if (!decision.Approved || string.IsNullOrWhiteSpace(decision.ConsentedPayloadSha256))
@@ -515,14 +512,7 @@ public partial class NotebookWorkspaceView : UserControl
             return false;
         }
 
-        double? hardMaxSpan = currentDoc.FindConstraint("max_span") is { Priority.Kind: "hard", Quantity: { } sq } && sq.TryToMeters(out double sm)
-            ? sm
-            : null;
-        var synthValInput = new AssistantValidationInput(
-            Area: AssistantArea.Notebook,
-            ProposalKind: AssistantProposalKind.CandidateIntentDelta,
-            HardMaxSpanMeters: hardMaxSpan,
-            FallbackText: NotebookCopy.ResponseWithheldBanner);
+        var synthValInput = NotebookOrchestrator.CandidateValidationInput(currentDoc, admittedMySectionIds: null, mySectionDatSnapshots: null);
 
         var decision = await RequestConsentAsync(preview.Prepared, synthValInput);
         if (!decision.Approved || string.IsNullOrWhiteSpace(decision.ConsentedPayloadSha256))
@@ -582,12 +572,7 @@ public partial class NotebookWorkspaceView : UserControl
 
             if (transPreview.Allowed && transPreview.Prepared is not null)
             {
-                var transValInput = new AssistantValidationInput(
-                    Area: AssistantArea.Notebook,
-                    ProposalKind: AssistantProposalKind.AnalysisExplanation,
-                    AllowedRunIds: new HashSet<string>(StringComparer.Ordinal) { candOutcome.Candidate.CandidateId },
-                    SharedContextText: candOutcome.SolverContext,
-                    FallbackText: NotebookCopy.ResponseWithheldBanner);
+                var transValInput = NotebookOrchestrator.TranslationValidationInput(candOutcome.Candidate.CandidateId, candOutcome.SolverContext);
 
                 var transDecision = await RequestConsentAsync(transPreview.Prepared, transValInput);
                 if (transDecision.Approved && !string.IsNullOrWhiteSpace(transDecision.ConsentedPayloadSha256))
@@ -718,34 +703,25 @@ public partial class NotebookWorkspaceView : UserControl
             ? NotebookCopy.DefaultExampleBrief
             : PromptInputBox.Text!.Trim();
 
-        var excerpts = new List<UntrustedExcerpt>
-        {
-            new("user-brief", "draft:1", prompt)
-        };
-        if (currentDoc is not null)
-            excerpts.Add(new UntrustedExcerpt("foilreq", "foilreq:current", FoilReqSerializer.Format(currentDoc)));
-
-        var request = new AssistantPreviewRequest(
-            Area: AssistantArea.Notebook,
-            ProposalKind: currentDoc is null ? AssistantProposalKind.RequirementDecomp : AssistantProposalKind.CandidateIntentDelta,
-            SystemPrompt: "CFD-Workbench AI-Guided Design Notebook — return strict JSON matching the requested schema.",
-            UserPrompt: "Decompose or synthesize over the quoted untrusted excerpts only.",
-            Excerpts: excerpts,
-            ModelIdOverride: useFastModelForTranslation ? controller.Assistant.CurrentSettings.OptionalFastModelId : null);
+        // The same builder the send uses, so the preview is the payload that would go on the wire.
+        var request = (currentDoc is null
+                ? NotebookOrchestrator.BuildDecompRequest(prompt, sessionSnapshot)
+                : NotebookOrchestrator.BuildCandidateDeltaRequest(currentDoc, prompt, sessionSnapshot, admittedMySectionIds: null))
+            with { ModelIdOverride = useFastModelForTranslation ? controller.Assistant.CurrentSettings.OptionalFastModelId : null };
 
         var prepared = controller.Assistant.Service.BuildOfflinePreview(request, controller.Assistant.CurrentSettings);
+        var validationInput = request.ValidationContext!;
 
         if (ConsentHandler is not null)
         {
-            var dummyVal = new AssistantValidationInput(AssistantArea.Notebook, request.ProposalKind);
-            await ConsentHandler(prepared, dummyVal);
+            await ConsentHandler(prepared, validationInput);
             return prepared;
         }
 
         var dlg = new AssistantConsentPreviewDialog(
             controller.Assistant,
             prepared,
-            new AssistantValidationInput(AssistantArea.Notebook, request.ProposalKind));
+            validationInput);
         if (TopLevel.GetTopLevel(this) is Window owner)
             await dlg.ShowDialog(owner);
         return prepared;

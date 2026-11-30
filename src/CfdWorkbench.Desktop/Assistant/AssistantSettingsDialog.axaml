@@ -205,6 +205,10 @@
                            VerticalAlignment="Center"
                            TextWrapping="Wrap" />
               </DockPanel>
+              <TextBlock x:Name="EvalCostText"
+                         FontSize="{StaticResource CaptionSize}"
+                         Foreground="{DynamicResource MutedBrush}"
+                         TextWrapping="Wrap" />
               <TextBlock x:Name="FastEvalStatusText"
                          IsVisible="False"
                          FontSize="{StaticResource CaptionSize}"

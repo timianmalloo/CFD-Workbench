@@ -721,28 +721,30 @@ public partial class SolverSetupView : UserControl
         {
             string prompt = (AssistantPromptBox.Text ?? "").Trim();
             if (string.IsNullOrWhiteSpace(prompt)) prompt = "Explain the active solver setup step.";
+            var ctx = new AssistantValidationContext(
+                AllowedNextStepIds: BuildAllowedNextSet(),
+                ExcerptLines: ParseExcerptLines(ViewModel.OutputExcerptRedacted),
+                KnownKnowledgeIds: new HashSet<string>(StringComparer.Ordinal),
+                SharedContextText: ViewModel.CurrentCard?.PlainWhy ?? SolverSetupCopy.RouteLead,
+                CauseIsUnknown: ViewModel.Screen == SetupScreenKind.FailedUnknown,
+                FallbackFixedExplanation: ViewModel.CurrentCard?.PlainWhy ?? SolverSetupCopy.RouteLead);
+            var valInput = new CfdWorkbench.Core.Assistant.AssistantValidationInput(
+                CfdWorkbench.Core.Assistant.AssistantArea.SolverSetup,
+                CfdWorkbench.Core.Assistant.AssistantProposalKind.EnvironmentStep,
+                SetupContext: ctx);
             var preview = await assistantHub.PreparePreviewAsync(
                 new CfdWorkbench.Analysis.Assistant.AssistantPreviewRequest(
                     CfdWorkbench.Core.Assistant.AssistantArea.SolverSetup,
                     CfdWorkbench.Core.Assistant.AssistantProposalKind.EnvironmentStep,
-                    "Return strict AI-11 explanation or allow-listed environment-step JSON. Never suggest shell commands.",
-                    prompt));
+                    "Explain the setup state or propose one allow-listed next step. Never suggest shell commands.",
+                    prompt,
+                    ValidationContext: valInput));
             if (preview.Allowed && preview.Prepared is not null && TopLevel.GetTopLevel(this) is Window owner)
             {
-                var ctx = new AssistantValidationContext(
-                    AllowedNextStepIds: BuildAllowedNextSet(),
-                    ExcerptLines: ParseExcerptLines(ViewModel.OutputExcerptRedacted),
-                    KnownKnowledgeIds: new HashSet<string>(StringComparer.Ordinal),
-                    SharedContextText: ViewModel.CurrentCard?.PlainWhy ?? SolverSetupCopy.RouteLead,
-                    CauseIsUnknown: ViewModel.Screen == SetupScreenKind.FailedUnknown,
-                    FallbackFixedExplanation: ViewModel.CurrentCard?.PlainWhy ?? SolverSetupCopy.RouteLead);
                 var dlg = new Assistant.AssistantConsentPreviewDialog(
                     assistantHub,
                     preview.Prepared,
-                    new CfdWorkbench.Core.Assistant.AssistantValidationInput(
-                        CfdWorkbench.Core.Assistant.AssistantArea.SolverSetup,
-                        CfdWorkbench.Core.Assistant.AssistantProposalKind.EnvironmentStep,
-                        SetupContext: ctx))
+                    valInput)
                 {
                     RequestedThemeVariant = owner.ActualThemeVariant
                 };
