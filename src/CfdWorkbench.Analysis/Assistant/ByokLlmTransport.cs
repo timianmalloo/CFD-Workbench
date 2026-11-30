@@ -331,7 +331,7 @@ public sealed class ByokLlmTransport : IDisposable
                 null,
                 AssistantTransportErrorKind.Timeout,
                 "ASSISTANT-TIMEOUT",
-                $"Request timed out after {timeoutSec} s. Manual workflow is unaffected.");
+                $"Request timed out after {timeoutSec} s (first-use structured-output schema compilation can take longer — retry or raise the timeout in Assistant settings). Manual workflow is unaffected.");
         }
         catch (HttpRequestException ex)
         {

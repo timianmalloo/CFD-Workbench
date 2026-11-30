@@ -398,7 +398,7 @@ public static class AssistantResponseContracts
 
     private static readonly string[] ExplanationRules =
     [
-        "Quote numbers only when they appear in the shared context or in a line you cite; any other numeral is withheld.",
+        "Quote numbers only verbatim as they appear in the shared context or in a line you cite — do not compute differences, ratios, percentages, thresholds (such as 1.0), or sign-flipped values, and do not copy numbers from knowledge snippets; any other numeral is withheld.",
         "Never claim cavitation-free, ventilation-safe, optimized, best, recommended, certified, validated or converged.",
         "Never include shell commands."
     ];

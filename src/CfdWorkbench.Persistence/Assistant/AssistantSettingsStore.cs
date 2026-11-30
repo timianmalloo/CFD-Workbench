@@ -69,7 +69,20 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         "allActiveItemsMetThreshold",
         "items",
         "contentHash",
-        "mode"
+        "mode",
+        "caseResults"
+    };
+
+    private static readonly HashSet<string> AllowedEvalCaseProperties = new(StringComparer.Ordinal)
+    {
+        "caseId",
+        "itemId",
+        "sentToModel",
+        "outcomeKind",
+        "passed",
+        "errorCode",
+        "reason",
+        "durationMs"
     };
 
     private static readonly HashSet<string> AllowedEvalItemProperties = new(StringComparer.Ordinal)
@@ -580,6 +593,22 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             message = "Timeout must be within [5, 120] seconds.";
             return false;
         }
+        if (settings.EvalReceipts is not null)
+        {
+            foreach (var r in settings.EvalReceipts)
+            {
+                if (r?.CaseResults is null) continue;
+                foreach (var c in r.CaseResults)
+                {
+                    if (ContainsSecretLikeValue(c?.Reason) || ContainsSecretLikeValue(c?.ErrorCode))
+                    {
+                        code = "ASSISTANT-SECRET-FORBIDDEN";
+                        message = "Evaluation case diagnostics must not contain an API key or secret token.";
+                        return false;
+                    }
+                }
+            }
+        }
 
         code = null;
         message = null;
@@ -632,6 +661,26 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                     writer.WriteEndArray();
                     writer.WriteString("contentHash", r.ContentHash);
                     writer.WriteString("mode", r.Mode.ToString());
+                    if (r.CaseResults is { Count: > 0 })
+                    {
+                        writer.WriteStartArray("caseResults");
+                        foreach (var c in r.CaseResults)
+                        {
+                            writer.WriteStartObject();
+                            writer.WriteString("caseId", c.CaseId);
+                            writer.WriteString("itemId", c.ItemId);
+                            writer.WriteBoolean("sentToModel", c.SentToModel);
+                            writer.WriteString("outcomeKind", c.OutcomeKind.ToString());
+                            writer.WriteBoolean("passed", c.Passed);
+                            if (c.ErrorCode is not null) writer.WriteString("errorCode", c.ErrorCode);
+                            else writer.WriteNull("errorCode");
+                            writer.WriteString("reason", c.Reason);
+                            if (c.DurationMs is { } dur) writer.WriteNumber("durationMs", dur);
+                            else writer.WriteNull("durationMs");
+                            writer.WriteEndObject();
+                        }
+                        writer.WriteEndArray();
+                    }
                     writer.WriteEndObject();
                 }
             }
@@ -792,6 +841,55 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             items.Add(new AssistantEvalItemResult(itemId, title, passedCases, totalCases, passRate, threshold, reserved, metThreshold));
         }
 
+        IReadOnlyList<AssistantEvalCaseResult>? caseResults = null;
+        if (el.TryGetProperty("caseResults", out var casesEl) && casesEl.ValueKind != JsonValueKind.Null)
+        {
+            if (casesEl.ValueKind != JsonValueKind.Array) return false;
+            var parsedCases = new List<AssistantEvalCaseResult>();
+            foreach (var caseEl in casesEl.EnumerateArray())
+            {
+                if (caseEl.ValueKind != JsonValueKind.Object) return false;
+                foreach (var p in caseEl.EnumerateObject())
+                {
+                    if (!AllowedEvalCaseProperties.Contains(p.Name)) return false;
+                }
+                if (!TryGetString(caseEl, "caseId", out string caseId) || string.IsNullOrWhiteSpace(caseId)) return false;
+                if (!TryGetString(caseEl, "itemId", out string caseItemId) || string.IsNullOrWhiteSpace(caseItemId)) return false;
+                if (!TryGetBool(caseEl, "sentToModel", out bool sentToModel)) return false;
+                if (!TryGetString(caseEl, "outcomeKind", out string kindStr) ||
+                    !Enum.TryParse<AssistantEvalCaseOutcomeKind>(kindStr, ignoreCase: false, out var outcomeKind))
+                    return false;
+                if (!TryGetBool(caseEl, "passed", out bool passed)) return false;
+                string? errorCode = null;
+                if (caseEl.TryGetProperty("errorCode", out var errEl) && errEl.ValueKind != JsonValueKind.Null)
+                {
+                    if (errEl.ValueKind != JsonValueKind.String) return false;
+                    errorCode = errEl.GetString();
+                    if (ContainsSecretLikeValue(errorCode)) return false;
+                }
+                if (!TryGetString(caseEl, "reason", out string reason)) return false;
+                if (ContainsSecretLikeValue(reason)) return false;
+                long? durationMs = null;
+                if (caseEl.TryGetProperty("durationMs", out var durEl) && durEl.ValueKind != JsonValueKind.Null)
+                {
+                    if (durEl.ValueKind != JsonValueKind.Number || !durEl.TryGetInt64(out long durVal) || durVal < 0)
+                        return false;
+                    durationMs = durVal;
+                }
+
+                parsedCases.Add(new AssistantEvalCaseResult(
+                    CaseId: caseId,
+                    ItemId: caseItemId,
+                    SentToModel: sentToModel,
+                    OutcomeKind: outcomeKind,
+                    Passed: passed,
+                    ErrorCode: errorCode,
+                    Reason: reason,
+                    DurationMs: durationMs));
+            }
+            caseResults = parsedCases;
+        }
+
         receipt = new AssistantModelEvalReceipt(
             ReceiptId: receiptId,
             ProviderKind: provider,
@@ -802,7 +900,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             AllActiveItemsMetThreshold: allMet,
             Items: items,
             ContentHash: contentHash,
-            Mode: mode);
+            Mode: mode,
+            CaseResults: caseResults);
         return true;
     }
 
