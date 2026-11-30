@@ -15487,7 +15487,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8e016ac3fe4619ff0e260a5df90074de9b61d3dabb151adaa3f24595af5f64d5"
+      "sourceSha256": "8fbad1f44fd530e975a9fac02437775013066ca981dd5ad1f544b4cbf4f1b889"
     },
     {
       "id": "proof-authoring-decisions",
@@ -27094,5 +27094,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-windows-w0-w5-execution"
     }
   ],
-  "graphSha256": "f49776a2eabf6cfbc2a919620419eda02b7ea200ec5acf498d9c3a84871b85cb"
+  "graphSha256": "825c52e1b37a6634fe9d30e11cdbef1fb7f61081fc498d523b9e2d337a35e86f"
 };

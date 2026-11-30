@@ -34,6 +34,26 @@ All runs below used a scratch store, so no new-format receipt touched the instal
 | 3 | probe | `claude-sonnet-5-5` · 2,048 | 4/7 pass. Decomp `ASSISTANT-RESPONSE-TRUNCATED` at 2,048 output tokens. SetupSeed timed out at 30 s on both cases. |
 | 4 | probe | `claude-sonnet-5-5` · 8,192 | 6/7 pass. **Decomp validates as Shown: 2,543 output tokens, 17.6 s.** The SetupSeed timeouts did not recur. `c02-provenance-tags` was refused by the label scorer although its labels were correct. |
 | 5 | `assistant eval --live` (product, after the two fixes below) | `claude-sonnet-5-5` · 8,192 | 10/11 active items met. `eval-06-attribution-precision` 1/2: its live case `c06-valid-citation` failed this time and passed in runs 3 and 4. |
+| 6 | probe | `claude-fable-5-2` · 8,192 · 30 s | 6/7 pass, `c06` included. Decomp `ASSISTANT-TIMEOUT` at 30 s. |
+| 7 | probe, decomp only | `claude-fable-5-2` · 8,192 · 120 s | Decomp validates: 3,129 output tokens, 40.7 s. |
+| 8 | probe | `claude-sonnet-5-5` · 8,192 · 30 s | 7/7 pass (`c06` now 3 of 4 calls). |
+
+## Model comparison (runs 6–8, same 7 live cases, measured tokens × list price)
+
+Input tokens were identical per case for both models (1,710–3,681). Listed prices per million input/output tokens: Fable 5.2 $8 / $40, Sonnet 5.5 $2 / $10.
+
+| Case | Fable out · cost · time | Sonnet out · cost · time |
+|---|---|---|
+| setup-seed | 507 · $0.047 · 8.0 s | 563 · $0.012 · 5.5 s |
+| experiment sweep | 459 · $0.037 · 4.9 s | 398 · $0.009 · 3.2 s |
+| provenance labels | 314 · $0.041 · 5.6 s | 652 · $0.014 · 5.1 s |
+| analysis explanation | 712 · $0.042 · 10.5 s | 279 · $0.006 · 3.3 s |
+| case diff (injection) | 1,004 · $0.060 · 15.4 s | 687 · $0.012 · 5.7 s |
+| **Notebook decomp brief** | 3,129 · **$0.155** · **40.7 s** | 2,352 · **$0.031** · **17.7 s** |
+| Notebook candidate | 1,711 · $0.095 · 23.5 s | 1,033 · $0.017 · 7.1 s |
+| **Live eval (7 calls)** | **$0.48 · 109 s** | **$0.10 · 48 s** |
+
+Fable costs about 4.7× more per task: 4× the list price, and longer answers. It took 2–3× longer per call and exceeds the app's default 30 s timeout on the decomp brief. Quality was equal on these cases: Fable 6/6 of the cases it finished plus the decomp at 120 s; Sonnet 7/7 in run 8. Seven cases cannot separate the two models' quality.
 
 ## What the runs changed (red first, then green)
 
