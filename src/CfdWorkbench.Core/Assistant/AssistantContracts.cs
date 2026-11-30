@@ -76,7 +76,8 @@ public sealed record AssistantSettings(
     public const int CurrentVersion = 1;
     public const int MinPerRequestMaxTokens = 128;
     public const int MaxPerRequestMaxTokens = 16_384;
-    public const int DefaultPerRequestMaxTokens = 2_048;
+    // A validated live RequirementDecomp reply measured 2,543 output tokens (docs/proof/assistant-live-eval); 2,048 cut it off.
+    public const int DefaultPerRequestMaxTokens = 8_192;
     public const int MinDailyRequestCap = 1;
     public const int MaxDailyRequestCap = 500;
     public const int DefaultDailyRequestCap = 50;

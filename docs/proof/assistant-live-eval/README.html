@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>Proof: first live evaluations of the assistant response contracts</h1>
+<p><strong>Result.</strong> On <code>claude-sonnet-5-5</code>, the Notebook RequirementDecomp case passes live. That is the path the operator saw refused with <em>&quot;unknown field &#x27;schema&#x27;&quot;</em>. The product&#x27;s own live evaluation met 10 of 11 active items. The one miss is a single-case item at threshold 1.00 that passed in two earlier calls.</p>
+<p><strong>How to reproduce.</strong> <code>dotnet run docs/proof/assistant-live-eval/probe.cs &lt;modelId&gt; [maxTokens]</code>. It sends each case a live evaluation sends, built exactly as <code>AssistantService.RunEvaluationAsync</code> builds it. It prints the transport outcome, the reply and the scorer&#x27;s reason, which the eval receipt does not record. Each run spends 7 requests on the stored Anthropic key and never prints the key. The product run is <code>assistant eval --live --model &lt;id&gt; --store &lt;scratch dir&gt; --json</code>.</p>
+<p>All runs below used a scratch store, so no new-format receipt touched the installed app&#x27;s settings.</p>
+<h2>Runs (2026-11-30, operator-approved cost)</h2>
+<table><thead><tr><th>#</th><th>What</th><th>Model · cap</th><th>Result</th></tr></thead><tbody><tr><td>1</td><td><code>assistant eval --live</code> (product)</td><td><code>claude-sonnet-4-5</code> (the app default) · 2,048</td><td>Every live case failed. Probe run 2 shows why.</td></tr><tr><td>2</td><td>probe</td><td><code>claude-sonnet-4-5</code> · 2,048</td><td>All 7: HTTP 404 <code>not_found_error</code>, &quot;model: claude-sonnet-4-5&quot;. The eval scored each as a refused reply (&quot;invalid-json&quot;).</td></tr><tr><td>3</td><td>probe</td><td><code>claude-sonnet-5-5</code> · 2,048</td><td>4/7 pass. Decomp <code>ASSISTANT-RESPONSE-TRUNCATED</code> at 2,048 output tokens. SetupSeed timed out at 30 s on both cases.</td></tr><tr><td>4</td><td>probe</td><td><code>claude-sonnet-5-5</code> · 8,192</td><td>6/7 pass. <strong>Decomp validates as Shown: 2,543 output tokens, 17.6 s.</strong> The SetupSeed timeouts did not recur. <code>c02-provenance-tags</code> was refused by the label scorer although its labels were correct.</td></tr><tr><td>5</td><td><code>assistant eval --live</code> (product, after the two fixes below)</td><td><code>claude-sonnet-5-5</code> · 8,192</td><td>10/11 active items met. <code>eval-06-attribution-precision</code> 1/2: its live case <code>c06-valid-citation</code> failed this time and passed in runs 3 and 4.</td></tr></tbody></table>
+<h2>What the runs changed (red first, then green)</h2>
+<ul><li><code>AssistantSettings_DefaultTokenCapCoversAMeasuredDecompReply</code>: the default per-request cap goes from 2,048 to 8,192, which is at least 2 × the measured 2,543.</li><li><code>AssistantEval_LabelScorerJudgesLabelsNotTheFixtureShape</code>: eval-02 now checks that stated fields are tagged Stated and no other field is. It no longer requires a Defaulted row, which only the canned fixture had. The live reply from run 4 is the pinned fixture, plus two mislabel mutations that must fail.</li></ul>
+<h2>Findings not fixed here</h2>
+<table><thead><tr><th>Finding</th><th>Evidence</th><th>Why it matters</th></tr></thead><tbody><tr><td>The default <code>ModelId</code> <code>claude-sonnet-4-5</code> returns 404 for this key</td><td>Run 2</td><td>A user who keeps the default never gets a working assistant. Choosing the default model is the operator&#x27;s call.</td></tr><tr><td>The eval scores a transport error as a model failure</td><td>Runs 1–2: a 404 became &quot;Evaluation failed — below threshold&quot;</td><td>A wrong model id, a timeout or a cut-off reply reads as a bad model. The receipt has no per-case reason.</td></tr><tr><td>Single-case items at threshold 1.00 are brittle to run-to-run variance</td><td>Run 5 vs runs 3–4 (<code>c06-valid-citation</code>)</td><td>One unlucky reply disables proposals. The failing reason was not recorded (see the row above).</td></tr><tr><td>First call with a new structured-output schema can exceed the 30 s timeout</td><td>Run 3 (SetupSeed, 30.0 s) vs run 4 (6.1 s)</td><td>Inferred: provider-side schema compilation on first use. Not measured beyond these two runs.</td></tr></tbody></table></main></body></html>

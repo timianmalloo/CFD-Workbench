@@ -177,7 +177,7 @@ public sealed record AssistantSettings(
     AssistantProviderKind ProviderKind, // Anthropic | OpenAiCompatible
     string EndpointUrl,                 // Single configured HTTPS URL (or exact loopback HTTP)
     string ModelId,                     // Non-empty model identifier; change triggers AI-06 lockout
-    int PerRequestMaxTokens,            // [128, 16384], default 2048
+    int PerRequestMaxTokens,            // [128, 16384], default 8192 (2026-11-30: a live decomp reply measured 2,543 tokens)
     int DailyRequestCap,                // [1, 500], default 50
     int TimeoutSeconds,                 // [5, 120], default 30
     IReadOnlyList&lt;AssistantModelEvalReceipt&gt; EvalReceipts);

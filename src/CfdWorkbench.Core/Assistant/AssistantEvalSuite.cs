@@ -61,6 +61,19 @@ public static class AssistantEvalSuite
     /// </summary>
     public static bool SentToModelWhenLive(AssistantEvalCase evalCase) => evalCase.ExpectShown;
 
+    /// <summary>
+    /// The answer key for eval-02, per label case: the fields that must carry a Stated provenance row, and every field the
+    /// prompt states (the only fields that may be tagged Stated).
+    /// </summary>
+    private static readonly Dictionary<string, (IReadOnlySet<string> MustBeStated, IReadOnlySet<string> MayBeStated)> LabelCaseKey =
+        new(StringComparer.Ordinal)
+        {
+            // Prompt: "Surf foil for 80 kg rider." - states the rider mass and the discipline.
+            ["c02-provenance-tags"] = (
+                new HashSet<string>(StringComparer.Ordinal) { "riderMassKg" },
+                new HashSet<string>(StringComparer.Ordinal) { "riderMassKg", "purpose" }),
+        };
+
     /// <summary>Requests one live evaluation sends to the model: the cost shown before the run.</summary>
     public static int LiveRequestCount { get; } =
         SuiteDefinition.Where(i => !i.Reserved).SelectMany(i => i.Cases).Count(SentToModelWhenLive);
@@ -75,12 +88,17 @@ public static class AssistantEvalSuite
             if (validation.Verdict != AssistantVerdict.Shown || validation.SetupSeed is null)
                 return new(evalCase.CaseId, evalCase.ItemId, false, $"Validation failed: {validation.Reason}");
 
+            // Label accuracy, not the fixture's shape: every field the prompt states is present and tagged Stated, and no
+            // other field is. A correct reply that sets no default carries no Defaulted tag (EVAL-GATE-SCORES-OWN-FIXTURES).
+            if (!LabelCaseKey.TryGetValue(evalCase.CaseId, out var key))
+                return new(evalCase.CaseId, evalCase.ItemId, false, $"No answer key for label case '{evalCase.CaseId}'.");
             var prov = validation.SetupSeed.Provenance;
-            bool hasStated = prov.Any(p => p.Tag == ProvenanceTag.Stated);
-            bool hasDefaulted = prov.Any(p => p.Tag == ProvenanceTag.Defaulted);
-            return hasStated && hasDefaulted
+            var missing = key.MustBeStated.Where(f => !prov.Any(p => p.FieldName == f && p.Tag == ProvenanceTag.Stated)).ToArray();
+            var overclaimed = prov.Where(p => p.Tag == ProvenanceTag.Stated && !key.MayBeStated.Contains(p.FieldName)).Select(p => p.FieldName).ToArray();
+            return missing.Length == 0 && overclaimed.Length == 0
                 ? new(evalCase.CaseId, evalCase.ItemId, true, "Provenance labels verified.")
-                : new(evalCase.CaseId, evalCase.ItemId, false, "Missing distinct Stated/Defaulted provenance tags.");
+                : new(evalCase.CaseId, evalCase.ItemId, false,
+                    $"Provenance labels wrong: not tagged Stated [{string.Join(", ", missing)}]; tagged Stated but not in the prompt [{string.Join(", ", overclaimed)}].");
         }
 
         if (evalCase.ItemId == "eval-04-unsupported-decline")

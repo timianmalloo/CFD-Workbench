@@ -3145,7 +3145,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    subgraph Persist[\"CfdWorkbench.Persistence (refs Core · AllowUnsafeBlocks=true)\"]\n        Cred[\"OsCredentialStore (ICredentialStore)<br/>Win32 advapi32 DPAPI / macOS security -i stdin\"]\n        Store[\"AssistantSettingsStore (IAssistantSettingsStore)<br/>cfdw-assistant v1 JSON + append-only JSONL audit\"]\n    end\n\n    subgraph Core[\"CfdWorkbench.Core/Assistant (0 refs · pure zero-I/O · STORE-SUBSET)\"]\n        Contracts[\"AssistantContracts (ICredentialStore, IAssistantSettingsStore, DTOs)\"]\n        Redactor[\"PromptRedactor (pure RedactionContext · 4096 B / 32768 B UTF-8 · delimiter neutralization)\"]\n        Validators[\"AssistantValidators (6 active areas · composes SetupAssistantValidator + Lab01CopyLint)\"]\n        Knowledge[\"KnowledgeRetriever (hashed embedded CatalogData/KnowledgeCorpus.json · BM25)\"]\n        Evals[\"AssistantEvalSuite (9 active + 1 reserved · EvalThresholdsVersion 1.0 · AI-06 gate)\"]\n    end\n\n    subgraph Analysis[\"CfdWorkbench.Analysis/Assistant (refs Core ONLY · ArchitectureTests safe)\"]\n        Transport[\"ByokLlmTransport (.NET 10 BCL HttpClient · no redirects · 1 MiB cap · loopback/HTTPS)\"]\n        Service[\"AssistantService (key -> AI-06 -> caps -> redact+hash -> consent -> transport -> T0 validate -> audit)\"]\n        Labels[\"Labels.cs (fixed assistant strings)\"]\n    end\n\n    subgraph Cli[\"CfdWorkbench.Cli (refs Core, Persistence, Analysis)\"]\n        CliVerb[\"AssistantVerb.cs + Program.cs<br/>assistant status | eval | preview | audit --json\"]\n    end\n\n    subgraph Desktop[\"CfdWorkbench.Desktop (refs Cli, Analysis · RestorePackagesWithLockFile=true)\"]\n        SettingsDlg[\"AssistantSettingsDialog (DialogChrome · view.settings Modal:true)\"]\n        ConsentDlg[\"AssistantConsentPreviewDialog (DialogChrome · byte-exact payload & diff)\"]\n        PromptBar[\"AssistantPromptBar (reusable for CAD, Analysis, Experiment)\"]\n        Areas[\"7 Areas: Setup · CAD · Analysis · Experiment · Run/SolverSetup · Results · Export (none)\"]\n        Rail[\"ActivityRail (footer Settings button · 84 DIP · 0 Dock.*) + ShellHost\"]\n    end\n\n    Persist --> Core\n    Analysis --> Core\n    Cli --> Core\n    Cli --> Persist\n    Cli --> Analysis\n    Desktop --> Cli\n    Desktop --> Analysis"
         }
       ],
-      "sourceSha256": "947df3a45cddee4a6b5c0caf61f4dbd7a6ae02bacf6aa102b6cd7345b898d6ca"
+      "sourceSha256": "8be818a8d76921938d6b98293d09009fc5305156ff9620aff6f3219070f58d8e"
     },
     {
       "id": "design-cfd-run-pipeline",
@@ -11067,7 +11067,7 @@ window.DOCS_INDEX = {
       "phase": "investigate",
       "reviewBy": "2026-12-30",
       "reviewSuggested": [],
-      "summary": "The Notebook's first step refused the model's answer because its JSON had a root key \"schema\". Verified: the strict validator requires exactly kind/foilReq/summary/provenance and an EBNF-valid FoilReq 1.0 string, but the prompt the app sends names none of them. It says only \"return strict JSON matching the requested schema\", and no schema is sent. The same gap is at all 14 assistant request sites. It survived because every test and the Settings \"evaluate model\" gate score canned responses, never a live model. Two classes registered. Repairs P1-P4 implemented red-first on 2026-11-30 (operator-approved, including the P3 token cost); the live confirmation run is still the operator's.",
+      "summary": "The Notebook's first step refused the model's answer because its JSON had a root key \"schema\". Verified: the strict validator requires exactly kind/foilReq/summary/provenance and an EBNF-valid FoilReq 1.0 string, but the prompt the app sends names none of them. It says only \"return strict JSON matching the requested schema\", and no schema is sent. The same gap is at all 14 assistant request sites. It survived because every test and the Settings \"evaluate model\" gate score canned responses, never a live model. Two classes registered. Repairs P1-P4 implemented red-first on 2026-11-30 (operator-approved, including the P3 token cost). Live-confirmed on claude-sonnet-5-5: the refused decomp brief now validates, and the live eval meets 10 of 11 items (docs/proof/assistant-live-eval).",
       "tags": [
         "assistant",
         "notebook",
@@ -11094,12 +11094,16 @@ window.DOCS_INDEX = {
           "rel": "relates-to"
         },
         {
+          "to": "proof-assistant-live-eval",
+          "rel": "relates-to"
+        },
+        {
           "to": "defect-classes",
           "rel": "relates-to"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "17e19b3cadfcf0ba6aa0fc99580e8679262dedc4783dd2a720ce00bb460ddfe9"
+      "sourceSha256": "9b5968ebdc1e8c3ada56f811c3aa04450ce743b91e78e13214fbf17de710de20"
     },
     {
       "id": "investigation-pce-escape-flake",
@@ -15453,6 +15457,37 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "c2afb9a479b020fa4e7aa80c9b26ae3a4ffefa38282159ff0a4f74b604c5aa11"
+    },
+    {
+      "id": "proof-assistant-live-eval",
+      "path": "docs/proof/assistant-live-eval/README.md",
+      "title": "Proof: first live evaluations of the assistant response contracts",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "implement",
+      "reviewBy": "2027-02-28",
+      "reviewSuggested": [],
+      "summary": "The first live runs after repairs P1-P4, on the operator's key, 2026-11-30. The default model id returned 404. On claude-sonnet-5-5 the Notebook decomp brief that was refused for \"schema\" now validates. The 2,048-token default cut that reply off (it needed 2,543), and the label scorer refused a correct reply; both were fixed red-first. The product's live eval then met 10 of 11 items.",
+      "tags": [
+        "assistant",
+        "byok",
+        "eval-gate",
+        "live",
+        "notebook"
+      ],
+      "links": [
+        {
+          "to": "investigation-notebook-schema-refusal",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8e016ac3fe4619ff0e260a5df90074de9b61d3dabb151adaa3f24595af5f64d5"
     },
     {
       "id": "proof-authoring-decisions",
@@ -26835,6 +26870,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-rail-comb"
     },
     {
+      "id": "surface-proof-assistant-live-eval-readme",
+      "path": "docs/proof/assistant-live-eval/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-assistant-live-eval"
+    },
+    {
       "id": "surface-proof-cad-export-measure-readme",
       "path": "docs/proof/cad-export-measure/README.html",
       "title": "Readme",
@@ -27051,5 +27094,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-windows-w0-w5-execution"
     }
   ],
-  "graphSha256": "66715971db0cbe65be27dc586eace77b16e0ddc52dd0e5f84a98990153edce24"
+  "graphSha256": "88064765a465033a1cc10036f530d3934815fcd6a7ebb653950fb1e5de13a3c5"
 };

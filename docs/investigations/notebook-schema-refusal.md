@@ -11,6 +11,7 @@ links:
   - { to: design-ai-guided-design-notebook, rel: relates-to }
   - { to: design-byok-assistants, rel: relates-to }
   - { to: proof-notebook-schema-refusal, rel: relates-to }
+  - { to: proof-assistant-live-eval, rel: relates-to }
   - { to: defect-classes, rel: relates-to }
 review-by: "2026-12-30"
 summary: >-
@@ -19,12 +20,13 @@ summary: >-
   app sends names none of them. It says only "return strict JSON matching the requested schema", and no schema is sent.
   The same gap is at all 14 assistant request sites. It survived because every test and the Settings "evaluate model"
   gate score canned responses, never a live model. Two classes registered. Repairs P1-P4 implemented red-first on
-  2026-11-30 (operator-approved, including the P3 token cost); the live confirmation run is still the operator's.
+  2026-11-30 (operator-approved, including the P3 token cost). Live-confirmed on claude-sonnet-5-5: the refused decomp brief
+  now validates, and the live eval meets 10 of 11 items (docs/proof/assistant-live-eval).
 ---
 
 # Investigation: notebook-schema-refusal
 
-- **Status:** Root cause verified · P1–P4 implemented 2026-11-30 (branch `fix/assistant-response-contract`) · live confirmation pending (operator's key)
+- **Status:** Root cause verified · P1–P4 implemented 2026-11-30 (branch `fix/assistant-response-contract`) · live-confirmed on `claude-sonnet-5-5` (`docs/proof/assistant-live-eval`)
 - **Severity / tier:** T1. The AI-guided design path cannot complete its first step for any model. No data loss. The fail-closed validator did its job.
 - **Reported by / date:** the operator, 2026-11-30
 - **Related spec/design:** `docs/specs/ai-guided-design-notebook.md` (§106, §513), `docs/design/ai-guided-design-notebook.md` (§150), `docs/design/byok-assistants.md` (§588, §641)
@@ -158,17 +160,29 @@ The operator approved all four phases, including the P3 token cost. Implemented 
 | P3 | `AssistantEvalMode` on the receipt, inside its hash; eligibility requires `Live`; legacy receipts read as `Offline`. A live run sends only the cases a correct model passes (`AssistantEvalSuite.LiveRequestCount`), each with its contract, validation context and schema. The Settings dialog runs live by default, shows the request count before the run (COPY-945), and labels an offline run a self-test (COPY-943). The CLI reports `mode`. | `AssistantEval_OfflineRunIsASelfTestThatNeverEnablesProposals`, `..._LiveRunSendsContractAndContextForModelCasesOnly` (17 requests sent, not 7) | Both pass; the Core check shows an all-passing Offline receipt is ineligible and flipping its mode breaks integrity |
 | P4 | Anthropic `output_config.format` JSON schema for models on the structured-outputs list (`ByokLlmTransport.SupportsNativeJsonSchema`); other models keep the prompt contract. Anthropic `stop_reason` `max_tokens`/`refusal` and OpenAI `finish_reason` `length`/`content_filter` are typed errors. | `AssistantTransport_TruncatedOrRefusedReplyIsATypedError` (`max_tokens` accepted as success) | Both transport checks pass |
 
+**Live confirmation** (`docs/proof/assistant-live-eval`, the operator's key, scratch store):
+
+- On `claude-sonnet-5-5` the RequirementDecomp case validates as Shown. That is the path refused for "schema". The raw-response Flag below is closed for this model: it follows the contract.
+- The first live runs exposed two defects that would have made the P3 gate impossible to pass. Both were fixed red-first:
+  - the 2,048-token default cut the decomp reply off, which needs 2,543 tokens (default now 8,192);
+  - the eval-02 scorer demanded a Defaulted tag that only the canned fixture had.
+- The product's live eval then met 10 of 11 items. The miss, `c06-valid-citation`, passed in two earlier calls.
+
 Not done, by decision:
 
 - OpenAI-compatible `response_format: json_schema` was not added. Endpoint support varies, and `json_object` plus the prompt contract still apply.
-- Live confirmation (one live evaluation of 7 requests, and one Notebook brief) needs the operator's key. It is the measurement for the two Flagged items below.
+- The proof's "Findings not fixed here" table lists four follow-ups:
+  - the default model id returns 404;
+  - the eval scores transport errors as model failures and records no per-case reason;
+  - single-case 1.00 items are brittle to model variance;
+  - first-use schema latency.
 
 ## Residual risk / what would change the diagnosis
 
 - The raw response is not kept, so the exact shape the model returned is Flagged. If a live run with the P1 contract still returns `schema`, the model is ignoring the contract. P4 (structured outputs) would then move from optional to required.
 - FoilReq DSL validity under a live model is untested. The P1 grammar summary may not be enough, and the first live run is the measurement.
 - The live confirmation spends the operator's API tokens, so it was not run here.
-- The 2,048-token default per-request cap is not measured against a real decomp reply. A cut reply is now `ASSISTANT-RESPONSE-TRUNCATED` with a "raise the limit" message, never a misleading refusal.
+- Settings saved before this change keep their 2,048 cap. A decomp reply there ends as `ASSISTANT-RESPONSE-TRUNCATED` with a "raise the limit" message, never a misleading refusal.
 - Existing users' receipts are Offline (legacy) and stop enabling proposals until a live evaluation passes. This is intended (P3), and visible as "Unevaluated on this model".
 
 ## Gate record

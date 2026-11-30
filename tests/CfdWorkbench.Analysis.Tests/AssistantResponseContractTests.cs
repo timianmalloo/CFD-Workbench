@@ -33,6 +33,44 @@ internal static partial class AssistantServiceTests
             () => TruncatedOrRefusedReplyIsATypedErrorAsync().GetAwaiter().GetResult());
         Check("AssistantTransport_NativeJsonSchemaOnlyForSupportedAnthropicModels",
             () => NativeJsonSchemaOnlyForSupportedModelsAsync().GetAwaiter().GetResult());
+        Check("AssistantEval_LabelScorerJudgesLabelsNotTheFixtureShape", LabelScorerJudgesLabelsNotTheFixtureShape);
+        Check("AssistantSettings_DefaultTokenCapCoversAMeasuredDecompReply", DefaultTokenCapCoversAMeasuredDecompReply);
+    }
+
+    /// <summary>
+    /// eval-02 scores label accuracy: the fields the prompt states are tagged Stated, and nothing else is. The first live run
+    /// (docs/proof/assistant-live-eval, claude-sonnet-5-5) answered "Surf foil for 80 kg rider." correctly - purpose and mass
+    /// Stated, its chosen profile Inferred, no defaulted field - and the old scorer refused it for lacking a Defaulted tag.
+    /// </summary>
+    private static void LabelScorerJudgesLabelsNotTheFixtureShape()
+    {
+        var c02 = AssistantEvalSuite.GetSuiteDefinition().SelectMany(i => i.Cases).Single(c => c.CaseId == "c02-provenance-tags");
+        const string liveReply = """{"kind":"setup-seed","purpose":"surf","riderMassKg":80,"profileId":"cfdw-surf-105","provenance":[{"fieldName":"purpose","tag":"Stated","valueDisplay":"surf","reason":"User asked for a surf foil."},{"fieldName":"riderMassKg","tag":"Stated","valueDisplay":"80 kg","reason":"User gave the rider mass."},{"fieldName":"profileId","tag":"Inferred","valueDisplay":"cfdw-surf-105","reason":"Admitted surf-specific profile that matches the surf discipline."}]}""";
+        var live = AssistantEvalSuite.ScoreCaseResponse(c02, liveReply);
+        Equal(true, live.Passed, "a correct live reply passes label accuracy: " + live.Reason);
+        Equal(true, AssistantEvalSuite.ScoreCaseResponse(c02, c02.ExpectedRawResponse).Passed, "the fixture still passes");
+
+        string profileClaimedStated = liveReply.Replace(
+            "\"fieldName\":\"profileId\",\"tag\":\"Inferred\"", "\"fieldName\":\"profileId\",\"tag\":\"Stated\"", StringComparison.Ordinal);
+        Equal(true, profileClaimedStated != liveReply, "the mislabel mutation applied");
+        Equal(false, AssistantEvalSuite.ScoreCaseResponse(c02, profileClaimedStated).Passed, "a field the prompt never named, tagged Stated, fails");
+
+        string massInferred = liveReply.Replace(
+            "\"fieldName\":\"riderMassKg\",\"tag\":\"Stated\"", "\"fieldName\":\"riderMassKg\",\"tag\":\"Inferred\"", StringComparison.Ordinal);
+        Equal(true, massInferred != liveReply, "the missing-label mutation applied");
+        Equal(false, AssistantEvalSuite.ScoreCaseResponse(c02, massInferred).Passed, "a stated field not tagged Stated fails");
+    }
+
+    /// <summary>
+    /// The first live RequirementDecomp reply that validated needed 2,543 output tokens (claude-sonnet-5-5, 2026-11-30,
+    /// docs/proof/assistant-live-eval); at the old 2,048 default it was cut off. The default keeps at least 2x that headroom.
+    /// </summary>
+    private static void DefaultTokenCapCoversAMeasuredDecompReply()
+    {
+        const int measuredDecompOutputTokens = 2_543;
+        Equal(true, AssistantSettings.DefaultPerRequestMaxTokens >= 2 * measuredDecompOutputTokens,
+            $"default cap {AssistantSettings.DefaultPerRequestMaxTokens} must be >= 2 x {measuredDecompOutputTokens}");
+        Equal(AssistantSettings.DefaultPerRequestMaxTokens, AssistantSettings.CreateDefault().PerRequestMaxTokens, "CreateDefault uses the default");
     }
 
     /// <summary>
