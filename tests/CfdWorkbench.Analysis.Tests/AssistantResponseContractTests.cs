@@ -35,6 +35,18 @@ internal static partial class AssistantServiceTests
             () => NativeJsonSchemaOnlyForSupportedModelsAsync().GetAwaiter().GetResult());
         Check("AssistantEval_LabelScorerJudgesLabelsNotTheFixtureShape", LabelScorerJudgesLabelsNotTheFixtureShape);
         Check("AssistantSettings_DefaultTokenCapCoversAMeasuredDecompReply", DefaultTokenCapCoversAMeasuredDecompReply);
+        Check("AssistantSettings_DefaultModelIsLiveConfirmedAndUsesNativeSchema", DefaultModelIsLiveConfirmedAndUsesNativeSchema);
+    }
+
+    /// <summary>
+    /// The old default, claude-sonnet-4-5, returned HTTP 404 for the operator's key; claude-sonnet-5-5 passed the live eval
+    /// (docs/proof/assistant-live-eval, 2026-11-30; operator decision the same day).
+    /// </summary>
+    private static void DefaultModelIsLiveConfirmedAndUsesNativeSchema()
+    {
+        var defaults = AssistantSettings.CreateDefault();
+        Equal("claude-sonnet-5-5", defaults.ModelId, "default model id");
+        Equal(true, ByokLlmTransport.SupportsNativeJsonSchema(defaults.ModelId), "the default model gets the native JSON schema");
     }
 
     /// <summary>

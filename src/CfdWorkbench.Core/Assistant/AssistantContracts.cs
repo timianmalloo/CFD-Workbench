@@ -86,13 +86,15 @@ public sealed record AssistantSettings(
     public const int DefaultTimeoutSeconds = 30;
     public const string DefaultAnthropicEndpoint = "https://api.anthropic.com";
     public const string DefaultOpenAiEndpoint = "https://api.openai.com";
+    // Live-confirmed 2026-11-30 (docs/proof/assistant-live-eval); claude-sonnet-4-5 returned HTTP 404 for the operator's key.
+    public const string DefaultModelId = "claude-sonnet-5-5";
 
     public static AssistantSettings CreateDefault() => new(
         Format: FormatId,
         Version: CurrentVersion,
         ProviderKind: AssistantProviderKind.Anthropic,
         EndpointUrl: DefaultAnthropicEndpoint,
-        ModelId: "claude-sonnet-4-5",
+        ModelId: DefaultModelId,
         PerRequestMaxTokens: DefaultPerRequestMaxTokens,
         DailyRequestCap: DefaultDailyRequestCap,
         TimeoutSeconds: DefaultTimeoutSeconds,

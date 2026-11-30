@@ -259,7 +259,7 @@ public partial class NotebookWorkspaceView : UserControl
                 currentGrillState = null;
                 activeCandidate = null;
                 compareBaseline = null;
-                ModelStatusChipText.Text = "Model: claude-sonnet-4-5 ✓";
+                ModelStatusChipText.Text = $"Model: {AssistantSettings.DefaultModelId} ✓";
                 break;
 
             case NotebookWorkspaceState.NoKey:
@@ -294,7 +294,7 @@ public partial class NotebookWorkspaceView : UserControl
                     [],
                     [],
                     ""));
-                ModelStatusChipText.Text = "Model: claude-sonnet-4-5 ✓";
+                ModelStatusChipText.Text = $"Model: {AssistantSettings.DefaultModelId} ✓";
                 break;
             }
 
@@ -320,7 +320,7 @@ public partial class NotebookWorkspaceView : UserControl
                     ""));
                 SimulatingStepsText.Text = "1/3 Materialize two-profile FoilDSL 4.1 (cfdw-surf-118 → cfdw-surf-105) ✓\n2/3 PanelMethod 200p + NeuralFoil 0.3.2 polars (active…)\n3/3 VortexLattice + StripCoupler (takeoff / glide / steep_drop)";
                 SimulatingProgressBar.Value = 55;
-                ModelStatusChipText.Text = "Model: claude-sonnet-4-5 ✓";
+                ModelStatusChipText.Text = $"Model: {AssistantSettings.DefaultModelId} ✓";
                 break;
             }
 
@@ -335,7 +335,7 @@ public partial class NotebookWorkspaceView : UserControl
                 activeCandidate = session.Candidates[^1];
                 compareBaseline = session.Candidates[0];
                 CompareToggleButton.IsChecked = true;
-                ModelStatusChipText.Text = "Model: claude-sonnet-4-5 ✓";
+                ModelStatusChipText.Text = $"Model: {AssistantSettings.DefaultModelId} ✓";
                 break;
             }
 
@@ -351,7 +351,7 @@ public partial class NotebookWorkspaceView : UserControl
                 compareBaseline = session.Candidates[0];  // v1 certified baseline
                 activeWithheldText = NotebookCopy.ResponseWithheldBanner;
                 activeRepairAttempts = 1;
-                ModelStatusChipText.Text = "Model: claude-sonnet-4-5 ✓";
+                ModelStatusChipText.Text = $"Model: {AssistantSettings.DefaultModelId} ✓";
                 break;
             }
 
@@ -366,7 +366,7 @@ public partial class NotebookWorkspaceView : UserControl
                 activeCandidate = session.Candidates[^1]; // v12
                 compareBaseline = session.Candidates[0];
                 CompareToggleButton.IsChecked = true;
-                ModelStatusChipText.Text = "Model: claude-sonnet-4-5 ✓";
+                ModelStatusChipText.Text = $"Model: {AssistantSettings.DefaultModelId} ✓";
                 break;
             }
         }
