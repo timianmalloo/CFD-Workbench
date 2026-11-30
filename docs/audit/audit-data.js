@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-11-30T19:21:07Z",
+  "generated": "2026-11-30T21:53:10Z",
   "audit": [
     {
       "actor": null,
@@ -46590,6 +46590,35 @@ window.AUDIT_DATA = {
         "branch": "main",
         "pushed": true
       }
+    },
+    {
+      "id": "al-01M8Q754HB2PJMN2W0B68E21DP",
+      "shortname": "join-assistant-response-contract",
+      "datetime": "2026-11-30T21:53:10Z",
+      "session": "f7092c5a-c57c-4f94-a170-df91283fda6d",
+      "prompt": "the join of fix/assistant-response-contract into main",
+      "summary": "Joined fix/assistant-response-contract (6 commits): per-kind BYOK response contracts, Live/Offline eval receipts (only Live enables proposals), Anthropic structured outputs, typed truncated/refused errors, 8192 token cap, eval-02 scorer fix, default claude-fable-5-2 with 90 s timeout. Resumed after a reboot; the join waited for a clean primary. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/assistant-live-eval/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Land the assistant-response-contract branch on main after the primary became clean",
+      "done_when": "Merge commit on main; join checks, full test ring and verify gates green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-11-30T21:44:35Z",
+      "duration_seconds": 515.0
     }
   ],
   "changes": [
