@@ -287,7 +287,7 @@ internal static partial class AssistantServiceTests
 
             using var slowServer = StartLoopbackServer(async ctx =>
             {
-                await Task.Delay(2500);
+                await Task.Delay(TimeSpan.FromSeconds(AssistantSettings.MinTimeoutSeconds + 2.5));
                 try { await WriteResponseAsync(ctx.Response, 200, "{}"); } catch { }
             });
 
@@ -298,7 +298,7 @@ internal static partial class AssistantServiceTests
                 canaryKey,
                 payload,
                 512,
-                1));
+                AssistantSettings.MinTimeoutSeconds)); // the shortest timeout settings allow; the transport clamps to that range
             Equal(false, timeoutResp.Succeeded, "Timeout must fail");
             Equal(AssistantTransportErrorKind.Timeout, timeoutResp.ErrorKind, "Timeout error kind");
         }

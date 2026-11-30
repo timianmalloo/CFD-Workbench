@@ -3145,7 +3145,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    subgraph Persist[\"CfdWorkbench.Persistence (refs Core · AllowUnsafeBlocks=true)\"]\n        Cred[\"OsCredentialStore (ICredentialStore)<br/>Win32 advapi32 DPAPI / macOS security -i stdin\"]\n        Store[\"AssistantSettingsStore (IAssistantSettingsStore)<br/>cfdw-assistant v1 JSON + append-only JSONL audit\"]\n    end\n\n    subgraph Core[\"CfdWorkbench.Core/Assistant (0 refs · pure zero-I/O · STORE-SUBSET)\"]\n        Contracts[\"AssistantContracts (ICredentialStore, IAssistantSettingsStore, DTOs)\"]\n        Redactor[\"PromptRedactor (pure RedactionContext · 4096 B / 32768 B UTF-8 · delimiter neutralization)\"]\n        Validators[\"AssistantValidators (6 active areas · composes SetupAssistantValidator + Lab01CopyLint)\"]\n        Knowledge[\"KnowledgeRetriever (hashed embedded CatalogData/KnowledgeCorpus.json · BM25)\"]\n        Evals[\"AssistantEvalSuite (9 active + 1 reserved · EvalThresholdsVersion 1.0 · AI-06 gate)\"]\n    end\n\n    subgraph Analysis[\"CfdWorkbench.Analysis/Assistant (refs Core ONLY · ArchitectureTests safe)\"]\n        Transport[\"ByokLlmTransport (.NET 10 BCL HttpClient · no redirects · 1 MiB cap · loopback/HTTPS)\"]\n        Service[\"AssistantService (key -> AI-06 -> caps -> redact+hash -> consent -> transport -> T0 validate -> audit)\"]\n        Labels[\"Labels.cs (fixed assistant strings)\"]\n    end\n\n    subgraph Cli[\"CfdWorkbench.Cli (refs Core, Persistence, Analysis)\"]\n        CliVerb[\"AssistantVerb.cs + Program.cs<br/>assistant status | eval | preview | audit --json\"]\n    end\n\n    subgraph Desktop[\"CfdWorkbench.Desktop (refs Cli, Analysis · RestorePackagesWithLockFile=true)\"]\n        SettingsDlg[\"AssistantSettingsDialog (DialogChrome · view.settings Modal:true)\"]\n        ConsentDlg[\"AssistantConsentPreviewDialog (DialogChrome · byte-exact payload & diff)\"]\n        PromptBar[\"AssistantPromptBar (reusable for CAD, Analysis, Experiment)\"]\n        Areas[\"7 Areas: Setup · CAD · Analysis · Experiment · Run/SolverSetup · Results · Export (none)\"]\n        Rail[\"ActivityRail (footer Settings button · 84 DIP · 0 Dock.*) + ShellHost\"]\n    end\n\n    Persist --> Core\n    Analysis --> Core\n    Cli --> Core\n    Cli --> Persist\n    Cli --> Analysis\n    Desktop --> Cli\n    Desktop --> Analysis"
         }
       ],
-      "sourceSha256": "8798c0b76a027255f379198bbc0732584e55039c9538c06522fc9e64f3f4d4c5"
+      "sourceSha256": "0b7dec8d2accfdef80c43d0ef61222d45b4a22a3e87db28fc05db65d034e4fdb"
     },
     {
       "id": "design-cfd-run-pipeline",
@@ -15487,7 +15487,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8fbad1f44fd530e975a9fac02437775013066ca981dd5ad1f544b4cbf4f1b889"
+      "sourceSha256": "3190f8f2bec2cf448936fdd31a188cc62dd203d70fda444155f282737c292663"
     },
     {
       "id": "proof-authoring-decisions",
@@ -27094,5 +27094,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-windows-w0-w5-execution"
     }
   ],
-  "graphSha256": "825c52e1b37a6634fe9d30e11cdbef1fb7f61081fc498d523b9e2d337a35e86f"
+  "graphSha256": "b000e89309d56f54b18f259c8cc92d9f5a16ec73c395bd3f56c8e547c6fae18a"
 };

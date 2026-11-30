@@ -36,17 +36,41 @@ internal static partial class AssistantServiceTests
         Check("AssistantEval_LabelScorerJudgesLabelsNotTheFixtureShape", LabelScorerJudgesLabelsNotTheFixtureShape);
         Check("AssistantSettings_DefaultTokenCapCoversAMeasuredDecompReply", DefaultTokenCapCoversAMeasuredDecompReply);
         Check("AssistantSettings_DefaultModelIsLiveConfirmedAndUsesNativeSchema", DefaultModelIsLiveConfirmedAndUsesNativeSchema);
+        Check("AssistantSettings_DefaultTimeoutCoversTheDefaultModelsSlowestMeasuredCall", DefaultTimeoutCoversTheDefaultModelsSlowestMeasuredCall);
+        Check("AssistantTransport_TimeoutClampIsTheSettingsRange", TimeoutClampIsTheSettingsRange);
     }
 
     /// <summary>
-    /// The old default, claude-sonnet-4-5, returned HTTP 404 for the operator's key; claude-sonnet-5-5 passed the live eval
-    /// (docs/proof/assistant-live-eval, 2026-11-30; operator decision the same day).
+    /// The first default, claude-sonnet-4-5, returned HTTP 404 for the operator's key. claude-fable-5-2 passed every live
+    /// case (docs/proof/assistant-live-eval runs 6-7, 2026-11-30); the operator chose it over claude-sonnet-5-5 the same day.
     /// </summary>
     private static void DefaultModelIsLiveConfirmedAndUsesNativeSchema()
     {
         var defaults = AssistantSettings.CreateDefault();
-        Equal("claude-sonnet-5-5", defaults.ModelId, "default model id");
+        Equal("claude-fable-5-2", defaults.ModelId, "default model id");
         Equal(true, ByokLlmTransport.SupportsNativeJsonSchema(defaults.ModelId), "the default model gets the native JSON schema");
+    }
+
+    /// <summary>
+    /// On claude-fable-5-2 the RequirementDecomp brief took 40.7 s and timed out at the old 30 s default (proof runs 6-7).
+    /// The default keeps at least 2x headroom over that call, the same rule as the token cap.
+    /// </summary>
+    private static void DefaultTimeoutCoversTheDefaultModelsSlowestMeasuredCall()
+    {
+        const double measuredSlowestCallSeconds = 40.7;
+        Equal(true, AssistantSettings.DefaultTimeoutSeconds >= 2 * measuredSlowestCallSeconds,
+            $"default timeout {AssistantSettings.DefaultTimeoutSeconds} s must be >= 2 x {measuredSlowestCallSeconds} s");
+        Equal(true, AssistantSettings.DefaultTimeoutSeconds <= AssistantSettings.MaxTimeoutSeconds, "default within the settings range");
+        Equal(AssistantSettings.DefaultTimeoutSeconds, AssistantSettings.CreateDefault().TimeoutSeconds, "CreateDefault uses the default");
+        Equal(true, AssistantSettings.DefaultPerRequestMaxTokens >= 2 * 3_129, "token cap covers Fable's measured 3,129-token decomp reply twice");
+    }
+
+    /// <summary>The transport clamps a request timeout to the same range the settings validate, not a second copy of it.</summary>
+    private static void TimeoutClampIsTheSettingsRange()
+    {
+        Equal(AssistantSettings.MaxTimeoutSeconds, ByokLlmTransport.EffectiveTimeoutSeconds(AssistantSettings.MaxTimeoutSeconds + 500), "upper clamp");
+        Equal(AssistantSettings.MinTimeoutSeconds, ByokLlmTransport.EffectiveTimeoutSeconds(1), "lower clamp");
+        Equal(90, ByokLlmTransport.EffectiveTimeoutSeconds(90), "in range unchanged");
     }
 
     /// <summary>

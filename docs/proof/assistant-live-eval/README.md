@@ -55,6 +55,8 @@ Input tokens were identical per case for both models (1,710–3,681). Listed pri
 
 Fable costs about 4.7× more per task: 4× the list price, and longer answers. It took 2–3× longer per call and exceeds the app's default 30 s timeout on the decomp brief. Quality was equal on these cases: Fable 6/6 of the cases it finished plus the decomp at 120 s; Sonnet 7/7 in run 8. Seven cases cannot separate the two models' quality.
 
+**Decision (operator, 2026-11-30):** the default model is `claude-fable-5-2`. The default request timeout goes from 30 s to 90 s, about 2× the 40.7 s decomp call. The 8,192-token cap already covers 2× Fable's 3,129-token reply.
+
 ## What the runs changed (red first, then green)
 
 - `AssistantSettings_DefaultTokenCapCoversAMeasuredDecompReply`: the default per-request cap goes from 2,048 to 8,192, which is at least 2 × the measured 2,543.

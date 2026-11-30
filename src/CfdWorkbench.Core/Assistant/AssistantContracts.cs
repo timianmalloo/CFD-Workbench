@@ -83,11 +83,12 @@ public sealed record AssistantSettings(
     public const int DefaultDailyRequestCap = 50;
     public const int MinTimeoutSeconds = 5;
     public const int MaxTimeoutSeconds = 120;
-    public const int DefaultTimeoutSeconds = 30;
+    // The default model's slowest measured call, the claude-fable-5-2 decomp brief, took 40.7 s (docs/proof/assistant-live-eval).
+    public const int DefaultTimeoutSeconds = 90;
     public const string DefaultAnthropicEndpoint = "https://api.anthropic.com";
     public const string DefaultOpenAiEndpoint = "https://api.openai.com";
-    // Live-confirmed 2026-11-30 (docs/proof/assistant-live-eval); claude-sonnet-4-5 returned HTTP 404 for the operator's key.
-    public const string DefaultModelId = "claude-sonnet-5-5";
+    // Operator decision 2026-11-30, live-confirmed (docs/proof/assistant-live-eval runs 6-7). claude-sonnet-4-5 returned HTTP 404.
+    public const string DefaultModelId = "claude-fable-5-2";
 
     public static AssistantSettings CreateDefault() => new(
         Format: FormatId,

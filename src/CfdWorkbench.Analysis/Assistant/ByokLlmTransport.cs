@@ -245,7 +245,7 @@ public sealed class ByokLlmTransport : IDisposable
         httpReq.Content = new ByteArrayContent(bodyBytes);
         httpReq.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
 
-        int timeoutSec = Math.Clamp(request.TimeoutSeconds, 1, 120);
+        int timeoutSec = EffectiveTimeoutSeconds(request.TimeoutSeconds);
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSec));
 
@@ -392,6 +392,9 @@ public sealed class ByokLlmTransport : IDisposable
     private static readonly Regex DatedSnapshotSuffix = new(@"^-\d{8}$", RegexOptions.CultureInvariant);
 
     /// <summary>True when <paramref name="modelId"/> is a listed id or its dated snapshot (e.g. claude-haiku-4-5-20251001).</summary>
+    internal static int EffectiveTimeoutSeconds(int requestedSeconds) =>
+        Math.Clamp(requestedSeconds, AssistantSettings.MinTimeoutSeconds, AssistantSettings.MaxTimeoutSeconds);
+
     internal static bool SupportsNativeJsonSchema(string modelId)
     {
         string id = modelId.Trim();
