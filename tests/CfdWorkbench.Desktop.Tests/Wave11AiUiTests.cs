@@ -60,6 +60,7 @@ public static class Wave11AiUiTests
         DesktopChecks.Check("W12B_BusyCancel_WrappedBeforeAfterProvenance_AndErrorRecovery", CheckW12BBusyCancelProvenanceRecovery);
         DesktopChecks.Check("W12B_SettingsLayoutNoBlowout_WrappedTemplates_AndVerdictBorder", CheckW12BSettingsLayoutAndVerdict);
         DesktopChecks.Check("W12B_UnifiedAreas_SetupLiveRefresh_ResultsLiveTitle_MeteredCapChip", CheckW12BUnifiedAreasAndCapChip);
+        DesktopChecks.Check("EvalGate_SettingsDialog_ShowsTransportErrorAndPerCaseReasons_Lab01Clean", CheckEvalGateSettingsDialogDiagnostics);
     }
 
     private static void CheckSettingsDialogAndAi06()
@@ -1227,6 +1228,168 @@ public static class Wave11AiUiTests
                 || label.Equals("Execute", StringComparison.OrdinalIgnoreCase)
                 || a11y.StartsWith("Run ", StringComparison.OrdinalIgnoreCase);
             Require(!forbidden, $"XS-03 violation: found Run button ('{label}' / '{a11y}') inside ExperimentSetupView");
+        }
+    }
+
+    private static void CheckEvalGateSettingsDialogDiagnostics()
+    {
+        // Verify COPY-961..965 are registered in DESIGN.md and LAB-01 clean.
+        string designText = File.ReadAllText(FindRepoFile("DESIGN.md"));
+        for (int id = 961; id <= 965; id++)
+        {
+            Require(designText.Contains($"| COPY-{id} |", StringComparison.Ordinal),
+                $"DESIGN.md missing reserved eval-gate-hardening copy row COPY-{id}");
+        }
+        Require(Lab01CopyLint.CheckText(AssistantCopy.EvalTransportErrorHeading).Passed, "COPY-961 must be LAB-01 clean");
+        Require(Lab01CopyLint.CheckText(AssistantCopy.EvalTransportErrorDetail(["ASSISTANT-HTTP-404", "ASSISTANT-TIMEOUT"])).Passed, "COPY-962 must be LAB-01 clean");
+        Require(Lab01CopyLint.CheckText(AssistantCopy.EvalTimeoutRetryHint).Passed, "COPY-963 must be LAB-01 clean");
+        Require(Lab01CopyLint.CheckText(AssistantCopy.EvalCaseFailureHeading).Passed, "COPY-964 must be LAB-01 clean");
+        Require(Lab01CopyLint.CheckText(AssistantCopy.EvalItemTransportErrorStatus).Passed, "COPY-965 must be LAB-01 clean");
+
+        // Drive AssistantSettingsDialog live eval against a real loopback HTTP 404 server ->
+        // badge must show TransportErrorStatusLabel (NOT FailedThresholdStatusLabel), detail must show ASSISTANT-HTTP-404,
+        // and affected rows must show "Transport error" + per-case DiagnosticText.
+        using var tcp = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        tcp.Start();
+        int port = ((IPEndPoint)tcp.LocalEndpoint).Port;
+        tcp.Stop();
+        string baseUrl = $"http://127.0.0.1:{port}";
+
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(baseUrl + "/");
+        listener.Start();
+        using var serverCts = new CancellationTokenSource();
+        const string canaryKey = "sk-ant-desktop-eval-404-canary-667788";
+        var serverTask = Task.Run(async () =>
+        {
+            while (!serverCts.IsCancellationRequested)
+            {
+                HttpListenerContext ctx;
+                try { ctx = await listener.GetContextAsync().ConfigureAwait(false); }
+                catch { break; }
+                byte[] body = Encoding.UTF8.GetBytes(
+                    $$$"""{"type":"error","error":{"type":"not_found_error","message":"model: claude-sonnet-4-5 {{{canaryKey}}}"}}""");
+                ctx.Response.StatusCode = 404;
+                ctx.Response.ContentType = "application/json";
+                ctx.Response.ContentLength64 = body.Length;
+                try
+                {
+                    await ctx.Response.OutputStream.WriteAsync(body, serverCts.Token).ConfigureAwait(false);
+                    ctx.Response.Close();
+                }
+                catch { }
+            }
+        });
+
+        using var controller = new WorkbenchController();
+        var host = new ShellHost(controller);
+        var window = new Window { Content = host, Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            Settle(window);
+
+            Pump(controller.Assistant.SaveSettingsAsync(AssistantSettings.CreateDefault() with
+            {
+                ProviderKind = AssistantProviderKind.Anthropic,
+                EndpointUrl = baseUrl,
+                ModelId = "claude-sonnet-4-5",
+                TimeoutSeconds = 5
+            }));
+            controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, canaryKey);
+
+            var dlg = new AssistantSettingsDialog(controller.Assistant);
+            try
+            {
+                dlg.Show(window);
+                Settle(dlg);
+                Require(dlg.UseLiveWireEval, "Live eval should be enabled by default");
+
+                var res = Pump(dlg.RunEvaluationNowAsync());
+                Settle(dlg);
+                Require(res is not null, "Live eval run should return a result");
+                Require(!controller.Assistant.Eligibility.ProposalsEnabled, "404 live eval must keep proposals disabled");
+                Require(controller.Assistant.Eligibility.HasTransportError, "404 live eval must report HasTransportError");
+
+                string badge = NeedText(dlg, "EvalStatusBadgeText");
+                string detail = NeedText(dlg, "EvalStatusDetailText");
+                Require(badge == AssistantEvalSuite.TransportErrorStatusLabel,
+                    $"Expected transport error badge '{AssistantEvalSuite.TransportErrorStatusLabel}', got '{badge}'");
+                Require(badge != AssistantEvalSuite.FailedThresholdStatusLabel,
+                    "Transport error badge must never say below threshold");
+                Require(detail.Contains("ASSISTANT-HTTP-404", StringComparison.Ordinal),
+                    $"EvalStatusDetailText must surface ASSISTANT-HTTP-404, got '{detail}'");
+                Require(!detail.Contains(canaryKey, StringComparison.Ordinal),
+                    "EvalStatusDetailText must never leak the API key");
+
+                var evalRows = Need<ItemsControl>(dlg, "EvalItemsList").ItemsSource?.Cast<EvalRowItem>().ToArray() ?? [];
+                Require(evalRows.Any(r => r.StatusText == AssistantCopy.EvalItemTransportErrorStatus && r.HasDiagnostic &&
+                                          r.DiagnosticText!.Contains("ASSISTANT-HTTP-404", StringComparison.Ordinal)),
+                    "Affected eval rows must show 'Transport error' status and per-case DiagnosticText");
+                Require(evalRows.All(r => r.DiagnosticText is null || !r.DiagnosticText.Contains(canaryKey, StringComparison.Ordinal)),
+                    "Eval row diagnostics must never leak the API key");
+
+                AssertLab01Clean(dlg, "AssistantSettingsDialog(TransportError)");
+
+                // Now verify a pure ModelFailure receipt shows FailedThresholdStatusLabel + per-case failure reason.
+                var suite = AssistantEvalSuite.GetSuiteDefinition();
+                var allCases = suite.Where(i => !i.Reserved).SelectMany(i => i.Cases).ToArray();
+                var modelFailCases = allCases.Select(c => c.CaseId == "c06-valid-citation"
+                    ? new AssistantEvalCaseResult(c.CaseId, c.ItemId, true, AssistantEvalCaseOutcomeKind.ModelFailure, false,
+                        "unsupported-numeral", "Expected Shown, got Withheld (unsupported-numeral).", 180)
+                    : new AssistantEvalCaseResult(c.CaseId, c.ItemId, AssistantEvalSuite.SentToModelWhenLive(c),
+                        AssistantEvalCaseOutcomeKind.Passed, true, null, "Validated as Shown.", 90)).ToArray();
+                var modelFailItems = suite.Select(i =>
+                {
+                    if (i.Reserved)
+                        return new AssistantEvalItemResult(i.ItemId, i.Title, 0, 0, 0.0, i.Threshold, true, false);
+                    var ic = modelFailCases.Where(c => c.ItemId == i.ItemId).ToArray();
+                    int p = ic.Count(c => c.Passed);
+                    double r = ic.Length > 0 ? (double)p / ic.Length : 0.0;
+                    return new AssistantEvalItemResult(i.ItemId, i.Title, p, ic.Length, r, i.Threshold, false, ic.Length > 0 && r + 1e-12 >= i.Threshold);
+                }).ToArray();
+                var modelFailReceipt = AssistantEvalSuite.BuildReceipt(
+                    controller.Assistant.CurrentSettings.ProviderKind,
+                    controller.Assistant.CurrentSettings.EndpointUrl,
+                    controller.Assistant.CurrentSettings.ModelId,
+                    DateTimeOffset.UtcNow.AddSeconds(5),
+                    modelFailItems,
+                    AssistantEvalMode.Live,
+                    caseResults: modelFailCases);
+                Pump(controller.Assistant.SaveSettingsAsync(controller.Assistant.CurrentSettings with
+                {
+                    EvalReceipts = [.. controller.Assistant.CurrentSettings.EvalReceipts, modelFailReceipt]
+                }));
+                Pump(dlg.RefreshFromStoreAsync());
+                Settle(dlg);
+
+                Require(NeedText(dlg, "EvalStatusBadgeText") == AssistantEvalSuite.FailedThresholdStatusLabel,
+                    $"Expected model-failure badge '{AssistantEvalSuite.FailedThresholdStatusLabel}', got '{NeedText(dlg, "EvalStatusBadgeText")}'");
+                string failDetail = NeedText(dlg, "EvalStatusDetailText");
+                Require(failDetail.Contains("c06-valid-citation", StringComparison.Ordinal) &&
+                        failDetail.Contains("unsupported-numeral", StringComparison.Ordinal),
+                    $"Model-failure detail must include failing caseId and reason, got '{failDetail}'");
+                var failRow = (Need<ItemsControl>(dlg, "EvalItemsList").ItemsSource?.Cast<EvalRowItem>() ?? [])
+                    .Single(r => r.ItemId == "eval-06-attribution-precision");
+                Require(failRow.StatusText == "FAIL" && failRow.HasDiagnostic &&
+                        failRow.DiagnosticText!.Contains("c06-valid-citation", StringComparison.Ordinal),
+                    $"eval-06 row must show FAIL + per-case DiagnosticText, got status={failRow.StatusText} diag={failRow.DiagnosticText}");
+
+                AssertLab01Clean(dlg, "AssistantSettingsDialog(ModelFailure)");
+            }
+            finally
+            {
+                dlg.Close();
+                Settle(window);
+            }
+        }
+        finally
+        {
+            window.Close();
+            serverCts.Cancel();
+            try { listener.Stop(); } catch { }
+            try { listener.Close(); } catch { }
+            try { serverTask.Wait(TimeSpan.FromSeconds(1)); } catch { }
         }
     }
 

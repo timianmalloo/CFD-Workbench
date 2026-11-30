@@ -106,6 +106,8 @@ public sealed class AssistantService
     public const string TelemetryEventName = "assistant.request";
     public const string ValidationContextExcerptKind = "validation-context";
     public const string EvalSystemPrompt = "CFD-Workbench assistant evaluation. Answer the request using the response contract below.";
+    /// <summary>Maximum bounded retries for a transient transport timeout during live evaluation (first-use schema compilation).</summary>
+    public const int MaxTransientTimeoutRetries = 1;
 
     private readonly ICredentialStore credentials;
     private readonly IAssistantSettingsStore settingsStore;
@@ -520,6 +522,13 @@ public sealed class AssistantService
 
         var suite = AssistantEvalSuite.GetSuiteDefinition();
         var itemResults = new List<AssistantEvalItemResult>(suite.Count);
+        var caseResults = new List<AssistantEvalCaseResult>();
+        var evalRedaction = new RedactionContext(
+            ActiveApiKey: liveApiKey,
+            AdditionalSecrets: [],
+            DrcAttributions: [],
+            KnownUserNames: BuildNonEmptyToken(Environment.UserName),
+            KnownHostNames: BuildNonEmptyToken(Environment.MachineName));
 
         foreach (var item in suite)
         {
@@ -541,14 +550,20 @@ public sealed class AssistantService
             foreach (var evalCase in item.Cases)
             {
                 ct.ThrowIfCancellationRequested();
-                string rawResponse;
+                AssistantEvalCaseResult caseResult;
+
                 // A case a correct model passes goes to the model, through the same payload builder the product uses
                 // (contract + validation context). A case only the validator can fail (ExpectShown == false) is the
                 // validator self-test and is scored on its fixture in both modes: a good model would answer it
                 // correctly and "fail" it. EVAL-GATE-SCORES-OWN-FIXTURES.
                 if (!liveWire || !AssistantEvalSuite.SentToModelWhenLive(evalCase))
                 {
-                    rawResponse = evalCase.ExpectedRawResponse;
+                    caseResult = AssistantEvalSuite.ScoreCaseWithResult(
+                        evalCase,
+                        evalCase.ExpectedRawResponse,
+                        sentToModel: false,
+                        durationMs: null,
+                        redaction: evalRedaction);
                 }
                 else
                 {
@@ -561,25 +576,62 @@ public sealed class AssistantService
                             ModelIdOverride: effectiveModelId,
                             ValidationContext: evalCase.ValidationInput),
                         settings,
-                        new RedactionContext(liveApiKey, [], [], [], []));
+                        evalRedaction);
 
-                    var resp = await transport.SendAsync(
-                        new LlmTransportRequest(
-                            ProviderKind: settings.ProviderKind,
-                            EndpointUrl: settings.EndpointUrl,
-                            ModelId: effectiveModelId,
-                            ApiKey: liveApiKey!,
-                            Payload: prepared.Payload,
-                            PerRequestMaxTokens: settings.PerRequestMaxTokens,
-                            TimeoutSeconds: settings.TimeoutSeconds,
-                            ResponseJsonSchema: ResponseSchemaFor(evalCase.ProposalKind)),
-                        ct).ConfigureAwait(false);
+                    // Explicit termination variant (GO6): retriesRemaining starts at MaxTransientTimeoutRetries (1)
+                    // and decrements by 1 on each timeout retry, guaranteeing <= 2 attempts. Non-timeout errors
+                    // (HTTP 404/401/403/429/500, truncation, refusal, network) never retry.
+                    LlmTransportResponse resp;
+                    int retriesRemaining = MaxTransientTimeoutRetries;
+                    long totalDurationMs = 0;
+                    while (true)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        resp = await transport.SendAsync(
+                            new LlmTransportRequest(
+                                ProviderKind: settings.ProviderKind,
+                                EndpointUrl: settings.EndpointUrl,
+                                ModelId: effectiveModelId,
+                                ApiKey: liveApiKey!,
+                                Payload: prepared.Payload,
+                                PerRequestMaxTokens: settings.PerRequestMaxTokens,
+                                TimeoutSeconds: settings.TimeoutSeconds,
+                                ResponseJsonSchema: ResponseSchemaFor(evalCase.ProposalKind)),
+                            ct).ConfigureAwait(false);
+                        totalDurationMs += Math.Max(0, resp.DurationMs);
 
-                    rawResponse = resp.Succeeded ? (resp.RawText ?? "") : "";
+                        if (resp.Succeeded ||
+                            resp.ErrorKind != AssistantTransportErrorKind.Timeout ||
+                            retriesRemaining <= 0)
+                        {
+                            break;
+                        }
+                        retriesRemaining--;
+                    }
+
+                    if (!resp.Succeeded)
+                    {
+                        string scrubbedMsg = ByokLlmTransport.ScrubSecrets(resp.ErrorMessage, liveApiKey);
+                        caseResult = AssistantEvalSuite.ScoreTransportFailure(
+                            evalCase,
+                            resp.ErrorCode,
+                            scrubbedMsg,
+                            durationMs: totalDurationMs,
+                            redaction: evalRedaction);
+                    }
+                    else
+                    {
+                        caseResult = AssistantEvalSuite.ScoreCaseWithResult(
+                            evalCase,
+                            resp.RawText ?? "",
+                            sentToModel: true,
+                            durationMs: totalDurationMs,
+                            redaction: evalRedaction);
+                    }
                 }
 
-                var outcome = AssistantEvalSuite.ScoreCaseResponse(evalCase, rawResponse);
-                if (outcome.Passed)
+                caseResults.Add(caseResult);
+                if (caseResult.Passed)
                     passed++;
             }
 
@@ -604,7 +656,8 @@ public sealed class AssistantService
             modelId: effectiveModelId,
             evaluatedAtUtc: clock(),
             items: itemResults,
-            mode: liveWire ? AssistantEvalMode.Live : AssistantEvalMode.Offline);
+            mode: liveWire ? AssistantEvalMode.Live : AssistantEvalMode.Offline,
+            caseResults: caseResults);
 
         var updatedReceipts = new List<AssistantModelEvalReceipt>(settings.EvalReceipts ?? []) { receipt };
         var updatedSettings = settings with { EvalReceipts = updatedReceipts };
@@ -616,6 +669,9 @@ public sealed class AssistantService
 
     private static string? ResponseSchemaFor(AssistantProposalKind kind) =>
         AssistantResponseContracts.TryGet(kind, out var contract) ? contract!.RenderJsonSchema() : null;
+
+    private static IReadOnlyList<string> BuildNonEmptyToken(string? raw) =>
+        string.IsNullOrWhiteSpace(raw) || raw.Trim().Length < 2 ? [] : [raw.Trim()];
 
     private RedactionContext BuildEffectiveRedactionContext(AssistantProviderKind providerKind, RedactionContext? callerContext)
     {

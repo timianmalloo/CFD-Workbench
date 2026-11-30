@@ -273,6 +273,11 @@
                                          FontFamily="{StaticResource MonoFontFamily}"
                                          Foreground="{DynamicResource MutedBrush}"
                                          TextWrapping="Wrap" />
+                              <TextBlock Text="{Binding DiagnosticText}"
+                                         IsVisible="{Binding HasDiagnostic}"
+                                         Classes="pnl-cell"
+                                         Foreground="{DynamicResource DangerBrush}"
+                                         TextWrapping="Wrap" />
                             </StackPanel>
                             <TextBlock Grid.Column="2"
                                        Text="{Binding StatusText}"

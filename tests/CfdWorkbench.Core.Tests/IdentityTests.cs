@@ -156,6 +156,7 @@ internal static class IdentityTests
         CandidateLadderTests.Run();
         AssistantDomainTests.Run();
         AssistantEvalTests.Run();
+        EvalGateHardeningTests.Run();
         NotebookTests.Run();
         RoundedTipTests.Run();
         TipCornerTests.Run();

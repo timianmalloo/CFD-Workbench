@@ -305,6 +305,32 @@ public static class PromptRedactor
         return (result, count);
     }
 
+    /// <summary>
+    /// Scrubs secrets, DRC attributions, file paths, hostnames, usernames, and control characters from a short
+    /// diagnostic string (such as an evaluation case reason) and bounds its length so persisted receipts never leak
+    /// credentials or PII and stay well within the 64 KiB settings cap.
+    /// </summary>
+    public static string RedactDiagnosticText(string? text, RedactionContext? context = null, int maxChars = 280)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return "";
+
+        var counts = new MutableCounts();
+        string cleaned = ApplyRedactionPasses(NormalizeLf(text), context ?? RedactionContext.Empty, counts);
+        cleaned = ControlByteRegex.Replace(cleaned, " ")
+            .Replace('\n', ' ')
+            .Replace('\r', ' ')
+            .Replace('\t', ' ')
+            .Trim();
+
+        while (cleaned.Contains("  ", StringComparison.Ordinal))
+            cleaned = cleaned.Replace("  ", " ", StringComparison.Ordinal);
+
+        if (maxChars > 3 && cleaned.Length > maxChars)
+            cleaned = cleaned[..(maxChars - 3)].TrimEnd() + "...";
+        return cleaned;
+    }
+
     private static string ApplyRedactionPasses(string text, RedactionContext context, MutableCounts counts)
     {
         if (string.IsNullOrEmpty(text))

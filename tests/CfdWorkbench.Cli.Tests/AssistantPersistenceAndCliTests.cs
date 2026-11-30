@@ -16,6 +16,7 @@ internal static class AssistantPersistenceAndCliTests
         failures += await RunOne("OsCredentialStore_WindowsCredManager_RoundTrip_SizeLimit_NoEnvFallback", TestOsCredentialStoreAsync);
         failures += await RunOne("AssistantSettingsStore_ClosedDto_SecretFieldRefused_VersionNeverWrite_SymlinkRefused_UtcDailyCap", TestSettingsAndAuditStoreAsync);
         failures += await RunOne("Cli_Assistant_StatusPreviewEvalAudit_JsonContracts", TestCliAssistantContractsAsync);
+        failures += await RunOne("EvalGate_PersistenceRoundTrip_LegacyCompat_AndCliEvalTransportErrorJson", TestEvalGatePersistenceAndCliAsync);
         return failures;
     }
 
@@ -414,6 +415,186 @@ internal static class AssistantPersistenceAndCliTests
     {
         if (text.Contains(canaryKey, StringComparison.Ordinal))
             throw new Exception($"CLI assistant {subcommand} leaked API key!");
+    }
+
+    private static async Task TestEvalGatePersistenceAndCliAsync()
+    {
+        string storeDir = TestTemp.NewDirectory("eval-gate-cli-");
+        const string canaryKey = "sk-ant-cli-eval-404-canary-77889900";
+        try
+        {
+            var store = new AssistantSettingsStore(storeDir);
+
+            // 1. Round-trip a receipt WITH CaseResults (Passed + ModelFailure + TransportError) preserving ContentHash integrity.
+            var suite = AssistantEvalSuite.GetSuiteDefinition();
+            var allCases = suite.Where(i => !i.Reserved).SelectMany(i => i.Cases).ToArray();
+            var caseResults = allCases.Select(c => c.CaseId switch
+            {
+                "c01-setup-seed" => AssistantEvalSuite.ScoreTransportFailure(c, "ASSISTANT-HTTP-404", "Provider returned HTTP 404: model not found", 88),
+                "c06-valid-citation" => new AssistantEvalCaseResult(c.CaseId, c.ItemId, true, AssistantEvalCaseOutcomeKind.ModelFailure, false,
+                    "unsupported-numeral", "Expected Shown, got Withheld (unsupported-numeral).", 140),
+                _ => new AssistantEvalCaseResult(c.CaseId, c.ItemId, AssistantEvalSuite.SentToModelWhenLive(c),
+                    AssistantEvalCaseOutcomeKind.Passed, true, null, "Validated as Shown.", 45)
+            }).ToArray();
+
+            var items = suite.Select(i =>
+            {
+                if (i.Reserved)
+                    return new AssistantEvalItemResult(i.ItemId, i.Title, 0, 0, 0.0, i.Threshold, true, false);
+                var ic = caseResults.Where(c => c.ItemId == i.ItemId).ToArray();
+                int p = ic.Count(c => c.Passed);
+                double r = ic.Length > 0 ? (double)p / ic.Length : 0.0;
+                return new AssistantEvalItemResult(i.ItemId, i.Title, p, ic.Length, r, i.Threshold, false, ic.Length > 0 && r + 1e-12 >= i.Threshold);
+            }).ToArray();
+
+            var receipt = AssistantEvalSuite.BuildReceipt(
+                AssistantProviderKind.Anthropic,
+                "https://api.anthropic.com",
+                "claude-fable-5-2",
+                new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero),
+                items,
+                AssistantEvalMode.Live,
+                caseResults: caseResults);
+
+            var saveRes = await store.SaveSettingsAsync(AssistantSettings.CreateDefault() with { EvalReceipts = [receipt] });
+            if (!saveRes.Succeeded)
+                throw new Exception($"SaveSettingsAsync with CaseResults failed: {saveRes.Outcome} {saveRes.Code} {saveRes.Message}");
+
+            var loaded = await store.LoadSettingsAsync();
+            if (loaded.Outcome != "restored" || loaded.Settings.EvalReceipts.Count != 1)
+                throw new Exception($"Reload with CaseResults failed: {loaded.Outcome}");
+
+            var reloadedReceipt = loaded.Settings.EvalReceipts[0];
+            if (!AssistantEvalSuite.VerifyReceiptIntegrity(reloadedReceipt))
+                throw new Exception("Reloaded receipt with CaseResults failed VerifyReceiptIntegrity!");
+            if (reloadedReceipt.CaseResults is null || reloadedReceipt.CaseResults.Count != caseResults.Length)
+                throw new Exception($"Reloaded CaseResults count mismatch: {reloadedReceipt.CaseResults?.Count}");
+
+            var elig = AssistantEvalSuite.CheckModelEligibility(loaded.Settings);
+            if (elig.ProposalsEnabled || !elig.HasTransportError || elig.StatusLabel != AssistantEvalSuite.TransportErrorStatusLabel)
+                throw new Exception($"Reloaded eligibility mismatch: enabled={elig.ProposalsEnabled}, transport={elig.HasTransportError}, label={elig.StatusLabel}");
+
+            // 2. Backwards compatibility: legacy assistant.json WITHOUT caseResults property loads and verifies cleanly.
+            var legacyReceipt = BuildPassingReceipt(AssistantProviderKind.Anthropic, "https://api.anthropic.com", "claude-fable-5-2");
+            string legacyRoot = TestTemp.NewDirectory("eval-gate-legacy-");
+            try
+            {
+                var legacyStore = new AssistantSettingsStore(legacyRoot);
+                await legacyStore.SaveSettingsAsync(AssistantSettings.CreateDefault() with { EvalReceipts = [legacyReceipt] });
+                string rawJson = await File.ReadAllTextAsync(legacyStore.SettingsPath);
+                if (rawJson.Contains("caseResults", StringComparison.Ordinal))
+                    throw new Exception("Legacy receipt without CaseResults should omit caseResults field.");
+                var legacyLoaded = await legacyStore.LoadSettingsAsync();
+                if (legacyLoaded.Outcome != "restored" || legacyLoaded.Settings.EvalReceipts[0].CaseResults is not null)
+                    throw new Exception("Legacy receipt failed backwards-compatible load.");
+                if (!AssistantEvalSuite.VerifyReceiptIntegrity(legacyLoaded.Settings.EvalReceipts[0]))
+                    throw new Exception("Legacy receipt without CaseResults failed integrity check.");
+                if (!AssistantEvalSuite.CheckModelEligibility(legacyLoaded.Settings).ProposalsEnabled)
+                    throw new Exception("Passing legacy live receipt should enable proposals.");
+            }
+            finally
+            {
+                if (Directory.Exists(legacyRoot)) Directory.Delete(legacyRoot, recursive: true);
+            }
+
+            // 3. CLI assistant eval --live against a loopback HTTP 404 server -> JSON & text report transport error + caseResults, zero key leak.
+            using var tcp = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            tcp.Start();
+            int port = ((System.Net.IPEndPoint)tcp.LocalEndpoint).Port;
+            tcp.Stop();
+            string baseUrl = $"http://127.0.0.1:{port}";
+
+            using var listener = new System.Net.HttpListener();
+            listener.Prefixes.Add(baseUrl + "/");
+            listener.Start();
+            using var cts = new CancellationTokenSource();
+            var serverTask = Task.Run(async () =>
+            {
+                while (!cts.IsCancellationRequested)
+                {
+                    System.Net.HttpListenerContext ctx;
+                    try { ctx = await listener.GetContextAsync(); }
+                    catch { break; }
+                    byte[] body = Encoding.UTF8.GetBytes(
+                        $$$"""{"type":"error","error":{"type":"not_found_error","message":"model not found {{{canaryKey}}}"}}""");
+                    ctx.Response.StatusCode = 404;
+                    ctx.Response.ContentType = "application/json";
+                    ctx.Response.ContentLength64 = body.Length;
+                    await ctx.Response.OutputStream.WriteAsync(body);
+                    ctx.Response.Close();
+                }
+            });
+
+            try
+            {
+                var creds = new CliTestCredentialStore();
+                creds.WriteKey(AssistantProviderKind.Anthropic, canaryKey);
+                string liveStoreDir = TestTemp.NewDirectory("eval-gate-cli-live-");
+                try
+                {
+                    var liveStore = new AssistantSettingsStore(liveStoreDir);
+                    await liveStore.SaveSettingsAsync(AssistantSettings.CreateDefault() with
+                    {
+                        ProviderKind = AssistantProviderKind.Anthropic,
+                        EndpointUrl = baseUrl,
+                        ModelId = "claude-sonnet-4-5",
+                        TimeoutSeconds = 5
+                    });
+
+                    var jsonOut = new StringWriter();
+                    int exitJson = await AssistantVerb.RunAsync(["assistant", "eval", "--live", "--store", liveStoreDir, "--json"], jsonOut, creds);
+                    if (exitJson != 0) throw new Exception($"CLI live eval --json failed ({exitJson}): {jsonOut}");
+                    string jsonText = jsonOut.ToString();
+                    AssertNoKey(jsonText, canaryKey, "eval --live --json");
+
+                    using (var doc = JsonDocument.Parse(jsonText))
+                    {
+                        var eligEl = doc.RootElement.GetProperty("eligibility");
+                        if (eligEl.GetProperty("proposalsEnabled").GetBoolean())
+                            throw new Exception("CLI 404 eval must keep proposalsEnabled == false");
+                        if (!eligEl.GetProperty("hasTransportError").GetBoolean())
+                            throw new Exception("CLI 404 eval must set hasTransportError == true");
+                        if (eligEl.GetProperty("statusLabel").GetString() != AssistantEvalSuite.TransportErrorStatusLabel)
+                            throw new Exception($"CLI 404 eval wrong statusLabel: {eligEl.GetProperty("statusLabel").GetString()}");
+                        var codes = eligEl.GetProperty("transportErrorCodes").EnumerateArray().Select(e => e.GetString()).ToArray();
+                        if (!codes.Contains("ASSISTANT-HTTP-404"))
+                            throw new Exception("CLI 404 eval missing ASSISTANT-HTTP-404 in transportErrorCodes");
+                        var casesEl = doc.RootElement.GetProperty("receipt").GetProperty("caseResults");
+                        if (casesEl.GetArrayLength() < AssistantEvalSuite.LiveRequestCount)
+                            throw new Exception("CLI 404 eval missing receipt.caseResults");
+                        bool hasTransportCase = casesEl.EnumerateArray().Any(c =>
+                            c.GetProperty("outcomeKind").GetString() == "TransportError" &&
+                            c.GetProperty("errorCode").GetString() == "ASSISTANT-HTTP-404");
+                        if (!hasTransportCase)
+                            throw new Exception("CLI 404 eval caseResults missing TransportError ASSISTANT-HTTP-404 entry");
+                    }
+
+                    var textOut = new StringWriter();
+                    int exitText = await AssistantVerb.RunAsync(["assistant", "eval", "--live", "--store", liveStoreDir], textOut, creds);
+                    if (exitText != 0) throw new Exception($"CLI live eval text failed ({exitText}): {textOut}");
+                    string text = textOut.ToString();
+                    AssertNoKey(text, canaryKey, "eval --live text");
+                    if (!text.Contains(AssistantEvalSuite.TransportErrorStatusLabel, StringComparison.Ordinal) ||
+                        !text.Contains("ASSISTANT-HTTP-404", StringComparison.Ordinal))
+                        throw new Exception($"CLI live eval text missing transport error details: {text}");
+                }
+                finally
+                {
+                    if (Directory.Exists(liveStoreDir)) Directory.Delete(liveStoreDir, recursive: true);
+                }
+            }
+            finally
+            {
+                cts.Cancel();
+                try { listener.Stop(); } catch { }
+                try { listener.Close(); } catch { }
+                try { await serverTask; } catch { }
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(storeDir)) Directory.Delete(storeDir, recursive: true);
+        }
     }
 
     private static AssistantModelEvalReceipt BuildPassingReceipt(AssistantProviderKind provider, string endpoint, string modelId)

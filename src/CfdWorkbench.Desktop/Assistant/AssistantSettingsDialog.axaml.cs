@@ -333,7 +333,8 @@ public partial class AssistantSettingsDialog : Window
     {
         EvalStatusBadgeText.Text = eligibility.StatusLabel;
         bool passed = eligibility.ProposalsEnabled && eligibility.MatchingReceipt is not null;
-        bool failed = !passed && eligibility.FailingItemIds.Count > 0;
+        bool hasTransportErr = !passed && eligibility.HasTransportError;
+        bool failed = !passed && (hasTransportErr || eligibility.FailingItemIds.Count > 0);
         EvalStatusBanner.Classes.Set("eval-pass", passed);
         EvalStatusBanner.Classes.Set("eval-fail", failed);
 
@@ -342,9 +343,20 @@ public partial class AssistantSettingsDialog : Window
             EvalStatusDetailText.Text = AssistantCopy.EvalPassedStatus(
                 receipt.ModelId, receipt.EvaluatedAtUtc, receipt.EvalThresholdsVersion);
         }
+        else if (hasTransportErr)
+        {
+            var codes = eligibility.TransportErrorCodes ?? [];
+            string detail = AssistantCopy.EvalTransportErrorDetail(codes);
+            if (codes.Contains("ASSISTANT-TIMEOUT", StringComparer.Ordinal))
+                detail = $"{detail} {AssistantCopy.EvalTimeoutRetryHint}";
+            string caseSummary = AssistantCopy.FormatFailingCasesSummary(eligibility.FailingCases);
+            EvalStatusDetailText.Text = string.IsNullOrEmpty(caseSummary)
+                ? detail
+                : $"{detail} {AssistantCopy.EvalCaseFailureHeading}: {caseSummary}";
+        }
         else if (failed)
         {
-            EvalStatusDetailText.Text = AssistantCopy.EvalFailedStatus(eligibility.FailingItemIds);
+            EvalStatusDetailText.Text = AssistantCopy.EvalFailedStatus(eligibility.FailingItemIds, eligibility.FailingCases);
         }
         else
         {
@@ -354,6 +366,10 @@ public partial class AssistantSettingsDialog : Window
         var rows = new List<EvalRowItem>();
         var suite = AssistantEvalSuite.GetSuiteDefinition();
         var byId = eligibility.MatchingReceipt?.Items.ToDictionary(i => i.ItemId, StringComparer.Ordinal);
+        var failingCasesByItem = (eligibility.MatchingReceipt?.CaseResults ?? [])
+            .Where(c => !c.Passed)
+            .GroupBy(c => c.ItemId, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
         foreach (var def in suite)
         {
             if (def.Reserved)
@@ -362,10 +378,18 @@ public partial class AssistantSettingsDialog : Window
             }
             else if (byId is not null && byId.TryGetValue(def.ItemId, out var res))
             {
-                string status = res.MetThreshold ? "PASS" : "FAIL";
+                failingCasesByItem.TryGetValue(def.ItemId, out var itemFails);
+                bool itemTransportErr = itemFails is { Length: > 0 } &&
+                    itemFails.Any(c => c.OutcomeKind == AssistantEvalCaseOutcomeKind.TransportError);
+                string status = itemTransportErr
+                    ? AssistantCopy.EvalItemTransportErrorStatus
+                    : res.MetThreshold ? "PASS" : "FAIL";
                 string score = string.Create(CultureInfo.InvariantCulture,
                     $"{res.PassedCases}/{res.TotalCases} ({res.PassRate * 100:0.#}% vs >= {res.Threshold * 100:0.#}%)");
-                rows.Add(new EvalRowItem(res.ItemId, def.Title, score, status, IsReserved: false, HasRun: true));
+                string? diag = itemFails is { Length: > 0 }
+                    ? AssistantCopy.FormatFailingCasesSummary(itemFails)
+                    : null;
+                rows.Add(new EvalRowItem(res.ItemId, def.Title, score, status, IsReserved: false, HasRun: true, DiagnosticText: diag));
             }
             else
             {
