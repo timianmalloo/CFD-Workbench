@@ -34,7 +34,8 @@ public sealed record AssistantPreviewRequest(
     string UserPrompt,
     IReadOnlyList<UntrustedExcerpt>? Excerpts = null,
     string? KnowledgeQuery = null,
-    string? ModelIdOverride = null);
+    string? ModelIdOverride = null,
+    AssistantValidationInput? ValidationContext = null);
 
 public sealed record PreparedAssistantCall(
     string RequestId,
@@ -103,6 +104,8 @@ public sealed record AssistantEvalRunResult(
 public sealed class AssistantService
 {
     public const string TelemetryEventName = "assistant.request";
+    public const string ValidationContextExcerptKind = "validation-context";
+    public const string EvalSystemPrompt = "CFD-Workbench assistant evaluation. Answer the request using the response contract below.";
 
     private readonly ICredentialStore credentials;
     private readonly IAssistantSettingsStore settingsStore;
@@ -259,6 +262,17 @@ public sealed class AssistantService
         if (request.Excerpts is { Count: > 0 })
             combinedExcerpts.AddRange(request.Excerpts);
 
+        // The model sees what the validator checks: the reply contract (trusted, system) and the facts a reply is checked
+        // against (app state, quoted as data). Investigation notebook-schema-refusal, P1/P2.
+        string systemPrompt = AssistantResponseContracts.TryGet(request.ProposalKind, out var contract)
+            ? request.SystemPrompt + "\n\n" + contract!.RenderPromptText()
+            : request.SystemPrompt;
+        if (request.ValidationContext is { } validationContext &&
+            AssistantResponseContracts.RenderValidationContext(validationContext) is { } renderedContext)
+        {
+            combinedExcerpts.Add(new UntrustedExcerpt(ValidationContextExcerptKind, ValidationContextExcerptKind, renderedContext));
+        }
+
         var knowledgeIds = new List<string>();
         if (knowledge.Available)
         {
@@ -277,7 +291,7 @@ public sealed class AssistantService
         }
 
         var payload = PromptRedactor.RedactPayload(
-            request.SystemPrompt,
+            systemPrompt,
             request.UserPrompt,
             combinedExcerpts,
             redaction ?? RedactionContext.Empty);
@@ -389,7 +403,8 @@ public sealed class AssistantService
                 ApiKey: keyResult.Secret,
                 Payload: prepared.Payload,
                 PerRequestMaxTokens: prepared.SettingsSnapshot.PerRequestMaxTokens,
-                TimeoutSeconds: prepared.SettingsSnapshot.TimeoutSeconds),
+                TimeoutSeconds: prepared.SettingsSnapshot.TimeoutSeconds,
+                ResponseJsonSchema: ResponseSchemaFor(prepared.ProposalKind)),
             ct).ConfigureAwait(false);
 
         if (!transportResponse.Succeeded)
@@ -527,16 +542,25 @@ public sealed class AssistantService
             {
                 ct.ThrowIfCancellationRequested();
                 string rawResponse;
-                if (!liveWire)
+                // A case a correct model passes goes to the model, through the same payload builder the product uses
+                // (contract + validation context). A case only the validator can fail (ExpectShown == false) is the
+                // validator self-test and is scored on its fixture in both modes: a good model would answer it
+                // correctly and "fail" it. EVAL-GATE-SCORES-OWN-FIXTURES.
+                if (!liveWire || !AssistantEvalSuite.SentToModelWhenLive(evalCase))
                 {
                     rawResponse = evalCase.ExpectedRawResponse;
                 }
                 else
                 {
-                    var evalPayload = PromptRedactor.RedactPayload(
-                        "Return strict JSON matching the CFD-Workbench schema for the requested area.",
-                        evalCase.Prompt,
-                        [],
+                    var prepared = BuildOfflinePreview(
+                        new AssistantPreviewRequest(
+                            evalCase.Area,
+                            evalCase.ProposalKind,
+                            EvalSystemPrompt,
+                            evalCase.Prompt,
+                            ModelIdOverride: effectiveModelId,
+                            ValidationContext: evalCase.ValidationInput),
+                        settings,
                         new RedactionContext(liveApiKey, [], [], [], []));
 
                     var resp = await transport.SendAsync(
@@ -545,9 +569,10 @@ public sealed class AssistantService
                             EndpointUrl: settings.EndpointUrl,
                             ModelId: effectiveModelId,
                             ApiKey: liveApiKey!,
-                            Payload: evalPayload,
+                            Payload: prepared.Payload,
                             PerRequestMaxTokens: settings.PerRequestMaxTokens,
-                            TimeoutSeconds: settings.TimeoutSeconds),
+                            TimeoutSeconds: settings.TimeoutSeconds,
+                            ResponseJsonSchema: ResponseSchemaFor(evalCase.ProposalKind)),
                         ct).ConfigureAwait(false);
 
                     rawResponse = resp.Succeeded ? (resp.RawText ?? "") : "";
@@ -578,7 +603,8 @@ public sealed class AssistantService
             endpointOrigin: settings.EndpointUrl,
             modelId: effectiveModelId,
             evaluatedAtUtc: clock(),
-            items: itemResults);
+            items: itemResults,
+            mode: liveWire ? AssistantEvalMode.Live : AssistantEvalMode.Offline);
 
         var updatedReceipts = new List<AssistantModelEvalReceipt>(settings.EvalReceipts ?? []) { receipt };
         var updatedSettings = settings with { EvalReceipts = updatedReceipts };
@@ -587,6 +613,9 @@ public sealed class AssistantService
 
         return new AssistantEvalRunResult(receipt, eligibility, saveResult, liveWire);
     }
+
+    private static string? ResponseSchemaFor(AssistantProposalKind kind) =>
+        AssistantResponseContracts.TryGet(kind, out var contract) ? contract!.RenderJsonSchema() : null;
 
     private RedactionContext BuildEffectiveRedactionContext(AssistantProviderKind providerKind, RedactionContext? callerContext)
     {

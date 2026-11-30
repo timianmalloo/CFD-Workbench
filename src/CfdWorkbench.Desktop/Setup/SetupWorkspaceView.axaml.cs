@@ -151,11 +151,15 @@ public partial class SetupWorkspaceView : UserControl
         string prompt = (LanguagePromptBox.Text ?? "").Trim();
         if (string.IsNullOrWhiteSpace(prompt)) return;
 
+        var valInput = new CfdWorkbench.Core.Assistant.AssistantValidationInput(
+            CfdWorkbench.Core.Assistant.AssistantArea.Setup,
+            CfdWorkbench.Core.Assistant.AssistantProposalKind.SetupSeed);
         var preview = await assistantHub.PreparePreviewAsync(new CfdWorkbench.Analysis.Assistant.AssistantPreviewRequest(
             CfdWorkbench.Core.Assistant.AssistantArea.Setup,
             CfdWorkbench.Core.Assistant.AssistantProposalKind.SetupSeed,
-            "Return strict setup-seed JSON with Stated/Inferred/Defaulted provenance.",
-            prompt));
+            "Seed the setup from the user's description, tagging each field Stated, Inferred or Defaulted.",
+            prompt,
+            ValidationContext: valInput));
         if (!preview.Allowed || preview.Prepared is null)
         {
             LanguageStatusText.Text = preview.Message ?? Assistant.AssistantCopy.NoKeyNotice;
@@ -168,9 +172,7 @@ public partial class SetupWorkspaceView : UserControl
             var dlg = new Assistant.AssistantConsentPreviewDialog(
                 assistantHub,
                 preview.Prepared,
-                new CfdWorkbench.Core.Assistant.AssistantValidationInput(
-                    CfdWorkbench.Core.Assistant.AssistantArea.Setup,
-                    CfdWorkbench.Core.Assistant.AssistantProposalKind.SetupSeed))
+                valInput)
             {
                 RequestedThemeVariant = owner.ActualThemeVariant
             };

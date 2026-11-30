@@ -131,11 +131,26 @@ public static class Wave11AiUiTests
                 Require(NeedText(settingsDlg, "EvalStatusBadgeText") == AssistantEvalSuite.UnevaluatedStatusLabel,
                     $"Expected '{AssistantEvalSuite.UnevaluatedStatusLabel}', got '{NeedText(settingsDlg, "EvalStatusBadgeText")}'");
 
-                // Run 9-item evaluation (plus 10th Reserved) unlocks proposals.
+                // The offline run is a validator self-test: it never unlocks proposals and says so (EVAL-GATE-SCORES-OWN-FIXTURES).
+                Require(settingsDlg.UseLiveWireEval, "The settings dialog runs the live evaluation by default");
+                Require(NeedText(settingsDlg, "EvalCostText") == AssistantCopy.LiveEvaluationCostNote && AssistantCopy.LiveEvaluationCostNote.Contains($" {AssistantEvalSuite.LiveRequestCount} requests", StringComparison.Ordinal),
+                    $"The request count a live run costs must be shown before the run, got '{NeedText(settingsDlg, "EvalCostText")}'");
+                settingsDlg.UseLiveWireEval = false;
                 Pump(settingsDlg.RunEvaluationNowAsync());
                 Settle(settingsDlg);
                 Settle(window);
-                Require(controller.Assistant.Eligibility.ProposalsEnabled, "9-item eval must enable proposals");
+                Require(!controller.Assistant.Eligibility.ProposalsEnabled, "An offline self-test must not enable proposals");
+                Require(NeedText(settingsDlg, "SettingsFeedbackText") == AssistantCopy.OfflineSelfTestNotice,
+                    $"Offline run must show '{AssistantCopy.OfflineSelfTestNotice}', got '{NeedText(settingsDlg, "SettingsFeedbackText")}'");
+                Require(NeedText(settingsDlg, "EvalStatusBadgeText") == AssistantEvalSuite.UnevaluatedStatusLabel,
+                    $"Offline run must leave '{AssistantEvalSuite.UnevaluatedStatusLabel}', got '{NeedText(settingsDlg, "EvalStatusBadgeText")}'");
+
+                // A passing live receipt (12 items: 11 active + 1 reserved) unlocks proposals.
+                Pump(SeedPassingLiveReceiptAsync(controller.Assistant));
+                Pump(settingsDlg.RefreshFromStoreAsync());
+                Settle(settingsDlg);
+                Settle(window);
+                Require(controller.Assistant.Eligibility.ProposalsEnabled, "A passing live eval must enable proposals");
                 Require(NeedText(settingsDlg, "EvalStatusBadgeText") == AssistantEvalSuite.EvaluatedStatusLabel,
                     $"Expected '{AssistantEvalSuite.EvaluatedStatusLabel}', got '{NeedText(settingsDlg, "EvalStatusBadgeText")}'");
                 Require(NeedText(rail, "BadgeSettingsText") == AssistantCopy.BadgeKeySet,
@@ -216,8 +231,8 @@ public static class Wave11AiUiTests
             Pump(controller.Assistant.SaveSettingsAsync(loopSettings));
             var saveKey = controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, testKey);
             Require(saveKey.Succeeded, "Saving loopback API key failed");
-            var evalRes = Pump(controller.Assistant.RunEvaluationAsync(liveWire: false));
-            Require(evalRes.Eligibility.ProposalsEnabled, "9-item eval failed to enable proposals");
+            var evalRes = Pump(SeedPassingLiveReceiptAsync(controller.Assistant));
+            Require(evalRes.ProposalsEnabled, "Passing live receipt failed to enable proposals");
             Settle(window);
 
             // ---- Area 1: Setup (SET-02 / SET-03) ----
@@ -737,7 +752,7 @@ public static class Wave11AiUiTests
                 ModelId = "claude-w12b-drift"
             }));
             Require(controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, testKey).Succeeded, "Save key failed");
-            Require(Pump(controller.Assistant.RunEvaluationAsync(liveWire: false)).Eligibility.ProposalsEnabled, "Eval failed");
+            Require(Pump(SeedPassingLiveReceiptAsync(controller.Assistant)).ProposalsEnabled, "Eval failed");
 
             string oldAcceptedId = controller.Inspection!.Authored.Binding.AcceptedId
                 ?? throw new InvalidOperationException("No initial AcceptedId");
@@ -869,7 +884,7 @@ public static class Wave11AiUiTests
                 ModelId = "claude-w12b-busy"
             }));
             Require(controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, testKey).Succeeded, "Save key failed");
-            Require(Pump(controller.Assistant.RunEvaluationAsync(liveWire: false)).Eligibility.ProposalsEnabled, "Eval failed");
+            Require(Pump(SeedPassingLiveReceiptAsync(controller.Assistant)).ProposalsEnabled, "Eval failed");
 
             var prep = Pump(controller.Assistant.PreparePreviewAsync(
                 new AssistantPreviewRequest(AssistantArea.Setup, AssistantProposalKind.SetupSeed, "Return setup-seed JSON.", "Surf foil 80 kg")));
@@ -1021,7 +1036,9 @@ public static class Wave11AiUiTests
                     "R2-11: AssistantSettingsDialog must provide EvalBusyBanner and CancelEvalButton");
 
                 controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, "sk-ant-w12b-settings-123456");
-                Pump(dlg.RunEvaluationNowAsync());
+                dlg.UseLiveWireEval = false; // a test never reaches a real endpoint; the live run is proven on a loopback model
+                Pump(SeedPassingLiveReceiptAsync(controller.Assistant));
+                Pump(dlg.RefreshFromStoreAsync());
                 Settle(dlg);
                 Require(banner.Classes.Contains("eval-pass") && !banner.Classes.Contains("eval-fail"),
                     "R2-10: Passing evaluation must apply .eval-pass (PrimaryBrush border) to EvalStatusBanner");
@@ -1040,7 +1057,8 @@ public static class Wave11AiUiTests
                     controller.Assistant.CurrentSettings.EndpointUrl,
                     controller.Assistant.CurrentSettings.ModelId,
                     DateTimeOffset.UtcNow.AddSeconds(5),
-                    failingItems);
+                    failingItems,
+                    AssistantEvalMode.Live);
                 Pump(controller.Assistant.SaveSettingsAsync(controller.Assistant.CurrentSettings with
                 {
                     EvalReceipts = [failedReceipt]
@@ -1093,7 +1111,7 @@ public static class Wave11AiUiTests
             var setupView = host.ModelView.SetupView;
             Require(!Need<TextBox>(setupView, "LanguagePromptBox").IsEnabled, "Setup prompt starts disabled without key");
             controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, "sk-ant-w12b-unified-112233");
-            Pump(controller.Assistant.RunEvaluationAsync(liveWire: false));
+            Pump(SeedPassingLiveReceiptAsync(controller.Assistant));
             Settle(window);
             Require(Need<TextBox>(setupView, "LanguagePromptBox").IsEnabled && Need<Button>(setupView, "LanguageSubmitButton").IsEnabled,
                 "R2-08: ShellHost.OnAssistantStateChanged must refresh SetupView immediately when key/eval changes without leaving Setup");
@@ -1386,6 +1404,25 @@ public static class Wave11AiUiTests
             try { loopTask.Wait(TimeSpan.FromSeconds(2)); } catch { }
             cts.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Stores an all-passing Live eval receipt for the hub's provider/endpoint and <paramref name="modelId"/> (default: the
+    /// settings model) - the precondition for a proposal path. An offline eval no longer enables proposals
+    /// (EVAL-GATE-SCORES-OWN-FIXTURES); the live run itself is proven in the Analysis harness against a loopback model.
+    /// </summary>
+    internal static async Task<ModelEligibilityStatus> SeedPassingLiveReceiptAsync(AssistantRuntimeHub hub, string? modelId = null)
+    {
+        var settings = (await hub.SettingsStore.LoadSettingsAsync().ConfigureAwait(false)).Settings;
+        var items = AssistantEvalSuite.GetSuiteDefinition()
+            .Select(def => def.Reserved
+                ? new AssistantEvalItemResult(def.ItemId, def.Title, 0, 0, 0.0, def.Threshold, true, false)
+                : new AssistantEvalItemResult(def.ItemId, def.Title, def.Cases.Count, def.Cases.Count, 1.0, def.Threshold, false, true))
+            .ToArray();
+        var receipt = AssistantEvalSuite.BuildReceipt(settings.ProviderKind, settings.EndpointUrl, modelId ?? settings.ModelId,
+            DateTimeOffset.UtcNow, items, AssistantEvalMode.Live);
+        await hub.SaveSettingsAsync(settings with { EvalReceipts = [.. settings.EvalReceipts, receipt] }).ConfigureAwait(false);
+        return AssistantEvalSuite.CheckModelEligibility(hub.CurrentSettings, hub.CurrentSettings.EvalReceipts, modelId);
     }
 
     private static void Pump(Task task)

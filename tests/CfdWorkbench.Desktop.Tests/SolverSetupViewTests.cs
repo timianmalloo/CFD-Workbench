@@ -384,7 +384,7 @@ public static class SolverSetupViewTests
                 Require(usageChip is not null && usageChip.Text!.Contains("Used ", StringComparison.Ordinal),
                     $"R2-08: SolverSetupView must display metered daily cap chip, got '{usageChip?.Text}'");
 
-                Pump(hub.RunEvaluationAsync(liveWire: false));
+                Pump(Wave11AiUiTests.SeedPassingLiveReceiptAsync(hub));
                 view.BindAssistant(hub);
                 Settle(window);
                 Require(hub.IsReadyForProposals, "Hub should be ready after passing 9-item eval");

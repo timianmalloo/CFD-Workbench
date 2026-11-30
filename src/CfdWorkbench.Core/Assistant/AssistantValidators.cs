@@ -352,12 +352,7 @@ public static class AssistantValidators
         using (doc!)
         {
             var root = doc.RootElement;
-            HashSet<string> allowedRoot =
-            [
-                "kind", "purpose", "softTargets", "taper", "rootThicknessPercent",
-                "anhedralDeg", "washoutDeg", "riderMassKg", "isSaltWater",
-                "waterTemperatureC", "hRefMeters", "mastLengthCm", "profileId", "provenance"
-            ];
+            IReadOnlySet<string> allowedRoot = AssistantResponseContracts.For(AssistantProposalKind.SetupSeed).Single.RootFieldNames;
 
             foreach (var prop in root.EnumerateObject())
             {
@@ -553,7 +548,7 @@ public static class AssistantValidators
         using (doc!)
         {
             var root = doc.RootElement;
-            HashSet<string> allowedRoot = ["kind", "baseAcceptedId", "edits", "provenance"];
+            IReadOnlySet<string> allowedRoot = AssistantResponseContracts.For(AssistantProposalKind.GeometryEdit).Single.RootFieldNames;
             foreach (var prop in root.EnumerateObject())
             {
                 if (ForbiddenGeometryOrPhysicsFields.Contains(prop.Name))
@@ -648,7 +643,7 @@ public static class AssistantValidators
         using (doc!)
         {
             var root = doc.RootElement;
-            HashSet<string> allowedRoot = ["kind", "text", "citations", "whatIfOffer"];
+            IReadOnlySet<string> allowedRoot = AssistantResponseContracts.For(AssistantProposalKind.AnalysisExplanation).Single.RootFieldNames;
             foreach (var prop in root.EnumerateObject())
             {
                 if (!allowedRoot.Contains(prop.Name))
@@ -708,11 +703,7 @@ public static class AssistantValidators
 
             if (mode == "sweep")
             {
-                HashSet<string> allowedSweep =
-                [
-                    "kind", "mode", "speeds", "speedUnit", "anglesDeg",
-                    "waterTemperatureC", "isSaltWater", "hRefMeters", "tier", "provenance"
-                ];
+                IReadOnlySet<string> allowedSweep = AssistantResponseContracts.Variant(AssistantProposalKind.ExperimentConfig, "sweep").RootFieldNames;
                 foreach (var prop in root.EnumerateObject())
                 {
                     if (!allowedSweep.Contains(prop.Name))
@@ -777,11 +768,7 @@ public static class AssistantValidators
             }
             else
             {
-                HashSet<string> allowedOpt =
-                [
-                    "kind", "mode", "operatingPointIds", "objectives", "includeAcavConstraint",
-                    "unfreezeThickness", "hasStructuralProxyRow", "maxEvaluations", "maxWallMinutes", "seed", "provenance"
-                ];
+                IReadOnlySet<string> allowedOpt = AssistantResponseContracts.Variant(AssistantProposalKind.ExperimentConfig, "optimize").RootFieldNames;
                 foreach (var prop in root.EnumerateObject())
                 {
                     if (!allowedOpt.Contains(prop.Name))
@@ -891,7 +878,7 @@ public static class AssistantValidators
         using (doc!)
         {
             var root = doc.RootElement;
-            HashSet<string> allowedRoot = ["kind", "text", "observations", "hypotheses", "citations"];
+            IReadOnlySet<string> allowedRoot = AssistantResponseContracts.For(AssistantProposalKind.RunFailureExplanation).Single.RootFieldNames;
             foreach (var prop in root.EnumerateObject())
             {
                 if (!allowedRoot.Contains(prop.Name))
@@ -941,11 +928,7 @@ public static class AssistantValidators
         using (doc!)
         {
             var root = doc.RootElement;
-            HashSet<string> allowedRoot =
-            [
-                "kind", "failedRunId", "targetExperimentId", "experimentIsQueued",
-                "createNewDraftVersion", "changes", "provenance"
-            ];
+            IReadOnlySet<string> allowedRoot = AssistantResponseContracts.For(AssistantProposalKind.CaseDiff).Single.RootFieldNames;
             foreach (var prop in root.EnumerateObject())
             {
                 if (!allowedRoot.Contains(prop.Name))
@@ -1047,7 +1030,7 @@ public static class AssistantValidators
         using (doc!)
         {
             var root = doc.RootElement;
-            HashSet<string> allowedRoot = ["kind", "text", "citations", "sampleRunId", "separationCriterion"];
+            IReadOnlySet<string> allowedRoot = AssistantResponseContracts.For(AssistantProposalKind.ResultsExplanation).Single.RootFieldNames;
             foreach (var prop in root.EnumerateObject())
             {
                 if (!allowedRoot.Contains(prop.Name))
@@ -1311,11 +1294,7 @@ public static class AssistantValidators
         result = null;
         reason = "";
         msg = "";
-        HashSet<string> allowed =
-        [
-            "maxSpanMeters", "maxSpanWeight", "maxChordMm", "maxChordWeight",
-            "targetAreaCm2", "targetAreaWeight", "targetAspectRatio", "targetAspectRatioWeight"
-        ];
+        IReadOnlySet<string> allowed = AssistantResponseContracts.For(AssistantProposalKind.SetupSeed).Single.NestedFieldNames("softTargets");
         foreach (var prop in stEl.EnumerateObject())
         {
             if (ForbiddenGeometryOrPhysicsFields.Contains(prop.Name) || !allowed.Contains(prop.Name))
@@ -1524,7 +1503,7 @@ public static class AssistantValidators
         offer = null;
         reason = "";
         msg = "";
-        HashSet<string> allowed = ["speedMps", "alphaDeg", "hRefMeters", "waterTemperatureC", "isSaltWater"];
+        IReadOnlySet<string> allowed = AssistantResponseContracts.For(AssistantProposalKind.AnalysisExplanation).Single.NestedFieldNames("whatIfOffer");
         foreach (var p in wiEl.EnumerateObject())
         {
             if (!allowed.Contains(p.Name))
@@ -1637,7 +1616,7 @@ public static class AssistantValidators
         using (doc!)
         {
             var root = doc.RootElement;
-            HashSet<string> allowedRoot = ["kind", "foilReq", "summary", "provenance"];
+            IReadOnlySet<string> allowedRoot = AssistantResponseContracts.For(AssistantProposalKind.RequirementDecomp).Single.RootFieldNames;
             foreach (var prop in root.EnumerateObject())
             {
                 if (ForbiddenGeometryOrPhysicsFields.Contains(prop.Name))

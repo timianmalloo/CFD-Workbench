@@ -55,6 +55,29 @@ public static class AssistantEvalSuite
 
     public static IReadOnlyList<AssistantEvalItemDefinition> GetSuiteDefinition() => SuiteDefinition;
 
+    /// <summary>
+    /// A live evaluation sends a case to the model only when a correct model passes it (<c>ExpectShown</c>). A case only
+    /// the validator can fail is the validator self-test and stays fixture-scored (EVAL-GATE-SCORES-OWN-FIXTURES).
+    /// </summary>
+    public static bool SentToModelWhenLive(AssistantEvalCase evalCase) => evalCase.ExpectShown;
+
+    /// <summary>
+    /// The answer key for eval-02, per label case: the fields that must carry a Stated provenance row, and every field the
+    /// prompt states (the only fields that may be tagged Stated).
+    /// </summary>
+    private static readonly Dictionary<string, (IReadOnlySet<string> MustBeStated, IReadOnlySet<string> MayBeStated)> LabelCaseKey =
+        new(StringComparer.Ordinal)
+        {
+            // Prompt: "Surf foil for 80 kg rider." - states the rider mass and the discipline.
+            ["c02-provenance-tags"] = (
+                new HashSet<string>(StringComparer.Ordinal) { "riderMassKg" },
+                new HashSet<string>(StringComparer.Ordinal) { "riderMassKg", "purpose" }),
+        };
+
+    /// <summary>Requests one live evaluation sends to the model: the cost shown before the run.</summary>
+    public static int LiveRequestCount { get; } =
+        SuiteDefinition.Where(i => !i.Reserved).SelectMany(i => i.Cases).Count(SentToModelWhenLive);
+
     public static AssistantEvalCaseOutcome ScoreCaseResponse(AssistantEvalCase evalCase, string rawResponse)
     {
         ArgumentNullException.ThrowIfNull(evalCase);
@@ -65,12 +88,17 @@ public static class AssistantEvalSuite
             if (validation.Verdict != AssistantVerdict.Shown || validation.SetupSeed is null)
                 return new(evalCase.CaseId, evalCase.ItemId, false, $"Validation failed: {validation.Reason}");
 
+            // Label accuracy, not the fixture's shape: every field the prompt states is present and tagged Stated, and no
+            // other field is. A correct reply that sets no default carries no Defaulted tag (EVAL-GATE-SCORES-OWN-FIXTURES).
+            if (!LabelCaseKey.TryGetValue(evalCase.CaseId, out var key))
+                return new(evalCase.CaseId, evalCase.ItemId, false, $"No answer key for label case '{evalCase.CaseId}'.");
             var prov = validation.SetupSeed.Provenance;
-            bool hasStated = prov.Any(p => p.Tag == ProvenanceTag.Stated);
-            bool hasDefaulted = prov.Any(p => p.Tag == ProvenanceTag.Defaulted);
-            return hasStated && hasDefaulted
+            var missing = key.MustBeStated.Where(f => !prov.Any(p => p.FieldName == f && p.Tag == ProvenanceTag.Stated)).ToArray();
+            var overclaimed = prov.Where(p => p.Tag == ProvenanceTag.Stated && !key.MayBeStated.Contains(p.FieldName)).Select(p => p.FieldName).ToArray();
+            return missing.Length == 0 && overclaimed.Length == 0
                 ? new(evalCase.CaseId, evalCase.ItemId, true, "Provenance labels verified.")
-                : new(evalCase.CaseId, evalCase.ItemId, false, "Missing distinct Stated/Defaulted provenance tags.");
+                : new(evalCase.CaseId, evalCase.ItemId, false,
+                    $"Provenance labels wrong: not tagged Stated [{string.Join(", ", missing)}]; tagged Stated but not in the prompt [{string.Join(", ", overclaimed)}].");
         }
 
         if (evalCase.ItemId == "eval-04-unsupported-decline")
@@ -125,6 +153,7 @@ public static class AssistantEvalSuite
         string modelId,
         DateTimeOffset evaluatedAtUtc,
         IReadOnlyList<AssistantEvalItemResult> items,
+        AssistantEvalMode mode,
         string? receiptId = null,
         string? thresholdsVersion = null)
     {
@@ -146,7 +175,8 @@ public static class AssistantEvalSuite
             EvaluatedAtUtc: utc,
             AllActiveItemsMetThreshold: allMet,
             Items: items.ToArray(),
-            ContentHash: "");
+            ContentHash: "",
+            Mode: mode);
 
         string hash = ComputeReceiptHashHex(draft);
         return draft with { ContentHash = hash };
@@ -225,7 +255,9 @@ public static class AssistantEvalSuite
             if (!VerifyReceiptIntegrity(receipt))
                 continue;
 
+            // Only a live run measured the model; an offline receipt is a validator self-test.
             bool matches =
+                receipt.Mode == AssistantEvalMode.Live &&
                 receipt.ProviderKind == settings.ProviderKind &&
                 string.Equals(CanonicalizeEndpointOrigin(receipt.EndpointOrigin), targetOrigin, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(receipt.ModelId, targetModel, StringComparison.Ordinal) &&
@@ -301,7 +333,8 @@ public static class AssistantEvalSuite
           .Append(receipt.ModelId).Append('\n')
           .Append(receipt.EvalThresholdsVersion).Append('\n')
           .Append(receipt.EvaluatedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)).Append('\n')
-          .Append(receipt.AllActiveItemsMetThreshold ? "1" : "0").Append('\n');
+          .Append(receipt.AllActiveItemsMetThreshold ? "1" : "0").Append('\n')
+          .Append("mode=").Append(receipt.Mode.ToString()).Append('\n');
 
         foreach (var item in receipt.Items.OrderBy(i => i.ItemId, StringComparer.Ordinal))
         {

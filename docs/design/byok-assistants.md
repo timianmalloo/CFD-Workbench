@@ -265,10 +265,10 @@ public sealed record AssistantSettings(
     int Version,                        // Must be 1
     AssistantProviderKind ProviderKind, // Anthropic | OpenAiCompatible
     string EndpointUrl,                 // Single configured HTTPS URL (or exact loopback HTTP)
-    string ModelId,                     // Non-empty model identifier; change triggers AI-06 lockout
-    int PerRequestMaxTokens,            // [128, 16384], default 2048
+    string ModelId,                     // Non-empty model identifier; change triggers AI-06 lockout; default claude-fable-5-2 (operator decision 2026-11-30)
+    int PerRequestMaxTokens,            // [128, 16384], default 8192 (2026-11-30: a live decomp reply measured 2,543 tokens)
     int DailyRequestCap,                // [1, 500], default 50
-    int TimeoutSeconds,                 // [5, 120], default 30
+    int TimeoutSeconds,                 // [5, 120], default 90 (Fable decomp brief measured 40.7 s); the transport clamps to the same range
     IReadOnlyList<AssistantModelEvalReceipt> EvalReceipts);
 
 public sealed record AssistantEvalItemResult(
@@ -490,6 +490,10 @@ public interface IAssistantSettingsStore
       AssistantModelEvalReceipt? MatchingReceipt,
       IReadOnlyList<string> FailingItemIds);
   ```
+  - **Only a `Live` receipt counts** (`AssistantEvalMode`, 2026-11-30, `docs/investigations/notebook-schema-refusal.md`
+    P3): an `Offline` run scores the suite's own fixtures and is a validator self-test that never enables proposals. A
+    receipt persisted before `mode` existed reads as `Offline`; `mode` is inside the content hash, so flipping it fails
+    integrity.
   - Looks up the latest receipt whose `(ProviderKind, EndpointOrigin, ModelId, EvalThresholdsVersion)` all match
     (ordinal-exact on `ModelId` and `EvalThresholdsVersion`, ordinal-ignore-case on canonical `EndpointOrigin`) AND
     whose `VerifyReceiptIntegrity(receipt)` passes (recomputed SHA-256 over canonical receipt payload).
@@ -672,7 +676,7 @@ Zero new NuGet packages — `.NET 10` BCL `SocketsHttpHandler` + `HttpClient`:
     6. Appends `AssistantAuditEntry` via `IAssistantSettingsStore.AppendAuditEntryAsync` and emits `assistant.request` telemetry event.
     7. Returns `AssistantExecutionResult` (`Verdict`, validated typed proposal or withheld/refused reason, `AuditEntry`, `FallbackText`).
   - **`RecordDeclinedAsync(PreparedAssistantCall prepared, CancellationToken ct)`:** Appends audit entry with `consentAction: "declined"`, `verdict: "declined"`, zero network call.
-  - **`RunEvaluationAsync(bool liveWire, CancellationToken ct)`:** Runs the 9 active `AssistantEvalSuite` items (plus item 10 marked `Reserved`), persists `AssistantModelEvalReceipt` via `SaveSettingsAsync`, and returns `ModelEligibilityStatus`.
+  - **`RunEvaluationAsync(bool liveWire, CancellationToken ct)`:** Runs the active `AssistantEvalSuite` items (reserved items marked `Reserved`) and persists an `AssistantModelEvalReceipt` with `Mode`. Live: each case that expects a shown proposal is sent to the model through `BuildOfflinePreview` (system prompt + the kind's response contract + the case's validation context as quoted data + native JSON schema where the model supports it); refusal cases stay fixture-scored. Offline: fixture self-test only, never eligibility. Prompts: every `AssistantPreviewRequest` passes `ValidationContext`, and the payload carries `AssistantResponseContracts.For(kind).RenderPromptText()` - the same field lists the validators enforce. Transport: Anthropic `stop_reason` `max_tokens`/`refusal` and OpenAI `finish_reason` `length`/`content_filter` are typed errors (`ASSISTANT-RESPONSE-TRUNCATED`, `ASSISTANT-MODEL-REFUSED`).
 
 - **CLI `AssistantVerb.cs` + `Program.cs` (`src/CfdWorkbench.Cli/`):**
   - `cfd-workbench assistant status [--store <dir>] [--json]`

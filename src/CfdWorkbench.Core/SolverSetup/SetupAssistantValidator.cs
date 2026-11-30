@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using CfdWorkbench.Core.Assistant;
 
 namespace CfdWorkbench.Core.SolverSetup;
 
@@ -96,7 +97,7 @@ public static class SetupAssistantValidator
     {
         foreach (var prop in root.EnumerateObject())
         {
-            if (prop.Name is not ("kind" or "stepId"))
+            if (!AssistantResponseContracts.Variant(AssistantProposalKind.EnvironmentStep, "environment-step").RootFieldNames.Contains(prop.Name))
                 return Refused("extra-field:" + prop.Name,
                     $"Step refused: outside the allow-list — extra field '{prop.Name}' is not allowed.", context);
         }
@@ -122,7 +123,7 @@ public static class SetupAssistantValidator
     {
         foreach (var prop in root.EnumerateObject())
         {
-            if (prop.Name is not ("kind" or "text" or "citations"))
+            if (!AssistantResponseContracts.Variant(AssistantProposalKind.EnvironmentStep, "explanation").RootFieldNames.Contains(prop.Name))
                 return Refused("extra-field:" + prop.Name,
                     $"Step refused: outside the allow-list — extra field '{prop.Name}' is not allowed.", context);
         }

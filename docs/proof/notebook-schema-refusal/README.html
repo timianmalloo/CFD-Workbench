@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>Proof: notebook-schema-refusal</h1>
+<p>Run from the repo root (needs the .NET 10 SDK; no API key, no network):</p>
+<pre><code>dotnet run docs/proof/notebook-schema-refusal/probe.cs</code></pre>
+<p><code>probe.cs</code> references <code>src/CfdWorkbench.Analysis</code>. It calls the production validator (<code>AssistantValidators.ValidateResponse</code>) and the production payload builder (<code>PromptRedactor.RedactPayload</code>, <code>KnowledgeRetriever.LoadEmbedded</code>). It reads the private <code>NotebookOrchestrator.TrustedDecompDirective</code> constant by reflection, so the directive text is the shipped text.</p>
+<p>Observed 2026-11-30 (Windows 11 ARM64):</p>
+<pre><code>E1 valid          verdict=Shown reason=ok message=FoilReq 1.0 requirement decomposition validated.
+E1 valid+schema   verdict=Refused reason=extra-field:schema message=Proposal refused: unknown field &#x27;schema&#x27; is not allowed in requirement-decomp.
+E2 knowledge available=True
+E2 payload bytes=2300
+E2 contains &quot;foilReq&quot;        = False
+E2 contains foilReq          = False
+E2 contains &quot;provenance&quot;     = False
+E2 contains fieldName        = False
+E2 contains valueDisplay     = False
+E2 contains &quot;summary&quot;        = False
+E2 contains foilreq &quot;1.0&quot;    = False
+E2 contains allowed fields   = False
+E2 contains schema           = True</code></pre>
+<p>E1 shows the root key <code>schema</code> is necessary and sufficient for the operator&#x27;s exact message. E2 shows that the only shape word the model gets is &quot;schema&quot; (&quot;return strict JSON matching the requested schema&quot;), and that no schema is ever sent.</p></main></body></html>

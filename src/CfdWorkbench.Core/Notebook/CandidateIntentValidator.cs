@@ -96,13 +96,8 @@ public static class CandidateIntentValidator
     public const double MinSweepDeg = -10.0;
     public const double MaxSweepDeg = 30.0;
 
-    private static readonly HashSet<string> AllowedRootFields = new(StringComparer.Ordinal)
-    {
-        "kind", "spanMeters", "areaSquareMeters", "taper", "rootThicknessRatio",
-        "anhedralDeg", "washoutDeg", "sweepQuarterChordDeg",
-        "rootProfileId", "tipProfileId", "provenance",
-        "tipLeRadiusMm", "tipTeRadiusMm", "tipStyle", "tipCapRatio"
-    };
+    private static IReadOnlySet<string> AllowedRootFields =>
+        AssistantResponseContracts.For(AssistantProposalKind.CandidateIntentDelta).Single.RootFieldNames;
 
     public static CandidateIntentValidationResult Validate(string rawJson, CandidateValidationContext? context = null)
     {

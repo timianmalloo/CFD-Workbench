@@ -76,22 +76,26 @@ public sealed record AssistantSettings(
     public const int CurrentVersion = 1;
     public const int MinPerRequestMaxTokens = 128;
     public const int MaxPerRequestMaxTokens = 16_384;
-    public const int DefaultPerRequestMaxTokens = 2_048;
+    // A validated live RequirementDecomp reply measured 2,543 output tokens (docs/proof/assistant-live-eval); 2,048 cut it off.
+    public const int DefaultPerRequestMaxTokens = 8_192;
     public const int MinDailyRequestCap = 1;
     public const int MaxDailyRequestCap = 500;
     public const int DefaultDailyRequestCap = 50;
     public const int MinTimeoutSeconds = 5;
     public const int MaxTimeoutSeconds = 120;
-    public const int DefaultTimeoutSeconds = 30;
+    // The default model's slowest measured call, the claude-fable-5-2 decomp brief, took 40.7 s (docs/proof/assistant-live-eval).
+    public const int DefaultTimeoutSeconds = 90;
     public const string DefaultAnthropicEndpoint = "https://api.anthropic.com";
     public const string DefaultOpenAiEndpoint = "https://api.openai.com";
+    // Operator decision 2026-11-30, live-confirmed (docs/proof/assistant-live-eval runs 6-7). claude-sonnet-4-5 returned HTTP 404.
+    public const string DefaultModelId = "claude-fable-5-2";
 
     public static AssistantSettings CreateDefault() => new(
         Format: FormatId,
         Version: CurrentVersion,
         ProviderKind: AssistantProviderKind.Anthropic,
         EndpointUrl: DefaultAnthropicEndpoint,
-        ModelId: "claude-sonnet-4-5",
+        ModelId: DefaultModelId,
         PerRequestMaxTokens: DefaultPerRequestMaxTokens,
         DailyRequestCap: DefaultDailyRequestCap,
         TimeoutSeconds: DefaultTimeoutSeconds,
@@ -108,6 +112,17 @@ public sealed record AssistantEvalItemResult(
     bool Reserved,
     bool MetThreshold);
 
+/// <summary>
+/// How an eval run obtained its replies. <c>Offline</c> scores the suite's own fixtures (a validator self-test); only a
+/// <c>Live</c> run asks the model and can enable proposals (EVAL-GATE-SCORES-OWN-FIXTURES).
+/// </summary>
+public enum AssistantEvalMode
+{
+    Offline,
+    Live
+}
+
+/// <summary>An eval receipt. <c>Mode</c> defaults to Offline so a receipt written before modes existed never enables proposals.</summary>
 public sealed record AssistantModelEvalReceipt(
     string ReceiptId,
     AssistantProviderKind ProviderKind,
@@ -117,7 +132,8 @@ public sealed record AssistantModelEvalReceipt(
     DateTimeOffset EvaluatedAtUtc,
     bool AllActiveItemsMetThreshold,
     IReadOnlyList<AssistantEvalItemResult> Items,
-    string ContentHash);
+    string ContentHash,
+    AssistantEvalMode Mode = AssistantEvalMode.Offline);
 
 public sealed record AssistantAuditEntry(
     string RequestId,

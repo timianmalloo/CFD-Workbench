@@ -15,7 +15,7 @@ namespace CfdWorkbench.Analysis.Tests;
 /// Wave 11C runtime wire, security, consent-hash binding, key-removal, injection-containment,
 /// and negative-key-grep tests (docs/design/byok-assistants.md §6.2, C2, C3, M-RUN-3, M-RUN-4).
 /// </summary>
-internal static class AssistantServiceTests
+internal static partial class AssistantServiceTests
 {
     internal static void Run()
     {
@@ -23,6 +23,7 @@ internal static class AssistantServiceTests
             () => RunLoopbackTransportSecurityAsync().GetAwaiter().GetResult());
         Check("AssistantService_ConsentHashBinding_KeyRemovalNoRestart_PromptInjection_NegativeKeyGrep",
             () => RunServiceSecurityAndOrchestrationAsync().GetAwaiter().GetResult());
+        RunResponseContractChecks();
     }
 
     private static async Task RunLoopbackTransportSecurityAsync()
@@ -286,7 +287,7 @@ internal static class AssistantServiceTests
 
             using var slowServer = StartLoopbackServer(async ctx =>
             {
-                await Task.Delay(2500);
+                await Task.Delay(TimeSpan.FromSeconds(AssistantSettings.MinTimeoutSeconds + 2.5));
                 try { await WriteResponseAsync(ctx.Response, 200, "{}"); } catch { }
             });
 
@@ -297,7 +298,7 @@ internal static class AssistantServiceTests
                 canaryKey,
                 payload,
                 512,
-                1));
+                AssistantSettings.MinTimeoutSeconds)); // the shortest timeout settings allow; the transport clamps to that range
             Equal(false, timeoutResp.Succeeded, "Timeout must fail");
             Equal(AssistantTransportErrorKind.Timeout, timeoutResp.ErrorKind, "Timeout error kind");
         }
@@ -366,11 +367,14 @@ internal static class AssistantServiceTests
         Equal(AssistantEvalSuite.UnevaluatedStatusLabel, lockedPreview.Message, "Exact AI-06 message");
         Equal(0, Volatile.Read(ref wireRequests), "Unevaluated model made 0 HTTP requests");
 
-        // 3. Run offline evaluation (11 active + 1 reserved = 12) -> unlocks proposals for current model/endpoint/provider.
+        // 3. The offline run (11 active + 1 reserved = 12) is a validator self-test: it saves an Offline receipt and does not
+        // unlock proposals. A passing Live receipt does (the live run itself: AssistantEval_LiveRunSendsContractAndContext...).
         var evalRun = await service.RunEvaluationAsync(liveWire: false);
-        Equal(true, evalRun.Eligibility.ProposalsEnabled, "Eval should unlock proposals");
+        Equal(false, evalRun.Eligibility.ProposalsEnabled, "Offline self-test must not unlock proposals");
+        Equal(AssistantEvalMode.Offline, evalRun.Receipt.Mode, "Offline run records Mode=Offline");
         Equal(true, evalRun.SaveResult.Succeeded, "Eval receipt save succeeded");
         Equal(AssistantEvalSuite.GetSuiteDefinition().Count, evalRun.Receipt.Items.Count, "11 active + 1 reserved eval items");
+        await SeedPassingLiveReceiptAsync(settingsStore);
 
         // 4. Prepare preview with sensitive PII/paths/DRC/key and verify redaction + consent hash binding (M-RUN-4).
         var redaction = new RedactionContext(

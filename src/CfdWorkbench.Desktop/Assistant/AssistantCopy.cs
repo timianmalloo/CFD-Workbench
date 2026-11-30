@@ -229,6 +229,13 @@ public static class AssistantCopy
     public const string RunningEvaluationStatus = "Running evaluation…";
     public const string RequestCancelledNotice = "Request cancelled. You can retry or edit your prompt.";
     public const string EvaluationCancelledNotice = "Evaluation cancelled.";
+    // COPY-943..945 (proposed: investigation notebook-schema-refusal P3, 2026-11-30)
+    public const string OfflineSelfTestNotice =
+        "Offline self-test only: the validators passed their own fixtures. Run the live evaluation to enable proposals.";
+    public const string LiveEvaluationNeedsKeyNotice = "Save an API key before running the live evaluation.";
+    public static string LiveEvaluationCostNote =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"The evaluation sends {AssistantEvalSuite.LiveRequestCount} requests to your model, billed to your API key. Only a passing live evaluation enables proposals.");
     public const string RetryButton = "Retry";
     public const string EditPromptButton = "Edit prompt";
     public const string RefreshBaseFailedNotice =

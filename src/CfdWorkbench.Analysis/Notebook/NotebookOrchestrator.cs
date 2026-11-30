@@ -58,6 +58,9 @@ public sealed class NotebookOrchestrator
 
     // simplify: Multi-turn UntrustedExcerpt window keeps pinned FoilReq + latest active candidate summary + last 6 turns within 32,768 UTF-8 B cap; upgrade trigger: when sessions routinely exceed 25 iterations.
 
+    public const string NotebookSystemPrompt =
+        "CFD-Workbench AI-Guided Design Notebook. Reply following the response contract below.";
+
     private const string TrustedDecompDirective =
         "Decompose the quoted user brief into strict requirement-decomp JSON carrying EBNF-valid FoilReq 1.0 DSL, conceptual-only reference policy, and field provenance. Never copy proprietary coordinates or use LAB-01 banned claims.";
 
@@ -94,20 +97,20 @@ public sealed class NotebookOrchestrator
         if (string.IsNullOrWhiteSpace(userBriefText))
             return Task.FromResult(EmptyPromptBlocked());
 
+        return PrepareRequestAsync(BuildDecompRequest(userBriefText, existingSession), redaction, useFastModel, ct);
+    }
+
+    /// <summary>The exact request a decomposition turn sends (also what the Notebook payload preview shows).</summary>
+    public static AssistantPreviewRequest BuildDecompRequest(string userBriefText, NotebookSessionRecord? existingSession)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userBriefText);
         var excerpts = new List<UntrustedExcerpt>
         {
             new("user-brief", "brief:1", userBriefText.Trim())
         };
         AppendBoundedHistoryExcerpts(excerpts, existingSession);
-
-        return PrepareInternalAsync(
-            AssistantProposalKind.RequirementDecomp,
-            TrustedDecompDirective,
-            excerpts,
-            knowledgeQuery: "hydrofoil setup brief requirements",
-            redaction: redaction,
-            useFastModel: useFastModel,
-            ct: ct);
+        return NotebookRequest(AssistantProposalKind.RequirementDecomp, TrustedDecompDirective, excerpts,
+            DecompValidationInput(), "hydrofoil setup brief requirements");
     }
 
     public async Task<NotebookDecompOutcome> ExecuteDecompAsync(
@@ -118,10 +121,7 @@ public sealed class NotebookOrchestrator
         CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
-        var valInput = new AssistantValidationInput(
-            Area: AssistantArea.Notebook,
-            ProposalKind: AssistantProposalKind.RequirementDecomp,
-            FallbackText: WithheldBannerCopy934);
+        var valInput = DecompValidationInput();
 
         var exec = await assistant.ExecuteConsentedAsync(prepared, consentedPayloadSha256, valInput, ct).ConfigureAwait(false);
         sw.Stop();
@@ -196,7 +196,20 @@ public sealed class NotebookOrchestrator
         NotebookSessionRecord? existingSession = null,
         RedactionContext? redaction = null,
         bool useFastModel = false,
+        IReadOnlySet<string>? admittedMySectionIds = null,
         CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(req);
+        return PrepareRequestAsync(BuildCandidateDeltaRequest(req, refinementPrompt, existingSession, admittedMySectionIds),
+            redaction, useFastModel, ct);
+    }
+
+    /// <summary>The exact request a candidate synthesis turn sends (also what the Notebook payload preview shows).</summary>
+    public static AssistantPreviewRequest BuildCandidateDeltaRequest(
+        FoilReqDocument req,
+        string? refinementPrompt,
+        NotebookSessionRecord? existingSession,
+        IReadOnlySet<string>? admittedMySectionIds)
     {
         ArgumentNullException.ThrowIfNull(req);
         var excerpts = new List<UntrustedExcerpt>
@@ -206,15 +219,9 @@ public sealed class NotebookOrchestrator
         if (!string.IsNullOrWhiteSpace(refinementPrompt))
             excerpts.Add(new UntrustedExcerpt("user-brief", "refinement:1", refinementPrompt.Trim()));
         AppendBoundedHistoryExcerpts(excerpts, existingSession);
-
-        return PrepareInternalAsync(
-            AssistantProposalKind.CandidateIntentDelta,
-            TrustedDeltaDirective,
-            excerpts,
-            knowledgeQuery: "hydrofoil planform section taper aspect ratio",
-            redaction: redaction,
-            useFastModel: useFastModel,
-            ct: ct);
+        return NotebookRequest(AssistantProposalKind.CandidateIntentDelta, TrustedDeltaDirective, excerpts,
+            CandidateValidationInput(req, admittedMySectionIds, mySectionDatSnapshots: null),
+            "hydrofoil planform section taper aspect ratio");
     }
 
     /// <summary>
@@ -229,6 +236,7 @@ public sealed class NotebookOrchestrator
         NotebookSessionRecord? existingSession = null,
         RedactionContext? redaction = null,
         bool useFastModel = false,
+        IReadOnlySet<string>? admittedMySectionIds = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(req);
@@ -252,14 +260,11 @@ public sealed class NotebookOrchestrator
         };
         AppendBoundedHistoryExcerpts(excerpts, existingSession);
 
-        return PrepareInternalAsync(
-            AssistantProposalKind.CandidateIntentDelta,
-            TrustedRepairDirective,
-            excerpts,
-            knowledgeQuery: "hydrofoil tip chord geometry refusal repair",
-            redaction: redaction,
-            useFastModel: useFastModel,
-            ct: ct);
+        return PrepareRequestAsync(
+            NotebookRequest(AssistantProposalKind.CandidateIntentDelta, TrustedRepairDirective, excerpts,
+                CandidateValidationInput(req, admittedMySectionIds, mySectionDatSnapshots: null),
+                "hydrofoil tip chord geometry refusal repair"),
+            redaction, useFastModel, ct);
     }
 
     public async Task<NotebookCandidateOutcome> ExecuteCandidateSynthesisAsync(
@@ -282,17 +287,7 @@ public sealed class NotebookOrchestrator
                 $"Repair cap reached (max {MaxRepairAttempts} attempts).", null, null, null, null);
         }
 
-        double? hardMaxSpan = req.FindConstraint("max_span") is { Priority.Kind: "hard", Quantity: { } sq } && sq.TryToMeters(out double sm)
-            ? sm
-            : null;
-
-        var valInput = new AssistantValidationInput(
-            Area: AssistantArea.Notebook,
-            ProposalKind: AssistantProposalKind.CandidateIntentDelta,
-            AdmittedMySectionIds: admittedMySectionIds,
-            MySectionDatSnapshots: mySectionDatSnapshots,
-            HardMaxSpanMeters: hardMaxSpan,
-            FallbackText: WithheldBannerCopy934);
+        var valInput = CandidateValidationInput(req, admittedMySectionIds, mySectionDatSnapshots);
 
         var exec = await assistant.ExecuteConsentedAsync(prepared, consentedPayloadSha256, valInput, ct).ConfigureAwait(false);
         if (!exec.Succeeded || exec.Validation?.CandidateIntent is not { } delta)
@@ -379,14 +374,10 @@ public sealed class NotebookOrchestrator
         };
         AppendBoundedHistoryExcerpts(excerpts, existingSession);
 
-        return PrepareInternalAsync(
-            AssistantProposalKind.AnalysisExplanation,
-            TrustedTranslationDirective,
-            excerpts,
-            knowledgeQuery: "hydrofoil cavitation margin glide takeoff",
-            redaction: redaction,
-            useFastModel: useFastModel,
-            ct: ct);
+        return PrepareRequestAsync(
+            NotebookRequest(AssistantProposalKind.AnalysisExplanation, TrustedTranslationDirective, excerpts,
+                TranslationValidationInput(candidateId, solverContext), "hydrofoil cavitation margin glide takeoff"),
+            redaction, useFastModel, ct);
     }
 
     /// <summary>
@@ -403,12 +394,7 @@ public sealed class NotebookOrchestrator
         AuthoringSession? authoringSession = null,
         CancellationToken ct = default)
     {
-        var valInput = new AssistantValidationInput(
-            Area: AssistantArea.Notebook,
-            ProposalKind: AssistantProposalKind.AnalysisExplanation,
-            AllowedRunIds: new HashSet<string>(StringComparer.Ordinal) { candidateId },
-            SharedContextText: solverContext,
-            FallbackText: WithheldBannerCopy934);
+        var valInput = TranslationValidationInput(candidateId, solverContext);
 
         var exec = await assistant.ExecuteConsentedAsync(prepared, consentedPayloadSha256, valInput, ct).ConfigureAwait(false);
         bool withheld = exec.Validation?.Verdict is AssistantVerdict.Withheld or AssistantVerdict.Refused;
@@ -444,34 +430,68 @@ public sealed class NotebookOrchestrator
             Execution: exec);
     }
 
-    private async Task<AssistantPreviewResult> PrepareInternalAsync(
-        AssistantProposalKind kind,
-        string trustedDirective,
-        List<UntrustedExcerpt> excerpts,
-        string knowledgeQuery,
+    private async Task<AssistantPreviewResult> PrepareRequestAsync(
+        AssistantPreviewRequest request,
         RedactionContext? redaction,
         bool useFastModel,
         CancellationToken ct)
     {
-        string? modelOverride = null;
         if (useFastModel)
         {
             var status = await assistant.GetStatusAsync(ct).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(status.Settings.OptionalFastModelId))
-                modelOverride = status.Settings.OptionalFastModelId;
+                request = request with { ModelIdOverride = status.Settings.OptionalFastModelId };
         }
 
-        var req = new AssistantPreviewRequest(
+        return await assistant.PreparePreviewAsync(request, redaction, ct).ConfigureAwait(false);
+    }
+
+    private static AssistantPreviewRequest NotebookRequest(
+        AssistantProposalKind kind,
+        string trustedDirective,
+        List<UntrustedExcerpt> excerpts,
+        AssistantValidationInput validationContext,
+        string knowledgeQuery) => new(
             Area: AssistantArea.Notebook,
             ProposalKind: kind,
-            SystemPrompt: "CFD-Workbench AI-Guided Design Notebook — return strict JSON matching the requested schema.",
+            SystemPrompt: NotebookSystemPrompt,
             UserPrompt: trustedDirective,
             Excerpts: excerpts,
             KnowledgeQuery: knowledgeQuery,
-            ModelIdOverride: modelOverride);
+            ValidationContext: validationContext);
 
-        return await assistant.PreparePreviewAsync(req, redaction, ct).ConfigureAwait(false);
+    /// <summary>The validation input of a decomposition turn; the preview sends it to the model, the execute checks against it.</summary>
+    public static AssistantValidationInput DecompValidationInput() => new(
+        Area: AssistantArea.Notebook,
+        ProposalKind: AssistantProposalKind.RequirementDecomp,
+        FallbackText: WithheldBannerCopy934);
+
+    /// <summary>The validation input of a candidate synthesis or repair turn (hard span cap from the FoilReq, admitted sections).</summary>
+    public static AssistantValidationInput CandidateValidationInput(
+        FoilReqDocument req,
+        IReadOnlySet<string>? admittedMySectionIds,
+        IReadOnlyDictionary<string, string>? mySectionDatSnapshots)
+    {
+        ArgumentNullException.ThrowIfNull(req);
+        double? hardMaxSpan = req.FindConstraint("max_span") is { Priority.Kind: "hard", Quantity: { } sq } && sq.TryToMeters(out double sm)
+            ? sm
+            : null;
+        return new AssistantValidationInput(
+            Area: AssistantArea.Notebook,
+            ProposalKind: AssistantProposalKind.CandidateIntentDelta,
+            AdmittedMySectionIds: admittedMySectionIds,
+            MySectionDatSnapshots: mySectionDatSnapshots,
+            HardMaxSpanMeters: hardMaxSpan,
+            FallbackText: WithheldBannerCopy934);
     }
+
+    /// <summary>The validation input of a translation turn: the candidate id is the only citable run, the solver context the only numerals.</summary>
+    public static AssistantValidationInput TranslationValidationInput(string candidateId, string solverContext) => new(
+        Area: AssistantArea.Notebook,
+        ProposalKind: AssistantProposalKind.AnalysisExplanation,
+        AllowedRunIds: new HashSet<string>(StringComparer.Ordinal) { candidateId },
+        SharedContextText: solverContext,
+        FallbackText: WithheldBannerCopy934);
 
     private static void AppendBoundedHistoryExcerpts(List<UntrustedExcerpt> excerpts, NotebookSessionRecord? session)
     {
