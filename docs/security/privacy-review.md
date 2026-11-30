@@ -17,6 +17,7 @@ links:
   - {to: design-planform-point-verbs, rel: documents}
   - {to: design-rounded-wing-tips, rel: documents}
   - {to: design-ai-guided-design-notebook, rel: documents}
+  - {to: design-local-optimization, rel: documents}
 review-by: 2027-03-23
 summary: >-
   Captures identifying source comments, names, local paths and retained recovery/history for the offline slice.

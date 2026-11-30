@@ -75,6 +75,7 @@ internal static class AnalysisChecks
             ("AssistantService", 250, AssistantServiceTests.Run),
             ("NotebookOrchestrator", 400, NotebookOrchestratorTests.Run),
             ("RoundedTipAnalysis", 200, RoundedTipAnalysisTests.Run),
+            ("OptimizationEngine", 300, OptimizationEngineTests.Run),
         };
         int[] owner = Assign(groups.Select(group => group.CostHintMs).ToArray(), part?.Count ?? 1);
         for (int i = 0; i < groups.Length; i++)

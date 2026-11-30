@@ -542,6 +542,93 @@ public static class FoilSource
         return candidate;
     }
 
+    /// <summary>
+    /// Deterministically patches one or more master-curve control-point ordinates (leading, trailing, dihedral, twist, thickness)
+    /// directly in canonical FoilDSL bytes without altering unrelated channels or syntax (ADR-0002, ADR-0010).
+    /// </summary>
+    public static byte[] PatchControlValues(byte[] source, IReadOnlyList<(string Channel, string VertexId, double Value)> edits)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(edits);
+        if (edits.Count == 0) return source;
+        var parsed = Parse(source);
+        var definition = parsed.Definition ?? throw new ContractError("DSL-PATCH");
+        string text = Utf8.GetString(parsed.Source);
+        var patches = new List<(int Start, int End, string Value, string Channel, int Index, double Target)>(edits.Count);
+        var seen = new HashSet<(string Channel, int Index)>();
+        foreach (var (channel, vertexId, value) in edits)
+        {
+            Guard.Require(double.IsFinite(value), "DSL-PATCH");
+            if (!definition.Curves.TryGetValue(channel, out var curve) || curve.MissingIds)
+                throw new ContractError("DSL-PATCH");
+            int index = Array.IndexOf(curve.Ids, vertexId);
+            Guard.Require(index >= 0, "DSL-PATCH");
+            Guard.Require(seen.Add((channel, index)), "DSL-PATCH");
+            if (SameBits(curve.Points[index][1], value)) continue;
+            int scale = channel is "leading" or "trailing" or "dihedral" ? definition.UnitScale : 0;
+            patches.Add((curve.Ordinates[index].Start, curve.Ordinates[index].End, ExactDecimal(value, scale), channel, index, value));
+        }
+        if (patches.Count == 0) return parsed.Source;
+        foreach (var patch in patches.OrderByDescending(item => item.Start))
+            text = text[..patch.Start] + patch.Value + text[patch.End..];
+        byte[] candidate = Utf8.GetBytes(text);
+        var result = Parse(candidate);
+        Guard.Require(result.IsParsed && result.Definition is { Kind: "foil" }, "DSL-PATCH");
+        foreach (var patch in patches)
+        {
+            var patched = result.Definition!.Curves[patch.Channel];
+            Guard.Require(SameBits(patched.Points[patch.Index][1], patch.Target), "DSL-PATCH");
+        }
+        return candidate;
+    }
+
+    /// <summary>Public read-only projection of a master-curve control point for Area 4 Optimization variable discovery.</summary>
+    public sealed record MasterCurveControlPoint(string Channel, string VertexId, int Index, int Count, double Value, bool IsLocked = false);
+
+    /// <summary>Returns all named master-curve control points across leading, trailing, dihedral, twist, and thickness, including lock status (root_mirror / freeze).</summary>
+    public static IReadOnlyList<MasterCurveControlPoint> MasterCurveControls(byte[] source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var parsed = Parse(source);
+        if (!parsed.IsParsed || parsed.Definition is not { Kind: "foil" } def)
+            throw new ContractError("DSL-INVALID");
+        var list = new List<MasterCurveControlPoint>();
+        foreach (string channel in OptimizationRecords.EditableChannels)
+        {
+            if (!def.Curves.TryGetValue(channel, out var curve) || curve.MissingIds) continue;
+            for (int i = 0; i < curve.Points.Length; i++)
+            {
+                string id = curve.Ids[i];
+                bool locked = def.Locks.Any(item => item.Channel.Text == channel &&
+                    (item.Kind == "root_mirror" ? i < 2 : item.Kind == "freeze" && (item.Id is null || item.Id.String == id)));
+                list.Add(new MasterCurveControlPoint(channel, id, i, curve.Points.Length, curve.Points[i][1], locked));
+            }
+        }
+        return list;
+    }
+
+    /// <summary>Returns exact root and tip chord in metres from the parsed FoilDSL planform.</summary>
+    public static (double RootChordMeters, double TipChordMeters) RootAndTipChords(byte[] source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var parsed = Parse(source);
+        if (!parsed.IsParsed || parsed.Definition is not { Kind: "foil" } def)
+            throw new ContractError("DSL-INVALID");
+        return (WingEstimates.Chord(def, 0), WingEstimates.Chord(def, 1));
+    }
+
+    /// <summary>Returns absolute root-to-tip twist delta in degrees from the parsed FoilDSL twist curve.</summary>
+    public static double TipTwistDeltaDegrees(byte[] source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var parsed = Parse(source);
+        if (!parsed.IsParsed || parsed.Definition is not { Kind: "foil" } def)
+            throw new ContractError("DSL-INVALID");
+        if (def.Curves.TryGetValue("twist", out var twist) && twist.Points.Length >= 2)
+            return Math.Abs(twist.Points[^1][1] - twist.Points[0][1]);
+        return 0.0;
+    }
+
     public static (byte[] Source, string NewProfile) MakeIndependent(byte[] source, string profile, int assignmentIndex)
     {
         ArgumentNullException.ThrowIfNull(source);

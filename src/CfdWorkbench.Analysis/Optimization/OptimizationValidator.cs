@@ -1,0 +1,354 @@
+using System.Globalization;
+using CfdWorkbench.Core;
+
+namespace CfdWorkbench.Analysis.Optimization;
+
+public sealed record OptimizationDraftRequest(
+    string Name,
+    string Tier,
+    WaterRecord Water,
+    IReadOnlyList<OptimizationOperatingPoint> OperatingPoints,
+    IReadOnlyList<OptimizationObjectiveTerm> Objectives,
+    IReadOnlyList<OptimizationConstraintRow> Constraints,
+    IReadOnlyList<OptimizationVariable> Variables,
+    string RobustnessRule,
+    int MaxEvaluations,
+    double WallBudgetSeconds,
+    int Seed,
+    SweepGoalStateRef? GoalStateRef = null);
+
+public sealed record OptimizationPreview(
+    OptimizationDefinition? Definition,
+    bool CanQueue,
+    string? RefusalCode,
+    string? RefusalMessage,
+    string? AdvisoryCode,
+    string? AdvisoryMessage,
+    int OperatingPointCount,
+    int FreeVariableCount,
+    double PointsPerFreeVariable,
+    int MaxEvaluations,
+    string TierEnvelopeNote,
+    string CavitationNote,
+    IReadOnlyList<string> ConstraintSummaryRows);
+
+/// <summary>
+/// Validates Area 4 multipoint optimization definitions against all Spec A5.9 / XS-02 rules
+/// (multipoint >= 2 refusal, frozen thickness without structural proxy refusal, Drela undersampled advisory,
+/// bounds, weights, and GeometryStatus.Certified gate).
+/// </summary>
+public static class OptimizationValidator
+{
+    public const string SinglePointCode = "OPT-SINGLE-POINT";
+    public const string FrozenThicknessCode = "OPT-THICKNESS-FROZEN";
+    public const string UndersampledCode = "optimize.undersampled";
+
+    /// <summary>
+    /// Builds default bounded design variables from the current FoilDSL master curves.
+    /// Per Spec A5.9, every thickness channel control defaults to <c>Frozen = true</c>.
+    /// </summary>
+    public static IReadOnlyList<OptimizationVariable> BuildDefaultVariables(byte[] source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var controls = FoilSource.MasterCurveControls(source);
+        var vars = new List<OptimizationVariable>();
+
+        void AddChannelVars(string channel, double delta, bool defaultFrozen, bool skipEnds, double? minFloor = null, double? maxCeil = null)
+        {
+            var pts = controls.Where(c => c.Channel == channel).ToArray();
+            if (pts.Length == 0) return;
+            int n = pts.Length;
+            int start = skipEnds ? 1 : 0;
+            int end = skipEnds ? n - 1 : n;
+            // Pick representative unlocked interior/tip controls so the default vector respects root_mirror / freeze locks (P0-A2).
+            for (int i = start; i < end; i++)
+            {
+                var pt = pts[i];
+                if (pt.IsLocked) continue;
+                if (n > 5 && i % 2 == 1 && i != n - 1) continue;
+                double baseVal = pt.Value;
+                double lo = minFloor.HasValue ? Math.Max(minFloor.Value, baseVal - delta) : baseVal - delta;
+                double hi = maxCeil.HasValue ? Math.Min(maxCeil.Value, baseVal + delta) : baseVal + delta;
+                if (lo > baseVal) lo = baseVal;
+                if (hi < baseVal) hi = baseVal;
+                bool frozen = defaultFrozen || !(lo < hi);
+                vars.Add(new OptimizationVariable(
+                    Id: $"{channel}:{pt.VertexId}",
+                    Channel: channel,
+                    VertexId: pt.VertexId,
+                    BaselineValue: baseVal,
+                    LowerBound: lo,
+                    UpperBound: hi,
+                    Frozen: frozen));
+            }
+        }
+
+        // Twist (+/- 2.0 deg) and trailing edge (+/- 0.015 m) free by default; leading/dihedral/thickness frozen by default.
+        AddChannelVars("twist", delta: 2.0, defaultFrozen: false, skipEnds: true, minFloor: -8.0, maxCeil: 8.0);
+        AddChannelVars("trailing", delta: 0.015, defaultFrozen: false, skipEnds: true);
+        AddChannelVars("leading", delta: 0.015, defaultFrozen: true, skipEnds: true);
+        AddChannelVars("dihedral", delta: 0.015, defaultFrozen: true, skipEnds: true);
+        // Spec A5.9: thickness controls are ALWAYS frozen by default.
+        AddChannelVars("thickness", delta: 0.015, defaultFrozen: true, skipEnds: false, minFloor: 0.04, maxCeil: 0.24);
+
+        return vars;
+    }
+
+    /// <summary>
+    /// Builds default multipoint operating points from the session's current Area 1 Goal state when present (&gt;= 2 points),
+    /// or a standard 2-point takeoff + cruise multipoint set (90 kg rider, 15 C seawater, 0.5 m depth).
+    /// </summary>
+    public static (IReadOnlyList<OptimizationOperatingPoint> Points, SweepGoalStateRef? GoalRef, WaterRecord Water)
+        BuildDefaultOperatingPoints(AuthoringSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        GoalStateSweepSnapshot? snap = null;
+        try { snap = session.CurrentGoalSweepSnapshot(); }
+        catch (ContractError) { snap = null; }
+
+        if (snap is not null && snap.OperatingPoints.Count >= 2)
+        {
+            var pts = snap.OperatingPoints.Select(op => new OptimizationOperatingPoint(
+                Id: op.Id,
+                Label: op.Label,
+                SpeedMetersPerSecond: op.SpeedMetersPerSecond,
+                HRefMeters: op.HRefMeters,
+                Datum: op.Datum,
+                PAtm: op.PAtmPa,
+                RequiredLoadN: op.RequiredLoadN)).ToArray();
+            return (pts, new SweepGoalStateRef(snap.GoalStateId, snap.ContentHash), snap.Water);
+        }
+
+        var water = WaterTable.At(15.0, OperatingPoints.SaltSalinityGPerKg);
+        var fallback = new[]
+        {
+            new OptimizationOperatingPoint("P1", "Take-off (12.6 kn)", 6.5, 0.5, "root LE", 101325.0, 882.9),
+            new OptimizationOperatingPoint("P2", "Cruise (20.4 kn)", 10.5, 0.5, "root LE", 101325.0, 882.9)
+        };
+        return (fallback, null, water);
+    }
+
+    public static IReadOnlyList<OptimizationObjectiveTerm> BuildDefaultObjectives(IReadOnlyList<OptimizationOperatingPoint> points)
+    {
+        if (points.Count == 0) return [];
+        double w = 1.0 / points.Count;
+        var list = new List<OptimizationObjectiveTerm>(points.Count);
+        double assigned = 0;
+        for (int i = 0; i < points.Count; i++)
+        {
+            double weight = i == points.Count - 1 ? Math.Max(1e-6, 1.0 - assigned) : Math.Round(w, 6);
+            assigned += weight;
+            list.Add(new OptimizationObjectiveTerm(
+                PointId: points[i].Id,
+                Metric: OptimizationRecords.MetricDragRatio,
+                Weight: weight,
+                Basis: "Dimensionless D_k / D_k(x0) solved at required load (ANA-05)"));
+        }
+        return list;
+    }
+
+    public static IReadOnlyList<OptimizationConstraintRow> BuildDefaultConstraints(bool includeRootBendingProxy = false)
+    {
+        var list = new List<OptimizationConstraintRow>
+        {
+            new(
+                Id: "cav-area",
+                Kind: OptimizationRecords.ConstraintCavitationArea,
+                Limit: OptimizationRecords.DefaultCavitationAreaLimit,
+                Unit: "dimensionless (k=10)",
+                Provenance: OptimizationRecords.CavitationAreaProvenance),
+            new(
+                Id: "suction-cp-min",
+                Kind: OptimizationRecords.ConstraintSuctionCpMin,
+                Limit: 0.0,
+                Unit: "margin (sigma - (-Cp_min) >= 0)",
+                Provenance: "Cavitation screening (sheet, by -Cp_min)")
+        };
+        if (includeRootBendingProxy)
+        {
+            list.Add(new OptimizationConstraintRow(
+                Id: "proxy-mroot",
+                Kind: OptimizationRecords.ConstraintRootBendingMoment,
+                Limit: 1.0,
+                Unit: "M_root / M_root(x0) <= 1.0",
+                Provenance: "Structural proxy (Beam tier reserved)"));
+        }
+        return list;
+    }
+
+    public static OptimizationPreview BuildPreview(
+        AuthoringSession session,
+        IWingMethod method,
+        OptimizationDraftRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(method);
+        ArgumentNullException.ThrowIfNull(request);
+
+        int opCount = request.OperatingPoints.Count;
+        int freeCount = request.Variables.Count(v => !v.Frozen);
+        double ratio = freeCount > 0 ? opCount / (double)freeCount : 0.0;
+
+        string tierNote = request.Tier == SweepRecords.TierEstimator
+            ? OptimizationCopy.EstimatorEnvelopeNote
+            : OptimizationCopy.VlmEnvelopeNote;
+
+        bool anyDepthUnset = request.OperatingPoints.Any(p => p.HRefMeters is null);
+        string cavNote = anyDepthUnset
+            ? OptimizationCopy.DepthUnsetCavitationNote
+            : $"A_cav <= {OptimizationRecords.DefaultCavitationAreaLimit.ToString("0.0e+0", CultureInfo.InvariantCulture)} (k=10, {OptimizationRecords.CavitationAreaProvenance}) + -Cp_min screening.";
+
+        var constraintSummary = request.Constraints
+            .Select(c => $"{c.Kind}: <= {c.Limit.ToString("G4", CultureInfo.InvariantCulture)} {c.Unit} ({c.Provenance})")
+            .ToArray();
+
+        OptimizationPreview Refused(string code, string message) => new(
+            Definition: null,
+            CanQueue: false,
+            RefusalCode: code,
+            RefusalMessage: message,
+            AdvisoryCode: null,
+            AdvisoryMessage: null,
+            OperatingPointCount: opCount,
+            FreeVariableCount: freeCount,
+            PointsPerFreeVariable: ratio,
+            MaxEvaluations: request.MaxEvaluations,
+            TierEnvelopeNote: tierNote,
+            CavitationNote: cavNote,
+            ConstraintSummaryRows: constraintSummary);
+
+        // 1. Multipoint refusal (Spec A5.9 fixed string).
+        int distinctObjectivePoints = request.Objectives.Select(o => o.PointId).Distinct(StringComparer.Ordinal).Count();
+        if (opCount < 2 || distinctObjectivePoints < 2)
+            return Refused(SinglePointCode, OptimizationCopy.SinglePointRefusal);
+
+        // 2. Frozen thickness without structural proxy refusal (Spec A5.9 fixed string).
+        bool hasUnfrozenThickness = request.Variables.Any(v => !v.Frozen && string.Equals(v.Channel, "thickness", StringComparison.Ordinal));
+        bool hasStructuralProxy = request.Constraints.Any(c => OptimizationRecords.IsStructuralProxy(c.Kind));
+        if (hasUnfrozenThickness && !hasStructuralProxy)
+            return Refused(FrozenThicknessCode, OptimizationCopy.FrozenThicknessRefusal);
+
+        // 3. Free variable count & bounds.
+        if (freeCount < 1)
+            return Refused("OPT-NO-FREE-VARS", "Select at least one unfrozen design variable before queueing.");
+        if (request.Variables.Count > OptimizationRecords.MaxVariables)
+            return Refused("OPT-TOO-MANY-VARS", $"At most {OptimizationRecords.MaxVariables} design variables are supported.");
+
+        // 4. Budget & seed validation.
+        if (request.MaxEvaluations is < OptimizationRecords.MinEvaluations or > OptimizationRecords.MaxEvaluationsCap)
+            return Refused("OPT-BUDGET", $"Evaluation budget must be between {OptimizationRecords.MinEvaluations} and {OptimizationRecords.MaxEvaluationsCap}.");
+        if (!double.IsFinite(request.WallBudgetSeconds) || request.WallBudgetSeconds <= 0)
+            return Refused("OPT-WALL-BUDGET", "Wall-time budget must be a positive number of seconds.");
+
+        // 5. Operating points & water validation.
+        if (opCount > OptimizationRecords.MaxOperatingPoints)
+            return Refused("OPT-TOO-MANY-POINTS", $"At most {OptimizationRecords.MaxOperatingPoints} operating points are supported.");
+        try
+        {
+            _ = WaterTable.At(request.Water.TemperatureC, request.Water.SalinityGPerKg);
+        }
+        catch (ContractError ex)
+        {
+            return Refused(ex.Code, ex.Reason ?? "Water temperature/salinity outside ITTC 0-50 C table.");
+        }
+
+        var opIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var op in request.OperatingPoints)
+        {
+            if (string.IsNullOrWhiteSpace(op.Id) || !opIds.Add(op.Id))
+                return Refused("OPT-OP-DUPLICATE", $"Operating point '{op.Id}' is missing or duplicated.");
+            if (!double.IsFinite(op.SpeedMetersPerSecond) || op.SpeedMetersPerSecond <= 0)
+                return Refused("ANA-SPEED-NOT-POSITIVE", $"Operating point '{op.Label}' requires a positive speed.");
+            if (!double.IsFinite(op.RequiredLoadN) || op.RequiredLoadN <= 0)
+                return Refused("ANA-INPUT-LOAD", $"Operating point '{op.Label}' requires a positive load (N).");
+            if (!double.IsFinite(op.PAtm) || op.PAtm <= 0)
+                return Refused("OPT-OP-PATM", $"Operating point '{op.Label}' requires positive atmospheric pressure.");
+            if (op.HRefMeters is { } h && (!double.IsFinite(h) || h <= 0))
+                return Refused("OPT-OP-DEPTH", $"Operating point '{op.Label}' requires positive depth h_ref.");
+        }
+
+        // 6. Objective weights normalization & check.
+        double weightSum = 0;
+        var normalizedObjectives = new List<OptimizationObjectiveTerm>(request.Objectives.Count);
+        foreach (var obj in request.Objectives)
+        {
+            if (!opIds.Contains(obj.PointId))
+                return Refused("OPT-OBJ-POINT", $"Objective references unknown operating point '{obj.PointId}'.");
+            if (obj.Metric is not (OptimizationRecords.MetricDragRatio or OptimizationRecords.MetricLiftToDrag))
+                return Refused("OPT-OBJ-METRIC", $"Unsupported objective metric '{obj.Metric}'.");
+            if (!double.IsFinite(obj.Weight) || obj.Weight <= 0)
+                return Refused("OPT-OBJ-WEIGHT", $"Objective weight for '{obj.PointId}' must be positive.");
+            weightSum += obj.Weight;
+        }
+        if (!(weightSum > 0))
+            return Refused("OPT-OBJ-WEIGHT", "Objective weights must sum to a positive number.");
+        double running = 0;
+        for (int i = 0; i < request.Objectives.Count; i++)
+        {
+            var o = request.Objectives[i];
+            double w = i == request.Objectives.Count - 1 ? 1.0 - running : o.Weight / weightSum;
+            running += w;
+            normalizedObjectives.Add(o with { Weight = w });
+        }
+
+        // 7. Variable bounds check against current FoilDSL.
+        var snap = session.Snapshot();
+        var inspected = session.InspectAccepted();
+        if (inspected.Geometry.Status != GeometryStatus.Certified)
+            return Refused("DSL-NOT-ASSESSED", "Accepted geometry must pass geometry checks before queueing optimization.");
+        var controls = FoilSource.MasterCurveControls(snap.Source);
+        var controlSet = new HashSet<(string Channel, string VertexId)>(controls.Select(c => (c.Channel, c.VertexId)));
+
+        foreach (var v in request.Variables)
+        {
+            if (!controlSet.Contains((v.Channel, v.VertexId)))
+                return Refused("OPT-VAR-TARGET", $"Design variable '{v.Id}' does not match any control point on '{v.Channel}'.");
+            if (!double.IsFinite(v.LowerBound) || !double.IsFinite(v.UpperBound) || !double.IsFinite(v.BaselineValue))
+                return Refused("OPT-VAR-BOUNDS", $"Design variable '{v.Id}' has non-finite bounds.");
+            if (v.LowerBound > v.BaselineValue || v.BaselineValue > v.UpperBound)
+                return Refused("OPT-VAR-BOUNDS", $"Design variable '{v.Id}' baseline must lie inside [lower, upper].");
+            if (!v.Frozen && !(v.LowerBound < v.UpperBound))
+                return Refused("OPT-VAR-BOUNDS", $"Free design variable '{v.Id}' must have lower < upper.");
+        }
+
+        // 8. Build canonical OptimizationDefinition.
+        RunMethod runMethod = request.Tier == SweepRecords.TierEstimator ? WingEstimator.Method : method.Method;
+        RunSettings runSettings = request.Tier == SweepRecords.TierEstimator ? WingEstimator.Settings(method.Settings) : method.Settings;
+        string settingsHash = RunRecord.SettingsHash(runSettings);
+
+        var definition = new OptimizationDefinition(
+            Tier: request.Tier,
+            Algorithm: OptimizationRecords.AlgorithmPatternNelderMead,
+            DesignRef: new SweepDesignRef(snap.AcceptedId, snap.SurfaceHash),
+            GoalStateRef: request.GoalStateRef,
+            Water: request.Water,
+            Method: runMethod,
+            SettingsHash: settingsHash,
+            OperatingPoints: request.OperatingPoints.ToArray(),
+            Objectives: normalizedObjectives.ToArray(),
+            Constraints: request.Constraints.ToArray(),
+            Variables: request.Variables.ToArray(),
+            RobustnessRule: string.IsNullOrWhiteSpace(request.RobustnessRule) ? "nominal" : request.RobustnessRule.Trim(),
+            MaxEvaluations: request.MaxEvaluations,
+            WallBudgetSeconds: request.WallBudgetSeconds,
+            Seed: request.Seed);
+
+        // 9. Drela undersampling advisory (non-blocking, Spec A5.9).
+        bool undersampled = opCount * 8 < freeCount;
+
+        return new OptimizationPreview(
+            Definition: definition,
+            CanQueue: true,
+            RefusalCode: null,
+            RefusalMessage: null,
+            AdvisoryCode: undersampled ? UndersampledCode : null,
+            AdvisoryMessage: undersampled ? OptimizationCopy.UndersampledAdvisory : null,
+            OperatingPointCount: opCount,
+            FreeVariableCount: freeCount,
+            PointsPerFreeVariable: ratio,
+            MaxEvaluations: request.MaxEvaluations,
+            TierEnvelopeNote: tierNote,
+            CavitationNote: cavNote,
+            ConstraintSummaryRows: constraintSummary);
+    }
+}

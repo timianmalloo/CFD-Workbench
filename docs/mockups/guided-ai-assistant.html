@@ -1,0 +1,2663 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-viewport="desktop" data-state="cad-edit-preview" data-motion="full" data-persona="designer">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CFD-Workbench — Integrated Guided AI Assistant &amp; Conversational CAD (Review Mockup)</title>
+<style>
+/* ============================================================================
+   DESIGN.md TOKEN SYSTEM — 100% mapped from DESIGN.md frontmatter (0 off-token)
+   Every declared token is actively used (0 unused tokens).
+   ============================================================================ */
+:root {
+  --primary: #006c67;
+  --on-primary: #ffffff;
+  --canvas: #f0f2f1;
+  --surface: #fbfcfb;
+  --surface-soft: #e8edeb;
+  --ink: #1b2929;
+  --ink-mute: #526362;
+  --hairline: #c9d3cf;
+  --control-line: #788d87;
+  --selection: #d8eeea;
+  --success: #24653f;
+  --warning: #895900;
+  --danger: #a92e37;
+  --focus-ring: #006c67;
+
+  /* Invariant graphite viewport across Light & Dark (DESIGN.md §2) */
+  --viewport: #17272c;
+  --viewport-soft: #243a40;
+  --viewport-ink: #edf4f2;
+  --viewport-mute: #afc6c7;
+  --viewport-grid: #344b50;
+  --foil: #85c9c4;
+  --foil-edge: #c4e7df;
+  --station: #66ddc8;
+  --focus-ring-viewport: #66ddc8;
+  --danger-viewport: #ffaeb5;
+  --warning-viewport: #efc576;
+  --foil-shade-lit: #3f6a6c;
+
+  /* Diverging vik colormap pinned at Cp = 0 (DESIGN.md §2) */
+  --vik-neg2: #001261;
+  --vik-neg1: #2d7ba5;
+  --vik-zero: #ebe6e2;
+  --vik-pos1: #c37243;
+  --vik-pos2: #590008;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Consolas, Menlo, monospace;
+  --r-sm: 4px;
+  --r-md: 8px;
+  --r-pill: 9999px;
+  --dur-fast: 120ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+[data-theme="dark"] {
+  --canvas: #172326;
+  --surface: #1e2d31;
+  --surface-soft: #2a3d40;
+  --ink: #ebf3f0;
+  --ink-mute: #b2c4bf;
+  --hairline: #49605b;
+  --control-line: #79928c;
+  --primary: #88d8c6;
+  --on-primary: #172326;
+  --selection: #274c47;
+  --success: #92d1a5;
+  --warning: #efc576;
+  --danger: #ffaeb5;
+  --focus-ring: #88d8c6;
+}
+
+[data-theme="contrast"] {
+  --canvas: #000000;
+  --surface: #000000;
+  --surface-soft: #000000;
+  --ink: #ffffff;
+  --ink-mute: #ffffff;
+  --hairline: #ffffff;
+  --control-line: #ffffff;
+  --primary: #ffee58;
+  --on-primary: #000000;
+  --selection: #000000;
+  --success: #ffffff;
+  --warning: #ffee58;
+  --danger: #ffee58;
+  --focus-ring: #ffee58;
+  --viewport: #000000;
+  --viewport-soft: #000000;
+  --viewport-ink: #ffffff;
+  --viewport-mute: #ffffff;
+  --viewport-grid: #ffffff;
+  --foil: #ffee58;
+  --foil-edge: #ffffff;
+  --station: #ffee58;
+  --focus-ring-viewport: #ffee58;
+  --danger-viewport: #ffee58;
+  --warning-viewport: #ffee58;
+  --foil-shade-lit: #000000;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font: 13px/1.45 var(--font-sans);
+  min-height: 100vh;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+[data-motion="reduced"] *, [data-motion="reduced"] *::before, [data-motion="reduced"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.viewport-pane :focus-visible, .harness :focus-visible {
+  outline: 2px solid var(--focus-ring-viewport);
+  outline-offset: 2px;
+}
+
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* ============================================================================
+   REVIEW HARNESS BAR (Review chrome only — DX10/DX11)
+   ============================================================================ */
+.harness {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 6px 12px;
+  background: var(--viewport);
+  color: var(--viewport-ink);
+  border-bottom: 1px solid var(--viewport-grid);
+  font-size: 12px;
+}
+.harness-brand {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--station);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.harness label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--viewport-mute);
+  white-space: nowrap;
+}
+.harness select, .harness button {
+  background: var(--viewport-soft);
+  color: var(--viewport-ink);
+  border: 1px solid var(--viewport-grid);
+  border-radius: var(--r-sm);
+  padding: 3px 8px;
+  min-height: 32px;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease);
+}
+.harness select:hover, .harness button:hover { border-color: var(--station); }
+.harness-spacer { flex: 1; min-width: 8px; }
+.harness-audit-btn {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  border-radius: var(--r-pill) !important;
+  padding: 0 10px !important;
+}
+.harness-audit-btn.ok { border-color: var(--station); color: var(--station); }
+.harness-audit-btn.fail { border-color: var(--danger-viewport); color: var(--danger-viewport); }
+
+.audit-drawer {
+  display: none;
+  background: var(--viewport-soft);
+  color: var(--viewport-ink);
+  border-bottom: 1px solid var(--viewport-grid);
+  padding: 10px 14px;
+  font-size: 11.5px;
+}
+.audit-drawer.open { display: block; }
+.audit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px 12px;
+  margin-top: 6px;
+}
+.audit-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 6px;
+  border: 1px solid var(--viewport-grid);
+  border-radius: var(--r-sm);
+  background: var(--viewport);
+}
+.audit-pass { color: var(--station); font-weight: 600; }
+.audit-fail { color: var(--danger-viewport); font-weight: 600; }
+
+/* ============================================================================
+   WORKBENCH SHELL FRAME
+   ============================================================================ */
+.stage-wrap {
+  padding: 10px;
+  display: flex;
+  justify-content: center;
+}
+.shell {
+  width: 100%;
+  max-width: 1440px;
+  height: 820px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+[data-viewport="laptop"] .shell { max-width: 1280px; height: 760px; }
+[data-viewport="compact"] .shell { max-width: 1024px; height: 690px; }
+[data-viewport="reflow"] .shell { max-width: 640px; height: auto; min-height: 840px; overflow: visible; }
+
+/* Top Title / Sub-bar */
+.app-topbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 12px;
+  min-height: 44px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--hairline);
+  flex-shrink: 0;
+}
+.doc-id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.doc-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--hairline);
+  background: var(--surface-soft);
+  color: var(--ink-mute);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.badge-ok { color: var(--success); border-color: var(--control-line); }
+.badge-warn { color: var(--warning); border-color: var(--warning); }
+.badge-danger { color: var(--danger); border-color: var(--danger); }
+.badge-accent { background: var(--selection); color: var(--ink); border-color: var(--primary); font-weight: 600; }
+
+.topbar-spacer { flex: 1; min-width: 4px; }
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--control-line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.btn:hover:not(:disabled) { background: var(--surface-soft); border-color: var(--primary); }
+.btn:disabled { opacity: 0.52; cursor: not-allowed; }
+.btn-primary {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
+  font-weight: 600;
+}
+.btn-primary:hover:not(:disabled) { opacity: 0.92; background: var(--primary); }
+.btn-toggle[aria-pressed="true"] {
+  background: var(--selection);
+  border-color: var(--primary);
+  color: var(--ink);
+  font-weight: 600;
+}
+.btn-sm { min-height: 28px; padding: 0 8px; font-size: 11.5px; }
+
+/* Main Body Layout: ActivityRail + Center CAD + Right AI Sidebar */
+.shell-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+[data-viewport="reflow"] .shell-body {
+  flex-direction: column;
+  overflow: visible;
+}
+
+/* Left Activity Rail (Ruling 277 unified 7-area rail) */
+.activity-rail {
+  width: 68px;
+  flex-shrink: 0;
+  background: var(--canvas);
+  border-right: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  padding: 6px 4px;
+  gap: 3px;
+}
+[data-viewport="reflow"] .activity-rail {
+  width: 100%;
+  flex-direction: row;
+  flex-wrap: wrap;
+  border-right: 0;
+  border-bottom: 1px solid var(--hairline);
+  padding: 4px 6px;
+}
+.rail-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 4px 2px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-mute);
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: center;
+}
+[data-viewport="reflow"] .rail-btn {
+  flex-direction: row;
+  min-height: 32px;
+  padding: 2px 7px;
+  gap: 4px;
+}
+.rail-btn:hover { background: var(--surface-soft); color: var(--ink); }
+.rail-btn.active {
+  background: var(--selection);
+  color: var(--ink);
+  border-color: var(--primary);
+  font-weight: 600;
+}
+.rail-sub {
+  font-size: 9.5px;
+  font-family: var(--font-mono);
+  color: var(--ink-mute);
+}
+.rail-btn.active .rail-sub { color: var(--ink); }
+.rail-spacer { flex: 1; }
+[data-viewport="reflow"] .rail-spacer { display: none; }
+
+/* Center CAD Viewport Column */
+.cad-column {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--viewport);
+  overflow: hidden;
+}
+[data-viewport="reflow"] .cad-column {
+  overflow: visible;
+}
+
+.viewport-pane {
+  position: relative;
+  flex: 1;
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  background: var(--viewport);
+  color: var(--viewport-ink);
+  overflow: hidden;
+}
+.viewport-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--viewport-soft);
+  border-bottom: 1px solid var(--viewport-grid);
+  font-size: 11.5px;
+}
+.vp-tab {
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--viewport-grid);
+  background: var(--viewport);
+  color: var(--viewport-mute);
+  cursor: pointer;
+  font-size: 11.5px;
+}
+.vp-tab[aria-pressed="true"] {
+  border-color: var(--station);
+  color: var(--viewport-ink);
+  font-weight: 600;
+}
+.vp-legend {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--viewport-mute);
+  font-size: 11px;
+  flex-wrap: wrap;
+}
+.leg-item { display: inline-flex; align-items: center; gap: 5px; }
+.leg-dash { width: 16px; height: 0; border-top: 2px dashed var(--viewport-mute); }
+.leg-solid { width: 16px; height: 0; border-top: 2.5px solid var(--station); }
+
+/* SVG Canvas Stack (Planform + 2D Foil Section) */
+.canvas-stack {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.planform-box {
+  flex: 1.45;
+  min-height: 230px;
+  position: relative;
+  border-bottom: 1px solid var(--viewport-grid);
+}
+.section-box {
+  flex: 0.95;
+  min-height: 148px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.canvas-stack[data-view="planform"] .section-box { display: none; }
+.canvas-stack[data-view="section"] .planform-box { display: none; }
+
+.svg-wrap {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.canvas-plate {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  padding: 3px 8px;
+  border-radius: var(--r-sm);
+  background: var(--viewport-soft);
+  border: 1px solid var(--viewport-grid);
+  color: var(--viewport-ink);
+  font-size: 11px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.canvas-plate-right {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  padding: 3px 8px;
+  border-radius: var(--r-sm);
+  background: var(--viewport-soft);
+  border: 1px solid var(--viewport-grid);
+  color: var(--station);
+  font-size: 11px;
+  font-family: var(--font-mono);
+  pointer-events: none;
+}
+.canvas-plate-warn {
+  border-color: var(--warning-viewport);
+  color: var(--warning-viewport);
+}
+.canvas-plate-danger {
+  border-color: var(--danger-viewport);
+  color: var(--danger-viewport);
+}
+
+/* Vik Colormap Bar on Section View */
+.vik-strip {
+  position: absolute;
+  bottom: 6px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 7px;
+  background: var(--viewport-soft);
+  border: 1px solid var(--viewport-grid);
+  border-radius: var(--r-sm);
+  font-size: 10.5px;
+  color: var(--viewport-mute);
+}
+.vik-bar {
+  width: 72px;
+  height: 8px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--vik-neg2), var(--vik-neg1), var(--vik-zero), var(--vik-pos1), var(--vik-pos2));
+  border: 1px solid var(--viewport-grid);
+}
+
+/* Contextual Tooltip Coachmark Pins & Floating Card (GAI-02) */
+.coach-pin {
+  position: absolute;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 7px;
+  border-radius: var(--r-pill);
+  background: var(--viewport-soft);
+  border: 1.5px solid var(--station);
+  color: var(--station);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.coach-pin:hover, .coach-pin[aria-expanded="true"] {
+  background: var(--station);
+  color: var(--viewport);
+}
+.coach-card {
+  position: absolute;
+  z-index: 18;
+  width: 286px;
+  max-width: calc(100% - 20px);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--primary);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  padding: 10px 12px;
+  font-size: 12px;
+}
+.coach-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.coach-tag {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--primary);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.coach-title {
+  margin: 0 0 4px 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.coach-body {
+  margin: 0 0 8px 0;
+  color: var(--ink-mute);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.coach-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+/* Compact Live Wing Summary Metric Strip below Canvas */
+.metric-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  background: var(--surface);
+  color: var(--ink);
+  border-top: 1px solid var(--hairline);
+  flex-shrink: 0;
+}
+.metric-cell {
+  padding: 6px 9px;
+  border-right: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+  min-width: 0;
+}
+.metric-cell.highlight { background: var(--selection); }
+.metric-label {
+  font-size: 10.5px;
+  color: var(--ink-mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.metric-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.metric-sub {
+  font-size: 10px;
+  color: var(--ink-mute);
+  font-family: var(--font-mono);
+}
+
+/* ============================================================================
+   RIGHT COLLAPSIBLE GUIDED AI ASSISTANT SIDEBAR
+   ============================================================================ */
+.ai-sidebar {
+  width: 404px;
+  flex-shrink: 0;
+  background: var(--surface);
+  border-left: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+[data-viewport="compact"] .ai-sidebar { width: 352px; }
+[data-viewport="reflow"] .ai-sidebar {
+  width: 100%;
+  border-left: 0;
+  border-top: 1px solid var(--hairline);
+  overflow: visible;
+}
+.ai-sidebar.collapsed { display: none; }
+
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--canvas);
+  flex-shrink: 0;
+}
+.sidebar-title-wrap { min-width: 0; }
+.sidebar-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sidebar-meta {
+  font-size: 10.5px;
+  color: var(--ink-mute);
+  font-family: var(--font-mono);
+}
+
+/* 3-Tab Role Tablist (Guide · Ask · Edit Wing) */
+.sidebar-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-bottom: 1px solid var(--hairline);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+.stab {
+  min-height: 36px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-mute);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 4px 6px;
+  transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.stab:hover { background: var(--surface-soft); color: var(--ink); }
+.stab[aria-selected="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom-color: var(--primary);
+  background: var(--selection);
+}
+
+.sidebar-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+/* Cards & Notice Banners inside Sidebar */
+.panel-box {
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  padding: 9px 10px;
+}
+.panel-soft {
+  background: var(--surface-soft);
+}
+.notice {
+  border: 1px solid var(--control-line);
+  border-radius: var(--r-sm);
+  padding: 8px 10px;
+  font-size: 12px;
+  background: var(--surface-soft);
+}
+.notice-warn {
+  border-color: var(--warning);
+  background: var(--surface);
+}
+.notice-danger {
+  border-color: var(--danger);
+  background: var(--surface);
+}
+.notice-title {
+  font-weight: 600;
+  margin-bottom: 3px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.notice-warn .notice-title { color: var(--warning); }
+.notice-danger .notice-title { color: var(--danger); }
+
+/* Guide Tab: Next Action List */
+.guide-item {
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  padding: 8px 10px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.guide-item.done { opacity: 0.78; background: var(--canvas); }
+.guide-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+.guide-rank {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--primary);
+}
+.guide-title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.guide-why {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--ink-mute);
+}
+.guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+/* Starter Prompt Chips */
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.prompt-chip {
+  min-height: 32px;
+  padding: 4px 9px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--control-line);
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: 11.5px;
+  cursor: pointer;
+  text-align: left;
+}
+.prompt-chip:hover { border-color: var(--primary); background: var(--selection); }
+.prompt-chip[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--selection);
+  font-weight: 600;
+}
+
+/* Typed Operations & Diff Table */
+.op-list {
+  margin: 5px 0 0 0;
+  padding-left: 16px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink);
+}
+.op-list li { margin-bottom: 3px; }
+
+.hold-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--hairline);
+}
+.hold-label { font-size: 11px; color: var(--ink-mute); font-weight: 600; }
+
+.diff-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  margin-top: 5px;
+}
+.diff-table th {
+  text-align: left;
+  font-size: 10.5px;
+  color: var(--ink-mute);
+  font-weight: 600;
+  padding: 4px 5px;
+  border-bottom: 1px solid var(--hairline);
+}
+.diff-table td {
+  padding: 4px 5px;
+  border-bottom: 1px solid var(--hairline);
+  vertical-align: top;
+}
+.diff-table tr.changed td.after-val {
+  color: var(--primary);
+  font-weight: 600;
+}
+.prov-tag {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--hairline);
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--ink-mute);
+  background: var(--canvas);
+}
+.prov-tag.stated { border-color: var(--primary); color: var(--ink); background: var(--selection); }
+.prov-tag.preserved { border-color: var(--success); color: var(--success); }
+
+/* Q&A Citations */
+.cite-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.cite-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border-radius: var(--r-sm);
+  background: var(--canvas);
+  border: 1px solid var(--hairline);
+  color: var(--ink-mute);
+}
+
+/* Composer Footer inside Sidebar */
+.sidebar-composer {
+  border-top: 1px solid var(--hairline);
+  padding: 8px 10px;
+  background: var(--canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.composer-row {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+}
+.composer-input {
+  flex: 1;
+  min-height: 36px;
+  max-height: 88px;
+  resize: vertical;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--control-line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+}
+.disclosure-line {
+  font-size: 10.5px;
+  color: var(--ink-mute);
+  line-height: 1.35;
+}
+
+/* Bottom Shell Status Strip */
+.status-strip {
+  min-height: 28px;
+  padding: 3px 12px;
+  background: var(--surface);
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--ink-mute);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.status-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  min-width: 0;
+}
+.status-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-mono);
+}
+
+/* Modal Backdrop (AI-04 Payload Preview) */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.56);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 90;
+  padding: 16px;
+}
+.modal-backdrop.open { display: flex; }
+.modal {
+  width: 100%;
+  max-width: 640px;
+  max-height: 85vh;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--control-line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal-head {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--canvas);
+}
+.modal-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.modal-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.payload-pre {
+  margin: 0;
+  padding: 9px;
+  background: var(--viewport);
+  color: var(--viewport-ink);
+  border: 1px solid var(--viewport-grid);
+  border-radius: var(--r-sm);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 290px;
+  overflow-y: auto;
+}
+.modal-foot {
+  padding: 9px 14px;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  background: var(--canvas);
+}
+
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- ==================== REVIEW HARNESS BAR ==================== -->
+<header class="harness" aria-label="Review harness controls">
+  <span class="harness-brand">Review Harness · Guided AI CAD</span>
+  <label>State
+    <select id="h-state" aria-label="Mockup state">
+      <option value="guided-idle">1. Guide (Next Actions)</option>
+      <option value="tooltip-coach">2. Contextual Tooltips</option>
+      <option value="qa-grounded">3. Ask (Grounded Q&amp;A)</option>
+      <option value="cad-edit-preview" selected>4. Edit Wing (Live CAD Preview)</option>
+      <option value="no-key">5. No API Key (AI-01 Offline)</option>
+      <option value="base-drift">6. Base Revision Drift (COPY-904)</option>
+      <option value="refused-floor">7. Refused Tip Radius (COPY-938)</option>
+      <option value="withheld-lab01">8. Withheld (AI-03 / LAB-01)</option>
+    </select>
+  </label>
+  <label>Viewport
+    <select id="h-viewport" aria-label="Viewport preset">
+      <option value="desktop" selected>Desktop 1440×900</option>
+      <option value="laptop">Laptop 1280×800</option>
+      <option value="compact">Compact 1024×700</option>
+      <option value="reflow">Reflow 640×900</option>
+    </select>
+  </label>
+  <label>Theme
+    <select id="h-theme" aria-label="Color theme">
+      <option value="dark" selected>Dark</option>
+      <option value="light">Light</option>
+      <option value="contrast">High-Contrast</option>
+    </select>
+  </label>
+  <label>Persona
+    <select id="h-persona" aria-label="Review persona">
+      <option value="designer" selected>Hydrofoil CAD Designer</option>
+      <option value="guided">Guided Returning Shaper</option>
+      <option value="keyboard">Keyboard-Only Reviewer</option>
+    </select>
+  </label>
+  <button type="button" id="h-motion" aria-pressed="false">Motion: Full</button>
+  <span class="harness-spacer"></span>
+  <button type="button" id="h-audit" class="harness-audit-btn ok" aria-expanded="false">AA PASS</button>
+</header>
+
+<section id="audit-drawer" class="audit-drawer" aria-label="Mechanical contrast audit">
+  <div id="audit-summary" class="mono">Computing rendered token contrast…</div>
+  <div id="audit-grid" class="audit-grid"></div>
+</section>
+
+<!-- ==================== WORKBENCH SHELL ==================== -->
+<div class="stage-wrap">
+  <main class="shell" id="shell" aria-label="CFD-Workbench Area 2 CAD with Guided AI Assistant">
+
+    <!-- Top Application Bar -->
+    <div class="app-topbar">
+      <div class="doc-id">
+        <h1 class="doc-title" id="doc-title">wave-foil-915.cfdw</h1>
+        <span class="badge badge-accent mono" id="rev-badge">r4 · FoilDSL 4.1</span>
+        <span class="badge badge-ok" id="geom-badge">Geometry checked</span>
+      </div>
+      <span class="topbar-spacer"></span>
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-sm btn-toggle" id="btn-tooltips" aria-pressed="true">Tooltips: On</button>
+        <button type="button" class="btn btn-sm" id="btn-undo" disabled>Undo Last AI Edit</button>
+        <button type="button" class="btn btn-sm btn-toggle" id="btn-toggle-sidebar" aria-pressed="true">Guided AI Assistant</button>
+      </div>
+    </div>
+
+    <!-- Main 3-Column Shell Body -->
+    <div class="shell-body">
+
+      <!-- Left Activity Rail (Ruling 277) -->
+      <nav class="activity-rail" aria-label="Workbench areas">
+        <button type="button" class="rail-btn" data-area="setup">Setup<span class="rail-sub">Seeded</span></button>
+        <button type="button" class="rail-btn active" data-area="cad" aria-current="page">CAD<span class="rail-sub" id="rail-cad-rev">r4</span></button>
+        <button type="button" class="rail-btn" data-area="analysis">Analysis<span class="rail-sub" id="rail-ana-state">Current</span></button>
+        <button type="button" class="rail-btn" data-area="experiment">Exp.<span class="rail-sub">Ready</span></button>
+        <button type="button" class="rail-btn" data-area="run">Run<span class="rail-sub">0 runs</span></button>
+        <button type="button" class="rail-btn" data-area="results">Results<span class="rail-sub">Local</span></button>
+        <button type="button" class="rail-btn" data-area="export">Export<span class="rail-sub">STL/STEP</span></button>
+        <span class="rail-spacer"></span>
+        <button type="button" class="rail-btn" data-area="solver">Solver<span class="rail-sub">Local C#</span></button>
+        <button type="button" class="rail-btn" data-area="settings" id="rail-settings-btn">Settings<span class="rail-sub" id="rail-key-badge">Key set</span></button>
+      </nav>
+
+      <!-- Center CAD Viewport & Summary Column -->
+      <section class="cad-column" aria-label="CAD geometry viewport and wing summary">
+        <div class="viewport-pane">
+          <div class="viewport-bar">
+            <button type="button" class="vp-tab" data-vp="both" aria-pressed="true">Planform + Section</button>
+            <button type="button" class="vp-tab" data-vp="planform" aria-pressed="false">Planform</button>
+            <button type="button" class="vp-tab" data-vp="section" aria-pressed="false">2D Section</button>
+            <div class="vp-legend" id="vp-legend">
+              <span class="leg-item"><span class="leg-dash"></span><span id="leg-base-txt">Accepted r4 baseline</span></span>
+              <span class="leg-item"><span class="leg-solid"></span><span id="leg-prop-txt">Proposed preview (uncommitted)</span></span>
+            </div>
+          </div>
+
+          <div class="canvas-stack" id="canvas-stack" data-view="both">
+            <!-- Planform SVG Box -->
+            <div class="planform-box" id="planform-box">
+              <div class="canvas-plate" id="planform-plate">Top Planform · Half-span y = 0 → 457.5 mm · x aft</div>
+              <div class="canvas-plate-right" id="planform-status-plate">Preview active</div>
+              <svg id="svg-planform" class="svg-wrap" viewBox="0 0 760 280" role="img" aria-label="Interactive hydrofoil planform comparing accepted baseline and proposed conversational CAD preview"></svg>
+
+              <!-- Contextual Tooltip Coachmark Pins (GAI-02) -->
+              <button type="button" class="coach-pin" id="pin-tip" data-pin="tip" style="top: 66px; right: 54px;" aria-expanded="false" aria-label="Guided tip 1: Wing tip rounding">1 · Tip</button>
+              <button type="button" class="coach-pin" id="pin-ar" data-pin="ar" style="bottom: 18px; left: 42%;" aria-expanded="false" aria-label="Guided tip 2: Aspect ratio and sweep">2 · AR / Sweep</button>
+              <button type="button" class="coach-pin" id="pin-sec" data-pin="section" style="top: 56px; left: 120px;" aria-expanded="false" aria-label="Guided tip 3: Root profile and takeoff lift">3 · Profile</button>
+
+              <!-- Floating Contextual Tooltip Card -->
+              <div class="coach-card hidden" id="coach-card" role="dialog" aria-label="Contextual guidance tooltip">
+                <div class="coach-card-head">
+                  <span class="coach-tag" id="coach-tag">Priority Next Step · 1</span>
+                  <button type="button" class="btn btn-sm" id="coach-close" aria-label="Dismiss tooltip">×</button>
+                </div>
+                <h2 class="coach-title" id="coach-title">Round flat wing tips (FoilDSL 4.2)</h2>
+                <p class="coach-body" id="coach-body"></p>
+                <div class="coach-actions">
+                  <button type="button" class="btn btn-sm btn-primary" id="coach-do-ai">Do with AI</button>
+                  <button type="button" class="btn btn-sm" id="coach-ask-why">Ask AI why</button>
+                  <button type="button" class="btn btn-sm" id="coach-manual">Open manually</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 2D Foil Section SVG Box -->
+            <div class="section-box" id="section-box">
+              <div class="canvas-plate" id="section-plate">Root Section (η = 0.00) · cfdw-surf-105 (10.5% t/c · 2.4% camber)</div>
+              <div class="canvas-plate-right" id="section-delta-plate">V_takeoff ≈ 10.0 kn</div>
+              <svg id="svg-section" class="svg-wrap" viewBox="0 0 760 164" role="img" aria-label="2D hydrofoil section contour comparing baseline and proposed profile camber and thickness"></svg>
+              <div class="vik-strip" aria-label="Pressure coefficient vik colormap legend">
+                <span>Cp (vik 1.0, zero-pinned)</span>
+                <span class="vik-bar"></span>
+                <span class="mono" id="vik-cp-label">−Cp_min 0.94</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Wing Summary Metric Strip -->
+        <div class="metric-strip" id="metric-strip" aria-label="Live accepted wing dimensions and local physics estimates"></div>
+      </section>
+
+      <!-- Right Collapsible Guided AI Assistant Sidebar -->
+      <aside class="ai-sidebar" id="ai-sidebar" aria-label="Guided AI Assistant sidebar">
+        <div class="sidebar-head">
+          <div class="sidebar-title-wrap">
+            <h2 class="sidebar-title">Guided AI Assistant</h2>
+            <div class="sidebar-meta" id="sidebar-meta">Sonnet 4.6 · AI-06 Eval v2.1 ✓ · Single endpoint</div>
+          </div>
+          <button type="button" class="btn btn-sm" id="btn-collapse-sidebar" aria-label="Collapse Guided AI Assistant">×</button>
+        </div>
+
+        <div class="sidebar-tabs" role="tablist" aria-label="Assistant modes" id="sidebar-tablist">
+          <button type="button" class="stab" role="tab" id="tab-guide" aria-controls="panel-guide" aria-selected="false" data-tab="guide">Guide</button>
+          <button type="button" class="stab" role="tab" id="tab-ask" aria-controls="panel-ask" aria-selected="false" data-tab="ask">Ask (Q&amp;A)</button>
+          <button type="button" class="stab" role="tab" id="tab-edit" aria-controls="panel-edit" aria-selected="true" data-tab="edit">Edit Wing</button>
+        </div>
+
+        <div class="sidebar-body" id="sidebar-body">
+          <!-- No-Key AI-01 Card -->
+          <div id="panel-nokey" class="panel-box hidden">
+            <div class="notice-title">No API key configured (AI-01)</div>
+            <p style="margin:4px 0 8px 0; color:var(--ink-mute);">
+              Configure a BYOK API key to enable guided next actions, contextual tooltips, grounded Q&amp;A, and conversational CAD edits. Manual CAD and local analysis work offline without one.
+            </p>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-configure-key">Configure key</button>
+              <button type="button" class="btn btn-sm" id="btn-keep-manual">Keep working manually</button>
+            </div>
+          </div>
+
+          <!-- Tab 1: Guide (Priority Next Steps) -->
+          <div id="panel-guide" role="tabpanel" aria-labelledby="tab-guide" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+            <div class="panel-box panel-soft">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <strong style="font-size:12.5px;">Priority next steps</strong>
+                <span class="badge mono" id="guide-token-badge">Tier-0 · 0 tokens</span>
+              </div>
+              <div style="font-size:11px; color:var(--ink-mute); margin-top:2px;" id="guide-sub">
+                Derived locally from revision r4 and current analysis state.
+              </div>
+            </div>
+            <div id="guide-list" style="display:flex; flex-direction:column; gap:7px;"></div>
+            <div class="panel-box" style="font-size:11.5px; color:var(--ink-mute);">
+              Starting a blank wing from riding intent? Open <strong>AI-Guided Design Notebook</strong> (<code>New AI-guided design</code>).
+            </div>
+          </div>
+
+          <!-- Tab 2: Ask (Grounded Q&A Helper) -->
+          <div id="panel-ask" role="tabpanel" aria-labelledby="tab-ask" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+            <div class="chip-list" aria-label="Sample Q&A prompts">
+              <button type="button" class="prompt-chip qa-chip" data-qa="takeoff">Why is takeoff 10.0 kn?</button>
+              <button type="button" class="prompt-chip qa-chip" data-qa="cavitation">22 kn cavitation margin?</button>
+              <button type="button" class="prompt-chip qa-chip" data-qa="tips">What does vertical tip G1 do?</button>
+            </div>
+            <div id="qa-thread" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+
+          <!-- Tab 3: Edit Wing (Conversational CAD Dialog) -->
+          <div id="panel-edit" role="tabpanel" aria-labelledby="tab-edit" style="display:flex; flex-direction:column; gap:8px;">
+            <div>
+              <div style="font-size:11px; color:var(--ink-mute); margin-bottom:4px; font-weight:600;">
+                Conversational CAD edit examples (click to preview live):
+              </div>
+              <div class="chip-list" id="edit-chips">
+                <button type="button" class="prompt-chip edit-chip" data-preset="rounder" aria-pressed="true">Make the tip rounder</button>
+                <button type="button" class="prompt-chip edit-chip" data-preset="ar10" aria-pressed="false">Make the AR 10</button>
+                <button type="button" class="prompt-chip edit-chip" data-preset="lift" aria-pressed="false">More lift at lower speeds (keep span &amp; AR)</button>
+                <button type="button" class="prompt-chip edit-chip" data-preset="sweep" aria-pressed="false">More swept LE, straighter TE</button>
+              </div>
+            </div>
+
+            <!-- Dynamic Edit Preview / Hard-State Container -->
+            <div id="edit-preview-container" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+        </div>
+
+        <!-- Bottom Composer (Ask / Edit Wing) -->
+        <div class="sidebar-composer" id="sidebar-composer">
+          <div class="composer-row">
+            <label for="composer-input" class="sr-only" id="composer-label">Describe a wing change or ask a question</label>
+            <textarea id="composer-input" class="composer-input" rows="2" placeholder="Describe a wing change (e.g. make the top rounder, make AR 10, earlier takeoff keeping span &amp; AR, swept LE / straight TE)…"></textarea>
+            <button type="button" class="btn btn-primary" id="btn-send">Propose</button>
+          </div>
+          <div class="disclosure-line">
+            Proposes typed CAD commands &amp; cited Q&amp;A (0 raw coordinates). Geometry checks &amp; local physics run in C#. Previewed before Apply.
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Bottom Shared Shell Status Strip -->
+    <footer class="status-strip" role="status" aria-live="polite">
+      <div class="status-left">
+        <span id="status-msg">Preview ready: Make the tip rounder (FoilDSL 4.1 → 4.2). Accepted r4 unchanged until Apply.</span>
+      </div>
+      <div class="status-right">
+        <span id="status-rev">Rev r4</span>
+        <span id="status-undo">Undo: 0</span>
+        <span id="status-water">ITTC 15 °C Salt · 1,050 N</span>
+      </div>
+    </footer>
+  </main>
+</div>
+
+<!-- ==================== AI-04 REDACTED PAYLOAD MODAL ==================== -->
+<div class="modal-backdrop" id="payload-modal" role="dialog" aria-modal="true" aria-labelledby="payload-modal-title">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="payload-modal-title">Review redacted payload before sending (AI-04)</h2>
+      <button type="button" class="btn btn-sm" id="modal-close-x" aria-label="Close payload preview">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="mono" style="font-size:11px; color:var(--ink-mute);" id="modal-wire-meta"></div>
+      <div class="badge" style="align-self:flex-start;" id="modal-redaction-line">Redacted: 0 paths · 0 user names · 0 hostnames · 0 DRC attributions · 0 secrets</div>
+      <pre class="payload-pre" id="modal-payload-text"></pre>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" id="modal-close-btn">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================================
+     ITTC 15 °C SEAWATER CONSTANTS & BASELINE WING MODEL (r4)
+     ========================================================================= */
+  const ITTC = {
+    rho: 1026.02,
+    nu: 1.1892e-6,
+    pAtm: 101325,
+    pV: 1671,
+    g: 9.80665,
+    knToMs: 0.514444,
+    loadN: 1050,
+    hRefM: 0.45
+  };
+  const DELTA_P = ITTC.pAtm + ITTC.rho * ITTC.g * ITTC.hRefM - ITTC.pV; // 104182 Pa
+
+  function computeTakeoffKn(areaCm2, clMaxAtt) {
+    const S = areaCm2 / 10000;
+    const vMs = Math.sqrt((2 * ITTC.loadN) / (ITTC.rho * S * clMaxAtt));
+    return vMs / ITTC.knToMs;
+  }
+  function computeCavitationAt22Kn(negCpMin) {
+    const vMs = 22.0 * ITTC.knToMs;
+    const q = 0.5 * ITTC.rho * vMs * vMs;
+    const sigma = DELTA_P / q;
+    const margin = sigma / negCpMin;
+    const vCrit = 22.0 * Math.sqrt(margin);
+    return { sigma, margin, vCrit };
+  }
+
+  function createBaselineWing() {
+    return {
+      rev: 4,
+      dslVersion: '4.1',
+      spanMm: 915.0,
+      areaCm2: 905.0,
+      ar: 9.25,
+      rootChordMm: 122.0,
+      tipChordMm: 28.0,
+      minTipChordFloorMm: 5.0,
+      leTipTangent: 'Free',
+      teTipTangent: 'Free',
+      leTipRadiusMm: null,
+      teTipRadiusMm: null,
+      tipCap: 'Flat (open)',
+      capRatio: null,
+      overallSpanMm: 915.0,
+      leSweepDeg: 8.0,
+      teSweepDeg: -11.5,
+      teStraightness: 0.42,
+      rootSection: 'cfdw-surf-105',
+      tipSection: 'cfdw-surf-096',
+      camberPct: 2.4,
+      tcPct: 10.5,
+      clMaxAtt: 0.86,
+      negCpMin22: 0.94,
+      takeoffKn: 10.0
+    };
+  }
+
+  /* =========================================================================
+     APPLICATION STATE
+     ========================================================================= */
+  const app = {
+    stateMode: 'cad-edit-preview',
+    activeTab: 'edit',
+    viewMode: 'both',
+    sidebarOpen: true,
+    tooltipsOn: true,
+    activePin: null,
+    keyConfigured: true,
+    wing: createBaselineWing(),
+    undoStack: [],
+    activePreset: 'rounder',
+    arHoldPolicy: 'HoldSpan',
+    activeProposal: null,
+    lastUserPrompt: 'Make the tip rounder',
+    activeQaKey: 'takeoff',
+    qaItems: [],
+    statusMessage: 'Preview ready: Make the tip rounder (FoilDSL 4.1 → 4.2). Accepted r4 unchanged until Apply.',
+    lastFocusedBeforeModal: null
+  };
+
+  /* =========================================================================
+     CONVERSATIONAL CAD EDIT COMPILER (Deterministic Tier-0 Core Simulation)
+     ========================================================================= */
+  function buildProposalFromPreset(presetKey, baseWing, holdPolicy = app.arHoldPolicy, customPrompt = null) {
+    const b = { ...baseWing };
+    const next = { ...baseWing };
+    const cavBase = computeCavitationAt22Kn(b.negCpMin22);
+
+    if (presetKey === 'rounder') {
+      next.dslVersion = '4.2';
+      next.leTipTangent = 'Vertical (G1)';
+      next.teTipTangent = 'Vertical (G1)';
+      next.leTipRadiusMm = 24.0;
+      next.teTipRadiusMm = 10.0;
+      next.tipCap = 'Rounded (1.00)';
+      next.capRatio = 1.00;
+      next.tipChordMm = Math.max(b.minTipChordFloorMm, +(b.tipChordMm - 2.0).toFixed(1));
+      next.areaCm2 = +(b.areaCm2 - 6.4).toFixed(1);
+      next.ar = +((next.spanMm / 1000) ** 2 / (next.areaCm2 / 10000)).toFixed(2);
+      next.overallSpanMm = +(next.spanMm + 2.5).toFixed(1);
+      next.takeoffKn = +computeTakeoffKn(next.areaCm2, next.clMaxAtt).toFixed(1);
+      return {
+        key: 'rounder',
+        prompt: customPrompt || 'Make the tip rounder',
+        baseRev: b.rev,
+        status: 'ready',
+        operations: [
+          'SetTipTangent(rail: leading, kind: Vertical)',
+          'SetTipRadius(rail: leading, radiusMm: 24.0)',
+          'SetTipTangent(rail: trailing, kind: Vertical)',
+          'SetTipRadius(rail: trailing, radiusMm: 10.0)',
+          'SetTipCap(mode: Rounded, ratio: 1.00)  [FoilDSL 4.1 → 4.2]'
+        ],
+        holdPolicyApplicable: false,
+        planformPreserved: false,
+        sectionChanged: false,
+        proposedWing: next,
+        diffRows: [
+          { prop: 'FoilDSL header', before: b.dslVersion, after: next.dslVersion, prov: 'Derived', changed: b.dslVersion !== next.dslVersion },
+          { prop: 'LE tip tangent / R', before: b.leTipRadiusMm ? `${b.leTipRadiusMm.toFixed(1)} mm` : 'Free (∞)', after: 'Vertical · 24.0 mm', prov: 'Stated', changed: true },
+          { prop: 'TE tip tangent / R', before: b.teTipRadiusMm ? `${b.teTipRadiusMm.toFixed(1)} mm` : 'Free (∞)', after: 'Vertical · 10.0 mm', prov: 'Stated', changed: true },
+          { prop: '3D tip cap', before: b.tipCap, after: next.tipCap, prov: 'Inferred', changed: true },
+          { prop: 'Projected span', before: `${b.spanMm.toFixed(1)} mm`, after: `${next.spanMm.toFixed(1)} mm`, prov: 'Preserved', changed: false },
+          { prop: 'Overall span w/ cap', before: `${b.overallSpanMm.toFixed(1)} mm`, after: `${next.overallSpanMm.toFixed(1)} mm`, prov: 'Derived', changed: true },
+          { prop: 'Terminal tip chord', before: `${b.tipChordMm.toFixed(1)} mm`, after: `${next.tipChordMm.toFixed(1)} mm (≥ 5.0)`, prov: 'Derived', changed: true },
+          { prop: 'Projected area / AR', before: `${b.areaCm2.toFixed(1)} cm² · ${b.ar.toFixed(2)}`, after: `${next.areaCm2.toFixed(1)} cm² · ${next.ar.toFixed(2)}`, prov: 'Derived', changed: true }
+        ],
+        honestyNote: 'COPY-941: 3D rounded tip cap is geometric fairing only; tip-vortex roll-up and cap drag are not modelled in VLM/strip. Ruling 93 tip-chord floor passed (26.0 mm ≥ 5.0 mm).'
+      };
+    }
+
+    if (presetKey === 'ar10') {
+      const targetAr = 10.00;
+      next.ar = targetAr;
+      if (holdPolicy === 'HoldSpan') {
+        next.spanMm = b.spanMm;
+        next.areaCm2 = +(((next.spanMm / 1000) ** 2 / targetAr) * 10000).toFixed(1);
+        const k = next.areaCm2 / b.areaCm2;
+        next.rootChordMm = +(b.rootChordMm * k).toFixed(1);
+        next.tipChordMm = +(b.tipChordMm * k).toFixed(1);
+      } else if (holdPolicy === 'HoldArea') {
+        next.areaCm2 = b.areaCm2;
+        next.spanMm = +(Math.sqrt(targetAr * (next.areaCm2 / 10000)) * 1000).toFixed(1);
+        const k = b.spanMm / next.spanMm;
+        next.rootChordMm = +(b.rootChordMm * k).toFixed(1);
+        next.tipChordMm = +(b.tipChordMm * k).toFixed(1);
+      } else {
+        // HoldRootChord
+        next.rootChordMm = b.rootChordMm;
+        const scaleSpan = targetAr / b.ar;
+        next.spanMm = +(b.spanMm * scaleSpan).toFixed(1);
+        next.areaCm2 = +(((next.spanMm / 1000) ** 2 / targetAr) * 10000).toFixed(1);
+        next.tipChordMm = b.tipChordMm;
+      }
+      next.overallSpanMm = next.capRatio ? +(next.spanMm + 2.5).toFixed(1) : next.spanMm;
+      next.takeoffKn = +computeTakeoffKn(next.areaCm2, next.clMaxAtt).toFixed(1);
+      const minFloor = +Math.max(5.0, 0.02 * next.rootChordMm).toFixed(1);
+      next.minTipChordFloorMm = minFloor;
+      return {
+        key: 'ar10',
+        prompt: customPrompt || 'Make the AR 10',
+        baseRev: b.rev,
+        status: 'ready',
+        operations: [
+          `SetDrivingDimension(dimension: AspectRatio, value: 10.00, holdPolicy: ${holdPolicy})`,
+          `VerifyTipChordFloor(c_tip: ${next.tipChordMm.toFixed(1)} mm >= ${minFloor.toFixed(1)} mm)`
+        ],
+        holdPolicyApplicable: true,
+        holdPolicy,
+        planformPreserved: false,
+        sectionChanged: false,
+        proposedWing: next,
+        diffRows: [
+          { prop: 'Aspect ratio (b²/S)', before: b.ar.toFixed(2), after: next.ar.toFixed(2), prov: 'Stated', changed: true },
+          { prop: 'Projected span', before: `${b.spanMm.toFixed(1)} mm`, after: `${next.spanMm.toFixed(1)} mm`, prov: holdPolicy === 'HoldSpan' ? 'Preserved' : 'Derived', changed: b.spanMm !== next.spanMm },
+          { prop: 'Projected area', before: `${b.areaCm2.toFixed(1)} cm²`, after: `${next.areaCm2.toFixed(1)} cm²`, prov: holdPolicy === 'HoldArea' ? 'Preserved' : 'Derived', changed: b.areaCm2 !== next.areaCm2 },
+          { prop: 'Root chord', before: `${b.rootChordMm.toFixed(1)} mm`, after: `${next.rootChordMm.toFixed(1)} mm`, prov: holdPolicy === 'HoldRootChord' ? 'Preserved' : 'Derived', changed: b.rootChordMm !== next.rootChordMm },
+          { prop: 'Terminal tip chord', before: `${b.tipChordMm.toFixed(1)} mm`, after: `${next.tipChordMm.toFixed(1)} mm (≥ ${minFloor.toFixed(1)})`, prov: holdPolicy === 'HoldRootChord' ? 'Preserved' : 'Derived', changed: b.tipChordMm !== next.tipChordMm },
+          { prop: 'V_takeoff est. (90 kg)', before: `${b.takeoffKn.toFixed(1)} kn`, after: `${next.takeoffKn.toFixed(1)} kn`, prov: 'Derived', changed: b.takeoffKn !== next.takeoffKn }
+        ],
+        honestyNote: `Hold policy "${holdPolicy}" switches deterministically in C# at 0 extra LLM tokens. Attached-flow V_takeoff estimate shifts ${b.takeoffKn.toFixed(1)} → ${next.takeoffKn.toFixed(1)} kn (1,050 N, 15 °C salt).`
+      };
+    }
+
+    if (presetKey === 'lift') {
+      next.rootSection = 'cfdw-surf-118';
+      next.tipSection = 'cfdw-surf-105';
+      next.camberPct = 3.4;
+      next.tcPct = 11.8;
+      next.clMaxAtt = 1.02;
+      next.negCpMin22 = 1.14;
+      next.takeoffKn = +computeTakeoffKn(next.areaCm2, next.clMaxAtt).toFixed(1);
+      const cavNext = computeCavitationAt22Kn(next.negCpMin22);
+      return {
+        key: 'lift',
+        prompt: customPrompt || 'I need more lift at lower speeds for earlier takeoff — adjust the profile while keeping the span and AR',
+        baseRev: b.rev,
+        status: 'ready',
+        operations: [
+          'TuneSectionProfile(scope: root..mid η∈[0,0.70], mode: CatalogReplace, id: cfdw-surf-118, holdSpanAndAr: true)',
+          'TuneSectionProfile(scope: tip η=1.00, mode: CatalogReplace, id: cfdw-surf-105, holdSpanAndAr: true)',
+          'VerifyLocalPhysics(PanelMethod + VLM/Strip @ 9.2 kn takeoff & 22.0 kn drop)'
+        ],
+        holdPolicyApplicable: false,
+        planformPreserved: true,
+        sectionChanged: true,
+        proposedWing: next,
+        diffRows: [
+          { prop: 'Projected span', before: `${b.spanMm.toFixed(1)} mm`, after: `${next.spanMm.toFixed(1)} mm (Δ 0.0)`, prov: 'Preserved', changed: false },
+          { prop: 'Aspect ratio / Area', before: `${b.ar.toFixed(2)} · ${b.areaCm2.toFixed(1)} cm²`, after: `${next.ar.toFixed(2)} · ${next.areaCm2.toFixed(1)} cm²`, prov: 'Preserved', changed: false },
+          { prop: 'Root → Tip profile', before: `${b.rootSection} → ${b.tipSection}`, after: `${next.rootSection} → ${next.tipSection}`, prov: 'Stated', changed: true },
+          { prop: 'Camber / Max t/c', before: `${b.camberPct.toFixed(1)}% · ${b.tcPct.toFixed(1)}%`, after: `${next.camberPct.toFixed(1)}% · ${next.tcPct.toFixed(1)}%`, prov: 'Derived', changed: true },
+          { prop: 'Attached CL_max limit', before: b.clMaxAtt.toFixed(2), after: next.clMaxAtt.toFixed(2), prov: 'Derived', changed: true },
+          { prop: 'V_takeoff est. (90 kg)', before: `${b.takeoffKn.toFixed(1)} kn`, after: `${next.takeoffKn.toFixed(1)} kn (−0.8 kn)`, prov: 'Derived', changed: true },
+          { prop: '22 kn −Cp_min / V_crit', before: `${b.negCpMin22.toFixed(2)} · ${cavBase.vCrit.toFixed(1)} kn`, after: `${next.negCpMin22.toFixed(2)} · ${cavNext.vCrit.toFixed(1)} kn`, prov: 'Derived', changed: true }
+        ],
+        honestyNote: `Local PanelMethod + VLM/strip preview (attached-flow polar limit, not measured stall; pumping not modelled). Trade-off at 22 kn (h_ref 0.45 m, σ = ${cavNext.sigma.toFixed(2)}): cavitation margin narrows ${cavBase.margin.toFixed(2)} → ${cavNext.margin.toFixed(2)} (V_crit ${cavBase.vCrit.toFixed(1)} → ${cavNext.vCrit.toFixed(1)} kn) and 18 kn wing-only profile drag rises +4.2%. Ventilation not modelled.`
+      };
+    }
+
+    if (presetKey === 'sweep') {
+      next.leSweepDeg = 14.5;
+      next.teSweepDeg = -3.0;
+      next.teStraightness = 0.91;
+      next.tipChordMm = Math.max(b.minTipChordFloorMm, +(b.tipChordMm - 3.5).toFixed(1));
+      next.areaCm2 = +(b.areaCm2 - 12.6).toFixed(1);
+      next.ar = +((next.spanMm / 1000) ** 2 / (next.areaCm2 / 10000)).toFixed(2);
+      next.takeoffKn = +computeTakeoffKn(next.areaCm2, next.clMaxAtt).toFixed(1);
+      return {
+        key: 'sweep',
+        prompt: customPrompt || 'Make the outline more swept in leading edge and more straight in trailing edge',
+        baseRev: b.rev,
+        status: 'ready',
+        operations: [
+          'AdjustRailSweep(rail: leading, sweepDeltaDeg: +6.5, outerCurvatureBias: +0.18, preserveRootG1: true)',
+          'AdjustRailSweep(rail: trailing, sweepDeltaDeg: +8.5, straightenFactor: 0.72, preserveRootG1: true)',
+          'CertifyPositiveChord(Bernstein spanwise η∈[0,1]) & TipChord.MinimumMeters'
+        ],
+        holdPolicyApplicable: false,
+        planformPreserved: false,
+        sectionChanged: false,
+        proposedWing: next,
+        diffRows: [
+          { prop: 'LE sweep angle Λ_le', before: `+${b.leSweepDeg.toFixed(1)}°`, after: `+${next.leSweepDeg.toFixed(1)}°`, prov: 'Stated', changed: true },
+          { prop: 'TE sweep angle Λ_te', before: `${b.teSweepDeg.toFixed(1)}°`, after: `${next.teSweepDeg.toFixed(1)}°`, prov: 'Stated', changed: true },
+          { prop: 'TE rail linearity', before: `${Math.round(b.teStraightness * 100)}%`, after: `${Math.round(next.teStraightness * 100)}% (straighter)`, prov: 'Derived', changed: true },
+          { prop: 'Projected span', before: `${b.spanMm.toFixed(1)} mm`, after: `${next.spanMm.toFixed(1)} mm`, prov: 'Preserved', changed: false },
+          { prop: 'Terminal tip chord', before: `${b.tipChordMm.toFixed(1)} mm`, after: `${next.tipChordMm.toFixed(1)} mm (≥ 5.0)`, prov: 'Derived', changed: true },
+          { prop: 'Projected area / AR', before: `${b.areaCm2.toFixed(1)} cm² · ${b.ar.toFixed(2)}`, after: `${next.areaCm2.toFixed(1)} cm² · ${next.ar.toFixed(2)}`, prov: 'Derived', changed: true }
+        ],
+        honestyNote: 'Spanwise-local positive-chord certification passed across η ∈ [0, 1] (zero rail crossing). Root G1 mirror lock preserved.'
+      };
+    }
+
+    // Refused infeasible radius case (COPY-938)
+    return {
+      key: 'refused-radius',
+      prompt: customPrompt || 'Make the tip rounder with 95 mm LE radius',
+      baseRev: b.rev,
+      status: 'refused',
+      refusalCode: 'DSL-TIP-RADIUS-BOUNDS',
+      refusalText: 'Tip radius 95.0 mm exceeds feasible envelope (max 46.8 mm at current tip chord and span).',
+      repairRadiusMm: 46.8,
+      operations: [
+        'SetTipTangent(rail: leading, kind: Vertical)',
+        'SetTipRadius(rail: leading, radiusMm: 95.0)  [REFUSED: max 46.8 mm]'
+      ],
+      proposedWing: b,
+      diffRows: []
+    };
+  }
+
+  function buildFeasibleMaxTipProposal(baseWing) {
+    const p = buildProposalFromPreset('rounder', baseWing, app.arHoldPolicy, 'Use 46.8 mm feasible LE tip radius');
+    p.proposedWing.leTipRadiusMm = 46.8;
+    p.operations[1] = 'SetTipRadius(rail: leading, radiusMm: 46.8)  [Feasible bound]';
+    p.diffRows[1].after = 'Vertical · 46.8 mm';
+    return p;
+  }
+
+  /* =========================================================================
+     DETERMINISTIC TIER-0 NEXT ACTION ENGINE (GuideContextSnapshot -> Hints)
+     ========================================================================= */
+  function computeNextActionHints(w) {
+    const tipsFlat = w.leTipTangent === 'Free';
+    const arBelow10 = w.ar < 9.95;
+    const lowCamber = w.camberPct < 3.0;
+    const curvedTe = w.teStraightness < 0.8;
+    return [
+      {
+        id: 'tip',
+        rank: 1,
+        done: !tipsFlat,
+        title: tipsFlat ? 'Round flat wing tips (FoilDSL 4.2)' : 'Wing tips rounded (FoilDSL 4.2 active)',
+        why: tipsFlat
+          ? `Current revision r${w.rev} uses flat-cut corners (tip open, c_tip ${w.tipChordMm.toFixed(1)} mm). Vertical G1 tip radii smooth the tip planform while keeping c_tip ≥ 5.0 mm.`
+          : `LE ${w.leTipRadiusMm.toFixed(1)} mm / TE ${w.teTipRadiusMm.toFixed(1)} mm vertical tangents active with finite tip chord ${w.tipChordMm.toFixed(1)} mm.`,
+        preset: 'rounder',
+        qa: 'tips',
+        manualTarget: 'Tip group in Properties'
+      },
+      {
+        id: 'section',
+        rank: 2,
+        done: !lowCamber,
+        title: lowCamber ? 'Check takeoff lift & section camber' : 'High-camber takeoff profile assigned',
+        why: lowCamber
+          ? `At 90 kg (1,050 N), estimated takeoff is ${w.takeoffKn.toFixed(1)} kn on ${w.rootSection}. Swapping to cfdw-surf-118 lowers takeoff without changing span or AR.`
+          : `Root ${w.rootSection} (${w.camberPct.toFixed(1)}% camber) lowers takeoff estimate to ${w.takeoffKn.toFixed(1)} kn while preserving span and AR.`,
+        preset: 'lift',
+        qa: 'takeoff',
+        manualTarget: 'Section Catalog · Root station'
+      },
+      {
+        id: 'ar',
+        rank: 3,
+        done: !arBelow10 && !curvedTe,
+        title: arBelow10 ? 'Tune aspect ratio toward AR 10 or adjust LE/TE sweep' : 'Aspect ratio / sweep tuned — queue local VLM sweep',
+        why: arBelow10
+          ? `Current AR is ${w.ar.toFixed(2)} (span ${w.spanMm.toFixed(1)} mm, area ${w.areaCm2.toFixed(1)} cm²). Adjust AR with an explicit hold policy or sweep the LE while straightening the TE.`
+          : `AR ${w.ar.toFixed(2)} and sweep Λ_le +${w.leSweepDeg.toFixed(1)}° ready for Area 3/4 local VLM + strip evaluation.`,
+        preset: arBelow10 ? 'ar10' : 'sweep',
+        qa: 'cavitation',
+        manualTarget: 'Driving dimensions · Planform rails'
+      }
+    ];
+  }
+
+  /* =========================================================================
+     GROUNDED Q&A ENGINE (AI-03 & LAB-01 Checked)
+     ========================================================================= */
+  function buildQaResponse(key, w) {
+    const cav = computeCavitationAt22Kn(w.negCpMin22);
+    const hc = (ITTC.hRefM / (w.rootChordMm / 1000)).toFixed(2);
+    if (key === 'takeoff') {
+      return {
+        question: `Why is takeoff speed ${w.takeoffKn.toFixed(1)} kn on r${w.rev}?`,
+        answer: `In pinned ITTC 15 °C seawater (ρ = 1,026.02 kg/m³) carrying 1,050 N (90 kg rider + kit) on projected area ${w.areaCm2.toFixed(1)} cm², reaching CL = ${w.clMaxAtt.toFixed(2)} (attached-flow polar limit for ${w.rootSection}, not measured stall; pumping not modelled) requires ${w.takeoffKn.toFixed(1)} kn. Increasing section camber (e.g. cfdw-surf-118) raises the attached-flow lift limit while holding span (${w.spanMm.toFixed(1)} mm) and AR (${w.ar.toFixed(2)}) fixed.`,
+        citations: [`rev:r${w.rev}`, `metric:S=${w.areaCm2.toFixed(1)}cm2`, `metric:CL=${w.clMaxAtt.toFixed(2)}`, 'kb:takeoff-cl', 'kb:ana-05-polar-limit'],
+        disclosure: `A5.1 notice: root submergence h/c = ${hc} < 5 at h_ref = 0.45 m; free-surface effects unmodelled in local VLM/strip.`
+      };
+    }
+    if (key === 'cavitation') {
+      return {
+        question: 'What is my cavitation margin at 22 kn?',
+        answer: `At 22.0 kn (11.32 m/s) and h_ref = 0.45 m in 15 °C salt water, local cavitation number is σ = ${cav.sigma.toFixed(2)}. Against root suction peak −Cp_min = ${w.negCpMin22.toFixed(2)} on ${w.rootSection}, screening margin is σ/(−Cp_min) = ${cav.margin.toFixed(2)} with incipient critical speed V_crit = ${cav.vCrit.toFixed(1)} kn.`,
+        citations: [`rev:r${w.rev}`, `metric:sigma=${cav.sigma.toFixed(2)}`, `metric:V_crit=${cav.vCrit.toFixed(1)}kn`, 'kb:cavitation-screen'],
+        disclosure: 'A5.4 notice: cavitation screening compares σ against −Cp_min (XFOIL-class surrogate, not tank-measured). Ventilation not modelled.'
+      };
+    }
+    return {
+      question: 'What does vertical G1 tip tangent do to tip chord and VLM analysis?',
+      answer: `Setting LE and TE tip tangents to Vertical (G1) upgrades the file to FoilDSL 4.2 (η_{N-2} = η_{N-1} = 1) so rails curve smoothly into y = ${(w.spanMm / 2).toFixed(1)} mm with exact finite radii while preserving a finite terminal tip chord c_tip ≥ ${w.minTipChordFloorMm.toFixed(1)} mm (Ruling 93). Area 3 VLM/strip runs cleanly on the Rule A surface η ∈ [0, 1] without zero-chord panel singularities.`,
+      citations: [`rev:r${w.rev}`, `metric:c_tip=${w.tipChordMm.toFixed(1)}mm`, 'kb:foildsl-42-tips', 'kb:tip-chord-floor'],
+      disclosure: 'COPY-941: optional 3D rounded tip cap is geometric fairing only; tip-vortex roll-up and cap drag are not modelled in VLM/strip.'
+    };
+  }
+
+  /* =========================================================================
+     PARAMETRIC SVG RENDERING — PLANFORM & 2D CST SECTION
+     ========================================================================= */
+  function buildPlanformPath(w, cx, cy, scalePxPerMm) {
+    const halfSpan = w.spanMm / 2;
+    const cRoot = w.rootChordMm;
+    const cTip = w.tipChordMm;
+    const sweepRad = (w.leSweepDeg * Math.PI) / 180;
+    const teSweepRad = (w.teSweepDeg * Math.PI) / 180;
+    const rounded = w.leTipTangent === 'Vertical (G1)';
+    const rLe = w.leTipRadiusMm || 0;
+    const rTe = w.teTipRadiusMm || 0;
+
+    // Coordinates in mm relative to root LE (x aft positive downward on screen, y span rightward)
+    const xLeRoot = -cRoot * 0.42;
+    const xTeRoot = xLeRoot + cRoot;
+    const tipMidX = xLeRoot + halfSpan * Math.tan(sweepRad) + cTip * 0.45;
+    const xLeTip = tipMidX - cTip * 0.5;
+    const xTeTip = tipMidX + cTip * 0.5;
+
+    // Mid-span control shaping (curvature vs straight TE)
+    const leMidY = halfSpan * 0.54;
+    const leMidX = xLeRoot + (xLeTip - xLeRoot) * 0.34 - (rounded ? 2 : 0);
+    const teCurveBulge = (1 - w.teStraightness) * 26;
+    const teMidY = halfSpan * 0.50;
+    const teMidX = xTeRoot + (xTeTip - xTeRoot) * 0.44 + teCurveBulge + Math.sin(teSweepRad) * 14;
+
+    const px = (yMm, xMm, sign) => [cx + sign * yMm * scalePxPerMm, cy + xMm * scalePxPerMm];
+
+    function halfSidePath(sign) {
+      const pts = [];
+      const [x0, y0] = px(0, xLeRoot, sign);
+      pts.push(`M ${x0.toFixed(1)} ${y0.toFixed(1)}`);
+
+      if (rounded) {
+        const handleLe = Math.min(cTip * 0.85, Math.max(8, rLe * 0.72));
+        const handleTe = Math.min(cTip * 0.75, Math.max(5, rTe * 0.65));
+        const [c1x, c1y] = px(halfSpan * 0.36, xLeRoot, sign);
+        const [c2x, c2y] = px(halfSpan * 0.78, leMidX, sign);
+        const [p1x, p1y] = px(halfSpan * 0.86, xLeTip - handleLe * 0.78, sign);
+        pts.push(`C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p1x.toFixed(1)} ${p1y.toFixed(1)}`);
+        // Vertical G1 tangent into y = halfSpan at LE tip
+        const [tl1x, tl1y] = px(halfSpan, xLeTip - handleLe * 0.62, sign);
+        const [tl2x, tl2y] = px(halfSpan, xLeTip - handleLe * 0.14, sign);
+        const [tleX, tleY] = px(halfSpan, xLeTip + cTip * 0.18, sign);
+        pts.push(`C ${tl1x.toFixed(1)} ${tl1y.toFixed(1)}, ${tl2x.toFixed(1)} ${tl2y.toFixed(1)}, ${tleX.toFixed(1)} ${tleY.toFixed(1)}`);
+        // Finite terminal tip chord segment
+        const [tteX, tteY] = px(halfSpan, xTeTip - cTip * 0.18, sign);
+        pts.push(`L ${tteX.toFixed(1)} ${tteY.toFixed(1)}`);
+        // Vertical G1 tangent out of y = halfSpan at TE tip
+        const [tr1x, tr1y] = px(halfSpan, xTeTip + handleTe * 0.25, sign);
+        const [tr2x, tr2y] = px(halfSpan * 0.90, xTeTip + handleTe * 0.65, sign);
+        const [p2x, p2y] = px(halfSpan * 0.80, teMidX * 0.55 + xTeTip * 0.45, sign);
+        pts.push(`C ${tr1x.toFixed(1)} ${tr1y.toFixed(1)}, ${tr2x.toFixed(1)} ${tr2y.toFixed(1)}, ${p2x.toFixed(1)} ${p2y.toFixed(1)}`);
+        const [c3x, c3y] = px(halfSpan * 0.52, teMidX, sign);
+        const [c4x, c4y] = px(halfSpan * 0.22, xTeRoot, sign);
+        const [endX, endY] = px(0, xTeRoot, sign);
+        pts.push(`C ${c3x.toFixed(1)} ${c3y.toFixed(1)}, ${c4x.toFixed(1)} ${c4y.toFixed(1)}, ${endX.toFixed(1)} ${endY.toFixed(1)}`);
+      } else {
+        const [c1x, c1y] = px(halfSpan * 0.35, xLeRoot, sign);
+        const [c2x, c2y] = px(leMidY * 1.25, leMidX, sign);
+        const [tleX, tleY] = px(halfSpan, xLeTip, sign);
+        pts.push(`C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${tleX.toFixed(1)} ${tleY.toFixed(1)}`);
+        const [tteX, tteY] = px(halfSpan, xTeTip, sign);
+        pts.push(`L ${tteX.toFixed(1)} ${tteY.toFixed(1)}`);
+        const [c3x, c3y] = px(teMidY, teMidX, sign);
+        const [c4x, c4y] = px(halfSpan * 0.22, xTeRoot, sign);
+        const [endX, endY] = px(0, xTeRoot, sign);
+        pts.push(`C ${c3x.toFixed(1)} ${c3y.toFixed(1)}, ${c4x.toFixed(1)} ${c4y.toFixed(1)}, ${endX.toFixed(1)} ${endY.toFixed(1)}`);
+      }
+      pts.push('Z');
+      return { d: pts.join(' '), tipX: cx + sign * halfSpan * scalePxPerMm, tipY: cy + tipMidX * scalePxPerMm };
+    }
+
+    const stbd = halfSidePath(1);
+    const port = halfSidePath(-1);
+    return { d: `${stbd.d} ${port.d}`, stbdTip: [stbd.tipX, stbd.tipY], portTip: [port.tipX, port.tipY] };
+  }
+
+  function renderPlanformSvg() {
+    const svg = document.getElementById('svg-planform');
+    const base = app.wing;
+    const hasLivePreview = app.keyConfigured && app.activeProposal && app.activeProposal.status === 'ready' &&
+      (app.stateMode === 'cad-edit-preview' || app.stateMode === 'base-drift');
+    const prop = hasLivePreview ? app.activeProposal.proposedWing : null;
+    const isRefused = app.stateMode === 'refused-floor';
+
+    const W = 760, H = 280, cx = 380, cy = 128, scale = 0.62;
+    let html = '';
+
+    // Engineering grid
+    for (let x = 40; x <= W - 40; x += 60) {
+      html += `<line x1="${x}" y1="22" x2="${x}" y2="${H - 22}" stroke="var(--viewport-grid)" stroke-width="1" opacity="0.55"/>`;
+    }
+    for (let y = 40; y <= H - 30; y += 44) {
+      html += `<line x1="28" y1="${y}" x2="${W - 28}" y2="${y}" stroke="var(--viewport-grid)" stroke-width="1" opacity="0.55"/>`;
+    }
+    // Centerline (y = 0)
+    html += `<line x1="${cx}" y1="22" x2="${cx}" y2="${H - 22}" stroke="var(--viewport-mute)" stroke-width="1" stroke-dasharray="4 4" opacity="0.7"/>`;
+    html += `<text x="${cx + 6}" y="34" fill="var(--viewport-mute)" font-size="10.5" font-family="var(--font-mono)">η = 0.00 (root)</text>`;
+
+    const baseGeom = buildPlanformPath(base, cx, cy, scale);
+
+    if (prop) {
+      const propGeom = buildPlanformPath(prop, cx, cy, scale);
+      // Ghost baseline (dashed)
+      html += `<path id="planform-ghost" d="${baseGeom.d}" fill="none" stroke="var(--viewport-mute)" stroke-width="1.8" stroke-dasharray="6 4" opacity="0.88"/>`;
+      // Proposed solid wing
+      html += `<path id="planform-proposed" d="${propGeom.d}" fill="var(--foil-shade-lit)" fill-opacity="0.46" stroke="var(--station)" stroke-width="2.4"/>`;
+      // If rounded tip cap active, draw subtle cap halo on tips
+      if (prop.capRatio) {
+        html += `<ellipse cx="${propGeom.stbdTip[0].toFixed(1)}" cy="${propGeom.stbdTip[1].toFixed(1)}" rx="6" ry="12" fill="none" stroke="var(--warning-viewport)" stroke-width="1.4" stroke-dasharray="3 2"/>`;
+        html += `<ellipse cx="${propGeom.portTip[0].toFixed(1)}" cy="${propGeom.portTip[1].toFixed(1)}" rx="6" ry="12" fill="none" stroke="var(--warning-viewport)" stroke-width="1.4" stroke-dasharray="3 2"/>`;
+      }
+      // Span dimension line
+      const halfPx = (prop.spanMm / 2) * scale;
+      html += `<line x1="${(cx - halfPx).toFixed(1)}" y1="${H - 20}" x2="${(cx + halfPx).toFixed(1)}" y2="${H - 20}" stroke="var(--station)" stroke-width="1.3"/>`;
+      html += `<text x="${cx}" y="${H - 7}" text-anchor="middle" fill="var(--viewport-ink)" font-size="11" font-family="var(--font-mono)">Proposed Span ${prop.spanMm.toFixed(1)} mm · AR ${prop.ar.toFixed(2)} · Area ${prop.areaCm2.toFixed(1)} cm²</text>`;
+    } else {
+      html += `<path id="planform-accepted" d="${baseGeom.d}" fill="var(--foil-shade-lit)" fill-opacity="0.44" stroke="var(--foil)" stroke-width="2.2"/>`;
+      if (isRefused) {
+        // Draw explicit danger refusal marker on tip
+        html += `<circle cx="${baseGeom.stbdTip[0].toFixed(1)}" cy="${baseGeom.stbdTip[1].toFixed(1)}" r="15" fill="none" stroke="var(--danger-viewport)" stroke-width="2.2" stroke-dasharray="4 3"/>`;
+        html += `<text x="${(baseGeom.stbdTip[0] - 10).toFixed(1)}" y="${(baseGeom.stbdTip[1] - 20).toFixed(1)}" text-anchor="end" fill="var(--danger-viewport)" font-size="11" font-family="var(--font-mono)">DSL-TIP-RADIUS-BOUNDS (max 46.8 mm)</text>`;
+      }
+      const halfPx = (base.spanMm / 2) * scale;
+      html += `<line x1="${(cx - halfPx).toFixed(1)}" y1="${H - 20}" x2="${(cx + halfPx).toFixed(1)}" y2="${H - 20}" stroke="var(--foil-edge)" stroke-width="1.2"/>`;
+      html += `<text x="${cx}" y="${H - 7}" text-anchor="middle" fill="var(--viewport-ink)" font-size="11" font-family="var(--font-mono)">Accepted r${base.rev} Span ${base.spanMm.toFixed(1)} mm · AR ${base.ar.toFixed(2)} · Area ${base.areaCm2.toFixed(1)} cm²</text>`;
+    }
+
+    svg.innerHTML = html;
+
+    // Update planform plates
+    const plate = document.getElementById('planform-plate');
+    plate.textContent = `Top Planform · Half-span y = 0 → ${( (prop || base).spanMm / 2 ).toFixed(1)} mm · x aft`;
+
+    const sPlate = document.getElementById('planform-status-plate');
+    sPlate.className = 'canvas-plate-right';
+    if (isRefused) {
+      sPlate.classList.add('canvas-plate-danger');
+      sPlate.textContent = 'Refused · r' + base.rev + ' untouched';
+    } else if (app.stateMode === 'base-drift') {
+      sPlate.classList.add('canvas-plate-warn');
+      sPlate.textContent = 'Base drift detected (r5 ≠ r4)';
+    } else if (prop && app.activeProposal.planformPreserved) {
+      sPlate.textContent = 'Planform Preserved (ΔSpan 0 · ΔAR 0)';
+    } else if (prop) {
+      sPlate.textContent = `Live Preview · ${app.activeProposal.prompt.slice(0, 34)}`;
+    } else {
+      sPlate.textContent = `Accepted r${base.rev} · FoilDSL ${base.dslVersion}`;
+    }
+  }
+
+  function foilProfilePath(tcPct, camberPct, x0, yMid, chordPx) {
+    const t = tcPct / 100;
+    const m = camberPct / 100;
+    const p = 0.38;
+    const N = 48;
+    const upper = [], lower = [];
+    for (let i = 0; i <= N; i++) {
+      const beta = (Math.PI * i) / N;
+      const x = 0.5 * (1 - Math.cos(beta));
+      const yt = 5 * t * (0.2969 * Math.sqrt(x) - 0.1260 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1036 * x * x * x * x);
+      const yc = x < p ? (m / (p * p)) * (2 * p * x - x * x) : (m / ((1 - p) * (1 - p))) * ((1 - 2 * p) + 2 * p * x - x * x);
+      const px = x0 + x * chordPx;
+      // Scale vertical thickness 2.2x for clear visual inspection (labelled)
+      const yScale = chordPx * 1.45;
+      upper.push([px, yMid - (yc + yt) * yScale]);
+      lower.push([px, yMid - (yc - yt) * yScale]);
+    }
+    const pts = [...upper, ...lower.reverse()];
+    return 'M ' + pts.map(pt => `${pt[0].toFixed(1)} ${pt[1].toFixed(1)}`).join(' L ') + ' Z';
+  }
+
+  function renderSectionSvg() {
+    const svg = document.getElementById('svg-section');
+    const base = app.wing;
+    const hasLivePreview = app.keyConfigured && app.activeProposal && app.activeProposal.status === 'ready' &&
+      (app.stateMode === 'cad-edit-preview' || app.stateMode === 'base-drift');
+    const prop = hasLivePreview ? app.activeProposal.proposedWing : null;
+    const sectionChanged = !!(prop && (prop.rootSection !== base.rootSection || prop.camberPct !== base.camberPct));
+
+    const x0 = 96, chordPx = 560, yMid = 96;
+    let html = '';
+    // Chord axis & % ticks
+    html += `<line x1="${x0}" y1="${yMid}" x2="${x0 + chordPx}" y2="${yMid}" stroke="var(--viewport-grid)" stroke-width="1" stroke-dasharray="4 3"/>`;
+    for (let pct = 0; pct <= 100; pct += 20) {
+      const gx = x0 + (pct / 100) * chordPx;
+      html += `<line x1="${gx}" y1="34" x2="${gx}" y2="146" stroke="var(--viewport-grid)" stroke-width="1" opacity="0.45"/>`;
+      html += `<text x="${gx}" y="156" text-anchor="middle" fill="var(--viewport-mute)" font-size="10" font-family="var(--font-mono)">${pct}% c</text>`;
+    }
+
+    const baseD = foilProfilePath(base.tcPct, base.camberPct, x0, yMid, chordPx);
+    if (sectionChanged) {
+      const propD = foilProfilePath(prop.tcPct, prop.camberPct, x0, yMid, chordPx);
+      html += `<path id="section-ghost" d="${baseD}" fill="none" stroke="var(--viewport-mute)" stroke-width="1.6" stroke-dasharray="5 4"/>`;
+      html += `<path id="section-proposed" d="${propD}" fill="var(--foil-shade-lit)" fill-opacity="0.48" stroke="var(--station)" stroke-width="2.3"/>`;
+    } else {
+      html += `<path id="section-accepted" d="${baseD}" fill="var(--foil-shade-lit)" fill-opacity="0.42" stroke="var(--foil)" stroke-width="2"/>`;
+    }
+    svg.innerHTML = html;
+
+    const shown = sectionChanged ? prop : base;
+    document.getElementById('section-plate').textContent =
+      `Root Section (η = 0.00, 1.45× display) · ${shown.rootSection} (${shown.tcPct.toFixed(1)}% t/c · ${shown.camberPct.toFixed(1)}% camber)`;
+    document.getElementById('section-delta-plate').textContent = sectionChanged
+      ? `V_takeoff: ${base.takeoffKn.toFixed(1)} → ${prop.takeoffKn.toFixed(1)} kn`
+      : `V_takeoff ≈ ${base.takeoffKn.toFixed(1)} kn (90 kg)`;
+    document.getElementById('vik-cp-label').textContent = `−Cp_min ${shown.negCpMin22.toFixed(2)}`;
+  }
+
+  /* =========================================================================
+     METRIC STRIP, TOOLTIPS, SIDEBAR RENDERING
+     ========================================================================= */
+  function renderMetricStrip() {
+    const w = app.wing;
+    const strip = document.getElementById('metric-strip');
+    const tipStr = w.leTipRadiusMm ? `R ${w.leTipRadiusMm.toFixed(0)}/${w.teTipRadiusMm.toFixed(0)} mm` : 'Flat (open)';
+    const cells = [
+      { label: 'Projected Span', val: `${w.spanMm.toFixed(1)} mm`, sub: w.capRatio ? `w/ cap ${w.overallSpanMm.toFixed(1)} mm` : 'tip open' },
+      { label: 'Projected Area', val: `${w.areaCm2.toFixed(1)} cm²`, sub: `c̄ ${(w.areaCm2 * 100 / w.spanMm).toFixed(1)} mm` },
+      { label: 'Aspect Ratio', val: w.ar.toFixed(2), sub: 'b² / S' },
+      { label: 'Root / Tip Chord', val: `${w.rootChordMm.toFixed(1)} / ${w.tipChordMm.toFixed(1)} mm`, sub: `floor ≥ ${w.minTipChordFloorMm.toFixed(1)} mm` },
+      { label: 'Planform Tip', val: tipStr, sub: w.leTipTangent },
+      { label: 'LE / TE Sweep', val: `+${w.leSweepDeg.toFixed(1)}° / ${w.teSweepDeg.toFixed(1)}°`, sub: `TE lin. ${Math.round(w.teStraightness * 100)}%` },
+      { label: 'Root Section', val: w.rootSection, sub: `${w.tcPct.toFixed(1)}% t/c · ${w.camberPct.toFixed(1)}%` },
+      { label: 'Takeoff Est.', val: `${w.takeoffKn.toFixed(1)} kn`, sub: '90 kg · local VLM' }
+    ];
+    strip.innerHTML = cells.map(c =>
+      `<div class="metric-cell"><div class="metric-label">${c.label}</div><div class="metric-val">${c.val}</div><div class="metric-sub">${c.sub}</div></div>`
+    ).join('');
+  }
+
+  function renderTooltips() {
+    const pinsVisible = app.keyConfigured && app.tooltipsOn && app.stateMode !== 'no-key';
+    const pins = ['pin-tip', 'pin-ar', 'pin-sec'];
+    pins.forEach(id => {
+      const el = document.getElementById(id);
+      el.classList.toggle('hidden', !pinsVisible);
+      el.setAttribute('aria-expanded', String(pinsVisible && app.activePin === el.dataset.pin));
+    });
+
+    const card = document.getElementById('coach-card');
+    if (!pinsVisible || !app.activePin) {
+      card.classList.add('hidden');
+      return;
+    }
+
+    const hints = computeNextActionHints(app.wing);
+    const hint = hints.find(h => h.id === app.activePin) || hints[0];
+    document.getElementById('coach-tag').textContent = `Priority Next Step · ${hint.rank} (Tier-0)`;
+    document.getElementById('coach-title').textContent = hint.title;
+    document.getElementById('coach-body').textContent = hint.why;
+    card.dataset.preset = hint.preset;
+    card.dataset.qa = hint.qa;
+    card.dataset.manual = hint.manualTarget;
+
+    // Position clear of handles (never occluding tip handle or center selection)
+    card.style.top = '42px';
+    card.style.left = app.activePin === 'tip' ? 'auto' : '16px';
+    card.style.right = app.activePin === 'tip' ? '92px' : 'auto';
+    card.classList.remove('hidden');
+  }
+
+  function renderGuideTab() {
+    const hints = computeNextActionHints(app.wing);
+    document.getElementById('guide-sub').textContent =
+      `Derived locally from revision r${app.wing.rev} (FoilDSL ${app.wing.dslVersion}) and current analysis state.`;
+    const list = document.getElementById('guide-list');
+    list.innerHTML = hints.map(h => `
+      <article class="guide-item ${h.done ? 'done' : ''}">
+        <div class="guide-head">
+          <span class="guide-rank">${h.done ? '✓ Completed' : `Step ${h.rank}`}</span>
+          <span class="badge mono">${h.manualTarget}</span>
+        </div>
+        <h3 class="guide-title">${h.title}</h3>
+        <p class="guide-why">${h.why}</p>
+        <div class="guide-actions">
+          <button type="button" class="btn btn-sm btn-primary guide-do-ai" data-preset="${h.preset}">Do with AI</button>
+          <button type="button" class="btn btn-sm guide-spotlight" data-pin="${h.id}">Spotlight tooltip</button>
+          <button type="button" class="btn btn-sm guide-ask-why" data-qa="${h.qa}">Ask AI why</button>
+        </div>
+      </article>
+    `).join('');
+
+    list.querySelectorAll('.guide-do-ai').forEach(btn => btn.addEventListener('click', () => {
+      runEditPreset(btn.dataset.preset);
+    }));
+    list.querySelectorAll('.guide-spotlight').forEach(btn => btn.addEventListener('click', () => {
+      app.tooltipsOn = true;
+      app.activePin = btn.dataset.pin;
+      app.statusMessage = `Spotlighted contextual tooltip for "${btn.dataset.pin}". Press Escape to dismiss.`;
+      renderAll();
+    }));
+    list.querySelectorAll('.guide-ask-why').forEach(btn => btn.addEventListener('click', () => {
+      openQaKey(btn.dataset.qa);
+    }));
+  }
+
+  function renderAskTab() {
+    const thread = document.getElementById('qa-thread');
+    if (app.stateMode === 'withheld-lab01') {
+      thread.innerHTML = `
+        <div class="notice notice-danger" role="alert">
+          <div class="notice-title">Response withheld (AI-03 / LAB-01)</div>
+          <div>Response withheld — cited an ungrounded numeral outside local solver context or breached LAB-01 claim policy. Local measurements remain intact.</div>
+          <div class="cite-row" style="margin-top:6px;">
+            <span class="cite-pill">reason: unsupported-numeral / lab01-forbidden-claim</span>
+            <span class="cite-pill">rev:r${app.wing.rev}</span>
+          </div>
+          <div style="margin-top:7px;">
+            <button type="button" class="btn btn-sm" id="btn-retry-qa">Ask grounded question</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('btn-retry-qa').addEventListener('click', () => {
+        app.stateMode = 'qa-grounded';
+        document.getElementById('h-state').value = 'qa-grounded';
+        openQaKey('takeoff');
+      });
+      return;
+    }
+
+    const qa = buildQaResponse(app.activeQaKey, app.wing);
+    thread.innerHTML = `
+      <div class="panel-box panel-soft">
+        <div style="font-size:11px; color:var(--ink-mute); font-weight:600;">You asked</div>
+        <div style="font-weight:600; margin-top:2px;">${qa.question}</div>
+      </div>
+      <div class="panel-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <strong style="font-size:12px;">Grounded AI Answer</strong>
+          <span class="badge badge-ok mono">AI-03 Verified</span>
+        </div>
+        <div style="line-height:1.48;">${qa.answer}</div>
+        <div class="cite-row">${qa.citations.map(c => `<span class="cite-pill">${c}</span>`).join('')}</div>
+        <div style="margin-top:7px; padding-top:6px; border-top:1px solid var(--hairline); font-size:11px; color:var(--ink-mute);">${qa.disclosure}</div>
+        <div style="margin-top:7px; display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm" id="btn-qa-payload">Inspect Payload (AI-04)</button>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-qa-to-edit">Open in Edit Wing</button>
+        </div>
+      </div>
+    `;
+    document.getElementById('btn-qa-payload').addEventListener('click', openPayloadModal);
+    document.getElementById('btn-qa-to-edit').addEventListener('click', () => {
+      runEditPreset(app.activeQaKey === 'tips' ? 'rounder' : app.activeQaKey === 'takeoff' ? 'lift' : 'ar10');
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function renderEditTab() {
+    const box = document.getElementById('edit-preview-container');
+    document.querySelectorAll('.edit-chip').forEach(ch => {
+      ch.setAttribute('aria-pressed', String(ch.dataset.preset === app.activePreset && app.stateMode === 'cad-edit-preview'));
+    });
+
+    if (app.stateMode === 'refused-floor') {
+      const p = buildProposalFromPreset('refused-radius', app.wing);
+      app.activeProposal = p;
+      box.innerHTML = `
+        <div class="panel-box panel-soft">
+          <div style="font-size:11px; color:var(--ink-mute); font-weight:600;">Requested change</div>
+          <div style="font-weight:600;">${escapeHtml(p.prompt)}</div>
+        </div>
+        <div class="notice notice-danger" role="alert">
+          <div class="notice-title">Proposal refused by Core (${p.refusalCode})</div>
+          <div>${p.refusalText} Accepted r${app.wing.rev} is unchanged.</div>
+          <ul class="op-list">${p.operations.map(o => `<li>${o}</li>`).join('')}</ul>
+          <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-primary" id="btn-repair-radius">Use 46.8 mm feasible bound</button>
+            <button type="button" class="btn btn-sm" id="btn-refused-discard">Discard</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('btn-repair-radius').addEventListener('click', () => {
+        app.stateMode = 'cad-edit-preview';
+        document.getElementById('h-state').value = 'cad-edit-preview';
+        app.activePreset = 'rounder';
+        app.activeProposal = buildFeasibleMaxTipProposal(app.wing);
+        app.statusMessage = 'Repaired to feasible bound (46.8 mm LE tip radius). Review diff before Apply.';
+        renderAll();
+      });
+      document.getElementById('btn-refused-discard').addEventListener('click', discardProposal);
+      return;
+    }
+
+    if (app.stateMode === 'withheld-lab01') {
+      box.innerHTML = `
+        <div class="notice notice-danger" role="alert">
+          <div class="notice-title">Response withheld (AI-03 / LAB-01)</div>
+          <div>Response withheld — cited an ungrounded numeral outside local solver context or breached LAB-01 claim policy. Local measurements remain intact.</div>
+        </div>
+      `;
+      return;
+    }
+
+    if (!app.activeProposal) {
+      box.innerHTML = `
+        <div class="panel-box panel-soft" style="color:var(--ink-mute);">
+          Pick any example chip above or type a change below (e.g. <em>"make the top rounder"</em>, <em>"make the AR 10"</em>, <em>"more lift for earlier takeoff keeping span and AR"</em>, or <em>"more swept LE and straighter TE"</em>) to preview typed CAD operations live before Apply.
+        </div>
+      `;
+      return;
+    }
+
+    const p = app.activeProposal;
+    const isDrift = app.stateMode === 'base-drift';
+    const driftBanner = isDrift ? `
+      <div class="notice notice-warn" role="alert">
+        <div class="notice-title">Accept disabled — base revision moved (COPY-904)</div>
+        <div>Manual CAD edit advanced revision r${p.baseRev} → r${p.baseRev + 1}. Refresh preview over r${p.baseRev + 1} before applying.</div>
+        <div style="margin-top:6px;">
+          <button type="button" class="btn btn-sm btn-primary" id="btn-refresh-drift">Refresh preview over r${p.baseRev + 1}</button>
+        </div>
+      </div>
+    ` : '';
+
+    const holdHtml = p.holdPolicyApplicable ? `
+      <div class="hold-row" role="group" aria-label="Hold dimension constant">
+        <span class="hold-label">Hold constant:</span>
+        ${['HoldSpan', 'HoldArea', 'HoldRootChord'].map(hp => {
+          const lbl = hp === 'HoldSpan' ? 'Hold Span' : hp === 'HoldArea' ? 'Hold Area' : 'Hold Root Chord';
+          return `<button type="button" class="btn btn-sm btn-toggle hold-btn" data-hold="${hp}" aria-pressed="${hp === p.holdPolicy}">${lbl}</button>`;
+        }).join('')}
+      </div>
+    ` : '';
+
+    box.innerHTML = `
+      ${driftBanner}
+      <div class="panel-box panel-soft">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <span style="font-size:11px; color:var(--ink-mute); font-weight:600;">Prompt · base r${p.baseRev}</span>
+          <span class="badge badge-ok mono">Geometry checked</span>
+        </div>
+        <div style="font-weight:600; margin-top:2px;" id="preview-prompt-text">${escapeHtml(p.prompt)}</div>
+        <div style="margin-top:6px; font-size:11px; color:var(--ink-mute); font-weight:600;">Typed CAD operations (zero raw coordinates):</div>
+        <ul class="op-list" id="preview-op-list">${p.operations.map(o => `<li>${o}</li>`).join('')}</ul>
+        ${holdHtml}
+      </div>
+
+      <div class="panel-box">
+        <div style="font-size:11.5px; font-weight:600;">Property sheet diff (Before → After)</div>
+        <table class="diff-table" id="diff-table">
+          <thead>
+            <tr><th>Property</th><th>Before</th><th>After</th><th>Basis</th></tr>
+          </thead>
+          <tbody>
+            ${p.diffRows.map(r => `
+              <tr class="${r.changed ? 'changed' : ''}">
+                <td>${r.prop}</td>
+                <td class="mono">${r.before}</td>
+                <td class="mono after-val">${r.after}</td>
+                <td><span class="prov-tag ${r.prov.toLowerCase()}">${r.prov}</span></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <div style="margin-top:7px; font-size:11px; color:var(--ink-mute); line-height:1.4;" id="preview-honesty-note">${p.honestyNote}</div>
+        <div style="margin-top:9px; display:flex; flex-wrap:wrap; gap:6px;">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-apply-edit" ${isDrift ? 'disabled' : ''}>Apply Change (1 Undo)</button>
+          <button type="button" class="btn btn-sm" id="btn-inspect-payload">Inspect Payload (AI-04)</button>
+          <button type="button" class="btn btn-sm" id="btn-discard-edit">Discard</button>
+        </div>
+      </div>
+    `;
+
+    if (isDrift) {
+      document.getElementById('btn-refresh-drift').addEventListener('click', () => {
+        app.wing.rev = p.baseRev + 1;
+        app.stateMode = 'cad-edit-preview';
+        document.getElementById('h-state').value = 'cad-edit-preview';
+        app.activeProposal = buildProposalFromPreset(app.activePreset, app.wing, app.arHoldPolicy, p.prompt);
+        app.statusMessage = `Refreshed preview over r${app.wing.rev}. Apply enabled.`;
+        renderAll();
+      });
+    }
+
+    box.querySelectorAll('.hold-btn').forEach(btn => btn.addEventListener('click', () => {
+      app.arHoldPolicy = btn.dataset.hold;
+      app.activeProposal = buildProposalFromPreset('ar10', app.wing, app.arHoldPolicy, p.prompt);
+      app.statusMessage = `Updated AR 10 preview using ${app.arHoldPolicy} (0 tokens).`;
+      renderAll();
+    }));
+
+    const applyBtn = document.getElementById('btn-apply-edit');
+    if (applyBtn) applyBtn.addEventListener('click', applyCurrentProposal);
+    document.getElementById('btn-inspect-payload').addEventListener('click', openPayloadModal);
+    document.getElementById('btn-discard-edit').addEventListener('click', discardProposal);
+  }
+
+  /* =========================================================================
+     ACTIONS: PRESET, FREE-TEXT PARSER, APPLY, UNDO, DISCARD, AI-04 MODAL
+     ========================================================================= */
+  function runEditPreset(presetKey, customPrompt = null) {
+    if (!app.keyConfigured) return;
+    app.activeTab = 'edit';
+    app.stateMode = presetKey === 'refused-radius' ? 'refused-floor' : 'cad-edit-preview';
+    document.getElementById('h-state').value = app.stateMode;
+    app.activePreset = presetKey;
+    app.lastUserPrompt = customPrompt || app.lastUserPrompt;
+    app.activeProposal = buildProposalFromPreset(presetKey, app.wing, app.arHoldPolicy, customPrompt);
+    app.statusMessage = app.activeProposal.status === 'refused'
+      ? `Refused (${app.activeProposal.refusalCode}). Accepted r${app.wing.rev} unchanged.`
+      : `Preview ready: ${app.activeProposal.prompt}. Accepted r${app.wing.rev} unchanged until Apply.`;
+    renderAll();
+  }
+
+  function parseFreeTextEdit(raw) {
+    const q = raw.trim();
+    if (!q) return;
+    const lc = q.toLowerCase();
+    if (app.activeTab === 'ask') {
+      if (lc.includes('cav') || lc.includes('cp') || lc.includes('22')) openQaKey('cavitation');
+      else if (lc.includes('tip') || lc.includes('round') || lc.includes('vertical')) openQaKey('tips');
+      else openQaKey('takeoff');
+      return;
+    }
+    if (/95\s*mm|100\s*mm|500\s*mm|huge radius/.test(lc)) {
+      runEditPreset('refused-radius', q);
+    } else if (/round|tip|top/.test(lc)) {
+      runEditPreset('rounder', q);
+    } else if (/\bar\b|aspect/.test(lc)) {
+      runEditPreset('ar10', q);
+    } else if (/lift|takeoff|take-off|camber|profile|section|earlier|low(er)? speed/.test(lc)) {
+      runEditPreset('lift', q);
+    } else if (/swept|sweep|straight|trailing|leading|outline/.test(lc)) {
+      runEditPreset('sweep', q);
+    } else {
+      runEditPreset('rounder', q);
+    }
+  }
+
+  function openQaKey(key) {
+    if (!app.keyConfigured) return;
+    app.activeTab = 'ask';
+    app.activeQaKey = key;
+    if (app.stateMode !== 'withheld-lab01') {
+      app.stateMode = 'qa-grounded';
+      document.getElementById('h-state').value = 'qa-grounded';
+    }
+    app.statusMessage = `Grounded Q&A answer verified (AI-03) against live r${app.wing.rev}.`;
+    renderAll();
+  }
+
+  function applyCurrentProposal() {
+    if (!app.activeProposal || app.activeProposal.status !== 'ready' || app.stateMode === 'base-drift') return;
+    const prev = { ...app.wing };
+    app.undoStack.push(prev);
+    app.wing = { ...app.activeProposal.proposedWing, rev: prev.rev + 1 };
+    const appliedPrompt = app.activeProposal.prompt;
+    app.activeProposal = null;
+    app.statusMessage = `Applied conversational edit ("${appliedPrompt}") as r${app.wing.rev}. Undo restores r${prev.rev} in one step.`;
+    renderAll();
+  }
+
+  function undoLastAiEdit() {
+    if (app.undoStack.length === 0) return;
+    const prev = app.undoStack.pop();
+    const fromRev = app.wing.rev;
+    app.wing = prev;
+    app.activeProposal = null;
+    app.statusMessage = `Undid r${fromRev} — restored byte-identical r${prev.rev} (FoilDSL ${prev.dslVersion}) in one step.`;
+    renderAll();
+  }
+
+  function discardProposal() {
+    app.activeProposal = null;
+    if (app.stateMode === 'refused-floor' || app.stateMode === 'base-drift') {
+      app.stateMode = 'cad-edit-preview';
+      document.getElementById('h-state').value = 'cad-edit-preview';
+    }
+    app.statusMessage = `Discarded preview. Accepted r${app.wing.rev} unchanged (0 undo steps added).`;
+    renderAll();
+  }
+
+  function openPayloadModal() {
+    app.lastFocusedBeforeModal = document.activeElement;
+    const modal = document.getElementById('payload-modal');
+    const promptTxt = (app.activeProposal && app.activeProposal.prompt) || buildQaResponse(app.activeQaKey, app.wing).question;
+    const payload = [
+      'SYSTEM: You emit typed COMMIT-04 geometry-edit commands or AI-03 cited explanations only.',
+      '        Never emit raw coordinates, knots, meshes, forces, or LAB-01 forbidden superlatives.',
+      '---',
+      'USER:',
+      `active_revision: r${app.wing.rev} (foildsl "${app.wing.dslVersion}")`,
+      `wing_metrics: span=${app.wing.spanMm.toFixed(1)}mm, area=${app.wing.areaCm2.toFixed(1)}cm2, AR=${app.wing.ar.toFixed(2)}, c_root=${app.wing.rootChordMm.toFixed(1)}mm, c_tip=${app.wing.tipChordMm.toFixed(1)}mm, tip=${app.wing.tipCap}`,
+      '<<<CFDW_QUOTED_DATA kind="user-request" id="turn:1">>>',
+      promptTxt,
+      '<<<END_CFDW_QUOTED_DATA>>>'
+    ].join('\n');
+    const bytes = new TextEncoder().encode(payload).length;
+    document.getElementById('modal-wire-meta').textContent =
+      `Endpoint: https://api.anthropic.com · Model: claude-sonnet-4-6 · Payload: ${bytes} / 32,768 UTF-8 B · SHA-256: 9a4e1c82b7d0`;
+    document.getElementById('modal-payload-text').textContent = payload;
+    modal.classList.add('open');
+    document.getElementById('modal-close-btn').focus();
+  }
+
+  function closePayloadModal() {
+    const modal = document.getElementById('payload-modal');
+    modal.classList.remove('open');
+    if (app.lastFocusedBeforeModal && typeof app.lastFocusedBeforeModal.focus === 'function') {
+      app.lastFocusedBeforeModal.focus();
+    }
+  }
+
+  /* =========================================================================
+     MASTER RENDER
+     ========================================================================= */
+  function renderAll() {
+    const html = document.documentElement;
+    html.dataset.state = app.stateMode;
+
+    // Badges & Undo button
+    document.getElementById('rev-badge').textContent = `r${app.wing.rev} · FoilDSL ${app.wing.dslVersion}`;
+    document.getElementById('rail-cad-rev').textContent = `r${app.wing.rev}`;
+    document.getElementById('status-rev').textContent = `Rev r${app.wing.rev}`;
+    document.getElementById('status-undo').textContent = `Undo: ${app.undoStack.length}`;
+    document.getElementById('btn-undo').disabled = app.undoStack.length === 0;
+    document.getElementById('status-msg').textContent = app.statusMessage;
+    document.getElementById('leg-base-txt').textContent = `Accepted r${app.wing.rev} baseline`;
+
+    // Key status
+    const keySet = app.keyConfigured && app.stateMode !== 'no-key';
+    document.getElementById('rail-key-badge').textContent = keySet ? 'Key set' : 'No key';
+    document.getElementById('sidebar-meta').textContent = keySet
+      ? 'Sonnet 4.6 · AI-06 Eval v2.1 ✓ · Single endpoint'
+      : 'Offline (AI-01) · No API key configured';
+
+    // Tooltips toggle button
+    const ttBtn = document.getElementById('btn-tooltips');
+    ttBtn.setAttribute('aria-pressed', String(app.tooltipsOn && keySet));
+    ttBtn.textContent = app.tooltipsOn && keySet ? 'Tooltips: On' : 'Tooltips: Off';
+    ttBtn.disabled = !keySet;
+
+    // Sidebar visibility
+    const sb = document.getElementById('ai-sidebar');
+    sb.classList.toggle('collapsed', !app.sidebarOpen);
+    document.getElementById('btn-toggle-sidebar').setAttribute('aria-pressed', String(app.sidebarOpen));
+
+    // Tabs & Panels
+    const tabs = ['guide', 'ask', 'edit'];
+    tabs.forEach(t => {
+      const tb = document.getElementById(`tab-${t}`);
+      const pnl = document.getElementById(`panel-${t}`);
+      tb.setAttribute('aria-selected', String(app.activeTab === t));
+      tb.disabled = !keySet;
+      pnl.classList.toggle('hidden', !keySet || app.activeTab !== t);
+    });
+    document.getElementById('panel-nokey').classList.toggle('hidden', keySet);
+
+    // Composer state
+    const comp = document.getElementById('sidebar-composer');
+    const inp = document.getElementById('composer-input');
+    const sendBtn = document.getElementById('btn-send');
+    comp.classList.toggle('hidden', !keySet || app.activeTab === 'guide');
+    inp.placeholder = app.activeTab === 'ask'
+      ? 'Ask about this wing, tip radius, takeoff speed, or cavitation margin…'
+      : 'Describe a wing change (e.g. make the top rounder, make AR 10, earlier takeoff keeping span & AR, swept LE / straight TE)…';
+    sendBtn.textContent = app.activeTab === 'ask' ? 'Ask' : 'Propose';
+
+    // Canvas views
+    document.getElementById('canvas-stack').dataset.view = app.viewMode;
+    document.querySelectorAll('.vp-tab').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.vp === app.viewMode)));
+
+    renderPlanformSvg();
+    renderSectionSvg();
+    renderMetricStrip();
+    renderTooltips();
+    if (keySet) {
+      renderGuideTab();
+      renderAskTab();
+      renderEditTab();
+    }
+    runContrastAudit();
+  }
+
+  /* =========================================================================
+     HARNESS STATE SWITCHER
+     ========================================================================= */
+  function applyStatePreset(stateKey) {
+    app.stateMode = stateKey;
+    app.sidebarOpen = true;
+
+    if (stateKey === 'no-key') {
+      app.keyConfigured = false;
+      app.activePin = null;
+      app.activeProposal = null;
+      app.statusMessage = 'No API key configured (AI-01). Manual CAD and local analysis remain 100% active.';
+    } else {
+      app.keyConfigured = true;
+      if (stateKey === 'guided-idle') {
+        app.activeTab = 'guide';
+        app.activePin = null;
+        app.activeProposal = null;
+        app.statusMessage = `Hydrated Tier-0 priority next steps for r${app.wing.rev} (0 LLM tokens).`;
+      } else if (stateKey === 'tooltip-coach') {
+        app.activeTab = 'guide';
+        app.tooltipsOn = true;
+        app.activePin = 'tip';
+        app.activeProposal = null;
+        app.statusMessage = 'Contextual tooltip pinned on wing tip control. Press Escape to dismiss.';
+      } else if (stateKey === 'qa-grounded') {
+        app.activeTab = 'ask';
+        app.activePin = null;
+        app.activeQaKey = 'takeoff';
+        app.statusMessage = `Grounded Q&A verified (AI-03) against live r${app.wing.rev} metrics and KnowledgeCorpus.`;
+      } else if (stateKey === 'cad-edit-preview') {
+        app.activeTab = 'edit';
+        app.activePin = null;
+        if (!app.activeProposal || app.activeProposal.status !== 'ready') {
+          app.activePreset = 'rounder';
+          app.activeProposal = buildProposalFromPreset('rounder', app.wing, app.arHoldPolicy);
+        }
+        app.statusMessage = `Preview ready: ${app.activeProposal.prompt}. Accepted r${app.wing.rev} unchanged until Apply.`;
+      } else if (stateKey === 'base-drift') {
+        app.activeTab = 'edit';
+        app.activePin = null;
+        app.activeProposal = buildProposalFromPreset(app.activePreset || 'rounder', app.wing, app.arHoldPolicy);
+        app.statusMessage = 'Base revision drift detected (COPY-904). Refresh preview before Apply.';
+      } else if (stateKey === 'refused-floor') {
+        app.activeTab = 'edit';
+        app.activePin = null;
+        app.activeProposal = buildProposalFromPreset('refused-radius', app.wing);
+        app.statusMessage = 'Proposal refused (DSL-TIP-RADIUS-BOUNDS / COPY-938). Accepted revision untouched.';
+      } else if (stateKey === 'withheld-lab01') {
+        app.activeTab = 'ask';
+        app.activePin = null;
+        app.statusMessage = 'Assistant response withheld (AI-03 / LAB-01). Local solver readouts remain visible.';
+      }
+    }
+    renderAll();
+  }
+
+  /* =========================================================================
+     MECHANICAL WCAG 2.2 AA CONTRAST AUDIT (Computed from Rendered Tokens)
+     ========================================================================= */
+  function parseColor(str) {
+    const c = document.createElement('canvas').getContext('2d');
+    c.fillStyle = '#000000';
+    c.fillStyle = str.trim();
+    const hex = c.fillStyle;
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+    if (!m) return [0, 0, 0];
+    return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+  }
+  function relLum([r, g, b]) {
+    const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  }
+  function contrastRatio(c1, c2) {
+    const l1 = relLum(parseColor(c1)), l2 = relLum(parseColor(c2));
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  }
+
+  function runContrastAudit() {
+    const cs = getComputedStyle(document.documentElement);
+    const tok = k => cs.getPropertyValue(k).trim();
+    const pairs = [
+      { name: 'ink / surface', fg: '--ink', bg: '--surface', min: 4.5 },
+      { name: 'ink-mute / surface', fg: '--ink-mute', bg: '--surface', min: 4.5 },
+      { name: 'ink / canvas', fg: '--ink', bg: '--canvas', min: 4.5 },
+      { name: 'ink-mute / surface-soft', fg: '--ink-mute', bg: '--surface-soft', min: 4.5 },
+      { name: 'ink / selection', fg: '--ink', bg: '--selection', min: 4.5 },
+      { name: 'on-primary / primary', fg: '--on-primary', bg: '--primary', min: 4.5 },
+      { name: 'success / surface', fg: '--success', bg: '--surface', min: 4.5 },
+      { name: 'warning / surface', fg: '--warning', bg: '--surface', min: 4.5 },
+      { name: 'danger / surface', fg: '--danger', bg: '--surface', min: 4.5 },
+      { name: 'control-line / surface (UI)', fg: '--control-line', bg: '--surface', min: 3.0 },
+      { name: 'focus-ring / surface (UI)', fg: '--focus-ring', bg: '--surface', min: 3.0 },
+      { name: 'viewport-ink / viewport', fg: '--viewport-ink', bg: '--viewport', min: 4.5 },
+      { name: 'viewport-mute / viewport', fg: '--viewport-mute', bg: '--viewport', min: 4.5 },
+      { name: 'station / viewport (UI)', fg: '--station', bg: '--viewport', min: 3.0 },
+      { name: 'focus-ring-vp / viewport', fg: '--focus-ring-viewport', bg: '--viewport', min: 3.0 },
+      { name: 'danger-vp / viewport', fg: '--danger-viewport', bg: '--viewport', min: 4.5 }
+    ];
+    let worstText = 99, worstUi = 99, fails = 0;
+    const rows = pairs.map(p => {
+      const r = contrastRatio(tok(p.fg), tok(p.bg));
+      const ok = r >= p.min;
+      if (!ok) fails++;
+      if (p.min >= 4.5) worstText = Math.min(worstText, r);
+      else worstUi = Math.min(worstUi, r);
+      return { ...p, ratio: r, ok };
+    });
+
+    const btn = document.getElementById('h-audit');
+    btn.className = `harness-audit-btn ${fails === 0 ? 'ok' : 'fail'}`;
+    btn.textContent = fails === 0 ? `AA PASS (${worstText.toFixed(2)}:1)` : `AA FAIL (${fails})`;
+    document.getElementById('audit-summary').textContent =
+      `Theme: ${document.documentElement.dataset.theme} · Worst text: ${worstText.toFixed(2)}:1 (≥4.5) · Worst UI: ${worstUi.toFixed(2)}:1 (≥3.0) · Failures: ${fails}`;
+    document.getElementById('audit-grid').innerHTML = rows.map(r =>
+      `<div class="audit-row"><span>${r.name}</span><span class="mono ${r.ok ? 'audit-pass' : 'audit-fail'}">${r.ratio.toFixed(2)}:1</span></div>`
+    ).join('');
+    window.__auditResult = { fails, worstText: +worstText.toFixed(2), worstUi: +worstUi.toFixed(2), pairs: rows };
+  }
+
+  /* =========================================================================
+     EVENT WIRING
+     ========================================================================= */
+  document.getElementById('h-state').addEventListener('change', e => applyStatePreset(e.target.value));
+  document.getElementById('h-viewport').addEventListener('change', e => {
+    document.documentElement.dataset.viewport = e.target.value;
+    renderAll();
+  });
+  document.getElementById('h-theme').addEventListener('change', e => {
+    document.documentElement.dataset.theme = e.target.value;
+    renderAll();
+  });
+  document.getElementById('h-persona').addEventListener('change', e => {
+    document.documentElement.dataset.persona = e.target.value;
+    if (e.target.value === 'guided' && app.keyConfigured) {
+      app.tooltipsOn = true;
+      app.activePin = 'tip';
+      renderAll();
+    }
+  });
+  document.getElementById('h-motion').addEventListener('click', e => {
+    const isReduced = document.documentElement.dataset.motion === 'reduced';
+    document.documentElement.dataset.motion = isReduced ? 'full' : 'reduced';
+    e.target.setAttribute('aria-pressed', String(!isReduced));
+    e.target.textContent = isReduced ? 'Motion: Full' : 'Motion: Reduced';
+  });
+  document.getElementById('h-audit').addEventListener('click', e => {
+    const dr = document.getElementById('audit-drawer');
+    const open = dr.classList.toggle('open');
+    e.target.setAttribute('aria-expanded', String(open));
+  });
+
+  // Topbar & Sidebar controls
+  document.getElementById('btn-tooltips').addEventListener('click', () => {
+    app.tooltipsOn = !app.tooltipsOn;
+    if (!app.tooltipsOn) app.activePin = null;
+    else app.activePin = 'tip';
+    renderAll();
+  });
+  document.getElementById('btn-undo').addEventListener('click', undoLastAiEdit);
+  document.getElementById('btn-toggle-sidebar').addEventListener('click', () => {
+    app.sidebarOpen = !app.sidebarOpen;
+    renderAll();
+  });
+  document.getElementById('btn-collapse-sidebar').addEventListener('click', () => {
+    app.sidebarOpen = false;
+    renderAll();
+  });
+  document.getElementById('btn-configure-key').addEventListener('click', () => {
+    app.keyConfigured = true;
+    applyStatePreset('guided-idle');
+    document.getElementById('h-state').value = 'guided-idle';
+  });
+  document.getElementById('btn-keep-manual').addEventListener('click', () => {
+    app.sidebarOpen = false;
+    app.statusMessage = 'Sidebar collapsed. Continuing in offline manual CAD mode.';
+    renderAll();
+  });
+
+  // Viewport tabs
+  document.querySelectorAll('.vp-tab').forEach(btn => btn.addEventListener('click', () => {
+    app.viewMode = btn.dataset.vp;
+    renderAll();
+  }));
+
+  // Sidebar tabs + arrow-key navigation
+  const tabBtns = [...document.querySelectorAll('#sidebar-tablist .stab')];
+  tabBtns.forEach((tb, idx) => {
+    tb.addEventListener('click', () => {
+      if (tb.disabled) return;
+      app.activeTab = tb.dataset.tab;
+      renderAll();
+    });
+    tb.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const next = tabBtns[(idx + (e.key === 'ArrowRight' ? 1 : -1) + tabBtns.length) % tabBtns.length];
+        if (!next.disabled) {
+          app.activeTab = next.dataset.tab;
+          renderAll();
+          next.focus();
+        }
+      }
+    });
+  });
+
+  // Contextual tooltip pins & card actions
+  document.querySelectorAll('.coach-pin').forEach(pin => pin.addEventListener('click', () => {
+    app.activePin = app.activePin === pin.dataset.pin ? null : pin.dataset.pin;
+    renderTooltips();
+  }));
+  document.getElementById('coach-close').addEventListener('click', () => {
+    const prevPin = app.activePin;
+    app.activePin = null;
+    renderTooltips();
+    const pinEl = prevPin ? document.querySelector(`.coach-pin[data-pin="${prevPin}"]`) : null;
+    if (pinEl && !pinEl.classList.contains('hidden')) pinEl.focus();
+  });
+  document.getElementById('coach-do-ai').addEventListener('click', () => {
+    const preset = document.getElementById('coach-card').dataset.preset || 'rounder';
+    app.activePin = null;
+    runEditPreset(preset);
+  });
+  document.getElementById('coach-ask-why').addEventListener('click', () => {
+    const qaKey = document.getElementById('coach-card').dataset.qa || 'tips';
+    app.activePin = null;
+    openQaKey(qaKey);
+  });
+  document.getElementById('coach-manual').addEventListener('click', () => {
+    const tgt = document.getElementById('coach-card').dataset.manual || 'Properties';
+    app.activePin = null;
+    app.statusMessage = `Focused manual CAD control: ${tgt}.`;
+    renderAll();
+  });
+
+  // Edit Wing starter chips
+  document.querySelectorAll('.edit-chip').forEach(ch => ch.addEventListener('click', () => {
+    runEditPreset(ch.dataset.preset);
+  }));
+
+  // Ask Q&A starter chips
+  document.querySelectorAll('.qa-chip').forEach(ch => ch.addEventListener('click', () => {
+    openQaKey(ch.dataset.qa);
+  }));
+
+  // Composer submit
+  document.getElementById('btn-send').addEventListener('click', () => {
+    const inp = document.getElementById('composer-input');
+    const txt = inp.value;
+    if (!txt.trim()) return;
+    parseFreeTextEdit(txt);
+    inp.value = '';
+  });
+  document.getElementById('composer-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      document.getElementById('btn-send').click();
+    }
+  });
+
+  // Modal close & Escape handling
+  document.getElementById('modal-close-x').addEventListener('click', closePayloadModal);
+  document.getElementById('modal-close-btn').addEventListener('click', closePayloadModal);
+  document.getElementById('payload-modal').addEventListener('click', e => {
+    if (e.target.id === 'payload-modal') closePayloadModal();
+  });
+  document.addEventListener('keydown', e => {
+    const modal = document.getElementById('payload-modal');
+    if (e.key === 'Tab' && modal.classList.contains('open')) {
+      const focusables = [...modal.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+        .filter(el => !el.disabled && el.offsetParent !== null);
+      if (focusables.length > 0) {
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (modal.classList.contains('open')) {
+        closePayloadModal();
+      } else if (app.activePin) {
+        const prevPin = app.activePin;
+        app.activePin = null;
+        renderTooltips();
+        const pinEl = document.querySelector(`.coach-pin[data-pin="${prevPin}"]`);
+        if (pinEl && !pinEl.classList.contains('hidden')) pinEl.focus();
+      }
+    }
+  });
+
+  // Query-string deep linking (?state=...&theme=...&viewport=...)
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('theme')) {
+    document.documentElement.dataset.theme = qs.get('theme');
+    document.getElementById('h-theme').value = qs.get('theme');
+  }
+  if (qs.get('viewport')) {
+    document.documentElement.dataset.viewport = qs.get('viewport');
+    document.getElementById('h-viewport').value = qs.get('viewport');
+  }
+  const initState = qs.get('state') || 'cad-edit-preview';
+  document.getElementById('h-state').value = initState;
+  applyStatePreset(initState);
+})();
+</script>
+</body>
+</html>

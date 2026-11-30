@@ -1,0 +1,212 @@
+{
+  "artifact": "docs/mockups/guided-ai-assistant.html",
+  "oracle": "tools/check-mockup-guided-ai.mjs",
+  "artifactSizeBytes": 111796,
+  "passed": true,
+  "externalNetworkRequests": 0,
+  "pageErrors": 0,
+  "consoleErrors": 0,
+  "lab01ForbiddenHits": 0,
+  "statesTested": 8,
+  "themesTested": 3,
+  "stateThemeCombinations": 24,
+  "totalContrastFailures": 0,
+  "themeContrast": {
+    "dark": {
+      "fails": 0,
+      "worstText": 6.27,
+      "worstUi": 4.27,
+      "pairsAudited": 16
+    },
+    "light": {
+      "fails": 0,
+      "worstText": 5.34,
+      "worstUi": 3.43,
+      "pairsAudited": 16
+    },
+    "contrast": {
+      "fails": 0,
+      "worstText": 17.62,
+      "worstUi": 17.62,
+      "pairsAudited": 16
+    }
+  },
+  "viewportsTested": [
+    "desktop",
+    "laptop",
+    "compact",
+    "reflow"
+  ],
+  "maxHorizontalOverflowPx": 0,
+  "viewportChecks": [
+    {
+      "viewport": "desktop",
+      "state": "guided-idle",
+      "docOverflow": 0,
+      "shellOverflow": 0,
+      "shellW": 1440
+    },
+    {
+      "viewport": "desktop",
+      "state": "tooltip-coach",
+      "docOverflow": 0,
+      "shellOverflow": 0,
+      "shellW": 1440
+    },
+    {
+      "viewport": "desktop",
+      "state": "cad-edit-preview",
+      "docOverflow": 0,
+      "shellOverflow": 0,
+      "shellW": 1440
+    },
+    {
+      "viewport": "desktop",
+      "state": "no-key",
+      "docOverflow": 0,
+      "shellOverflow": 0,
+      "shellW": 1440
+    },
+    {
+      "viewport": "laptop",
+      "state": "guided-idle",
+      "docOverflow": 0,
+      "shellOverflow": 0,
+      "shellW": 1280
+    },
+    {
+      "viewport": "laptop",
+      "state": "tooltip-coach",
+      "docOverflow": 0,
+      "shellOverflow": 0,
+      "shellW": 1280
+    },
+    {
+      "viewport": "laptop",
+      "state": "cad-edit-preview",
+      "docOverflow": 0,
+      "shellOverflow": 0,
+      "shellW": 1280
+    },
+    {
+      "viewport": "laptop",
+      "state": "no-key",
+      "docOverflow": 0,
+      "shellOverflow": 0,
+      "shellW": 1280
+    },
+    {
+      "viewport": "compact",
+      "state": "guided-idle",
+      "docOverflow": 0,
+      "shellOverflow": 0,
+      "shellW": 1024
+    },
+    {
+      "viewport": "compact",
+      "state": "tooltip-coach",
+      "docOverflow": 0,
+      "shellOverflow": 0,
+      "shellW": 1024
+    },
+    {
+      "viewport": "compact",
+      "state": "cad-edit-preview",
+      "docOverflow": 0,
+      "shellOverflow": 0,
+      "shellW": 1024
+    },
+    {
+      "viewport": "compact",
+      "state": "no-key",
+      "docOverflow": 0,
+      "shellOverflow": 0,
+      "shellW": 1024
+    },
+    {
+      "viewport": "reflow",
+      "state": "guided-idle",
+      "docOverflow": 0,
+      "shellOverflow": 0,
+      "shellW": 640
+    },
+    {
+      "viewport": "reflow",
+      "state": "tooltip-coach",
+      "docOverflow": 0,
+      "shellOverflow": 0,
+      "shellW": 640
+    },
+    {
+      "viewport": "reflow",
+      "state": "cad-edit-preview",
+      "docOverflow": 0,
+      "shellOverflow": 0,
+      "shellW": 640
+    },
+    {
+      "viewport": "reflow",
+      "state": "no-key",
+      "docOverflow": 0,
+      "shellOverflow": 0,
+      "shellW": 640
+    }
+  ],
+  "exampleResults": {
+    "rounder": {
+      "opCount": 5,
+      "diffMatched": true,
+      "planformMorphPresent": true,
+      "sectionMorphPresent": true,
+      "holdPolicyChangedSvg": null,
+      "applyIncrementedRev": true,
+      "undoRestoredExactBaseline": true
+    },
+    "ar10": {
+      "opCount": 2,
+      "diffMatched": true,
+      "planformMorphPresent": true,
+      "sectionMorphPresent": true,
+      "holdPolicyChangedSvg": true,
+      "applyIncrementedRev": true,
+      "undoRestoredExactBaseline": true
+    },
+    "lift": {
+      "opCount": 3,
+      "diffMatched": true,
+      "planformMorphPresent": true,
+      "sectionMorphPresent": true,
+      "holdPolicyChangedSvg": null,
+      "applyIncrementedRev": true,
+      "undoRestoredExactBaseline": true
+    },
+    "sweep": {
+      "opCount": 3,
+      "diffMatched": true,
+      "planformMorphPresent": true,
+      "sectionMorphPresent": true,
+      "holdPolicyChangedSvg": null,
+      "applyIncrementedRev": true,
+      "undoRestoredExactBaseline": true
+    }
+  },
+  "interactiveChecks": {
+    "htmlEscapingSafe": true,
+    "freeTextTopRounder": true,
+    "refusedShown": true,
+    "repairRecovered": true,
+    "modalOpen": true,
+    "modalFocusTrapped": true,
+    "modalClosedByEscape": true,
+    "tooltipVisible": true,
+    "tooltipClosedByEscape": true,
+    "tooltipFocusRestored": true,
+    "tooltipsToggledOff": true,
+    "motionToggledReduced": true,
+    "tabArrowMovedToAsk": true,
+    "sidebarCollapsed": true,
+    "driftBlocksApply": true,
+    "driftRefreshEnablesApply": true,
+    "noKeyHonest": true
+  }
+}

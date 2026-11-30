@@ -14,6 +14,8 @@
                         AutomationProperties.Name="2. Local queue — Local Run sub-tab" />
           <ToggleButton x:Name="SubTabResultsButton" Content="3. Polars"
                         AutomationProperties.Name="3. Polars — Sweep Results sub-tab" />
+          <ToggleButton x:Name="SubTabOptimizeButton" Content="4. Optimize"
+                        AutomationProperties.Name="4. Optimize — Multipoint Optimization sub-tab" />
         </WrapPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource StackGap2}" VerticalAlignment="Center">
           <TextBlock Text="Sweep:" VerticalAlignment="Center" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
@@ -26,6 +28,7 @@
       <sweeps:ExperimentSetupView x:Name="SetupView" IsVisible="True" />
       <sweeps:LocalRunView x:Name="RunView" IsVisible="False" />
       <sweeps:SweepResultsView x:Name="ResultsView" IsVisible="False" />
+      <sweeps:OptimizeWorkspaceView x:Name="OptimizeView" IsVisible="False" />
     </Panel>
   </Grid>
 </UserControl>

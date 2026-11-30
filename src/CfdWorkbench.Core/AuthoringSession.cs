@@ -39,6 +39,9 @@ public sealed record Envelope(string Format, string ProjectId, SourceRow[] Sourc
     /// <summary>Wave 13B AI-Guided Design Notebook session record (0..1 per project in v1). Omitted when absent.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public NotebookSessionRecord? Notebook { get; init; }
+    /// <summary>Wave 14 Area 4 local multipoint optimization experiments (XS-02, RES-05, CAND-01). Omitted when empty.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<OptimizationExperiment>? Optimizations { get; init; }
 }
 public sealed record SessionDraft(string Id, string Base, long Generation, string Rail, string VertexId, byte[] Bytes, string? Profile = null, int Assignment = -1, ThicknessIntent Intent = ThicknessIntent.KeepCurrent, string? Rule = null, string? Curve = null);
 public sealed record SessionBinding(string SourceHash, string Base, string DraftId, long Generation, string Evaluator, string SurfaceHash, string Rail, string VertexId);
@@ -82,6 +85,8 @@ public sealed record SessionEvent(long Sequence, string Operation, string Outcom
     public TipCapExportTelemetry? TipCapExport { get; init; }
     /// <summary>Zero-PII telemetry fields for <c>notebook.*</c> events (docs/design/ai-guided-design-notebook.md §7); null otherwise.</summary>
     public NotebookTelemetry? Notebook { get; init; }
+    /// <summary>Zero-PII telemetry fields for <c>optimize.*</c> events (docs/design/local-optimization.md §4); null otherwise.</summary>
+    public OptimizationTelemetry? Optimization { get; init; }
 }
 /// <summary>
 /// One export telemetry row on the session ring. <c>Operation</c> is <c>export.write</c> (one per write attempt) or <c>export.validate</c>
@@ -320,6 +325,7 @@ public sealed class AuthoringSession : IDisposable
             setupBriefs.Clear(); goalStates.Clear(); drcExclusions.Clear();
             cfdRuns.Clear(); cfdFieldEvidence.Clear(); cfdCandidates.Clear();
             notebookSession = null;
+            optimizations.Clear();
             draft = null; recovery = null; current = null; activeImportReport = null;
             section = null;
             InvalidateEnvelopeSize();
@@ -741,7 +747,7 @@ public sealed class AuthoringSession : IDisposable
         string id = Guid.NewGuid().ToString("D");
         var row = new AcceptedRow(id, parent, p.SourceHash, design, op, draft is null ? null : new(draft.Id, draft.Generation, draft.Rail, draft.VertexId, draft.Intent, draft.Rule, draft.Curve));
         var cursor = new CursorRow(cursors.Count, id, reason, op);
-        var prospective = new Envelope(RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd), projectId, nextSources.ToArray(), nextDesigns.ToArray(), [.. accepted, row], [.. cursors, cursor], null) { Analysis = AnalysisCore(), Experiments = ExperimentsOrNull(), Setup = SetupOrNull(), Cfd = CfdOrNull() };
+        var prospective = new Envelope(RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations), projectId, nextSources.ToArray(), nextDesigns.ToArray(), [.. accepted, row], [.. cursors, cursor], null) { Analysis = AnalysisCore(), Experiments = ExperimentsOrNull(), Setup = SetupOrNull(), Cfd = CfdOrNull(), Notebook = NotebookOrNull(), Optimizations = OptimizationsOrNull() };
         NativeProject.Preflight(prospective, envelopeCap);
         designs.Clear(); designs.AddRange(nextDesigns); sources.Clear(); sources.AddRange(nextSources);
         accepted.Add(row); current = id; cursors.Add(cursor); redo.Clear(); InvalidateEnvelopeSize(); return id;
@@ -2610,8 +2616,8 @@ public sealed class AuthoringSession : IDisposable
         lock (sync)
         {
             Guard.Require(!closed, "DOC-CLOSED");
-            return new(RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook), projectId, sources.Select(s => s with { Utf8Base64Chunks = s.Utf8Base64Chunks.ToArray() }).ToArray(), designs.ToArray(), accepted.ToArray(), cursors.ToArray(), CopyRecovery(recovery))
-            { Analysis = AnalysisCore(), Experiments = ExperimentsOrNull(), Setup = SetupOrNull(), Cfd = CfdOrNull(), Notebook = NotebookOrNull() };
+            return new(RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations), projectId, sources.Select(s => s with { Utf8Base64Chunks = s.Utf8Base64Chunks.ToArray() }).ToArray(), designs.ToArray(), accepted.ToArray(), cursors.ToArray(), CopyRecovery(recovery))
+            { Analysis = AnalysisCore(), Experiments = ExperimentsOrNull(), Setup = SetupOrNull(), Cfd = CfdOrNull(), Notebook = NotebookOrNull(), Optimizations = OptimizationsOrNull() };
         }
     }
     private byte[] SaveImageCore()
@@ -2651,6 +2657,7 @@ public sealed class AuthoringSession : IDisposable
             LoadSetup(env.Setup);
             LoadCfd(env.Cfd);
             LoadNotebook(env.Notebook);
+            LoadOptimizations(env.Optimizations);
             current = replay.Current;
             foreach (var row in accepted) if (row.Edit is not null) retiredDraftIds.Add(row.Edit.DraftId);
             if (recovery is not null) retiredDraftIds.Add(recovery.DraftId);
@@ -3336,7 +3343,7 @@ public sealed class AuthoringSession : IDisposable
                 id => nextDesigns.Any(d => d.Id == id));
 
             var prospective = new Envelope(
-                RunRecord.Format(runs.Count, experiments.Count, hasSetup: true, hasCfd: HasCfd, hasNotebook: HasNotebook),
+                RunRecord.Format(runs.Count, experiments.Count, hasSetup: true, hasCfd: HasCfd, hasNotebook: HasNotebook, hasOptimizations: HasOptimizations),
                 projectId,
                 nextSources.ToArray(),
                 nextDesigns.ToArray(),
@@ -3348,7 +3355,8 @@ public sealed class AuthoringSession : IDisposable
                 Experiments = ExperimentsOrNull(),
                 Setup = nextSetup,
                 Cfd = CfdOrNull(),
-                Notebook = NotebookOrNull()
+                Notebook = NotebookOrNull(),
+                Optimizations = OptimizationsOrNull()
             };
             int bytes = PreflightWithPinReport(isReseed ? "setup.reseed" : "setup.seed", prospective);
 
@@ -3897,7 +3905,7 @@ public sealed class AuthoringSession : IDisposable
                 id => nextSetup.GoalStates.Any(g => g.GoalStateId == id));
 
             var prospective = new Envelope(
-                RunRecord.Format(runs.Count, experiments.Count, hasSetup: true, hasCfd: HasCfd, hasNotebook: true),
+                RunRecord.Format(runs.Count, experiments.Count, hasSetup: true, hasCfd: HasCfd, hasNotebook: true, hasOptimizations: HasOptimizations),
                 projectId,
                 nextSources.ToArray(),
                 nextDesigns.ToArray(),
@@ -3909,7 +3917,8 @@ public sealed class AuthoringSession : IDisposable
                 Experiments = ExperimentsOrNull(),
                 Setup = nextSetup,
                 Cfd = CfdOrNull(),
-                Notebook = nextNotebook
+                Notebook = nextNotebook,
+                Optimizations = OptimizationsOrNull()
             };
             int bytes = PreflightWithPinReport("notebook.handoff", prospective);
 
@@ -3947,6 +3956,229 @@ public sealed class AuthoringSession : IDisposable
             return new CadHandoffOutcome(handoff, seedOutcome);
         }
     });
+    #endregion
+
+    #region Area 4 Optimization Loop (Wave 14)
+    readonly List<OptimizationExperiment> optimizations = [];
+
+    private bool HasOptimizations => optimizations.Count > 0;
+
+    private IReadOnlyList<OptimizationExperiment>? OptimizationsOrNull() =>
+        optimizations.Count == 0 ? null : optimizations.ToArray();
+
+    private void LoadOptimizations(IReadOnlyList<OptimizationExperiment>? loaded)
+    {
+        optimizations.Clear();
+        if (loaded is not null) optimizations.AddRange(loaded);
+    }
+
+    /// <summary>Every stored optimization experiment in document order, with BLAKE3 definition integrity recomputed now.</summary>
+    public IReadOnlyList<StoredOptimizationExperiment> ReadOptimizations() => Run("read-optimizations", () =>
+    {
+        lock (sync)
+        {
+            Guard.Require(!closed, "DOC-CLOSED");
+            return (IReadOnlyList<StoredOptimizationExperiment>)optimizations.Select(exp => new StoredOptimizationExperiment(exp,
+                OptimizationRecords.Verify(exp) && AcceptedSurfaceHash(exp.Definition.DesignRef.AcceptedId) == exp.Definition.DesignRef.SurfaceHash
+                    ? OptimizationIntegrity.Intact
+                    : OptimizationIntegrity.PayloadFailedCheck)).ToArray();
+        }
+    });
+
+    /// <summary>Appends a new optimization experiment (Queued or Draft) after validating all structural &amp; integrity invariants.</summary>
+    public void RecordOptimization(OptimizationExperiment experiment) => Run("record-optimization", () =>
+    {
+        lock (sync)
+        {
+            Guard.Require(!closed, "DOC-CLOSED"); Guard.Require(current is not null, "DOC-EMPTY");
+            Guard.Require(experiment is not null && OptimizationRecords.Verify(experiment), "DOC-INTEGRITY");
+            OptimizationExperiment[] prospective = [.. optimizations, experiment!];
+            OptimizationRecords.Check(prospective, AcceptedExists, AcceptedSurfaceHash);
+            int bytes = PreflightWithPinReport("record-optimization",
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, hasOptimizations: true), Optimizations = prospective });
+            optimizations.Add(experiment!);
+            encodedEnvelopeBytes = bytes;
+            return true;
+        }
+    });
+
+    /// <summary>Appends one lifecycle event (Queued, CancelRequested, Archived, CandidateAccepted) to an optimization experiment.</summary>
+    public void AppendOptimizationEvent(string experimentId, OptimizationEvent ev, BackendPin? backendPin = null) => Run("append-optimization-event", () =>
+    {
+        lock (sync)
+        {
+            Guard.Require(!closed, "DOC-CLOSED"); Guard.Require(current is not null, "DOC-EMPTY");
+            int idx = optimizations.FindIndex(item => item.Id == experimentId);
+            Guard.Require(idx >= 0, "DOC-REFERENCE");
+            var existing = optimizations[idx];
+            var nextPin = ev.Kind == OptimizationEventKind.Queued ? (backendPin ?? existing.BackendPin) : existing.BackendPin;
+            var updated = existing with { BackendPin = nextPin, Events = [.. existing.Events, ev] };
+            var prospective = optimizations.ToArray();
+            prospective[idx] = updated;
+            OptimizationRecords.Check(prospective, AcceptedExists, AcceptedSurfaceHash);
+            int bytes = PreflightWithPinReport("append-optimization-event",
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, hasOptimizations: true), Optimizations = prospective });
+            optimizations[idx] = updated;
+            encodedEnvelopeBytes = bytes;
+            return true;
+        }
+    });
+
+    /// <summary>Appends one deterministic evaluation fact to a Queued, non-archived optimization experiment.</summary>
+    public void RecordOptimizationEvaluation(string experimentId, OptimizationEvaluation evaluation) => Run("record-optimization-eval", () =>
+    {
+        lock (sync)
+        {
+            Guard.Require(!closed, "DOC-CLOSED"); Guard.Require(current is not null, "DOC-EMPTY");
+            int idx = optimizations.FindIndex(item => item.Id == experimentId);
+            Guard.Require(idx >= 0, "DOC-REFERENCE");
+            var existing = optimizations[idx];
+            Guard.Require(existing.IsQueued && !existing.IsArchived, "DOC-SCHEMA");
+            var updated = existing with { Evaluations = [.. existing.Evaluations, evaluation] };
+            var prospective = optimizations.ToArray();
+            prospective[idx] = updated;
+            OptimizationRecords.Check(prospective, AcceptedExists, AcceptedSurfaceHash);
+            int bytes = PreflightWithPinReport("record-optimization-eval",
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, hasOptimizations: true), Optimizations = prospective });
+            optimizations[idx] = updated;
+            encodedEnvelopeBytes = bytes;
+            return true;
+        }
+    });
+
+    /// <summary>Records designated COMMIT-01 Pareto candidates for a Queued optimization experiment.</summary>
+    public void RecordOptimizationCandidates(string experimentId, IReadOnlyList<OptimizationCandidate> candidates) => Run("record-optimization-candidates", () =>
+    {
+        lock (sync)
+        {
+            Guard.Require(!closed, "DOC-CLOSED"); Guard.Require(current is not null, "DOC-EMPTY");
+            int idx = optimizations.FindIndex(item => item.Id == experimentId);
+            Guard.Require(idx >= 0, "DOC-REFERENCE");
+            var existing = optimizations[idx];
+            Guard.Require(existing.IsQueued && !existing.IsArchived, "DOC-SCHEMA");
+            var updated = existing with { Candidates = candidates.ToArray() };
+            var prospective = optimizations.ToArray();
+            prospective[idx] = updated;
+            OptimizationRecords.Check(prospective, AcceptedExists, AcceptedSurfaceHash);
+            int bytes = PreflightWithPinReport("record-optimization-candidates",
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, hasOptimizations: true), Optimizations = prospective });
+            optimizations[idx] = updated;
+            encodedEnvelopeBytes = bytes;
+            return true;
+        }
+    });
+
+    /// <summary>
+    /// Accepts a designated Pareto <see cref="OptimizationCandidate"/> into Area 2 CAD as one atomic, undoable
+    /// <see cref="AcceptedRow"/> (CAND-01, COMMIT-01). Re-verifies SurfaceHash, TipChord floor, and GeometryStatus.Certified.
+    /// Named Handoff* (not Apply*) to satisfy ArchitectureTests.cs Core-reference contract.
+    /// </summary>
+    public string HandoffOptimizationCandidate(string experimentId, string candidateId, string operationId) => Run("optimize.accept", () =>
+    {
+        lock (sync)
+        {
+            Guard.Require(!closed, "DOC-CLOSED");
+            Guard.Require(current is not null, "DOC-EMPTY");
+            Guard.Require(draft is null && recovery is null, "DSL-DRAFT-OWNED");
+            NativeProject.Uuid(operationId);
+            Guard.Require(!retiredDraftIds.Contains(operationId), "DSL-DRAFT-REUSED");
+
+            int expIdx = optimizations.FindIndex(item => item.Id == experimentId);
+            Guard.Require(expIdx >= 0, "DOC-REFERENCE");
+            var exp = optimizations[expIdx];
+            var candidate = exp.Candidates.FirstOrDefault(c => string.Equals(c.CandidateId, candidateId, StringComparison.Ordinal))
+                ?? throw new ContractError("DOC-REFERENCE", $"Optimization candidate '{candidateId}' not found.");
+
+            byte[] candidateBytes = OptimizationRecords.DecodeChunks(candidate.FoilDslBase64Chunks);
+            var parsed = ParseOwned(candidateBytes);
+            Guard.Require(parsed.SurfaceHash == candidate.SurfaceHash, "DOC-INTEGRITY");
+
+            var def = parsed.Definition!;
+            double rootChord = WingEstimates.Chord(def, 0);
+            double tipChord = WingEstimates.Chord(def, 1);
+            if (!TipChord.Meets(tipChord, rootChord))
+                throw new ContractError(TipChord.RefusalCode, TipChord.TypedRefusalReason(rootChord));
+
+            var bindingKey = new SessionBinding(parsed.SourceHash, current!, operationId, 0, Evaluator.IdFor(parsed), parsed.SurfaceHash!, "optimize-candidate", candidateId);
+            var assessment = AssessOwned(parsed);
+            RequireCertified(bindingKey, assessment);
+
+            string acceptedId = Guid.NewGuid().ToString("D");
+            string parentAccepted = current!;
+            string priorDesign = Current.DesignId;
+            string designId = designs.Single(d => d.Id == priorDesign).SurfaceHash! == parsed.SurfaceHash!
+                ? priorDesign
+                : Guid.NewGuid().ToString("D");
+
+            var nextDesigns = designs.ToList();
+            var nextSources = sources.ToList();
+            if (!nextDesigns.Any(d => d.Id == designId))
+                nextDesigns.Add(new(designId, priorDesign, parsed.SurfaceHash!, Evaluator.IdFor(parsed)));
+            if (!nextSources.Any(s => s.Id == parsed.SourceHash))
+                nextSources.Add(new(parsed.SourceHash, Chunks(parsed.Source)));
+
+            var acceptedRow = new AcceptedRow(acceptedId, parentAccepted, parsed.SourceHash, designId, operationId,
+                new EditReceipt(operationId, 0, "optimize-candidate", candidateId));
+            var cursorRow = new CursorRow(cursors.Count, acceptedId, "apply", operationId);
+
+            var acceptEv = new OptimizationEvent(exp.Events.Count, OptimizationEventKind.CandidateAccepted, DateTimeOffset.UtcNow,
+                $"Accepted candidate {candidateId} ({candidate.LadderRung})", acceptedId);
+            var nextOpts = optimizations.ToArray();
+            nextOpts[expIdx] = exp with { Events = [.. exp.Events, acceptEv] };
+
+            var nextAccepted = accepted.Append(acceptedRow).ToArray();
+            OptimizationRecords.Check(nextOpts,
+                id => nextAccepted.Any(a => a.Id == id),
+                id =>
+                {
+                    var row = nextAccepted.FirstOrDefault(a => a.Id == id);
+                    return row is null ? null : nextDesigns.Single(d => d.Id == row.DesignId).SurfaceHash;
+                });
+
+            var prospective = new Envelope(
+                RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, hasOptimizations: true),
+                projectId,
+                nextSources.ToArray(),
+                nextDesigns.ToArray(),
+                nextAccepted,
+                [.. cursors, cursorRow],
+                null)
+            {
+                Analysis = AnalysisCore(),
+                Experiments = ExperimentsOrNull(),
+                Setup = SetupOrNull(),
+                Cfd = CfdOrNull(),
+                Notebook = NotebookOrNull(),
+                Optimizations = nextOpts
+            };
+            int bytes = PreflightWithPinReport("optimize.accept", prospective);
+
+            designs.Clear(); designs.AddRange(nextDesigns);
+            sources.Clear(); sources.AddRange(nextSources);
+            accepted.Add(acceptedRow);
+            cursors.Add(cursorRow);
+            current = acceptedId;
+            redo.Clear();
+            optimizations[expIdx] = nextOpts[expIdx];
+            retiredDraftIds.Add(operationId);
+            operations.Add(operationId, ("apply:" + JsonSerializer.Serialize(bindingKey), acceptedId));
+            encodedEnvelopeBytes = bytes;
+            return acceptedId;
+        }
+    });
+
+    /// <summary>Normal-path optimization telemetry entry (docs/design/local-optimization.md §4, IO1-IO12). Closed session drops.</summary>
+    public void RecordOptimizationEvent(string operation, string outcome, double? durationMilliseconds, OptimizationTelemetry fields)
+    {
+        Guard.Require(operation.StartsWith("optimize.", StringComparison.Ordinal), "DSL-RANGE");
+        lock (sync)
+        {
+            if (closed) return;
+            if (events.Count == 256) events.Dequeue();
+            events.Enqueue(new SessionEvent(eventSequence++, operation, outcome, durationMilliseconds, null, fields.DocumentBytes, trace.Value,
+                null, null, sources.Count, accepted.Count, operation) { Optimization = fields });
+        }
+    }
     #endregion
 }
 
@@ -4056,8 +4288,8 @@ public static class NativeProject
         try
         {
             using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 32 }); var root = doc.RootElement;
-            // Complete cfdw-project-2 optional admission (Ruling 271, Ruling 272, Wave 10, Wave 13B): ["analysis", "setup", "experiments", "cfd", "notebook"].
-            Exact(root, ["format", "projectId", "sources", "designs", "accepted", "cursors", "recovery"], ["analysis", "setup", "experiments", "cfd", "notebook"]);
+            // Complete cfdw-project-2 optional admission (Ruling 271, Ruling 272, Wave 10, Wave 13B, Wave 14): ["analysis", "setup", "experiments", "cfd", "notebook", "optimizations"].
+            Exact(root, ["format", "projectId", "sources", "designs", "accepted", "cursors", "recovery"], ["analysis", "setup", "experiments", "cfd", "notebook", "optimizations"]);
             string? format = root.GetProperty("format").GetString();
             Guard.Require(format is "cfdw-project-1" or "cfdw-project-2", "DOC-VERSION");
             int runCount = 0;
@@ -4114,7 +4346,12 @@ public static class NativeProject
                     + notebookElement.GetProperty("handoffs").GetArrayLength();
                 Guard.Require(nbCount > 0, "DOC-SCHEMA");
             }
-            Guard.Require(format == RunRecord.Format(runCount, experimentCount, hasSetup, hasCfd, hasNotebook), "DOC-SCHEMA");
+            bool hasOptimizations = root.TryGetProperty("optimizations", out var optElement);
+            if (hasOptimizations)
+            {
+                Guard.Require(optElement.ValueKind == JsonValueKind.Array && optElement.GetArrayLength() > 0, "DOC-SCHEMA");
+            }
+            Guard.Require(format == RunRecord.Format(runCount, experimentCount, hasSetup, hasCfd, hasNotebook, hasOptimizations), "DOC-SCHEMA");
             foreach (var s in root.GetProperty("sources").EnumerateArray()) Exact(s, "id", "utf8Base64Chunks");
             foreach (var d in root.GetProperty("designs").EnumerateArray()) Exact(d, "id", "parent", "surfaceHash", "evaluator");
             foreach (var a in root.GetProperty("accepted").EnumerateArray())
@@ -4147,7 +4384,7 @@ public static class NativeProject
     // Delete's and rebuild's vertex is read off the profile before the operation runs (and
     // rebuild may then renumber every id, per FoilSource.RebuildProfile.NextVertexIds), so
     // only the parent is guaranteed to hold it. Fair renumbers neither, so both must.
-    static bool EditReference(Definition child, Definition parent, EditReceipt edit, Func<string, bool>? setupBriefExists = null) => edit.Rail switch
+    static bool EditReference(Definition child, Definition parent, EditReceipt edit, Func<string, bool>? setupBriefExists = null, Func<string, bool>? optCandidateExists = null) => edit.Rail switch
     {
         "leading" or "trailing" or "dihedral" or "twist" or "thickness" or "upper" or "lower" => edit.Curve is null && edit.Rule is null && EditTarget(child, edit.Rail, edit.VertexId) && EditTarget(parent, edit.Rail, edit.VertexId),
         "insert" => edit.Curve is null && edit.Rule is null && ProfileHas(child, edit.VertexId),
@@ -4184,6 +4421,8 @@ public static class NativeProject
         "tip-cap" => edit.Curve is null && edit.Rule is null && edit.VertexId is "open" or "rounded",
         "tip-tangent" => edit.Curve is "leading" or "trailing" && edit.Rule is "free" or "vertical" && edit.VertexId == child.Curves[edit.Curve].Ids[^1],
         "tip-radius" => edit.Curve is "leading" or "trailing" && edit.Rule is null && edit.VertexId == child.Curves[edit.Curve].Ids[^1],
+        // Wave 14 Area 4 Optimization accepted candidate receipt (docs/design/local-optimization.md §2).
+        "optimize-candidate" => edit.Curve is null && edit.Rule is null && optCandidateExists is not null && optCandidateExists(edit.VertexId),
         _ => false
     };
     static bool ProfileNamed(Definition definition, string name) => definition.Profiles.Any(profile => profile.Name == name);
@@ -4223,7 +4462,8 @@ public static class NativeProject
                 Guard.Require(a.Edit.Generation is >= 0 and <= 9007199254740991, "DOC-REFERENCE");
                 var parent = accepted[a.Parent]; bool same = parsed[a.SourceId].SurfaceHash! == parsed[parent.SourceId].SurfaceHash!;
                 Func<string, bool>? briefExists = e.Setup?.Briefs is null ? null : id => e.Setup.Briefs.Any(b => b.BriefId == id);
-                Guard.Require(EditReference(parsed[a.SourceId].Definition!, parsed[parent.SourceId].Definition!, a.Edit, briefExists), "DOC-REFERENCE");
+                Func<string, bool>? optCandidateExists = e.Optimizations is null ? null : id => e.Optimizations.Any(o => o.Candidates.Any(c => c.CandidateId == id));
+                Guard.Require(EditReference(parsed[a.SourceId].Definition!, parsed[parent.SourceId].Definition!, a.Edit, briefExists, optCandidateExists), "DOC-REFERENCE");
                 Guard.Require(same ? a.DesignId == parent.DesignId : designs[a.DesignId].Parent == parent.DesignId, "DOC-REFERENCE");
             }
             else Guard.Require(a.Edit is null, "DOC-REFERENCE");
@@ -4256,6 +4496,13 @@ public static class NativeProject
                 id => accepted.TryGetValue(id, out var row) ? designs[row.DesignId].SurfaceHash : null,
                 id => e.Setup?.Briefs.Any(b => b.BriefId == id) == true,
                 id => e.Setup?.GoalStates.Any(g => g.GoalStateId == id) == true);
+        }
+        if (e.Optimizations is not null)
+        {
+            OptimizationRecords.Check(
+                e.Optimizations,
+                accepted.ContainsKey,
+                id => accepted.TryGetValue(id, out var row) ? designs[row.DesignId].SurfaceHash : null);
         }
         if (e.Recovery is not null)
         {

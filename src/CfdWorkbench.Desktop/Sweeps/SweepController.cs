@@ -1,15 +1,16 @@
 using System.Globalization;
 using CfdWorkbench.Analysis;
+using CfdWorkbench.Analysis.Optimization;
 using CfdWorkbench.Core;
 
 namespace CfdWorkbench.Desktop.Sweeps;
 
-public enum SweepSubTab { ExperimentSetup = 0, LocalRun = 1, Results = 2 }
+public enum SweepSubTab { ExperimentSetup = 0, LocalRun = 1, Results = 2, Optimize = 3 }
 
 /// <summary>
-/// View-model/controller for Area 4 local-tier sweeps inside the Sweeps workspace segment (Ruling 271 DR-SWP-6).
-/// Owns a dedicated <see cref="SweepService"/> (never sharing interactive <see cref="AnalysisService"/>), manages
-/// Experiment setup preview/validation, local Run execution/Cancel/Retry, and Results synchronized selection.
+/// View-model/controller for Area 4 local-tier sweeps and multipoint optimization inside the Sweeps workspace segment (Ruling 271 DR-SWP-6, Wave 14).
+/// Owns a dedicated <see cref="SweepService"/> and <see cref="OptimizationService"/> (never sharing interactive <see cref="AnalysisService"/>),
+/// manages Experiment setup preview/validation, local Run execution/Cancel/Retry, Results synchronized selection, and Optimization Pareto/Candidate handoff.
 /// </summary>
 public sealed class SweepController
 {
@@ -17,17 +18,23 @@ public sealed class SweepController
     private readonly IWingMethod method;
     private readonly IEvaluationBarrier? barrier;
     private readonly TimeProvider time;
+    private readonly Action<string>? onOptimizationCandidateAccepted;
     private SweepService service;
+    private OptimizationService optService;
     private CancellationTokenSource? activeCts;
+    private CancellationTokenSource? activeOptCts;
     private readonly List<double> measuredCaseWallMs = [];
 
-    public SweepController(AuthoringSession session, IWingMethod method, IEvaluationBarrier? barrier = null, TimeProvider? time = null)
+    public SweepController(AuthoringSession session, IWingMethod method, IEvaluationBarrier? barrier = null, TimeProvider? time = null,
+        Action<string>? onOptimizationCandidateAccepted = null)
     {
         this.session = session;
         this.method = method;
         this.barrier = barrier;
         this.time = time ?? TimeProvider.System;
+        this.onOptimizationCandidateAccepted = onOptimizationCandidateAccepted;
         service = new SweepService(session, method, barrier, this.time);
+        optService = new OptimizationService(session, method, this.time);
     }
 
     public event Action? Changed;
@@ -115,8 +122,10 @@ public sealed class SweepController
     public void BindSession(AuthoringSession next)
     {
         CancelRun();
+        CancelOptimization();
         session = next;
         service = new SweepService(session, method, barrier, time);
+        optService = new OptimizationService(session, method, time);
         Preview = null;
         ValidationError = null;
         ValidationCode = null;
@@ -126,9 +135,14 @@ public sealed class SweepController
         NextSeriesId = null;
         NextVersion = 1;
         NextParentExperimentId = null;
+        OptPreview = null;
+        OptDraftVariables = [];
+        OptimizationLastBanner = null;
         var list = Experiments;
         SelectedExperimentId = list.Count > 0 ? list[^1].Experiment.Id : null;
         SelectedCaseIndex = list.Count > 0 && list[^1].Experiment.Cases.Count > 0 ? 0 : -1;
+        var optList = Optimizations;
+        SelectedOptimizationId = optList.Count > 0 ? optList[^1].Experiment.Id : null;
         Notify();
     }
 
@@ -408,4 +422,202 @@ public sealed class SweepController
     }
 
     private void Notify() => Changed?.Invoke();
+
+    // --- Area 4 Multipoint Optimization Loop (Wave 14, XS-02, RES-05, CAND-01) ---
+    public string OptName { get; set; } = "Multipoint local optimization";
+    public string OptTier { get; set; } = SweepRecords.TierVlmStrip;
+    public bool OptSinglePointMode { get; set; }
+    public int OptMaxEvaluations { get; set; } = 12;
+    public double OptWallBudgetSeconds { get; set; } = 60.0;
+    public int OptSeed { get; set; } = 42;
+    public bool OptIncludeRootBendingProxy { get; set; }
+    public bool OptUnfreezeThickness { get; set; }
+    public IReadOnlyList<OptimizationVariable> OptDraftVariables { get; private set; } = [];
+    public OptimizationPreview? OptPreview { get; private set; }
+    public string? SelectedOptimizationId { get; private set; }
+    public bool IsOptimizationRunning { get; private set; }
+    public OptimizationProgress? OptLiveProgress { get; private set; }
+    public string? OptimizationLastBanner { get; private set; }
+
+    public IReadOnlyList<StoredOptimizationExperiment> Optimizations
+    {
+        get
+        {
+            try { return session.ReadOptimizations(); }
+            catch (ContractError) { return []; }
+        }
+    }
+
+    public StoredOptimizationExperiment? SelectedOptimization
+    {
+        get
+        {
+            var list = Optimizations;
+            if (list.Count == 0) return null;
+            if (SelectedOptimizationId is not null)
+            {
+                var found = list.FirstOrDefault(o => o.Experiment.Id == SelectedOptimizationId);
+                if (found is not null) return found;
+            }
+            return list[^1];
+        }
+    }
+
+    public void SelectOptimization(string experimentId)
+    {
+        SelectedOptimizationId = experimentId;
+        Notify();
+    }
+
+    public void NewOptimizationDraft()
+    {
+        OptName = "Multipoint local optimization";
+        OptSinglePointMode = false;
+        OptIncludeRootBendingProxy = false;
+        OptUnfreezeThickness = false;
+        RefreshOptimizationPreview();
+    }
+
+    public void RefreshOptimizationPreview()
+    {
+        try
+        {
+            var snap = session.Snapshot();
+            var vars = OptimizationValidator.BuildDefaultVariables(snap.Source);
+            if (OptUnfreezeThickness)
+                vars = vars.Select(v => v.Channel == "thickness" ? v with { Frozen = false } : v).ToArray();
+            OptDraftVariables = vars;
+
+            var (defaultPoints, goalRef, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+            var points = OptSinglePointMode ? defaultPoints.Take(1).ToArray() : defaultPoints;
+            var objectives = OptimizationValidator.BuildDefaultObjectives(points);
+            var constraints = OptimizationValidator.BuildDefaultConstraints(OptIncludeRootBendingProxy);
+
+            var req = new OptimizationDraftRequest(
+                Name: OptName,
+                Tier: OptTier,
+                Water: water,
+                OperatingPoints: points,
+                Objectives: objectives,
+                Constraints: constraints,
+                Variables: vars,
+                RobustnessRule: "nominal",
+                MaxEvaluations: OptMaxEvaluations,
+                WallBudgetSeconds: OptWallBudgetSeconds,
+                Seed: OptSeed,
+                GoalStateRef: OptSinglePointMode ? null : goalRef);
+
+            OptPreview = OptimizationValidator.BuildPreview(session, method, req);
+        }
+        catch (ContractError ex)
+        {
+            OptPreview = new OptimizationPreview(
+                Definition: null,
+                CanQueue: false,
+                RefusalCode: ex.Code,
+                RefusalMessage: ex.Reason ?? ex.Message,
+                AdvisoryCode: null,
+                AdvisoryMessage: null,
+                OperatingPointCount: 0,
+                FreeVariableCount: 0,
+                PointsPerFreeVariable: 0,
+                MaxEvaluations: OptMaxEvaluations,
+                TierEnvelopeNote: "",
+                CavitationNote: "",
+                ConstraintSummaryRows: []);
+        }
+        Notify();
+    }
+
+    public bool QueueOptimization()
+    {
+        if (OptPreview is null) RefreshOptimizationPreview();
+        if (OptPreview is not { CanQueue: true }) return false;
+        try
+        {
+            var queued = optService.Queue(OptPreview, OptName);
+            SelectedOptimizationId = queued.Id;
+            OptimizationLastBanner = $"Queued {queued.Name} (budget {queued.Definition.MaxEvaluations} evals, seed {queued.Definition.Seed}).";
+            Notify();
+            return true;
+        }
+        catch (ContractError ex)
+        {
+            OptimizationLastBanner = ex.Reason ?? ex.Message;
+            Notify();
+            return false;
+        }
+    }
+
+    public async Task<OptimizationRunOutcome?> RunSelectedOptimizationAsync()
+    {
+        if (IsOptimizationRunning || SelectedOptimization is not { } stored) return null;
+        IsOptimizationRunning = true;
+        OptimizationLastBanner = "Running local optimization…";
+        activeOptCts?.Dispose();
+        activeOptCts = new CancellationTokenSource();
+        var progress = new Progress<OptimizationProgress>(p =>
+        {
+            OptLiveProgress = p;
+            Notify();
+        });
+        Notify();
+
+        try
+        {
+            var outcome = await optService.RunAsync(stored.Experiment.Id, activeOptCts.Token, progress);
+            OptimizationLastBanner = $"{OptimizationCopy.TerminationLabel(outcome.TerminationReason)} · {outcome.EvaluationsRun} evals · {outcome.FeasibleCount} feasible · {outcome.CandidateCount} Pareto candidates.";
+            return outcome;
+        }
+        catch (ContractError ex)
+        {
+            OptimizationLastBanner = ex.Reason ?? ex.Message;
+            return null;
+        }
+        finally
+        {
+            IsOptimizationRunning = false;
+            OptLiveProgress = null;
+            Notify();
+        }
+    }
+
+    public void CancelOptimization()
+    {
+        try { activeOptCts?.Cancel(); } catch (ObjectDisposedException) { }
+    }
+
+    public void ArchiveSelectedOptimization()
+    {
+        if (SelectedOptimization is not { } stored) return;
+        try
+        {
+            optService.Archive(stored.Experiment.Id, "Archived by user");
+            OptimizationLastBanner = $"Archived {stored.Experiment.Name}.";
+        }
+        catch (ContractError ex)
+        {
+            OptimizationLastBanner = ex.Reason ?? ex.Message;
+        }
+        Notify();
+    }
+
+    public string? AcceptOptimizationCandidate(string candidateId)
+    {
+        if (SelectedOptimization is not { } stored) return null;
+        try
+        {
+            string acceptedId = optService.AcceptCandidate(stored.Experiment.Id, candidateId);
+            OptimizationLastBanner = $"Accepted candidate into CAD as revision {acceptedId[..8]}.";
+            onOptimizationCandidateAccepted?.Invoke(acceptedId);
+            Notify();
+            return acceptedId;
+        }
+        catch (ContractError ex)
+        {
+            OptimizationLastBanner = ex.Reason ?? ex.Message;
+            Notify();
+            return null;
+        }
+    }
 }

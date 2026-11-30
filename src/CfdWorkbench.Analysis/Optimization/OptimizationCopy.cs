@@ -1,0 +1,62 @@
+namespace CfdWorkbench.Analysis.Optimization;
+
+/// <summary>
+/// LAB-01-compliant user-facing strings and exact Spec A5.9 fixed refusal strings for Area 4 Optimization.
+/// Zero forbidden claims ("cavitation-free", "ventilation-safe", "validated", "optimized", "best", "recommended", "certified").
+/// </summary>
+public static class OptimizationCopy
+{
+    // Exact Spec A5.9 fixed refusal strings (docs/specs/cfd-workbench-v1.md §A5.9, XS-02).
+    public const string SinglePointRefusal =
+        "Single-point optimization fills the design to one condition and degrades the others (Drela 1998; Garg 2017) — add at least a second operating point or accept the multipoint default";
+
+    public const string FrozenThicknessRefusal =
+        "Thickness is frozen until a structural proxy row or the Beam tier exists — without one, thickness collapses to the floor (Garg 2017)";
+
+    public const string UndersampledAdvisory =
+        "Advisory (optimize.undersampled): fewer than 1 operating point per 8 free variables (Drela's rule, Inferred).";
+
+    public const string CavitationAreaBasis =
+        "Inferred on the 2D strip-Cp basis; spike Q-A_cav";
+
+    public const string FooterNote =
+        "Local search evaluates VLM + strip or Estimator candidates in process; no candidate modifies accepted geometry until you select Accept into CAD.";
+
+    public const string EmptyStateText =
+        "Define a multipoint objective, design-variable bounds, and constraints to explore local foil candidates without external solvers.";
+
+    public const string NoCandidatesText =
+        "Queue and run a local search to populate the two-objective Pareto frontier, parallel coordinates, and candidate provenance cards.";
+
+    public const string AcceptHintText =
+        "Accept into CAD creates one undoable Design revision from the selected candidate's checked FoilDSL source.";
+
+    public const string VlmEnvelopeNote =
+        "Tier: VLM + strip (local · in-process, gradient-free pattern search). Omissions: free-surface waves, ventilation, tip-vortex roll-up, junction/mast drag, and structural deflection.";
+
+    public const string EstimatorEnvelopeNote =
+        "Tier: Estimator (local · in-process, e = 1 induced-drag screening). Omissions: profile drag, transition, strip Cp / cavitation area, pitching moment, and structural deflection.";
+
+    public static string DepthUnsetCavitationNote =>
+        "Reference depth h_ref is unset — free surface not modelled; cavitation area A_cav and V_cav,min read Unavailable.";
+
+    public static string RunningProgress(int done, int budget, int feasible) =>
+        $"Evaluating candidate {done} / {budget} ({feasible} feasible)…";
+
+    public static string TerminationLabel(string reason) => reason switch
+    {
+        "converged" => "Converged (step floor reached)",
+        "budget-exhausted" => "Evaluation budget reached",
+        "wall-budget-exhausted" => "Wall-time budget reached",
+        "cancelled" => "Cancelled by user (partial results kept)",
+        "doc-size" => "Stopped at 32 MB document limit",
+        _ => reason
+    };
+
+    public static string LadderRungLabel(string rung) => rung switch
+    {
+        Core.OptimizationRecords.LadderRungVlmChecked => "vlm-checked (COMMIT-01 rung 2)",
+        Core.OptimizationRecords.LadderRungSurrogateCandidate => "surrogate-candidate (COMMIT-01 rung 1)",
+        _ => rung
+    };
+}

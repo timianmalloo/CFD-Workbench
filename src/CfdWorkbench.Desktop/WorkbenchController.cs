@@ -1488,7 +1488,7 @@ public sealed class WorkbenchController : IDisposable
         this.analysisMethod = analysisMethod ?? new ProductWingMethod();
         this.analysisBarrier = analysisBarrier;
         analysisService = new AnalysisService(session, this.analysisMethod, analysisBarrier, this.time);
-        Sweeps = new Sweeps.SweepController(session, this.analysisMethod, analysisBarrier, this.time);
+        Sweeps = new Sweeps.SweepController(session, this.analysisMethod, analysisBarrier, this.time, OnOptimizationCandidateAccepted);
         Sweeps.Changed += OnSweepsChanged;
         Setup = new Setup.SetupController(session, OnSetupSeeded);
         Setup.Changed += OnSetupChanged;
@@ -5055,6 +5055,23 @@ public sealed class WorkbenchController : IDisposable
     private void OnSweepsChanged() => Notify();
     private void OnSetupChanged() => Notify();
 
+    private void OnOptimizationCandidateAccepted(string acceptedId)
+    {
+        if (disposed) return;
+        CancelSampling();
+        CancelAnalysis();
+        analysisProjectionKey = null;
+        analysisView = null;
+        sectionViews.Clear();
+        Inspection = session.InspectAccepted();
+        Surface = null;
+        SurfaceNote = null;
+        surfaceKey = null;
+        UpdateEstimates();
+        Status = $"Accepted optimization candidate as Design revision {acceptedId[..Math.Min(8, acceptedId.Length)]}.";
+        Notify();
+    }
+
     private void OnSetupSeeded(SetupSeedOutcome outcome)
     {
         if (disposed) return;
@@ -5088,6 +5105,7 @@ public sealed class WorkbenchController : IDisposable
         Assistant.StateChanged -= OnAssistantStateChanged;
         Assistant.Dispose();
         Sweeps.CancelRun();
+        Sweeps.CancelOptimization();
         sectionBeforeChecking = null;
         Gesture = GestureState.Idle;
         CancelSampling();

@@ -3678,6 +3678,66 @@ window.DOCS_INDEX = {
       "sourceSha256": "1b0e53f63d134ee04624d1cfe838edc307294ace8631ac51c8e90c2be19fc001"
     },
     {
+      "id": "design-local-optimization",
+      "path": "docs/design/local-optimization.md",
+      "title": "Design: Area 4 — Local VLM/Strip Multipoint Optimization Loop (XS-02, RES-05, CAND-01, COMMIT-01)",
+      "type": "design",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "design — Area 4 Optimization (Wave 14)",
+      "reviewBy": "2027-02-28",
+      "reviewSuggested": [],
+      "summary": "Build-ready design slice for the Area 4 local-tier multipoint Optimization loop (XS-02, XS-03, RES-05, CAND-01, COMMIT-01) over VLM + strip and Estimator tiers. Extends cfdw-project-2 additively via optional Envelope.Optimizations with BLAKE3 integrity, enforces exact spec A5.9 single-point and frozen-thickness refusal rules plus Garg 2017 A_cav <= 5e-4 cavitation-area constraint and Drela optimize.undersampled advisory, executes a seeded deterministic gradient-free search strictly over Core FoilDSL/Geometry/Placement authority, and surfaces Pareto + Parallel Coordinates + Table Twin + Candidate Provenance with explicit Accept-into-CAD handoff.",
+      "tags": [
+        "optimization",
+        "experiment",
+        "area-4",
+        "vlm-strip",
+        "multipoint",
+        "pareto",
+        "parallel-coordinates",
+        "candidates",
+        "data-model",
+        "telemetry"
+      ],
+      "links": [
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "implements"
+        },
+        {
+          "to": "design-local-sweeps",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0010-one-placement-rule",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0011-analysis-run-storage",
+          "rel": "refines"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "plan-area4-optimization-and-guided-ai",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "aff9ed63c9c496a9afdc83e1c4faaabcae9f9968609ebc8efcca529b5f8ee9a4"
+    },
+    {
       "id": "design-local-sweeps",
       "path": "docs/design/local-sweeps.md",
       "title": "Design: Area 4 — local-tier sweeps & performance curves (Experiment setup, local Run, and sweep Results over VLM + strip and Estimator)",
@@ -6777,7 +6837,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d8d1338d7da25e047d8c114b6f87563b219af94a6bf4d915bcde537debc92f09"
+      "sourceSha256": "0784e365be2ee228f9089d6f2338514aedd76e9b36551253eb0bf3fe838f3d9b"
     },
     {
       "id": "domain-experts",
@@ -6961,6 +7021,58 @@ window.DOCS_INDEX = {
       "sourceSha256": "83f5072cfbb7ce34f33b49ee335d8534f6cb98c0e3f4f56cb86e306b4b2fbc04"
     },
     {
+      "id": "mockup-guided-ai-assistant",
+      "path": "docs/mockups/guided-ai-assistant.md",
+      "title": "Integrated Guided AI Assistant & Conversational CAD — interactive HTML review mockup",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "ui-design — interactive HTML review mockup (explore & iterate before native Avalonia build)",
+      "reviewBy": "2027-02-28",
+      "reviewSuggested": [],
+      "summary": "Self-contained, dependency-free, theme-aware interactive HTML mockup (docs/mockups/guided-ai-assistant.html) for CFD-Workbench's Integrated Guided AI Assistant & Conversational CAD Edit Experience inside Area 2 CAD. Exercises all 8 hard states (Guide next actions, Contextual Tooltips, Grounded Q&A, Conversational CAD Edit live morph preview, No API Key AI-01 offline, Base Revision Drift COPY-904, Refused Tip Radius COPY-938 with 1-click feasible repair, and Withheld AI-03/LAB-01) across Light/Dark/High-Contrast themes, 4 viewport presets (1440x900, 1280x800, 1024x700, 640x900), Reduced Motion, and all 4 canonical conversational CAD prompts with live SVG planform & 2D foil section overlays, Before->After property diffs, AI-04 payload inspection, and 1-step Undo.",
+      "tags": [
+        "mockup",
+        "ai",
+        "assistant",
+        "guided",
+        "tooltips",
+        "qa",
+        "cad-edit",
+        "conversational-cad",
+        "ux",
+        "ui"
+      ],
+      "links": [
+        {
+          "to": "spec-guided-ai-assistant",
+          "rel": "documents"
+        },
+        {
+          "to": "ui-review-guided-ai-assistant",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-rounded-wing-tips",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-ai-guided-design-notebook",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ccbdfaca6583f6417a81246d7568d201ab80901e37afac3ff87dbdabff475919"
+    },
+    {
       "id": "mockup-local-sweeps",
       "path": "docs/mockups/local-sweeps.md",
       "title": "Local-tier sweeps & performance curves — interactive review mockup (Experiment setup, local Run, sweep Results)",
@@ -7103,6 +7215,57 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "79e964ce5f0a6131ea249ba4877ef35116dba15b16cfb92d35390012483d1f51"
+    },
+    {
+      "id": "plan-area4-optimization-and-guided-ai",
+      "path": "docs/plans/area4-optimization-and-guided-ai.md",
+      "title": "Execution Graph Plan: Area 4 Local Optimization Loop + Integrated Guided AI Assistant Spec & Mockup",
+      "type": "doc",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "planning",
+      "reviewBy": "2027-02-28",
+      "reviewSuggested": [],
+      "summary": "Two-track parallel execution graph for (1) clean/build verification, (2) designing and implementing the Area 4 Local Optimization Loop (XS-02, RES-05, CAND-01, COMMIT-01) across Core, Analysis, CLI, and Desktop, and (3) specifying and building a verified self-contained HTML mockup for the Integrated Guided AI Assistant & Conversational CAD Edit experience, gated by independent Adversary review.",
+      "tags": [
+        "optimize-graph",
+        "area-4",
+        "optimization",
+        "guided-ai",
+        "specify",
+        "ui-design",
+        "implement"
+      ],
+      "links": [
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "implements"
+        },
+        {
+          "to": "design-local-optimization",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-area4-optimization",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-guided-ai-assistant",
+          "rel": "relates-to"
+        },
+        {
+          "to": "mockup-guided-ai-assistant",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Optimized Execution Graph (DAG)",
+          "mermaid": "flowchart LR\n  N0[\"N0: Git Sync + Clean/Build (T0)\"] --> N1[\"N1: Area 4 Optimize Design Slice (T2)\"]\n  N0 --> N5[\"N5: Track B Guided AI Spec + UI Mockup + Browser Oracle (T2, Subagent)\"]\n  N1 --> N2[\"N2: Area 4 Optimize Core + Analysis + CLI TDD (T2)\"]\n  N2 --> N3[\"N3: Area 4 Optimize Desktop UI + Charts + Tests (T2)\"]\n  N3 --> N4[\"N4: Integrated Test Ring + Static Gates (T0)\"]\n  N4 --> N6[\"N6: Independent Adversary Gate — Track A + Track B (T2, Read-only Subagent)\"]\n  N5 --> N6\n  N6 --> N7[\"N7: Derived Views, Docs Graph, Audit & Commit (T0)\"]"
+        }
+      ],
+      "sourceSha256": "c5ca202b0f84eb776be7b5a62a4fdd47fa197a894e6770290c6d7813f0ae8818"
     },
     {
       "id": "plan-authoring-decisions",
@@ -10872,6 +11035,50 @@ window.DOCS_INDEX = {
       "sourceSha256": "e6ba08936acddaac7e9bca29dd7a32b0a8066424a4005834055f2a3d608e9fab"
     },
     {
+      "id": "ui-review-guided-ai-assistant",
+      "path": "docs/reviews/ui-guided-ai-assistant.md",
+      "title": "UI design direction & rubric review — Integrated Guided AI Assistant & Conversational CAD",
+      "type": "doc",
+      "status": "draft",
+      "owner": "@timianmalloo",
+      "phase": "ui-design (create mode — direction brief, measurements, rubric critique, ranked plan)",
+      "reviewBy": "2027-02-28",
+      "reviewSuggested": [],
+      "summary": "Creative direction brief (DX5/DX6), triggered-standards union (UI-T1 + UI-T3 + UI-T4), headless Chromium Playwright measurements (docs/proof/guided-ai-assistant-browser-check.json), structure-before-surface rubric critique (DX22/DX24), generic-tells audit (DX3), Simplifier delete-list, and ranked elevation plan for CFD-Workbench's Integrated Guided AI Assistant & Conversational CAD Edit Experience mockup.",
+      "tags": [
+        "ui-review",
+        "ui-design",
+        "ux",
+        "ai",
+        "assistant",
+        "guided",
+        "tooltips",
+        "qa",
+        "cad-edit",
+        "mockup"
+      ],
+      "links": [
+        {
+          "to": "spec-guided-ai-assistant",
+          "rel": "documents"
+        },
+        {
+          "to": "mockup-guided-ai-assistant",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "ui-review-ai-guided-design-notebook",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "bc7326efb36a9d315f761d95efa4df019e13009a1f7b088bd430867769e09ab0"
+    },
+    {
       "id": "kb-hw-glossary",
       "path": "docs/knowledge/hydrofoil-workbench/glossary.md",
       "title": "Hydrofoil workbench glossary",
@@ -13974,10 +14181,14 @@ window.DOCS_INDEX = {
         {
           "to": "design-ai-guided-design-notebook",
           "rel": "documents"
+        },
+        {
+          "to": "design-local-optimization",
+          "rel": "documents"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "fd46476c52dec1aee014145a3ff2a62aebea36ad22db4aa776858d8d20e5fd32"
+      "sourceSha256": "53e1cbd41c76eac1f2d7b52cba0f761c4d62123f56c065222dcaaa410db268f6"
     },
     {
       "id": "a3a-vlm3-red-first",
@@ -15384,6 +15595,43 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "113fbe36ed36611cb9ef6b51eefd0f4f5a3799a81c73c3ba3d256af6a1fd03d1"
+    },
+    {
+      "id": "proof-area4-optimization",
+      "path": "docs/proof/area4-optimization/README.md",
+      "title": "Proof Pack: Area 4 Local Optimization Loop (Wave 14)",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "implementation",
+      "reviewBy": "2027-02-28",
+      "reviewSuggested": [],
+      "summary": "Verification proof pack for the Area 4 local multipoint optimization loop across Core, Analysis, CLI, and Desktop: full TESTS-GREEN run (2,485 passed, 0 failed), 5/5 live mutants killed, 6/6 static gates clean, and formal independent Adversary PASS verdict clearing all vetoes.",
+      "tags": [
+        "proof",
+        "area-4",
+        "optimization",
+        "vlm",
+        "pareto",
+        "testing",
+        "wave-14"
+      ],
+      "links": [
+        {
+          "to": "design-local-optimization",
+          "rel": "implements"
+        },
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "implements"
+        },
+        {
+          "to": "plan-area4-optimization-and-guided-ai",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "15bc8338dff7a45db27a7b883470491bdaa71f5c2e342f792342dc038ef12d39"
     },
     {
       "id": "proof-asc-red-first",
@@ -26165,6 +26413,70 @@ window.DOCS_INDEX = {
       "sourceSha256": "d23a4a68ea9cd5b73e77ecea091b44048b5013a76ff38a06b4bedb575a4f82d3"
     },
     {
+      "id": "spec-guided-ai-assistant",
+      "path": "docs/specs/guided-ai-assistant.md",
+      "title": "Spec: Integrated Guided AI Assistant & Conversational CAD Edit Experience",
+      "type": "spec",
+      "status": "draft",
+      "owner": "@timianmalloo",
+      "phase": "specification — /specify (Parts A, B, C) + /ui-design review mockup",
+      "reviewBy": "2027-02-28",
+      "reviewSuggested": [],
+      "summary": "Three-layer product specification (Functional + Conceptual Domain Model + Typed CAD Command Algebra, UX Structure and Flows, and UI Surface) for CFD-Workbench's Integrated Guided AI Assistant & Conversational CAD Edit Experience. Hydrates once a BYOK key is configured and evaluated (AI-06), pairing a collapsible Area 2 CAD Guided Sidebar (deterministic Next Actions + anchored Contextual Tooltips, grounded Q&A Helper, and Conversational CAD & Property-Sheet Edit Dialog) with live ghost-vs-proposed canvas previews, Before->After property diffs, AI-04 consent inspection, and single-step atomic Undoable Apply — strictly zero LLM-authored coordinates and full LAB-01 honesty.",
+      "tags": [
+        "spec",
+        "ai",
+        "assistant",
+        "guided",
+        "tooltips",
+        "qa",
+        "cad-edit",
+        "conversational-cad",
+        "foildsl",
+        "byok",
+        "ux",
+        "ui"
+      ],
+      "links": [
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "refines"
+        },
+        {
+          "to": "spec-ai-guided-design-notebook",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-rounded-wing-tips",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "mockup-guided-ai-assistant",
+          "rel": "tested-by"
+        },
+        {
+          "to": "ui-review-guided-ai-assistant",
+          "rel": "documents"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "B2. User flows (happy, alternate, error, and recovery paths)",
+          "mermaid": "flowchart TD\n    openCad([Area 2 CAD Open<br/>Accepted Revision r4]) --> keyGate{BYOK Key Set &<br/>AI-06 Eval v2.1 Passed?}\n\n    keyGate -->|No Key| noKey[Sidebar: Honest AI-01 Card<br/>Zero Canvas Tooltips<br/>Manual CAD 100% Active]\n    noKey -->|Configure key| settings[Assistant Settings + AI-06 Eval] --> keyGate\n\n    keyGate -->|Unevaluated Model| evalLock[AI-06 Lockout Banner<br/>Run Eval Suite v2.1] --> settings\n\n    keyGate -->|Ready| hydrate[Hydrate Tier-0 GuideContextSnapshot<br/>Rank Priority Next Steps 0 tokens<br/>Optional Contextual Tooltips Ready]\n\n    hydrate --> userPath{User Action}\n\n    userPath -->|Click Next Action or<br/>Tooltip Coachmark| tipChoice{Action on Hint}\n    tipChoice -->|Open manually| manualFocus[Focus Exact Property Grid Row<br/>or Switch Area via Rail]\n    tipChoice -->|Ask AI why| qaConsent\n    tipChoice -->|Do with AI| prefillEdit[Prefill Edit Wing Dialog] --> editConsent\n\n    userPath -->|Ask Question in Ask Tab| qaConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    qaConsent -->|Declined / Cap / Error| netErr[Inline Actionable Error<br/>Manual CAD Untouched]\n    qaConsent -->|Approved| qaEval[BYOK Answer + AI-03 Numeral Check<br/>+ LAB-01 Lint + KB Citations]\n    qaEval -->|Ungrounded Numeral or LAB-01 Hit| qaWithheld[Withheld Banner COPY-906<br/>Local Readouts Remain Visible]\n    qaEval -->|Passed| qaShown[Render Grounded Answer<br/>with Cited Metric & KB Chips]\n\n    userPath -->|Submit CAD Edit Prompt<br/>e.g. Round tip / AR 10 / Lift / Sweep| editConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    editConsent -->|Declined / Cap / Error| netErr\n    editConsent -->|Approved| compile[BYOK -> CadEditIntentPlan<br/>Tier-0 Core Compile + Geometry.Assess<br/>+ TipChord + Local Physics Check]\n\n    compile -->|Refused: DSL-TIP-RADIUS-BOUNDS /<br/>DSL-TIP-CHORD-MIN / DSL-EDGES-CROSS| refused[Refusal Banner + Exact Bound<br/>+ 1-Click Feasible Repair Link<br/>r4 Byte-Identical · Apply Disabled]\n    refused -->|Click Use Max Feasible| compile\n    refused -->|Discard| hydrate\n\n    compile -->|Geometry Checked| preview[Live Canvas Ghost vs Proposed Morph<br/>+ Before->After Property Diff<br/>+ Hold Policy / Trade-off Disclosures]\n    preview --> driftCheck{Did Base Revision<br/>Move Manually?}\n    driftCheck -->|Yes: Base Drift| driftBanner[Apply Disabled COPY-904<br/>Offer Refresh Over Current rN]\n    driftBanner -->|Refresh| compile\n    driftCheck -->|No| decision{User Decision}\n    decision -->|Discard| discard[Clear Preview Overlay<br/>r4 Unchanged · 0 Undo Added]\n    decision -->|Apply Change| commit[Commit r5 Atomically 1 Undo Step<br/>Update Properties & Recompute Guide Hints]\n    commit --> undoCheck{User Clicks Undo / Ctrl+Z?}\n    undoCheck -->|Yes| revert[Restore Byte-Identical r4<br/>incl. FoilDSL 4.1 Header]\n    undoCheck -->|No| hydrate"
+        }
+      ],
+      "sourceSha256": "ca5915f102c917cb0751276a48d259541c633548b5e335ec69eda39113d30324"
+    },
+    {
       "id": "spec-rounded-wing-tips",
       "path": "docs/specs/rounded-wing-tips.md",
       "title": "Rounded & Radiused Wing Tips — Planform Tip Curvature & Optional 3D Tip Fairing",
@@ -26294,10 +26606,14 @@ window.DOCS_INDEX = {
         {
           "to": "design-ai-guided-design-notebook",
           "rel": "documents"
+        },
+        {
+          "to": "design-local-optimization",
+          "rel": "documents"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7200c6eaae9fd4f9b667af2d1489d287c458203b089226a084f0cb56546d0997"
+      "sourceSha256": "7fd152b9c4f737a6fe635a8b5a8c830684e2bc5d82d70268efe66a5572b7bcc5"
     }
   ],
   "surfaces": [
@@ -26340,6 +26656,14 @@ window.DOCS_INDEX = {
       "kind": "design-preview",
       "description": "Inspect a rendered design or design-language preview.",
       "artifactId": "design-export-step-3dm"
+    },
+    {
+      "id": "surface-design-local-optimization",
+      "path": "docs/design/local-optimization.html",
+      "title": "Local Optimization",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-local-optimization"
     },
     {
       "id": "surface-design-local-sweeps",
@@ -26451,6 +26775,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "mockup-local-sweeps"
+    },
+    {
+      "id": "surface-plans-area4-optimization-and-guided-ai",
+      "path": "docs/plans/area4-optimization-and-guided-ai.html",
+      "title": "Area4 Optimization And Guided Ai",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "plan-area4-optimization-and-guided-ai"
     },
     {
       "id": "surface-architecture-cad-export-kernel",
@@ -26572,6 +26904,14 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave3-next-steps"
     },
     {
+      "id": "surface-mockups-guided-ai-assistant",
+      "path": "docs/mockups/guided-ai-assistant.html",
+      "title": "CFD-Workbench — Integrated Guided AI Assistant & Conversational CAD (Review Mockup)",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "mockup-guided-ai-assistant"
+    },
+    {
       "id": "surface-specs-cfd-workbench-v1",
       "path": "docs/specs/cfd-workbench-v1.html",
       "title": "CFD-Workbench — Product specification",
@@ -26684,6 +27024,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-group-move-node-m"
     },
     {
+      "id": "surface-specs-guided-ai-assistant",
+      "path": "docs/specs/guided-ai-assistant.html",
+      "title": "Guided Ai Assistant",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "spec-guided-ai-assistant"
+    },
+    {
       "id": "surface-reviews-local-sweeps-native",
       "path": "docs/reviews/local-sweeps-native.html",
       "title": "Local Sweeps Native",
@@ -26754,6 +27102,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "mockup-rail-comb"
+    },
+    {
+      "id": "surface-proof-area4-optimization-readme",
+      "path": "docs/proof/area4-optimization/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-area4-optimization"
     },
     {
       "id": "surface-proof-cad-export-measure-readme",
@@ -26860,6 +27216,14 @@ window.DOCS_INDEX = {
       "artifactId": "review-ui-as-built-workbench-r2"
     },
     {
+      "id": "surface-reviews-ui-guided-ai-assistant",
+      "path": "docs/reviews/ui-guided-ai-assistant.html",
+      "title": "Ui Guided Ai Assistant",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "ui-review-guided-ai-assistant"
+    },
+    {
       "id": "surface-mockups-w2-save-picker",
       "path": "docs/mockups/w2-save-picker.html",
       "title": "W-2 Save Picker",
@@ -26964,5 +27328,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-windows-w0-w5-execution"
     }
   ],
-  "graphSha256": "845041ef51325797c5d010687ad61b08a516212592bc0e53a4d1beae11a1a5b9"
+  "graphSha256": "1429c9bfac0c9f7b2bf862e79321eaa5587a0f3a957eb64aa6c0ae2a51c0e51c"
 };

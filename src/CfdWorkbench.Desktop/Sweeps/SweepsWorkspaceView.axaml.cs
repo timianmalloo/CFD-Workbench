@@ -15,6 +15,7 @@ public partial class SweepsWorkspaceView : UserControl
         SubTabSetupButton.Click += (_, _) => controller?.SetSubTab(SweepSubTab.ExperimentSetup);
         SubTabRunButton.Click += (_, _) => controller?.SetSubTab(SweepSubTab.LocalRun);
         SubTabResultsButton.Click += (_, _) => controller?.SetSubTab(SweepSubTab.Results);
+        SubTabOptimizeButton.Click += (_, _) => controller?.SetSubTab(SweepSubTab.Optimize);
         ExperimentPicker.SelectionChanged += (_, _) =>
         {
             if (syncingPicker || controller is null) return;
@@ -26,6 +27,7 @@ public partial class SweepsWorkspaceView : UserControl
     public ExperimentSetupView ExperimentSetup => SetupView;
     public LocalRunView LocalRun => RunView;
     public SweepResultsView Results => ResultsView;
+    public OptimizeWorkspaceView Optimize => OptimizeView;
 
     public void Bind(SweepController? next)
     {
@@ -36,6 +38,7 @@ public partial class SweepsWorkspaceView : UserControl
         SetupView.Bind(controller);
         RunView.Bind(controller);
         ResultsView.Bind(controller);
+        OptimizeView.Bind(controller);
         Refresh();
     }
 
@@ -57,10 +60,12 @@ public partial class SweepsWorkspaceView : UserControl
         SubTabSetupButton.IsChecked = controller.ActiveSubTab == SweepSubTab.ExperimentSetup;
         SubTabRunButton.IsChecked = controller.ActiveSubTab == SweepSubTab.LocalRun;
         SubTabResultsButton.IsChecked = controller.ActiveSubTab == SweepSubTab.Results;
+        SubTabOptimizeButton.IsChecked = controller.ActiveSubTab == SweepSubTab.Optimize;
 
         SetupView.IsVisible = controller.ActiveSubTab == SweepSubTab.ExperimentSetup;
         RunView.IsVisible = controller.ActiveSubTab == SweepSubTab.LocalRun;
         ResultsView.IsVisible = controller.ActiveSubTab == SweepSubTab.Results;
+        OptimizeView.IsVisible = controller.ActiveSubTab == SweepSubTab.Optimize;
 
         syncingPicker = true;
         try
@@ -80,8 +85,9 @@ public partial class SweepsWorkspaceView : UserControl
         }
         finally { syncingPicker = false; }
 
-        SetupView.Refresh();
-        RunView.Refresh();
-        ResultsView.Refresh();
+        if (controller.ActiveSubTab == SweepSubTab.ExperimentSetup) SetupView.Refresh();
+        if (controller.ActiveSubTab == SweepSubTab.LocalRun) RunView.Refresh();
+        if (controller.ActiveSubTab == SweepSubTab.Results) ResultsView.Refresh();
+        if (controller.ActiveSubTab == SweepSubTab.Optimize) OptimizeView.Refresh();
     }
 }

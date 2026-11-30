@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-11-28T07:32:47Z",
+  "generated": "2026-11-30T19:21:07Z",
   "audit": [
     {
       "actor": null,
@@ -46349,6 +46349,247 @@ window.AUDIT_DATA = {
       "parallelism": {
         "unparseable_runs": 4
       }
+    },
+    {
+      "id": "al-01M8PQE9PT5C5FCY089NXDF7SF",
+      "shortname": "1: push and commit all; 2: do a full clean and build; then do the Area 4…",
+      "datetime": "2026-11-30T17:18:33Z",
+      "session": "prompt-log",
+      "prompt": "1: push and commit all; 2: do a full clean and build; then do the Area 4 optimization loop and specify + HTML mockup an integrated guided AI assistant experience (sidebar + tooltips + Q&A + conversational CAD/property-sheet edits)",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01M8PRYDVB2Y52Y7BBKWXXC16N",
+      "shortname": "investigate-notebook-schema-refusal",
+      "datetime": "2026-11-30T17:44:50Z",
+      "session": "investigate-notebook-schema",
+      "prompt": "i attempted to use the AI assisted foil design path\nI got the following error:  \"Proposal refused by deterministic validator: Proposal refused: unknown field 'schema' is not allowed in requirement-decomp",
+      "summary": "Verified: the requirement-decomp validator enforces a closed shape (kind/foilReq/summary/provenance + FoilReq 1.0 grammar) that the Notebook prompt never states; the prompt asks for 'the requested schema' and sends none. Same gap at all 14 assistant request sites (class LLM-CONTRACT-ENFORCED-NOT-SENT). Survived because tests and the Settings eval gate score canned fixtures, never a live model (class EVAL-GATE-SCORES-OWN-FIXTURES). Four repair phases proposed; stopped for review.",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/investigations/notebook-schema-refusal.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "started_at": "2026-11-30T17:38:38Z",
+      "duration_seconds": 372.0
+    },
+    {
+      "id": "al-01M8PS26APEXGKYKBAR1TNKBFV",
+      "shortname": "yes I am ok with P3 cost ---- in a new work tree execute on all repairs …",
+      "datetime": "2026-11-30T17:46:53Z",
+      "session": "prompt-log",
+      "prompt": "yes I am ok with P3 cost ---- in a new work tree execute on all repairs P1 through P4 autonoumously coordinate with the antigravity session that is in flight then give me a full status update",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01M8PWG2YC75ES1RJCRN7VM4W0",
+      "shortname": "implement-notebook-schema-refusal-p1-p4",
+      "datetime": "2026-11-30T18:46:54Z",
+      "session": "impl-notebook-contract",
+      "prompt": "yes I am ok with P3 cost ---- in a new work tree execute on all repairs P1 through P4 autonoumously coordinate with the antigravity session that is in flight then give me a full status update",
+      "summary": "P1-P4 implemented on fix/assistant-response-contract (a0a44d93): one response contract per proposal kind drives validators and prompts; validation context sent as quoted data; receipts carry Live/Offline and only Live enables proposals; Anthropic structured outputs and typed truncated/refused errors. New checks observed red then green. Join to main deferred: the primary checkout carries the Antigravity session's live uncommitted work (conductor-join dirty-primary fence).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/investigations/notebook-schema-refusal.md",
+        "src/CfdWorkbench.Core/Assistant/AssistantResponseContract.cs",
+        "tests/CfdWorkbench.Analysis.Tests/AssistantResponseContractTests.cs"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Implement repairs P1-P4 of investigation notebook-schema-refusal red-first in a worktree, coordinated with the in-flight Antigravity session",
+      "done_when": "P1-P4 tests observed red then green; full suite run; branch committed; joined to main or handed back with the reason",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_executed": true,
+        "acceptance_met": false
+      },
+      "started_at": "2026-11-30T17:46:54Z",
+      "duration_seconds": 3600.0
+    },
+    {
+      "id": "al-01M8PXZ2QM6NMYZFPSKQH6KC7P",
+      "shortname": "implement-notebook-schema-refusal-live-confirm",
+      "datetime": "2026-11-30T19:12:34Z",
+      "session": "impl-notebook-contract",
+      "prompt": "yes I am ok with P3 cost ---- in a new work tree execute on all repairs P1 through P4 autonoumously coordinate with the antigravity session that is in flight then give me a full status update",
+      "summary": "Live confirmation on the operator's key (5 runs, ~35 requests, scratch store): default model claude-sonnet-4-5 returns 404; on claude-sonnet-5-5 the refused decomp brief validates. Fixed red-first: default token cap 2048->8192 (decomp needed 2543), eval-02 scorer judged fixture shape. Product live eval then met 10/11 items (c06 variance). Commit 8cbb7515; join still deferred behind the Antigravity session's uncommitted work.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/assistant-live-eval/README.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_executed": true
+      },
+      "duration_source": "session-start-hook",
+      "started_at": "2026-11-30T19:06:49Z",
+      "duration_seconds": 345.0
+    },
+    {
+      "id": "al-01M8PYEPR4HAW6QXM7X3VQRRBF",
+      "shortname": "w14-opt-ai-graph",
+      "datetime": "2026-11-30T19:21:06Z",
+      "session": "agy-w14-opt-ai",
+      "prompt": "1: push and commit all; 2: do a full clean and build; then do the Area 4 optimization loop from your next steps; also specify an integrated AI assistant experience (guided sidebar, tooltips on best next actions, Q&A helper, conversational CAD/property-sheet edit dialog covering rounder top, AR 10, more lift at lower speeds keeping span and AR, more swept LE and straighter TE) and give me an html mockup of this.",
+      "summary": "Planned and executed 2-track parallel DAG (Track A Area 4 Optimization || Track B Guided AI Spec+Mockup) + read-only independent Adversary verification (1 repair cycle -> PASS/CLEARS-THE-VETO: yes on both tracks).",
+      "kind": "skill",
+      "skill": "optimize-graph",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/plans/area4-optimization-and-guided-ai.md"
+      ],
+      "tags": [
+        "optimize-graph",
+        "wave-14"
+      ],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Verify git sync and clean build; design and implement Area 4 local optimization loop; specify and mock up the integrated BYOK guided AI assistant and conversational CAD dialog.",
+      "done_when": "Clean build passes; Area 4 Optimization passes full tools/run-tests.sh + 5/5 mutants + 6/6 static gates; Guided AI spec/review/HTML mockup passes Playwright oracle; independent Adversary clears all vetoes; docs graph and audit logs clean.",
+      "tier": "T2",
+      "fan_out": 2,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-11-30T17:18:34Z",
+      "duration_seconds": 7352.0,
+      "change": "cl-01M8PYDZST5F4ZV7PGJK7XK7K4",
+      "git": {
+        "sha": "4ad74f5be84f4626589130d8b5f84e976061d0ec",
+        "short": "4ad74f5be",
+        "branch": "main",
+        "pushed": true
+      }
+    },
+    {
+      "id": "al-01M8PYEQ6DNRMK68KEE7KTJGPM",
+      "shortname": "w14-area4-optimization-impl",
+      "datetime": "2026-11-30T19:21:07Z",
+      "session": "agy-w14-opt-ai",
+      "prompt": "Design and implement the Area 4 local multipoint optimization loop across Core, Analysis, CLI, and Desktop under TDD and Spec A5.9.",
+      "summary": "Implemented OptimizationRecord, unit-scaled FoilSource.PatchControlValues, deterministic OptimizationEngine/Service/Projection, CLI optimize preview|run, Desktop 4. Optimize view + Pareto/Parallel charts + Accept-into-CAD; fixed UI-RADIO-GROUP-PINGPONG & DSL-PATCH-UNIT-SCALE. TESTS-GREEN 452s (2,485 passed, 0 failed), 5/5 mutants killed, Adversary PASS.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-optimization.md",
+        "docs/proof/area4-optimization/README.md",
+        "src/CfdWorkbench.Core/OptimizationRecord.cs",
+        "src/CfdWorkbench.Analysis/Optimization/OptimizationEngine.cs",
+        "src/CfdWorkbench.Cli/OptimizeVerb.cs",
+        "src/CfdWorkbench.Desktop/Sweeps/OptimizeWorkspaceView.axaml.cs"
+      ],
+      "tags": [
+        "implement",
+        "area-4",
+        "optimization",
+        "wave-14"
+      ],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Implement Area 4 local multipoint optimization loop across Core, Analysis, CLI, and Desktop under TDD and Spec A5.9.",
+      "done_when": "TESTS-GREEN across Core/Analysis/Desktop/Cli/Python, 5/5 live mutants killed, 6/6 static gates clean, Proof Pack written, independent Adversary PASS clearing hard veto.",
+      "tier": "T2",
+      "fan_out": 1,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "duration_source": "session-start-hook",
+      "started_at": "2026-11-30T19:20:14Z",
+      "duration_seconds": 53.0,
+      "change": "cl-01M8PYDZST5F4ZV7PGJK7XK7K4",
+      "git": {
+        "sha": "4ad74f5be84f4626589130d8b5f84e976061d0ec",
+        "short": "4ad74f5be",
+        "branch": "main",
+        "pushed": true
+      }
+    },
+    {
+      "id": "al-01M8PYEQMKX078SAVV7TCC969F",
+      "shortname": "w14-guided-ai-spec-mockup",
+      "datetime": "2026-11-30T19:21:07Z",
+      "session": "agy-w14-opt-ai",
+      "prompt": "Specify and build a self-contained HTML mockup for an integrated BYOK guided AI assistant (sidebar, next-action tooltips, Q&A helper, conversational CAD edit dialog covering all 4 user examples).",
+      "summary": "Delivered docs/specs/guided-ai-assistant.md, docs/reviews/ui-guided-ai-assistant.md, docs/mockups/guided-ai-assistant.html, and tools/check-mockup-guided-ai.mjs. Playwright oracle passed:true (17/17 interactive, 24/24 WCAG AA, 0 overflow, 0 LAB-01); Adversary PASS.",
+      "kind": "skill",
+      "skill": "ui-design",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/specs/guided-ai-assistant.md",
+        "docs/mockups/guided-ai-assistant.html",
+        "docs/reviews/ui-guided-ai-assistant.md",
+        "docs/proof/guided-ai-assistant-browser-check.json"
+      ],
+      "tags": [
+        "specify",
+        "ui-design",
+        "guided-ai",
+        "mockup",
+        "wave-14"
+      ],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Specify and design an integrated BYOK guided AI assistant (sidebar, next-action tooltips, grounded Q&A, conversational CAD edit dialog covering all 4 user examples) with a verified interactive HTML mockup.",
+      "done_when": "3-layer spec, UI review, and self-contained interactive HTML mockup pass Playwright browser oracle (8 states x 3 themes WCAG AA, 4 viewports 0 overflow, all 4 examples live Apply+Undo, 0 LAB-01 hits, 0 external requests) and independent Adversary PASS.",
+      "tier": "T2",
+      "fan_out": 1,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "duration_source": "session-start-hook",
+      "started_at": "2026-11-30T19:17:01Z",
+      "duration_seconds": 246.0,
+      "change": "cl-01M8PYDZST5F4ZV7PGJK7XK7K4",
+      "git": {
+        "sha": "4ad74f5be84f4626589130d8b5f84e976061d0ec",
+        "short": "4ad74f5be",
+        "branch": "main",
+        "pushed": true
+      }
     }
   ],
   "changes": [
@@ -47296,6 +47537,42 @@ window.AUDIT_DATA = {
       "git": {
         "before": "89a340b8",
         "after": "89a340b8efcc66a6d452019227093a68657a562b",
+        "branch": "main",
+        "pushed": true,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01M8PYDZST5F4ZV7PGJK7XK7K4",
+      "datetime": "2026-11-30T19:20:43Z",
+      "session": "agy-w14-opt-ai",
+      "kind": "design",
+      "skill": "implement",
+      "title": "Wave 14: Area 4 Local Optimization Loop + Guided AI Assistant Spec & Interactive HTML Mockup",
+      "prompt": null,
+      "summary": "Verified clean/pushed git state and full clean+build; designed, implemented, and proved the Area 4 local multipoint optimization loop (cfdw-project-2 OptimizationExperiment store, unit-scaled FoilSource.PatchControlValues, deterministic seeded LHS + Hooke-Jeeves VLM+strip/Estimator optimizer, Garg A_cav with k=10 and structural proxies, CLI optimize preview|run and inspect --optimizations, Desktop 4. Optimize sub-tab with Pareto/Parallel Coords/Accept-into-CAD, and RadioButtonGroupManager ping-pong fix); produced three-layer Guided AI Assistant spec, UI review, and Playwright-verified self-contained interactive HTML mockup covering guided sidebar, tooltips, grounded Q&A, and all 4 conversational CAD edit examples.",
+      "rationale": "Delivers the next planned Area 4 milestone (Spec A5.9, XS-02, RES-05, CAND-01, COMMIT-01) under full TDD + 5/5 live mutants + 2,485-test TESTS-GREEN verification, and specifies + prototypes the BYOK guided AI & conversational CAD experience for operator review before C# implementation.",
+      "artifacts": [
+        "docs/plans/area4-optimization-and-guided-ai.md",
+        "docs/design/local-optimization.md",
+        "docs/proof/area4-optimization/README.md",
+        "docs/specs/guided-ai-assistant.md",
+        "docs/mockups/guided-ai-assistant.html",
+        "docs/reviews/ui-guided-ai-assistant.md",
+        "docs/proof/guided-ai-assistant-browser-check.json",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [
+        "wave-14",
+        "area-4",
+        "optimization",
+        "guided-ai",
+        "mockup",
+        "tdd"
+      ],
+      "git": {
+        "before": "4ad74f5b",
+        "after": "4ad74f5be84f4626589130d8b5f84e976061d0ec",
         "branch": "main",
         "pushed": true,
         "commits": []
