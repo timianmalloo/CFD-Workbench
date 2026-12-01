@@ -17,8 +17,22 @@ public sealed record CombTooth(double SpanMeters, double Ordinate, double Normal
     double Curvature, bool BreakBefore);
 
 public readonly record struct HandleTargetPoint(double SpanMeters, double Ordinate);
+/// <summary>
+/// A rounded tip corner as the plan view draws it: the blend's tightest radius, the tangent point where it leaves the
+/// authored edge (η, x) and the radius handle where it meets the tip line (η = 1, x). Derived, never stored.
+/// </summary>
+public sealed record TipCornerView(double RadiusMeters, double TangentEta, PlanSample Tangent, PlanSample Handle);
+
+/// <summary>
+/// One channel for the plan view. <see cref="Knots"/> and <see cref="Points"/> are the authored curve (what an edit moves);
+/// <see cref="Samples"/> trace the effective outline, which differs from the authored rail only inside a corner blend.
+/// </summary>
 public sealed record CurveView(string Curve, int Ceiling, IReadOnlyList<double> Knots,
-    IReadOnlyList<PointView> Points, IReadOnlyList<PlanSample> Samples);
+    IReadOnlyList<PointView> Points, IReadOnlyList<PlanSample> Samples, TipCornerView? Corner = null)
+{
+    /// <summary>The B-spline degree implied by the clamped knot vector and the control points.</summary>
+    public int Degree => Knots.Count - Points.Count - 1;
+}
 public sealed record PlanformView(string SourceHash, string Basis, long Generation, string Version,
     double HalfSpanMeters, CurveView Leading, CurveView Trailing, IReadOnlyList<AuthoredAssignment> Stations);
 public sealed record ProbeReading(double Eta, double SpanMeters, double LeadingAftMeters, double TrailingAftMeters,
@@ -104,28 +118,35 @@ public static partial class Planform
             points[index] = new(name, curve.Ids[index], index, eta, eta * definition.HalfSpan, curve.Points[index][1],
                 role, anchorId, kind, freedom, locks, angle);
         }
+        // Points are the authored curve (what an edit moves); the samples trace the effective outline. Corners that do not
+        // fit leave the authored outline drawn and no corner view: Geometry.Assess reports that refusal.
+        var plan = name is "leading" or "trailing" ? TipCornerMath.TryEffective(definition) : null;
+        var outline = plan?.Edge(name) ?? curve;
         int spans = 0;
-        for (int span = curve.Degree; span < curve.Points.Length; span++)
-            if (curve.Knots[span] < curve.Knots[span + 1]) spans++;
+        for (int span = outline.Degree; span < outline.Points.Length; span++)
+            if (outline.Knots[span] < outline.Knots[span + 1]) spans++;
         int per = 8;
         if (spans > 0)
             while (per + (spans - 1) * (per - 1) < 64) per++;
         var samples = new List<PlanSample>();
         bool firstSpan = true;
-        for (int span = curve.Degree; span < curve.Points.Length; span++)
+        for (int span = outline.Degree; span < outline.Points.Length; span++)
         {
-            if (curve.Knots[span] >= curve.Knots[span + 1]) continue;
-            double start = curve.Knots[span], end = curve.Knots[span + 1];
+            if (outline.Knots[span] >= outline.Knots[span + 1]) continue;
+            double start = outline.Knots[span], end = outline.Knots[span + 1];
             for (int step = firstSpan ? 0 : 1; step < per; step++)
             {
                 double t = start + step / (double)(per - 1) * (end - start);
-                var place = Evaluate(curve.Knots, curve.Points, curve.Degree, t, definition.HalfSpan);
+                var place = Evaluate(outline.Knots, outline.Points, outline.Degree, t, definition.HalfSpan);
                 samples.Add(new(place.Span, place.Aft));
             }
             firstSpan = false;
         }
-        return new(name, ceiling, curve.Knots, points, samples);
+        return new(name, ceiling, curve.Knots, points, samples, plan?.Blend(name) is { } blend ? CornerOf(blend, definition.HalfSpan) : null);
     }
+
+    private static TipCornerView CornerOf(CornerBlend blend, double halfSpan) =>
+        new(blend.RadiusMeters, blend.TangentEta(halfSpan), new(blend.Q[0][0], blend.Q[0][1]), new(halfSpan, blend.EndXMeters));
 
     private static PointRole Role(int index, int count, bool anchor, bool neighbor)
     {
@@ -168,7 +189,7 @@ public static partial class Planform
         var points = new double[curve.Points.Count][];
         for (int index = 0; index < points.Length; index++)
             points[index] = [curve.Points[index].Eta, curve.Points[index].Ordinate];
-        return ChannelEvaluator.Value(Knots(curve), 3, points, eta);
+        return ChannelEvaluator.Value(Knots(curve), curve.Degree, points, eta);
     }
 }
 

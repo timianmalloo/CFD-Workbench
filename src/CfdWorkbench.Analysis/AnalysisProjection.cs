@@ -11,7 +11,7 @@ public sealed record ProjectionContext(IReadOnlyList<StripVerdict>? Verdicts = n
     IReadOnlySet<string>? HiddenLayers = null, IReadOnlyList<Loads.Vec>? StripNormals = null, string? FeedUnavailable = null,
     byte[]? Source = null, SectionTierResult? SectionTier = null,
     RevisionLabel? Revision = null, string? HistoricalText = null, string? SectionFailureCode = null,
-    bool RoundedTipCap = false);
+    bool RoundedTipCap = false, IReadOnlyList<TipBlendSpan>? TipBlends = null);
 
 /// <summary>What the Compare projection reads besides the two runs: freshness, units, the coefficient source, the outcome of recording.</summary>
 public sealed record CompareContext(CurrentInputs Current, Units Units, Func<AnalysisRun, Coefficients> Values, Func<string, int?> Ordinal)
@@ -329,18 +329,23 @@ public static class AnalysisProjection
                 section?.Cavitation.CriticalSpeed is null ? null : units == Units.Imperial ? "kn" : "m/s",
                 section?.Cavitation.CriticalSpeed is null ? null : PanelMethod.ModelLabel +
                     (section.GoverningProvisional ? " · " + Labels.Provisional : "") +
-                    Labels.TipNotJudgedSuffix(section.TipNotJudgedCount))
+                    Labels.NotJudgedSuffix(section))
         ]));
+        var blends = TipBlends(context);
+        int? fewestBlendStrips = blends.Count == 0 ? null
+            : blends.Min(blend => run.Strips.Count(strip => strip.Eta > blend.StartEta)); // starboard strips inside each blend
         var basis = new List<ResultRow>
         {
             Row("Confidence", "Computed estimate · Model uncertainty not quantified"),
             Row("Method", run.Method.Id + " " + run.Method.Version),
             Row("Lattice", run.Settings.NSpanPerHalf + " × " + run.Settings.NChord + " " + run.Settings.SpanSpacing + "/" + run.Settings.ChordSpacing,
-                note: Labels.DefaultLattice(run.Settings) ? Labels.VerifiedLattice : Labels.NearFieldFlag),
+                note: fewestBlendStrips < Labels.MinBlendStrips ? Labels.LatticeClaim(run.Settings, fewestBlendStrips)
+                    : Labels.DefaultLattice(run.Settings) ? Labels.VerifiedLattice : Labels.NearFieldFlag),
             Row("Basis", Labels.FixedVlm(depth && !shallow)), Row("Not modelled", Labels.NotModelled(depth && !shallow))
         };
         bool roundedTipCap = context.RoundedTipCap || (context.Source is { } tipSrc && FoilSource.Parse(tipSrc).Authored().Tip == "rounded");
         if (roundedTipCap) basis.Add(Row("Tip cap", Labels.RoundedTipCapNotice));
+        if (blends.Count > 0) basis.Add(Row("Tip corners", Labels.TipCornersDisclosure));
         if (depth)
         {
             double h = run.Op.HRef!.Value;
@@ -430,7 +435,7 @@ public static class AnalysisProjection
             Row("Cm_c/4", Num(station.Estimate.CmQuarter, "0.###"), note: PanelMethod.ModelLabel),
             Row("α_L0", Num(station.Estimate.AlphaL0Deg, "0.###"), "°", PanelMethod.ModelLabel),
             Row(Labels.CdBoundLabel, Num(station.Estimate.CdTurbulentBound, "0.#####"), note: Labels.CdBoundNote),
-            station.TipNotJudged ? Row("Cp_min", Labels.TipNotJudged) // Ruling 142: only reachable when every station is a tip strip
+            station.TipNotJudged ? Row("Cp_min", Labels.NotJudged(station)) // Ruling 142: only reachable when every station is a tip strip
                 : Row("Cp_min", Num(station.Estimate.Panel.CpMin, "0.###"),
                     note: PanelMethod.ModelLabel + " · " + stationLabel + provisional),
             Row("N", station.Estimate.Panel.StationCount.ToString(Inv), note: PanelMethod.ModelLabel),
@@ -440,7 +445,7 @@ public static class AnalysisProjection
                     CavitationState.Clear => Labels.CavClear,
                     CavitationState.InsideMargin => Labels.CavInside,
                     _ => Labels.CavPossible
-                } + Labels.TipNotJudgedSuffix(section.TipNotJudgedCount), // Ruling 142 (2), as the run sentence below
+                } + Labels.NotJudgedSuffix(section), // Ruling 142 (2), as the run sentence below
                 note: PanelMethod.ModelLabel + " · " + section.Cavitation.ScreenText + " · " + stationLabel + provisional)
         };
         if (section.PolarNcrit2 is not null || section.PolarNcrit4 is not null ||
@@ -567,7 +572,7 @@ public static class AnalysisProjection
                     width > 0 ? Labels.ForcePerSpanUnit(units) : null),
                 Row("Envelope (this strip)", VerdictText(s, context),
                     note: s.ProvisionalReason == StripLoad.PanelUnderreadReason ? Labels.Provisional : null),
-                Row("Polar Re range", s.ProvisionalReason == StripLoad.TipProvisionalReason ? Labels.TipNotJudged :
+                Row("Polar Re range", s.ProvisionalReason is StripLoad.TipProvisionalReason or StripLoad.BlendProvisionalReason ? Labels.NotJudged(s.ProvisionalReason) :
                     s.CdNcrit2.Value.HasValue
                         ? Labels.ReInside(s.ReLocal, NeuralFoilPolarSource.ReynoldsMin, NeuralFoilPolarSource.ReynoldsMax)
                         : s.CdNcrit2.UnavailableReason == "ANA-POLAR-RE-OUTSIDE"
@@ -584,7 +589,7 @@ public static class AnalysisProjection
 
     private static VerdictState State(StripLoad strip, StripVerdict? verdict)
     {
-        if ((strip.Provisional && strip.ProvisionalReason == StripLoad.TipProvisionalReason) || verdict?.Provisional == true)
+        if (Labels.IsNotJudged(strip) || verdict?.Provisional == true)
             return VerdictState.Provisional;
         if (verdict is null) return VerdictState.Indeterminate;
         if (verdict.Inside) return VerdictState.Inside;
@@ -602,10 +607,19 @@ public static class AnalysisProjection
         StripVerdict? verdict = At(verdicts, strip);
         return State(strip, verdict) switch
         {
-            VerdictState.Provisional => Labels.TipNotJudged,
+            VerdictState.Provisional => Labels.NotJudged(strip.ProvisionalReason),
             VerdictState.Indeterminate => verdict?.Text ?? NoVerdict(context),
             _ => verdict!.Text
         };
+    }
+
+    /// <summary>The run source's corner blends: the context's own list (Desktop), else derived from the source; none when neither is given.</summary>
+    private static IReadOnlyList<TipBlendSpan> TipBlends(ProjectionContext context)
+    {
+        if (context.TipBlends is { } given) return given;
+        if (context.Source is not { } source) return [];
+        try { return Planform.TipBlends(source); }
+        catch (ContractError) { return []; } // corners that do not fit never reach a Completed run
     }
 
     private static string RunVerdict(ProjectionContext context, IReadOnlyList<StripLoad> strips)
@@ -614,15 +628,15 @@ public static class AnalysisProjection
         // Only the outermost strip of each half reads "Not judged — tip strip" (Ruling 78); a missing verdict is Unavailable.
         if (verdicts is not null && verdicts.Count != strips.Count) verdicts = null;
         var judged = new List<StripVerdict>(strips.Count);
-        int provisional = 0, indeterminate = 0;
+        int provisional = 0, blend = 0, indeterminate = 0;
         foreach (StripLoad strip in strips)
         {
             StripVerdict? verdict = At(verdicts, strip);
             switch (State(strip, verdict))
             {
                 case VerdictState.Provisional:
-                    provisional++;
-                    judged.Add(new StripVerdict(false, [], Labels.TipNotJudged) { Provisional = true });
+                    if (strip.ProvisionalReason == StripLoad.BlendProvisionalReason) blend++; else provisional++;
+                    judged.Add(new StripVerdict(false, [], Labels.NotJudged(strip.ProvisionalReason)) { Provisional = true });
                     break;
                 case VerdictState.Indeterminate:
                     indeterminate++;
@@ -635,6 +649,7 @@ public static class AnalysisProjection
         int decided = judged.Count(v => !v.Provisional);
         string sentence = decided > 0 ? MethodRecord.JudgeRun(judged) : indeterminate > 0 ? NoVerdict(context) : Labels.TipNotJudged;
         if (provisional > 0 && (decided > 0 || indeterminate > 0)) sentence += $"; {provisional} {Labels.TipNotJudged}";
+        if (blend > 0 && (decided > 0 || indeterminate > 0)) sentence += $"; {blend} {Labels.TipBlendNotJudged}";
         if (indeterminate > 0 && decided > 0) sentence += $"; {indeterminate} strips: {NoVerdict(context)}";
         return sentence;
     }

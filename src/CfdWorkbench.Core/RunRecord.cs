@@ -103,6 +103,8 @@ public sealed record StripLoad(int J, double Y, double Eta, double Chord, double
     /// <summary>Reasons on a provisional strip. Absent reads false for old rows.</summary>
     public const string TipProvisionalReason = "ANA-TIP-PROVISIONAL";
     public const string PanelUnderreadReason = "ANA-PANEL-UNDERREAD";
+    /// <summary>A strip whose midpoint lies outboard of a corner blend's start: not judged, never governing (spec A5.5, RTIP2-COPY-13).</summary>
+    public const string BlendProvisionalReason = "ANA-TIP-BLEND";
 }
 
 /// <summary>A value, or Unavailable with its reason — never a zero standing in for a missing number.</summary>
@@ -330,7 +332,8 @@ public static class RunRecord
             Guard.Require((strip.CdNcrit2.Value is null) != (strip.CdNcrit2.UnavailableReason is null) &&
                           (strip.CdNcrit4.Value is null) != (strip.CdNcrit4.UnavailableReason is null), "DOC-SCHEMA");
             // Expand only: the existing optional field gains one code; absent still reads false for old rows.
-            bool knownReason = strip.ProvisionalReason is StripLoad.TipProvisionalReason or StripLoad.PanelUnderreadReason;
+            bool knownReason = strip.ProvisionalReason is StripLoad.TipProvisionalReason or StripLoad.PanelUnderreadReason
+                or StripLoad.BlendProvisionalReason;
             Guard.Require(strip.Provisional == knownReason && (strip.Provisional || strip.ProvisionalReason is null), "DOC-SCHEMA");
         }
     }

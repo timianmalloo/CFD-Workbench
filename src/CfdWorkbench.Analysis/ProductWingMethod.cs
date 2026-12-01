@@ -69,7 +69,8 @@ public sealed class ProductWingMethod : IWingMethod
     public IReadOnlyList<StripLoad> Couple(byte[] source, IReadOnlyList<SectionSample> sections, LatticeSolution solution,
         OperatingPoint op, WaterRecord water, CancellationToken cancellation)
     {
-        if (!builtInPolar) return Couple(sections, solution, op, water, cancellation);
+        double? blendStart = Planform.TipBlends(source).Select(blend => (double?)blend.StartEta).Min();
+        if (!builtInPolar) return MarkBlendProvisional(Couple(sections, solution, op, water, cancellation), blendStart);
         double[] etas = solution.Strips.Select(strip => Math.Abs(strip.Eta)).Distinct().ToArray();
         var byEta = RunPolarResolver.SectionsAt(source, etas, cancellation);
         var byHash = byEta.Values.GroupBy(section => section.ProfileHash, StringComparer.Ordinal)
@@ -77,7 +78,20 @@ public sealed class ProductWingMethod : IWingMethod
         var sourcePolar = new NeuralFoilPolarSource(hash => byHash.GetValueOrDefault(hash));
         IReadOnlyList<StripLoad> loads = StripCoupler.Couple(sections, solution, op, water, sourcePolar,
             eta => byEta[eta].ProfileHash, cancellation);
-        return FinishCoupling(loads, solution);
+        return MarkBlendProvisional(FinishCoupling(loads, solution), blendStart);
+    }
+
+    /// <summary>
+    /// Proposed ruling (amends 78/91; spec A5.5, hydrodynamics review C1): every strip whose midpoint lies outboard of the
+    /// innermost corner blend's start is not judged and never governs. The outermost strip keeps its Ruling 78 tip reason.
+    /// </summary>
+    // simplify: one start for both halves and both blends (the innermost). Ceiling: the S2-R sweep. Upgrade trigger: a
+    // pre-registered sweep that narrows the rule per blend.
+    internal static IReadOnlyList<StripLoad> MarkBlendProvisional(IReadOnlyList<StripLoad> loads, double? blendStart)
+    {
+        if (blendStart is not { } start) return loads;
+        return loads.Select(strip => strip.ProvisionalReason != StripLoad.TipProvisionalReason && Math.Abs(strip.Eta) > start
+            ? strip with { Provisional = true, ProvisionalReason = StripLoad.BlendProvisionalReason } : strip).ToArray();
     }
 
     private static IReadOnlyList<StripLoad> FinishCoupling(IReadOnlyList<StripLoad> loads, LatticeSolution solution)
