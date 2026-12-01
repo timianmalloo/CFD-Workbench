@@ -95,7 +95,13 @@ public enum GeometryEditOpKind
     AddStation,
     RemoveStation,
     AssignProfile,
-    LockChange
+    LockChange,
+    SetTipTangent,
+    SetTipRadius,
+    SetTipCap,
+    SetDrivingDimension,
+    TuneSectionProfile,
+    AdjustRailSweep
 }
 
 public sealed record GeometryEditOp(
@@ -107,7 +113,26 @@ public sealed record GeometryEditOp(
     string? ProfileId,
     int? VertexIndex,
     bool? Locked,
-    string? LockSource);
+    string? LockSource,
+    string? Rail = null,
+    string? TangentKind = null,
+    double? RadiusMm = null,
+    string? TipMode = null,
+    double? CapRatio = null,
+    string? Dimension = null,
+    double? TargetValue = null,
+    string? HoldPolicy = null,
+    string? StationScope = null,
+    double? EtaStart = null,
+    double? EtaEnd = null,
+    string? ProfileMode = null,
+    bool? HoldSpanAndAr = null,
+    double? TargetSpeedKn = null,
+    double? SweepDeltaDeg = null,
+    double? OuterCurvatureBias = null,
+    double? StraightenFactor = null,
+    bool? PreserveRootTangent = null,
+    bool? PreserveMinTipChord = null);
 
 public sealed record GeometryEditDraftSpec(
     string ProposalId,
@@ -230,7 +255,8 @@ public sealed record AssistantResponseValidation(
     string? SuggestedEnvironmentStepId = null,
     bool TriggersRun = false,
     RequirementDecompProposal? RequirementDecomp = null,
-    CandidateIntentDelta? CandidateIntent = null);
+    CandidateIntentDelta? CandidateIntent = null,
+    ContextualQaProposal? ContextualQa = null);
 
 /// <summary>
 /// Deterministic T0 validation authority across all seven workbench areas (docs/design/byok-assistants.md §2.3).
@@ -305,6 +331,7 @@ public static class AssistantValidators
             AssistantProposalKind.ResultsExplanation => ValidateResultsExplanation(rawJson, input),
             AssistantProposalKind.RequirementDecomp => ValidateRequirementDecomp(rawJson, input),
             AssistantProposalKind.CandidateIntentDelta => ValidateCandidateIntentDelta(rawJson, input),
+            AssistantProposalKind.ContextualQa => GuidedAssistantValidators.ValidateContextualQa(rawJson, input),
             _ => Refused("unsupported-proposal-kind", $"Unsupported proposal kind '{input.ProposalKind}'.", input.FallbackText)
         };
     }
@@ -1167,6 +1194,18 @@ public static class AssistantValidators
         return ValidateSolverSetup(rawJson, input.SetupContext);
     }
 
+    internal static AssistantResponseValidation? CheckExplanationTextSafetyInternal(
+        string text,
+        AssistantValidationInput input,
+        HashSet<int> citedLines) => CheckExplanationTextSafety(text, input, citedLines);
+
+    internal static bool TryResolveCitationsInternal(
+        JsonElement root,
+        AssistantValidationInput input,
+        out List<string> citations,
+        out HashSet<int> citedLines,
+        out string errorMessage) => TryResolveCitations(root, input, out citations, out citedLines, out errorMessage);
+
     private static AssistantResponseValidation? CheckExplanationTextSafety(
         string text,
         AssistantValidationInput input,
@@ -1488,9 +1527,7 @@ public static class AssistantValidators
                 return true;
 
             default:
-                reason = "unknown-edit-op:" + opName;
-                msg = $"Proposal refused: unsupported geometry-edit operation '{opName}'.";
-                return false;
+                return GuidedAssistantValidators.TryParseExtendedGeometryEditOp(opName, item, input, out op, out reason, out msg);
         }
     }
 

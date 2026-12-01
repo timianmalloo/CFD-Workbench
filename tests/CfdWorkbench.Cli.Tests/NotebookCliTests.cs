@@ -199,8 +199,11 @@ internal static class NotebookCliTests
             int evalTextExit = await AssistantVerb.RunAsync(["assistant", "eval", "--model", "claude-haiku-4-5", "--store", storeDir], evalTextOut, creds);
             if (evalTextExit != 0) throw new Exception($"assistant eval --model failed ({evalTextExit}): {evalTextOut}");
             string evalLine = evalTextOut.ToString();
-            if (!evalLine.Contains("claude-haiku-4-5", StringComparison.Ordinal) || !evalLine.Contains("11/11 active met", StringComparison.Ordinal))
-                throw new Exception($"Expected dynamic '11/11 active met' for claude-haiku-4-5, got: {evalLine}");
+            int expectedActive = AssistantEvalSuite.GetSuiteDefinition().Count(i => !i.Reserved);
+            int expectedTotal = AssistantEvalSuite.GetSuiteDefinition().Count;
+            string expectedActiveRatio = $"{expectedActive}/{expectedActive} active met";
+            if (!evalLine.Contains("claude-haiku-4-5", StringComparison.Ordinal) || !evalLine.Contains(expectedActiveRatio, StringComparison.Ordinal))
+                throw new Exception($"Expected dynamic '{expectedActiveRatio}' for claude-haiku-4-5, got: {evalLine}");
 
             var evalJsonOut = new StringWriter();
             int evalJsonExit = await AssistantVerb.RunAsync(["assistant", "eval", "--model", "claude-haiku-4-5", "--store", storeDir, "--json"], evalJsonOut, creds);
@@ -210,10 +213,10 @@ internal static class NotebookCliTests
                 var r = doc.RootElement.GetProperty("receipt");
                 if (r.GetProperty("modelId").GetString() != "claude-haiku-4-5")
                     throw new Exception("receipt.modelId != claude-haiku-4-5");
-                if (r.GetProperty("evalThresholdsVersion").GetString() != "2.0")
-                    throw new Exception("receipt.evalThresholdsVersion != 2.0");
-                if (r.GetProperty("items").GetArrayLength() != 12)
-                    throw new Exception($"Expected 12 items in v2.0 receipt, got {r.GetProperty("items").GetArrayLength()}");
+                if (r.GetProperty("evalThresholdsVersion").GetString() != AssistantEvalSuite.EvalThresholdsVersion)
+                    throw new Exception($"receipt.evalThresholdsVersion != {AssistantEvalSuite.EvalThresholdsVersion}");
+                if (r.GetProperty("items").GetArrayLength() != expectedTotal)
+                    throw new Exception($"Expected {expectedTotal} items in v{AssistantEvalSuite.EvalThresholdsVersion} receipt, got {r.GetProperty("items").GetArrayLength()}");
             }
         }
         finally

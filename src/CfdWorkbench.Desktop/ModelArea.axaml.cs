@@ -60,6 +60,18 @@ public partial class ModelArea : UserControl
     public event Action? ConfigureKeyRequested;
 
     public Assistant.AssistantPromptBar CadAssistantBarView => CadAssistantBar;
+    public Assistant.GuidedAssistantSidebar GuidedSidebarView => GuidedSidebar;
+    public bool TooltipsEnabled => GuidedSidebar.TooltipsEnabled;
+
+    private bool guidedSidebarWired;
+    private string? lastGuidedStarterId;
+    private CfdWorkbench.Core.Assistant.GeometryEditDraftSpec? lastGuidedDraft;
+
+    public void ToggleGuidedSidebar(bool? open = null)
+    {
+        GuidedSidebar.IsVisible = open ?? !GuidedSidebar.IsVisible;
+        RefreshAssistantStatus();
+    }
 
     public void ToggleCadAssistantBar()
     {
@@ -71,6 +83,19 @@ public partial class ModelArea : UserControl
     public void RefreshAssistantStatus()
     {
         CadAssistantBar.RefreshStatus(controller?.Assistant);
+        if (controller is not null && controller.Inspection is not null)
+        {
+            var snap = controller.ActiveSession.Snapshot();
+            var ctx = CfdWorkbench.Core.Assistant.GuidedNextActionEngine.InspectContext(
+                snap.Source, snap.AcceptedId, snap.SurfaceHash);
+            var hints = CfdWorkbench.Core.Assistant.GuidedNextActionEngine.BuildNextActions(ctx);
+            var tooltips = CfdWorkbench.Core.Assistant.GuidedNextActionEngine.BuildTooltipCards(ctx, hints);
+            GuidedSidebar.RefreshStatus(controller.Assistant, ctx, hints, tooltips);
+        }
+        else
+        {
+            GuidedSidebar.RefreshStatus(controller?.Assistant);
+        }
         if (controller?.IsNotebook == true)
             NotebookWorkspace.RefreshAssistantStatus();
     }
@@ -85,6 +110,7 @@ public partial class ModelArea : UserControl
             "Preview CAD geometry change");
         CadAssistantBar.ConfigureKeyRequested += () => ConfigureKeyRequested?.Invoke();
         CadAssistantBar.PromptSubmitted += prompt => _ = HandleCadAssistantSubmitAsync(prompt);
+        WireGuidedSidebarHandlers();
         AnalysisConditionsBand.EvaluateRequested += (op, water) =>
         {
             if (controller is not null) _ = controller.EvaluateAnalysisAsync(op, water);
@@ -222,6 +248,7 @@ public partial class ModelArea : UserControl
         // Re-entering a document tab re-attaches the same controller: refresh so the views ask for a mesh again.
         AttachedToVisualTree += (_, _) =>
         {
+            WireGuidedSidebarHandlers();
             Bind();
             Refresh();
         };
@@ -230,6 +257,7 @@ public partial class ModelArea : UserControl
             detachingFromVisualTree = true;
             try
             {
+                UnwireGuidedSidebarHandlers();
                 if (controller is not null) controller.SurfaceWanted = false;
             }
             finally
@@ -1070,5 +1098,202 @@ public partial class ModelArea : UserControl
     public void HideAlertBand()
     {
         AlertBand.IsVisible = false;
+    }
+
+    private void WireGuidedSidebarHandlers()
+    {
+        if (guidedSidebarWired) return;
+        guidedSidebarWired = true;
+        GuidedSidebar.ConfigureKeyRequested += OnGuidedConfigureKeyRequested;
+        GuidedSidebar.CollapseRequested += OnGuidedCollapseRequested;
+        GuidedSidebar.TooltipsToggled += OnGuidedTooltipsToggled;
+        GuidedSidebar.AskSubmitted += OnGuidedAskSubmitted;
+        GuidedSidebar.EditPromptSubmitted += OnGuidedEditPromptSubmitted;
+        GuidedSidebar.StarterEditRequested += OnGuidedStarterEditRequested;
+        GuidedSidebar.HoldPolicyChanged += OnGuidedHoldPolicyChanged;
+        GuidedSidebar.ApplyPreviewRequested += OnGuidedApplyPreviewRequested;
+        GuidedSidebar.InspectPayloadRequested += OnGuidedInspectPayloadRequested;
+        GuidedSidebar.DiscardPreviewRequested += OnGuidedDiscardPreviewRequested;
+        GuidedSidebar.RefreshDriftRequested += OnGuidedRefreshDriftRequested;
+        GuidedSidebar.FeasibleRepairRequested += OnGuidedFeasibleRepairRequested;
+        GuidedSidebar.UndoLastAiEditRequested += OnGuidedUndoLastAiEditRequested;
+        GuidedSidebar.OpenNotebookRequested += OnGuidedOpenNotebookRequested;
+    }
+
+    private void UnwireGuidedSidebarHandlers()
+    {
+        if (!guidedSidebarWired) return;
+        guidedSidebarWired = false;
+        GuidedSidebar.ConfigureKeyRequested -= OnGuidedConfigureKeyRequested;
+        GuidedSidebar.CollapseRequested -= OnGuidedCollapseRequested;
+        GuidedSidebar.TooltipsToggled -= OnGuidedTooltipsToggled;
+        GuidedSidebar.AskSubmitted -= OnGuidedAskSubmitted;
+        GuidedSidebar.EditPromptSubmitted -= OnGuidedEditPromptSubmitted;
+        GuidedSidebar.StarterEditRequested -= OnGuidedStarterEditRequested;
+        GuidedSidebar.HoldPolicyChanged -= OnGuidedHoldPolicyChanged;
+        GuidedSidebar.ApplyPreviewRequested -= OnGuidedApplyPreviewRequested;
+        GuidedSidebar.InspectPayloadRequested -= OnGuidedInspectPayloadRequested;
+        GuidedSidebar.DiscardPreviewRequested -= OnGuidedDiscardPreviewRequested;
+        GuidedSidebar.RefreshDriftRequested -= OnGuidedRefreshDriftRequested;
+        GuidedSidebar.FeasibleRepairRequested -= OnGuidedFeasibleRepairRequested;
+        GuidedSidebar.UndoLastAiEditRequested -= OnGuidedUndoLastAiEditRequested;
+        GuidedSidebar.OpenNotebookRequested -= OnGuidedOpenNotebookRequested;
+    }
+
+    private void OnGuidedConfigureKeyRequested() => ConfigureKeyRequested?.Invoke();
+    private void OnGuidedCollapseRequested() => ToggleGuidedSidebar(open: false);
+    private void OnGuidedTooltipsToggled(bool enabled)
+    {
+        if (!enabled && GuidedSidebar.ActivePreview is null)
+            GuidedOverlayLegend.IsVisible = false;
+    }
+
+    private void OnGuidedAskSubmitted(string question) => _ = HandleGuidedAskAsync(question);
+    private void OnGuidedEditPromptSubmitted(string prompt) => _ = HandleCadAssistantSubmitAsync(prompt);
+
+    private void OnGuidedStarterEditRequested(string starterId)
+    {
+        if (controller is null || controller.Inspection is null) return;
+        lastGuidedStarterId = starterId;
+        var snap = controller.ActiveSession.Snapshot();
+        var plan = CfdWorkbench.Core.Assistant.GuidedAssistantCompiler.BuildStarterPlan(starterId, snap.AcceptedId);
+        lastGuidedDraft = plan;
+        var preview = CfdWorkbench.Core.Assistant.GuidedAssistantCompiler.CompilePreview(
+            snap.Source, snap.AcceptedId, snap.AcceptedId, plan);
+        ShowGuidedOverlayForPreview(preview, snap.AcceptedId);
+        GuidedSidebar.ShowCadEditPreview(preview);
+    }
+
+    private void OnGuidedHoldPolicyChanged(CfdWorkbench.Core.Assistant.ArHoldPolicy policy)
+    {
+        if (controller is null || controller.Inspection is null || lastGuidedDraft is null) return;
+        var snap = controller.ActiveSession.Snapshot();
+        var preview = CfdWorkbench.Core.Assistant.GuidedAssistantCompiler.CompilePreview(
+            snap.Source, lastGuidedDraft.BaseAcceptedId, snap.AcceptedId, lastGuidedDraft, policy);
+        ShowGuidedOverlayForPreview(preview, snap.AcceptedId);
+        GuidedSidebar.ShowCadEditPreview(preview);
+    }
+
+    private void OnGuidedApplyPreviewRequested(CfdWorkbench.Core.Assistant.CadEditPreview preview) =>
+        _ = HandleGuidedApplyAsync(preview);
+
+    private void OnGuidedInspectPayloadRequested(CfdWorkbench.Core.Assistant.CadEditPreview preview)
+    {
+        if (controller is null) return;
+        ShowToast(Assistant.GuidedAssistantCopy.CanvasOverlayLegend(preview.BaseAcceptedId));
+    }
+
+    private void OnGuidedDiscardPreviewRequested()
+    {
+        lastGuidedDraft = null;
+        GuidedOverlayLegend.IsVisible = false;
+    }
+
+    private void OnGuidedRefreshDriftRequested()
+    {
+        if (controller is null || controller.Inspection is null) return;
+        var snap = controller.ActiveSession.Snapshot();
+        if (lastGuidedDraft is not null)
+        {
+            lastGuidedDraft = lastGuidedDraft with { BaseAcceptedId = snap.AcceptedId, BaseDriftDetected = false, AcceptAllowed = true };
+            var preview = CfdWorkbench.Core.Assistant.GuidedAssistantCompiler.CompilePreview(
+                snap.Source, snap.AcceptedId, snap.AcceptedId, lastGuidedDraft);
+            ShowGuidedOverlayForPreview(preview, snap.AcceptedId);
+            GuidedSidebar.ShowCadEditPreview(preview);
+        }
+        else if (lastGuidedStarterId is not null)
+        {
+            OnGuidedStarterEditRequested(lastGuidedStarterId);
+        }
+    }
+
+    private void OnGuidedFeasibleRepairRequested(CfdWorkbench.Core.Assistant.GeometryEditDraftSpec repair)
+    {
+        if (controller is null || controller.Inspection is null) return;
+        var snap = controller.ActiveSession.Snapshot();
+        lastGuidedDraft = repair;
+        var preview = CfdWorkbench.Core.Assistant.GuidedAssistantCompiler.CompilePreview(
+            snap.Source, repair.BaseAcceptedId, snap.AcceptedId, repair);
+        ShowGuidedOverlayForPreview(preview, snap.AcceptedId);
+        GuidedSidebar.ShowCadEditPreview(preview);
+    }
+
+    private void OnGuidedUndoLastAiEditRequested()
+    {
+        controller?.Undo();
+        GuidedOverlayLegend.IsVisible = false;
+        RefreshAssistantStatus();
+    }
+
+    private void OnGuidedOpenNotebookRequested()
+    {
+        controller?.EnterNotebook();
+    }
+
+    private void ShowGuidedOverlayForPreview(CfdWorkbench.Core.Assistant.CadEditPreview preview, string acceptedId)
+    {
+        if (preview.Succeeded)
+        {
+            GuidedOverlayLegend.Text = Assistant.GuidedAssistantCopy.CanvasOverlayLegend(acceptedId);
+            GuidedOverlayLegend.IsVisible = true;
+        }
+        else
+        {
+            GuidedOverlayLegend.IsVisible = false;
+        }
+    }
+
+    private async Task HandleGuidedApplyAsync(CfdWorkbench.Core.Assistant.CadEditPreview preview)
+    {
+        if (controller is null || controller.Inspection is null) return;
+        string prevId = controller.Inspection.Authored.Binding.AcceptedId ?? "";
+        var outcome = await controller.ApplyGuidedEditPreviewAsync(preview);
+        if (outcome is CommitOutcome.Committed committed)
+        {
+            GuidedOverlayLegend.IsVisible = false;
+            lastGuidedDraft = null;
+            GuidedSidebar.ShowAppliedStatus(committed.AcceptedId, prevId);
+            RefreshAssistantStatus();
+        }
+        else if (outcome is CommitOutcome.Refused refused)
+        {
+            ShowToast(refused.Copy);
+        }
+    }
+
+    private async Task HandleGuidedAskAsync(string question)
+    {
+        if (controller is null || controller.Inspection is null) return;
+        var snap = controller.ActiveSession.Snapshot();
+        var ctx = CfdWorkbench.Core.Assistant.GuidedNextActionEngine.InspectContext(snap.Source, snap.AcceptedId, snap.SurfaceHash);
+        var guidedSvc = new CfdWorkbench.Analysis.Assistant.GuidedAssistantService(controller.Assistant.Service);
+        var prep = await guidedSvc.PrepareContextualQaAsync(question, ctx, null);
+        if (!prep.Allowed || prep.Prepared is null)
+        {
+            GuidedSidebar.ShowQaResult(null, withheld: true, withheldReason: prep.Message ?? Assistant.AssistantCopy.NoKeyNotice);
+            return;
+        }
+
+        if (TopLevel.GetTopLevel(this) is Window owner)
+        {
+            string sharedContext = CfdWorkbench.Analysis.Assistant.GuidedAssistantService.BuildWingSharedContext(ctx, null);
+            var valInput = new CfdWorkbench.Core.Assistant.AssistantValidationInput(
+                CfdWorkbench.Core.Assistant.AssistantArea.Cad,
+                CfdWorkbench.Core.Assistant.AssistantProposalKind.ContextualQa,
+                CurrentAcceptedId: snap.AcceptedId,
+                SharedContextText: sharedContext,
+                FallbackText: Assistant.GuidedAssistantCopy.WithheldNotice);
+
+            var dlg = new Assistant.AssistantConsentPreviewDialog(controller.Assistant, prep.Prepared, valInput)
+            {
+                RequestedThemeVariant = owner.ActualThemeVariant
+            };
+            await dlg.ShowDialog(owner);
+            if (dlg.ExecutionResult?.Validation is { } val)
+            {
+                bool withheld = val.Verdict != CfdWorkbench.Core.SolverSetup.AssistantVerdict.Shown;
+                GuidedSidebar.ShowQaResult(val.ContextualQa, withheld, withheld ? val.Reason : null);
+            }
+        }
     }
 }

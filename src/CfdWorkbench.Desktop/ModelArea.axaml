@@ -82,7 +82,8 @@
            or One view. ModelArea.ApplyLayout places the slots; each slot is its view with the label plate over its top-left
            (DR-VIEW-7). The navbar follows the views, over them at the bottom centre and after them in Tab order. -->
       <Border x:Name="PlanContent" IsVisible="False" Background="{DynamicResource CanvasBrush}">
-        <Panel>
+        <Grid ColumnDefinitions="*,Auto">
+        <Panel Grid.Column="0">
         <Grid x:Name="ViewArrangementGrid" ColumnDefinitions="2*,1*" RowDefinitions="*,0"
               ColumnSpacing="{StaticResource ViewGutter}" RowSpacing="{StaticResource ViewGutter}">
           <Border x:Name="PlanFrame" Classes="viewFrame">
@@ -133,6 +134,13 @@
             <!-- The rail comb plate (docs/design/rail-comb.md): top-right of the viewport, moved clear of the planform by the
                  exclusion rule (C11); at narrow width a one-line summary whose steppers open in flow in the next row. -->
             <local:CombPlate x:Name="CombPlateControl" IsVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top" />
+            <TextBlock x:Name="GuidedOverlayLegend"
+                       Classes="viewOverlay"
+                       IsVisible="False"
+                       HorizontalAlignment="Left"
+                       VerticalAlignment="Bottom"
+                       TextWrapping="Wrap"
+                       AutomationProperties.Name="Guided preview overlay legend" />
             <Border x:Name="CombDisclosure" Grid.Row="1" IsVisible="False" Padding="{StaticResource Space1}"
                     Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" />
             <!-- The Tracing strip (CAD-08): one persistent text, updated in place, never rebuilt. -->
@@ -267,6 +275,8 @@
           </StackPanel>
         </Border>
         </Panel>
+        <assistant:GuidedAssistantSidebar x:Name="GuidedSidebar" Grid.Column="1" IsVisible="False" />
+        </Grid>
       </Border>
 
       <local:SectionEditorView x:Name="SectionModeEditor" IsVisible="False" />

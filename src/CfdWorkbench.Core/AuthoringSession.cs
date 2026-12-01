@@ -450,6 +450,68 @@ public sealed class AuthoringSession : IDisposable
     /// <summary>Sets the FoilDSL 4.2 3D tip closure mode (<c>open</c> or <c>rounded</c>) and optional cap ratio in [0.25, 2.0].</summary>
     public TipEditOutcome SetTipCap(string operationId, string tipMode, double? capRatio = null) =>
         SetTipCapCore(operationId, tipMode, capRatio);
+
+    /// <summary>
+    /// Atomically commits a deterministically compiled Guided AI Assistant CAD edit preview as a single
+    /// Undoable revision after re-checking <paramref name="expectedBaseAcceptedId"/> inside the session lock
+    /// (<c>docs/design/guided-ai-assistant.md §1.2</c>).
+    /// </summary>
+    public string CommitGuidedEdit(
+        string operationId,
+        string expectedBaseAcceptedId,
+        string proposalId,
+        byte[] candidateBytes) => Run("guided.edit", () =>
+    {
+        ArgumentNullException.ThrowIfNull(candidateBytes);
+        NativeProject.Uuid(operationId);
+        Guard.Require(!string.IsNullOrWhiteSpace(proposalId) && proposalId.Trim().Length <= 128, "DSL-TARGET");
+        string cleanProposalId = proposalId.Trim();
+
+        lock (sync)
+        {
+            Guard.Require(!closed, "DOC-CLOSED");
+            bool replay = operations.ContainsKey(operationId);
+            var prior = replay ? accepted.SingleOrDefault(row => row.OperationId == operationId && row.Edit?.Rail == "guided-edit") : null;
+            if (replay && prior is null) throw new ContractError("DOC-OPERATION-CONFLICT");
+            Guard.Require(replay || current is not null && draft is null && recovery is null, "DSL-DRAFT-OWNED");
+
+            if (!replay && !string.Equals(current, expectedBaseAcceptedId, StringComparison.Ordinal))
+                throw new ContractError("AI-BASE-DRIFT", $"Accept disabled — base design revision moved from '{expectedBaseAcceptedId}' to '{current}'.");
+
+            string? parent = replay ? prior!.Parent : current;
+            byte[] basis = replay ? BaseBytes(parent!) : CurrentBytes;
+            var priorParsed = ParseOwned(basis);
+            var nextParsed = ParseOwned(candidateBytes);
+
+            double oldRoot = WingEstimates.Chord(priorParsed.Definition!, 0);
+            double oldTip = WingEstimates.Chord(priorParsed.Definition!, 1);
+            double newRoot = WingEstimates.Chord(nextParsed.Definition!, 0);
+            double newTip = WingEstimates.Chord(nextParsed.Definition!, 1);
+            if (!TipChord.Admits(oldTip, oldRoot, newTip, newRoot))
+                throw new ContractError(TipChord.RefusalCode, TipChord.TypedRefusalReason(newRoot));
+
+            var receipt = new EditReceipt(operationId, 0, "guided-edit", cleanProposalId);
+            string payload = Fingerprint(receipt, parent, nextParsed.SourceHash);
+            if (Retry(operationId, payload, out string existing))
+                return existing;
+
+            Guard.Require(!retiredDraftIds.Contains(operationId), "DSL-DRAFT-REUSED");
+            retiredDraftIds.Add(operationId);
+            draft = new(operationId, current!, 0, "guided-edit", cleanProposalId, candidateBytes);
+            try
+            {
+                RequireAdmission(nextParsed, Key(nextParsed, draft));
+                string id = Commit(nextParsed, operationId, "apply");
+                operations.Add(operationId, (payload, id));
+                draft = null; recovery = null; InvalidateEnvelopeSize();
+                return id;
+            }
+            catch
+            {
+                draft = null; retiredDraftIds.Remove(operationId); throw;
+            }
+        }
+    });
     /// <summary>
     /// What promoting the inspection slice at <paramref name="eta"/> (written <paramref name="etaText"/>, for example <c>35 %</c>) would do.
     /// Adds no row. A domain refusal is in the result (<see cref="PromotionPreview.RefusalCode"/>); an eta outside [0, 1] or a draft in the
@@ -4423,6 +4485,8 @@ public static class NativeProject
         "tip-radius" => edit.Curve is "leading" or "trailing" && edit.Rule is null && edit.VertexId == child.Curves[edit.Curve].Ids[^1],
         // Wave 14 Area 4 Optimization accepted candidate receipt (docs/design/local-optimization.md §2).
         "optimize-candidate" => edit.Curve is null && edit.Rule is null && optCandidateExists is not null && optCandidateExists(edit.VertexId),
+        // Option A Guided AI Assistant atomic multi-op edit receipt (docs/design/guided-ai-assistant.md §1.2).
+        "guided-edit" => edit.Curve is null && edit.Rule is null && !string.IsNullOrWhiteSpace(edit.VertexId) && edit.VertexId.Length <= 128,
         _ => false
     };
     static bool ProfileNamed(Definition definition, string name) => definition.Profiles.Any(profile => profile.Name == name);

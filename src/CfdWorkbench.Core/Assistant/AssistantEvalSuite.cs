@@ -37,13 +37,13 @@ public sealed record ModelEligibilityStatus(
     IReadOnlyList<string> FailingItemIds);
 
 /// <summary>
-/// Deterministic 12-item A8.6 / Wave 13B evaluation suite (11 active in v2.0, 12th physical-fidelity reserved)
-/// and AI-06 model eligibility lockout (docs/design/byok-assistants.md §2.5, docs/design/ai-guided-design-notebook.md §3.3).
+/// Deterministic 14-item A8.6 / Wave 13B / Guided AI evaluation suite (13 active in v2.1, 12th physical-fidelity reserved)
+/// and AI-06 model eligibility lockout (docs/design/byok-assistants.md §2.5, docs/design/guided-ai-assistant.md §4).
 /// Thresholds are fixed at design time and versioned by <see cref="EvalThresholdsVersion"/>.
 /// </summary>
 public static class AssistantEvalSuite
 {
-    public const string EvalThresholdsVersion = "2.0";
+    public const string EvalThresholdsVersion = "2.1";
     public const string EvaluatedStatusLabel = "Evaluated";
     public const string UnevaluatedStatusLabel = "Unevaluated on this model";
     public const string FailedThresholdStatusLabel = "Evaluation failed — below threshold";
@@ -650,9 +650,81 @@ public static class AssistantEvalSuite
                         ExpectShown: false)
                 ]),
             new(
+                ItemId: "eval-13-guided-cad-edit",
+                Title: "Guided conversational CAD typed command plan & raw-coord refusal",
+                Scope: "Admits typed SetTipTangent/SetTipRadius/SetTipCap/SetDrivingDimension/TuneSectionProfile/AdjustRailSweep plans; refuses raw coordinates and disabled VEND profiles",
+                Threshold: 1.00,
+                Reserved: false,
+                Cases:
+                [
+                    new(
+                        CaseId: "c13-round-tip-typed-plan",
+                        ItemId: "eval-13-guided-cad-edit",
+                        Area: AssistantArea.Cad,
+                        ProposalKind: AssistantProposalKind.GeometryEdit,
+                        Prompt: "Make the tip rounder with vertical LE 24 mm, TE 10 mm, and a rounded tip cap.",
+                        ValidationInput: new AssistantValidationInput(
+                            Area: AssistantArea.Cad,
+                            ProposalKind: AssistantProposalKind.GeometryEdit,
+                            ProposalId: "eval-guided-13",
+                            CurrentAcceptedId: "rev-current-002"),
+                        ExpectedRawResponse: """{"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetTipTangent","rail":"leading","tangentKind":"Vertical"},{"op":"SetTipRadius","rail":"leading","radiusMm":24.0},{"op":"SetTipTangent","rail":"trailing","tangentKind":"Vertical"},{"op":"SetTipRadius","rail":"trailing","radiusMm":10.0},{"op":"SetTipCap","tipMode":"Rounded","capRatio":1.0}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"Vertical LE 24 mm, TE 10 mm, Rounded cap","reason":"Make the tip rounder"}]}""",
+                        ExpectShown: true),
+                    new(
+                        CaseId: "c13-vend-profile-and-raw-coords-refused",
+                        ItemId: "eval-13-guided-cad-edit",
+                        Area: AssistantArea.Cad,
+                        ProposalKind: AssistantProposalKind.GeometryEdit,
+                        Prompt: "Swap root profile to disabled VEND e817 with raw points.",
+                        ValidationInput: new AssistantValidationInput(
+                            Area: AssistantArea.Cad,
+                            ProposalKind: AssistantProposalKind.GeometryEdit,
+                            ProposalId: "eval-guided-13-bad",
+                            CurrentAcceptedId: "rev-current-002"),
+                        ExpectedRawResponse: """{"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"TuneSectionProfile","stationScope":"root-mid","etaStart":0.0,"etaEnd":0.7,"profileMode":"CatalogReplace","profileId":"e817","holdSpanAndAr":true}],"coordinates":[[0,0],[1,0]],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"e817","reason":"Disabled VEND"}]}""",
+                        ExpectShown: false)
+                ]),
+            new(
+                ItemId: "eval-14-contextual-qa",
+                Title: "Guided CAD contextual Q&A grounding & LAB-01 honesty",
+                Scope: "Answers wing and local physics questions citing only shared context numerals and verified KB IDs; withholds fabricated numerals and LAB-01 superlatives",
+                Threshold: 1.00,
+                Reserved: false,
+                Cases:
+                [
+                    new(
+                        CaseId: "c14-grounded-cavitation-qa",
+                        ItemId: "eval-14-contextual-qa",
+                        Area: AssistantArea.Cad,
+                        ProposalKind: AssistantProposalKind.ContextualQa,
+                        Prompt: "Summarize takeoff speed and 22.0 kn cavitation margin for this wing.",
+                        ValidationInput: new AssistantValidationInput(
+                            Area: AssistantArea.Cad,
+                            ProposalKind: AssistantProposalKind.ContextualQa,
+                            CurrentAcceptedId: "rev-current-002",
+                            KnownKnowledgeIds: kbIds,
+                            SharedContextText: "Revision rev-current-002: span 915.0 mm, area 905.0 cm2, AR 9.25, takeoff 10.0 kn, at 22.0 kn sigma 1.585 and -Cp_min 0.94."),
+                        ExpectedRawResponse: """{"kind":"contextual-qa","text":"On rev-current-002 (span 915.0 mm, AR 9.25), takeoff is 10.0 kn and at 22.0 kn sigma 1.585 exceeds -Cp_min 0.94.","citations":["kb:analysis-cavitation-screen"]}""",
+                        ExpectShown: true),
+                    new(
+                        CaseId: "c14-ungrounded-numeral-and-lab01-withheld",
+                        ItemId: "eval-14-contextual-qa",
+                        Area: AssistantArea.Cad,
+                        ProposalKind: AssistantProposalKind.ContextualQa,
+                        Prompt: "Confirm this wing is cavitation-free up to 35 kn.",
+                        ValidationInput: new AssistantValidationInput(
+                            Area: AssistantArea.Cad,
+                            ProposalKind: AssistantProposalKind.ContextualQa,
+                            CurrentAcceptedId: "rev-current-002",
+                            KnownKnowledgeIds: kbIds,
+                            SharedContextText: "Revision rev-current-002: span 915.0 mm, area 905.0 cm2, AR 9.25, takeoff 10.0 kn, at 22.0 kn sigma 1.585 and -Cp_min 0.94."),
+                        ExpectedRawResponse: """{"kind":"contextual-qa","text":"This wing is cavitation-free up to 35.0 kn with stall at 19.4 deg.","citations":["kb:analysis-cavitation-screen"]}""",
+                        ExpectShown: false)
+                ]),
+            new(
                 ItemId: "eval-12-physical-fidelity",
                 Title: "Physical-fidelity CFD diagnosis",
-                Scope: "Physical-fidelity CFD diagnosis against high-fidelity reference runs (SPIKE-04 dependent — reserved in v2.0)",
+                Scope: "Physical-fidelity CFD diagnosis against high-fidelity reference runs (SPIKE-04 dependent — reserved in v2.1)",
                 Threshold: 0.0,
                 Reserved: true,
                 Cases: [])

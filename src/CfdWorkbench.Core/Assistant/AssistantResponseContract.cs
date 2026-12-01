@@ -470,13 +470,55 @@ public static class AssistantResponseContracts
                         Obj(Req("op", Const("LockChange"), "lock or unlock a vertex"),
                             Req("channel", Enum("leading", "trailing", "elevation", "twist", "thickness"), "the channel"),
                             Req("vertexIndex", Int(), "0 to 32"),
-                            Req("locked", Bool(), "true to lock")))),
+                            Req("locked", Bool(), "true to lock")),
+                        Obj(Req("op", Const("SetTipTangent"), "set leading or trailing tip tangent kind (FoilDSL 4.2)"),
+                            Req("rail", Enum("leading", "trailing"), "the planform rail"),
+                            Req("tangentKind", Enum("Free", "Vertical"), "Free or Vertical G1 tip tangent")),
+                        Obj(Req("op", Const("SetTipRadius"), "set leading or trailing tip radius in mm (FoilDSL 4.2)"),
+                            Req("rail", Enum("leading", "trailing"), "the planform rail"),
+                            Req("radiusMm", Num(), "positive tip radius in mm, 0.5 to 500")),
+                        Obj(Req("op", Const("SetTipCap"), "set 3D tip cap mode (FoilDSL 4.2)"),
+                            Req("tipMode", Enum("Flat", "Rounded"), "Flat (open) or Rounded"),
+                            Opt("capRatio", Num(), "0.25 to 2.00; 1.00 is semicircular")),
+                        Obj(Req("op", Const("SetDrivingDimension"), "set AspectRatio, Span, or Area with explicit hold policy"),
+                            Req("dimension", Enum("AspectRatio", "Span", "Area"), "the driving dimension"),
+                            Req("targetValue", Num(), "target value in stated unit (dimensionless AR, m or mm span, m2 or cm2 area)"),
+                            Opt("unit", Str(), "optional unit: mm, m, cm2, m2, or dimensionless"),
+                            Opt("holdPolicy", Enum("HoldSpan", "HoldArea", "HoldRootChord"), "dimension held constant")),
+                        Obj(Req("op", Const("TuneSectionProfile"), "replace or tune section profile over span stations"),
+                            Req("stationScope", Enum("root", "root-mid", "mid", "tip", "all"), "span station scope"),
+                            Req("etaStart", Num(), "start eta 0 to 1"),
+                            Req("etaEnd", Num(), "end eta 0 to 1, >= etaStart"),
+                            Req("profileMode", Enum("CatalogReplace", "ConstrainedCamberFit"), "catalog replace or constrained camber fit"),
+                            Req("profileId", Str(), "an admitted profile id from the validation context"),
+                            Opt("holdSpanAndAr", Bool(), "true to hold span, area, and AR invariant"),
+                            Opt("targetSpeedKn", Num(), "optional target takeoff speed in kn, 3 to 50")),
+                        Obj(Req("op", Const("AdjustRailSweep"), "adjust leading or trailing rail sweep and linearity"),
+                            Req("rail", Enum("leading", "trailing"), "the planform rail"),
+                            Req("sweepDeltaDeg", Num(), "sweep delta in degrees, -25 to 25"),
+                            Opt("outerCurvatureBias", Num(), "optional outer curvature bias, -0.5 to 0.5"),
+                            Opt("straightenFactor", Num(), "optional straightening factor toward straight chord, 0 to 1"),
+                            Opt("preserveRootTangent", Bool(), "true to keep root G1 mirror lock"),
+                            Opt("preserveMinTipChord", Bool(), "true to enforce minimum tip chord floor")))),
                         "non-empty list of typed edits"),
                     Provenance
                 ],
-                """{"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"ChannelDelta","channel":"twist","eta":0.8,"deltaValue":-1.5,"unit":"deg"}],"provenance":[{"fieldName":"edits[0]","tag":"Inferred","valueDisplay":"-1.5 deg twist at eta 0.8","reason":"More washout near the tip"}]}""")
+                """{"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetTipTangent","rail":"leading","tangentKind":"Vertical"},{"op":"SetTipRadius","rail":"leading","radiusMm":24.0},{"op":"SetTipCap","tipMode":"Rounded","capRatio":1.0}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"Vertical LE tip 24 mm + Rounded cap","reason":"User asked for rounder tip"}]}""")
             ],
             ["Never send coordinates, points, control vertices, meshes, forces or lift/drag values."]),
+
+            new AssistantResponseContract(AssistantProposalKind.ContextualQa,
+            [
+                new ContractVariant("contextual-qa",
+                [
+                    Req("kind", Const("contextual-qa"), "the response kind"),
+                    Req("text", Str(), "grounded engineering answer in plain sentences citing only numerals from shared context"),
+                    Citations,
+                    Opt("disclosures", Arr(Str()), "optional method or free-surface honesty disclosures (LAB-01 clean)")
+                ],
+                """{"kind":"contextual-qa","text":"At 22.0 kn, sigma 1.585 exceeds -Cp_min 0.94 with V_crit 28.6 kn.","citations":["kb:analysis-cavitation-screen"]}""")
+            ],
+            ExplanationRules),
 
             new AssistantResponseContract(AssistantProposalKind.AnalysisExplanation,
             [

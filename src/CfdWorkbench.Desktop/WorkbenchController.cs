@@ -1586,6 +1586,40 @@ public sealed class WorkbenchController : IDisposable
         }
         return outcome;
     }
+
+    /// <summary>
+    /// Atomically applies a deterministically compiled <see cref="CfdWorkbench.Core.Assistant.CadEditPreview"/>
+    /// in one single Undoable revision via <see cref="AuthoringSession.CommitGuidedEdit"/>
+    /// (<c>docs/design/guided-ai-assistant.md §1.2</c>).
+    /// </summary>
+    public async Task<CommitOutcome> ApplyGuidedEditPreviewAsync(CfdWorkbench.Core.Assistant.CadEditPreview preview)
+    {
+        ArgumentNullException.ThrowIfNull(preview);
+        if (Inspection is null)
+            return new CommitOutcome.Refused("DOC-EMPTY", "Open a foil before applying a guided CAD edit.");
+
+        string? currentAccepted = Inspection.Authored.Binding.AcceptedId;
+        if (preview.BaseDriftDetected || !preview.AcceptAllowed || !preview.Succeeded || preview.CandidateSourceBytes is null ||
+            !string.Equals(currentAccepted, preview.BaseAcceptedId, StringComparison.Ordinal))
+        {
+            return new CommitOutcome.Refused(
+                preview.BaseDriftDetected || !string.Equals(currentAccepted, preview.BaseAcceptedId, StringComparison.Ordinal)
+                    ? "AI-BASE-DRIFT"
+                    : preview.ErrorCode ?? "AI-PREVIEW-INVALID",
+                preview.ErrorMessage ?? CfdWorkbench.Desktop.Assistant.AssistantCopy.BaseRevisionDriftNotice);
+        }
+
+        string priorId = currentAccepted!;
+        return await RunDirectCommandAsync(() =>
+        {
+            string newId = session.CommitGuidedEdit(
+                Guid.NewGuid().ToString("D"),
+                preview.BaseAcceptedId,
+                preview.ProposalId,
+                preview.CandidateSourceBytes);
+            return new CommitOutcome.Committed(newId, CfdWorkbench.Desktop.Assistant.GuidedAssistantCopy.AppliedStatusReport(newId, priorId));
+        }, preserveStatusAfterCommit: true);
+    }
     /// <summary>Document, selection, status, estimate and layout changes; the shell rebuilds its panes on each (≈ 25 ms).</summary>
     public event Action? Changed;
 

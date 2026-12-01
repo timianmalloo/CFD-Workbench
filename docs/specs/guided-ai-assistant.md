@@ -166,7 +166,7 @@ All worked quantities below use pinned **ITTC 7.5-02-01-03 Rev 03** 15 °C seawa
 ### A7. Falsifiable user stories & acceptance criteria (Gherkin)
 
 **`GAI-01` — Guided Sidebar & Deterministic Next Actions hydrate cleanly on BYOK key**
-- **Given** no BYOK API key is configured (`AI-01`), **when** I open Area 2 CAD or toggle the Guided AI Sidebar, **then** zero contextual AI tooltips appear on the canvas, all manual CAD and Property Grid controls work identically, the sidebar renders the honest no-key card (`COPY-871` / `COPY-944`) with **Configure key**, and zero network requests are made.
+- **Given** no BYOK API key is configured (`AI-01`), **when** I open Area 2 CAD or toggle the Guided AI Sidebar, **then** zero contextual AI tooltips appear on the canvas, all manual CAD and Property Grid controls work identically, the sidebar renders the honest no-key card (`COPY-871` / `COPY-947`) with **Configure key**, and zero network requests are made.
 - **Given** a configured and `AI-06`-evaluated BYOK key and an open `foildsl "4.1"` wing with flat-cut tips (`tip open`) and stale local analysis, **when** I view the Guided AI Sidebar **`Guide`** tab, **then** within `≤ 100 ms` (0 LLM tokens) it lists deterministic, `LAB-01`-clean **`Priority next steps`** ranked by current wing state (e.g., `1. Check tip chord & round wing tips`, `2. Evaluate takeoff speed at 90 kg`, `3. Tune section or planform sweep`, `4. Queue local VLM sweep`), each offering 1-click **`Open manually`**, **`Spotlight control`**, and **`Do with AI`**.
 
 **`GAI-02` — Contextual Tooltips / Coachmarks explain controls without obstructing CAD work**
@@ -175,7 +175,7 @@ All worked quantities below use pinned **ITTC 7.5-02-01-03 Rev 03** 15 °C seawa
 
 **`GAI-03` — Grounded Q&A Helper over live wing geometry, local physics, and hydrofoil KB**
 - **Given** an open wing with local VLM/strip + `PanelMethod` results and an evaluated BYOK key, **when** I ask in the **`Ask`** tab *"Why is takeoff speed 10.0 kn and how much cavitation margin do I have at 22 kn?"* and consent via `AI-04`, **then** the answer cites only numerals present in live `solver_context` (`10.0 kn`, `1,050 N`, `905.0 cm²`, `22.0 kn`, `σ = 1.585`, `−Cp_min = 0.94`, `σ/(−Cp_min) = 1.69`, `V_crit = 28.6 kn`) plus verified `KnowledgeCorpus` IDs (`kb:cavitation-screen`, `kb:takeoff-cl`), includes mandatory `A5.1` (`h/c_root = 3.69 < 5`) and `A5.4` ventilation non-modelling disclosures, and passes `Lab01CopyLint`.
-- **Given** an LLM Q&A response that invents an ungrounded numeral (e.g., `"stall angle 19.4°"`) or emits a `LAB-01` forbidden claim (e.g., `"cavitation-free"` or `"recommended"`), **when** `AssistantValidators` checks it, **then** the prose is **Withheld** (`COPY-906` / `COPY-956`) naming the exact violation while the live local readouts remain visible and unaffected.
+- **Given** an LLM Q&A response that invents an ungrounded numeral (e.g., `"stall angle 19.4°"`) or emits a `LAB-01` forbidden claim (e.g., `"cavitation-free"` or `"recommended"`), **when** `AssistantValidators` checks it, **then** the prose is **Withheld** (`COPY-906` / `COPY-959`) naming the exact violation while the live local readouts remain visible and unaffected.
 
 **`GAI-04` — Conversational CAD Edit: *"Make the tip rounder"* (`FoilDSL 4.2` + Ruling 93)**
 - **Given** accepted `foildsl "4.1"` revision `r4` (`tip open`, `c_tip = 28.0 mm`, `c_root = 122.0 mm`), **when** I submit *"Make the tip rounder"* (or *"Make the top rounder"*) in the **`Edit Wing`** tab and approve `AI-04` consent, **then** Core compiles `SetTipTangent(Vertical)` + `SetTipRadius(LE=24.0 mm, TE=10.0 mm)` + `SetTipCap(Rounded, 1.00)` with zero raw LLM coordinates, renders the ghost baseline vs proposed rounded-tip outline live on the SVG Planform canvas, displays Before→After diff rows (`FoilDSL 4.1 → 4.2`, `LE R: ∞ → 24.0 mm`, `TE R: ∞ → 10.0 mm`, `Tip cap: Flat → Rounded 1.00`, `Overall span: 915.0 → 917.5 mm`, `c_tip: 28.0 → 26.0 mm ≥ 5.0 mm`), and clicking **Apply Change** commits `r5` atomically as 1 Undo step (`Undo` restores byte-identical `r4` with header `"4.1"`).
@@ -338,38 +338,38 @@ flowchart TD
   5. `cad-edit-preview` — `Edit Wing` tab open with live ghost-baseline vs proposed geometry morph overlay, typed operations list, Before→After diff table, `AI-04` payload inspector, and `Apply Change` / `Discard`.
   6. `base-drift` — Base revision moved manually (`r4 → r5`) while preview was open; Apply disabled (`COPY-904`) with `Refresh over r5`.
   7. `refused-floor` — Infeasible CAD edit refused deterministically (`DSL-TIP-RADIUS-BOUNDS` / `COPY-938`) with exact feasible ceiling (`46.8 mm`) and 1-click **`Use 46.8 mm`** repair action.
-  8. `withheld-lab01` — Assistant output withheld by `AI-03` numeral check or `LAB-01` claim lint (`COPY-906`/`COPY-956`) while local metrics stay intact.
+  8. `withheld-lab01` — Assistant output withheld by `AI-03` numeral check or `LAB-01` claim lint (`COPY-906`/`COPY-959`) while local metrics stay intact.
 - **Motion (`U10`):** Micro `120 ms cubic-bezier(0.2, 0, 0, 1)` on hover/focus/tab transitions only; zero decorative motion; instant (`0 ms`) under `prefers-reduced-motion: reduce` and `[data-motion="reduced"]`.
 - **Accessibility & quantitative floors:** WCAG 2.2 AA contrast (`≥ 4.5:1` text, `≥ 3.0:1` UI boundaries and viewport focus rings), `≥ 32 px` dense target sizing (`≥ 24 px` floor), tabular monospace numerals (`font-variant-numeric: tabular-nums`) with explicit units on every physical quantity, non-color-alone diff/ghost encodings (dashed baseline vs solid proposed stroke + explicit `Before`/`After` columns and status text).
 
-### C3. Proposed Copy Inventory (`COPY-943`–`COPY-964`, strictly `LAB-01` compliant)
+### C3. Proposed Copy Inventory (`COPY-946`–`COPY-967`, strictly `LAB-01` compliant)
 
-*(Proposed here only; `DESIGN.md` is not modified in this track. Sequenced immediately after approved high-water mark `COPY-942`.)*
+*(Sequenced immediately after `COPY-943`–`COPY-945` from `notebook-schema-refusal` and registered as `proposed` in `DESIGN.md` and `src/CfdWorkbench.Desktop/Assistant/GuidedAssistantCopy.cs`.)*
 
 | Proposed ID | Surface | Exact Copy (0 `LAB-01` violations) |
 |---|---|---|
-| `COPY-943` | Sidebar toggle & header title | `Guided AI Assistant` |
-| `COPY-944` | Sidebar no-key card (`AI-01`) | `Configure a BYOK API key to enable guided next actions, contextual tooltips, grounded Q&A, and conversational CAD edits. Manual CAD and local analysis work offline without one.` |
-| `COPY-945` | Sidebar tablist labels | `Guide` · `Ask` · `Edit Wing` |
-| `COPY-946` | Guide tab heading | `Priority next steps` |
-| `COPY-947` | Guide tab sub-caption (Tier-0 provenance) | `Derived locally from revision <rev> and current analysis state (0 tokens).` |
-| `COPY-948` | Viewport tooltip toggle | `Tooltips: On` / `Tooltips: Off` |
-| `COPY-949` | Contextual tooltip action links | `Do with AI` · `Ask AI why` · `Open control` · `Dismiss` |
-| `COPY-950` | Ask tab prompt placeholder | `Ask about this wing, tip radius, takeoff speed, or cavitation margin…` |
-| `COPY-951` | Edit Wing tab prompt placeholder | `Describe a wing change (e.g. rounder tips, AR 10, earlier takeoff keeping span & AR, swept LE / straight TE)…` |
-| `COPY-952` | Edit Wing starter prompt chips | `Make the tip rounder` · `Make the AR 10` · `Earlier takeoff (keep span & AR)` · `Swept LE, straighter TE` |
-| `COPY-953` | Typed operation plan heading | `Typed CAD operations (zero raw coordinates)` |
-| `COPY-954` | Hold policy selector heading (`AR` edits) | `Hold dimension constant` (`Hold Span` · `Hold Area` · `Hold Root Chord`) |
-| `COPY-955` | Before→After diff table heading & badges | `Property sheet diff (Before → After)` · `Stated` · `Derived` · `Preserved` |
-| `COPY-956` | `AI-03` / `LAB-01` withhold notice | `Response withheld — cited an ungrounded numeral outside local solver context or breached LAB-01 claim policy. Local measurements remain intact.` |
-| `COPY-957` | Preview action bar buttons | `Apply Change (1 Undo)` · `Inspect Payload (AI-04)` · `Discard` |
-| `COPY-958` | Post-apply undo trigger & status report | `Undo Last AI Edit` · `Applied conversational edit as <rev>. Undo restores <prev> in one step.` |
-| `COPY-959` | Canvas overlay legend | `Dashed: accepted <rev> baseline · Solid: proposed preview (uncommitted)` |
-| `COPY-960` | Profile-lift trade-off honesty banner | `Local PanelMethod + VLM/strip preview (attached-flow polar limit, not measured stall; pumping not modelled). Check 22 kn cavitation margin shift before Apply.` |
-| `COPY-961` | Refusal repair CTA | `Use <max> mm feasible bound` |
-| `COPY-962` | Base-drift refresh CTA | `Refresh preview over <rev>` |
-| `COPY-963` | Cross-area notebook link in Guide tab | `Starting a blank wing from riding intent? Open AI-Guided Design Notebook.` |
-| `COPY-964` | Capability disclosure footer (HAX G1/G2) | `Proposes typed CAD commands and cited Q&A. Geometry checks and physics run locally in C#. Always previewed before Apply.` |
+| `COPY-946` | Sidebar toggle & header title | `Guided AI Assistant` |
+| `COPY-947` | Sidebar no-key card (`AI-01`) | `Configure a BYOK API key to enable guided next actions, contextual tooltips, grounded Q&A, and conversational CAD edits. Manual CAD and local analysis work offline without one.` |
+| `COPY-948` | Sidebar tablist labels | `Guide` · `Ask` · `Edit Wing` |
+| `COPY-949` | Guide tab heading | `Priority next steps` |
+| `COPY-950` | Guide tab sub-caption (Tier-0 provenance) | `Derived locally from revision <rev> and current analysis state (0 tokens).` |
+| `COPY-951` | Viewport tooltip toggle | `Tooltips: On` / `Tooltips: Off` |
+| `COPY-952` | Contextual tooltip action links | `Do with AI` · `Ask AI why` · `Open control` · `Dismiss` |
+| `COPY-953` | Ask tab prompt placeholder | `Ask about this wing, tip radius, takeoff speed, or cavitation margin…` |
+| `COPY-954` | Edit Wing tab prompt placeholder | `Describe a wing change (e.g. rounder tips, AR 10, earlier takeoff keeping span & AR, swept LE / straight TE)…` |
+| `COPY-955` | Edit Wing starter prompt chips | `Make the tip rounder` · `Make the AR 10` · `Earlier takeoff (keep span & AR)` · `Swept LE, straighter TE` |
+| `COPY-956` | Typed operation plan heading | `Typed CAD operations (zero raw coordinates)` |
+| `COPY-957` | Hold policy selector heading (`AR` edits) | `Hold dimension constant` (`Hold Span` · `Hold Area` · `Hold Root Chord`) |
+| `COPY-958` | Before→After diff table heading & badges | `Property sheet diff (Before → After)` · `Stated` · `Derived` · `Preserved` |
+| `COPY-959` | `AI-03` / `LAB-01` withhold notice | `Response withheld — cited an ungrounded numeral outside local solver context or breached LAB-01 claim policy. Local measurements remain intact.` |
+| `COPY-960` | Preview action bar buttons | `Apply Change (1 Undo)` · `Inspect Payload (AI-04)` · `Discard` |
+| `COPY-961` | Post-apply undo trigger & status report | `Undo Last AI Edit` · `Applied conversational edit as <rev>. Undo restores <prev> in one step.` |
+| `COPY-962` | Canvas overlay legend | `Dashed: accepted <rev> baseline · Solid: proposed preview (uncommitted)` |
+| `COPY-963` | Profile-lift trade-off honesty banner | `Local PanelMethod + VLM/strip preview (attached-flow polar limit, not measured stall; pumping not modelled). Check 22 kn cavitation margin shift before Apply.` |
+| `COPY-964` | Refusal repair CTA | `Use <max> mm feasible bound` |
+| `COPY-965` | Base-drift refresh CTA | `Refresh preview over <rev>` |
+| `COPY-966` | Cross-area notebook link in Guide tab | `Starting a blank wing from riding intent? Open AI-Guided Design Notebook.` |
+| `COPY-967` | Capability disclosure footer (HAX G1/G2) | `Proposes typed CAD commands and cited Q&A. Geometry checks and physics run locally in C#. Always previewed before Apply.` |
 
 ---
 

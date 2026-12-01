@@ -8,13 +8,13 @@ using CfdWorkbench.Persistence.Assistant;
 namespace CfdWorkbench.Cli;
 
 /// <summary>
-/// <c>cfd-workbench assistant status|eval|preview|audit [options] [--store &lt;dir&gt;] [--json]</c>
-/// Offline-capable BYOK assistant CLI (docs/design/byok-assistants.md §3.4). Never prints API keys.
+/// <c>cfd-workbench assistant status|eval|preview|audit|guide [options] [--store &lt;dir&gt;] [--json]</c>
+/// Offline-capable BYOK assistant CLI (docs/design/byok-assistants.md §3.4, docs/design/guided-ai-assistant.md §1.2). Never prints API keys.
 /// </summary>
 public static class AssistantVerb
 {
     public const string Usage =
-        "Usage: cfd-workbench assistant status|eval|preview|audit [options] [--store <dir>] [--json]";
+        "Usage: cfd-workbench assistant status|eval|preview|audit|guide [options] [--store <dir>] [--json]";
 
     private const int MaxInputExcerptBytes = 65_536;
 
@@ -38,7 +38,7 @@ public static class AssistantVerb
         }
 
         string sub = args[1];
-        if (sub is not ("status" or "eval" or "preview" or "audit"))
+        if (sub is not ("status" or "eval" or "preview" or "audit" or "guide"))
         {
             await output.WriteLineAsync($"Error ASSISTANT-USAGE: unknown subcommand '{sub}'.").ConfigureAwait(false);
             await output.WriteLineAsync(Usage).ConfigureAwait(false);
@@ -50,8 +50,10 @@ public static class AssistantVerb
         bool live = false;
         string? modelArg = null;
         string? areaArg = null;
+        string? kindArg = null;
         string? promptArg = null;
         string? inputPath = null;
+        string? guideTarget = null;
         int limit = 50;
 
         for (int i = 2; i < args.Length; i++)
@@ -62,8 +64,10 @@ public static class AssistantVerb
             if (arg == "--model" && sub == "eval" && i + 1 < args.Length) { modelArg = args[++i]; continue; }
             if (arg == "--store" && i + 1 < args.Length) { storeDir = args[++i]; continue; }
             if (arg == "--area" && sub == "preview" && i + 1 < args.Length) { areaArg = args[++i]; continue; }
+            if (arg == "--kind" && sub == "preview" && i + 1 < args.Length) { kindArg = args[++i]; continue; }
             if (arg == "--prompt" && sub == "preview" && i + 1 < args.Length) { promptArg = args[++i]; continue; }
             if (arg == "--input" && sub == "preview" && i + 1 < args.Length) { inputPath = args[++i]; continue; }
+            if (sub == "guide" && !arg.StartsWith("--", StringComparison.Ordinal) && guideTarget is null) { guideTarget = arg; continue; }
             if (arg == "--limit" && sub == "audit" && i + 1 < args.Length)
             {
                 if (!int.TryParse(args[++i], out limit) || limit < 1 || limit > 1000)
@@ -217,6 +221,20 @@ public static class AssistantVerb
                     return 2;
                 }
 
+                AssistantProposalKind effectiveKind = defaultKind;
+                if (!string.IsNullOrWhiteSpace(kindArg))
+                {
+                    if (string.Equals(kindArg.Trim(), "contextual-qa", StringComparison.OrdinalIgnoreCase))
+                        effectiveKind = AssistantProposalKind.ContextualQa;
+                    else if (string.Equals(kindArg.Trim(), "geometry-edit", StringComparison.OrdinalIgnoreCase))
+                        effectiveKind = AssistantProposalKind.GeometryEdit;
+                    else
+                    {
+                        await output.WriteLineAsync($"Error ASSISTANT-USAGE: unsupported --kind '{kindArg}'.").ConfigureAwait(false);
+                        return 2;
+                    }
+                }
+
                 var excerpts = new List<UntrustedExcerpt>();
                 if (!string.IsNullOrWhiteSpace(inputPath))
                 {
@@ -235,13 +253,13 @@ public static class AssistantVerb
 
                 var previewReq = new AssistantPreviewRequest(
                     Area: area,
-                    ProposalKind: defaultKind,
+                    ProposalKind: effectiveKind,
                     SystemPrompt: $"CFD-Workbench {area} assistant. Reply following the response contract below.",
                     UserPrompt: promptArg,
                     Excerpts: excerpts,
                     KnowledgeQuery: promptArg,
                     // The CLI preview has no open project state: the context is the kind's defaults (e.g. admitted profiles).
-                    ValidationContext: new AssistantValidationInput(area, defaultKind));
+                    ValidationContext: new AssistantValidationInput(area, effectiveKind));
 
                 var prepared = service.BuildOfflinePreview(previewReq, status.Settings, redaction);
                 var payload = new
@@ -276,6 +294,73 @@ public static class AssistantVerb
 
                 if (json) await Cli.WriteAsync(output, payload).ConfigureAwait(false);
                 else await output.WriteLineAsync($"Preview {prepared.Area} ({prepared.Payload.PromptUtf8Bytes} B, sha256={prepared.Payload.PayloadSha256[..12]}): {prepared.Payload.Summary.PathsRedacted} paths, {prepared.Payload.Summary.SecretsRedacted} secrets redacted").ConfigureAwait(false);
+                return 0;
+            }
+
+            if (sub == "guide")
+            {
+                if (string.IsNullOrWhiteSpace(guideTarget))
+                {
+                    await output.WriteLineAsync("Error ASSISTANT-USAGE: assistant guide requires <example|path.foil|path.cfdw.json>.").ConfigureAwait(false);
+                    return 2;
+                }
+
+                using var session = new CfdWorkbench.Core.AuthoringSession();
+                if (guideTarget == "example")
+                {
+                    session.Open(Cli.ExampleBytes(), Guid.NewGuid().ToString("D"), true);
+                }
+                else if (guideTarget.EndsWith(".foil", StringComparison.OrdinalIgnoreCase))
+                {
+                    session.Open(await Cli.ReadFoilBoundedAsync(guideTarget, cancellation).ConfigureAwait(false), Guid.NewGuid().ToString("D"), true);
+                }
+                else if (guideTarget.EndsWith(".cfdw.json", StringComparison.OrdinalIgnoreCase))
+                {
+                    using var store = new ProjectStore(session);
+                    session.Reopen((await store.ReadAsync(guideTarget, cancellation).ConfigureAwait(false)).Image);
+                }
+                else
+                {
+                    await output.WriteLineAsync($"Error ASSISTANT-USAGE: unsupported target '{guideTarget}' (expected example, .foil, or .cfdw.json).").ConfigureAwait(false);
+                    return 2;
+                }
+
+                var snap = session.Snapshot();
+                var guided = new GuidedAssistantService(service);
+                var (context, hints, tooltips) = guided.BuildGuideState(snap.Source, snap.AcceptedId, snap.SurfaceHash);
+                var guidePayload = new
+                {
+                    schemaVersion = 1,
+                    tokensUsed = 0,
+                    acceptedId = context.AcceptedId,
+                    surfaceHash = context.SurfaceHash,
+                    foilDslVersion = context.FoilDslVersion,
+                    tipMode = context.TipMode,
+                    spanMm = Math.Round(context.SpanMeters * 1000.0, 2),
+                    overallSpanMm = Math.Round(context.OverallSpanMeters * 1000.0, 2),
+                    areaCm2 = Math.Round(context.AreaSquareMeters * 1e4, 2),
+                    aspectRatio = Math.Round(context.AspectRatio, 3),
+                    hints = hints.Select(h => new
+                    {
+                        hintId = h.HintId,
+                        priorityRank = h.PriorityRank,
+                        title = h.Title,
+                        whyText = h.WhyText,
+                        targetArea = h.TargetArea,
+                        targetControlId = h.TargetControlId,
+                        starterAiPrompt = h.StarterAiPrompt,
+                        canDoWithAi = h.CanDoWithAi
+                    }).ToArray(),
+                    tooltipCount = tooltips.Count
+                };
+
+                if (json) await Cli.WriteAsync(output, guidePayload).ConfigureAwait(false);
+                else
+                {
+                    await output.WriteLineAsync($"Guide ({context.FoilDslVersion}, {context.TipMode}, 0 tokens): {hints.Count} priority next step(s)").ConfigureAwait(false);
+                    foreach (var h in hints)
+                        await output.WriteLineAsync($"  {h.PriorityRank}. [{h.TargetArea}] {h.Title}").ConfigureAwait(false);
+                }
                 return 0;
             }
 

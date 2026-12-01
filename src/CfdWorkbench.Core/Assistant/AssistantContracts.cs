@@ -25,7 +25,8 @@ public enum AssistantProposalKind
     CaseDiff,
     ResultsExplanation,
     RequirementDecomp,
-    CandidateIntentDelta
+    CandidateIntentDelta,
+    ContextualQa
 }
 
 public enum AssistantProviderKind
