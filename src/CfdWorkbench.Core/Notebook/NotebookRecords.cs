@@ -293,12 +293,48 @@ public static class NotebookRecords
             rootProvenance: rootProv,
             tipProvenance: tipProv,
             tipStyle: delta.TipStyle,
-            tipCapRatio: delta.TipCapRatio);
+            tipCapRatio: delta.TipCapRatio,
+            cornerLeMeters: delta.TipLeRadiusMm / 1000.0,
+            cornerTeMeters: delta.TipTeRadiusMm / 1000.0);
 
         var parsed = FoilSource.Parse(raw);
         if (!parsed.IsParsed)
             throw new ContractError(parsed.Diagnostics.FirstOrDefault()?.Code ?? "DSL-SYNTAX");
+        RequireCornersFit(parsed.Definition!);
         return FoilSource.MaterializeIds(parsed);
+    }
+
+    private static string? RebuiltSurfaceHash(CandidateIntentDelta delta)
+    {
+        try { return FoilSource.Parse(MaterializeCandidateDsl(delta)).SurfaceHash; }
+        catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode) { return null; }
+    }
+
+    /// <summary>
+    /// A candidate recorded before the corner radii reached the FoilDSL (investigation rounded-tip-not-applied, root cause 1)
+    /// was certified on the sharp outline. It still verifies against that outline, so a project saved then keeps opening.
+    /// </summary>
+    private static bool RecordedBeforeCorners(CandidateIterationRecord candidate) =>
+        (candidate.Delta.TipLeRadiusMm is not null || candidate.Delta.TipTeRadiusMm is not null)
+        && RebuiltSurfaceHash(candidate.Delta with { TipLeRadiusMm = null, TipTeRadiusMm = null }) == candidate.SurfaceHash;
+
+    /// <summary>
+    /// Spec rounded-wing-tips A4.4: a candidate whose corner radii do not fit its planform is refused with the largest
+    /// radius that fits, never clamped. The LE corner is judged alone first, then the TE corner beside it, so the named
+    /// maximum is the one the user can act on.
+    /// </summary>
+    private static void RequireCornersFit(Definition definition)
+    {
+        if (definition.Corners.IsSharp) return;
+        try { TipCornerMath.Effective(definition); return; }
+        catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode) { }
+        double le = definition.Corners.Leading, te = definition.Corners.Trailing;
+        double leMax = TipCornerMath.MaxRadiusMeters(definition with { Corners = new(le, 0, false) }, "leading");
+        (string edge, double requested, double largest) = le > leMax
+            ? ("leading-edge", le, leMax)
+            : ("trailing-edge", te, TipCornerMath.MaxRadiusMeters(definition, "trailing"));
+        throw new ContractError(TipCornerMath.BoundsCode, string.Create(CultureInfo.InvariantCulture,
+            $"A {requested * 1e3:0.00} mm {edge} tip corner radius does not fit this candidate's planform. Largest that fits: {largest * 1e3:0.00} mm."));
     }
 
     /// <summary>
@@ -368,9 +404,7 @@ public static class NotebookRecords
             {
                 RequireHash(cand.SurfaceHash);
                 // Rebuild equality check (DM7): deterministic SurfaceHash_Rebuilt == SurfaceHash_Recorded.
-                byte[] rebuilt = MaterializeCandidateDsl(cand.Delta);
-                var rebuiltParse = FoilSource.Parse(rebuilt);
-                Guard.Require(rebuiltParse.IsParsed && rebuiltParse.SurfaceHash == cand.SurfaceHash, "DOC-INTEGRITY");
+                Guard.Require(RebuiltSurfaceHash(cand.Delta) == cand.SurfaceHash || RecordedBeforeCorners(cand), "DOC-INTEGRITY");
             }
         }
 

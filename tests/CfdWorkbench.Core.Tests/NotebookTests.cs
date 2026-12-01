@@ -84,6 +84,123 @@ foilreq "1.0" {
         Check("T_NB_03_GrillTreeEngine_SerialSingleActive_ReopenStale_SkipAndGenerateNow", T_NB_03_GrillTree);
         Check("T_NB_04_CandidateIntentValidator_TwoProfileEmit_ScorecardAndNumeralContext", T_NB_04_CandidateAndScorecard);
         Check("T_NB_05_NotebookEnvelope_Chunking20KB_RebuildEquality_TamperAndCadHandoff", T_NB_05_EnvelopeAndHandoff);
+        Check("TipCorner_07_NotebookRadiiReachDslAndHandoff", T_TC_07_RadiiReachDslAndHandoff);
+        Check("TipCorner_08_EveryCandidateFieldChangesTheDsl", T_TC_08_FieldConsumption);
+    }
+
+    private static void True(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+
+    /// <summary>A delta with every optional geometry field set, so each one can be perturbed (T-TC-07/08).</summary>
+    private static CandidateIntentDelta RoundedCornerDelta() =>
+        MakeValidDelta() with { SweepQuarterChordDeg = 2.0, TipLeRadiusMm = 18, TipTeRadiusMm = 10, TipStyle = "rounded", TipCapRatio = 1.0 };
+
+    // docs/design/tip-corner-fillet.md T-TC-07; investigation rounded-tip-not-applied root cause 1 (the radii were dropped).
+    private static void T_TC_07_RadiiReachDslAndHandoff()
+    {
+        var sharp = MakeValidDelta();
+        var rounded = sharp with { TipLeRadiusMm = 18, TipTeRadiusMm = 10 };
+        rounded = rounded with { DeltaHash = CandidateIntentDelta.ComputeDeltaHash(rounded) };
+        byte[] sharpBytes = NotebookRecords.MaterializeCandidateDsl(sharp);
+        byte[] roundedBytes = NotebookRecords.MaterializeCandidateDsl(rounded);
+        Equal(false, sharpBytes.AsSpan().SequenceEqual(roundedBytes));
+        string text = Encoding.UTF8.GetString(roundedBytes);
+        True(text.StartsWith("foildsl \"4.3\"", StringComparison.Ordinal), "4.3 header: " + text[..16]);
+        int corners = text.IndexOf("    corners {", StringComparison.Ordinal);
+        True(corners > text.IndexOf("trailing cv", StringComparison.Ordinal) && text[corners..].StartsWith("    corners { leading 0.01", StringComparison.Ordinal),
+            "corners clause after the trailing rail: " + (corners < 0 ? "none" : text.Substring(corners, 50)));
+        var parsed = FoilSource.Parse(roundedBytes);
+        Equal(new TipCorners(0.018, 0.010, false), parsed.Definition!.Corners);
+        Equal(GeometryStatus.Certified, Geometry.Assess(parsed).Status);
+
+        // 0 = sharp: the same bytes as no radii (the response contract says so).
+        byte[] zeroBytes = NotebookRecords.MaterializeCandidateDsl(sharp with { TipLeRadiusMm = 0, TipTeRadiusMm = 0 });
+        Equal(true, sharpBytes.AsSpan().SequenceEqual(zeroBytes));
+        const string zeroJson = """{"kind":"candidate-intent-delta","spanMeters":0.93,"areaSquareMeters":0.0845,"taper":0.34,"rootThicknessRatio":0.118,"anhedralDeg":-5.0,"washoutDeg":-1.2,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","tipLeRadiusMm":0,"tipTeRadiusMm":0,"provenance":[{"fieldName":"spanMeters","tag":"Stated","valueDisplay":"930 mm","reason":"Test"}]}""";
+        Equal(true, CandidateIntentValidator.Validate(zeroJson).IsValid);
+
+        // The handoff to CAD carries the corners.
+        var doc = GrillTreeEngine.ResolveQuestion(FoilReqParser.Parse(WorkedF4OrcaGrill0Dsl).Document!, GrillTreeEngine.Q1UnitSanityId, "opt-hard-fix");
+        var reqVer = NotebookRecords.CreateRequirementVersion(doc, "v1.0");
+        var candidate = NotebookRecords.CreateCandidateRecord(1, reqVer.ReqVersionId, rounded, parsed.SurfaceHash!, nameof(GeometryStatus.Certified), null, []);
+        var notebook = NotebookRecords.FinalizeSession(new NotebookSessionRecord(
+            SessionId: Guid.NewGuid().ToString("D"), Title: "Corners", CreatedUtc: DateTimeOffset.UtcNow, Requirements: [reqVer],
+            Turns: [], Candidates: [candidate], Handoffs: [], ContentHash: ""));
+        using (var session = new AuthoringSession())
+        {
+            session.RecordNotebookSession(notebook);
+            session.HandoffNotebookCandidate(candidate.CandidateId, Guid.NewGuid().ToString("D"));
+            Equal(new TipCorners(0.018, 0.010, false), FoilSource.Parse(session.Snapshot().Source).Definition!.Corners);
+            var state = TipCornerState.Of(session.Snapshot().Source)!;
+            Equal(0.018, state.LeadingRadiusMeters);
+            Equal(0.010, state.TrailingRadiusMeters);
+            byte[] image = session.SaveImage();
+            using var reopened = new AuthoringSession();
+            reopened.Reopen(image);
+        }
+
+        // A candidate recorded before the radii were consumed was certified on the sharp outline; its project still opens.
+        var legacy = NotebookRecords.CreateCandidateRecord(1, reqVer.ReqVersionId, rounded, FoilSource.Parse(sharpBytes).SurfaceHash!, nameof(GeometryStatus.Certified), null, []);
+        using (var session = new AuthoringSession())
+            session.RecordNotebookSession(NotebookRecords.FinalizeSession(notebook with { Candidates = [legacy], ContentHash = "" }));
+        var forged = NotebookRecords.CreateCandidateRecord(1, reqVer.ReqVersionId, rounded, new string('f', 64), nameof(GeometryStatus.Certified), null, []);
+        using (var session = new AuthoringSession())
+            Refuses("DOC-INTEGRITY", () => session.RecordNotebookSession(NotebookRecords.FinalizeSession(notebook with { Candidates = [forged], ContentHash = "" })));
+
+        // A radius that does not fit is refused naming the largest that fits, never clamped.
+        double largest = TipCornerMath.MaxRadiusMeters(FoilSource.Parse(sharpBytes).Definition!, "leading");
+        True(largest is > 0.018 and < 0.2, "fixture: the candidate's LE corner fits 18 mm but not 200 mm: " + largest);
+        try
+        {
+            NotebookRecords.MaterializeCandidateDsl(sharp with { TipLeRadiusMm = 200 });
+            throw new InvalidOperationException("a 200 mm LE corner radius must be refused");
+        }
+        catch (ContractError error)
+        {
+            Equal(TipCornerMath.BoundsCode, error.Code);
+            string expected = (largest * 1e3).ToString("0.00", CultureInfo.InvariantCulture) + " mm";
+            True(error.Reason!.Contains("Largest that fits: " + expected, StringComparison.Ordinal), "names the largest radius that fits: " + error.Reason);
+        }
+    }
+
+    // Investigation rounded-tip-not-applied P2: control for class ACCEPTED-FIELD-NEVER-CONSUMED. Every settable field of the
+    // candidate either changes the materialized FoilDSL bytes or is on the display-only list below with its reason. A field
+    // added without a consumer, or with a type this test cannot perturb, fails here.
+    private static readonly Dictionary<string, string> DisplayOnly = new(StringComparer.Ordinal)
+    {
+        [nameof(CandidateIntentDelta.DeltaHash)] = "the proposal's identity, a hash over the other fields; not an input to geometry",
+        [nameof(CandidateIntentDelta.Provenance)] = "why each value was proposed (Stated/Inferred tags); shown in the Notebook, never geometry",
+    };
+
+    private static void T_TC_08_FieldConsumption()
+    {
+        var baseline = RoundedCornerDelta();
+        byte[] baseBytes = NotebookRecords.MaterializeCandidateDsl(baseline);
+        var gen = Catalog.Load().Where(e => e.DisabledReason is null && e.Coordinates is not null && e.Id.StartsWith("cfdw-", StringComparison.Ordinal)
+            && e.Id != baseline.RootProfileId && e.Id != baseline.TipProfileId).Select(e => e.Id).Take(2).ToArray();
+        True(gen.Length == 2, "two other admitted GEN profiles");
+        string[] Snapshot(string id) => NotebookRecords.ChunkText(FoilSource.Utf8.GetString(Catalog.Load().Single(e => e.Id == id).Coordinates!));
+        var clone = typeof(CandidateIntentDelta).GetMethod("<Clone>$")!;
+        var unconsumed = new List<string>();
+        foreach (var property in typeof(CandidateIntentDelta).GetProperties().Where(p => p.SetMethod is not null))
+        {
+            if (DisplayOnly.ContainsKey(property.Name)) continue;
+            object? current = property.GetValue(baseline);
+            object perturbed = property.Name switch
+            {
+                nameof(CandidateIntentDelta.RootProfileId) => gen[0],
+                nameof(CandidateIntentDelta.TipProfileId) => gen[1],
+                nameof(CandidateIntentDelta.TipStyle) => "open",
+                nameof(CandidateIntentDelta.CustomRootProfileSnapshotLines) => Snapshot(gen[0]),
+                nameof(CandidateIntentDelta.CustomTipProfileSnapshotLines) => Snapshot(gen[1]),
+                _ when current is double value => value * 1.05,
+                _ => throw new InvalidOperationException($"unclassified field {property.Name}: give it a perturbation or a display-only reason")
+            };
+            var candidate = (CandidateIntentDelta)clone.Invoke(baseline, null)!;
+            property.SetValue(candidate, perturbed);
+            byte[] bytes = NotebookRecords.MaterializeCandidateDsl(candidate);
+            if (bytes.AsSpan().SequenceEqual(baseBytes)) unconsumed.Add(property.Name);
+        }
+        True(unconsumed.Count == 0, "fields that never reach the FoilDSL: " + string.Join(", ", unconsumed));
     }
 
     private static void T_NB_01_ParserRoundTrip()

@@ -95,6 +95,8 @@ public static class CandidateIntentValidator
     public const double MaxWashoutDeg = 4.0;
     public const double MinSweepDeg = -10.0;
     public const double MaxSweepDeg = 30.0;
+    /// <summary>Tip corner radius range, mm; 0 = sharp (docs/design/tip-corner-fillet.md §2.5). Whether a radius fits is judged on the planform.</summary>
+    public const double MaxTipCornerRadiusMm = 200.0;
 
     private static IReadOnlySet<string> AllowedRootFields =>
         AssistantResponseContracts.For(AssistantProposalKind.CandidateIntentDelta).Single.RootFieldNames;
@@ -152,10 +154,10 @@ public static class CandidateIntentValidator
             if (!TryResolveAdmittedProfile(tipProfileId, context, out var tipSnapLines, out string? tipErr))
                 return new CandidateIntentValidationResult(false, "CAT-UNAVAILABLE", tipErr!, null);
 
-            // Optional Wave 13A rounded-tip seam fields.
-            if (!AssistantValidators.TryReadOptionalBoundedDouble(root, "tipLeRadiusMm", 1.0, 200.0, out double? tipLeRadiusMm, out var e8))
+            // Optional tip fields: corner radii (FoilDSL 4.3, 0 = sharp) and the 3D tip cap.
+            if (!AssistantValidators.TryReadOptionalBoundedDouble(root, "tipLeRadiusMm", 0.0, MaxTipCornerRadiusMm, out double? tipLeRadiusMm, out var e8))
                 return new CandidateIntentValidationResult(false, e8.Reason, e8.Msg, null);
-            if (!AssistantValidators.TryReadOptionalBoundedDouble(root, "tipTeRadiusMm", 1.0, 200.0, out double? tipTeRadiusMm, out var e9))
+            if (!AssistantValidators.TryReadOptionalBoundedDouble(root, "tipTeRadiusMm", 0.0, MaxTipCornerRadiusMm, out double? tipTeRadiusMm, out var e9))
                 return new CandidateIntentValidationResult(false, e9.Reason, e9.Msg, null);
             if (!AssistantValidators.TryReadOptionalBoundedDouble(root, "tipCapRatio", TipCapMath.MinCapRatio, TipCapMath.MaxCapRatio, out double? tipCapRatio, out var e10))
                 return new CandidateIntentValidationResult(false, e10.Reason, e10.Msg, null);

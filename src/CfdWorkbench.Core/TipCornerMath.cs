@@ -69,6 +69,10 @@ internal static class TipCornerMath
     internal static double RootChordMeters(Definition definition) =>
         definition.Curves["trailing"].Points[0][1] - definition.Curves["leading"].Points[0][1];
 
+    /// <summary>The authored chord between the two corner points (the tip chord when both corners are sharp).</summary>
+    internal static double CornerChordMeters(Definition definition) =>
+        definition.Curves["trailing"].Points[^1][1] - definition.Curves["leading"].Points[^1][1];
+
     private static EffectivePlanform Build(Definition definition)
     {
         double rLe = definition.Corners.Leading, rTe = definition.Corners.Trailing;
@@ -83,7 +87,7 @@ internal static class TipCornerMath
     }
 
     /// <summary>x where each edge meets the tip line for the given radii (0 = sharp); null when a blend does not fit.</summary>
-    private static double? FlatFor(Definition definition, double rLe, double rTe)
+    internal static double? FlatFor(Definition definition, double rLe, double rTe)
     {
         double? le = rLe > 0 ? Blend(definition, "leading", rLe)?.EndXMeters : definition.Curves["leading"].Points[^1][1];
         double? te = rTe > 0 ? Blend(definition, "trailing", rTe)?.EndXMeters : definition.Curves["trailing"].Points[^1][1];

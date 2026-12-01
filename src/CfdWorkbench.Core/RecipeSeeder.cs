@@ -384,7 +384,10 @@ public static class RecipeSeeder
     /// <summary>
     /// Two-profile pure zero-I/O <see cref="RecipeRecord"/> emitter supporting distinct root and tip sections
     /// (admitted GEN or embedded <c>My sections</c> coordinate snapshots) and optional <c>foildsl "4.2"</c>
-    /// rounded 3D tip closure (<c>docs/design/ai-guided-design-notebook.md §3.2</c>).
+    /// rounded 3D tip closure (<c>docs/design/ai-guided-design-notebook.md §3.2</c>). A corner radius above 0
+    /// (<paramref name="cornerLeMeters"/>, <paramref name="cornerTeMeters"/>, metres; null or 0 = sharp) emits
+    /// <c>foildsl "4.3"</c> with a <c>corners</c> clause (docs/design/tip-corner-fillet.md §2.5). Whether the radii fit the
+    /// planform is the caller's check; the parser accepts any radius ≥ 0.
     /// </summary>
     public static byte[] EmitFoilDsl(
         RecipeRecord recipe,
@@ -396,9 +399,14 @@ public static class RecipeSeeder
         string? rootProvenance = null,
         string? tipProvenance = null,
         string? tipStyle = null,
-        double? tipCapRatio = null)
+        double? tipCapRatio = null,
+        double? cornerLeMeters = null,
+        double? cornerTeMeters = null)
     {
         ArgumentNullException.ThrowIfNull(recipe);
+        var corners = new TipCorners(cornerLeMeters ?? 0, cornerTeMeters ?? 0, false);
+        if (!double.IsFinite(corners.Leading) || !double.IsFinite(corners.Trailing) || corners.Leading < 0 || corners.Trailing < 0)
+            throw new ContractError("DSL-UNIT", "Tip corner radii must be finite and 0 or more.");
         if (string.IsNullOrWhiteSpace(rootId) || string.IsNullOrWhiteSpace(rootDatText))
             throw new ContractError("CAT-UNAVAILABLE", "Root profile id and .dat coordinates are required.");
         if (string.IsNullOrWhiteSpace(tipId) || string.IsNullOrWhiteSpace(tipDatText))
@@ -442,7 +450,8 @@ public static class RecipeSeeder
         if (safeName.Length == 0) safeName = "Seeded Wing";
 
         bool roundedTip = string.Equals(tipStyle, "rounded", StringComparison.OrdinalIgnoreCase);
-        string dslVersion = roundedTip ? "4.2" : "4.1";
+        string dslVersion = !corners.IsSharp ? "4.3" : roundedTip ? "4.2" : "4.1";
+        string cornersLine = corners.IsSharp ? "" : "    " + FoilSource.CornersClause(corners, 0) + "\n";
         string tipClause;
         if (roundedTip)
         {
@@ -466,6 +475,7 @@ public static class RecipeSeeder
             "  planform {\n" +
             "    leading cv { " + ChannelText(3, railKnots, railX, lead) + " }\n" +
             "    trailing cv { " + ChannelText(3, railKnots, railX, trail) + " }\n" +
+            cornersLine +
             "  }\n" +
             "  dihedral cv { " + ChannelText(3, channelKnots, channelX, dihedral) + " }\n" +
             "  twist cv { " + ChannelText(3, channelKnots, channelX, twist) + " }\n" +
