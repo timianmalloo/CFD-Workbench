@@ -129,6 +129,7 @@ public partial class AssistantConsentPreviewDialog : Window
         dlg.SendButton.IsEnabled = false;
         dlg.AcceptButton.IsVisible = false;
         dlg.CancelButton.Content = "Close";
+        dlg.Opened += (_, _) => dlg.MaxHeight = DialogChrome.BoundedMaxHeight(dlg.Owner as Window);
         return dlg;
     }
 

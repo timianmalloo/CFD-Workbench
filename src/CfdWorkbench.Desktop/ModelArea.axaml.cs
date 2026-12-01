@@ -1170,16 +1170,19 @@ public partial class ModelArea : UserControl
     private void OnGuidedOpenControlRequested(string targetControlId)
     {
         if (controller is null) return;
-        if (targetControlId.StartsWith("Analysis.", StringComparison.OrdinalIgnoreCase))
+        if (targetControlId.StartsWith("Analysis.", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(targetControlId, "rail:analysis", StringComparison.OrdinalIgnoreCase))
         {
             if (!controller.IsAnalysis) controller.ToggleAnalysis();
         }
         else if (targetControlId.StartsWith("Experiment.", StringComparison.OrdinalIgnoreCase) ||
-                 targetControlId.StartsWith("Sweeps.", StringComparison.OrdinalIgnoreCase))
+                 targetControlId.StartsWith("Sweeps.", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(targetControlId, "rail:experiment", StringComparison.OrdinalIgnoreCase))
         {
             controller.EnterSweeps();
         }
-        else if (targetControlId.StartsWith("Export.", StringComparison.OrdinalIgnoreCase))
+        else if (targetControlId.StartsWith("Export.", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(targetControlId, "rail:export", StringComparison.OrdinalIgnoreCase))
         {
             RunViewCommand("file.export");
         }

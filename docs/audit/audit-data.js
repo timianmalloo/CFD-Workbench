@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-11-30T21:53:10Z",
+  "generated": "2026-12-01T01:29:37Z",
   "audit": [
     {
       "actor": null,
@@ -46619,6 +46619,37 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-11-30T21:44:35Z",
       "duration_seconds": 515.0
+    },
+    {
+      "id": "al-01M8QKHFFHA2S11NVTT13JPF2K",
+      "shortname": "guided-ai-and-eval-hardening",
+      "datetime": "2026-12-01T01:29:37Z",
+      "session": "agy-guided-eval-int",
+      "prompt": "in a separate work tree execute on #3 option a AND option b in parallel",
+      "summary": "Delivered Option A (Guided AI Assistant across Core/Analysis/CLI/Desktop, COPY-946..967, EvalThresholdsVersion 2.1) and Option B (Live Eval Gate hardening: TransportError vs ModelFailure, hashed CaseResults, eval-06 attribution stabilization, COPY-968..972) in parallel worktrees merged on feat/guided-ai-and-eval-hardening. 2,530 passed / 0 failed, 8/8 live mutants killed, all static gates + check-docs.py exit 0, independent Adversary PASS clearing all 3 hard vetoes.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/guided-ai-assistant.md",
+        "docs/proof/guided-ai-assistant/README.md",
+        "docs/proof/eval-gate-hardening/README.md",
+        "docs/plans/guided-ai-and-eval-hardening.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Implement Option A (Guided AI Assistant) and Option B (Live Eval Gate Hardening) in parallel in isolated worktrees off main (1ad3ed79) without touching primary checkout.",
+      "done_when": "Both tracks designed, red-first TDD implemented, merged cleanly on feat/guided-ai-and-eval-hardening, full test ring green, 8/8 mutants killed, check-docs + static gates exit 0, independent Adversary PASS.",
+      "tier": "T2",
+      "fan_out": 2,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "change": "cl-01M8QKHF2CVRTDBCHKSDX345VC"
     }
   ],
   "changes": [
@@ -47605,6 +47636,38 @@ window.AUDIT_DATA = {
         "branch": "main",
         "pushed": true,
         "commits": []
+      }
+    },
+    {
+      "id": "cl-01M8QKHF2CVRTDBCHKSDX345VC",
+      "datetime": "2026-12-01T01:29:37Z",
+      "session": null,
+      "kind": "design",
+      "skill": "implement",
+      "title": "Implement Integrated Guided AI Assistant (Option A) and Live Eval Gate Hardening (Option B) in isolated worktree",
+      "prompt": "in a separate work tree execute on #3 option a AND option b in parallel",
+      "summary": "Implemented Option A (Guided AI Assistant Core/Analysis/Desktop/CLI + COPY-946..967 + EvalThresholdsVersion 2.1) and Option B (Live Eval Gate hardening: TransportError vs ModelFailure, hashed CaseResults, eval-06 corpus-ID/numeral stabilization, COPY-968..972) in parallel worktrees, merged into feat/guided-ai-and-eval-hardening, verified 2,530 passed / 0 failed, 8/8 mutants killed, check-docs exit 0, and independent Adversary PASS.",
+      "rationale": "Executed both Option A and Option B concurrently with zero primary checkout contention under WT1 isolation, converging via disjoint copy/eval seams and independent Adversary verification.",
+      "artifacts": [
+        "docs/design/guided-ai-assistant.md",
+        "docs/design/byok-assistants.md",
+        "docs/proof/guided-ai-assistant/README.md",
+        "docs/proof/eval-gate-hardening/README.md",
+        "docs/plans/guided-ai-and-eval-hardening.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "1ad3ed79791c09ca0a9964a496c7961597f770e0",
+        "after": "9a26e4a6901166f343c43bf1e30a135515d904fd",
+        "branch": "feat/guided-ai-and-eval-hardening",
+        "pushed": null,
+        "commits": [
+          "9a26e4a6 fix(guided-ai,eval): remediate Adversary findings F-01 through F-10 and refresh derived docs",
+          "8580e20d fix(tests): use TestTemp.NewDirectory in GuidedAssistantCliTests for SelfLaunch hygiene",
+          "1f1182b9 merge: combine Option A (guided-ai-assistant) and Option B (eval-gate-hardening)",
+          "d6274204 feat(assistant): implement integrated guided AI assistant and conversational CAD edits (Option A)",
+          "fda3aeff feat(assistant): harden live eval gate transport errors, case diagnostics, and eval-06 attribution"
+        ]
       }
     }
   ],
