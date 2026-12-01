@@ -118,7 +118,11 @@ public sealed record GroupValueOutcome(string AcceptedId, int Members, double Ap
 /// <c>TipAlreadyUnder</c>: a legacy tip under the minimum can't go lower. <c>RootMaximum</c>: the root chord is at the largest the tip allows.</summary>
 public enum GestureLimitKind { TipMinimum, TipAlreadyUnder, RootMaximum }
 /// <summary>The held limit of a frame. LimitMeters is the held chord (tip minimum, the legacy tip at press, or the root maximum); OtherChordMeters is the root chord for a tip limit and the tip chord for a root limit.</summary>
-public sealed record GestureLimit(GestureLimitKind Kind, double LimitMeters, double OtherChordMeters);
+public sealed record GestureLimit(GestureLimitKind Kind, double LimitMeters, double OtherChordMeters)
+{
+    /// <summary>True when a rounded tip corner makes the held tip chord the flat tip edge (RTIP2-COPY-11).</summary>
+    public bool FlatTipEdge { get; init; }
+}
 public sealed record GestureFrame(SessionDraft Draft, double SpanMeters, double Ordinate, IReadOnlyList<string> MovedIds, bool Clamped)
 {
     /// <summary>Null when no planform limit holds this frame.</summary>
@@ -450,6 +454,25 @@ public sealed class AuthoringSession : IDisposable
     /// <summary>Sets the FoilDSL 4.2 3D tip closure mode (<c>open</c> or <c>rounded</c>) and optional cap ratio in [0.25, 2.0].</summary>
     public TipEditOutcome SetTipCap(string operationId, string tipMode, double? capRatio = null) =>
         SetTipCapCore(operationId, tipMode, capRatio);
+
+    /// <summary>
+    /// Sets the FoilDSL 4.3 corner radius of <paramref name="rail"/> (<c>leading</c> or <c>trailing</c>) in metres: the
+    /// tightest radius of that corner's G2 blend, 0 = sharp. One commit, one undo step; the header upgrades to 4.3 when the
+    /// clause appears. Refusals keep the accepted bytes: <c>DSL-TIP-CORNER-BOUNDS</c> with <see cref="TipEditOutcome.LimitMeters"/>
+    /// = the largest radius that fits (RTIP2-COPY-04/05), <c>DSL-LOCK</c> under Round tip (RTIP2-COPY-06) or on an edge with a
+    /// legacy vertical tip tangent (RTIP2-COPY-08), <c>DSL-UNIT</c> for a negative or non-finite radius.
+    /// </summary>
+    public TipEditOutcome SetTipCornerRadius(string operationId, string rail, double radiusMeters) =>
+        SetTipCornersCore(operationId, "corner", rail, (definition, _) => PlanCornerRadius(definition, rail, radiusMeters));
+
+    /// <summary>
+    /// Sets the corner shape: <c>sharp</c> removes the clause; <c>radius</c> (Rounded corners) keeps the stored radii, or from
+    /// Sharp or Round tip seeds the last non-zero radii in this revision's history (else 12 / 8 mm), each limited to the largest
+    /// that fits; <c>round</c> (Round tip) sizes both blends so the flat tip edge is the minimum tip chord, refused with
+    /// <c>DSL-TIP-CHORD-MIN</c> when the corner chord is already below it.
+    /// </summary>
+    public TipEditOutcome SetTipCornerShape(string operationId, string shape) =>
+        SetTipCornersCore(operationId, "corner-shape", null, (definition, parent) => PlanCornerShape(definition, shape, parent), shape);
     /// <summary>
     /// What promoting the inspection slice at <paramref name="eta"/> (written <paramref name="etaText"/>, for example <c>35 %</c>) would do.
     /// Adds no row. A domain refusal is in the result (<see cref="PromotionPreview.RefusalCode"/>); an eta outside [0, 1] or a draft in the
@@ -727,14 +750,56 @@ public sealed class AuthoringSession : IDisposable
         if (current is null || p.Definition is not { Kind: "foil" } next) return;
         var before = FoilSource.Parse(CurrentBytes).Definition; // not ParseOwned: its telemetry would consume the pending curve family
         if (before is not { Kind: "foil" }) return;
-        double newRoot = WingEstimates.Chord(next, 0), newTip = WingEstimates.Chord(next, 1);
-        double oldTip = WingEstimates.Chord(before, 1), oldRoot = WingEstimates.Chord(before, 0);
+        double newRoot = RootChordMeters(next), newTip = TipChordMeters(next);
+        double oldTip = TipChordOrNaN(before), oldRoot = RootChordMeters(before);
         if (TipChord.Admits(oldTip, oldRoot, newTip, newRoot)) return;
         // Ruling 96: an edit that left the tip alone and raised the root is the root's refusal, led by the root.
         // The root caused it when the same edit with the root left where it was is admitted.
         bool rootCaused = TipChord.Admits(oldTip, oldRoot, newTip, oldRoot);
         throw new ContractError(TipChord.RefusalCode, rootCaused ? TipChord.RootRefusalReason(newTip, oldRoot) : TipChord.TypedRefusalReason(newRoot));
     }
+
+    // Ruling 93 reads the flat tip edge (spec rounded-wing-tips A5.1): the corner chord less both corner blends, which is
+    // the corner chord itself when both corners are sharp. A stored radius that no longer fits its edge is refused with
+    // the largest that fits (RTIP2-COPY-05); a round tip whose corner chord is under the minimum reads as its corner chord,
+    // so the edit gets the tip-chord refusal.
+    private static double TipChordMeters(Definition definition)
+    {
+        if (definition.Kind != "foil" || definition.Corners.IsSharp) return WingEstimates.Chord(definition, 1);
+        double rLe = definition.Corners.Leading, rTe = definition.Corners.Trailing;
+        if (definition.Corners.Round)
+        {
+            try { rLe = rTe = TipCornerMath.RoundRadiusMeters(definition); }
+            catch (ContractError error) when (error.Code == TipChord.RefusalCode) { return TipCornerMath.CornerChordMeters(definition); }
+        }
+        if (TipCornerMath.FlatFor(definition, rLe, rTe) is { } flat) return flat;
+        string rail = rLe > 0 && TipCornerMath.Blend(definition, "leading", rLe) is null ? "leading" : "trailing";
+        double radius = rail == "leading" ? rLe : rTe;
+        throw new ContractError(TipCornerMath.BoundsCode, CornerRefusalReason(radius, TipCornerMath.MaxRadiusMeters(definition, rail), offEdge: true, definition));
+    }
+
+    // The revision being edited: a stored corner that does not fit is no prior constraint (TipChord.Admits takes NaN so).
+    private static double TipChordOrNaN(Definition definition)
+    {
+        try { return TipChordMeters(definition); }
+        catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode) { return double.NaN; }
+    }
+
+    // Corners never change the root, so a rounded wing reads its authored root chord without building the blends.
+    private static double RootChordMeters(Definition definition) =>
+        definition.Kind != "foil" || definition.Corners.IsSharp ? WingEstimates.Chord(definition, 0) : TipCornerMath.RootChordMeters(definition);
+
+    /// <summary>RTIP2-COPY-04 (the flat runs out) or RTIP2-COPY-05 (the blend leaves the edge), 0.01 mm everywhere. With no
+    /// radius that fits at all, the tip-chord copy (the corner chord is already at the minimum).</summary>
+    private static string CornerRefusalReason(double radius, double largest, bool offEdge, Definition definition)
+    {
+        if (!(largest > 0)) return TipChord.RefusalReason(TipCornerMath.RootChordMeters(definition));
+        double min = TipChord.MinimumMeters(TipCornerMath.RootChordMeters(definition));
+        return offEdge
+            ? string.Create(CultureInfo.InvariantCulture, $"A {radius * 1e3:0.00} mm radius needs more of the edge than its last control point allows. Largest that fits: {largest * 1e3:0.00} mm.")
+            : string.Create(CultureInfo.InvariantCulture, $"A {radius * 1e3:0.00} mm radius leaves less than {min * 1e3:0.00} mm of flat tip edge (the minimum tip chord). Largest that fits: {largest * 1e3:0.00} mm.");
+    }
+
     string Commit(SourceParse p, string op, string reason)
     {
         NativeProject.Uuid(op);
@@ -994,7 +1059,7 @@ public sealed class AuthoringSession : IDisposable
             GestureLimit? limit = null;
             int tipIndex = rail.Points.Count - 1;
             if (!handleAlone && (moved.ContainsKey(0) || moved.ContainsKey(tipIndex)) &&
-                HoldAtChordLimit(baseParsed, draft.Rail, rail, moved.ContainsKey(0), moved.ContainsKey(tipIndex), moved.ContainsKey(0) ? moved[0].Aft - rail.Points[0].Ordinate : moved[tipIndex].Aft - rail.Points[tipIndex].Ordinate) is var (held, hold))
+                HoldAtChordLimit(baseParsed, draft.Rail, rail, moved.Keys.ToArray(), moved.ContainsKey(0) ? moved[0].Aft - rail.Points[0].Ordinate : moved[tipIndex].Aft - rail.Points[tipIndex].Ordinate) is var (held, hold))
             {
                 limit = hold; clamped = true;
                 int end = moved.ContainsKey(tipIndex) ? tipIndex : 0;
@@ -1017,22 +1082,33 @@ public sealed class AuthoringSession : IDisposable
     /// drag's own 1 µm quantum from the end vertex at press, so the held frame is a point a free drag could have reached.
     /// A group holds as one body: the delta of every moved end is searched together (design group-move-node-m §3.4).
     /// Returns the held ordinate delta of the end vertices.
+    /// With a rounded tip corner the tip chord is the flat tip edge, which every moved point of the rail shapes (the blends
+    /// follow the edge), so each step rebuilds the blends on the moved rail and the hold reads RTIP2-COPY-11. The radii
+    /// never change (US-RT2).
     /// simplify: when both ends of one rail move, the limit kind reports the tip's; upgrade trigger: the Desktop needs both.
     /// </summary>
-    private static (double Delta, GestureLimit Limit)? HoldAtChordLimit(SourceParse baseParsed, string railName, CurveView rail, bool rootIn, bool tipIn, double proposedDelta)
+    private static (double Delta, GestureLimit Limit)? HoldAtChordLimit(SourceParse baseParsed, string railName, CurveView rail, IReadOnlyCollection<int> movedIndices, double proposedDelta)
     {
         // A closing tip is never held by a session (Open refuses it: Geometry_TipPoint_UnsupportedAndNeverAdmitted), so
         // neither end is limited for a non-open tip; the release check stays the backstop with its existing text.
-        if (railName is not ("leading" or "trailing") || baseParsed.Definition is not { Kind: "foil", Tip: "open" or "rounded" }) return null;
+        if (railName is not ("leading" or "trailing") || baseParsed.Definition is not { Kind: "foil", Tip: "open" or "rounded" } definition) return null;
+        bool rootIn = movedIndices.Contains(0), tipIn = movedIndices.Contains(rail.Points.Count - 1), corners = !definition.Corners.IsSharp;
         double fromRoot = rail.Points[0].Ordinate, fromTip = rail.Points[^1].Ordinate;
         var other = Channels.View(baseParsed.Source, railName == "leading" ? "trailing" : "leading", "Accepted", 0).Points;
         var leading = railName == "leading" ? rail.Points : other;
         var trailing = railName == "leading" ? other : rail.Points;
-        double oldRoot = trailing[0].Ordinate - leading[0].Ordinate, oldTip = trailing[^1].Ordinate - leading[^1].Ordinate;
+        double oldRoot = trailing[0].Ordinate - leading[0].Ordinate, oldTip = corners ? TipChordOrNaN(definition) : trailing[^1].Ordinate - leading[^1].Ordinate;
         double Chord(double aft, double otherAft) => railName == "trailing" ? aft - otherAft : otherAft - aft;
-        bool Admitted(double delta) => TipChord.Admits(oldTip, oldRoot,
-            tipIn ? Chord(fromTip + delta, other[^1].Ordinate) : oldTip,
-            rootIn ? Chord(fromRoot + delta, other[0].Ordinate) : oldRoot);
+        bool Admitted(double delta) => corners
+            ? AdmittedWithCorners(Moved(definition, railName, movedIndices, delta))
+            : TipChord.Admits(oldTip, oldRoot,
+                tipIn ? Chord(fromTip + delta, other[^1].Ordinate) : oldTip,
+                rootIn ? Chord(fromRoot + delta, other[0].Ordinate) : oldRoot);
+        bool AdmittedWithCorners(Definition moved)
+        {
+            try { return TipChord.Admits(oldTip, oldRoot, TipChordMeters(moved), RootChordMeters(moved)); }
+            catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode) { return false; }
+        }
         if (Admitted(proposedDelta)) return null;
         double sign = Math.Sign(proposedDelta), lo = 0, hi = Math.Abs(proposedDelta) * 1e6;
         while (hi - lo > 1)
@@ -1043,8 +1119,18 @@ public sealed class AuthoringSession : IDisposable
         double held = lo == 0 ? 0 : sign * lo * 1e-6;
         if (!tipIn) return (held, new(GestureLimitKind.RootMaximum, TipChord.MaximumRootMeters(oldTip, oldRoot), oldTip));
         return (held, TipChord.Meets(oldTip, oldRoot)
-            ? new(GestureLimitKind.TipMinimum, TipChord.MinimumMeters(oldRoot), oldRoot)
+            ? new(GestureLimitKind.TipMinimum, TipChord.MinimumMeters(oldRoot), oldRoot) { FlatTipEdge = corners }
             : new(GestureLimitKind.TipAlreadyUnder, oldTip, oldRoot));
+    }
+
+    /// <summary>The definition with the given points of one rail moved chordwise by <paramref name="delta"/> metres, as the
+    /// gesture patch would write them (curve indices; the chordwise coordinate of a rail point is metres).</summary>
+    private static Definition Moved(Definition definition, string railName, IReadOnlyCollection<int> movedIndices, double delta)
+    {
+        var curve = definition.Curves[railName];
+        var points = curve.Points.Select(point => (double[])point.Clone()).ToArray();
+        foreach (int index in movedIndices) points[index][1] += delta;
+        return definition with { Curves = new Dictionary<string, Curve>(definition.Curves, StringComparer.Ordinal) { [railName] = curve with { Points = points } } };
     }
 
     private static double QuantizedOrdinate(string curve, double delta)
@@ -1423,12 +1509,12 @@ public sealed class AuthoringSession : IDisposable
             }
             int tipIndex = rail.Points.Count - 1;
             if (!span && command.Mode == GroupValueMode.MoveBy && (moved.ContainsKey(0) || moved.ContainsKey(tipIndex)) &&
-                HoldAtChordLimit(parsed, command.Curve, rail, moved.ContainsKey(0), moved.ContainsKey(tipIndex), firstDelta) is var (held, hold))
+                HoldAtChordLimit(parsed, command.Curve, rail, moved.Keys.ToArray(), firstDelta) is var (held, hold))
             {
                 string most = Typed(Math.Abs(held), most: true);
                 string reason = hold.Kind == GestureLimitKind.RootMaximum
                     ? $"Moving these points by {Typed(command.Amount)} would take the root chord above {TipChord.FormatMm(hold.LimitMeters)}. The most they can move that way is {most}."
-                    : $"Moving these points by {Typed(command.Amount)} would take the tip chord below {TipChord.FormatMm(hold.LimitMeters)}. The most they can move that way is {most}.";
+                    : $"Moving these points by {Typed(command.Amount)} would take {(hold.FlatTipEdge ? "the flat tip edge" : "the tip chord")} below {TipChord.FormatMm(hold.LimitMeters)}. The most they can move that way is {most}.";
                 throw new ContractError(TipChord.RefusalCode, reason);
             }
             byte[] bytes = PatchGesture(parsed, command.Curve, moved);
@@ -1808,7 +1894,7 @@ public sealed class AuthoringSession : IDisposable
             var parsed = ParseOwned(basis);
             var definition = parsed.Definition!;
             var original = definition.Curves[rail];
-            double oldRoot = WingEstimates.Chord(definition, 0), oldTip = WingEstimates.Chord(definition, 1);
+            double oldRoot = RootChordMeters(definition), oldTip = TipChordOrNaN(definition);
 
             bool CandidateAdmitted(Curve cand)
             {
@@ -1817,7 +1903,7 @@ public sealed class AuthoringSession : IDisposable
                     byte[] bytes = PrintCurve(definition, rail, cand);
                     var next = FoilSource.Parse(bytes);
                     if (!next.IsParsed || next.Definition is null) return false;
-                    if (!TipChord.Admits(oldTip, oldRoot, WingEstimates.Chord(next.Definition, 1), WingEstimates.Chord(next.Definition, 0))) return false;
+                    if (!TipChord.Admits(oldTip, oldRoot, TipChordMeters(next.Definition), RootChordMeters(next.Definition))) return false;
                     return Geometry.Assess(next, new ProofBudget(proofWorkLimit)).Status == GeometryStatus.Certified;
                 }
                 catch (ContractError) { return false; }
@@ -1913,7 +1999,7 @@ public sealed class AuthoringSession : IDisposable
                 RecordTipEdit(new("radius", rail, "refused", "DSL-LOCK", timer.Elapsed.TotalMilliseconds));
                 return new(false, null, "DSL-LOCK", "Vertical tip tangent requires a nonzero handle length along the tip edge.");
             }
-            double oldRoot = WingEstimates.Chord(definition, 0), oldTip = WingEstimates.Chord(definition, 1);
+            double oldRoot = RootChordMeters(definition), oldTip = TipChordOrNaN(definition);
 
             bool CandidateAdmitted(Curve cand)
             {
@@ -1924,7 +2010,7 @@ public sealed class AuthoringSession : IDisposable
                     byte[] bytes = PrintCurve(definition, rail, cand);
                     var next = FoilSource.Parse(bytes);
                     if (!next.IsParsed || next.Definition is null) return false;
-                    if (!TipChord.Admits(oldTip, oldRoot, WingEstimates.Chord(next.Definition, 1), WingEstimates.Chord(next.Definition, 0))) return false;
+                    if (!TipChord.Admits(oldTip, oldRoot, TipChordMeters(next.Definition), RootChordMeters(next.Definition))) return false;
                     return Geometry.Assess(next, new ProofBudget(proofWorkLimit)).Status == GeometryStatus.Certified;
                 }
                 catch (ContractError) { return false; }
@@ -1963,7 +2049,7 @@ public sealed class AuthoringSession : IDisposable
             var nextParsed = FoilSource.Parse(candidateBytes);
             if (!nextParsed.IsParsed || nextParsed.Definition is null)
                 return OutOfBounds();
-            if (!TipChord.Admits(oldTip, oldRoot, WingEstimates.Chord(nextParsed.Definition, 1), WingEstimates.Chord(nextParsed.Definition, 0)))
+            if (!TipChord.Admits(oldTip, oldRoot, TipChordOrNaN(nextParsed.Definition), RootChordMeters(nextParsed.Definition)))
                 return OutOfBounds();
 
             string tipId = nextParsed.Definition.Curves[rail].Ids[^1];
@@ -2072,6 +2158,171 @@ public sealed class AuthoringSession : IDisposable
                 draft = null; retiredDraftIds.Remove(operationId);
                 RecordTipEdit(new("cap", null, "refused", error.Code, timer.Elapsed.TotalMilliseconds));
                 return new(false, null, error.Code, error.Reason ?? error.Code);
+            }
+            catch
+            {
+                draft = null; retiredDraftIds.Remove(operationId); throw;
+            }
+        }
+    }
+
+    // ---------- FoilDSL 4.3 tip corners (docs/design/tip-corner-fillet.md §2.4) ----------
+
+    private const string RoundTipNote = "Set by Round tip";   // RTIP2-COPY-06
+    private const string LegacyTangentCopy = "This edge uses the earlier tip tangent. Set its tip tangent to Free first.";   // RTIP2-COPY-08
+    private const double SeedLeadingMeters = 0.012, SeedTrailingMeters = 0.008;   // spec B1: Rounded corners from Sharp
+    private static readonly string[] Rails = ["leading", "trailing"];
+
+    /// <summary>The next corners, or the refusal that leaves the accepted bytes as they are.</summary>
+    private readonly record struct CornerPlan(TipCorners? Next, TipEditOutcome? Refusal)
+    {
+        internal static CornerPlan Refuse(string code, string reason, double? limitMeters = null) => new(null, new(false, null, code, reason, limitMeters));
+    }
+
+    private static CornerPlan PlanCornerRadius(Definition definition, string rail, double radiusMeters)
+    {
+        if (rail is not ("leading" or "trailing")) return CornerPlan.Refuse("DSL-TARGET", "A corner radius applies only to the leading or trailing edge.");
+        if (!double.IsFinite(radiusMeters) || radiusMeters < 0) return CornerPlan.Refuse("DSL-UNIT", "Enter a corner radius of 0 mm or more.");
+        var corners = definition.Corners;
+        if (corners.Round) return CornerPlan.Refuse("DSL-LOCK", RoundTipNote);
+        if (radiusMeters > 0 && TipCapMath.IsVerticalTip(definition.Curves[rail])) return CornerPlan.Refuse("DSL-LOCK", LegacyTangentCopy);
+        var next = rail == "leading" ? corners with { Leading = radiusMeters } : corners with { Trailing = radiusMeters };
+        return RefuseUnlessFits(definition, next, rail) ?? new(next, null);
+    }
+
+    /// <summary>RTIP2-COPY-04/05 with the largest radius on <paramref name="rail"/> that fits beside the other corner, or null when <paramref name="next"/> fits.</summary>
+    private static CornerPlan? RefuseUnlessFits(Definition definition, TipCorners next, string rail)
+    {
+        var candidate = definition with { Corners = next };
+        try { TipCornerMath.Effective(candidate); return null; }
+        catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode) { }
+        double radius = next.For(rail), largest = TipCornerMath.MaxRadiusMeters(candidate, rail);
+        bool offEdge = TipCornerMath.Blend(definition, rail, radius) is null;
+        return CornerPlan.Refuse(TipCornerMath.BoundsCode, CornerRefusalReason(radius, largest, offEdge, definition), largest > 0 ? largest : null);
+    }
+
+    private CornerPlan PlanCornerShape(Definition definition, string shape, string? historyFrom)
+    {
+        var corners = definition.Corners;
+        bool LegacyEdge(string rail) => TipCapMath.IsVerticalTip(definition.Curves[rail]);
+        switch (shape)
+        {
+            case "sharp":
+                return new(TipCorners.None, null);
+            case "round":
+                if (Rails.Any(LegacyEdge)) return CornerPlan.Refuse("DSL-LOCK", LegacyTangentCopy);
+                var round = new TipCorners(0, 0, true);
+                try { TipCornerMath.Effective(definition with { Corners = round }); }
+                catch (ContractError error) when (error.Code == TipChord.RefusalCode)
+                { return CornerPlan.Refuse(TipChord.RefusalCode, TipChord.RefusalReason(TipCornerMath.RootChordMeters(definition))); }
+                catch (ContractError error) { return CornerPlan.Refuse(error.Code, error.Reason ?? error.Code); }
+                return new(round, null);
+            case "radius":
+                if (!corners.Round && !corners.IsSharp) return new(corners, null);
+                if (Rails.All(LegacyEdge)) return CornerPlan.Refuse("DSL-LOCK", LegacyTangentCopy);
+                (double seedLe, double seedTe) = corners.Round ? RoundRadiiTruncated(definition) : LastCornerRadii(historyFrom);
+                if (LegacyEdge("leading")) seedLe = 0;
+                if (LegacyEdge("trailing")) seedTe = 0;
+                var seeded = new TipCorners(seedLe, seedTe, false);
+                if (RefuseUnlessFits(definition, seeded, "leading") is null) return new(seeded, null);
+                // The seed does not fit: limit each edge to the largest that fits (LE alone, then TE beside it).
+                var sharp = definition with { Corners = TipCorners.None };
+                double le = Math.Min(seedLe, TipCornerMath.MaxRadiusMeters(sharp, "leading"));
+                double te = Math.Min(seedTe, TipCornerMath.MaxRadiusMeters(sharp with { Corners = new(le, 0, false) }, "trailing"));
+                // Never Rounded corners with both radii 0 (spec B1): no radius fits, so the corner chord is at the minimum.
+                if (!(le > 0 || te > 0)) return CornerPlan.Refuse(TipCornerMath.BoundsCode, TipChord.RefusalReason(TipCornerMath.RootChordMeters(definition)));
+                return new(new(le, te, false), null);
+            default:
+                return CornerPlan.Refuse("DSL-TARGET", "Corner shape must be sharp, radius or round.");
+        }
+    }
+
+    // Round tip → Rounded corners keeps the radii it showed, truncated to the 0.01 mm grid so the flat stays at or above the minimum.
+    private static (double Leading, double Trailing) RoundRadiiTruncated(Definition definition)
+    {
+        var plan = TipCornerMath.Effective(definition);
+        double Truncated(CornerBlend? blend) => blend is null ? 0 : Math.Floor(blend.RadiusMeters * 1e5) / 1e5;
+        return (Truncated(plan.Le), Truncated(plan.Te));
+    }
+
+    // Spec B1: Rounded corners from Sharp seeds each edge's last non-zero radius along this revision's ancestry (derived from
+    // the history, so it survives Undo and reopen), else 12 / 8 mm.
+    private (double Leading, double Trailing) LastCornerRadii(string? from)
+    {
+        double? le = null, te = null;
+        for (string? id = from; id is not null && (le is null || te is null); id = accepted.Single(row => row.Id == id).Parent)
+        {
+            if (FoilSource.Parse(BaseBytes(id)).Definition?.Corners is not { Round: false } corners) continue;
+            if (le is null && corners.Leading > 0) le = corners.Leading;
+            if (te is null && corners.Trailing > 0) te = corners.Trailing;
+        }
+        return (le ?? SeedLeadingMeters, te ?? SeedTrailingMeters);
+    }
+
+    /// <summary>One corners edit: a <c>corners</c> clause patch, one accepted row (one undo step), receipt <c>tip-corner</c>
+    /// (Curve = rail, VertexId = the corner point) or <c>tip-corner-shape</c> (VertexId = shape). Mirrors <see cref="SetTipCapCore"/>.</summary>
+    private TipEditOutcome SetTipCornersCore(string operationId, string kind, string? rail, Func<Definition, string?, CornerPlan> plan, string? shape = null)
+    {
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        lock (sync)
+        {
+            Guard.Require(!closed, "DOC-CLOSED");
+            NativeProject.Uuid(operationId);
+            string receiptRail = "tip-" + kind;
+            TipEditOutcome Refused(TipEditOutcome refusal)
+            {
+                RecordTipEdit(new(kind, rail is "leading" or "trailing" ? rail : null, "refused", refusal.Code!, timer.Elapsed.TotalMilliseconds));
+                return refusal;
+            }
+            bool replay = operations.ContainsKey(operationId);
+            var prior = replay ? accepted.SingleOrDefault(row => row.OperationId == operationId && row.Edit?.Rail == receiptRail) : null;
+            if (replay && prior is null) throw new ContractError("DOC-OPERATION-CONFLICT");
+            Guard.Require(replay || current is not null && draft is null && recovery is null, "DSL-DRAFT-OWNED");
+            string? parent = replay ? prior!.Parent : current;
+            byte[] basis = replay ? BaseBytes(parent!) : CurrentBytes;
+            var definition = ParseOwned(basis).Definition!;
+            if (definition.Kind != "foil") return Refused(new(false, null, "DSL-TARGET", "Tip corners apply only to a foil."));
+            var (next, refusal) = plan(definition, parent);
+            if (refusal is not null) return Refused(refusal);
+
+            byte[] candidateBytes;
+            try { candidateBytes = FoilSource.PatchCorners(basis, next!); }
+            catch (ContractError error) { return Refused(new(false, null, error.Code, error.Reason ?? error.Code)); }
+            var nextParsed = FoilSource.Parse(candidateBytes);
+            if (!nextParsed.IsParsed || nextParsed.Definition is null)
+            {
+                string code = nextParsed.Diagnostics.Count > 0 ? nextParsed.Diagnostics[0].Code : "DSL-PATCH";
+                return Refused(new(false, null, code, nextParsed.Diagnostics.FirstOrDefault()?.Reason ?? code));
+            }
+            double? radius = rail is null ? null : next!.For(rail);
+            var receipt = rail is null
+                ? new EditReceipt(operationId, 0, receiptRail, shape!)
+                : new EditReceipt(operationId, 0, receiptRail, nextParsed.Definition.Curves[rail].Ids[^1], Curve: rail);
+            string payload = Fingerprint(receipt, parent, nextParsed.SourceHash, rail ?? "");
+            if (Retry(operationId, payload, out string existing))
+                return new(true, existing, "OK", null, null, radius);
+
+            Guard.Require(!retiredDraftIds.Contains(operationId), "DSL-DRAFT-REUSED");
+            retiredDraftIds.Add(operationId);
+            draft = new(operationId, current!, 0, receiptRail, receipt.VertexId, candidateBytes, Curve: rail);
+            try
+            {
+                var assessment = AssessOwned(nextParsed);
+                if (assessment.Status != GeometryStatus.Certified || assessment.Certificate is null)
+                {
+                    draft = null; retiredDraftIds.Remove(operationId);
+                    return Refused(new(false, null, assessment.Code, assessment.Reason));
+                }
+                string id = Commit(nextParsed, operationId, "apply");
+                operations.Add(operationId, (payload, id));
+                draft = null; recovery = null; InvalidateEnvelopeSize();
+                RecordTipEdit(new(kind, rail, "ok", "OK", timer.Elapsed.TotalMilliseconds));
+                return new(true, id, "OK", null, null, radius);
+            }
+            catch (ContractError error)
+            {
+                draft = null; retiredDraftIds.Remove(operationId);
+                return Refused(new(false, null, error.Code, error.Reason ?? error.Code));
             }
             catch
             {
@@ -2673,7 +2924,7 @@ public sealed class AuthoringSession : IDisposable
                         ? "open:" + a.SourceId
                         : a.Edit?.Rail is "dimension" or "station-add" or "station-remove" or "station-match"
                             ? Fingerprint(a.Edit, a.Parent, a.SourceId)
-                            : a.Edit?.Rail is "point-type" or "tangent-kind" or "tip-tangent" or "tip-radius" or "tip-cap"
+                            : a.Edit?.Rail is "point-type" or "tangent-kind" or "tip-tangent" or "tip-radius" or "tip-cap" or "tip-corner" or "tip-corner-shape"
                                 ? Fingerprint(a.Edit, a.Parent, a.SourceId, a.Edit.Curve ?? "")
                             : "apply:" + JsonSerializer.Serialize(new SessionBinding(a.SourceId, a.Parent!, a.Edit!.DraftId, a.Edit.Generation, d.Evaluator, d.SurfaceHash!, a.Edit.Rail, a.Edit.VertexId));
                     operations[c.OperationId] = (payload, c.Target);
@@ -3271,8 +3522,8 @@ public sealed class AuthoringSession : IDisposable
 
             // Check TipChord minimum (Ruling 93): seeded wings must always satisfy TipChord.Meets directly.
             var def = parsed.Definition!;
-            double emittedRoot = WingEstimates.Chord(def, 0);
-            double emittedTip = WingEstimates.Chord(def, 1);
+            double emittedRoot = RootChordMeters(def);
+            double emittedTip = TipChordMeters(def);
             if (!TipChord.Meets(emittedTip, emittedRoot))
                 throw new ContractError(TipChord.RefusalCode, TipChord.TypedRefusalReason(emittedRoot));
 
@@ -3777,8 +4028,8 @@ public sealed class AuthoringSession : IDisposable
             Guard.Require(parsed.SurfaceHash == candidate.SurfaceHash, "DOC-INTEGRITY");
 
             var def = parsed.Definition!;
-            double emittedRoot = WingEstimates.Chord(def, 0);
-            double emittedTip = WingEstimates.Chord(def, 1);
+            double emittedRoot = RootChordMeters(def);
+            double emittedTip = TipChordMeters(def);
             if (!TipChord.Meets(emittedTip, emittedRoot))
                 throw new ContractError(TipChord.RefusalCode, TipChord.TypedRefusalReason(emittedRoot));
 
@@ -4094,8 +4345,8 @@ public sealed class AuthoringSession : IDisposable
             Guard.Require(parsed.SurfaceHash == candidate.SurfaceHash, "DOC-INTEGRITY");
 
             var def = parsed.Definition!;
-            double rootChord = WingEstimates.Chord(def, 0);
-            double tipChord = WingEstimates.Chord(def, 1);
+            double rootChord = RootChordMeters(def);
+            double tipChord = TipChordMeters(def);
             if (!TipChord.Meets(tipChord, rootChord))
                 throw new ContractError(TipChord.RefusalCode, TipChord.TypedRefusalReason(rootChord));
 
@@ -4421,6 +4672,16 @@ public static class NativeProject
         "tip-cap" => edit.Curve is null && edit.Rule is null && edit.VertexId is "open" or "rounded",
         "tip-tangent" => edit.Curve is "leading" or "trailing" && edit.Rule is "free" or "vertical" && edit.VertexId == child.Curves[edit.Curve].Ids[^1],
         "tip-radius" => edit.Curve is "leading" or "trailing" && edit.Rule is null && edit.VertexId == child.Curves[edit.Curve].Ids[^1],
+        // FoilDSL 4.3 tip corners (docs/design/tip-corner-fillet.md §2.4): a radius edit names its corner point and never
+        // lands under Round tip; a shape edit names the shape the child has.
+        "tip-corner" => edit.Curve is "leading" or "trailing" && edit.Rule is null && edit.VertexId == child.Curves[edit.Curve].Ids[^1] && !child.Corners.Round,
+        "tip-corner-shape" => edit.Curve is null && edit.Rule is null && edit.VertexId switch
+        {
+            "sharp" => child.Corners.IsSharp,
+            "round" => child.Corners.Round,
+            "radius" => !child.Corners.Round && !child.Corners.IsSharp,
+            _ => false
+        },
         // Wave 14 Area 4 Optimization accepted candidate receipt (docs/design/local-optimization.md §2).
         "optimize-candidate" => edit.Curve is null && edit.Rule is null && optCandidateExists is not null && optCandidateExists(edit.VertexId),
         _ => false

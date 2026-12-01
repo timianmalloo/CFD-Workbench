@@ -46,6 +46,9 @@ public static class TipChord
     /// <summary>Ruling 96 (COPY-244): the drag hold at the tip minimum.</summary>
     public const string HoldTipTemplate = "Tip chord is at its minimum, <min>.";
 
+    /// <summary>RTIP2-COPY-11: the drag hold at the minimum flat tip edge when a tip corner is rounded.</summary>
+    public const string HoldFlatTemplate = "Flat tip edge is at its minimum, <min>. Reduce a corner radius to move the corner further.";
+
     /// <summary>Ruling 96 (COPY-245): the drag hold at the root maximum.</summary>
     public const string HoldRootTemplate = "Root chord is at its maximum, <max>, for a <tip> tip. Widen the tip first.";
 
@@ -69,7 +72,7 @@ public static class TipChord
     /// <summary>The status line of a held drag frame, root first when the root is held (Ruling 96).</summary>
     public static string HoldText(GestureLimit limit) => limit.Kind switch
     {
-        GestureLimitKind.TipMinimum => HoldTipTemplate.Replace("<min>", FormatMm(limit.LimitMeters)),
+        GestureLimitKind.TipMinimum => (limit.FlatTipEdge ? HoldFlatTemplate : HoldTipTemplate).Replace("<min>", FormatMm(limit.LimitMeters)),
         GestureLimitKind.RootMaximum => HoldRootTemplate.Replace("<max>", FormatMm(limit.LimitMeters)).Replace("<tip>", FormatMm(limit.OtherChordMeters)),
         _ => AlreadyUnderText
     };

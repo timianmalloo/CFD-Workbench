@@ -1,0 +1,258 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using CfdWorkbench.Core;
+using static CfdWorkbench.Core.Tests.IdentityTests;
+
+namespace CfdWorkbench.Core.Tests;
+
+/// <summary>
+/// T-TC-04 (docs/design/tip-corner-fillet.md §5): the session edits of FoilDSL 4.3 tip corners. Set a radius, pick a
+/// shape, undo to the 4.1 bytes, drag a corner, refusals that keep the bytes, receipts on reopen and zero-PII telemetry.
+/// </summary>
+internal static class TipCornerSessionTests
+{
+    private static readonly UTF8Encoding Utf8 = new(false, true);
+    private const string LegacyCopy = "This edge uses the earlier tip tangent. Set its tip tangent to Free first.";
+
+    internal static void Run()
+    {
+        Check("TipCorner_04_SetRadiusUndoAndRefusalsKeepBytes", T04_SetRadiusUndoAndRefusals);
+        Check("TipCorner_04_ShapeSharpRadiusRoundAndLegacyLock", T04_Shapes);
+        Check("TipCorner_04_CornerDragKeepsRadiiAndHoldsAtFlat", T04_CornerDrag);
+        Check("TipCorner_04_ReceiptsReopenForgedAndTelemetry", T04_ReceiptsAndTelemetry);
+    }
+
+    private static string Id() => Guid.NewGuid().ToString("D");
+    private static void True(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+
+    /// <summary>The spec A3 wing: root chord 112.4 mm, corners at LE 26 mm and TE 86 mm (corner chord 60 mm).</summary>
+    private static byte[] A3Wing(string name = "Test Foil") => RoundedTipTests.BuildFoil("4.1", 457.5,
+        "degree 3 knots [0, 0, 0, 0, 1, 1, 1, 1] points [(0, 0), (0.33, 0), (0.67, 12), (1, 26)] ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\"]",
+        "degree 3 knots [0, 0, 0, 0, 1, 1, 1, 1] points [(0, 112.4), (0.33, 112.4), (0.67, 100), (1, 86)] ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\"]",
+        "tip open", name: name);
+
+    private static Definition Accepted(AuthoringSession session) => FoilSource.Parse(session.Snapshot().Source).Definition!;
+
+    private static string Mm(double meters) => (meters * 1e3).ToString("0.00", CultureInfo.InvariantCulture);
+
+    private static AuthoringSession Opened(byte[] source)
+    {
+        var session = new AuthoringSession();
+        session.Open(source, Id(), acceptIdInsertion: true);
+        return session;
+    }
+
+    private static void T04_SetRadiusUndoAndRefusals()
+    {
+        using var session = Opened(A3Wing());
+        byte[] start = session.Snapshot().Source;
+        var sharp = Accepted(session);
+        True(TipCornerMath.MaxRadiusMeters(sharp, "leading") > 0.018 && TipCornerMath.MaxRadiusMeters(sharp, "trailing") > 0.010, "fixture: 18 / 10 mm fit");
+
+        var le = session.SetTipCornerRadius(Id(), "leading", 0.018);
+        True(le.Committed, $"LE 18 mm commits: {le.Code} {le.Reason}");
+        True(Utf8.GetString(session.Snapshot().Source).StartsWith("foildsl \"4.3\"", StringComparison.Ordinal), "the commit upgrades the header to 4.3");
+        Equal(new TipCorners(0.018, 0, false), Accepted(session).Corners);
+        Equal((double?)0.018, le.RadiusMeters);
+        True(session.SetTipCornerRadius(Id(), "trailing", 0.010).Committed, "TE 10 mm commits");
+        Equal(new TipCorners(0.018, 0.010, false), Accepted(session).Corners);
+        Equal(sharp.Curves["leading"].Points[^1][1], Accepted(session).Curves["leading"].Points[^1][1]);
+
+        var state = TipCornerState.Of(session.Snapshot().Source)!;
+        Equal("radius", state.Shape);
+        Equal((double?)0.018, state.LeadingRadiusMeters);
+        Equal((double?)0.010, state.TrailingRadiusMeters);
+        True(Math.Abs(state.CornerChordMeters - 0.060) < 1e-12, "corner chord 60 mm");
+        True(state.LeadingBlendMeters > 0.015 && state.TrailingBlendMeters > 0.008, "both blends use tip edge");
+        True(Math.Abs(state.CornerChordMeters - state.LeadingBlendMeters!.Value - state.TrailingBlendMeters!.Value - state.FlatTipEdgeMeters!.Value) < 1e-12, "flat = corner chord − blends");
+        Equal(0.005, state.MinimumMeters);
+        True(state.LeadingMaxRadiusMeters > 0.018 && state.TrailingMaxRadiusMeters > 0.010, "max radii above the stored radii");
+
+        // Each commit is one undo step; two undos restore the 4.1 bytes, header included.
+        session.Undo(Id());
+        Equal(new TipCorners(0.018, 0, false), Accepted(session).Corners);
+        session.Undo(Id());
+        True(session.Snapshot().Source.AsSpan().SequenceEqual(start), "Undo restores the original 4.1 bytes");
+        session.Redo(Id()); session.Redo(Id());
+
+        // Too large: the flat tip edge would fall below the minimum (RTIP2-COPY-04). The bytes do not move.
+        byte[] before = session.Snapshot().Source;
+        var current = Accepted(session);
+        True(TipCornerMath.Blend(current, "leading", 0.060) is not null, "fixture: a 60 mm blend still fits the edge");
+        double max = TipCornerMath.MaxRadiusMeters(current, "leading");
+        var tooBig = session.SetTipCornerRadius(Id(), "leading", 0.060);
+        Equal(false, tooBig.Committed);
+        Equal(TipCornerMath.BoundsCode, tooBig.Code);
+        Equal((double?)max, tooBig.LimitMeters);
+        Equal($"A 60.00 mm radius leaves less than 5.00 mm of flat tip edge (the minimum tip chord). Largest that fits: {Mm(max)} mm.", tooBig.Reason);
+        True(session.Snapshot().Source.AsSpan().SequenceEqual(before), "a refusal keeps the accepted bytes");
+
+        // The blend would leave the edge (RTIP2-COPY-05).
+        True(TipCornerMath.Blend(current, "leading", 0.5) is null, "fixture: a 500 mm blend does not fit the edge");
+        var offEdge = session.SetTipCornerRadius(Id(), "leading", 0.5);
+        Equal(TipCornerMath.BoundsCode, offEdge.Code);
+        Equal($"A 500.00 mm radius needs more of the edge than its last control point allows. Largest that fits: {Mm(max)} mm.", offEdge.Reason);
+        True(session.Snapshot().Source.AsSpan().SequenceEqual(before), "a refusal keeps the accepted bytes");
+
+        Equal("DSL-UNIT", session.SetTipCornerRadius(Id(), "leading", -0.001).Code);
+        Equal("DSL-UNIT", session.SetTipCornerRadius(Id(), "leading", double.NaN).Code);
+        Equal("DSL-TARGET", session.SetTipCornerRadius(Id(), "twist", 0.01).Code);
+
+        // "Use <max> mm" commits exactly the named value.
+        var useMax = session.SetTipCornerRadius(Id(), "leading", tooBig.LimitMeters!.Value);
+        True(useMax.Committed, $"the largest radius that fits commits: {useMax.Code} {useMax.Reason}");
+        Equal(max, Accepted(session).Corners.Leading);
+
+        // 0 on both edges is sharp: no clause.
+        True(session.SetTipCornerRadius(Id(), "leading", 0).Committed, "LE 0 commits");
+        True(session.SetTipCornerRadius(Id(), "trailing", 0).Committed, "TE 0 commits");
+        True(Accepted(session).Corners.IsSharp, "both 0 is sharp");
+        Equal(false, Utf8.GetString(session.Snapshot().Source).Contains("corners", StringComparison.Ordinal));
+    }
+
+    private static void T04_Shapes()
+    {
+        using var session = Opened(A3Wing());
+        // A fresh wing seeds 12 / 8 mm.
+        var seeded = session.SetTipCornerShape(Id(), "radius");
+        True(seeded.Committed, $"Rounded corners commits: {seeded.Code} {seeded.Reason}");
+        Equal(new TipCorners(0.012, 0.008, false), Accepted(session).Corners);
+        True(session.SetTipCornerRadius(Id(), "leading", 0.018).Committed, "LE 18");
+
+        var round = session.SetTipCornerShape(Id(), "round");
+        True(round.Committed, $"Round tip commits: {round.Code} {round.Reason}");
+        Equal(true, Accepted(session).Corners.Round);
+        var state = TipCornerState.Of(session.Snapshot().Source)!;
+        Equal("round", state.Shape);
+        True(Math.Abs(state.FlatTipEdgeMeters!.Value - state.MinimumMeters) <= 1e-5, "round tip keeps the minimum flat");
+        Equal(state.LeadingRadiusMeters, state.TrailingRadiusMeters);
+
+        byte[] roundBytes = Bytes(session);
+        var locked = session.SetTipCornerRadius(Id(), "leading", 0.01);
+        Equal("DSL-LOCK", locked.Code);
+        Equal("Set by Round tip", locked.Reason);
+        True(Bytes(session).AsSpan().SequenceEqual(roundBytes), "a refusal keeps the accepted bytes");
+
+        True(session.SetTipCornerShape(Id(), "sharp").Committed, "Sharp commits");
+        True(Accepted(session).Corners.IsSharp, "Sharp removes the clause");
+        Equal(false, Utf8.GetString(Bytes(session)).Contains("corners", StringComparison.Ordinal));
+
+        // Rounded corners from Sharp seeds the last non-zero radii.
+        True(session.SetTipCornerShape(Id(), "radius").Committed, "Rounded corners again");
+        Equal(new TipCorners(0.018, 0.008, false), Accepted(session).Corners);
+        Equal("DSL-TARGET", session.SetTipCornerShape(Id(), "oval").Code);
+
+        // Round tip on a corner chord below the minimum is the tip-chord refusal.
+        byte[] smallTip = RoundedTipTests.BuildFoil("4.1", 457.5,
+            "degree 3 knots [0, 0, 0, 0, 1, 1, 1, 1] points [(0, 0), (0.33, 0), (0.67, 25), (1, 50)] ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\"]",
+            "degree 3 knots [0, 0, 0, 0, 1, 1, 1, 1] points [(0, 112.4), (0.33, 112.4), (0.67, 85), (1, 54)] ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\"]");
+        using var small = Opened(smallTip);
+        byte[] smallBefore = Bytes(small);
+        Equal(TipChord.RefusalCode, small.SetTipCornerShape(Id(), "round").Code);
+        True(Bytes(small).AsSpan().SequenceEqual(smallBefore), "a refusal keeps the accepted bytes");
+
+        // A legacy vertical tip tangent locks that edge's corner (RTIP2-COPY-08).
+        using var legacy = Opened(A3Wing());
+        True(legacy.SetTipTangent(Id(), "leading", true).Committed, "legacy vertical LE tangent");
+        byte[] legacyBefore = Bytes(legacy);
+        var lockedLe = legacy.SetTipCornerRadius(Id(), "leading", 0.01);
+        Equal("DSL-LOCK", lockedLe.Code);
+        Equal(LegacyCopy, lockedLe.Reason);
+        var lockedRound = legacy.SetTipCornerShape(Id(), "round");
+        Equal("DSL-LOCK", lockedRound.Code);
+        True(Bytes(legacy).AsSpan().SequenceEqual(legacyBefore), "refusals keep the accepted bytes");
+    }
+
+    private static byte[] Bytes(AuthoringSession session) => session.Snapshot().Source;
+
+    private static GestureFrame DragCorner(AuthoringSession session, string rail, double deltaMeters)
+    {
+        var view = Planform.View(Bytes(session), "Accepted", 0);
+        var point = (rail == "leading" ? view.Leading : view.Trailing).Points[^1];
+        var draft = session.BeginPointGesture(Id(), rail, point.Id);
+        return session.UpdatePointGesture(draft.Id, draft.Generation, point.SpanMeters, point.Ordinate + deltaMeters);
+    }
+
+    private static void T04_CornerDrag()
+    {
+        using var session = Opened(A3Wing());
+        True(session.SetTipCornerRadius(Id(), "leading", 0.018).Committed, "LE 18");
+        True(session.SetTipCornerRadius(Id(), "trailing", 0.010).Committed, "TE 10");
+        double flat0 = TipCornerState.Of(Bytes(session))!.FlatTipEdgeMeters!.Value;
+
+        // US-RT2: drag the LE corner 4 mm aft. The radii stay, the blend follows and the flat shrinks by about 4 mm.
+        var aft = DragCorner(session, "leading", 0.004);
+        Equal(null, aft.Limit);
+        session.Apply(Id(), session.Validate(aft.Draft.Id, aft.Draft.Generation));
+        Equal(new TipCorners(0.018, 0.010, false), Accepted(session).Corners);
+        True(Utf8.GetString(Bytes(session)).StartsWith("foildsl \"4.3\"", StringComparison.Ordinal), "the drag keeps the 4.3 header");
+        double flat1 = TipCornerState.Of(Bytes(session))!.FlatTipEdgeMeters!.Value;
+        True(Math.Abs(flat0 - flat1 - 0.004) < 0.0005, $"flat shrinks by about 4 mm: {Mm(flat0)} → {Mm(flat1)}");
+
+        // A drag that would leave less than the minimum flat holds at it, with RTIP2-COPY-11.
+        var held = DragCorner(session, "trailing", -0.050);
+        True(held.Limit is { Kind: GestureLimitKind.TipMinimum, FlatTipEdge: true }, "the drag holds at the flat minimum");
+        Equal("Flat tip edge is at its minimum, 5 mm. Reduce a corner radius to move the corner further.", TipChord.HoldText(held.Limit!));
+        double heldFlat = TipCornerState.Of(held.Draft.Bytes)!.FlatTipEdgeMeters!.Value;
+        True(heldFlat >= 0.005 - 1e-9 && heldFlat < 0.005 + 2e-5, "held at the minimum flat: " + Mm(heldFlat));
+        session.Apply(Id(), session.Validate(held.Draft.Id, held.Draft.Generation));
+        Equal(new TipCorners(0.018, 0.010, false), Accepted(session).Corners);
+
+        // A point edit re-prints the rail (PrintCurve) and keeps the corners and the 4.3 header.
+        session.ApplyPointCommand(Id(), new PointCommand.AddPoint("leading", 0.5));
+        Equal(new TipCorners(0.018, 0.010, false), Accepted(session).Corners);
+        Equal("4.3", Accepted(session).Version);
+
+        // A sharp wing keeps the tip-chord hold copy.
+        using var sharp = Opened(A3Wing());
+        var sharpHeld = DragCorner(sharp, "trailing", -0.058);
+        True(sharpHeld.Limit is { Kind: GestureLimitKind.TipMinimum, FlatTipEdge: false }, "a sharp drag holds at the tip chord minimum");
+        Equal("Tip chord is at its minimum, 5 mm.", TipChord.HoldText(sharpHeld.Limit!));
+        sharp.Cancel(sharpHeld.Draft.Id);
+    }
+
+    private static void T04_ReceiptsAndTelemetry()
+    {
+        const string secret = "SecretUserWing_C_Users_Alice";
+        using var session = Opened(A3Wing(secret));
+        string radiusOp = Id(), shapeOp = Id();
+        True(session.SetTipCornerRadius(radiusOp, "leading", 0.018).Committed, "LE 18");
+        True(session.SetTipCornerShape(shapeOp, "round").Committed, "round");
+        // A retried operation id returns the same accepted revision.
+        var retried = session.SetTipCornerShape(shapeOp, "round");
+        Equal(session.Snapshot().AcceptedId, retried.AcceptedId);
+        session.SetTipCornerRadius(Id(), "leading", 0.01);   // refused under Round tip: telemetry records it
+
+        var env = session.Envelope();
+        Equal("tip-corner", env.Accepted[^2].Edit!.Rail);
+        Equal("leading", env.Accepted[^2].Edit!.Curve);
+        Equal("tip-corner-shape", env.Accepted[^1].Edit!.Rail);
+        Equal("round", env.Accepted[^1].Edit!.VertexId);
+        using (var reopened = new AuthoringSession())
+        {
+            reopened.Reopen(session.SaveImage());
+            Equal(true, Accepted(reopened).Corners.Round);
+        }
+
+        void Forged(int index, Func<EditReceipt, EditReceipt> forge)
+        {
+            var rows = env.Accepted.ToArray();
+            rows[index] = rows[index] with { Edit = forge(rows[index].Edit!) };
+            byte[] image = NativeProject.Encode(env with { Accepted = rows });
+            Refuses("DOC-REFERENCE", () => { using var s = new AuthoringSession(); s.Reopen(image); });
+        }
+        Forged(env.Accepted.Length - 2, edit => edit with { Rule = "vertical" });
+        Forged(env.Accepted.Length - 2, edit => edit with { Curve = "twist" });
+        Forged(env.Accepted.Length - 1, edit => edit with { VertexId = "sharp" });
+        Forged(env.Accepted.Length - 1, edit => edit with { Curve = "leading" });
+
+        var events = session.ReadLocalEvents();
+        True(events.Any(e => e.TipEdit is { Kind: "corner", Rail: "leading", Outcome: "ok" }), "tip.edit corner recorded");
+        True(events.Any(e => e.TipEdit is { Kind: "corner-shape", Rail: null, Outcome: "ok" }), "tip.edit corner-shape recorded");
+        True(events.Any(e => e.TipEdit is { Kind: "corner", Outcome: "refused", Code: "DSL-LOCK" }), "the refusal is recorded");
+        string serialized = JsonSerializer.Serialize(events);
+        foreach (string forbidden in new[] { secret, "Alice", "cv-3", radiusOp, shapeOp })
+            True(!serialized.Contains(forbidden, StringComparison.OrdinalIgnoreCase), "telemetry must not contain " + forbidden);
+    }
+}
