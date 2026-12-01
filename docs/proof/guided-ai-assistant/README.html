@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>Proof Pack — Option A: Integrated Guided AI Assistant &amp; Conversational CAD Edit Experience</h1>
+<ul><li><strong>Branch:</strong> <code>feat/guided-ai-assistant</code></li><li><strong>Design basis:</strong> <code>docs/design/guided-ai-assistant.md</code> (<code>design-guided-ai-assistant</code>)</li><li><strong>Specification:</strong> <code>docs/specs/guided-ai-assistant.md</code> (<code>spec-guided-ai-assistant</code>, copy IDs <code>COPY-946..COPY-967</code>)</li><li><strong>Copy registration:</strong> <code>DESIGN.md</code> (<code>COPY-946..COPY-967</code>, <code>proposed</code>; <code>COPY-943..COPY-945</code> untouched)</li></ul>
+<h2>1. Red-First TDD Evidence</h2>
+<p>Before adding any production implementation files, all four test suites (<code>GuidedAssistantCoreTests.cs</code>, <code>GuidedAssistantServiceTests.cs</code>, <code>GuidedAssistantCliTests.cs</code>, <code>GuidedAssistantDesktopTests.cs</code>) were written and registered in their respective harnesses, then built with <code>dotnet build CFDWorkbench.slnx</code>:</p>
+<ul><li><strong>Observed RED result:</strong> Build exited <code>1</code> with <code>80 Error(s)</code> across <code>Core.Tests</code>, <code>Analysis.Tests</code>, <code>Cli.Tests</code>, and <code>Desktop.Tests</code> on missing <code>GuidedAssistantCompiler</code>, <code>GuidedNextActionEngine</code>, <code>ArHoldPolicy</code>, <code>GuidedAssistantService</code>, <code>GuidedAssistantSidebar</code>, <code>GuidedSidebarState</code>, <code>ApplyGuidedEditPreviewAsync</code>, and <code>GeometryEditOp</code> extended parameters.</li><li><strong>Observed GREEN result:</strong> After implementing pure Core, Analysis, CLI, and Desktop slices, non-incremental Debug and Release builds succeeded with <code>0 Error(s)</code>, and all test projects passed with <code>0 failed</code>.</li></ul>
+<h2>2. Live Mutant Kills (All 4 Mutants Killed &amp; Reverted)</h2>
+<table><thead><tr><th>Mutant ID</th><th>Fault Injected</th><th>Killing Test</th><th>Observed Failure</th><th>Status</th></tr></thead><tbody><tr><td><strong>M1</strong></td><td>Bypassed <code>AI-BASE-DRIFT</code> check in <code>AuthoringSession.CommitGuidedEdit</code></td><td><code>GuidedAssistant_BaseRevisionDrift_BlocksCommitAndLeavesRevisionIntact</code></td><td><code>InvalidOperationException: Expected refusal AI-BASE-DRIFT</code></td><td><strong>KILLED &amp; reverted</strong></td></tr><tr><td><strong>M2</strong></td><td>Bypassed <code>TipChord.Admits</code> check in <code>GuidedAssistantCompiler.CompilePreview</code> &amp; <code>SetDrivingDimension</code></td><td><code>GuidedAssistant_Scenario2_Ar10_AllThreeHoldPolicies_AndTipChordFloorRefusal</code></td><td><code>InvalidOperationException: Expected False; actual True</code></td><td><strong>KILLED &amp; reverted</strong></td></tr><tr><td><strong>M3</strong></td><td>Bypassed <code>AI-03</code> <code>FindUnsupportedNumeral</code> check in <code>AssistantValidators.CheckExplanationTextSafety</code></td><td><code>GuidedAssistant_Validators_RawCoordsForbiddenFieldsAndContextualQaSafety</code></td><td><code>InvalidOperationException: Expected Withheld; actual Shown</code></td><td><strong>KILLED &amp; reverted</strong></td></tr><tr><td><strong>M4</strong></td><td>Bypassed <code>LAB-01</code> <code>Lab01CopyLint.CheckText</code> check in <code>AssistantValidators.CheckExplanationTextSafety</code></td><td><code>GuidedAssistant_Validators_RawCoordsForbiddenFieldsAndContextualQaSafety</code></td><td><code>InvalidOperationException: Expected Withheld; actual Shown</code></td><td><strong>KILLED &amp; reverted</strong></td></tr></tbody></table>
+<h2>3. Verification Summary</h2>
+<h3>Automated Test Runs (Release <code>-c Release</code>)</h3>
+<table><thead><tr><th>Test Project / Mode</th><th>Total</th><th>Passed</th><th>Skipped</th><th>Failed</th></tr></thead><tbody><tr><td><code>CfdWorkbench.Core.Tests</code> (full harness, combined post-merge)</td><td>1067</td><td>1060</td><td>7</td><td>0</td></tr><tr><td><code>CfdWorkbench.Analysis.Tests</code> (full harness, incl. <code>ArchitectureTests</code>)</td><td>385</td><td>384</td><td>1</td><td>0</td></tr><tr><td><code>CfdWorkbench.Cli.Tests</code> (full harness)</td><td>54</td><td>53</td><td>1</td><td>0</td></tr><tr><td><code>CfdWorkbench.Desktop.Tests</code> (full harness, incl. <code>--guided-ai</code> 5/5, <code>--wave11-ai</code> 10/10, <code>--ui-w7-analysis</code> 8/8)</td><td>1023</td><td>1022</td><td>1</td><td>0</td></tr><tr><td><code>Python unittest</code></td><td>11</td><td>11</td><td>0</td><td>0</td></tr></tbody></table>
+<h3>Static Gates</h3>
+<table><thead><tr><th>Gate Command</th><th>Exit Code</th><th>Result</th></tr></thead><tbody><tr><td><code>py -3 tools/store_subset.py</code></td><td>0</td><td><code>STORE-SUBSET ok: 116 store check(s) partitioned</code></td></tr><tr><td><code>py -3 tools/check-foildsl-spec-sync.py</code></td><td>0</td><td><code>foildsl spec sync ok: src/CfdWorkbench.Core/FoilSource.cs unchanged on this branch</code></td></tr><tr><td><code>py -3 tools/check-event-subscribers.py</code></td><td>0</td><td><code>check-event-subscribers: 71 event(s), 4 allowed, 0 finding(s)</code></td></tr><tr><td><code>py -3 docs/ai-forward-pack/scripts/xaml-token-lint.py src/CfdWorkbench.Desktop</code></td><td>0</td><td><code>clean - no XAML token findings</code></td></tr><tr><td><code>py -3 tools/check-proof-pii.py</code></td><td>0</td><td><code>PROOF-PII ok: 0 Windows user paths or machine SIDs</code></td></tr><tr><td><code>py -3 docs/ai-forward-pack/scripts/design-lint.py --strict DESIGN.md</code></td><td>0</td><td><code>clean - all token references resolve (0 warning(s)).</code></td></tr></tbody></table>
+<h2>4. Reproduction Commands</h2>
+<pre><code class="language-bash">dotnet build CFDWorkbench.slnx -c Release --no-incremental
+dotnet test tests/CfdWorkbench.Core.Tests/CfdWorkbench.Core.Tests.csproj -c Release --no-build
+dotnet test tests/CfdWorkbench.Analysis.Tests/CfdWorkbench.Analysis.Tests.csproj -c Release --no-build
+dotnet test tests/CfdWorkbench.Cli.Tests/CfdWorkbench.Cli.Tests.csproj -c Release --no-build
+dotnet run -c Release --no-build --project tests/CfdWorkbench.Desktop.Tests/CfdWorkbench.Desktop.Tests.csproj -- --harness --guided-ai
+python3 tools/store_subset.py
+python3 tools/check-foildsl-spec-sync.py
+python3 tools/check-event-subscribers.py
+python3 docs/ai-forward-pack/scripts/xaml-token-lint.py src/CfdWorkbench.Desktop
+python3 tools/check-proof-pii.py
+python3 docs/ai-forward-pack/scripts/design-lint.py --strict DESIGN.md</code></pre></main></body></html>

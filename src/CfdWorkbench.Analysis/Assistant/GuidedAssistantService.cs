@@ -293,7 +293,10 @@ public sealed class GuidedAssistantService
                 return new(false, null, null, null, null, null, null, false);
 
             var est = WingEstimates.From(foilBytes, "preview", 0);
-            bool isRoundedTip = est.OverallSpanMeters > est.SpanMeters + 1e-6;
+            bool isRoundedTip = string.Equals(
+                GuidedNextActionEngine.InspectContext(foilBytes, "preview", "").TipMode,
+                "rounded",
+                StringComparison.OrdinalIgnoreCase);
             var settings = wingMethod.Settings;
             var etas = settings.SectionEtas!;
             var xs = settings.SectionXs!;

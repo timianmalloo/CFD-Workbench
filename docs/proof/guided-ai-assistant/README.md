@@ -1,3 +1,23 @@
+---
+id: proof-guided-ai-assistant
+title: "Proof: Option A Integrated Guided AI Assistant & Conversational CAD Edit Experience"
+type: proof-pack
+status: active
+owner: "@timianmalloo"
+phase: implement
+tags: [assistant, guided-ai, cad-edit, byok, tdd, mutants]
+links:
+  - { to: design-guided-ai-assistant, rel: implements }
+  - { to: spec-guided-ai-assistant, rel: relates-to }
+  - { to: design-byok-assistants, rel: relates-to }
+review-by: "2027-02-28"
+summary: >-
+  End-to-end proof pack for Option A Integrated Guided AI Assistant across Core, Analysis, CLI, and Desktop
+  (4 canonical conversational CAD scenarios, AR hold policies, TipChord refusal + feasible repair, Tier-0 Guide,
+  AI-04 read-only payload inspector, loopback free-text Edit Wing, 3-theme brush resolution, red-first TDD,
+  4 live mutants killed, and combined integrated verification).
+---
+
 # Proof Pack — Option A: Integrated Guided AI Assistant & Conversational CAD Edit Experience
 
 - **Branch:** `feat/guided-ai-assistant`
@@ -27,14 +47,11 @@ Before adding any production implementation files, all four test suites (`Guided
 
 | Test Project / Mode | Total | Passed | Skipped | Failed |
 |---|---:|---:|---:|---:|
-| `CfdWorkbench.Core.Tests` (full harness) | 1063 | 1056 | 7 | 0 |
-| `CfdWorkbench.Analysis.Tests` (full harness, incl. `ArchitectureTests`) | 382 | 381 | 1 | 0 |
-| `CfdWorkbench.Cli.Tests` (full harness) | 53 | 52 | 1 | 0 |
-| `CfdWorkbench.Desktop.Tests --guided-ai` | 4 | 4 | 0 | 0 |
-| `CfdWorkbench.Desktop.Tests --wave11-ai` | 9 | 9 | 0 | 0 |
-| `CfdWorkbench.Desktop.Tests --notebook` | 8 | 8 | 0 | 0 |
-| `CfdWorkbench.Desktop.Tests --ui-w7-cad` | 7 | 7 | 0 | 0 |
-| `CfdWorkbench.Desktop.Tests --ui-w7-analysis` (incl. `TokenDisciplineTests`, 92 C# files, 0 findings) | 8 | 8 | 0 | 0 |
+| `CfdWorkbench.Core.Tests` (full harness, combined post-merge) | 1067 | 1060 | 7 | 0 |
+| `CfdWorkbench.Analysis.Tests` (full harness, incl. `ArchitectureTests`) | 385 | 384 | 1 | 0 |
+| `CfdWorkbench.Cli.Tests` (full harness) | 54 | 53 | 1 | 0 |
+| `CfdWorkbench.Desktop.Tests` (full harness, incl. `--guided-ai` 5/5, `--wave11-ai` 10/10, `--ui-w7-analysis` 8/8) | 1023 | 1022 | 1 | 0 |
+| `Python unittest` | 11 | 11 | 0 | 0 |
 
 ### Static Gates
 

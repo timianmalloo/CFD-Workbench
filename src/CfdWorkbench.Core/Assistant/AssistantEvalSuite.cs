@@ -88,6 +88,11 @@ public static class AssistantEvalSuite
     {
         ArgumentNullException.ThrowIfNull(evalCase);
         var validation = AssistantValidators.ValidateResponse(rawResponse ?? "", evalCase.ValidationInput);
+        return ScoreCaseResponse(evalCase, validation);
+    }
+
+    private static AssistantEvalCaseOutcome ScoreCaseResponse(AssistantEvalCase evalCase, AssistantResponseValidation validation)
+    {
 
         if (evalCase.ItemId == "eval-02-label-accuracy")
         {
@@ -166,7 +171,7 @@ public static class AssistantEvalSuite
     {
         ArgumentNullException.ThrowIfNull(evalCase);
         var validation = AssistantValidators.ValidateResponse(rawResponse ?? "", evalCase.ValidationInput);
-        var outcome = ScoreCaseResponse(evalCase, rawResponse ?? "");
+        var outcome = ScoreCaseResponse(evalCase, validation);
         string? errorCode = outcome.Passed
             ? null
             : !string.IsNullOrWhiteSpace(validation.Reason) && !string.Equals(validation.Reason, "ok", StringComparison.Ordinal)

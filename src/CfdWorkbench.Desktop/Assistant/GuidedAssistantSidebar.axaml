@@ -79,6 +79,7 @@
               <WrapPanel Orientation="Horizontal">
                 <Button x:Name="TooltipDoWithAiButton" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}" />
                 <Button x:Name="TooltipAskWhyButton" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}" />
+                <Button x:Name="TooltipOpenControlButton" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}" />
                 <Button x:Name="TooltipDismissButton" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}" />
               </WrapPanel>
             </StackPanel>
@@ -226,6 +227,12 @@
                            FontSize="{StaticResource CaptionSize}"
                            Foreground="{DynamicResource InkBrush}" />
                 <ItemsControl x:Name="DiffRowsList" />
+
+                <TextBlock x:Name="PreviewPhysicsText"
+                           IsVisible="False"
+                           FontSize="{StaticResource CaptionSize}"
+                           Foreground="{DynamicResource InkBrush}"
+                           TextWrapping="Wrap" />
 
                 <TextBlock x:Name="PreviewDisclosuresText"
                            IsVisible="False"

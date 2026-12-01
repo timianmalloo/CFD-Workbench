@@ -80,6 +80,7 @@ public partial class GuidedAssistantSidebar : UserControl
     public event Action<GeometryEditDraftSpec>? FeasibleRepairRequested;
     public event Action? UndoLastAiEditRequested;
     public event Action? OpenNotebookRequested;
+    public event Action<string>? OpenControlRequested;
 
     private void InitializeCopy()
     {
@@ -97,6 +98,7 @@ public partial class GuidedAssistantSidebar : UserControl
         TooltipsToggleButton.Content = GuidedAssistantCopy.TooltipsOff;
         TooltipDoWithAiButton.Content = GuidedAssistantCopy.TooltipDoWithAi;
         TooltipAskWhyButton.Content = GuidedAssistantCopy.TooltipAskWhy;
+        TooltipOpenControlButton.Content = GuidedAssistantCopy.TooltipOpenControl;
         TooltipDismissButton.Content = GuidedAssistantCopy.TooltipDismiss;
 
         AskPromptBox.Watermark = GuidedAssistantCopy.AskPromptPlaceholder;
@@ -149,6 +151,7 @@ public partial class GuidedAssistantSidebar : UserControl
         OpenNotebookButton.Click += OnOpenNotebookClick;
         TooltipDoWithAiButton.Click += OnTooltipDoWithAiClick;
         TooltipAskWhyButton.Click += OnTooltipAskWhyClick;
+        TooltipOpenControlButton.Click += OnTooltipOpenControlClick;
         TooltipDismissButton.Click += OnTooltipDismissClick;
         KeyDown += OnSidebarKeyDown;
     }
@@ -181,6 +184,7 @@ public partial class GuidedAssistantSidebar : UserControl
         OpenNotebookButton.Click -= OnOpenNotebookClick;
         TooltipDoWithAiButton.Click -= OnTooltipDoWithAiClick;
         TooltipAskWhyButton.Click -= OnTooltipAskWhyClick;
+        TooltipOpenControlButton.Click -= OnTooltipOpenControlClick;
         TooltipDismissButton.Click -= OnTooltipDismissClick;
         KeyDown -= OnSidebarKeyDown;
     }
@@ -386,6 +390,26 @@ public partial class GuidedAssistantSidebar : UserControl
         UpdateStateVisuals();
     }
 
+    public void FocusEditPrompt()
+    {
+        SelectTab(GuidedSidebarTab.EditWing);
+        EditPromptBox.Focus();
+    }
+
+    public void ShowEditRefusal(string message, string? errorCode = null)
+    {
+        ActiveTab = GuidedSidebarTab.EditWing;
+        activePreview = null;
+        RefusedFloorText.Text = string.IsNullOrWhiteSpace(errorCode) ? message : $"{message} ({errorCode})";
+        UseFeasibleBoundButton.IsVisible = false;
+        RefusedFloorBanner.IsVisible = true;
+        BaseDriftBanner.IsVisible = false;
+        PreviewCard.IsVisible = false;
+        ApplyChangeButton.IsEnabled = false;
+        CurrentState = GuidedSidebarState.RefusedFloor;
+        UpdateStateVisuals();
+    }
+
     private void PopulatePreviewRows(CadEditPreview preview)
     {
         TypedOpsList.ItemsSource = preview.Operations.Select(FormatOp).ToArray();
@@ -413,6 +437,26 @@ public partial class GuidedAssistantSidebar : UserControl
         else
         {
             HoldPolicyPanel.IsVisible = false;
+        }
+
+        if (preview.PhysicsPreview is { EvaluatedLocally: true } phys)
+        {
+            var lines = new List<string>();
+            if (phys.TakeoffSpeedKnBefore is { } v0 && phys.TakeoffSpeedKnAfter is { } v1)
+                lines.Add(string.Create(CultureInfo.InvariantCulture, $"Takeoff speed (local): {v0:0.0} → {v1:0.0} kn"));
+            if (phys.MinusCpMin22KnBefore is { } cp0 && phys.MinusCpMin22KnAfter is { } cp1)
+                lines.Add(string.Create(CultureInfo.InvariantCulture, $"22 kn −Cp_min: {cp0:0.00} → {cp1:0.00}"));
+            if (phys.CavitationMarginRatio22KnBefore is { } m0 && phys.CavitationMarginRatio22KnAfter is { } m1)
+                lines.Add(string.Create(CultureInfo.InvariantCulture, $"22 kn σ/(−Cp_min): {m0:0.00} → {m1:0.00}"));
+            if (phys.VCritKnBefore is { } vc0 && phys.VCritKnAfter is { } vc1)
+                lines.Add(string.Create(CultureInfo.InvariantCulture, $"V_crit: {vc0:0.0} → {vc1:0.0} kn"));
+            PreviewPhysicsText.Text = string.Join("\n", lines);
+            PreviewPhysicsText.IsVisible = lines.Count > 0;
+        }
+        else
+        {
+            PreviewPhysicsText.Text = "";
+            PreviewPhysicsText.IsVisible = false;
         }
 
         if (preview.Disclosures.Count > 0)
@@ -526,6 +570,12 @@ public partial class GuidedAssistantSidebar : UserControl
         SelectTab(GuidedSidebarTab.Ask);
         if (!string.IsNullOrWhiteSpace(question))
             AskPromptBox.Text = question;
+    }
+
+    private void OnTooltipOpenControlClick(object? sender, RoutedEventArgs e)
+    {
+        string target = tooltipCards.Count > 0 ? tooltipCards[0].TargetControlId : "Cad.PropertyGrid";
+        OpenControlRequested?.Invoke(target);
     }
 
     private void OnTooltipDismissClick(object? sender, RoutedEventArgs e) => DismissTooltipCoach();

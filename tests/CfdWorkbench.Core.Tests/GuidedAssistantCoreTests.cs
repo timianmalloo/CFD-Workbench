@@ -31,6 +31,7 @@ internal static class GuidedAssistantCoreTests
         Check("GuidedAssistant_Validators_RawCoordsForbiddenFieldsAndContextualQaSafety", Validators_AndContextualQa);
         Check("GuidedAssistant_NextActionEngine_Tier0Deterministic_Lab01Clean_Ux17", NextActionEngine_Deterministic);
         Check("GuidedAssistant_EvalSuiteV21_Eval13AndEval14_AndV20Lockout", EvalSuiteV21_Checks);
+        Check("GuidedAssistant_UnitAllowlist_AreaHoldRootChord_AndUnsupportedOpRefusal", UnitAllowlist_AreaHoldRootChord_AndUnsupportedOpRefusal);
     }
 
     private static (AuthoringSession Session, byte[] BaseBytes, string BaseAcceptedId) SeedBaselineWing()
@@ -370,6 +371,64 @@ internal static class GuidedAssistantCoreTests
         var qaBadLab = AssistantValidators.ValidateResponse(badLab01Qa, qaInput);
         Equal(AssistantVerdict.Withheld, qaBadLab.Verdict);
         Equal("lab01-forbidden-claim", qaBadLab.Reason);
+    }
+
+    private static void UnitAllowlist_AreaHoldRootChord_AndUnsupportedOpRefusal()
+    {
+        using var session = SeedBaselineWing().Session;
+        var snap = session.Snapshot();
+        var baseEst = WingEstimates.From(snap.Source, "accepted", 0);
+
+        // F-05: Unknown/mismatched units on SetDrivingDimension must be refused (AI-02).
+        foreach (string badJson in new[]
+        {
+            $$"""{"kind":"geometry-edit","baseAcceptedId":"{{snap.AcceptedId}}","edits":[{"op":"SetDrivingDimension","dimension":"Span","targetValue":1.0,"unit":"ft","holdPolicy":"HoldSpan"}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"1 ft","reason":"Bad unit"}]}""",
+            $$"""{"kind":"geometry-edit","baseAcceptedId":"{{snap.AcceptedId}}","edits":[{"op":"SetDrivingDimension","dimension":"Span","targetValue":90.0,"unit":"cm","holdPolicy":"HoldSpan"}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"90 cm","reason":"Bad unit"}]}""",
+            $$"""{"kind":"geometry-edit","baseAcceptedId":"{{snap.AcceptedId}}","edits":[{"op":"SetDrivingDimension","dimension":"Area","targetValue":90000.0,"unit":"mm2","holdPolicy":"HoldSpan"}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"90000 mm2","reason":"Bad unit"}]}""",
+            $$"""{"kind":"geometry-edit","baseAcceptedId":"{{snap.AcceptedId}}","edits":[{"op":"SetDrivingDimension","dimension":"AspectRatio","targetValue":10.0,"unit":"mm","holdPolicy":"HoldSpan"}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"10 mm","reason":"Bad unit"}]}"""
+        })
+        {
+            var res = AssistantValidators.ValidateResponse(badJson, new AssistantValidationInput(
+                AssistantArea.Cad, AssistantProposalKind.GeometryEdit, CurrentAcceptedId: snap.AcceptedId));
+            Equal(AssistantVerdict.Refused, res.Verdict);
+            Equal("invalid-unit", res.Reason);
+        }
+
+        // F-05: SetDrivingDimension(Area) with HoldRootChord must hold root chord constant and achieve target area.
+        double targetAreaCm2 = Math.Round(baseEst.AreaSquareMeters * 1e4 * 1.12, 1);
+        var areaHoldRootPlan = new GeometryEditDraftSpec(
+            "prop-area-hold-root",
+            snap.AcceptedId,
+            [new GeometryEditOp(GeometryEditOpKind.SetDrivingDimension, null, null, null, "cm2", null, null, null, null,
+                Dimension: "Area", TargetValue: targetAreaCm2, HoldPolicy: nameof(ArHoldPolicy.HoldRootChord))],
+            [new AssistantFieldProvenance("edits[0]", ProvenanceTag.Stated, $"{targetAreaCm2} cm2", "Hold root chord")],
+            false, true, null);
+        var areaPreview = GuidedAssistantCompiler.CompilePreview(
+            snap.Source, snap.AcceptedId, snap.AcceptedId, areaHoldRootPlan, ArHoldPolicy.HoldRootChord);
+        Equal(true, areaPreview.Succeeded);
+        Equal(true, Math.Abs(areaPreview.AfterEstimates!.RootChordMeters - baseEst.RootChordMeters) < 1e-4);
+        Equal(true, Math.Abs(areaPreview.AfterEstimates.AreaSquareMeters * 1e4 - targetAreaCm2) < 2.0);
+
+        // F-06: ConstrainedCamberFit must be refused until implemented (CatalogReplace only).
+        string camberFitJson = $$"""{"kind":"geometry-edit","baseAcceptedId":"{{snap.AcceptedId}}","edits":[{"op":"TuneSectionProfile","stationScope":"root","etaStart":0.0,"etaEnd":0.5,"profileMode":"ConstrainedCamberFit","profileId":"cfdw-surf-118","holdSpanAndAr":true}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"camber fit","reason":"Unimplemented mode"}]}""";
+        var camberRes = AssistantValidators.ValidateResponse(camberFitJson, new AssistantValidationInput(
+            AssistantArea.Cad, AssistantProposalKind.GeometryEdit, CurrentAcceptedId: snap.AcceptedId));
+        Equal(AssistantVerdict.Refused, camberRes.Verdict);
+        Equal("invalid-profile-mode", camberRes.Reason);
+
+        // F-06: RemoveStation & LockChange must refuse with DSL-UNSUPPORTED-OP instead of silent no-op.
+        foreach (var opKind in new[] { GeometryEditOpKind.RemoveStation, GeometryEditOpKind.LockChange })
+        {
+            var unsupportedPlan = new GeometryEditDraftSpec(
+                "prop-unsup",
+                snap.AcceptedId,
+                [new GeometryEditOp(opKind, "trailing", 0.5, null, null, null, null, null, null)],
+                [new AssistantFieldProvenance("edits[0]", ProvenanceTag.Stated, opKind.ToString(), "Unsupported")],
+                false, true, null);
+            var unsupPreview = GuidedAssistantCompiler.CompilePreview(snap.Source, snap.AcceptedId, snap.AcceptedId, unsupportedPlan);
+            Equal(false, unsupPreview.Succeeded);
+            Equal("DSL-UNSUPPORTED-OP", unsupPreview.ErrorCode);
+        }
     }
 
     private static void NextActionEngine_Deterministic()

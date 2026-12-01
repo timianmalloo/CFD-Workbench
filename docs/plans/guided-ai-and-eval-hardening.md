@@ -7,10 +7,12 @@ owner: "@timianmalloo"
 phase: planning
 tags: [optimize-graph, guided-ai, eval-gate, byok, assistant, design-slice, implement]
 links:
-  - { to: kb-graph-and-loop-engineering, rel: depends-on }
   - { to: spec-guided-ai-assistant, rel: relates-to }
+  - { to: design-guided-ai-assistant, rel: relates-to }
   - { to: design-byok-assistants, rel: relates-to }
   - { to: proof-assistant-live-eval, rel: relates-to }
+  - { to: proof-guided-ai-assistant, rel: relates-to }
+  - { to: proof-eval-gate-hardening, rel: relates-to }
 review-by: "2027-02-28"
 summary: >-
   Two-worktree parallel execution graph for (A) designing and implementing the Integrated Guided AI
@@ -72,4 +74,9 @@ flowchart LR
 - Never drop a hard veto, red-first check, mutant test, or static gate. If context/time tightens on Option A, ship all 4 canonical conversational CAD scenarios + Guide + Ask + Edit Wing + Tooltip coachmarks cleanly with concise, well-factored code rather than expanding speculative extras.
 
 ## Planned vs Actual
-*(To be recorded by Coordinator at `N5` closeout.)*
+
+| Dimension | Planned | Actual | Notes |
+|---|---|---|---|
+| **Graph topology** | 2 parallel isolated worktrees (`NA` \|\| `NB`) + combined integration worktree (`N3`) + read-only independent Adversary (`N4`) + single-writer closeout (`N5`) | Executed as planned; primary `D:\Projects\CFD-Workbench` remained 100% untouched | Only 2 tiny expected merge conflicts (`DESIGN.md` copy blocks and `AssistantEvalSuite.cs` doc summary); zero build/lock contention. |
+| **Adversary repair cycles** | Variant = open P0/P1 count (cap 2 cycles) | **1 cycle** (`BLOCK` on Option A: 3 P0 + 5 P1; Option B cleared all hard vetoes with 0 P0/P1 → all `F-01..F-10` remediated & re-verified) | Independent Adversary caught real UI/wiring/validator bugs (`F-01` unreachable sidebar, `F-02` legacy edit routing, `F-03` stub AI-04 inspector, `F-05` unit allowlist & Area HoldRootChord, `F-06` `ContractError`/unsupported op, `F-07` physics preview & `COPY-952` button, `F-08` proof frontmatter & dangling link). |
+| **Integrated verification (`N3` + Repair)** | 0 failures across Core/Analysis/Desktop/Cli/Python + 6 static gates + `check-docs.py` + 8 live mutants killed | **2,530 passed, 0 failed** (Core 1060 / Analysis 384 / Desktop 1022 / CLI 53 / Python 11), **8/8 live mutants killed** (4 Option A + 4 Option B), all 6 static gates + `check-docs.py` exit `0` | All acceptance gates verified directly in `D:\Projects\CFD-Workbench-feat-guided-ai-and-eval-hardening`. |

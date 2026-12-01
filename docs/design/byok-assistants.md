@@ -860,7 +860,7 @@ mutant**.
 
 ## 7. Addendum: Live Evaluation Gate Hardening (2026-11-30)
 
-Addresses follow-up Findings 2, 3, and 4 from `docs/proof/assistant-live-eval/README.md` (`docs/investigations/notebook-schema-refusal.md` follow-on) while preserving `EvalThresholdsVersion = "2.0"` and 100% backwards compatibility with legacy `cfdw-assistant` v1 receipts.
+Addresses follow-up Findings 2, 3, and 4 from `docs/proof/assistant-live-eval/README.md` (`docs/investigations/notebook-schema-refusal.md` follow-on) while preserving 100% backwards compatibility with legacy `cfdw-assistant` v1 receipts (running under merged `EvalThresholdsVersion = "2.1"` with 13 active items and 1 reserved item).
 
 ### 7.1 Verified Root-Cause Diagnosis of `c06-valid-citation` Variance (Finding 3)
 

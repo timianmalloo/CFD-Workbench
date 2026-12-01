@@ -66,10 +66,14 @@ public partial class ModelArea : UserControl
     private bool guidedSidebarWired;
     private string? lastGuidedStarterId;
     private CfdWorkbench.Core.Assistant.GeometryEditDraftSpec? lastGuidedDraft;
+    private CfdWorkbench.Analysis.Assistant.PreparedAssistantCall? lastGuidedPreparedCall;
+
+    public CfdWorkbench.Analysis.Assistant.PreparedAssistantCall? LastGuidedPreparedCall => lastGuidedPreparedCall;
 
     public void ToggleGuidedSidebar(bool? open = null)
     {
         GuidedSidebar.IsVisible = open ?? !GuidedSidebar.IsVisible;
+        NavGuidedAssistantButton.Classes.Set("active", GuidedSidebar.IsVisible);
         RefreshAssistantStatus();
     }
 
@@ -647,6 +651,11 @@ public partial class ModelArea : UserControl
             CadAssistantBar.IsVisible = false;
             NavCadAssistantButton.Classes.Set("active", false);
         }
+        if (!inCadViews && GuidedSidebar.IsVisible)
+        {
+            GuidedSidebar.IsVisible = false;
+            NavGuidedAssistantButton.Classes.Set("active", false);
+        }
         SweepsWorkspace.IsVisible = foilOpen && controller.IsSweeps;
         SetupWorkspace.IsVisible = controller.IsSetup;
         RunWorkspace.IsVisible = controller.IsRun;
@@ -798,6 +807,7 @@ public partial class ModelArea : UserControl
         NavFitButton.Click += (_, _) => RunViewCommand(FitId);
         NavFitSelectionButton.Click += (_, _) => RunViewCommand(FitSelectionId);
         NavCadAssistantButton.Click += (_, _) => ToggleCadAssistantBar();
+        NavGuidedAssistantButton.Click += (_, _) => ToggleGuidedSidebar();
     }
 
     // The menu bar's call: the shell runs the row, or reports why it cannot in the strip.
@@ -830,6 +840,10 @@ public partial class ModelArea : UserControl
         NavCadAssistantButton.IsEnabled = showCadAssistant;
         NavCadAssistantButton.Classes.Set("active", CadAssistantBar.IsVisible);
         ToolTip.SetTip(NavCadAssistantButton, Assistant.AssistantCopy.CadEntryTitle);
+        NavGuidedAssistantButton.IsVisible = showCadAssistant;
+        NavGuidedAssistantButton.IsEnabled = showCadAssistant;
+        NavGuidedAssistantButton.Classes.Set("active", GuidedSidebar.IsVisible);
+        ToolTip.SetTip(NavGuidedAssistantButton, Assistant.GuidedAssistantCopy.SidebarTitle);
 
         // A control that cannot run is disabled and says why (UI-DEAD-CONTROL); the style shows the tip while disabled.
         static void ShowReason(Button button, string? reason)
@@ -1118,6 +1132,7 @@ public partial class ModelArea : UserControl
         GuidedSidebar.FeasibleRepairRequested += OnGuidedFeasibleRepairRequested;
         GuidedSidebar.UndoLastAiEditRequested += OnGuidedUndoLastAiEditRequested;
         GuidedSidebar.OpenNotebookRequested += OnGuidedOpenNotebookRequested;
+        GuidedSidebar.OpenControlRequested += OnGuidedOpenControlRequested;
     }
 
     private void UnwireGuidedSidebarHandlers()
@@ -1138,6 +1153,7 @@ public partial class ModelArea : UserControl
         GuidedSidebar.FeasibleRepairRequested -= OnGuidedFeasibleRepairRequested;
         GuidedSidebar.UndoLastAiEditRequested -= OnGuidedUndoLastAiEditRequested;
         GuidedSidebar.OpenNotebookRequested -= OnGuidedOpenNotebookRequested;
+        GuidedSidebar.OpenControlRequested -= OnGuidedOpenControlRequested;
     }
 
     private void OnGuidedConfigureKeyRequested() => ConfigureKeyRequested?.Invoke();
@@ -1149,17 +1165,42 @@ public partial class ModelArea : UserControl
     }
 
     private void OnGuidedAskSubmitted(string question) => _ = HandleGuidedAskAsync(question);
-    private void OnGuidedEditPromptSubmitted(string prompt) => _ = HandleCadAssistantSubmitAsync(prompt);
+    private void OnGuidedEditPromptSubmitted(string prompt) => _ = HandleGuidedEditAsync(prompt);
+
+    private void OnGuidedOpenControlRequested(string targetControlId)
+    {
+        if (controller is null) return;
+        if (targetControlId.StartsWith("Analysis.", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!controller.IsAnalysis) controller.ToggleAnalysis();
+        }
+        else if (targetControlId.StartsWith("Experiment.", StringComparison.OrdinalIgnoreCase) ||
+                 targetControlId.StartsWith("Sweeps.", StringComparison.OrdinalIgnoreCase))
+        {
+            controller.EnterSweeps();
+        }
+        else if (targetControlId.StartsWith("Export.", StringComparison.OrdinalIgnoreCase))
+        {
+            RunViewCommand("file.export");
+        }
+        else
+        {
+            ShowToast($"Control location: {targetControlId}");
+        }
+    }
 
     private void OnGuidedStarterEditRequested(string starterId)
     {
         if (controller is null || controller.Inspection is null) return;
         lastGuidedStarterId = starterId;
+        lastGuidedPreparedCall = null;
         var snap = controller.ActiveSession.Snapshot();
         var plan = CfdWorkbench.Core.Assistant.GuidedAssistantCompiler.BuildStarterPlan(starterId, snap.AcceptedId);
         lastGuidedDraft = plan;
-        var preview = CfdWorkbench.Core.Assistant.GuidedAssistantCompiler.CompilePreview(
-            snap.Source, snap.AcceptedId, snap.AcceptedId, plan);
+        var guidedSvc = new CfdWorkbench.Analysis.Assistant.GuidedAssistantService(controller.Assistant.Service);
+        bool runPhysics = string.Equals(starterId, "earlier-takeoff", StringComparison.OrdinalIgnoreCase);
+        var preview = guidedSvc.CompileOfflineStarterPreview(
+            starterId, snap.Source, snap.AcceptedId, snap.AcceptedId, computeLocalPhysicsPreview: runPhysics);
         ShowGuidedOverlayForPreview(preview, snap.AcceptedId);
         GuidedSidebar.ShowCadEditPreview(preview);
     }
@@ -1177,15 +1218,54 @@ public partial class ModelArea : UserControl
     private void OnGuidedApplyPreviewRequested(CfdWorkbench.Core.Assistant.CadEditPreview preview) =>
         _ = HandleGuidedApplyAsync(preview);
 
-    private void OnGuidedInspectPayloadRequested(CfdWorkbench.Core.Assistant.CadEditPreview preview)
+    internal Assistant.AssistantConsentPreviewDialog? BuildGuidedPayloadInspectorDialog(
+        CfdWorkbench.Core.Assistant.CadEditPreview preview)
     {
-        if (controller is null) return;
-        ShowToast(Assistant.GuidedAssistantCopy.CanvasOverlayLegend(preview.BaseAcceptedId));
+        if (controller is null || controller.Inspection is null) return null;
+        var prepared = lastGuidedPreparedCall;
+        if (prepared is null)
+        {
+            var snap = controller.ActiveSession.Snapshot();
+            var ctx = CfdWorkbench.Core.Assistant.GuidedNextActionEngine.InspectContext(
+                snap.Source, snap.AcceptedId, snap.SurfaceHash);
+            string sharedContext = CfdWorkbench.Analysis.Assistant.GuidedAssistantService.BuildWingSharedContext(ctx, null);
+            var valInput = new CfdWorkbench.Core.Assistant.AssistantValidationInput(
+                CfdWorkbench.Core.Assistant.AssistantArea.Cad,
+                CfdWorkbench.Core.Assistant.AssistantProposalKind.GeometryEdit,
+                CurrentAcceptedId: snap.AcceptedId,
+                SharedContextText: sharedContext);
+            string promptText = string.IsNullOrWhiteSpace(lastGuidedStarterId)
+                ? "Conversational CAD edit preview"
+                : $"Starter edit: {lastGuidedStarterId}";
+            var req = new CfdWorkbench.Analysis.Assistant.AssistantPreviewRequest(
+                CfdWorkbench.Core.Assistant.AssistantArea.Cad,
+                CfdWorkbench.Core.Assistant.AssistantProposalKind.GeometryEdit,
+                CfdWorkbench.Analysis.Assistant.GuidedAssistantService.CadEditSystemPrompt,
+                promptText,
+                Excerpts: [new CfdWorkbench.Core.Assistant.UntrustedExcerpt("wing-context", "wing:1", sharedContext)],
+                KnowledgeQuery: promptText,
+                ValidationContext: valInput);
+            prepared = controller.Assistant.Service.BuildOfflinePreview(req, controller.Assistant.CurrentSettings);
+            lastGuidedPreparedCall = prepared;
+        }
+        return Assistant.AssistantConsentPreviewDialog.CreateReadOnlyInspector(prepared);
+    }
+
+    private async void OnGuidedInspectPayloadRequested(CfdWorkbench.Core.Assistant.CadEditPreview preview)
+    {
+        var dlg = BuildGuidedPayloadInspectorDialog(preview);
+        if (dlg is null) return;
+        if (TopLevel.GetTopLevel(this) is Window owner)
+        {
+            dlg.RequestedThemeVariant = owner.ActualThemeVariant;
+            await dlg.ShowDialog(owner);
+        }
     }
 
     private void OnGuidedDiscardPreviewRequested()
     {
         lastGuidedDraft = null;
+        lastGuidedPreparedCall = null;
         GuidedOverlayLegend.IsVisible = false;
     }
 
@@ -1258,6 +1338,121 @@ public partial class ModelArea : UserControl
         else if (outcome is CommitOutcome.Refused refused)
         {
             ShowToast(refused.Copy);
+        }
+    }
+
+    internal async Task<Assistant.AssistantConsentPreviewDialog?> PrepareGuidedEditConsentDialogAsync(string prompt)
+    {
+        if (controller is null || controller.Inspection is null) return null;
+
+        async Task<(CfdWorkbench.Analysis.Assistant.AssistantPreviewResult Preview, CfdWorkbench.Core.Assistant.AssistantValidationInput? ValidationInput)> PrepareGuidedForCurrentRevisionAsync()
+        {
+            if (controller is null || controller.Inspection is null)
+            {
+                return (new CfdWorkbench.Analysis.Assistant.AssistantPreviewResult(
+                    Allowed: false,
+                    BlockKind: CfdWorkbench.Analysis.Assistant.AssistantGateBlockKind.SettingsError,
+                    BlockCode: "DOC-CLOSED",
+                    Message: "Open or seed a foil first.",
+                    Prepared: null,
+                    Eligibility: null,
+                    DailyUsedUtc: 0,
+                    DailyCap: 0), null);
+            }
+
+            var snap = controller.ActiveSession.Snapshot();
+            var ctx = CfdWorkbench.Core.Assistant.GuidedNextActionEngine.InspectContext(
+                snap.Source, snap.AcceptedId, snap.SurfaceHash);
+            var guidedSvc = new CfdWorkbench.Analysis.Assistant.GuidedAssistantService(controller.Assistant.Service);
+            var prep = await guidedSvc.PrepareCadEditAsync(prompt, ctx);
+            if (!prep.Allowed || prep.Prepared is null)
+                return (prep, null);
+
+            lastGuidedPreparedCall = prep.Prepared;
+            string sharedContext = CfdWorkbench.Analysis.Assistant.GuidedAssistantService.BuildWingSharedContext(ctx, null);
+            var valInput = new CfdWorkbench.Core.Assistant.AssistantValidationInput(
+                CfdWorkbench.Core.Assistant.AssistantArea.Cad,
+                CfdWorkbench.Core.Assistant.AssistantProposalKind.GeometryEdit,
+                ProposalId: prep.Prepared.RequestId,
+                CurrentAcceptedId: snap.AcceptedId,
+                SharedContextText: sharedContext);
+            return (prep, valInput);
+        }
+
+        var (preview, valInput) = await PrepareGuidedForCurrentRevisionAsync();
+        if (!preview.Allowed || preview.Prepared is null || valInput is null)
+        {
+            GuidedSidebar.ShowEditRefusal(preview.Message ?? Assistant.AssistantCopy.NoKeyNotice, preview.BlockCode);
+            return null;
+        }
+
+        return new Assistant.AssistantConsentPreviewDialog(
+            controller.Assistant,
+            preview.Prepared,
+            valInput,
+            currentAcceptedIdProvider: () => controller.Inspection?.Authored.Binding.AcceptedId,
+            onRefreshOverCurrentRevision: async () =>
+            {
+                var (nextPreview, nextValInput) = await PrepareGuidedForCurrentRevisionAsync();
+                if (!nextPreview.Allowed || nextPreview.Prepared is null || nextValInput is null)
+                {
+                    GuidedSidebar.ShowEditRefusal(nextPreview.Message ?? Assistant.AssistantCopy.NoKeyNotice, nextPreview.BlockCode);
+                    return null;
+                }
+                return (nextPreview.Prepared, nextValInput);
+            });
+    }
+
+    internal CfdWorkbench.Core.Assistant.CadEditPreview? ApplyGuidedConsentExecutionResult(
+        CfdWorkbench.Analysis.Assistant.AssistantExecutionResult? execResult)
+    {
+        if (controller is null || controller.Inspection is null) return null;
+        if (execResult?.Validation is not { } val)
+            return null;
+
+        if (val.Verdict != CfdWorkbench.Core.SolverSetup.AssistantVerdict.Shown || val.GeometryEdit is not { } draftSpec)
+        {
+            GuidedSidebar.ShowEditRefusal(
+                val.Message ?? execResult.ErrorMessage ?? "Geometry edit proposal was refused.",
+                val.Reason ?? execResult.ErrorCode);
+            return null;
+        }
+
+        var latestSnap = controller.ActiveSession.Snapshot();
+        lastGuidedDraft = draftSpec;
+        lastGuidedStarterId = null;
+        var preview = CfdWorkbench.Core.Assistant.GuidedAssistantCompiler.CompilePreview(
+            latestSnap.Source, draftSpec.BaseAcceptedId, latestSnap.AcceptedId, draftSpec);
+        if (preview.Succeeded && preview.CandidateSourceBytes is not null &&
+            draftSpec.Operations.Any(o => o.Kind == CfdWorkbench.Core.Assistant.GeometryEditOpKind.TuneSectionProfile))
+        {
+            var guidedSvc = new CfdWorkbench.Analysis.Assistant.GuidedAssistantService(controller.Assistant.Service);
+            var physics = guidedSvc.ComputeLocalPhysicsPreview(latestSnap.Source, preview.CandidateSourceBytes);
+            var mergedDisclosures = preview.Disclosures.Concat(physics.Disclosures).Distinct(StringComparer.Ordinal).ToArray();
+            preview = preview with { PhysicsPreview = physics, Disclosures = mergedDisclosures };
+        }
+
+        ShowGuidedOverlayForPreview(preview, latestSnap.AcceptedId);
+        GuidedSidebar.ShowCadEditPreview(preview);
+        return preview;
+    }
+
+    private async Task HandleGuidedEditAsync(string prompt)
+    {
+        var dlg = await PrepareGuidedEditConsentDialogAsync(prompt);
+        if (dlg is null) return;
+
+        if (TopLevel.GetTopLevel(this) is Window owner)
+        {
+            dlg.RequestedThemeVariant = owner.ActualThemeVariant;
+            await dlg.ShowDialog(owner);
+            if (dlg.EditPromptRequested)
+            {
+                GuidedSidebar.FocusEditPrompt();
+                return;
+            }
+            if (dlg.Accepted)
+                ApplyGuidedConsentExecutionResult(dlg.ExecutionResult);
         }
     }
 

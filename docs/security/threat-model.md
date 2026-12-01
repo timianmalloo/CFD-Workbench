@@ -18,6 +18,7 @@ links:
   - {to: design-rounded-wing-tips, rel: documents}
   - {to: design-ai-guided-design-notebook, rel: documents}
   - {to: design-local-optimization, rel: documents}
+  - {to: design-guided-ai-assistant, rel: documents}
 review-by: 2027-03-23
 summary: >-
   Rolls up the offline application's file, command, rendering and telemetry threat analysis.

@@ -316,11 +316,6 @@ public static class GuidedAssistantCompiler
                     var original = def.Curves[rail];
                     bool CandidateOk(Curve c) => IsRailCandidateAdmitted(def, rail, c, baseTipChord, baseRootChord);
 
-                    if (!TipCapMath.IsVerticalTip(original) || !original.Tangents.Any(t => t.Id == original.Ids[^1] && t.Kind == "vertical"))
-                    {
-                        original = ChannelEdits.SetTipVertical(original, true, def.HalfSpan, CandidateOk);
-                    }
-
                     bool Admitted(Curve cand)
                     {
                         try
@@ -333,9 +328,9 @@ public static class GuidedAssistantCompiler
                         catch (ContractError) { return false; }
                     }
 
-                    StepOutcome BuildRadiusRefusal()
+                    StepOutcome BuildRadiusRefusal(Curve baseCurve)
                     {
-                        double maxFeasibleM = ChannelEdits.MaxFeasibleTipRadiusMeters(original, def.HalfSpan, targetRadiusM, Admitted);
+                        double maxFeasibleM = ChannelEdits.MaxFeasibleTipRadiusMeters(baseCurve, def.HalfSpan, targetRadiusM, Admitted);
                         double maxMm = Math.Floor(maxFeasibleM * 1000.0 * 100.0) / 100.0;
                         GeometryEditDraftSpec? repair = null;
                         if (maxMm >= 0.5)
@@ -351,22 +346,27 @@ public static class GuidedAssistantCompiler
 
                     try
                     {
+                        if (!TipCapMath.IsVerticalTip(original) || !original.Tangents.Any(t => t.Id == original.Ids[^1] && t.Kind == "vertical"))
+                        {
+                            original = ChannelEdits.SetTipVertical(original, true, def.HalfSpan, CandidateOk);
+                        }
+
                         var updated = ChannelEdits.WithTipRadius(original, targetRadiusM, def.HalfSpan);
                         if (!ChannelEdits.WithinTipRadiusEnvelope(updated, targetRadiusM, def.HalfSpan, baseRootChord))
-                            return BuildRadiusRefusal();
+                            return BuildRadiusRefusal(original);
                         byte[] printed = PrintUpdatedCurve(def, rail, updated);
                         var checkParse = FoilSource.Parse(printed);
                         if (!checkParse.IsParsed || checkParse.Definition is null)
-                            return BuildRadiusRefusal();
+                            return BuildRadiusRefusal(original);
                         if (!TipChord.Admits(baseTipChord, baseRootChord, WingEstimates.Chord(checkParse.Definition, 1), WingEstimates.Chord(checkParse.Definition, 0)))
-                            return BuildRadiusRefusal();
+                            return BuildRadiusRefusal(original);
                         if (Geometry.Assess(checkParse).Status != GeometryStatus.Certified)
-                            return BuildRadiusRefusal();
+                            return BuildRadiusRefusal(original);
                         return new(true, printed);
                     }
                     catch (ContractError)
                     {
-                        return BuildRadiusRefusal();
+                        return BuildRadiusRefusal(original);
                     }
                 }
 
@@ -419,40 +419,47 @@ public static class GuidedAssistantCompiler
                     var targetSet = new HashSet<int>(matchingIndices);
                     var updatedProfiles = new HashSet<string>(StringComparer.Ordinal);
 
-                    foreach (int idx in matchingIndices)
+                    try
                     {
-                        var curDef = FoilSource.Parse(work).Definition!;
-                        string currentProfName = curDef.Profiles[curDef.Assignments[idx].Profile].Name;
-                        bool sharedOutside = false;
-                        for (int other = 0; other < curDef.Assignments.Length; other++)
+                        foreach (int idx in matchingIndices)
                         {
-                            if (!targetSet.Contains(other) &&
-                                string.Equals(curDef.Profiles[curDef.Assignments[other].Profile].Name, currentProfName, StringComparison.Ordinal))
+                            var curDef = FoilSource.Parse(work).Definition!;
+                            string currentProfName = curDef.Profiles[curDef.Assignments[idx].Profile].Name;
+                            bool sharedOutside = false;
+                            for (int other = 0; other < curDef.Assignments.Length; other++)
                             {
-                                sharedOutside = true;
-                                break;
+                                if (!targetSet.Contains(other) &&
+                                    string.Equals(curDef.Profiles[curDef.Assignments[other].Profile].Name, currentProfName, StringComparison.Ordinal))
+                                {
+                                    sharedOutside = true;
+                                    break;
+                                }
                             }
+
+                            if (sharedOutside)
+                            {
+                                var indep = FoilSource.MakeIndependent(work, currentProfName, idx);
+                                work = indep.Source;
+                                currentProfName = indep.NewProfile;
+                            }
+
+                            if (!updatedProfiles.Add(currentProfName))
+                                continue;
+
+                            var imported = FoilSource.ImportDat(Encoding.UTF8.GetBytes(datText!), currentProfName);
+                            if (!imported.Accepted || imported.MaxResidual > MaxCstResidual)
+                            {
+                                return new(false, ErrorCode: "ANA-POLAR-NONCOMPUTABLE",
+                                    ErrorMessage: string.Create(CultureInfo.InvariantCulture,
+                                        $"Unavailable — section fit residual {imported.MaxResidual:0.00000} c exceeds the limit 6.5 x 10^-4 c"));
+                            }
+
+                            work = FoilSource.ReplaceProfileBlock(work, currentProfName, imported.ProfileBlock);
                         }
-
-                        if (sharedOutside)
-                        {
-                            var indep = FoilSource.MakeIndependent(work, currentProfName, idx);
-                            work = indep.Source;
-                            currentProfName = indep.NewProfile;
-                        }
-
-                        if (!updatedProfiles.Add(currentProfName))
-                            continue;
-
-                        var imported = FoilSource.ImportDat(Encoding.UTF8.GetBytes(datText!), currentProfName);
-                        if (!imported.Accepted || imported.MaxResidual > MaxCstResidual)
-                        {
-                            return new(false, ErrorCode: "ANA-POLAR-NONCOMPUTABLE",
-                                ErrorMessage: string.Create(CultureInfo.InvariantCulture,
-                                    $"Unavailable — section fit residual {imported.MaxResidual:0.00000} c exceeds the limit 6.5 x 10^-4 c"));
-                        }
-
-                        work = FoilSource.ReplaceProfileBlock(work, currentProfName, imported.ProfileBlock);
+                    }
+                    catch (ContractError ex)
+                    {
+                        return new(false, ErrorCode: ex.Code, ErrorMessage: ex.Reason ?? ex.Code);
                     }
 
                     if (op.HoldSpanAndAr ?? true)
@@ -559,7 +566,8 @@ public static class GuidedAssistantCompiler
                 }
 
             default:
-                return new(true, sourceBytes);
+                return new(false, ErrorCode: "DSL-UNSUPPORTED-OP",
+                    ErrorMessage: $"Operation '{op.Kind}' is not supported by the guided CAD compiler.");
         }
     }
 
@@ -625,9 +633,12 @@ public static class GuidedAssistantCompiler
         // Area
         double targetAreaM2 = string.Equals(unit, "cm2", StringComparison.OrdinalIgnoreCase) ? targetValue / 1e4 : targetValue;
         double areaRatio = targetAreaM2 / current.AreaSquareMeters;
-        return policy == ArHoldPolicy.HoldSpan
-            ? (1.0, areaRatio)
-            : (Math.Sqrt(areaRatio), Math.Sqrt(areaRatio));
+        return policy switch
+        {
+            ArHoldPolicy.HoldSpan => (1.0, areaRatio),
+            ArHoldPolicy.HoldRootChord => (areaRatio, 1.0),
+            _ => (Math.Sqrt(areaRatio), Math.Sqrt(areaRatio))
+        };
     }
 
     private static byte[] ApplyPlanformScaling(Definition def, double spanScale, double chordScale)

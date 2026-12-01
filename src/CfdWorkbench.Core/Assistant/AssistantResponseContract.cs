@@ -489,7 +489,7 @@ public static class AssistantResponseContracts
                             Req("stationScope", Enum("root", "root-mid", "mid", "tip", "all"), "span station scope"),
                             Req("etaStart", Num(), "start eta 0 to 1"),
                             Req("etaEnd", Num(), "end eta 0 to 1, >= etaStart"),
-                            Req("profileMode", Enum("CatalogReplace", "ConstrainedCamberFit"), "catalog replace or constrained camber fit"),
+                            Req("profileMode", Enum("CatalogReplace"), "catalog section replacement"),
                             Req("profileId", Str(), "an admitted profile id from the validation context"),
                             Opt("holdSpanAndAr", Bool(), "true to hold span, area, and AR invariant"),
                             Opt("targetSpeedKn", Num(), "optional target takeoff speed in kn, 3 to 50")),

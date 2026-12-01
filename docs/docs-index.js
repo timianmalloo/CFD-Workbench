@@ -3145,7 +3145,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    subgraph Persist[\"CfdWorkbench.Persistence (refs Core · AllowUnsafeBlocks=true)\"]\n        Cred[\"OsCredentialStore (ICredentialStore)<br/>Win32 advapi32 DPAPI / macOS security -i stdin\"]\n        Store[\"AssistantSettingsStore (IAssistantSettingsStore)<br/>cfdw-assistant v1 JSON + append-only JSONL audit\"]\n    end\n\n    subgraph Core[\"CfdWorkbench.Core/Assistant (0 refs · pure zero-I/O · STORE-SUBSET)\"]\n        Contracts[\"AssistantContracts (ICredentialStore, IAssistantSettingsStore, DTOs)\"]\n        Redactor[\"PromptRedactor (pure RedactionContext · 4096 B / 32768 B UTF-8 · delimiter neutralization)\"]\n        Validators[\"AssistantValidators (6 active areas · composes SetupAssistantValidator + Lab01CopyLint)\"]\n        Knowledge[\"KnowledgeRetriever (hashed embedded CatalogData/KnowledgeCorpus.json · BM25)\"]\n        Evals[\"AssistantEvalSuite (9 active + 1 reserved · EvalThresholdsVersion 1.0 · AI-06 gate)\"]\n    end\n\n    subgraph Analysis[\"CfdWorkbench.Analysis/Assistant (refs Core ONLY · ArchitectureTests safe)\"]\n        Transport[\"ByokLlmTransport (.NET 10 BCL HttpClient · no redirects · 1 MiB cap · loopback/HTTPS)\"]\n        Service[\"AssistantService (key -> AI-06 -> caps -> redact+hash -> consent -> transport -> T0 validate -> audit)\"]\n        Labels[\"Labels.cs (fixed assistant strings)\"]\n    end\n\n    subgraph Cli[\"CfdWorkbench.Cli (refs Core, Persistence, Analysis)\"]\n        CliVerb[\"AssistantVerb.cs + Program.cs<br/>assistant status | eval | preview | audit --json\"]\n    end\n\n    subgraph Desktop[\"CfdWorkbench.Desktop (refs Cli, Analysis · RestorePackagesWithLockFile=true)\"]\n        SettingsDlg[\"AssistantSettingsDialog (DialogChrome · view.settings Modal:true)\"]\n        ConsentDlg[\"AssistantConsentPreviewDialog (DialogChrome · byte-exact payload & diff)\"]\n        PromptBar[\"AssistantPromptBar (reusable for CAD, Analysis, Experiment)\"]\n        Areas[\"7 Areas: Setup · CAD · Analysis · Experiment · Run/SolverSetup · Results · Export (none)\"]\n        Rail[\"ActivityRail (footer Settings button · 84 DIP · 0 Dock.*) + ShellHost\"]\n    end\n\n    Persist --> Core\n    Analysis --> Core\n    Cli --> Core\n    Cli --> Persist\n    Cli --> Analysis\n    Desktop --> Cli\n    Desktop --> Analysis"
         }
       ],
-      "sourceSha256": "0b7dec8d2accfdef80c43d0ef61222d45b4a22a3e87db28fc05db65d034e4fdb"
+      "sourceSha256": "18e318ca3dd2e5d5bc833903de0a0f1aa23ddc4e6d846a0bdde069bac33b0e9f"
     },
     {
       "id": "design-cfd-run-pipeline",
@@ -3583,6 +3583,53 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "e327c4ba73924f130041dd18497734c1a3c8997150c19d838dac09bdeb28399b"
+    },
+    {
+      "id": "design-guided-ai-assistant",
+      "path": "docs/design/guided-ai-assistant.md",
+      "title": "Design: Integrated Guided AI Assistant & Conversational CAD Edit Experience",
+      "type": "design",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "design — Option A (Integrated Guided AI Assistant & Conversational CAD Edit)",
+      "reviewBy": "2027-02-28",
+      "reviewSuggested": [],
+      "summary": "Build-ready /design-slice for Option A (Integrated Guided AI Assistant & Conversational CAD Edit Experience). Extends the pure zero-I/O CfdWorkbench.Core.Assistant layer with AssistantProposalKind.ContextualQa, six deterministic typed CAD command operations (SetTipTangent, SetTipRadius, SetTipCap, SetDrivingDimension, TuneSectionProfile, AdjustRailSweep), GuidedAssistantCompiler (atomic FoilDSL 4.1->4.2 compilation, Geometry.Assess + TipChord + Bernstein.CertifyPositiveChord verification, feasible-bound refusal repair, 3-policy AR recomputation, span/AR invariance on profile tune, and 1-step Undoable AuthoringSession commit), GuidedNextActionEngine (Tier-0 deterministic 0-token checklist), EvalThresholdsVersion 2.1 (eval-13, eval-14), Analysis GuidedAssistantService, Desktop collapsible GuidedAssistantSidebar (8 hard states, COPY-946..967), and CLI assistant guide command.",
+      "tags": [
+        "ai",
+        "assistant",
+        "guided",
+        "cad-edit",
+        "conversational-cad",
+        "foildsl",
+        "tooltips",
+        "qa",
+        "design"
+      ],
+      "links": [
+        {
+          "to": "spec-guided-ai-assistant",
+          "rel": "implements"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-rounded-wing-tips",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ce5b96d45c7e430725c38406e652b716bba0cc3730d1a4b384b0e896fb2c647e"
     },
     {
       "id": "design-guided-solver-setup",
@@ -7563,6 +7610,61 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "d40fef2158e997b9ae4658dac9da63f9531003c95d4c51fff4123a022112df54"
+    },
+    {
+      "id": "plan-guided-ai-and-eval-hardening",
+      "path": "docs/plans/guided-ai-and-eval-hardening.md",
+      "title": "Execution Graph Plan: Integrated Guided AI Assistant (Option A) + Live Eval Gate Hardening (Option B)",
+      "type": "doc",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "planning",
+      "reviewBy": "2027-02-28",
+      "reviewSuggested": [],
+      "summary": "Two-worktree parallel execution graph for (A) designing and implementing the Integrated Guided AI Assistant & Conversational CAD Edit experience in C#/Avalonia on top of AssistantResponseContract, and (B) hardening the live BYOK evaluation gate (transport-vs-model separation, per-case receipt reasons, and eval-06 citation variance stabilization), converged in an isolated integration worktree without touching primary main.",
+      "tags": [
+        "optimize-graph",
+        "guided-ai",
+        "eval-gate",
+        "byok",
+        "assistant",
+        "design-slice",
+        "implement"
+      ],
+      "links": [
+        {
+          "to": "spec-guided-ai-assistant",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-guided-ai-assistant",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-assistant-live-eval",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-guided-ai-assistant",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-eval-gate-hardening",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Optimized Execution Graph (DAG)",
+          "mermaid": "flowchart LR\n  N0[\"N0: Grounding + Seam Freeze + Worktrees (T0)\"] --> NA[\"NA: Option A — Guided AI Design Slice + Core/Analysis/Desktop/CLI TDD (T2, wt-A)\"]\n  N0 --> NB[\"NB: Option B — Live Eval Hardening Design + Core/Analysis/Persistence/CLI/Desktop TDD (T2, wt-B)\"]\n  NA --> N3[\"N3: Integration Merge into Combined Worktree + Full Test Ring + Static Gates (T0)\"]\n  NB --> N3\n  N3 --> N4[\"N4: Independent Read-Only Adversary Gate (T2, Subagent)\"]\n  N4 --> N5[\"N5: Derived Views, Docs Graph, Security Rollups, Audit Log & Worktree Handoff (T0)\"]"
+        }
+      ],
+      "sourceSha256": "bdeec718f14445212dec2fa36bf098ab837be24faac35697770bf94bbb985c8a"
     },
     {
       "id": "plan-independent-edges",
@@ -14233,10 +14335,14 @@ window.DOCS_INDEX = {
         {
           "to": "design-local-optimization",
           "rel": "documents"
+        },
+        {
+          "to": "design-guided-ai-assistant",
+          "rel": "documents"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "53e1cbd41c76eac1f2d7b52cba0f761c4d62123f56c065222dcaaa410db268f6"
+      "sourceSha256": "1480b70603c829a1a1e327db0ded4ca32ba9ec0f3b1dc1a4ab7f2ce63e57af44"
     },
     {
       "id": "a3a-vlm3-red-first",
@@ -17570,6 +17676,43 @@ window.DOCS_INDEX = {
       "sourceSha256": "1d745fd7e7746bcbaff0d4840edfc241dd284702a9407838756a990c29083db6"
     },
     {
+      "id": "proof-eval-gate-hardening",
+      "path": "docs/proof/eval-gate-hardening/README.md",
+      "title": "Proof: live evaluation gate hardening (transport errors, per-case diagnostics, eval-06 stabilization)",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "implement",
+      "reviewBy": "2027-02-28",
+      "reviewSuggested": [],
+      "summary": "End-to-end proof pack for Option B Live Evaluation Gate Hardening (Findings 2-4 from proof-assistant-live-eval): typed TransportError vs ModelFailure case results hashed inside AssistantModelEvalReceipt, backwards-compatible cfdw-assistant v1 persistence, bounded single retry on transient schema-compilation timeout, eval-06 attribution stabilization preserving the 1.00 floor, CLI and Desktop diagnostic surfaces (COPY-968..972), red-first TDD evidence, 4 live mutants killed, and full static + test gate verification.",
+      "tags": [
+        "assistant",
+        "byok",
+        "eval-gate",
+        "hardening",
+        "transport-error",
+        "tdd",
+        "mutants"
+      ],
+      "links": [
+        {
+          "to": "proof-assistant-live-eval",
+          "rel": "relates-to"
+        },
+        {
+          "to": "investigation-notebook-schema-refusal",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "a3644f36964fd453a3e7c407501e4b3003c55374d6d711c081522121d8201d96"
+    },
+    {
       "id": "proof-ezf-red-first",
       "path": "docs/proof/ezf/red-first.md",
       "title": "EZF red-first record - Fixture.Reset drain and the folded settled-surface assertion",
@@ -17965,6 +18108,42 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "d2528f7faa8bc98faab5bb1c2ece5b347d1fe8cd163e08eb15e90a4a08ed78c9"
+    },
+    {
+      "id": "proof-guided-ai-assistant",
+      "path": "docs/proof/guided-ai-assistant/README.md",
+      "title": "Proof: Option A Integrated Guided AI Assistant & Conversational CAD Edit Experience",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "implement",
+      "reviewBy": "2027-02-28",
+      "reviewSuggested": [],
+      "summary": "End-to-end proof pack for Option A Integrated Guided AI Assistant across Core, Analysis, CLI, and Desktop (4 canonical conversational CAD scenarios, AR hold policies, TipChord refusal + feasible repair, Tier-0 Guide, AI-04 read-only payload inspector, loopback free-text Edit Wing, 3-theme brush resolution, red-first TDD, 4 live mutants killed, and combined integrated verification).",
+      "tags": [
+        "assistant",
+        "guided-ai",
+        "cad-edit",
+        "byok",
+        "tdd",
+        "mutants"
+      ],
+      "links": [
+        {
+          "to": "design-guided-ai-assistant",
+          "rel": "implements"
+        },
+        {
+          "to": "spec-guided-ai-assistant",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "c2e029c6b6176bddd1214ed95a15d7ffd9694f0ffe14e4b30e77268e8a5167f0"
     },
     {
       "id": "proof-hrn-red-first",
@@ -26580,7 +26759,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    openCad([Area 2 CAD Open<br/>Accepted Revision r4]) --> keyGate{BYOK Key Set &<br/>AI-06 Eval v2.1 Passed?}\n\n    keyGate -->|No Key| noKey[Sidebar: Honest AI-01 Card<br/>Zero Canvas Tooltips<br/>Manual CAD 100% Active]\n    noKey -->|Configure key| settings[Assistant Settings + AI-06 Eval] --> keyGate\n\n    keyGate -->|Unevaluated Model| evalLock[AI-06 Lockout Banner<br/>Run Eval Suite v2.1] --> settings\n\n    keyGate -->|Ready| hydrate[Hydrate Tier-0 GuideContextSnapshot<br/>Rank Priority Next Steps 0 tokens<br/>Optional Contextual Tooltips Ready]\n\n    hydrate --> userPath{User Action}\n\n    userPath -->|Click Next Action or<br/>Tooltip Coachmark| tipChoice{Action on Hint}\n    tipChoice -->|Open manually| manualFocus[Focus Exact Property Grid Row<br/>or Switch Area via Rail]\n    tipChoice -->|Ask AI why| qaConsent\n    tipChoice -->|Do with AI| prefillEdit[Prefill Edit Wing Dialog] --> editConsent\n\n    userPath -->|Ask Question in Ask Tab| qaConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    qaConsent -->|Declined / Cap / Error| netErr[Inline Actionable Error<br/>Manual CAD Untouched]\n    qaConsent -->|Approved| qaEval[BYOK Answer + AI-03 Numeral Check<br/>+ LAB-01 Lint + KB Citations]\n    qaEval -->|Ungrounded Numeral or LAB-01 Hit| qaWithheld[Withheld Banner COPY-906<br/>Local Readouts Remain Visible]\n    qaEval -->|Passed| qaShown[Render Grounded Answer<br/>with Cited Metric & KB Chips]\n\n    userPath -->|Submit CAD Edit Prompt<br/>e.g. Round tip / AR 10 / Lift / Sweep| editConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    editConsent -->|Declined / Cap / Error| netErr\n    editConsent -->|Approved| compile[BYOK -> CadEditIntentPlan<br/>Tier-0 Core Compile + Geometry.Assess<br/>+ TipChord + Local Physics Check]\n\n    compile -->|Refused: DSL-TIP-RADIUS-BOUNDS /<br/>DSL-TIP-CHORD-MIN / DSL-EDGES-CROSS| refused[Refusal Banner + Exact Bound<br/>+ 1-Click Feasible Repair Link<br/>r4 Byte-Identical · Apply Disabled]\n    refused -->|Click Use Max Feasible| compile\n    refused -->|Discard| hydrate\n\n    compile -->|Geometry Checked| preview[Live Canvas Ghost vs Proposed Morph<br/>+ Before->After Property Diff<br/>+ Hold Policy / Trade-off Disclosures]\n    preview --> driftCheck{Did Base Revision<br/>Move Manually?}\n    driftCheck -->|Yes: Base Drift| driftBanner[Apply Disabled COPY-904<br/>Offer Refresh Over Current rN]\n    driftBanner -->|Refresh| compile\n    driftCheck -->|No| decision{User Decision}\n    decision -->|Discard| discard[Clear Preview Overlay<br/>r4 Unchanged · 0 Undo Added]\n    decision -->|Apply Change| commit[Commit r5 Atomically 1 Undo Step<br/>Update Properties & Recompute Guide Hints]\n    commit --> undoCheck{User Clicks Undo / Ctrl+Z?}\n    undoCheck -->|Yes| revert[Restore Byte-Identical r4<br/>incl. FoilDSL 4.1 Header]\n    undoCheck -->|No| hydrate"
         }
       ],
-      "sourceSha256": "ca5915f102c917cb0751276a48d259541c633548b5e335ec69eda39113d30324"
+      "sourceSha256": "c80132cb0b37a70e96ef301473b451eb64d86a9496fa0974d04e606f29c5d943"
     },
     {
       "id": "spec-rounded-wing-tips",
@@ -26716,10 +26895,14 @@ window.DOCS_INDEX = {
         {
           "to": "design-local-optimization",
           "rel": "documents"
+        },
+        {
+          "to": "design-guided-ai-assistant",
+          "rel": "documents"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7fd152b9c4f737a6fe635a8b5a8c830684e2bc5d82d70268efe66a5572b7bcc5"
+      "sourceSha256": "6e2dea8f6b2f0844433558fb8528a984da505d5be1f457608ed7bbbcba9bf41e"
     }
   ],
   "surfaces": [
@@ -26762,6 +26945,14 @@ window.DOCS_INDEX = {
       "kind": "design-preview",
       "description": "Inspect a rendered design or design-language preview.",
       "artifactId": "design-export-step-3dm"
+    },
+    {
+      "id": "surface-design-guided-ai-assistant",
+      "path": "docs/design/guided-ai-assistant.html",
+      "title": "Guided Ai Assistant",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-guided-ai-assistant"
     },
     {
       "id": "surface-design-local-optimization",
@@ -27130,6 +27321,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-group-move-node-m"
     },
     {
+      "id": "surface-plans-guided-ai-and-eval-hardening",
+      "path": "docs/plans/guided-ai-and-eval-hardening.html",
+      "title": "Guided Ai And Eval Hardening",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "plan-guided-ai-and-eval-hardening"
+    },
+    {
       "id": "surface-specs-guided-ai-assistant",
       "path": "docs/specs/guided-ai-assistant.html",
       "title": "Guided Ai Assistant",
@@ -27240,6 +27439,22 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-cad-export-measure"
+    },
+    {
+      "id": "surface-proof-eval-gate-hardening-readme",
+      "path": "docs/proof/eval-gate-hardening/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-eval-gate-hardening"
+    },
+    {
+      "id": "surface-proof-guided-ai-assistant-readme",
+      "path": "docs/proof/guided-ai-assistant/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-guided-ai-assistant"
     },
     {
       "id": "surface-proof-notebook-schema-refusal-readme",
@@ -27458,5 +27673,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-windows-w0-w5-execution"
     }
   ],
-  "graphSha256": "ee23acaafdfd3c7d49176f9e5e7dc234f59e62f3a1c58831bc48ce1a68b5b331"
+  "graphSha256": "e27a9fc491224c5980aa218aee4d9b727ef1b4244b3d137db2315905bd05089f"
 };

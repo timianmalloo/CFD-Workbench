@@ -272,6 +272,8 @@
             <Border x:Name="NavCadAssistantSeparator" Classes="navbar-separator" />
             <Button x:Name="NavCadAssistantButton" Classes="navbar" Content="Assistant"
                     AutomationProperties.Name="CAD assistant" />
+            <Button x:Name="NavGuidedAssistantButton" Classes="navbar" Content="Guided AI"
+                    AutomationProperties.Name="Guided AI assistant" />
           </StackPanel>
         </Border>
         </Panel>

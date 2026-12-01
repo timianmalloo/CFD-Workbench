@@ -204,6 +204,19 @@ public static class GuidedAssistantValidators
                     }
                     dimUnit = uEl.GetString()!.Trim();
                 }
+                bool unitAllowed = dim switch
+                {
+                    "AspectRatio" => dimUnit is null || string.Equals(dimUnit, "dimensionless", StringComparison.OrdinalIgnoreCase),
+                    "Span" => dimUnit is null || string.Equals(dimUnit, "m", StringComparison.OrdinalIgnoreCase) || string.Equals(dimUnit, "mm", StringComparison.OrdinalIgnoreCase),
+                    "Area" => dimUnit is null || string.Equals(dimUnit, "m2", StringComparison.OrdinalIgnoreCase) || string.Equals(dimUnit, "cm2", StringComparison.OrdinalIgnoreCase),
+                    _ => false
+                };
+                if (!unitAllowed)
+                {
+                    reason = "invalid-unit";
+                    msg = $"Proposal refused: unit '{dimUnit}' is not allowed for dimension '{dim}'.";
+                    return false;
+                }
                 if (dim == "Span" && string.Equals(dimUnit, "mm", StringComparison.OrdinalIgnoreCase))
                     (minVal, maxVal) = (350.0, 2500.0);
                 else if (dim == "Area" && string.Equals(dimUnit, "cm2", StringComparison.OrdinalIgnoreCase))
@@ -260,10 +273,10 @@ public static class GuidedAssistantValidators
                     return false;
                 }
                 if (!AssistantValidators.TryGetRequiredString(item, "profileMode", out string pMode) ||
-                    pMode is not ("CatalogReplace" or "ConstrainedCamberFit"))
+                    !string.Equals(pMode, "CatalogReplace", StringComparison.Ordinal))
                 {
                     reason = "invalid-profile-mode";
-                    msg = $"Proposal refused: profileMode '{pMode}' must be CatalogReplace or ConstrainedCamberFit.";
+                    msg = $"Proposal refused: profileMode '{pMode}' must be CatalogReplace.";
                     return false;
                 }
                 if (!AssistantValidators.TryGetRequiredString(item, "profileId", out string profileId) ||

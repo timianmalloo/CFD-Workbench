@@ -183,7 +183,7 @@
               <DockPanel>
                 <WrapPanel DockPanel.Dock="Right" Classes="toolbar-wrap" Orientation="Horizontal">
                   <Button x:Name="RunEvalButton"
-                          Content="Run 11-item evaluation"
+                          Content="Run 13-item evaluation"
                           MinHeight="{StaticResource ControlHeight}"
                           AutomationProperties.Name="Run primary model evaluation" />
                   <Button x:Name="RunFastEvalButton"
@@ -198,7 +198,7 @@
                           AutomationProperties.Name="Cancel model evaluation" />
                 </WrapPanel>
                 <TextBlock x:Name="EvalSectionHeadingText"
-                           Text="Model evaluation (11 active items; physical-fidelity reserved in v1)"
+                           Text="Model evaluation (13 active items; physical-fidelity reserved in v2.1)"
                            FontWeight="SemiBold"
                            FontSize="{StaticResource PropTitleSize}"
                            Foreground="{DynamicResource InkBrush}"

@@ -21,7 +21,7 @@ summary: >-
 
 # Proof: live evaluation gate hardening
 
-**Result.** Findings 2, 3, and 4 from `docs/proof/assistant-live-eval/README.md` are hardened across Core, Analysis, Persistence, CLI, and Desktop while preserving `EvalThresholdsVersion = "2.0"` and 100% backwards compatibility with legacy `cfdw-assistant` v1 receipts. All four live mutants were killed by the new tests.
+**Result.** Findings 2, 3, and 4 from `docs/proof/assistant-live-eval/README.md` are hardened across Core, Analysis, Persistence, CLI, and Desktop while preserving 100% backwards compatibility with legacy `cfdw-assistant` v1 receipts (integrated under merged `EvalThresholdsVersion = "2.1"` with 13 active items and 1 reserved item). All four live mutants were killed by the new tests.
 
 ## 1. Root-Cause Findings on `c06-valid-citation` (Verified from Source)
 
@@ -56,7 +56,7 @@ All four mutants were reverted cleanly after observing each kill.
 | Gate / Suite | Command | Exit | Observed Output |
 |---|---|---|---|
 | Clean solution build | `dotnet build CFDWorkbench.slnx --no-incremental` | **0** | 0 errors (3 pre-existing AVLN3001 warnings on untouched dialogs) |
-| Full test suite | `bash tools/run-tests.sh` (Release) | **0** | Core 1050 passed (7 skipped, 0 failed) · Analysis 380 passed (1 skipped, 0 failed) · Desktop 1017 passed (1 skipped, 0 failed) · CLI 51 passed (1 skipped, 0 failed) · Python unittest 11 ran (0 failed) — `TESTS-GREEN` |
+| Full test suite (combined post-merge) | `bash tools/run-tests.sh` / full Release suites | **0** | Core 1060 passed (7 skipped, 0 failed) · Analysis 384 passed (1 skipped, 0 failed) · Desktop 1022 passed (1 skipped, 0 failed) · CLI 53 passed (1 skipped, 0 failed) · Python unittest 11 ran (0 failed) — 2,530 passed, 0 failed |
 | `STORE-SUBSET` | `py -3 tools/store_subset.py` | **0** | `STORE-SUBSET ok: 116 store check(s) partitioned` |
 | Event subscribers | `py -3 tools/check-event-subscribers.py` | **0** | `58 event(s), 4 allowed, 0 finding(s)` |
 | XAML token lint | `py -3 docs/ai-forward-pack/scripts/xaml-token-lint.py src/CfdWorkbench.Desktop` | **0** | `clean - no XAML token findings` |

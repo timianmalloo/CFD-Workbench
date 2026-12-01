@@ -106,6 +106,31 @@ public partial class AssistantConsentPreviewDialog : Window
     public AssistantExecutionResult? ExecutionResult { get; private set; }
     public bool Accepted { get; private set; }
     public bool EditPromptRequested { get; private set; }
+    public bool IsReadOnlyInspector { get; private set; }
+
+    /// <summary>
+    /// Creates a read-only AI-04 payload inspector modal showing the exact redacted wire payload,
+    /// UTF-8 byte count, SHA-256 hash, and redaction counters without sending a request.
+    /// </summary>
+    public static AssistantConsentPreviewDialog CreateReadOnlyInspector(PreparedAssistantCall preparedCall)
+    {
+        ArgumentNullException.ThrowIfNull(preparedCall);
+        var dlg = new AssistantConsentPreviewDialog
+        {
+            IsReadOnlyInspector = true,
+            prepared = preparedCall
+        };
+        dlg.TruncationBannerText.Text = AssistantCopy.TruncationNotice;
+        dlg.KnowledgeUnavailableText.Text = AssistantCopy.KnowledgeUnavailableNotice;
+        dlg.BindConsentStep(preparedCall);
+        dlg.Title = GuidedAssistantCopy.InspectPayloadButton;
+        dlg.TitleText.Text = GuidedAssistantCopy.InspectPayloadButton;
+        dlg.SendButton.IsVisible = false;
+        dlg.SendButton.IsEnabled = false;
+        dlg.AcceptButton.IsVisible = false;
+        dlg.CancelButton.Content = "Close";
+        return dlg;
+    }
 
     public void CancelActiveRequest()
     {
