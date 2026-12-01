@@ -361,18 +361,32 @@ public static class Geometry
                 Require(profile.Closure != "closed" || profile.Upper.Points[^1][1] == 0 && profile.Lower.Points[^1][1] == 0,
                     "Closed trailing endpoints must meet at zero.", GeometryStatus.Invalid);
             }
+            // Spec A5.4/A5.5: the certified outline is the effective one, corner blends included. Corners that do not fit are
+            // refused with the kernel's own code (DSL-TIP-CORNER-BOUNDS, or DSL-TIP-CHORD-MIN for a round tip on a below-floor wing).
+            EffectivePlanform plan;
+            try { plan = TipCornerMath.Effective(definition); }
+            catch (ContractError refusal) when (refusal.Code is TipCornerMath.BoundsCode or "DSL-TIP-CHORD-MIN")
+            {
+                throw new ProofRefusal("The tip corner radii do not fit the planform.", GeometryStatus.Invalid, refusal.Code);
+            }
             // Ruling 269 (DR-DF-7 a, BC-2): compatible copies replace both Profiles and Curves after authored tangent checks.
             var compatible = Compatible.Of(definition, source.SurfaceHash);
             Require(!compatible.Failed, compatible.FailureReason ?? "Compatible fit could not be constructed.", GeometryStatus.NotAssessed, "GEOMETRY-FIT-SINGULAR");
             definition = compatible.Definition;
-            var spans = definition.Curves.ToDictionary(pair => pair.Key, pair => Bernstein.Spans(pair.Value, watch));
+            var spans = definition.Curves.ToDictionary(pair => pair.Key, pair => Bernstein.Spans(
+                pair.Key is "leading" or "trailing" ? plan.Edge(pair.Key) : pair.Value, watch));
             foreach (var curve in spans.Values)
                 foreach (var span in curve)
                 {
                     var derivative = span.X.Zip(span.X.Skip(1), (a, b) => b - a).ToArray();
                     Require(derivative.All(x => x >= 0) && derivative.Any(x => x > 0), "Abscissa monotonicity is not certified.");
                 }
-            Bernstein.CertifyPositiveChord(spans["leading"], spans["trailing"], watch);
+            try { Bernstein.CertifyPositiveChord(spans["leading"], spans["trailing"], watch); }
+            catch (ProofRefusal crossing) when (plan.HasCorners && crossing.Status == GeometryStatus.Invalid)
+            {
+                // Spec A5.5: a corner blend that crosses the other edge.
+                throw new ProofRefusal(crossing.Message, GeometryStatus.Invalid, "DSL-EDGES-CROSS");
+            }
             Require(spans["thickness"].SelectMany(s => s.Y).All(x => x > 0 && x < 1), "Thickness hull is not inside (0,1).");
             var certified = new CertifiedProfile[definition.Profiles.Length];
             for (int profileIndex = 0; profileIndex < definition.Profiles.Length; profileIndex++)

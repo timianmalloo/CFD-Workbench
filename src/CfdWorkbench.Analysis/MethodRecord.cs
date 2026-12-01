@@ -86,8 +86,10 @@ public sealed record MethodRecord(RunMethod Method, MethodEnvelope Envelope)
             for (int i = 0; i < strips.Length; i++)
             {
                 StripLoad strip = strips[i];
-                bool tip = strip.Provisional && strip.ProvisionalReason == StripLoad.TipProvisionalReason;
-                verdicts[i] = JudgeStrip(strip.AlphaEff, alphaL0[Math.Abs(strip.Eta)], strip.ClLocal, sweeps[i], tip);
+                bool tip = Labels.IsNotJudged(strip);
+                verdicts[i] = tip
+                    ? new StripVerdict(false, Array.Empty<string>(), Labels.NotJudged(strip.ProvisionalReason)) { Provisional = true }
+                    : JudgeStrip(strip.AlphaEff, alphaL0[Math.Abs(strip.Eta)], strip.ClLocal, sweeps[i]);
             }
             return verdicts;
         }

@@ -16,6 +16,24 @@ internal sealed record CornerBlend(string Rail, double[][] Q, double UT, double 
     internal double FootprintMeters => Math.Abs(EndXMeters - CornerXMeters);
 }
 
+/// <summary>One rounded tip corner as readers outside Core see it: the rail, the η where its blend leaves the edge, and its radius.</summary>
+public sealed record TipBlendSpan(string Rail, double StartEta, double RadiusMeters);
+
+public static partial class Planform
+{
+    /// <summary>The corner blends of <paramref name="source"/>, leading first; empty when both corners are sharp.</summary>
+    public static IReadOnlyList<TipBlendSpan> TipBlends(byte[] source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var parsed = FoilSource.Parse(source);
+        if (!parsed.IsParsed || parsed.Definition is not { Kind: "foil" } definition)
+            throw new ContractError(parsed.Diagnostics.FirstOrDefault()?.Code ?? "DSL-PATCH");
+        var plan = TipCornerMath.Effective(definition);
+        return new[] { plan.Le, plan.Te }.OfType<CornerBlend>()
+            .Select(blend => new TipBlendSpan(blend.Rail, blend.TangentEta(definition.HalfSpan), blend.RadiusMeters)).ToArray();
+    }
+}
+
 /// <summary>The planform every compute reader uses: the authored edges with any corner blends joined on.</summary>
 internal sealed record EffectivePlanform(Curve Leading, Curve Trailing, CornerBlend? Le, CornerBlend? Te)
 {
@@ -58,6 +76,17 @@ internal static class TipCornerMath
     /// <summary>The edge a compute reader uses: effective for leading/trailing, authored for every other channel.</summary>
     internal static Curve Edge(this Definition definition, string path) =>
         path is "leading" or "trailing" && definition.Kind == "foil" ? Effective(definition).Edge(path) : definition.Curves[path];
+
+    /// <summary>The tip turns sharply enough to cluster spanwise stations: a legacy vertical tip tangent or any rounded corner.</summary>
+    internal static bool HasTipTurn(Definition definition) =>
+        TipCapMath.HasVerticalTip(definition) || definition.Kind == "foil" && !definition.Corners.IsSharp;
+
+    /// <summary>The effective planform, or null when the stored corners do not fit (the refusal Geometry.Assess reports).</summary>
+    internal static EffectivePlanform? TryEffective(Definition definition)
+    {
+        try { return Effective(definition); }
+        catch (ContractError refusal) when (refusal.Code is BoundsCode or "DSL-TIP-CHORD-MIN") { return null; }
+    }
 
     internal static EffectivePlanform Effective(Definition definition)
     {

@@ -19,6 +19,219 @@ internal static class TipCornerTests
         Check("TipCorner_02_KernelG2RadiusAndIdentityCurvedEdges", T02_KernelCurved);
         Check("TipCorner_02_KernelG2StraightEdges60_90_120", T02_KernelStraight);
         Check("TipCorner_03_MaxRadiusAndRoundTip", T03_MaxRadiusAndRound);
+        Check("TipCorner_05_EstimatesIntegrateEffectiveOutline", T05_Estimates);
+        Check("TipCorner_05_EstimatesMixedContactConverges", T05_EstimatesMixedContact);
+        Check("TipCorner_05_PlacementAndPlanViewFollowEffectiveEdges", T05_PlacementAndPlanView);
+        Check("TipCorner_05_CombGeneralisedToDegreeFive", T05_CombDegreeFive);
+        Check("TipCorner_05_AssessCertifiesEffectiveOutline", T05_Assess);
+        Check("TipCorner_05_ExportsFollowEffectiveOutline", T05_Exports);
+        Check("TipCorner_05_StepAtLargestRadius60And120", T05_StepLargestRadius);
+    }
+
+    private static string Mm(double meters) => F(Math.Round(meters * 1e3, 2));
+
+    /// <summary>x on an η-monotone rail at η, by bisection on its own Bézier pieces (independent of ChannelEvaluator and SplineBasis).</summary>
+    private static double XAt(List<double[][]> pieces, double eta)
+    {
+        foreach (var piece in pieces)
+        {
+            if (eta > piece[^1][0]) continue;
+            double lo = 0, hi = 1;
+            for (int step = 0; step < 80; step++)
+            {
+                double mid = 0.5 * (lo + hi);
+                if (TipCornerMath.Point(piece, mid)[0] < eta) lo = mid; else hi = mid;
+            }
+            return TipCornerMath.Point(piece, 0.5 * (lo + hi))[1];
+        }
+        return pieces[^1][^1][1];
+    }
+
+    /// <summary>
+    /// Area and MAC of the effective outline by a 4096-point rule (2048 cells × 2-point Gauss) in s, with η = 1 − sⁿ so the
+    /// tip contact of order n is smooth in s. Independent of WingEstimates: η is inverted on the effective curves' own pieces.
+    /// </summary>
+    private static (double Area, double Mac) Reference(Definition definition, int exponent)
+    {
+        var plan = TipCornerMath.Effective(definition);
+        var le = TipCornerMath.Decompose(plan.Leading).Pieces;
+        var te = TipCornerMath.Decompose(plan.Trailing).Pieces;
+        const int cells = 2048;
+        double h = 1.0 / cells, offset = 0.5 * h / Math.Sqrt(3);
+        double first = 0, second = 0;
+        for (int cell = 0; cell < cells; cell++)
+            foreach (double s in new[] { (cell + 0.5) * h - offset, (cell + 0.5) * h + offset })
+            {
+                double power = 1;
+                for (int k = 1; k < exponent; k++) power *= s;
+                double eta = 1 - power * s, weight = exponent * power * 0.5 * h;
+                double chord = XAt(te, eta) - XAt(le, eta);
+                first += chord * weight;
+                second += chord * chord * weight;
+            }
+        double span = 2 * definition.HalfSpan;
+        return (span * first, second / first);
+    }
+
+    private static void T05_Estimates()
+    {
+        byte[] source = Foil("4.3", "corners { leading 8 trailing 5 }");
+        var definition = Parsed(source);
+        var plan = TipCornerMath.Effective(definition);
+        var rounded = WingEstimates.From(source, "accepted", 0);
+        var sharp = WingEstimates.From(Foil("4.3", null), "accepted", 0);
+        True(rounded.Converged, "estimates converge on the cube-root blend contact");
+        var (area, mac) = Reference(definition, 3);
+        True(Math.Abs(rounded.AreaSquareMeters - area) / area < 1e-6, $"area {rounded.AreaSquareMeters:G12} vs reference {area:G12}");
+        True(Math.Abs(rounded.MacMeters - mac) / mac < 1e-6, $"MAC {rounded.MacMeters:G12} vs reference {mac:G12}");
+        True(sharp.AreaSquareMeters - rounded.AreaSquareMeters > 1e-6, "rounding removes area");
+        True(Math.Abs(sharp.MacMeters - rounded.MacMeters) > 1e-7, "rounding changes the MAC");
+        Near(plan.FlatTipEdgeMeters, rounded.TipChordMeters, 1e-12, "estimates tip chord is the flat tip edge");
+        Near(plan.FlatTipEdgeMeters, WingEstimates.ChordMeters(source, 1), 1e-12, "chord at η = 1");
+        Near(plan.FlatTipEdgeMeters, FoilSource.RootAndTipChords(source).TipChordMeters, 1e-12, "RootAndTipChords tip");
+        Near(0.025, sharp.TipChordMeters, 1e-12, "sharp tip chord is the corner chord");
+    }
+
+    private static void T05_EstimatesMixedContact()
+    {
+        // A 4.2 vertical tip tangent on the leading edge (square-root contact) and a rounded trailing corner (cube-root
+        // contact): DSL-LOCK locks only an edge that has both, so this is allowed and needs the s⁶ substitution.
+        string leVertical = "degree 3 knots [0, 0, 0, 0, 0.7, 1, 1, 1, 1] points [(0, 0), (0.35, 0), (0.85, 18), (1, 30), (1, 42)] ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\", \"cv-4\"] tangents { \"cv-4\" vertical }";
+        byte[] source = Foil("4.3", "corners { trailing 5 }", leading: leVertical);
+        var definition = Parsed(source);
+        var plan = TipCornerMath.Effective(definition);
+        Equal(2, plan.ContactOrder("leading"));
+        Equal(3, plan.ContactOrder("trailing"));
+        var estimates = WingEstimates.From(source, "accepted", 0);
+        True(estimates.Converged, "mixed square-root and cube-root contact converges");
+        var (area, mac) = Reference(definition, 6);
+        True(Math.Abs(estimates.AreaSquareMeters - area) / area < 1e-6, $"area {estimates.AreaSquareMeters:G12} vs reference {area:G12}");
+        True(Math.Abs(estimates.MacMeters - mac) / mac < 1e-6, $"MAC {estimates.MacMeters:G12} vs reference {mac:G12}");
+    }
+
+    private static void T05_PlacementAndPlanView()
+    {
+        byte[] source = Foil("4.3", "corners { leading 8 trailing 5 }");
+        byte[] sharpSource = Foil("4.3", null);
+        var definition = Parsed(source);
+        var plan = TipCornerMath.Effective(definition);
+        double h = definition.HalfSpan;
+        var tip = Placement.Frame(source, 1);
+        Near(plan.FlatTipEdgeMeters, tip.ChordMeters, 1e-12, "Placement tip-section chord is the flat tip edge");
+        Near(plan.Le!.EndXMeters, tip.LeadingMeters, 1e-12, "Placement tip leading edge is the blend end");
+        True(TipCornerMath.HasTipTurn(definition) && !TipCornerMath.HasTipTurn(Parsed(sharpSource)), "a corner radius is a tip turn");
+        int Outboard(byte[] bytes) => Placement.Surface(bytes, "accepted", 0, CancellationToken.None).Sections.Count(section => section.Eta > 0.95);
+        True(Outboard(source) > Outboard(sharpSource), "stations cluster toward a rounded tip");
+
+        var view = Planform.View(source, "accepted", 0);
+        foreach (var rail in new[] { view.Leading, view.Trailing })
+        {
+            True(rail.Points.All(point => point.Id.StartsWith("cv-", StringComparison.Ordinal)), rail.Curve + " points are the authored points");
+            foreach (var sample in rail.Samples)
+            {
+                var frame = Placement.Frame(source, Math.Clamp(sample.SpanMeters / h, 0, 1));
+                double placed = rail.Curve == "leading" ? frame.LeadingMeters : frame.TrailingMeters;
+                True(Math.Abs(placed - sample.Ordinate) <= 5e-5, $"{rail.Curve} plan sample at y {sample.SpanMeters:G6}: {sample.Ordinate:G9} vs Placement {placed:G9}");
+            }
+            var blend = plan.Blend(rail.Curve)!;
+            var corner = rail.Corner ?? throw new InvalidOperationException(rail.Curve + " has no corner view");
+            Near(blend.RadiusMeters, corner.RadiusMeters, 0, rail.Curve + " corner radius");
+            Near(1.0, corner.Handle.SpanMeters / h, 1e-15, rail.Curve + " handle on the tip line");
+            Near(blend.EndXMeters, corner.Handle.Ordinate, 0, rail.Curve + " handle at the blend end");
+            Near(blend.TangentEta(h), corner.TangentEta, 0, rail.Curve + " tangent η");
+            Near(blend.Q[0][1], corner.Tangent.Ordinate, 0, rail.Curve + " tangent point");
+            Near(blend.EndXMeters, rail.Samples[^1].Ordinate, 1e-12, rail.Curve + " last sample is the blend end");
+        }
+        var sharpView = Planform.View(sharpSource, "accepted", 0);
+        True(sharpView.Leading.Corner is null && sharpView.Trailing.Corner is null, "a sharp corner has no corner view");
+        Near(0.042, sharpView.Leading.Samples[^1].Ordinate, 1e-12, "sharp last sample is the corner");
+    }
+
+    private static CurveView ViewOf(Curve curve, double halfSpan) => new(curve.Path, 16, curve.Knots,
+        curve.Points.Select((point, index) => new PointView(curve.Path, "~eff-" + index, index, point[0], point[0] * halfSpan, point[1],
+            PointRole.Control, null, null, PointFreedom.Free, [])).ToArray(), []);
+
+    private static void T05_CombDegreeFive()
+    {
+        var definition = Parsed(Foil("4.3", "corners { leading 8 trailing 5 }"));
+        var plan = TipCornerMath.Effective(definition);
+        foreach (string rail in new[] { "leading", "trailing" })
+        {
+            var effective = plan.Edge(rail);
+            var blend = plan.Blend(rail)!;
+            var view = ViewOf(effective, definition.HalfSpan);
+            Equal(5, view.Degree);
+            // The comb shows no step where the blend leaves the edge, and none where it meets the tip line.
+            var junction = Planform.ReadAt(view, blend.UT);
+            True(junction.Kind is not (StationKind.Corner or StationKind.CurvatureJump), $"{rail} junction reads {junction.Kind}");
+            Near(junction.Root.Curvature, junction.Tip.Curvature, 1e-9 * Math.Max(1, Math.Abs(junction.Root.Curvature)), rail + " one-sided curvatures");
+            True(Planform.CurvatureAt(view, 1.0, CurveSide.Before).Straight, rail + " zero curvature on the tip line");
+            Near(blend.RadiusMeters, 1 / Planform.Teeth(view, 4096).Max(tooth => Math.Abs(tooth.Curvature)), 1e-3 * blend.RadiusMeters, rail + " comb tightest radius");
+            var eta = Planform.ParameterAtEta(view, blend.TangentEta(definition.HalfSpan));
+            Near(blend.UT, eta, 1e-9, rail + " parameter at the tangent η");
+            Equal(double.PositiveInfinity, Planform.TipRadiusMeters(view));
+        }
+    }
+
+    private static void T05_Assess()
+    {
+        var rounded = FoilSource.Parse(Foil("4.3", "corners { leading 8 trailing 5 }"));
+        var assessment = Geometry.Assess(rounded);
+        Equal(GeometryStatus.Certified, assessment.Status);
+        var sharp = Geometry.Assess(FoilSource.Parse(Foil("4.3", null)));
+        // The certificate is of the effective outline: the elevated edge plus the blend, not the authored cubic.
+        True(assessment.Certificate!.Spans["leading"].Length > sharp.Certificate!.Spans["leading"].Length, "the certified leading edge is the effective edge");
+        Equal(6, assessment.Certificate.Spans["leading"][^1].Y.Length);
+
+        var tooLarge = Geometry.Assess(FoilSource.Parse(Foil("4.3", "corners { leading 200 }")));
+        Equal(GeometryStatus.Invalid, tooLarge.Status);
+        Equal(TipCornerMath.BoundsCode, tooLarge.Code);
+
+        string leNarrow = "degree 3 knots [0, 0, 0, 0, 1, 1, 1, 1] points [(0, 0), (0.33, 0), (0.67, 20), (1, 63)] ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\"]";
+        var belowFloor = Geometry.Assess(FoilSource.Parse(Foil("4.3", "corners round", leading: leNarrow)));
+        Equal(GeometryStatus.Invalid, belowFloor.Status);
+        Equal("DSL-TIP-CHORD-MIN", belowFloor.Code);
+    }
+
+    private static void T05_Exports()
+    {
+        byte[] source = Foil("4.3", "corners { leading 8 trailing 5 }");
+        var definition = Parsed(source);
+        var plan = TipCornerMath.Effective(definition);
+        var skin = CadExportExtractor.BuildSkin(source);
+        True(skin.Deviation.MaxClosestPointMm <= CadExportExtractor.AcceptanceFloorMm, $"skin closest point {skin.Deviation.MaxClosestPointMm:F5} mm");
+        foreach (var blend in new[] { plan.Le!, plan.Te! })
+            True(skin.StationEtas.Any(eta => Math.Abs(eta - blend.TangentEta(definition.HalfSpan)) <= 1e-12), blend.Rail + " tangent η is a skin station");
+
+        var stl = StlExport.Build(source, "rounded-corners", 1, StlScope.Whole, StlExport.PrintMm);
+        var check = StlExport.Check(stl.Bytes);
+        True(check.Closed && check.UnpairedEdges == 0 && check.Euler == 2, "STL closed");
+        True(stl.DeviationMm <= StlExport.PrintMm, $"STL deviation {stl.DeviationMm} mm");
+        var sharpStl = StlExport.Build(Foil("4.3", null), "sharp", 1, StlScope.Whole, StlExport.PrintMm);
+        True(sharpStl.VolumeMm3 - stl.VolumeMm3 > 1, "rounding removes volume from the mesh");
+
+        var step = StepAp203Export.Build(source, "rounded-corners", 1, StlScope.Whole, StepVariant.ClosedShell);
+        True(step.Verification.Passed, "STEP: " + string.Join("; ", step.Verification.Errors));
+        True(step.DeviationMm <= CadExportExtractor.AcceptanceFloorMm, $"STEP closest point {step.DeviationMm:F5} mm");
+        var rhino = Rhino3dmExport.Build(source, "rounded-corners", 1, StlScope.Whole);
+        True(rhino.Verification.Passed, "3DM: " + string.Join("; ", rhino.Verification.Errors));
+    }
+
+    private static void T05_StepLargestRadius()
+    {
+        // c = 0.5 turns the leading corner 60° and the trailing corner 120°; c = −0.5 the other way round.
+        foreach (double c in new[] { 0.5, -0.5 })
+        {
+            double le = TipCornerMath.MaxRadiusMeters(Parsed(RootLockedStraightWing(c, null)), "leading");
+            double te = TipCornerMath.MaxRadiusMeters(Parsed(RootLockedStraightWing(c, $"corners {{ leading {Mm(le)} }}")), "trailing");
+            True(le > 0.01 && te > 0.01, $"useful maxima: {le} {te}");
+            byte[] source = RootLockedStraightWing(c, $"corners {{ leading {Mm(le)} trailing {Mm(te)} }}");
+            var assessment = Geometry.Assess(FoilSource.Parse(source));
+            True(assessment.Status == GeometryStatus.Certified, $"c {c} (r {le}, {te}): {assessment.Code} {assessment.Reason}");
+            var step = StepAp203Export.Build(source, "largest-radius", 1, StlScope.Half, StepVariant.ClosedShell);
+            True(step.Verification.Passed, $"c {c}: STEP " + string.Join("; ", step.Verification.Errors));
+            True(step.DeviationMm <= CadExportExtractor.AcceptanceFloorMm, $"c {c}: STEP closest point {step.DeviationMm:F5} mm");
+        }
     }
 
     private static string F(double value) => value.ToString("G17", System.Globalization.CultureInfo.InvariantCulture);
@@ -28,6 +241,22 @@ internal static class TipCornerTests
     {
         string Rail(double x0) =>
             $"degree 3 knots [0, 0, 0, 0, 1, 1, 1, 1] points [(0, {F(x0)}), (0.33, {F(x0 + 0.33 * xTipMm)}), (0.67, {F(x0 + 0.67 * xTipMm)}), (1, {F(x0 + xTipMm)})] ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\"]";
+        return Foil("4.3", corners, leading: Rail(0), trailing: Rail(300));
+    }
+
+    /// <summary>
+    /// A wing whose edges keep the root tangent lock (flat from η 0 to 0.1) and are straight from η 0.1 to the tip, meeting
+    /// the tip line at a turn whose cosine is <paramref name="c"/> on the leading edge (−c on the trailing edge). The TE is
+    /// the LE moved 300 mm aft. Points 1–5 are collinear, so both cubic spans touching the tip are straight.
+    /// </summary>
+    internal static byte[] RootLockedStraightWing(double c, string? corners)
+    {
+        double slope = c / Math.Sqrt(1 - c * c) * 457.5; // mm of x per unit η along the straight part
+        string Rail(double x0)
+        {
+            string P(double eta) => $"({F(eta)}, {F(x0 + slope * Math.Max(0, eta - 0.1))})";
+            return $"degree 3 knots [0, 0, 0, 0, 0.4, 0.7, 1, 1, 1, 1] points [{P(0)}, {P(0.1)}, {P(0.3)}, {P(0.5)}, {P(0.75)}, {P(1)}] ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\", \"cv-4\", \"cv-5\"]";
+        }
         return Foil("4.3", corners, leading: Rail(0), trailing: Rail(300));
     }
 

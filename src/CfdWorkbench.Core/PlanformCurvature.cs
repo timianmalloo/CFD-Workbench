@@ -50,7 +50,7 @@ public static partial class Planform
     public static double TipRadiusMeters(CurveView curve)
     {
         ArgumentNullException.ThrowIfNull(curve);
-        if (curve.Points.Count >= 4 && curve.Points[^2].Eta == 1.0)
+        if (curve.Degree == 3 && curve.Points.Count >= 4 && curve.Points[^2].Eta == 1.0)
         {
             int n = curve.Points.Count;
             var knots = Knots(curve);
@@ -70,7 +70,7 @@ public static partial class Planform
     {
         ArgumentNullException.ThrowIfNull(curve);
         int n = curve.Points.Length;
-        if (n >= 4 && curve.Points[^2][0] == 1.0)
+        if (curve.Degree == 3 && !curve.Effective && n >= 4 && curve.Points[^2][0] == 1.0)
         {
             double du1 = 1.0 - curve.Knots[n - 1];
             double du2 = 1.0 - curve.Knots[n - 2];
@@ -97,12 +97,12 @@ public static partial class Planform
 
     public static StationReading ReadAt(CurveView curve, double t) => new RailGeometry(curve).Station(t);
 
-    /// <summary>The Greville abscissa of control point <paramref name="index"/>: the mean of its three interior knots.</summary>
+    /// <summary>The Greville abscissa of control point <paramref name="index"/>: the mean of its <c>degree</c> interior knots.</summary>
     public static double Greville(CurveView curve, int index)
     {
         ArgumentNullException.ThrowIfNull(curve);
         var knots = Knots(curve);
-        return GrevilleOf(knots, index);
+        return GrevilleOf(knots, curve.Degree, index);
     }
 
     /// <summary>The reading at the point's Greville station, evaluated at t = xi directly (no eta inversion).</summary>
@@ -113,7 +113,7 @@ public static partial class Planform
         ArgumentNullException.ThrowIfNull(curve);
         var points = new double[curve.Points.Count][];
         for (int i = 0; i < points.Length; i++) points[i] = [curve.Points[i].Eta, curve.Points[i].Ordinate];
-        return ChannelEvaluator.Parameter(Knots(curve), 3, points, eta);
+        return ChannelEvaluator.Parameter(Knots(curve), curve.Degree, points, eta);
     }
 
     /// <summary>Layer 1 of the monotone count: the indices of the candidates that end a monotone piece, by a zigzag with hysteresis.
@@ -215,10 +215,16 @@ public static partial class Planform
         return ordered;
     }
 
-    private static double GrevilleOf(double[] knots, int index)
+    private static double GrevilleOf(double[] knots, int degree, int index)
     {
-        double a = knots[index + 1], b = knots[index + 2], c = knots[index + 3];
-        return a == b && b == c ? a : (a + b + c) / 3;
+        double first = knots[index + 1], sum = 0;
+        bool repeated = true;
+        for (int k = 1; k <= degree; k++)
+        {
+            sum += knots[index + k];
+            repeated &= knots[index + k] == first;
+        }
+        return repeated ? first : sum / degree;
     }
 
     private static (double Node, double Weight)[] GaussLegendreRule(int n)
@@ -258,10 +264,12 @@ public static partial class Planform
             x = curve.Points.Select(p => p.Eta * HalfSpan).ToArray();
             y = curve.Points.Select(p => p.Ordinate).ToArray();
             sign = curve.Curve == "trailing" ? -1 : 1;
-            Spans = Enumerable.Range(3, Math.Max(0, x.Length - 3)).Where(s => Knots[s] < Knots[s + 1]).ToArray();
+            Degree = curve.Degree;
+            Spans = Enumerable.Range(Degree, Math.Max(0, x.Length - Degree)).Where(s => Knots[s] < Knots[s + 1]).ToArray();
         }
 
         internal double[] Knots { get; }
+        internal int Degree { get; }
         internal double HalfSpan { get; }
         internal int[] Spans { get; }
 
@@ -283,7 +291,7 @@ public static partial class Planform
 
         internal (double X, double Y) Place(double t, int span)
         {
-            var jet = SplineBasis.Evaluate(Knots, 3, t, span);
+            var jet = SplineBasis.Evaluate(Knots, Degree, t, span);
             double px = 0, py = 0;
             for (int i = 0; i < x.Length; i++) { px += jet.N[i] * x[i]; py += jet.N[i] * y[i]; }
             return (px, py);
@@ -291,7 +299,7 @@ public static partial class Planform
 
         private (double Dx, double Dy, double Ddx, double Ddy, double Dddx, double Dddy) Derivatives(double t, int span)
         {
-            var jet = SplineBasis.Evaluate(Knots, 3, t, span);
+            var jet = SplineBasis.Evaluate(Knots, Degree, t, span);
             double dx = 0, dy = 0, ddx = 0, ddy = 0, dddx = 0, dddy = 0;
             for (int i = 0; i < x.Length; i++)
             {
@@ -304,7 +312,7 @@ public static partial class Planform
 
         private double Speed(double t, int span)
         {
-            var jet = SplineBasis.Evaluate(Knots, 3, t, span);
+            var jet = SplineBasis.Evaluate(Knots, Degree, t, span);
             double dx = 0, dy = 0;
             for (int i = 0; i < x.Length; i++) { dx += jet.D1[i] * x[i]; dy += jet.D1[i] * y[i]; }
             return Math.Sqrt(dx * dx + dy * dy);
@@ -352,7 +360,7 @@ public static partial class Planform
                 double knot = Knots[i];
                 int end = i;
                 while (end + 1 < Knots.Length && Knots[end + 1] == knot) end++;
-                if (end - i + 1 >= 2 && knot > Knots[3] && knot < Knots[^4]) yield return knot;
+                if (end - i + 1 >= 2 && knot > Knots[Degree] && knot < Knots[^(Degree + 1)]) yield return knot;
                 i = end + 1;
             }
         }

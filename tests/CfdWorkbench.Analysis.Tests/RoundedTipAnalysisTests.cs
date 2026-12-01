@@ -21,6 +21,105 @@ internal static class RoundedTipAnalysisTests
     {
         Check("RoundedTip_08_AnalysisServiceAndCopy941Disclosure", AnalysisServiceAndCopy941);
         Check("RoundedTip_08_ExportSessionTipClosureSummaryRows", ExportSessionTipClosureRows);
+        Check("TipCorner_05_BlendStripsNotJudgedNeverGovern", BlendStripsNotJudged);
+        Check("TipCorner_05_SharpCornersNoBlendLabels", SharpCornersNoBlendLabels);
+        Check("TipCorner_05_CoarseBlendLatticeClaim", CoarseBlendLatticeClaim);
+    }
+
+    /// <summary>A FoilDSL 4.3 wing on plain cubic edges (corner chord 25 mm) with an optional <c>corners</c> clause.</summary>
+    private static byte[] CornerWing(string? corners)
+    {
+        string text = Utf8.GetString(BuildRoundedTipWing("tip open"))
+            .Replace("foildsl \"4.2\"", "foildsl \"4.3\"", StringComparison.Ordinal);
+        int leading = text.IndexOf("    leading cv", StringComparison.Ordinal);
+        int end = text.IndexOf("  }\n", leading, StringComparison.Ordinal);
+        string planform =
+            "    leading cv { degree 3 knots [0, 0, 0, 0, 1, 1, 1, 1] points [(0, 0), (0.33, 0), (0.67, 20), (1, 42)] ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\"] }\n" +
+            "    trailing cv { degree 3 knots [0, 0, 0, 0, 1, 1, 1, 1] points [(0, 112.4), (0.33, 112.4), (0.67, 92), (1, 67)] ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\"] }\n" +
+            (corners is null ? "" : "    " + corners + "\n");
+        return Utf8.GetBytes(text[..leading] + planform + text[end..]);
+    }
+
+    private static AnalysisRun Run(byte[] bytes)
+    {
+        using var session = new AuthoringSession();
+        session.Open(bytes, Guid.NewGuid().ToString("D"), acceptIdInsertion: true);
+        var run = Fixture.Evaluate(new AnalysisService(session, new ProductWingMethod()), Fixture.Op(2.0));
+        Equal(true, run.Outcome is RunOutcome.Completed, "the run completes");
+        return run;
+    }
+
+    private static AnalysisViewModel Project(AnalysisRun run, byte[] bytes) => AnalysisProjection.Build(run,
+        new CurrentInputs(run.Inputs, run.Water, run.Op, run.Method, run.SettingsHash), Units.Metric, new ProjectionContext(Source: bytes));
+
+    private static void BlendStripsNotJudged()
+    {
+        byte[] bytes = CornerWing("corners { leading 8 trailing 5 }");
+        var blends = Planform.TipBlends(bytes);
+        Equal(2, blends.Count, "two blends");
+        double start = blends.Min(blend => blend.StartEta);
+        var run = Run(bytes);
+        double outermost = run.Strips.Max(strip => Math.Abs(strip.Y));
+        var inBlend = new List<StripLoad>();
+        foreach (var strip in run.Strips)
+        {
+            if (Math.Abs(Math.Abs(strip.Y) - outermost) <= 1e-12)
+                Equal(StripLoad.TipProvisionalReason, strip.ProvisionalReason, "Ruling 78: the outermost strip stays the tip strip");
+            else if (Math.Abs(strip.Eta) > start)
+            {
+                Equal(true, strip.Provisional && strip.ProvisionalReason == StripLoad.BlendProvisionalReason, $"strip {strip.J} at η {strip.Eta} is a blend strip");
+                inBlend.Add(strip);
+            }
+            else Equal(false, strip.ProvisionalReason is StripLoad.BlendProvisionalReason or StripLoad.TipProvisionalReason, $"strip {strip.J} at η {strip.Eta} is judged");
+        }
+        Equal(true, inBlend.Count > 0, "the fixture has strips inside a blend");
+
+        var view = Project(run, bytes);
+        var strips = view.Groups.Single(g => g.Title == "Strips").Rows;
+        foreach (var strip in inBlend)
+            Equal(Labels.TipBlendNotJudged, strips[strip.J].Note, $"strip {strip.J} reads RTIP2-COPY-13");
+        string envelope = view.Groups.Single(g => g.Title == "Wing result").Rows.Single(r => r.Label == "Envelope").Value;
+        Equal(true, envelope.Contains($"{inBlend.Count} {Labels.TipBlendNotJudged}", StringComparison.Ordinal), "run verdict counts the blend strips: " + envelope);
+        var labels = view.Groups.Single(g => g.Title == "Labels").Rows;
+        Equal(Labels.TipCornersDisclosure, labels.Single(r => r.Label == "Tip corners").Value, "RTIP2-COPY-10 disclosed");
+        int fewest = blends.Min(blend => run.Strips.Count(strip => strip.Eta > blend.StartEta));
+        Equal(fewest < Labels.MinBlendStrips ? Labels.OutsideLattice : Labels.VerifiedLattice,
+            labels.Single(r => r.Label == "Lattice").Note, $"lattice claim with {fewest} strips in the smaller blend");
+
+        // Ruling 86: a station reading a blend strip is never the governing cavitation station.
+        var blendStrip = inBlend.First(strip => strip.Eta > 0);
+        var tier = SectionTier.Evaluate(bytes, [0, 0.5, blendStrip.Eta, 1], run.Strips, run.Op, run.Water);
+        var blendStation = tier.Stations.Single(s => s.Eta == blendStrip.Eta);
+        Equal(true, blendStation.TipNotJudged && blendStation.BlendNotJudged, "the blend station is not judged");
+        Equal(true, tier.GoverningEta is 0 or 0.5, "governing station is a judged station: " + tier.GoverningEta);
+    }
+
+    private static void SharpCornersNoBlendLabels()
+    {
+        byte[] bytes = CornerWing(null);
+        Equal(0, Planform.TipBlends(bytes).Count, "no blends");
+        var run = Run(bytes);
+        Equal(false, run.Strips.Any(strip => strip.ProvisionalReason == StripLoad.BlendProvisionalReason), "no blend strips");
+        var view = Project(run, bytes);
+        Equal(false, view.Groups.Single(g => g.Title == "Labels").Rows.Any(r => r.Label == "Tip corners"), "no corner disclosure");
+        Equal(Labels.VerifiedLattice, view.Groups.Single(g => g.Title == "Labels").Rows.Single(r => r.Label == "Lattice").Note, "default lattice claim");
+    }
+
+    private static void CoarseBlendLatticeClaim()
+    {
+        var settings = Settings.Default;
+        Equal(true, Labels.DefaultLattice(settings), "default lattice");
+        Equal(Labels.VerifiedLattice, Labels.LatticeClaim(settings, null), "no blend");
+        Equal(Labels.VerifiedLattice, Labels.LatticeClaim(settings, Labels.MinBlendStrips), "six strips in each blend");
+        Equal(Labels.OutsideLattice, Labels.LatticeClaim(settings, Labels.MinBlendStrips - 1), "five strips in a blend");
+
+        // Small radii hold fewer than six strips inside a blend at the default lattice: the projection says so.
+        byte[] bytes = CornerWing("corners { leading 2 trailing 1 }");
+        var run = Run(bytes);
+        int fewest = Planform.TipBlends(bytes).Min(blend => run.Strips.Count(strip => strip.Eta > blend.StartEta));
+        Equal(true, fewest < Labels.MinBlendStrips, "fixture is coarse inside a blend: " + fewest);
+        var lattice = Project(run, bytes).Groups.Single(g => g.Title == "Labels").Rows.Single(r => r.Label == "Lattice");
+        Equal(Labels.OutsideLattice, lattice.Note, "coarse blend lattice claim");
     }
 
     private static byte[] BuildRoundedTipWing(string tipClause = "tip rounded 1")

@@ -17,6 +17,10 @@ public static class Labels
     public const string VerifiedLattice = "Verified fixture family: rectangular and elliptic planforms; ±20° dihedral at 32 × 4 cosine span, uniform chord (F-8); 45° sweep, AR 5, at 4 × 1 uniform (F-16); 4% camber at 32/64/128 × 4 cosine/cosine (F-18); 1° washin at 32/64/128 × 4 cosine/cosine (F-19); F-6 order at 32/64/128 × 4 cosine span, uniform chord; F-21 at 16 × 4 cosine/cosine per half"; // COPY-217, operator proposal
     // COPY-218 and COPY-219 are retired (Ruling 92); their rows stay in DESIGN.md and no string survives here.
     public const string TipNotJudged = "Not judged — tip strip"; // COPY-220, approved Ruling 92 (the state of Rulings 78 and 88 D13)
+    public const string TipBlendNotJudged = "Not judged — tip blend"; // RTIP2-COPY-13, proposed (hydrodynamics review C1)
+    public const string TipCornersDisclosure = "Rounded tip corners change the planform outline only. VLM follows the rounded outline with a flat wake that does not roll up. Strips inside the corner blends are not judged: the flow there is three-dimensional and strip theory does not hold. Section Re in the blends can fall below the polar's 2 × 10⁵ bracket."; // RTIP2-COPY-10, proposed
+    /// <summary>A run with fewer strips than this inside any corner blend is outside the verified lattice family (spec A5.5).</summary>
+    public const int MinBlendStrips = 6;
     public const string RoundedTipCapNotice = "3D rounded tip cap is geometric fairing only; tip-vortex roll-up and cap drag are not modelled in VLM/strip."; // COPY-941 (RTIP-COPY-07), approved operator 2026-11-27
     public const string TipChordUnderMinimumTemplate = "Unavailable — tip chord under the minimum (<min>). The tip is not certified for analysis."; // COPY-241, Ruling 94
     public static string TipChordUnderMinimum(double rootChordMeters) =>
@@ -328,9 +332,29 @@ public static class Labels
 
     public static string LatticeClaim(RunSettings settings) => DefaultLattice(settings) ? VerifiedLattice : OutsideLattice;
 
+    /// <summary>The lattice claim for a run on a rounded-corner wing: <paramref name="fewestBlendStrips"/> is the fewest strips inside any blend (null: no blend).</summary>
+    public static string LatticeClaim(RunSettings settings, int? fewestBlendStrips) =>
+        fewestBlendStrips < MinBlendStrips ? OutsideLattice : LatticeClaim(settings);
+
+    /// <summary>True for a strip excluded from judgement as the tip strip (Ruling 78) or a corner-blend strip (RTIP2-COPY-13).</summary>
+    public static bool IsNotJudged(StripLoad strip) =>
+        strip.Provisional && strip.ProvisionalReason is StripLoad.TipProvisionalReason or StripLoad.BlendProvisionalReason;
+
+    /// <summary>The not-judged text for a provisional reason: RTIP2-COPY-13 for a blend strip, COPY-220 otherwise.</summary>
+    public static string NotJudged(string? reason) => reason == StripLoad.BlendProvisionalReason ? TipBlendNotJudged : TipNotJudged;
+
+    public static string NotJudged(SectionStationResult station) => station.BlendNotJudged ? TipBlendNotJudged : TipNotJudged;
+
+    /// <summary>Ruling 142 (2)'s suffix, with the blend stations counted under RTIP2-COPY-13.</summary>
+    public static string NotJudgedSuffix(SectionTierResult tier) =>
+        TipNotJudgedSuffix(tier.TipNotJudgedCount - tier.BlendNotJudgedCount) + BlendNotJudgedSuffix(tier.BlendNotJudgedCount);
+
+    private static string BlendNotJudgedSuffix(int count) =>
+        count > 0 ? $"; {count} {(count == 1 ? "station" : "stations")} {TipBlendNotJudged}" : "";
+
     public static string Verdict(StripLoad strip, double alphaL0Deg, double sweepDeg)
     {
-        if (strip.Provisional) return TipNotJudged;
+        if (strip.Provisional) return NotJudged(strip.ProvisionalReason);
         StripVerdict verdict = MethodRecord.JudgeStrip(strip.AlphaEff, alphaL0Deg, strip.ClLocal, sweepDeg);
         return verdict.Text;
     }
