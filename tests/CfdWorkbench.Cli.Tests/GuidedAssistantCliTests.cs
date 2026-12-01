@@ -57,7 +57,7 @@ internal static class GuidedAssistantCliTests
 
     private static async Task PreviewContextualQaAsync()
     {
-        string tempStore = Path.Combine(Path.GetTempPath(), "cfdw-guided-cli-" + Guid.NewGuid().ToString("N"));
+        string tempStore = TestTemp.NewDirectory("guided-cli-");
         try
         {
             var output = new StringWriter();
