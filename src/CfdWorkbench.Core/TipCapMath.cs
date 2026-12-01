@@ -176,6 +176,7 @@ public static class TipCapMath
     }
 
     internal static bool IsVerticalTip(Curve curve) =>
+        !curve.Effective &&
         curve.Path is "leading" or "trailing" &&
         curve.Points.Length >= 4 &&
         curve.Points[^2][0] == 1.0;

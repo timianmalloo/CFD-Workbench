@@ -202,9 +202,9 @@ internal static class FoilSourceTests
             Equal("DSL-SYNTAX", parsed.Diagnostics[0].Code);
             Equal(true, source.AsSpan().SequenceEqual(parsed.Source));
         });
-        Check("Parse_Foil43UnknownBlock_DslVersion", () =>
+        Check("Parse_Foil44UnknownBlock_DslVersion", () =>
         {
-            byte[] source = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(File.ReadAllBytes(Fx("foil-42-unknown-block.foil"))).Replace("\"4.2\"", "\"4.3\"", StringComparison.Ordinal));
+            byte[] source = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(File.ReadAllBytes(Fx("foil-42-unknown-block.foil"))).Replace("\"4.2\"", "\"4.4\"", StringComparison.Ordinal));
             var parsed = FoilSource.Parse(source);
             Equal("DSL-VERSION", parsed.Diagnostics[0].Code);
             Equal(true, source.AsSpan().SequenceEqual(parsed.Source));

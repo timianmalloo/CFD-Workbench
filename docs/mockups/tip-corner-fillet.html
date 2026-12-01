@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — Tip corner + radius (smooth G2 blend)</title>
+<style>
+  :root {
+    --primary: #006c67; --surface: #fbfcfb; --surface-soft: #e8edeb; --ink: #1b2929; --ink-mute: #526362;
+    --danger: #a92e37; --viewport: #17272c; --viewport-soft: #243a40; --viewport-ink: #edf4f2;
+    --viewport-mute: #afc6c7; --viewport-grid: #344b50; --station: #66ddc8; --danger-viewport: #ffaeb5;
+    --line: #c9d3d1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --surface: #10191b; --surface-soft: #1b2a2d; --ink: #e6efed; --ink-mute: #a9bab8; --line: #33474b; --primary: #4fc2b6; --danger: #ff9aa3; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: var(--surface); color: var(--ink); }
+  header { padding: 12px 20px; border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header p { margin: 0; color: var(--ink-mute); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-height: calc(100vh - 54px); }
+  #vp { background: var(--viewport); position: relative; }
+  svg { width: 100%; height: 100%; display: block; touch-action: none; }
+  .hint { position: absolute; left: 12px; bottom: 10px; color: var(--viewport-mute); font-size: 12px; }
+  .pill { position: absolute; padding: 2px 8px; border-radius: 10px; background: var(--viewport-soft); color: var(--viewport-ink); font-size: 12px; pointer-events: none; display: none; }
+  aside { border-left: 1px solid var(--line); padding: 8px 0; overflow: auto; }
+  .group { padding: 4px 16px 12px; }
+  .group h2 { font-size: 13px; font-weight: 600; margin: 8px 0 4px; text-transform: none; color: var(--ink); }
+  .row { display: grid; grid-template-columns: 132px 1fr; align-items: center; min-height: 28px; gap: 8px; }
+  .row label, .row .k { color: var(--ink-mute); }
+  .row .v { font-variant-numeric: tabular-nums; }
+  input[type=number] { width: 84px; font: inherit; color: var(--ink); background: transparent; border: 0; border-bottom: 1px dotted var(--ink-mute); padding: 2px 0; font-variant-numeric: tabular-nums; }
+  input[type=number]:focus { outline: 2px solid var(--primary); outline-offset: 2px; }
+  input[type=number]:disabled { border-bottom-color: transparent; color: var(--ink-mute); }
+  select { font: inherit; color: var(--primary); background: transparent; border: 0; padding: 2px 0; cursor: pointer; }
+  select:focus { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .unit { color: var(--ink-mute); margin-left: 4px; }
+  .note { color: var(--ink-mute); font-size: 12px; margin: 2px 0 0 140px; }
+  .err { border-left: 3px solid var(--danger); padding: 2px 0 2px 8px; margin: 4px 0 4px 140px; color: var(--danger); font-size: 12px; }
+  .err button { font: inherit; color: var(--primary); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+  .toggles { display: flex; gap: 16px; padding: 4px 16px 12px; flex-wrap: wrap; }
+  .toggles label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .banner { margin: 8px 16px; padding: 8px 10px; background: var(--surface-soft); border-radius: 6px; font-size: 12px; color: var(--ink-mute); }
+  .handle { cursor: grab; }
+  .handle:focus { outline: none; }
+  .handle:focus-visible circle, .handle:focus-visible rect { stroke: var(--station); stroke-width: 3; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } #vp { height: 60vh; } aside { border-left: 0; border-top: 1px solid var(--line); } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tip corner + radius</h1>
+  <p>Mockup for review. Not product code. Planform (top view) of the starboard half; root on the left, tip on the right.</p>
+</header>
+<main>
+  <section id="vp" aria-label="Planform viewport">
+    <svg id="svg" role="application" aria-label="Planform with draggable tip corners and radius handles"></svg>
+    <div class="pill" id="pill"></div>
+    <div class="hint">Drag a corner (square) along the tip line, or a radius handle (circle) along the tip edge. Focus a handle and use ↑/↓: 0.1 mm, Shift 1 mm, Ctrl/Cmd 0.01 mm. Esc cancels a drag.</div>
+  </section>
+  <aside aria-label="Properties">
+    <div class="banner">Each edge ends at a sharp <strong>corner point</strong>. The <strong>corner radius</strong> rounds it with a smooth (G2) blend: no curvature step where the blend meets the edge or the tip. The radius is the tightest radius in the blend. 0 = sharp.</div>
+    <div class="group" role="group" aria-labelledby="g-tip">
+      <h2 id="g-tip">Tip</h2>
+      <div class="row"><span class="k">Corner shape</span>
+        <select id="shape" aria-label="Corner shape">
+          <option value="sharp">Sharp</option>
+          <option value="radius" selected>Rounded corners</option>
+          <option value="round">Round tip</option>
+        </select></div>
+      <div class="row"><label for="le-x">LE corner (aft)</label><span><input id="le-x" type="number" step="0.5"><span class="unit">mm</span></span></div>
+      <div class="row"><label for="te-x">TE corner (aft)</label><span><input id="te-x" type="number" step="0.5"><span class="unit">mm</span></span></div>
+      <div class="row"><span class="k">Corner chord</span><span class="v" id="chord"></span></div>
+      <div class="row"><label for="le-r">LE corner radius</label><span><input id="le-r" type="number" step="0.5" min="0"><span class="unit">mm</span></span></div>
+      <div id="le-r-err"></div>
+      <div class="note" id="le-r-note"></div>
+      <div class="row"><label for="te-r">TE corner radius</label><span><input id="te-r" type="number" step="0.5" min="0"><span class="unit">mm</span></span></div>
+      <div id="te-r-err"></div>
+      <div class="note" id="te-r-note"></div>
+      <div class="row"><span class="k">LE blend on tip edge</span><span class="v" id="le-foot"></span></div>
+      <div class="row"><span class="k">TE blend on tip edge</span><span class="v" id="te-foot"></span></div>
+      <div class="row"><span class="k">Flat tip edge</span><span class="v" id="flat"></span></div>
+      <div class="note" id="flat-note"></div>
+    </div>
+    <div class="toggles">
+      <label><input type="checkbox" id="comb" checked> Curvature comb</label>
+      <label><input type="checkbox" id="poly"> Blend control points</label>
+      <label><input type="checkbox" id="ghost" checked> Sharp outline</label>
+    </div>
+    <div class="banner" id="status" role="status" aria-live="polite"></div>
+  </aside>
+</main>
+<script>
+"use strict";
+// ---------- model (mm) ----------
+const HS = 457.5, ROOT = 112.4, CMIN = Math.max(5, 0.02 * ROOT);
+const state = { leX: 26, teX: 86, leR: 18, teR: 10, shape: "radius" };
+const A = 0.15, B = 0.55;                  // quintic blend shape fractions (spike S1 optimum at 90°)
+const railCP = side => side === "le"
+  ? [[0, 0], [0.33 * HS, 0], [0.67 * HS, 8], [HS, state.leX]]
+  : [[0, ROOT], [0.33 * HS, ROOT], [0.67 * HS, 100], [HS, state.teX]];
+// points are [y (span), x (chord aft)]
+const bez = (P, t) => { let p = P.map(q => q.slice()); for (let r = 1; r < P.length; r++) for (let i = 0; i < P.length - r; i++) p[i] = [(1 - t) * p[i][0] + t * p[i + 1][0], (1 - t) * p[i][1] + t * p[i + 1][1]]; return p[0]; };
+const der = P => P.slice(1).map((q, i) => [(P.length - 1) * (q[0] - P[i][0]), (P.length - 1) * (q[1] - P[i][1])]);
+const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], add = (a, b) => [a[0] + b[0], a[1] + b[1]], mul = (a, s) => [a[0] * s, a[1] * s];
+const len = a => Math.hypot(a[0], a[1]), unit = a => mul(a, 1 / len(a));
+function curvatureAt(P, t) { const d1 = bez(der(P), t), d2 = bez(der(der(P)), t); return cross(d1, d2) / Math.pow(len(d1), 3); }
+function arcTable(P, n = 600) { const T = [[0, 0]]; let s = 0, prev = bez(P, 0); for (let i = 1; i <= n; i++) { const t = i / n, p = bez(P, t); s += len(sub(p, prev)); T.push([t, s]); prev = p; } return T; }
+function tAtDistanceFromEnd(P, L) { const T = arcTable(P), total = T[T.length - 1][1], target = total - L; if (target <= 0) return null; for (let i = 1; i < T.length; i++) if (T[i][1] >= target) { const f = (target - T[i - 1][1]) / (T[i][1] - T[i - 1][1]); return T[i - 1][0] + f * (T[i][0] - T[i - 1][0]); } return 1; }
+// Build the quintic G2 blend for a footprint L (mm). v = direction along the tip edge toward the other corner.
+function blendFor(side, L) {
+  const P = railCP(side), t = tAtDistanceFromEnd(P, L);
+  if (t === null || t < 0.05) return null;
+  const P0 = bez(P, t), t0 = unit(bez(der(P), t)), k0 = curvatureAt(P, t);
+  if (t0[0] <= 1e-9) return null;
+  const s = (HS - P0[0]) / t0[0];            // rail tangent meets the tip line at C'
+  const C = add(P0, mul(t0, s));
+  const v = side === "le" ? [0, 1] : [0, -1];
+  const n0 = [-t0[1], t0[0]];                // left normal of the rail tangent
+  const P1 = add(P0, mul(t0, A * s));
+  const d = 1.25 * k0 * Math.pow(A * s, 2);  // matches rail curvature at P0: k0 = (4/5) d / (A s)^2
+  const P2 = add(add(P0, mul(t0, (A + B * (1 - A)) * s)), mul(n0, d));
+  const P3 = add(C, mul(v, (1 - A - B * (1 - A)) * L));
+  const P4 = add(C, mul(v, (1 - A) * L));
+  const P5 = add(C, mul(v, L));
+  return { t, Q: [P0, P1, P2, P3, P4, P5], end: P5 };
+}
+function minRadius(Q) { let k = 0; for (let i = 0; i <= 240; i++) k = Math.max(k, Math.abs(curvatureAt(Q, i / 240))); return k > 0 ? 1 / k : Infinity; }
+// Solve the footprint L so the blend's tightest radius equals r (secant on L).
+function blendForRadius(side, r) {
+  if (!(r > 0)) return { r: 0, sharp: true, end: [HS, side === "le" ? state.leX : state.teX] };
+  let L0 = r, b0 = blendFor(side, L0); if (!b0) return null;
+  let f0 = minRadius(b0.Q) - r, L1 = r * 1.2, b1 = blendFor(side, L1); if (!b1) return null;
+  let f1 = minRadius(b1.Q) - r;
+  for (let i = 0; i < 30 && Math.abs(f1) > 1e-4; i++) {
+    const L2 = Math.max(0.05, L1 - f1 * (L1 - L0) / (f1 - f0)); const b2 = blendFor(side, L2); if (!b2) return null;
+    L0 = L1; f0 = f1; L1 = L2; b1 = b2; f1 = minRadius(b2.Q) - r;
+  }
+  return { r, L: L1, ...b1 };
+}
+function flatFor(le, te) { return te.end[1] - le.end[1]; }
+// Largest radius on one side that still leaves CMIN of flat tip edge with the other side as it is.
+function maxRadius(side, other) {
+  let lo = 0, hi = 400;
+  const ok = r => { const b = blendForRadius(side, r); if (!b) return false; const le = side === "le" ? b : other, te = side === "le" ? other : b; return flatFor(le, te) >= CMIN - 1e-9; };
+  if (!ok(0.1)) return 0;
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; }
+  return Math.floor(lo * 100) / 100;
+}
+function roundRadius() {
+  let lo = 0, hi = 400;
+  const ok = r => { const a = blendForRadius("le", r), b = blendForRadius("te", r); return a && b && flatFor(a, b) >= CMIN - 1e-9; };
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; }
+  return Math.floor(lo * 100) / 100;
+}
+// ---------- view ----------
+const svg = document.getElementById("svg"), NS = "http://www.w3.org/2000/svg";
+let view = { s: 1, ox: 0, oy: 0 };
+function fit() { const w = svg.clientWidth, h = svg.clientHeight; const sx = (w - 80) / (HS * 0.42), sy = (h - 80) / (ROOT + 20); view.s = Math.min(sx, sy); view.ox = w - 40 - HS * view.s; view.oy = 40 + 10 * view.s; }
+const X = p => view.ox + p[0] * view.s, Y = p => view.oy + p[1] * view.s;
+function el(tag, attrs, parent = svg) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; }
+function pathOf(points) { return points.map((p, i) => (i ? "L" : "M") + X(p).toFixed(2) + " " + Y(p).toFixed(2)).join(" "); }
+function sample(P, t0, t1, n = 120) { const out = []; for (let i = 0; i <= n; i++) out.push(bez(P, t0 + (t1 - t0) * i / n)); return out; }
+function comb(P, t0, t1, flip, color) {
+  if (!document.getElementById("comb").checked) return;
+  const n = 90, tips = [];
+  for (let i = 0; i <= n; i++) { const t = t0 + (t1 - t0) * i / n, p = bez(P, t), d = unit(bez(der(P), t)), k = curvatureAt(P, t); const nn = mul([-d[1], d[0]], -k * 260 * flip / view.s); const q = add(p, nn); tips.push(q); if (i % 3 === 0) el("line", { x1: X(p), y1: Y(p), x2: X(q), y2: Y(q), stroke: color, "stroke-width": 1, opacity: 0.55 }); }
+  el("path", { d: pathOf(tips), fill: "none", stroke: color, "stroke-width": 1, opacity: 0.8 });
+}
+let le, te, msg = { le: null, te: null };
+function solve() {
+  if (state.shape === "round") { const r = roundRadius(); state.leR = r; state.teR = r; }
+  if (state.shape === "sharp") { state.leR = 0; state.teR = 0; }
+  le = blendForRadius("le", state.leR); te = blendForRadius("te", state.teR);
+}
+function draw() {
+  fit(); svg.innerHTML = "";
+  // grid + tip line
+  for (let y = 0; y <= HS; y += 50) el("line", { x1: X([y, -10]), y1: Y([y, -10]), x2: X([y, -10]), y2: Y([y, ROOT + 10]), stroke: "var(--viewport-grid)", "stroke-width": 1 });
+  el("line", { x1: X([HS, -12]), y1: Y([HS, -12]), x2: X([HS, ROOT + 12]), y2: Y([HS, ROOT + 12]), stroke: "var(--viewport-mute)", "stroke-dasharray": "4 4", "stroke-width": 1 });
+  const PL = railCP("le"), PT = railCP("te");
+  if (document.getElementById("ghost").checked) {
+    el("path", { d: pathOf(sample(PL, 0, 1)) + " L" + X([HS, state.teX]) + " " + Y([HS, state.teX]) + " " + pathOf(sample(PT, 1, 0)).replace("M", "L"), fill: "none", stroke: "var(--viewport-mute)", "stroke-width": 1, "stroke-dasharray": "2 3", opacity: 0.7 });
+  }
+  const leT = le && !le.sharp ? le.t : 1, teT = te && !te.sharp ? te.t : 1;
+  let outline = sample(PL, 0, leT);
+  if (le && !le.sharp) outline = outline.concat(sample(le.Q, 0, 1, 80));
+  let teSide = sample(PT, 0, teT).reverse();
+  if (te && !te.sharp) teSide = sample(te.Q, 1, 0, 80).concat(teSide);
+  outline = outline.concat(teSide);
+  el("path", { d: pathOf(outline), fill: "rgba(102,221,200,0.06)", stroke: "var(--viewport-ink)", "stroke-width": 2 });
+  comb(PL, 0.55, leT, 1, "var(--station)"); if (le && !le.sharp) comb(le.Q, 0, 1, 1, "var(--station)");
+  comb(PT, 0.55, teT, -1, "var(--station)"); if (te && !te.sharp) comb(te.Q, 0, 1, -1, "var(--station)");
+  for (const b of [le, te]) if (b && !b.sharp) el("line", { x1: X(b.Q[0]) - 5, y1: Y(b.Q[0]), x2: X(b.Q[0]) + 5, y2: Y(b.Q[0]), stroke: "var(--station)", "stroke-width": 2 });  // blend start tick (not draggable)
+  if (document.getElementById("poly").checked) for (const b of [le, te]) if (b && !b.sharp) { el("path", { d: pathOf(b.Q), fill: "none", stroke: "var(--viewport-mute)", "stroke-width": 1 }); for (const q of b.Q) el("circle", { cx: X(q), cy: Y(q), r: 2.5, fill: "var(--viewport-mute)" }); }
+  // flat segment highlight
+  const flat = flatFor(le || { end: [HS, state.leX] }, te || { end: [HS, state.teX] });
+  el("line", { x1: X(le.end), y1: Y(le.end), x2: X(te.end), y2: Y(te.end), stroke: flat < CMIN - 1e-6 ? "var(--danger-viewport)" : "var(--viewport-ink)", "stroke-width": 3 });
+  // handles
+  handle("le-corner", [HS, state.leX], "square", "Leading-edge corner point");
+  handle("te-corner", [HS, state.teX], "square", "Trailing-edge corner point");
+  if (state.shape === "radius") { handle("le-radius", le.end, "circle", "Leading-edge radius handle"); handle("te-radius", te.end, "circle", "Trailing-edge radius handle"); }
+}
+function handle(id, p, kind, label) {
+  const g = el("g", { class: "handle", tabindex: 0, role: "slider", "aria-label": label, "data-id": id });
+  if (kind === "square") el("rect", { x: X(p) - 6, y: Y(p) - 6, width: 12, height: 12, fill: "var(--viewport)", stroke: "var(--viewport-ink)", "stroke-width": 2 }, g);
+  else el("circle", { cx: X(p), cy: Y(p), r: 6, fill: "var(--station)", stroke: "var(--viewport)", "stroke-width": 2 }, g);
+  el("circle", { cx: X(p), cy: Y(p), r: 16, fill: "transparent" }, g);
+  g.addEventListener("pointerdown", e => startDrag(e, id));
+  g.addEventListener("keydown", e => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); nudge(id, (e.key === "ArrowDown" ? 1 : -1) * (e.shiftKey ? 1 : (e.ctrlKey || e.metaKey) ? 0.01 : 0.1)); } });
+}
+// ---------- edits ----------
+function trySet(mut, report) {
+  const prev = { ...state }; mut(); solve();
+  const bad = !le || !te || flatFor(le, te) < CMIN - 1e-9 || state.teX - state.leX < CMIN;
+  if (bad) { Object.assign(state, prev); solve(); return false; }
+  if (report) setStatus(report); return true;
+}
+function setStatus(t) { document.getElementById("status").textContent = t; }
+function nudge(id, dx) {
+  if (id === "le-corner") trySet(() => state.leX += dx, `LE corner ${state.leX.toFixed(1)} mm.`) || setStatus("Refused: the flat tip edge would fall below the minimum.");
+  if (id === "te-corner") trySet(() => state.teX += dx, `TE corner ${state.teX.toFixed(1)} mm.`) || setStatus("Refused: the flat tip edge would fall below the minimum.");
+  if (id === "le-radius") commitRadius("le", Math.max(0, state.leR + dx));
+  if (id === "te-radius") commitRadius("te", Math.max(0, state.teR - dx));
+  refresh(); const h = svg.querySelector(`[data-id="${id}"]`); h && h.focus();
+}
+let drag = null;
+const pill = document.getElementById("pill");
+function startDrag(e, id) { drag = { id, start: { ...state } }; e.target.closest("g").setPointerCapture(e.pointerId); }
+window.addEventListener("keydown", e => { if (e.key === "Escape" && drag) { Object.assign(state, drag.start); drag = null; pill.style.display = "none"; solve(); refresh(); setStatus("Drag cancelled; nothing changed (no undo step)."); } });
+svg.addEventListener("pointermove", e => {
+  if (!drag) return; const rect = svg.getBoundingClientRect(); const x = (e.clientY - rect.top - view.oy) / view.s;
+  const id = drag.id;
+  if (id === "le-corner") trySet(() => state.leX = Math.round(x * 2) / 2);
+  if (id === "te-corner") trySet(() => state.teX = Math.round(x * 2) / 2);
+  if (id === "le-radius" || id === "te-radius") {
+    const side = id.slice(0, 2), other = side === "le" ? te : le;
+    // the handle rides the tip edge: find the radius whose blend ends at the pointer (bisection on r)
+    let lo = 0, hi = maxRadius(side, other);
+    const target = Math.min(Math.max(x, side === "le" ? state.leX : -1e9), side === "le" ? 1e9 : state.teX);
+    for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2, b = blendForRadius(side, m); if (!b) { hi = m; continue; } const reach = Math.abs(b.end[1] - (side === "le" ? state.leX : state.teX)); const want = Math.abs(target - (side === "le" ? state.leX : state.teX)); if (reach < want) lo = m; else hi = m; }
+    trySet(() => state[side + "R"] = Math.round(lo * 10) / 10);
+  }
+  refresh(false);
+  pill.style.display = "block"; pill.style.left = (e.clientX - rect.left + 14) + "px"; pill.style.top = (e.clientY - rect.top - 10) + "px";
+  pill.textContent = id.endsWith("radius") ? `R = ${state[id.slice(0, 2) + "R"].toFixed(2)} mm · flat ${flatFor(le, te).toFixed(2)} mm` : `${id.startsWith("le") ? "LE" : "TE"} corner ${state[id.slice(0, 2) + "X"].toFixed(1)} mm`;
+});
+svg.addEventListener("pointerup", () => { if (drag) { setStatus(`${drag.id.replace("-", " ")} committed (1 undo step).`); drag = null; pill.style.display = "none"; refresh(); } });
+function commitRadius(side, r) {
+  msg[side] = null;
+  if (!(r >= 0)) { msg[side] = { text: "Enter a radius of 0 or more.", max: null }; return; }
+  if (state.shape === "sharp" && r > 0) state.shape = "radius";
+  if (state.shape === "radius" && r === 0 && state[(side === "le" ? "te" : "le") + "R"] === 0) state.shape = "sharp";
+  const other = side === "le" ? te : le;
+  const ok = trySet(() => state[side + "R"] = r, `${side.toUpperCase()} corner radius ${r.toFixed(1)} mm.`);
+  if (!ok) { const mx = maxRadius(side, other); msg[side] = { text: `A ${r.toFixed(1)} mm radius leaves less than ${CMIN.toFixed(1)} mm of flat tip edge (the minimum tip chord). Largest that fits: ${mx.toFixed(2)} mm.`, max: mx }; }
+}
+// ---------- property grid ----------
+const $ = id => document.getElementById(id);
+function refresh(full = true) {
+  draw();
+  $("shape").value = state.shape;
+  if (full || document.activeElement !== $("le-x")) $("le-x").value = state.leX.toFixed(1);
+  if (full || document.activeElement !== $("te-x")) $("te-x").value = state.teX.toFixed(1);
+  $("chord").textContent = (state.teX - state.leX).toFixed(1) + " mm";
+  const lock = state.shape === "round";
+  for (const s of ["le", "te"]) {
+    const inp = $(s + "-r"); inp.disabled = lock; if (full || document.activeElement !== inp) inp.value = state[s + "R"].toFixed(1);
+    const other = s === "le" ? te : le;
+    $(s + "-r-note").textContent = state.shape === "sharp" ? "Sharp corner." : state.shape === "round" ? "Set by Round tip." : `Max ${maxRadius(s, other).toFixed(2)} mm here.`;
+    const box = $(s + "-r-err"); box.innerHTML = "";
+    if (msg[s]) { const d = document.createElement("div"); d.className = "err"; d.textContent = msg[s].text + " "; if (msg[s].max !== null) { const b = document.createElement("button"); b.textContent = `Use ${msg[s].max.toFixed(2)} mm`; b.onclick = () => { commitRadius(s, msg[s].max); refresh(); }; d.appendChild(b); } box.appendChild(d); }
+  }
+  const flat = flatFor(le, te);
+  $("flat").textContent = flat.toFixed(2) + " mm";
+  $("le-foot").textContent = le.sharp ? "—" : (le.end[1] - state.leX).toFixed(2) + " mm";
+  $("te-foot").textContent = te.sharp ? "—" : (state.teX - te.end[1]).toFixed(2) + " mm";
+  $("flat-note").textContent = `Minimum ${CMIN.toFixed(1)} mm (the larger of 5 mm and 2 % of the root chord).` + (state.shape === "round" ? " Round tip keeps exactly this much." : "");
+}
+for (const s of ["le", "te"]) {
+  const inp = $(s + "-r");
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") { commitRadius(s, parseFloat(inp.value)); refresh(); } if (e.key === "Escape") { msg[s] = null; refresh(); } });
+  inp.addEventListener("blur", () => { const v = parseFloat(inp.value); if (v !== state[s + "R"]) { commitRadius(s, v); refresh(); } });
+  const xi = $(s + "-x");
+  const commitX = () => { const v = parseFloat(xi.value); if (!trySet(() => state[s + "X"] = v, `${s.toUpperCase()} corner ${v.toFixed(1)} mm.`)) setStatus("Refused: the flat tip edge would fall below the minimum."); refresh(); };
+  xi.addEventListener("keydown", e => { if (e.key === "Enter") commitX(); if (e.key === "Escape") refresh(); });
+  xi.addEventListener("blur", commitX);
+}
+$("shape").addEventListener("change", e => {
+  const prev = state.shape; state.shape = e.target.value; msg = { le: null, te: null };
+  if (state.shape === "radius" && prev !== "radius") { state.leR = state.leR || 12; state.teR = state.teR || 8; }
+  solve(); setStatus(`Corner shape: ${e.target.selectedOptions[0].text}.`); refresh();
+});
+for (const id of ["comb", "poly", "ghost"]) $(id).addEventListener("change", () => draw());
+window.addEventListener("resize", () => draw());
+solve(); refresh();
+setStatus("Mockup loaded. Corner points and radii are the stored values; the blend is computed.");
+</script>
+</body>
+</html>

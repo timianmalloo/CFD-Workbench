@@ -50,7 +50,7 @@ internal static class RoundedTipTests
     }
 
     /// <summary>Builds a valid clean FoilDSL document with configurable version, rails, tip clause, and closure.</summary>
-    private static byte[] BuildFoil(
+    internal static byte[] BuildFoil(
         string version = "4.2",
         double halfSpanMm = 457.5,
         string? leadingBody = null,
@@ -58,7 +58,8 @@ internal static class RoundedTipTests
         string tipClause = "tip open",
         bool openTe = false,
         double openTeHalfGap = 0.01,
-        string name = "Test Foil")
+        string name = "Test Foil",
+        string? cornersClause = null)
     {
         string le = leadingBody ??
             "degree 3 knots [0, 0, 0, 0, 1, 1, 1, 1] points [(0, 0), (0.33, 0), (0.67, 20), (1, 42)] ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\"]";
@@ -81,6 +82,7 @@ internal static class RoundedTipTests
             $"  planform {{\n" +
             $"    leading cv {{ {le} }}\n" +
             $"    trailing cv {{ {te} }}\n" +
+            (cornersClause is null ? "" : $"    {cornersClause}\n") +
             $"  }}\n" +
             $"  dihedral cv {{ {flat} }}\n" +
             $"  twist cv {{ {flat} }}\n" +

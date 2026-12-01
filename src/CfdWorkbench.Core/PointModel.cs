@@ -32,7 +32,7 @@ public static partial class Planform
         var parsed = FoilSource.Parse(source);
         if (!parsed.IsParsed || parsed.Definition is not { Kind: "foil" } definition)
             throw new ContractError(parsed.Diagnostics.FirstOrDefault()?.Code ?? "DSL-PATCH");
-        int ceiling = definition.Version is "4.1" or "4.2" ? 16 : 10;
+        int ceiling = definition.Version is "4.1" or "4.2" or "4.3" ? 16 : 10;
         return new(parsed.SourceHash, basis, generation, definition.Version, definition.HalfSpan,
             Project(definition, "leading", ceiling), Project(definition, "trailing", ceiling), parsed.Authored().Assignments);
     }
@@ -210,7 +210,7 @@ public static class Channels
         var parsed = FoilSource.Parse(source);
         if (!parsed.IsParsed || parsed.Definition is not { Kind: "foil" } definition)
             throw new ContractError(parsed.Diagnostics.FirstOrDefault()?.Code ?? "DSL-PATCH");
-        return (definition, definition.Version is "4.1" or "4.2" ? 16 : 10);
+        return (definition, definition.Version is "4.1" or "4.2" or "4.3" ? 16 : 10);
     }
 
     private static ChannelUnit Length(string curve, double? rowTolerance, double? lower, double? upper) =>
