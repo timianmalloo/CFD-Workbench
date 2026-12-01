@@ -120,7 +120,17 @@ public static class AssistantVerb
                     {
                         proposalsEnabled = status.Eligibility.ProposalsEnabled,
                         statusLabel = status.Eligibility.StatusLabel,
+                        hasTransportError = status.Eligibility.HasTransportError,
+                        transportErrorCodes = status.Eligibility.TransportErrorCodes ?? [],
                         failingItemIds = status.Eligibility.FailingItemIds,
+                        failingCases = (status.Eligibility.FailingCases ?? []).Select(c => new
+                        {
+                            caseId = c.CaseId,
+                            itemId = c.ItemId,
+                            outcomeKind = c.OutcomeKind.ToString(),
+                            errorCode = c.ErrorCode,
+                            reason = c.Reason
+                        }).ToArray(),
                         receiptId = status.Eligibility.MatchingReceipt?.ReceiptId,
                         evaluatedAtUtc = status.Eligibility.MatchingReceipt?.EvaluatedAtUtc
                     },
@@ -159,7 +169,17 @@ public static class AssistantVerb
                     {
                         proposalsEnabled = evalRes.Eligibility.ProposalsEnabled,
                         statusLabel = evalRes.Eligibility.StatusLabel,
-                        failingItemIds = evalRes.Eligibility.FailingItemIds
+                        hasTransportError = evalRes.Eligibility.HasTransportError,
+                        transportErrorCodes = evalRes.Eligibility.TransportErrorCodes ?? [],
+                        failingItemIds = evalRes.Eligibility.FailingItemIds,
+                        failingCases = (evalRes.Eligibility.FailingCases ?? []).Select(c => new
+                        {
+                            caseId = c.CaseId,
+                            itemId = c.ItemId,
+                            outcomeKind = c.OutcomeKind.ToString(),
+                            errorCode = c.ErrorCode,
+                            reason = c.Reason
+                        }).ToArray()
                     },
                     receipt = new
                     {
@@ -182,6 +202,17 @@ public static class AssistantVerb
                             threshold = i.Threshold,
                             reserved = i.Reserved,
                             metThreshold = i.MetThreshold
+                        }).ToArray(),
+                        caseResults = (evalRes.Receipt.CaseResults ?? []).Select(c => new
+                        {
+                            caseId = c.CaseId,
+                            itemId = c.ItemId,
+                            sentToModel = c.SentToModel,
+                            outcomeKind = c.OutcomeKind.ToString(),
+                            passed = c.Passed,
+                            errorCode = c.ErrorCode,
+                            reason = c.Reason,
+                            durationMs = c.DurationMs
                         }).ToArray()
                     }
                 };
@@ -192,6 +223,16 @@ public static class AssistantVerb
                 else
                 {
                     await output.WriteLineAsync($"Eval ({evalRes.Receipt.ModelId}, v{evalRes.Receipt.EvalThresholdsVersion}, {evalRes.Receipt.Mode}): {evalRes.Eligibility.StatusLabel} ({activeMet}/{activeCount} active met)").ConfigureAwait(false);
+                    if (evalRes.Eligibility.HasTransportError && evalRes.Eligibility.TransportErrorCodes is { Count: > 0 } codes)
+                        await output.WriteLineAsync($"Transport error codes: {string.Join(", ", codes)}. Check model identifier, endpoint, key, token limit, or timeout, then retry.").ConfigureAwait(false);
+                    if (evalRes.Eligibility.FailingCases is { Count: > 0 } fails)
+                    {
+                        foreach (var c in fails)
+                        {
+                            string tag = string.IsNullOrWhiteSpace(c.ErrorCode) ? c.OutcomeKind.ToString() : $"{c.OutcomeKind} {c.ErrorCode}";
+                            await output.WriteLineAsync($"  FAIL {c.CaseId} [{tag}]: {c.Reason}").ConfigureAwait(false);
+                        }
+                    }
                     // EVAL-GATE-SCORES-OWN-FIXTURES: an offline run scores the suite's own fixtures and never enables proposals.
                     if (!evalRes.LiveWire)
                         await output.WriteLineAsync($"Offline self-test only. Run 'assistant eval --live' ({AssistantEvalSuite.LiveRequestCount} requests, billed to your API key) to enable proposals.").ConfigureAwait(false);

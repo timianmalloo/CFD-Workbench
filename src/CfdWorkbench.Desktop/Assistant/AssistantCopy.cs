@@ -124,8 +124,47 @@ public static class AssistantCopy
             $"Evaluation passed on {modelId} ({evaluatedAtUtc.ToUniversalTime():yyyy-MM-dd}, thresholds v{thresholdsVersion}). Proposals enabled.");
 
     // COPY-890
-    public static string EvalFailedStatus(IReadOnlyList<string> failingItemIds) =>
-        $"Evaluation failed — below threshold on: {string.Join(", ", failingItemIds)}. Proposals remain disabled.";
+    public static string EvalFailedStatus(
+        IReadOnlyList<string> failingItemIds,
+        IReadOnlyList<AssistantEvalCaseResult>? failingCases = null)
+    {
+        string headline = $"Evaluation failed — below threshold on: {string.Join(", ", failingItemIds)}. Proposals remain disabled.";
+        string caseSummary = FormatFailingCasesSummary(failingCases);
+        return string.IsNullOrEmpty(caseSummary) ? headline : $"{headline} {EvalCaseFailureHeading}: {caseSummary}";
+    }
+
+    // COPY-968..972 (proposed: eval-gate-hardening, 2026-11-30; LAB-01 clean)
+    public const string EvalTransportErrorHeading = AssistantEvalSuite.TransportErrorStatusLabel;
+
+    public static string EvalTransportErrorDetail(IReadOnlyList<string> transportErrorCodes)
+    {
+        string codes = transportErrorCodes is { Count: > 0 }
+            ? string.Join(", ", transportErrorCodes)
+            : "ASSISTANT-TRANSPORT-ERROR";
+        return $"Evaluation did not finish due to a transport error ({codes}). Check your model identifier, endpoint, API key, token limit, or timeout, then retry. Proposals remain disabled.";
+    }
+
+    public const string EvalTimeoutRetryHint =
+        "First-use structured-output schema compilation can exceed short timeouts. Retry or raise the request timeout in Caps & timeout above.";
+
+    public const string EvalCaseFailureHeading = "Failed cases";
+
+    public const string EvalItemTransportErrorStatus = "Transport error";
+
+    public static string FormatFailingCasesSummary(IReadOnlyList<AssistantEvalCaseResult>? failingCases)
+    {
+        if (failingCases is not { Count: > 0 })
+            return "";
+        return string.Join("; ", failingCases.Select(FormatSingleCaseDiagnostic));
+    }
+
+    public static string FormatSingleCaseDiagnostic(AssistantEvalCaseResult caseResult)
+    {
+        string codeTag = string.IsNullOrWhiteSpace(caseResult.ErrorCode)
+            ? caseResult.OutcomeKind.ToString()
+            : caseResult.ErrorCode;
+        return $"{caseResult.CaseId} [{codeTag}]: {caseResult.Reason}";
+    }
 
     // COPY-891 (dynamic count synced with AssistantEvalSuite.GetSuiteDefinition())
     public static string RunEvalButton =>
@@ -259,12 +298,18 @@ public sealed record EvalRowItem(
     string ScoreText,
     string StatusText,
     bool IsReserved,
-    bool HasRun)
+    bool HasRun,
+    string? DiagnosticText = null)
 {
-    public override string ToString() =>
-        IsReserved ? $"{ItemId} · {Title} · {StatusText}"
-        : HasRun ? $"{ItemId} · {ScoreText} · {StatusText}"
-        : $"{ItemId} · {Title} · {ScoreText} · {StatusText}";
+    public bool HasDiagnostic => !string.IsNullOrWhiteSpace(DiagnosticText);
+
+    public override string ToString()
+    {
+        string core = IsReserved ? $"{ItemId} · {Title} · {StatusText}"
+            : HasRun ? $"{ItemId} · {ScoreText} · {StatusText}"
+            : $"{ItemId} · {Title} · {ScoreText} · {StatusText}";
+        return HasDiagnostic ? $"{core} · {DiagnosticText}" : core;
+    }
 }
 
 /// <summary>Structured wrapped audit log entry row for <see cref="AssistantSettingsDialog"/> (R2-10).</summary>

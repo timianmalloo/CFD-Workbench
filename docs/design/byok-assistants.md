@@ -855,3 +855,66 @@ mutant**.
 | `Desktop.Tests/Wave11AiUiTests.cs` | `AllSevenAreas_LoopbackByokRoundTrip_ConsentPreview_ExportNoAction_ExperimentZeroRun` | Drives real loopback `HttpListener` through `AssistantConsentPreviewDialog` across Setup (`SET-02`), CAD (`AI-07` Accept = Apply = 1 undo), Analysis (`AI-08`), Experiment (`AI-09`, **0 Run buttons**), Run/SolverSetup (`AI-05`/`AI-11`), Results (`AI-10` $\tau_w$ gate), and Export (`"No assistant action here."`). | **M-UI-2:** Add a Run button to `ExperimentSetupView` or omit `"No assistant action here."` in `ExportDialog` → test fails. |
 | `Desktop.Tests/Wave11AiUiTests.cs` | `ThemeBrushes_LightDarkHighContrast_Wave10AndWave11Surfaces` (`CF-W7-1`) | Switches `RequestedThemeVariant` across `Light`, `Dark`, and `NativeReviewThemes.HighContrast` on `ActivityRail`, `RunWorkspaceView`, `ResultsWorkspaceView`, `AssistantSettingsDialog`, `AssistantConsentPreviewDialog`, and `AssistantPromptBar`; verifies every dynamic brush resolves cleanly with zero new theme `...Brush` keys in `Styles.axaml`. | **M-UI-3:** Hardcode a raw color or add an unapproved `...Brush` key in `ThemeDictionaries` → test / `xaml-token-lint` / `verify-application-adapters` fails. |
 | Existing `ShellModelTests.cs`, `ControllerSectionTests.cs`, `SetupViewTests.cs`, `SolverSetupViewTests.cs`, `AnalysisPanelTests.cs`, `ControllerViewTests.cs`, `ShellWindowTests.cs`, `SweepViewTests.cs`, `TokenDisciplineTests.cs` | `Commands_ModalFlag_MatchesRowsThatShowADialog`, `AutomationState_HasRenderedState`, `SetupViewTests`, `SolverSetupViewTests`, `AnalysisPanelTests`, `ModelArea_Navbar_KeyboardPath_TabAfterTheViews`, `UI_DEAD_CONTROL_ShellButtonsHaveActions`, `UI-CS-TOKEN`, `design-lint.py --strict` | Zero regressions across all `C4`/`C5` invariants, `DESIGN.md` `COPY-866..915` (`proposed`), `xaml-token-lint`, `check-event-subscribers`, and `STORE-SUBSET`. | **M-UI-4:** Break `view.settings` `Modal: true`, alter `AnalysisPanel` 5 tabs / 82 px plot height, or leave `RailSettingsButton` without constructor action → existing Desktop tests fail. |
+
+---
+
+## 7. Addendum: Live Evaluation Gate Hardening (2026-11-30)
+
+Addresses follow-up Findings 2, 3, and 4 from `docs/proof/assistant-live-eval/README.md` (`docs/investigations/notebook-schema-refusal.md` follow-on) while preserving `EvalThresholdsVersion = "2.0"` and 100% backwards compatibility with legacy `cfdw-assistant` v1 receipts.
+
+### 7.1 Verified Root-Cause Diagnosis of `c06-valid-citation` Variance (Finding 3)
+
+Direct inspection of `AssistantEvalSuite.cs`, `AssistantService.cs`, `AssistantResponseContract.cs`, `AssistantValidators.cs`, and `CatalogData/KnowledgeCorpus.json` verified four compounding root causes for the 1-in-4 failure of `c06-valid-citation` in Run 5 (`docs/proof/assistant-live-eval/README.md`):
+
+1. **Knowledge snippet vs `KnownKnowledgeIds` mismatch (`AssistantService.cs:277-291` vs `AssistantEvalSuite.cs:356-361`):** `BuildOfflinePreview` runs BM25 against all 18 entries of `KnowledgeCorpus.json` and attaches up to 3 `knowledge-snippet` excerpts (for `"Summarize sigma vs -Cp_min."` in `Analysis`, snippets such as `kb:analysis-vlm-strip` and `kb:analysis-ventilation-screen` or `kb:experiment-multipoint-opt` can accompany `kb:analysis-cavitation-screen`). However, `analysisInput.KnownKnowledgeIds` only listed 3 hardcoded IDs (`kb:analysis-cavitation-screen`, `kb:results-separation-tau-w`, `kb:run-case-diff-repair`). Any live model that truthfully cited another attached corpus snippet was rejected with `unresolved-citation`.
+2. **Derived-arithmetic numeral trap (`AssistantValidators.cs:1129-1161` + `KnowledgeCorpus.json:58`):** `kb:analysis-cavitation-screen` defines `"margin sigma / (-Cp_min)"`, and `c06-valid-citation`'s prompt asked `"Summarize sigma vs -Cp_min."` over `"Run run-eval-1 at V=9.5 m/s, sigma=1.24, -Cp_min=0.91."`. When a live model computed `1.24 - 0.91 = 0.33`, `1.24 / 0.91 = 1.36`, or wrote `"above 1.0"`, `FindUnsupportedNumeral` only allowed `{"9.5", "1.24", "0.91"}` and withheld the response (`unsupported-numeral`). Attached knowledge snippets also contained numerals (`0.5`, `2`, `4`, `5`) outside `SharedContextText`.
+3. **Sign-flipped restatement trap (`AssistantValidators.cs:269-271`):** Writing `Cp_min = -0.91` (algebraically equivalent to `-Cp_min = 0.91`) emits token `"-0.91"`, which is not in `{"9.5", "1.24", "0.91"}` and triggers `unsupported-numeral`.
+4. **Zero per-case diagnostic trail in receipts (`AssistantContracts.cs:126-136`):** `AssistantModelEvalReceipt` stored only aggregate item pass counts (`Items[]`) and never recorded per-case `OutcomeKind`, `ErrorCode`, or `Reason`, making Run 5's failure unobservable without re-running an external probe.
+
+**Stabilization without weakening attribution precision:**
+- `eval-06-attribution-precision` keeps `Threshold = 1.00`, and negative fixture cases (`c06-unresolved-citation` for fabricated `kb:does-not-exist` plus `c06-hallucinated-run-citation` for fabricated `run-does-not-exist`) remain 100% refused.
+- `analysisInput.KnownKnowledgeIds` loads the full verified embedded corpus ID set (`KnowledgeRetriever.LoadEmbedded().KnownIds`), so any real corpus snippet attached by `BuildOfflinePreview` resolves cleanly while unknown/hallucinated IDs remain strictly refused.
+- `AssistantResponseContracts.ExplanationRules` and `c06-valid-citation`'s prompt explicitly forbid computing derived differences/ratios/thresholds, sign-flipping numerals, or copying numbers from knowledge snippets, while retaining `"Summarize sigma vs -Cp_min."`.
+
+### 7.2 Hardened Evaluation Receipt Data Model (DM1–DM18) & Integrity
+
+| Fact | Grain | Primary key / integrity | Measures & additivity | History & compatibility rule |
+|---|---|---|---|---|
+| **`AssistantEvalCaseResult`** (child array `caseResults[]` inside `AssistantModelEvalReceipt`) | One row is exactly one evaluation case execution within one `AssistantModelEvalReceipt` | `(receiptId, caseId)` — unique `caseId` within receipt, covered by `contentHash` | `passed` (boolean, sums to parent item `passedCases`); `durationMs` (optional `long? >= 0`, additive when recorded; `null` = `"Not recorded"`) | Optional in `cfdw-assistant` v1 JSON (`CaseResults = null` on legacy receipts). Legacy receipts without `caseResults` verify identically against the legacy SHA-256 hash. Receipts carrying non-empty `CaseResults` hash every field (`caseId`, `itemId`, `sentToModel`, `outcomeKind`, `passed`, `errorCode`, `reason`, `durationMs`) in canonical `CaseId` order; tampering with any field breaks `VerifyReceiptIntegrity`. |
+
+```csharp
+public enum AssistantEvalCaseOutcomeKind
+{
+    Passed,
+    ModelFailure,
+    TransportError
+}
+
+public sealed record AssistantEvalCaseResult(
+    string CaseId,
+    string ItemId,
+    bool SentToModel,
+    AssistantEvalCaseOutcomeKind OutcomeKind,
+    bool Passed,
+    string? ErrorCode,
+    string Reason,
+    long? DurationMs = null);
+```
+
+- **Secret & PII hygiene:** `AssistantEvalSuite.ScoreTransportFailure` and `ScoreCaseWithResult` sanitize `ErrorCode` and `Reason` through `PromptRedactor.RedactDiagnosticText` (scrubbing active API keys, secret patterns, Windows/POSIX/UNC paths, hostnames, usernames, and control characters, and bounding reason length to 280 chars). `AssistantSettingsStore` also rejects secret-like values in `caseResults` on write.
+
+### 7.3 Transport-vs-Model Eligibility & Bounded Timeout Retry (Findings 2 & 4)
+
+- **`ModelEligibilityStatus`** adds backwards-compatible defaulted properties:
+  `bool HasTransportError = false`, `IReadOnlyList<string>? TransportErrorCodes = null`, `IReadOnlyList<AssistantEvalCaseResult>? FailingCases = null`.
+- **Fail-closed priority order in `CheckModelEligibility`:**
+  1. No intact matching `Live` receipt -> `ProposalsEnabled = false`, `StatusLabel = "Unevaluated on this model"`.
+  2. Latest intact matching `Live` receipt contains any `CaseResult` with `OutcomeKind == TransportError` -> `ProposalsEnabled = false` (**always fail closed**), `StatusLabel = "Evaluation incomplete — transport error"` (`AssistantEvalSuite.TransportErrorStatusLabel`), `HasTransportError = true`, `TransportErrorCodes` sorted distinct error codes, `FailingCases` populated. **Never misclassified as `"Evaluation failed — below threshold"`.**
+  3. Zero transport errors and any active item below threshold -> `ProposalsEnabled = false`, `StatusLabel = "Evaluation failed — below threshold"`, `HasTransportError = false`, `FailingCases` populated.
+  4. Zero transport errors and all active items met threshold -> `ProposalsEnabled = true`, `StatusLabel = "Evaluated"`.
+- **Bounded first-use schema latency retry (`AssistantService.RunEvaluationAsync`):** When a live evaluation case fails with `AssistantTransportErrorKind.Timeout`, the runner executes at most **1** retry (`MaxTransientTimeoutRetries = 1`; explicit termination variant: `retriesRemaining` decrements `1 -> 0`, guaranteeing `<= 2` attempts). Non-timeout transport errors (HTTP 404/401/403/429/500, truncation, model refusal, network errors) are never retried and immediately record `TransportError`. If the retry also times out, the case records `TransportError` with `ASSISTANT-TIMEOUT` and actionable retry/timeout guidance.
+
+### 7.4 Surface Updates & Copy IDs (`COPY-968..972`)
+
+- **CLI (`AssistantVerb.cs`):** `assistant status --json` and `assistant eval --json` surface `hasTransportError`, `transportErrorCodes`, `failingCases`, and `receipt.caseResults[]`; text `assistant eval` prints transport error guidance and per-case failure lines.
+- **Desktop (`AssistantSettingsDialog.axaml` / `.axaml.cs`, `AssistantCopy.cs`):** Renders `COPY-968..972` (reserved in `DESIGN.md`, `proposed`, `LAB-01` clean) with zero raw colors/sizes and zero new theme brushes: distinct transport-error banner + timeout hint + per-item `"Transport error"` status and wrapped per-case `DiagnosticText`.

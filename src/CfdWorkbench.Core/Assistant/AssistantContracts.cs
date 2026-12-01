@@ -123,6 +123,31 @@ public enum AssistantEvalMode
     Live
 }
 
+/// <summary>
+/// Per-case outcome classification inside an evaluation receipt (docs/design/byok-assistants.md §7).
+/// Separates transport/infrastructure errors (HTTP 404, timeout, auth, truncation, refusal) from model/validator failures.
+/// </summary>
+public enum AssistantEvalCaseOutcomeKind
+{
+    Passed,
+    ModelFailure,
+    TransportError
+}
+
+/// <summary>
+/// Diagnostic outcome for one evaluation case inside <see cref="AssistantModelEvalReceipt.CaseResults"/>, covered by
+/// the receipt's SHA-256 <c>ContentHash</c>. Contains zero secrets or raw user paths.
+/// </summary>
+public sealed record AssistantEvalCaseResult(
+    string CaseId,
+    string ItemId,
+    bool SentToModel,
+    AssistantEvalCaseOutcomeKind OutcomeKind,
+    bool Passed,
+    string? ErrorCode,
+    string Reason,
+    long? DurationMs = null);
+
 /// <summary>An eval receipt. <c>Mode</c> defaults to Offline so a receipt written before modes existed never enables proposals.</summary>
 public sealed record AssistantModelEvalReceipt(
     string ReceiptId,
@@ -134,7 +159,8 @@ public sealed record AssistantModelEvalReceipt(
     bool AllActiveItemsMetThreshold,
     IReadOnlyList<AssistantEvalItemResult> Items,
     string ContentHash,
-    AssistantEvalMode Mode = AssistantEvalMode.Offline);
+    AssistantEvalMode Mode = AssistantEvalMode.Offline,
+    IReadOnlyList<AssistantEvalCaseResult>? CaseResults = null);
 
 public sealed record AssistantAuditEntry(
     string RequestId,
