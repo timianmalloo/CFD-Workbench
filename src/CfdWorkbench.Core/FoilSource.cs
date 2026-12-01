@@ -282,9 +282,25 @@ public static class FoilSource
     {
         if (corners.Round) return "corners round";
         var text = new StringBuilder("corners {");
-        if (corners.Leading > 0) text.Append(" leading ").Append(ExactDecimal(corners.Leading, unitScale));
-        if (corners.Trailing > 0) text.Append(" trailing ").Append(ExactDecimal(corners.Trailing, unitScale));
+        if (corners.Leading > 0) text.Append(" leading ").Append(ShortLength(corners.Leading, unitScale));
+        if (corners.Trailing > 0) text.Append(" trailing ").Append(ShortLength(corners.Trailing, unitScale));
         return text.Append(" }").ToString();
+    }
+
+    /// <summary>
+    /// The shortest decimal in document units that parses back to exactly <paramref name="meters"/> (18 mm prints "18",
+    /// not the binary expansion of 0.018); the exact expansion when no shorter text round-trips.
+    /// </summary>
+    internal static string ShortLength(double meters, int unitScale)
+    {
+        string exact = ExactDecimal(meters, unitScale);
+        if (!decimal.TryParse(exact, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal value)) return exact;
+        for (int places = 0; places <= 12; places++)
+        {
+            string candidate = decimal.Round(value, places, MidpointRounding.ToEven).ToString("0.############", CultureInfo.InvariantCulture);
+            if (DecimalSi.Parse(candidate, unitScale) == meters) return candidate;
+        }
+        return exact;
     }
 
     /// <summary>Writes, replaces or removes the planform's <c>corners</c> clause; everything else keeps its bytes.</summary>

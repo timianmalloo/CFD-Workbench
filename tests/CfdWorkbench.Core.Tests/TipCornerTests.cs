@@ -19,6 +19,36 @@ internal static class TipCornerTests
         Check("TipCorner_02_KernelG2RadiusAndIdentityCurvedEdges", T02_KernelCurved);
         Check("TipCorner_02_KernelG2StraightEdges60_90_120", T02_KernelStraight);
         Check("TipCorner_03_MaxRadiusAndRoundTip", T03_MaxRadiusAndRound);
+        Check("TipCorner_Perf_BlendBuildAndSearchesMeasured", TPerf);
+    }
+
+    /// <summary>
+    /// Measured cost of the kernel calls the session and the plan-view drag make (spec A7: blend rebuild under 2 ms per
+    /// edge). The ceilings sit about 5× above the 2026-11-30 Debug measurement (Release is ~10× faster) so CI load cannot flake them, and well below the 6–12 s the first kernel took; the printed medians are the record.
+    /// </summary>
+    private static void TPerf()
+    {
+        byte[] rounded = Foil("4.3", "corners { leading 8 trailing 5 }"), round = Foil("4.3", "corners round");
+        double Median(Action run)
+        {
+            run();
+            var samples = new double[9];
+            for (int i = 0; i < samples.Length; i++)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                run();
+                samples[i] = watch.Elapsed.TotalMilliseconds;
+            }
+            Array.Sort(samples);
+            return samples[samples.Length / 2];
+        }
+        double effective = Median(() => TipCornerMath.Effective(Parsed(rounded)));
+        double parse = Median(() => Parsed(rounded));
+        double maxRadius = Median(() => TipCornerMath.MaxRadiusMeters(Parsed(rounded), "leading"));
+        double roundTip = Median(() => TipCornerMath.Effective(Parsed(round)));
+        Console.WriteLine($"MEASURE tip-corner ms: parse {parse:F2}, effective (2 blends) {effective - parse:F2}, max radius {maxRadius - parse:F2}, round tip {roundTip - parse:F2}");
+        True(effective - parse < 100, "two-blend rebuild ceiling");
+        True(maxRadius - parse < 3000 && roundTip - parse < 3000, "search ceilings");
     }
 
     private static string F(double value) => value.ToString("G17", System.Globalization.CultureInfo.InvariantCulture);
@@ -177,6 +207,9 @@ internal static class TipCornerTests
         var reprinted = FoilSource.Parse(FoilSource.Print(rounded));
         Equal(true, reprinted.IsParsed);
         Equal(rounded.Corners, reprinted.Definition!.Corners);
+        Equal(true, Utf8.GetString(FoilSource.Print(rounded)).Contains("    corners { leading 18 trailing 10 }\n", StringComparison.Ordinal));
+        Equal(true, Utf8.GetString(FoilSource.PatchCorners(Foil("4.1", null), new TipCorners(0.01805, 0, false)))
+            .Contains("corners { leading 18.05 }", StringComparison.Ordinal));
         Equal(FoilSource.Parse(Foil("4.3", "corners { leading 18 trailing 10 }")).SurfaceHash, reprinted.SurfaceHash);
 
         var round = Parsed(Foil("4.3", "corners round"));

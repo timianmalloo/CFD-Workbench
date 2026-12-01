@@ -635,7 +635,7 @@ public static class AssistantResponseContracts
                     Req("tipProfileId", Str(), "an admitted profile id from the validation context"),
                     Opt("tipLeRadiusMm", Num(), "tightest radius of the leading-edge tip corner's smooth blend, mm; 0 = sharp; " + Range(0, CandidateIntentValidator.MaxTipCornerRadiusMm, "mm")),
                     Opt("tipTeRadiusMm", Num(), "tightest radius of the trailing-edge tip corner's smooth blend, mm; 0 = sharp; " + Range(0, CandidateIntentValidator.MaxTipCornerRadiusMm, "mm")),
-                    Opt("tipStyle", Enum("open", "rounded"), "tip treatment"),
+                    Opt("tipStyle", Enum("open", "rounded"), "3D tip cap only: \"rounded\" fairs the tip section across its thickness; it does not round the planform corners (use tipLeRadiusMm / tipTeRadiusMm)"),
                     Opt("tipCapRatio", Num(), Range(TipCapMath.MinCapRatio, TipCapMath.MaxCapRatio, "")),
                     Provenance
                 ],

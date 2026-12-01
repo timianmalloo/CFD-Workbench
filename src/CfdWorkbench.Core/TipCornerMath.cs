@@ -50,10 +50,10 @@ internal static class TipCornerMath
         [0.6925, 0.685, 0.68, 0.6725, 0.6675, 0.66, 0.6525, 0.6475, 0.64, 0.6325, 0.625, 0.615, 0.6075, 0.6, 0.59, 0.58, 0.5725,
          0.5625, 0.5525, 0.54, 0.53, 0.52, 0.51, 0.4975, 0.4875, 0.475, 0.4625, 0.45, 0.435, 0.42, 0.4025, 0.385, 0.365, 0.3425,
          0.3175, 0.29];
-    private const int ScanSamples = 256, GoldenSteps = 40, SizeSteps = 60, SearchSteps = 60, ArcPanels = 16, EdgeSamples = 64;
-    private static readonly (double[] Nodes, double[] Weights) Gauss = GaussLegendre(8);
+    private const int ScanSamples = 256, GoldenSteps = 40, SizeSteps = 60, SearchSteps = 60, EdgeSamples = 64;
     private static readonly double Golden = (Math.Sqrt(5.0) - 1.0) / 2.0;
     private static readonly ConditionalWeakTable<Definition, EffectivePlanform> Cache = new();
+    private static readonly ConditionalWeakTable<Definition, Dictionary<string, PlanEdge>> Edges = new();
 
     /// <summary>The edge a compute reader uses: effective for leading/trailing, authored for every other channel.</summary>
     internal static Curve Edge(this Definition definition, string path) =>
@@ -101,10 +101,19 @@ internal static class TipCornerMath
     internal static double MaxRadiusMeters(Definition definition, string rail)
     {
         Guard.Require(rail is "leading" or "trailing" && definition.Kind == "foil", "DSL-TARGET");
-        double other = definition.Corners.Round ? 0 : definition.Corners.For(rail == "leading" ? "trailing" : "leading");
-        bool FitsAt(double r) => rail == "leading" ? Fits(definition, r, other) : Fits(definition, other, r);
-        var edge = Prepare(definition, definition.Curves[rail]);
-        double cap = edge.MaxFootprint() is { } l && SizedAt(edge, l) is { } widest ? widest.Radius : 0;
+        string otherRail = rail == "leading" ? "trailing" : "leading";
+        double other = definition.Corners.Round ? 0 : definition.Corners.For(otherRail);
+        // The other corner is fixed: its end on the tip line is computed once, not per search step.
+        double? otherEnd = other > 0 ? Blend(definition, otherRail, other)?.EndXMeters : definition.Curves[otherRail].Points[^1][1];
+        if (otherEnd is not { } fixedEnd) return 0;
+        double min = TipChord.MinimumMeters(RootChordMeters(definition));
+        var edge = Prepare(definition, rail);
+        bool FitsAt(double r)
+        {
+            if (Blend(edge, rail, r) is not { } blend) return false;
+            return (rail == "leading" ? fixedEnd - blend.EndXMeters : blend.EndXMeters - fixedEnd) >= min;
+        }
+        double cap = edge.MinParameter() is { } u && SizedAt(edge, u) is { } widest ? widest.Radius : 0;
         if (!(cap > 0) || !FitsAt(cap * 1e-6)) return 0;
         double lo = 0, hi = cap;
         if (FitsAt(cap)) lo = cap;
@@ -124,49 +133,56 @@ internal static class TipCornerMath
     {
         if (!Fits(definition, 0, 0)) throw new ContractError("DSL-TIP-CHORD-MIN");
         double cap = double.PositiveInfinity;
-        foreach (string rail in new[] { "leading", "trailing" })
-        {
-            var edge = Prepare(definition, definition.Curves[rail]);
-            cap = Math.Min(cap, edge.MaxFootprint() is { } l && SizedAt(edge, l) is { } widest ? widest.Radius : 0);
-        }
+        var le = Prepare(definition, "leading");
+        var te = Prepare(definition, "trailing");
+        foreach (var edge in new[] { le, te })
+            cap = Math.Min(cap, edge.MinParameter() is { } u && SizedAt(edge, u) is { } widest ? widest.Radius : 0);
         if (!(cap > 0)) throw new ContractError(BoundsCode);
-        if (Fits(definition, cap, cap)) return cap;
+        double min = TipChord.MinimumMeters(RootChordMeters(definition));
+        bool FitsAt(double r) =>
+            Blend(le, "leading", r) is { } a && Blend(te, "trailing", r) is { } b && b.EndXMeters - a.EndXMeters >= min;
+        if (FitsAt(cap)) return cap;
         double lo = 0, hi = cap;
         for (int i = 0; i < SearchSteps; i++)
         {
             double mid = 0.5 * (lo + hi);
-            if (Fits(definition, mid, mid)) lo = mid; else hi = mid;
+            if (FitsAt(mid)) lo = mid; else hi = mid;
         }
         if (!(lo > 0)) throw new ContractError(BoundsCode);
         return lo;
     }
 
     /// <summary>The blend of <paramref name="rail"/> whose tightest radius is <paramref name="radius"/>, or null when it does not fit.</summary>
-    internal static CornerBlend? Blend(Definition definition, string rail, double radius)
+    internal static CornerBlend? Blend(Definition definition, string rail, double radius) =>
+        Blend(Prepare(definition, rail), rail, radius);
+
+    /// <summary>
+    /// Sizing: the tangent parameter u_T is found by bisection on u between the inboard limit and the corner, because the
+    /// blend shrinks as T moves toward the corner. This yields the same T as sizing by arc length, without inverting it.
+    /// </summary>
+    private static CornerBlend? Blend(PlanEdge edge, string rail, double radius)
     {
         if (!(radius > 0) || !double.IsFinite(radius)) return null;
-        var edge = Prepare(definition, definition.Curves[rail]);
-        if (edge.MaxFootprint() is not { } maxL) return null;
-        var widest = SizedAt(edge, maxL);
+        if (edge.MinParameter() is not { } uMin) return null;
+        var widest = SizedAt(edge, uMin);
         if (widest is null || widest.Value.Radius < radius) return null;
-        double lo = 0, hi = maxL;
+        double lo = uMin, hi = 1;
         for (int i = 0; i < SizeSteps; i++)
         {
             double mid = 0.5 * (lo + hi);
             var sized = SizedAt(edge, mid);
-            if (sized is not null && sized.Value.Radius < radius) lo = mid; else hi = mid;
+            if (sized is not null && sized.Value.Radius < radius) hi = mid; else lo = mid;
         }
-        if (SizedAt(edge, hi) is not { } found) return null;
+        if ((SizedAt(edge, lo) ?? SizedAt(edge, hi)) is not { } found) return null;
         // Post-checks (geometry review P2-5): the sizing converged, and the edge is not tighter than the blend inside it.
         if (Math.Abs(found.Radius - radius) > 1e-6 * radius) return null;
         if (edge.MaxCurvature(found.U, 1.0) * radius >= 1.0) return null;
         return new(rail, found.Q, found.U, radius, edge.Corner[1]);
     }
 
-    private static (double[][] Q, double U, double Radius)? SizedAt(PlanEdge edge, double footprint)
+    private static (double[][] Q, double U, double Radius)? SizedAt(PlanEdge edge, double u)
     {
-        if (!(footprint > 0)) return null;
-        double u = edge.ParameterAtArcFromEnd(footprint);
+        if (!(u < 1)) return null;
         var q = edge.BlendAt(u);
         if (q is null) return null;
         double kappa = MaxAbsCurvature(q);
@@ -313,17 +329,36 @@ internal static class TipCornerMath
     /// <summary>Signed curvature with cross(a, b) = a.y·b.x − a.x·b.y in (y, x) coordinates (left normal (−t.x, t.y)).</summary>
     internal static double SignedCurvature(double[][] d1, double[][] d2, double t)
     {
-        var a = Point(d1, t); var b = Point(d2, t);
-        double speed = Math.Sqrt(a[0] * a[0] + a[1] * a[1]);
-        return (a[0] * b[1] - a[1] * b[0]) / (speed * speed * speed);
+        var (ay, ax) = Evaluate(d1, t); var (by, bx) = Evaluate(d2, t);
+        double speed = Math.Sqrt(ay * ay + ax * ax);
+        return (ay * bx - ax * by) / (speed * speed * speed);
     }
 
-    private static PlanEdge Prepare(Definition definition, Curve curve)
+    /// <summary>de Casteljau without allocation (the hot path of the sizing searches); degree ≤ 7.</summary>
+    private static (double Y, double X) Evaluate(double[][] p, double t)
     {
-        var (breaks, pieces) = Decompose(curve);
-        double h = definition.HalfSpan;
-        var plan = pieces.Select(piece => piece.Select(point => new[] { point[0] * h, point[1] }).ToArray()).ToList();
-        return new PlanEdge(curve.Path, h, breaks, plan, curve.Points[^2][0] * h, new[] { h, curve.Points[^1][1] });
+        Span<double> y = stackalloc double[8], x = stackalloc double[8];
+        int n = p.Length;
+        for (int i = 0; i < n; i++) { y[i] = p[i][0]; x[i] = p[i][1]; }
+        double s = 1 - t;
+        for (int r = 1; r < n; r++)
+            for (int i = 0; i < n - r; i++) { y[i] = s * y[i] + t * y[i + 1]; x[i] = s * x[i] + t * x[i + 1]; }
+        return (y[0], x[0]);
+    }
+
+    /// <summary>The authored edge in the plan plane, built once per definition and rail (the searches reuse it).</summary>
+    private static PlanEdge Prepare(Definition definition, string rail)
+    {
+        var edges = Edges.GetValue(definition, _ => new Dictionary<string, PlanEdge>(StringComparer.Ordinal));
+        lock (edges)
+        {
+            if (edges.TryGetValue(rail, out var cached)) return cached;
+            var curve = definition.Curves[rail];
+            var (breaks, pieces) = Decompose(curve);
+            double h = definition.HalfSpan;
+            var plan = pieces.Select(piece => piece.Select(point => new[] { point[0] * h, point[1] }).ToArray()).ToList();
+            return edges[rail] = new PlanEdge(curve.Path, h, breaks, plan, curve.Points[^2][0] * h, new[] { h, curve.Points[^1][1] });
+        }
     }
 
     /// <summary>The authored edge in the plan plane (metres) with the arc-length and blend-construction primitives.</summary>
@@ -340,44 +375,18 @@ internal static class TipCornerMath
             return (j, (u - breaks[j]) / (breaks[j + 1] - breaks[j]));
         }
 
-        private double Speed(int piece, double t) { var v = Point(d1[piece], t); return Math.Sqrt(v[0] * v[0] + v[1] * v[1]); }
-
-        private double ArcOnPiece(int piece, double t0, double t1)
-        {
-            double sum = 0, width = (t1 - t0) / ArcPanels;
-            for (int panel = 0; panel < ArcPanels; panel++)
-            {
-                double a = t0 + panel * width, mid = a + 0.5 * width;
-                for (int g = 0; g < Gauss.Nodes.Length; g++) sum += Gauss.Weights[g] * 0.5 * width * Speed(piece, mid + 0.5 * width * Gauss.Nodes[g]);
-            }
-            return sum;
-        }
-
-        internal double ArcFromEnd(double u)
-        {
-            var (j, t) = Locate(u);
-            double sum = ArcOnPiece(j, t, 1);
-            for (int k = j + 1; k < pieces.Count; k++) sum += ArcOnPiece(k, 0, 1);
-            return sum;
-        }
-
         private double Y(double u) { var (j, t) = Locate(u); return Point(pieces[j], t)[0]; }
 
-        /// <summary>The longest footprint: the blend may not start inboard of the last interior control point's η.</summary>
-        internal double? MaxFootprint()
+        /// <summary>
+        /// The smallest parameter a blend may start at: the blend may not start inboard of the last interior control
+        /// point's η. The tangent point moves toward the corner as u grows, so the blend shrinks monotonically in u.
+        /// </summary>
+        internal double? MinParameter()
         {
             if (!(lastInteriorY < halfSpan)) return null;
             double lo = 0, hi = 1;
             for (int i = 0; i < SearchSteps; i++) { double mid = 0.5 * (lo + hi); if (Y(mid) < lastInteriorY) lo = mid; else hi = mid; }
-            double l = ArcFromEnd(hi);
-            return l > 0 ? l : null;
-        }
-
-        internal double ParameterAtArcFromEnd(double footprint)
-        {
-            double lo = 0, hi = 1;
-            for (int i = 0; i < SearchSteps; i++) { double mid = 0.5 * (lo + hi); if (ArcFromEnd(mid) > footprint) lo = mid; else hi = mid; }
-            return hi;
+            return hi < 1 ? hi : null;
         }
 
         internal double MaxCurvature(double u0, double u1)
@@ -386,9 +395,7 @@ internal static class TipCornerMath
             for (int i = 0; i <= EdgeSamples; i++)
             {
                 var (j, t) = Locate(u0 + (u1 - u0) * i / EdgeSamples);
-                double scale = 1.0 / (breaks[j + 1] - breaks[j]);
-                _ = scale; // curvature is parameter-invariant
-                best = Math.Max(best, Math.Abs(SignedCurvature(d1[j], d2[j], t)));
+                best = Math.Max(best, Math.Abs(SignedCurvature(d1[j], d2[j], t)));   // curvature is parameter-invariant
             }
             return best;
         }
@@ -423,28 +430,5 @@ internal static class TipCornerMath
             if (!(q[0][0] <= q[1][0] && q[1][0] <= q[2][0] && q[2][0] < halfSpan)) return null;
             return q;
         }
-    }
-
-    /// <summary>Gauss–Legendre nodes and weights from the Legendre recurrence by bracketing and bisection (no trig calls).</summary>
-    private static (double[] Nodes, double[] Weights) GaussLegendre(int n)
-    {
-        (double P, double D) Legendre(double x)
-        {
-            double p0 = 1, p1 = x;
-            for (int k = 2; k <= n; k++) { double p2 = ((2 * k - 1) * x * p1 - (k - 1) * p0) / k; p0 = p1; p1 = p2; }
-            return (p1, n * (x * p1 - p0) / (x * x - 1));
-        }
-        var nodes = new List<double>();
-        const int grid = 4000;
-        for (int i = 0; i < grid; i++)
-        {
-            double a = -1 + 2.0 * i / grid + 1e-12, b = -1 + 2.0 * (i + 1) / grid - 1e-12;
-            if (Legendre(a).P * Legendre(b).P > 0) continue;
-            for (int step = 0; step < 100; step++) { double m = 0.5 * (a + b); if (Legendre(a).P * Legendre(m).P <= 0) b = m; else a = m; }
-            nodes.Add(0.5 * (a + b));
-        }
-        Guard.Require(nodes.Count == n, "DSL-PATCH");
-        var weights = nodes.Select(x => { double d = Legendre(x).D; return 2.0 / ((1 - x * x) * d * d); }).ToArray();
-        return (nodes.ToArray(), weights);
     }
 }
