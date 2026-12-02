@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-02T18:20:23Z",
+  "generated": "2026-12-02T19:38:17Z",
   "audit": [
     {
       "actor": null,
@@ -46684,6 +46684,35 @@ window.AUDIT_DATA = {
         "branch": "feat/tip-corner-fillet",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M8W47KE26Z5XRGPAYFX4B5AV",
+      "shortname": "join-catalog-dialog-height",
+      "datetime": "2026-12-02T19:38:17Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "the join of fix/catalog-dialog-height into main",
+      "summary": "CatalogDialog sized to content with no height limit and grew to 722 px when its preview fit landed; bounded with DialogMaxHeight/BoundedMaxHeight, list flexes 160..320; UiP0_F07 waits for the preview. Class SIZE-CHECK-RACES-ASYNC-CONTENT. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join the catalog dialog height fix into main locally",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-02T19:30:08Z",
+      "duration_seconds": 489.0
     }
   ],
   "changes": [
@@ -50799,6 +50828,78 @@ window.AUDIT_DATA = {
       "to": "agy-w13-coord",
       "kind": "ruling",
       "ref": "req-01M8CH6AAJXG70B0PB8V2MNBCW",
+      "session": "operator"
+    },
+    {
+      "id": "mail-01M8VWQHMGFHFRJ1HYF9C9WAFN",
+      "ts": "2026-12-02T17:27:11Z",
+      "from": "claude-tip-corner-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M8VWQHM2CVQS2FP2AGZQR6DV",
+      "session": "claude-tip-corner-owner"
+    },
+    {
+      "id": "mail-01M8VWQT33M9V0B5MD20J4XT69",
+      "ts": "2026-12-02T17:27:19Z",
+      "from": "operator",
+      "to": "claude-tip-corner-owner",
+      "kind": "ruling",
+      "ref": "req-01M8VWQHM2CVQS2FP2AGZQR6DV",
+      "session": "operator"
+    },
+    {
+      "id": "mail-01M8VWQTCB162EDX8V2KDKAGJS",
+      "ts": "2026-12-02T17:27:20Z",
+      "from": "claude-tip-corner-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M8VWQTBR2WJ5078VMMVWFMC8",
+      "session": "claude-tip-corner-owner"
+    },
+    {
+      "id": "mail-01M8VWQTSRVGJ2SJ01CW8YCX4S",
+      "ts": "2026-12-02T17:27:20Z",
+      "from": "operator",
+      "to": "claude-tip-corner-owner",
+      "kind": "ruling",
+      "ref": "req-01M8VWQTBR2WJ5078VMMVWFMC8",
+      "session": "operator"
+    },
+    {
+      "id": "mail-01M8VWQV2PDA7ZRAGW0BZYSQ3Q",
+      "ts": "2026-12-02T17:27:20Z",
+      "from": "claude-tip-corner-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M8VWQV27KRMJNZK3AH5DQHR3",
+      "session": "claude-tip-corner-owner"
+    },
+    {
+      "id": "mail-01M8VWQVJDJXJKWGD33D2E2DB5",
+      "ts": "2026-12-02T17:27:21Z",
+      "from": "operator",
+      "to": "claude-tip-corner-owner",
+      "kind": "ruling",
+      "ref": "req-01M8VWQV27KRMJNZK3AH5DQHR3",
+      "session": "operator"
+    },
+    {
+      "id": "mail-01M8W2Y6REVP83G5F0HKAJW556",
+      "ts": "2026-12-02T19:15:40Z",
+      "from": "claude-tip-corner-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M8W2Y6R2NRH4NTJYKSSCC71K",
+      "session": "claude-tip-corner-owner"
+    },
+    {
+      "id": "mail-01M8W2Y76M7KVGJRW9VNTNJWQY",
+      "ts": "2026-12-02T19:15:41Z",
+      "from": "operator",
+      "to": "claude-tip-corner-owner",
+      "kind": "ruling",
+      "ref": "req-01M8W2Y6R2NRH4NTJYKSSCC71K",
       "session": "operator"
     }
   ]
