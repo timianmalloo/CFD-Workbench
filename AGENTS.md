@@ -18,6 +18,10 @@ the managed block below.
   (`.github/workflows/tests.yml`) runs the Core, Analysis and Cli projects on Windows and macOS runners (`--no-desktop`:
   the Desktop harness samples pixels and focus and needs a real display, so it runs on the developer machines) and
   `tools/check-docs.py` on Ubuntu for every push to main. There is no local readiness ring and no test budget.
+- A full Desktop harness run is Release, as `run-tests.sh` builds it (Ruling 287):
+  `tests/CfdWorkbench.Desktop.Tests/bin/Release/net10.0/CfdWorkbench.Desktop.Tests.exe --harness`. Debug runs a suite
+  1.2–3× slower and trips the 120 s child limit and the 30 s async waits, so use Debug only for single checks or one
+  suite flag (`CFD_TEST_ONLY=...` with e.g. `--rounded-tips`).
 - A proof folder is a short note plus the script that reproduces it (`docs/proof/wsl-preflight` is the shape);
   large captures stay out of git. Windows-facing work is bash in WSL or Git bash, never PowerShell.
 

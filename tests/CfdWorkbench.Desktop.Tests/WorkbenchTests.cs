@@ -642,14 +642,21 @@ internal static class DesktopHarness
         // seconds: section-editor 27.2/24.1, properties-view 27.1/23.6, shell-window 25.3/22.7, plan-canvas 21.4/21.2,
         // controller-shell 21.0, views 18.1/16.7, analysis 16.7, properties-cells 9.6/9.5, status-strip 8.5/6.2/6.0. `--analysis`
         // had been last and started at about 25 s, so it set the Desktop wall; on 10 slots it now starts with the second wave.
+        // Ruling 287 (2026-12-02, quiet 20-core ARM64 laptop, Release, 12 slots, seconds): plan-canvas 83.1/100.3 (the 120 s
+        // child limit's margin was 17 %), section-editor 75.7/71.3, shell-window 73.5/74.7, controller-shell 70.5,
+        // properties-view 58.8/61.1, analysis 55.3, notebook 51.9, views 40.8/44.2, rounded-tips 37.6, ui-p0 36.0. plan-canvas
+        // and section-editor now run as three parts each, and the order is longest first again. Full runs are Release; Debug
+        // runs a suite at about 1.2-3x these and is for single checks and suites.
         if (themeEvidence) Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.Spawn("--theme-matrix"));
         int spawnedExit = CfdWorkbench.Desktop.Tests.DesktopChecks.Spawn(
-            "--section-editor --part=1/2", "--properties-view --part=1/2", "--shell-window --part=2/2",
-            "--section-editor --part=2/2", "--properties-view --part=2/2", "--shell-window --part=1/2",
-            "--plan-canvas --part=2/2", "--plan-canvas --part=1/2", "--controller-shell",
-            "--views --part=1/2", "--analysis", "--views --part=2/2",
-            "--properties-cells --part=2/2", "--properties-cells --part=1/2", "--ui-p0", "--ui-w7-shell", "--ui-w7-cad", "--ui-w7-analysis", "--uia-probe", "--sweeps", "--setup", "--export-cad", "--solver-setup", "--wave10-ui", "--wave11-ai", "--rounded-tips", "--notebook", "--optimize", "--status-strip --part=1/3",
-            "--status-strip --part=2/3", "--status-strip --part=3/3", "--shell-model");
+            "--shell-window --part=2/2", "--shell-window --part=1/2", "--controller-shell",
+            "--plan-canvas --part=1/3", "--plan-canvas --part=2/3", "--plan-canvas --part=3/3",
+            "--properties-view --part=2/2", "--properties-view --part=1/2", "--analysis", "--notebook",
+            "--section-editor --part=1/3", "--section-editor --part=2/3", "--section-editor --part=3/3",
+            "--views --part=2/2", "--views --part=1/2", "--rounded-tips", "--ui-p0", "--ui-w7-analysis",
+            "--properties-cells --part=2/2", "--ui-w7-cad", "--wave11-ai", "--wave10-ui", "--sweeps", "--properties-cells --part=1/2",
+            "--optimize", "--status-strip --part=1/3", "--status-strip --part=2/3", "--setup", "--ui-w7-shell", "--uia-probe",
+            "--status-strip --part=3/3", "--solver-setup", "--export-cad", "--shell-model");
         // The in-process checks above fail the run too, not only the child suites.
         return spawnedExit != 0 ? spawnedExit : CfdWorkbench.Desktop.Tests.DesktopChecks.FailureCount > 0 ? 1 : 0;
     }

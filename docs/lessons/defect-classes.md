@@ -3165,3 +3165,17 @@ not added to every-push checks. This register remains an always-loaded control.
   - `UiP0_F07_ContentSizedWindows_DeclareBoundedMaxHeight` finds every `Window` subclass by reflection, opens each one, and requires a finite `MaxHeight` no larger than `DialogMaxHeight` when it sizes its height to content. A new window type fails until it gets a factory row or an exemption with its reason. It also reads inline `new Window { ... }` initializers in the Desktop source. Observed failing on main (it named `SaveSectionDialog`, `MaxHeight` unset) and passing after the fix.
   - `UiP0_F07_SaveSectionDialog_LongRefusalKeepsButtonsInsideBound` waits for the refusal to land, then checks the 660 px bound and that Save and Cancel are inside the dialog. Observed failing at 982.0 px and passing at 620.0 px.
   - Limit: the source read sees only a flat `new Window { ... }` initializer; a window built another way, or bounded later in code, is outside it.
+
+**TIME-LIMIT-CALIBRATED-ELSEWHERE · 2026-12-02 · Controlled · A test time limit is calibrated on one machine and build configuration, then applied to runs on another, so a correct suite fails as a timeout.**
+- **Signature:** a hang detector (child-process limit, async wait) whose comment cites a measurement from another host or from Release, while the runs that trip it are Debug or on a slower host. The failures are `FAIL TIMEOUT` lines and `TimeoutException`s from suites that pass when run alone in the gate's configuration.
+- **Instance:** the Desktop harness's 120 s child limit cited "2.4× the slowest child under load 24 (49.5 s)". The async waits are 20–30 s.
+  - On the 20-core ARM64 laptop, quiet, 12 slots:
+    - Release: 1026 pass / 0 fail. plan-canvas 2/2 took 100.3 s, a 17 % margin.
+    - Debug: 6 suites timed out. Alone, section-editor took 85–88 s. Notebook took 154 s, and `T_NB_08` ran past its 30 s wait. Optimize ran past its 30 s wait at 32 s.
+  - Agents ran the harness directly in Debug, so every full local run looked red, and a real failure (UiP0_F07) hid among the timeouts.
+- **Why it survives:** the join gate builds Release (`tools/run-tests.sh`), so the gate stayed green. Only direct runs were affected. Nothing said which configuration a full run should use, and the limit's calibration was never re-measured on the new host.
+- **Control (rung: always-loaded instruction + structural, landed 2026-12-02, Ruling 287):**
+  - `AGENTS.md` says a full Desktop run is Release and Debug is for single checks.
+  - plan-canvas and section-editor run as three parts each, ordered longest first by the measured times.
+  - The limits stay hang detectors and are not raised.
+- **Follow-up:** a harness line that names any suite above about 75 % of its limit would turn the shrinking margin into a visible signal before it becomes a timeout.
