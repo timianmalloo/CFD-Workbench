@@ -22,6 +22,148 @@ internal static class TipCornerSessionTests
         Check("TipCorner_04_CornerDragKeepsRadiiAndHoldsAtFlat", T04_CornerDrag);
         Check("TipCorner_04_ReceiptsReopenForgedAndTelemetry", T04_ReceiptsAndTelemetry);
         Check("TipCorner_11_TipChordIsTheFlatEdgeCornerChordIsAuthored", T11_TipChordIsFlat);
+        Check("TipCorner_285_InteriorDragHoldsAtFlatAndReleaseCommitsHeld", T285_InteriorDragHolds);
+        Check("TipCorner_285_RoundTipAndSharpInteriorDragsNeverHold", T285_RoundAndSharp);
+        Check("TipCorner_285_TypedInteriorGroupMoveNamesTheMostThatKeepsTheFlat", T285_TypedGroupMove);
+        Check("TipCorner_Perf_285_InteriorDragFrameMeasured", T285_Perf);
+    }
+
+    /// <summary>
+    /// Spec A7: the cost of one interior drag frame, free and held, against the same frame on a sharp wing (no flat check).
+    /// MEASURE only; the ceiling catches a search that stopped being bounded, not a slow machine.
+    /// </summary>
+    private static void T285_Perf()
+    {
+        double Median(AuthoringSession session, double aft)
+        {
+            var point = InteriorPoint(session, "leading");
+            var draft = session.BeginPointGesture(Id(), "leading", point.Id);
+            var samples = new double[9];
+            long generation = draft.Generation;
+            for (int i = -1; i < samples.Length; i++)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                generation = session.UpdatePointGesture(draft.Id, generation, point.SpanMeters - 0.02, point.Ordinate + aft + i * 1e-5).Draft.Generation;
+                if (i >= 0) samples[i] = watch.Elapsed.TotalMilliseconds;
+            }
+            session.Cancel(draft.Id);
+            Array.Sort(samples);
+            return samples[samples.Length / 2];
+        }
+        using var sharp = Opened(A3Wing());
+        using var rounded = NearFlatWing();
+        double baseline = Median(sharp, 0.02), free = Median(rounded, 0.02), held = Median(rounded, 0.08);
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"MEASURE interior-drag frame ms: sharp {baseline:F2}, rounded free {free:F2} (+{free - baseline:F2}), rounded held {held:F2} (+{held - baseline:F2})"));
+        True(held - baseline < 1000, "a held frame's search stays bounded");
+    }
+
+    private const string FlatHoldCopy = "Flat tip edge is at its minimum, 5 mm. Reduce a corner radius to move the corner further.";
+
+    /// <summary>The spec A3 wing with LE 18 mm and TE 30 mm corners: a 13.34 mm flat tip edge.</summary>
+    private static AuthoringSession NearFlatWing()
+    {
+        var session = Opened(A3Wing());
+        True(session.SetTipCornerRadius(Id(), "leading", 0.018).Committed, "LE 18");
+        True(session.SetTipCornerRadius(Id(), "trailing", 0.030).Committed, "TE 30");
+        return session;
+    }
+
+    /// <summary>cv-2, the edge's last interior point (a free tip handle on the A3 wing).</summary>
+    private static PointView InteriorPoint(AuthoringSession session, string rail)
+    {
+        var view = Planform.View(Bytes(session), "Accepted", 0);
+        return (rail == "leading" ? view.Leading : view.Trailing).Points[2];
+    }
+
+    private static GestureFrame DragInterior(AuthoringSession session, string rail, double spanMeters, double aftMeters)
+    {
+        var point = InteriorPoint(session, rail);
+        var draft = session.BeginPointGesture(Id(), rail, point.Id);
+        return session.UpdatePointGesture(draft.Id, draft.Generation, point.SpanMeters + spanMeters, point.Ordinate + aftMeters);
+    }
+
+    /// <summary>
+    /// Ruling 285: an LE or TE interior point drag that would take the flat tip edge under the minimum stops at it while
+    /// dragging, with RTIP2-COPY-11; the release commits the held frame as one undo step. The drag is diagonal, so the hold
+    /// is on the gesture parameter (both axes scale together), not on one axis.
+    /// </summary>
+    private static void T285_InteriorDragHolds()
+    {
+        const double Span = -0.02;
+        foreach (var (rail, aft) in new[] { ("leading", 0.08), ("trailing", -0.06) })
+        {
+            using var session = NearFlatWing();
+            byte[] before = Bytes(session);
+            var point = InteriorPoint(session, rail);
+            var draft = session.BeginPointGesture(Id(), rail, point.Id);
+            var free = session.UpdatePointGesture(draft.Id, draft.Generation, point.SpanMeters + Span / 4, point.Ordinate + aft / 4);
+            True(free.Limit is null && !free.Clamped, $"{rail}: a quarter of the drag is free");
+
+            var held = session.UpdatePointGesture(free.Draft.Id, free.Draft.Generation, point.SpanMeters + Span, point.Ordinate + aft);
+            True(held.Limit is { Kind: GestureLimitKind.TipMinimum, FlatTipEdge: true } && held.Clamped, $"{rail}: the drag holds at the flat minimum: {held.Limit}");
+            Equal(FlatHoldCopy, TipChord.HoldText(held.Limit!));
+            double flat = TipCornerState.Of(held.Draft.Bytes)!.FlatTipEdgeMeters!.Value;
+            True(flat >= 0.005 - 1e-9 && flat < 0.005 + 2e-5, $"{rail}: held at the minimum flat: {Mm(flat)}");
+            double tAft = (held.Ordinate - point.Ordinate) / aft, tSpan = (held.SpanMeters - point.SpanMeters) / Span;
+            True(tAft > 0.25 && tAft < 1 && Math.Abs(tSpan - tAft) < 1e-4, $"{rail}: held on the gesture parameter: span {tSpan}, aft {tAft}");
+
+            var further = session.UpdatePointGesture(held.Draft.Id, held.Draft.Generation, point.SpanMeters + 2 * Span, point.Ordinate + 2 * aft);
+            True(further.Limit is { FlatTipEdge: true }, $"{rail}: a frame further past stays held");
+            session.Apply(Id(), session.Validate(further.Draft.Id, further.Draft.Generation));
+            True(Bytes(session).AsSpan().SequenceEqual(further.Draft.Bytes), $"{rail}: the release commits the held frame");
+            Equal(new TipCorners(0.018, 0.030, false), Accepted(session).Corners);
+            session.Undo(Id());
+            True(Bytes(session).AsSpan().SequenceEqual(before), $"{rail}: the drag is one undo step");
+        }
+    }
+
+    /// <summary>
+    /// Ruling 285 boundaries. Round tip re-derives the radii whenever an edge moves (spec A5.4), so the flat stays at the
+    /// minimum and an interior drag never holds. A sharp wing's tip chord is its corner chord, which an interior point
+    /// never moves: the drag is unchanged.
+    /// </summary>
+    private static void T285_RoundAndSharp()
+    {
+        using (var round = Opened(A3Wing()))
+        {
+            True(round.SetTipCornerShape(Id(), "round").Committed, "Round tip");
+            var frame = DragInterior(round, "leading", -0.02, 0.08);
+            True(frame.Limit is null && !frame.Clamped, "a Round tip interior drag is free: " + frame.Limit);
+            round.Apply(Id(), round.Validate(frame.Draft.Id, frame.Draft.Generation));
+            double flat = TipCornerState.Of(Bytes(round))!.FlatTipEdgeMeters!.Value;
+            True(flat >= 0.005 - 1e-9 && flat < 0.005 + 2e-5, "Round tip keeps the flat at the minimum: " + Mm(flat));
+            True(Accepted(round).Corners.Round, "still Round tip");
+        }
+        using var sharp = Opened(A3Wing());
+        var moved = DragInterior(sharp, "leading", -0.02, 0.08);
+        True(moved.Limit is null && !moved.Clamped, "a sharp interior drag is free: " + moved.Limit);
+        sharp.Apply(Id(), sharp.Validate(moved.Draft.Id, moved.Draft.Generation));
+        True(Math.Abs(WingEstimates.Chord(Accepted(sharp), 1) - 0.060) <= 1e-9, "the sharp tip chord is the corner chord");
+    }
+
+    /// <summary>
+    /// Ruling 285, typed path: a typed group move is one value, not a gesture, so it cannot stop part way. It refuses with
+    /// the flat-edge reason and names the most the points can move (the Ruling 96 typed pattern); that amount is admitted.
+    /// </summary>
+    private static void T285_TypedGroupMove()
+    {
+        using var session = NearFlatWing();
+        byte[] before = Bytes(session);
+        string[] ids = [InteriorPoint(session, "leading").Id];
+        ContractError? error = null;
+        try { session.ApplyGroupValue(Id(), new GroupValueCommand("leading", ids, GroupValueMode.MoveBy, GroupValueAxis.Value, 0.08)); }
+        catch (ContractError refused) { error = refused; }
+        Equal(TipChord.RefusalCode, error?.Code);
+        var match = System.Text.RegularExpressions.Regex.Match(error!.Message,
+            @"^Moving these points by 80\.00 mm would take the flat tip edge below 5 mm\. The most they can move that way is (\d+\.\d\d) mm\.$");
+        True(match.Success, error.Message);
+        True(Bytes(session).AsSpan().SequenceEqual(before), "the refusal keeps the bytes");
+        double most = double.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) / 1000;
+        True(most > 0.02 && most < 0.08, "the most is part of the way: " + most);
+        session.ApplyGroupValue(Id(), new GroupValueCommand("leading", ids, GroupValueMode.MoveBy, GroupValueAxis.Value, most));
+        double flat = TipCornerState.Of(Bytes(session))!.FlatTipEdgeMeters!.Value;
+        True(flat >= 0.005 - 1e-9 && flat < 0.005 + 2e-5, "the named amount keeps the flat at the minimum: " + Mm(flat));
     }
 
     /// <summary>

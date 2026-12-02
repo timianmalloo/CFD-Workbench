@@ -32,6 +32,7 @@ public static class TipCornerDesktopTests
         DesktopChecks.Check("T_TC_10_PlanRadiusHandlesDottedOutlineAndTicks", CheckPlanHandles);
         DesktopChecks.Check("T_TC_10_PlanKeyboardNudgeCommitsOnce", CheckKeyboardNudge);
         DesktopChecks.Check("T_TC_10_PlanRadiusDragCommitsOnceAndEscapeAddsNoUndo", CheckRadiusDrag);
+        DesktopChecks.Check("T_TC_10_PlanInteriorPointDragHoldsAtTheFlatMinimum", CheckInteriorDragHolds);
         DesktopChecks.Check("T_TC_AnalysisDesktopPathMarksBlendStrips", CheckAnalysisBlends);
         DesktopChecks.Check("T_TC_ExportSummaryNamesTipCorners", CheckExportSummary);
         DesktopChecks.Check("T_TC_11_PaneTipChordIsTheFlatEdgeCornerChordTyped", CheckTipChordIsFlat);
@@ -395,6 +396,68 @@ public static class TipCornerDesktopTests
             canvas.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Source = canvas, Key = Key.Escape });
             Release(canvas, pointer, start);
             Settle(window);
+        });
+    }
+
+    /// <summary>
+    /// Ruling 285 through the real plan-canvas pointer: an interior LE point dragged aft on a rounded wing stops where the
+    /// flat tip edge reaches the minimum, the strip and the plan say RTIP2-COPY-11, and the release commits the held place as
+    /// one undo step. The fixture is the example wing with the spec A3 rails (the example's own rectangle meets the edge-fit
+    /// limit before the flat one), rounded LE 18 mm and TE 30 mm: a 13 mm flat.
+    /// </summary>
+    private static void CheckInteriorDragHolds()
+    {
+        const string Hold = "Flat tip edge is at its minimum, 5 mm. Reduce a corner radius to move the corner further.";
+        // 4.1: a four-point rail (4.0 needs six to ten points).
+        string example = Encoding.UTF8.GetString(CfdWorkbench.Cli.Cli.ExampleBytes()).Replace("foildsl \"4.0\"", "foildsl \"4.1\"", StringComparison.Ordinal);
+        string[] lines = example.Split('\n');
+        int le = Array.FindIndex(lines, line => line.TrimStart().StartsWith("leading cv", StringComparison.Ordinal));
+        int te = Array.FindIndex(lines, line => line.TrimStart().StartsWith("trailing cv", StringComparison.Ordinal));
+        if (le < 0 || te < 0) throw new InvalidOperationException("fixture: the example has no leading/trailing cv rows");
+        lines[le] = "    leading cv { degree 3 knots [0, 0, 0, 0, 1, 1, 1, 1] points [(0, 0), (0.33, 0), (0.67, 12), (1, 26)] ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\"] }";
+        lines[te] = "    trailing cv { degree 3 knots [0, 0, 0, 0, 1, 1, 1, 1] points [(0, 112.4), (0.33, 112.4), (0.67, 100), (1, 86)] ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\"] }";
+        WithShell((controller, host, window) =>
+        {
+            Pump(controller.OpenFoilAsync(Encoding.UTF8.GetBytes(string.Join('\n', lines)), "Ruling 285 fixture"));
+            Ready(controller, window);
+            if (!controller.AcceptedSource.Contains("(0.67, 12)", StringComparison.Ordinal))
+                throw new InvalidOperationException("fixture: the A3 rails did not open: " + controller.Status);
+            if (Pump(controller.ApplyTipCornerRadiusAsync("leading", 0.018)) is not CommitOutcome.Committed ||
+                Pump(controller.ApplyTipCornerRadiusAsync("trailing", 0.030)) is not CommitOutcome.Committed)
+                throw new InvalidOperationException("fixture: LE 18 mm, TE 30 mm");
+            var state = Ready(controller, window);
+            if (state.FlatTipEdgeMeters is not { } flat0 || flat0 < 0.010) throw new InvalidOperationException("fixture: a flat over 10 mm, got " + state.FlatTipEdgeMeters);
+            string before = controller.AcceptedSource;
+
+            var canvas = host.GetVisualDescendants().OfType<PlanCanvas>().First();
+            var point = controller.Planform!.Leading.Points[2];
+            canvas.SelectPoint(new PointRef("leading", point.Id), false, false);
+            Settle(window);
+            var start = canvas.ScreenPoint(point);
+            var past = canvas.ScreenPoint(point with { Ordinate = point.Ordinate + 0.08 });
+            var pointer = new Pointer(1, PointerType.Mouse, true);
+            Press(canvas, pointer, start);
+            Move(canvas, pointer, start + (past - start) / 4);
+            controller.FlushGestureFrame();
+            Move(canvas, pointer, past);
+            controller.FlushGestureFrame();
+            Settle(window);
+            if (controller.GestureLimit is not { FlatTipEdge: true } || controller.GestureLimitText != Hold || controller.Status != Hold)
+                throw new InvalidOperationException($"The drag holds with RTIP2-COPY-11: limit {controller.GestureLimit}, strip '{controller.Status}'");
+            double moved = controller.Planform!.Leading.Points[2].Ordinate - point.Ordinate;
+            if (!(moved > 0.01 && moved < 0.075)) throw new InvalidOperationException($"The point stops short of the pointer: moved {moved * 1e3:F3} mm of 80 mm");
+            if (controller.AcceptedSource != before) throw new InvalidOperationException("A held frame must not commit");
+
+            Release(canvas, pointer, past);
+            WaitIdle(controller, window);
+            var held = Ready(controller, window);
+            if (controller.AcceptedSource == before || controller.GestureLimit is not null)
+                throw new InvalidOperationException("The release commits the held place and clears the hold: " + controller.Status);
+            if (held.FlatTipEdgeMeters is not { } flat || flat < 0.005 - 1e-9 || flat > 0.005 + 2e-5)
+                throw new InvalidOperationException($"The committed flat is the minimum: {held.FlatTipEdgeMeters}");
+            controller.Undo();
+            WaitIdle(controller, window);
+            if (controller.AcceptedSource != before) throw new InvalidOperationException("The held drag is one undo step");
         });
     }
 
