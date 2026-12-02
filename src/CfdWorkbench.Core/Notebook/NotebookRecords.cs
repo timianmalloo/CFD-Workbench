@@ -300,6 +300,18 @@ public static class NotebookRecords
         var parsed = FoilSource.Parse(raw);
         if (!parsed.IsParsed)
             throw new ContractError(parsed.Diagnostics.FirstOrDefault()?.Code ?? "DSL-SYNTAX");
+        // Ruling 282: the candidate's tip chord is its flat tip edge, so rounded corners widen the corner chord to keep it.
+        // Fit is judged on the solved planform; a seed the radii cannot round at all is refused with its largest radius.
+        if (!parsed.Definition!.Corners.IsSharp)
+        {
+            try { parsed = FoilSource.Parse(ChordDimension.WithFlatTipChord(raw, tipChordM)); }
+            catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode)
+            {
+                RequireCornersFit(parsed.Definition!);
+                throw;
+            }
+            if (!parsed.IsParsed) throw new ContractError(parsed.Diagnostics.FirstOrDefault()?.Code ?? "DSL-SYNTAX");
+        }
         RequireCornersFit(parsed.Definition!);
         return FoilSource.MaterializeIds(parsed);
     }

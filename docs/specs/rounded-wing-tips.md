@@ -92,7 +92,7 @@ The wing has span 915 mm (half span 457.5 mm), root chord 112.4 mm, and minimum 
    - Tip group rows: Corner shape, LE/TE corner radius, corner chord, flat tip edge.
    - Plan-view radius handles, a dotted sharp outline, and a comb on the rounded outline.
    - Refusals with "Use <max>".
-4. **Notebook.** The candidate's `tipLeRadiusMm`/`tipTeRadiusMm` become corner radii in the generated FoilDSL. A candidate whose radii do not fit is refused with the largest radius that fits, never clamped.
+4. **Notebook.** The candidate's `tipLeRadiusMm`/`tipTeRadiusMm` become corner radii in the generated FoilDSL. A candidate whose radii do not fit is refused with the largest radius that fits, never clamped. The candidate's tip chord (root chord × `taper`) is its **flat tip edge** (Ruling 282, as Ruling 280 in CAD): with radii above 0 the corner chord is solved so the flat edge equals it; fit is judged on the solved planform.
 5. **Control for class ACCEPTED-FIELD-NEVER-CONSUMED on the Notebook candidate:** every candidate field either changes the generated FoilDSL or is listed as display-only with a reason.
 
 **Out of scope**

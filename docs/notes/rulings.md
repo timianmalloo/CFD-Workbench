@@ -2085,3 +2085,9 @@ Ruled interactively by the operator on 2026-12-02: the tip-chord readout must re
 Ruled interactively by the operator on 2026-12-02: ignore older projects; the product is still in its infancy. Candidates certified on the sharp outline in projects saved before FoilDSL 4.3 corners get no compatibility path or migration, and the DOC-INTEGRITY handoff case is not tested. Revisit if a release ships with saved user projects.
 
 - request: req-01M8VWQV27KRMJNZK3AH5DQHR3 · ruled by: operator · at: 2026-12-02T17:27:21Z
+
+### Ruling 282 — Notebook tip chord is the flat tip edge, as in CAD
+
+Ruled interactively by the operator on 2026-12-02 (answer: 'Yes, match CAD'). Extends Ruling 280 to the AI-Guided Design Notebook: a candidate's tip chord (root chord x taper, CandidateIntentDelta.TipChordMeters) is the flat tip edge of its rounded outline. When a candidate carries tip corner radii, the candidate's FoilDSL solves the corner chord so the flat edge equals that tip chord (the same solve as typing Tip chord in CAD); a candidate with sharp corners is unchanged. The assistant contract's taper text says so. Candidates recorded before this ruling with corner radii no longer rebuild to their stored surface hash; Ruling 281 (no legacy migration) applies.
+
+- request: req-01M8W2Y6R2NRH4NTJYKSSCC71K · ruled by: operator · at: 2026-12-02T19:15:41Z

@@ -54,6 +54,19 @@ public static class ChordDimension
     }
 
     /// <summary>
+    /// Ruling 282: a Notebook candidate's tip chord is its flat tip edge. Returns <paramref name="source"/> with the corner
+    /// chord solved so the flat edge is <paramref name="flatMeters"/>; unchanged when the corners are sharp.
+    /// </summary>
+    internal static byte[] WithFlatTipChord(byte[] source, double flatMeters)
+    {
+        var definition = FoilSource.Parse(source).Definition!;
+        if (definition.Corners.IsSharp) return source;
+        if (definition.Corners.Round) throw new ContractError("DSL-LOCK", TipCornerMath.RoundLockReason);
+        double corner = Chord(definition.Curves["leading"], definition.Curves["trailing"], 1);
+        return SolveFlat(source, definition, corner, WingEstimates.Chord(definition, 1), flatMeters).Patched;
+    }
+
+    /// <summary>
     /// The flat edge is the corner chord less both blends, and the blends barely change as the corner chord moves, so
     /// d(flat)/d(corner) ≈ 1: each step adds the flat's shortfall to the corner chord. A fixed step count keeps it
     /// deterministic; a flat that has not met the typed length within it is refused, never accepted approximately.
