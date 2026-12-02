@@ -124,10 +124,13 @@ internal static class TipCornerMath
     /// <summary>x where each edge meets the tip line for the given radii (0 = sharp); null when a blend does not fit.</summary>
     internal static double? FlatFor(Definition definition, double rLe, double rTe)
     {
-        double? le = rLe > 0 ? Blend(definition, "leading", rLe)?.EndXMeters : definition.Curves["leading"].Points[^1][1];
-        double? te = rTe > 0 ? Blend(definition, "trailing", rTe)?.EndXMeters : definition.Curves["trailing"].Points[^1][1];
+        double? le = EndX(definition, "leading", rLe), te = EndX(definition, "trailing", rTe);
         return le is null || te is null ? null : te.Value - le.Value;
     }
+
+    /// <summary>x where <paramref name="rail"/> meets the tip line with this radius (0 = sharp: the corner point); null when the blend does not fit.</summary>
+    internal static double? EndX(Definition definition, string rail, double radius) =>
+        radius > 0 ? Blend(definition, rail, radius)?.EndXMeters : definition.Curves[rail].Points[^1][1];
 
     private static bool Fits(Definition definition, double rLe, double rTe) =>
         FlatFor(definition, rLe, rTe) is { } flat && flat >= TipChord.MinimumMeters(RootChordMeters(definition));
