@@ -2091,3 +2091,27 @@ Ruled interactively by the operator on 2026-12-02: ignore older projects; the pr
 Ruled interactively by the operator on 2026-12-02 (answer: 'Yes, match CAD'). Extends Ruling 280 to the AI-Guided Design Notebook: a candidate's tip chord (root chord x taper, CandidateIntentDelta.TipChordMeters) is the flat tip edge of its rounded outline. When a candidate carries tip corner radii, the candidate's FoilDSL solves the corner chord so the flat edge equals that tip chord (the same solve as typing Tip chord in CAD); a candidate with sharp corners is unchanged. The assistant contract's taper text says so. Candidates recorded before this ruling with corner radii no longer rebuild to their stored surface hash; Ruling 281 (no legacy migration) applies.
 
 - request: req-01M8W2Y6R2NRH4NTJYKSSCC71K · ruled by: operator · at: 2026-12-02T19:15:41Z
+
+### Ruling 283 — Operator tip-corner copy confirmation: COPY-946..958 approved byte-for-byte
+
+Ruled interactively by the operator on 2026-12-02. All 13 tip-corner copy rows in DESIGN.md, COPY-946..958 (RTIP2-COPY-01..13 of docs/specs/rounded-wing-tips.md C2), are approved byte-for-byte as written; their status changes from proposed to approved.
+
+- request: req-01M8W67FQB1TMJQD9FVS08RKN0 · ruled by: operator · at: 2026-12-02T20:13:11Z
+
+### Ruling 284 — Notebook area target is the rounded outline's area
+
+Ruled interactively by the operator on 2026-12-02, extending Rulings 280 and 282. A Notebook candidate's area target (CandidateIntentDelta.AreaSquareMeters) is the area of its effective (rounded) outline, as WingEstimates reports it: with tip corner radii, the root chord is solved so the rounded outline's area equals the target while the tip chord stays the flat tip edge (Ruling 282). A candidate with sharp corners is unchanged.
+
+- request: req-01M8W67GCWF5XY8ZZ9CFKS1XMF · ruled by: operator · at: 2026-12-02T20:13:11Z
+
+### Ruling 285 — Interior-point drags hold at the minimum flat tip edge
+
+Ruled interactively by the operator on 2026-12-02. A drag of any LE or TE point whose result would leave the flat tip edge below the minimum tip chord (Ruling 93) stops at the limit while dragging, with the same hold copy as corner-radius drags (RTIP2-COPY-11, COPY-956), instead of being refused at release. The commit on release is the held position; the gesture never ends in a refusal for this reason.
+
+- request: req-01M8W67H40RE7JBH9HD10HXD63 · ruled by: operator · at: 2026-12-02T20:13:12Z
+
+### Ruling 286 — S2-R sweep deferred; blend strips stay Not judged
+
+Ruled interactively by the operator on 2026-12-02. The pre-registered S2-R sweep (tip-corner radii x angle of attack x lattice) is deferred. Ruling 279 stands unchanged: strips inside a corner blend are 'Not judged — tip blend' and never govern. Revisit when blend strips matter for a real design or when a higher-fidelity backend is selected.
+
+- request: req-01M8W67HT957Q3NRNG97Q7731A · ruled by: operator · at: 2026-12-02T20:13:13Z

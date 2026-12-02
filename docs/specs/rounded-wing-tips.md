@@ -174,11 +174,11 @@ Footprint per unit radius, as tip edge used (`s/r`): about 1.04 at a square corn
 - **Placement, loft, 3D view, STL/3MF/STEP/3DM.** Spanwise stations cluster toward the tip whenever a corner radius is non-zero. Export deviation floors are unchanged (≤ 0.010 mm STEP closest-point).
 - **Analysis (VLM + strip).**
   - Runs on the effective outline. `TipChord.Meets` reads the flat tip edge, which is the geometry rule of Ruling 93.
-  - **Blend strips are not judged (proposed Ruling, amends 78/91; hydrodynamics review C1).**
+  - **Blend strips are not judged (Ruling 279, amends 78/91; hydrodynamics review C1).**
     - Any strip whose midpoint lies outboard of a blend's start η reads "Not judged — tip blend" (RTIP2-COPY-13).
     - Such a strip never governs the run verdict, and never becomes the Ruling 86 cavitation-screen station.
     - Why: Ruling 91's certified scope (S2 sweep) covers finite-chord tips with sharp corners. In a blend the chord changes by up to 18 mm per mm of span, so strip theory's premise fails.
-    - Narrowing this rule needs a pre-registered sweep (S2-R: radii × α × lattice), which is a follow-up and not part of this track.
+    - Narrowing this rule needs a pre-registered sweep (S2-R: radii × α × lattice), which was deferred by Ruling 286.
   - Ruling 78 "Not judged — tip strip" stays.
   - A run with fewer than 6 strips inside any blend carries the existing non-default-lattice label (`OutsideLattice`).
   - The disclosure is RTIP2-COPY-10.
