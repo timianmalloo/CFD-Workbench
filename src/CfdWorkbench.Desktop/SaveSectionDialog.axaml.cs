@@ -45,7 +45,11 @@ public partial class SaveSectionDialog : Window
             args.Handled = true;
             Close();
         }, RoutingStrategies.Tunnel);
-        Opened += (_, _) => NameBox.Focus();
+        Opened += (_, _) =>
+        {
+            MaxHeight = DialogChrome.BoundedMaxHeight(Owner as Window);
+            NameBox.Focus();
+        };
         Closed += (_, _) => returnFocus?.Focus();
     }
 

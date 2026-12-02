@@ -728,6 +728,116 @@ public static class UiP0HardeningTests
             finally { catalog.Close(); }
         });
 
+        DesktopChecks.Check("UiP0_F07_SaveSectionDialog_LongRefusalKeepsButtonsInsideBound", () =>
+        {
+            using var controller = new WorkbenchController();
+            DesktopChecks.PumpToCompletion(controller.OpenExampleAsync(), "open example", TimeSpan.FromSeconds(15));
+            DesktopChecks.PumpToCompletion(controller.EnterSectionAsync(0, EntryOrigin.Palette), "enter section", TimeSpan.FromSeconds(15));
+            // The duplicate refusal quotes the name, so a long name makes the tallest content the dialog can show. It lands
+            // when the save task faults, after the dialog has opened and laid out: the same late growth as CatalogDialog's fit.
+            var refusal = new TaskCompletionSource();
+            var dialog = new SaveSectionDialog(controller, _ => refusal.Task);
+            try
+            {
+                dialog.Show();
+                Settle(dialog);
+                var error = dialog.FindControl<TextBlock>("SaveError")!;
+                dialog.FindControl<TextBox>("NameBox")!.Text = string.Join(" ", Enumerable.Repeat("Kite tip section", 150));
+                var attempt = dialog.SaveAsync();
+                Settle(dialog);
+                refusal.SetException(new ContractError("LIB-NAME-DUPLICATE"));
+                PumpUntil(() => attempt.IsCompleted && error.IsVisible, dialog, TimeSpan.FromSeconds(15));
+                if (!error.IsVisible)
+                    throw new InvalidOperationException("The duplicate refusal did not land within 15 s; the landed height was not measured");
+                Settle(dialog);
+                if (dialog.Bounds.Height > 660)
+                    throw new InvalidOperationException($"SaveSectionDialog height {dialog.Bounds.Height:F1} clips on 700 px display");
+                foreach (var name in new[] { "SaveButton", "CancelButton" })
+                {
+                    var button = dialog.FindControl<Button>(name)!;
+                    var top = button.TranslatePoint(new Point(0, 0), dialog)
+                        ?? throw new InvalidOperationException($"{name} position unresolvable");
+                    if (top.Y + button.Bounds.Height > dialog.Bounds.Height)
+                        throw new InvalidOperationException($"{name} bottom {top.Y + button.Bounds.Height:F1} falls below the dialog's {dialog.Bounds.Height:F1}");
+                }
+                Console.WriteLine(FormattableString.Invariant($"  SaveSectionDialog: landed height {dialog.Bounds.Height:F1}, MaxHeight {dialog.MaxHeight:F1}"));
+            }
+            finally { dialog.Close(); }
+        });
+
+        // Class control for SIZE-CHECK-RACES-ASYNC-CONTENT: every window that sizes its height to content declares a finite
+        // MaxHeight within DialogMaxHeight. Reflection finds every Window subclass; a new one fails here until it gets a
+        // factory row (or an exemption with its reason). Inline `new Window { ... }` dialogs are read from source.
+        DesktopChecks.Check("UiP0_F07_ContentSizedWindows_DeclareBoundedMaxHeight", () =>
+        {
+            using var controller = new WorkbenchController();
+            DesktopChecks.PumpToCompletion(controller.OpenExampleAsync(), "open example", TimeSpan.FromSeconds(15));
+            DesktopChecks.PumpToCompletion(controller.EnterSectionAsync(0, EntryOrigin.Palette), "enter section", TimeSpan.FromSeconds(15));
+            var exempt = new Dictionary<Type, string>
+            {
+                [typeof(MainWindow)] = "the main window: the user and the OS size it; it never sizes to content",
+            };
+            var factories = new Dictionary<Type, Func<Window>>
+            {
+                [typeof(SaveSectionDialog)] = () => new SaveSectionDialog(controller, _ => Task.CompletedTask),
+                [typeof(CatalogDialog)] = () => new CatalogDialog(controller, controller.OpenCatalog()),
+                [typeof(ExportDialog)] = () => new ExportDialog(new CfdWorkbench.Analysis.Export.ExportSession(controller.ExportSnapshot()!),
+                    (_, _) => Task.FromResult<string?>(null)),
+                [typeof(FindAlphaDialog)] = () => new FindAlphaDialog(controller, 5.14, _ => { }),
+                [typeof(FolderRefusalDialog)] = () => new FolderRefusalDialog(FolderLocation.Cloud),
+                [typeof(SaveBlockedDialog)] = () => new SaveBlockedDialog(),
+                [typeof(CfdWorkbench.Desktop.Assistant.AssistantSettingsDialog)] = () => new CfdWorkbench.Desktop.Assistant.AssistantSettingsDialog(controller.Assistant),
+                [typeof(CfdWorkbench.Desktop.Assistant.AssistantConsentPreviewDialog)] = () => new CfdWorkbench.Desktop.Assistant.AssistantConsentPreviewDialog(),
+                [typeof(CfdWorkbench.Desktop.Notebook.CadHandoffDialog)] = () => new CfdWorkbench.Desktop.Notebook.CadHandoffDialog(),
+            };
+            double bound = Application.Current!.TryFindResource("DialogMaxHeight", out var token) && token is double d
+                ? d : throw new InvalidOperationException("DialogMaxHeight token missing");
+            var windowTypes = typeof(MainWindow).Assembly.GetTypes()
+                .Where(t => !t.IsAbstract && typeof(Window).IsAssignableFrom(t)).ToList();
+            var offenders = new List<string>();
+            offenders.AddRange(exempt.Keys.Concat(factories.Keys).Where(t => !windowTypes.Contains(t))
+                .Select(t => $"{t.Name}: listed here but no longer a Window in the Desktop assembly"));
+            int contentSized = 0;
+            foreach (var type in windowTypes.Where(t => !exempt.ContainsKey(t)))
+            {
+                if (!factories.TryGetValue(type, out var create))
+                {
+                    offenders.Add($"{type.Name}: no factory row; add one or exempt it with a reason");
+                    continue;
+                }
+                var window = create();
+                try
+                {
+                    window.Show();
+                    Settle(window);
+                    if (window.SizeToContent is not (SizeToContent.Height or SizeToContent.WidthAndHeight)) continue;
+                    contentSized++;
+                    if (!double.IsFinite(window.MaxHeight) || window.MaxHeight > bound)
+                        offenders.Add($"{type.Name}: SizeToContent={window.SizeToContent}, MaxHeight={(double.IsFinite(window.MaxHeight) ? window.MaxHeight : "unset")} (needs finite <= {bound})");
+                }
+                finally { window.Close(); }
+            }
+            var src = Path.Combine(RepoRoot(), "src", "CfdWorkbench.Desktop");
+            int inline = 0;
+            foreach (var file in Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
+                .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
+            {
+                foreach (System.Text.RegularExpressions.Match init in System.Text.RegularExpressions.Regex.Matches(
+                    File.ReadAllText(file), @"new Window\s*\{(?<body>[^{}]*)\}"))
+                {
+                    inline++;
+                    string body = init.Groups["body"].Value;
+                    if (body.Contains("SizeToContent", StringComparison.Ordinal) && !body.Contains("MaxHeight", StringComparison.Ordinal))
+                        offenders.Add($"{Path.GetFileName(file)}: an inline `new Window` sizes to content without a MaxHeight");
+                }
+            }
+            if (contentSized == 0 || inline == 0)
+                throw new InvalidOperationException($"vacuous check: {contentSized} content-sized subclass(es), {inline} inline window(s) read");
+            if (offenders.Count > 0)
+                throw new InvalidOperationException($"{offenders.Count} content-sized window(s) without a bounded MaxHeight: " + string.Join("; ", offenders));
+            Console.WriteLine($"  ContentSizedWindows: {windowTypes.Count} Window type(s), {contentSized} content-sized, {exempt.Count} exempt, {inline} inline");
+        });
+
         DesktopChecks.Check("UiP0_F08_F31_DeadDuplicateSectionEditorAndLegacyEditor_Deleted_PreviewAndFocusLive", () =>
         {
             var window = new MainWindow(null, macOS: false) { Width = 1280, Height = 800 };
@@ -1197,6 +1307,9 @@ public static class UiP0HardeningTests
             Source = target
         });
     }
+
+    private static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string self = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(self)!, "..", ".."));
 
     private static void Settle(Window window)
     {

@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="CfdWorkbench.Desktop.SaveSectionDialog" Title="Save to My sections"
-        Width="{StaticResource ToastWidth}" SizeToContent="Height" CanResize="False"
+        Width="{StaticResource ToastWidth}" SizeToContent="Height" MaxHeight="{StaticResource DialogMaxHeight}" CanResize="False"
         Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource InkBrush}">
   <!-- A name error (DR-CELL-3): focused, the field keeps its accent box and the danger box is drawn 1 px outside it;
        unfocused, the danger box only. The transparent ring is always there, so the error moves nothing. -->
@@ -10,21 +10,29 @@
     <Style Selector="TextBox.invalid:not(:focus) /template/ Border#PART_BorderElement, TextBox.invalid:not(:focus):pointerover /template/ Border#PART_BorderElement"><Setter Property="BorderBrush" Value="Transparent" /></Style>
   </Window.Styles>
   <Border Padding="{StaticResource Space3}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="{StaticResource HairlineThickness}">
-    <StackPanel Spacing="8">
-      <TextBlock Classes="heading" Text="Save to My sections" />
-      <TextBlock Text="Name" />
-      <Border x:Name="NameRing" Classes="field-ring">
-        <TextBox x:Name="NameBox" AutomationProperties.Name="Section name" />
-      </Border>
-      <TextBlock x:Name="ProvenanceLine" TextWrapping="Wrap" />
-      <TextBlock x:Name="RightsLine" TextWrapping="Wrap" />
-      <TextBlock x:Name="SaveError" TextWrapping="Wrap" Foreground="{DynamicResource DangerBrush}"
-                 IsVisible="False" AutomationProperties.LiveSetting="Assertive" />
-      <TextBlock x:Name="SavedRegion" IsVisible="False" AutomationProperties.LiveSetting="Polite" />
-      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+    <!-- The wrapped lines scroll as the one flexible row: a long refusal (it quotes the name) gives up height there, so the
+         dialog stays within its bounded MaxHeight and the buttons stay inside it (class SIZE-CHECK-RACES-ASYNC-CONTENT). -->
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+      <StackPanel Grid.Row="0" Spacing="8">
+        <TextBlock Classes="heading" Text="Save to My sections" />
+        <TextBlock Text="Name" />
+        <Border x:Name="NameRing" Classes="field-ring">
+          <TextBox x:Name="NameBox" AutomationProperties.Name="Section name" />
+        </Border>
+      </StackPanel>
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="8">
+          <TextBlock x:Name="ProvenanceLine" TextWrapping="Wrap" />
+          <TextBlock x:Name="RightsLine" TextWrapping="Wrap" />
+          <TextBlock x:Name="SaveError" TextWrapping="Wrap" Foreground="{DynamicResource DangerBrush}"
+                     IsVisible="False" AutomationProperties.LiveSetting="Assertive" />
+          <TextBlock x:Name="SavedRegion" IsVisible="False" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+      </ScrollViewer>
+      <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
         <Button x:Name="CancelButton" Content="Cancel" />
         <Button x:Name="SaveButton" Content="Save" Classes="primary" />
       </StackPanel>
-    </StackPanel>
+    </Grid>
   </Border>
 </Window>
