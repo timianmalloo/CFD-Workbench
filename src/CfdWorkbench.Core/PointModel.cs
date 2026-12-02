@@ -26,9 +26,11 @@ public sealed record TipCornerView(double RadiusMeters, double TangentEta, PlanS
 /// <summary>
 /// One channel for the plan view. <see cref="Knots"/> and <see cref="Points"/> are the authored curve (what an edit moves);
 /// <see cref="Samples"/> trace the effective outline, which differs from the authored rail only inside a corner blend.
+/// <see cref="Outline"/> is that effective curve itself when a corner is rounded (its control points are derived, never
+/// handles), so the curvature comb reads the rounded outline; null when the edge is its own outline.
 /// </summary>
 public sealed record CurveView(string Curve, int Ceiling, IReadOnlyList<double> Knots,
-    IReadOnlyList<PointView> Points, IReadOnlyList<PlanSample> Samples, TipCornerView? Corner = null)
+    IReadOnlyList<PointView> Points, IReadOnlyList<PlanSample> Samples, TipCornerView? Corner = null, CurveView? Outline = null)
 {
     /// <summary>The B-spline degree implied by the clamped knot vector and the control points.</summary>
     public int Degree => Knots.Count - Points.Count - 1;
@@ -142,7 +144,16 @@ public static partial class Planform
             }
             firstSpan = false;
         }
-        return new(name, ceiling, curve.Knots, points, samples, plan?.Blend(name) is { } blend ? CornerOf(blend, definition.HalfSpan) : null);
+        var blend = plan?.Blend(name);
+        return new(name, ceiling, curve.Knots, points, samples, blend is null ? null : CornerOf(blend, definition.HalfSpan),
+            blend is null ? null : OutlineOf(name, ceiling, outline, samples, definition.HalfSpan));
+    }
+
+    private static CurveView OutlineOf(string name, int ceiling, Curve outline, IReadOnlyList<PlanSample> samples, double halfSpan)
+    {
+        var points = outline.Points.Select((point, index) => new PointView(name, $"outline-{index}", index, point[0], point[0] * halfSpan,
+            point[1], PointRole.Control, null, null, PointFreedom.Fixed, [])).ToArray();
+        return new(name, ceiling, outline.Knots, points, samples);
     }
 
     private static TipCornerView CornerOf(CornerBlend blend, double halfSpan) =>

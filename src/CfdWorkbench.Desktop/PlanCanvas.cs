@@ -83,6 +83,7 @@ public sealed class PlanCanvas : Control
         source.CameraChanged += OnCameraChanged;
         source.LayersChanged += OnLayersChanged;
         source.CombChanged += UpdatePlan;
+        source.TipCornersChanged += InvalidateVisual;
     }
 
     private void Unsubscribe(WorkbenchController source)
@@ -91,6 +92,7 @@ public sealed class PlanCanvas : Control
         source.CameraChanged -= OnCameraChanged;
         source.LayersChanged -= OnLayersChanged;
         source.CombChanged -= UpdatePlan;
+        source.TipCornersChanged -= InvalidateVisual;
     }
 
     // Reading AnalysisView refreshes the controller's LayerSet before this canvas redraws it.
@@ -420,6 +422,7 @@ public sealed class PlanCanvas : Control
     public void FocusPoint(PointRef point)
     {
         focusedPoint = point;
+        focusedRadius = null;
         // NS-1: Tab moves on from the point that has focus, however it got it (a click, Return from a field, Escape).
         if (Controller?.Planform is { } plan)
         {
@@ -456,7 +459,8 @@ public sealed class PlanCanvas : Control
         var plan = Controller?.Planform;
         if (plan is null) return false;
         var targets = plan.Leading.Points.Concat(plan.Trailing.Points).ToArray();
-        int count = targets.Length + plan.Stations.Count;
+        var radii = RadiusKeyboardRails(plan);
+        int count = targets.Length + radii.Count + plan.Stations.Count;
         int next = keyboardIndex + (reverse ? -1 : 1);
         if (next < 0 || next >= count) return false;
         keyboardIndex = next;
@@ -465,10 +469,13 @@ public sealed class PlanCanvas : Control
             focusedStationIndex = null;
             FocusPoint(new PointRef(targets[next].Curve, targets[next].Id));
         }
+        else if (next < targets.Length + radii.Count)
+            FocusRadiusHandle(radii[next - targets.Length]);
         else
         {
             focusedPoint = null;
-            focusedStationIndex = next - targets.Length;
+            focusedRadius = null;
+            focusedStationIndex = next - targets.Length - radii.Count;
             Focus();
             InvalidateVisual();
         }
@@ -500,6 +507,7 @@ public sealed class PlanCanvas : Control
     protected override void OnLostFocus(RoutedEventArgs e)
     {
         base.OnLostFocus(e);
+        if (radiusRun is { Pointer: false }) EndRadiusRun(commit: true);   // as a key release: the nudged radius commits once
         if (Controller?.Gesture is not (null or GestureState.Idle)) return;
         // C10: when focus leaves the canvas the strip returns to the selected point's reading, as it does on pointer leave.
         ProbeText = null;
@@ -544,6 +552,16 @@ public sealed class PlanCanvas : Control
         if (Controller?.Planform is null) return;
         var position = e.GetPosition(this);
         var hit = HitTestPoint(position);
+        bool plainLeft = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.ClickCount == 1 &&
+                         (e.KeyModifiers & (KeyModifiers.Shift | KeyModifiers.Control | KeyModifiers.Meta)) == 0;
+        if (plainLeft && RadiusHandleHit(position, hit) is { } radiusRail && BeginRadiusRun(radiusRail, pointer: true))
+        {
+            e.Pointer.Capture(this);
+            Focus();
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
         if (hit is null)
         {
             var outline = HitTestOutline(position);
@@ -655,6 +673,13 @@ public sealed class PlanCanvas : Control
     {
         base.OnPointerMoved(e);
         var position = e.GetPosition(this);
+        if (radiusRun is { Pointer: true } run && Controller?.Planform is { } accepted)
+        {
+            // The handle runs along the tip line: only the pointer's chordwise place moves it.
+            SetRadius(run, run.Drag.RadiusAt(Layer(accepted).FromScreen(position).Ordinate));
+            e.Handled = true;
+            return;
+        }
         if (sliceDrag)
         {
             PlaceSliceAt(new Point(position.X, position.Y));
@@ -747,6 +772,13 @@ public sealed class PlanCanvas : Control
         // The point menu is opened on press; keep Avalonia's right-release context request from opening it twice.
         if (e.InitialPressMouseButton == MouseButton.Right) e.Handled = true;
         base.OnPointerReleased(e);
+        if (radiusRun is { Pointer: true })
+        {
+            EndRadiusRun(commit: true);   // before the capture goes: losing capture cancels a run that is still open
+            e.Pointer.Capture(null);
+            e.Handled = true;
+            return;
+        }
         if (sliceDrag)
         {
             sliceDrag = false;
@@ -778,6 +810,7 @@ public sealed class PlanCanvas : Control
     {
         base.OnPointerCaptureLost(e);
         EndPan(cancel: false);
+        if (radiusRun is { Pointer: true }) EndRadiusRun(commit: false);   // a lost capture is not a release: nothing commits
     }
 
     // A pan is a view change, never an undo step. Escape restores the camera the press started from.
@@ -862,6 +895,21 @@ public sealed class PlanCanvas : Control
             e.Handled = true;
             return;
         }
+        if (e.Key == Key.Escape && radiusRun is not null)
+        {
+            EndRadiusRun(commit: false);   // the start radius stands; no undo step
+            e.Handled = true;
+            return;
+        }
+        if (e.Key is Key.Up or Key.Down && focusedRadius is { } radiusRail && !option)
+        {
+            // Spec B1: Up widens the corner. 0.01 · 0.1 · 1 mm (Command · plain · Shift); the key release commits once.
+            if (radiusRun is null) BeginRadiusRun(radiusRail, pointer: false);
+            if (radiusRun is { Pointer: false } run)
+                SetRadius(run, run.Value + (e.Key == Key.Up ? 1 : -1) * (command ? 1e-5 : shift ? 1e-3 : 1e-4));
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Escape)
         {
             if (TooltipText is not null) { TooltipText = null; tooltipDismissed = true; }
@@ -932,6 +980,12 @@ public sealed class PlanCanvas : Control
     protected override void OnKeyUp(KeyEventArgs e)
     {
         base.OnKeyUp(e);
+        if (radiusRun is { Pointer: false } && e.Key is Key.Up or Key.Down)
+        {
+            EndRadiusRun(commit: true);
+            e.Handled = true;
+            return;
+        }
         if (Controller?.Gesture == GestureState.Nudging && e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
         {
             _ = Controller.EndGestureAsync(GestureEnd.KeyUp);
@@ -1047,11 +1101,11 @@ public sealed class PlanCanvas : Control
         bool certified = Controller!.Inspection?.Geometry.Status == GeometryStatus.Certified;
         RenderBanner = certified ? null : "Foil geometry invalid. Point editing unavailable.";
         if (certified)
-            DrawPlan(context, map, plan, Controller.Selection);
+            DrawPlan(context, map, DisplayedPlan ?? plan, Controller.Selection);
         else
         {
             using (context.PushOpacity(.35))
-                DrawPlan(context, map, plan, Controller.Selection);
+                DrawPlan(context, map, DisplayedPlan ?? plan, Controller.Selection);
             DrawBanner(context, RenderBanner!, WarningBrush ?? DangerBrush ?? Brushes.White);
         }
         (Rect Plate, FormattedText Value)? changePlate = null;   // drawn last, above the station chips
@@ -1461,6 +1515,9 @@ public sealed class PlanCanvas : Control
                     () => owner.ScreenPoint(owner.Live(point)), () => owner.RequestValue(point))).ToList()
                 : [];
             var children = owner.peers.Cast<AutomationPeer>().ToList();
+            foreach (var (rail, _) in owner.RadiusHandles)
+                children.Add(CurvePointLayer.Peer(owner, () => owner.RadiusHandleName(rail),
+                    () => owner.RadiusHandles.FirstOrDefault(item => item.Rail == rail).Center, () => owner.FocusRadiusHandle(rail)));
             if (owner.SliceChipName is not null) children.Add(new SliceChipPeer(owner));
             if (owner.Controller is { Planform: not null } controller)
                 foreach (var chip in owner.VisibleStationChips)
@@ -1613,6 +1670,244 @@ public sealed class PlanCanvas : Control
         DrawVerticalTipGuides(context, map, plan);
         foreach (var rail in new[] { plan.Leading, plan.Trailing })
             map.DrawPoints(context, rail, brushes, selection, Controller?.IsAnalysis == true);
+        DrawTipCorners(context, map, plan);
+    }
+
+    // ---------------- Tip corner radius handles (docs/specs/rounded-wing-tips.md B1) ----------------
+
+    private const double RadiusHandleRadius = 5;
+
+    /// <summary>One radius drag or nudge run: it previews every frame and commits once, at release or key-up.</summary>
+    private sealed class RadiusRun(TipCornerDrag drag, bool pointer)
+    {
+        public TipCornerDrag Drag { get; } = drag;
+        public bool Pointer { get; } = pointer;
+        public double Value { get; set; } = drag.StartRadiusMeters;
+        public double Flat { get; set; } = drag.FlatTipEdgeMeters(drag.StartRadiusMeters);
+        public bool Held { get; set; }
+        public PlanformView? Preview { get; set; }
+    }
+
+    private RadiusRun? radiusRun;
+    private PlanformView? landingPreview;   // the released run's outline, drawn until its commit lands
+    private string? focusedRadius;
+    private Task pendingCommit = Task.CompletedTask;
+    private long previewGeneration;
+    private (PlanformView Plan, IReadOnlyList<IReadOnlyList<PlanSample>> Outlines)? dottedCache;
+
+    /// <summary>The plan drawn this frame: a radius run's preview, else the accepted plan.</summary>
+    private PlanformView? DisplayedPlan => radiusRun?.Preview ?? landingPreview ?? Controller?.Planform;
+
+    /// <summary>
+    /// The round radius handles, starboard: at the blend's end on the tip line of a rounded corner, or on the corner square of
+    /// a sharp corner that is selected or has keyboard focus. None in Analysis, under Round tip or on a 4.2 vertical tip tangent.
+    /// </summary>
+    public IReadOnlyList<(string Rail, Point Center)> RadiusHandles
+    {
+        get
+        {
+            if (Controller?.Planform is not { } accepted || DisplayedPlan is not { } plan || Bounds.Width <= 0 || Bounds.Height <= 0) return [];
+            var map = Layer(accepted);
+            return RadiusHandleSamples(plan, focusedRadius).Select(item => (item.Rail, map.ToScreen(item.At.SpanMeters, item.At.Ordinate))).ToArray();
+        }
+    }
+
+    private IEnumerable<(string Rail, PlanSample At)> RadiusHandleSamples(PlanformView plan, string? focus)
+    {
+        // Round tip always draws both corners, so a plan without one needs no facts (reading them starts their 35-70 ms search).
+        if (Controller is not { IsAnalysis: false } controller ||
+            (plan.Leading.Corner is not null || plan.Trailing.Corner is not null) && controller.TipCorners?.Shape == "round") yield break;
+        foreach (var rail in new[] { plan.Leading, plan.Trailing })
+        {
+            if (IsLegacyVerticalTip(rail)) continue;
+            if (rail.Corner is { } corner) yield return (rail.Curve, corner.Handle);
+            else if (radiusRun?.Drag.Rail == rail.Curve || focus == rail.Curve || IsSelectedCorner(rail))
+                yield return (rail.Curve, new PlanSample(rail.Points[^1].SpanMeters, rail.Points[^1].Ordinate));
+        }
+    }
+
+    private bool IsSelectedCorner(CurveView rail) =>
+        Controller?.Selection is Selection.Points { Items: var items } && items.Any(item => item.Curve == rail.Curve && item.VertexId == rail.Points[^1].Id);
+
+    private static bool IsLegacyVerticalTip(CurveView rail) =>
+        rail.Points.Count >= 4 && rail.Points[^1].Kind == TangentKind.Vertical && rail.Points[^2].Eta == 1.0;
+
+    /// <summary>The authored (sharp) outline from each blend's start to its corner, drawn dotted under the rounded outline.</summary>
+    public IReadOnlyList<IReadOnlyList<Point>> DottedSharpOutline
+    {
+        get
+        {
+            if (Controller?.Planform is not { } accepted || DisplayedPlan is not { } plan || Bounds.Width <= 0 || Bounds.Height <= 0) return [];
+            var map = Layer(accepted);
+            return SharpOutlines(plan).Select(outline => (IReadOnlyList<Point>)outline.Select(at => map.ToScreen(at.SpanMeters, at.Ordinate)).ToArray()).ToArray();
+        }
+    }
+
+    private IReadOnlyList<IReadOnlyList<PlanSample>> SharpOutlines(PlanformView plan)
+    {
+        if (dottedCache is { } cached && ReferenceEquals(cached.Plan, plan)) return cached.Outlines;
+        var outlines = new List<IReadOnlyList<PlanSample>>();
+        foreach (var rail in new[] { plan.Leading, plan.Trailing })
+        {
+            if (rail.Corner is not { } corner) continue;
+            try
+            {
+                double from = Planform.ParameterAtEta(rail, corner.TangentEta);
+                const int steps = 16;
+                outlines.Add(Enumerable.Range(0, steps + 1).Select(i =>
+                {
+                    var reading = Planform.CurvatureAt(rail, from + (1 - from) * i / steps);
+                    return new PlanSample(reading.SpanMeters, reading.Aft);
+                }).ToArray());
+            }
+            catch (InvalidOperationException) { }   // a degenerate authored tangent has no outline to draw; the rounded rail still draws
+        }
+        dottedCache = (plan, outlines);
+        return outlines;
+    }
+
+    /// <summary>A small non-draggable tick where each blend leaves the authored edge.</summary>
+    public IReadOnlyList<Point> BlendStartTicks
+    {
+        get
+        {
+            if (Controller?.Planform is not { } accepted || DisplayedPlan is not { } plan || Bounds.Width <= 0 || Bounds.Height <= 0) return [];
+            var map = Layer(accepted);
+            return new[] { plan.Leading.Corner, plan.Trailing.Corner }.OfType<TipCornerView>()
+                .Select(corner => map.ToScreen(corner.Tangent.SpanMeters, corner.Tangent.Ordinate)).ToArray();
+        }
+    }
+
+    /// <summary>The live readout of a radius run: <c>R = 18.00 mm · flat 33.44 mm</c>.</summary>
+    public string? RadiusPill => radiusRun is { } run ? TipCopy.RadiusPill(run.Value, run.Flat) : null;
+
+    /// <summary>RTIP2-COPY-11 when a run is held at the largest radius because the flat tip edge is at its minimum.</summary>
+    public string? RadiusHoldText => radiusRun is { Held: true } run && run.Drag.FlatBindsAtMax
+        ? TipChord.HoldText(new GestureLimit(GestureLimitKind.TipMinimum, run.Drag.MinimumFlatMeters, 0) { FlatTipEdge = true })
+        : null;
+
+    public bool RadiusDragActive => radiusRun is { Pointer: true };
+
+    /// <summary>The commit of the last radius run (completed when none is in flight).</summary>
+    public Task PendingCommit => pendingCommit;
+
+    public string? FocusedRadiusHandle => focusedRadius;
+
+    /// <summary>Gives the rail's radius handle keyboard focus: Up and Down then nudge it 0.01 · 0.1 · 1 mm (Command · plain · Shift).</summary>
+    public void FocusRadiusHandle(string rail)
+    {
+        if (Controller?.Planform is not { } plan || !RadiusHandleSamples(plan, rail).Any(item => item.Rail == rail)) return;
+        focusedRadius = rail;
+        focusedPoint = null;
+        focusedStationIndex = null;
+        int index = RadiusKeyboardRails(plan).ToList().IndexOf(rail);
+        if (index >= 0) keyboardIndex = plan.Leading.Points.Count + plan.Trailing.Points.Count + index;
+        Focus();
+        InvalidateVisual();
+    }
+
+    /// <summary>The radius handles in the keyboard walk (after the points, before the stations): the ones drawn without focus.</summary>
+    private IReadOnlyList<string> RadiusKeyboardRails(PlanformView plan) =>
+        RadiusHandleSamples(plan, focus: null).Select(item => item.Rail).ToArray();
+
+    /// <summary>The radius handle under <paramref name="position"/>, if it wins the press. On the tip-edge side of a corner square it beats the square.</summary>
+    private string? RadiusHandleHit(Point position, PointView? squareHit)
+    {
+        if (Controller?.Planform is not { } plan) return null;
+        var map = Layer(plan);
+        var nearest = RadiusHandleSamples(plan, focusedRadius)
+            .Select(item => (item.Rail, Distance: Point.Distance(position, map.ToScreen(item.At.SpanMeters, item.At.Ordinate))))
+            .Where(item => item.Distance <= CurvePointLayer.HitRadius)
+            .OrderBy(item => item.Distance)
+            .Select(item => item.Rail)
+            .FirstOrDefault();
+        if (nearest is null || squareHit is null) return nearest;
+        var rail = nearest == "leading" ? plan.Leading : plan.Trailing;
+        double inward = nearest == "leading" ? 1 : -1;
+        return inward * (map.FromScreen(position).Ordinate - rail.Points[^1].Ordinate) > 0 ? nearest : null;
+    }
+
+    private bool BeginRadiusRun(string rail, bool pointer)
+    {
+        if (Controller?.BeginTipCornerDrag(rail) is not { } drag) return false;
+        radiusRun = new RadiusRun(drag, pointer);
+        focusedRadius = rail;
+        focusedPoint = null;
+        return true;
+    }
+
+    /// <summary>Moves the run to <paramref name="requestedMeters"/> on the 0.01 mm grid, stopping at 0 and at the largest radius that fits.</summary>
+    private void SetRadius(RadiusRun run, double requestedMeters)
+    {
+        double grid = Math.Round(requestedMeters * 1e5) / 1e5;
+        double value = Math.Clamp(grid, 0, run.Drag.MaxRadiusMeters);
+        run.Held = grid > run.Drag.MaxRadiusMeters;
+        if (value == run.Value && run.Preview is not null) return;
+        run.Value = value;
+        run.Flat = run.Drag.FlatTipEdgeMeters(value);
+        run.Preview = run.Drag.View(value, ++previewGeneration);
+        InvalidateVisual();
+    }
+
+    /// <summary>Ends the run: a changed radius commits once (one undo step); Escape, or no change, commits nothing.</summary>
+    private void EndRadiusRun(bool commit)
+    {
+        if (radiusRun is not { } run || Controller is not { } controller) return;
+        radiusRun = null;
+        if (commit && run.Value != run.Drag.StartRadiusMeters)
+        {
+            landingPreview = run.Preview;
+            pendingCommit = CommitRadiusAsync(controller, run.Drag.Rail, run.Value);
+        }
+        InvalidateVisual();
+    }
+
+    private async Task CommitRadiusAsync(WorkbenchController controller, string rail, double radiusMeters)
+    {
+        try
+        {
+            if (await controller.ApplyTipCornerRadiusAsync(rail, radiusMeters) is CommitOutcome.Refused refused)
+                controller.ReportPointWarning(refused.Copy);
+        }
+        finally
+        {
+            landingPreview = null;
+            InvalidateVisual();
+        }
+    }
+
+    private void DrawTipCorners(DrawingContext context, CurvePointLayer map, PlanformView plan)
+    {
+        var mute = MuteBrush ?? Brushes.White;
+        var dotted = new Pen(mute, 1, new DashStyle([1, 3], 0));
+        foreach (var outline in SharpOutlines(plan))
+            for (int i = 1; i < outline.Count; i++)
+                context.DrawLine(dotted, map.ToScreen(outline[i - 1].SpanMeters, outline[i - 1].Ordinate), map.ToScreen(outline[i].SpanMeters, outline[i].Ordinate));
+        var tick = new Pen(mute, 1.5);
+        foreach (var corner in new[] { plan.Leading.Corner, plan.Trailing.Corner }.OfType<TipCornerView>())
+        {
+            var at = map.ToScreen(corner.Tangent.SpanMeters, corner.Tangent.Ordinate);
+            context.DrawLine(tick, at + new Vector(0, -4), at + new Vector(0, 4));
+        }
+        var fill = SelectionBrush ?? Brushes.White;
+        var ring = new Pen(BackgroundBrush ?? Brushes.Black, 1.5);
+        foreach (var (rail, sample) in RadiusHandleSamples(plan, focusedRadius))
+        {
+            var centre = map.ToScreen(sample.SpanMeters, sample.Ordinate);
+            context.DrawEllipse(fill, ring, centre, RadiusHandleRadius, RadiusHandleRadius);
+            if (focusedRadius == rail && IsFocused)
+                context.DrawEllipse(null, new Pen(FocusBrush ?? Brushes.White, 2), centre, RadiusHandleRadius + 4, RadiusHandleRadius + 4);
+            if (radiusRun?.Drag.Rail != rail || RadiusPill is not { } pill) continue;
+            DrawGestureLimitPlate(context, pill, centre + new Vector(12, -34));
+            if (RadiusHoldText is { } hold) DrawGestureLimitPlate(context, hold, centre + new Vector(12, 10));
+        }
+    }
+
+    private string RadiusHandleName(string rail)
+    {
+        var plan = Controller?.Planform;
+        double radius = (rail == "leading" ? plan?.Leading : plan?.Trailing)?.Corner?.RadiusMeters ?? 0;
+        return $"{(rail == "leading" ? "Leading" : "Trailing")}-edge radius handle, {Quantity.TypedLength(radius)} mm";
     }
 
     /// <summary>Screen-space vertical guide segments along <c>y = half_span</c> for active G1 vertical tip handles.</summary>

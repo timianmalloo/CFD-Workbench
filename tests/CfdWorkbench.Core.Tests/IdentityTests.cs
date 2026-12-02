@@ -160,6 +160,7 @@ internal static class IdentityTests
         RoundedTipTests.Run();
         TipCornerTests.Run();
         TipCornerSessionTests.Run();
+        TipCornerDragTests.Run();
         OptimizationStoreTests.Run();
         CorePartition.Run();
         bool emptyPart = part is not null && only is null && ran == 0;

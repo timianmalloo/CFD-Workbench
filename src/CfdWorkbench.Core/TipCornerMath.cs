@@ -215,6 +215,28 @@ internal static class TipCornerMath
         return new(rail, found.Q, found.U, radius, edge.Corner[1]);
     }
 
+    /// <summary>
+    /// The radius whose blend on <paramref name="rail"/> ends at <paramref name="endX"/> on the tip line (a radius-handle drag):
+    /// a bisection on u, because the blend shrinks as T moves toward the corner, then one sizing. 0 at or outside the corner;
+    /// the widest blend's radius past that blend's end.
+    /// </summary>
+    internal static double RadiusEndingAt(Definition definition, string rail, double endX)
+    {
+        var edge = Prepare(definition, rail);
+        if (edge.MinParameter() is not { } uMin || SizedAt(edge, uMin) is not { } widest) return 0;
+        double inward = rail == "leading" ? 1 : -1, corner = edge.Corner[1];
+        double want = inward * (endX - corner);
+        if (!(want > 0)) return 0;
+        if (inward * (widest.Q[5][1] - corner) <= want) return widest.Radius;
+        double lo = uMin, hi = 1;
+        for (int i = 0; i < SearchSteps; i++)
+        {
+            double mid = 0.5 * (lo + hi);
+            if (edge.BlendAt(mid) is { } q && inward * (q[5][1] - corner) > want) lo = mid; else hi = mid;
+        }
+        return SizedAt(edge, lo)?.Radius ?? 0;
+    }
+
     private static (double[][] Q, double U, double Radius)? SizedAt(PlanEdge edge, double u)
     {
         if (!(u < 1)) return null;
