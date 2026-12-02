@@ -264,7 +264,7 @@ Footprint per unit radius, as tip edge used (`s/r`): about 1.04 at a square corn
 1. `corners` under 4.0, 4.1 or 4.2 gives `DSL-SYNTAX`. `corners { leading -1 }` gives `DSL-UNIT`. `corners { leading NaN }` gives `DSL-LEX`.
 2. Radius 0 on both edges is the same `SurfaceHash` as no clause.
 3. A radius whose blend would start inboard of the edge's last interior control point is refused with the largest that fits.
-3a. **Ruling 285.** A drag, nudge or typed single value on any LE or TE point of a rounded wing (not Round tip) that would take the flat tip edge below the minimum holds at the limit while dragging, with the flat hold copy (RTIP2-COPY-11); the release commits the held position as one undo step. A typed group "move by" names the most it can move (the Ruling 96 typed pattern). A typed group "set to" and span moves are still refused at commit. A drag whose blend would run off its edge (RTIP2-COPY-05) before the flat reaches the minimum is still refused at release.
+3a. **Ruling 285.** A drag, nudge or typed single value on any LE or TE point of a rounded wing (not Round tip) that would take the flat tip edge below the minimum holds at the limit while dragging, with the flat hold copy (RTIP2-COPY-11); the release commits the held position as one undo step. A typed group "move by" names the most it can move (the Ruling 96 typed pattern). A typed group "set to" and span moves are still refused at commit. **Ruling 288** extends this to the blend-start limit: a drag, nudge or typed single value that would put a blend's start inboard of its edge's last interior control point (the RTIP2-COPY-05 refusal) holds there with RTIP2-COPY-14, whichever of the two limits binds first, and a typed group "move by" names the most it can move (RTIP2-COPY-15).
 4. The flat tip edge exactly at the minimum is accepted. 0.01 mm below is refused.
 5. Round tip on a legacy wing whose corner chord is already below the minimum is refused (`DSL-TIP-CHORD-MIN`).
 6. A swept tip (25° LE) with rounded corners is Certified. An outline whose LE blend crosses the TE is `DSL-EDGES-CROSS`.
@@ -395,6 +395,8 @@ Inherits `DESIGN.md`'s `ParametricWorkbench` signature (no change). Triggered st
 | RTIP2-COPY-11 | Drag stop | `Flat tip edge is at its minimum, <min>. Reduce a corner radius to move the corner further.` |
 | RTIP2-COPY-12 | Blend readout | `LE blend on tip edge` / `TE blend on tip edge` |
 | RTIP2-COPY-13 | Strip state | `Not judged — tip blend` |
+| RTIP2-COPY-14 | Drag stop (blend start; proposed, Ruling 288) | `The <LE\|TE> blend reaches its last control point. Reduce a corner radius to move further.` |
+| RTIP2-COPY-15 | Typed group refusal (blend start; proposed, Ruling 288) | `Moving these points by <amount> would take the <LE\|TE> blend past its last control point. The most they can move that way is <most>.` |
 
 - **Accessibility.**
   - Radius handles are focusable sliders with names ("Leading-edge radius handle") and arrow nudges.

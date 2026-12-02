@@ -49,6 +49,12 @@ public static class TipChord
     /// <summary>RTIP2-COPY-11: the drag hold at the minimum flat tip edge when a tip corner is rounded.</summary>
     public const string HoldFlatTemplate = "Flat tip edge is at its minimum, <min>. Reduce a corner radius to move the corner further.";
 
+    /// <summary>RTIP2-COPY-14 (proposed, Ruling 288): the drag hold where a blend's start reaches its edge's last control point.</summary>
+    public const string HoldBlendTemplate = "The <edge> blend reaches its last control point. Reduce a corner radius to move further.";
+
+    /// <summary>"LE" or "TE" for a rail name, as the tip-corner copy names an edge.</summary>
+    public static string EdgeName(string? rail) => rail == "trailing" ? "TE" : "LE";
+
     /// <summary>Ruling 96 (COPY-245): the drag hold at the root maximum.</summary>
     public const string HoldRootTemplate = "Root chord is at its maximum, <max>, for a <tip> tip. Widen the tip first.";
 
@@ -74,6 +80,7 @@ public static class TipChord
     {
         GestureLimitKind.TipMinimum => (limit.FlatTipEdge ? HoldFlatTemplate : HoldTipTemplate).Replace("<min>", FormatMm(limit.LimitMeters)),
         GestureLimitKind.RootMaximum => HoldRootTemplate.Replace("<max>", FormatMm(limit.LimitMeters)).Replace("<tip>", FormatMm(limit.OtherChordMeters)),
+        GestureLimitKind.BlendStart => HoldBlendTemplate.Replace("<edge>", EdgeName(limit.Rail)),
         _ => AlreadyUnderText
     };
 
