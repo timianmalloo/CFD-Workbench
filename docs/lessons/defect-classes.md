@@ -3108,3 +3108,23 @@ not added to every-push checks. This register remains an always-loaded control.
   - `TipCorner_Perf_BlendBuildAndSearchesMeasured` prints `MEASURE tip-corner ms: …` medians on every harness run.
   - It fails above ceilings about 5× the Debug measurement: 100 ms for two blends, 3 s for the searches. Both are far below the 6–12 s regression.
   - Observed failing on the pre-fix kernel (track B's worktree, Release): `two blends 94.45, max radius 5957.79, round tip 5731.56` ms, FAIL on the search ceilings. Passing after the fix (Release): 1.93, 33.29 and 63.35 ms. The 100 ms two-blend ceiling alone would catch the old kernel only in Debug (~10× slower), which is what CI runs.
+
+**AUTHORED-READ-AS-REAL · 2026-12-02 · Controlled · A derived geometry exists, but a readout still reads the authored definition under a name the user takes as the real shape.**
+- **Signature:** a readout, dimension or reference value computes from authored control data, such as rail points, knots or `Curves[...]`, while another layer derives the shape that is drawn, exported and analysed. Examples: the effective outline, a fitted loft, a trimmed surface.
+- **Instance:** after tip corners (FoilDSL 4.3) and Track A, estimates, placement, exports and analysis read the rounded outline. These still read the authored rails:
+  - `Planform.Probe`: the plan hover readout, the station and slice chords, and `#tip_chord` in point entry;
+  - `ChordDimension`: the Wing "Tip chord" row and the plan tip dimension.
+  - Effect: on a rounded wing the CAD "Tip chord" showed the sharp corner chord.
+  - Typing a tip chord set the corner chord, so the flat edge came out about 12.5 mm short: 50 mm typed gave 37.46 mm on the spec A3 wing.
+- **Sweep:**
+  - **Fixed:** `Planform.Probe` and every caller; `ChordDimension` `tip-chord` and `#tip_chord`; the Wing row.
+  - **Ruled out, already effective:** `WingEstimates.Chord`, `FoilSource.RootAndTipChords` and `AuthoringSession` Ruling 93 all read `Definition.Edge`.
+  - **Root chord:** authored by design. Corners never change the root.
+  - **Left open (decision):** the Notebook intent `taper` = tip ÷ root still seeds the corner chord.
+- **Why it survives:** Track A's surface list named the compute readers (estimates, placement, exports, analysis). The Desktop readouts go through `Planform.Probe`, which sits beside `Planform.View`. It looked like part of the authored point model, not a reader of the shape. No test compared a readout with the derived geometry.
+- **Control (rung: automated control, landed 2026-12-02):**
+  - `TipCorner_11_ProbeReadsTheRoundedOutline` checks that the probe equals the effective chord at six η values, including inside a blend and at the tip.
+  - `TipCorner_11_TipChordIsTheFlatEdgeCornerChordIsAuthored` covers the typed tip chord, `#tip_chord`, `corner-chord` and Round tip.
+  - `T_TC_11` drives the same through the pane.
+  - Each was observed failing on the unfixed code: the probe read 26.70 against 26.54 mm inside the blend and 0.12 against 0.1158 m at the tip; the typed tip chord gave a 37.46 mm flat edge.
+- **Rule:** when a derived shape is introduced, list every reader of the authored data by grep, not by memory. For each reader, write down "authored by design" or "reads the derived shape". A readout that names a physical quantity reads the derived shape.
