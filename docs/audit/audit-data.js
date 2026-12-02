@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-02T19:38:17Z",
+  "generated": "2026-12-02T19:46:24Z",
   "audit": [
     {
       "actor": null,
@@ -46713,6 +46713,35 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-02T19:30:08Z",
       "duration_seconds": 489.0
+    },
+    {
+      "id": "al-01M8W4PEYWCMFZ9PJGVX26AMQS",
+      "shortname": "join-tip-corner-fillet",
+      "datetime": "2026-12-02T19:46:24Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "the join of feat/tip-corner-fillet into main",
+      "summary": "Joined the tip-corner fillet work: kernel cfdw-corner/1 and FoilDSL 4.3, compute readers on the effective outline, session/Notebook radii, Desktop Tip group and radius handles; Rulings 279-282 (Notebook tip chord is the flat edge). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/tip-corner-fillet.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join feat/tip-corner-fillet into main locally",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-02T19:38:24Z",
+      "duration_seconds": 480.0
     }
   ],
   "changes": [
