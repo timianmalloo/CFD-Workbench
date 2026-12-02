@@ -28,6 +28,7 @@ public static class TipCornerDesktopTests
         DesktopChecks.Check("T_TC_09_PaneRefusalUseMaxAndRoundTipReadOnly", CheckRefusalUseMaxAndRoundTip);
         DesktopChecks.Check("T_TC_09_LegacyVerticalFileShowsTangentRows", CheckLegacyTangentRows);
         DesktopChecks.Check("T_TC_09_PaneRadiusNudgeCommitsOnKeyRelease", CheckPaneNudge);
+        DesktopChecks.Check("T_TC_09_FactsLandingRefreshesTipRowsWithoutSessionReads", CheckFactsLandingReadsNoSession);
         DesktopChecks.Check("T_TC_10_PlanRadiusHandlesDottedOutlineAndTicks", CheckPlanHandles);
         DesktopChecks.Check("T_TC_10_PlanKeyboardNudgeCommitsOnce", CheckKeyboardNudge);
         DesktopChecks.Check("T_TC_10_PlanRadiusDragCommitsOnceAndEscapeAddsNoUndo", CheckRadiusDrag);
@@ -170,6 +171,42 @@ public static class TipCornerDesktopTests
             PropertiesFieldNudge.Enabled = enabled;
             PropertiesFieldNudge.OnWindows = onWindows;
         }
+    }
+
+    // The corner facts land off the UI thread, after the edit that made the revision (and after whatever the user did next).
+    // The landing refreshes the Tip rows from the last bind and records no session event: a late document.snapshot would sit
+    // after an export's write on the session ring (ExportTelemetry_Dialog_WrittenDat_OneWriteEventOnTheSessionRing).
+    private static void CheckFactsLandingReadsNoSession()
+    {
+        using var controller = new WorkbenchController();
+        Pump(controller.OpenExampleAsync());
+        // The ring holds 256 events, so its count saturates: the landing is measured by the last event's identity.
+        SessionEvent? before = null, after = null;
+        bool landedBefore = false, landedAfter = false;
+        controller.TipCornersChanged += () => { before = controller.LocalEvents.LastOrDefault(); landedBefore = true; };   // runs before the shell's handler
+        var host = new ShellHost(controller);
+        controller.TipCornersChanged += () => { after = controller.LocalEvents.LastOrDefault(); landedAfter = true; };    // runs after it
+        var window = new Window { Width = 1280, Height = 800, Content = host };
+        try
+        {
+            window.Show();
+            Settle(window);
+            controller.Select(new Selection.Foil());
+            Settle(window);
+            var state = Ready(controller, window);
+            landedBefore = landedAfter = false;
+            double radius = Grid(Math.Min(0.003, state.LeadingMaxRadiusMeters / 2));
+            if (Pump(controller.ApplyTipCornerRadiusAsync("leading", radius)) is not CommitOutcome.Committed)
+                throw new InvalidOperationException("fixture: LE radius");
+            var landed = Ready(controller, window);
+            if (!landedBefore || !landedAfter) throw new InvalidOperationException("The new revision's facts did not land through TipCornersChanged");
+            if (!ReferenceEquals(after, before))
+                throw new InvalidOperationException("The facts landing recorded a session event: " +
+                    string.Join(", ", controller.LocalEvents.SkipWhile(item => !ReferenceEquals(item, before)).Skip(1).Select(item => item.Operation)));
+            if (landed.FlatTipEdgeMeters is not { } flat || Row(host, "tip:flat") is not { Value: var shown } || shown != Mm(flat))
+                throw new InvalidOperationException($"The Tip rows show the landed facts: flat {Row(host, "tip:flat")?.Value}, facts {landed.FlatTipEdgeMeters}");
+        }
+        finally { window.Close(); }
     }
 
     private static void CheckPlanHandles()

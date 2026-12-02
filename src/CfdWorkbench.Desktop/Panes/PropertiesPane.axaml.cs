@@ -296,9 +296,35 @@ public partial class PropertiesPane : UserControl
         return false;
     }
 
+    // The last bind's inputs and model, so landed tip-corner facts refresh the Tip group without a full bind (RefreshTipCorners).
+    private (AcceptedInspection? Inspection, AuthoredProjection Authored, WingEstimates? Estimates, PropertiesContext Context,
+        PropertiesModel Model)? lastBuild;
+
+    /// <summary>
+    /// The controller's TipCornersChanged: the facts of the accepted revision landed off the UI thread. Rebuilds only the Tip
+    /// group from the last bind's inputs. A full bind here would read the planform through the session and record a
+    /// <c>document.snapshot</c> after whatever the user did since (an export's write, for one). When the shown model is not of
+    /// this revision, a bind is already due and that bind reads the facts.
+    /// </summary>
+    public void RefreshTipCorners(WorkbenchController controller)
+    {
+        if (!ReferenceEquals(controller, boundController) || controller.TipCorners is not { } corners) return;
+        if (holds > 0)
+        {
+            bindPending = true;
+            return;
+        }
+        if (lastBuild is not { } last || !ReferenceEquals(last.Inspection, controller.Inspection) || last.Context.Preview) return;
+        if (PropertiesView.WithTipCorners(last.Model, last.Authored, last.Estimates, last.Context, corners) is not { } model) return;
+        var context = last.Context with { TipCorners = corners };
+        Render(model, controller, recovery: RecoveryPanel.IsVisible);
+        lastBuild = last with { Context = context, Model = model };
+    }
+
     private Exception? BindNow(WorkbenchController controller, WingEstimates? projectedEstimates)
     {
         boundController = controller;
+        lastBuild = null;
         if (holds > 0)
         {
             bindPending = true;
@@ -359,6 +385,7 @@ public partial class PropertiesPane : UserControl
             EmptyPanel.IsVisible = false;
             ContentPanel.IsVisible = true;
             Render(model, controller);
+            lastBuild = (controller.Inspection, authored, estimates, context, model);
             return null;
         }
         catch (Exception ex)
@@ -408,7 +435,7 @@ public partial class PropertiesPane : UserControl
 
     // ---------------- rendering ----------------
 
-    private void Render(PropertiesModel model, WorkbenchController controller)
+    private void Render(PropertiesModel model, WorkbenchController controller, bool? recovery = null)
     {
         rendering = true;
         try
@@ -416,10 +443,10 @@ public partial class PropertiesPane : UserControl
             RenderIdentity(model.Identity);
             AlertBanner.IsVisible = model.Banner is not null;
             AlertBannerText.Text = model.Banner?.Text ?? "";
-            bool recovery = controller.HasRecovery;
-            RecoveryPanel.IsVisible = recovery;
-            RecoveryBanner.IsVisible = recovery;
-            if (recovery) RecoveryBanner.Text = "A recovered edit is open.";
+            recovery ??= controller.HasRecovery;   // RefreshTipCorners passes the shown state: it reads nothing through the session
+            RecoveryPanel.IsVisible = recovery.Value;
+            RecoveryBanner.IsVisible = recovery.Value;
+            if (recovery.Value) RecoveryBanner.Text = "A recovered edit is open.";
             shownModel = model;
             PlaceWing(controller.IsAnalysis);
             AnalysisChip.IsVisible = model.TierChip is not null;

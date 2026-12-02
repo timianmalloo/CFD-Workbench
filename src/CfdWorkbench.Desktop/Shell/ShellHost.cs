@@ -476,7 +476,7 @@ public sealed class ShellHost : Grid
 
         // Wire Controller updates
         Controller.Changed += OnControllerChanged;
-        Controller.TipCornersChanged += () => Properties.Bind(Controller);
+        Controller.TipCornersChanged += () => Properties.RefreshTipCorners(Controller);
         Controller.SelectionChanged += OnSelectionChanged;
         Controller.SectionChanged += OnSectionChanged;
 

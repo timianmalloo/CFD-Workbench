@@ -1714,7 +1714,9 @@ public sealed class PlanCanvas : Control
 
     private IEnumerable<(string Rail, PlanSample At)> RadiusHandleSamples(PlanformView plan, string? focus)
     {
-        if (Controller is not { IsAnalysis: false } controller || controller.TipCorners?.Shape == "round") yield break;
+        // Round tip always draws both corners, so a plan without one needs no facts (reading them starts their 35-70 ms search).
+        if (Controller is not { IsAnalysis: false } controller ||
+            (plan.Leading.Corner is not null || plan.Trailing.Corner is not null) && controller.TipCorners?.Shape == "round") yield break;
         foreach (var rail in new[] { plan.Leading, plan.Trailing })
         {
             if (IsLegacyVerticalTip(rail)) continue;

@@ -823,6 +823,19 @@ public static class PropertiesView
         return new PropertyGroup("tip", TipCopy.GroupHeading, $"{cornerSummary} · {capSummary}", true, rows, []);
     }
 
+    /// <summary>
+    /// <paramref name="shown"/> with only its Tip group rebuilt for corner facts that landed after the bind (the controller's
+    /// TipCornersChanged), from the bind's own inputs: nothing else is recomputed and nothing is read through the session, so a
+    /// late landing records no document event. Null when the model has no Tip group or the bind had no plan.
+    /// </summary>
+    public static PropertiesModel? WithTipCorners(PropertiesModel shown, AuthoredProjection projection, WingEstimates? estimates,
+        PropertiesContext context, TipCornerState corners)
+    {
+        if (context.Plan is not { } plan || !shown.Groups.Any(group => group.Id == "tip")) return null;
+        var tip = TipGroup(projection, estimates, plan, null, context.NotChecked, corners);
+        return shown with { Groups = shown.Groups.Select(group => group.Id == "tip" ? tip : group).ToArray() };
+    }
+
     private static string ShapeText(string shape) => shape switch
     {
         "round" => TipCopy.ShapeRound,
