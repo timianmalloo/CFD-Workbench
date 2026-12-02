@@ -115,13 +115,17 @@ public enum GroupValueAxis { Value, Span }
 public sealed record GroupValueCommand(string Curve, IReadOnlyList<string> VertexIds, GroupValueMode Mode, GroupValueAxis Axis, double Amount);
 public sealed record GroupValueOutcome(string AcceptedId, int Members, double AppliedDelta);
 /// <summary>Ruling 96: which planform limit held the gesture. <c>TipMinimum</c>: the tip chord is at <see cref="TipChord.MinimumMeters"/>.
-/// <c>TipAlreadyUnder</c>: a legacy tip under the minimum can't go lower. <c>RootMaximum</c>: the root chord is at the largest the tip allows.</summary>
-public enum GestureLimitKind { TipMinimum, TipAlreadyUnder, RootMaximum }
-/// <summary>The held limit of a frame. LimitMeters is the held chord (tip minimum, the legacy tip at press, or the root maximum); OtherChordMeters is the root chord for a tip limit and the tip chord for a root limit.</summary>
+/// <c>TipAlreadyUnder</c>: a legacy tip under the minimum can't go lower. <c>RootMaximum</c>: the root chord is at the largest the tip allows.
+/// <c>BlendStart</c> (Ruling 288): a corner blend's start is at its edge's last interior control point (RTIP2-COPY-14).</summary>
+public enum GestureLimitKind { TipMinimum, TipAlreadyUnder, RootMaximum, BlendStart }
+/// <summary>The held limit of a frame. LimitMeters is the held chord (tip minimum, the legacy tip at press, or the root maximum), or the
+/// corner radius for a blend-start limit; OtherChordMeters is the root chord for a tip or blend limit and the tip chord for a root limit.</summary>
 public sealed record GestureLimit(GestureLimitKind Kind, double LimitMeters, double OtherChordMeters)
 {
     /// <summary>True when a rounded tip corner makes the held tip chord the flat tip edge (RTIP2-COPY-11).</summary>
     public bool FlatTipEdge { get; init; }
+    /// <summary>BlendStart only: the edge whose blend holds, <c>leading</c> or <c>trailing</c>.</summary>
+    public string? Rail { get; init; }
 }
 public sealed record GestureFrame(SessionDraft Draft, double SpanMeters, double Ordinate, IReadOnlyList<string> MovedIds, bool Clamped)
 {
@@ -822,8 +826,8 @@ public sealed class AuthoringSession : IDisposable
     private long gestureStarted;
     /// <summary>The vertex ids a gesture moves together (the one grabbed id for a point gesture, the selection plus a seeded root for a group).</summary>
     private string[] gestureMembers = [];
-    /// <summary>Ruling 285: the flat guard of the gesture it was read for (it depends only on the press), so a frame costs one blend.</summary>
-    private (string DraftId, FlatGuard? Guard)? gestureFlat;
+    /// <summary>Rulings 285/288: the corner guard of the gesture it was read for (it depends only on the press), so a frame costs one blend.</summary>
+    private (string DraftId, CornerGuard? Guard)? gestureCorner;
     private SessionDraft BeginPointGestureCore(string draftId, string curve, string vertexId) => BeginGestureCore(draftId, curve, [vertexId]);
 
     /// <summary>Design group-move-node-m §6. The group is the one-member case widened: same draft, same admission.</summary>
@@ -958,13 +962,13 @@ public sealed class AuthoringSession : IDisposable
             SourceParse BaseParsed() => baseParse ??= ParseOwned(BaseBytes(draft.Base));
             int tipIndex = rail.Points.Count - 1;
             if (Resolve(deltaEta, deltaOrdinate) is not { } frame) return new(Copy(draft), selected.SpanMeters, selected.Ordinate, [], true);
-            // Ruling 285: the end hold already rebuilt the blends for a frame that moves an end; any other frame on a rounded
-            // wing holds at the flat tip edge here, on the gesture parameter.
+            // Rulings 285 and 288: the end hold already rebuilt the blends for a frame that moves an end; any other frame on a
+            // rounded wing holds here, on the gesture parameter, at the flat minimum or the blend-start limit, whichever binds first.
             bool endChecked = !handleAlone && (frame.Moved.ContainsKey(0) || frame.Moved.ContainsKey(tipIndex));
-            if (!endChecked && GestureFlatGuard() is { } flat && !flat.Admits(frame.Moved))
+            if (!endChecked && GestureCornerGuard() is { } guard && guard.Binding(frame.Moved) is { } binding)
             {
-                if (HoldAtFlat(flat) is not { } held) return new(Copy(draft), selected.SpanMeters, selected.Ordinate, [], true);
-                frame = (held.Moved, true, flat.Limit);
+                if (HoldAtCorner(guard, binding) is not { } held) return new(Copy(draft), selected.SpanMeters, selected.Ordinate, [], true);
+                frame = held;
             }
             byte[] patched = PatchGesture(BaseParsed(), draft.Rail, frame.Moved);
             draft = draft with { Generation = generation + 1, Bytes = patched };
@@ -972,19 +976,20 @@ public sealed class AuthoringSession : IDisposable
             var resolved = frame.Moved[grabbed];
             return new(Copy(draft), resolved.Eta * halfSpan, resolved.Aft, frame.Moved.Keys.Order().Select(index => rail.Points[index].Id).ToArray(), frame.Clamped) { Limit = frame.Limit };
 
-            // The largest step of the drag's own quanta (1 µm, 1e-7 η) from the press toward this frame that the flat
+            // The largest step of the drag's own quanta (1 µm, 1e-7 η) from the press toward this frame that the guard
             // admits, as a frame the drag resolves: both axes scale together, and handles and spacing resolve as in a
-            // free frame. The press (step 0) is admitted, so the release never meets this refusal. Steps are capped at
-            // 2³² (a 4 km drag) so the search is at most 32 frames.
+            // free frame. The press (step 0) is admitted, so the release never meets either refusal. The hold names the
+            // limit that refused the first step past the held one. Steps are capped at 2³² (a 4 km drag) so the search is
+            // at most 32 frames.
             // simplify: plain bisection, about 17 blends for an 80 mm drag (12 ms Release, TipCorner_Perf_285); upgrade
             // trigger: a held interior drag drops the plan view under 60 fps, then use a safeguarded secant on the flat.
-            FlatGuard? GestureFlatGuard()
+            CornerGuard? GestureCornerGuard()
             {
-                if (gestureFlat is not { } cached || cached.DraftId != draftId) gestureFlat = cached = (draftId, FlatGuard.For(BaseParsed(), draft.Rail));
+                if (gestureCorner is not { } cached || cached.DraftId != draftId) gestureCorner = cached = (draftId, CornerGuard.For(BaseParsed(), draft.Rail));
                 return cached.Guard;
             }
 
-            (Dictionary<int, (double Eta, double Aft)> Moved, bool Clamped, GestureLimit? Limit)? HoldAtFlat(FlatGuard guard)
+            (Dictionary<int, (double Eta, double Aft)> Moved, bool Clamped, GestureLimit? Limit)? HoldAtCorner(CornerGuard guard, GestureLimit binding)
             {
                 double steps = Math.Min(4294967296.0, Math.Ceiling(Math.Max(Math.Abs(deltaOrdinate) * 1e6, Math.Abs(deltaEta) * 1e7)));
                 double lo = 0, hi = steps;
@@ -993,10 +998,11 @@ public sealed class AuthoringSession : IDisposable
                 {
                     double mid = Math.Floor((lo + hi) / 2);
                     var trial = Resolve(Math.Round(deltaEta * mid / steps, 7, MidpointRounding.ToEven), QuantizedOrdinate(draft.Rail, deltaOrdinate * mid / steps));
-                    if (trial is { Limit: null } admitted && guard.Admits(admitted.Moved)) { lo = mid; best = admitted; }
-                    else hi = mid;
+                    var refused = trial is { Limit: null } resolved ? guard.Binding(resolved.Moved) : binding;
+                    if (refused is null) { lo = mid; best = trial; }
+                    else { hi = mid; binding = refused; }
                 }
-                return best;
+                return best is { } held ? (held.Moved, true, binding) : null;
             }
 
             (Dictionary<int, (double Eta, double Aft)> Moved, bool Clamped, GestureLimit? Limit)? Resolve(double deltaEta, double deltaOrdinate)
@@ -1130,7 +1136,7 @@ public sealed class AuthoringSession : IDisposable
     /// With a rounded tip corner the tip chord is the flat tip edge, which every moved point of the rail shapes (the blends
     /// follow the edge), so each step rebuilds the blends on the moved rail and the hold reads RTIP2-COPY-11. The radii
     /// never change (US-RT2). A typed group move of interior points only is searched the same way (Ruling 285); a drag of
-    /// them holds through <see cref="FlatGuard"/> instead, because a drag frame can move along the span too.
+    /// them holds through <see cref="CornerGuard"/> instead, because a drag frame can move along the span too.
     /// simplify: when both ends of one rail move, the limit kind reports the tip's; upgrade trigger: the Desktop needs both.
     /// </summary>
     private static (double Delta, GestureLimit Limit)? HoldAtChordLimit(SourceParse baseParsed, string railName, CurveView rail, IReadOnlyCollection<int> movedIndices, double proposedDelta)
@@ -1155,6 +1161,11 @@ public sealed class AuthoringSession : IDisposable
             try { return TipChord.Admits(oldTip, oldRoot, TipChordMeters(moved), RootChordMeters(moved)); }
             catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode) { return false; }
         }
+        static bool BlendLeavesEdge(Definition moved)
+        {
+            try { _ = TipChordMeters(moved); return false; }
+            catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode) { return true; }
+        }
         if (Admitted(proposedDelta)) return null;
         double sign = Math.Sign(proposedDelta), lo = 0, hi = Math.Abs(proposedDelta) * 1e6;
         while (hi - lo > 1)
@@ -1163,6 +1174,9 @@ public sealed class AuthoringSession : IDisposable
             if (Admitted(sign * mid * 1e-6)) lo = mid; else hi = mid;
         }
         double held = lo == 0 ? 0 : sign * lo * 1e-6;
+        // Ruling 288: the step past the hold was refused because the moved rail's blend left its edge (RTIP2-COPY-14).
+        if (corners && BlendLeavesEdge(Moved(definition, railName, movedIndices, hi == Math.Abs(proposedDelta) * 1e6 ? proposedDelta : sign * hi * 1e-6)))
+            return (held, new(GestureLimitKind.BlendStart, definition.Corners.For(railName), oldRoot) { Rail = railName });
         if (rootIn && !tipIn) return (held, new(GestureLimitKind.RootMaximum, TipChord.MaximumRootMeters(oldTip, oldRoot), oldTip));
         return (held, TipChord.Meets(oldTip, oldRoot)
             ? new(GestureLimitKind.TipMinimum, TipChord.MinimumMeters(oldRoot), oldRoot) { FlatTipEdge = corners }
@@ -1180,52 +1194,53 @@ public sealed class AuthoringSession : IDisposable
     }
 
     /// <summary>
-    /// Ruling 285: the flat tip edge of a wing with rounded corners (not Round tip) while one rail's points move. Every moved
-    /// point of the rail shapes the flat, because the blend follows the edge. A frame is admitted when its flat meets the
-    /// minimum exactly as the release's effective-outline build reads it (no slack). The other rail's blend end is read once,
-    /// so a frame costs one blend on the moved rail. Null (nothing to hold) for a sharp wing, whose tip chord no interior
-    /// point moves; for Round tip, which re-derives its radii whenever an edge moves so its flat stays at the minimum (spec
-    /// A5.4); and for a stored corner that does not fit or a flat already under the minimum, which the release check keeps.
-    /// A frame whose blend no longer fits its edge is not held: the release refuses it with RTIP2-COPY-05.
+    /// Rulings 285 and 288: the two corner limits of a wing with rounded corners (not Round tip) while one rail's points move.
+    /// Every moved point of the rail shapes its blend, because the blend follows the edge. A frame is refused by the blend-start
+    /// limit when the moved rail's blend no longer fits its edge (it would start inboard of the last interior control point,
+    /// RTIP2-COPY-05 at release), and by the flat minimum when the flat no longer meets it exactly as the release's
+    /// effective-outline build reads it (no slack). The other rail's blend end is read once, so a frame costs one blend on
+    /// the moved rail. Null (nothing to hold) for a sharp wing, whose tip chord no interior point moves; for Round tip, which
+    /// re-derives its radii whenever an edge moves (spec A5.4); and for a stored corner that does not fit or a flat already
+    /// under the minimum, which the release check keeps.
     /// </summary>
-    private sealed class FlatGuard
+    private sealed class CornerGuard
     {
         private readonly Definition definition;
         private readonly string railName;
         private readonly double radius, otherEnd;
+        private readonly GestureLimit flatLimit, blendLimit;
 
-        private FlatGuard(Definition definition, string railName, double otherEnd, GestureLimit limit)
+        private CornerGuard(Definition definition, string railName, double otherEnd, double root)
         {
             this.definition = definition;
             this.railName = railName;
             radius = definition.Corners.For(railName);
             this.otherEnd = otherEnd;
-            Limit = limit;
+            flatLimit = new(GestureLimitKind.TipMinimum, TipChord.MinimumMeters(root), root) { FlatTipEdge = true };
+            blendLimit = new(GestureLimitKind.BlendStart, radius, root) { Rail = railName };
         }
 
-        /// <summary>RTIP2-COPY-11: the flat tip edge at its minimum.</summary>
-        internal GestureLimit Limit { get; }
-
-        internal static FlatGuard? For(SourceParse baseParsed, string railName)
+        internal static CornerGuard? For(SourceParse baseParsed, string railName)
         {
             if (railName is not ("leading" or "trailing") || baseParsed.Definition is not { Kind: "foil", Tip: "open" or "rounded" } definition ||
                 definition.Corners.IsSharp || definition.Corners.Round) return null;
             string otherName = railName == "leading" ? "trailing" : "leading";
             if (TipCornerMath.EndX(definition, otherName, definition.Corners.For(otherName)) is not { } otherEnd ||
                 TipCornerMath.EndX(definition, railName, definition.Corners.For(railName)) is not { } end) return null;
-            double root = RootChordMeters(definition), minimum = TipChord.MinimumMeters(root);
-            if (Flat(railName, end, otherEnd) < minimum) return null;
-            return new(definition, railName, otherEnd, new(GestureLimitKind.TipMinimum, minimum, root) { FlatTipEdge = true });
+            double root = RootChordMeters(definition);
+            if (Flat(railName, end, otherEnd) < TipChord.MinimumMeters(root)) return null;
+            return new(definition, railName, otherEnd, root);
         }
 
-        internal bool Admits(IReadOnlyDictionary<int, (double Eta, double Aft)> moved)
+        /// <summary>The limit that refuses this frame (RTIP2-COPY-14 blend start, then RTIP2-COPY-11 flat), or null when it is admitted.</summary>
+        internal GestureLimit? Binding(IReadOnlyDictionary<int, (double Eta, double Aft)> moved)
         {
             var curve = definition.Curves[railName];
             var points = curve.Points.Select(point => (double[])point.Clone()).ToArray();
             foreach (var (index, value) in moved) { points[index][0] = value.Eta; points[index][1] = value.Aft; }
             var next = definition with { Curves = new Dictionary<string, Curve>(definition.Curves, StringComparer.Ordinal) { [railName] = curve with { Points = points } } };
-            return TipCornerMath.EndX(next, railName, radius) is not { } end ||
-                Flat(railName, end, otherEnd) >= TipChord.MinimumMeters(RootChordMeters(next));
+            if (TipCornerMath.EndX(next, railName, radius) is not { } end) return blendLimit;
+            return Flat(railName, end, otherEnd) >= TipChord.MinimumMeters(RootChordMeters(next)) ? null : flatLimit;
         }
 
         private static double Flat(string railName, double end, double otherEnd) => railName == "leading" ? otherEnd - end : end - otherEnd;
@@ -1610,9 +1625,13 @@ public sealed class AuthoringSession : IDisposable
                 HoldAtChordLimit(parsed, command.Curve, rail, moved.Keys.ToArray(), firstDelta) is var (held, hold))
             {
                 string most = Typed(Math.Abs(held), most: true);
-                string reason = hold.Kind == GestureLimitKind.RootMaximum
-                    ? $"Moving these points by {Typed(command.Amount)} would take the root chord above {TipChord.FormatMm(hold.LimitMeters)}. The most they can move that way is {most}."
-                    : $"Moving these points by {Typed(command.Amount)} would take {(hold.FlatTipEdge ? "the flat tip edge" : "the tip chord")} below {TipChord.FormatMm(hold.LimitMeters)}. The most they can move that way is {most}.";
+                // RTIP2-COPY-15 (proposed, Ruling 288) for the blend start.
+                string reason = hold.Kind switch
+                {
+                    GestureLimitKind.RootMaximum => $"Moving these points by {Typed(command.Amount)} would take the root chord above {TipChord.FormatMm(hold.LimitMeters)}. The most they can move that way is {most}.",
+                    GestureLimitKind.BlendStart => $"Moving these points by {Typed(command.Amount)} would take the {TipChord.EdgeName(hold.Rail)} blend past its last control point. The most they can move that way is {most}.",
+                    _ => $"Moving these points by {Typed(command.Amount)} would take {(hold.FlatTipEdge ? "the flat tip edge" : "the tip chord")} below {TipChord.FormatMm(hold.LimitMeters)}. The most they can move that way is {most}."
+                };
                 throw new ContractError(TipChord.RefusalCode, reason);
             }
             byte[] bytes = PatchGesture(parsed, command.Curve, moved);

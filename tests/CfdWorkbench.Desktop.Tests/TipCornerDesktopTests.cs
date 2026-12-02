@@ -33,6 +33,7 @@ public static class TipCornerDesktopTests
         DesktopChecks.Check("T_TC_10_PlanKeyboardNudgeCommitsOnce", CheckKeyboardNudge);
         DesktopChecks.Check("T_TC_10_PlanRadiusDragCommitsOnceAndEscapeAddsNoUndo", CheckRadiusDrag);
         DesktopChecks.Check("T_TC_10_PlanInteriorPointDragHoldsAtTheFlatMinimum", CheckInteriorDragHolds);
+        DesktopChecks.Check("T_TC_10_PlanInteriorPointDragHoldsAtTheBlendStart", CheckInteriorDragHoldsAtBlend);
         DesktopChecks.Check("T_TC_AnalysisDesktopPathMarksBlendStrips", CheckAnalysisBlends);
         DesktopChecks.Check("T_TC_ExportSummaryNamesTipCorners", CheckExportSummary);
         DesktopChecks.Check("T_TC_11_PaneTipChordIsTheFlatEdgeCornerChordTyped", CheckTipChordIsFlat);
@@ -455,6 +456,50 @@ public static class TipCornerDesktopTests
                 throw new InvalidOperationException("The release commits the held place and clears the hold: " + controller.Status);
             if (held.FlatTipEdgeMeters is not { } flat || flat < 0.005 - 1e-9 || flat > 0.005 + 2e-5)
                 throw new InvalidOperationException($"The committed flat is the minimum: {held.FlatTipEdgeMeters}");
+            controller.Undo();
+            WaitIdle(controller, window);
+            if (controller.AcceptedSource != before) throw new InvalidOperationException("The held drag is one undo step");
+        });
+    }
+
+    /// <summary>
+    /// Ruling 288 through the real plan-canvas pointer on the default example wing (a 120 mm rectangle): with a 40 mm LE
+    /// corner, dragging the LE's last interior point aft stops where the blend's start reaches it, the strip says the
+    /// proposed blend hold copy, and the release commits the held place as one undo step instead of being refused.
+    /// </summary>
+    private static void CheckInteriorDragHoldsAtBlend()
+    {
+        const string Hold = "The LE blend reaches its last control point. Reduce a corner radius to move further.";
+        WithShell((controller, host, window) =>
+        {
+            Ready(controller, window);
+            if (Pump(controller.ApplyTipCornerRadiusAsync("leading", 0.040)) is not CommitOutcome.Committed)
+                throw new InvalidOperationException("fixture: LE 40 mm");
+            Ready(controller, window);
+            string before = controller.AcceptedSource;
+
+            var canvas = host.GetVisualDescendants().OfType<PlanCanvas>().First();
+            var point = controller.Planform!.Leading.Points[^2];
+            canvas.SelectPoint(new PointRef("leading", point.Id), false, false);
+            Settle(window);
+            var start = canvas.ScreenPoint(point);
+            var past = canvas.ScreenPoint(point with { Ordinate = point.Ordinate + 0.05 });
+            var pointer = new Pointer(1, PointerType.Mouse, true);
+            Press(canvas, pointer, start);
+            Move(canvas, pointer, past);
+            controller.FlushGestureFrame();
+            Settle(window);
+            if (controller.GestureLimit is not { Kind: GestureLimitKind.BlendStart, Rail: "leading" } || controller.GestureLimitText != Hold || controller.Status != Hold)
+                throw new InvalidOperationException($"The drag holds with the blend hold copy: limit {controller.GestureLimit}, strip '{controller.Status}'");
+            double moved = controller.Planform!.Leading.Points[^2].Ordinate - point.Ordinate;
+            if (!(moved > 0 && moved < 0.045)) throw new InvalidOperationException($"The point stops short of the pointer: moved {moved * 1e3:F3} mm of 50 mm");
+
+            Release(canvas, pointer, past);
+            WaitIdle(controller, window);
+            var held = Ready(controller, window);
+            if (controller.AcceptedSource == before || controller.GestureLimit is not null)
+                throw new InvalidOperationException("The release commits the held place and clears the hold: " + controller.Status);
+            if (held.FlatTipEdgeMeters is null) throw new InvalidOperationException("The committed blends fit their edges");
             controller.Undo();
             WaitIdle(controller, window);
             if (controller.AcceptedSource != before) throw new InvalidOperationException("The held drag is one undo step");

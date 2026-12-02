@@ -26,24 +26,90 @@ internal static class TipCornerSessionTests
         Check("TipCorner_285_RoundTipAndSharpInteriorDragsNeverHold", T285_RoundAndSharp);
         Check("TipCorner_285_TypedInteriorGroupMoveNamesTheMostThatKeepsTheFlat", T285_TypedGroupMove);
         Check("TipCorner_Perf_285_InteriorDragFrameMeasured", T285_Perf);
+        Check("TipCorner_288_InteriorDragHoldsAtTheBlendStartLimit", T288_InteriorDragHoldsAtBlend);
+        Check("TipCorner_288_TypedInteriorGroupMoveNamesTheMostThatKeepsTheBlend", T288_TypedGroupMove);
+    }
+
+    /// <summary>The example wing (a 120 mm rectangle, last interior control point at η 0.9) with LE and TE 40 mm corners:
+    /// its blends nearly fill the edge, so an interior drag reaches the blend-start limit long before the 35 mm flat runs out.</summary>
+    private static AuthoringSession BlendBoundWing()
+    {
+        var session = Opened(File.ReadAllBytes(Path.Combine(PlacementTests.RepoRoot(), "src", "CfdWorkbench.Desktop", "Assets", "example.foil")));
+        True(session.SetTipCornerRadius(Id(), "leading", 0.040).Committed, "LE 40");
+        True(session.SetTipCornerRadius(Id(), "trailing", 0.040).Committed, "TE 40");
+        return session;
+    }
+
+    /// <summary>The edge's last interior control point (cv-5, a free tip handle on the example wing).</summary>
+    private static PointView LastInteriorPoint(AuthoringSession session, string rail)
+    {
+        var view = Planform.View(Bytes(session), "Accepted", 0);
+        return (rail == "leading" ? view.Leading : view.Trailing).Points[^2];
     }
 
     /// <summary>
-    /// Spec A7: the cost of one interior drag frame, free and held, against the same frame on a sharp wing (no flat check).
-    /// MEASURE only; the ceiling catches a search that stopped being bounded, not a slow machine.
+    /// Ruling 288: an interior drag that would put a blend's start inboard of its edge's last interior control point (the
+    /// RTIP2-COPY-05 refusal) stops at that limit while dragging, with the blend hold copy naming the edge; the held frame
+    /// still fits, and the release commits it as one undo step. LE drags aft and TE forward, so each edge's blend binds.
+    /// </summary>
+    private static void T288_InteriorDragHoldsAtBlend()
+    {
+        foreach (var (rail, aft, edge) in new[] { ("leading", 0.05, "LE"), ("trailing", -0.05, "TE") })
+        {
+            using var session = BlendBoundWing();
+            byte[] before = Bytes(session);
+            var point = LastInteriorPoint(session, rail);
+            var draft = session.BeginPointGesture(Id(), rail, point.Id);
+            var held = session.UpdatePointGesture(draft.Id, draft.Generation, point.SpanMeters, point.Ordinate + aft);
+            True(held.Limit is { Kind: GestureLimitKind.BlendStart } limit && limit.Rail == rail && held.Clamped, $"{rail}: the drag holds at the blend start: {held.Limit}");
+            Equal($"The {edge} blend reaches its last control point. Reduce a corner radius to move further.", TipChord.HoldText(held.Limit!));
+            double moved = (held.Ordinate - point.Ordinate) / aft;
+            True(moved > 0 && moved < 1, $"{rail}: the point stops part way: {moved}");
+            True(TipCornerState.Of(held.Draft.Bytes)?.FlatTipEdgeMeters is { } flat && flat > 0.005, $"{rail}: the held frame's blends fit");
+            session.Apply(Id(), session.Validate(held.Draft.Id, held.Draft.Generation));
+            True(Bytes(session).AsSpan().SequenceEqual(held.Draft.Bytes), $"{rail}: the release commits the held frame");
+            session.Undo(Id());
+            True(Bytes(session).AsSpan().SequenceEqual(before), $"{rail}: the drag is one undo step");
+        }
+    }
+
+    /// <summary>Ruling 288, typed path: a typed group move past the blend-start limit refuses with the blend reason and names the
+    /// most the points can move (the Ruling 96 typed pattern); that amount is admitted.</summary>
+    private static void T288_TypedGroupMove()
+    {
+        using var session = BlendBoundWing();
+        byte[] before = Bytes(session);
+        string[] ids = [LastInteriorPoint(session, "leading").Id];
+        ContractError? error = null;
+        try { session.ApplyGroupValue(Id(), new GroupValueCommand("leading", ids, GroupValueMode.MoveBy, GroupValueAxis.Value, 0.05)); }
+        catch (ContractError refused) { error = refused; }
+        Equal(TipChord.RefusalCode, error?.Code);
+        var match = System.Text.RegularExpressions.Regex.Match(error!.Message,
+            @"^Moving these points by 50\.00 mm would take the LE blend past its last control point\. The most they can move that way is (\d+\.\d\d) mm\.$");
+        True(match.Success, error.Message);
+        True(Bytes(session).AsSpan().SequenceEqual(before), "the refusal keeps the bytes");
+        double most = double.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) / 1000;
+        True(most > 0 && most < 0.05, "the most is part of the way: " + most);
+        session.ApplyGroupValue(Id(), new GroupValueCommand("leading", ids, GroupValueMode.MoveBy, GroupValueAxis.Value, most));
+        True(TipCornerState.Of(Bytes(session))?.FlatTipEdgeMeters is not null, "the named amount keeps the blends on their edges");
+    }
+
+    /// <summary>
+    /// Spec A7: the cost of one interior drag frame, free and held at the flat (Ruling 285) or the blend start (Ruling 288),
+    /// against the same frame on a sharp wing (no corner check). MEASURE only; the ceiling catches a search that stopped
+    /// being bounded, not a slow machine.
     /// </summary>
     private static void T285_Perf()
     {
-        double Median(AuthoringSession session, double aft)
+        double Median(AuthoringSession session, PointView point, double span, double aft)
         {
-            var point = InteriorPoint(session, "leading");
             var draft = session.BeginPointGesture(Id(), "leading", point.Id);
             var samples = new double[9];
             long generation = draft.Generation;
             for (int i = -1; i < samples.Length; i++)
             {
                 var watch = System.Diagnostics.Stopwatch.StartNew();
-                generation = session.UpdatePointGesture(draft.Id, generation, point.SpanMeters - 0.02, point.Ordinate + aft + i * 1e-5).Draft.Generation;
+                generation = session.UpdatePointGesture(draft.Id, generation, point.SpanMeters + span, point.Ordinate + aft + i * 1e-5).Draft.Generation;
                 if (i >= 0) samples[i] = watch.Elapsed.TotalMilliseconds;
             }
             session.Cancel(draft.Id);
@@ -52,10 +118,13 @@ internal static class TipCornerSessionTests
         }
         using var sharp = Opened(A3Wing());
         using var rounded = NearFlatWing();
-        double baseline = Median(sharp, 0.02), free = Median(rounded, 0.02), held = Median(rounded, 0.08);
+        using var blendBound = BlendBoundWing();
+        var a3 = InteriorPoint(sharp, "leading");
+        double baseline = Median(sharp, a3, -0.02, 0.02), free = Median(rounded, a3, -0.02, 0.02), held = Median(rounded, a3, -0.02, 0.08);
+        double blendHeld = Median(blendBound, LastInteriorPoint(blendBound, "leading"), 0, 0.05);
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"MEASURE interior-drag frame ms: sharp {baseline:F2}, rounded free {free:F2} (+{free - baseline:F2}), rounded held {held:F2} (+{held - baseline:F2})"));
-        True(held - baseline < 1000, "a held frame's search stays bounded");
+            $"MEASURE interior-drag frame ms: sharp {baseline:F2}, rounded free {free:F2} (+{free - baseline:F2}), held at flat {held:F2} (+{held - baseline:F2}), held at blend start {blendHeld:F2}"));
+        True(held - baseline < 1000 && blendHeld < 1000, "a held frame's search stays bounded");
     }
 
     private const string FlatHoldCopy = "Flat tip edge is at its minimum, 5 mm. Reduce a corner radius to move the corner further.";
