@@ -2115,3 +2115,15 @@ Ruled interactively by the operator on 2026-12-02. A drag of any LE or TE point 
 Ruled interactively by the operator on 2026-12-02. The pre-registered S2-R sweep (tip-corner radii x angle of attack x lattice) is deferred. Ruling 279 stands unchanged: strips inside a corner blend are 'Not judged — tip blend' and never govern. Revisit when blend strips matter for a real design or when a higher-fidelity backend is selected.
 
 - request: req-01M8W67HT957Q3NRNG97Q7731A · ruled by: operator · at: 2026-12-02T20:13:13Z
+
+### Ruling 287 — Full local Desktop runs use Release; slowest suites split for margin
+
+Ruled interactively by the operator on 2026-12-02. Full local Desktop harness runs use Release, as the join gate (tools/run-tests.sh) already does; Debug is for single checks and suites. plan-canvas and section-editor run as three parts each so the slowest Release suite keeps margin under the 120 s child limit. The time limits stay hang detectors and are not raised.
+
+- request: req-01M8WBQE28H6WK6B6ZJQGHTAC9 · ruled by: operator · at: 2026-12-02T21:49:16Z
+
+### Ruling 288 — Interior drags also hold at the blend-start limit
+
+Ruled interactively by the operator on 2026-12-02, extending Ruling 285. A drag, nudge or typed single value on an LE or TE point of a rounded wing that would put a blend's start inboard of its edge's last interior control point (the RTIP2-COPY-05 refusal) stops at that limit while dragging, with new hold copy proposed for approval, instead of being refused at release. A drag never ends in a refusal for this reason.
+
+- request: req-01M8WBQEQW9KMWCDYS7PX0T0EP · ruled by: operator · at: 2026-12-02T21:49:17Z
