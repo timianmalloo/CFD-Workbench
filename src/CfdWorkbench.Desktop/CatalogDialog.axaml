@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="CfdWorkbench.Desktop.CatalogDialog" Title="Replace from catalog"
-        Width="{StaticResource ToastWidth}" SizeToContent="Height" CanResize="False"
+        Width="{StaticResource ToastWidth}" SizeToContent="Height" MaxHeight="{StaticResource DialogMaxHeight}" CanResize="False"
         Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource InkBrush}">
   <Window.Styles>
     <!-- A row with a reason stays reachable (no IsEnabled=false, m12d §3.4); its name is muted (mockup .opt.dis .on). -->
@@ -15,24 +15,30 @@
     </Style>
   </Window.Styles>
   <Border Padding="{StaticResource Space3}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="{StaticResource HairlineThickness}">
-    <StackPanel Spacing="8">
-      <TextBlock Classes="heading" Text="Replace from catalog" />
-      <TextBlock Text="Search" />
-      <TextBox x:Name="SearchBox" AutomationProperties.Name="Search sections" />
-      <TextBlock x:Name="MatchCount" AutomationProperties.Name="Sections match count" AutomationProperties.LiveSetting="Polite" />
-      <ListBox x:Name="SectionList" MinHeight="{StaticResource CatalogListMinHeight}" MaxHeight="{StaticResource CatalogListMaxHeight}"
+    <!-- The list is the one flexible row (CatalogListMinHeight..CatalogListMaxHeight): when the landed detail is tall,
+         the list gives up height so the dialog stays within its bounded MaxHeight and the buttons stay on screen. -->
+    <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
+      <StackPanel Grid.Row="0" Spacing="8">
+        <TextBlock Classes="heading" Text="Replace from catalog" />
+        <TextBlock Text="Search" />
+        <TextBox x:Name="SearchBox" AutomationProperties.Name="Search sections" />
+        <TextBlock x:Name="MatchCount" AutomationProperties.Name="Sections match count" AutomationProperties.LiveSetting="Polite" />
+      </StackPanel>
+      <ListBox x:Name="SectionList" Grid.Row="1" MinHeight="{StaticResource CatalogListMinHeight}" MaxHeight="{StaticResource CatalogListMaxHeight}"
                AutomationProperties.Name="Catalog sections" />
-      <Border Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="{StaticResource HairlineThickness}"
-              Padding="{StaticResource Space2}">
-        <TextBlock x:Name="DetailLine" TextWrapping="Wrap" AutomationProperties.Name="Selected section details" />
-      </Border>
-      <CheckBox x:Name="UseSourceThickness" IsVisible="False" Content="Use source's t/c at these stations" />
-      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <StackPanel Grid.Row="2" Spacing="8">
+        <Border Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="{StaticResource HairlineThickness}"
+                Padding="{StaticResource Space2}">
+          <TextBlock x:Name="DetailLine" TextWrapping="Wrap" AutomationProperties.Name="Selected section details" />
+        </Border>
+        <CheckBox x:Name="UseSourceThickness" IsVisible="False" Content="Use source's t/c at these stations" />
+      </StackPanel>
+      <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
         <Button x:Name="ImportDatButton" IsVisible="False" Content="Import .dat to My sections…" />
         <Button x:Name="ChainButton" IsVisible="False" Content="Replace at every station" />
         <Button x:Name="CancelButton" Content="Cancel" />
         <Button x:Name="ReplaceButton" Content="Replace" Classes="primary" />
       </StackPanel>
-    </StackPanel>
+    </Grid>
   </Border>
 </Window>

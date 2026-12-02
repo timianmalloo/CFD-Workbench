@@ -711,8 +711,19 @@ public static class UiP0HardeningTests
                 var list = catalog.FindControl<ListBox>("SectionList")!;
                 if (Math.Abs(list.MinHeight - 160) > 1e-6 || Math.Abs(list.MaxHeight - 320) > 1e-6)
                     throw new InvalidOperationException($"CatalogDialog SectionList MinHeight={list.MinHeight}, MaxHeight={list.MaxHeight} (expected 160, 320)");
+                // Measure the state the user reads: the first row's fit runs off the UI thread, and its landed detail
+                // (wrapped text plus the t/c checkbox) is the tallest content. Settle alone races the fit.
+                var replace = catalog.FindControl<Button>("ReplaceButton")!;
+                PumpUntil(() => replace.IsEnabled, catalog, TimeSpan.FromSeconds(15));
+                if (!replace.IsEnabled)
+                    throw new InvalidOperationException("The first row's preview did not land within 15 s; the landed height was not measured");
+                Settle(catalog);
                 if (catalog.Bounds.Height > 660)
                     throw new InvalidOperationException($"CatalogDialog height {catalog.Bounds.Height:F1} clips on 700 px display");
+                var replaceTop = replace.TranslatePoint(new Point(0, 0), catalog)
+                    ?? throw new InvalidOperationException("ReplaceButton position unresolvable");
+                if (replaceTop.Y + replace.Bounds.Height > catalog.Bounds.Height)
+                    throw new InvalidOperationException($"ReplaceButton bottom {replaceTop.Y + replace.Bounds.Height:F1} falls below the dialog's {catalog.Bounds.Height:F1}");
             }
             finally { catalog.Close(); }
         });

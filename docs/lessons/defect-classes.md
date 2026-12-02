@@ -3128,3 +3128,18 @@ not added to every-push checks. This register remains an always-loaded control.
   - `T_TC_11` drives the same through the pane.
   - Each was observed failing on the unfixed code: the probe read 26.70 against 26.54 mm inside the blend and 0.12 against 0.1158 m at the tip; the typed tip chord gave a 37.46 mm flat edge.
 - **Rule:** when a derived shape is introduced, list every reader of the authored data by grep, not by memory. For each reader, write down "authored by design" or "reads the derived shape". A readout that names a physical quantity reads the derived shape.
+
+**SIZE-CHECK-RACES-ASYNC-CONTENT · 2026-12-02 · Controlled · A UI size check measures a window whose content grows when background work lands, without waiting for it, and the window has no height limit.**
+- **Signature:** a window sizes itself to its content (`SizeToContent`, no `MaxHeight`). Its content changes when a background task finishes, such as a preview, a fit or a fetch. A layout check measures `Bounds` after a fixed number of dispatcher passes.
+- **Instance:** `CatalogDialog` was 570 px while the NACA 0006 preview fit was pending and 722 px once it landed. The 722 px came from 131 px of wrapped detail text and the 32 px "Use source's t/c" row.
+  - On a 700 px display, Replace and Cancel fall off screen.
+  - `UiP0_F07` passed under a loaded harness, because the fit had not landed yet, and failed when run alone. On 2026-12-02 it blocked the tip-corner join, and it failed identically on main.
+- **Sweep:**
+  - **Fixed:** `CatalogDialog` (`DialogMaxHeight` and `DialogChrome.BoundedMaxHeight(Owner)`; the section list is the one flexing row, within 160..320).
+  - **Already bounded:** `ExportDialog`, which is the convention reused here.
+  - **Sibling, open:** `SaveSectionDialog.axaml` sizes to content with wrapping text and no limit.
+- **Why it survives:** the check's pass depended on thread timing, and the full harness's load hid the failure. Nothing required a dialog that sizes to content to declare a height limit.
+- **Control (rung: automated control, landed 2026-12-02 on fix/catalog-dialog-height 97c610f8):**
+  - `UiP0_F07` now waits for the preview to land (and fails if it never does), then checks the height limit and that Replace is inside the dialog.
+  - Observed failing twice on the unfixed dialog (722.0 px) and passing three times after the fix (620.0 px).
+- **Follow-up:** bound `SaveSectionDialog`. Consider a check that every window sizing to content declares a `MaxHeight`.
