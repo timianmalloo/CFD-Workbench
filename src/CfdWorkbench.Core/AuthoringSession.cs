@@ -1321,7 +1321,7 @@ public sealed class AuthoringSession : IDisposable
         lock (sync)
         {
             Guard.Require(!closed, "DOC-CLOSED");
-            Guard.Require(command.Name is "root-chord" or "tip-chord", "DSL-TARGET");
+            Guard.Require(command.Name is "root-chord" or "tip-chord" or "corner-chord", "DSL-TARGET");
             if (operations.ContainsKey(operationId))
             {
                 var replay = PrepareChord(operationId, command, true);
@@ -2168,7 +2168,7 @@ public sealed class AuthoringSession : IDisposable
 
     // ---------- FoilDSL 4.3 tip corners (docs/design/tip-corner-fillet.md §2.4) ----------
 
-    private const string RoundTipNote = "Set by Round tip";   // RTIP2-COPY-06
+    private const string RoundTipNote = TipCornerMath.RoundLockReason;
     private const string LegacyTangentCopy = "This edge uses the earlier tip tangent. Set its tip tangent to Free first.";   // RTIP2-COPY-08
     private const double SeedLeadingMeters = 0.012, SeedTrailingMeters = 0.008;   // spec B1: Rounded corners from Sharp
     private static readonly string[] Rails = ["leading", "trailing"];
@@ -4641,7 +4641,7 @@ public static class NativeProject
         "insert" => edit.Curve is null && edit.Rule is null && ProfileHas(child, edit.VertexId),
         "delete" or "rebuild" => edit.Curve is null && edit.Rule is null && ProfileHas(parent, edit.VertexId),
         "fair" => edit.Curve is null && edit.Rule is null && ProfileHas(child, edit.VertexId) && ProfileHas(parent, edit.VertexId),
-        "dimension" => edit.Curve is null && edit.VertexId is "span" or "root-chord" or "tip-chord"
+        "dimension" => edit.Curve is null && edit.VertexId is "span" or "root-chord" or "tip-chord" or "corner-chord"
             && (edit.VertexId == "span"
                 ? edit.Rule is null
                 : edit.Rule is ChordDimension.RootFlat or ChordDimension.Linear),

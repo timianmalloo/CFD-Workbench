@@ -21,6 +21,49 @@ internal static class TipCornerSessionTests
         Check("TipCorner_04_ShapeSharpRadiusRoundAndLegacyLock", T04_Shapes);
         Check("TipCorner_04_CornerDragKeepsRadiiAndHoldsAtFlat", T04_CornerDrag);
         Check("TipCorner_04_ReceiptsReopenForgedAndTelemetry", T04_ReceiptsAndTelemetry);
+        Check("TipCorner_11_TipChordIsTheFlatEdgeCornerChordIsAuthored", T11_TipChordIsFlat);
+    }
+
+    /// <summary>
+    /// Ruling 280: on a rounded wing "Tip chord" is the flat tip edge — typing it sets the flat edge, #tip_chord reads it —
+    /// and "Corner chord" sets the authored corner span. Sharp wings read one number for both; Round tip refuses the typed
+    /// tip chord because the rule sets it.
+    /// </summary>
+    private static void T11_TipChordIsFlat()
+    {
+        const double Tolerance = 1e-7;
+        using (var session = Opened(A3Wing()))
+        {
+            True(session.SetTipCornerRadius(Id(), "leading", 0.008).Committed, "LE radius");
+            True(session.SetTipCornerRadius(Id(), "trailing", 0.005).Committed, "TE radius");
+            var before = Accepted(session);
+            double flat = WingEstimates.Chord(before, 1), corner = TipCornerMath.CornerChordMeters(before);
+            True(corner - flat > 1e-3, $"the blends shorten the flat edge: corner {corner}, flat {flat}");
+
+            session.ApplyChord(Id(), new DimensionCommand("tip-chord", "50"));
+            var typed = Accepted(session);
+            True(Math.Abs(WingEstimates.Chord(typed, 1) - 0.050) <= Tolerance, "typed tip chord is the flat edge: " + WingEstimates.Chord(typed, 1));
+            True(TipCornerMath.CornerChordMeters(typed) > 0.050 + 1e-3, "the corner chord sits outside the flat edge");
+            Equal(new TipCorners(0.008, 0.005, false), typed.Corners);
+
+            session.ApplyChord(Id(), new DimensionCommand("tip-chord", "#tip_chord + 2 mm"));
+            True(Math.Abs(WingEstimates.Chord(Accepted(session), 1) - 0.052) <= Tolerance, "#tip_chord reads the flat edge");
+
+            session.ApplyChord(Id(), new DimensionCommand("corner-chord", "70"));
+            True(Math.Abs(TipCornerMath.CornerChordMeters(Accepted(session)) - 0.070) <= 1e-9, "corner chord sets the authored span");
+
+            session.SetTipCornerShape(Id(), "round");
+            byte[] round = session.Snapshot().Source;
+            Refuses("DSL-LOCK", () => session.ApplyChord(Id(), new DimensionCommand("tip-chord", "50")));
+            Equal(Convert.ToBase64String(round), Convert.ToBase64String(session.Snapshot().Source));
+        }
+        using (var sharp = Opened(A3Wing()))
+        {
+            sharp.ApplyChord(Id(), new DimensionCommand("tip-chord", "55"));
+            var tip = Accepted(sharp);
+            True(Math.Abs(WingEstimates.Chord(tip, 1) - 0.055) <= 1e-9 && Math.Abs(TipCornerMath.CornerChordMeters(tip) - 0.055) <= 1e-9,
+                "sharp corners: tip chord and corner chord are one number");
+        }
     }
 
     private static string Id() => Guid.NewGuid().ToString("D");

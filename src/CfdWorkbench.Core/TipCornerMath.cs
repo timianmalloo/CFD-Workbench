@@ -59,6 +59,12 @@ internal static class TipCornerMath
     internal const string RuleId = "cfdw-corner/1";
     internal const double ShapeA = 1.0 / 6.0;
     internal const string BoundsCode = "DSL-TIP-CORNER-BOUNDS";
+
+    /// <summary>RTIP2-COPY-06: a value the Round tip rule sets.</summary>
+    internal const string RoundLockReason = "Set by Round tip";
+
+    /// <summary>A typed tip chord whose flat edge did not settle within the fixed steps (Ruling 280).</summary>
+    internal const string FlatUnsettledReason = "This tip chord could not be reached with these corner radii. Try a smaller corner radius.";
     // Rule 1 table: c = cos(turn from the edge tangent at T to the tip-edge direction) → b. Spike S5, 2026-11-30: the
     // smallest-footprint b whose |κ| has exactly one interior maximum, also at b − 0.01; one maximum at every quarter point.
     private static readonly double[] TableC =

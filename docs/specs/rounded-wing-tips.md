@@ -113,8 +113,8 @@ The wing has span 915 mm (half span 457.5 mm), root chord 112.4 mm, and minimum 
 | **Round tip** | Value object on the planform (mode) | Both radii equal, derived so the flat tip edge = minimum tip chord. | Yes (`corners round`); radii derived |
 | **Corner blend** | Derived curve (never stored) | Quintic Bézier `Q0..Q5` from a tangent point `T` on the authored edge to a point `E` on the tip line: G2 to the edge at `T`, tangent to the tip line with zero curvature at `E`, tightest radius = `r`. Construction in A5.3. | No |
 | **Effective edge** | Derived curve (never stored) | Authored edge on `[0, u_T]`, then the blend. One B-spline per edge on `[0, 1]`. | No |
-| **Corner chord** | Derived length | TE corner x − LE corner x (authored). The `Tip chord` dimension edits this. | No |
-| **Flat tip edge** | Derived length | `E_TE.x − E_LE.x` = the effective chord at η = 1. Ruling 93 applies here (≥ minimum tip chord). | No |
+| **Corner chord** | Derived length | TE corner x − LE corner x (authored). The Tip group's `Corner chord` row edits this (dimension command `corner-chord`, Ruling 280). | No |
+| **Flat tip edge** | Derived length | `E_TE.x − E_LE.x` = the effective chord at η = 1. This is the wing's **tip chord** (Ruling 280): the Wing `Tip chord` row, the plan-view tip dimension, `#tip_chord` and every summary read it, and typing a tip chord sets it (the corner chord is solved to match). Ruling 93 applies here (≥ minimum tip chord). With sharp corners it equals the corner chord. | No |
 
 #### A5.2 Grammar delta (FoilDSL 4.3, expand-only)
 
@@ -313,7 +313,7 @@ Row behaviour:
   - Up/Down on a focused radius row nudges it at the house steps (Ctrl/Cmd 0.01 · plain 0.1 · Shift 1 mm), one undo step per key release.
   - Typed and displayed radii and limits use 0.01 mm everywhere (DESIGN.md typed-length precision). "Use <max> mm" commits exactly the shown value.
 - **Blend on tip edge** rows are read-only: the length of tip edge each blend uses, from the corner point to the blend's end.
-- **Corner chord** is the existing tip-chord dimension (edits move the corners). The plan-view dimension is labelled "Corner chord" whenever a radius is above 0.
+- **Corner chord** is editable (dimension command `corner-chord`: the rails scale so the corner span is the typed length; the radii are kept). The **Tip chord** (Wing group and plan-view dimension) is the flat tip edge (Ruling 280): typing it sets the flat edge, refused under Round tip with "Set by Round tip" (COPY-06) because the rule sets it.
 - **Flat tip edge** is read-only. Under Round tip its note reads "Keeps the <min> mm minimum flat".
 - **4.2 legacy tangent rows** (Free / Vertical) appear only on a file whose edge already has a vertical tip tangent.
 

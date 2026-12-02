@@ -13,17 +13,31 @@ public static class ChordDimension
     /// <summary>Model/join tolerance. A fit above this is accepted with a warning (Ruling 56, DR-12).</summary>
     internal const double FitToleranceMeters = 10e-6;
 
+    /// <summary>Fixed-point steps that move the corner chord until the flat tip edge is the typed tip chord (Ruling 280).</summary>
+    private const int FlatSteps = 8;
+
+    /// <summary>The flat tip edge meets the typed tip chord within this (far below the 0.01 mm display precision).</summary>
+    internal const double FlatToleranceMeters = 1e-7;
+
+    /// <summary>
+    /// <c>root-chord</c> and <c>corner-chord</c> scale the authored rails so that chord is the typed length.
+    /// <c>tip-chord</c> is the real tip chord, the flat tip edge of the rounded outline (Ruling 280): with sharp corners it
+    /// is the corner chord; with rounded corners the corner chord is solved so the flat edge is the typed length, and under
+    /// Round tip the flat edge is set by the rule, so typing it is refused (<c>DSL-LOCK</c>).
+    /// </summary>
     public static (DimensionReport Report, byte[] Patched) Evaluate(byte[] source, DimensionCommand command)
     {
         var parsed = FoilSource.Parse(source);
         Guard.Require(parsed.IsParsed && parsed.Definition is { Kind: "foil" }, parsed.IsParsed ? "DSL-TARGET" : parsed.Diagnostics[0].Code);
         var definition = parsed.Definition!;
-        Guard.Require(command.Name is "root-chord" or "tip-chord", "DSL-TARGET");
-        if (command.Name == "tip-chord") Guard.Require(definition.Tip is "open" or "rounded", "DSL-TARGET");
+        Guard.Require(command.Name is "root-chord" or "tip-chord" or "corner-chord", "DSL-TARGET");
+        if (command.Name != "root-chord") Guard.Require(definition.Tip is "open" or "rounded", "DSL-TARGET");
         var leading = definition.Curves["leading"];
         var trailing = definition.Curves["trailing"];
         double root = Chord(leading, trailing, 0);
-        double tip = Chord(leading, trailing, 1);
+        double corner = Chord(leading, trailing, 1);
+        bool rounded = !definition.Corners.IsSharp;
+        double tip = rounded ? WingEstimates.Chord(definition, 1) : corner;
         double typed = LengthExpression.ParseMeters(command.Text, new Dictionary<string, double>
         {
             ["span"] = definition.HalfSpan * 2,
@@ -31,7 +45,42 @@ public static class ChordDimension
             ["tip_chord"] = tip
         });
         Guard.Require(typed > 0 && double.IsFinite(typed), "DSL-UNIT");
-        bool rootEdit = command.Name == "root-chord";
+        if (command.Name == "tip-chord" && rounded)
+        {
+            if (definition.Corners.Round) throw new ContractError("DSL-LOCK", TipCornerMath.RoundLockReason);
+            return SolveFlat(source, definition, corner, tip, typed);
+        }
+        return Scale(source, definition, command.Name == "root-chord" ? "root-chord" : "tip-chord", typed, command.Name);
+    }
+
+    /// <summary>
+    /// The flat edge is the corner chord less both blends, and the blends barely change as the corner chord moves, so
+    /// d(flat)/d(corner) ≈ 1: each step adds the flat's shortfall to the corner chord. A fixed step count keeps it
+    /// deterministic; a flat that has not met the typed length within it is refused, never accepted approximately.
+    /// </summary>
+    private static (DimensionReport Report, byte[] Patched) SolveFlat(byte[] source, Definition definition, double corner, double flat, double typed)
+    {
+        double next = corner + (typed - flat);
+        for (int step = 0; step < FlatSteps; step++)
+        {
+            Guard.Require(next > 0 && double.IsFinite(next), "DSL-EDGES-CROSS");
+            var (report, patched) = Scale(source, definition, "tip-chord", next, "tip-chord");
+            var moved = FoilSource.Parse(patched).Definition!;
+            double reached = WingEstimates.Chord(moved, 1);
+            if (Math.Abs(reached - typed) <= FlatToleranceMeters) return (report with { TypedMeters = typed }, patched);
+            next += typed - reached;
+        }
+        throw new ContractError("DSL-NOT-ASSESSED", TipCornerMath.FlatUnsettledReason);
+    }
+
+    private static (DimensionReport Report, byte[] Patched) Scale(byte[] source, Definition definition, string edit, double typed, string reported)
+    {
+        var leading = definition.Curves["leading"];
+        var trailing = definition.Curves["trailing"];
+        double root = Chord(leading, trailing, 0);
+        double tip = Chord(leading, trailing, 1);
+        var command = new DimensionCommand(reported, "");
+        bool rootEdit = edit == "root-chord";
         double end = rootEdit ? root : tip;
         Guard.Require(end > 0 && double.IsFinite(end), "DSL-EDGES-CROSS");
         double factor = typed / end;
