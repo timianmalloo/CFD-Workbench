@@ -3108,6 +3108,24 @@ not added to every-push checks. This register remains an always-loaded control.
   - `TipCorner_Perf_BlendBuildAndSearchesMeasured` prints `MEASURE tip-corner ms: …` medians on every harness run.
   - It fails above ceilings about 5× the Debug measurement: 100 ms for two blends, 3 s for the searches. Both are far below the 6–12 s regression.
   - Observed failing on the pre-fix kernel (track B's worktree, Release): `two blends 94.45, max radius 5957.79, round tip 5731.56` ms, FAIL on the search ceilings. Passing after the fix (Release): 1.93, 33.29 and 63.35 ms. The 100 ms two-blend ceiling alone would catch the old kernel only in Debug (~10× slower), which is what CI runs.
+- **Recurrence (2026-12-02, Ruling 284, feat/notebook-area-real):** the kernel was measured, but the solves that call it in a loop were not, and neither was the store check that runs those solves for every candidate.
+  - **Cost before the fix:**
+    - The Ruling 282 flat-edge solve ran the full chord-edit report on every step: `Geometry.Assess` (33 ms) and two departure checks (28 ms), against 18 ms for the patch itself.
+    - The first area solve wrapped it in 12 proportional steps.
+    - `TipCorner_08` went from 16 s to 188 s (Debug).
+    - `NotebookRecords.CheckStore` rebuilds every certified candidate on each Notebook read, save and project open, so a rounded candidate cost about 350 ms per read on main and about 3 s with the first area solve.
+  - **Fix:**
+    - The flat-edge steps only patch; the report and assessment run once, on the settled patch.
+    - The area solve uses secant steps (3–4 to machine precision, cap 6).
+    - The store check memoises the rebuilt hash by the delta's content hash.
+  - **Measured after the fix:**
+    - Release: rounded candidate build 890 ms (sharp 55 ms); Tip chord typed on a rounded wing 128 ms (was about 350 ms).
+    - Repeated store check: 0.01 ms.
+  - **Why the control did not hold:** `TipCorner_Perf_*` timed the kernel calls, not their callers. Each caller multiplies the kernel cost by its own step count.
+  - **Control:**
+    - `TipCorner_Perf_NotebookCandidateBuildMeasured` prints `MEASURE notebook candidate ms: …` on every run.
+    - It fails when a repeated store check rebuilds (observed failing with the memo lookup disabled: 2030 ms warm) and above ceilings of 10 s per rounded build and 1.5 s per typed tip chord (Debug).
+  - **Open:** a first store check still costs one full rebuild per rounded candidate, about 0.9 s in Release.
 
 **AUTHORED-READ-AS-REAL · 2026-12-02 · Controlled · A derived geometry exists, but a readout still reads the authored definition under a name the user takes as the real shape.**
 - **Signature:** a readout, dimension or reference value computes from authored control data, such as rail points, knots or `Curves[...]`, while another layer derives the shape that is drawn, exported and analysed. Examples: the effective outline, a fitted loft, a trimmed surface.

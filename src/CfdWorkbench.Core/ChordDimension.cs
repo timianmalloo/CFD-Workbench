@@ -48,7 +48,8 @@ public static class ChordDimension
         if (command.Name == "tip-chord" && rounded)
         {
             if (definition.Corners.Round) throw new ContractError("DSL-LOCK", TipCornerMath.RoundLockReason);
-            return SolveFlat(source, definition, corner, tip, typed);
+            var (report, patched) = Report(SolveFlat(source, definition, corner, tip, typed), "tip-chord");
+            return (report with { TypedMeters = typed }, patched);
         }
         return Scale(source, definition, command.Name == "root-chord" ? "root-chord" : "tip-chord", typed, command.Name);
     }
@@ -63,36 +64,44 @@ public static class ChordDimension
         if (definition.Corners.IsSharp) return source;
         if (definition.Corners.Round) throw new ContractError("DSL-LOCK", TipCornerMath.RoundLockReason);
         double corner = Chord(definition.Curves["leading"], definition.Curves["trailing"], 1);
-        return SolveFlat(source, definition, corner, WingEstimates.Chord(definition, 1), flatMeters).Patched;
+        var scaled = SolveFlat(source, definition, corner, WingEstimates.Chord(definition, 1), flatMeters);
+        RequireCertified(scaled.Again);
+        return scaled.Patched;
     }
 
     /// <summary>
     /// The flat edge is the corner chord less both blends, and the blends barely change as the corner chord moves, so
     /// d(flat)/d(corner) ≈ 1: each step adds the flat's shortfall to the corner chord. A fixed step count keeps it
     /// deterministic; a flat that has not met the typed length within it is refused, never accepted approximately.
+    /// Steps only patch and re-parse; the fit report and the assessment are made once, on the settled patch.
     /// </summary>
-    private static (DimensionReport Report, byte[] Patched) SolveFlat(byte[] source, Definition definition, double corner, double flat, double typed)
+    private static Scaled SolveFlat(byte[] source, Definition definition, double corner, double flat, double typed)
     {
         double next = corner + (typed - flat);
         for (int step = 0; step < FlatSteps; step++)
         {
             Guard.Require(next > 0 && double.IsFinite(next), "DSL-EDGES-CROSS");
-            var (report, patched) = Scale(source, definition, "tip-chord", next, "tip-chord");
-            var moved = FoilSource.Parse(patched).Definition!;
-            double reached = WingEstimates.Chord(moved, 1);
-            if (Math.Abs(reached - typed) <= FlatToleranceMeters) return (report with { TypedMeters = typed }, patched);
+            var scaled = Patch(source, definition, "tip-chord", next);
+            double reached = WingEstimates.Chord(scaled.Again.Definition!, 1);
+            if (Math.Abs(reached - typed) <= FlatToleranceMeters) return scaled;
             next += typed - reached;
         }
         throw new ContractError("DSL-NOT-ASSESSED", TipCornerMath.FlatUnsettledReason);
     }
 
-    private static (DimensionReport Report, byte[] Patched) Scale(byte[] source, Definition definition, string edit, double typed, string reported)
+    /// <summary>A chord edit's patched rails, before its fit report and assessment.</summary>
+    private sealed record Scaled(byte[] Patched, SourceParse Again, Curve Leading, Curve Trailing, double Typed, double Factor,
+        bool RootEdit, bool RootFlat, double Delta, string Rule);
+
+    private static (DimensionReport Report, byte[] Patched) Scale(byte[] source, Definition definition, string edit, double typed, string reported) =>
+        Report(Patch(source, definition, edit, typed), reported);
+
+    private static Scaled Patch(byte[] source, Definition definition, string edit, double typed)
     {
         var leading = definition.Curves["leading"];
         var trailing = definition.Curves["trailing"];
         double root = Chord(leading, trailing, 0);
         double tip = Chord(leading, trailing, 1);
-        var command = new DimensionCommand(reported, "");
         bool rootEdit = edit == "root-chord";
         double end = rootEdit ? root : tip;
         Guard.Require(end > 0 && double.IsFinite(end), "DSL-EDGES-CROSS");
@@ -135,18 +144,27 @@ public static class ChordDimension
         var fittedTrail = again.Definition.Curves["trailing"];
         Same(fittedLead, lead);
         Same(fittedTrail, trail);
-        double residual = Departure(leading, trailing, fittedLead, fittedTrail, factor, rootEdit, rootFlat, delta, linear: false);
-        double deviation = Departure(leading, trailing, fittedLead, fittedTrail, factor, rootEdit, false, delta, linear: true);
-        bool above = residual > FitToleranceMeters;
-        double shift = rootEdit ? -delta : 0;
+        return new Scaled(patched, again, leading, trailing, typed, factor, rootEdit, rootFlat, delta, rule);
+    }
+
+    private static (DimensionReport Report, byte[] Patched) Report(Scaled s, string reported)
+    {
+        var fittedLead = s.Again.Definition!.Curves["leading"];
+        var fittedTrail = s.Again.Definition.Curves["trailing"];
+        double residual = Departure(s.Leading, s.Trailing, fittedLead, fittedTrail, s.Factor, s.RootEdit, s.RootFlat, s.Delta, linear: false);
+        double deviation = Departure(s.Leading, s.Trailing, fittedLead, fittedTrail, s.Factor, s.RootEdit, false, s.Delta, linear: true);
+        RequireCertified(s.Again);
+        return (new DimensionReport(reported, s.Typed, s.Rule, residual, FitToleranceMeters, deviation, s.RootEdit ? -s.Delta : 0,
+            residual > FitToleranceMeters), s.Patched);
+    }
+
+    private static void RequireCertified(SourceParse again)
+    {
         var assessment = Geometry.Assess(again);
-        if (assessment.Status != GeometryStatus.Certified)
-        {
-            if (assessment.Reason is "Continuous chord is nonpositive." or "Rail hulls do not certify strictly positive chord.")
-                throw new ContractError("DSL-EDGES-CROSS");
-            throw new ContractError("DSL-NOT-ASSESSED");
-        }
-        return (new DimensionReport(command.Name, typed, rule, residual, FitToleranceMeters, deviation, shift, above), patched);
+        if (assessment.Status == GeometryStatus.Certified) return;
+        if (assessment.Reason is "Continuous chord is nonpositive." or "Rail hulls do not certify strictly positive chord.")
+            throw new ContractError("DSL-EDGES-CROSS");
+        throw new ContractError("DSL-NOT-ASSESSED");
     }
 
     internal static double[] FitOrdinates(Curve curve, Func<double, double> target, bool mirror,
