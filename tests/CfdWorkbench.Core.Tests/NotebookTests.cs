@@ -87,19 +87,80 @@ foilreq "1.0" {
         Check("TipCorner_07_NotebookRadiiReachDslAndHandoff", T_TC_07_RadiiReachDslAndHandoff);
         Check("TipCorner_08_EveryCandidateFieldChangesTheDsl", T_TC_08_FieldConsumption);
         Check("TipCorner_12_NotebookTipChordIsTheFlatEdge", T_TC_12_TipChordIsFlat);
+        Check("TipCorner_13_NotebookAreaIsTheRoundedOutlines", T_TC_13_AreaIsRounded);
+        Check("TipCorner_Perf_NotebookCandidateBuildMeasured", T_TC_Perf_CandidateBuild);
+    }
+
+    /// <summary>
+    /// Measured cost of building a candidate (the store check rebuilds every certified one on open) and of typing Tip chord
+    /// on a rounded wing in CAD; both run the flat-edge solve, and a rounded candidate also runs the area solve (Ruling 284).
+    /// </summary>
+    private static void T_TC_Perf_CandidateBuild()
+    {
+        var sharp = MakeValidDelta();
+        var rounded = sharp with { TipLeRadiusMm = 18, TipTeRadiusMm = 8 };
+        byte[] roundedDsl = NotebookRecords.MaterializeCandidateDsl(rounded);
+        static double Median(Action run)
+        {
+            run();
+            var samples = new double[5];
+            for (int i = 0; i < samples.Length; i++)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                run();
+                samples[i] = watch.Elapsed.TotalMilliseconds;
+            }
+            Array.Sort(samples);
+            return samples[samples.Length / 2];
+        }
+        double sharpBuild = Median(() => NotebookRecords.MaterializeCandidateDsl(sharp));
+        double roundedBuild = Median(() => NotebookRecords.MaterializeCandidateDsl(rounded));
+        double typedTip = Median(() => ChordDimension.Evaluate(roundedDsl, new DimensionCommand("tip-chord", "#tip_chord + 2 mm")));
+        var fresh = rounded with { AreaSquareMeters = rounded.AreaSquareMeters * 1.01 };
+        var cold = System.Diagnostics.Stopwatch.StartNew();
+        string? first = NotebookRecords.RebuiltSurfaceHash(fresh);
+        double coldCheck = cold.Elapsed.TotalMilliseconds;
+        double warmCheck = Median(() => NotebookRecords.RebuiltSurfaceHash(fresh));
+        Console.WriteLine($"MEASURE notebook candidate ms: sharp build {sharpBuild:F1}, rounded build {roundedBuild:F1}, rounded tip-chord typed {typedTip:F1}, store check cold {coldCheck:F1} warm {warmCheck:F2}");
+        Equal(FoilSource.Parse(NotebookRecords.MaterializeCandidateDsl(fresh)).SurfaceHash, first);
+        Equal(first, NotebookRecords.RebuiltSurfaceHash(fresh with { DeltaHash = "stale" }));
+        True(NotebookRecords.RebuiltSurfaceHash(fresh with { TipTeRadiusMm = null }) != first, "the memo is keyed by content, not the DeltaHash field");
+        True(warmCheck < 50, "a repeated store check reuses the rebuild");
+        True(roundedBuild < 10_000 && typedTip < 1_500, "candidate build and typed tip chord ceilings");
+    }
+
+    // Ruling 284: a rounded candidate's area target is its rounded outline's area, with the tip chord still the flat edge.
+    private static void T_TC_13_AreaIsRounded()
+    {
+        var sharp = MakeValidDelta();
+        foreach (var rounded in new[] { sharp with { TipLeRadiusMm = 18, TipTeRadiusMm = 8 }, sharp with { TipLeRadiusMm = 6, TipTeRadiusMm = 3 } })
+        {
+            byte[] dsl = NotebookRecords.MaterializeCandidateDsl(rounded);
+            var definition = FoilSource.Parse(dsl).Definition!;
+            double area = WingEstimates.From(dsl, "notebook", 0).AreaSquareMeters;
+            True(Math.Abs(area - rounded.AreaSquareMeters) <= NotebookRecords.AreaTolerance * rounded.AreaSquareMeters,
+                $"radii {rounded.TipLeRadiusMm}/{rounded.TipTeRadiusMm}: the rounded outline's area {area} must be the target {rounded.AreaSquareMeters}");
+            double flat = WingEstimates.Chord(definition, 1), root = WingEstimates.Chord(definition, 0);
+            True(Math.Abs(flat - root * rounded.Taper) <= ChordDimension.FlatToleranceMeters,
+                $"the flat tip edge {flat} must be root {root} x taper {rounded.Taper}");
+            True(dsl.AsSpan().SequenceEqual(NotebookRecords.MaterializeCandidateDsl(rounded)), "the area solve is deterministic");
+        }
+        byte[] sharpDsl = NotebookRecords.MaterializeCandidateDsl(sharp);
+        True(Math.Abs(WingEstimates.Chord(FoilSource.Parse(sharpDsl).Definition!, 0) - sharp.RootChordMeters) <= 1e-9, "a sharp candidate's root chord is unchanged");
     }
 
     // Ruling 282: a rounded candidate's tip chord (root × taper) is its flat tip edge, as typing Tip chord is in CAD (Ruling 280).
+    // The root is the one Ruling 284 solves for the rounded area, so the tip chord is read from the built planform's root.
     private static void T_TC_12_TipChordIsFlat()
     {
         var sharp = MakeValidDelta();
-        var rounded = sharp with { TipLeRadiusMm = 18, TipTeRadiusMm = 10 };
+        var rounded = sharp with { TipLeRadiusMm = 18, TipTeRadiusMm = 8 };
         var definition = FoilSource.Parse(NotebookRecords.MaterializeCandidateDsl(rounded)).Definition!;
         double flat = WingEstimates.Chord(definition, 1), corner = TipCornerMath.CornerChordMeters(definition);
-        True(Math.Abs(flat - rounded.TipChordMeters) <= ChordDimension.FlatToleranceMeters,
-            $"the flat tip edge {flat} must be the candidate's tip chord {rounded.TipChordMeters}");
+        double tip = WingEstimates.Chord(definition, 0) * rounded.Taper;
+        True(Math.Abs(flat - tip) <= ChordDimension.FlatToleranceMeters, $"the flat tip edge {flat} must be the candidate's tip chord {tip}");
         True(corner - flat > 1e-3, $"the corners sit outside the flat edge: corner {corner}, flat {flat}");
-        Equal(new TipCorners(0.018, 0.010, false), definition.Corners);
+        Equal(new TipCorners(0.018, 0.008, false), definition.Corners);
         var sharpDefinition = FoilSource.Parse(NotebookRecords.MaterializeCandidateDsl(sharp)).Definition!;
         True(Math.Abs(WingEstimates.Chord(sharpDefinition, 1) - sharp.TipChordMeters) <= 1e-9, "a sharp candidate's tip chord is unchanged");
     }
@@ -108,13 +169,13 @@ foilreq "1.0" {
 
     /// <summary>A delta with every optional geometry field set, so each one can be perturbed (T-TC-07/08).</summary>
     private static CandidateIntentDelta RoundedCornerDelta() =>
-        MakeValidDelta() with { SweepQuarterChordDeg = 2.0, TipLeRadiusMm = 18, TipTeRadiusMm = 10, TipStyle = "rounded", TipCapRatio = 1.0 };
+        MakeValidDelta() with { SweepQuarterChordDeg = 2.0, TipLeRadiusMm = 18, TipTeRadiusMm = 8, TipStyle = "rounded", TipCapRatio = 1.0 };
 
     // docs/design/tip-corner-fillet.md T-TC-07; investigation rounded-tip-not-applied root cause 1 (the radii were dropped).
     private static void T_TC_07_RadiiReachDslAndHandoff()
     {
         var sharp = MakeValidDelta();
-        var rounded = sharp with { TipLeRadiusMm = 18, TipTeRadiusMm = 10 };
+        var rounded = sharp with { TipLeRadiusMm = 18, TipTeRadiusMm = 8 };
         rounded = rounded with { DeltaHash = CandidateIntentDelta.ComputeDeltaHash(rounded) };
         byte[] sharpBytes = NotebookRecords.MaterializeCandidateDsl(sharp);
         byte[] roundedBytes = NotebookRecords.MaterializeCandidateDsl(rounded);
@@ -125,7 +186,7 @@ foilreq "1.0" {
         True(corners > text.IndexOf("trailing cv", StringComparison.Ordinal) && text[corners..].StartsWith("    corners { leading 0.01", StringComparison.Ordinal),
             "corners clause after the trailing rail: " + (corners < 0 ? "none" : text.Substring(corners, 50)));
         var parsed = FoilSource.Parse(roundedBytes);
-        Equal(new TipCorners(0.018, 0.010, false), parsed.Definition!.Corners);
+        Equal(new TipCorners(0.018, 0.008, false), parsed.Definition!.Corners);
         Equal(GeometryStatus.Certified, Geometry.Assess(parsed).Status);
 
         // 0 = sharp: the same bytes as no radii (the response contract says so).
@@ -145,10 +206,10 @@ foilreq "1.0" {
         {
             session.RecordNotebookSession(notebook);
             session.HandoffNotebookCandidate(candidate.CandidateId, Guid.NewGuid().ToString("D"));
-            Equal(new TipCorners(0.018, 0.010, false), FoilSource.Parse(session.Snapshot().Source).Definition!.Corners);
+            Equal(new TipCorners(0.018, 0.008, false), FoilSource.Parse(session.Snapshot().Source).Definition!.Corners);
             var state = TipCornerState.Of(session.Snapshot().Source)!;
             Equal(0.018, state.LeadingRadiusMeters);
-            Equal(0.010, state.TrailingRadiusMeters);
+            Equal(0.008, state.TrailingRadiusMeters);
             byte[] image = session.SaveImage();
             using var reopened = new AuthoringSession();
             reopened.Reopen(image);

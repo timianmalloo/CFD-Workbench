@@ -251,6 +251,12 @@ public static class NotebookRecords
         catch (ContractError) { return false; }
     }
 
+    /// <summary>Fixed root-chord steps that bring a rounded candidate's outline area to its target (Ruling 284).</summary>
+    private const int AreaSteps = 6;
+
+    /// <summary>The rounded outline's area meets the target within this fraction of it.</summary>
+    internal const double AreaTolerance = 1e-9;
+
     /// <summary>
     /// Deterministically regenerates candidate <c>FoilDSL</c> UTF-8 bytes from <paramref name="delta"/> using
     /// two-profile <see cref="RecipeSeeder.EmitFoilDsl"/> (bundled GEN catalog OR embedded <c>My sections</c> coordinate snapshot).
@@ -259,67 +265,101 @@ public static class NotebookRecords
     public static byte[] MaterializeCandidateDsl(CandidateIntentDelta delta, string foilName = "Notebook Candidate")
     {
         ArgumentNullException.ThrowIfNull(delta);
-        double rootChordM = delta.RootChordMeters;
-        double tipChordM = delta.TipChordMeters;
-
-        var recipe = new RecipeRecord(
-            SolverVersion: RecipeSeeder.SolverVersion,
-            PlanformFamily: RecipeSeeder.PlanformFamily,
-            SpanMeters: delta.SpanMeters,
-            RootChordMeters: rootChordM,
-            TipChordMeters: tipChordM,
-            Taper: delta.Taper,
-            SweepQuarterChordDeg: delta.SweepQuarterChordDeg,
-            AnhedralDeg: delta.AnhedralDeg,
-            WashoutDeg: delta.WashoutDeg,
-            RootThicknessRatio: delta.RootThicknessRatio,
-            ProfileId: delta.RootProfileId,
-            ProfileOrigin: delta.CustomRootProfileSnapshotLines is { Count: > 0 } ? "my:" + delta.RootProfileId : "gen:" + delta.RootProfileId,
-            PreferredProfileId: delta.RootProfileId,
-            FallbackReason: null,
-            ConflictNotice: null,
-            Deviations: []);
-
         (string rootDat, string rootProv) = ResolveProfileDat(delta.RootProfileId, delta.CustomRootProfileSnapshotLines);
         (string tipDat, string tipProv) = ResolveProfileDat(delta.TipProfileId, delta.CustomTipProfileSnapshotLines);
 
-        byte[] raw = RecipeSeeder.EmitFoilDsl(
-            recipe: recipe,
-            rootId: delta.RootProfileId,
-            rootDatText: rootDat,
-            tipId: delta.TipProfileId,
-            tipDatText: tipDat,
-            foilName: foilName,
-            rootProvenance: rootProv,
-            tipProvenance: tipProv,
-            tipStyle: delta.TipStyle,
-            tipCapRatio: delta.TipCapRatio,
-            cornerLeMeters: delta.TipLeRadiusMm / 1000.0,
-            cornerTeMeters: delta.TipTeRadiusMm / 1000.0);
-
-        var parsed = FoilSource.Parse(raw);
-        if (!parsed.IsParsed)
-            throw new ContractError(parsed.Diagnostics.FirstOrDefault()?.Code ?? "DSL-SYNTAX");
-        // Ruling 282: the candidate's tip chord is its flat tip edge, so rounded corners widen the corner chord to keep it.
-        // Fit is judged on the solved planform; a seed the radii cannot round at all is refused with its largest radius.
-        if (!parsed.Definition!.Corners.IsSharp)
+        // One candidate planform at root chord `root`: the recipe seed, then (Ruling 282) the corner chord solved so the flat
+        // tip edge is root × taper. Fit is judged on the solved planform; a seed the radii cannot round at all is refused
+        // with its largest radius.
+        SourceParse Build(double root)
         {
-            try { parsed = FoilSource.Parse(ChordDimension.WithFlatTipChord(raw, tipChordM)); }
+            var recipe = new RecipeRecord(
+                SolverVersion: RecipeSeeder.SolverVersion,
+                PlanformFamily: RecipeSeeder.PlanformFamily,
+                SpanMeters: delta.SpanMeters,
+                RootChordMeters: root,
+                TipChordMeters: root * delta.Taper,
+                Taper: delta.Taper,
+                SweepQuarterChordDeg: delta.SweepQuarterChordDeg,
+                AnhedralDeg: delta.AnhedralDeg,
+                WashoutDeg: delta.WashoutDeg,
+                RootThicknessRatio: delta.RootThicknessRatio,
+                ProfileId: delta.RootProfileId,
+                ProfileOrigin: delta.CustomRootProfileSnapshotLines is { Count: > 0 } ? "my:" + delta.RootProfileId : "gen:" + delta.RootProfileId,
+                PreferredProfileId: delta.RootProfileId,
+                FallbackReason: null,
+                ConflictNotice: null,
+                Deviations: []);
+            byte[] raw = RecipeSeeder.EmitFoilDsl(
+                recipe: recipe,
+                rootId: delta.RootProfileId,
+                rootDatText: rootDat,
+                tipId: delta.TipProfileId,
+                tipDatText: tipDat,
+                foilName: foilName,
+                rootProvenance: rootProv,
+                tipProvenance: tipProv,
+                tipStyle: delta.TipStyle,
+                tipCapRatio: delta.TipCapRatio,
+                cornerLeMeters: delta.TipLeRadiusMm / 1000.0,
+                cornerTeMeters: delta.TipTeRadiusMm / 1000.0);
+            var parsed = FoilSource.Parse(raw);
+            if (!parsed.IsParsed)
+                throw new ContractError(parsed.Diagnostics.FirstOrDefault()?.Code ?? "DSL-SYNTAX");
+            if (parsed.Definition!.Corners.IsSharp) return parsed;
+            try { parsed = FoilSource.Parse(ChordDimension.WithFlatTipChord(raw, root * delta.Taper)); }
             catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode)
             {
                 RequireCornersFit(parsed.Definition!);
                 throw;
             }
             if (!parsed.IsParsed) throw new ContractError(parsed.Diagnostics.FirstOrDefault()?.Code ?? "DSL-SYNTAX");
+            return parsed;
         }
-        RequireCornersFit(parsed.Definition!);
-        return FoilSource.MaterializeIds(parsed);
+
+        var built = Build(delta.RootChordMeters);
+        // Ruling 284: with rounded corners the target area is the rounded outline's. The corners take a nearly fixed area
+        // off, so area is close to affine in the root chord: the first step scales the root by target / area, then secant
+        // steps follow that line. A fixed step count keeps it deterministic, and an area that has not settled is refused,
+        // never accepted approximately.
+        if (!built.Definition!.Corners.IsSharp)
+        {
+            double target = delta.AreaSquareMeters, root = delta.RootChordMeters;
+            double area = WingEstimates.From(built.Source, "notebook", 0).AreaSquareMeters, priorRoot = double.NaN, priorArea = double.NaN;
+            for (int step = 0; Math.Abs(area - target) > AreaTolerance * target; step++)
+            {
+                double next = step == 0 ? root * target / area : root + (target - area) * (root - priorRoot) / (area - priorArea);
+                if (step == AreaSteps || !(area > 0) || !double.IsFinite(next) || !(next > 0))
+                    throw new ContractError("DSL-NOT-ASSESSED", "This candidate's area could not be reached with these tip corner radii.");
+                (priorRoot, priorArea, root) = (root, area, next);
+                built = Build(root);
+                area = WingEstimates.From(built.Source, "notebook", 0).AreaSquareMeters;
+            }
+        }
+        RequireCornersFit(built.Definition!);
+        return FoilSource.MaterializeIds(built);
     }
 
-    private static string? RebuiltSurfaceHash(CandidateIntentDelta delta)
+    /// <summary>
+    /// The store check rebuilds every certified candidate on each Notebook read, save and project open, and a rounded
+    /// candidate's rebuild runs the area and flat-edge solves. The rebuild is a pure function of the delta's content, so it
+    /// is memoised by the content hash, computed here and never read from the delta's own <c>DeltaHash</c> field.
+    /// </summary>
+    // simplify: an unbounded-key memo cleared wholesale at RebuildMemoCap entries; upgrade to an LRU if a session ever holds
+    // more distinct candidates than the cap, which would make every read rebuild again.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> RebuildMemo = new(StringComparer.Ordinal);
+    private const int RebuildMemoCap = 1024;
+
+    internal static string? RebuiltSurfaceHash(CandidateIntentDelta delta)
     {
-        try { return FoilSource.Parse(MaterializeCandidateDsl(delta)).SurfaceHash; }
-        catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode) { return null; }
+        string key = CandidateIntentDelta.ComputeDeltaHash(delta);
+        if (RebuildMemo.TryGetValue(key, out string? known)) return known;
+        string? hash;
+        try { hash = FoilSource.Parse(MaterializeCandidateDsl(delta)).SurfaceHash; }
+        catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode) { hash = null; }
+        if (RebuildMemo.Count >= RebuildMemoCap) RebuildMemo.Clear();
+        RebuildMemo[key] = hash;
+        return hash;
     }
 
     /// <summary>

@@ -625,7 +625,7 @@ public static class AssistantResponseContracts
                 [
                     Req("kind", Const("candidate-intent-delta"), "the proposal kind"),
                     Req("spanMeters", Num(), Range(CandidateIntentValidator.MinSpanMeters, CandidateIntentValidator.MaxSpanMeters, "m") + ", and within any hard maximum span in the validation context"),
-                    Req("areaSquareMeters", Num(), Range(CandidateIntentValidator.MinAreaSquareMeters, CandidateIntentValidator.MaxAreaSquareMeters, "m2")),
+                    Req("areaSquareMeters", Num(), Range(CandidateIntentValidator.MinAreaSquareMeters, CandidateIntentValidator.MaxAreaSquareMeters, "m2") + "; the area of the real planform outline, so with tipLeRadiusMm or tipTeRadiusMm above 0 it is the rounded outline's area"),
                     Req("taper", Num(), Range(CandidateIntentValidator.MinTaper, CandidateIntentValidator.MaxTaper, "") + "; the tip chord must stay above the tip-chord floor; with tipLeRadiusMm or tipTeRadiusMm above 0 the tip chord is the flat tip edge between the corner blends (the corners sit outside it)"),
                     Req("rootThicknessRatio", Num(), Range(CandidateIntentValidator.MinRootThicknessRatio, CandidateIntentValidator.MaxRootThicknessRatio, "")),
                     Req("anhedralDeg", Num(), Range(CandidateIntentValidator.MinAnhedralDeg, CandidateIntentValidator.MaxAnhedralDeg, "deg")),
