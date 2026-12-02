@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-02T19:46:24Z",
+  "generated": "2026-12-02T21:31:52Z",
   "audit": [
     {
       "actor": null,
@@ -46742,6 +46742,35 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-02T19:38:24Z",
       "duration_seconds": 480.0
+    },
+    {
+      "id": "al-01M8WAQJVJWNPH8NPFR92NYMDC",
+      "shortname": "join-dialogs-bounded",
+      "datetime": "2026-12-02T21:31:52Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "the join of fix/dialogs-bounded into main",
+      "summary": "SaveSectionDialog grew to 982 px on a long refusal; bounded at DialogMaxHeight with a scrolling middle row. New UiP0_F07 guard: every content-sized Window declares a finite MaxHeight (MainWindow exempt). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join fix/dialogs-bounded into main locally",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-02T21:23:37Z",
+      "duration_seconds": 495.0
     }
   ],
   "changes": [
@@ -50929,6 +50958,78 @@ window.AUDIT_DATA = {
       "to": "claude-tip-corner-owner",
       "kind": "ruling",
       "ref": "req-01M8W2Y6R2NRH4NTJYKSSCC71K",
+      "session": "operator"
+    },
+    {
+      "id": "mail-01M8W67FQQQYZ7HRARDK6EVH30",
+      "ts": "2026-12-02T20:13:10Z",
+      "from": "claude-tip-corner-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M8W67FQB1TMJQD9FVS08RKN0",
+      "session": "claude-tip-corner-owner"
+    },
+    {
+      "id": "mail-01M8W67G4XD0Z38Q6H1Z4YE78H",
+      "ts": "2026-12-02T20:13:11Z",
+      "from": "operator",
+      "to": "claude-tip-corner-owner",
+      "kind": "ruling",
+      "ref": "req-01M8W67FQB1TMJQD9FVS08RKN0",
+      "session": "operator"
+    },
+    {
+      "id": "mail-01M8W67GDB3KSAYFB5V444K9YH",
+      "ts": "2026-12-02T20:13:11Z",
+      "from": "claude-tip-corner-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M8W67GCWF5XY8ZZ9CFKS1XMF",
+      "session": "claude-tip-corner-owner"
+    },
+    {
+      "id": "mail-01M8W67GVJZDBGDD48Y5MQ18EW",
+      "ts": "2026-12-02T20:13:11Z",
+      "from": "operator",
+      "to": "claude-tip-corner-owner",
+      "kind": "ruling",
+      "ref": "req-01M8W67GCWF5XY8ZZ9CFKS1XMF",
+      "session": "operator"
+    },
+    {
+      "id": "mail-01M8W67H4FJ28TFRD8T2VXK1CP",
+      "ts": "2026-12-02T20:13:12Z",
+      "from": "claude-tip-corner-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M8W67H40RE7JBH9HD10HXD63",
+      "session": "claude-tip-corner-owner"
+    },
+    {
+      "id": "mail-01M8W67HJ3BCHD87QBSBMXNAP2",
+      "ts": "2026-12-02T20:13:12Z",
+      "from": "operator",
+      "to": "claude-tip-corner-owner",
+      "kind": "ruling",
+      "ref": "req-01M8W67H40RE7JBH9HD10HXD63",
+      "session": "operator"
+    },
+    {
+      "id": "mail-01M8W67HTTE0NAXPZHTFMDK3J5",
+      "ts": "2026-12-02T20:13:12Z",
+      "from": "claude-tip-corner-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M8W67HT957Q3NRNG97Q7731A",
+      "session": "claude-tip-corner-owner"
+    },
+    {
+      "id": "mail-01M8W67J846ADP8Z83M7G7ZR9X",
+      "ts": "2026-12-02T20:13:13Z",
+      "from": "operator",
+      "to": "claude-tip-corner-owner",
+      "kind": "ruling",
+      "ref": "req-01M8W67HT957Q3NRNG97Q7731A",
       "session": "operator"
     }
   ]
