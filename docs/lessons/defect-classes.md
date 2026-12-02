@@ -3090,3 +3090,21 @@ not added to every-push checks. This register remains an always-loaded control.
   - The renderer refuses (exit 3, `RENDER-MARKDOWN.REFUSED`) to overwrite an HTML file without its stamp. `--force` overrides.
   - `tests/test_render_markdown_guard.py` was observed failing on the unfixed renderer (2 of 3) and passes after.
   - Pack-level script, so the same fix should go upstream via `/extendaibundle`.
+
+**PERF-BUDGET-UNMEASURED · 2026-11-30 · Controlled · A spec states a performance budget for a new computation, and the computation lands with correctness tests only, so the first consumer discovers it is 100× over.**
+- **Signature:** a spec or design row such as "rebuild < 2 ms per edge" or "≥ 60 fps while dragging", with no test or emitted measurement that reads the time of that call.
+- **Instance:** the tip-corner kernel (`TipCornerMath`, stage 1) sized each blend with a bisection over arc length, and inverted each arc length with a second 60-step bisection over Gauss–Legendre integrals.
+  - Spec A7 allows 2 ms per edge.
+  - Track B measured 6–12 s per corner-state call and 192 ms per drag frame.
+  - The kernel tests took ~230 s, which was itself a signal no one read.
+- **Sweep:**
+  - **Spec rounded-wing-tips A7 Performance row:** no measurement existed. Controlled now.
+  - **Other specs' performance rows:** `ProofBudget` (Geometry) already has `ProofBudgetTests`. Other A7-style rows were not swept in this track and are a follow-up.
+- **Why it survives:**
+  - The Testing-Strategy union covers correctness, and the instrumentation standard (IO1) says a feature is not done until its behaviour is measurable.
+  - But the kernel author wrote the budget into the spec and never into a check.
+  - The nested search was costed by reasoning ("60 steps is cheap"), not measured. That is the inference the instrumentation standard forbids.
+- **Control (rung: automated control, landed 2026-11-30):**
+  - `TipCorner_Perf_BlendBuildAndSearchesMeasured` prints `MEASURE tip-corner ms: …` medians on every harness run.
+  - It fails above ceilings about 5× the Debug measurement: 100 ms for two blends, 3 s for the searches. Both are far below the 6–12 s regression.
+  - Observed failing on the pre-fix kernel (track B's worktree, Release): `two blends 94.45, max radius 5957.79, round tip 5731.56` ms, FAIL on the search ceilings. Passing after the fix (Release): 1.93, 33.29 and 63.35 ms. The 100 ms two-blend ceiling alone would catch the old kernel only in Debug (~10× slower), which is what CI runs.

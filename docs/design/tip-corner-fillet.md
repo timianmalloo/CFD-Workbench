@@ -258,5 +258,24 @@ Then the full ring and the join.
 
 | Stage | State |
 |---|---|
-| 1. Grammar + kernel | Done. T-TC-01, 02, 03 and 06 pass. Mutants `d = 0` and `b − 0.1` are killed. |
-| 2–6 | Pending |
+| 1. Grammar + kernel | Done (13cf52e9). T-TC-01, 02, 03 and 06 pass. Mutants `d = 0` and `b − 0.1` are killed. |
+| Kernel speed | Done (c9dcd66e). Track B measured 6–12 s per corner-state call and 192 ms per drag frame. Sizing now bisects on `u`; the rule is unchanged. Release measurements: 1.9 ms for two blends, 33 ms for the largest-radius search, 63 ms for Round tip. `TipCorner_Perf_*` prints them and fails on a regression. |
+| 3–4. Session + Notebook (track B) | Merged (b36c1adb). T-TC-04, 07 and 08 were each observed red first. |
+| 2. Compute readers + analysis (track A) | Merged (be1a7f5d). T-TC-05 (7 Core checks) and 3 Analysis checks were each observed red first. Mutant `Edge()` → authored is killed. |
+| 5. Desktop (track C) | In progress |
+
+**Doc deltas from the tracks:**
+- **§3.5 Placement and loft.** When corners exist, a nested station family replaces the sine clustering: even steps in η up to the blend start, then `1 − (1 − η_s)·w³` outboard. Each coarse station is also in the `n → 2n − 1` refinement, which is what lets the STL deviation check converge. CAD export adds 16 initial stations per blend.
+- **§3.8 Analysis needs direct changes,** correcting the design's earlier "no direct change":
+  - blend strips get stored reason `ANA-TIP-BLEND` (approved, Ruling 279; listed in ADR 0011 Amendment 1);
+  - `Labels` rows and `SectionTier` blend counts;
+  - strips are marked from the innermost blend start only (`simplify:`).
+- **Public Core API added:**
+  - Track A: `Planform.TipBlends`, `TipBlendSpan`, `TipCornerView`, `CurveView.Corner` / `.Degree`.
+  - Track B: `AuthoringSession.SetTipCornerRadius` / `SetTipCornerShape`, `TipCornerState.Of`, `GestureLimit.FlatTipEdge`, `TipChord.HoldFlatTemplate`.
+- **Notebook:** the radius range is 0–200 mm, and 0 means sharp.
+
+**Open items:**
+- `Planform.Probe` still reads the authored rails, so the CAD `tip_chord` readout shows the corner chord.
+- Candidates certified on the sharp outline in projects saved before this change fail handoff with `DOC-INTEGRITY` (untested).
+- A drag of an interior point that eats the flat is refused at release, not held during the gesture.

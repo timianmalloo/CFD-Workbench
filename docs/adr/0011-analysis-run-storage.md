@@ -113,3 +113,20 @@ review-suggested: []
 `RecordRun_StripGap_Refused`, `Tamper_EditedStripValue_RunUnavailable`, `Tamper_StoredKeySetToCurrent_RunUnavailable`,
 `Retention_PruneThenUndo_TombstoneReadsPruned`, `Store_SizeAtStripCap_UnderDocLimit`,
 `Store_HundredThousandStrips_RefusedDocSize`. Each has its mutant in design §18.8.
+
+## Amendment 1 — stored strip reason codes (Ruling 279, 2026-12-02)
+
+A strip row may carry `provisional: true` and a `provisionalReason` code (`StripLoad.ProvisionalReason`, written only
+when set). The stored codes are a closed set:
+
+| Code | Since | Meaning |
+|---|---|---|
+| `ANA-TIP-PROVISIONAL` | Ruling 77(5) | The outermost strip of each half. Not judged. |
+| `ANA-PANEL-UNDERREAD` | 71a7cc57 (2026-10-05) | The panel method under-reads this strip. Its verdict is provisional. |
+| `ANA-TIP-BLEND` | Ruling 279 | The strip's midpoint lies outboard of a tip-corner blend start (FoilDSL 4.3 `corners`). Not judged, and it never governs. |
+
+**The change is additive.** A record written before Ruling 279 has no `ANA-TIP-BLEND` row and reads unchanged. An older reader shows the code's strips with the plain tip "Not judged" label. `Labels.NotJudged` maps any reason it
+does not know to that label, so the strip is never judged. No migration and no record-version bump are needed.
+
+**Integrity is unchanged.** The code is part of the strip row, so the record's integrity check covers it as before.
+Editing a stored code makes the run unavailable (`Tamper_EditedStripValue_RunUnavailable`).
