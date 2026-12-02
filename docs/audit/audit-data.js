@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-02T21:40:08Z",
+  "generated": "2026-12-02T21:48:45Z",
   "audit": [
     {
       "actor": null,
@@ -46800,6 +46800,35 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-02T21:31:59Z",
       "duration_seconds": 489.0
+    },
+    {
+      "id": "al-01M8WBPGD1MB5TC4P53Y3XERJD",
+      "shortname": "join-drag-holds-at-flat",
+      "datetime": "2026-12-02T21:48:45Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "the join of feat/drag-holds-at-flat into main",
+      "summary": "Ruling 285: drag, nudge and typed single values on LE/TE points of a rounded wing hold where the flat tip edge reaches the minimum, with the flat hold copy; typed group move-by names the most it can move. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/specs/rounded-wing-tips.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join feat/drag-holds-at-flat into main locally",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-02T21:40:15Z",
+      "duration_seconds": 510.0
     }
   ],
   "changes": [
