@@ -1,4 +1,5 @@
 using System.Globalization;
+using CfdWorkbench.Core;
 
 namespace CfdWorkbench.Analysis.Export;
 
@@ -137,6 +138,11 @@ public static class ExportCopy
     public const string TipClosureFlat = "Flat (open)";
     public static string TipClosureRounded(double ratio, double overallSpanMm) =>
         $"Rounded 3D cap (ratio {Fixed(ratio, 2)}) · Overall span {Fixed(overallSpanMm, 1)} mm";
+
+    /// <summary>RTIP2-COPY-09 (proposed): the tip corners line of the Tip closure row, radii at the 0.01 mm typed-length precision.</summary>
+    public static string TipCorners(TipCornerState corners) => corners.Shape == "round"
+        ? "Tip corners: round"
+        : $"Tip corners: LE {Fixed((corners.LeadingRadiusMeters ?? 0) * 1000, 2)} mm · TE {Fixed((corners.TrailingRadiusMeters ?? 0) * 1000, 2)} mm";
 
     public static string Fixed(double value, int decimals) => value.ToString("F" + decimals, CultureInfo.InvariantCulture);
 }

@@ -115,7 +115,8 @@ public sealed record PropertiesContext(
     string? ConditionsSummary = null,    // COPY-280: the collapsed Conditions group's line, from the band's live values
     GroupValueMode GroupMode = GroupValueMode.SetTo,   // design group-move §3.6: the value row's entry mode, kept while the selection is kept
     string? GroupHold = null,            // design group-move §3.3: the applied move and binding point of a group drag in progress
-    StationPanelState? Stations = null); // S1: the slice and station verbs' reasons, the Checking state and the open flyout
+    StationPanelState? Stations = null,  // S1: the slice and station verbs' reasons, the Checking state and the open flyout
+    TipCornerState? TipCorners = null);  // the accepted revision's tip-corner facts (spec B1); null while they are computed
 
 /// <summary>What the controller knows about the slice and station verbs: why they are unavailable, the Checking state and the open flyout.</summary>
 public sealed record StationPanelState(string? AddReason, string? RemoveReason, bool Checking, WorkbenchController.StationFlyout? Flyout, string? MatchReason = null);
@@ -622,7 +623,7 @@ public static class PropertiesView
             || selection is Selection.Station tipStation && tipStation.Index >= 0 && tipStation.Index < projection.Assignments.Count && tipStation.Eta == 1.0
             || selection is Selection.Points { Items.Count: 1 } tipPt && curves is not null && Find(curves, tipPt.Items[0]) is { Curve: "leading" or "trailing", Role: PointRole.TipEnd or PointRole.TipHandle };
         if (showTipGroup)
-            groups.Add(TipGroup(projection, estimates, plan, curves, context.NotChecked));
+            groups.Add(TipGroup(projection, estimates, plan, curves, context.NotChecked, context.TipCorners));
         var banner = context.NotChecked && selection is Selection.Points
             ? new RowMessage(PropertyCopy.NotChecked, MessageKind.Warning) : null;
         var (wing, availability) = Wing(projection, estimates, mode, context);
@@ -746,26 +747,51 @@ public static class PropertiesView
         return new SelectionIdentity(IdentityGlyph.Foil, name, "Foil · nothing selected");
     }
 
+    /// <summary>
+    /// The Tip group (docs/specs/rounded-wing-tips.md B1): Corner shape, the two corner radii (editable under Sharp and Rounded
+    /// corners, so one typed value rounds a sharp wing with no prerequisite row: the PREREQ-MODE-HIDES-EDIT control), the
+    /// read-only blend, corner-chord and flat readouts, the 4.2 tangent rows only on an edge that already has a vertical tip
+    /// tangent, then the 3D cap rows. <paramref name="corners"/> is null while the revision's facts are computed: the radii are
+    /// then read from the plan and the readouts are Unavailable, never a stale number.
+    /// </summary>
     private static PropertyGroup TipGroup(AuthoredProjection projection, WingEstimates? estimates, PlanformView? plan,
-        Func<string, CurveView?>? curves, bool readOnly)
+        Func<string, CurveView?>? curves, bool readOnly, TipCornerState? corners)
     {
         var leading = plan?.Leading ?? curves?.Invoke("leading");
         var trailing = plan?.Trailing ?? curves?.Invoke("trailing");
         bool leVertical = IsVerticalTipRail(leading);
         bool teVertical = IsVerticalTipRail(trailing);
-        double leRadiusMeters = SafeTipRadiusMeters(leading);
-        double teRadiusMeters = SafeTipRadiusMeters(trailing);
         bool rounded = string.Equals(projection.Tip, "rounded", StringComparison.Ordinal);
         double capRatio = projection.TipCapRatio ?? TipCapMath.DefaultCapRatio;
+        string shape = corners?.Shape ?? (leading?.Corner is not null || trailing?.Corner is not null ? "radius" : "sharp");
 
         var rows = new List<PropertyRow>
         {
-            TipTangentRow("tip:le-tangent", TipCopy.LeTangentLabel, leVertical, readOnly),
-            TipRadiusRow("tip:le-radius", TipCopy.LeRadiusLabel, leRadiusMeters, leVertical, readOnly),
-            TipTangentRow("tip:te-tangent", TipCopy.TeTangentLabel, teVertical, readOnly),
-            TipRadiusRow("tip:te-radius", TipCopy.TeRadiusLabel, teRadiusMeters, teVertical, readOnly),
-            TipCapRow(rounded, readOnly)
+            CornerShapeRow(shape, readOnly || leVertical && teVertical),
+            CornerRadiusRow("tip:le-corner", TipCopy.LeCornerLabel, corners?.LeadingRadiusMeters ?? leading?.Corner?.RadiusMeters ?? 0,
+                corners?.LeadingMaxRadiusMeters, shape, leVertical, readOnly),
+            CornerRadiusRow("tip:te-corner", TipCopy.TeCornerLabel, corners?.TrailingRadiusMeters ?? trailing?.Corner?.RadiusMeters ?? 0,
+                corners?.TrailingMaxRadiusMeters, shape, teVertical, readOnly)
         };
+        if (leVertical)
+        {
+            rows.Add(TipTangentRow("tip:le-tangent", TipCopy.LeTangentLabel, readOnly));
+            rows.Add(TipRadiusRow("tip:le-radius", TipCopy.LeRadiusLabel, SafeTipRadiusMeters(leading!), readOnly));
+        }
+        if (teVertical)
+        {
+            rows.Add(TipTangentRow("tip:te-tangent", TipCopy.TeTangentLabel, readOnly));
+            rows.Add(TipRadiusRow("tip:te-radius", TipCopy.TeRadiusLabel, SafeTipRadiusMeters(trailing!), readOnly));
+        }
+        rows.Add(Length("tip:le-blend", TipCopy.LeBlendLabel, corners?.LeadingBlendMeters ?? double.NaN));
+        rows.Add(Length("tip:te-blend", TipCopy.TeBlendLabel, corners?.TrailingBlendMeters ?? double.NaN));
+        rows.Add(Length("tip:corner-chord", TipCopy.CornerChordLabel, corners?.CornerChordMeters ?? double.NaN));
+        rows.Add(Length("tip:flat", TipCopy.FlatLabel, corners?.FlatTipEdgeMeters ?? double.NaN) with
+        {
+            Description = corners is null ? null : shape == "round" ? TipCopy.KeepsMinimum(corners.MinimumMeters) : TipCopy.FlatMinimum(corners.MinimumMeters),
+            DescriptionAlwaysVisible = corners is not null
+        });
+        rows.Add(TipCapRow(rounded, readOnly));
         if (rounded)
         {
             rows.Add(readOnly
@@ -792,42 +818,76 @@ public static class PropertiesView
                 DescriptionAlwaysVisible = true
             });
         }
-        string summary = rounded
-            ? $"{TipCopy.CapRounded} ({Quantity.Typed(capRatio)})"
-            : leVertical || teVertical ? TipCopy.TangentVertical : TipCopy.CapFlat;
-        return new PropertyGroup("tip", TipCopy.GroupHeading, summary, true, rows, []);
+        string cornerSummary = leVertical || teVertical ? TipCopy.TangentVertical : ShapeText(shape);
+        string capSummary = rounded ? $"{TipCopy.CapRounded} ({Quantity.Typed(capRatio)})" : TipCopy.CapFlat;
+        return new PropertyGroup("tip", TipCopy.GroupHeading, $"{cornerSummary} · {capSummary}", true, rows, []);
+    }
+
+    private static string ShapeText(string shape) => shape switch
+    {
+        "round" => TipCopy.ShapeRound,
+        "radius" => TipCopy.ShapeRounded,
+        _ => TipCopy.ShapeSharp
+    };
+
+    private static PropertyRow CornerShapeRow(string shape, bool readOnly) => readOnly
+        ? Prose("tip:corner-shape", TipCopy.CornerShapeLabel, ShapeText(shape)) with { State = RowState.Locked }
+        : new PropertyRow
+        {
+            Key = "tip:corner-shape",
+            Label = TipCopy.CornerShapeLabel,
+            Kind = RowKind.Choice,
+            Value = shape,
+            Options = [new RowOption("sharp", TipCopy.ShapeSharp), new RowOption("radius", TipCopy.ShapeRounded), new RowOption("round", TipCopy.ShapeRound)],
+            AutomationName = TipCopy.CornerShapeLabel
+        };
+
+    /// <summary>
+    /// A corner radius: an input under Sharp and Rounded corners with its limit note (0.01 mm), read-only "Set by Round tip"
+    /// under Round tip, read-only with RTIP2-COPY-08 on an edge that uses the 4.2 vertical tip tangent.
+    /// </summary>
+    private static PropertyRow CornerRadiusRow(string key, string label, double radiusMeters, double? maxMeters, string shape,
+        bool legacy, bool readOnly)
+    {
+        string? locked = legacy ? TipCopy.LegacyTangent : shape == "round" ? TipCopy.SetByRoundTip : null;
+        if (locked is not null || readOnly)
+            return Length(key, label, radiusMeters, locked: true) with
+            {
+                HelperText = locked,
+                Message = locked is null ? null : new RowMessage(locked, MessageKind.Reason)
+            };
+        return LengthInput(key, label, radiusMeters, $"{label} in millimetres", null, nudge: true) with
+        {
+            Description = TipCopy.CornerRadiusHelp,
+            Message = maxMeters is { } max ? new RowMessage(TipCopy.MaxHere(max), MessageKind.Info) : null
+        };
     }
 
     private static bool IsVerticalTipRail(CurveView? rail) =>
         rail is { Points.Count: >= 4 } && rail.Points[^1].Kind == TangentKind.Vertical && rail.Points[^2].Eta == 1.0;
 
-    private static double SafeTipRadiusMeters(CurveView? rail)
+    private static double SafeTipRadiusMeters(CurveView rail)
     {
-        if (rail is null) return double.PositiveInfinity;
         try { return CfdWorkbench.Core.Planform.TipRadiusMeters(rail); }
         catch (InvalidOperationException) { return double.NaN; }
     }
 
-    private static PropertyRow TipTangentRow(string key, string label, bool vertical, bool readOnly) => readOnly
-        ? Prose(key, label, vertical ? TipCopy.TangentVertical : TipCopy.TangentFree) with { State = RowState.Locked }
+    /// <summary>A 4.2 tip tangent row, shown only on an edge whose tip tangent is already vertical (so it can be set to Free).</summary>
+    private static PropertyRow TipTangentRow(string key, string label, bool readOnly) => readOnly
+        ? Prose(key, label, TipCopy.TangentVertical) with { State = RowState.Locked }
         : new PropertyRow
         {
             Key = key,
             Label = label,
             Kind = RowKind.Choice,
-            Value = vertical ? "vertical" : "free",
+            Value = "vertical",
             Options = [new RowOption("free", TipCopy.TangentFree), new RowOption("vertical", TipCopy.TangentVertical)],
             AutomationName = label
         };
 
-    private static PropertyRow TipRadiusRow(string key, string label, double radiusMeters, bool vertical, bool readOnly)
-    {
-        if (vertical && !readOnly)
-            return LengthInput(key, label, radiusMeters, $"{label} in millimetres", null, nudge: false) with { MustBePositive = true };
-        if (double.IsPositiveInfinity(radiusMeters))
-            return Prose(key, label, TipCopy.StraightRadius) with { State = readOnly ? RowState.Locked : RowState.Normal };
-        return Length(key, label, radiusMeters, locked: readOnly);
-    }
+    private static PropertyRow TipRadiusRow(string key, string label, double radiusMeters, bool readOnly) => readOnly
+        ? Length(key, label, radiusMeters, locked: true)
+        : LengthInput(key, label, radiusMeters, $"{label} in millimetres", null, nudge: false) with { MustBePositive = true };
 
     private static PropertyRow TipCapRow(bool rounded, bool readOnly) => readOnly
         ? Prose("tip:cap", TipCopy.CapLabel, rounded ? TipCopy.CapRounded : TipCopy.CapFlat) with { State = RowState.Locked }

@@ -108,7 +108,9 @@ public partial class PropertiesPane : UserControl
         var tipLeRadiusInput = new TextBox { Name = "TipLeRadiusInput" };
         var tipTeRadiusInput = new TextBox { Name = "TipTeRadiusInput" };
         var tipCapRatioInput = new TextBox { Name = "TipCapRatioInput" };
-        foreach (var extraBox in new[] { tipLeRadiusInput, tipTeRadiusInput, tipCapRatioInput })
+        var tipLeCornerInput = new TextBox { Name = "TipLeCornerInput" };
+        var tipTeCornerInput = new TextBox { Name = "TipTeCornerInput" };
+        foreach (var extraBox in new[] { tipLeRadiusInput, tipTeRadiusInput, tipCapRatioInput, tipLeCornerInput, tipTeCornerInput })
         {
             extraBox.Classes.Add("prop-b");
             FieldPool.Children.Add(extraBox);
@@ -124,7 +126,9 @@ public partial class PropertiesPane : UserControl
             ["h:length"] = HandleLengthInput,
             ["tip:le-radius"] = tipLeRadiusInput,
             ["tip:te-radius"] = tipTeRadiusInput,
-            ["tip:cap-ratio"] = tipCapRatioInput
+            ["tip:cap-ratio"] = tipCapRatioInput,
+            ["tip:le-corner"] = tipLeCornerInput,
+            ["tip:te-corner"] = tipTeCornerInput
         };
         foreach (var box in pooledInputs.Values)
         {
@@ -140,7 +144,8 @@ public partial class PropertiesPane : UserControl
         var tipLeTangentControl = new ComboBox { Name = "TipLeTangentControl" };
         var tipTeTangentControl = new ComboBox { Name = "TipTeTangentControl" };
         var tipCapControl = new ComboBox { Name = "TipCapControl" };
-        foreach (var extraCombo in new[] { tipLeTangentControl, tipTeTangentControl, tipCapControl })
+        var tipCornerShapeControl = new ComboBox { Name = "TipCornerShapeControl" };
+        foreach (var extraCombo in new[] { tipLeTangentControl, tipTeTangentControl, tipCapControl, tipCornerShapeControl })
         {
             extraCombo.Classes.Add("prop-b");
             FieldPool.Children.Add(extraCombo);
@@ -152,7 +157,8 @@ public partial class PropertiesPane : UserControl
             ["sec:intent"] = intentField,
             ["tip:le-tangent"] = new EnumField(tipLeTangentControl, "tip:le-tangent|Choice", TipCopy.LeTangentLabel),
             ["tip:te-tangent"] = new EnumField(tipTeTangentControl, "tip:te-tangent|Choice", TipCopy.TeTangentLabel),
-            ["tip:cap"] = new EnumField(tipCapControl, "tip:cap|Choice", TipCopy.CapLabel)
+            ["tip:cap"] = new EnumField(tipCapControl, "tip:cap|Choice", TipCopy.CapLabel),
+            ["tip:corner-shape"] = new EnumField(tipCornerShapeControl, "tip:corner-shape|Choice", TipCopy.CornerShapeLabel)
         };
 
         TryAgainButton.Click += (_, _) =>
@@ -326,6 +332,7 @@ public partial class PropertiesPane : UserControl
                 GroupMode: groupMode,
                 GroupHold: controller.GroupHold,
                 Stations: controller.StationPanel,
+                TipCorners: controller.TipCorners,
                 ConditionsSummary: controller.IsAnalysis ? CfdWorkbench.Analysis.Labels.ConditionsSummary(
                     controller.AnalysisOperatingPoint.Speed, controller.AnalysisWater, controller.AnalysisUnits) : null);
             string key = SelectionKey(controller.Selection);
@@ -844,7 +851,7 @@ public partial class PropertiesPane : UserControl
         Grid.SetColumn(messageText, 1);
         var messageGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Children = { messageIcon, messageText } };
         HyperlinkButton? useLink = null;
-        if (row.Key is "w:root" or "w:tip" or "p:aft" or "p:from" or "tip:le-radius" or "tip:te-radius" && row.Kind == RowKind.Input)
+        if (row.Key is "w:root" or "w:tip" or "p:aft" or "p:from" or "tip:le-radius" or "tip:te-radius" or "tip:le-corner" or "tip:te-corner" && row.Kind == RowKind.Input)
         {
             useLink = new HyperlinkButton { Name = Part("UseLimit", row.Key), IsVisible = false };
             useLink.Classes.Add("prop-crumb");
@@ -1351,14 +1358,22 @@ public partial class PropertiesPane : UserControl
                 break;
             case Key.Up or Key.Down when view.Row.Nudge && PropertiesFieldNudge.Active && !Dirty(box) && !errors.ContainsKey(view.Row.Key):
                 e.Handled = true;
-                NudgeStep(view, box, e.Key == Key.Up ? 1 : -1, e.KeyModifiers);
+                if (view.Row.Key is "tip:le-corner" or "tip:te-corner") CornerNudgeStep(view, box, e.Key == Key.Up ? 1 : -1, e.KeyModifiers);
+                else NudgeStep(view, box, e.Key == Key.Up ? 1 : -1, e.KeyModifiers);
                 break;
         }
     }
 
     private void OnInputKeyUp(object? sender, KeyEventArgs e)
     {
-        if (e.Key is not (Key.Up or Key.Down) || run is not { } active || !ReferenceEquals(active.Box, sender)) return;
+        if (e.Key is not (Key.Up or Key.Down)) return;
+        if (cornerRun is { } corner && ReferenceEquals(corner.Box, sender))
+        {
+            e.Handled = true;
+            TrackPending(EndCornerRunAsync(commit: true));
+            return;
+        }
+        if (run is not { } active || !ReferenceEquals(active.Box, sender)) return;
         e.Handled = true;
         TrackPending(EndRunAsync(GestureEnd.KeyUp));
     }
@@ -1369,6 +1384,11 @@ public partial class PropertiesPane : UserControl
         if (run?.Box == box)
         {
             TrackPending(EndRunAsync(GestureEnd.KeyUp));
+            return;
+        }
+        if (cornerRun?.Box == box)
+        {
+            TrackPending(EndCornerRunAsync(commit: true));
             return;
         }
         // UI-39: leaving a field commits it; focus goes where it was sent (pendingControls prevents double-commit after Tab).
@@ -1383,6 +1403,11 @@ public partial class PropertiesPane : UserControl
         if (run?.Box == box)
         {
             TrackPending(EndRunAsync(GestureEnd.Escape));
+            return;
+        }
+        if (cornerRun?.Box == box)
+        {
+            TrackPending(EndCornerRunAsync(commit: false));
             return;
         }
         if (Dirty(box) || errors.ContainsKey(view.Row.Key))
@@ -1422,6 +1447,8 @@ public partial class PropertiesPane : UserControl
                     {
                         "tip:le-radius" => await controller.ApplyTipRadiusAsync("leading", typed / 1000.0),
                         "tip:te-radius" => await controller.ApplyTipRadiusAsync("trailing", typed / 1000.0),
+                        "tip:le-corner" => await controller.ApplyTipCornerRadiusAsync("leading", CornerMeters(typed)),
+                        "tip:te-corner" => await controller.ApplyTipCornerRadiusAsync("trailing", CornerMeters(typed)),
                         "tip:cap-ratio" => await controller.ApplyTipCapAsync("rounded", typed),
                         _ => new CommitOutcome.Refused("DSL-TARGET", "Unsupported tip field.")
                     };
@@ -1440,12 +1467,15 @@ public partial class PropertiesPane : UserControl
             }
             var refused = (CommitOutcome.Refused)outcome;
             if (box.Text != typedText) box.Text = typedText;
-            string? use = refused.Code == "DSL-TIP-RADIUS-BOUNDS" && refused.LimitMeters is { } limit && limit > 0
+            string? use = refused.Code is "DSL-TIP-RADIUS-BOUNDS" or WorkbenchController.TipCornerBoundsCode && refused.LimitMeters is { } limit && limit > 0
                 ? $"{Quantity.TypedLength(limit)} mm" : null;
             return Refuse(view, box, refused.Copy, use);
         }
         finally { pendingControls.Remove(box); }
     }
+
+    /// <summary>A typed corner radius in metres on the 0.01 mm grid that radii and their limits are typed and shown at, so "Use &lt;max&gt; mm" commits exactly Core's limit.</summary>
+    private static double CornerMeters(double typedMillimetres) => Math.Round(typedMillimetres * 100) / 1e5;
 
     private void ChooseGroupMode(GroupValueMode mode)
     {
@@ -1919,6 +1949,55 @@ public partial class PropertiesPane : UserControl
     private sealed record NudgeRun(RowView View, TextBox Box, PointRef Target, Func<string, CurveView?> Start, PlanformView? Plan,
         double Origin, double Value, (double Span, double Aft) Accepted);
 
+    /// <summary>A corner radius nudge run (spec B1): the keys step the field at the house ladder; the key release commits once.</summary>
+    private sealed record CornerRun(RowView View, TextBox Box, string Rail, double Origin, double Value);
+    private CornerRun? cornerRun;
+
+    private void CornerNudgeStep(RowView view, TextBox box, int direction, KeyModifiers modifiers)
+    {
+        if (boundController is not { } controller) return;
+        string rail = view.Row.Key == "tip:le-corner" ? "leading" : "trailing";
+        var facts = controller.TipCorners;
+        if (cornerRun is null)
+        {
+            double origin = (rail == "leading" ? facts?.LeadingRadiusMeters : facts?.TrailingRadiusMeters)
+                            ?? controller.CurveFor(rail)?.Corner?.RadiusMeters ?? 0;
+            cornerRun = new CornerRun(view, box, rail, origin, origin);
+        }
+        // COPY-163: ⌘ (Ctrl on Windows) 0.01, Shift 1, plain 0.1 mm; the run stays on the 0.01 mm grid, between 0 and the largest that fits.
+        double step = modifiers.HasFlag(KeyModifiers.Meta) || modifiers.HasFlag(KeyModifiers.Control) ? 1e-5
+            : modifiers.HasFlag(KeyModifiers.Shift) ? 1e-3 : 1e-4;
+        double max = (rail == "leading" ? facts?.LeadingMaxRadiusMeters : facts?.TrailingMaxRadiusMeters) ?? double.PositiveInfinity;
+        double next = Math.Clamp(Math.Round((cornerRun.Value + direction * step) * 1e5) / 1e5, 0, max);
+        cornerRun = cornerRun with { Value = next };
+        SetShown(box, Quantity.ForField(Quantity.TypedLength(next)));
+    }
+
+    private async Task EndCornerRunAsync(bool commit)
+    {
+        if (cornerRun is not { } active || boundController is not { } controller) return;
+        cornerRun = null;
+        if (commit && active.Value != active.Origin)
+        {
+            CommitOutcome outcome;
+            using (Hold())
+            {
+                try { outcome = await controller.ApplyTipCornerRadiusAsync(active.Rail, active.Value); }
+                catch (Exception) { outcome = new CommitOutcome.Refused("DSL-NOT-ASSESSED", controller.Status); }
+            }
+            if (outcome is CommitOutcome.Refused refused)
+            {
+                string? use = refused.Code == WorkbenchController.TipCornerBoundsCode && refused.LimitMeters is { } limit ? $"{Quantity.TypedLength(limit)} mm" : null;
+                Refuse(active.View, active.Box, refused.Copy, use);
+                return;
+            }
+            errors.Remove(active.View.Row.Key);
+            Reported?.Invoke(new StatusReport(((CommitOutcome.Committed)outcome).Report));
+        }
+        shown.Remove(active.Box);
+        Bind(controller);
+    }
+
 
     // ---------------- Type and Tangent kind: one enum rule (PG-07, PG-19, DR-CELL-2) ----------------
 
@@ -2030,6 +2109,8 @@ public partial class PropertiesPane : UserControl
             return CommitTipTangentAsync(field.Box, view.Row.Key, value == "vertical");
         if (view.Row.Key == "tip:cap")
             return CommitTipCapAsync(field.Box, value);
+        if (view.Row.Key == "tip:corner-shape")
+            return CommitTipCornerShapeAsync(field.Box, view.Row.Value, value);
         if (field == intentField) return CommitIntentAsync(field.Box, value);
         if (view.Row.Target is { Curve: "upper" or "lower" } section)
             return field == kindField
@@ -2062,6 +2143,37 @@ public partial class PropertiesPane : UserControl
             else if (outcome is CommitOutcome.Refused refused)
                 messages[key] = new RowMessage(refused.Copy, MessageKind.Error);
             Bind(controller);
+        }
+        finally { pendingControls.Remove(guard); }
+    }
+
+    /// <summary>Corner shape (spec B1): one commit. Picking Rounded corners from Sharp seeds visible radii (Core) and focuses the LE radius row.</summary>
+    private async Task CommitTipCornerShapeAsync(Control guard, string from, string shape)
+    {
+        if (boundController is not { } controller || !pendingControls.Add(guard)) return;
+        try
+        {
+            CommitOutcome outcome;
+            using (Hold())
+            {
+                try { outcome = await controller.ApplyTipCornerShapeAsync(shape); }
+                catch (Exception) { outcome = new CommitOutcome.Refused("DSL-NOT-ASSESSED", controller.Status); }
+            }
+            if (outcome is CommitOutcome.Committed committed)
+            {
+                foreach (string key in new[] { "tip:corner-shape", "tip:le-corner", "tip:te-corner" })
+                {
+                    messages.Remove(key);
+                    errors.Remove(key);
+                    useValues.Remove(key);
+                }
+                Reported?.Invoke(new StatusReport(committed.Report));
+            }
+            else if (outcome is CommitOutcome.Refused refused)
+                messages["tip:corner-shape"] = new RowMessage(refused.Copy, MessageKind.Error);
+            Bind(controller);
+            if (outcome is CommitOutcome.Committed && from == "sharp" && shape == "radius" && pooledInputs["tip:le-corner"] is { IsEffectivelyVisible: true } le)
+                le.Focus();
         }
         finally { pendingControls.Remove(guard); }
     }

@@ -86,10 +86,23 @@ public sealed class ExportSession
         var parsed = FoilSource.Parse(sourceBytes);
         if (!parsed.IsParsed) return ExportCopy.TipClosureFlat;
         var authored = parsed.Authored();
-        if (authored.Tip != "rounded") return ExportCopy.TipClosureFlat;
+        string corners = TipCornersLine(sourceBytes);
+        if (authored.Tip != "rounded") return ExportCopy.TipClosureFlat + corners;
         double ratio = authored.TipCapRatio ?? TipCapMath.DefaultCapRatio;
         double overallSpanMm = WingEstimates.From(sourceBytes, "accepted", 0).OverallSpanMeters * 1000.0;
-        return ExportCopy.TipClosureRounded(ratio, overallSpanMm);
+        return ExportCopy.TipClosureRounded(ratio, overallSpanMm) + corners;
+    }
+
+    // The exported outline's rounded corners (RTIP2-COPY-09) as a second line; none for sharp corners. The corner facts are read
+    // only when a blend exists, because their largest-radius searches cost tens of milliseconds.
+    private static string TipCornersLine(byte[] sourceBytes)
+    {
+        try
+        {
+            if (Planform.TipBlends(sourceBytes).Count == 0 || TipCornerState.Of(sourceBytes) is not { } state) return "";
+            return "\n" + ExportCopy.TipCorners(state);
+        }
+        catch (ContractError) { return ""; }   // corners that do not fit never reach an export: the gate refuses the revision
     }
 
     public ExportSource Source { get; }

@@ -397,7 +397,7 @@ public sealed class WorkbenchController : IDisposable
                     HistoricalText: selected is { Integrity: RunIntegrity.Intact } &&
                         selected.Run.Outcome is RunOutcome.Completed && RunRecord.RecomputedKey(selected.Run) != Freshness.CurrentKey(current)
                         ? HistoricalBanner(selected.Run, current) : null,
-                    RoundedTipCap: projectionFeed.RoundedTipCap));
+                    RoundedTipCap: projectionFeed.RoundedTipCap, TipBlends: projectionFeed.TipBlends));
             if (AnalysisRunning)
                 view = view with { State = RunState.Running, StatusText = "Analysis: Running", ErrorCard = null };   // a failed attempt's card is not shown while the next one runs
             LayerSet = view.Layers;
@@ -417,7 +417,7 @@ public sealed class WorkbenchController : IDisposable
     /// </summary>
     public sealed record RunFeed(IReadOnlyList<StripVerdict>? Verdicts, IReadOnlyList<StationFrame>? Stations, double? RootThicknessRatio,
         IReadOnlyList<Loads.Vec>? StripNormals, string? Unavailable, SectionTierResult? SectionTier, string? SectionFailureCode = null,
-        bool RoundedTipCap = false);
+        bool RoundedTipCap = false, IReadOnlyList<TipBlendSpan>? TipBlends = null);
 
     private static readonly RunFeed NoFeed = new(null, null, null, null, null, null);
 
@@ -432,19 +432,21 @@ public sealed class WorkbenchController : IDisposable
         byte[]? source = run.Inputs.AcceptedId == current.AcceptedId ? current.Source : sourceOf(run.Inputs.AcceptedId);
         if (source is null) return NoFeed with { Unavailable = Labels.FeedRevisionNotHeld };
         bool roundedTipCap = false;
+        IReadOnlyList<TipBlendSpan>? tipBlends = null;   // the run's own corner blends: strips inside them are "Not judged — tip blend" (RTIP2-COPY-13)
         try
         {
             var parsed = FoilSource.Parse(source);
             roundedTipCap = parsed.IsParsed && parsed.Authored().Tip == "rounded";
+            tipBlends = CfdWorkbench.Core.Planform.TipBlends(source);
             var verdicts = MethodRecord.DeriveVerdicts(run, source);
             var normals = MethodRecord.DeriveNormals(run, source);
             SectionTierResult sectionTier = SectionTier.Derive(run, source);
-            if (run.Settings.SectionEtas is not { Count: > 0 } etas) return new(verdicts, null, null, normals, null, sectionTier, RoundedTipCap: roundedTipCap);
+            if (run.Settings.SectionEtas is not { Count: > 0 } etas) return new(verdicts, null, null, normals, null, sectionTier, RoundedTipCap: roundedTipCap, TipBlends: tipBlends);
             double[] all = etas.Append(0).Distinct().Order().ToArray();
             var frames = Placement.Sections(source, all, [0d, 1d], CancellationToken.None).Select(section => section.Frame).ToArray();
-            return new(verdicts, frames.Where((_, i) => etas.Contains(all[i])).ToArray(), frames[0].ThicknessRatio, normals, null, sectionTier, RoundedTipCap: roundedTipCap);
+            return new(verdicts, frames.Where((_, i) => etas.Contains(all[i])).ToArray(), frames[0].ThicknessRatio, normals, null, sectionTier, RoundedTipCap: roundedTipCap, TipBlends: tipBlends);
         }
-        catch (ContractError error) { return NoFeed with { SectionFailureCode = error.Code, RoundedTipCap = roundedTipCap }; }   // Row 10: the projection tells a failed solve (COPY-358) from no profile (COPY-357)
+        catch (ContractError error) { return NoFeed with { SectionFailureCode = error.Code, RoundedTipCap = roundedTipCap, TipBlends = tipBlends }; }   // Row 10: the projection tells a failed solve (COPY-358) from no profile (COPY-357)
     }
 
     private string HistoricalBanner(AnalysisRun run, CurrentInputs current)
@@ -3002,6 +3004,7 @@ public sealed class WorkbenchController : IDisposable
 
     private void UpdateEstimates()
     {
+        acceptedBytes = null;
         if (Inspection is null)
         {
             Estimates = null;
@@ -3010,6 +3013,7 @@ public sealed class WorkbenchController : IDisposable
         try
         {
             byte[] source = session.Snapshot().Source;
+            acceptedBytes = (Inspection.Authored.Binding.SourceHash, source);
             Estimates = WingEstimates.From(source, "accepted", 0);
         }
         catch
@@ -3874,6 +3878,90 @@ public sealed class WorkbenchController : IDisposable
             : $"{TipCopy.CapLabel} set to {TipCopy.CapFlat}.";
         return new CommitOutcome.Committed(result.AcceptedId!, report);
     });
+
+    /// <summary>
+    /// Sets the FoilDSL 4.3 corner radius of <paramref name="rail"/> (0 = sharp): one commit, one undo step. A refusal carries
+    /// Core's copy (RTIP2-COPY-04/05/06/08) and, on <c>DSL-TIP-CORNER-BOUNDS</c>, the largest radius that fits as
+    /// <see cref="CommitOutcome.Refused.LimitMeters"/>.
+    /// </summary>
+    public Task<CommitOutcome> ApplyTipCornerRadiusAsync(string rail, double radiusMeters) => RunDirectCommandImmediate(() =>
+    {
+        var result = session.SetTipCornerRadius(Guid.NewGuid().ToString("D"), rail, radiusMeters);
+        if (!result.Committed)
+        {
+            string code = result.Code ?? TipCornerBoundsCode;
+            return new CommitOutcome.Refused(code, result.Reason ?? Labels.Refusal(code)) { LimitMeters = result.LimitMeters };
+        }
+        string label = rail == "leading" ? TipCopy.LeCornerLabel : TipCopy.TeCornerLabel;
+        return new CommitOutcome.Committed(result.AcceptedId!, $"{label} {Quantity.TypedLength(result.RadiusMeters ?? radiusMeters)} mm.");
+    });
+
+    /// <summary>Sets the corner shape: <c>sharp</c>, <c>radius</c> (Rounded corners) or <c>round</c> (Round tip). One commit, one undo step.</summary>
+    public Task<CommitOutcome> ApplyTipCornerShapeAsync(string shape) => RunDirectCommandImmediate(() =>
+    {
+        var result = session.SetTipCornerShape(Guid.NewGuid().ToString("D"), shape);
+        if (!result.Committed)
+        {
+            string code = result.Code ?? "DSL-TARGET";
+            return new CommitOutcome.Refused(code, result.Reason ?? Labels.Refusal(code)) { LimitMeters = result.LimitMeters };
+        }
+        string text = shape switch { "sharp" => TipCopy.ShapeSharp, "round" => TipCopy.ShapeRound, _ => TipCopy.ShapeRounded };
+        return new CommitOutcome.Committed(result.AcceptedId!, $"{TipCopy.CornerShapeLabel} set to {text}.");
+    });
+
+    public const string TipCornerBoundsCode = "DSL-TIP-CORNER-BOUNDS";
+
+    /// <summary>
+    /// A plan-view radius drag or nudge run on the accepted revision (spec B1), or null when the radius is not editable here:
+    /// Analysis, Round tip, or a 4.2 vertical tip tangent on this edge. The run previews only; the caller commits once with
+    /// <see cref="ApplyTipCornerRadiusAsync"/>.
+    /// </summary>
+    public TipCornerDrag? BeginTipCornerDrag(string rail)
+    {
+        if (IsAnalysis || AcceptedBytes() is not { } accepted) return null;
+        var facts = TipCorners;
+        double? max = rail == "leading" ? facts?.LeadingMaxRadiusMeters : facts?.TrailingMaxRadiusMeters;
+        try { return TipCornerDrag.Begin(accepted.Source, rail, max); }
+        catch (ContractError) { return null; }
+    }
+
+    // The accepted bytes UpdateEstimates already read for this revision. Reading them again through session.Snapshot() would
+    // record a document.snapshot event each time the pane or the plan asks, after the edit that made the revision.
+    private (string Hash, byte[] Source)? acceptedBytes;
+
+    private (string Hash, byte[] Source)? AcceptedBytes() =>
+        Inspection is { } inspection && acceptedBytes is { } held && held.Hash == inspection.Authored.Binding.SourceHash ? held : null;
+
+    private (string Hash, Task<TipCornerState?> Facts)? tipCorners;
+
+    /// <summary>
+    /// The accepted revision's tip-corner facts (spec B1 rows), or null while they are computed or when there is no foil.
+    /// The largest-radius searches cost 35-70 ms (Release), so they run once per accepted revision off the UI thread and the
+    /// controller notifies when they land; a drag frame never asks for them.
+    /// </summary>
+    public TipCornerState? TipCorners => TipCornersTask() is { IsCompletedSuccessfully: true } task ? task.Result : null;
+
+    /// <summary>
+    /// Raised on the UI thread when <see cref="TipCorners"/> lands for the current revision. Narrower than <see cref="Changed"/>:
+    /// only the views that show the facts refresh, so a late landing re-reads nothing else (no document.snapshot after an edit).
+    /// </summary>
+    public event Action? TipCornersChanged;
+
+    /// <summary>Completes when <see cref="TipCorners"/> holds the current accepted revision's facts.</summary>
+    public Task TipCornersReady => TipCornersTask() ?? Task.CompletedTask;
+
+    private Task<TipCornerState?>? TipCornersTask()
+    {
+        if (AcceptedBytes() is not { } accepted) return null;
+        if (tipCorners is { } cached && cached.Hash == accepted.Hash) return cached.Facts;
+        byte[] source = accepted.Source;
+        string hash = accepted.Hash;
+        var facts = Task.Run(() => TipCornerState.Of(source));
+        tipCorners = (hash, facts);
+        facts.ContinueWith(_ => OnUiThread(() => { if (tipCorners is { } now && ReferenceEquals(now.Facts, facts) && !disposed) TipCornersChanged?.Invoke(); }),
+            CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+        return facts;
+    }
 
     /// <summary>
     /// Fast in-memory wing-dimension commit: applies the B-spline algebra directly and dispatches the slow

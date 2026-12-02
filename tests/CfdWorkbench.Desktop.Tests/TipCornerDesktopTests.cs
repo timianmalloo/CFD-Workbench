@@ -1,0 +1,457 @@
+using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using CfdWorkbench.Analysis;
+using CfdWorkbench.Core;
+using CfdWorkbench.Desktop.Panes;
+using CfdWorkbench.Desktop.Shell;
+
+namespace CfdWorkbench.Desktop.Tests;
+
+/// <summary>
+/// Tip corners on the Desktop (docs/design/tip-corner-fillet.md §5 T-TC-09 / T-TC-10, spec docs/specs/rounded-wing-tips.md B1).
+/// T-TC-09 drives the Properties pane's own input, never the controller: the control for PREREQ-MODE-HIDES-EDIT (US-RT6).
+/// T-TC-10 drives the plan canvas's pointer and keyboard paths. The Analysis check reads the Desktop projection path.
+/// </summary>
+public static class TipCornerDesktopTests
+{
+    public static void Run()
+    {
+        DesktopChecks.Check("T_TC_09_PaneTypedRadiusRoundsAFreshSharpWing", CheckTypedRadiusRounds);
+        DesktopChecks.Check("T_TC_09_PaneRefusalUseMaxAndRoundTipReadOnly", CheckRefusalUseMaxAndRoundTip);
+        DesktopChecks.Check("T_TC_09_LegacyVerticalFileShowsTangentRows", CheckLegacyTangentRows);
+        DesktopChecks.Check("T_TC_09_PaneRadiusNudgeCommitsOnKeyRelease", CheckPaneNudge);
+        DesktopChecks.Check("T_TC_10_PlanRadiusHandlesDottedOutlineAndTicks", CheckPlanHandles);
+        DesktopChecks.Check("T_TC_10_PlanKeyboardNudgeCommitsOnce", CheckKeyboardNudge);
+        DesktopChecks.Check("T_TC_10_PlanRadiusDragCommitsOnceAndEscapeAddsNoUndo", CheckRadiusDrag);
+        DesktopChecks.Check("T_TC_AnalysisDesktopPathMarksBlendStrips", CheckAnalysisBlends);
+        DesktopChecks.Check("T_TC_ExportSummaryNamesTipCorners", CheckExportSummary);
+    }
+
+    private static void CheckTypedRadiusRounds()
+    {
+        WithShell((controller, host, window) =>
+        {
+            controller.Select(new Selection.Foil());
+            var state = Ready(controller, window);
+            if (state.Shape != "sharp") throw new InvalidOperationException("fixture: the example wing opens sharp, got " + state.Shape);
+            var shape = Need<ComboBox>(host.Properties, "TipCornerShapeControl");
+            if (!shape.IsEffectivelyVisible || (shape.SelectedItem as ComboBoxItem)?.Tag as string != "sharp")
+                throw new InvalidOperationException("Corner shape must show Sharp on a fresh wing");
+            var before = controller.Planform!.Leading.Samples.ToArray();
+            double radius = Grid(Math.Min(0.003, state.LeadingMaxRadiusMeters / 2));
+
+            // US-RT6: one typed value, no other row touched.
+            var le = Need<TextBox>(host.Properties, "TipLeCornerInput");
+            if (!le.IsEffectivelyVisible || !le.IsEffectivelyEnabled) throw new InvalidOperationException("LE corner radius must be an editable input on a sharp wing");
+            Type(host, window, le, Mm(radius));
+
+            string source = controller.AcceptedSource;
+            if (!source.StartsWith("foildsl \"4.3\"", StringComparison.Ordinal) || !source.Contains("corners", StringComparison.Ordinal))
+                throw new InvalidOperationException("The typed radius did not write a corners clause:\n" + source[..Math.Min(400, source.Length)]);
+            var after = controller.Planform!.Leading;
+            if (after.Corner is not { } corner || Math.Abs(corner.RadiusMeters - radius) > 1e-9)
+                throw new InvalidOperationException($"LE corner not rounded at {radius}: {after.Corner?.RadiusMeters}");
+            if (after.Samples.SequenceEqual(before)) throw new InvalidOperationException("The plan outline did not change");
+            var rounded = Ready(controller, window);
+            if (rounded.Shape != "radius") throw new InvalidOperationException("Typing > 0 on Sharp must make it Rounded corners, got " + rounded.Shape);
+            if ((Need<ComboBox>(host.Properties, "TipCornerShapeControl").SelectedItem as ComboBoxItem)?.Tag as string != "radius")
+                throw new InvalidOperationException("Corner shape row must read Rounded corners after the typed radius");
+            foreach (string key in new[] { "tip:le-blend", "tip:te-blend", "tip:corner-chord", "tip:flat" })
+                if (Row(host, key) is not { Kind: RowKind.Fact }) throw new InvalidOperationException($"Read-only row {key} missing");
+            if (Row(host, "tip:le-tangent") is not null || Row(host, "tip:le-radius") is not null)
+                throw new InvalidOperationException("The old radius-behind-tangent rows must be gone on a non-legacy file");
+
+            // Typing 0 on both edges switches the shape back to Sharp.
+            Type(host, window, Need<TextBox>(host.Properties, "TipLeCornerInput"), "0");
+            if (Ready(controller, window).Shape != "sharp" || controller.AcceptedSource.Contains("corners", StringComparison.Ordinal))
+                throw new InvalidOperationException("0 on both edges must make the tip Sharp and remove the clause");
+        });
+    }
+
+    private static void CheckRefusalUseMaxAndRoundTip()
+    {
+        WithShell((controller, host, window) =>
+        {
+            controller.Select(new Selection.Foil());
+            var state = Ready(controller, window);
+            byte[] accepted = Encoding.UTF8.GetBytes(controller.AcceptedSource);
+            var le = Need<TextBox>(host.Properties, "TipLeCornerInput");
+            Type(host, window, le, Mm(state.LeadingMaxRadiusMeters + 0.005));
+            if (!Encoding.UTF8.GetBytes(controller.AcceptedSource).AsSpan().SequenceEqual(accepted))
+                throw new InvalidOperationException("A refused radius changed the accepted bytes");
+            var message = Need<TextBlock>(host.Properties, "Message_tip_le_corner");
+            if (message.Text?.Contains("Largest that fits: " + Mm(state.LeadingMaxRadiusMeters) + " mm", StringComparison.Ordinal) != true)
+                throw new InvalidOperationException("Refusal must name the largest radius that fits: " + message.Text);
+            var use = Need<HyperlinkButton>(host.Properties, "UseLimit_tip_le_corner");
+            if (!use.IsVisible || use.Content as string != $"Use {Mm(state.LeadingMaxRadiusMeters)} mm")
+                throw new InvalidOperationException($"Use-max link missing or wrong: visible={use.IsVisible} '{use.Content}'");
+            use.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, use));
+            DesktopChecks.PumpToCompletion(host.Properties.Pending, "use max", TimeSpan.FromSeconds(30));
+            var used = Ready(controller, window);
+            if (used.LeadingRadiusMeters is not { } committed || Math.Abs(committed - state.LeadingMaxRadiusMeters) > 1e-12)
+                throw new InvalidOperationException($"Use max must commit exactly {state.LeadingMaxRadiusMeters}, got {used.LeadingRadiusMeters}");
+
+            // Round tip through the pane's picker: the radius rows turn read-only with "Set by Round tip".
+            var shape = Need<ComboBox>(host.Properties, "TipCornerShapeControl");
+            shape.Focus();
+            shape.SelectedItem = shape.Items.OfType<ComboBoxItem>().Single(item => item.Tag as string == "round");
+            shape.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Source = shape, Key = Key.Enter });
+            DesktopChecks.PumpToCompletion(host.Properties.Pending, "round tip", TimeSpan.FromSeconds(30));
+            if (Ready(controller, window).Shape != "round") throw new InvalidOperationException("Round tip did not commit");
+            foreach (string key in new[] { "tip:le-corner", "tip:te-corner" })
+                if (Row(host, key) is not { Kind: RowKind.Fact, State: RowState.Locked, Message.Text: TipCopy.SetByRoundTip, Unit: "mm" })
+                    throw new InvalidOperationException($"{key} must be read-only 'Set by Round tip' under Round tip");
+            if (host.Properties.GetVisualDescendants().OfType<TextBox>().Any(box => box.Name == "TipLeCornerInput" && box.IsEffectivelyVisible))
+                throw new InvalidOperationException("The LE corner input must be hidden under Round tip");
+            if (Row(host, "tip:flat") is not { Description: { } note } || !note.StartsWith("Keeps the ", StringComparison.Ordinal))
+                throw new InvalidOperationException("Flat tip edge note under Round tip: " + Row(host, "tip:flat")?.Description);
+        });
+    }
+
+    private static void CheckLegacyTangentRows()
+    {
+        WithShell((controller, host, window) =>
+        {
+            controller.Select(new Selection.Foil());
+            Settle(window);
+            if (Row(host, "tip:le-tangent") is not null) throw new InvalidOperationException("No tangent rows on a file without a vertical tip tangent");
+            if (Pump(controller.ApplyTipTangentAsync("leading", true)) is not CommitOutcome.Committed)
+                throw new InvalidOperationException("fixture: LE vertical tangent");
+            Ready(controller, window);
+            if (Row(host, "tip:le-tangent") is not { Kind: RowKind.Choice }) throw new InvalidOperationException("A legacy vertical edge shows its tangent row");
+            if (Row(host, "tip:le-corner") is not { Kind: RowKind.Fact, State: RowState.Locked } legacy || legacy.HelperText != TipCopy.LegacyTangent)
+                throw new InvalidOperationException("The legacy edge's corner radius is read-only with RTIP2-COPY-08");
+            if (Row(host, "tip:te-corner") is not { Kind: RowKind.Input }) throw new InvalidOperationException("The other edge stays editable");
+        });
+    }
+
+    private static void CheckPaneNudge()
+    {
+        bool enabled = PropertiesFieldNudge.Enabled, onWindows = PropertiesFieldNudge.OnWindows;
+        PropertiesFieldNudge.Enabled = true;   // DR-UID-2: field nudges are gated (off on Windows); the check opens the gate
+        PropertiesFieldNudge.OnWindows = false;
+        try
+        {
+            WithShell((controller, host, window) =>
+            {
+                controller.Select(new Selection.Foil());
+                var state = Ready(controller, window);
+                double radius = Grid(Math.Min(0.003, state.LeadingMaxRadiusMeters / 2));
+                if (Pump(controller.ApplyTipCornerRadiusAsync("leading", radius)) is not CommitOutcome.Committed)
+                    throw new InvalidOperationException("fixture: LE radius");
+                Ready(controller, window);
+                string before = controller.AcceptedSource;
+                var le = Need<TextBox>(host.Properties, "TipLeCornerInput");
+                le.Focus();
+                for (int i = 0; i < 3; i++)
+                    le.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Source = le, Key = Key.Up });
+                if (controller.AcceptedSource != before) throw new InvalidOperationException("A key-down must not commit");
+                if (le.Text != Mm(radius + 0.0003)) throw new InvalidOperationException($"The field follows the nudge: '{le.Text}'");
+                le.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Source = le, Key = Key.Up });
+                DesktopChecks.PumpToCompletion(host.Properties.Pending, "nudge commit", TimeSpan.FromSeconds(30));
+                double? nudged = Ready(controller, window).LeadingRadiusMeters;
+                if (nudged is null || Math.Abs(nudged.Value - (radius + 0.0003)) > 1e-12)
+                    throw new InvalidOperationException($"Three plain Up presses add 0.3 mm in one commit, got {nudged}");
+                controller.Undo();
+                WaitIdle(controller, window);
+                if (controller.AcceptedSource != before) throw new InvalidOperationException("One Undo must restore the radius before the nudge run");
+            });
+        }
+        finally
+        {
+            PropertiesFieldNudge.Enabled = enabled;
+            PropertiesFieldNudge.OnWindows = onWindows;
+        }
+    }
+
+    private static void CheckPlanHandles()
+    {
+        WithShell((controller, host, window) =>
+        {
+            var canvas = host.GetVisualDescendants().OfType<PlanCanvas>().First();
+            var state = Ready(controller, window);
+            if (canvas.RadiusHandles.Count != 0 || canvas.DottedSharpOutline.Count != 0 || canvas.BlendStartTicks.Count != 0)
+                throw new InvalidOperationException("A sharp wing draws no radius handle, dotted outline or tick");
+            var trailingEnd = controller.Planform!.Trailing.Points[^1];
+            canvas.SelectPoint(new PointRef("trailing", trailingEnd.Id), false, false);
+            Settle(window);
+            if (canvas.RadiusHandles.SingleOrDefault() is not { Rail: "trailing" } sharpHandle ||
+                Point.Distance(sharpHandle.Center, canvas.ScreenPoint(trailingEnd)) > 0.5)
+                throw new InvalidOperationException("A selected sharp corner shows its radius handle on the corner square");
+
+            double radius = Grid(Math.Min(0.003, state.LeadingMaxRadiusMeters / 2));
+            if (Pump(controller.ApplyTipCornerRadiusAsync("leading", radius)) is not CommitOutcome.Committed)
+                throw new InvalidOperationException("fixture: LE radius");
+            controller.Select(new Selection.Foil());
+            Settle(window);
+            var handle = canvas.RadiusHandles.SingleOrDefault(item => item.Rail == "leading");
+            var corner = controller.Planform!.Leading.Corner!;
+            if (handle.Rail is null || Point.Distance(handle.Center, canvas.OutlineScreenPoint(corner.Handle)) > 0.5)
+                throw new InvalidOperationException("The LE radius handle sits where the blend meets the tip line");
+            if (canvas.RadiusHandles.Any(item => item.Rail == "trailing")) throw new InvalidOperationException("No TE handle while TE is sharp and unselected");
+            if (canvas.DottedSharpOutline.Count == 0) throw new InvalidOperationException("The sharp outline is drawn dotted when a radius is set");
+            if (canvas.BlendStartTicks.Count != 1 || Point.Distance(canvas.BlendStartTicks[0], canvas.OutlineScreenPoint(corner.Tangent)) > 0.5)
+                throw new InvalidOperationException("One tick marks where the LE blend starts");
+            // The comb runs on the rounded outline: it measures the rounded edge (which runs on along the tip line to the blend's end), not the authored rail.
+            var leadingRail = controller.Planform!.Leading;
+            double combLength = RailComb.Build(controller.Planform!, RailComb.DefaultDensity).LeadingPieces.ArcLengthMeters;
+            double outlineLength = Planform.ArcLength(leadingRail.Outline ?? throw new InvalidOperationException("A rounded LE carries its outline"));
+            double authoredLength = Planform.ArcLength(leadingRail);
+            if (Math.Abs(combLength - outlineLength) > 1e-9 || Math.Abs(outlineLength - authoredLength) < 1e-6)
+                throw new InvalidOperationException($"The LE comb measures {combLength} m; rounded outline {outlineLength} m, authored rail {authoredLength} m");
+
+            // Pixel evidence: the round handle is filled with the station brush.
+            var fill = (canvas.SelectionBrush as ISolidColorBrush)?.Color ?? throw new InvalidOperationException("station brush");
+            using var bitmap = new RenderTargetBitmap(new PixelSize((int)canvas.Bounds.Width, (int)canvas.Bounds.Height));
+            bitmap.Render(canvas);
+            var pixel = PixelAt(bitmap, handle.Center);
+            if (Math.Abs(pixel.R - fill.R) > 12 || Math.Abs(pixel.G - fill.G) > 12 || Math.Abs(pixel.B - fill.B) > 12)
+                throw new InvalidOperationException($"Radius handle pixel {pixel} is not the station brush {fill}");
+            if (Environment.GetEnvironmentVariable("CFD_EVIDENCE_DIR") is { Length: > 0 } evidence)
+            {
+                Directory.CreateDirectory(evidence);
+                bitmap.Save(Path.Combine(evidence, "t-tc-10-plan-radius-handle.png"));
+                Console.WriteLine($"EVIDENCE t-tc-10 handle pixel {pixel} station {fill} at {handle.Center}");
+            }
+        });
+    }
+
+    private static void CheckKeyboardNudge()
+    {
+        WithShell((controller, host, window) =>
+        {
+            var canvas = host.GetVisualDescendants().OfType<PlanCanvas>().First();
+            var state = Ready(controller, window);
+            double radius = Grid(Math.Min(0.003, state.LeadingMaxRadiusMeters / 2));
+            if (Pump(controller.ApplyTipCornerRadiusAsync("leading", radius)) is not CommitOutcome.Committed)
+                throw new InvalidOperationException("fixture: LE radius");
+            Ready(controller, window);
+            string before = controller.AcceptedSource;
+            canvas.FocusRadiusHandle("leading");
+            Settle(window);
+            if (canvas.FocusedRadiusHandle != "leading") throw new InvalidOperationException("The LE radius handle takes keyboard focus");
+            for (int i = 0; i < 3; i++)
+                canvas.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Source = canvas, Key = Key.Up });
+            if (controller.AcceptedSource != before) throw new InvalidOperationException("A key-down must not commit");
+            if (canvas.RadiusPill?.StartsWith($"R = {Mm(radius + 0.0003)} mm · flat ", StringComparison.Ordinal) != true)
+                throw new InvalidOperationException("The pill follows the nudge: " + canvas.RadiusPill);
+            canvas.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Source = canvas, Key = Key.Up });
+            DesktopChecks.PumpToCompletion(canvas.PendingCommit, "nudge commit", TimeSpan.FromSeconds(30));
+            Settle(window);
+            double? nudged = Ready(controller, window).LeadingRadiusMeters;
+            if (nudged is null || Math.Abs(nudged.Value - (radius + 0.0003)) > 1e-12)
+                throw new InvalidOperationException($"Three plain Up presses add 0.3 mm in one commit, got {nudged}");
+            controller.Undo();
+            WaitIdle(controller, window);
+            if (controller.AcceptedSource != before) throw new InvalidOperationException("One Undo must restore the radius before the nudge run");
+        });
+    }
+
+    private static void CheckRadiusDrag()
+    {
+        WithShell((controller, host, window) =>
+        {
+            var canvas = host.GetVisualDescendants().OfType<PlanCanvas>().First();
+            var state = Ready(controller, window);
+            double radius = Grid(Math.Min(0.003, state.LeadingMaxRadiusMeters / 3));
+            if (Pump(controller.ApplyTipCornerRadiusAsync("leading", radius)) is not CommitOutcome.Committed)
+                throw new InvalidOperationException("fixture: LE radius");
+            Ready(controller, window);
+            string before = controller.AcceptedSource;
+            var start = canvas.RadiusHandles.Single(item => item.Rail == "leading").Center;
+            var pointer = new Pointer(1, PointerType.Mouse, true);
+
+            // Escape mid-drag restores the starting radius and adds no undo step.
+            Press(canvas, pointer, start);
+            Move(canvas, pointer, start + new Vector(0, 12));
+            if (!canvas.RadiusDragActive || canvas.RadiusPill is null) throw new InvalidOperationException("Dragging the radius handle shows the live pill");
+            if (controller.AcceptedSource != before) throw new InvalidOperationException("A drag frame must not commit");
+            canvas.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Source = canvas, Key = Key.Escape });
+            Release(canvas, pointer, start + new Vector(0, 12));
+            Settle(window);
+            if (canvas.RadiusDragActive || controller.AcceptedSource != before) throw new InvalidOperationException("Escape must cancel the drag with nothing committed");
+            if (controller.CanUndo)
+            {
+                controller.Undo();
+                WaitIdle(controller, window);
+                if (controller.AcceptedSource.Contains("corners", StringComparison.Ordinal))
+                    throw new InvalidOperationException("Escape added an undo step: one Undo should reach the sharp wing");
+                controller.Redo();
+                WaitIdle(controller, window);
+            }
+
+            // A full drag commits once, at the radius the pill showed.
+            Press(canvas, pointer, start);
+            Move(canvas, pointer, start + new Vector(0, 6));
+            Move(canvas, pointer, start + new Vector(0, 12));
+            string pill = canvas.RadiusPill ?? throw new InvalidOperationException("pill");
+            Release(canvas, pointer, start + new Vector(0, 12));
+            DesktopChecks.PumpToCompletion(canvas.PendingCommit, "drag commit", TimeSpan.FromSeconds(30));
+            var dragged = Ready(controller, window);
+            if (dragged.LeadingRadiusMeters is not { } shown || !pill.StartsWith($"R = {Mm(shown)} mm", StringComparison.Ordinal) || shown <= radius)
+                throw new InvalidOperationException($"The release commits the pill's radius: pill '{pill}', committed {dragged.LeadingRadiusMeters}");
+            controller.Undo();
+            WaitIdle(controller, window);
+            if (controller.AcceptedSource != before) throw new InvalidOperationException("The drag is one undo step");
+
+            // A drag past the largest radius stops at it; the flat-minimum hold says so (RTIP2-COPY-11).
+            Press(canvas, pointer, start);
+            Move(canvas, pointer, start + new Vector(0, 2000));
+            if (canvas.RadiusPill?.StartsWith($"R = {Mm(state.LeadingMaxRadiusMeters)} mm", StringComparison.Ordinal) != true)
+                throw new InvalidOperationException("The drag stops at the largest radius: " + canvas.RadiusPill);
+            if (canvas.RadiusHoldText is { } hold && !hold.StartsWith("Flat tip edge is at its minimum", StringComparison.Ordinal))
+                throw new InvalidOperationException("The hold text is RTIP2-COPY-11: " + hold);
+            canvas.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Source = canvas, Key = Key.Escape });
+            Release(canvas, pointer, start);
+            Settle(window);
+        });
+    }
+
+    private static void CheckAnalysisBlends()
+    {
+        WithShell((controller, host, window) =>
+        {
+            var state = Ready(controller, window);
+            if (Pump(controller.ApplyTipCornerRadiusAsync("leading", Grid(Math.Min(0.003, state.LeadingMaxRadiusMeters / 2)))) is not CommitOutcome.Committed)
+                throw new InvalidOperationException("fixture: LE radius");
+            controller.ToggleAnalysis();
+            Pump(controller.EvaluateAnalysisAsync(controller.AnalysisOperatingPoint, controller.AnalysisWater));
+            Settle(window);
+            var rows = controller.AnalysisView.Groups.SelectMany(group => group.Rows).ToArray();
+            if (!rows.Any(row => row.Label == "Tip corners" && row.Value == Labels.TipCornersDisclosure))
+                throw new InvalidOperationException("The Desktop projection must carry the tip-corner disclosure (RTIP2-COPY-10)");
+        });
+    }
+
+    private static void CheckExportSummary()
+    {
+        using var controller = new WorkbenchController();
+        Pump(controller.OpenExampleAsync());
+        DesktopChecks.PumpToCompletion(controller.TipCornersReady, "tip corner facts", TimeSpan.FromSeconds(30));
+        var state = controller.TipCorners ?? throw new InvalidOperationException("TipCorners");
+        double radius = Grid(Math.Min(0.003, state.LeadingMaxRadiusMeters / 2));
+        if (Pump(controller.ApplyTipCornerRadiusAsync("leading", radius)) is not CommitOutcome.Committed)
+            throw new InvalidOperationException("fixture: LE radius");
+        var session = new CfdWorkbench.Analysis.Export.ExportSession(controller.ExportSnapshot() ?? throw new InvalidOperationException("ExportSnapshot"));
+        var dialog = new ExportDialog(session);
+        try
+        {
+            dialog.Show();
+            Settle(dialog);
+            Need<ListBoxItem>(dialog, "StlFormatItem").IsSelected = true;
+            Pump(dialog.Preparation);
+            Settle(dialog);
+            string expected = $"Tip corners: LE {Mm(radius)} mm · TE 0.00 mm";
+            string? shown = Need<TextBlock>(dialog, "TipClosureValue").Text;
+            if (shown?.Split('\n') is not [CfdWorkbench.Analysis.Export.ExportCopy.TipClosureFlat, var corners] || corners != expected)
+                throw new InvalidOperationException($"The Export summary names the tip corners (RTIP2-COPY-09): '{shown}'");
+        }
+        finally { dialog.Close(); }
+    }
+
+    // ---------------- helpers ----------------
+
+    private static string Mm(double meters) => Quantity.TypedLength(meters);
+
+    private static double Grid(double meters) => Math.Round(meters * 1e5) / 1e5;
+
+    private static TipCornerState Ready(WorkbenchController controller, Window window)
+    {
+        WaitIdle(controller, window);
+        DesktopChecks.PumpToCompletion(controller.TipCornersReady, "tip corner facts", TimeSpan.FromSeconds(30));
+        Settle(window);
+        return controller.TipCorners ?? throw new InvalidOperationException("TipCorners not available");
+    }
+
+    private static void Type(ShellHost host, Window window, TextBox box, string text)
+    {
+        box.Focus();
+        box.Text = text;
+        box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Source = box, Key = Key.Enter });
+        DesktopChecks.PumpToCompletion(host.Properties.Pending, "typed " + text, TimeSpan.FromSeconds(30));
+        Settle(window);
+    }
+
+    private static PropertyRow? Row(ShellHost host, string key) =>
+        host.Properties.ShownModel?.Groups.SelectMany(group => group.Rows).FirstOrDefault(row => row.Key == key);
+
+    private static void Press(PlanCanvas canvas, IPointer pointer, Point at) =>
+        canvas.RaiseEvent(new PointerPressedEventArgs(canvas, pointer, canvas, at, 1,
+            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, 1));
+
+    private static void Move(PlanCanvas canvas, IPointer pointer, Point at) =>
+        canvas.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, canvas, pointer, canvas, at, 2,
+            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.Other), KeyModifiers.None));
+
+    private static void Release(PlanCanvas canvas, IPointer pointer, Point at) =>
+        canvas.RaiseEvent(new PointerReleasedEventArgs(canvas, pointer, canvas, at, 3,
+            new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased), KeyModifiers.None, MouseButton.Left));
+
+    private static Color PixelAt(RenderTargetBitmap bitmap, Point at)
+    {
+        double scale = bitmap.PixelSize.Width / Math.Max(1, bitmap.Size.Width);
+        int x = (int)Math.Round(at.X * scale), y = (int)Math.Round(at.Y * scale);
+        byte[] pixel = new byte[4];
+        var handle = System.Runtime.InteropServices.GCHandle.Alloc(pixel, System.Runtime.InteropServices.GCHandleType.Pinned);
+        try { bitmap.CopyPixels(new PixelRect(x, y, 1, 1), handle.AddrOfPinnedObject(), 4, 4); }
+        finally { handle.Free(); }
+        return Color.FromArgb(pixel[3], pixel[2], pixel[1], pixel[0]);
+    }
+
+    private static void WithShell(Action<WorkbenchController, ShellHost, Window> body)
+    {
+        using var controller = new WorkbenchController();
+        Pump(controller.OpenExampleAsync());
+        var host = new ShellHost(controller);
+        var window = new Window { Width = 1280, Height = 800, Content = host };
+        try
+        {
+            window.Show();
+            Settle(window);
+            body(controller, host, window);
+        }
+        finally { window.Close(); }
+    }
+
+    private static void WaitIdle(WorkbenchController controller, Window window)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (controller.Gesture != GestureState.Idle && DateTime.UtcNow < deadline)
+        {
+            Dispatcher.UIThread.RunJobs(DispatcherPriority.Background);
+            Thread.Sleep(5);
+        }
+        Settle(window);
+    }
+
+    private static void Pump(Task task, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(task))] string what = "") =>
+        DesktopChecks.PumpToCompletion(task, what, TimeSpan.FromSeconds(60));
+
+    private static T Pump<T>(Task<T> task, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(task))] string what = "")
+    {
+        DesktopChecks.PumpToCompletion(task, what, TimeSpan.FromSeconds(60));
+        return task.Result;
+    }
+
+    private static void Settle(Window window)
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+        }
+    }
+
+    private static T Need<T>(Control root, string name) where T : Control =>
+        root.GetLogicalDescendants().OfType<T>().FirstOrDefault(c => c.Name == name)
+        ?? root.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name)
+        ?? throw new InvalidOperationException($"Control '{name}' ({typeof(T).Name}) not found");
+}

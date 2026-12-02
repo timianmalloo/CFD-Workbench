@@ -26,11 +26,14 @@ public static class RailComb
     public static RailCombFrame Build(PlanformView plan, int density)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        var leading = Planform.Teeth(plan.Leading, density);
-        var trailing = Planform.Teeth(plan.Trailing, density);
+        // The comb reads the outline the wing has: the rounded edge where a tip corner is rounded (its control points are derived).
+        var leadingRail = plan.Leading.Outline ?? plan.Leading;
+        var trailingRail = plan.Trailing.Outline ?? plan.Trailing;
+        var leading = Planform.Teeth(leadingRail, density);
+        var trailing = Planform.Teeth(trailingRail, density);
         var magnitudes = leading.Concat(trailing).Select(tooth => Math.Abs(tooth.Curvature)).Order().ToArray();
         double auto = magnitudes.Length == 0 ? 0 : magnitudes[(int)Math.Floor(0.9 * (magnitudes.Length - 1))];
-        return new(plan.SourceHash, density, leading, trailing, Planform.MonotonePieces(plan.Leading), Planform.MonotonePieces(plan.Trailing), auto);
+        return new(plan.SourceHash, density, leading, trailing, Planform.MonotonePieces(leadingRail), Planform.MonotonePieces(trailingRail), auto);
     }
 
     /// <summary>Teeth to draw at a gain: those closer than 3 px to the last kept tooth are thinned (a one-sided tooth at a jump is
