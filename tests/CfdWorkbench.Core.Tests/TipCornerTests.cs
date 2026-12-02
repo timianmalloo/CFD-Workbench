@@ -27,6 +27,25 @@ internal static class TipCornerTests
         Check("TipCorner_05_ExportsFollowEffectiveOutline", T05_Exports);
         Check("TipCorner_05_StepAtLargestRadius60And120", T05_StepLargestRadius);
         Check("TipCorner_Perf_BlendBuildAndSearchesMeasured", TPerf);
+        Check("TipCorner_11_ProbeReadsTheRoundedOutline", T11_Probe);
+    }
+
+    /// <summary>
+    /// Ruling 280: the plan-view probe (hover, station and slice chords, the tip dimension, #tip_chord in point entry)
+    /// reads the rounded outline, so it agrees with the estimates' chord everywhere, and at η = 1 it is the flat tip edge.
+    /// </summary>
+    private static void T11_Probe()
+    {
+        byte[] source = Foil("4.3", "corners { leading 8 trailing 5 }");
+        var definition = Parsed(source);
+        var view = Planform.View(source, "probe", 1);
+        double start = Planform.TipBlends(source).Min(blend => blend.StartEta);
+        foreach (double eta in new[] { 0.0, 0.5, start - 1e-3, start + 0.25 * (1 - start), start + 0.75 * (1 - start), 1.0 })
+        {
+            double probe = Planform.Probe(view, eta).ChordMeters, estimate = WingEstimates.Chord(definition, eta);
+            True(Math.Abs(probe - estimate) <= 1e-9, $"probe at η {eta}: {probe} against the outline's {estimate}");
+        }
+        True(TipCornerMath.CornerChordMeters(definition) - Planform.Probe(view, 1).ChordMeters > 1e-3, "the tip reading is the flat edge, not the corner chord");
     }
 
     /// <summary>

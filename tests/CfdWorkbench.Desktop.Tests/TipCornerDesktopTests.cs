@@ -34,6 +34,7 @@ public static class TipCornerDesktopTests
         DesktopChecks.Check("T_TC_10_PlanRadiusDragCommitsOnceAndEscapeAddsNoUndo", CheckRadiusDrag);
         DesktopChecks.Check("T_TC_AnalysisDesktopPathMarksBlendStrips", CheckAnalysisBlends);
         DesktopChecks.Check("T_TC_ExportSummaryNamesTipCorners", CheckExportSummary);
+        DesktopChecks.Check("T_TC_11_PaneTipChordIsTheFlatEdgeCornerChordTyped", CheckTipChordIsFlat);
     }
 
     private static void CheckTypedRadiusRounds()
@@ -65,7 +66,7 @@ public static class TipCornerDesktopTests
             if (rounded.Shape != "radius") throw new InvalidOperationException("Typing > 0 on Sharp must make it Rounded corners, got " + rounded.Shape);
             if ((Need<ComboBox>(host.Properties, "TipCornerShapeControl").SelectedItem as ComboBoxItem)?.Tag as string != "radius")
                 throw new InvalidOperationException("Corner shape row must read Rounded corners after the typed radius");
-            foreach (string key in new[] { "tip:le-blend", "tip:te-blend", "tip:corner-chord", "tip:flat" })
+            foreach (string key in new[] { "tip:le-blend", "tip:te-blend", "tip:flat" })
                 if (Row(host, key) is not { Kind: RowKind.Fact }) throw new InvalidOperationException($"Read-only row {key} missing");
             if (Row(host, "tip:le-tangent") is not null || Row(host, "tip:le-radius") is not null)
                 throw new InvalidOperationException("The old radius-behind-tangent rows must be gone on a non-legacy file");
@@ -74,6 +75,51 @@ public static class TipCornerDesktopTests
             Type(host, window, Need<TextBox>(host.Properties, "TipLeCornerInput"), "0");
             if (Ready(controller, window).Shape != "sharp" || controller.AcceptedSource.Contains("corners", StringComparison.Ordinal))
                 throw new InvalidOperationException("0 on both edges must make the tip Sharp and remove the clause");
+        });
+    }
+
+    /// <summary>
+    /// Ruling 280 through the pane: on a rounded wing the Wing "Tip chord" row and the plan probe read the flat tip edge,
+    /// typing a tip chord sets that flat edge, the Tip group's Corner chord is a typed input that sets the corner span, and
+    /// under Round tip the Tip chord row is read-only "Set by Round tip".
+    /// </summary>
+    private static void CheckTipChordIsFlat()
+    {
+        WithShell((controller, host, window) =>
+        {
+            controller.Select(new Selection.Foil());
+            var sharp = Ready(controller, window);
+            Type(host, window, Need<TextBox>(host.Properties, "TipLeCornerInput"), Mm(Grid(Math.Min(0.004, sharp.LeadingMaxRadiusMeters / 2))));
+            var state = Ready(controller, window);
+            if (state.FlatTipEdgeMeters is not { } flat || state.CornerChordMeters - flat < 1e-4)
+                throw new InvalidOperationException($"fixture: the radius must shorten the flat edge: corner {state.CornerChordMeters}, flat {state.FlatTipEdgeMeters}");
+            if (WingRow(host, "w:tip") is not { Kind: RowKind.Input } tipRow || tipRow.Value != Mm(flat))
+                throw new InvalidOperationException($"Tip chord row must read the flat edge {Mm(flat)}, got '{WingRow(host, "w:tip")?.Value}'");
+            double probe = Planform.Probe(controller.Planform!, 1).ChordMeters;
+            if (Math.Abs(probe - flat) > 1e-9) throw new InvalidOperationException($"Plan probe at the tip {probe} must be the flat edge {flat}");
+
+            double target = Grid(flat + 0.002);
+            Type(host, window, Need<TextBox>(host.Properties, "TipChordInput"), Mm(target));
+            var typed = Ready(controller, window);
+            if (typed.FlatTipEdgeMeters is not { } reached || Math.Abs(reached - target) > 1e-7)
+                throw new InvalidOperationException($"Typed tip chord {target} must set the flat edge, got {typed.FlatTipEdgeMeters} (corner {typed.CornerChordMeters})");
+
+            if (Row(host, "tip:corner-chord") is not { Kind: RowKind.Input }) throw new InvalidOperationException("Corner chord must be a typed input");
+            double corner = Grid(typed.CornerChordMeters + 0.003);
+            Type(host, window, Need<TextBox>(host.Properties, "TipCornerChordInput"), Mm(corner));
+            if (Math.Abs(Ready(controller, window).CornerChordMeters - corner) > 1e-9)
+                throw new InvalidOperationException($"Typed corner chord {corner} must set the corner span, got {controller.TipCorners?.CornerChordMeters}");
+
+            var shape = Need<ComboBox>(host.Properties, "TipCornerShapeControl");
+            shape.Focus();
+            shape.SelectedItem = shape.Items.OfType<ComboBoxItem>().Single(item => item.Tag as string == "round");
+            shape.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Source = shape, Key = Key.Enter });
+            DesktopChecks.PumpToCompletion(host.Properties.Pending, "round tip", TimeSpan.FromSeconds(30));
+            if (Ready(controller, window).Shape != "round") throw new InvalidOperationException("Round tip did not commit");
+            if (WingRow(host, "w:tip") is not { Kind: RowKind.Fact, State: RowState.Locked, Description: TipCopy.SetByRoundTip })
+                throw new InvalidOperationException("Tip chord must be read-only 'Set by Round tip' under Round tip");
+            if (host.Properties.GetVisualDescendants().OfType<TextBox>().Any(box => box.Name == "TipChordInput" && box.IsEffectivelyVisible))
+                throw new InvalidOperationException("The Tip chord input must be hidden under Round tip");
         });
     }
 
@@ -416,6 +462,9 @@ public static class TipCornerDesktopTests
         DesktopChecks.PumpToCompletion(host.Properties.Pending, "typed " + text, TimeSpan.FromSeconds(30));
         Settle(window);
     }
+
+    private static PropertyRow? WingRow(ShellHost host, string key) =>
+        host.Properties.ShownModel?.Wing?.Rows.FirstOrDefault(row => row.Key == key);
 
     private static PropertyRow? Row(ShellHost host, string key) =>
         host.Properties.ShownModel?.Groups.SelectMany(group => group.Rows).FirstOrDefault(row => row.Key == key);

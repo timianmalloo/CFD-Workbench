@@ -110,7 +110,8 @@ public partial class PropertiesPane : UserControl
         var tipCapRatioInput = new TextBox { Name = "TipCapRatioInput" };
         var tipLeCornerInput = new TextBox { Name = "TipLeCornerInput" };
         var tipTeCornerInput = new TextBox { Name = "TipTeCornerInput" };
-        foreach (var extraBox in new[] { tipLeRadiusInput, tipTeRadiusInput, tipCapRatioInput, tipLeCornerInput, tipTeCornerInput })
+        var tipCornerChordInput = new TextBox { Name = "TipCornerChordInput" };
+        foreach (var extraBox in new[] { tipLeRadiusInput, tipTeRadiusInput, tipCapRatioInput, tipLeCornerInput, tipTeCornerInput, tipCornerChordInput })
         {
             extraBox.Classes.Add("prop-b");
             FieldPool.Children.Add(extraBox);
@@ -128,6 +129,7 @@ public partial class PropertiesPane : UserControl
             ["tip:te-radius"] = tipTeRadiusInput,
             ["tip:cap-ratio"] = tipCapRatioInput,
             ["tip:le-corner"] = tipLeCornerInput,
+            ["tip:corner-chord"] = tipCornerChordInput,
             ["tip:te-corner"] = tipTeCornerInput
         };
         foreach (var box in pooledInputs.Values)
@@ -1451,7 +1453,7 @@ public partial class PropertiesPane : UserControl
 
     private Task<bool> CommitAsync(RowView view, TextBox box)
     {
-        if (view.Row.Key.StartsWith("w:", StringComparison.Ordinal)) return CommitWingAsync(view, box);
+        if (view.Row.Key.StartsWith("w:", StringComparison.Ordinal) || view.Row.Key == "tip:corner-chord") return CommitWingAsync(view, box);
         if (view.Row.Key.StartsWith("tip:", StringComparison.Ordinal)) return CommitTipInputAsync(view, box);
         if (view.Row.Group) return CommitGroupAsync(view, box);
         return CommitPointAsync(view, box);
@@ -1583,7 +1585,7 @@ public partial class PropertiesPane : UserControl
             {
                 Task<CommitOutcome> task = row.Key == "w:span"
                     ? controller.ApplySpanAsync(text)
-                    : controller.ApplyChordAsync(row.Key == "w:root" ? "root-chord" : "tip-chord", text);
+                    : controller.ApplyChordAsync(row.Key switch { "w:root" => "root-chord", "tip:corner-chord" => "corner-chord", _ => "tip-chord" }, text);
                 try { outcome = await task; }
                 catch (Exception) { outcome = new CommitOutcome.Refused("DSL-NOT-ASSESSED", ""); }
             }

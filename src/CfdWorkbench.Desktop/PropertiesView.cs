@@ -785,7 +785,13 @@ public static class PropertiesView
         }
         rows.Add(Length("tip:le-blend", TipCopy.LeBlendLabel, corners?.LeadingBlendMeters ?? double.NaN));
         rows.Add(Length("tip:te-blend", TipCopy.TeBlendLabel, corners?.TrailingBlendMeters ?? double.NaN));
-        rows.Add(Length("tip:corner-chord", TipCopy.CornerChordLabel, corners?.CornerChordMeters ?? double.NaN));
+        // The corner chord is the authored rails' tip ends, so it is known before the corner facts land.
+        static double AuthoredCornerChord(CurveView? le, CurveView? te) =>
+            le is { Points.Count: > 0 } && te is { Points.Count: > 0 } ? te.Points[^1].Ordinate - le.Points[^1].Ordinate : double.NaN;
+        // Ruling 280: the corner chord is the authored corner span, typed here; the Wing group's Tip chord is the flat edge.
+        rows.Add(readOnly
+            ? Length("tip:corner-chord", TipCopy.CornerChordLabel, corners?.CornerChordMeters ?? AuthoredCornerChord(leading, trailing), locked: true)
+            : LengthInput("tip:corner-chord", TipCopy.CornerChordLabel, corners?.CornerChordMeters ?? AuthoredCornerChord(leading, trailing), "Corner chord in millimetres", null, nudge: false) with { MustBePositive = true });
         rows.Add(Length("tip:flat", TipCopy.FlatLabel, corners?.FlatTipEdgeMeters ?? double.NaN) with
         {
             Description = corners is null ? null : shape == "round" ? TipCopy.KeepsMinimum(corners.MinimumMeters) : TipCopy.FlatMinimum(corners.MinimumMeters),
@@ -1670,7 +1676,10 @@ public static class PropertiesView
                 rootRow = rootRow with { Description = TipChord.HoldText(rootLimit), DescriptionAlwaysVisible = true };
             rows.Add(rootRow);
             // COPY-108: a closing tip is a statement, not a dimension to type.
-            var tipRow = estimates is not null && estimates.TipChordMeters <= 1e-9
+            // Ruling 280: Tip chord is the flat tip edge; under Round tip the rule sets it, so it is not typed (RTIP2-COPY-06).
+            var tipRow = context.Plan is { RoundTip: true }
+                ? Length("w:tip", "Tip chord", estimates?.TipChordMeters ?? double.NaN, locked: true) with { Description = TipCopy.SetByRoundTip, DescriptionAlwaysVisible = true }
+                : estimates is not null && estimates.TipChordMeters <= 1e-9
                 ? Prose("w:tip", "Tip chord", PropertyCopy.TipCloses) with { State = RowState.Locked }
                 : LengthInput("w:tip", "Tip chord", estimates?.TipChordMeters ?? double.NaN, "Tip chord in millimetres", null, nudge: false) with { MustBePositive = true };
             if (context.Limit is { Kind: GestureLimitKind.TipMinimum or GestureLimitKind.TipAlreadyUnder } tipLimit && tipRow.Kind == RowKind.Input)

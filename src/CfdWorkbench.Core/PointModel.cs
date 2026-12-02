@@ -36,7 +36,11 @@ public sealed record CurveView(string Curve, int Ceiling, IReadOnlyList<double> 
     public int Degree => Knots.Count - Points.Count - 1;
 }
 public sealed record PlanformView(string SourceHash, string Basis, long Generation, string Version,
-    double HalfSpanMeters, CurveView Leading, CurveView Trailing, IReadOnlyList<AuthoredAssignment> Stations);
+    double HalfSpanMeters, CurveView Leading, CurveView Trailing, IReadOnlyList<AuthoredAssignment> Stations)
+{
+    /// <summary>The planform has `corners round`: the Round tip rule sets the radii and the flat tip edge (Ruling 280).</summary>
+    public bool RoundTip { get; init; }
+}
 public sealed record ProbeReading(double Eta, double SpanMeters, double LeadingAftMeters, double TrailingAftMeters,
     double ChordMeters);
 
@@ -50,14 +54,16 @@ public static partial class Planform
             throw new ContractError(parsed.Diagnostics.FirstOrDefault()?.Code ?? "DSL-PATCH");
         int ceiling = definition.Version is "4.1" or "4.2" or "4.3" ? 16 : 10;
         return new(parsed.SourceHash, basis, generation, definition.Version, definition.HalfSpan,
-            Project(definition, "leading", ceiling), Project(definition, "trailing", ceiling), parsed.Authored().Assignments);
+            Project(definition, "leading", ceiling), Project(definition, "trailing", ceiling), parsed.Authored().Assignments)
+        { RoundTip = definition.Corners.Round };
     }
 
     public static ProbeReading Probe(PlanformView view, double eta)
     {
         ArgumentNullException.ThrowIfNull(view);
-        double leading = AftAt(view.Leading, eta, view.HalfSpanMeters);
-        double trailing = AftAt(view.Trailing, eta, view.HalfSpanMeters);
+        // Ruling 280: a reading is of the real (rounded) outline; at η = 1 that is the blend's end on the tip line.
+        double leading = OutlineAftAt(view.Leading, eta, view.HalfSpanMeters);
+        double trailing = OutlineAftAt(view.Trailing, eta, view.HalfSpanMeters);
         return new(eta, eta * view.HalfSpanMeters, leading, trailing, trailing - leading);
     }
 
@@ -192,6 +198,12 @@ public static partial class Planform
     }
 
     private static double[] Knots(CurveView curve) => curve.Knots as double[] ?? curve.Knots.ToArray();
+
+    /// <summary>The blend's last control points all sit on the tip line (η = 1), so η does not identify a point there: the tip reads the blend's end.</summary>
+    private static double OutlineAftAt(CurveView curve, double eta, double halfSpan) =>
+        curve.Outline is not { } outline ? AftAt(curve, eta, halfSpan)
+        : eta >= 1 && curve.Corner is { } corner ? corner.Handle.Ordinate
+        : AftAt(outline, eta, halfSpan);
 
     private static double AftAt(CurveView curve, double eta, double halfSpan)
     {
