@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-02T21:31:52Z",
+  "generated": "2026-12-02T21:40:08Z",
   "audit": [
     {
       "actor": null,
@@ -46771,6 +46771,35 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-02T21:23:37Z",
       "duration_seconds": 495.0
+    },
+    {
+      "id": "al-01M8WB6QB87CQMBFHHH4B4JXMC",
+      "shortname": "join-notebook-area-real",
+      "datetime": "2026-12-02T21:40:08Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "the join of feat/notebook-area-real into main",
+      "summary": "Ruling 284: root chord solved by secant so the rounded outline's area meets the target; flat-edge solve iterates on Patch only; store-check rebuild memoised by content hash; perf check TipCorner_Perf_NotebookCandidateBuildMeasured. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/specs/rounded-wing-tips.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join feat/notebook-area-real into main locally",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-02T21:31:59Z",
+      "duration_seconds": 489.0
     }
   ],
   "changes": [
