@@ -59,7 +59,12 @@ public partial class CatalogDialog : Window
             args.Handled = true;
             Close();
         }, RoutingStrategies.Tunnel);
-        Opened += (_, _) => { SearchBox.Focus(); FlushMatchCount(); };
+        Opened += (_, _) =>
+        {
+            MaxHeight = DialogChrome.BoundedMaxHeight(Owner as Window);
+            SearchBox.Focus();
+            FlushMatchCount();
+        };
         Closed += (_, _) =>
         {
             controller.PreviewChanged -= OnPreviewChanged;
