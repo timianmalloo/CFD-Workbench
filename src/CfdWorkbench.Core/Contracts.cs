@@ -72,6 +72,41 @@ public sealed class AuthoredProjection
 public sealed record TipEditOutcome(bool Committed, string? AcceptedId, string? Code = null, string? Reason = null,
     double? LimitMeters = null, double? RadiusMeters = null);
 
+/// <summary>
+/// Read-only tip-corner facts of one FoilDSL revision: the Tip group rows of docs/specs/rounded-wing-tips.md B1
+/// (RTIP2-COPY-02/07/12). Lengths are metres. <see cref="Shape"/> is <c>sharp</c>, <c>radius</c> (Rounded corners) or
+/// <c>round</c> (Round tip). The radii are the ones in effect, derived under Round tip. A max radius is the largest that
+/// fits with the other corner as stored, truncated to 0.01 mm (0 when none fits). A blend length is the tip edge that
+/// blend uses, from the corner point to the blend's end (0 when that corner is sharp). Every derived value is null when
+/// the stored corners do not fit the planform, never a plausible wrong number.
+/// </summary>
+public sealed record TipCornerState(string Shape, double? LeadingRadiusMeters, double? TrailingRadiusMeters,
+    double LeadingMaxRadiusMeters, double TrailingMaxRadiusMeters, double? LeadingBlendMeters, double? TrailingBlendMeters,
+    double CornerChordMeters, double? FlatTipEdgeMeters, double MinimumMeters)
+{
+    /// <summary>The facts of <paramref name="source"/> (accepted or draft bytes); null when it is not a parsed foil.</summary>
+    public static TipCornerState? Of(byte[] source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var parsed = FoilSource.Parse(source);
+        return parsed.IsParsed && parsed.Definition is { Kind: "foil" } definition ? From(definition) : null;
+    }
+
+    internal static TipCornerState From(Definition definition)
+    {
+        var corners = definition.Corners;
+        EffectivePlanform? plan;
+        try { plan = TipCornerMath.Effective(definition); }
+        catch (ContractError) { plan = null; }
+        double? Radius(string rail) => corners.Round ? plan?.Blend(rail)?.RadiusMeters : corners.For(rail);
+        double? Blend(string rail) => plan is null ? null : plan.Blend(rail)?.FootprintMeters ?? 0;
+        return new(corners.Round ? "round" : corners.IsSharp ? "sharp" : "radius", Radius("leading"), Radius("trailing"),
+            TipCornerMath.MaxRadiusMeters(definition, "leading"), TipCornerMath.MaxRadiusMeters(definition, "trailing"),
+            Blend("leading"), Blend("trailing"), TipCornerMath.CornerChordMeters(definition), plan?.FlatTipEdgeMeters,
+            TipChord.MinimumMeters(TipCornerMath.RootChordMeters(definition)));
+    }
+}
+
 /// <summary>Zero-PII telemetry payload for <c>tip.edit</c> events (docs/design/rounded-wing-tips.md §7).</summary>
 public sealed record TipEditTelemetry(string Kind, string? Rail, string Outcome, string Code, double DurationMs);
 

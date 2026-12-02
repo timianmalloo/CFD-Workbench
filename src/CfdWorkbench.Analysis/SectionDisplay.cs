@@ -125,14 +125,14 @@ public static class SectionDisplay
             R(Labels.CmQuarter, N(station.Estimate.CmQuarter, "0.###")),
             R(Labels.AlphaL0Panel, N(station.Estimate.AlphaL0Deg, "0.###"), "°"),
             R(Labels.CdBoundLabel, N(station.Estimate.CdTurbulentBound, "0.#####"), note: Labels.CdBoundNote),
-            station.TipNotJudged ? R(Labels.CpMinLabel, Labels.TipNotJudged) // Ruling 142 (3): no -Cp_min number on a tip station
+            station.TipNotJudged ? R(Labels.CpMinLabel, Labels.NotJudged(station)) // Ruling 142 (3): no -Cp_min number on a tip station
                 : R(Labels.CpMinLabel, N(-panel.CpMin, "0.###"), note: Labels.CpMinWhere(cpX, side, panel.StationCount))
         };
         if (station.EstimatorAvailabilityCode is { } code)
             estimator = [R("Tier", Labels.EstimatorChip, note: Labels.UnavailableBecause(code)), R(Labels.CpMinLabel, Labels.UnavailableBecause(code))];
         groups.Add(new("Estimator", estimator));
-        SectionForces? forces = ForcesAt(run, station.Eta, source, units, cancellation, out bool tipNotJudged);
-        groups.Add(tipNotJudged ? new(Labels.StripTableHeading, [R("Result", Labels.TipNotJudged)]) : ForceGroup(forces, station, depthSet, units));
+        SectionForces? forces = ForcesAt(run, station.Eta, source, units, cancellation, out string? notJudged);
+        groups.Add(notJudged is not null ? new(Labels.StripTableHeading, [R("Result", notJudged)]) : ForceGroup(forces, station, depthSet, units));
 
         // ---- cavitation screen ----
         CavitationResult cav = tier.Cavitation;
@@ -143,7 +143,7 @@ public static class SectionDisplay
             CavitationState.InsideMargin => Labels.CavInside,
             CavitationState.PossibleAboveCritical => Labels.CavPossible,
             _ => Labels.UnavailableBecause(cav.Reason ?? "")
-        } + Labels.TipNotJudgedSuffix(tier.TipNotJudgedCount))); // Ruling 142 (2)
+        } + Labels.NotJudgedSuffix(tier))); // Ruling 142 (2)
         string none = cav.Reason is { } why ? Labels.UnavailableBecause(why) : "";
         screen.Add(R(Labels.SigmaLabel, cav.Sigma is { } sigma ? N(sigma, "0.00") : none));
         screen.Add(R(Labels.CpMinLabel, cav.CpMin is { } cp ? N(-cp, "0.00") : none));
@@ -172,7 +172,7 @@ public static class SectionDisplay
         groups.Add(new("Under-read", gap));
         // The tier samples every span eta (126 on the example); the table lists the stations that carry a measurement or are on screen.
         groups.Add(new("Stations", tier.Stations.Where(s => s.PanelUnderread is not null || s.Eta == station.Eta || s.Eta == governing.Eta)
-            .OrderBy(s => s.Eta).Select(s => R("η " + N(s.Eta, "0.###"), s.TipNotJudged ? Labels.TipNotJudged : N(-s.Estimate.Panel.CpMin, "0.###"),
+            .OrderBy(s => s.Eta).Select(s => R("η " + N(s.Eta, "0.###"), s.TipNotJudged ? Labels.NotJudged(s) : N(-s.Estimate.Panel.CpMin, "0.###"),
             note: s.PanelUnderread is { } u ? Labels.UnderreadMeasured + " " + N(100 * u, "0.00") + " %" +
                 (u > 0.10 ? " · " + Labels.Provisional : "") : Labels.UnderreadNotMeasured)).ToArray()));
 
@@ -217,10 +217,10 @@ public static class SectionDisplay
         var charts = Charts(run, tier, station, section, source, revision, cancellation, units);
         var table = tier.Stations.Where(s => s.PanelUnderread is not null || s.Eta == station.Eta || s.Eta == governing.Eta)
             .OrderBy(s => s.Eta).Select(s => new StationTableRow(s.Eta, "η " + N(s.Eta, "0.###"), N(s.AlphaEffDeg, "0.00"),
-                s.TipNotJudged ? Labels.TipNotJudged : N(-s.Estimate.Panel.CpMin, "0.###"),
-                s.TipNotJudged ? Labels.TipNotJudged : CavitationWord(s.Cavitation.State), s.Eta == station.Eta,
+                s.TipNotJudged ? Labels.NotJudged(s) : N(-s.Estimate.Panel.CpMin, "0.###"),
+                s.TipNotJudged ? Labels.NotJudged(s) : CavitationWord(s.Cavitation.State), s.Eta == station.Eta,
                 s.PanelUnderread is null ? Labels.UnderreadNotMeasured : null)).ToArray();
-        return new(station.Eta, isGoverning, name, groups, charts, solves, table, Profile(station, units, forces) with { ForcesNotJudged = tipNotJudged ? Labels.TipNotJudged : null },
+        return new(station.Eta, isGoverning, name, groups, charts, solves, table, Profile(station, units, forces) with { ForcesNotJudged = notJudged },
             Labels.StationsShown(table.Length, tier.JudgedCount)); // Ruling 147
     }
 
@@ -291,7 +291,7 @@ public static class SectionDisplay
         PanelCp[] outline = panel.Upper.Concat(panel.Lower).ToArray();
         (PanelCp at, string side) = CpMinPanel(panel);
         CavitationResult cav = station.Cavitation;
-        string? line = station.TipNotJudged ? Labels.TipNotJudged // Ruling 142 (3)
+        string? line = station.TipNotJudged ? Labels.NotJudged(station) // Ruling 142 (3)
             : cav is { Sigma: { } sigma, CpMin: { } cpMin, CriticalSpeed: { } vcrit } &&
             cav.State is CavitationState.Clear or CavitationState.InsideMargin or CavitationState.PossibleAboveCritical
             ? Labels.ProfileCavitation(sigma, cpMin, cav.State switch
@@ -395,14 +395,14 @@ public static class SectionDisplay
     /// The strip force record of the shown station, derived on read from the stored strip and the source the run was solved on (DM7:
     /// nothing is stored). Null when the source is not held, a span edge is missing, or the strip has no width; the table then says why.
     /// </summary>
-    private static SectionForces? ForcesAt(AnalysisRun run, double eta, byte[]? source, Units units, CancellationToken cancellation, out bool tipNotJudged)
+    private static SectionForces? ForcesAt(AnalysisRun run, double eta, byte[]? source, Units units, CancellationToken cancellation, out string? notJudged)
     {
-        tipNotJudged = false;
+        notJudged = null;
         if (source is null || run.Outcome is not RunOutcome.Completed || run.Strips.Count == 0
             || run.Settings.SectionEtas is not { Count: > 0 } etas || run.Settings.SectionXs is not { Count: > 0 } xs) return null;
         StripLoad strip = run.Strips.MinBy(s => Math.Abs(Math.Abs(s.Eta) - eta))!;
         // Ruling 131: the provisional tip strip is Not judged, the rule the rest of the Section view follows (AnalysisProjection.State).
-        if (strip.Provisional && strip.ProvisionalReason == StripLoad.TipProvisionalReason) { tipNotJudged = true; return null; }
+        if (Labels.IsNotJudged(strip)) { notJudged = Labels.NotJudged(strip.ProvisionalReason); return null; }
         if (strip.YLow is not { } low || strip.YHigh is not { } high) return null;
         try
         {

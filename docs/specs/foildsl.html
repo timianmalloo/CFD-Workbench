@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="source-sha256" content="42025b2b4d9782e848ac6a73246c7fce856771607916fcb634bb67d4fef59e78"><title>FoilDSL 4.0 — Language specification</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="source-sha256" content="d6992e216e799dddc18f96de982df87bac89b620c465ea42c867b5b9f592bf9d"><title>FoilDSL 4.0 — Language specification</title>
 <style>
 :root{--paper:#f7f9f7;--surface:#ffffff;--ink:#19302e;--muted:#506762;--line:#c5d1cc;--accent:#096b61;--shade:#e9f1ed;--dark:#142d2a;--on-dark:#eef8f3;--focus:#007d70;--mono:ui-monospace,SFMono-Regular,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",sans-serif;--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s6:24px;--s8:32px;--s12:48px;--small:13px;--body:16px;--title:48px;--h2:30px;--h3:22px;--radius:4px;--rail:270px;--measure:1120px}
 [hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:var(--body)/1.7 var(--sans)}a{color:var(--accent);text-underline-offset:3px}button,input{font:inherit}a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--focus);outline-offset:3px}.top{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);padding:var(--s4) var(--s8);background:var(--dark);color:var(--on-dark)}.top a{color:var(--on-dark)}.brand{font-weight:700;letter-spacing:.02em}.badge{font:var(--small) var(--mono);border:1px solid var(--line);padding:var(--s1) var(--s2)}.layout{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);max-width:1600px;margin:auto}.rail{position:sticky;top:0;height:100vh;overflow:auto;padding:var(--s8) var(--s6);border-right:1px solid var(--line)}.rail p{font:var(--small) var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}.rail nav a{display:block;font-size:var(--small);line-height:1.5;padding:var(--s2) 0;text-decoration:none}.rail nav a.depth2{font-weight:700;border-top:1px solid var(--line);margin-top:var(--s3)}.rail nav a:hover{text-decoration:underline}.rail input{width:100%;min-height:44px;border:1px solid var(--line);border-radius:var(--radius);padding:var(--s2);background:var(--surface);color:var(--ink)}main{max-width:var(--measure);padding:var(--s12);min-width:0}h1{font-size:var(--title);line-height:1.1;margin:var(--s6) 0;letter-spacing:-.04em}h2{font-size:var(--h2);line-height:1.25;margin:var(--s12) 0 var(--s6);letter-spacing:-.02em;border-top:1px solid var(--line);padding-top:var(--s8)}h3{font-size:var(--h3);line-height:1.4;margin:var(--s8) 0 var(--s4)}h4{font-size:var(--body);margin:var(--s6) 0 var(--s3)}p{margin:var(--s4) 0}main>p,main>ul{max-width:85ch}li{margin:var(--s2) 0}.table-scroll{overflow-x:auto;margin:var(--s6) 0;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}table{border-collapse:collapse;width:100%;font-size:var(--small);line-height:1.6}th,td{text-align:left;vertical-align:top;padding:var(--s3) var(--s4);border-bottom:1px solid var(--line)}th{background:var(--shade);font-weight:650}td:first-child{min-width:160px}tr:last-child td{border-bottom:0}code{font:var(--small)/1.6 var(--mono);overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:var(--s4);background:var(--shade);font:var(--small)/1.6 var(--mono)}.flow{padding:var(--s6);margin:var(--s6) 0 var(--s2);background:var(--surface);border:1px solid var(--line);overflow:auto}.flow svg{display:block;width:100%;height:auto;min-width:540px;max-height:1100px}.flow figcaption{font-size:var(--small);color:var(--muted);margin-top:var(--s4)}summary{cursor:pointer;font-size:var(--small);min-height:32px}footer{font-size:var(--small);color:var(--muted);border-top:1px solid var(--line);padding-top:var(--s6);overflow-wrap:anywhere}.jump{position:absolute;left:-9999px}.jump:focus{left:var(--s4);top:var(--s4);background:var(--surface);padding:var(--s4);z-index:10}button{min-height:44px;background:var(--surface);color:var(--accent);border:1px solid var(--line);border-radius:var(--radius);padding:var(--s2) var(--s4);cursor:pointer}@media(max-width:1000px){:root{--rail:220px}main{padding:var(--s8)}}@media(max-width:740px){.layout{display:block}.rail{position:static;height:auto;border-bottom:1px solid var(--line)}.rail nav{max-height:220px;overflow:auto}.top{flex-wrap:wrap}main{padding:var(--s6)}h1{font-size:36px}}@media print{.rail,.top,.jump{display:none}.layout{display:block}main{max-width:none;padding:0;font-size:11pt}h2{break-before:page}.table-scroll{overflow:visible}tr{break-inside:avoid}.flow svg{min-width:0;max-height:240mm}a{color:inherit}button{display:none}}
@@ -129,23 +129,26 @@ language extensions. No other token classes are implicit.</p>
 <p>Syntax fixes block order to make diffs predictable; comments/whitespace are free between tokens.
 Every mandatory field occurs once. Repetition is legal only where braces say so. Duplicate singleton fields
 are errors, replacing v3&#39;s last-writer-wins semantics.</p>
-<pre><code>document = &quot;foildsl&quot;, '&quot;4.0&quot;', (foil | standalone-profile), EOF ;
+<pre><code>document = &quot;foildsl&quot;, ('&quot;4.0&quot;' | '&quot;4.1&quot;' | '&quot;4.2&quot;' | '&quot;4.3&quot;'), (foil | standalone-profile), EOF ;
 foil = &quot;foil&quot;, string, &quot;{&quot;, &quot;units&quot;, length-unit,
        &quot;half_span&quot;, length, evaluator, &quot;symmetry&quot;, &quot;mirror_y&quot;,
-       &quot;planform&quot;, &quot;{&quot;, &quot;leading&quot;, curve, &quot;trailing&quot;, curve, &quot;}&quot;,
+       &quot;planform&quot;, &quot;{&quot;, &quot;leading&quot;, curve, &quot;trailing&quot;, curve, [corners], &quot;}&quot;,
        &quot;dihedral&quot;, curve, &quot;twist&quot;, curve, &quot;thickness&quot;, curve,
        &quot;profiles&quot;, &quot;{&quot;, profile, {profile}, &quot;}&quot;,
        &quot;sections&quot;, &quot;{&quot;, assignment, assignment, {assignment}, &quot;}&quot;,
-       [&quot;tip&quot;, (&quot;open&quot; | &quot;point&quot;)], [&quot;locks&quot;, &quot;{&quot;, {lock}, &quot;}&quot;],
+       [&quot;tip&quot;, (&quot;open&quot; | &quot;point&quot; | &quot;rounded&quot;, [number])], [&quot;locks&quot;, &quot;{&quot;, {lock}, &quot;}&quot;],
        [&quot;constrain&quot;, &quot;{&quot;, {assertion}, &quot;}&quot;], &quot;}&quot; ;
 standalone-profile = &quot;section&quot;, string, &quot;{&quot;, evaluator, profile-body, &quot;}&quot; ;
+corners = &quot;corners&quot;, ( &quot;round&quot; | &quot;{&quot;, [ &quot;leading&quot;, number ], [ &quot;trailing&quot;, number ], &quot;}&quot; ) ;  (* 4.3 only; either order, each at most once *)
 evaluator = &quot;evaluator&quot;, string, string ;
 profile = &quot;profile&quot;, string, &quot;{&quot;, (profile-body | asset), &quot;}&quot; ;
 profile-body = &quot;upper&quot;, curve, &quot;lower&quot;, curve,
                [&quot;closure&quot;, (&quot;open&quot; | &quot;closed&quot;)], [&quot;provenance&quot;, string] ;
 asset = &quot;asset&quot;, &quot;sha256&quot;, string ;
 curve = &quot;cv&quot;, &quot;{&quot;, &quot;degree&quot;, integer, &quot;knots&quot;, numbers,
-        &quot;points&quot;, points, [&quot;ids&quot;, strings], &quot;}&quot; ;
+        &quot;points&quot;, points, [&quot;ids&quot;, strings],
+        [&quot;tangents&quot;, &quot;{&quot;, {tangent}, &quot;}&quot;], &quot;}&quot; ;
+tangent = string, (&quot;smooth&quot; | &quot;symmetric&quot; | &quot;horizontal&quot; | &quot;vertical&quot; | &quot;angle&quot;, number) ;
 numbers = &quot;[&quot;, number, {&quot;,&quot;, number}, &quot;]&quot; ;
 points = &quot;[&quot;, point, {&quot;,&quot;, point}, &quot;]&quot; ;
 point = &quot;(&quot;, number, &quot;,&quot;, number, &quot;)&quot; ;
@@ -182,10 +185,14 @@ one another. Each has its own degree, knot vector, CV abscissae, ordinates, IDs 
 <li>For N points and degree p, <code>knots</code> has <strong>N+p+1</strong> entries (N is count, not highest index).
 End values are 0 and 1, each repeated p+1 times; interior knots are in (0,1), nondecreasing,
 with multiplicity at most p. All rational weights are exactly one by language definition.
-Channels have p=3 and N in [6,10] in 4.0; profile sides have p=5 and N in [6,32].
+Channels have p=3 and N in [6,10] in 4.0 and N in [4,16] in 4.1 and 4.2; profile sides have p=5 and N in [6,32].
+A 4.1 or 4.2 channel may have 4 or 5 points. Add may take a 4.1 or 4.2 channel to 16. Rebuild stays in 4–10.
+New foil writes <code>foildsl &quot;4.1&quot;</code> and ships 4 points on the leading and trailing rails; dihedral, twist and thickness stay at 10.
+A <code>tangents</code> block is legal only in 4.1 and 4.2, after <code>ids</code>. On non-rail channels (<code>dihedral</code>, <code>twist</code>, <code>thickness</code>) only <code>smooth</code> and <code>symmetric</code> are legal on interior anchors; in 4.2, <code>leading</code> and <code>trailing</code> rails additionally admit <code>&quot;&lt;tip-id&gt;&quot; vertical</code> on the final tip control point (<code>index == N - 1</code>) with <code>η_{N-2} = η_{N-1} = 1</code> and a nonzero handle length (<code>x_{N-1} - x_{N-2} &gt;= 1e-6 m</code> on <code>leading</code>, <code>x_{N-2} - x_{N-1} &gt;= 1e-6 m</code> on <code>trailing</code>). Corner is the absence of a row. Under 4.0 a <code>tangents</code> block is <code>DSL-SYNTAX</code>; under 4.0 or 4.1, <code>tip rounded</code>, rail <code>vertical</code> tangent rows, or <code>η_{N-2} = 1</code> on a rail are <code>DSL-SYNTAX</code>. A version other than 4.0, 4.1, or 4.2 is <code>DSL-VERSION</code> when the version token is read.
 This profile capacity includes the existing 8–16 fitting policy without making that construction an authority.</li>
 <li>Channel points are <code>(eta-coordinate, ordinate)</code>. The first abscissa is 0, last 1, and all abscissae strictly
-increase. The evaluated parametric B-spline is inverted at a requested eta, then its ordinate is read.
+increase — except on <code>leading</code> and <code>trailing</code> rails in 4.2, where at most the terminal pair may coincide
+(<code>0 = η_0 &lt; η_1 &lt; … &lt; η_{N-3} &lt; η_{N-2} ≤ η_{N-1} = 1</code>) to form a vertical planform tip tangent. The evaluated parametric B-spline is inverted at a requested eta, then its ordinate is read.
 A CV abscissa is not a through-station and is not generally the spline parameter. Identical endpoint
 ordinates on the first two CVs implement a root tangent lock; interior CVs can lie on a straight curve,
 so “never lies on the curve” is not a universal geometric claim.</li>
@@ -207,7 +214,9 @@ resolved positions in [0,half-span]. A single section throughout therefore has t
 No assignment or inspection slice duplicates a channel value. Promotion inserts the evaluated blended
 shape as a profile revision with a measured deviation; it must satisfy the exact-operation gate before Apply.</li>
 <li>Default tip is <code>open</code>, meaning nonzero terminal chord and a boundary section, not a manufacturability claim.
-Derived chord <code>trailing(eta)-leading(eta)</code> is strictly positive everywhere for an open tip. A declared <code>point</code> tip has chord zero only at eta=1
+In 4.2, <code>tip rounded [ratio]</code> (<code>ratio</code> in <code>[0.25, 2.0]</code>, default <code>1.0</code>, scale <code>0</code> in Ruling 15 range checks: overflow/<code>NaN</code> → <code>DSL-LEX</code>, finite out-of-range → <code>DSL-UNIT</code>) declares a derived G0-watertight semi-elliptical 3D tip cap over the finite terminal section without altering Rule A stations on <code>η ∈ [0, 1]</code>.
+In 4.3 (a superset of 4.2), the planform&#39;s optional <code>corners</code> clause rounds the tip corners. <code>leading &lt;r&gt;</code> / <code>trailing &lt;r&gt;</code> are lengths in document units (scale of <code>units</code> in Ruling 15 range checks: overflow/<code>NaN</code> → <code>DSL-LEX</code>, negative → <code>DSL-UNIT</code>; absent = 0 = sharp). Each <code>r</code> is the tightest radius of curvature of that corner&#39;s G2 blend; <code>round</code> sizes both blends equally so the straight tip edge between them equals the minimum tip chord (Ruling 93). The authored rail end points stay the corner points; the blends are derived under rule <code>cfdw-corner/1</code> (docs/specs/rounded-wing-tips.md A5.3) and never written back. <code>corners</code> under 4.0–4.2 is <code>DSL-SYNTAX</code>; a non-zero radius or <code>round</code> on a rail whose <code>η_{N-2} = 1</code> (a 4.2 vertical tip tangent) is <code>DSL-LOCK</code>. A radius that does not fit (blend inboard of the last interior control point, flat tip edge below the minimum tip chord, or the turn outside rule 1&#39;s table) makes geometry assessment Invalid with <code>DSL-TIP-CORNER-BOUNDS</code>.
+Derived chord <code>trailing(eta)-leading(eta)</code> is strictly positive everywhere for an <code>open</code> or <code>rounded</code> tip (certified spanwise-locally). A declared <code>point</code> tip has chord zero only at eta=1
 and positive chord on [0,1); normals use the limiting surface. Thickness is in (0,1) throughout.
 Negative/crossing chord, crossing profiles or a folded/self-intersecting surface block acceptance.
 These are geometric obligations over intervals, not proof from 91 samples. An unresolved numerical test
@@ -374,8 +383,23 @@ inserts source names/diagnostics as text, never HTML or script. Comments cannot 
 </tr>
 <tr>
 <td>DSL-LOCK</td>
-<td>violated or conflicting lock</td>
+<td>violated or conflicting lock; edit of a fixed profile vertex (first CV, or closed TE)</td>
 <td>Name lock and affected CV; edit/release explicitly.</td>
+</tr>
+<tr>
+<td>DSL-PROFILE-TARGET</td>
+<td>section edit names an unknown profile, side or vertex</td>
+<td>Reselect the station and vertex; draft unchanged.</td>
+</tr>
+<tr>
+<td>DSL-PROFILE-ORDER</td>
+<td>profile vertex moved past a neighbour&#39;s abscissa</td>
+<td>Keep the vertex between its neighbours; draft keeps the last valid position.</td>
+</tr>
+<tr>
+<td>DSL-PROFILE-CROSS</td>
+<td>upper side not strictly above lower on (0,1)</td>
+<td>Locate the crossing; repair draft; Apply disabled.</td>
 </tr>
 <tr>
 <td>DSL-ASSERT</td>
@@ -409,7 +433,7 @@ mesh/settings and all other declared dependencies. No <code>current</code> boole
 SI half-span, fixed frame/symmetry, five ordered curves (degree, complete knots, ordered point pairs), resolved
 ordered profile definitions and eta assignments, closure and tip mode. Resolve profile names to their numeric
 definitions; sort profiles by first assignment occurrence and replace references by their resulting index.
-Strip unused metadata, source names, comments, IDs, locks, provenance and assertions. Under <code>cfdw-cv/2</code>,
+Strip unused metadata, source names, comments, IDs, locks, tangent rows, provenance and assertions. Document version 4.0 versus 4.1 versus 4.2 versus 4.3 is not part of the geometry identity; a non-sharp 4.3 <code>corners</code> clause adds <code>&quot;corners&quot;: {&quot;rule&quot;: &quot;cfdw-corner/1&quot;, &quot;leading_m&quot;, &quot;trailing_m&quot;}</code> (or <code>{&quot;rule&quot;, &quot;round&quot;: true}</code>) and a sharp one adds nothing; the canonical format string stays <code>foildsl-geometry-4.0</code>. Under <code>cfdw-cv/2</code>,
 retain the parsed binary64 degree ordinates of twist controls; do not convert them to radians for hashing.
 The canonical record must retain the defining inputs used by §6. Normalize negative zero to zero.
 Serialize this object with RFC 8785 canonical JSON and shortest-round-trip numbers; BLAKE3 hashes UTF-8 bytes.
@@ -432,7 +456,7 @@ the current foil and profile evaluator arrays are <code>[&quot;cfdw-cv&quot;,&qu
 }
 Section = {
   &quot;format&quot;: &quot;foildsl-geometry-4.0&quot;, &quot;kind&quot;: &quot;section&quot;, &quot;profile&quot;: Profile
-}</code></pre><p><code>tip</code> is <code>&quot;point&quot;</code> only when declared; default <code>&quot;open&quot;</code> and default <code>&quot;closed&quot;</code> closure always materialize.
+}</code></pre><p><code>tip</code> is <code>&quot;point&quot;</code> when declared, <code>{&quot;kind&quot;: &quot;rounded&quot;, &quot;ratio&quot;: r}</code> when <code>tip rounded [r]</code> is declared (with omitted <code>r</code> materializing <code>1</code>), and default <code>&quot;open&quot;</code> and default <code>&quot;closed&quot;</code> closure always materialize. Existing <code>&quot;open&quot;</code> and <code>&quot;point&quot;</code> documents retain byte-identical canonical JSON and unchanged <code>SurfaceHash</code>.
 Channels&#39; first coordinates remain eta; dimensional ordinates use metres, twist ordinates degrees and thickness
 fractions. Profile coordinates remain dimensionless. Assignment indexes are zero-based integers. Arrays preserve
 order; profile ordering is first assignment occurrence as above, and inline/asset spellings with identical
@@ -784,7 +808,8 @@ unrotated planform rails, not an assertion that every placed 3D point on the oth
 <p>Conformance has separate claims: <strong>syntax</strong>, <strong>static semantics</strong>, <strong>evaluated geometry</strong>, <strong>serialization</strong>,
 <strong>editor transactions</strong>, and <strong>scientific analysis</strong>. Passing one never grants the others. The fixtures in
 <a href="../examples/foildsl/README.md">examples</a> specify required outcomes, including negative and metamorphic cases.
+FoilDSL 4.1 is expand-only: it adds the optional tangents block and raises the channel ceiling to 16 points. The canonical format string remains <code>foildsl-geometry-4.0</code>.
 The review mockup advertises its supported subset and illustrative calculations. A valid 4.0 document outside
 that subset is retained verbatim and rejected with DSL-UNSUPPORTED; it is never partially applied.
 No browser check in this task certifies a production geometry kernel or Windows/macOS native accessibility.</p>
-<footer>Generated from the complete Markdown specification. Source SHA-256: 42025b2b4d9782e848ac6a73246c7fce856771607916fcb634bb67d4fef59e78. The mockup is illustrative; native application and scientific validation are separate future gates.</footer></main></div><script>document.getElementById('find').addEventListener('input',event=>{const query=event.target.value.toLowerCase();document.querySelectorAll('nav a').forEach(link=>{link.hidden=!link.textContent.toLowerCase().includes(query)});const status=document.getElementById("find-status");const count=[...document.querySelectorAll("nav a")].filter(link=>!link.hidden).length;status.hidden=count>0;status.textContent=count?"":"No matching sections. Clear the search to browse all."});</script></body></html>
+<footer>Generated from the complete Markdown specification. Source SHA-256: d6992e216e799dddc18f96de982df87bac89b620c465ea42c867b5b9f592bf9d. The mockup is illustrative; native application and scientific validation are separate future gates.</footer></main></div><script>document.getElementById('find').addEventListener('input',event=>{const query=event.target.value.toLowerCase();document.querySelectorAll('nav a').forEach(link=>{link.hidden=!link.textContent.toLowerCase().includes(query)});const status=document.getElementById("find-status");const count=[...document.querySelectorAll("nav a")].filter(link=>!link.hidden).length;status.hidden=count>0;status.textContent=count?"":"No matching sections. Clear the search to browse all."});</script></body></html>

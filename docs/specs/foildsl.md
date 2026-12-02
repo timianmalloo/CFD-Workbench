@@ -129,16 +129,17 @@ Every mandatory field occurs once. Repetition is legal only where braces say so.
 are errors, replacing v3's last-writer-wins semantics.
 
 ```ebnf
-document = "foildsl", ('"4.0"' | '"4.1"' | '"4.2"'), (foil | standalone-profile), EOF ;
+document = "foildsl", ('"4.0"' | '"4.1"' | '"4.2"' | '"4.3"'), (foil | standalone-profile), EOF ;
 foil = "foil", string, "{", "units", length-unit,
        "half_span", length, evaluator, "symmetry", "mirror_y",
-       "planform", "{", "leading", curve, "trailing", curve, "}",
+       "planform", "{", "leading", curve, "trailing", curve, [corners], "}",
        "dihedral", curve, "twist", curve, "thickness", curve,
        "profiles", "{", profile, {profile}, "}",
        "sections", "{", assignment, assignment, {assignment}, "}",
        ["tip", ("open" | "point" | "rounded", [number])], ["locks", "{", {lock}, "}"],
        ["constrain", "{", {assertion}, "}"], "}" ;
 standalone-profile = "section", string, "{", evaluator, profile-body, "}" ;
+corners = "corners", ( "round" | "{", [ "leading", number ], [ "trailing", number ], "}" ) ;  (* 4.3 only; either order, each at most once *)
 evaluator = "evaluator", string, string ;
 profile = "profile", string, "{", (profile-body | asset), "}" ;
 profile-body = "upper", curve, "lower", curve,
@@ -218,6 +219,7 @@ Units are mandatory for dimensional assertions. `~` is not supported: users stat
    shape as a profile revision with a measured deviation; it must satisfy the exact-operation gate before Apply.
 8. Default tip is `open`, meaning nonzero terminal chord and a boundary section, not a manufacturability claim.
    In 4.2, `tip rounded [ratio]` (`ratio` in `[0.25, 2.0]`, default `1.0`, scale `0` in Ruling 15 range checks: overflow/`NaN` → `DSL-LEX`, finite out-of-range → `DSL-UNIT`) declares a derived G0-watertight semi-elliptical 3D tip cap over the finite terminal section without altering Rule A stations on `η ∈ [0, 1]`.
+   In 4.3 (a superset of 4.2), the planform's optional `corners` clause rounds the tip corners. `leading <r>` / `trailing <r>` are lengths in document units (scale of `units` in Ruling 15 range checks: overflow/`NaN` → `DSL-LEX`, negative → `DSL-UNIT`; absent = 0 = sharp). Each `r` is the tightest radius of curvature of that corner's G2 blend; `round` sizes both blends equally so the straight tip edge between them equals the minimum tip chord (Ruling 93). The authored rail end points stay the corner points; the blends are derived under rule `cfdw-corner/1` (docs/specs/rounded-wing-tips.md A5.3) and never written back. `corners` under 4.0–4.2 is `DSL-SYNTAX`; a non-zero radius or `round` on a rail whose `η_{N-2} = 1` (a 4.2 vertical tip tangent) is `DSL-LOCK`. A radius that does not fit (blend inboard of the last interior control point, flat tip edge below the minimum tip chord, or the turn outside rule 1's table) makes geometry assessment Invalid with `DSL-TIP-CORNER-BOUNDS`.
    Derived chord `trailing(eta)-leading(eta)` is strictly positive everywhere for an `open` or `rounded` tip (certified spanwise-locally). A declared `point` tip has chord zero only at eta=1
    and positive chord on [0,1); normals use the limiting surface. Thickness is in (0,1) throughout.
    Negative/crossing chord, crossing profiles or a folded/self-intersecting surface block acceptance.
@@ -364,7 +366,7 @@ Canonical semantic input is a labelled object containing format `foildsl-geometr
 SI half-span, fixed frame/symmetry, five ordered curves (degree, complete knots, ordered point pairs), resolved
 ordered profile definitions and eta assignments, closure and tip mode. Resolve profile names to their numeric
 definitions; sort profiles by first assignment occurrence and replace references by their resulting index.
-Strip unused metadata, source names, comments, IDs, locks, tangent rows, provenance and assertions. Document version 4.0 versus 4.1 versus 4.2 is not part of the geometry identity; the canonical format string stays `foildsl-geometry-4.0`. Under `cfdw-cv/2`,
+Strip unused metadata, source names, comments, IDs, locks, tangent rows, provenance and assertions. Document version 4.0 versus 4.1 versus 4.2 versus 4.3 is not part of the geometry identity; a non-sharp 4.3 `corners` clause adds `"corners": {"rule": "cfdw-corner/1", "leading_m", "trailing_m"}` (or `{"rule", "round": true}`) and a sharp one adds nothing; the canonical format string stays `foildsl-geometry-4.0`. Under `cfdw-cv/2`,
 retain the parsed binary64 degree ordinates of twist controls; do not convert them to radians for hashing.
 The canonical record must retain the defining inputs used by §6. Normalize negative zero to zero.
 Serialize this object with RFC 8785 canonical JSON and shortest-round-trip numbers; BLAKE3 hashes UTF-8 bytes.

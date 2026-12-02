@@ -254,6 +254,7 @@ internal static class DesktopHarness
             AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
             CfdWorkbench.Desktop.Tests.DesktopChecks.PrintScaleContext("rounded-tips");
             CfdWorkbench.Desktop.Tests.RoundedTipDesktopTests.Run();
+            CfdWorkbench.Desktop.Tests.TipCornerDesktopTests.Run();
             Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.ExitCode);
         }
 

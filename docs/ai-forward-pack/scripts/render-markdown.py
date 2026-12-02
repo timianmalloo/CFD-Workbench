@@ -169,6 +169,9 @@ def render_markdown(text):
     return "\n".join(output)
 
 
+RENDERED_MARKER = "<div class=\"source\">Rendered from "
+
+
 def render_document(source, title=None):
     text = source.read_text(encoding="utf-8")
     document_title = title or source.stem.replace("-", " ").replace("_", " ").title()
@@ -177,7 +180,7 @@ def render_document(source, title=None):
         "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
         f"<title>{html.escape(document_title)}</title><style>{STYLE}</style></head>"
-        f"<body><main><div class=\"source\">Rendered from {html.escape(source.name)}</div>"
+        f"<body><main>{RENDERED_MARKER}{html.escape(source.name)}</div>"
         f"{body}</main></body></html>\n"
     )
 
@@ -202,10 +205,16 @@ def main(argv=None):
     parser.add_argument("source", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--title")
+    parser.add_argument("--force", action="store_true", help="overwrite an HTML file this renderer did not write")
     args = parser.parse_args(argv)
     if args.source.suffix.lower() != ".md":
         parser.error("source must be a Markdown (.md) file")
     output = args.output or args.source.with_suffix(".html")
+    # Control for RENDER-OVERWRITES-AUTHORED-HTML: a mockup or another generator's page may share the note's name.
+    if not args.force and output.exists() and RENDERED_MARKER not in output.read_text(encoding="utf-8", errors="replace"):
+        print(f"RENDER-MARKDOWN.REFUSED: {output} was not written by this renderer (no '{RENDERED_MARKER}' marker). "
+              "Rename the note, pass --output, or --force to replace it.", file=sys.stderr)
+        return 3
     try:
         write_atomic(output, render_document(args.source, args.title))
     except (OSError, UnicodeError) as exc:

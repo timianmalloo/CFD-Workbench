@@ -20,6 +20,8 @@ public sealed record SectionStationResult(double Eta, double AlphaEffDeg, double
     /// Such a station never decides the wing cavitation verdict. Distinct from <see cref="Provisional"/>, the panel under-read state.
     /// </summary>
     public bool TipNotJudged { get; init; }
+    /// <summary>The strip this station reads α_eff from lies inside a corner blend (<see cref="StripLoad.BlendProvisionalReason"/>); implies <see cref="TipNotJudged"/>.</summary>
+    public bool BlendNotJudged { get; init; }
     /// <summary>The DR-DXM-7 provisional state: measured and above 10 %. A not-measured station is not provisional.</summary>
     public bool Provisional => PanelUnderread > 0.10;
     public string? EstimatorAvailabilityCode => Depth is <= 0 ? global::CfdWorkbench.Analysis.Cavitation.SurfacePiercing : null;
@@ -35,6 +37,8 @@ public sealed record SectionTierResult(IReadOnlyList<SectionStationResult> Stati
     public int PanelCandidateCount { get; init; }
     /// <summary>Ruling 142: stations left out of the wing cavitation verdict because they read the tip-provisional strip.</summary>
     public int TipNotJudgedCount { get; init; }
+    /// <summary>How many of the <see cref="TipNotJudgedCount"/> stations read a corner-blend strip.</summary>
+    public int BlendNotJudgedCount { get; init; }
     /// <summary>The stations the wing cavitation verdict judged: the one count the wing line (COPY-304) and the Stations table caption (COPY-411) print.</summary>
     public int JudgedCount => Stations.Count - TipNotJudgedCount;
     public PolarResult? PolarNcrit2 { get; init; }
@@ -102,7 +106,8 @@ public static class SectionTier
             SectionSample section = sections[i];
             StripLoad? nearest = strips.Count == 0 ? null : strips.MinBy(s => Math.Abs(Math.Abs(s.Eta) - section.Frame.Eta));
             double alphaEff = nearest?.AlphaEff ?? op.AlphaDeg;
-            bool tipNotJudged = nearest is { Provisional: true, ProvisionalReason: StripLoad.TipProvisionalReason };
+            bool tipNotJudged = nearest is not null && Labels.IsNotJudged(nearest);
+            bool blendNotJudged = nearest is { Provisional: true, ProvisionalReason: StripLoad.BlendProvisionalReason };
             double chord = section.Frame.TrailingMeters - section.Frame.LeadingMeters;
             double reynolds = op.Speed * chord / water.Nu;
             SectionEstimate estimate = SectionEstimator.Estimate(section, alphaEff, reynolds, cancellation);
@@ -119,7 +124,8 @@ public static class SectionTier
             stations[i] = new(section.Frame.Eta, alphaEff, reynolds, depth, estimate, screen)
             {
                 LiftPerSpan = 0.5 * water.Rho * op.Speed * op.Speed * chord * estimate.Cl,
-                TipNotJudged = tipNotJudged
+                TipNotJudged = tipNotJudged,
+                BlendNotJudged = blendNotJudged
             };
         }
         // Ruling 142: only judged stations decide the verdict. With every station tip-provisional there is no verdict, but the
@@ -177,7 +183,8 @@ public static class SectionTier
         return new(stations, wingScreen, selected.Eta, selected.PanelUnderread!.Value)
         {
             PanelCandidateCount = solved.Count,
-            TipNotJudgedCount = noneJudged ? 0 : stations.Count(station => station.TipNotJudged)
+            TipNotJudgedCount = noneJudged ? 0 : stations.Count(station => station.TipNotJudged),
+            BlendNotJudgedCount = noneJudged ? 0 : stations.Count(station => station.BlendNotJudged)
         };
 
         static double? Ratio(SectionStationResult station) =>

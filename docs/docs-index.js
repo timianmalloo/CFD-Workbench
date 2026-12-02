@@ -660,7 +660,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b9fc408b0a43a595e0b1fa1734d62a280acc4da3048eeb0f420f286a47d43c87"
+      "sourceSha256": "2891967d2df1e6f74d1f17133f68431d99e1353826a00dc69dfcb5c859fa41d0"
     },
     {
       "id": "adr-0012-openfoam-backend-macos",
@@ -4758,6 +4758,45 @@ window.DOCS_INDEX = {
       "sourceSha256": "1ef42ece70a07abba220eefce126cd15b682aa2b88d562a0ceec7da836894512"
     },
     {
+      "id": "design-tip-corner-fillet",
+      "path": "docs/design/tip-corner-fillet.md",
+      "title": "Design: Tip corner points + G2 corner radii (FoilDSL 4.3)",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design-slice",
+      "reviewBy": "2027-05-30",
+      "reviewSuggested": [],
+      "summary": "Build design for spec revision 2. Adds a FoilDSL 4.3 `corners` clause. A pure Core kernel (TipCornerMath) builds each edge's effective curve: the authored cubic, degree-elevated to 5 and trimmed at a tangent point, then a quintic G2 blend to the tip line, sized so its tightest radius is the stored radius. A single accessor gives every compute reader the effective edge, while authoring keeps the authored curves. Names every touched site, the red-first test plan and the build stages.",
+      "tags": [
+        "foildsl",
+        "geometry",
+        "wingtip",
+        "planform",
+        "blend",
+        "g2",
+        "cad",
+        "notebook",
+        "design"
+      ],
+      "links": [
+        {
+          "to": "spec-rounded-wing-tips",
+          "rel": "implements"
+        },
+        {
+          "to": "design-rounded-wing-tips",
+          "rel": "refines"
+        },
+        {
+          "to": "investigation-rounded-tip-not-applied",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "503ba4091e099e656ef0771d9ad72184967073c3b48622f3b5020945423fb6f2"
+    },
+    {
       "id": "design-view-preferences",
       "path": "docs/design/view-preferences.md",
       "title": "View preferences: the rail comb's scale and density survive a restart",
@@ -5828,6 +5867,44 @@ window.DOCS_INDEX = {
       "sourceSha256": "afcbb83a0896f242f7c7f978ad866db1068c97aae1f74f60d38d6c5868797eb8"
     },
     {
+      "id": "mockup-tip-corner-fillet",
+      "path": "docs/mockups/tip-corner-fillet-notes.md",
+      "title": "Tip corner + radius — interactive plan-view mockup",
+      "type": "design",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "ui-design",
+      "reviewBy": "2027-01-31",
+      "reviewSuggested": [],
+      "summary": "Interactive mockup of spec revision 2. You can drag the LE and TE corner points along the tip line, drag a radius handle or type a corner radius (a smooth G2 blend whose tightest radius is the typed value), and switch between Sharp, Rounded corners and Round tip. It shows the curvature comb, the blend control points and the dotted sharp outline, plus the refusal and \"Use max\" repair. For the operator to check the feel before code.",
+      "tags": [
+        "mockup",
+        "cad",
+        "wingtip",
+        "planform",
+        "blend",
+        "g2",
+        "radius",
+        "round-tip"
+      ],
+      "links": [
+        {
+          "to": "spec-rounded-wing-tips",
+          "rel": "implements"
+        },
+        {
+          "to": "design-tip-corner-fillet",
+          "rel": "documents"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ef673a848d5a765d521f89813001eebd083da6323faefb7560eaf5fc19725135"
+    },
+    {
       "id": "mockup-w2-recovery",
       "path": "docs/mockups/w2-recovery.md",
       "title": "W2 recovery — Clear unfinished save and read-only Open from OneDrive",
@@ -6837,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0784e365be2ee228f9089d6f2338514aedd76e9b36551253eb0bf3fe838f3d9b"
+      "sourceSha256": "e34eed1c9c8b7f752bdbafbc5fa5e7f48ee66473d5142926d14f9c75c580e39c"
     },
     {
       "id": "domain-experts",
@@ -10995,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b38c8cc4a71f92ef274d7d1a9379053c575f36aad36e08793e5ec9a361129156"
+      "sourceSha256": "e9e9d128513a39893569fedbc2b51812d86914927fe053d739e4ecc1ad79e18d"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -11382,6 +11459,48 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "49075dfa346e1458edc2a94d4a26bd4852e575a0a1c40545bca947d6dd4273e9"
+    },
+    {
+      "id": "investigation-rounded-tip-not-applied",
+      "path": "docs/investigations/rounded-tip-not-applied.md",
+      "title": "Investigation: a rounded tip asked for in the Notebook, or set in CAD, does not appear",
+      "type": "investigation",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "investigate",
+      "reviewBy": "2026-12-30",
+      "reviewSuggested": [],
+      "summary": "Two operator reports. (1) Verified: the Notebook's candidate contract asks the model for LE/TE tip radii and the validator accepts them, but the candidate builder never passes them on, so the generated wing is byte-identical to one without radii. A sweep found the same shape (validated, then dropped) in four more proposal kinds. (2) Verified: the CAD Tip group shows each tip radius as a read-only number until a separate \"tip tangent\" choice is set to \"Vertical (G1)\"; the edit itself works through Core. The repair is the corner-point + radius redesign the operator approved on 2026-11-30, plus a field-consumption control.",
+      "tags": [
+        "notebook",
+        "assistant",
+        "wingtip",
+        "planform",
+        "cad",
+        "properties",
+        "validator",
+        "dropped-field"
+      ],
+      "links": [
+        {
+          "to": "spec-rounded-wing-tips",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-rounded-wing-tips",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-ai-guided-design-notebook",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "0bc63efa846d67246f7d3e4c4f818e1ba5a40eabfbe0dc7a991afee55471a07c"
     },
     {
       "id": "investigation-rws-record-path",
@@ -26516,7 +26635,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  A[Accepted source and shape] --> B[Visual edit or source draft bound to base]\n  B --> C[Validate]\n  C -->|Invalid or incomplete| D[Locate error; accepted view labelled; Apply disabled]\n  D --> B\n  C -->|Valid supported definition| E[Preview shape and source diff]\n  C -->|Valid unsupported feature| U[Keep source; explicit unsupported message]\n  E -->|Cancel| A\n  B -->|Cancel| A\n  E -->|Apply at unchanged base| F[Atomic source revision and geometric identity]\n  E -->|Base changed| G[Conflict; rebase or discard]\n  G --> B\n  F --> H[Recompute result freshness from run key]\n  H -->|Undo| A\n  A -->|Redo accepted edit| F"
         }
       ],
-      "sourceSha256": "d23a4a68ea9cd5b73e77ecea091b44048b5013a76ff38a06b4bedb575a4f82d3"
+      "sourceSha256": "d6992e216e799dddc18f96de982df87bac89b620c465ea42c867b5b9f592bf9d"
     },
     {
       "id": "spec-guided-ai-assistant",
@@ -26585,22 +26704,25 @@ window.DOCS_INDEX = {
     {
       "id": "spec-rounded-wing-tips",
       "path": "docs/specs/rounded-wing-tips.md",
-      "title": "Rounded & Radiused Wing Tips — Planform Tip Curvature & Optional 3D Tip Fairing",
+      "title": "Rounded Wing Tips — Corner Points, G2 Corner Radii, Round Tip & Optional 3D Tip Cap",
       "type": "spec",
       "status": "proposed",
       "owner": "@timianmalloo",
-      "phase": "specification (FoilDSL 4.2 expand-only amendment + CAD / Analysis / Export contract)",
-      "reviewBy": "2027-05-27",
+      "phase": "specification (revision 2 — FoilDSL 4.3 expand-only amendment + CAD / Notebook / Analysis / Export contract)",
+      "reviewBy": "2027-05-30",
       "reviewSuggested": [],
-      "summary": "Three-layer specification (Functional, UX, UI) for rounded and radiused wing tips in CFD-Workbench. Extends FoilDSL with an expand-only 4.2 amendment enabling G1 vertical planform tangents and exact finite leading-edge and trailing-edge tip radii on a nonzero finite tip chord (preserving Ruling 93 TipChord floor without collapsing to a zero-chord point), plus an optional smooth G0-watertight 3D rounded tip cap for viewport, STL, 3MF, STEP AP203, and Rhino 3DM outputs with honest span and hydrodynamic disclosures.",
+      "summary": "Revision 2 (2026-11-30, operator decisions). The leading and trailing edges end at sharp corner points that the designer drags like any control point. A corner radius per edge rounds each corner with a smooth G2 blend (no curvature step where it meets the edge or the tip edge); the radius is the tightest radius in the blend and 0 means sharp. \"Round tip\" sizes both radii so the blends nearly meet, leaving exactly the minimum tip chord as a short flat (Ruling 93 kept). The blend is derived, never stored; the file keeps corner points and radii. The Notebook's tip radii now reach the geometry. The optional 3D tip cap (FoilDSL 4.2) is unchanged.",
       "tags": [
         "foildsl",
         "geometry",
         "wingtip",
         "planform",
-        "curvature",
+        "fillet",
+        "blend",
+        "g2",
         "radius",
         "cad",
+        "notebook",
         "export",
         "analysis",
         "spec"
@@ -26619,6 +26741,10 @@ window.DOCS_INDEX = {
           "rel": "relates-to"
         },
         {
+          "to": "investigation-rounded-tip-not-applied",
+          "rel": "relates-to"
+        },
+        {
           "to": "design-language",
           "rel": "depends-on"
         },
@@ -26634,11 +26760,11 @@ window.DOCS_INDEX = {
       "diagrams": [
         {
           "kind": "flowchart",
-          "title": "B2. User flow (happy, alternate, error, and recovery paths)",
-          "mermaid": "flowchart TD\n  start[\"Area 2 CAD: Planform View<br/>(foildsl 4.1 wing, tip open)\"] --> entry{\"How does user<br/>round the tip?\"}\n\n  entry -- \"Pick Vertical (G1) or edit<br/>LE/TE radius (Return/blur)\" --> solve[\"Core: Solve vertical TipHandle P_{N-2}<br/>(insert local tip span if N=4;<br/>upgrade header to foildsl 4.2)\"]\n  entry -- \"Drag constrained TipHandle P_{N-2}<br/>along y = half_span\" --> solve\n  entry -- \"Pick 3D tip cap: Rounded ▾<br/>or edit Cap ratio\" --> capCheck{\"Ratio in [0.25, 2.0] AND<br/>TipChord.Admits holds?\"}\n\n  solve --> valid{\"Feasible?<br/>(positive chord, no cusp,<br/>TipChord.Admits, Assess OK)\"}\n  valid -- \"No: DSL-TIP-RADIUS-BOUNDS,<br/>DSL-LOCK, or DSL-TIP-CHORD-MIN\" --> refuse[\"DR-CELL-3 inline error rail on row<br/>naming exact bound + 'Use <max> mm'<br/>repair link; accepted rN untouched\"]\n  refuse --> recover{\"User recovery\"}\n  recover -- \"Click 'Use <max> mm'<br/>or enter valid value\" --> solve\n  recover -- \"Press Escape\" --> revert[\"Revert row text to<br/>accepted rN value\"]\n\n  valid -- \"Yes\" --> commit[\"Commit Accepted r(N+1) (1 undo step)<br/>(foildsl 4.2, live Planform/Comb/3D)\"]\n  capCheck -- \"No\" --> refuse\n  capCheck -- \"Yes\" --> commit\n\n  commit --> undo{\"Undo or Continue?\"}\n  undo -- \"Ctrl/Cmd+Z\" --> prior[\"Restore byte-identical<br/>prior revision (incl. 4.1 header)\"]\n  undo -- \"Proceed to Analysis / Export\" --> downstream[\"Area 3 Analysis (RTIP-COPY-07) &<br/>Watertight STL / 3MF / STEP / 3DM\"]"
+          "title": "B2. Flows",
+          "mermaid": "flowchart TD\n  s[\"CAD plan view, sharp corners\"] --> e{\"How?\"}\n  e -- \"Type a radius\" --> f{\"Fits? (flat ≥ min, blend on edge, Certified)\"}\n  e -- \"Drag a radius handle\" --> f\n  e -- \"Corner shape ▾ Round tip\" --> r[\"Radii derived so flat = min\"]\n  e -- \"Drag a corner\" --> c{\"Flat ≥ min with current radii?\"}\n  f -- yes --> ok[\"Commit (1 undo step); outline, comb, 3D refresh\"]\n  f -- no --> no[\"Row error rail: largest that fits + Use max; nothing changed\"]\n  no -- \"Use max\" --> ok\n  no -- \"Escape\" --> s\n  c -- yes --> ok\n  c -- no --> lim[\"Drag stops at the limit (existing limit-in-gesture behaviour)\"]\n  r --> ok"
         }
       ],
-      "sourceSha256": "4dab80c1e08ab37d4d4fedb4797f05cb8cb7d884d0848c3053a0c7372c7cae45"
+      "sourceSha256": "89941f3aa02c41a5255b27a4b1f8e6cd0d4f17acb5a97256bc1bd94aa50c8623"
     },
     {
       "id": "threat-model",
@@ -26810,6 +26936,14 @@ window.DOCS_INDEX = {
       "kind": "design-preview",
       "description": "Inspect a rendered design or design-language preview.",
       "artifactId": "design-setup-seeding"
+    },
+    {
+      "id": "surface-design-tip-corner-fillet",
+      "path": "docs/design/tip-corner-fillet.html",
+      "title": "Tip Corner Fillet",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-tip-corner-fillet"
     },
     {
       "id": "surface-knowledge-hydrofoil-workbench-06b-public-domain-and-parametric-hydrofoil-catalog",
@@ -27170,6 +27304,13 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-m12d-catalog"
     },
     {
+      "id": "surface-mockups-tip-corner-fillet",
+      "path": "docs/mockups/tip-corner-fillet.html",
+      "title": "Mockup — Tip corner + radius (smooth G2 blend)",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact."
+    },
+    {
       "id": "surface-investigations-notebook-schema-refusal",
       "path": "docs/investigations/notebook-schema-refusal.html",
       "title": "Notebook Schema Refusal",
@@ -27266,6 +27407,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-wsl-area5-build"
     },
     {
+      "id": "surface-investigations-rounded-tip-not-applied",
+      "path": "docs/investigations/rounded-tip-not-applied.html",
+      "title": "Rounded Tip Not Applied",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "investigation-rounded-tip-not-applied"
+    },
+    {
       "id": "surface-specs-rounded-wing-tips",
       "path": "docs/specs/rounded-wing-tips.html",
       "title": "Rounded Wing Tips",
@@ -27320,6 +27469,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "threat-model"
+    },
+    {
+      "id": "surface-mockups-tip-corner-fillet-notes",
+      "path": "docs/mockups/tip-corner-fillet-notes.html",
+      "title": "Tip Corner Fillet Notes",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "mockup-tip-corner-fillet"
     },
     {
       "id": "surface-reviews-ui-ai-guided-design-notebook",
@@ -27458,5 +27615,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-windows-w0-w5-execution"
     }
   ],
-  "graphSha256": "ee23acaafdfd3c7d49176f9e5e7dc234f59e62f3a1c58831bc48ce1a68b5b331"
+  "graphSha256": "da3c87e322cec5bf179f91cee6047e5941c0f9dc8a6bc052ea6b3d09363219a4"
 };

@@ -113,6 +113,8 @@ internal sealed record Curve(string Path, int Degree, double[] Knots, double[][]
     int KnotStart, int KnotEnd, int PointsStart, int PointsEnd)
 {
     internal TangentRow[] Tangents { get; init; } = [];
+    /// <summary>True for a derived effective edge (authored edge + corner blend). Never printed or patched.</summary>
+    internal bool Effective { get; init; }
     internal object Semantic() => new Dictionary<string, object?>
     { ["degree"] = Degree, ["knots"] = Knots, ["points"] = Points.Select(point => new[] { point[0], point[1] }).ToArray() };
 }
@@ -145,6 +147,19 @@ internal sealed record Definition(string Kind, int UnitScale, double HalfSpan, D
 {
     internal string Version { get; init; } = "4.0";
     internal double TipCapRatio { get; init; } = TipCapMath.DefaultCapRatio;
+    internal TipCorners Corners { get; init; } = TipCorners.None;
+}
+
+/// <summary>
+/// Tip corner radii in metres (FoilDSL 4.3 <c>corners</c>). Each radius is the tightest radius of curvature of the
+/// G2 blend that rounds that edge's corner point; 0 = sharp. <see cref="Round"/> sizes both blends so the flat tip
+/// edge equals the minimum tip chord. The blend itself is derived (rule <see cref="TipCornerMath.RuleId"/>), never stored.
+/// </summary>
+public sealed record TipCorners(double Leading, double Trailing, bool Round)
+{
+    public static TipCorners None { get; } = new(0, 0, false);
+    public bool IsSharp => !Round && Leading == 0 && Trailing == 0;
+    public double For(string rail) => rail == "leading" ? Leading : Trailing;
 }
 internal sealed class SourceFailure(string code, string phase, SourceToken token, string? entity = null, string? reason = null) : Exception(code)
 {
@@ -212,7 +227,7 @@ public static class FoilSource
         SourceToken version;
         try { version = grammar.VersionToken(); }
         catch (SourceFailure) { throw new ContractError("DSL-VERSION"); }
-        if (version.String is "4.1" or "4.2") return source;
+        if (version.String is "4.1" or "4.2" or "4.3") return source;
         if (version.String != "4.0") throw new ContractError("DSL-VERSION");
         int zero = Utf8.GetByteCount(text.AsSpan(0, version.Start + 3));
         if ((uint)zero >= (uint)source.Length || source[zero] != (byte)'0') throw new ContractError("DSL-VERSION");
@@ -233,13 +248,94 @@ public static class FoilSource
         SourceToken version;
         try { version = grammar.VersionToken(); }
         catch (SourceFailure) { throw new ContractError("DSL-VERSION"); }
-        if (version.String == "4.2") return source;
+        if (version.String is "4.2" or "4.3") return source;
         if (version.String is not ("4.0" or "4.1")) throw new ContractError("DSL-VERSION");
         int minor = Utf8.GetByteCount(text.AsSpan(0, version.Start + 3));
         if ((uint)minor >= (uint)source.Length || source[minor] is not ((byte)'0' or (byte)'1')) throw new ContractError("DSL-VERSION");
         byte[] bytes = source.ToArray();
         bytes[minor] = (byte)'2';
         return bytes;
+    }
+
+    public static byte[] EnsureHeader43(byte[] source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        string text;
+        try { text = Utf8.GetString(source); }
+        catch (DecoderFallbackException) { throw new ContractError("DSL-LEX"); }
+        Grammar grammar;
+        try { grammar = new Grammar(text); }
+        catch (SourceFailure failure) { throw new ContractError(failure.Code); }
+        SourceToken version;
+        try { version = grammar.VersionToken(); }
+        catch (SourceFailure) { throw new ContractError("DSL-VERSION"); }
+        if (version.String == "4.3") return source;
+        if (version.String is not ("4.0" or "4.1" or "4.2")) throw new ContractError("DSL-VERSION");
+        int minor = Utf8.GetByteCount(text.AsSpan(0, version.Start + 3));
+        if ((uint)minor >= (uint)source.Length || source[minor] is not ((byte)'0' or (byte)'1' or (byte)'2')) throw new ContractError("DSL-VERSION");
+        byte[] bytes = source.ToArray();
+        bytes[minor] = (byte)'3';
+        return bytes;
+    }
+
+    internal static string CornersClause(TipCorners corners, int unitScale)
+    {
+        if (corners.Round) return "corners round";
+        var text = new StringBuilder("corners {");
+        if (corners.Leading > 0) text.Append(" leading ").Append(ShortLength(corners.Leading, unitScale));
+        if (corners.Trailing > 0) text.Append(" trailing ").Append(ShortLength(corners.Trailing, unitScale));
+        return text.Append(" }").ToString();
+    }
+
+    /// <summary>
+    /// The shortest decimal in document units that parses back to exactly <paramref name="meters"/> (18 mm prints "18",
+    /// not the binary expansion of 0.018); the exact expansion when no shorter text round-trips.
+    /// </summary>
+    internal static string ShortLength(double meters, int unitScale)
+    {
+        string exact = ExactDecimal(meters, unitScale);
+        if (!decimal.TryParse(exact, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal value)) return exact;
+        for (int places = 0; places <= 12; places++)
+        {
+            string candidate = decimal.Round(value, places, MidpointRounding.ToEven).ToString("0.############", CultureInfo.InvariantCulture);
+            if (DecimalSi.Parse(candidate, unitScale) == meters) return candidate;
+        }
+        return exact;
+    }
+
+    /// <summary>Writes, replaces or removes the planform's <c>corners</c> clause; everything else keeps its bytes.</summary>
+    internal static byte[] PatchCorners(byte[] source, TipCorners corners)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(corners);
+        Guard.Require(double.IsFinite(corners.Leading) && double.IsFinite(corners.Trailing) && corners.Leading >= 0 && corners.Trailing >= 0, "DSL-UNIT");
+        byte[] prepared = corners.IsSharp ? source : EnsureHeader43(source);
+        var parsed = Parse(prepared);
+        if (!parsed.IsParsed || parsed.Definition is not { Kind: "foil" } definition)
+            throw new ContractError(parsed.Diagnostics.Count > 0 ? parsed.Diagnostics[0].Code : "DSL-PATCH");
+        string text = Utf8.GetString(parsed.Source);
+        var grammar = new Grammar(text);
+        grammar.ReadDocument();
+        var (start, end, insertAt) = grammar.CornersSpan;
+        string updated;
+        if (corners.IsSharp)
+        {
+            if (start < 0) return parsed.Source;
+            int lineStart = text.LastIndexOf('\n', start) + 1;
+            bool ownLine = text.AsSpan(lineStart, start - lineStart).IsWhiteSpace() && end < text.Length && text[end] == '\n';
+            updated = ownLine ? string.Concat(text.AsSpan(0, lineStart), text.AsSpan(end + 1)) : string.Concat(text.AsSpan(0, start), text.AsSpan(end));
+        }
+        else
+        {
+            string clause = CornersClause(corners, definition.UnitScale);
+            updated = start >= 0
+                ? string.Concat(text.AsSpan(0, start), clause, text.AsSpan(end))
+                : string.Concat(text[..insertAt], "  ", clause, "\n  ", text[insertAt..]);
+        }
+        byte[] candidate = Utf8.GetBytes(updated);
+        var verify = Parse(candidate);
+        Guard.Require(verify.IsParsed && verify.Definition is { Kind: "foil" }, verify.Diagnostics.Count > 0 ? verify.Diagnostics[0].Code : "DSL-PATCH");
+        return candidate;
     }
 
     internal static byte[] PatchTipCap(byte[] source, string tipMode, double? capRatio = null)
@@ -288,6 +384,9 @@ public static class FoilSource
     internal static byte[] Print(Definition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        // Control for an effective (derived) edge reaching the store: the authored curves are the only geometry of record.
+        if (definition.Curves.Values.Any(curve => curve.Effective))
+            throw new InvalidOperationException("An effective tip-corner edge cannot be printed; print the authored definition.");
         string unit = definition.UnitScale switch { -3 => "mm", -2 => "cm", 0 => "m", _ => throw new ContractError("DSL-UNIT") };
         var text = new StringBuilder();
         text.Append("foildsl \"").Append(definition.Version).Append("\"\n");
@@ -299,6 +398,8 @@ public static class FoilSource
         text.Append("  planform {\n");
         text.Append("    leading cv { ").Append(CurveBody(definition.Curves["leading"], definition.UnitScale)).Append(" }\n");
         text.Append("    trailing cv { ").Append(CurveBody(definition.Curves["trailing"], definition.UnitScale)).Append(" }\n");
+        if (!definition.Corners.IsSharp)
+            text.Append("    ").Append(CornersClause(definition.Corners, definition.UnitScale)).Append('\n');
         text.Append("  }\n");
         text.Append("  dihedral cv { ").Append(CurveBody(definition.Curves["dihedral"], definition.UnitScale)).Append(" }\n");
         text.Append("  twist cv { ").Append(CurveBody(definition.Curves["twist"], 0)).Append(" }\n");
@@ -1461,6 +1562,31 @@ public static class FoilSource
         private SourceToken units = new("m", 0, 0), halfSpan = new("1", 0, 0), halfSpanUnit = new("m", 0, 0);
         private string documentName = "";
         internal (int Start, int End, int InsertAt) TipSpan => (tipStart, tipEnd, tipInsertAt);
+        private SourceToken? cornerLeading, cornerTrailing;
+        private bool cornersRound;
+        private int cornersStart = -1, cornersEnd = -1, cornersInsertAt = -1;
+        /// <summary>The <c>corners</c> clause span, or Start = -1 with InsertAt at the planform's closing brace.</summary>
+        internal (int Start, int End, int InsertAt) CornersSpan => (cornersStart, cornersEnd, cornersInsertAt);
+        private bool AtLeast42 => version.String is "4.2" or "4.3";
+        private bool AtLeast41 => version.String is "4.1" or "4.2" or "4.3";
+        private void ReadCorners()
+        {
+            cornersInsertAt = Current.Start;
+            if (Current.Text != "corners") return;
+            var keyword = Take();
+            if (version.String != "4.3") throw Failure("DSL-SYNTAX", "Syntactic", keyword);
+            cornersStart = keyword.Start;
+            if (Current.Text == "round") { cornersRound = true; cornersEnd = Take().End; return; }
+            Expect("{");
+            while (Current.Text != "}")
+            {
+                var edge = Current;
+                if (edge.Text == "leading" && cornerLeading is null) { Take(); cornerLeading = Number(); }
+                else if (edge.Text == "trailing" && cornerTrailing is null) { Take(); cornerTrailing = Number(); }
+                else throw Failure("DSL-SYNTAX", "Syntactic", edge);
+            }
+            cornersEnd = Expect("}").End;
+        }
 
         internal Grammar(string text)
         {
@@ -1544,7 +1670,7 @@ public static class FoilSource
             if (Current.Text == "tangents")
             {
                 var keyword = Current;
-                if (version.String is not ("4.1" or "4.2")) throw Failure("DSL-SYNTAX", "Syntactic", keyword);
+                if (!AtLeast41) throw Failure("DSL-SYNTAX", "Syntactic", keyword);
                 Take();
                 Expect("{");
                 while (Current.Text != "}")
@@ -1603,7 +1729,7 @@ public static class FoilSource
         {
             if (Current.Text != "foildsl") throw Failure("DSL-VERSION", "Version", Current);
             Expect("foildsl"); version = Name();
-            if (version.String is not ("4.0" or "4.1" or "4.2")) throw Failure("DSL-VERSION", "Version", version);
+            if (version.String is not ("4.0" or "4.1" or "4.2" or "4.3")) throw Failure("DSL-VERSION", "Version", version);
             kind = Choice("foil", "section"); var name = Name(); Expect("{");
             documentName = name.String;
             if (kind == "section")
@@ -1613,7 +1739,9 @@ public static class FoilSource
             }
             Expect("units"); units = Word(); Expect("half_span"); halfSpan = Number(); halfSpanUnit = Word();
             ReadEvaluator(); Expect("symmetry"); Expect("mirror_y"); Expect("planform"); Expect("{");
-            Expect("leading"); ReadCurve("leading", false); Expect("trailing"); ReadCurve("trailing", false); Expect("}");
+            Expect("leading"); ReadCurve("leading", false); Expect("trailing"); ReadCurve("trailing", false);
+            ReadCorners();
+            Expect("}");
             Expect("dihedral"); ReadCurve("dihedral", false); Expect("twist"); ReadCurve("twist", false); Expect("thickness"); ReadCurve("thickness", false);
             Expect("profiles"); Expect("{");
             do
@@ -1634,7 +1762,7 @@ public static class FoilSource
                 if (Current.Text == "rounded")
                 {
                     var roundedTok = Take();
-                    if (version.String != "4.2") throw Failure("DSL-SYNTAX", "Syntactic", roundedTok);
+                    if (!AtLeast42) throw Failure("DSL-SYNTAX", "Syntactic", roundedTok);
                     tip = "rounded";
                     tipEnd = roundedTok.End;
                     if (NumberToken(Current))
@@ -1700,7 +1828,7 @@ public static class FoilSource
             catch (SourceFailure failure) when (failure.Code == "DSL-CURVE")
             {
                 int degree = raw.Profile ? 5 : 3;
-                string range = raw.Profile ? "6–32" : version.String is "4.1" or "4.2" ? "4–16" : "6–10";
+                string range = raw.Profile ? "6–32" : AtLeast41 ? "4–16" : "6–10";
                 throw new SourceFailure(failure.Code, failure.Phase, failure.Token, raw.Path,
                     $"Curve {raw.Path} requires degree {degree}, {range} points and {raw.Points.Length + degree + 1} knots for its {raw.Points.Length} points; knots must be ordered and clamped, with ordered abscissae from 0 to 1.");
             }
@@ -1719,7 +1847,7 @@ public static class FoilSource
                 if (!seen.Add(row.Id.String)) throw new SourceFailure("DSL-SYNTAX", "Syntactic", row.Id);
                 if (!raw.Profile && kindName == "vertical")
                 {
-                    if (version.String != "4.2")
+                    if (!AtLeast42)
                         throw new SourceFailure("DSL-SYNTAX", "Syntactic", row.Kind, raw.Path, "Vertical tip tangent rows require foildsl 4.2.");
                     if (raw.Path is not ("leading" or "trailing"))
                         throw new SourceFailure("DSL-LOCK", "Structural", row.Kind, raw.Path, "A vertical channel tangent row is only legal on leading or trailing rails.");
@@ -1740,8 +1868,8 @@ public static class FoilSource
         private Curve ConvertCurveValues(RawCurve raw, int scale)
         {
             Need(int.TryParse(raw.Degree.Text, CultureInfo.InvariantCulture, out int degree) && degree == (raw.Profile ? ProfileDegree : 3), "DSL-CURVE", "Structural", raw.Degree);
-            int max = raw.Profile ? ProfilePointLimit : version.String is "4.1" or "4.2" ? 16 : 10;
-            int min = raw.Profile || version.String is not ("4.1" or "4.2") ? 6 : 4;
+            int max = raw.Profile ? ProfilePointLimit : AtLeast41 ? 16 : 10;
+            int min = raw.Profile || !AtLeast41 ? 6 : 4;
             Need(raw.Points.Length >= min && raw.Points.Length <= max, "DSL-CURVE", "Structural", raw.Degree);
             var knots = raw.Knots.Select(token => ConvertNumber(token)).ToArray();
             var points = raw.Points.Select(point => new[] { ConvertNumber(point.X), ConvertNumber(point.Y, scale) }).ToArray();
@@ -1756,12 +1884,12 @@ public static class FoilSource
             }
             else if (raw.Path is "leading" or "trailing")
             {
-                if (version.String != "4.2" && points.Length >= 3 && points[^3][0] < 1.0 && points[^2][0] == 1.0 && points[^1][0] == 1.0)
+                if (!AtLeast42 && points.Length >= 3 && points[^3][0] < 1.0 && points[^2][0] == 1.0 && points[^1][0] == 1.0)
                     throw Failure("DSL-SYNTAX", "Syntactic", raw.Points[^2].X);
                 bool ordered = points[0][0] == 0 && points[^1][0] == 1;
                 for (int i = 0; ordered && i < points.Length - 1; i++)
                 {
-                    if (i == points.Length - 2 && version.String == "4.2")
+                    if (i == points.Length - 2 && AtLeast42)
                         ordered = points[i][0] <= points[i + 1][0];
                     else
                         ordered = points[i][0] < points[i + 1][0];
@@ -1808,7 +1936,7 @@ public static class FoilSource
         }
         internal Definition Validate()
         {
-            Need(version.String is "4.0" or "4.1" or "4.2", "DSL-VERSION", "Version", version);
+            Need(version.String is "4.0" or "4.1" or "4.2" or "4.3", "DSL-VERSION", "Version", version);
             Need(evaluator.String == "cfdw-cv" && evaluatorVersion.String == "2", "DSL-VERSION", "Version", evaluator);
             CheckNumericRange();
             Need(profiles.Count <= 4096 && assignments.Count <= 4096 && locks.Count + assertions.Count <= 4096, "DSL-LIMIT", "Resource", version);
@@ -1823,6 +1951,23 @@ public static class FoilSource
             Need(h > 0, "DSL-UNIT", "Structural", halfSpan);
             var curves = rawCurves.ToDictionary(raw => raw.Path, raw => ConvertCurve(raw, raw.Path is "leading" or "trailing" or "dihedral" ? scale : 0), StringComparer.Ordinal);
             CheckDimensions(h, scale);
+            var corners = TipCorners.None;
+            if (kind == "foil" && cornersStart >= 0)
+            {
+                double Radius(SourceToken? token)
+                {
+                    if (token is null) return 0;
+                    double value = ConvertNumber(token, scale);
+                    Need(value >= 0, "DSL-UNIT", "Structural", token);
+                    return value;
+                }
+                corners = new(Radius(cornerLeading), Radius(cornerTrailing), cornersRound);
+                // A 4.2 vertical tip tangent and a corner blend on one edge would be two tip rules for one corner.
+                foreach (string rail in new[] { "leading", "trailing" })
+                    if ((corners.Round || corners.For(rail) > 0) && TipCapMath.IsVerticalTip(curves[rail]))
+                        throw new SourceFailure("DSL-LOCK", "Structural", (rail == "leading" ? cornerLeading : cornerTrailing) ?? version, rail,
+                            "This edge uses the earlier tip tangent. Set its tip tangent to Free first.");
+            }
             foreach (var raw in rawCurves)
             {
                 var curve = curves[raw.Path];
@@ -1860,10 +2005,16 @@ public static class FoilSource
                     ["assignments"] = resolved.Select(item => new object[] { item.Eta, Array.IndexOf(ordering, item.Profile) }).ToArray(),
                     ["tip"] = tip == "rounded" ? (object?)new Dictionary<string, object?> { ["kind"] = "rounded", ["ratio"] = tipCapRatio } : tip
                 };
+                // Sharp corners add nothing, so a sharp 4.3 surface hashes like the same 4.2 or 4.1 surface. The rule id
+                // is part of the identity: a different blend rule is a different surface (geometry review P0-1).
+                if (!corners.IsSharp)
+                    ((Dictionary<string, object?>)semantic)["corners"] = corners.Round
+                        ? new Dictionary<string, object?> { ["rule"] = TipCornerMath.RuleId, ["round"] = true }
+                        : new Dictionary<string, object?> { ["rule"] = TipCornerMath.RuleId, ["leading_m"] = corners.Leading, ["trailing_m"] = corners.Trailing };
             }
             return new(kind, scale, h, curves, definitions, resolved.ToArray(), tip, locks.ToArray(), assertions.ToArray(), semantic, documentName,
                 assignments.Select(item => item.Profile).ToArray())
-            { Version = version.String, TipCapRatio = tipCapRatio };
+            { Version = version.String, TipCapRatio = tipCapRatio, Corners = corners };
         }
         private static int? BoundLengthScale(SourceToken? unit) => unit?.Text switch
         { "m" => 0, "cm" => -2, "mm" => -3, _ => null };
@@ -1885,6 +2036,8 @@ public static class FoilSource
             {
                 Bind(halfSpan, BoundLengthScale(halfSpanUnit));
                 if (tipRatioToken is not null) Bind(tipRatioToken, 0);
+                if (cornerLeading is not null) Bind(cornerLeading, BoundLengthScale(units));
+                if (cornerTrailing is not null) Bind(cornerTrailing, BoundLengthScale(units));
             }
             foreach (var raw in rawCurves)
             {

@@ -322,7 +322,7 @@ public static class Placement
             prepared[profile] = Prepare(definition.Profiles[profile], xs);
         double[] stationEtas = definition.Assignments.Select(item => item.Eta).ToArray();
         int[] stationProfiles = definition.Assignments.Select(item => item.Profile).ToArray();
-        var etas = MeshEtas(stationEtas, stations, TipCapMath.HasVerticalTip(definition));
+        var etas = MeshEtas(stationEtas, stations, TipCornerMath.HasTipTurn(definition), BlendStart(definition));
         var sections = new List<PlacedSection>(etas.Count);
         double minX = double.PositiveInfinity, minY = double.PositiveInfinity, minZ = double.PositiveInfinity;
         double maxX = double.NegativeInfinity, maxY = double.NegativeInfinity, maxZ = double.NegativeInfinity;
@@ -504,8 +504,8 @@ public static class Placement
     internal static double ProfileDifferenceMaximum(Curve upper, Curve lower) => DifferenceMaximum(upper, lower);
 
     private static StationFrame ReadFrame(Definition definition, double eta) => new(eta, eta * definition.HalfSpan,
-        ChannelEvaluator.At(definition.Curves["leading"], eta),
-        ChannelEvaluator.At(definition.Curves["trailing"], eta),
+        ChannelEvaluator.At(definition.Edge("leading"), eta),
+        ChannelEvaluator.At(definition.Edge("trailing"), eta),
         ChannelEvaluator.At(definition.Curves["dihedral"], eta),
         ChannelEvaluator.At(definition.Curves["twist"], eta),
         ChannelEvaluator.At(definition.Curves["thickness"], eta));
@@ -826,11 +826,39 @@ public static class Placement
         return true;
     }
 
-    private static List<double> MeshEtas(double[] authored, int stations, bool verticalTip = false)
+    /// <summary>The η where the innermost corner blend leaves its edge, or null when both corners are sharp.</summary>
+    private static double? BlendStart(Definition definition)
+    {
+        var plan = TipCornerMath.Effective(definition);
+        double? start = null;
+        foreach (var blend in new[] { plan.Le, plan.Te })
+            if (blend is not null) start = Math.Min(start ?? 1.0, blend.TangentEta(definition.HalfSpan));
+        return start;
+    }
+
+    /// <summary>
+    /// Spanwise mesh stations. A legacy vertical tip clusters them toward the tip on a sine step. With a corner blend, half
+    /// the stations are even in η up to the innermost blend start and half are η = 1 − (1 − η_start)·w³ at even steps of w
+    /// outboard of it: a blend's cube-root contact (and a vertical tangent's square-root one) is smooth in w. Every family
+    /// doubles exactly when the station count goes from n to 2n − 1, so each coarse station is a fine station with one fine
+    /// station between neighbours, which is what the STL deviation check measures (StlExport.Deviation).
+    /// </summary>
+    private static List<double> MeshEtas(double[] authored, int stations, bool tipTurn, double? blendStart)
     {
         var etas = new List<double>(stations + authored.Length);
         double step = stations - 1;
-        if (verticalTip)
+        if (blendStart is { } start)
+        {
+            int half = Math.Max(1, (stations - 1) / 2);
+            for (int index = 0; index < half; index++)
+            {
+                double fraction = (double)index / half, w = 1.0 - fraction;
+                etas.Add(start * fraction);
+                etas.Add(1.0 - (1.0 - start) * w * w * w);
+            }
+            etas.Add(1.0);
+        }
+        else if (tipTurn)
         {
             for (int index = 0; index < stations; index++)
             {

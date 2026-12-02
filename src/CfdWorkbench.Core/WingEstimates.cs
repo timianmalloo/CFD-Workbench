@@ -30,13 +30,14 @@ public sealed record WingEstimates(
     {
         var timer = Stopwatch.StartNew();
         var definition = RequireFoil(source);
-        var leading = definition.Curves["leading"];
-        var trailing = definition.Curves["trailing"];
+        var plan = TipCornerMath.Effective(definition);
+        var leading = plan.Leading;
+        var trailing = plan.Trailing;
         int intervals = SpanCount(leading) + SpanCount(trailing);
         double chordIntegral = IntegrateOrdinate(trailing) - IntegrateOrdinate(leading);
         double span = 2 * definition.HalfSpan;
         double area = span * chordIntegral;
-        var squared = IntegrateSquare(leading, trailing);
+        var squared = IntegrateSquare(leading, trailing, TerminalExponent(plan));
         // Validity is per quantity: mean chord and aspect ratio need only a finite positive area (a crossing
         // draft has none); only MAC also needs the squared-chord integral to converge.
         bool hasArea = double.IsFinite(area) && area > 0 && double.IsFinite(span) && span > 0;
@@ -69,7 +70,20 @@ public sealed record WingEstimates(
     }
 
     internal static double Chord(Definition definition, double eta) =>
-        OrdinateAt(definition.Curves["trailing"], eta) - OrdinateAt(definition.Curves["leading"], eta);
+        OrdinateAt(definition.Edge("trailing"), eta) - OrdinateAt(definition.Edge("leading"), eta);
+
+    /// <summary>
+    /// The exponent n of the terminal substitution η = 1 − (1 − η_last)·sⁿ: the least common multiple of the two rails'
+    /// contact orders (1 plain, 2 legacy vertical tangent, 3 corner blend), so chord(η) is smooth in s at the tip (spec A5.5).
+    /// </summary>
+    internal static int TerminalExponent(EffectivePlanform plan) =>
+        (plan.ContactOrder("leading"), plan.ContactOrder("trailing")) switch
+        {
+            (1, var order) => order,
+            (var order, 1) => order,
+            (var a, var b) when a == b => a,
+            _ => 6
+        };
 
     // ∫x dη = ∫x(u)·η′(u) du, degree 2p−1 on each span, so p-point Gauss–Legendre is exact up to round-off.
     private static double IntegrateOrdinate(Curve curve)
@@ -97,7 +111,7 @@ public sealed record WingEstimates(
     }
 
     // ∫leading·trailing dη mixes two parameterisations, so it is adaptive in η over both rails' knot images.
-    private static (double Integral, int Iterations, bool Converged) IntegrateSquare(Curve leading, Curve trailing)
+    private static (double Integral, int Iterations, bool Converged) IntegrateSquare(Curve leading, Curve trailing, int exponent)
     {
         var breaks = new List<double> { 0, 1 };
         void Images(Curve curve)
@@ -111,22 +125,24 @@ public sealed record WingEstimates(
         double total = 0;
         int iterations = 1;
         bool converged = true;
-        bool verticalTip = TipCapMath.IsVerticalTip(leading) || TipCapMath.IsVerticalTip(trailing);
         double previous = breaks[0];
         for (int index = 1; index < breaks.Count; index++)
         {
             double end = breaks[index];
             if (end - previous <= 1e-15) continue;
             (double Value, int Iterations, bool Converged) piece;
-            if (verticalTip && end == 1.0)
+            if (exponent > 1 && end == 1.0)
             {
-                // Exact substitution η = 1 - (1 - η_last) s² removes the (1 - η)^{-1/2} vertical-tip singularity analytically.
+                // Exact substitution η = 1 − (1 − η_last)·sⁿ removes the tip's (1 − η)^{1/2} or ^{1/3} contact analytically.
+                // sⁿ⁻¹ is a product loop, not Math.Pow (Ruling 156).
                 double spanLen = 1.0 - previous;
                 piece = Adaptive(0.0, 1.0, s =>
                 {
-                    double eta = 1.0 - spanLen * s * s;
+                    double power = 1.0;
+                    for (int k = 1; k < exponent; k++) power *= s;
+                    double eta = 1.0 - spanLen * power * s;
                     double chord = OrdinateAt(trailing, eta) - OrdinateAt(leading, eta);
-                    return chord * chord * 2.0 * spanLen * s;
+                    return chord * chord * exponent * spanLen * power;
                 });
             }
             else

@@ -3052,3 +3052,79 @@ not added to every-push checks. This register remains an always-loaded control.
 **UI-RADIO-GROUP-PINGPONG · 2026-11-30 · Controlled · A reusable Avalonia `UserControl` declares a hardcoded `RadioButton.GroupName` in XAML and calls `Refresh()` inside `IsCheckedChanged`, so constructing a second window in the same process unchecks the detached first instance via `RadioButtonGroupManager.Default` and triggers an infinite cross-instance re-entry loop.** Signature: `Desktop_Sweeps_LiveCancelFromStatusStripAndConsole` and other multi-window Desktop partitions hang inside `OptimizeWorkspaceView.!XamlIlPopulate` → `RadioButtonGroupManager.OnCheckedChanged` → `OptimizeWorkspaceView.Refresh()` → `AuthoringSession.Run` (`DOC-CLOSED`), confirmed by `dotnet-dump` (`clrstack -all`) on PID 26804. Sweep: every `.axaml` and `.cs` in `src/CfdWorkbench.Desktop/` declaring `RadioButton` or `GroupName` (`ExperimentSetupView.axaml`, `OptimizeWorkspaceView.axaml`, `ExportDialog.axaml`; only `OptimizeWorkspaceView` called `Refresh()` inside `IsCheckedChanged`). Derive: assign per-instance `GroupName` suffixes (`Guid.NewGuid().ToString("N")`) in the constructor before setting initial `IsChecked`, clear the controller reference in `OnDetachedFromVisualTree`, and guard `IsCheckedChanged` handlers with `IsVisible`. Control (live): `OptimizeWorkspaceView.axaml(.cs)` per-instance `GroupName`s + `OnDetachedFromVisualTree` + `!IsVisible` guard; full `CfdWorkbench.Desktop.Tests` (`1,016 passed, 0 failed`, including `--sweeps` `CancelFromStatusStrip` dropping from infinite hang to `1,998 ms` and `--optimize` `2/2` green).
 
 **DSL-PATCH-UNIT-SCALE · 2026-11-30 · Controlled · A FoilDSL ordinate patcher writes SI meter values into a `units mm`/`cm` file with `ExactDecimal(value, 0)` instead of `definition.UnitScale`, silently shrinking patched rail coordinates by 1000× and collapsing every perturbed candidate.** Signature: `FoilSource.PatchControlValues` omitted `definition.UnitScale` on `leading`/`trailing`/`dihedral` channels; initial optimization tests passed only because `FoilSource.NewDefault()` uses `units m` (`UnitScale = 0`) and `T-OPT-05` checked `Evaluations.Count >= 1` (satisfied by baseline `x₀` alone). Sweep: all `ExactDecimal` callers in `src/CfdWorkbench.Core/FoilSource.cs` (`Print`, `PatchControlValues`, `Edit`). Derive: pass `int scale = channel is "leading" or "trailing" or "dihedral" ? definition.UnitScale : 0` to `ExactDecimal(value, scale)`, test patching directly against `example.foil` (`units mm`), and require `FeasibleCount >= 2` with a perturbed `SurfaceHash != baseHash`. Control (live): `FoilSource_PatchControlValues_UpdatesOrdinatesCleanly` (`T-OPT-04` on `example.foil` `units mm`), `OptimizationEngine_DeterministicSeededVlmAndAcav_ProducesParetoCandidates` (`T-OPT-05`), `Desktop_Optimize_QueueRunParetoParallelAndAcceptIntoCad` (`T-OPT-10`), and live mutant `M5_UnitScaleBypass` (`int scale = 0;`, KILLED exit=1).
+
+## 2026-11-30 round — a rounded tip asked for and not built (investigation rounded-tip-not-applied)
+
+**ACCEPTED-FIELD-NEVER-CONSUMED · 2026-11-30 · Open (control in P2/P4) · A producer is asked for a field and a validator accepts and stores it, but no downstream consumer reads it, so the request is a silent no-op.**
+- **Signature:** a property on a validated proposal record whose only references are the validator, the record declaration and a hash or serializer. Equivalently, an `Opt("<field>")` in `AssistantResponseContract.cs` with no reader in the apply or materialize path.
+- **Instance:** the Notebook asked the model for `tipLeRadiusMm`/`tipTeRadiusMm`, and `CandidateIntentValidator` accepted them into `DeltaHash`. `NotebookRecords.MaterializeCandidateDsl` never passed them to `RecipeSeeder.EmitFoilDsl`, so the generated DSL was byte-identical with or without radii.
+- **Siblings verified:**
+  - geometry-edit applies only the first operation, never applies RemoveStation/AssignProfile/LockChange, and puts AddStation on `trailing` (`WorkbenchController.cs:1537-1577`);
+  - case-diff `changes[]` creates an empty draft (`RunWorkspaceView.axaml.cs:116-126`);
+  - experiment optimize fields are never read, and `tier: "cfd"` is accepted then ignored (`ExperimentSetupView.axaml.cs:69-98`).
+- **Why it survives:**
+  - Tests assert that a field validates and that the proposal "applies". They never assert that the applied state differs because of the field.
+  - The spec deferred the radius wiring as a follow-on, while the response contract asked for it anyway.
+- **Control (rungs: automated control):**
+  - (a) A perturbation test on `CandidateIntentDelta`: each non-provenance field, changed alone, must change the materialized DSL bytes, or sit on a display-only list with a reason. It must be observed failing on the radii before P1.
+  - (b) A contract-wide inventory test: every response-contract field is classified (consumer, or display-only with a reason), and an unclassified field fails.
+  - (c) Where the app cannot apply a field, refuse it at validation instead of accepting it.
+
+**PREREQ-MODE-HIDES-EDIT · 2026-11-30 · Open (control in P1) · The value a user wants to set is displayed as a read-only readout until a separate, differently named mode control is changed first, so the edit looks impossible.**
+- **Signature:** a Properties row that is `Fact` in the default state and becomes `Input` only when another row has a particular value.
+- **Instance:** the CAD Tip group showed "LE tip radius 2092.96 mm" read-only until "LE tip tangent" was switched to "Vertical (G1)"; spec B1 specified it that way.
+- **Why it survives:** the Desktop tests call `controller.ApplyTipTangentAsync`/`ApplyTipRadiusAsync` directly, in the order the design intended. No test starts from a fresh wing and tries to type the radius through the pane.
+- **Control (rung: automated control, landing with P1):** a Desktop test types a corner radius through the pane on a fresh wing, with no other row touched, and asserts the outline changed. Tip tests drive the pane controls, not the controller.
+
+**RENDER-OVERWRITES-AUTHORED-HTML · 2026-11-30 · Controlled · The Markdown renderer writes `<name>.html` beside `<name>.md` unconditionally, so a note named like an existing hand-authored page (a mockup, another generator's view) silently replaces it.**
+- **Signature:** `render-markdown.py <dir>/<x>.md` where `<dir>/<x>.html` exists and does not contain the renderer's `<div class="source">Rendered from` stamp.
+- **Instance:** during the tip-corner design, `docs/mockups/tip-corner-fillet.md` (the mockup's note) was rendered and replaced the uncommitted interactive mockup `tip-corner-fillet.html`. It was restored from the session's own write, and the note was renamed `tip-corner-fillet-notes.md`.
+- **Sweep:**
+  - 20+ tracked `.html` siblings of `.md` files were not written by the renderer: every mockup in `docs/mockups/` and the coordination pages.
+  - Rendering any of their notes would have destroyed them.
+  - `docs/mockups/add-station.md` was confirmed refused after the fix.
+- **Why it survives:**
+  - V19 says "refresh the sibling HTML view" for every human-facing Markdown file.
+  - Mockup notes are human-facing Markdown, and the renderer had no notion of "not mine".
+- **Control (rung: automated control, landed 2026-11-30):**
+  - The renderer refuses (exit 3, `RENDER-MARKDOWN.REFUSED`) to overwrite an HTML file without its stamp. `--force` overrides.
+  - `tests/test_render_markdown_guard.py` was observed failing on the unfixed renderer (2 of 3) and passes after.
+  - Pack-level script, so the same fix should go upstream via `/extendaibundle`.
+
+**PERF-BUDGET-UNMEASURED · 2026-11-30 · Controlled · A spec states a performance budget for a new computation, and the computation lands with correctness tests only, so the first consumer discovers it is 100× over.**
+- **Signature:** a spec or design row such as "rebuild < 2 ms per edge" or "≥ 60 fps while dragging", with no test or emitted measurement that reads the time of that call.
+- **Instance:** the tip-corner kernel (`TipCornerMath`, stage 1) sized each blend with a bisection over arc length, and inverted each arc length with a second 60-step bisection over Gauss–Legendre integrals.
+  - Spec A7 allows 2 ms per edge.
+  - Track B measured 6–12 s per corner-state call and 192 ms per drag frame.
+  - The kernel tests took ~230 s, which was itself a signal no one read.
+- **Sweep:**
+  - **Spec rounded-wing-tips A7 Performance row:** no measurement existed. Controlled now.
+  - **Other specs' performance rows:** `ProofBudget` (Geometry) already has `ProofBudgetTests`. Other A7-style rows were not swept in this track and are a follow-up.
+- **Why it survives:**
+  - The Testing-Strategy union covers correctness, and the instrumentation standard (IO1) says a feature is not done until its behaviour is measurable.
+  - But the kernel author wrote the budget into the spec and never into a check.
+  - The nested search was costed by reasoning ("60 steps is cheap"), not measured. That is the inference the instrumentation standard forbids.
+- **Control (rung: automated control, landed 2026-11-30):**
+  - `TipCorner_Perf_BlendBuildAndSearchesMeasured` prints `MEASURE tip-corner ms: …` medians on every harness run.
+  - It fails above ceilings about 5× the Debug measurement: 100 ms for two blends, 3 s for the searches. Both are far below the 6–12 s regression.
+  - Observed failing on the pre-fix kernel (track B's worktree, Release): `two blends 94.45, max radius 5957.79, round tip 5731.56` ms, FAIL on the search ceilings. Passing after the fix (Release): 1.93, 33.29 and 63.35 ms. The 100 ms two-blend ceiling alone would catch the old kernel only in Debug (~10× slower), which is what CI runs.
+
+**AUTHORED-READ-AS-REAL · 2026-12-02 · Controlled · A derived geometry exists, but a readout still reads the authored definition under a name the user takes as the real shape.**
+- **Signature:** a readout, dimension or reference value computes from authored control data, such as rail points, knots or `Curves[...]`, while another layer derives the shape that is drawn, exported and analysed. Examples: the effective outline, a fitted loft, a trimmed surface.
+- **Instance:** after tip corners (FoilDSL 4.3) and Track A, estimates, placement, exports and analysis read the rounded outline. These still read the authored rails:
+  - `Planform.Probe`: the plan hover readout, the station and slice chords, and `#tip_chord` in point entry;
+  - `ChordDimension`: the Wing "Tip chord" row and the plan tip dimension.
+  - Effect: on a rounded wing the CAD "Tip chord" showed the sharp corner chord.
+  - Typing a tip chord set the corner chord, so the flat edge came out about 12.5 mm short: 50 mm typed gave 37.46 mm on the spec A3 wing.
+- **Sweep:**
+  - **Fixed:** `Planform.Probe` and every caller; `ChordDimension` `tip-chord` and `#tip_chord`; the Wing row.
+  - **Ruled out, already effective:** `WingEstimates.Chord`, `FoilSource.RootAndTipChords` and `AuthoringSession` Ruling 93 all read `Definition.Edge`.
+  - **Root chord:** authored by design. Corners never change the root.
+  - **Left open (decision):** the Notebook intent `taper` = tip ÷ root still seeds the corner chord.
+- **Why it survives:** Track A's surface list named the compute readers (estimates, placement, exports, analysis). The Desktop readouts go through `Planform.Probe`, which sits beside `Planform.View`. It looked like part of the authored point model, not a reader of the shape. No test compared a readout with the derived geometry.
+- **Control (rung: automated control, landed 2026-12-02):**
+  - `TipCorner_11_ProbeReadsTheRoundedOutline` checks that the probe equals the effective chord at six η values, including inside a blend and at the tip.
+  - `TipCorner_11_TipChordIsTheFlatEdgeCornerChordIsAuthored` covers the typed tip chord, `#tip_chord`, `corner-chord` and Round tip.
+  - `T_TC_11` drives the same through the pane.
+  - Each was observed failing on the unfixed code: the probe read 26.70 against 26.54 mm inside the blend and 0.12 against 0.1158 m at the tip; the typed tip chord gave a 37.46 mm flat edge.
+- **Rule:** when a derived shape is introduced, list every reader of the authored data by grep, not by memory. For each reader, write down "authored by design" or "reads the derived shape". A readout that names a physical quantity reads the derived shape.

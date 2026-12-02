@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tip Corner Fillet Notes</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from tip-corner-fillet-notes.md</div><h1>Tip corner + radius — mockup</h1>
+<p>Open <code>tip-corner-fillet.html</code> in a browser. It is self-contained, with no network access.</p>
+<p><strong>What to try</strong></p>
+<ul><li>Type an LE corner radius of 60 and press Return to see the refusal, then click &quot;Use … mm&quot;.</li><li>Drag a square corner handle, and the radius stays the same.</li><li>Drag a round radius handle along the tip edge.</li><li>Pick &quot;Round tip&quot;, then drag a corner.</li><li>Turn on &quot;Blend control points&quot; to see the six quintic control points.</li></ul>
+<p><strong>What was checked (2026-11-30)</strong></p>
+<p>A Node run of the page&#x27;s script against a minimal DOM stub (session scratchpad <code>spike/mockup_smoke.mjs</code>) passed 14 checks:</p>
+<ul><li>The tightest radius equals the typed radius (18.0000 / 10.0000 mm).</li><li>Each blend starts on the edge with the edge&#x27;s curvature, matching to 1e-12.</li><li>The curvature is 0 where each blend meets the tip edge.</li><li>A 500 mm radius is refused with &quot;largest that fits 48.10 mm&quot;, and &quot;Use max&quot; commits it.</li><li>Round tip leaves a 5.01 mm flat.</li><li>Sharp restores the corner chord.</li></ul>
+<p>Visual rendering was not checked by a browser run, because Playwright is not installed on this laptop.</p>
+<p><strong>Mockup limits</strong></p>
+<ul><li>The edges are single cubic Béziers. The product uses the authored B-spline edges.</li><li>The wing is fixed: half span 457.5 mm, root chord 112.4 mm.</li><li>There is no undo.</li></ul></main></body></html>

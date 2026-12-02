@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-11-30T21:53:10Z",
+  "generated": "2026-12-02T18:20:23Z",
   "audit": [
     {
       "actor": null,
@@ -46619,6 +46619,71 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-11-30T21:44:35Z",
       "duration_seconds": 515.0
+    },
+    {
+      "id": "al-01M8VZRGE22SHTMVEPKAEFSKX3",
+      "shortname": "investigate-rounded-tip-not-applied",
+      "datetime": "2026-12-02T18:20:08Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "a few things for you / in the AI assisted CAD experience i specifically asked for a rounded tip with a radius but the rounding did not show up in the CAD / i also tried to set the rounding in the CAD view and could not there either",
+      "summary": "Verified root causes: (1) the Notebook record path dropped the intent's tip radii before the FoilDSL was built; (2) the CAD radius row was read-only until a separate Vertical tip-tangent mode was set (PREREQ-MODE-HIDES-EDIT). Both fixed by the tip-corner redesign (tracks B and C).",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/investigations/rounded-tip-not-applied.md"
+      ],
+      "tags": [
+        "tip-corners"
+      ],
+      "outcome": "success",
+      "compiled": false,
+      "change": "cl-01M8VZRG5HEX65PZQ228B9DSSC",
+      "git": {
+        "sha": "41da6c10dd249926979a555630c5be84bd411972",
+        "short": "41da6c10d",
+        "branch": "feat/tip-corner-fillet",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01M8VZRGRHAFYYN402MNZZ5T5A",
+      "shortname": "implement-tip-corner-fillet",
+      "datetime": "2026-12-02T18:20:08Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "go ahead with the three tracks",
+      "summary": "Kernel cfdw-corner/1 + FoilDSL 4.3; kernel sped up ~100x (sizing by bisection on u; PERF-BUDGET-UNMEASURED control); track A compute readers on the effective outline; track B session/Notebook (radii reach the FoilDSL); track C Desktop Tip group, radius handles, comb, export (export-telemetry race fixed at its cause); Ruling 280 tip chord = flat edge (AUTHORED-READ-AS-REAL control). run-tests: Core 1071, Analysis 380, Cli 50, Python 14 green; Desktop 1025/3 failed, all from UiP0_F07 CatalogDialog clipping on a 700 px display, which fails identically on main.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/tip-corner-fillet.md",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [
+        "tip-corners"
+      ],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Tip corners (corner point + G2 radius, Round tip) built test-first across Core, compute readers, session/Notebook and Desktop, merged into main locally",
+      "done_when": "All tip-corner checks red-first then green; full run-tests green except failures shown to pre-exist on main; joined to main without push",
+      "tier": "T2",
+      "fan_out": 3,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "change": "cl-01M8VZRG5HEX65PZQ228B9DSSC",
+      "git": {
+        "sha": "41da6c10dd249926979a555630c5be84bd411972",
+        "short": "41da6c10d",
+        "branch": "feat/tip-corner-fillet",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -47605,6 +47670,46 @@ window.AUDIT_DATA = {
         "branch": "main",
         "pushed": true,
         "commits": []
+      }
+    },
+    {
+      "id": "cl-01M8VZRG5HEX65PZQ228B9DSSC",
+      "datetime": "2026-12-02T18:20:08Z",
+      "session": "claude-tip-corner-owner",
+      "kind": "design",
+      "skill": "design-slice",
+      "title": "Tip corners: corner point + G2 fillet radius (FoilDSL 4.3, rule cfdw-corner/1); tip chord is the flat edge",
+      "prompt": "for the rount tip questions: 1: option a 2: a smooth (g2) blend 3: i like the corner plus radius approach - consistent with Rhino --- proceed with your suggestions",
+      "summary": "Each planform edge ends at an authored sharp corner point; a per-corner radius rounds it with a quintic G2 blend (rule cfdw-corner/1, frozen); Round tip sizes both radii so the flat tip edge is the minimum tip chord. FoilDSL 4.3 corners clause. Every compute reader (estimates, placement, exports, analysis) reads the effective outline; analysis strips in a blend are Not judged (Ruling 279, ANA-TIP-BLEND); Tip chord means the flat tip edge everywhere and Corner chord is its own typed row (Ruling 280); no legacy migration (Ruling 281).",
+      "rationale": "Operator chose the corner-plus-radius model for consistency with Rhino, a G2 blend and Option A (keep the minimum tip chord as a flat). Three expert reviews (geometry, marine-CAD UX, hydrodynamics) conditioned the design; the 4.2 tangent-mode rows that hid the radius (PREREQ-MODE-HIDES-EDIT) are retired for new work.",
+      "artifacts": [
+        "docs/specs/rounded-wing-tips.md",
+        "docs/design/tip-corner-fillet.md",
+        "docs/specs/foildsl.md",
+        "docs/adr/0011-analysis-run-storage.md",
+        "docs/notes/rulings.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "1ad3ed79",
+        "after": "41da6c10dd249926979a555630c5be84bd411972",
+        "branch": "feat/tip-corner-fillet",
+        "pushed": null,
+        "commits": [
+          "41da6c10 docs(lessons): AUTHORED-READ-AS-REAL defect class (tip chord read the corner chord)",
+          "bfd8ad08 feat: plan readouts and the Wing Tip chord read the flat tip edge; Corner chord is typed (Ruling 280)",
+          "8f0687b7 merge: track C (Desktop tip-corner UI: Tip group rows, plan-view radius handles, comb, export)",
+          "7bbf7dc6 feat(core): tip chord is the flat tip edge; corner-chord edits the authored span (Ruling 280)",
+          "61753756 fix(desktop): tip-corner facts landing records no session event",
+          "62ca1e6d docs(rulings): 279-281 tip-blend analysis and ANA-TIP-BLEND, tip chord is the flat edge, no legacy migration; ADR 0011 amendment",
+          "62578f22 wip(desktop): track C tip-corner UI checkpoint (export telemetry race unresolved)",
+          "be1a7f5d merge: track A (compute readers on the effective outline, analysis blend strips)",
+          "c9dcd66e perf(core): size tip-corner blends by bisection on u; short corner decimals",
+          "43bacdd9 feat(compute): tip-corner track A - compute readers use the effective edges",
+          "b36c1adb merge: track B (session corner API, Notebook radii, field-consumption control)",
+          "52965c78 feat(core): tip-corner session edits and Notebook corner radii (T-TC-04/07/08)",
+          "13cf52e9 feat(core): FoilDSL 4.3 tip corners and the cfdw-corner/1 blend kernel"
+        ]
       }
     }
   ],

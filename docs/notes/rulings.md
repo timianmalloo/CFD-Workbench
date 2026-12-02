@@ -2067,3 +2067,21 @@ Ruled interactively by the operator on 2026-11-24 approving Wave 12 per docs/rev
 Ruled interactively by the operator on 2026-11-26 after Wave 12 push (5f2c1a7a). All 50 remaining proposed copy rows in DESIGN.md — Cross-Area BYOK Assistant Settings, Consent Preview, Prompt Bar, Evaluation Gate, and Area 7 Export notice COPY-866..915 (sanitized in Wave 12 W12-D) — are approved byte for byte as written and promoted from proposed to approved in DESIGN.md citing this ruling; no copy text and no code constant changes. Zero unapproved COPY-* rows remain in DESIGN.md.
 
 - request: req-01M8CH6AAJXG70B0PB8V2MNBCW · ruled by: operator · at: 2026-11-26T18:16:56Z
+
+### Ruling 279 — Tip-corner blends: analysis strips inside a corner blend are 'Not judged — tip blend'; stored reason ANA-TIP-BLEND approved
+
+Ruled interactively by the operator on 2026-12-02 (tip-corner fillet, feat/tip-corner-fillet). (1) Hydro review condition C1 is approved as proposed: spanwise strips whose span lies inside a tip-corner blend (rule cfdw-corner/1) are labelled 'Not judged — tip blend' (RTIP2-COPY-13) and never govern a verdict. This amends Rulings 78 and 91 for strips inside a blend only. (2) The new stored reason code ANA-TIP-BLEND, written to run records as StripLoad.ProvisionalReason, is approved, and the data model (ADR 0011 run storage) is updated to list it. It is additive: older records carry no such code and read unchanged.
+
+- request: req-01M8VWQHM2CVQS2FP2AGZQR6DV · ruled by: operator · at: 2026-12-02T17:27:19Z
+
+### Ruling 280 — Tip chord is the flat tip edge: every tip-chord readout and edit reads the real outline, not the sharp corner chord
+
+Ruled interactively by the operator on 2026-12-02: the tip-chord readout must reflect reality. On a wing with rounded tip corners, 'Tip chord' is the flat tip edge of the effective (rounded) outline: the CAD tip-chord dimension, the Wing 'Tip chord' row, #tip_chord in length expressions and every summary show it, and typing a tip chord sets that flat edge (the corner chord follows). The sharp corner chord stays visible only as the Tip group's 'Corner chord' readout. With sharp corners the two are the same number, so sharp wings are unchanged. The minimum-tip-chord rule (Ruling 93) already reads the flat edge.
+
+- request: req-01M8VWQTBR2WJ5078VMMVWFMC8 · ruled by: operator · at: 2026-12-02T17:27:20Z
+
+### Ruling 281 — No migration for pre-tip-corner projects: the product is pre-release
+
+Ruled interactively by the operator on 2026-12-02: ignore older projects; the product is still in its infancy. Candidates certified on the sharp outline in projects saved before FoilDSL 4.3 corners get no compatibility path or migration, and the DOC-INTEGRITY handoff case is not tested. Revisit if a release ships with saved user projects.
+
+- request: req-01M8VWQV27KRMJNZK3AH5DQHR3 · ruled by: operator · at: 2026-12-02T17:27:21Z

@@ -567,6 +567,7 @@ public static class CadExportExtractor
     public const int DefaultChordPoints = 65;       // cosine chord grid for cubic B-spline skinning
     public const int MaxRefinementRounds = 4;       // bounded termination variant R <= 4
     public const int MaxSections = 257;             // bounded termination variant N <= 257
+    private const int BlendStations = 16;           // initial stations per corner blend, at even steps of its parameter
 
     /// <summary>
     /// Maps every distinct interior knot parameter <c>t_i</c> across all 5 FoilDSL master channels
@@ -579,7 +580,8 @@ public static class CadExportExtractor
         var parsed = FoilSource.Parse(source);
         Guard.Require(parsed.IsParsed && parsed.Definition is not null, "DSL-INVALID");
         var set = new SortedSet<double>();
-        foreach (var curve in parsed.Definition!.Curves.Values)
+        var definition = parsed.Definition!;
+        foreach (var curve in definition.Curves.Keys.Select(definition.Edge))
         {
             var seenT = new HashSet<double>();
             foreach (double t in curve.Knots)
@@ -906,10 +908,20 @@ public static class CadExportExtractor
             set.Add(assignment.Eta);
         foreach (double eta in mappedChannelKnots)
             set.Add(eta);
-        if (parsed.Definition is not null && TipCapMath.HasVerticalTip(parsed.Definition))
+        if (parsed.Definition is not null && TipCornerMath.HasTipTurn(parsed.Definition))
         {
             for (int i = 0; i <= 32; i++)
                 set.Add(i == 0 ? 0.0 : i == 32 ? 1.0 : double.SinPi(i / 64.0));
+            // Design §8 amendment 6: even steps of each blend's own parameter, plus the tangent point's η exactly.
+            var plan = TipCornerMath.Effective(parsed.Definition);
+            double halfSpan = parsed.Definition.HalfSpan;
+            foreach (var blend in new[] { plan.Le, plan.Te })
+            {
+                if (blend is null) continue;
+                set.Add(blend.TangentEta(halfSpan));
+                for (int i = 1; i < BlendStations; i++)
+                    set.Add(TipCornerMath.Point(blend.Q, (double)i / BlendStations)[0] / halfSpan);
+            }
         }
         else
         {
