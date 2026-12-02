@@ -86,6 +86,22 @@ foilreq "1.0" {
         Check("T_NB_05_NotebookEnvelope_Chunking20KB_RebuildEquality_TamperAndCadHandoff", T_NB_05_EnvelopeAndHandoff);
         Check("TipCorner_07_NotebookRadiiReachDslAndHandoff", T_TC_07_RadiiReachDslAndHandoff);
         Check("TipCorner_08_EveryCandidateFieldChangesTheDsl", T_TC_08_FieldConsumption);
+        Check("TipCorner_12_NotebookTipChordIsTheFlatEdge", T_TC_12_TipChordIsFlat);
+    }
+
+    // Ruling 282: a rounded candidate's tip chord (root × taper) is its flat tip edge, as typing Tip chord is in CAD (Ruling 280).
+    private static void T_TC_12_TipChordIsFlat()
+    {
+        var sharp = MakeValidDelta();
+        var rounded = sharp with { TipLeRadiusMm = 18, TipTeRadiusMm = 10 };
+        var definition = FoilSource.Parse(NotebookRecords.MaterializeCandidateDsl(rounded)).Definition!;
+        double flat = WingEstimates.Chord(definition, 1), corner = TipCornerMath.CornerChordMeters(definition);
+        True(Math.Abs(flat - rounded.TipChordMeters) <= ChordDimension.FlatToleranceMeters,
+            $"the flat tip edge {flat} must be the candidate's tip chord {rounded.TipChordMeters}");
+        True(corner - flat > 1e-3, $"the corners sit outside the flat edge: corner {corner}, flat {flat}");
+        Equal(new TipCorners(0.018, 0.010, false), definition.Corners);
+        var sharpDefinition = FoilSource.Parse(NotebookRecords.MaterializeCandidateDsl(sharp)).Definition!;
+        True(Math.Abs(WingEstimates.Chord(sharpDefinition, 1) - sharp.TipChordMeters) <= 1e-9, "a sharp candidate's tip chord is unchanged");
     }
 
     private static void True(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
