@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-02T21:48:45Z",
+  "generated": "2026-12-02T22:26:52Z",
   "audit": [
     {
       "actor": null,
@@ -46829,6 +46829,35 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-02T21:40:15Z",
       "duration_seconds": 510.0
+    },
+    {
+      "id": "al-01M8WDW9JAJHR3AYH73WPMTQX4",
+      "shortname": "join-harness-release-split",
+      "datetime": "2026-12-02T22:26:52Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "the join of chore/harness-release-split into main",
+      "summary": "Ruling 287: Release full Desktop run 1029/0 in 122 s, slowest suite 75.5 s of 120 s (was 100.3 s); Debug full runs time out because limits were calibrated on Release. Class TIME-LIMIT-CALIBRATED-ELSEWHERE. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join chore/harness-release-split into main locally",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-02T22:18:17Z",
+      "duration_seconds": 515.0
     }
   ],
   "changes": [
@@ -51088,6 +51117,42 @@ window.AUDIT_DATA = {
       "to": "claude-tip-corner-owner",
       "kind": "ruling",
       "ref": "req-01M8W67HT957Q3NRNG97Q7731A",
+      "session": "operator"
+    },
+    {
+      "id": "mail-01M8WBQE2M1BJT52WSD1A5K3CF",
+      "ts": "2026-12-02T21:49:16Z",
+      "from": "claude-tip-corner-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M8WBQE28H6WK6B6ZJQGHTAC9",
+      "session": "claude-tip-corner-owner"
+    },
+    {
+      "id": "mail-01M8WBQEFN57JYXFV9FSSVBMT6",
+      "ts": "2026-12-02T21:49:16Z",
+      "from": "operator",
+      "to": "claude-tip-corner-owner",
+      "kind": "ruling",
+      "ref": "req-01M8WBQE28H6WK6B6ZJQGHTAC9",
+      "session": "operator"
+    },
+    {
+      "id": "mail-01M8WBQERBD07ZT5N7NAGGD64F",
+      "ts": "2026-12-02T21:49:16Z",
+      "from": "claude-tip-corner-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M8WBQEQW9KMWCDYS7PX0T0EP",
+      "session": "claude-tip-corner-owner"
+    },
+    {
+      "id": "mail-01M8WBQF5P870AVCRXGFVQ2K5K",
+      "ts": "2026-12-02T21:49:17Z",
+      "from": "operator",
+      "to": "claude-tip-corner-owner",
+      "kind": "ruling",
+      "ref": "req-01M8WBQEQW9KMWCDYS7PX0T0EP",
       "session": "operator"
     }
   ]
