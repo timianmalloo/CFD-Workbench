@@ -2127,3 +2127,9 @@ Ruled interactively by the operator on 2026-12-02. Full local Desktop harness ru
 Ruled interactively by the operator on 2026-12-02, extending Ruling 285. A drag, nudge or typed single value on an LE or TE point of a rounded wing that would put a blend's start inboard of its edge's last interior control point (the RTIP2-COPY-05 refusal) stops at that limit while dragging, with new hold copy proposed for approval, instead of being refused at release. A drag never ends in a refusal for this reason.
 
 - request: req-01M8WBQEQW9KMWCDYS7PX0T0EP · ruled by: operator · at: 2026-12-02T21:49:17Z
+
+### Ruling 289 — Blend-hold copy approved; typed group set-to keeps refuse-at-commit
+
+Ruled interactively by the operator on 2026-12-02. COPY-959 and COPY-960 (RTIP2-COPY-14, -15; Ruling 288) are approved byte-for-byte as written. A typed group 'set to' value and group span moves that would breach the flat minimum or the blend-start limit keep today's behaviour: they are refused at commit, not held.
+
+- request: req-01M8WFPMER95S7NTEMPCF59YA8 · ruled by: operator · at: 2026-12-02T22:58:45Z
