@@ -3137,9 +3137,13 @@ not added to every-push checks. This register remains an always-loaded control.
 - **Sweep:**
   - **Fixed:** `CatalogDialog` (`DialogMaxHeight` and `DialogChrome.BoundedMaxHeight(Owner)`; the section list is the one flexing row, within 160..320).
   - **Already bounded:** `ExportDialog`, which is the convention reused here.
-  - **Sibling, open:** `SaveSectionDialog.axaml` sizes to content with wrapping text and no limit.
+  - **Sibling, fixed 2026-12-02 on fix/dialogs-bounded:** `SaveSectionDialog` sized to content with wrapping text and no limit. A duplicate-name refusal quotes the name, so a long name grew the dialog to 982.0 px once the refusal landed. It now takes `DialogMaxHeight` and `DialogChrome.BoundedMaxHeight(Owner)` on open; the provenance, rights and error lines scroll as the one flexing row, and the buttons stay inside (620.0 px).
+  - **Class sweep (reflection, 2026-12-02):** 10 `Window` subclasses in the Desktop assembly; 9 size their height to content. Only `SaveSectionDialog` lacked a bounded `MaxHeight`. `CatalogDialog`, `ExportDialog`, `FindAlphaDialog`, `FolderRefusalDialog`, `SaveBlockedDialog`, `AssistantSettingsDialog`, `AssistantConsentPreviewDialog` and `CadHandoffDialog` were already bounded. The 2 inline `new Window { ... }` dialogs (About, Unsaved changes) set `MaxHeight`. `MainWindow` is exempt: the user and the OS size it, not its content.
 - **Why it survives:** the check's pass depended on thread timing, and the full harness's load hid the failure. Nothing required a dialog that sizes to content to declare a height limit.
 - **Control (rung: automated control, landed 2026-12-02 on fix/catalog-dialog-height 97c610f8):**
   - `UiP0_F07` now waits for the preview to land (and fails if it never does), then checks the height limit and that Replace is inside the dialog.
   - Observed failing twice on the unfixed dialog (722.0 px) and passing three times after the fix (620.0 px).
-- **Follow-up:** bound `SaveSectionDialog`. Consider a check that every window sizing to content declares a `MaxHeight`.
+- **Class control (rung: automated control, landed 2026-12-02 on fix/dialogs-bounded):**
+  - `UiP0_F07_ContentSizedWindows_DeclareBoundedMaxHeight` finds every `Window` subclass by reflection, opens each one, and requires a finite `MaxHeight` no larger than `DialogMaxHeight` when it sizes its height to content. A new window type fails until it gets a factory row or an exemption with its reason. It also reads inline `new Window { ... }` initializers in the Desktop source. Observed failing on main (it named `SaveSectionDialog`, `MaxHeight` unset) and passing after the fix.
+  - `UiP0_F07_SaveSectionDialog_LongRefusalKeepsButtonsInsideBound` waits for the refusal to land, then checks the 660 px bound and that Save and Cancel are inside the dialog. Observed failing at 982.0 px and passing at 620.0 px.
+  - Limit: the source read sees only a flat `new Window { ... }` initializer; a window built another way, or bounded later in code, is outside it.
