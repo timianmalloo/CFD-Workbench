@@ -660,7 +660,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b9fc408b0a43a595e0b1fa1734d62a280acc4da3048eeb0f420f286a47d43c87"
+      "sourceSha256": "2891967d2df1e6f74d1f17133f68431d99e1353826a00dc69dfcb5c859fa41d0"
     },
     {
       "id": "adr-0012-openfoam-backend-macos",
@@ -4794,7 +4794,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ba145555a45f9d5ec5e9207279104397d3ea7457ecc19a4bdfc558832f4c2beb"
+      "sourceSha256": "503ba4091e099e656ef0771d9ad72184967073c3b48622f3b5020945423fb6f2"
     },
     {
       "id": "design-view-preferences",
@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "80b270195c916be1b3c70b363fd9e5de756e9904483be0ce788ef3ec724333db"
+      "sourceSha256": "e34eed1c9c8b7f752bdbafbc5fa5e7f48ee66473d5142926d14f9c75c580e39c"
     },
     {
       "id": "domain-experts",
@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b38c8cc4a71f92ef274d7d1a9379053c575f36aad36e08793e5ec9a361129156"
+      "sourceSha256": "e9e9d128513a39893569fedbc2b51812d86914927fe053d739e4ecc1ad79e18d"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -26764,7 +26764,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  s[\"CAD plan view, sharp corners\"] --> e{\"How?\"}\n  e -- \"Type a radius\" --> f{\"Fits? (flat ≥ min, blend on edge, Certified)\"}\n  e -- \"Drag a radius handle\" --> f\n  e -- \"Corner shape ▾ Round tip\" --> r[\"Radii derived so flat = min\"]\n  e -- \"Drag a corner\" --> c{\"Flat ≥ min with current radii?\"}\n  f -- yes --> ok[\"Commit (1 undo step); outline, comb, 3D refresh\"]\n  f -- no --> no[\"Row error rail: largest that fits + Use max; nothing changed\"]\n  no -- \"Use max\" --> ok\n  no -- \"Escape\" --> s\n  c -- yes --> ok\n  c -- no --> lim[\"Drag stops at the limit (existing limit-in-gesture behaviour)\"]\n  r --> ok"
         }
       ],
-      "sourceSha256": "f123f0d8d3d0c606a518eda29e7daf7938958c861e7e8defde5450b4fc6d9ddd"
+      "sourceSha256": "89941f3aa02c41a5255b27a4b1f8e6cd0d4f17acb5a97256bc1bd94aa50c8623"
     },
     {
       "id": "threat-model",
@@ -27615,5 +27615,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-windows-w0-w5-execution"
     }
   ],
-  "graphSha256": "4b4a1be9137c3f8305f84c0ea882c72edd0d67aadfdfe54584658ca191a65275"
+  "graphSha256": "da3c87e322cec5bf179f91cee6047e5941c0f9dc8a6bc052ea6b3d09363219a4"
 };
