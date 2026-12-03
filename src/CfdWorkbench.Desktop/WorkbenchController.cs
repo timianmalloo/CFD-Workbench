@@ -52,6 +52,51 @@ public enum GestureInput { Pointer, Keyboard, Typed }
 public enum GestureEnd { Release, KeyUp, Escape, CaptureLost, FocusLost, Deactivated, Save, Close, Open, New }
 public enum NudgeModifier { Command, Plain, Shift }
 
+/// <summary>A view whose full rebuild a gesture frame pays: the shell's panes, or the model area's views.</summary>
+public enum ViewRefresh { Panes, ModelArea }
+
+/// <summary>The fewest and the most of one thing a held frame did, over the gesture's complete held frames.</summary>
+public readonly record struct FrameCount(int Min, int Max)
+{
+    public override string ToString() => Min == Max ? Min.ToString(CultureInfo.InvariantCulture)
+        : string.Create(CultureInfo.InvariantCulture, $"{Min}-{Max}");
+}
+
+/// <summary>
+/// What each steady held frame of a gesture (a held frame after a held frame) fanned out to (GESTURE-FRAME-BROADCAST-FANOUT):
+/// broadcasts, selection changes, pane and model-area rebuilds and surface requests, and the p95 of a frame's summed
+/// <c>Notify</c> time. A frame runs from its flush to the next flush; the last frame is open at the end, so it is not counted.
+/// </summary>
+public sealed record GestureFanout(int HeldFrames, FrameCount Notifies, FrameCount SelectionChanges, FrameCount PaneRefreshes,
+    FrameCount ModelAreaRefreshes, FrameCount SurfaceRequests, double NotifyP95Ms)
+{
+    internal static GestureFanout? Of(IReadOnlyList<FanoutWindow> frames)
+    {
+        if (frames.Count == 0) return null;
+        FrameCount Range(Func<FanoutWindow, int> part) => new(frames.Min(part), frames.Max(part));
+        var notifyMs = frames.Select(frame => frame.NotifyMilliseconds).Order().ToArray();
+        return new(frames.Count, Range(frame => frame.Notifies), Range(frame => frame.SelectionChanges),
+            Range(frame => frame.PaneRefreshes), Range(frame => frame.ModelAreaRefreshes), Range(frame => frame.SurfaceRequests),
+            notifyMs[(int)Math.Ceiling(notifyMs.Length * 0.95) - 1]);
+    }
+
+    public override string ToString() => string.Create(CultureInfo.InvariantCulture,
+        $"held {HeldFrames}: notify {Notifies}, selection {SelectionChanges}, panes {PaneRefreshes}, model area {ModelAreaRefreshes}, surface {SurfaceRequests}, notify p95 {NotifyP95Ms:F2} ms");
+}
+
+/// <summary>One gesture frame's counts while it is open.</summary>
+internal sealed class FanoutWindow
+{
+    public bool Held { get; set; }
+    public bool AfterHeld { get; init; }
+    public int Notifies { get; set; }
+    public int SelectionChanges { get; set; }
+    public int PaneRefreshes { get; set; }
+    public int ModelAreaRefreshes { get; set; }
+    public int SurfaceRequests { get; set; }
+    public double NotifyMilliseconds { get; set; }
+}
+
 /// <summary>The member that stops a group move: <see cref="Kind"/> is a <see cref="GestureLimitKind"/> name, "Neighbour" or "Domain".</summary>
 public sealed record GroupBinding(PointRef Point, string Kind);
 public enum EntryOrigin { Properties, Plan, Side, Browser, Palette, Recovery }
@@ -220,6 +265,10 @@ public sealed class WorkbenchController : IDisposable
     private int gestureFrames;
     private int gestureClamped;
     private string? gestureClampReason;
+    // GESTURE-FRAME-BROADCAST-FANOUT: what each gesture frame fanned out to, counted on the normal path. A frame window opens
+    // at its flush and closes at the next flush, so a surface completion posted back by frame N counts in frame N's window.
+    private FanoutWindow? fanoutWindow;
+    private readonly List<FanoutWindow> heldFanout = new();
     private string? announcedLimit;
     // Design group-move §3: the members of a group gesture (null for a point), what stops it at its threshold, the members
     // the last frame moved, and the selection a click without a drag collapsed (a double-click restores it, Ruling 111).
@@ -2005,6 +2054,7 @@ public sealed class WorkbenchController : IDisposable
     private void IssueSurface(byte[] bytes, string basis, long generation)
     {
         long ticket = Interlocked.Increment(ref surfaceTicket);
+        if (fanoutWindow is { } window) window.SurfaceRequests++;
         surfaceRequestedAt = time.GetTimestamp();
         if (surfaceSettled.Task.IsCompleted) surfaceSettled = new(TaskCreationOptions.RunContinuationsAsynchronously);
         // A newer request replaces the waiting one (it never runs) and cancels the running one.
@@ -3115,6 +3165,8 @@ public sealed class WorkbenchController : IDisposable
         gestureClampReason = null;
         gestureUpdateTimes.Clear();
         gestureEstimateTimes.Clear();
+        fanoutWindow = null;
+        heldFanout.Clear();
         gestureStarted = Stopwatch.GetTimestamp();
         Gesture = input == GestureInput.Pointer ? GestureState.Pressed : GestureState.Nudging;
         Notify();
@@ -3269,11 +3321,16 @@ public sealed class WorkbenchController : IDisposable
         if (draft is null || pendingGestureTarget is not { } target || Gesture is GestureState.Idle or GestureState.Busy)
             return;
         pendingGestureTarget = null;
+        // Only a held frame after a held frame is counted: the frame that enters the hold moves the point and is a free frame's cost.
+        var previous = fanoutWindow;
+        if (previous is { Held: true, AfterHeld: true }) heldFanout.Add(previous);
+        var window = fanoutWindow = new FanoutWindow { AfterHeld = previous?.Held == true };
         var timer = Stopwatch.StartNew();
         var frame = gestureGroup is not null
             ? session.UpdateGroupGesture(draft.Id, draft.Generation, gesturePoint!.VertexId, target.Span, target.Aft)
             : session.UpdatePointGesture(draft.Id, draft.Generation, target.Span, target.Aft);
         gestureUpdateTimes.Add(timer.Elapsed.TotalMilliseconds);
+        window.Held = frame.Limit is not null;
         draft = frame.Draft;
         draftProjection = null;
         gestureFrames++;
@@ -3720,13 +3777,35 @@ public sealed class WorkbenchController : IDisposable
             GestureOutcome.Cancelled => "cancelled",
             _ => "no-change"
         };
+        // The last frame's window is still open (its surface completion may not have landed), so it is not counted.
+        fanoutWindow = null;
+        LastGestureFanout = GestureFanout.Of(heldFanout);
         CfdWorkbench.Desktop.Shell.ShellEvents.Record("gesture.end", result,
             Stopwatch.GetElapsedTime(gestureStarted).TotalMilliseconds, Guid.NewGuid().ToString("N"),
             code: (outcome as GestureOutcome.Refused)?.Code, clampedCount: gestureClamped, clampReason: gestureClampReason,
             trigger: reason.ToString().ToLowerInvariant(), frames: gestureFrames,
             updateP95Ms: Percentile95(gestureUpdateTimes), estimatesP95Ms: Percentile95(gestureEstimateTimes),
             editKind: "gesture", operationId: gestureOperationId,
-            curveFamily: gesturePoint is null ? null : Channels.Family(gesturePoint.Curve), threeDVisible: ThreeDVisible);
+            curveFamily: gesturePoint is null ? null : Channels.Family(gesturePoint.Curve), threeDVisible: ThreeDVisible,
+            fanout: LastGestureFanout);
+    }
+
+    /// <summary>What each held frame of the last gesture fanned out to (the <c>gesture.end</c> <c>fanout</c> field); null
+    /// before the first gesture ends, and null when no held frame was complete.</summary>
+    public GestureFanout? LastGestureFanout { get; private set; }
+
+    /// <summary>A view reports one full rebuild, so a gesture frame's fan-out is counted where it is paid.</summary>
+    public void CountViewRefresh(ViewRefresh view)
+    {
+        if (fanoutWindow is not { } window) return;
+        if (view == ViewRefresh.Panes) window.PaneRefreshes++;
+        else window.ModelAreaRefreshes++;
+    }
+
+    private void RaiseSelectionChanged()
+    {
+        if (fanoutWindow is { } window) window.SelectionChanges++;
+        SelectionChanged?.Invoke();
     }
 
     private static double? Percentile95(List<double> values)
@@ -4853,7 +4932,7 @@ public sealed class WorkbenchController : IDisposable
         Provenance = "empty";
         Status = "Closed foil.";
         if (hadSection) RaiseSectionChanged();
-        if (!Equals(prevSelection, Selection)) SelectionChanged?.Invoke();
+        if (!Equals(prevSelection, Selection)) RaiseSelectionChanged();
         Notify();
     }
 
@@ -5002,7 +5081,7 @@ public sealed class WorkbenchController : IDisposable
         Status = "Opening…";
         if (!Equals(prevSelection, Selection))
         {
-            SelectionChanged?.Invoke();
+            RaiseSelectionChanged();
         }
         Notify();
         return true;
@@ -5077,6 +5156,9 @@ public sealed class WorkbenchController : IDisposable
         // it; a disposed controller notifies no view, because every view read would hit the closed session (DOC-CLOSED).
         if (disposed || isNotifying) return;
         isNotifying = true;
+        var window = fanoutWindow;
+        long started = window is null ? 0 : Stopwatch.GetTimestamp();
+        if (window is not null) window.Notifies++;
         try
         {
             while (true)
@@ -5093,7 +5175,7 @@ public sealed class WorkbenchController : IDisposable
                         continue;
                     }
                     Selection = reconciled;
-                    SelectionChanged?.Invoke();
+                    RaiseSelectionChanged();
                 }
                 else
                 {
@@ -5101,7 +5183,7 @@ public sealed class WorkbenchController : IDisposable
                     if (!Equals(Selection, reconciled))
                     {
                         Selection = reconciled;
-                        SelectionChanged?.Invoke();
+                        RaiseSelectionChanged();
                     }
                 }
 
@@ -5115,6 +5197,7 @@ public sealed class WorkbenchController : IDisposable
         finally
         {
             isNotifying = false;
+            if (window is not null) window.NotifyMilliseconds += Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         }
     }
 
@@ -5176,7 +5259,7 @@ public sealed class WorkbenchController : IDisposable
         if (Selection is Selection.None)
         {
             Selection = new Selection.Foil();
-            SelectionChanged?.Invoke();
+            RaiseSelectionChanged();
         }
         Sweeps.BindSession(session);
         Sweeps.SetDisplayUnits(analysisUnits);

@@ -563,7 +563,7 @@ public static class TipCornerDesktopTests
             var gesture = events.LastOrDefault(item => item.Name == "gesture.end");
             string names = string.Join(",", events.GroupBy(item => item.Name).Select(group => $"{group.Key}={group.Count()}"));
             string split = (gesture is null ? "gesture.end not recorded" : FormattableString.Invariant(
-                $"gesture.end update_p95 {gesture.UpdateP95Ms:F2} estimates_p95 {gesture.EstimatesP95Ms:F2} frames {gesture.Frames} three_d_visible {gesture.ThreeDVisible}")) +
+                $"gesture.end update_p95 {gesture.UpdateP95Ms:F2} estimates_p95 {gesture.EstimatesP95Ms:F2} frames {gesture.Frames} three_d_visible {gesture.ThreeDVisible} fanout [{gesture.Fanout}]")) +
                 $"; events {events.Count} [{names}]";
             var surfaces = events.Where(item => item.Name == "view.surface").Select(item => item.DurationMilliseconds).Order().ToArray();
             if (surfaces.Length > 0)
@@ -583,7 +583,31 @@ public static class TipCornerDesktopTests
             if (!(moved > 1e-4)) throw new InvalidOperationException($"The drag did not move the point: {moved * 1e3:F3} mm");
             if (held.Count == 0) throw new InvalidOperationException("The drag never reached the hold: no held frame");
             if (free.Count + held.Count < 30) throw new InvalidOperationException($"Too few frames sampled: {free.Count + held.Count}");
+            ExpectHeldFanout(gesture?.Fanout, held.Count);
         });
+    }
+
+    // GESTURE-FRAME-BROADCAST-FANOUT (docs/investigations/held-drag-frame-cost.md §4.1, §7): what one held frame fans out to,
+    // read from gesture.end on the normal path. Each phase of docs/coordination/held-drag-frame-fixes.md lowers a number here.
+    private static readonly (string What, Func<GestureFanout, FrameCount> Read, int Expected)[] HeldFrameFanout =
+    [
+        ("Notify", fanout => fanout.Notifies, 1),
+        ("SelectionChanged", fanout => fanout.SelectionChanges, 1),
+        ("pane refreshes", fanout => fanout.PaneRefreshes, 2),
+        ("model-area refreshes", fanout => fanout.ModelAreaRefreshes, 3),
+        ("surface requests", fanout => fanout.SurfaceRequests, 0),
+    ];
+
+    private static void ExpectHeldFanout(GestureFanout? fanout, int heldFrames)
+    {
+        if (fanout is null) throw new InvalidOperationException("gesture.end carries no fan-out counts");
+        // Every held frame after the first (it enters the hold) and before the last (still open when the gesture ends).
+        if (fanout.HeldFrames != heldFrames - 2)
+            throw new InvalidOperationException($"gesture.end counted {fanout.HeldFrames} steady held frames, expected {heldFrames - 2}");
+        if (!(fanout.NotifyP95Ms > 0)) throw new InvalidOperationException($"gesture.end Notify fan-out time missing: {fanout.NotifyP95Ms}");
+        var wrong = HeldFrameFanout.Where(row => row.Read(fanout) != new FrameCount(row.Expected, row.Expected))
+            .Select(row => $"{row.What} {row.Read(fanout)} (expected {row.Expected})").ToArray();
+        if (wrong.Length > 0) throw new InvalidOperationException("Per held frame: " + string.Join("; ", wrong));
     }
 
     private static void CheckAnalysisBlends()

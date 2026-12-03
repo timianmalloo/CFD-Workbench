@@ -590,6 +590,7 @@ public partial class ModelArea : UserControl
 
     private void RefreshViews(WorkbenchController controller)
     {
+        controller.CountViewRefresh(ViewRefresh.ModelArea);
         AnalysisConditionsBand.IsVisible = foilOpen && controller.IsAnalysis;
         AnalysisConditionsBand.ReferenceChordMeters = controller.Estimates?.MeanChordMeters;
         AnalysisConditionsBand.Units = controller.AnalysisUnits;

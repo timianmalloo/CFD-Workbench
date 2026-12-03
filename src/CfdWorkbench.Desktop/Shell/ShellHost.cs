@@ -1007,6 +1007,7 @@ public sealed class ShellHost : Grid
     private void RefreshPanes(bool full)
     {
         PaneRefreshes++;
+        Controller.CountViewRefresh(ViewRefresh.Panes);
         var inputs = SectionPaneInputs.Of(Controller);
         bool propertiesCurrent = !full && inputs is { } now && sectionPaneInputs is { } shown && now.Same(shown);
         sectionPaneInputs = inputs;
