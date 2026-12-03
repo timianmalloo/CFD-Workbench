@@ -3145,7 +3145,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    subgraph Persist[\"CfdWorkbench.Persistence (refs Core · AllowUnsafeBlocks=true)\"]\n        Cred[\"OsCredentialStore (ICredentialStore)<br/>Win32 advapi32 DPAPI / macOS security -i stdin\"]\n        Store[\"AssistantSettingsStore (IAssistantSettingsStore)<br/>cfdw-assistant v1 JSON + append-only JSONL audit\"]\n    end\n\n    subgraph Core[\"CfdWorkbench.Core/Assistant (0 refs · pure zero-I/O · STORE-SUBSET)\"]\n        Contracts[\"AssistantContracts (ICredentialStore, IAssistantSettingsStore, DTOs)\"]\n        Redactor[\"PromptRedactor (pure RedactionContext · 4096 B / 32768 B UTF-8 · delimiter neutralization)\"]\n        Validators[\"AssistantValidators (6 active areas · composes SetupAssistantValidator + Lab01CopyLint)\"]\n        Knowledge[\"KnowledgeRetriever (hashed embedded CatalogData/KnowledgeCorpus.json · BM25)\"]\n        Evals[\"AssistantEvalSuite (9 active + 1 reserved · EvalThresholdsVersion 1.0 · AI-06 gate)\"]\n    end\n\n    subgraph Analysis[\"CfdWorkbench.Analysis/Assistant (refs Core ONLY · ArchitectureTests safe)\"]\n        Transport[\"ByokLlmTransport (.NET 10 BCL HttpClient · no redirects · 1 MiB cap · loopback/HTTPS)\"]\n        Service[\"AssistantService (key -> AI-06 -> caps -> redact+hash -> consent -> transport -> T0 validate -> audit)\"]\n        Labels[\"Labels.cs (fixed assistant strings)\"]\n    end\n\n    subgraph Cli[\"CfdWorkbench.Cli (refs Core, Persistence, Analysis)\"]\n        CliVerb[\"AssistantVerb.cs + Program.cs<br/>assistant status | eval | preview | audit --json\"]\n    end\n\n    subgraph Desktop[\"CfdWorkbench.Desktop (refs Cli, Analysis · RestorePackagesWithLockFile=true)\"]\n        SettingsDlg[\"AssistantSettingsDialog (DialogChrome · view.settings Modal:true)\"]\n        ConsentDlg[\"AssistantConsentPreviewDialog (DialogChrome · byte-exact payload & diff)\"]\n        PromptBar[\"AssistantPromptBar (reusable for CAD, Analysis, Experiment)\"]\n        Areas[\"7 Areas: Setup · CAD · Analysis · Experiment · Run/SolverSetup · Results · Export (none)\"]\n        Rail[\"ActivityRail (footer Settings button · 84 DIP · 0 Dock.*) + ShellHost\"]\n    end\n\n    Persist --> Core\n    Analysis --> Core\n    Cli --> Core\n    Cli --> Persist\n    Cli --> Analysis\n    Desktop --> Cli\n    Desktop --> Analysis"
         }
       ],
-      "sourceSha256": "0b7dec8d2accfdef80c43d0ef61222d45b4a22a3e87db28fc05db65d034e4fdb"
+      "sourceSha256": "5604d7f24e9d7eea82431c6c1311fd0bf4bf9dce10468c174835cff0f1c56d3e"
     },
     {
       "id": "design-cfd-run-pipeline",
@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "fd0389c2d71d019e41e7a1ccdbdcac18d75f256b73aa9642334f6ccb032168ae"
+      "sourceSha256": "3228d97873186dfb018f100dad03bfd361ffdd1a220eed249284e4a12437bc8e"
     },
     {
       "id": "domain-experts",
@@ -17767,6 +17767,43 @@ window.DOCS_INDEX = {
       "sourceSha256": "1d745fd7e7746bcbaff0d4840edfc241dd284702a9407838756a990c29083db6"
     },
     {
+      "id": "proof-eval-gate-hardening",
+      "path": "docs/proof/eval-gate-hardening/README.md",
+      "title": "Proof: live evaluation gate hardening (transport errors, per-case diagnostics, eval-06 stabilization)",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "implement",
+      "reviewBy": "2027-02-28",
+      "reviewSuggested": [],
+      "summary": "End-to-end proof pack for Option B Live Evaluation Gate Hardening (Findings 2-4 from proof-assistant-live-eval): typed TransportError vs ModelFailure case results hashed inside AssistantModelEvalReceipt, backwards-compatible cfdw-assistant v1 persistence, bounded single retry on transient schema-compilation timeout, eval-06 attribution stabilization preserving the 1.00 floor, CLI and Desktop diagnostic surfaces (COPY-961..965), red-first TDD evidence, 4 live mutants killed, and full static + test gate verification.",
+      "tags": [
+        "assistant",
+        "byok",
+        "eval-gate",
+        "hardening",
+        "transport-error",
+        "tdd",
+        "mutants"
+      ],
+      "links": [
+        {
+          "to": "proof-assistant-live-eval",
+          "rel": "relates-to"
+        },
+        {
+          "to": "investigation-notebook-schema-refusal",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "c4871876fb3bbb20bba3595bd78c259a843734bf81ec3df0022a9197840b9e2b"
+    },
+    {
       "id": "proof-ezf-red-first",
       "path": "docs/proof/ezf/red-first.md",
       "title": "EZF red-first record - Fixture.Reset drain and the folded settled-surface assertion",
@@ -26842,7 +26879,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  s[\"CAD plan view, sharp corners\"] --> e{\"How?\"}\n  e -- \"Type a radius\" --> f{\"Fits? (flat ≥ min, blend on edge, Certified)\"}\n  e -- \"Drag a radius handle\" --> f\n  e -- \"Corner shape ▾ Round tip\" --> r[\"Radii derived so flat = min\"]\n  e -- \"Drag a corner\" --> c{\"Flat ≥ min with current radii?\"}\n  f -- yes --> ok[\"Commit (1 undo step); outline, comb, 3D refresh\"]\n  f -- no --> no[\"Row error rail: largest that fits + Use max; nothing changed\"]\n  no -- \"Use max\" --> ok\n  no -- \"Escape\" --> s\n  c -- yes --> ok\n  c -- no --> lim[\"Drag stops at the limit (existing limit-in-gesture behaviour)\"]\n  r --> ok"
         }
       ],
-      "sourceSha256": "07840b904d2b9edf446bae6b068e3786bd54e4d426ac578098f3d438eaa6d6c9"
+      "sourceSha256": "f9e9f9579f3aa58e3e8738492362a0b441bdcdd95b3b69d7b57abafab6f04f11"
     },
     {
       "id": "threat-model",
@@ -27709,5 +27746,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-windows-w0-w5-execution"
     }
   ],
-  "graphSha256": "93b9dd2cdefa3a0427785e250bfe1a001b3b4086b7dce13b921e43b4e534cde7"
+  "graphSha256": "3c9416c116999704d59e1cfc36ca3af578eed0cd727fdee42c9a82962ff116e6"
 };

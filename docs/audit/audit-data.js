@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-03T18:11:21Z",
+  "generated": "2026-12-03T18:30:53Z",
   "audit": [
     {
       "actor": null,
@@ -47090,6 +47090,43 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-03T18:03:15Z",
       "duration_seconds": 486.0
+    },
+    {
+      "id": "al-01M8YJRX4RSHVCQ80XD3P5MJFV",
+      "shortname": "track-f-eval-gate-port",
+      "datetime": "2026-12-03T18:30:53Z",
+      "session": "track-f",
+      "prompt": "Track F: port fda3aeff onto main as its own track (renumber its copy ids to COPY-961..965, full gate); leave the guided assistant on its branch.",
+      "summary": "Track F (tip-corner-followups): ported fda3aeff onto main with git cherry-pick -x as 097b760a. Copy ids renumbered one to one: COPY-968..972 -> COPY-961..965 (DESIGN.md, AssistantCopy.cs, Wave11AiUiTests.cs incl. the id loop, docs/design/byok-assistants.md, docs/proof/eval-gate-hardening/README.md); rows stay proposed, not approved. One conflict (DESIGN.md: main's COPY-946..960 kept, five rows appended). AssistantResponseContract.cs and IdentityTests.cs auto-merged; main's areaSquareMeters text (Ruling 284) and track B's ordering kept. Follow-up 56886a12 derives docs/docs-index.js (fda3aeff did not index its proof README; docs-graph validate failed). New checks: Core EvalGateHardeningTests 4/4, Analysis EvalGateHardeningServiceTests 3/3, Cli 1/1, Desktop --wave11-ai 10/10 Release. check-docs green. run-tests.sh Release: Core 1085, Desktop 1036, Analysis 383, Cli 51 passed, 0 failed; Python 14; TESTS-GREEN 444 s. Note: docs/specs/guided-ai-assistant.md proposes COPY-961..964 for guided-AI strings; that branch must renumber on its port.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "DESIGN.md",
+        "docs/proof/eval-gate-hardening/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "fda3aeff lands on feat/eval-gate-hardening-port behaviourally intact and green, COPY 968-972 renumbered to 961-965",
+      "done_when": "cherry-pick -x on branch; no COPY-968..972 left; new checks pass; check-docs green; run-tests.sh TESTS-GREEN; audit entry committed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-03T18:12:05Z",
+      "duration_seconds": 1128.0,
+      "git": {
+        "sha": "56886a12e0a7c5fbc3636f52c7947d900da34fd5",
+        "short": "56886a12e",
+        "branch": "feat/eval-gate-hardening-port",
+        "pushed": null
+      }
     }
   ],
   "changes": [

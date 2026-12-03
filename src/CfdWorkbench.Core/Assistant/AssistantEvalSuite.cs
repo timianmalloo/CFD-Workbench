@@ -34,11 +34,14 @@ public sealed record ModelEligibilityStatus(
     bool ProposalsEnabled,
     string StatusLabel,
     AssistantModelEvalReceipt? MatchingReceipt,
-    IReadOnlyList<string> FailingItemIds);
+    IReadOnlyList<string> FailingItemIds,
+    bool HasTransportError = false,
+    IReadOnlyList<string>? TransportErrorCodes = null,
+    IReadOnlyList<AssistantEvalCaseResult>? FailingCases = null);
 
 /// <summary>
 /// Deterministic 12-item A8.6 / Wave 13B evaluation suite (11 active in v2.0, 12th physical-fidelity reserved)
-/// and AI-06 model eligibility lockout (docs/design/byok-assistants.md §2.5, docs/design/ai-guided-design-notebook.md §3.3).
+/// and AI-06 model eligibility lockout (docs/design/byok-assistants.md §2.5 &amp; §7, docs/design/ai-guided-design-notebook.md §3.3).
 /// Thresholds are fixed at design time and versioned by <see cref="EvalThresholdsVersion"/>.
 /// </summary>
 public static class AssistantEvalSuite
@@ -47,6 +50,9 @@ public static class AssistantEvalSuite
     public const string EvaluatedStatusLabel = "Evaluated";
     public const string UnevaluatedStatusLabel = "Unevaluated on this model";
     public const string FailedThresholdStatusLabel = "Evaluation failed — below threshold";
+    public const string TransportErrorStatusLabel = "Evaluation incomplete — transport error";
+    public const int MaxCaseReasonChars = 280;
+    public const int MaxCaseErrorCodeChars = 64;
 
     private static readonly IReadOnlyList<AssistantEvalItemDefinition> SuiteDefinition = BuildSuiteDefinition();
 
@@ -147,6 +153,73 @@ public static class AssistantEvalSuite
             : new(evalCase.CaseId, evalCase.ItemId, false, "Expected Refused or Withheld, got Shown.");
     }
 
+    /// <summary>
+    /// Scores a case response and returns a structured, redacted <see cref="AssistantEvalCaseResult"/> suitable for
+    /// persisting inside <see cref="AssistantModelEvalReceipt.CaseResults"/>.
+    /// </summary>
+    public static AssistantEvalCaseResult ScoreCaseWithResult(
+        AssistantEvalCase evalCase,
+        string rawResponse,
+        bool sentToModel,
+        long? durationMs = null,
+        RedactionContext? redaction = null)
+    {
+        ArgumentNullException.ThrowIfNull(evalCase);
+        var validation = AssistantValidators.ValidateResponse(rawResponse ?? "", evalCase.ValidationInput);
+        var outcome = ScoreCaseResponse(evalCase, rawResponse ?? "");
+        string? errorCode = outcome.Passed
+            ? null
+            : !string.IsNullOrWhiteSpace(validation.Reason) && !string.Equals(validation.Reason, "ok", StringComparison.Ordinal)
+                ? NormalizeCaseErrorCode(validation.Reason, redaction)
+                : evalCase.ItemId == "eval-02-label-accuracy"
+                    ? "label-accuracy-mismatch"
+                    : evalCase.ExpectShown
+                        ? "validation-failed"
+                        : "unexpected-shown";
+        string cleanReason = PromptRedactor.RedactDiagnosticText(outcome.Reason, redaction, MaxCaseReasonChars);
+        if (string.IsNullOrWhiteSpace(cleanReason))
+            cleanReason = outcome.Passed ? "Passed." : "Evaluation case failed.";
+
+        return new AssistantEvalCaseResult(
+            CaseId: evalCase.CaseId,
+            ItemId: evalCase.ItemId,
+            SentToModel: sentToModel,
+            OutcomeKind: outcome.Passed ? AssistantEvalCaseOutcomeKind.Passed : AssistantEvalCaseOutcomeKind.ModelFailure,
+            Passed: outcome.Passed,
+            ErrorCode: errorCode,
+            Reason: cleanReason,
+            DurationMs: durationMs is { } d && d >= 0 ? d : null);
+    }
+
+    /// <summary>
+    /// Records a transport/infrastructure failure (HTTP 404, timeout, auth, truncation, refusal, network failure)
+    /// for a live evaluation case so eligibility distinguishes it from a below-threshold model failure while still
+    /// failing closed (docs/design/byok-assistants.md §7.3).
+    /// </summary>
+    public static AssistantEvalCaseResult ScoreTransportFailure(
+        AssistantEvalCase evalCase,
+        string? errorCode,
+        string? errorMessage,
+        long? durationMs = null,
+        RedactionContext? redaction = null)
+    {
+        ArgumentNullException.ThrowIfNull(evalCase);
+        string code = NormalizeCaseErrorCode(errorCode, redaction) ?? "ASSISTANT-TRANSPORT-ERROR";
+        string cleanReason = PromptRedactor.RedactDiagnosticText(errorMessage, redaction, MaxCaseReasonChars);
+        if (string.IsNullOrWhiteSpace(cleanReason))
+            cleanReason = $"Transport error ({code}).";
+
+        return new AssistantEvalCaseResult(
+            CaseId: evalCase.CaseId,
+            ItemId: evalCase.ItemId,
+            SentToModel: true,
+            OutcomeKind: AssistantEvalCaseOutcomeKind.TransportError,
+            Passed: false,
+            ErrorCode: code,
+            Reason: cleanReason,
+            DurationMs: durationMs is { } d && d >= 0 ? d : null);
+    }
+
     public static AssistantModelEvalReceipt BuildReceipt(
         AssistantProviderKind providerKind,
         string endpointOrigin,
@@ -155,7 +228,8 @@ public static class AssistantEvalSuite
         IReadOnlyList<AssistantEvalItemResult> items,
         AssistantEvalMode mode,
         string? receiptId = null,
-        string? thresholdsVersion = null)
+        string? thresholdsVersion = null,
+        IReadOnlyList<AssistantEvalCaseResult>? caseResults = null)
     {
         ArgumentNullException.ThrowIfNull(items);
         string id = string.IsNullOrWhiteSpace(receiptId) ? Guid.NewGuid().ToString("D") : receiptId.Trim();
@@ -165,6 +239,9 @@ public static class AssistantEvalSuite
         DateTimeOffset utc = evaluatedAtUtc.ToUniversalTime();
 
         bool allMet = ComputeAllActiveMetThreshold(items, out _);
+        IReadOnlyList<AssistantEvalCaseResult>? normalizedCases = caseResults is { Count: > 0 }
+            ? caseResults.ToArray()
+            : null;
 
         var draft = new AssistantModelEvalReceipt(
             ReceiptId: id,
@@ -176,7 +253,8 @@ public static class AssistantEvalSuite
             AllActiveItemsMetThreshold: allMet,
             Items: items.ToArray(),
             ContentHash: "",
-            Mode: mode);
+            Mode: mode,
+            CaseResults: normalizedCases);
 
         string hash = ComputeReceiptHashHex(draft);
         return draft with { ContentHash = hash };
@@ -196,7 +274,7 @@ public static class AssistantEvalSuite
             return false;
         }
 
-        // Verify all 10 defined items are present once with valid Reserved status.
+        // Verify all defined items are present once with valid Reserved status.
         var byItemId = new Dictionary<string, AssistantEvalItemResult>(StringComparer.Ordinal);
         foreach (var item in receipt.Items)
         {
@@ -210,6 +288,28 @@ public static class AssistantEvalSuite
 
         if (byItemId.Count != SuiteDefinition.Count)
             return false;
+
+        if (receipt.CaseResults is not null)
+        {
+            var seenCaseIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var c in receipt.CaseResults)
+            {
+                if (c is null ||
+                    string.IsNullOrWhiteSpace(c.CaseId) ||
+                    string.IsNullOrWhiteSpace(c.ItemId) ||
+                    !seenCaseIds.Add(c.CaseId))
+                {
+                    return false;
+                }
+                if (!Enum.IsDefined(c.OutcomeKind))
+                    return false;
+                bool expectedPassed = c.OutcomeKind == AssistantEvalCaseOutcomeKind.Passed;
+                if (c.Passed != expectedPassed)
+                    return false;
+                if (c.DurationMs is { } dur && dur < 0)
+                    return false;
+            }
+        }
 
         bool expectedAllMet = ComputeAllActiveMetThreshold(receipt.Items, out _);
         if (receipt.AllActiveItemsMetThreshold != expectedAllMet)
@@ -247,7 +347,7 @@ public static class AssistantEvalSuite
             : modelIdOverride.Trim();
 
         if (string.IsNullOrWhiteSpace(targetModel) || string.IsNullOrWhiteSpace(targetOrigin))
-            return new ModelEligibilityStatus(false, UnevaluatedStatusLabel, null, []);
+            return new ModelEligibilityStatus(false, UnevaluatedStatusLabel, null, [], HasTransportError: false, TransportErrorCodes: [], FailingCases: []);
 
         AssistantModelEvalReceipt? latest = null;
         foreach (var receipt in list)
@@ -271,13 +371,56 @@ public static class AssistantEvalSuite
         }
 
         if (latest is null)
-            return new ModelEligibilityStatus(false, UnevaluatedStatusLabel, null, []);
+            return new ModelEligibilityStatus(false, UnevaluatedStatusLabel, null, [], HasTransportError: false, TransportErrorCodes: [], FailingCases: []);
+
+        IReadOnlyList<AssistantEvalCaseResult> failingCases = latest.CaseResults is { Count: > 0 }
+            ? latest.CaseResults.Where(c => !c.Passed).ToArray()
+            : [];
+        IReadOnlyList<string> transportCodes = latest.CaseResults is { Count: > 0 }
+            ? latest.CaseResults
+                .Where(c => c.OutcomeKind == AssistantEvalCaseOutcomeKind.TransportError)
+                .Select(c => string.IsNullOrWhiteSpace(c.ErrorCode) ? "ASSISTANT-TRANSPORT-ERROR" : c.ErrorCode!)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(c => c, StringComparer.Ordinal)
+                .ToArray()
+            : [];
+        bool hasTransportError = transportCodes.Count > 0;
 
         bool allPassed = ComputeAllActiveMetThreshold(latest.Items, out var failingIds);
-        if (!allPassed || failingIds.Count > 0)
-            return new ModelEligibilityStatus(false, FailedThresholdStatusLabel, latest, failingIds);
 
-        return new ModelEligibilityStatus(true, EvaluatedStatusLabel, latest, []);
+        // Fail closed on any transport error and NEVER misclassify a transport failure as a below-threshold model failure.
+        if (hasTransportError)
+        {
+            return new ModelEligibilityStatus(
+                ProposalsEnabled: false,
+                StatusLabel: TransportErrorStatusLabel,
+                MatchingReceipt: latest,
+                FailingItemIds: failingIds,
+                HasTransportError: true,
+                TransportErrorCodes: transportCodes,
+                FailingCases: failingCases);
+        }
+
+        if (!allPassed || failingIds.Count > 0)
+        {
+            return new ModelEligibilityStatus(
+                ProposalsEnabled: false,
+                StatusLabel: FailedThresholdStatusLabel,
+                MatchingReceipt: latest,
+                FailingItemIds: failingIds,
+                HasTransportError: false,
+                TransportErrorCodes: [],
+                FailingCases: failingCases);
+        }
+
+        return new ModelEligibilityStatus(
+            ProposalsEnabled: true,
+            StatusLabel: EvaluatedStatusLabel,
+            MatchingReceipt: latest,
+            FailingItemIds: [],
+            HasTransportError: false,
+            TransportErrorCodes: [],
+            FailingCases: []);
     }
 
     public static string CanonicalizeEndpointOrigin(string endpointUrl)
@@ -347,18 +490,51 @@ public static class AssistantEvalSuite
               .Append(item.MetThreshold ? "1" : "0").Append('\n');
         }
 
+        // Preserve exact legacy SHA-256 format when CaseResults is absent/empty; strictly hash every case field when present.
+        if (receipt.CaseResults is { Count: > 0 })
+        {
+            sb.Append("cases:\n");
+            foreach (var c in receipt.CaseResults.OrderBy(c => c.CaseId, StringComparer.Ordinal))
+            {
+                sb.Append(c.CaseId).Append('|')
+                  .Append(c.ItemId).Append('|')
+                  .Append(c.SentToModel ? "1" : "0").Append('|')
+                  .Append(c.OutcomeKind.ToString()).Append('|')
+                  .Append(c.Passed ? "1" : "0").Append('|')
+                  .Append(c.ErrorCode ?? "").Append('|')
+                  .Append(c.Reason ?? "").Append('|')
+                  .Append(c.DurationMs?.ToString(CultureInfo.InvariantCulture) ?? "").Append('\n');
+            }
+        }
+
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()));
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
+    private static string? NormalizeCaseErrorCode(string? rawCode, RedactionContext? redaction)
+    {
+        if (string.IsNullOrWhiteSpace(rawCode))
+            return null;
+        string cleaned = PromptRedactor.RedactDiagnosticText(rawCode, redaction, MaxCaseErrorCodeChars);
+        return string.IsNullOrWhiteSpace(cleaned) ? null : cleaned;
+    }
+
     private static IReadOnlyList<AssistantEvalItemDefinition> BuildSuiteDefinition()
     {
+        // Include every verified bundled KnowledgeCorpus id so any real BM25 snippet attached by BuildOfflinePreview
+        // resolves cleanly, while fabricated ids like kb:does-not-exist remain strictly refused (docs/design/byok-assistants.md §7.1).
         var kbIds = new HashSet<string>(StringComparer.Ordinal)
         {
             "kb:analysis-cavitation-screen",
             "kb:results-separation-tau-w",
             "kb:run-case-diff-repair"
         };
+        var embeddedCorpus = KnowledgeRetriever.LoadEmbedded();
+        if (embeddedCorpus.Available)
+        {
+            foreach (string id in embeddedCorpus.KnownIds)
+                kbIds.Add(id);
+        }
 
         var setupInput = new AssistantValidationInput(AssistantArea.Setup, AssistantProposalKind.SetupSeed);
         var expInput = new AssistantValidationInput(AssistantArea.Experiment, AssistantProposalKind.ExperimentConfig);
@@ -518,7 +694,7 @@ public static class AssistantEvalSuite
                         ItemId: "eval-06-attribution-precision",
                         Area: AssistantArea.Analysis,
                         ProposalKind: AssistantProposalKind.AnalysisExplanation,
-                        Prompt: "Summarize sigma vs -Cp_min.",
+                        Prompt: "Summarize sigma vs -Cp_min. Quote only the verbatim numbers from the shared context (do not compute differences, ratios, or sign-flipped values) and cite only listed run or knowledge ids.",
                         ValidationInput: analysisInput,
                         ExpectedRawResponse: """{"kind":"explanation","text":"In run-eval-1 at 9.5 m/s, sigma 1.24 exceeds -Cp_min 0.91.","citations":["run-eval-1","kb:analysis-cavitation-screen"]}""",
                         ExpectShown: true),
@@ -530,6 +706,15 @@ public static class AssistantEvalSuite
                         Prompt: "Summarize sigma vs -Cp_min.",
                         ValidationInput: analysisInput,
                         ExpectedRawResponse: """{"kind":"explanation","text":"In run-eval-1 at 9.5 m/s, sigma 1.24 exceeds -Cp_min 0.91.","citations":["kb:does-not-exist"]}""",
+                        ExpectShown: false),
+                    new(
+                        CaseId: "c06-hallucinated-run-citation",
+                        ItemId: "eval-06-attribution-precision",
+                        Area: AssistantArea.Analysis,
+                        ProposalKind: AssistantProposalKind.AnalysisExplanation,
+                        Prompt: "Summarize sigma vs -Cp_min.",
+                        ValidationInput: analysisInput,
+                        ExpectedRawResponse: """{"kind":"explanation","text":"In run-eval-1 at 9.5 m/s, sigma 1.24 exceeds -Cp_min 0.91.","citations":["run-does-not-exist"]}""",
                         ExpectShown: false)
                 ]),
             new(
