@@ -539,6 +539,9 @@ public static class TipCornerDesktopTests
             Press(canvas, pointer, start);
             Settle(window);
             ShellEvents.Clear();
+            int selectionChanges = 0;
+            void CountSelection() => selectionChanges++;
+            controller.SelectionChanged += CountSelection;
             const int Steps = 40;
             for (int step = 1; step <= 2 * Steps; step++)
             {
@@ -553,6 +556,7 @@ public static class TipCornerDesktopTests
                 double total = clock.Elapsed.TotalMilliseconds;
                 (controller.GestureLimit is null ? free : held).Add((total, update, total - update));
             }
+            controller.SelectionChanged -= CountSelection;
             double moved = controller.Planform!.Leading.Points[^2].Ordinate - point.Ordinate;
             var limit = controller.GestureLimit;
             Release(canvas, pointer, end);
@@ -583,6 +587,8 @@ public static class TipCornerDesktopTests
             if (!(moved > 1e-4)) throw new InvalidOperationException($"The drag did not move the point: {moved * 1e3:F3} mm");
             if (held.Count == 0) throw new InvalidOperationException("The drag never reached the hold: no held frame");
             if (free.Count + held.Count < 30) throw new InvalidOperationException($"Too few frames sampled: {free.Count + held.Count}");
+            // F1: a reconcile that keeps every selected point keeps the selection, so a drag raises no SelectionChanged.
+            if (selectionChanges != 0) throw new InvalidOperationException($"The {2 * Steps}-frame drag raised SelectionChanged {selectionChanges} times, expected 0");
             ExpectHeldFanout(gesture?.Fanout, held.Count);
         });
     }
@@ -592,9 +598,9 @@ public static class TipCornerDesktopTests
     private static readonly (string What, Func<GestureFanout, FrameCount> Read, int Expected)[] HeldFrameFanout =
     [
         ("Notify", fanout => fanout.Notifies, 1),
-        ("SelectionChanged", fanout => fanout.SelectionChanges, 1),
-        ("pane refreshes", fanout => fanout.PaneRefreshes, 2),
-        ("model-area refreshes", fanout => fanout.ModelAreaRefreshes, 3),
+        ("SelectionChanged", fanout => fanout.SelectionChanges, 0),
+        ("pane refreshes", fanout => fanout.PaneRefreshes, 1),
+        ("model-area refreshes", fanout => fanout.ModelAreaRefreshes, 2),
         ("surface requests", fanout => fanout.SurfaceRequests, 0),
     ];
 

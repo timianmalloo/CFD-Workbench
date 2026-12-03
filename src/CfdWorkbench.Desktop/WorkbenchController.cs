@@ -2216,12 +2216,18 @@ public sealed class WorkbenchController : IDisposable
                     kept.Add(item);
             }
             if (kept.Count > 0)
-                return new Selection.Points(kept);
+                return Kept(points, kept);
             return new Selection.Foil();
         }
 
         return new Selection.Foil();
     }
+
+    // All kept is the same selection: a rebuilt list compares unequal (Points holds its list by reference), so every Notify
+    // would raise SelectionChanged and refresh the shell a second time (release-freeze; GESTURE-FRAME-BROADCAST-FANOUT F1).
+    // Both reconcile paths, the plan's and the section mode's, keep their points through this one rule.
+    private static Selection Kept(Selection.Points current, IReadOnlyList<PointRef> kept) =>
+        kept.Count == current.Items.Count ? current : new Selection.Points(kept);
 
     private static bool PointExists(PointRef item, AuthoredProjection projection)
     {
@@ -5208,10 +5214,7 @@ public sealed class WorkbenchController : IDisposable
             var kept = points.Items.Where(item => item.Profile == mode.Draft.Profile &&
                 item.Curve is "upper" or "lower" &&
                 SectionCurve(item.Curve == "upper" ? SurfaceSide.Upper : SurfaceSide.Lower)!.Points.Any(p => p.Id == item.VertexId)).ToArray();
-            // All kept is the same selection: a rebuilt list would read as a change and raise SelectionChanged, a second
-            // full shell refresh on every notify in the section mode (release-freeze).
-            if (kept.Length == points.Items.Count) return current;
-            if (kept.Length > 0) return new Selection.Points(kept);
+            if (kept.Length > 0) return Kept(points, kept);
         }
         return Reconcile(current, CurrentProjection, ChannelPointExists);
     }
