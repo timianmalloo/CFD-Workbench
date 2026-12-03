@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-03T18:03:07Z",
+  "generated": "2026-12-03T18:11:21Z",
   "audit": [
     {
       "actor": null,
@@ -46998,23 +46998,88 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01M8YH62S02CVKFP3KA47399EH",
-      "shortname": "join-track-a-notebook-rebuild",
+      "actor": null,
+      "artifacts": [
+        "docs/specs/rounded-wing-tips.md"
+      ],
+      "compiled": false,
       "datetime": "2026-12-03T18:03:07Z",
-      "session": "claude-tip-corner-owner",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "duration_seconds": 482.0,
+      "fan_out": 0,
+      "goal": "Join perf/notebook-first-rebuild into main locally (coordination-tip-corner-followups)",
+      "id": "al-01M8YH62S02CVKFP3KA47399EH",
+      "kind": "skill",
+      "outcome": "success",
       "prompt": "the join of perf/notebook-first-rebuild into main",
+      "session": "claude-tip-corner-owner",
+      "shortname": "join-track-a-notebook-rebuild",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-03T17:55:05Z",
       "summary": "Track A: 10 golden rebuild cases byte-identical; parses 75->25, rail samplings 20->5, assessments 5->1 per rounded rebuild; quiet-machine Release rounded build 682-705 -> 240-326 ms, cold store check 672-680 -> 218-224 ms. recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": "claude",
+      "artifacts": [
+        "docs/investigations/perf-budget-sweep-2026-12.md",
+        "tests/CfdWorkbench.Desktop.Tests/TipCornerDesktopTests.cs"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-03T01:02:47Z",
+      "done_when": "Every row of a fixed, stated search has a line; the held-drag check is red then green",
+      "duration_seconds": 919.0,
+      "fan_out": 0,
+      "git": {
+        "branch": "perf/budget-sweep-held-drag",
+        "pushed": null,
+        "sha": "2079ba3de1677f18f414efaa034794149dba7235",
+        "short": "2079ba3de"
+      },
+      "goal": "Sweep spec/design perf budgets against emitted measurements; add a Desktop held-drag frame check",
+      "id": "al-01M8WPSS3FKEHTWE0F154J9DRQ",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Track D of docs/coordination/tip-corner-followups.md: performance-budget sweep + held-drag frame rate",
+      "session": "track-d",
+      "shortname": "track-d-perf-budget-sweep",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "investigate",
+      "started_at": "2026-12-03T00:47:28Z",
+      "summary": "23 budget lines (bounded grep, rule in report): 7 measured, 9 partly, 7 not. New T_TC_Perf_PlanHeldDragFrameMeasured: red at 2 mm reach (no hold), green at 50 mm x6. Provisional: held ~200 ms, free 330-470 ms per plan-canvas frame vs 60 fps; orbit p95 41 ms vs 33. Readiness-tier correctness FAILs handed back.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "id": "al-01M8YHN4EK28TTEJSM7C91VME4",
+      "shortname": "join-track-d-budget-sweep",
+      "datetime": "2026-12-03T18:11:21Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "the join of perf/budget-sweep-held-drag into main",
+      "summary": "Track D: 23 budget rows (7 measured, 9 partly, 7 not); T_TC_Perf_PlanHeldDragFrameMeasured shows held frames ~200 ms and free frames 357-475 ms on a quiet machine against the 60 fps budget, UI update dominating. recount_seconds=0 (docs_only=False).",
       "kind": "skill",
       "skill": "execute-with-coordination",
       "tool": null,
       "actor": null,
       "artifacts": [
-        "docs/specs/rounded-wing-tips.md"
+        "docs/investigations/perf-budget-sweep-2026-12.md"
       ],
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "Join perf/notebook-first-rebuild into main locally (coordination-tip-corner-followups)",
+      "goal": "Join perf/budget-sweep-held-drag into main locally (coordination-tip-corner-followups)",
       "done_when": "merge committed on main, gates green, not pushed",
       "tier": "T1",
       "fan_out": 0,
@@ -47023,8 +47088,8 @@ window.AUDIT_DATA = {
         "verification_executed": true,
         "acceptance_met": true
       },
-      "started_at": "2026-12-03T17:55:05Z",
-      "duration_seconds": 482.0
+      "started_at": "2026-12-03T18:03:15Z",
+      "duration_seconds": 486.0
     }
   ],
   "changes": [
