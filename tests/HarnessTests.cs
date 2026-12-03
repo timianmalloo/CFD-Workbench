@@ -67,6 +67,11 @@ public static class HarnessRun
             if (parts.Length >= 2 && parts[0] is "PASS" or "FAIL" or "SKIP")
                 lines.Add(new CheckLine(parts[1], parts[0], parts.Length == 3 ? parts[2] : ""));
         }
+        // dotnet test shows only the last 40 harness lines of a red run, so tools/run-tests.sh names a directory for the whole
+        // output (CI keeps it as an artifact): a GOLDEN or MEASURE line above the tail is otherwise lost.
+        if (Environment.GetEnvironmentVariable("CFD_HARNESS_LOG_DIR") is { Length: > 0 } logDirectory)
+            File.WriteAllText(Path.Combine(logDirectory, name.Replace("CfdWorkbench.", "").Replace(".Tests", "") + "-harness.log"),
+                output.Result + error.Result);
         return new HarnessResult(lines, process.ExitCode, Stopwatch.GetElapsedTime(started), output.Result + error.Result);
     }
 

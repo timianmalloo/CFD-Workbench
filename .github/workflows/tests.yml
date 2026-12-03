@@ -30,6 +30,14 @@ jobs:
       - name: Build once and run the Core, Analysis and Cli harnesses
         shell: bash
         run: bash tools/run-tests.sh --no-desktop   # the Desktop harness needs a display; it runs on the developer machines
+      - name: Keep the harness logs of a red run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-logs-${{ matrix.os }}
+          path: .tmp-tests/*.log
+          include-hidden-files: true   # .tmp-tests is a dot-directory, which upload-artifact v4 skips by default
+          retention-days: 14
   docs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
