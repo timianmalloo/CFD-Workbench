@@ -600,7 +600,7 @@ public static class TipCornerDesktopTests
         ("Notify", fanout => fanout.Notifies, 1),
         ("SelectionChanged", fanout => fanout.SelectionChanges, 0),
         ("pane refreshes", fanout => fanout.PaneRefreshes, 1),
-        ("model-area refreshes", fanout => fanout.ModelAreaRefreshes, 2),
+        ("model-area refreshes", fanout => fanout.ModelAreaRefreshes, 1),
         ("surface requests", fanout => fanout.SurfaceRequests, 0),
     ];
 

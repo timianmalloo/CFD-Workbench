@@ -355,6 +355,9 @@ public partial class ModelArea : UserControl
         return values[3];
     }
 
+    /// <summary>Whether the views show an open foil (the last <see cref="ShowFoilOpen"/>).</summary>
+    public bool FoilOpen => foilOpen;
+
     public void ShowFoilOpen(bool isOpen)
     {
         StartCardView.IsVisible = !isOpen;
