@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-03T00:45:57Z",
+  "generated": "2026-12-03T01:19:36Z",
   "audit": [
     {
       "actor": null,
@@ -46911,6 +46911,38 @@ window.AUDIT_DATA = {
       "fan_out": 4,
       "started_at": "2026-12-02T23:00:40Z",
       "duration_seconds": 6316.0
+    },
+    {
+      "id": "al-01M8WQRJH2JEKQGXPMNWKQX5KX",
+      "shortname": "track-a-notebook-first-rebuild",
+      "datetime": "2026-12-03T01:19:36Z",
+      "session": "track-a",
+      "prompt": "Track A of docs/coordination/tip-corner-followups.md: make the rounded Notebook candidate first rebuild cheaper without changing the rebuilt bytes.",
+      "summary": "Golden digests for 10 rebuild cases (b9007c95); RebuildWork counter with ceilings red on old work (20 rail samplings for 5 builds); rails sampled once per flat solve, both rails written in one pass, seed and settled parses reused, catalog loaded once, only the kept planform assessed (406afda0). Release provisional: rounded build 736->278 ms, store check cold 747->236 ms. Full Core harness 1081 pass, 7 skip, 0 fail. Seam request req-01M8WPBZKA5STE0WBDWDW0DR5C (WingEstimates area) overdue; fallback kept.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Core/ChordDimension.cs",
+        "src/CfdWorkbench.Core/Notebook/NotebookRecords.cs",
+        "tests/CfdWorkbench.Core.Tests/NotebookTests.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Make the rounded Notebook candidate first rebuild substantially cheaper with byte-identical output",
+      "done_when": "goldens match, work ceiling red then green, cold medians before/after, full Core harness green",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-03T00:47:03Z",
+      "duration_seconds": 1953.0,
+      "git": {
+        "sha": "406afda0c17091972674027ceb51fbbc55a21c5b",
+        "short": "406afda0c",
+        "branch": "perf/notebook-first-rebuild",
+        "pushed": null
+      }
     }
   ],
   "changes": [
