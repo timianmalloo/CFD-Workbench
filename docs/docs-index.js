@@ -13432,7 +13432,7 @@ window.DOCS_INDEX = {
       "path": "docs/coordination/tip-corner-followups.md",
       "title": "Coordination plan - tip-corner close-out follow-ups (2026-12-02)",
       "type": "plan",
-      "status": "active",
+      "status": "complete",
       "owner": "@claude-tip-corner-owner",
       "phase": "",
       "reviewBy": "2026-12-16",
@@ -13453,7 +13453,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f80e71b1b21b899ab329bc720fbe37546d5624bef6a0dfa1e6a4ad9d2ba1b657"
+      "sourceSha256": "660a61defe3e102c940e793de1aa4efce39c6e2c56c1b078090d37636d3d7ab8"
     },
     {
       "id": "coordination-two-machine",
@@ -27746,5 +27746,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-windows-w0-w5-execution"
     }
   ],
-  "graphSha256": "3c9416c116999704d59e1cfc36ca3af578eed0cd727fdee42c9a82962ff116e6"
+  "graphSha256": "fc4a810fba738af6d7216dfe98aba093d5a71d0864d3b451f5fe7fa849951cee"
 };

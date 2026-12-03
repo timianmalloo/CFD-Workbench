@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-03T18:40:09Z",
+  "generated": "2026-12-03T18:42:16Z",
   "audit": [
     {
       "actor": null,
@@ -47156,6 +47156,69 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-03T18:31:45Z",
       "duration_seconds": 504.0
+    },
+    {
+      "id": "al-01M8YKCEA5WFBX5S56AXE120WB",
+      "shortname": "coordinate-tip-corner-followups",
+      "datetime": "2026-12-03T18:41:33Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "build a plan ( /prepare-for-coordination for all of these) then /execute-with-coordination on the plan",
+      "summary": "Six tracks (A notebook rebuild, C dialogs, D budget sweep, B harness margin + gate contention, E guided-AI review, F eval-gate port). Joined C, B, A, D, F to local main with green gates (TESTS-GREEN 432-464 s); not pushed. Seam req-01M8WPBZKA5STE0WBDWDW0DR5C closed as a follow-up. B widened to tools/run-tests.sh after C's join gate starved the 400 ms dispatcher check twice. D found the held drag at ~200 ms/frame against 16.7 ms (reported). Planned vs actual in the plan.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/tip-corner-followups.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Execute the tip-corner follow-ups plan through to joined, gated tracks on local main",
+      "done_when": "every track returned verified exit evidence and is joined or reported; planned vs actual recorded; push asked",
+      "tier": "T2",
+      "fan_out": 4,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-03T18:30:31Z",
+      "duration_seconds": 662.0,
+      "agent_runs": [
+        {
+          "agent": "track-a",
+          "started_at": "2026-12-03T00:47:03Z",
+          "ended_at": "2026-12-03T01:19:36Z",
+          "duration_seconds": 1953.0
+        },
+        {
+          "agent": "track-d",
+          "started_at": "2026-12-03T00:47:28Z",
+          "ended_at": "2026-12-03T01:02:47Z",
+          "duration_seconds": 919.0
+        },
+        {
+          "agent": "track-b",
+          "started_at": "2026-12-03T16:05:03Z",
+          "ended_at": "2026-12-03T17:45:26Z",
+          "duration_seconds": 6023.0,
+          "calls": 135,
+          "budget_calls": 120,
+          "over_budget": true
+        },
+        {
+          "agent": "track-f",
+          "started_at": "2026-12-03T18:12:05Z",
+          "ended_at": "2026-12-03T18:30:53Z",
+          "duration_seconds": 1128.0,
+          "calls": 46,
+          "budget_calls": 70,
+          "over_budget": false
+        }
+      ],
+      "parallelism": {
+        "agent_seconds": 10023.0,
+        "span_seconds": 6023.0,
+        "speedup": 1.66,
+        "peak_concurrency": 4
+      }
     }
   ],
   "changes": [

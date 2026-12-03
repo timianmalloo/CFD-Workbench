@@ -2,7 +2,7 @@
 id: coordination-tip-corner-followups
 title: "Coordination plan - tip-corner close-out follow-ups (2026-12-02)"
 type: plan
-status: active
+status: complete
 owner: "@claude-tip-corner-owner"
 tags: [coordination, worktrees, parallelism, performance, tip-corners, desktop-harness]
 links:
@@ -130,3 +130,31 @@ At most four tracks run at once: A, C and D, plus E, which only runs git and rea
 |---|---|---|---|
 | Test Architect (independent sub-agent, read-only, 2026-12-02) | Adversary | PASS-WITH-CONDITIONS on A, B, C, D; all four struck items kept struck | The exit evidence was rewritten to the reviewer's conditions: <br>- A: golden bytes captured on d9ec74ef over eight cases, a deterministic work counter, and cold medians. <br>- B: the limit read through the injected `env`, checked at 74.9, 75.0 and 90 %; the split sums within 5 %; 3 runs with spread. <br>- C: a named height for red. <br>- D: the row set fixed by a stated search; the drag check fails without movement, a hold or 30 frames. |
 | Simplifier (same review) | Adversary | keep all four tracks | track E was added afterwards on the operator's answer, and is read-only |
+
+## Planned vs actual (2026-12-03)
+All tracks returned exit evidence. Five joined local main (C, B, A, D, F), each through `conductor-join.py --no-push`
+with a green full Release gate: 1034-1036 Desktop passes, 0 failures, TESTS-GREEN 432-464 s. Nothing is pushed.
+
+| track | budget | spent (measured) | result | deviation |
+|---|---|---|---|---|
+| A. Notebook rebuild | ≤120 calls, ≤2 h | 1953 s (audit) | 10 golden cases byte-identical; per rounded rebuild: parses 75→25, rail samplings 20→5, assessments 5→1. Quiet-machine Release, 3 runs each: rounded build 682-705 → 240-326 ms, cold store check 672-680 → 218-224 ms, typed tip chord 102 → 77-79 ms. | Seam request `req-01M8WPBZKA5STE0WBDWDW0DR5C` (area from the parsed definition in `WingEstimates.cs`, about 5 × 28 ms per rebuild) went past its deadline; the track took the fallback and the owner closed it as a follow-up. Its closing audit entry was left uncommitted; the coordinator committed it on the branch. |
+| C. Dialogs | ≤80 calls, ≤1.5 h | not recorded | Guard reads every `SizeToContent` site (red on a planted fixture, removed). Save section error leads the scrolling row: at the 280 px floor it was at 73-129 px of a 98 px viewport, now at 0-56 px. | **No closing audit entry**, so no measured duration. Its join stopped twice at the gate on a check it did not touch (see B). |
+| D. Budget sweep + held drag | ≤100 calls, ≤2 h | 919 s (audit) | 23 rows: 7 measured, 9 partly, 7 not. Quiet machine, 3 runs: held-drag frame median 199-204 ms (max 264-286), free frames 357-475 ms, against the 16.7 ms frame of spec A7's 60 fps. The 3D surface rebuilds on nearly every frame. | The finding is a budget breach, reported to the operator; no fix was in scope. |
+| B. Harness margin + gate contention | ≤120 calls, ≤3 h (widened) | 135 calls, 6023 s | Gate: Desktop now runs first beside Core on cpus/2 slots, then Analysis and Cli. Dispatcher worst gap went from 297/1070/108 ms (red at 419, 590, 1070) to 60/54/58 ms; wall 457-467 → 443-457 s; 3/3 green. `MARGIN` red then green at 74.9/75.0/90 %. `STARTUP-SPLIT` sums 97.5-99.9 % of wall; start-up is about 1 s per child, so no fix. | **Boundary widened by the coordinator** to `tools/run-tests.sh`, because C's join failed twice on starvation of `Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive` (419 and 590 ms against 400). Four direct Desktop-only runs of the commits before and after C were green (59-211 ms), which pointed to the gate's concurrency rather than C. Tool calls ran 15 over budget. B's join also gated C's merge 06faf73c. |
+| E. Guided-AI branch review | ≤60 calls, ≤1 h | not recorded (read-only) | 5 commits; trial-merge conflicts in DESIGN.md (COPY ids), AuthoringSession.cs, WorkbenchTests.cs. The operator chose: port fda3aeff now, guided assistant later against FoilDSL 4.3; branch pushed to origin as a backup. | One claim was wrong (`WingEstimates.Chord(def, 1)` is the flat edge on main, not the corner chord); the coordinator corrected it before reporting. |
+| F. Eval-gate port (added on the operator's answer) | ≤70 calls, ≤90 min | 46 calls, 1128 s | fda3aeff cherry-picked with `-x`; COPY-968..972 → 961..965 (proposed). New checks: Core 4/4, Analysis 3/3, Cli 1/1, Desktop `--wave11-ai` 10/10. | Main's `docs/specs/guided-ai-assistant.md` still proposes COPY-961..964 for guided-AI strings. Those ids are now taken, so the guided-AI port must renumber. |
+
+**Which parallelism paid.**
+- A, C, D and E in parallel paid: no shared authored file, no seam conflict, and only one seam request.
+- The serial spine paid twice:
+  - The quiet re-measure halved A's provisional "after" spread and confirmed D's breach.
+  - B running alone found the cause of the gate failure: one Desktop child uses about 1.7 cores, so 12 slots saturate 20 cores.
+- **The plan's miss:** it put B after the joins on the assumption that the gate was stable. It was not. The gate's own concurrency was a shared exclusive resource that the serial spine did not name. Next plan: treat the join gate as a measured resource, with its worst-gap and wait-margin lines read at each join (B's `Desktop-harness.log` now keeps them).
+
+**Follow-ups (not started):**
+- Held-drag frame cost: profile and fix (D's FU-7).
+- `WingEstimates` area from the parsed definition (A's seam).
+- A `Catalog.Load` memo.
+- Review of the Desktop harness default of 12 slots for direct runs (a solo run hit 384 ms on the 400 ms check).
+- COPY-961..965 approval.
+- The guided-AI redesign against FoilDSL 4.3, with renumbered copy ids.
