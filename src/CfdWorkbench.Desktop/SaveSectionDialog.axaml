@@ -11,7 +11,8 @@
   </Window.Styles>
   <Border Padding="{StaticResource Space3}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="{StaticResource HairlineThickness}">
     <!-- The wrapped lines scroll as the one flexible row: a long refusal (it quotes the name) gives up height there, so the
-         dialog stays within its bounded MaxHeight and the buttons stay inside it (class SIZE-CHECK-RACES-ASYNC-CONTENT). -->
+         dialog stays within its bounded MaxHeight and the buttons stay inside it (class SIZE-CHECK-RACES-ASYNC-CONTENT).
+         The error leads the row, so at the bounded height it is read without scrolling. -->
     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
       <StackPanel Grid.Row="0" Spacing="8">
         <TextBlock Classes="heading" Text="Save to My sections" />
@@ -22,10 +23,10 @@
       </StackPanel>
       <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="8">
-          <TextBlock x:Name="ProvenanceLine" TextWrapping="Wrap" />
-          <TextBlock x:Name="RightsLine" TextWrapping="Wrap" />
           <TextBlock x:Name="SaveError" TextWrapping="Wrap" Foreground="{DynamicResource DangerBrush}"
                      IsVisible="False" AutomationProperties.LiveSetting="Assertive" />
+          <TextBlock x:Name="ProvenanceLine" TextWrapping="Wrap" />
+          <TextBlock x:Name="RightsLine" TextWrapping="Wrap" />
           <TextBlock x:Name="SavedRegion" IsVisible="False" AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
       </ScrollViewer>

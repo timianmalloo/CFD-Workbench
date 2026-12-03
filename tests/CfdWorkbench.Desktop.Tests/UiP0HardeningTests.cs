@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -765,9 +766,57 @@ public static class UiP0HardeningTests
             finally { dialog.Close(); }
         });
 
+        // At the DialogChrome floor (an owner 300 px tall bounds the dialog to 280 px) the scrolling row is short. A
+        // duplicate refusal for a long name wraps to several lines; below provenance and rights, most of it fell under
+        // the viewport. The refusal is the line the user must act on, so it leads that row: read whole without
+        // scrolling, still the assertive live region it was.
+        DesktopChecks.Check("UiP0_F07_SaveSectionDialog_ErrorLeadsScrollingRow_VisibleAtFloorHeight", () =>
+        {
+            using var controller = new WorkbenchController();
+            DesktopChecks.PumpToCompletion(controller.OpenExampleAsync(), "open example", TimeSpan.FromSeconds(15));
+            DesktopChecks.PumpToCompletion(controller.EnterSectionAsync(0, EntryOrigin.Palette), "enter section", TimeSpan.FromSeconds(15));
+            var owner = new Window { Width = 640, Height = 300 };
+            var dialog = new SaveSectionDialog(controller, _ => Task.FromException(new ContractError("LIB-NAME-DUPLICATE")));
+            try
+            {
+                owner.Show();
+                Settle(owner);
+                dialog.Show(owner);
+                Settle(dialog);
+                var error = dialog.FindControl<TextBlock>("SaveError")!;
+                dialog.FindControl<TextBox>("NameBox")!.Text = string.Join(" ", Enumerable.Repeat("Kite tip section", 8));
+                var attempt = dialog.SaveAsync();
+                PumpUntil(() => attempt.IsCompleted && error.IsVisible, dialog, TimeSpan.FromSeconds(15));
+                if (!error.IsVisible)
+                    throw new InvalidOperationException("The duplicate refusal did not land within 15 s");
+                Settle(dialog);
+                var scroller = error.FindAncestorOfType<ScrollViewer>()
+                    ?? throw new InvalidOperationException("SaveError is not inside the scrolling row");
+                var top = error.TranslatePoint(new Point(0, 0), scroller)
+                    ?? throw new InvalidOperationException("SaveError position unresolvable");
+                string measured = FormattableString.Invariant(
+                    $"dialog {dialog.Bounds.Height:F1} (MaxHeight {dialog.MaxHeight:F1}), viewport {scroller.Viewport.Height:F1}, offset {scroller.Offset.Y:F1}, error {top.Y:F1}..{top.Y + error.Bounds.Height:F1}");
+                if (dialog.MaxHeight != 280 || dialog.Bounds.Height > 280)
+                    throw new InvalidOperationException("not at the stated 280 px floor: " + measured);
+                if (scroller.Offset.Y != 0 || top.Y < 0 || top.Y + error.Bounds.Height > scroller.Viewport.Height)
+                    throw new InvalidOperationException("the refusal is not inside the unscrolled viewport: " + measured);
+                if (Avalonia.Automation.AutomationProperties.GetLiveSetting(error) != Avalonia.Automation.AutomationLiveSetting.Assertive)
+                    throw new InvalidOperationException("SaveError is no longer an assertive live region");
+                Console.WriteLine("  SaveSectionDialog floor: " + measured);
+            }
+            finally
+            {
+                dialog.Close();
+                owner.Close();
+            }
+        });
+
         // Class control for SIZE-CHECK-RACES-ASYNC-CONTENT: every window that sizes its height to content declares a finite
         // MaxHeight within DialogMaxHeight. Reflection finds every Window subclass; a new one fails here until it gets a
-        // factory row (or an exemption with its reason). Inline `new Window { ... }` dialogs are read from source.
+        // factory row (or an exemption with its reason). A plain `Window` has no subclass to reflect over, however it is
+        // built (`new Window { ... }`, `new Window()` then property sets, a factory method, a caller setting a factory's
+        // result), so the source is read at the one place they share: every assignment that sizes a window to content
+        // must have a MaxHeight assignment in the same block.
         DesktopChecks.Check("UiP0_F07_ContentSizedWindows_DeclareBoundedMaxHeight", () =>
         {
             using var controller = new WorkbenchController();
@@ -818,24 +867,25 @@ public static class UiP0HardeningTests
                 finally { window.Close(); }
             }
             var src = Path.Combine(RepoRoot(), "src", "CfdWorkbench.Desktop");
-            int inline = 0;
+            int sites = 0;
             foreach (var file in Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
-                .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
+                .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                    && !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
             {
-                foreach (System.Text.RegularExpressions.Match init in System.Text.RegularExpressions.Regex.Matches(
-                    File.ReadAllText(file), @"new Window\s*\{(?<body>[^{}]*)\}"))
+                string code = CodeOnly(File.ReadAllText(file));
+                foreach (Match set in Regex.Matches(code, @"\bSizeToContent\s*=(?!=)\s*(?<value>[\w.]+)"))
                 {
-                    inline++;
-                    string body = init.Groups["body"].Value;
-                    if (body.Contains("SizeToContent", StringComparison.Ordinal) && !body.Contains("MaxHeight", StringComparison.Ordinal))
-                        offenders.Add($"{Path.GetFileName(file)}: an inline `new Window` sizes to content without a MaxHeight");
+                    if (set.Groups["value"].Value is "SizeToContent.Manual" or "SizeToContent.Width") continue;
+                    sites++;
+                    if (!Regex.IsMatch(EnclosingBlock(code, set.Index), @"\bMaxHeight\s*=(?!=)"))
+                        offenders.Add($"{Path.GetRelativePath(src, file)}:{code.AsSpan(0, set.Index).Count('\n') + 1}: sizes a window to content with no MaxHeight set in the same block");
                 }
             }
-            if (contentSized == 0 || inline == 0)
-                throw new InvalidOperationException($"vacuous check: {contentSized} content-sized subclass(es), {inline} inline window(s) read");
+            if (contentSized == 0 || sites == 0)
+                throw new InvalidOperationException($"vacuous check: {contentSized} content-sized subclass(es), {sites} source site(s) read");
             if (offenders.Count > 0)
                 throw new InvalidOperationException($"{offenders.Count} content-sized window(s) without a bounded MaxHeight: " + string.Join("; ", offenders));
-            Console.WriteLine($"  ContentSizedWindows: {windowTypes.Count} Window type(s), {contentSized} content-sized, {exempt.Count} exempt, {inline} inline");
+            Console.WriteLine($"  ContentSizedWindows: {windowTypes.Count} Window type(s), {contentSized} content-sized, {exempt.Count} exempt, {sites} source site(s)");
         });
 
         DesktopChecks.Check("UiP0_F08_F31_DeadDuplicateSectionEditorAndLegacyEditor_Deleted_PreviewAndFocusLive", () =>
@@ -1306,6 +1356,30 @@ public static class UiP0HardeningTests
             KeyModifiers = modifiers,
             Source = target
         });
+    }
+
+    // Comments and one-line string and char literals blanked to spaces, newlines kept: braces and names inside them
+    // neither nest nor match, and offsets and line numbers stay those of the file.
+    private static string CodeOnly(string source) => Regex.Replace(source,
+        @"//[^\n]*|/\*[\s\S]*?\*/|@?\$*""(?:[^""\\\n]|\\.)*""|'(?:[^'\\\n]|\\.)'",
+        literal => Regex.Replace(literal.Value, @"[^\n]", " "));
+
+    // The text of the innermost { ... } block around `at`: an object initializer, or the method body a statement is in.
+    private static string EnclosingBlock(string code, int at)
+    {
+        int open = at;
+        for (int depth = 0; open > 0; open--)
+        {
+            if (code[open - 1] == '}') depth++;
+            else if (code[open - 1] == '{' && depth-- == 0) break;
+        }
+        int close = at;
+        for (int depth = 0; close < code.Length; close++)
+        {
+            if (code[close] == '{') depth++;
+            else if (code[close] == '}' && depth-- == 0) break;
+        }
+        return code[open..close];
     }
 
     private static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string self = "") =>
