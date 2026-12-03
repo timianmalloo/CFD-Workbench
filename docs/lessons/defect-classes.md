@@ -3208,3 +3208,38 @@ not added to every-push checks. This register remains an always-loaded control.
 - **Impact (Inferred, not reproduced):** `NotebookRecords.cs:464` requires `RebuiltSurfaceHash(delta) == SurfaceHash` (`DOC-INTEGRITY`). A project holding a certified Notebook candidate with non-zero anhedral, saved on one OS, would be refused on the other. The confirming test is that project opened on the other OS's CI runner.
 - **Why it survives:** every check that compares hashes ran on one OS at a time. Each OS agreed with itself, and the Windows-captured goldens only met macOS when track A added them.
 - **Control:** none yet. The golden check is the detector, and it keeps macOS CI red. Fix options for the decision: a platform-exact trig for hashed paths, or storing the certified bytes instead of rebuilding them. Sweep every hashed rebuild (`SurfaceHash`, the optimizer handoff, store checks) for `Math.Tan/Sin/Cos/Atan/Exp/Pow/Log`.
+
+## 2026-12-03 round — the held drag that costs 200 ms a frame (investigation held-drag-frame-cost, FU-7)
+
+**GESTURE-FRAME-BROADCAST-FANOUT · 2026-12-03 · Open (control in P6) · A per-frame gesture path publishes through the controller's broadcast `Notify`, every subscriber rebuilds its whole surface, and nothing bounds the work per frame. A frame then costs every pane's full rebind, times each `Notify` path it triggers, not what changed.**
+- **Signature:** a pointer or key handler that ends in `Notify()` (directly, or through `FlushGestureFrame`) on every frame. Also either of these:
+  - a value-object record over a list (`Selection.Points(IReadOnlyList<…>)`) compared with `Equals` after a rebuild;
+  - a background completion that calls `Notify()` rather than a narrow event.
+
+  In numbers: a gesture frame with more than 1 `Notify`, more than 1 pane refresh, or a `SelectionChanged` when the selection did not change.
+- **Instance:** `T_TC_Perf_PlanHeldDragFrameMeasured`, held frame median 197–203 ms against spec A7's 16.7 ms (`docs/specs/rounded-wing-tips.md:257`). Per held frame:
+  - 1 new draft generation (the hold point drifts, so the bytes always change);
+  - 2 `Notify`, one from the gesture flush and one from `CompleteSurface`;
+  - 2 `SelectionChanged`, because the plan-mode `Reconcile` returns a new list;
+  - 4 pane refreshes;
+  - 6 model-area refreshes (`ShowFoilOpen` inside every pane refresh).
+
+  Removal experiments, held update median: republish −160 ms, surface −82, selection −40, `ShowFoilOpen` −38. Attribution is within 0.2 % (`docs/investigations/held-drag-frame-cost.md`).
+- **Siblings:**
+  - Confirmed by code: group drags, elevation lanes and keyboard nudge (the same `FlushGestureFrame`); every plan-mode `Notify` (the selection rebuild).
+  - Inferred: a plan or elevation drag while the section mode is open (`UpdateGestureTarget` → `Notify` per move).
+  - Ruled out: the tip-corner radius handle (canvas-local preview with an unchanged-value guard, the in-repo model), the section editor drag, and the camera.
+- **Why it survives:**
+  - The class was fixed twice, both times locally, in the section mode: the selection guard at `WorkbenchController.cs:5128-5130` ("release-freeze") and the section nudge (`:3180-3181`). No control covered the plan path.
+  - Every Desktop check asserts what a frame shows, never how much work a frame did.
+  - The only per-frame timers (`gesture.end`) cover the session and the estimates, so most of the frame had no timer. Track D measured about 100 ms with no timer.
+  - A `simplify:` trigger on the frame outcome (`AuthoringSession.cs:984`) fired for a cause it does not own (6.6 ms of 200).
+- **Control (planned, rung: automated control):** a structural fan-out test over every drag gesture in the sibling table. It counts, and does not time:
+  - ≤ 1 `Notify` per frame;
+  - ≤ 1 pane refresh per frame;
+  - 0 `SelectionChanged` while the selection is unchanged;
+  - ≤ 1 model-area refresh per frame;
+  - 0 surface requests on a frame whose draft did not change.
+
+  The counts it would assert were observed on the unfixed code: 2 / 4 / 2 / 6 / 1 per held frame. The test itself is not written yet, so it has not been seen failing. Register-only until P6 lands.
+  P0 puts the same counts on `gesture.end`, so an operator sees the fan-out from telemetry.

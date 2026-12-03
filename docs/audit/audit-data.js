@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-03T22:43:37Z",
+  "generated": "2026-12-03T23:11:07Z",
   "audit": [
     {
       "actor": null,
@@ -47063,191 +47063,250 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01M8YHN4EK28TTEJSM7C91VME4",
-      "shortname": "join-track-d-budget-sweep",
-      "datetime": "2026-12-03T18:11:21Z",
-      "session": "claude-tip-corner-owner",
-      "prompt": "the join of perf/budget-sweep-held-drag into main",
-      "summary": "Track D: 23 budget rows (7 measured, 9 partly, 7 not); T_TC_Perf_PlanHeldDragFrameMeasured shows held frames ~200 ms and free frames 357-475 ms on a quiet machine against the 60 fps budget, UI update dominating. recount_seconds=0 (docs_only=False).",
-      "kind": "skill",
-      "skill": "execute-with-coordination",
-      "tool": null,
       "actor": null,
       "artifacts": [
         "docs/investigations/perf-budget-sweep-2026-12.md"
       ],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "Join perf/budget-sweep-held-drag into main locally (coordination-tip-corner-followups)",
+      "datetime": "2026-12-03T18:11:21Z",
       "done_when": "merge committed on main, gates green, not pushed",
-      "tier": "T1",
+      "duration_seconds": 486.0,
       "fan_out": 0,
+      "goal": "Join perf/budget-sweep-held-drag into main locally (coordination-tip-corner-followups)",
+      "id": "al-01M8YHN4EK28TTEJSM7C91VME4",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of perf/budget-sweep-held-drag into main",
+      "session": "claude-tip-corner-owner",
+      "shortname": "join-track-d-budget-sweep",
       "signals": {
-        "verification_path": true,
+        "acceptance_met": true,
         "verification_executed": true,
-        "acceptance_met": true
+        "verification_path": true
       },
+      "skill": "execute-with-coordination",
       "started_at": "2026-12-03T18:03:15Z",
-      "duration_seconds": 486.0
+      "summary": "Track D: 23 budget rows (7 measured, 9 partly, 7 not); T_TC_Perf_PlanHeldDragFrameMeasured shows held frames ~200 ms and free frames 357-475 ms on a quiet machine against the 60 fps budget, UI update dominating. recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
     },
     {
-      "id": "al-01M8YJRX4RSHVCQ80XD3P5MJFV",
-      "shortname": "track-f-eval-gate-port",
-      "datetime": "2026-12-03T18:30:53Z",
-      "session": "track-f",
-      "prompt": "Track F: port fda3aeff onto main as its own track (renumber its copy ids to COPY-961..965, full gate); leave the guided assistant on its branch.",
-      "summary": "Track F (tip-corner-followups): ported fda3aeff onto main with git cherry-pick -x as 097b760a. Copy ids renumbered one to one: COPY-968..972 -> COPY-961..965 (DESIGN.md, AssistantCopy.cs, Wave11AiUiTests.cs incl. the id loop, docs/design/byok-assistants.md, docs/proof/eval-gate-hardening/README.md); rows stay proposed, not approved. One conflict (DESIGN.md: main's COPY-946..960 kept, five rows appended). AssistantResponseContract.cs and IdentityTests.cs auto-merged; main's areaSquareMeters text (Ruling 284) and track B's ordering kept. Follow-up 56886a12 derives docs/docs-index.js (fda3aeff did not index its proof README; docs-graph validate failed). New checks: Core EvalGateHardeningTests 4/4, Analysis EvalGateHardeningServiceTests 3/3, Cli 1/1, Desktop --wave11-ai 10/10 Release. check-docs green. run-tests.sh Release: Core 1085, Desktop 1036, Analysis 383, Cli 51 passed, 0 failed; Python 14; TESTS-GREEN 444 s. Note: docs/specs/guided-ai-assistant.md proposes COPY-961..964 for guided-AI strings; that branch must renumber on its port.",
-      "kind": "skill",
-      "skill": "implement",
-      "tool": null,
       "actor": null,
       "artifacts": [
         "DESIGN.md",
         "docs/proof/eval-gate-hardening/README.md"
       ],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "fda3aeff lands on feat/eval-gate-hardening-port behaviourally intact and green, COPY 968-972 renumbered to 961-965",
+      "datetime": "2026-12-03T18:30:53Z",
       "done_when": "cherry-pick -x on branch; no COPY-968..972 left; new checks pass; check-docs green; run-tests.sh TESTS-GREEN; audit entry committed",
-      "tier": "T1",
-      "fan_out": 0,
-      "signals": {
-        "verification_path": true,
-        "verification_executed": true,
-        "acceptance_met": true,
-        "regression": false
-      },
-      "started_at": "2026-12-03T18:12:05Z",
       "duration_seconds": 1128.0,
+      "fan_out": 0,
       "git": {
-        "sha": "56886a12e0a7c5fbc3636f52c7947d900da34fd5",
-        "short": "56886a12e",
         "branch": "feat/eval-gate-hardening-port",
-        "pushed": null
-      }
+        "pushed": null,
+        "sha": "56886a12e0a7c5fbc3636f52c7947d900da34fd5",
+        "short": "56886a12e"
+      },
+      "goal": "fda3aeff lands on feat/eval-gate-hardening-port behaviourally intact and green, COPY 968-972 renumbered to 961-965",
+      "id": "al-01M8YJRX4RSHVCQ80XD3P5MJFV",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Track F: port fda3aeff onto main as its own track (renumber its copy ids to COPY-961..965, full gate); leave the guided assistant on its branch.",
+      "session": "track-f",
+      "shortname": "track-f-eval-gate-port",
+      "signals": {
+        "acceptance_met": true,
+        "regression": false,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "implement",
+      "started_at": "2026-12-03T18:12:05Z",
+      "summary": "Track F (tip-corner-followups): ported fda3aeff onto main with git cherry-pick -x as 097b760a. Copy ids renumbered one to one: COPY-968..972 -> COPY-961..965 (DESIGN.md, AssistantCopy.cs, Wave11AiUiTests.cs incl. the id loop, docs/design/byok-assistants.md, docs/proof/eval-gate-hardening/README.md); rows stay proposed, not approved. One conflict (DESIGN.md: main's COPY-946..960 kept, five rows appended). AssistantResponseContract.cs and IdentityTests.cs auto-merged; main's areaSquareMeters text (Ruling 284) and track B's ordering kept. Follow-up 56886a12 derives docs/docs-index.js (fda3aeff did not index its proof README; docs-graph validate failed). New checks: Core EvalGateHardeningTests 4/4, Analysis EvalGateHardeningServiceTests 3/3, Cli 1/1, Desktop --wave11-ai 10/10 Release. check-docs green. run-tests.sh Release: Core 1085, Desktop 1036, Analysis 383, Cli 51 passed, 0 failed; Python 14; TESTS-GREEN 444 s. Note: docs/specs/guided-ai-assistant.md proposes COPY-961..964 for guided-AI strings; that branch must renumber on its port.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
     },
     {
-      "id": "al-01M8YK9W0ZJNEQA5A6K99BTFGM",
-      "shortname": "join-track-f-eval-gate-port",
-      "datetime": "2026-12-03T18:40:09Z",
-      "session": "claude-tip-corner-owner",
-      "prompt": "the join of feat/eval-gate-hardening-port into main",
-      "summary": "Track F: fda3aeff cherry-picked (-x) from feat/guided-ai-and-eval-hardening; COPY-968..972 renumbered to 961..965 (proposed, not approved); new checks Core 4/4, Analysis 3/3, Cli 1/1, Desktop wave11-ai 10/10. Guided assistant stays on its branch (pushed to origin as backup). recount_seconds=0 (docs_only=False).",
-      "kind": "skill",
-      "skill": "execute-with-coordination",
-      "tool": null,
       "actor": null,
       "artifacts": [
         "docs/proof/eval-gate-hardening/README.md"
       ],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "Join feat/eval-gate-hardening-port into main locally (coordination-tip-corner-followups)",
+      "datetime": "2026-12-03T18:40:09Z",
       "done_when": "merge committed on main, gates green, not pushed",
-      "tier": "T1",
+      "duration_seconds": 504.0,
       "fan_out": 0,
+      "goal": "Join feat/eval-gate-hardening-port into main locally (coordination-tip-corner-followups)",
+      "id": "al-01M8YK9W0ZJNEQA5A6K99BTFGM",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of feat/eval-gate-hardening-port into main",
+      "session": "claude-tip-corner-owner",
+      "shortname": "join-track-f-eval-gate-port",
       "signals": {
-        "verification_path": true,
+        "acceptance_met": true,
         "verification_executed": true,
-        "acceptance_met": true
+        "verification_path": true
       },
+      "skill": "execute-with-coordination",
       "started_at": "2026-12-03T18:31:45Z",
-      "duration_seconds": 504.0
+      "summary": "Track F: fda3aeff cherry-picked (-x) from feat/guided-ai-and-eval-hardening; COPY-968..972 renumbered to 961..965 (proposed, not approved); new checks Core 4/4, Analysis 3/3, Cli 1/1, Desktop wave11-ai 10/10. Guided assistant stays on its branch (pushed to origin as backup). recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
     },
     {
-      "id": "al-01M8YKCEA5WFBX5S56AXE120WB",
-      "shortname": "coordinate-tip-corner-followups",
-      "datetime": "2026-12-03T18:41:33Z",
-      "session": "claude-tip-corner-owner",
-      "prompt": "build a plan ( /prepare-for-coordination for all of these) then /execute-with-coordination on the plan",
-      "summary": "Six tracks (A notebook rebuild, C dialogs, D budget sweep, B harness margin + gate contention, E guided-AI review, F eval-gate port). Joined C, B, A, D, F to local main with green gates (TESTS-GREEN 432-464 s); not pushed. Seam req-01M8WPBZKA5STE0WBDWDW0DR5C closed as a follow-up. B widened to tools/run-tests.sh after C's join gate starved the 400 ms dispatcher check twice. D found the held drag at ~200 ms/frame against 16.7 ms (reported). Planned vs actual in the plan.",
-      "kind": "skill",
-      "skill": "execute-with-coordination",
-      "tool": null,
       "actor": null,
-      "artifacts": [
-        "docs/coordination/tip-corner-followups.md"
-      ],
-      "tags": [],
-      "outcome": "success",
-      "compiled": false,
-      "goal": "Execute the tip-corner follow-ups plan through to joined, gated tracks on local main",
-      "done_when": "every track returned verified exit evidence and is joined or reported; planned vs actual recorded; push asked",
-      "tier": "T2",
-      "fan_out": 4,
-      "duration_source": "session-start-hook",
-      "started_at": "2026-12-03T18:30:31Z",
-      "duration_seconds": 662.0,
       "agent_runs": [
         {
           "agent": "track-a",
-          "started_at": "2026-12-03T00:47:03Z",
+          "duration_seconds": 1953.0,
           "ended_at": "2026-12-03T01:19:36Z",
-          "duration_seconds": 1953.0
+          "started_at": "2026-12-03T00:47:03Z"
         },
         {
           "agent": "track-d",
-          "started_at": "2026-12-03T00:47:28Z",
+          "duration_seconds": 919.0,
           "ended_at": "2026-12-03T01:02:47Z",
-          "duration_seconds": 919.0
+          "started_at": "2026-12-03T00:47:28Z"
         },
         {
           "agent": "track-b",
-          "started_at": "2026-12-03T16:05:03Z",
-          "ended_at": "2026-12-03T17:45:26Z",
-          "duration_seconds": 6023.0,
-          "calls": 135,
           "budget_calls": 120,
-          "over_budget": true
+          "calls": 135,
+          "duration_seconds": 6023.0,
+          "ended_at": "2026-12-03T17:45:26Z",
+          "over_budget": true,
+          "started_at": "2026-12-03T16:05:03Z"
         },
         {
           "agent": "track-f",
-          "started_at": "2026-12-03T18:12:05Z",
-          "ended_at": "2026-12-03T18:30:53Z",
-          "duration_seconds": 1128.0,
-          "calls": 46,
           "budget_calls": 70,
-          "over_budget": false
+          "calls": 46,
+          "duration_seconds": 1128.0,
+          "ended_at": "2026-12-03T18:30:53Z",
+          "over_budget": false,
+          "started_at": "2026-12-03T18:12:05Z"
         }
       ],
+      "artifacts": [
+        "docs/coordination/tip-corner-followups.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-03T18:41:33Z",
+      "done_when": "every track returned verified exit evidence and is joined or reported; planned vs actual recorded; push asked",
+      "duration_seconds": 662.0,
+      "duration_source": "session-start-hook",
+      "fan_out": 4,
+      "goal": "Execute the tip-corner follow-ups plan through to joined, gated tracks on local main",
+      "id": "al-01M8YKCEA5WFBX5S56AXE120WB",
+      "kind": "skill",
+      "outcome": "success",
       "parallelism": {
         "agent_seconds": 10023.0,
+        "peak_concurrency": 4,
         "span_seconds": 6023.0,
-        "speedup": 1.66,
-        "peak_concurrency": 4
-      }
+        "speedup": 1.66
+      },
+      "prompt": "build a plan ( /prepare-for-coordination for all of these) then /execute-with-coordination on the plan",
+      "session": "claude-tip-corner-owner",
+      "shortname": "coordinate-tip-corner-followups",
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-03T18:30:31Z",
+      "summary": "Six tracks (A notebook rebuild, C dialogs, D budget sweep, B harness margin + gate contention, E guided-AI review, F eval-gate port). Joined C, B, A, D, F to local main with green gates (TESTS-GREEN 432-464 s); not pushed. Seam req-01M8WPBZKA5STE0WBDWDW0DR5C closed as a follow-up. B widened to tools/run-tests.sh after C's join gate starved the 400 ms dispatcher check twice. D found the held drag at ~200 ms/frame against 16.7 ms (reported). Planned vs actual in the plan.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
     },
     {
-      "id": "al-01M8Z17NQCXCFFP2E51XEKVD9B",
-      "shortname": "join-ci-failure-printout",
-      "datetime": "2026-12-03T22:43:37Z",
-      "session": "claude-tip-corner-owner",
-      "prompt": "the join of fix/ci-failure-printout into main",
-      "summary": "run-tests.sh names failed tests through ANSI colour codes (FAILURE-REPORT-PATTERN-BLIND, tests/test_run_tests_failure_printout.py red then green); red CI runs upload .tmp-tests logs (include-hidden-files); every project writes <Project>-harness.log; golden mismatch prints rebuilt text. Diagnosed main's macOS red: Notebook rebuild bytes differ by OS libm (Math.Tan in RecipeSeeder dihedral) - HASHED-BYTES-PLATFORM-LIBM recorded, not fixed (operator). recount_seconds=0 (docs_only=False).",
-      "kind": "skill",
-      "skill": "execute-with-coordination",
-      "tool": null,
       "actor": null,
       "artifacts": [
         "tools/run-tests.sh"
       ],
+      "compiled": false,
+      "datetime": "2026-12-03T22:43:37Z",
+      "done_when": "merge committed on main, gates green",
+      "duration_seconds": 505.0,
+      "fan_out": 0,
+      "goal": "Make CI failures name themselves and keep their logs; diagnose the macOS red",
+      "id": "al-01M8Z17NQCXCFFP2E51XEKVD9B",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of fix/ci-failure-printout into main",
+      "session": "claude-tip-corner-owner",
+      "shortname": "join-ci-failure-printout",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-03T22:35:12Z",
+      "summary": "run-tests.sh names failed tests through ANSI colour codes (FAILURE-REPORT-PATTERN-BLIND, tests/test_run_tests_failure_printout.py red then green); red CI runs upload .tmp-tests logs (include-hidden-files); every project writes <Project>-harness.log; golden mismatch prints rebuilt text. Diagnosed main's macOS red: Notebook rebuild bytes differ by OS libm (Math.Tan in RecipeSeeder dihedral) - HASHED-BYTES-PLATFORM-LIBM recorded, not fixed (operator). recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/investigations/held-drag-frame-cost.md",
+        "docs/proof/held-drag-frame-cost/README.md",
+        "docs/lessons/defect-classes.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-03T19:05:36Z",
+      "done_when": "Report, defect-class entry, derived views and audit entry committed on investigate/held-drag-frame-cost",
+      "duration_seconds": 1165.0,
+      "fan_out": 0,
+      "git": {
+        "branch": "investigate/held-drag-frame-cost",
+        "pushed": null,
+        "sha": "88cd0b273c8c50855a445d5787e283b471d167a1",
+        "short": "88cd0b273"
+      },
+      "goal": "Attribute the held and free plan-view drag frame within 10%, verify each root cause by a removal experiment, generalize, plan the repair; no fix",
+      "id": "al-01M8YMRFBQ9QF0FXMPW6TFCXTF",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "You are track **FU-7**. Run the repo's `/investigate` workflow; its definition is `D:\\Projects\\CFD-Workbench\\.claude\\skills\\investigate\\SKILL.md`, so read it first and follow it. The operator chose \"Investigate first\": **stop at the report. Implement no fix.**\n\n**First command:**\n`cd /d/Projects/CFD-Workbench-investigate-held-drag-frame-cost && python docs/ai-forward-pack/scripts/audit-log.py start --session track-fu7 --skill investigate`\n\n**Tree:** `D:\\Projects\\CFD-Workbench-investigate-held-drag-frame-cost`, branch `investigate/held-drag-frame-cost`, at main 18c76f91. Absolute paths only. Never call EnterWorktree. Don't push or merge. Commit on your branch. **You are the only work on this machine**, so your timings count. Keep runs sequential and use Release builds.\n\n**Symptom (measured, quiet machine, 2026-12-03, Release, 3 runs):**\n- `T_TC_Perf_PlanHeldDragFrameMeasured` (`tests/CfdWorkbench.Desktop.Tests/TipCornerDesktopTests.cs`) drives an interior LE drag on a rounded wing, through the real plan-canvas gesture, to the blend-start hold.\n- Held frames: n=68, median 199–204 ms, max 264–286. The update phase is about 193 ms and the render about 8 ms.\n- Free frames: n=12, median 357–475 ms.\n- The budget is spec A7: `docs/specs/rounded-wing-tips.md:257`, \"Dragging a corner or radius handle keeps the plan view ≥ 60 fps (blend rebuild < 2 ms per edge)\". That is a 16.7 ms frame.\n\n**Track D's attribution so far** (`docs/investigations/perf-budget-sweep-2026-12.md` §3; read it):\n- Session update p95 is 9–11 ms and estimates p95 34–36 ms.\n- 79 `view.surface` events in 80 frames, median about 47 ms.\n- About 100 ms per held frame has no timer: `Notify` subscribers, layout or other dispatcher jobs. This is Inferred.\n- With 2 mm moves, free frames were 44 ms, so the cost depends on the move.\n- Open question: why does a *held* frame (the draft unchanged at the limit) still rebuild the surface and run estimates?\n\n**What the report must hold** (the skill's Stage 7 shape, in `docs/investigations/held-drag-frame-cost.md`):\n1. **Attribution of the held and free frame, measured, summing to within 10 % of the update phase.** Use instrumentation: timers or events on the normal path, or a profiler (dotnet-trace/EventPipe if available; check, don't assume). If you add timers to product code to measure, keep them only if they belong on the normal path (the instrumentation-over-inference rule). Otherwise keep them on your branch and say so.\n2. **The verified root cause(s)**, each necessary and sufficient, e.g.:\n   - \"a held frame republishes an unchanged draft, so the surface rebuilds\";\n   - or \"the 3D view retessellates synchronously on the UI thread\".\n   Show each with a removal experiment: disable it locally, measure, restore.\n3. **Generalization:** the class, swept for siblings across the other drag gestures (corner and radius handles, section editor, planform points), each confirmed or ruled out by measurement or code reading with a citation.\n4. **A phased repair table:** each phase is code + tests, with a frame-time check that fails today and a stated ceiling, and the expected frame time per phase.\n5. A defect-class entry appended to `docs/lessons/defect-classes.md` (a register: append only, never claim).\n6. Frontmatter, `docs-graph.py derive`, `render-markdown.py` for the HTML view, and the audit entry. Commit on your branch.\n\n**Not in scope:** implementing any fix; changing thresholds; other budgets in D's table; `tools/run-tests.sh`.\n\n**Rules:** bash only, `python`, no heredocs (Write a file, then run it), no pipe before a gate or `git commit`. Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.\n\n**Budget:** ≤110 tool calls, ≤350k tokens, ≤2.5 h. Context ceiling 400k: at the ceiling, commit what you have and report.\n\n**Convergence:** the frame is attributed within 10 % and each named root cause has a removal experiment. If the profiler cannot attribute part of the frame, name the gap and its size; do not model around it.\n\n**Report (under 400 words):**\n- the commit;\n- the attribution table for held and free frames;\n- the root causes with their removal-experiment numbers;\n- the class and its siblings;\n- the phased repair table.",
+      "session": "track-fu7",
+      "shortname": "investigate-held-drag-frame-cost",
+      "skill": "investigate",
+      "started_at": "2026-12-03T18:46:11Z",
+      "summary": "Held frame (~200 ms vs 16.7 ms) attributed within 0.2% (branch-only probe + Avalonia meters). Verified causes by removal: held frame republishes a new draft (-160 ms), surface completion re-runs the Notify fan-out (-82), plan Reconcile raises SelectionChanged every Notify (-40), each pane refresh re-refreshes ModelArea via ShowFoilOpen (-38); free-frame premium is JIT warm-up. Class GESTURE-FRAME-BROADCAST-FANOUT registered; phased plan P0-P6; stopped at review.",
+      "tags": [
+        "performance",
+        "FU-7"
+      ],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "id": "al-01M8Z2T12BBNC21Z7GN59QGXYC",
+      "shortname": "coordination-held-drag-frame-fixes",
+      "datetime": "2026-12-03T23:11:07Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "use /prepare-for-coordination to build a plan to do ALL of the drag fixes then /execute-with-coordination the plan",
+      "summary": "Three tracks: G Desktop gesture fan-out (P0-P3, P4b, P6, one session: all edit WorkbenchController.cs), H Core stable hold (P4a, parallel), I frame budget P5 (serial, quiet machine, after G+H). Test Architect BLOCK -> conditions applied; Ruling 290 (stick at the limit) as H's precondition. Report brought to main without the probe.",
+      "kind": "skill",
+      "skill": "prepare-for-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/held-drag-frame-fixes.md"
+      ],
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "Make CI failures name themselves and keep their logs; diagnose the macOS red",
-      "done_when": "merge committed on main, gates green",
+      "goal": "A committed plan for all held-drag repair phases P0-P6",
+      "done_when": "plan md+html committed, doctor read, reviewer conditions applied, ruling recorded",
       "tier": "T1",
       "fan_out": 0,
-      "signals": {
-        "verification_path": true,
-        "verification_executed": true,
-        "acceptance_met": true
-      },
-      "started_at": "2026-12-03T22:35:12Z",
-      "duration_seconds": 505.0
+      "started_at": "2026-12-03T22:59:17Z",
+      "duration_seconds": 710.0
     }
   ],
   "changes": [
@@ -51571,6 +51630,24 @@ window.AUDIT_DATA = {
       "kind": "decision-request",
       "ref": "req-01M8WPBZKA5STE0WBDWDW0DR5C",
       "session": "track-a"
+    },
+    {
+      "id": "mail-01M8Z2JZTN6EN7RH84X5AY2PFQ",
+      "ts": "2026-12-03T23:07:16Z",
+      "from": "claude-tip-corner-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M8Z2JYW035HYJ714BEGCBTHF",
+      "session": "claude-tip-corner-owner"
+    },
+    {
+      "id": "mail-01M8Z2K07Z4W6HRZA7QJ9GPV6K",
+      "ts": "2026-12-03T23:07:17Z",
+      "from": "operator",
+      "to": "claude-tip-corner-owner",
+      "kind": "ruling",
+      "ref": "req-01M8Z2JYW035HYJ714BEGCBTHF",
+      "session": "operator"
     }
   ]
 };

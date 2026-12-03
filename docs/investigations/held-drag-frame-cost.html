@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Held Drag Frame Cost</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from held-drag-frame-cost.md</div><h1>Investigation: the held-drag frame on the plan canvas</h1>
+<p><strong>Track FU-7</strong> · branch <code>investigate/held-drag-frame-cost</code> · 2026-12-03. The operator chose &quot;investigate first&quot;, so this report ends at the review stop. It implements no fix.</p>
+<h2>1. Root-cause overview</h2>
+<p>The budget is spec A7 (<code>docs/specs/rounded-wing-tips.md:257</code>): &quot;Dragging a corner or radius handle keeps the plan view ≥ 60 fps&quot;. That is a 16.7 ms frame. The check <code>T_TC_Perf_PlanHeldDragFrameMeasured</code> drags the LE&#x27;s last interior point through the real <code>PlanCanvas</code> to the blend-start hold. Its held frame costs a median of 197–203 ms: about 193 ms of update and 8 ms of render.</p>
+<p>A held frame does the full work of a free frame, and that work is a broadcast:</p>
+<ol><li><strong>(Verified) Every held frame publishes a new draft.</strong> The session mints <code>Generation + 1</code> with patched bytes on every</li></ol>
+<p>frame (<code>AuthoringSession.cs:974</code>). <code>FlushGestureFrame</code> has no unchanged-draft guard (<code>WorkbenchController.cs:3266-3292</code>). It re-runs the estimates and calls <code>Notify</code>, and the new generation changes the surface key (<code>SourceKey</code>, <code>:1991</code>), so the 3D surface is rebuilt.</p>
+<ul><li>The held point is not even stable. Over the 68 held frames it slid +0.48 mm in span and −2.43 mm in ordinate while</li></ul>
+<p>the pointer moved straight aft, so 0 of 68 held frames had unchanged bytes (§4.3).</p>
+<ul><li>Removing the held frame&#x27;s view work cuts the update phase by <strong>160 ms (−84 %)</strong>.</li></ul>
+<ol><li><strong>(Verified) The surface completion re-runs the whole `Notify` fan-out.</strong> <code>CompleteSurface</code> ends in <code>Notify()</code></li></ol>
+<p>(<code>WorkbenchController.cs:2048-2072</code>), so every pane rebinds to show a mesh that only the 3D view reads. That makes two fan-outs per frame. Removing the surface cuts <strong>82 ms</strong>.</p>
+<ol><li><strong>(Verified) Every plan-mode `Notify` raises `SelectionChanged`, and that runs a second full pane refresh.</strong> The</li></ol>
+<p>plan-mode reconcile always returns <code>new Selection.Points(kept)</code> (<code>WorkbenchController.cs:2159-2170</code>). <code>Selection.Points</code> is a record over <code>IReadOnlyList&lt;PointRef&gt;</code>, so <code>Equals</code> compares list references and is always false (<code>:5098-5105</code>). <code>ShellHost.OnSelectionChanged</code> then refreshes every pane (<code>ShellHost.cs:912</code>). The section-mode reconcile already guards this exact case (<code>WorkbenchController.cs:5130</code>, release-freeze); the plan path does not. Removing it cuts <strong>40 ms</strong>.</p>
+<ol><li><strong>(Verified) Every pane refresh re-refreshes the model area.</strong> <code>RefreshPanes</code> calls <code>ModelView.ShowFoilOpen(foilOpen)</code></li></ol>
+<p>(<code>ShellHost.cs:1034</code>), which runs <code>ModelArea.Bind()</code> and <code>Refresh()</code> (<code>ModelArea.axaml.cs:358-364</code>), although <code>ModelArea</code> already refreshes on <code>Changed</code>. <code>ModelArea.RefreshViews</code> runs 6 times per frame. Removing it cuts <strong>38 ms</strong>.</p>
+<p><strong>Arithmetic of one held frame:</strong> 2 <code>Notify</code> × (1 <code>Changed</code> + 1 <code>SelectionChanged</code>) = 4 pane refreshes, and 2 <code>Notify</code> × (1 direct + 2 via <code>ShowFoilOpen</code>) = 6 model-area refreshes. The 80-frame drag ran 320 pane refreshes, 480 model-area refreshes and 79 surface builds for one point.</p>
+<p><strong>What it is not.</strong> The plan canvas render (8 ms), the session&#x27;s hold search (6.6 ms) and the layout call itself (0.02 ms) are not the cause. Track D&#x27;s &quot;100 ms with no timer&quot; is the second fan-out (62 ms) plus Avalonia&#x27;s UI-thread render and arrange passes (52 ms), which the dispatcher runs inside <code>RunJobs</code>.</p>
+<h2>2. Reproduction and method</h2>
+<ul><li><strong>Reproduce:</strong> <code>CFD_TEST_ONLY=T_TC_Perf_PlanHeldDragFrameMeasured tests/CfdWorkbench.Desktop.Tests/bin/Release/net10.0/CfdWorkbench.Desktop.Tests.exe --harness --rounded-tips</code>.</li><li>On the un-probed baseline run: held n=68, median 196.90 ms, max 269.90 (update 188.00, render 7.99).</li><li>Free n=12, median 451.95 ms.</li><li>This matches the symptom.</li><li><strong>Instrument (branch-only, commit 88cd0b27, not for main):</strong> <code>src/CfdWorkbench.Desktop/FrameProbe.cs</code> times named</li></ul>
+<p>scopes per frame on the UI thread:</p>
+<ul><li>the test&#x27;s frame phases;</li><li>the gesture flush (session, estimates, crossing);</li><li>each <code>Notify</code>, split by caller (gesture or surface), with each <code>Changed</code> subscriber, the reconcile and</li></ul>
+<p><code>SelectionChanged</code>;</p>
+<ul><li>the shell pane refresh, by pane and by tail step.</li><li><strong>Avalonia&#x27;s own meters.</strong> Avalonia 11.3.14 has the meter <code>Avalonia.Diagnostic.Meter</code>. <code>dotnet-trace</code> is not installed;</li></ul>
+<p>only <code>dotnet-dump</code> is. Its UI-thread histograms <code>avalonia.ui.measure.time</code>, <code>avalonia.ui.arrange.time</code> and <code>avalonia.ui.render.time</code> are read through a <code>MeterListener</code> with the AppContext switch <code>Avalonia.Diagnostics.Diagnostic.IsEnabled</code>.</p>
+<ul><li>These meters closed the dispatcher gap that no product timer covered.</li><li>With the meter on, the held median was 196.8–202.8 ms; without it, 196.9 ms. The probe&#x27;s cost is inside run-to-run</li></ul>
+<p>noise.</p>
+<ul><li><strong>Removal switches:</strong> <code>CFD_PROBE_SKIP</code>. Each experiment is one run of the same check, Release, one after another, with no</li></ul>
+<p>other work on the machine. The script is <code>docs/proof/held-drag-frame-cost/run-experiments.sh</code>.</p>
+<h2>3. System map (one drag frame)</h2>
+<pre><code>pointer move ─► PlanCanvas.OnPointerMoved ─► controller.UpdateGesture ─► Post(FlushGestureFrame, Render)
+RunJobs:
+  FlushGestureFrame: session.UpdatePointGesture (hold search) ─► new draft generation (always)
+                     WingEstimates.From(draft)          ─► Estimates
+                     EdgeHullCrossing
+                     Notify #1 ─► Reconcile ─► SelectionChanged ─► ShellHost.RefreshPanes ─► … ShowFoilOpen ─► ModelArea.Refresh
+                               ─► RequestSurfaceIfChanged (key has the generation) ─► background surface build (≈ 46 ms)
+                               ─► Changed: ShellHost.RefreshPanes ─► … ShowFoilOpen ─► ModelArea.Refresh
+                                           ModelArea.Refresh · PlanCanvas.UpdatePlan · ElevationView.Update
+  CompleteSurface (posted back) ─► Notify #2 ─► the same fan-out again
+  Avalonia measure / arrange / UI-thread render pass
+window.UpdateLayout (≈ 0: the layout already ran in RunJobs) ─► plan bitmap render</code></pre>
+<p>The structure is a broadcast with two amplifiers. Every state change goes through one <code>Notify</code>, and every subscriber rebuilds its whole surface. The selection reconcile doubles each <code>Notify</code>. The surface completion doubles each frame.</p>
+<h2>4. Evidence</h2>
+<h3>4.1 Attribution of the update phase (baseline run <code>exp-base</code>, Release, means per frame)</h3>
+<table><thead><tr><th>Component</th><th>Held ms (n=68)</th><th>Free ms (n=12)</th></tr></thead><tbody><tr><td>Pointer move (canvas handler, posting)</td><td>4.50</td><td>11.28</td></tr><tr><td>Gesture flush</td><td>83.29</td><td>121.35</td></tr><tr><td>· session update (hold search)</td><td>6.64</td><td>4.02</td></tr><tr><td>· estimates</td><td>13.08</td><td>18.62</td></tr><tr><td>· crossing</td><td>1.20</td><td>1.97</td></tr><tr><td>· <code>Notify</code> #1 (gesture)</td><td>62.20</td><td>95.59</td></tr><tr><td><code>Notify</code> #2 (surface completion)</td><td>61.88</td><td>91.38</td></tr><tr><td>Avalonia arrange</td><td>12.09</td><td>17.53</td></tr><tr><td>Avalonia measure</td><td>0.65</td><td>2.19</td></tr><tr><td>Avalonia UI-thread render pass</td><td>40.16</td><td>57.92</td></tr><tr><td>Explicit <code>UpdateLayout</code></td><td>0.02</td><td>0.05</td></tr><tr><td><strong>Sum of parts</strong></td><td><strong>202.59</strong></td><td><strong>301.70</strong></td></tr><tr><td><strong>Update phase measured</strong></td><td><strong>202.91</strong></td><td><strong>302.44</strong></td></tr><tr><td><strong>Unattributed</strong></td><td><strong>0.32 (0.2 %)</strong></td><td><strong>0.74 (0.2 %)</strong></td></tr><tr><td>Plan bitmap render (outside the update phase)</td><td>8.53</td><td>15.89</td></tr></tbody></table>
+<p>One held <code>Notify</code> (#1, 62.20 ms) splits into:</p>
+<ul><li><code>SelectionChanged</code> → pane refresh: 24.49 ms;</li><li><code>ShellHost.OnControllerChanged</code> → pane refresh: 21.76 ms;</li><li><code>ModelArea.OnControllerChanged</code>: 9.55 ms;</li><li><code>PlanCanvas.UpdatePlan</code>: 4.97 ms;</li><li><code>ElevationView.Update</code>: 0.94 ms;</li><li>reconcile: 0.44 ms;</li><li>surface request: 0.03 ms.</li></ul>
+<p>The parts sum to 62.18 ms. <code>Notify</code> #2 has the same shape (61.88 ms).</p>
+<p>The 4 pane refreshes per held frame, about 91 ms in all (runs <code>tail1</code> and <code>tail2</code>), split into:</p>
+<ul><li><code>ShowFoilOpen</code> → model-area re-refresh: 43.03 ms;</li><li>Properties bind: 20.34 ms;</li><li>Browser: 10.37 ms;</li><li>Points: 9.55 ms;</li><li>strip and units: 4.34 ms;</li><li>layers, analysis panel and status: 2.30 ms;</li><li>activity rail: 2.09 ms;</li><li>tabs and dock: 0.03 ms;</li><li>source text: 0.06 ms.</li></ul>
+<p>Counts per frame, on every held frame:</p>
+<ul><li>1 new generation;</li><li>2 <code>Notify</code>;</li><li>2 <code>SelectionChanged</code>;</li><li>4 pane refreshes.</li></ul>
+<p>The &quot;free&quot; bucket mixes three kinds of frame (§4.4). Its means are reported as measured, not as a steady state.</p>
+<h3>4.2 Removal experiments (one run each; held medians in ms)</h3>
+<table><thead><tr><th>Experiment (<code>CFD_PROBE_SKIP</code>)</th><th>What is removed</th><th>Held update</th><th>Held frame</th><th>Δ update vs baseline (191.3)</th></tr></thead><tbody><tr><td>baseline (<code>exp-base</code>, <code>exp-base2</code>)</td><td>nothing</td><td>193.29 / 189.29</td><td>201.36 / 197.21</td><td>—</td></tr><tr><td><code>heldskip</code></td><td>a held frame after a held frame does no view work (RC1)</td><td>31.10</td><td>39.40</td><td><strong>−160</strong></td></tr><tr><td><code>surface</code></td><td>no surface request, so no completion <code>Notify</code> (RC2)</td><td>109.18</td><td>117.29</td><td><strong>−82</strong></td></tr><tr><td><code>selstable</code></td><td>a point selection with equal items is the same (RC3)</td><td>151.32</td><td>162.36</td><td><strong>−40</strong></td></tr><tr><td><code>showfoil</code></td><td>no <code>ShowFoilOpen</code> when the foil-open state is unchanged (RC4)</td><td>153.37</td><td>161.63</td><td><strong>−38</strong></td></tr><tr><td><code>selstable,showfoil,surface</code></td><td>RC2–RC4</td><td>81.95</td><td>90.89</td><td>−109</td></tr><tr><td><code>selstable,surface,heldskip</code></td><td>RC1–RC3</td><td>32.09</td><td>41.05</td><td>−159</td></tr><tr><td><code>DOTNET_TieredCompilation=0</code></td><td>JIT tier-0 code (RC5, free frames)</td><td>218.48</td><td>227.62</td><td>+27 (no tier-1 PGO)</td></tr></tbody></table>
+<ul><li><strong>Necessary:</strong> each removal lowers the held frame by the size its attribution predicts:</li><li>RC2&#x27;s 82 ms is the completion <code>Notify</code> (62) plus 17 ms of UI-thread render (31.6 → 14.7);</li><li>RC3&#x27;s 40 ms is about the two <code>SelectionChanged</code> refreshes (2 × 23);</li><li>RC4&#x27;s 38 ms is the four <code>ShowFoilOpen</code> refreshes (43);</li><li>RC1 removes the rest of the view work.</li><li><strong>Sufficient:</strong> the baseline code reproduces each one. The counts (2 <code>SelectionChanged</code>, 4 refreshes, 1 new generation</li></ul>
+<p>per frame) are the mechanism observed directly, not inferred from time.</p>
+<ul><li><strong>Not additive past RC1:</strong> RC2–RC4 are what a republished frame pays. Removing RC1 removes them on held frames.</li></ul>
+<h3>4.3 The held point drifts (Flagged: for the Core hold owner, Ruling 288)</h3>
+<p><code>PROBETRACE</code> lines record the session&#x27;s frame and the pointer target. The target span is constant at 0.4044190665 m. The target ordinate goes from 16.09 to 99.21 mm.</p>
+<p>The held frame goes from span 0.404448 m, ordinate 15.273 mm (first hold) to 0.404925 m, 12.847 mm (frame 80). That is about +7 µm span and −36 µm ordinate per frame. Each held frame rewrites about 1,500 bytes of the draft. So the hold retreats and slides sideways as the pointer moves further past the limit. A guard on unchanged bytes alone would never fire on this drag.</p>
+<p>Whether this drift is intended by <code>HoldAtCorner</code> (<code>AuthoringSession.cs:992-1006</code>, &quot;the largest step … from the press toward this frame&quot;) is not in this track&#x27;s lane. It is the reason the held frame is not a no-op.</p>
+<h3>4.4 The free frame</h3>
+<p>The 12 free frames are three kinds (<code>PROBEFRAME</code>):</p>
+<ul><li>Frames 1–2 move under the 3 px drag threshold. They do no flush: 28–42 ms.</li><li>Frames 3–8 cost 427–489 ms.</li><li>Frames 9–12 cost 208–243 ms, the same as a held frame.</li></ul>
+<p>With <code>DOTNET_TieredCompilation=0</code>, frames 3–8 drop to a median of 212 ms. <strong>(Verified)</strong> The free-frame premium is JIT tier-0 warm-up on the process&#x27;s first drag, not the size of the move. A warm free frame costs what a held frame costs, because a held frame already does the free frame&#x27;s work.</p>
+<p>Track D&#x27;s 2 mm red run (free frames 44 ms) is mostly sub-threshold frames. It does not show that the cost depends on the move. That Inferred line in D §3 is superseded.</p>
+<h3>4.5 Disconfirmation</h3>
+<ul><li><strong>&quot;A held frame republishes an unchanged draft&quot;</strong> (the operator&#x27;s example). <strong>Refuted in its literal form:</strong> the draft</li></ul>
+<p>changes each frame (§4.3). <strong>Kept in substance:</strong> the held frame republishes and pays the full pipeline.</p>
+<ul><li><strong>&quot;The 3D view retessellates synchronously on the UI thread&quot;</strong> (the operator&#x27;s example). <strong>Refuted:</strong> the surface is built</li></ul>
+<p>on a background task (<code>RunSurfaceAsync</code>, 46 ms median, off the UI thread). Its UI-thread cost is the completion <code>Notify</code> (62 ms) plus about 17 ms of render pass.</p>
+<ul><li><strong>The hold search</strong> (the <code>simplify:</code> marker at <code>AuthoringSession.cs:984</code>). Its upgrade trigger, &quot;a held interior drag</li></ul>
+<p>drops the plan view under 60 fps&quot;, has fired. But the measured session update is 6.6 ms, 3 % of the frame.</p>
+<ul><li>Replacing the bisection would save at most 6.6 ms.</li><li>The marker&#x27;s trigger names the outcome, not its own cost, so it fires for causes it does not own. That is a finding</li></ul>
+<p>about the marker, recorded with the class.</p>
+<ul><li><strong>Measurement artifacts</strong> were ruled out:</li><li>the meter&#x27;s overhead is within noise (§2);</li><li>the per-handler stopwatch loop sums to the <code>Notify</code> total within 0.02 ms;</li><li>three baseline runs agree (held medians 196.9, 197.2 and 201.4 ms).</li></ul>
+<h2>5. Proposed fixes for the found instance</h2>
+<p>These are proposals only; nothing is implemented. Each fix comes with a regression check that fails on today&#x27;s code.</p>
+<ul><li><strong>F1, selection identity (RC3).</strong> The plan-mode <code>Reconcile</code> returns <code>current</code> when every item is kept. This is the guard</li></ul>
+<p>the section path already has at <code>:5130</code>, moved into the one shared reconcile so both paths use it.</p>
+<ul><li><strong>Check:</strong> an 80-frame drag raises 0 <code>SelectionChanged</code>. Today it raises 160.</li><li><strong>Blast radius:</strong> selection consumers that relied on a refresh per <code>Notify</code>. Run the full Desktop suite.</li><li><strong>Rollback:</strong> revert the one method.</li><li><strong>F2, model area refreshed once (RC4).</strong> <code>ShellHost</code> calls <code>ShowFoilOpen</code> only when <code>foilOpen</code> changes.</li><li><strong>Check:</strong> <code>ModelArea.RefreshViews</code> runs at most once per <code>Notify</code>. Today it runs 3 times.</li><li><strong>F3, a surface completion is not a broadcast (RC2).</strong> <code>CompleteSurface</code> raises a narrow <code>SurfaceChanged</code> that the 3D view</li></ul>
+<p>and the surface note read, instead of <code>Notify()</code>.</p>
+<ul><li><strong>Check:</strong> a surface completion causes 0 pane refreshes. Today it causes 2.</li><li><strong>Follow-on:</strong> coalesce surface requests during a gesture (at most one in flight; the newest wins, as <code>IssueSurface</code></li></ul>
+<p>already does).</p>
+<ul><li><strong>F4, a held frame does no view work (RC1).</strong> Two parts:</li><li>(a) Core: the hold is stable under a pointer that moves further past the limit (§4.3, for the hold owner).</li><li>(b) Desktop: <code>FlushGestureFrame</code> skips the estimates, crossing, <code>Notify</code> and surface when the draft bytes are</li></ul>
+<p>unchanged.</p>
+<ul><li><strong>Check:</strong> held frames after the first emit 0 <code>view.surface</code> events and 0 pane refreshes. Today: 79 surface events in</li></ul>
+<p>80 frames.</p>
+<h2>6. Generalization</h2>
+<p><strong>Class: GESTURE-FRAME-BROADCAST-FANOUT.</strong> A per-frame gesture path publishes through the controller&#x27;s broadcast <code>Notify</code>. Each subscriber rebuilds its whole surface, and nothing bounds the work per frame. So the frame costs the sum of every pane&#x27;s full rebind, times the number of <code>Notify</code> paths a frame triggers (gesture, surface completion, <code>SelectionChanged</code>). It does not cost what changed.</p>
+<p><strong>Siblings:</strong></p>
+<table><thead><tr><th>Gesture</th><th>Path</th><th>Verdict</th><th>Evidence</th></tr></thead><tbody><tr><td>Plan interior point drag (this instance)</td><td><code>PlanCanvas.cs:722</code> → <code>FlushGestureFrame</code> → <code>Notify</code></td><td><strong>Confirmed, measured</strong></td><td>§4</td></tr><tr><td>Plan end point / group drag</td><td>same <code>FlushGestureFrame</code> (group branch, <code>WorkbenchController.cs:3273-3284</code>)</td><td><strong>Confirmed by code</strong>; cost Inferred to match</td><td>same flush, same <code>Notify</code></td></tr><tr><td>Elevation lanes (twist, dihedral, t/c)</td><td><code>ElevationView.cs:1042</code> → <code>UpdateGesture</code> → <code>FlushGestureFrame</code></td><td><strong>Confirmed by code</strong>; a domain-clamped frame republishes too</td><td>same flush</td></tr><tr><td>Keyboard nudge (plan, elevation)</td><td><code>Nudge</code> → <code>FlushGestureFrame</code> per key (<code>WorkbenchController.cs:3197-3198</code>)</td><td><strong>Confirmed by code</strong></td><td>one full fan-out per key</td></tr><tr><td>Plan or elevation drag while the section mode is open</td><td><code>UpdateGestureTarget</code> → <code>Notify()</code> per move with no state change (<code>WorkbenchController.cs:3161-3165</code>)</td><td><strong>Inferred</strong> (not measured)</td><td>a fan-out per pointer move</td></tr><tr><td>Every plan-mode <code>Notify</code> (estimates landing, surface, assessment)</td><td><code>Reconcile</code> → <code>SelectionChanged</code></td><td><strong>Confirmed by count</strong></td><td>1 extra refresh per <code>Notify</code></td></tr><tr><td>Tip-corner radius handle drag</td><td>canvas-local preview; an unchanged clamped value returns early (<code>PlanCanvas.cs:1840-1850</code>)</td><td><strong>Ruled out</strong></td><td>no <code>Notify</code> per frame; the good pattern</td></tr><tr><td>Section editor drag</td><td>records the target only; the canvas draws the frame (<code>WorkbenchController.cs:2392-2404</code>, <code>SectionCanvas.cs:864-866</code>)</td><td><strong>Ruled out</strong> per frame</td><td>its release is a separate budget (<code>SectionReleaseFreeze</code> 66 ms, D §4)</td></tr><tr><td>3D camera orbit and pan</td><td><code>CameraChanged</code> only (<code>NotifyCamera</code>)</td><td><strong>Ruled out</strong></td><td>not the broadcast</td></tr></tbody></table>
+<p><strong>This class has been fixed twice before, each time locally:</strong></p>
+<ul><li>the section-mode selection guard (<code>WorkbenchController.cs:5128-5130</code>, &quot;a second full shell refresh on every notify …</li></ul>
+<p>(release-freeze)&quot;);</p>
+<ul><li>the section nudge (&quot;a shell refresh per key cost ~209 ms under load&quot;, <code>:3180-3181</code>).</li></ul>
+<p>The plan path kept both shapes. A recurrence means the control was an instance fix, not a class control.</p>
+<p><strong>Broader solution (a reusable rule).</strong> A gesture frame updates only what its frame changed:</p>
+<ul><li>the canvas preview, the readout, and at most one coalesced refresh of everything else;</li><li>slow consumers (estimates, panes, 3D surface) run at most once per frame, and at idle priority during a gesture;</li><li>a frame that changes nothing does nothing;</li><li>equality of value objects that hold lists is by items, not by reference.</li></ul>
+<p>The radius handle (<code>PlanCanvas.cs:1840-1850</code>) is the in-repo model.</p>
+<h2>7. Phased repair plan</h2>
+<p>Each phase is code plus tests. Each check below fails on today&#x27;s code. Frame times are held medians. The expected values come from the removal runs in §4.2; they are Inferred where no run combined exactly those removals.</p>
+<table><thead><tr><th>Phase</th><th>Scope (code + tests)</th><th>Failure mode removed</th><th>Check that fails today (ceiling)</th><th>Expected held frame</th><th>Depends on</th></tr></thead><tbody><tr><td>P0</td><td>Normal-path instrumentation: <code>gesture.end</code> gains per-frame counts (<code>Notify</code>, pane refreshes, model-area refreshes, <code>SelectionChanged</code>, surface requests) and the <code>Notify</code> fan-out time. This is the timer track D lacked.</td><td>&quot;about 100 ms has no timer&quot;</td><td>Unit check: <code>gesture.end</code> carries the counts. It fails today because the fields are absent.</td><td>≈ 200 (no change)</td><td>—</td></tr><tr><td>P1</td><td>F1, selection identity in the shared reconcile</td><td>2 extra pane refreshes per frame</td><td>80-frame drag: <code>SelectionChanged</code> = 0 (today 160)</td><td>≈ 160 (measured 162)</td><td>P0</td></tr><tr><td>P2</td><td>F2, <code>ShowFoilOpen</code> only on change</td><td>4 extra model-area refreshes per frame</td><td>model-area refreshes per <code>Notify</code> ≤ 1 (today 3)</td><td>≈ 125 (Inferred: 162 − 38)</td><td>P0</td></tr><tr><td>P3</td><td>F3, narrow <code>SurfaceChanged</code> and coalesced requests</td><td>a second fan-out per frame</td><td>pane refreshes from a surface completion = 0 (today 2)</td><td>≈ 91 (measured with P1+P2: 90.9)</td><td>P0</td></tr><tr><td>P4</td><td>F4, stable hold (Core) plus an unchanged-draft guard (Desktop)</td><td>a held frame doing the full pipeline</td><td>held frames after the first: 0 <code>view.surface</code>, 0 pane refreshes (today 79, 272)</td><td>≈ 41 (measured 41.05)</td><td>P1–P3; Core hold owner</td></tr><tr><td>P5</td><td>Budget: estimates coalesced off the per-frame path; the 11–12 ms arrange per frame attributed by element and cut; the hold search&#x27;s 6.6 ms; a warm-up drag before sampling in the check (frames 1–8 are cold, §4.4)</td><td>the 41 ms floor</td><td><code>T_TC_Perf_PlanHeldDragFrameMeasured</code> gets its ceiling: held median ≤ 16.7 ms and warm free median ≤ 16.7 ms (today ≈ 200 / ≈ 230)</td><td>≤ 16.7 (target; not yet shown reachable)</td><td>P4</td></tr><tr><td>P6</td><td>Class control: a structural fan-out test over every drag gesture in the sibling table (plan point, group, elevation lane, nudge, plan drag in section mode). It asserts counts, not times: ≤ 1 <code>Notify</code>, ≤ 1 pane refresh, 0 <code>SelectionChanged</code> with an unchanged selection, ≤ 1 model-area refresh per frame.</td><td>the class recurring in a new gesture</td><td>fails today: 2 / 4 / 2 / 6 per frame</td><td>—</td><td>P1–P4</td></tr></tbody></table>
+<p>The 41 ms left after P4 (run <code>exp-all</code>) is:</p>
+<ul><li>move: 4.6 ms;</li><li>session: 6.9 ms;</li><li>Avalonia arrange: 11.4 ms, which runs with no pane refresh at all and is not yet attributed by element;</li><li>UI-thread render pass: 7.4 ms;</li><li>plan bitmap render: 8.4 ms.</li></ul>
+<p>P5&#x27;s target therefore needs cuts in at least three of these. That is stated as a target, not a prediction.</p>
+<h2>8. Residual risk and what would change the diagnosis</h2>
+<ul><li><strong>Gap (named, 52 ms of the held frame):</strong> Avalonia&#x27;s arrange (12.1 ms) and UI-thread render pass (40.2 ms) are</li></ul>
+<p>attributed by pass, not by element. The meter is per pass. Element-level attribution needs a profiler. <code>dotnet-trace</code> is not installed on this machine.</p>
+<ul><li><strong>The free bucket</strong> is attributed as measured, but it mixes sub-threshold, cold and warm frames (§4.4). P5 changes the</li></ul>
+<p>check so it samples warm frames.</p>
+<ul><li><strong>One fixture.</strong> The numbers are for one wing, one canvas size (615 × 645 DIP) at 200 % scale, on one ARM64 machine.</li></ul>
+<p>A Mac run has not been taken.</p>
+<ul><li><strong>The hold drift</strong> (§4.3) is Flagged. If it is intended, P4 needs a frame-level &quot;same held place&quot; test rather than a</li></ul>
+<p>byte guard.</p>
+<ul><li><strong>What would change the diagnosis:</strong> a removal run whose drop differs from its attribution by more than 10 %, or a held</li></ul>
+<p>frame whose counts differ from 2 / 2 / 4.</p>
+<h2>9. Gate record</h2>
+<ul><li><strong>Hypotheses tested:</strong></li><li>unchanged-draft republish: refuted as stated, kept in substance;</li><li>synchronous 3D retessellation: refuted;</li><li>hold search: refuted as a cause;</li><li><code>Notify</code> fan-out: confirmed;</li><li>layout: confirmed, 12.7 ms;</li><li>move-size dependence: refuted (JIT warm-up instead).</li><li><strong>Markers harvested</strong> in the drag path (<code>WorkbenchController.cs</code>, <code>ShellHost.cs</code>, <code>ModelArea.axaml.cs</code>, <code>PlanCanvas.cs</code>,</li></ul>
+<p><code>View3d.cs</code>, <code>AuthoringSession.cs</code>): one relevant <code>simplify:</code> marker (<code>AuthoringSession.cs:984</code>). Its trigger fired but it does not own the cost (§4.5). No <code>assume:</code> markers are on the path.</p>
+<ul><li><strong>Adversarial review:</strong> not convened in this track. The investigator does not self-certify. Review the diagnosis at the</li></ul>
+<p>stop.</p>
+<ul><li><strong>Instrumentation disposition:</strong> the probe (commit 88cd0b27) stays on this branch and must not merge. Only P0&#x27;s counts</li></ul>
+<p>belong on the normal path.</p>
+<p><strong>STOP.</strong> This is the review stop. Approve the phases to run before any <code>/implement</code>.</p></main></body></html>

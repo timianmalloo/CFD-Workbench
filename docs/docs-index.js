@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3228d97873186dfb018f100dad03bfd361ffdd1a220eed249284e4a12437bc8e"
+      "sourceSha256": "9a92f6978d19801fbaac1cbd9b675c8468c8c269caa417f157852957779e734c"
     },
     {
       "id": "domain-experts",
@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9751412667f516e5c02f17aae8e8c83ebfedfef7745103aa284e464845d6177b"
+      "sourceSha256": "af54017a8eafe54197d046f87e69c47ec1805d5ca550a206af5c42cc6f012be2"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -11304,6 +11304,50 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "3b23951897c1b6626e32c6748ba5c819e61d81afc9336648012ec6b01fd0581b"
+    },
+    {
+      "id": "investigation-held-drag-frame-cost",
+      "path": "docs/investigations/held-drag-frame-cost.md",
+      "title": "Investigation: the held-drag frame on the plan canvas costs 200 ms against a 16.7 ms budget",
+      "type": "investigation",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "investigate",
+      "reviewBy": "2026-12-31",
+      "reviewSuggested": [],
+      "summary": "FU-7. The held frame of T_TC_Perf_PlanHeldDragFrameMeasured (≈ 200 ms against spec A7's 16.7 ms) is attributed to within 0.2 % with a branch-only probe and Avalonia's own meters. Four verified causes, each with a removal experiment. Every held frame republishes a new draft (−160 ms when removed). The surface completion re-runs the whole Notify fan-out (−82 ms). A plan-mode selection reconcile raises SelectionChanged on every Notify (−40 ms). Every pane refresh re-refreshes the model area (−38 ms). The class is the broadcast Notify on a per-frame path. With all four removed, 41 ms is left.",
+      "tags": [
+        "performance",
+        "budget",
+        "drag",
+        "plan-canvas",
+        "notify",
+        "fan-out",
+        "selection",
+        "surface",
+        "tip-corner",
+        "GESTURE-FRAME-BROADCAST-FANOUT"
+      ],
+      "links": [
+        {
+          "to": "investigation-perf-budget-sweep-2026-12",
+          "rel": "refines"
+        },
+        {
+          "to": "spec-rounded-wing-tips",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-held-drag-frame-cost",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "849aba2518551c3f12e5e3ad8b6dfb7e2bea7975ce26249d7291af1e4113089f"
     },
     {
       "id": "investigation-join-dirty-primary",
@@ -13066,6 +13110,37 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "a8fe6a11d37a3e71fe06bf0d627574d5605bc612ca34692e9eb09a1b7f1efcce"
+    },
+    {
+      "id": "coordination-held-drag-frame-fixes",
+      "path": "docs/coordination/held-drag-frame-fixes.md",
+      "title": "Coordination plan - held-drag frame cost, repair phases P0-P6",
+      "type": "plan",
+      "status": "active",
+      "owner": "@claude-tip-corner-owner",
+      "phase": "",
+      "reviewBy": "2026-12-17",
+      "reviewSuggested": [],
+      "summary": "Three tracks carry the seven repair phases of the held-drag investigation: one Desktop session for the gesture fan-out (P0-P4b, P6), a parallel Core session for the stable hold (P4a), and a serial budget session (P5) on a quiet machine after both join.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "parallelism",
+        "performance",
+        "desktop"
+      ],
+      "links": [
+        {
+          "to": "investigation-held-drag-frame-cost",
+          "rel": "implements"
+        },
+        {
+          "to": "coordination-tip-corner-followups",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "d339be3bbc8613a82ad7041635771eee52a78a2cbf85ab5a350822616262c772"
     },
     {
       "id": "coordination-m12b-build",
@@ -18199,6 +18274,34 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "d2528f7faa8bc98faab5bb1c2ece5b347d1fe8cd163e08eb15e90a4a08ed78c9"
+    },
+    {
+      "id": "proof-held-drag-frame-cost",
+      "path": "docs/proof/held-drag-frame-cost/README.md",
+      "title": "Held-drag frame cost: the probe runs and removal experiments behind FU-7",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "investigate",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "One script rebuilds the Desktop tests in Release on the investigation branch and runs the held-drag frame check once per removal experiment, sequentially, with Avalonia's own layout and render meters on. It reproduces the attribution and the removal numbers in investigation-held-drag-frame-cost.",
+      "tags": [
+        "performance",
+        "drag",
+        "plan-canvas",
+        "notify",
+        "fan-out",
+        "removal-experiment"
+      ],
+      "links": [
+        {
+          "to": "investigation-held-drag-frame-cost",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "7bd9c93767f2ce5193ecccd2171570389780d06a14b196ba0b01fd9a2854181b"
     },
     {
       "id": "proof-hrn-red-first",
@@ -27387,6 +27490,22 @@ window.DOCS_INDEX = {
       "artifactId": "spec-guided-ai-assistant"
     },
     {
+      "id": "surface-investigations-held-drag-frame-cost",
+      "path": "docs/investigations/held-drag-frame-cost.html",
+      "title": "Held Drag Frame Cost",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "investigation-held-drag-frame-cost"
+    },
+    {
+      "id": "surface-coordination-held-drag-frame-fixes",
+      "path": "docs/coordination/held-drag-frame-fixes.html",
+      "title": "Held Drag Frame Fixes",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-held-drag-frame-fixes"
+    },
+    {
       "id": "surface-reviews-local-sweeps-native",
       "path": "docs/reviews/local-sweeps-native.html",
       "title": "Local Sweeps Native",
@@ -27746,5 +27865,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-windows-w0-w5-execution"
     }
   ],
-  "graphSha256": "fc4a810fba738af6d7216dfe98aba093d5a71d0864d3b451f5fe7fa849951cee"
+  "graphSha256": "2383468c5fb70ab332a257e2dd05881ad6af10d5fea90941f6186a44d7e43980"
 };

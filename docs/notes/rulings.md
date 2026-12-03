@@ -2133,3 +2133,9 @@ Ruled interactively by the operator on 2026-12-02, extending Ruling 285. A drag,
 Ruled interactively by the operator on 2026-12-02. COPY-959 and COPY-960 (RTIP2-COPY-14, -15; Ruling 288) are approved byte-for-byte as written. A typed group 'set to' value and group span moves that would breach the flat minimum or the blend-start limit keep today's behaviour: they are refused at commit, not held.
 
 - request: req-01M8WFPMER95S7NTEMPCF59YA8 · ruled by: operator · at: 2026-12-02T22:58:45Z
+
+### Ruling 290 — A held drag sticks at the limit
+
+Ruled interactively by the operator on 2026-12-03, refining Rulings 285 and 288. When an LE or TE point drag reaches the flat-minimum or blend-start limit and the pointer keeps moving past it, the point stays exactly where it first held: held frames carry identical geometry. Moving the pointer back inside the limit frees the point, and a release while held commits the held position. The point does not slide along the limit.
+
+- request: req-01M8Z2JYW035HYJ714BEGCBTHF · ruled by: operator · at: 2026-12-03T23:07:16Z
