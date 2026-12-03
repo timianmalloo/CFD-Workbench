@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-03T18:42:16Z",
+  "generated": "2026-12-03T22:43:37Z",
   "audit": [
     {
       "actor": null,
@@ -47219,6 +47219,35 @@ window.AUDIT_DATA = {
         "speedup": 1.66,
         "peak_concurrency": 4
       }
+    },
+    {
+      "id": "al-01M8Z17NQCXCFFP2E51XEKVD9B",
+      "shortname": "join-ci-failure-printout",
+      "datetime": "2026-12-03T22:43:37Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "the join of fix/ci-failure-printout into main",
+      "summary": "run-tests.sh names failed tests through ANSI colour codes (FAILURE-REPORT-PATTERN-BLIND, tests/test_run_tests_failure_printout.py red then green); red CI runs upload .tmp-tests logs (include-hidden-files); every project writes <Project>-harness.log; golden mismatch prints rebuilt text. Diagnosed main's macOS red: Notebook rebuild bytes differ by OS libm (Math.Tan in RecipeSeeder dihedral) - HASHED-BYTES-PLATFORM-LIBM recorded, not fixed (operator). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "tools/run-tests.sh"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Make CI failures name themselves and keep their logs; diagnose the macOS red",
+      "done_when": "merge committed on main, gates green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-03T22:35:12Z",
+      "duration_seconds": 505.0
     }
   ],
   "changes": [
