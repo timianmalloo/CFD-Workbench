@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-03T00:45:57Z",
+  "generated": "2026-12-03T01:02:47Z",
   "audit": [
     {
       "actor": null,
@@ -46911,6 +46911,42 @@ window.AUDIT_DATA = {
       "fan_out": 4,
       "started_at": "2026-12-02T23:00:40Z",
       "duration_seconds": 6316.0
+    },
+    {
+      "id": "al-01M8WPSS3FKEHTWE0F154J9DRQ",
+      "shortname": "track-d-perf-budget-sweep",
+      "datetime": "2026-12-03T01:02:47Z",
+      "session": "track-d",
+      "prompt": "Track D of docs/coordination/tip-corner-followups.md: performance-budget sweep + held-drag frame rate",
+      "summary": "23 budget lines (bounded grep, rule in report): 7 measured, 9 partly, 7 not. New T_TC_Perf_PlanHeldDragFrameMeasured: red at 2 mm reach (no hold), green at 50 mm x6. Provisional: held ~200 ms, free 330-470 ms per plan-canvas frame vs 60 fps; orbit p95 41 ms vs 33. Readiness-tier correctness FAILs handed back.",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": "claude",
+      "artifacts": [
+        "docs/investigations/perf-budget-sweep-2026-12.md",
+        "tests/CfdWorkbench.Desktop.Tests/TipCornerDesktopTests.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Sweep spec/design perf budgets against emitted measurements; add a Desktop held-drag frame check",
+      "done_when": "Every row of a fixed, stated search has a line; the held-drag check is red then green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-03T00:47:28Z",
+      "duration_seconds": 919.0,
+      "git": {
+        "sha": "2079ba3de1677f18f414efaa034794149dba7235",
+        "short": "2079ba3de",
+        "branch": "perf/budget-sweep-held-drag",
+        "pushed": null
+      }
     }
   ],
   "changes": [
