@@ -100,6 +100,7 @@ the epoch read at dispatch.
 | H -> owner | the hold cannot sit at the limit and stay responsive | decision request; the operator rules if it changes Ruling 285/288 behaviour |
 | I -> owner -> operator | 16.7 ms not reached after P5 | decision request with the measured floor and options |
 | any -> owner | a fix needs a file outside the track's owned paths | seam request; the owner grants or moves the boundary |
+| G -> owner (`req-01M8Z3310EYEPKGWAQV69EX8AP`, 2026-12-03) | `Shell/ShellEvents.cs` (P0 field), `Shell/NativeMenuBuilder.cs` (P3 resync), the suite registration in `WorkbenchTests.cs` | **Boundary correction, granted.** The request expired while the owner ran H's join, and the track took its fallback (stopped, nothing committed). Granted on resume: G owns those three edits. The Spawn list and slot logic in `WorkbenchTests.cs` are unchanged. |
 
 ## Struck tracks
 | track | why it was not worth its multiplier |
