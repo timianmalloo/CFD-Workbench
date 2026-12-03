@@ -38,6 +38,8 @@ unset CFD_COMPARE_ENCODE_TIMING 2>/dev/null || true
 unset CFD_SF2_TIMING 2>/dev/null || true
 unset CFD_VERTICES_GC_PROBE
 for v in $(compgen -e | grep '^CFD_OWNER_STRIPPING_'); do unset "$v"; done
+# The Desktop harness's own log (SUITE-TIME, MARGIN, INFO timing lines): dotnet test prints it only when a check fails.
+export CFD_DESKTOP_HARNESS_LOG="$scratch/Desktop-harness.log"
 
 started=$SECONDS
 if ! dotnet build CFDWorkbench.slnx -c "$configuration" -nologo -v q; then
