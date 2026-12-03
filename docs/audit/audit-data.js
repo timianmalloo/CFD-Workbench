@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-03T23:11:07Z",
+  "generated": "2026-12-03T23:27:55Z",
   "audit": [
     {
       "actor": null,
@@ -47307,6 +47307,28 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-03T22:59:17Z",
       "duration_seconds": 710.0
+    },
+    {
+      "id": "al-01M8Z3RS56WNJ9AP9Z9E3J921X",
+      "shortname": "implement",
+      "datetime": "2026-12-03T23:27:55Z",
+      "session": "track-h",
+      "prompt": "Track H of docs/coordination/held-drag-frame-fixes.md (P4a, Core): under Ruling 290 a held LE/TE point drag sticks at the flat-minimum or blend-start limit; report held-frame generation behaviour.",
+      "summary": "AuthoringSession keeps the corner-held frame with the generation it wrote (gestureHold); a later past-limit frame returns it unchanged (same bytes, position, Limit, generation). Any non-held frame clears it. Red on unfixed code: 'blend LE held frame 1: the bytes are the first held frame's (span 208.080 um, ordinate -1138.000 um off)'. Held positions 0.181-0.468 um short of the release-path limit. Held frames after the first mint no new generation. Core harness 1086 PASS / 7 SKIP / 0 FAIL; --rounded-tips 23 PASS (Release). Register: HOLD-RECOMPUTED-FROM-MOVING-INPUT.",
+      "kind": "skill",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Core/AuthoringSession.cs",
+        "tests/CfdWorkbench.Core.Tests/TipCornerSessionTests.cs",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Once an LE/TE point drag holds at the flat-minimum or blend-start limit, every further frame past the limit yields identical geometry at the limit; moving back inside frees the point; a release while held commits the held position",
+      "done_when": "Track H exit evidence 1-5 hold: 80-frame stick check red then green for blend LE/TE and flat LE/TE, generation behaviour reported, TipCorner_* and full Core harness green in Release, --rounded-tips Desktop suite green in Release, audit entry committed"
     }
   ],
   "changes": [

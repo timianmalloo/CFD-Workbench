@@ -28,6 +28,117 @@ internal static class TipCornerSessionTests
         Check("TipCorner_Perf_285_InteriorDragFrameMeasured", T285_Perf);
         Check("TipCorner_288_InteriorDragHoldsAtTheBlendStartLimit", T288_InteriorDragHoldsAtBlend);
         Check("TipCorner_288_TypedInteriorGroupMoveNamesTheMostThatKeepsTheBlend", T288_TypedGroupMove);
+        Check("TipCorner_290_HeldDragSticksAtTheLimitAndFreesInside", T290_HeldDragSticks);
+    }
+
+    /// <summary>
+    /// Ruling 290 (refining 285 and 288; docs/investigations/held-drag-frame-cost.md §4.3): a held drag sticks. The pointer
+    /// keeps moving past the limit for 80 frames on a ray that turns as it goes (a constant span offset, the ordinate growing
+    /// 1 mm a frame). Every frame after the first hold keeps the first held frame: the limit holds, the point is off the press,
+    /// the release path (<see cref="TipCornerMath.TryEffective"/>) admits it and refuses it 1 µm further along its ray, the
+    /// bytes are the first held frame's, and no new draft generation is minted. Back inside the limit the point follows the
+    /// pointer; a release while held commits the held position. Blend start on LE and TE (Ruling 288), flat minimum on LE and
+    /// TE (Ruling 285).
+    /// </summary>
+    private static void T290_HeldDragSticks()
+    {
+        var cases = new (string Name, Func<AuthoringSession> Open, Func<AuthoringSession, string, PointView> Grab, string Rail, GestureLimitKind Kind, double Span, double Aft)[]
+        {
+            ("blend LE", BlendBoundWing, LastInteriorPoint, "leading", GestureLimitKind.BlendStart, -0.003, 0.001),
+            ("blend TE", BlendBoundWing, LastInteriorPoint, "trailing", GestureLimitKind.BlendStart, -0.003, -0.001),
+            ("flat LE", NearFlatWing, InteriorPoint, "leading", GestureLimitKind.TipMinimum, -0.005, 0.001),
+            ("flat TE", NearFlatWing, InteriorPoint, "trailing", GestureLimitKind.TipMinimum, -0.005, -0.001),
+        };
+        foreach (var c in cases)
+        {
+            using var session = c.Open();
+            Definition accepted = Accepted(session);
+            var point = c.Grab(session, c.Rail);
+            int index = (c.Rail == "leading" ? Planform.View(Bytes(session), "Accepted", 0).Leading : Planform.View(Bytes(session), "Accepted", 0).Trailing)
+                .Points.ToList().FindIndex(p => p.Id == point.Id);
+            double halfSpan = point.SpanMeters / point.Eta;
+            var draft = session.BeginPointGesture(Id(), c.Rail, point.Id);
+            long generation = draft.Generation;
+            GestureFrame Drag(double aft)
+            {
+                var frame = session.UpdatePointGesture(draft.Id, generation, point.SpanMeters + c.Span, point.Ordinate + aft);
+                generation = frame.Draft.Generation;
+                return frame;
+            }
+            Definition Moved(Definition definition, double dEta, double dAft)
+            {
+                var curve = definition.Curves[c.Rail];
+                var points = curve.Points.Select(p => (double[])p.Clone()).ToArray();
+                points[index][0] += dEta; points[index][1] += dAft;
+                return definition with { Curves = new Dictionary<string, Curve>(definition.Curves, StringComparer.Ordinal) { [c.Rail] = curve with { Points = points } } };
+            }
+            // The held point's offset from the press along its own ray, in metres; the release admits it and refuses it 1 µm on.
+            double AtLimit(GestureFrame frame, string where)
+            {
+                Definition held = FoilSource.Parse(frame.Draft.Bytes).Definition!;
+                foreach (string rail in new[] { "leading", "trailing" })
+                    for (int i = 0; i < held.Curves[rail].Points.Length; i++)
+                        True((rail == c.Rail && i == index) || held.Curves[rail].Points[i].AsSpan().SequenceEqual(accepted.Curves[rail].Points[i]),
+                            $"{c.Name} {where}: only the grabbed point moves ({rail} {i})");
+                double[] at = held.Curves[c.Rail].Points[index];
+                double dSpan = at[0] * halfSpan - point.SpanMeters, dAft = at[1] - point.Ordinate, length = Math.Sqrt(dSpan * dSpan + dAft * dAft);
+                True(length > 1e-4, $"{c.Name} {where}: the point is off the press ({length * 1e6:F3} µm)");
+                True(TipCornerMath.TryEffective(held) is not null, $"{c.Name} {where}: the release admits the held position");
+                bool Refused(double meters) => TipCornerMath.TryEffective(Moved(held, dSpan * meters / length / halfSpan, dAft * meters / length)) is null;
+                True(Refused(1e-4), $"{c.Name} {where}: the release refuses 0.1 mm further along the ray");
+                double inside = 0, outside = 1e-4;
+                for (int step = 0; step < 30; step++)
+                {
+                    double mid = (inside + outside) / 2;
+                    if (Refused(mid)) outside = mid; else inside = mid;
+                }
+                True(Refused(1e-6), $"{c.Name} {where}: the hold is within 1 µm of the release-path limit (it is {inside * 1e6:F4} µm short)");
+                return inside;
+            }
+
+            GestureFrame? first = null;
+            int k = 1;
+            for (; k <= 200 && first is null; k++)
+            {
+                var frame = Drag(k * c.Aft);
+                if (frame.Limit is not null) first = frame;
+                else True(k > 1 || !frame.Clamped, $"{c.Name}: the first frame is free");
+            }
+            True(first?.Limit is { } limit && limit.Kind == c.Kind && k > 2, $"{c.Name}: the drag holds at {c.Kind} after free frames: {first?.Limit} at frame {k - 1}");
+            double gap = AtLimit(first!, "first hold");
+            byte[] heldBytes = first!.Draft.Bytes;
+            for (int frameIndex = 1; frameIndex <= 80; frameIndex++, k++)
+            {
+                var frame = Drag(k * c.Aft);
+                string where = $"held frame {frameIndex}";
+                True(frame.Limit is not null && frame.Limit == first.Limit && frame.Clamped, $"{c.Name} {where}: the limit holds: {frame.Limit}");
+                True(frame.Draft.Bytes.AsSpan().SequenceEqual(heldBytes),
+                    $"{c.Name} {where}: the bytes are the first held frame's (span {(frame.SpanMeters - first.SpanMeters) * 1e6:F3} µm, ordinate {(frame.Ordinate - first.Ordinate) * 1e6:F3} µm off)");
+                True(AtLimit(frame, where) == gap, $"{c.Name} {where}: at the same place on the limit");
+                True(frame.SpanMeters == first.SpanMeters && frame.Ordinate == first.Ordinate, $"{c.Name} {where}: the reported position is the first held one");
+                True(frame.Draft.Generation == first.Draft.Generation, $"{c.Name} {where}: no new draft generation ({frame.Draft.Generation} vs {first.Draft.Generation})");
+            }
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"MEASURE hold-290 {c.Name}: held at span {first.SpanMeters:F9} m, ordinate {first.Ordinate:F9} m; release-path limit {gap * 1e6:F3} µm further along the ray; generation {first.Draft.Generation} on all 80 held frames"));
+
+            double insideAft = (first.Ordinate - point.Ordinate) / 2;
+            var free = Drag(insideAft);
+            True(free.Limit is null && !free.Clamped, $"{c.Name}: back inside the limit the point is free: {free.Limit}");
+            True(Math.Abs(free.SpanMeters - (point.SpanMeters + c.Span)) < 1e-6 && Math.Abs(free.Ordinate - (point.Ordinate + insideAft)) < 1e-6,
+                $"{c.Name}: the free point follows the pointer");
+            True(free.Draft.Generation > first.Draft.Generation, $"{c.Name}: the free frame is a new draft");
+
+            var again = Drag(k * c.Aft);
+            True(again.Limit is not null, $"{c.Name}: past the limit again, the drag holds again");
+            AtLimit(again, "second hold");
+            var still = Drag((k + 10) * c.Aft);
+            True(still.Draft.Bytes.AsSpan().SequenceEqual(again.Draft.Bytes), $"{c.Name}: the second hold sticks");
+            session.Apply(Id(), session.Validate(still.Draft.Id, still.Draft.Generation));
+            True(Bytes(session).AsSpan().SequenceEqual(again.Draft.Bytes), $"{c.Name}: the release while held commits the held bytes");
+            var committed = c.Grab(session, c.Rail);
+            True(Math.Abs(committed.SpanMeters - again.SpanMeters) < 1e-9 && Math.Abs(committed.Ordinate - again.Ordinate) < 1e-9,
+                $"{c.Name}: the committed point is the held position");
+        }
     }
 
     /// <summary>The example wing (a 120 mm rectangle, last interior control point at η 0.9) with LE and TE 40 mm corners:
