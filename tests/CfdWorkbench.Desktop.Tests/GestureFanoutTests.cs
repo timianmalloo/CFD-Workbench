@@ -58,6 +58,18 @@ public static class GestureFanoutTests
         }
     }
 
+    private sealed class TimersNeverFire : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) => new Idle();
+
+        private sealed class Idle : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
     private static void PumpUntil(Func<bool> condition, string what)
     {
         var deadline = DateTime.UtcNow.AddSeconds(30);
@@ -74,7 +86,8 @@ public static class GestureFanoutTests
     private static void CheckSurfaceCompletion()
     {
         var gate = new GatedSurfaces();
-        using var controller = new WorkbenchController(surfaceCompute: gate.Compute);
+        // The 250 ms surface-behind timer calls Notify (left for P6); a held gate would trip it, so its timers never fire here.
+        using var controller = new WorkbenchController(surfaceCompute: gate.Compute, time: new TimersNeverFire());
         var host = new ShellHost(controller);
         var window = new Avalonia.Controls.Window { Content = host, Width = 1280, Height = 800 };
         try
