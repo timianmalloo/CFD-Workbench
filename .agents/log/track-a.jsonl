@@ -1,0 +1,3 @@
+{"agent": "claude-tip-corner-owner", "at": 1796258776.1162858, "kind": "session-start", "path": "-", "seq": 1, "session": "track-a", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-perf-notebook-first-rebuild"}
+{"action": "add", "agent": "track-a", "at": 1796259315.3060074, "deadline_at": 1796260215.3060074, "id": "req-01M8WPBZKA5STE0WBDWDW0DR5C", "kind": "request", "path": "-", "seq": 2, "session": "track-a", "to": "claude-tip-corner-owner", "type": "request", "wi": "WI-0"}
+{"at": 1796259315.3246305, "from": "track-a", "kind": "decision-request", "mail_id": "mail-01M8WPBZKWYT8R2FXV4A7ANY3Q", "ref": "req-01M8WPBZKA5STE0WBDWDW0DR5C", "session": "track-a", "to": "claude-tip-corner-owner", "type": "mail"}
