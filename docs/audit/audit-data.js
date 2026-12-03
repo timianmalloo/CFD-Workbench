@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-02T22:35:11Z",
+  "generated": "2026-12-03T00:45:57Z",
   "audit": [
     {
       "actor": null,
@@ -46887,6 +46887,30 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-02T22:26:59Z",
       "duration_seconds": 492.0
+    },
+    {
+      "id": "al-01M8WNTY9YCN310KWF3G6PA6Z8",
+      "shortname": "coordination-tip-corner-followups",
+      "datetime": "2026-12-03T00:45:56Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "build a plan ( /prepare-for-coordination for all of these) then /execute-with-coordination on the plan",
+      "summary": "Five tracks: A Notebook first-rebuild cost, C dialogs (guard blind spot + Save error order), D perf-budget sweep + held-drag frame time, B Desktop harness margin + start-up (after A/C/D, quiet machine), E read-only review of feat/guided-ai-and-eval-hardening. Struck: items 7, 8 (Ruling 286), 9 (a CI check). Serial spine: quiet-machine re-measure and joins. Test Architect review PASS-WITH-CONDITIONS applied.",
+      "kind": "skill",
+      "skill": "prepare-for-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/tip-corner-followups.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A coordination plan for the 10 open items, then executed",
+      "done_when": "plan committed; each track joined with a green gate or handed back with a reason",
+      "tier": "T1",
+      "fan_out": 4,
+      "started_at": "2026-12-02T23:00:40Z",
+      "duration_seconds": 6316.0
     }
   ],
   "changes": [
@@ -51182,6 +51206,24 @@ window.AUDIT_DATA = {
       "to": "claude-tip-corner-owner",
       "kind": "ruling",
       "ref": "req-01M8WBQEQW9KMWCDYS7PX0T0EP",
+      "session": "operator"
+    },
+    {
+      "id": "mail-01M8WFPNDFQ01ZX9RB5EW740TK",
+      "ts": "2026-12-02T22:58:45Z",
+      "from": "claude-tip-corner-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M8WFPMER95S7NTEMPCF59YA8",
+      "session": "claude-tip-corner-owner"
+    },
+    {
+      "id": "mail-01M8WFPNV3A4YB8MHCABSAVCHY",
+      "ts": "2026-12-02T22:58:45Z",
+      "from": "operator",
+      "to": "claude-tip-corner-owner",
+      "kind": "ruling",
+      "ref": "req-01M8WFPMER95S7NTEMPCF59YA8",
       "session": "operator"
     }
   ]

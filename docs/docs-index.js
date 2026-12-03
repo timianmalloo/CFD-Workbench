@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e34eed1c9c8b7f752bdbafbc5fa5e7f48ee66473d5142926d14f9c75c580e39c"
+      "sourceSha256": "fd0389c2d71d019e41e7a1ccdbdcac18d75f256b73aa9642334f6ccb032168ae"
     },
     {
       "id": "domain-experts",
@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e9e9d128513a39893569fedbc2b51812d86914927fe053d739e4ecc1ad79e18d"
+      "sourceSha256": "9751412667f516e5c02f17aae8e8c83ebfedfef7745103aa284e464845d6177b"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -13376,6 +13376,34 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "f15850e050b00672e2a5aad74f8fdf5c402b3f4c6fd000aac883d92b54a79636"
+    },
+    {
+      "id": "coordination-tip-corner-followups",
+      "path": "docs/coordination/tip-corner-followups.md",
+      "title": "Coordination plan - tip-corner close-out follow-ups (2026-12-02)",
+      "type": "plan",
+      "status": "active",
+      "owner": "@claude-tip-corner-owner",
+      "phase": "",
+      "reviewBy": "2026-12-16",
+      "reviewSuggested": [],
+      "summary": "Ten open items from the tip-corner close-out become four tracks (Notebook rebuild cost, dialogs, performance-budget sweep with the held-drag frame rate, Desktop harness margin and start-up); four items are struck or answered without a track, and every timing number is re-measured serially on a quiet machine before the joins.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "parallelism",
+        "performance",
+        "tip-corners",
+        "desktop-harness"
+      ],
+      "links": [
+        {
+          "to": "spec-rounded-wing-tips",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "f80e71b1b21b899ab329bc720fbe37546d5624bef6a0dfa1e6a4ad9d2ba1b657"
     },
     {
       "id": "coordination-two-machine",
@@ -26764,7 +26792,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  s[\"CAD plan view, sharp corners\"] --> e{\"How?\"}\n  e -- \"Type a radius\" --> f{\"Fits? (flat ≥ min, blend on edge, Certified)\"}\n  e -- \"Drag a radius handle\" --> f\n  e -- \"Corner shape ▾ Round tip\" --> r[\"Radii derived so flat = min\"]\n  e -- \"Drag a corner\" --> c{\"Flat ≥ min with current radii?\"}\n  f -- yes --> ok[\"Commit (1 undo step); outline, comb, 3D refresh\"]\n  f -- no --> no[\"Row error rail: largest that fits + Use max; nothing changed\"]\n  no -- \"Use max\" --> ok\n  no -- \"Escape\" --> s\n  c -- yes --> ok\n  c -- no --> lim[\"Drag stops at the limit (existing limit-in-gesture behaviour)\"]\n  r --> ok"
         }
       ],
-      "sourceSha256": "89941f3aa02c41a5255b27a4b1f8e6cd0d4f17acb5a97256bc1bd94aa50c8623"
+      "sourceSha256": "07840b904d2b9edf446bae6b068e3786bd54e4d426ac578098f3d438eaa6d6c9"
     },
     {
       "id": "threat-model",
@@ -27479,6 +27507,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-tip-corner-fillet"
     },
     {
+      "id": "surface-coordination-tip-corner-followups",
+      "path": "docs/coordination/tip-corner-followups.html",
+      "title": "Tip Corner Followups",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-tip-corner-followups"
+    },
+    {
       "id": "surface-reviews-ui-ai-guided-design-notebook",
       "path": "docs/reviews/ui-ai-guided-design-notebook.html",
       "title": "Ui Ai Guided Design Notebook",
@@ -27615,5 +27651,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-windows-w0-w5-execution"
     }
   ],
-  "graphSha256": "da3c87e322cec5bf179f91cee6047e5941c0f9dc8a6bc052ea6b3d09363219a4"
+  "graphSha256": "e9a26d742587c2c1ac1e3527cb038f25f061835fbe611b74488c9093e9c27c90"
 };
