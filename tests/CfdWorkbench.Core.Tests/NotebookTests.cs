@@ -156,12 +156,21 @@ foilreq "1.0" {
         double sharpBuild = Median(() => NotebookRecords.MaterializeCandidateDsl(sharp));
         double roundedBuild = Median(() => NotebookRecords.MaterializeCandidateDsl(rounded));
         double typedTip = Median(() => ChordDimension.Evaluate(roundedDsl, new DimensionCommand("tip-chord", "#tip_chord + 2 mm")));
+        // Cold: each sample is a candidate the memo has never seen, as on the first read after a project opens.
+        int coldSample = 0;
+        double coldCheck = Median(() => NotebookRecords.RebuiltSurfaceHash(rounded with { AreaSquareMeters = rounded.AreaSquareMeters * (1.02 + ++coldSample * 1e-3) }));
         var fresh = rounded with { AreaSquareMeters = rounded.AreaSquareMeters * 1.01 };
-        var cold = System.Diagnostics.Stopwatch.StartNew();
         string? first = NotebookRecords.RebuiltSurfaceHash(fresh);
-        double coldCheck = cold.Elapsed.TotalMilliseconds;
         double warmCheck = Median(() => NotebookRecords.RebuiltSurfaceHash(fresh));
         Console.WriteLine($"MEASURE notebook candidate ms: sharp build {sharpBuild:F1}, rounded build {roundedBuild:F1}, rounded tip-chord typed {typedTip:F1}, store check cold {coldCheck:F1} warm {warmCheck:F2}");
+
+        // The rebuild's work, counted: a deterministic ceiling where the timings above are machine-dependent.
+        var work = RebuildWork.Start();
+        NotebookRecords.MaterializeCandidateDsl(rounded);
+        Console.WriteLine($"MEASURE notebook rounded rebuild work: builds {work.Builds}, parses {work.Parses}, rail samplings {work.RailSamplings}, patches {work.Patches}, assessments {work.Assessments}, area estimates {work.AreaEstimates}");
+        True(work.RailSamplings <= work.Builds, $"each seed's rails are sampled once, not once per patch: {work.RailSamplings} samplings for {work.Builds} builds");
+        True(work.Parses <= work.Builds + work.Patches, $"a build parses its seed once and a patch its result once: {work.Parses} parses for {work.Builds} builds and {work.Patches} patches");
+        True(work.Assessments <= 1, $"only the planform kept is assessed: {work.Assessments} assessments for {work.Builds} builds");
         Equal(FoilSource.Parse(NotebookRecords.MaterializeCandidateDsl(fresh)).SurfaceHash, first);
         Equal(first, NotebookRecords.RebuiltSurfaceHash(fresh with { DeltaHash = "stale" }));
         True(NotebookRecords.RebuiltSurfaceHash(fresh with { TipTeRadiusMm = null }) != first, "the memo is keyed by content, not the DeltaHash field");
