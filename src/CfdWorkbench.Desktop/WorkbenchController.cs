@@ -3347,14 +3347,19 @@ public sealed class WorkbenchController : IDisposable
             : session.UpdatePointGesture(draft.Id, draft.Generation, target.Span, target.Aft);
         gestureUpdateTimes.Add(timer.Elapsed.TotalMilliseconds);
         window.Held = frame.Limit is not null;
+        // F4b (Ruling 290): a held frame after the first returns the same draft generation at the same limit, so it changes
+        // nothing a view shows. It skips the estimates, the crossing and the broadcast (and so the surface); the plan canvas
+        // draws the pointer's tether itself, on its own pointer move.
+        bool unchanged = frame.Limit is not null && frame.Draft.Generation == draft.Generation && Equals(frame.Limit, GestureLimit);
         draft = frame.Draft;
-        draftProjection = null;
+        if (!unchanged) draftProjection = null;
         gestureFrames++;
         if (frame.Clamped) gestureClamped++;
         if (frame.Limit is { } held) gestureClampReason = held.Kind.ToString();
         GestureLimit = frame.Limit;
         if (gestureGroup is null) AnnounceLimit(frame.Limit);
         else RecordGroupFrame(frame, target);
+        if (unchanged) return;
         timer.Restart();
         try { Estimates = WingEstimates.From(draft.Bytes, "preview", draft.Generation); }
         catch { Estimates = null; }
