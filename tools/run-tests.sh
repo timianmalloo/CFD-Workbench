@@ -76,10 +76,11 @@ done
 
 # The run summary dotnet test prints: "  total: N", "  failed: N", "  succeeded: N", "  skipped: N" on their own lines here, or
 # on one "Test summary: total: N, failed: N, …" line; the key may follow a colour code, so the codes and CRs are dropped first.
-count() {
-  tr -d '\r' < "$1" | sed "s/$(printf '\033')\[[0-9;]*[A-Za-z]//g" |
-    sed -n "s/^\(.*[^A-Za-z]\)\{0,1\}$2: *\([0-9][0-9]*\).*/\2/p" | tail -1
-}
+# On CI the failed-test lines are colour-coded too, so the failure printout reads the plain text as well (2026-12-03: a
+# macOS failure printed no test name because "^failed " never matched "\033[31mfailed ").
+plain() { tr -d '\r' < "$1" | sed "s/$(printf '\033')\[[0-9;]*[A-Za-z]//g"; }
+count() { plain "$1" | sed -n "s/^\(.*[^A-Za-z]\)\{0,1\}$2: *\([0-9][0-9]*\).*/\2/p" | tail -1; }
+failures_of() { plain "$1" | grep -E -A3 '^[[:space:]]*(failed|error) [A-Za-z]' || true; }
 failed=0
 for index in "${!projects[@]}"; do
   project="${projects[$index]}"
@@ -89,7 +90,7 @@ for index in "${!projects[@]}"; do
   succeeded=$(count "$log" succeeded); skipped=$(count "$log" skipped); failures=$(count "$log" failed)
   echo "== CfdWorkbench.$project.Tests: ${succeeded:-0} passed, ${skipped:-0} skipped, ${failures:-0} failed, exit $status"
   if [ "$status" -ne 0 ]; then
-    grep -E '^(failed|error) ' "$log" || true
+    failures_of "$log"
     tail -30 "$log"
     echo "FAILED: CfdWorkbench.$project.Tests (exit $status)"
     failed=1

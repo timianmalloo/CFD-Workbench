@@ -3192,3 +3192,12 @@ not added to every-push checks. This register remains an always-loaded control.
   - All four projects in parallel, 3 runs: worst gaps 297, 1070 (FAIL) and 108 ms.
   - Desktop after Analysis and Cli, beside Core: gaps 46–122 ms, but the optimize check's 30 s wait reached 22.7–31.1 s (one FAIL). Adding a 10-slot cap did not fix it (19.9–25.5 s). That is the same class moved to another check.
   - **Control (structural):** `run-tests.sh` runs Desktop first beside Core on half the processors (`CFD_DESKTOP_SLOTS_BASELINE`), then Analysis and Cli. Core stays the critical path, so the wall does not grow. No limit was raised.
+
+## 2026-12-03 round — a CI failure that never names the failing test
+
+**FAILURE-REPORT-PATTERN-BLIND · A failure printout filters the log with a pattern that the real output does not match, so a red run names nothing.**
+- **Signature:** the run reports `N failed` and `FAILED: <project>`, but no test name or exception appears, while a local run of the same script prints them.
+- **Instance (2026-12-03):** CI run 47177417543 (main 18c76f91), macOS. Core reported 2 failed, and the log showed only the last 30 lines of passes. `tools/run-tests.sh` matched `^(failed|error) ` against lines that begin with an ANSI colour code on CI. The counts already stripped those codes; the failure filter did not.
+- **Why it survives:** locally `dotnet test` writes plain text to a file, so the filter matched. It was only wrong where its output is read remotely, and a green CI run never exercises it. The two readers of one log (counts and failure names) each normalised the text on their own.
+- **Control (automated, landed 2026-12-03):** one `plain()` normaliser feeds both `count()` and `failures_of()`, which prints each failed line and 3 lines after it (the exception). `tests/test_run_tests_failure_printout.py` runs those functions, cut from the script, on a colour-coded CRLF fixture. Red: the old pattern printed nothing for the fixture (exit 1).
+- **Sweep:** the other filters in `run-tests.sh` read `count()` (already plain) or the Python log (plain text); no sibling.
