@@ -4,6 +4,7 @@
 "^failed " against lines that begin with an ANSI colour code. This runs the script's own helper functions, cut from the
 script by name, against a colour-coded fixture.
 """
+import os
 import pathlib
 import re
 import shutil
@@ -23,6 +24,18 @@ FIXTURE = (
 )
 
 
+def bash() -> str | None:
+    """The bash that runs run-tests.sh. On Windows that is Git's: a bare "bash" there can be WSL's launcher, which cannot
+    read Windows paths (seen on the windows-latest runner)."""
+    git = shutil.which("git")
+    if os.name == "nt" and git:
+        # git.exe sits in Git\cmd (the runner) or Git\clangarm64\bin (ARM64), so look up for Git\bin\bash.exe.
+        for parent in pathlib.Path(git).resolve().parents[:3]:
+            if (parent / "bin" / "bash.exe").is_file():
+                return str(parent / "bin" / "bash.exe")
+    return shutil.which("bash")
+
+
 def helpers() -> str:
     text = SCRIPT.read_text(encoding="utf-8")
     found = [re.search(rf"^{name}\(\) \{{.*?\}}$", text, re.M | re.S) for name in ("plain", "count", "failures_of")]
@@ -32,7 +45,7 @@ def helpers() -> str:
     return "\n".join(match.group(0) for match in found)
 
 
-@unittest.skipIf(shutil.which("bash") is None, "needs bash")
+@unittest.skipIf(bash() is None, "needs bash")
 class FailurePrintoutTests(unittest.TestCase):
     def run_helpers(self, call: str) -> str:
         with tempfile.TemporaryDirectory() as scratch:
@@ -40,7 +53,7 @@ class FailurePrintoutTests(unittest.TestCase):
             log.write_bytes(FIXTURE.encode("utf-8"))
             program = pathlib.Path(scratch) / "probe.sh"
             program.write_text(helpers() + "\n" + call + "\n", encoding="utf-8", newline="\n")
-            result = subprocess.run(["bash", program.as_posix(), log.as_posix()], capture_output=True, text=True,
+            result = subprocess.run([bash(), program.as_posix(), log.as_posix()], capture_output=True, text=True,
                                     check=True)
             return result.stdout
 

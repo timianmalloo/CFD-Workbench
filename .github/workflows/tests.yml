@@ -36,6 +36,7 @@ jobs:
         with:
           name: harness-logs-${{ matrix.os }}
           path: .tmp-tests/*.log
+          include-hidden-files: true   # .tmp-tests is a dot-directory, which upload-artifact v4 skips by default
           retention-days: 14
   docs:
     runs-on: ubuntu-latest
