@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-03T17:45:26Z",
+  "generated": "2026-12-03T17:54:57Z",
   "audit": [
     {
       "actor": null,
@@ -46935,6 +46935,35 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-03T16:05:03Z",
       "duration_seconds": 6023.0
+    },
+    {
+      "id": "al-01M8YGQ40G38Y168QS085TP4NJ",
+      "shortname": "join-track-b-harness-gate",
+      "datetime": "2026-12-03T17:54:57Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "the join of test/harness-margin-and-gate-contention into main",
+      "summary": "Track B: run-tests.sh runs Desktop first beside Core on cpus/2 slots, then Analysis and Cli - dispatcher worst gap 54-60 ms (was 297-1070, red at 419/590/1070), 3/3 green, wall 443-457 s; MARGIN line at >=75% of the injected child limit (red at 90% on old code); STARTUP-SPLIT sums 97.5-99.9% of wall. This join's gate also covers track C's merge 06faf73c, whose own join stopped at step 4 on that starvation. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "tools/run-tests.sh"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join test/harness-margin-and-gate-contention into main locally (coordination-tip-corner-followups)",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-03T17:46:04Z",
+      "duration_seconds": 533.0
     }
   ],
   "changes": [
