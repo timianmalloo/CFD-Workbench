@@ -34,6 +34,7 @@ public static class TipCornerDesktopTests
         DesktopChecks.Check("T_TC_10_PlanRadiusDragCommitsOnceAndEscapeAddsNoUndo", CheckRadiusDrag);
         DesktopChecks.Check("T_TC_10_PlanInteriorPointDragHoldsAtTheFlatMinimum", CheckInteriorDragHolds);
         DesktopChecks.Check("T_TC_10_PlanInteriorPointDragHoldsAtTheBlendStart", CheckInteriorDragHoldsAtBlend);
+        DesktopChecks.Check("T_TC_Perf_PlanHeldDragFrameMeasured", () => CheckHeldDragFrames(0.05));
         DesktopChecks.Check("T_TC_AnalysisDesktopPathMarksBlendStrips", CheckAnalysisBlends);
         DesktopChecks.Check("T_TC_ExportSummaryNamesTipCorners", CheckExportSummary);
         DesktopChecks.Check("T_TC_11_PaneTipChordIsTheFlatEdgeCornerChordTyped", CheckTipChordIsFlat);
@@ -503,6 +504,85 @@ public static class TipCornerDesktopTests
             controller.Undo();
             WaitIdle(controller, window);
             if (controller.AcceptedSource != before) throw new InvalidOperationException("The held drag is one undo step");
+        });
+    }
+
+    /// <summary>
+    /// PERF-BUDGET-UNMEASURED (spec rounded-wing-tips.md A7: "Dragging a corner or radius handle keeps the plan view ≥ 60 fps"):
+    /// the frame time a user sees while an interior point drag is held at a tip-corner limit. Ruling 288's fixture (example
+    /// wing, LE corner 40 mm) drags the LE's last interior point aft through the real plan-canvas pointer, in 40 steps to
+    /// <paramref name="reach"/> and 40 more to twice it. One frame is the pointer move, the dispatcher jobs it posts (the
+    /// Render-priority gesture flush: session update, estimates, Notify), one layout pass and a render of the plan canvas.
+    /// Each frame is classed free or held by <see cref="WorkbenchController.GestureLimit"/> after it. It prints
+    /// <c>MEASURE plan held-drag frame ms</c> and fails when the point did not move, no frame held, or fewer than 30 frames
+    /// were sampled. It sets no time ceiling: the numbers are reported, and a quiet-machine re-take sets the budget check.
+    /// </summary>
+    private static void CheckHeldDragFrames(double reach)
+    {
+        WithShell((controller, host, window) =>
+        {
+            Ready(controller, window);
+            if (Pump(controller.ApplyTipCornerRadiusAsync("leading", 0.040)) is not CommitOutcome.Committed)
+                throw new InvalidOperationException("fixture: LE 40 mm");
+            Ready(controller, window);
+
+            var canvas = host.GetVisualDescendants().OfType<PlanCanvas>().First();
+            var point = controller.Planform!.Leading.Points[^2];
+            canvas.SelectPoint(new PointRef("leading", point.Id), false, false);
+            Settle(window);
+            var start = canvas.ScreenPoint(point);
+            var end = canvas.ScreenPoint(point with { Ordinate = point.Ordinate + reach });
+            var size = new PixelSize((int)canvas.Bounds.Width, (int)canvas.Bounds.Height);
+            var pointer = new Pointer(1, PointerType.Mouse, true);
+            var free = new List<(double Total, double Update, double Render)>();
+            var held = new List<(double Total, double Update, double Render)>();
+            Press(canvas, pointer, start);
+            Settle(window);
+            ShellEvents.Clear();
+            const int Steps = 40;
+            for (int step = 1; step <= 2 * Steps; step++)
+            {
+                var at = start + (end - start) * (step / (double)Steps);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                Move(canvas, pointer, at);
+                Dispatcher.UIThread.RunJobs();
+                controller.FlushGestureFrame();
+                window.UpdateLayout();
+                double update = clock.Elapsed.TotalMilliseconds;
+                using (var bitmap = new RenderTargetBitmap(size)) bitmap.Render(canvas);
+                double total = clock.Elapsed.TotalMilliseconds;
+                (controller.GestureLimit is null ? free : held).Add((total, update, total - update));
+            }
+            double moved = controller.Planform!.Leading.Points[^2].Ordinate - point.Ordinate;
+            var limit = controller.GestureLimit;
+            Release(canvas, pointer, end);
+            WaitIdle(controller, window);
+            // The controller's own split of the update phase (the session's gesture update versus the preview estimates), and
+            // the shell events the drag emitted by name (the ring keeps 256, so a total of 256 means it saturated).
+            var events = ShellEvents.Read();
+            var gesture = events.LastOrDefault(item => item.Name == "gesture.end");
+            string names = string.Join(",", events.GroupBy(item => item.Name).Select(group => $"{group.Key}={group.Count()}"));
+            string split = (gesture is null ? "gesture.end not recorded" : FormattableString.Invariant(
+                $"gesture.end update_p95 {gesture.UpdateP95Ms:F2} estimates_p95 {gesture.EstimatesP95Ms:F2} frames {gesture.Frames} three_d_visible {gesture.ThreeDVisible}")) +
+                $"; events {events.Count} [{names}]";
+            var surfaces = events.Where(item => item.Name == "view.surface").Select(item => item.DurationMilliseconds).Order().ToArray();
+            if (surfaces.Length > 0)
+                split += FormattableString.Invariant($"; view.surface ms median {surfaces[surfaces.Length / 2]:F2} max {surfaces[^1]:F2}");
+
+            static string Stats(List<(double Total, double Update, double Render)> frames)
+            {
+                if (frames.Count == 0) return "n=0";
+                double[] total = frames.Select(f => f.Total).Order().ToArray();
+                double Median(Func<(double Total, double Update, double Render), double> part) =>
+                    frames.Select(part).Order().ElementAt(frames.Count / 2);
+                return FormattableString.Invariant(
+                    $"n={frames.Count} median {total[total.Length / 2]:F2} max {total[^1]:F2} (update median {Median(f => f.Update):F2}, render median {Median(f => f.Render):F2})");
+            }
+            Console.WriteLine(FormattableString.Invariant(
+                $"MEASURE plan held-drag frame ms: free {Stats(free)}; held {Stats(held)}; canvas {size.Width}x{size.Height}; moved {moved * 1e3:F2} mm of {reach * 1e3:F0} mm; limit {limit?.Kind.ToString() ?? "none"}; {split}"));
+            if (!(moved > 1e-4)) throw new InvalidOperationException($"The drag did not move the point: {moved * 1e3:F3} mm");
+            if (held.Count == 0) throw new InvalidOperationException("The drag never reached the hold: no held frame");
+            if (free.Count + held.Count < 30) throw new InvalidOperationException($"Too few frames sampled: {free.Count + held.Count}");
         });
     }
 

@@ -11422,6 +11422,56 @@ window.DOCS_INDEX = {
       "sourceSha256": "89f38e4e4917f423e030f436c614f8072c25a1bf12aab1546a6acba02faa3587"
     },
     {
+      "id": "investigation-perf-budget-sweep-2026-12",
+      "path": "docs/investigations/perf-budget-sweep-2026-12.md",
+      "title": "Investigation: performance-budget sweep of specs and designs, and the held-drag frame time",
+      "type": "investigation",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "investigate",
+      "reviewBy": "2026-12-30",
+      "reviewSuggested": [],
+      "summary": "Track D of the tip-corner follow-ups. A bounded search over docs/specs and docs/design finds 23 budget lines. For each, the budget is quoted with file:line, the check that measures it is named, and a value is taken only from an emitted MEASURE, READINESS or COST line. A new Desktop check measures the frame a user sees while an interior LE drag is held at the blend-start limit on the plan canvas: about 200 ms held and 330-470 ms free (provisional, busy machine), against the spec's 60 fps (16.7 ms). The controller's own timers cover under half of that frame.",
+      "tags": [
+        "performance",
+        "budget",
+        "readiness",
+        "measurement",
+        "tip-corner",
+        "drag",
+        "plan-canvas",
+        "PERF-BUDGET-UNMEASURED"
+      ],
+      "links": [
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-rounded-wing-tips",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-m12b-points",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-m12b2-3d-elevations",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-area3-analysis",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8021cfc87deb2874ee4c4b6e7955131bf445a53562911b6897a4ce360b612e4c"
+    },
+    {
       "id": "investigation-review-window-attach",
       "path": "docs/investigations/review-window-attach.md",
       "title": "Review window attachment and stalled human waits",
@@ -27355,6 +27405,14 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-openfoam-gpu-status-r220"
     },
     {
+      "id": "surface-investigations-perf-budget-sweep-2026-12",
+      "path": "docs/investigations/perf-budget-sweep-2026-12.html",
+      "title": "Perf Budget Sweep 2026 12",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "investigation-perf-budget-sweep-2026-12"
+    },
+    {
       "id": "surface-mockups-planform-point-verbs",
       "path": "docs/mockups/planform-point-verbs.html",
       "title": "Planform point verbs",
@@ -27651,5 +27709,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-windows-w0-w5-execution"
     }
   ],
-  "graphSha256": "e9a26d742587c2c1ac1e3527cb038f25f061835fbe611b74488c9093e9c27c90"
+  "graphSha256": "93b9dd2cdefa3a0427785e250bfe1a001b3b4086b7dce13b921e43b4e534cde7"
 };
