@@ -5,6 +5,38 @@ public sealed record DimensionReport(string Dimension, double TypedMeters, strin
 
 public sealed record DimensionOutcome(string AcceptedId, DimensionReport Report);
 
+/// <summary>
+/// Work the current thread's chord solves and Notebook candidate rebuilds did, counted on the normal path so a rebuild's
+/// cost is a deterministic number rather than an estimate. <see cref="Start"/> begins a fresh count; thread-static, so
+/// concurrent rebuilds never mix.
+/// </summary>
+internal sealed class RebuildWork
+{
+    [ThreadStatic] private static RebuildWork? current;
+
+    internal static RebuildWork Current => current ??= new();
+
+    internal static RebuildWork Start() => current = new();
+
+    /// <summary>Candidate planforms built (one recipe seed each).</summary>
+    internal int Builds;
+
+    /// <summary><c>FoilSource.Parse</c> calls made by the rebuild and the chord solve.</summary>
+    internal int Parses;
+
+    /// <summary>Times a seed's rails were sampled for a fit (spline basis rows and rail ordinates).</summary>
+    internal int RailSamplings;
+
+    /// <summary>Chord patches: one constrained fit of each rail, written and re-parsed.</summary>
+    internal int Patches;
+
+    /// <summary><c>Geometry.Assess</c> calls.</summary>
+    internal int Assessments;
+
+    /// <summary><c>WingEstimates.From</c> calls (each parses its source once more).</summary>
+    internal int AreaEstimates;
+}
+
 public static class ChordDimension
 {
     public const string RootFlat = "chord-blend-rootflat/1";
@@ -27,6 +59,7 @@ public static class ChordDimension
     /// </summary>
     public static (DimensionReport Report, byte[] Patched) Evaluate(byte[] source, DimensionCommand command)
     {
+        RebuildWork.Current.Parses++;
         var parsed = FoilSource.Parse(source);
         Guard.Require(parsed.IsParsed && parsed.Definition is { Kind: "foil" }, parsed.IsParsed ? "DSL-TARGET" : parsed.Diagnostics[0].Code);
         var definition = parsed.Definition!;
@@ -48,40 +81,42 @@ public static class ChordDimension
         if (command.Name == "tip-chord" && rounded)
         {
             if (definition.Corners.Round) throw new ContractError("DSL-LOCK", TipCornerMath.RoundLockReason);
-            var (report, patched) = Report(SolveFlat(source, definition, corner, tip, typed), "tip-chord");
+            var (report, patched) = Report(SolveFlat(parsed, corner, tip, typed), "tip-chord");
             return (report with { TypedMeters = typed }, patched);
         }
-        return Scale(source, definition, command.Name == "root-chord" ? "root-chord" : "tip-chord", typed, command.Name);
+        return Scale(parsed, command.Name == "root-chord" ? "root-chord" : "tip-chord", typed, command.Name);
     }
 
     /// <summary>
-    /// Ruling 282: a Notebook candidate's tip chord is its flat tip edge. Returns <paramref name="source"/> with the corner
-    /// chord solved so the flat edge is <paramref name="flatMeters"/>; unchanged when the corners are sharp.
+    /// Ruling 282: a Notebook candidate's tip chord is its flat tip edge. Returns the parse of <paramref name="seed"/> with
+    /// the corner chord solved so the flat edge is <paramref name="flatMeters"/>; <paramref name="seed"/> itself when the
+    /// corners are sharp. The result is not assessed: the Notebook's area solve builds several planforms and certifies
+    /// only the one it keeps (<see cref="RequireCertified"/>).
     /// </summary>
-    internal static byte[] WithFlatTipChord(byte[] source, double flatMeters)
+    internal static SourceParse WithFlatTipChord(SourceParse seed, double flatMeters)
     {
-        var definition = FoilSource.Parse(source).Definition!;
-        if (definition.Corners.IsSharp) return source;
+        var definition = seed.Definition!;
+        if (definition.Corners.IsSharp) return seed;
         if (definition.Corners.Round) throw new ContractError("DSL-LOCK", TipCornerMath.RoundLockReason);
         double corner = Chord(definition.Curves["leading"], definition.Curves["trailing"], 1);
-        var scaled = SolveFlat(source, definition, corner, WingEstimates.Chord(definition, 1), flatMeters);
-        RequireCertified(scaled.Again);
-        return scaled.Patched;
+        return SolveFlat(seed, corner, WingEstimates.Chord(definition, 1), flatMeters).Again;
     }
 
     /// <summary>
     /// The flat edge is the corner chord less both blends, and the blends barely change as the corner chord moves, so
     /// d(flat)/d(corner) ≈ 1: each step adds the flat's shortfall to the corner chord. A fixed step count keeps it
     /// deterministic; a flat that has not met the typed length within it is refused, never accepted approximately.
-    /// Steps only patch and re-parse; the fit report and the assessment are made once, on the settled patch.
+    /// Every step patches the same seed, so its rails are sampled once; steps only fit, patch and re-parse, and the fit
+    /// report and the assessment are made once, on the settled patch.
     /// </summary>
-    private static Scaled SolveFlat(byte[] source, Definition definition, double corner, double flat, double typed)
+    private static Scaled SolveFlat(SourceParse seed, double corner, double flat, double typed)
     {
+        var rails = Sample(seed.Definition!);
         double next = corner + (typed - flat);
         for (int step = 0; step < FlatSteps; step++)
         {
             Guard.Require(next > 0 && double.IsFinite(next), "DSL-EDGES-CROSS");
-            var scaled = Patch(source, definition, "tip-chord", next);
+            var scaled = Patch(seed, rails, "tip-chord", next);
             double reached = WingEstimates.Chord(scaled.Again.Definition!, 1);
             if (Math.Abs(reached - typed) <= FlatToleranceMeters) return scaled;
             next += typed - reached;
@@ -93,24 +128,63 @@ public static class ChordDimension
     private sealed record Scaled(byte[] Patched, SourceParse Again, Curve Leading, Curve Trailing, double Typed, double Factor,
         bool RootEdit, bool RootFlat, double Delta, string Rule);
 
-    private static (DimensionReport Report, byte[] Patched) Scale(byte[] source, Definition definition, string edit, double typed, string reported) =>
-        Report(Patch(source, definition, edit, typed), reported);
+    private static (DimensionReport Report, byte[] Patched) Scale(SourceParse seed, string edit, double typed, string reported) =>
+        Report(Patch(seed, Sample(seed.Definition!), edit, typed), reported);
 
-    private static Scaled Patch(byte[] source, Definition definition, string edit, double typed)
+    /// <summary>Both rails' ordinates at one spanwise station.</summary>
+    private readonly record struct Station(double Eta, double Le, double Te);
+
+    /// <summary>One rail's fit rows on a seed: each sample's spline basis row and its station.</summary>
+    private sealed record FitRows(double[][] Basis, Station[] Stations);
+
+    /// <summary>
+    /// A seed's rails, their root-mirror locks, end stations and fit rows. All of it depends only on the seed, never on the
+    /// typed chord, so a solve that patches one seed several times samples it once.
+    /// </summary>
+    private sealed record Rails(Curve Leading, Curve Trailing, bool LeadingMirror, bool TrailingMirror, Station Root, Station Tip,
+        FitRows LeadRows, FitRows TrailRows);
+
+    private static Rails Sample(Definition definition)
     {
+        RebuildWork.Current.RailSamplings++;
         var leading = definition.Curves["leading"];
         var trailing = definition.Curves["trailing"];
+        return new Rails(leading, trailing, Mirrored(definition, "leading"), Mirrored(definition, "trailing"),
+            At(leading, trailing, 0), At(leading, trailing, 1),
+            Rows(leading, eta => At(leading, trailing, eta)), Rows(trailing, eta => At(leading, trailing, eta)));
+    }
+
+    private static FitRows Rows(Curve curve, Func<double, Station> station)
+    {
+        var eta = Samples(curve);
+        var basis = new double[eta.Count][];
+        var stations = new Station[eta.Count];
+        for (int row = 0; row < eta.Count; row++)
+        {
+            basis[row] = SplineBasis.Values(curve.Knots, curve.Degree, ParameterAt(curve, eta[row]));
+            stations[row] = station(eta[row]);
+        }
+        return new FitRows(basis, stations);
+    }
+
+    private static Station At(Curve leading, Curve trailing, double eta) => new(eta, Ordinate(leading, eta), Ordinate(trailing, eta));
+
+    private static Scaled Patch(SourceParse seed, Rails rails, string edit, double typed)
+    {
+        RebuildWork.Current.Patches++;
+        var leading = rails.Leading;
+        var trailing = rails.Trailing;
         double root = Chord(leading, trailing, 0);
         double tip = Chord(leading, trailing, 1);
         bool rootEdit = edit == "root-chord";
         double end = rootEdit ? root : tip;
         Guard.Require(end > 0 && double.IsFinite(end), "DSL-EDGES-CROSS");
         double factor = typed / end;
-        bool leadingMirror = Mirrored(definition, "leading");
-        bool trailingMirror = Mirrored(definition, "trailing");
+        bool leadingMirror = rails.LeadingMirror;
+        bool trailingMirror = rails.TrailingMirror;
         bool rootFlat = leadingMirror || trailingMirror;
         string rule = rootFlat ? RootFlat : Linear;
-        if (!TargetsStayPositive(leading, trailing, factor, rootEdit, rootFlat))
+        if (!TargetsStayPositive(rails, factor, rootEdit, rootFlat))
             throw new ContractError("DSL-EDGES-CROSS");
         bool leadingVerticalTip = TipCapMath.IsVerticalTip(leading);
         bool trailingVerticalTip = TipCapMath.IsVerticalTip(trailing);
@@ -118,8 +192,10 @@ public static class ChordDimension
         double trailTipDx = trailing.Points[^1][1] - trailing.Points[^2][1];
         var leadExtra = leadingVerticalTip ? VerticalTipConstraint(leading.Points.Length, leadTipDx) : null;
         var trailExtra = trailingVerticalTip ? VerticalTipConstraint(trailing.Points.Length, trailTipDx) : null;
-        double[] lead = FitOrdinates(leading, eta => LeadingTarget(leading, trailing, eta, factor, rootEdit, rootFlat), leadingMirror, leadExtra);
-        double[] trail = FitOrdinates(trailing, eta => TrailingTarget(leading, trailing, eta, factor, rootEdit, rootFlat), trailingMirror, trailExtra);
+        Func<Station, double> leadTarget = station => LeadingTarget(station, factor, rootEdit, rootFlat);
+        Func<Station, double> trailTarget = station => TrailingTarget(station, factor, rootEdit, rootFlat);
+        double[] lead = FitOrdinates(leading, rails.LeadRows, leadTarget(rails.Root), leadTarget(rails.Tip), leadTarget, leadingMirror, leadExtra);
+        double[] trail = FitOrdinates(trailing, rails.TrailRows, trailTarget(rails.Root), trailTarget(rails.Tip), trailTarget, trailingMirror, trailExtra);
         double delta = rootEdit ? lead[0] : 0;
         Shift(lead, delta);
         Shift(trail, delta);
@@ -136,8 +212,8 @@ public static class ChordDimension
             if (leadingVerticalTip) lead[^2] = lead[^1] - leadTipDx;
             if (trailingVerticalTip) trail[^2] = trail[^1] - trailTipDx;
         }
-        byte[] patched = WriteOrdinates(source, "leading", lead);
-        patched = WriteOrdinates(patched, "trailing", trail);
+        byte[] patched = WriteOrdinates(seed, ("leading", lead), ("trailing", trail));
+        RebuildWork.Current.Parses++;
         var again = FoilSource.Parse(patched);
         Guard.Require(again.IsParsed && again.Definition is not null, "DSL-PATCH");
         var fittedLead = again.Definition!.Curves["leading"];
@@ -158,8 +234,10 @@ public static class ChordDimension
             residual > FitToleranceMeters), s.Patched);
     }
 
-    private static void RequireCertified(SourceParse again)
+    /// <summary>Refuses a patched planform that does not certify: crossing edges as <c>DSL-EDGES-CROSS</c>, else <c>DSL-NOT-ASSESSED</c>.</summary>
+    internal static void RequireCertified(SourceParse again)
     {
+        RebuildWork.Current.Assessments++;
         var assessment = Geometry.Assess(again);
         if (assessment.Status == GeometryStatus.Certified) return;
         if (assessment.Reason is "Continuous chord is nonpositive." or "Rail hulls do not certify strictly positive chord.")
@@ -168,29 +246,36 @@ public static class ChordDimension
     }
 
     internal static double[] FitOrdinates(Curve curve, Func<double, double> target, bool mirror,
-        IReadOnlyList<(double[] Coefficients, double Bound)>? extra = null)
+        IReadOnlyList<(double[] Coefficients, double Bound)>? extra = null) =>
+        FitOrdinates(curve, Rows(curve, eta => new Station(eta, 0, 0)), target(0), target(1), station => target(station.Eta), mirror, extra);
+
+    /// <summary>
+    /// Fits <paramref name="curve"/>'s ordinates to <paramref name="target"/> at its sampled stations, with the end
+    /// ordinates held at <paramref name="start"/> and <paramref name="end"/> (the target at the root and tip).
+    /// </summary>
+    private static double[] FitOrdinates(Curve curve, FitRows fitRows, double start, double end, Func<Station, double> target,
+        bool mirror, IReadOnlyList<(double[] Coefficients, double Bound)>? extra)
     {
-        var eta = Samples(curve);
         int count = curve.Points.Length;
         Guard.Require(count >= 2, "DSL-CURVE");
-        int rows = eta.Count;
+        int rows = fitRows.Stations.Length;
         var design = new double[rows, count];
         var values = new double[rows];
         var weight = new double[rows];
         for (int row = 0; row < rows; row++)
         {
-            double[] basis = SplineBasis.Values(curve.Knots, curve.Degree, ParameterAt(curve, eta[row]));
+            double[] basis = fitRows.Basis[row];
             for (int column = 0; column < count; column++) design[row, column] = basis[column];
-            values[row] = target(eta[row]);
+            values[row] = target(fitRows.Stations[row]);
             weight[row] = 1;
         }
         int hard = 2 + (mirror ? 1 : 0) + (extra?.Count ?? 0);
         var coefficients = new double[hard, count];
         var bounds = new double[hard];
         coefficients[0, 0] = 1;
-        bounds[0] = target(0);
+        bounds[0] = start;
         coefficients[1, count - 1] = 1;
-        bounds[1] = target(1);
+        bounds[1] = end;
         int next = 2;
         if (mirror)
         {
@@ -209,22 +294,19 @@ public static class ChordDimension
             }
         }
         double[] solved = ConstrainedFit.Solve(design, values, weight, new double[count, count], 0, coefficients, bounds);
-        solved[0] = target(0) == 0 ? 0 : target(0);
-        solved[count - 1] = target(1) == 0 ? 0 : target(1);
+        solved[0] = start == 0 ? 0 : start;
+        solved[count - 1] = end == 0 ? 0 : end;
         if (mirror) solved[1] = solved[0];
         for (int index = 0; index < count; index++) if (solved[index] == 0) solved[index] = 0;
         return solved;
     }
 
-    private static bool TargetsStayPositive(Curve leading, Curve trailing, double factor, bool rootEdit, bool rootFlat)
+    private static bool TargetsStayPositive(Rails rails, double factor, bool rootEdit, bool rootFlat)
     {
-        var seen = new HashSet<double>();
-        foreach (double eta in Samples(leading)) seen.Add(eta);
-        foreach (double eta in Samples(trailing)) seen.Add(eta);
-        foreach (double eta in seen)
+        foreach (var station in rails.LeadRows.Stations.Concat(rails.TrailRows.Stations))
         {
-            double chord = Chord(leading, trailing, eta);
-            double scale = Blend(eta, factor, rootEdit, rootFlat);
+            double chord = station.Te - station.Le;
+            double scale = Blend(station.Eta, factor, rootEdit, rootFlat);
             if (!double.IsFinite(chord) || !double.IsFinite(scale) || chord <= 0 || scale <= 0 || chord * scale <= 0)
                 return false;
         }
@@ -241,9 +323,10 @@ public static class ChordDimension
             foreach (double eta in Samples(fitted))
             {
                 double actual = Ordinate(fitted, eta);
+                var station = At(originalLead, originalTrail, eta);
                 double goal = (lead
-                    ? LeadingTarget(originalLead, originalTrail, eta, factor, rootEdit, flat)
-                    : TrailingTarget(originalLead, originalTrail, eta, factor, rootEdit, flat)) - delta;
+                    ? LeadingTarget(station, factor, rootEdit, flat)
+                    : TrailingTarget(station, factor, rootEdit, flat)) - delta;
                 max = Math.Max(max, Math.Abs(actual - goal));
             }
         }
@@ -252,20 +335,18 @@ public static class ChordDimension
         return max;
     }
 
-    private static double LeadingTarget(Curve leading, Curve trailing, double eta, double factor, bool rootEdit, bool rootFlat)
+    private static double LeadingTarget(Station station, double factor, bool rootEdit, bool rootFlat)
     {
-        double le = Ordinate(leading, eta);
-        double chord = Ordinate(trailing, eta) - le;
-        double scale = Blend(eta, factor, rootEdit, rootFlat);
-        return le + (1 - scale) * chord / 4;
+        double chord = station.Te - station.Le;
+        double scale = Blend(station.Eta, factor, rootEdit, rootFlat);
+        return station.Le + (1 - scale) * chord / 4;
     }
 
-    private static double TrailingTarget(Curve leading, Curve trailing, double eta, double factor, bool rootEdit, bool rootFlat)
+    private static double TrailingTarget(Station station, double factor, bool rootEdit, bool rootFlat)
     {
-        double le = Ordinate(leading, eta);
-        double chord = Ordinate(trailing, eta) - le;
-        double scale = Blend(eta, factor, rootEdit, rootFlat);
-        return le + chord / 4 + 3 * scale * chord / 4;
+        double chord = station.Te - station.Le;
+        double scale = Blend(station.Eta, factor, rootEdit, rootFlat);
+        return station.Le + chord / 4 + 3 * scale * chord / 4;
     }
 
     private static double Blend(double eta, double factor, bool rootEdit, bool rootFlat)
@@ -296,20 +377,26 @@ public static class ChordDimension
         }
     }
 
-    private static byte[] WriteOrdinates(byte[] source, string rail, double[] ordinates)
+    /// <summary>
+    /// Writes each rail's changed ordinates into <paramref name="parsed"/>'s text in one pass: every edit is located in the
+    /// same parse and applied from the end of the text back, so no edit moves another's span.
+    /// </summary>
+    private static byte[] WriteOrdinates(SourceParse parsed, params (string Rail, double[] Ordinates)[] rails)
     {
-        var parsed = FoilSource.Parse(source);
         Guard.Require(parsed.IsParsed && parsed.Definition is not null, "DSL-PATCH");
         var definition = parsed.Definition!;
-        var curve = definition.Curves[rail];
-        Guard.Require(ordinates.Length == curve.Points.Length, "DSL-PATCH");
         string text = FoilSource.Utf8.GetString(parsed.Source);
         var edits = new List<(int Start, int End, string Value)>();
-        for (int index = 0; index < ordinates.Length; index++)
+        foreach (var (rail, ordinates) in rails)
         {
-            double ordinate = ordinates[index] == 0 ? 0 : ordinates[index];
-            if (Bits(curve.Points[index][1]) == Bits(ordinate)) continue;
-            edits.Add((curve.Ordinates[index].Start, curve.Ordinates[index].End, FoilSource.ExactDecimal(ordinate, definition.UnitScale)));
+            var curve = definition.Curves[rail];
+            Guard.Require(ordinates.Length == curve.Points.Length, "DSL-PATCH");
+            for (int index = 0; index < ordinates.Length; index++)
+            {
+                double ordinate = ordinates[index] == 0 ? 0 : ordinates[index];
+                if (Bits(curve.Points[index][1]) == Bits(ordinate)) continue;
+                edits.Add((curve.Ordinates[index].Start, curve.Ordinates[index].End, FoilSource.ExactDecimal(ordinate, definition.UnitScale)));
+            }
         }
         foreach (var edit in edits.OrderByDescending(item => item.Start))
             text = string.Concat(text.AsSpan(0, edit.Start), edit.Value, text.AsSpan(edit.End));

@@ -89,6 +89,46 @@ foilreq "1.0" {
         Check("TipCorner_12_NotebookTipChordIsTheFlatEdge", T_TC_12_TipChordIsFlat);
         Check("TipCorner_13_NotebookAreaIsTheRoundedOutlines", T_TC_13_AreaIsRounded);
         Check("TipCorner_Perf_NotebookCandidateBuildMeasured", T_TC_Perf_CandidateBuild);
+        Check("TipCorner_Golden_NotebookRebuildBytesUnchanged", T_TC_GoldenRebuildBytes);
+    }
+
+    /// <summary>
+    /// The store check compares each certified candidate's recorded <c>SurfaceHash</c> with its rebuild, so a rebuild whose
+    /// bytes change fails DOC-INTEGRITY for every candidate certified before the change. These SHA-256 digests of
+    /// <c>MaterializeCandidateDsl</c> output (and the refusals' code and reason) were captured on 49a93028, before the
+    /// rebuild was made cheaper; a speedup must reproduce every one. Changing a literal here is an operator decision.
+    /// </summary>
+    private static void T_TC_GoldenRebuildBytes()
+    {
+        var sharp = MakeValidDelta();
+        static string Rebuild(CandidateIntentDelta delta)
+        {
+            try { return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(NotebookRecords.MaterializeCandidateDsl(delta))); }
+            catch (ContractError error) { return error.Code + " | " + error.Reason; }
+        }
+        var legacy = RoundedCornerDelta() with { TipLeRadiusMm = null, TipTeRadiusMm = null };
+        var bounds = sharp with { TipLeRadiusMm = 200 };
+        var cases = new (string Name, CandidateIntentDelta Delta, string Golden)[]
+        {
+            ("sharp", sharp, "c8f9a474a55309e13f7e2304995f51ed04a8eb3dc0aec921e9dffd137a6e0aaa"),
+            ("LE only", sharp with { TipLeRadiusMm = 18 }, "8b1d286f28ed460b690594982c6ea9cfe5d12449c2e9e84b4ed6ff239fb77cbf"),
+            ("TE only", sharp with { TipTeRadiusMm = 8 }, "e8676d8f4ec0d0f4cc40705825f173bf8c6fbb10a23fbaffd56449e5a476a0dc"),
+            ("both radii", sharp with { TipLeRadiusMm = 18, TipTeRadiusMm = 8 }, "06d0b7ade3f20b3c91fa46b162ced29513470dfddcd0cb3630d0a4d39b35f0af"),
+            ("both radii, rounded tip cap, swept", RoundedCornerDelta(), "d789ab22efb92c9ed9863a75a8732e6dd28a071c31254327b7df44fb6d71d64c"),
+            ("RecordedBeforeCorners sharp outline", legacy, "1ea94118dec4dc2613de7b8d1ad177c90c82c19f1fa20eebfe8ef7dc3654d9f0"),
+            ("bounds refusal", bounds, "DSL-TIP-CORNER-BOUNDS | A 200.00 mm leading-edge tip corner radius does not fit this candidate's planform. Largest that fits: 33.45 mm."),
+            // The area loop's own refusal ("This candidate's area could not be reached ...") was reached by none of 176 probed
+            // deltas (area 0.004-0.6 m², taper 0.05-1, radii 1-60 mm); this is the DSL-NOT-ASSESSED the rounded rebuild does
+            // reach, the flat edge settling inside a Build.
+            ("DSL-NOT-ASSESSED refusal", sharp with { Taper = 0.9, TipLeRadiusMm = 5, TipTeRadiusMm = 60 }, "DSL-NOT-ASSESSED | This tip chord could not be reached with these corner radii. Try a smaller corner radius."),
+            ("My sections snapshot, sharp", MySectionsDelta(), "56a2b6cc2b0ceb692350ff519cade19759883f46a9036a93be12f48525032103"),
+            ("My sections snapshot, both radii", MySectionsDelta() with { TipLeRadiusMm = 18, TipTeRadiusMm = 8 }, "cc650c9bbb95ddb1f7284d0a4df7d8e6f3909ed3fcc14d6066def1043604e050"),
+        };
+        var rebuilt = cases.Select(item => Rebuild(item.Delta)).ToArray();
+        for (int index = 0; index < cases.Length; index++) Console.WriteLine($"GOLDEN {cases[index].Name}: {rebuilt[index]}");
+        for (int index = 0; index < cases.Length; index++) Equal(cases[index].Golden, rebuilt[index]);
+        Equal(FoilSource.Parse(NotebookRecords.MaterializeCandidateDsl(legacy)).SurfaceHash, NotebookRecords.RebuiltSurfaceHash(legacy));
+        Equal((string?)null, NotebookRecords.RebuiltSurfaceHash(bounds));
     }
 
     /// <summary>
@@ -116,12 +156,21 @@ foilreq "1.0" {
         double sharpBuild = Median(() => NotebookRecords.MaterializeCandidateDsl(sharp));
         double roundedBuild = Median(() => NotebookRecords.MaterializeCandidateDsl(rounded));
         double typedTip = Median(() => ChordDimension.Evaluate(roundedDsl, new DimensionCommand("tip-chord", "#tip_chord + 2 mm")));
+        // Cold: each sample is a candidate the memo has never seen, as on the first read after a project opens.
+        int coldSample = 0;
+        double coldCheck = Median(() => NotebookRecords.RebuiltSurfaceHash(rounded with { AreaSquareMeters = rounded.AreaSquareMeters * (1.02 + ++coldSample * 1e-3) }));
         var fresh = rounded with { AreaSquareMeters = rounded.AreaSquareMeters * 1.01 };
-        var cold = System.Diagnostics.Stopwatch.StartNew();
         string? first = NotebookRecords.RebuiltSurfaceHash(fresh);
-        double coldCheck = cold.Elapsed.TotalMilliseconds;
         double warmCheck = Median(() => NotebookRecords.RebuiltSurfaceHash(fresh));
         Console.WriteLine($"MEASURE notebook candidate ms: sharp build {sharpBuild:F1}, rounded build {roundedBuild:F1}, rounded tip-chord typed {typedTip:F1}, store check cold {coldCheck:F1} warm {warmCheck:F2}");
+
+        // The rebuild's work, counted: a deterministic ceiling where the timings above are machine-dependent.
+        var work = RebuildWork.Start();
+        NotebookRecords.MaterializeCandidateDsl(rounded);
+        Console.WriteLine($"MEASURE notebook rounded rebuild work: builds {work.Builds}, parses {work.Parses}, rail samplings {work.RailSamplings}, patches {work.Patches}, assessments {work.Assessments}, area estimates {work.AreaEstimates}");
+        True(work.RailSamplings <= work.Builds, $"each seed's rails are sampled once, not once per patch: {work.RailSamplings} samplings for {work.Builds} builds");
+        True(work.Parses <= work.Builds + work.Patches, $"a build parses its seed once and a patch its result once: {work.Parses} parses for {work.Builds} builds and {work.Patches} patches");
+        True(work.Assessments <= 1, $"only the planform kept is assessed: {work.Assessments} assessments for {work.Builds} builds");
         Equal(FoilSource.Parse(NotebookRecords.MaterializeCandidateDsl(fresh)).SurfaceHash, first);
         Equal(first, NotebookRecords.RebuiltSurfaceHash(fresh with { DeltaHash = "stale" }));
         True(NotebookRecords.RebuiltSurfaceHash(fresh with { TipTeRadiusMm = null }) != first, "the memo is keyed by content, not the DeltaHash field");
@@ -535,15 +584,7 @@ foilreq "1.0" {
             Equal(true, Encoding.UTF8.GetByteCount(ch) <= NotebookRecords.MaxRawChunkUtf8Bytes);
 
         // 2. Custom "My sections" snapshot determinism (SurfaceHash_Rebuilt == SurfaceHash_Recorded).
-        var genRef = Catalog.Load().First(e => e.Id == "cfdw-surf-118");
-        string customDat = FoilSource.Utf8.GetString(genRef.Coordinates!);
-        var myCtx = new CandidateValidationContext(
-            AdmittedMySectionIds: new HashSet<string>(StringComparer.Ordinal) { "my-custom-wave-118" },
-            MySectionDatSnapshots: new Dictionary<string, string>(StringComparer.Ordinal) { ["my-custom-wave-118"] = customDat });
-        string myDeltaJson = """{"kind":"candidate-intent-delta","spanMeters":0.93,"areaSquareMeters":0.0845,"taper":0.34,"rootThicknessRatio":0.118,"anhedralDeg":-5.0,"washoutDeg":-1.2,"rootProfileId":"my-custom-wave-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"rootProfileId","tag":"Stated","valueDisplay":"my-custom-wave-118","reason":"My sections"}]}""";
-        var myDeltaRes = CandidateIntentValidator.Validate(myDeltaJson, myCtx);
-        Equal(true, myDeltaRes.IsValid);
-        var myDelta = myDeltaRes.Delta!;
+        var myDelta = MySectionsDelta();
         Equal(true, myDelta.CustomRootProfileSnapshotLines is { Count: > 0 });
 
         byte[] myDsl = NotebookRecords.MaterializeCandidateDsl(myDelta);
@@ -623,6 +664,20 @@ foilreq "1.0" {
         var badNbSurface = NotebookRecords.FinalizeSession(envOrig.Notebook with { Candidates = [badCand], Handoffs = [] });
         byte[] badSurfaceBytes = NativeProject.Encode(envOrig with { Notebook = badNbSurface });
         Refuses("DOC-INTEGRITY", () => NativeProject.Read(badSurfaceBytes));
+    }
+
+    /// <summary>A candidate whose root profile is a <c>My sections</c> entry, carried as an embedded coordinate snapshot.</summary>
+    private static CandidateIntentDelta MySectionsDelta()
+    {
+        var genRef = Catalog.Load().First(e => e.Id == "cfdw-surf-118");
+        string customDat = FoilSource.Utf8.GetString(genRef.Coordinates!);
+        var myCtx = new CandidateValidationContext(
+            AdmittedMySectionIds: new HashSet<string>(StringComparer.Ordinal) { "my-custom-wave-118" },
+            MySectionDatSnapshots: new Dictionary<string, string>(StringComparer.Ordinal) { ["my-custom-wave-118"] = customDat });
+        string myDeltaJson = """{"kind":"candidate-intent-delta","spanMeters":0.93,"areaSquareMeters":0.0845,"taper":0.34,"rootThicknessRatio":0.118,"anhedralDeg":-5.0,"washoutDeg":-1.2,"rootProfileId":"my-custom-wave-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"rootProfileId","tag":"Stated","valueDisplay":"my-custom-wave-118","reason":"My sections"}]}""";
+        var myDeltaRes = CandidateIntentValidator.Validate(myDeltaJson, myCtx);
+        Equal(true, myDeltaRes.IsValid);
+        return myDeltaRes.Delta!;
     }
 
     private static CandidateIntentDelta MakeValidDelta()

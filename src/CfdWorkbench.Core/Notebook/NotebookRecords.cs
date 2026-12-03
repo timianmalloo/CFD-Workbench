@@ -265,8 +265,9 @@ public static class NotebookRecords
     public static byte[] MaterializeCandidateDsl(CandidateIntentDelta delta, string foilName = "Notebook Candidate")
     {
         ArgumentNullException.ThrowIfNull(delta);
-        (string rootDat, string rootProv) = ResolveProfileDat(delta.RootProfileId, delta.CustomRootProfileSnapshotLines);
-        (string tipDat, string tipProv) = ResolveProfileDat(delta.TipProfileId, delta.CustomTipProfileSnapshotLines);
+        var catalog = new Lazy<IReadOnlyList<CatalogEntry>>(Catalog.Load);
+        (string rootDat, string rootProv) = ResolveProfileDat(delta.RootProfileId, delta.CustomRootProfileSnapshotLines, catalog);
+        (string tipDat, string tipProv) = ResolveProfileDat(delta.TipProfileId, delta.CustomTipProfileSnapshotLines, catalog);
 
         // One candidate planform at root chord `root`: the recipe seed, then (Ruling 282) the corner chord solved so the flat
         // tip edge is root × taper. Fit is judged on the solved planform; a seed the radii cannot round at all is refused
@@ -303,18 +304,18 @@ public static class NotebookRecords
                 tipCapRatio: delta.TipCapRatio,
                 cornerLeMeters: delta.TipLeRadiusMm / 1000.0,
                 cornerTeMeters: delta.TipTeRadiusMm / 1000.0);
+            RebuildWork.Current.Builds++;
+            RebuildWork.Current.Parses++;
             var parsed = FoilSource.Parse(raw);
             if (!parsed.IsParsed)
                 throw new ContractError(parsed.Diagnostics.FirstOrDefault()?.Code ?? "DSL-SYNTAX");
             if (parsed.Definition!.Corners.IsSharp) return parsed;
-            try { parsed = FoilSource.Parse(ChordDimension.WithFlatTipChord(raw, root * delta.Taper)); }
+            try { return ChordDimension.WithFlatTipChord(parsed, root * delta.Taper); }
             catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode)
             {
                 RequireCornersFit(parsed.Definition!);
                 throw;
             }
-            if (!parsed.IsParsed) throw new ContractError(parsed.Diagnostics.FirstOrDefault()?.Code ?? "DSL-SYNTAX");
-            return parsed;
         }
 
         var built = Build(delta.RootChordMeters);
@@ -325,6 +326,7 @@ public static class NotebookRecords
         if (!built.Definition!.Corners.IsSharp)
         {
             double target = delta.AreaSquareMeters, root = delta.RootChordMeters;
+            RebuildWork.Current.AreaEstimates++;
             double area = WingEstimates.From(built.Source, "notebook", 0).AreaSquareMeters, priorRoot = double.NaN, priorArea = double.NaN;
             for (int step = 0; Math.Abs(area - target) > AreaTolerance * target; step++)
             {
@@ -333,8 +335,11 @@ public static class NotebookRecords
                     throw new ContractError("DSL-NOT-ASSESSED", "This candidate's area could not be reached with these tip corner radii.");
                 (priorRoot, priorArea, root) = (root, area, next);
                 built = Build(root);
+                RebuildWork.Current.AreaEstimates++;
                 area = WingEstimates.From(built.Source, "notebook", 0).AreaSquareMeters;
             }
+            // Only the planform kept is assessed; the intermediate ones exist to find its root chord.
+            ChordDimension.RequireCertified(built);
         }
         RequireCornersFit(built.Definition!);
         return FoilSource.MaterializeIds(built);
@@ -491,7 +496,8 @@ public static class NotebookRecords
         return $"{disc}{massPart}{spanPart}";
     }
 
-    private static (string DatText, string Provenance) ResolveProfileDat(string profileId, IReadOnlyList<string>? snapshotLines)
+    private static (string DatText, string Provenance) ResolveProfileDat(string profileId, IReadOnlyList<string>? snapshotLines,
+        Lazy<IReadOnlyList<CatalogEntry>> catalog)
     {
         if (snapshotLines is { Count: > 0 })
         {
@@ -499,7 +505,7 @@ public static class NotebookRecords
             return (dat, "my:" + profileId);
         }
 
-        var entry = Catalog.Load().FirstOrDefault(e => string.Equals(e.Id, profileId, StringComparison.OrdinalIgnoreCase))
+        var entry = catalog.Value.FirstOrDefault(e => string.Equals(e.Id, profileId, StringComparison.OrdinalIgnoreCase))
             ?? throw new ContractError("CAT-UNAVAILABLE", $"Profile '{profileId}' is not in the admitted catalog and has no embedded snapshot.");
         if (entry.DisabledReason is not null || entry.Coordinates is null)
             throw new ContractError("CAT-UNAVAILABLE", entry.DisabledReason ?? $"Profile '{profileId}' is unavailable.");
