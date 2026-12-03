@@ -3243,3 +3243,12 @@ not added to every-push checks. This register remains an always-loaded control.
 
   The counts it would assert were observed on the unfixed code: 2 / 4 / 2 / 6 / 1 per held frame. The test itself is not written yet, so it has not been seen failing. Register-only until P6 lands.
   P0 puts the same counts on `gesture.end`, so an operator sees the fan-out from telemetry.
+
+**HOLD-RECOMPUTED-FROM-MOVING-INPUT · 2026-12-03 · Closed (control landed, track H, P4a) · A held state is searched again on every frame from the current input instead of kept once reached, so the "hold" moves whenever the input moves in a new direction.**
+- **Signature:** a per-frame limit search (bisection, clamp along a ray) whose input is the press→pointer ray of *this* frame, with no state that says "already held". A 2-D drag past a limit whose ray turns as the pointer moves. A check that sends a second past-limit frame on the *same* ray, so it cannot see the drift.
+- **Instance:** `HoldAtCorner` (`AuthoringSession.cs`, Rulings 285/288) bisected along each frame's ray. The §4.3 drag (`docs/investigations/held-drag-frame-cost.md`) crept about +7 µm span and −36 µm ordinate per frame and rewrote about 1,500 bytes, so no held frame was a no-op. Red on the unfixed code: `blend LE held frame 1: the bytes are the first held frame's (span 208.080 µm, ordinate -1138.000 µm off)`. `TipCorner_285_InteriorDragHoldsAtFlat…` passed throughout because its "further" frame lies on the first frame's ray.
+- **Siblings:**
+  - Fixed by the same change: group drags (they share `UpdateGestureCore` and `HoldAtCorner`).
+  - Inferred stationary, not tested: the end hold (`HoldAtChordLimit` clamps the end's ordinate delta only, a 1-D search on an axis whose span is fixed) and the corner radius handle (`TipCornerDrag.RadiusAt`, 1-D on the handle ordinate).
+- **Why it survived:** the hold was specified as a place on the gesture parameter (Ruling 285), not as a place in the plane; and every hold check probed one ray.
+- **Control (rung: automated test):** `TipCorner_290_HeldDragSticksAtTheLimitAndFreesInside` (Core). Four cases (blend start LE/TE, flat minimum LE/TE), a ray that turns every frame, 80 held frames each asserting the limit, off-press, within 1 µm of the release path's limit (`TipCornerMath.TryEffective`), identical bytes and position, and no new generation; then free inside and a held release. Fix: Ruling 290's stick, `gestureHold` keyed by the held draft generation.

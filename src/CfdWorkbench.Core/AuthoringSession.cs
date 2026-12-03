@@ -828,6 +828,8 @@ public sealed class AuthoringSession : IDisposable
     private string[] gestureMembers = [];
     /// <summary>Rulings 285/288: the corner guard of the gesture it was read for (it depends only on the press), so a frame costs one blend.</summary>
     private (string DraftId, CornerGuard? Guard)? gestureCorner;
+    /// <summary>Ruling 290: the corner-held frame of the gesture and the draft generation it wrote; cleared by any frame that is not corner-held.</summary>
+    private (long Generation, (Dictionary<int, (double Eta, double Aft)> Moved, bool Clamped, GestureLimit? Limit) Frame)? gestureHold;
     private SessionDraft BeginPointGestureCore(string draftId, string curve, string vertexId) => BeginGestureCore(draftId, curve, [vertexId]);
 
     /// <summary>Design group-move-node-m §6. The group is the one-member case widened: same draft, same admission.</summary>
@@ -868,7 +870,7 @@ public sealed class AuthoringSession : IDisposable
             retiredDraftIds.Add(draftId);
             draft = new(draftId, current!, 0, curve, vertexIds[0], CurrentBytes);
             gestureMembers = [.. members];
-            gestureDraftId = draftId; gestureFrames = 0; gestureStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+            gestureDraftId = draftId; gestureFrames = 0; gestureHold = null; gestureStarted = System.Diagnostics.Stopwatch.GetTimestamp();
             return Copy(draft);
         }
     }
@@ -965,17 +967,29 @@ public sealed class AuthoringSession : IDisposable
             // Rulings 285 and 288: the end hold already rebuilt the blends for a frame that moves an end; any other frame on a
             // rounded wing holds here, on the gesture parameter, at the flat minimum or the blend-start limit, whichever binds first.
             bool endChecked = !handleAlone && (frame.Moved.ContainsKey(0) || frame.Moved.ContainsKey(tipIndex));
+            bool cornerHeld = false;
             if (!endChecked && GestureCornerGuard() is { } guard && guard.Binding(frame.Moved) is { } binding)
             {
+                // Ruling 290: a held drag sticks. While the draft is still the held frame, a frame past the limit keeps it: the
+                // same bytes and generation, so the hold neither creeps along a turning pointer ray nor mints a new draft.
+                if (gestureHold is { } hold && hold.Generation == generation) { gestureFrames++; return Emit(hold.Frame); }
                 if (HoldAtCorner(guard, binding) is not { } held) return new(Copy(draft), selected.SpanMeters, selected.Ordinate, [], true);
                 frame = held;
+                cornerHeld = true;
             }
             byte[] patched = PatchGesture(BaseParsed(), draft.Rail, frame.Moved);
             draft = draft with { Generation = generation + 1, Bytes = patched };
+            gestureHold = cornerHeld ? (draft.Generation, frame) : null;
             gestureFrames++;
-            var resolved = frame.Moved[grabbed];
-            return new(Copy(draft), resolved.Eta * halfSpan, resolved.Aft, frame.Moved.Keys.Order().Select(index => rail.Points[index].Id).ToArray(), frame.Clamped) { Limit = frame.Limit };
+            return Emit(frame);
 
+            GestureFrame Emit((Dictionary<int, (double Eta, double Aft)> Moved, bool Clamped, GestureLimit? Limit) emitted)
+            {
+                var resolved = emitted.Moved[grabbed];
+                return new(Copy(draft), resolved.Eta * halfSpan, resolved.Aft, emitted.Moved.Keys.Order().Select(index => rail.Points[index].Id).ToArray(), emitted.Clamped) { Limit = emitted.Limit };
+            }
+
+            // Run on the frame that first holds only (Ruling 290: later frames past the limit keep its result).
             // The largest step of the drag's own quanta (1 µm, 1e-7 η) from the press toward this frame that the guard
             // admits, as a frame the drag resolves: both axes scale together, and handles and spacing resolve as in a
             // free frame. The press (step 0) is admitted, so the release never meets either refusal. The hold names the
