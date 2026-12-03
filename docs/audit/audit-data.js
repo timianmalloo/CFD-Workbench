@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-03T18:30:53Z",
+  "generated": "2026-12-03T18:40:09Z",
   "audit": [
     {
       "actor": null,
@@ -47127,6 +47127,35 @@ window.AUDIT_DATA = {
         "branch": "feat/eval-gate-hardening-port",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M8YK9W0ZJNEQA5A6K99BTFGM",
+      "shortname": "join-track-f-eval-gate-port",
+      "datetime": "2026-12-03T18:40:09Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "the join of feat/eval-gate-hardening-port into main",
+      "summary": "Track F: fda3aeff cherry-picked (-x) from feat/guided-ai-and-eval-hardening; COPY-968..972 renumbered to 961..965 (proposed, not approved); new checks Core 4/4, Analysis 3/3, Cli 1/1, Desktop wave11-ai 10/10. Guided assistant stays on its branch (pushed to origin as backup). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/eval-gate-hardening/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join feat/eval-gate-hardening-port into main locally (coordination-tip-corner-followups)",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-03T18:31:45Z",
+      "duration_seconds": 504.0
     }
   ],
   "changes": [
