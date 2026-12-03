@@ -126,6 +126,11 @@ foilreq "1.0" {
         };
         var rebuilt = cases.Select(item => Rebuild(item.Delta)).ToArray();
         for (int index = 0; index < cases.Length; index++) Console.WriteLine($"GOLDEN {cases[index].Name}: {rebuilt[index]}");
+        // A mismatch prints the rebuilt text, so a run on another platform can be diffed line by line against this one.
+        for (int index = 0; index < cases.Length; index++)
+            if (cases[index].Golden != rebuilt[index] && !rebuilt[index].Contains(" | "))
+                foreach (string line in System.Text.Encoding.UTF8.GetString(NotebookRecords.MaterializeCandidateDsl(cases[index].Delta)).Split('\n'))
+                    Console.WriteLine($"GOLDEN-TEXT {cases[index].Name}: {line}");
         for (int index = 0; index < cases.Length; index++) Equal(cases[index].Golden, rebuilt[index]);
         Equal(FoilSource.Parse(NotebookRecords.MaterializeCandidateDsl(legacy)).SurfaceHash, NotebookRecords.RebuiltSurfaceHash(legacy));
         Equal((string?)null, NotebookRecords.RebuiltSurfaceHash(bounds));
