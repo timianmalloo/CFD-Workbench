@@ -40,6 +40,9 @@ unset CFD_VERTICES_GC_PROBE
 for v in $(compgen -e | grep '^CFD_OWNER_STRIPPING_'); do unset "$v"; done
 # The Desktop harness's own log (SUITE-TIME, MARGIN, INFO timing lines): dotnet test prints it only when a check fails.
 export CFD_DESKTOP_HARNESS_LOG="$scratch/Desktop-harness.log"
+# Every project's whole harness output, written when its run ends (<Project>-harness.log; Desktop's overwrites the tee above
+# with the same lines plus stderr). dotnet test keeps only the last 40 lines of a red run.
+export CFD_HARNESS_LOG_DIR="$scratch"
 
 started=$SECONDS
 if ! dotnet build CFDWorkbench.slnx -c "$configuration" -nologo -v q; then
