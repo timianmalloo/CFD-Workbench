@@ -1,2 +1,3 @@
 {"agent": "claude-tip-corner-owner", "at": 1796339476.7430093, "kind": "session-start", "path": "-", "seq": 1, "session": "track-g", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-perf-gesture-fanout"}
 {"action": "add", "agent": "track-g", "at": 1796339762.1894166, "deadline_at": 1796340662.1894166, "id": "req-01M8Z3310EYEPKGWAQV69EX8AP", "kind": "request", "path": "-", "seq": 2, "session": "track-g", "to": "claude-tip-corner-owner", "type": "request", "wi": "WI-0"}
+{"action": "expire", "agent": "track-g", "at": 1796340673.9547298, "deadline_at": 1796340662.1894166, "id": "req-01M8Z3310EYEPKGWAQV69EX8AP", "kind": "request", "outcome": "fallback", "path": "-", "seq": 3, "session": "track-g", "type": "request", "wi": "WI-0"}

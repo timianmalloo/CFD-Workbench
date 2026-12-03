@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-03T23:27:55Z",
+  "generated": "2026-12-03T23:37:20Z",
   "audit": [
     {
       "actor": null,
@@ -47329,6 +47329,35 @@ window.AUDIT_DATA = {
       "compiled": false,
       "goal": "Once an LE/TE point drag holds at the flat-minimum or blend-start limit, every further frame past the limit yields identical geometry at the limit; moving back inside frees the point; a release while held commits the held position",
       "done_when": "Track H exit evidence 1-5 hold: 80-frame stick check red then green for blend LE/TE and flat LE/TE, generation behaviour reported, TipCorner_* and full Core harness green in Release, --rounded-tips Desktop suite green in Release, audit entry committed"
+    },
+    {
+      "id": "al-01M8Z4A0VX14YHXWAX01W6ESQW",
+      "shortname": "join-track-h-stable-hold",
+      "datetime": "2026-12-03T23:37:19Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "the join of fix/stable-hold-at-limit into main",
+      "summary": "Track H: a corner-held drag keeps its first held frame (same bytes, position, Limit and generation) while the pointer stays past the limit; moving inside frees it; release commits the held position. TipCorner_290 red (creep 208 um span / -1138 um ordinate by frame 1) then green over 80 frames x 4 cases; held point 0.18-0.47 um short of the limit. Core 1086/0, rounded-tips 23/0. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/held-drag-frame-fixes.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join fix/stable-hold-at-limit into main locally (coordination-held-drag-frame-fixes)",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-03T23:28:50Z",
+      "duration_seconds": 509.0
     }
   ],
   "changes": [
