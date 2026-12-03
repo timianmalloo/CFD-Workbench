@@ -4,10 +4,10 @@
 #   bash tools/run-tests.sh [Release|Debug] [--no-desktop]
 #
 # The four C# test projects are xunit v3 assemblies around console harnesses (tests/HarnessTests.cs): `dotnet test` runs each
-# harness once and reports every PASS/FAIL/SKIP line as one test, plus the harness's exit code. The projects run in parallel
-# after one build, each into its own log under .tmp-tests/. A project that passes without one succeeded test fails: an exit
-# code is not a result. Python suites under tests/test_*.py run afterwards when any exist. Exit 0 when everything passed,
-# 1 otherwise.
+# harness once and reports every PASS/FAIL/SKIP line as one test, plus the harness's exit code. After one build Core and
+# Desktop run in parallel, then Analysis and Cli beside Core once Desktop ends; each writes its own log under .tmp-tests/.
+# A project that passes without one succeeded test fails: an exit code is not a result. Python suites under tests/test_*.py
+# run afterwards when any exist. Exit 0 when everything passed, 1 otherwise.
 #
 # TMPDIR is set to a directory under the repository because the store tests refuse symlinked paths and macOS /tmp is one.
 set -uo pipefail
@@ -38,6 +38,8 @@ unset CFD_COMPARE_ENCODE_TIMING 2>/dev/null || true
 unset CFD_SF2_TIMING 2>/dev/null || true
 unset CFD_VERTICES_GC_PROBE
 for v in $(compgen -e | grep '^CFD_OWNER_STRIPPING_'); do unset "$v"; done
+# The Desktop harness's own log (SUITE-TIME, MARGIN, INFO timing lines): dotnet test prints it only when a check fails.
+export CFD_DESKTOP_HARNESS_LOG="$scratch/Desktop-harness.log"
 
 started=$SECONDS
 if ! dotnet build CFDWorkbench.slnx -c "$configuration" -nologo -v q; then
@@ -46,15 +48,30 @@ if ! dotnet build CFDWorkbench.slnx -c "$configuration" -nologo -v q; then
 fi
 echo "build $((SECONDS - started)) s ($configuration)"
 
-projects=(Core Analysis Desktop Cli)
+projects=(Core Desktop Analysis Cli)
 if [ "$no_desktop" -eq 1 ]; then projects=(Core Analysis Cli); echo "== CfdWorkbench.Desktop.Tests: not run (--no-desktop: needs a display)"; fi
-pids=()
-for project in "${projects[@]}"; do
+# Desktop runs first beside Core alone, on half the processors; Analysis and Cli start when it ends. Core is the critical
+# path (about 7.5 min against Desktop's 2-3), so the wall does not grow. 2026-12-03, 20-core laptop: a suite child uses
+# about 1.7 cores, so the harness default (5/8, 12 slots) holds the machine at 97-99 % CPU alone. Beside all three
+# projects it starved the dispatcher check Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive past 400 ms
+# (419, 590, 1070 ms); beside Core's middle minutes the optimize check reached 23-31 s of its 30 s wait. An explicit
+# CFD_DESKTOP_SLOTS still wins.
+cpus=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)
+export CFD_DESKTOP_SLOTS_BASELINE=$(( cpus > 1 ? cpus / 2 : 1 ))
+pids=(); statuses=(); desktop=
+reap() { local status=0; wait "${pids[$1]}" || status=$?; statuses[$1]=$status; }
+for index in "${!projects[@]}"; do
+  project="${projects[$index]}"
+  if [ "$project" = Analysis ] && [ -n "$desktop" ]; then
+    reap "$desktop"
+    echo "Analysis and Cli start at $((SECONDS - started)) s, after Desktop ran on $CFD_DESKTOP_SLOTS_BASELINE slots"
+  fi
+  [ "$project" = Desktop ] && desktop=$index
   (
     dotnet test "tests/CfdWorkbench.$project.Tests/CfdWorkbench.$project.Tests.csproj" -c "$configuration" --no-build \
       > "$scratch/$project.log" 2>&1
   ) &
-  pids+=("$!")
+  pids[$index]=$!
 done
 
 # The run summary dotnet test prints: "  total: N", "  failed: N", "  succeeded: N", "  skipped: N" on their own lines here, or
@@ -66,8 +83,8 @@ count() {
 failed=0
 for index in "${!projects[@]}"; do
   project="${projects[$index]}"
-  status=0
-  wait "${pids[$index]}" || status=$?
+  [ -n "${statuses[$index]:-}" ] || reap "$index"
+  status=${statuses[$index]}
   log="$scratch/$project.log"
   succeeded=$(count "$log" succeeded); skipped=$(count "$log" skipped); failures=$(count "$log" failed)
   echo "== CfdWorkbench.$project.Tests: ${succeeded:-0} passed, ${skipped:-0} skipped, ${failures:-0} failed, exit $status"

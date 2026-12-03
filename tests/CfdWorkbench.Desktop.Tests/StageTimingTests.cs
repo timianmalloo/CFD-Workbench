@@ -29,6 +29,39 @@ public static class StageTimingTests
                     throw new Exception($"SPAWN-START {i} is not '<mode> elapsed_ms=<n>' for {modes[i]}: {starts[i]}");
             if (exit != 0 || started.Count != 3) throw new Exception($"exit {exit}, ran {started.Count} children");
         });
+        // Track B (item 3): a suite at or above 75 % of its child limit prints MARGIN, so a creeping suite shows before the
+        // 120 s kill. The limit comes through SpawnWith's env, so 200 s moves the line. Ring: fast (pure). Cost: under 5 ms.
+        DesktopChecks.Check("Spawn_SuiteAtOrAbove75PercentOfChildLimit_PrintsMargin", () =>
+        {
+            var seconds = new Dictionary<string, double> { ["--low"] = 89.88, ["--at"] = 90.0, ["--high"] = 108.0 };
+            string[] Margins(string limit)
+            {
+                var output = new StringWriter();
+                DesktopChecks.SpawnWith(output, TextWriter.Null, mode => ([], 0, seconds[mode]), ["--low", "--at", "--high"],
+                    k => k == "CFD_TEST_CHILD_TIMEOUT_SECONDS" ? limit : null);
+                return output.ToString().Split('\n').Select(l => l.TrimEnd()).Where(l => l.StartsWith("MARGIN ", StringComparison.Ordinal)).ToArray();
+            }
+            string[] expected = ["MARGIN --at 90.0 s is 75.0 % of the 120 s child limit", "MARGIN --high 108.0 s is 90.0 % of the 120 s child limit"];
+            string[] at120 = Margins("120"), at200 = Margins("200");
+            if (!at120.SequenceEqual(expected) || at200.Length != 0)
+                throw new Exception($"120 s: [{string.Join(" | ", at120)}]; 200 s: [{string.Join(" | ", at200)}]");
+        });
+        // Track B (item 3): the parent turns a child's SPLIT-PARTS line into seconds against the wall it measured; a line it cannot
+        // read is named not-recorded, never a number. Ring: fast (pure). Cost: under 5 ms.
+        DesktopChecks.Check("Spawn_ChildSplitParts_PrintsStartupSplitAgainstWall", () =>
+        {
+            string Split(string parts)
+            {
+                var output = new StringWriter();
+                DesktopChecks.SpawnWith(output, TextWriter.Null, _ => ([(false, parts)], 0, 10.0), ["--a"], _ => null);
+                return output.ToString().Split('\n').Select(l => l.TrimEnd()).Single(l => l.StartsWith("STARTUP-SPLIT ", StringComparison.Ordinal));
+            }
+            string good = Split("SPLIT-PARTS process_start_ms=400 avalonia_ms=1500 fixture_ms=600 checks_ms=7000");
+            string bad = Split("SPLIT-PARTS process_start_ms=x");
+            if (good != "STARTUP-SPLIT --a process-start 0.4 s, avalonia 1.5 s, fixture 0.6 s, checks 7.0 s; sum 9.5 of 10.0 s wall (95.0 %)" ||
+                bad != "STARTUP-SPLIT --a not-recorded: SPLIT-PARTS process_start_ms=x")
+                throw new Exception(good + " | " + bad);
+        });
         // Track DTJ: the child-slot count is per host. Ring: fast (in-process, pure). Cost: under 5 ms.
         DesktopChecks.Check("DesktopSlots_EnvBaselineDefault_AndRefusals", () =>
         {

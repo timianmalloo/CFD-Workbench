@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-03T00:45:57Z",
+  "generated": "2026-12-03T17:45:26Z",
   "audit": [
     {
       "actor": null,
@@ -46911,6 +46911,30 @@ window.AUDIT_DATA = {
       "fan_out": 4,
       "started_at": "2026-12-02T23:00:40Z",
       "duration_seconds": 6316.0
+    },
+    {
+      "id": "al-01M8YG5P910E518CP5QNY2CJMS",
+      "shortname": "track-b-harness-margin-gate-contention",
+      "datetime": "2026-12-03T17:45:26Z",
+      "session": "track-b",
+      "prompt": "Track B of docs/coordination/tip-corner-followups.md: unblock the join gate's dispatcher-starvation failure without weakening the check, then the MARGIN line and start-up split.",
+      "summary": "Gate contention: Desktop's 12 slots beside Core+Analysis+Cli starved the 400 ms dispatcher check (419/590/1070 ms). run-tests.sh now runs Desktop first beside Core on cpus/2 slots, then Analysis and Cli: worst gaps 60/54/58 ms, optimize check 16.8-17.6 s of 30, wall 443-457 s (was 457-467), 3/3 green. MARGIN line at >=75% of the env-injected child limit (red at 90% on old code; 74.9 none, 75.0/90 one). STARTUP-SPLIT sums 97.5-99.9% of wall; start-up ~1 s per child, no fix warranted.",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "tools/run-tests.sh"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join gate reliably green without weakening the check; MARGIN line and start-up split measured",
+      "done_when": "3 full run-tests.sh runs green with worst gap recorded; MARGIN red then green; split sums within 5%",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-03T16:05:03Z",
+      "duration_seconds": 6023.0
     }
   ],
   "changes": [
@@ -51225,6 +51249,15 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01M8WFPMER95S7NTEMPCF59YA8",
       "session": "operator"
+    },
+    {
+      "id": "mail-01M8WPBZKWYT8R2FXV4A7ANY3Q",
+      "ts": "2026-12-03T00:55:15Z",
+      "from": "track-a",
+      "to": "claude-tip-corner-owner",
+      "kind": "decision-request",
+      "ref": "req-01M8WPBZKA5STE0WBDWDW0DR5C",
+      "session": "track-a"
     }
   ]
 };

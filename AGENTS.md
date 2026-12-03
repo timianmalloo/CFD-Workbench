@@ -22,6 +22,9 @@ the managed block below.
   `tests/CfdWorkbench.Desktop.Tests/bin/Release/net10.0/CfdWorkbench.Desktop.Tests.exe --harness`. Debug runs a suite
   1.2–3× slower and trips the 120 s child limit and the 30 s async waits, so use Debug only for single checks or one
   suite flag (`CFD_TEST_ONLY=...` with e.g. `--rounded-tips`).
+- `run-tests.sh` runs Desktop first beside Core on half the processors, then Analysis and Cli, and keeps the full Desktop
+  log in `.tmp-tests/Desktop-harness.log` (`MARGIN`, `SUITE-TIME`, `STARTUP-SPLIT`): 12 slots beside co-load starved
+  the 400 ms dispatcher check and the optimize check's 30 s wait (track B, 2026-12-03).
 - A proof folder is a short note plus the script that reproduces it (`docs/proof/wsl-preflight` is the shape);
   large captures stay out of git. Windows-facing work is bash in WSL or Git bash, never PowerShell.
 

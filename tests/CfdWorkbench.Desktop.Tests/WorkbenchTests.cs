@@ -24,6 +24,11 @@ internal static class DesktopHarness
 {
     public static async Task<int> Run(string[] args)
     {
+        // A full run also writes its log to the file tools/run-tests.sh names: dotnet test shows harness output only when a
+        // check fails, so a green gate's SUITE-TIME, MARGIN and INFO timing lines would otherwise reach no one.
+        if (args.Length == 0 && Environment.GetEnvironmentVariable("CFD_DESKTOP_HARNESS_LOG") is { Length: > 0 } harnessLog)
+            Console.SetOut(new TeeWriter(Console.Out, new StreamWriter(harnessLog) { AutoFlush = true }));
+        CfdWorkbench.Desktop.Tests.DesktopChecks.MarkMainEntry();
         var failureProbe = args.FirstOrDefault(arg => arg.StartsWith(CfdWorkbench.Desktop.Tests.SelfLaunchTests.FailureProbe, StringComparison.Ordinal));
         // The harness prints a crash's message and frame (the Windows ring died with the type only); the failure probe keeps the product shape.
         StartupFailure.Install(detail: failureProbe is null);
@@ -662,6 +667,16 @@ internal static class DesktopHarness
     }
 }
 
+/// <summary>Writes every character to both writers: the harness's stdout and its log file.</summary>
+sealed class TeeWriter(TextWriter first, TextWriter second) : TextWriter
+{
+    public override Encoding Encoding => first.Encoding;
+    public override void Write(char value) { first.Write(value); second.Write(value); }
+    public override void Write(string? value) { first.Write(value); second.Write(value); }
+    public override void WriteLine(string? value) { first.WriteLine(value); second.WriteLine(value); }
+    public override void Flush() { first.Flush(); second.Flush(); }
+}
+
 sealed class UncertainStore : IProjectStore
 {
     private byte[]? image;
@@ -746,7 +761,48 @@ namespace CfdWorkbench.Desktop.Tests
         /// Ruling 177 (2) / 182: the in-process scale a window check ran at, printed once per mode before its first check, on pass as
         /// well as fail. A probe window gives the scale the checks' own windows get; the line reads the same on the Mac and the PC.
         /// </summary>
-        public static void PrintScaleContext(string mode) => Console.WriteLine(ScaleContextLine(mode));
+        public static void PrintScaleContext(string mode)
+        {
+            if (avaloniaReady == 0) avaloniaReady = System.Diagnostics.Stopwatch.GetTimestamp();   // every window mode calls this right after SetupWithoutStarting
+            Console.WriteLine(ScaleContextLine(mode));
+        }
+
+        // Track B (item 3): where one child's wall time goes, marked as the child passes each point. Stopwatch timestamps; 0 = not reached.
+        private static long mainEntryMs, mainEntry, avaloniaReady, firstCheck, lastCheckEnd;
+
+        /// <summary>Marks the harness entry: the time since the OS started the process, and the clock the other parts read from.</summary>
+        public static void MarkMainEntry()
+        {
+            mainEntryMs = long.Parse(HarnessElapsedMs(), System.Globalization.CultureInfo.InvariantCulture);
+            mainEntry = System.Diagnostics.Stopwatch.GetTimestamp();
+        }
+
+        /// <summary>
+        /// The child's own parts, printed as it exits: process start (OS start to harness entry), Avalonia start-up (entry to the
+        /// first scale line; 0 in a mode that opens no window), fixture (to the first check) and checks (first check start to last end).
+        /// </summary>
+        private static string SplitPartsLine()
+        {
+            static long Ms(long from, long to) => from == 0 || to == 0 ? 0 : (long)System.Diagnostics.Stopwatch.GetElapsedTime(from, to).TotalMilliseconds;
+            long avaloniaEnd = avaloniaReady != 0 ? avaloniaReady : mainEntry;
+            return $"SPLIT-PARTS process_start_ms={mainEntryMs} avalonia_ms={Ms(mainEntry, avaloniaEnd)} fixture_ms={Ms(avaloniaEnd, firstCheck)} checks_ms={Ms(firstCheck, lastCheckEnd)}";
+        }
+
+        /// <summary>The parent's STARTUP-SPLIT line: a child's four parts in seconds, their sum, and the sum's share of the wall it measured.</summary>
+        public static string StartupSplitLine(string mode, string parts, double wallSeconds)
+        {
+            try
+            {
+                var seconds = parts.Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(field => field.Split('='))
+                    .ToDictionary(field => field[0], field => double.Parse(field[1], System.Globalization.CultureInfo.InvariantCulture) / 1000);
+                double sum = seconds["process_start_ms"] + seconds["avalonia_ms"] + seconds["fixture_ms"] + seconds["checks_ms"];
+                return FormattableString.Invariant($"STARTUP-SPLIT {mode} process-start {seconds["process_start_ms"]:F1} s, avalonia {seconds["avalonia_ms"]:F1} s, fixture {seconds["fixture_ms"]:F1} s, checks {seconds["checks_ms"]:F1} s; sum {sum:F1} of {wallSeconds:F1} s wall ({100 * sum / wallSeconds:F1} %)");
+            }
+            catch (Exception error) when (error is FormatException or KeyNotFoundException or IndexOutOfRangeException)
+            {
+                return $"STARTUP-SPLIT {mode} not-recorded: {parts}";
+            }
+        }
 
         /// <summary>The line <see cref="PrintScaleContext"/> prints; a field a platform cannot answer reads <c>not-recorded</c>, never a guess.</summary>
         public static string ScaleContextLine(string mode)
@@ -883,6 +939,7 @@ namespace CfdWorkbench.Desktop.Tests
                 string[] unmatched = only is null ? [] : only.Length == 0 ? ["(empty selector)"] : only.Where(prefix => !matched.Contains(prefix)).ToArray();
                 foreach (string prefix in unmatched) Console.WriteLine("FAIL SELECTOR " + prefix + " matched no check");
                 ClearInFlight();   // a clean exit leaves no note, so only a killed child's note is ever read
+                Console.WriteLine(SplitPartsLine());
                 bool emptyPart = part is not null && only is null && ran == 0;
                 if (part is { } p)
                 {
@@ -905,6 +962,7 @@ namespace CfdWorkbench.Desktop.Tests
             // After the selector, so a prefix counts as matched in every part and a subset run splits like a full one.
             if (part is { } p && registered++ % p.Count != p.Index - 1) return;
             ran++;
+            if (firstCheck == 0) firstCheck = System.Diagnostics.Stopwatch.GetTimestamp();
             RecordInFlight(name);
             // Test-runner boundary: report unexpected exceptions as failures and continue. The STACK line keeps a one-off
             // flake debuggable from the log alone: a job queued by an earlier check surfaces inside this check's
@@ -920,6 +978,7 @@ namespace CfdWorkbench.Desktop.Tests
             }
             // Per-check wall time, for the Desktop CPU profile (B5); not read by check-test-costs.py.
             Console.WriteLine("COST " + name + " " + System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
+            lastCheckEnd = System.Diagnostics.Stopwatch.GetTimestamp();
         }
 
         /// <summary>
@@ -947,7 +1006,7 @@ namespace CfdWorkbench.Desktop.Tests
 
         /// <summary>
         /// The child-slot count and where it came from. CFD_DESKTOP_SLOTS (1..modes, else ArgumentException, never clamped) beats
-        /// CFD_DESKTOP_SLOTS_BASELINE (tools/run-tests.sh sets it from the host's limit.desktop_slots line; capped at the mode count),
+        /// CFD_DESKTOP_SLOTS_BASELINE (a host's limit.desktop_slots value; tools/run-tests.sh clears it; capped at the mode count),
         /// which beats the Mac-tuned ProcessorCount * 5 / 8.
         /// </summary>
         public static (int Slots, string Source) ResolveSlots(Func<string, string?> env, int cpus, int modeCount)
@@ -978,6 +1037,7 @@ namespace CfdWorkbench.Desktop.Tests
             var getEnv = env ?? Environment.GetEnvironmentVariable;
             string[] wrapper = (getEnv(SelfLaunch.WrapperVariable) ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
             bool wrapped = wrapper.Length > 0;
+            int childLimit = ChildLimitSeconds(getEnv);
             try
             {
                 (int count, string source) = ResolveSlots(getEnv, cpus ?? Environment.ProcessorCount, modes.Length);
@@ -1021,6 +1081,10 @@ namespace CfdWorkbench.Desktop.Tests
                 foreach (var (error, text) in lines) (error ? errors : output).WriteLine(text);
                 output.WriteLine($"SUITE {modes[index]} exit {childExit}");
                 output.WriteLine(FormattableString.Invariant($"SUITE-TIME {modes[index]} {seconds:F1} s"));
+                if (seconds >= childLimit * 0.75)
+                    output.WriteLine(FormattableString.Invariant($"MARGIN {modes[index]} {seconds:F1} s is {100 * seconds / childLimit:F1} % of the {childLimit} s child limit"));
+                string? splitParts = lines.LastOrDefault(line => !line.Error && line.Text.StartsWith("SPLIT-PARTS ", StringComparison.Ordinal)).Text;
+                if (splitParts is not null) output.WriteLine(StartupSplitLine(modes[index], splitParts, seconds));
                 string[] spec = modes[index].Split(' ');
                 if (spec.Length > 1)
                 {
@@ -1055,7 +1119,11 @@ namespace CfdWorkbench.Desktop.Tests
         }
 
         internal static (List<(bool Error, string Text)> Lines, int ExitCode, double Seconds) RunBuffered(string mode) =>
-            RunBufferedWithin(mode, int.TryParse(Environment.GetEnvironmentVariable("CFD_TEST_CHILD_TIMEOUT_SECONDS"), out int seconds) && seconds > 0 ? seconds : 120);
+            RunBufferedWithin(mode, ChildLimitSeconds(Environment.GetEnvironmentVariable));
+
+        /// <summary>The child limit in seconds: CFD_TEST_CHILD_TIMEOUT_SECONDS when a positive whole number, else 120. One reader for the kill and the MARGIN line.</summary>
+        public static int ChildLimitSeconds(Func<string, string?> env) =>
+            int.TryParse(env("CFD_TEST_CHILD_TIMEOUT_SECONDS"), out int seconds) && seconds > 0 ? seconds : 120;
 
         /// <summary>The environment variable that carries a child's in-flight sidecar path (PVH, WAIT-UNBOUNDED-A).</summary>
         private const string InFlightVariable = "CFD_TEST_INFLIGHT_FILE";

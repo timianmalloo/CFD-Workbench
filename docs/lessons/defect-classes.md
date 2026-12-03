@@ -3186,3 +3186,9 @@ not added to every-push checks. This register remains an always-loaded control.
   - plan-canvas and section-editor run as three parts each, ordered longest first by the measured times.
   - The limits stay hang detectors and are not raised.
 - **Follow-up:** a harness line that names any suite above about 75 % of its limit would turn the shrinking margin into a visible signal before it becomes a timeout.
+- **Landed 2026-12-03 (track B):** the Desktop harness prints `MARGIN <mode> <s> is <pct> % of the <limit> s child limit` at or above 75 %, read through the same `ChildLimitSeconds` as the kill (red first: no line at 90 % on the old code). A green gate printed no harness line at all, because `dotnet test` shows harness output only on a failure. `run-tests.sh` now keeps the full log in `.tmp-tests/Desktop-harness.log`, so MARGIN, SUITE-TIME and `STARTUP-SPLIT` reach a reader.
+- **Sibling instance (load, not host): a latency limit calibrated with Desktop alone, applied under the gate's co-load.** The dispatcher check `Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive` (worst gap < 400 ms) failed two joins at 419 and 590 ms.
+  - Measured on the 20-core ARM64 laptop, Release. A suite child uses about 1.7 cores, so the default 12 slots hold the machine at 97–99 % CPU with Desktop alone, where the worst gap still reached 384 ms.
+  - All four projects in parallel, 3 runs: worst gaps 297, 1070 (FAIL) and 108 ms.
+  - Desktop after Analysis and Cli, beside Core: gaps 46–122 ms, but the optimize check's 30 s wait reached 22.7–31.1 s (one FAIL). Adding a 10-slot cap did not fix it (19.9–25.5 s). That is the same class moved to another check.
+  - **Control (structural):** `run-tests.sh` runs Desktop first beside Core on half the processors (`CFD_DESKTOP_SLOTS_BASELINE`), then Analysis and Cli. Core stays the critical path, so the wall does not grow. No limit was raised.
