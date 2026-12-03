@@ -14,11 +14,148 @@ public static class GestureFanoutTests
     {
         Pane("Fanout_ReselectingTheSamePointsRaisesSelectionChanged", CheckReselect);
         Pane("Fanout_UndoingASelectedPointsDeletionShowsTheSelection", CheckUndoDeletion);
+        DesktopChecks.Check("Fanout_SurfaceCompletionRefreshesNoPaneAndShowsTheSurface", CheckSurfaceCompletion);
+        DesktopChecks.Check("Fanout_SurfaceRequestsCoalesceDuringAGesture", CheckSurfaceCoalescing);
     }
 
     private static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
+    }
+
+    /// <summary>Holds every surface build until it is released with the real mesh (Placement.Surface).</summary>
+    private sealed class GatedSurfaces
+    {
+        public List<(byte[] Bytes, string Basis, long Generation, CancellationToken Token, TaskCompletionSource<SurfaceView> Gate)> Calls { get; } = [];
+
+        public Task<SurfaceView> Compute(byte[] source, string basis, long generation, CancellationToken cancellation)
+        {
+            var gate = new TaskCompletionSource<SurfaceView>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Calls.Add((source, basis, generation, cancellation, gate));
+            return gate.Task;
+        }
+
+        public SurfaceView Release(int index)
+        {
+            var call = Calls[index];
+            var view = Placement.Surface(call.Bytes, call.Basis, call.Generation, CancellationToken.None);
+            call.Gate.SetResult(view);
+            return view;
+        }
+
+        /// <summary>Releases each build as it starts until the controller's surface has settled.</summary>
+        public void ReleaseUntilSettled(WorkbenchController controller)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            for (int released = 0; !controller.WhenSurfaceSettledAsync().IsCompleted; )
+            {
+                if (DateTime.UtcNow > deadline) throw new TimeoutException("the surface did not settle");
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                if (released < Calls.Count) Release(released++);
+                else Thread.Sleep(2);
+            }
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    private static void PumpUntil(Func<bool> condition, string what)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline) throw new TimeoutException("timed out waiting for " + what);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(2);
+        }
+    }
+
+    // F3: a surface completion is not a broadcast. The shell's panes do not rebuild, and every reader of Surface still updates:
+    // the elevation draws it, the view commands enable, the 3D placeholder and note follow it, and the settled wait resolves.
+    private static void CheckSurfaceCompletion()
+    {
+        var gate = new GatedSurfaces();
+        using var controller = new WorkbenchController(surfaceCompute: gate.Compute);
+        var host = new ShellHost(controller);
+        var window = new Avalonia.Controls.Window { Content = host, Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            Settle(window);
+            Pump(host.OpenExampleAsync());
+            controller.Layout = ViewLayout.Four;
+            controller.TargetView = CfdWorkbench.Persistence.SingleView.Side;   // Fit acts on the side elevation, which waits for the mesh
+            Settle(window);
+            PumpUntil(() => gate.Calls.Count > 0, "the first surface build");
+            Settle(window);
+            Require(controller.Surface is null && !controller.WhenSurfaceSettledAsync().IsCompleted, "fixture: the first build is held");
+            var area = host.ModelView;
+            var side = Need<ElevationView>(area, "SideElevation");
+            var fit = Need<Avalonia.Controls.Button>(area, "NavFitButton");
+            var drawing = Need<Avalonia.Controls.Control>(area, "ThreeDDrawing");
+            Require(!fit.IsEnabled && drawing.IsVisible && ViewCommands.DisabledReason("view.fit", controller) is not null &&
+                ViewCommands.DisabledReason("view.camera-iso", controller) is not null,
+                "fixture: Fit and the 3D placeholder wait for the first mesh");
+            var size = new Avalonia.PixelSize((int)side.Bounds.Width, (int)side.Bounds.Height);
+            byte[] before = Pixels(side, size);
+            long panes = host.PaneRefreshes;
+
+            gate.ReleaseUntilSettled(controller);
+            Settle(window);
+
+            Require(host.PaneRefreshes == panes, $"a surface completion refreshed the panes {host.PaneRefreshes - panes} times, expected 0");
+            Require(controller.Surface is not null, "the completed mesh is not shown");
+            Require(fit.IsEnabled && ViewCommands.CanRun("view.fit", controller), "Fit stays disabled after the mesh landed");
+            Require(ViewCommands.DisabledReason("view.camera-iso", controller) is null,
+                "the 3D camera commands stay disabled after the mesh landed");
+            Require(!drawing.IsVisible, "the 3D placeholder still shows after the mesh landed");
+            Require(!Need<Avalonia.Controls.TextBlock>(area, "ThreeDNote").IsVisible, "the 3D note shows after a clean mesh");
+            Require(!Pixels(side, size).AsSpan().SequenceEqual(before), "the side elevation does not draw the new mesh");
+        }
+        finally { window.Close(); }
+    }
+
+    private static byte[] Pixels(Avalonia.Controls.Control control, Avalonia.PixelSize size)
+    {
+        using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(size);
+        bitmap.Render(control);
+        byte[] pixels = new byte[size.Width * size.Height * 4];
+        var handle = System.Runtime.InteropServices.GCHandle.Alloc(pixels, System.Runtime.InteropServices.GCHandleType.Pinned);
+        try { bitmap.CopyPixels(new Avalonia.PixelRect(0, 0, size.Width, size.Height), handle.AddrOfPinnedObject(), pixels.Length, size.Width * 4); }
+        finally { handle.Free(); }
+        return pixels;
+    }
+
+    // F3 follow-on: during a gesture a running build is not cancelled. The newest request waits (an older waiting one is
+    // dropped unrun), and a build that completes is shown, so the 3D view follows a drag at the build rate.
+    private static void CheckSurfaceCoalescing()
+    {
+        var gate = new GatedSurfaces();
+        using var controller = new WorkbenchController(surfaceCompute: gate.Compute);
+        Task.Run(() => controller.OpenExampleAsync()).GetAwaiter().GetResult();
+        controller.SurfaceWanted = true;
+        gate.ReleaseUntilSettled(controller);
+        int settledCalls = gate.Calls.Count;
+        var point = controller.Planform!.Leading.Points[3];
+        var reference = new PointRef("leading", point.Id);
+        controller.Select(new Selection.Points([reference]));
+        Require(controller.BeginGesture(reference, GestureInput.Pointer), "fixture: the gesture did not start");
+        for (int frame = 1; frame <= 3; frame++)
+        {
+            controller.UpdateGesture(point.SpanMeters, point.Ordinate + 0.002 * frame);
+            controller.FlushGestureFrame();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        }
+        Require(gate.Calls.Count == settledCalls + 1, $"{gate.Calls.Count - settledCalls} builds started for three frames, expected 1 in flight");
+        var running = gate.Calls[^1];
+        Require(!running.Token.IsCancellationRequested, "a newer frame cancelled the build in flight");
+        var shown = gate.Release(gate.Calls.Count - 1);
+        PumpUntil(() => gate.Calls.Count == settledCalls + 2, "the newest request to start");
+        Require(ReferenceEquals(controller.Surface, shown), "the completed build in flight is not shown");
+        Require(gate.Calls[^1].Generation == controller.Draft!.Generation, "the build that started is not the newest frame's");
+        Require(!controller.WhenSurfaceSettledAsync().IsCompleted, "the surface settled before the newest frame's mesh");
+        gate.Release(gate.Calls.Count - 1);
+        PumpUntil(() => controller.WhenSurfaceSettledAsync().IsCompleted, "the newest mesh");
+        controller.EndGestureAsync(GestureEnd.Escape).GetAwaiter().GetResult();
     }
 
     // A new list of the same points is a new selection (a click on the selected point), so it still raises SelectionChanged.

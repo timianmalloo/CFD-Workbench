@@ -1640,6 +1640,10 @@ public sealed class WorkbenchController : IDisposable
     /// <summary>Document, selection, status, estimate and layout changes; the shell rebuilds its panes on each (≈ 25 ms).</summary>
     public event Action? Changed;
 
+    /// <summary>The 3D mesh (<see cref="Surface"/>, <see cref="SurfaceNote"/>, <see cref="SurfaceBehind"/>) changed, and nothing else: the
+    /// model area's views, the elevations and the View menu redraw; the panes do not.</summary>
+    public event Action? SurfaceChanged;
+
     /// <summary>
     /// One view's camera alone moved (<see cref="PlanCamera"/>, <see cref="Camera3d"/>, an elevation camera); the argument
     /// names that view. The model-area views subscribe, each acting on its own camera only, so a wheel step, key step or
@@ -2057,10 +2061,12 @@ public sealed class WorkbenchController : IDisposable
         if (fanoutWindow is { } window) window.SurfaceRequests++;
         surfaceRequestedAt = time.GetTimestamp();
         if (surfaceSettled.Task.IsCompleted) surfaceSettled = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        // A newer request replaces the waiting one (it never runs) and cancels the running one.
+        // A newer request replaces the waiting one (it never runs). Outside a gesture it also cancels the running one; during a
+        // gesture the running build finishes and is shown, so the 3D view follows a drag at the build rate (F3 coalescing).
+        // Builds run one at a time in request order, so a completed build is never older than the mesh on screen.
         if (surfaceWaiting is { } replaced) RecordSurface(replaced.Basis, "stale-dropped", 0, null, null);
         surfaceWaiting = new SurfaceRequest(ticket, bytes, basis, generation);
-        surfaceRunning?.Cancel();
+        if (Gesture is GestureState.Idle or GestureState.Busy) surfaceRunning?.Cancel();
         surfaceBehindTimer?.Dispose();
         surfaceBehindTimer = time.CreateTimer(_ => OnUiThread(Notify), null, SurfaceBehindAfter, Timeout.InfiniteTimeSpan);
         if (!surfaceBusy) StartSurface();
@@ -2099,16 +2105,18 @@ public sealed class WorkbenchController : IDisposable
         string outcome, string? code, double milliseconds)
     {
         if (ReferenceEquals(surfaceRunning, cancellation)) surfaceRunning = null;
+        bool superseded = cancellation.IsCancellationRequested;
         cancellation.Dispose();
         surfaceBusy = false;
         if (disposed) return;
         bool newest = request.Ticket == Interlocked.Read(ref surfaceTicket);
-        if (!newest) outcome = "stale-dropped";
-        else if (outcome == "ok")
+        // An older build that was not cancelled ran during a gesture (IssueSurface): its mesh is newer than the one shown.
+        if (outcome == "ok" && (newest || !superseded))
         {
             Surface = view;
             SurfaceNote = null;
         }
+        else if (!newest) outcome = "stale-dropped";
         else if (outcome == "error") SurfaceNote = Surface is null ? null : SurfaceKeptNote;
         if (newest) Interlocked.Exchange(ref surfaceSettledTicket, request.Ticket);
         RecordSurface(request.Basis, outcome, milliseconds, code, outcome == "ok" ? view : null);
@@ -2119,7 +2127,9 @@ public sealed class WorkbenchController : IDisposable
             surfaceBehindTimer = null;
             surfaceSettled.TrySetResult();
         }
-        Notify();
+        // F3 (GESTURE-FRAME-BROADCAST-FANOUT): a mesh landing is not a broadcast. Only the readers of Surface redraw; a Notify
+        // here rebuilt every pane a second time per drag frame.
+        SurfaceChanged?.Invoke();
     }
 
     private static void RecordSurface(string basis, string outcome, double milliseconds, string? code, SurfaceView? view) =>

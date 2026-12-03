@@ -179,6 +179,7 @@ public sealed class ElevationView : Control
     private void Subscribe(WorkbenchController source)
     {
         source.Changed += Update;
+        source.SurfaceChanged += Update;
         source.CameraChanged += OnCameraChanged;
         source.LayersChanged += OnLayersChanged;
     }
@@ -186,6 +187,7 @@ public sealed class ElevationView : Control
     private void Unsubscribe(WorkbenchController source)
     {
         source.Changed -= Update;
+        source.SurfaceChanged -= Update;
         source.CameraChanged -= OnCameraChanged;
         source.LayersChanged -= OnLayersChanged;
     }

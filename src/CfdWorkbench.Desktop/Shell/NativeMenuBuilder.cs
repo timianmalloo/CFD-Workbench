@@ -291,11 +291,14 @@ public static class NativeMenuBuilder
                     if (FindHost(window) is { } viewHost)
                     {
                         SyncViewItems(built, viewHost.Controller);
-                        viewHost.Controller.Changed += () =>
+                        void Sync()
                         {
                             if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) SyncViewItems(built, viewHost.Controller);
                             else Avalonia.Threading.Dispatcher.UIThread.Post(() => SyncViewItems(built, viewHost.Controller));
-                        };
+                        }
+                        viewHost.Controller.Changed += Sync;
+                        // A mesh landing enables Fit and the 3D and elevation items, and it raises only SurfaceChanged (F3).
+                        viewHost.Controller.SurfaceChanged += Sync;
                     }
                 }
 
