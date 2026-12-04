@@ -540,6 +540,9 @@ public static class TipCornerDesktopTests
             double scale = window.RenderScaling;
             var size = new PixelSize((int)Math.Ceiling(canvas.Bounds.Width * scale), (int)Math.Ceiling(canvas.Bounds.Height * scale));
             var dpi = new Vector(96 * scale, 96 * scale);
+            // One surface for every frame, as the compositor keeps one: a fresh 6 MB bitmap per frame forced a gen-2 GC every ~6 frames
+            // (native memory pressure) that the app never pays, and it showed as 50-65 ms render spikes.
+            using var bitmap = new RenderTargetBitmap(size, dpi);
             const int Steps = 60;
             const double Out = 1.2;
 
@@ -570,7 +573,7 @@ public static class TipCornerDesktopTests
                     Dispatcher.UIThread.RunJobs();
                     window.UpdateLayout();
                     double update = clock.Elapsed.TotalMilliseconds;
-                    using (var bitmap = new RenderTargetBitmap(size, dpi)) bitmap.Render(canvas);
+                    bitmap.Render(canvas);
                     double total = clock.Elapsed.TotalMilliseconds;
                     if (controller.Gesture == GestureState.Pressed) continue;
                     frames.Add((controller.GestureLimit is not null, total, update, total - update));
