@@ -3192,6 +3192,7 @@ not added to every-push checks. This register remains an always-loaded control.
   - All four projects in parallel, 3 runs: worst gaps 297, 1070 (FAIL) and 108 ms.
   - Desktop after Analysis and Cli, beside Core: gaps 46–122 ms, but the optimize check's 30 s wait reached 22.7–31.1 s (one FAIL). Adding a 10-slot cap did not fix it (19.9–25.5 s). That is the same class moved to another check.
   - **Control (structural):** `run-tests.sh` runs Desktop first beside Core on half the processors (`CFD_DESKTOP_SLOTS_BASELINE`), then Analysis and Cli. Core stays the critical path, so the wall does not grow. No limit was raised.
+- **Instance (track I, 2026-12-03):** Ruling 291 set a wall-clock ceiling from solo runs (held p95 ≤ 31.8 ms), but the gate measured it inside the 10-slot parallel Desktop wave (43.30 ms, red). **Control (structural):** `--perf-ceilings` runs in a serial tail after every parallel child exits, alone among Desktop processes; `Spawn_CeilingCheckRunsAloneAfterEveryParallelSuite` was red on the old list and is green now. The ceiling was not raised.
 
 ## 2026-12-03 round — a CI failure that never names the failing test
 

@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-04T01:39:37Z",
+  "generated": "2026-12-04T02:07:12Z",
   "audit": [
     {
       "actor": null,
@@ -47484,6 +47484,44 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "bc04ab0def67c33fae0a267b847754833d0e4415",
         "short": "bc04ab0de",
+        "branch": "perf/held-drag-frame-budget",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01M8ZCWEXD3A0H0AENN79X3XNG",
+      "shortname": "track-i-perf-ceiling-serial-tail",
+      "datetime": "2026-12-04T02:07:12Z",
+      "session": "track-i",
+      "prompt": "Track I: run Ruling 291's wall-clock ceiling in a serial tail stage of the Desktop harness; 3 green gates",
+      "summary": "Track I, serial tail (owner decision after TESTS-RED under parallel load). 95aa18a4: DesktopHarness.SuiteModes (same order) + TailModes [\"--perf-ceilings\"]; SpawnWith runs a tail mode only after every parallel child's exit is read, alone; the ceiling check moved from --rounded-tips (now 28 checks) to --perf-ceilings, once. Spawn_CeilingCheckRunsAloneAfterEveryParallelSuite red before (\"--rounded-tips started with 5 other children running and 10 of 33 parallel suites exited\"), green after. 3 full run-tests.sh, all TESTS-GREEN (457 / 451 / 451 s; gate wall 458 / 452 / 452 s): held p95 31.35 / 28.52 / 31.64 ms (ceiling 31.8), free p95 155.52 / 151.75 / 156.51 ms (ceiling 194.8); tail starts at 118.6-119.1 s, SUITE-TIME --perf-ceilings 15.7-16.2 s; Analysis and Cli start at 143 / 137 / 137 s (138 s before). Core stays the critical path. Residual: the held p95 margin is 0.16-3.3 ms with Core running beside the tail; the ceiling was not changed (Ruling 291). Register: TIME-LIMIT-CALIBRATED-ELSEWHERE instance appended.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": "claude",
+      "artifacts": [
+        "tests/CfdWorkbench.Desktop.Tests/WorkbenchTests.cs",
+        "tests/CfdWorkbench.Desktop.Tests/TipCornerDesktopTests.cs",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The gate enforces the Ruling 291 ceiling, measured alone in a serial tail; 3 full gates green",
+      "done_when": "ordering check red then green; 3 run-tests.sh green with p95s quoted; register line; audit entry committed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-04T01:40:20Z",
+      "duration_seconds": 1612.0,
+      "git": {
+        "sha": "95aa18a432628252f8e29ccd6283b426b8069958",
+        "short": "95aa18a43",
         "branch": "perf/held-drag-frame-budget",
         "pushed": null
       }
