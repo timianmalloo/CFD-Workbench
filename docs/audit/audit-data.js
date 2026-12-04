@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-03T23:37:20Z",
+  "generated": "2026-12-04T00:13:04Z",
   "audit": [
     {
       "actor": null,
@@ -47358,6 +47358,30 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-03T23:28:50Z",
       "duration_seconds": 509.0
+    },
+    {
+      "id": "al-01M8Z6BEPAR5A1HMEJJB8REQGG",
+      "shortname": "track-g-gesture-fanout",
+      "datetime": "2026-12-04T00:13:04Z",
+      "session": "track-g",
+      "prompt": "Track G of docs/coordination/held-drag-frame-fixes.md: phases P0, P1, P2, P3, P4b, P6, one commit each, red first.",
+      "summary": "Track G (held-drag frame fixes, GESTURE-FRAME-BROADCAST-FANOUT): P0, P1, P2, P3, P4b, P6 on perf/gesture-fanout, one commit each, red first, rebased on main+H.\nP0 gesture.end carries per-steady-held-frame fan-out (GestureFanout); P1 one Kept reconcile rule (0 SelectionChanged over the drag, was 89 on main+H); P2 ShowFoilOpen only on change; P3 SurfaceChanged replaces the completion Notify, builds coalesce during a gesture; P4b unchanged held frame skips the view work (H alone gave 0 view.surface but 1 pane refresh per held frame); P6 class control over five sibling gestures, section-mode move no longer notifies.\nSteady held frame: 2/2/4/6/1 (probe, pre-H) -> 1/1/2/3/0 (main+H, P0) -> 0/0/0/0/0 (P4b).\nProvisional held-drag frame medians: before P0 held 115.88 ms, free 351.38 ms; after P6 held 34.09 ms, free 102.74 ms.\nFull Desktop harness Release: 1041 pass, 1 skip, 0 fail. run-tests.sh: TESTS-GREEN 456 s.\nOpen: the 250 ms surface-behind timer still calls Notify.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": "claude",
+      "artifacts": [
+        "src/CfdWorkbench.Desktop/WorkbenchController.cs",
+        "tests/CfdWorkbench.Desktop.Tests/GestureFanoutTests.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "P0-P6 of track G with the plan cell's exit evidence",
+      "done_when": "each phase red then green and committed; full Desktop harness and run-tests.sh green",
+      "tier": "T2",
+      "started_at": "2026-12-03T23:37:58Z",
+      "duration_seconds": 2106.0
     }
   ],
   "changes": [
