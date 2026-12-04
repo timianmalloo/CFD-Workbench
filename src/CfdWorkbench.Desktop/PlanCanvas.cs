@@ -724,6 +724,10 @@ public sealed class PlanCanvas : Control
         probeBase = ProbeText;
         probeTarget = (target.Span, target.Ordinate);
         ApplyGestureProbe();
+        // HoverAt published the hover text; the strip shows the drag readout by the frame's layout. Without this the wrapping
+        // strip changed height twice a frame (hover text, then the readout from UpdatePlan), and each height change resized
+        // this canvas and rebuilt its plan (UpdatePlan via SizeChanged, ~10.8 ms a frame: GESTURE-FRAME-BROADCAST-FANOUT).
+        PublishTracing(announce: false);
         InvalidateVisual();
         e.Handled = true;
     }

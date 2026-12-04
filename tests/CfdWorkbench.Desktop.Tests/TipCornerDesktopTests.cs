@@ -12,6 +12,7 @@ using CfdWorkbench.Analysis;
 using CfdWorkbench.Core;
 using CfdWorkbench.Desktop.Panes;
 using CfdWorkbench.Desktop.Shell;
+using CfdWorkbench.Persistence;
 
 namespace CfdWorkbench.Desktop.Tests;
 
@@ -34,11 +35,57 @@ public static class TipCornerDesktopTests
         DesktopChecks.Check("T_TC_10_PlanRadiusDragCommitsOnceAndEscapeAddsNoUndo", CheckRadiusDrag);
         DesktopChecks.Check("T_TC_10_PlanInteriorPointDragHoldsAtTheFlatMinimum", CheckInteriorDragHolds);
         DesktopChecks.Check("T_TC_10_PlanInteriorPointDragHoldsAtTheBlendStart", CheckInteriorDragHoldsAtBlend);
-        DesktopChecks.Check("T_TC_Perf_PlanHeldDragFrameMeasured", () => CheckHeldDragFrames(0.05));
         DesktopChecks.Check("T_TC_10_PlanHeldFramesDoNoViewWorkAndReleaseAtTheLimit", CheckHeldFramesQuiet);
         DesktopChecks.Check("T_TC_AnalysisDesktopPathMarksBlendStrips", CheckAnalysisBlends);
         DesktopChecks.Check("T_TC_ExportSummaryNamesTipCorners", CheckExportSummary);
         DesktopChecks.Check("T_TC_11_PaneTipChordIsTheFlatEdgeCornerChordTyped", CheckTipChordIsFlat);
+    }
+
+    /// <summary>The wall-clock ceilings (Ruling 291), in their own mode: the harness runs it in the serial tail, alone.</summary>
+    public static void RunPerfCeilings() =>
+        DesktopChecks.Check("T_TC_Perf_PlanHeldDragFrameMeasured", () => CheckHeldDragFrames(0.05));
+
+    /// <summary>In the harness parent, before the spawn: where the wall-clock ceiling check runs.</summary>
+    public static void RunHarnessOrder() =>
+        DesktopChecks.Check("Spawn_CeilingCheckRunsAloneAfterEveryParallelSuite", CheckCeilingRunsAlone);
+
+    // Ruling 291's ceilings are wall-clock, so their mode must run with no other Desktop child (TIME-LIMIT-CALIBRATED-ELSEWHERE:
+    // inside the 10-slot wave the held p95 read 43.30 ms against 23-27 ms alone). The real mode lists run through the
+    // injected runner: the ceiling mode starts only after every parallel suite has exited, alone, and once.
+    private static void CheckCeilingRunsAlone()
+    {
+        int running = 0, finished = 0, ceilingRuns = 0;
+        string? violation = null;
+        string[] suites = DesktopHarness.SuiteModes;
+        int others = suites.Count(mode => mode != DesktopHarness.CeilingMode);
+        if (suites.Concat(DesktopHarness.TailModes).Count(mode => mode == DesktopHarness.CeilingMode) != 1)
+            throw new InvalidOperationException($"{DesktopHarness.CeilingMode} is listed more than once or not at all");
+        (List<(bool Error, string Text)> Lines, int ExitCode, double Seconds) Run(string mode)
+        {
+            int now = Interlocked.Increment(ref running);
+            try
+            {
+                if (mode != DesktopHarness.CeilingMode) Thread.Sleep(5);
+                else
+                {
+                    Interlocked.Increment(ref ceilingRuns);
+                    int done = Volatile.Read(ref finished);
+                    if (now != 1 || done != others)
+                        violation ??= $"{mode} started with {now - 1} other children running and {done} of {others} parallel suites exited";
+                }
+                return ([], 0, 0.0);
+            }
+            finally
+            {
+                if (mode != DesktopHarness.CeilingMode) Interlocked.Increment(ref finished);
+                Interlocked.Decrement(ref running);
+            }
+        }
+        // The exit is not read: the injected children print no SCALE_CONTEXT line, which SpawnWith fails on its own.
+        DesktopChecks.SpawnWith(TextWriter.Null, TextWriter.Null, Run, suites, key => key == "CFD_DESKTOP_SLOTS" ? "10" : null,
+            tail: DesktopHarness.TailModes);
+        if (violation is not null) throw new InvalidOperationException(violation);
+        if (ceilingRuns != 1) throw new InvalidOperationException($"the ceiling mode ran {ceilingRuns} times, expected once");
     }
 
     private static void CheckTypedRadiusRounds()
@@ -511,57 +558,115 @@ public static class TipCornerDesktopTests
     /// <summary>
     /// PERF-BUDGET-UNMEASURED (spec rounded-wing-tips.md A7: "Dragging a corner or radius handle keeps the plan view ≥ 60 fps"):
     /// the frame time a user sees while an interior point drag is held at a tip-corner limit. Ruling 288's fixture (example
-    /// wing, LE corner 40 mm) drags the LE's last interior point aft through the real plan-canvas pointer, in 40 steps to
-    /// <paramref name="reach"/> and 40 more to twice it. One frame is the pointer move, the dispatcher jobs it posts (the
-    /// Render-priority gesture flush: session update, estimates, Notify), one layout pass and a render of the plan canvas.
-    /// Each frame is classed free or held by <see cref="WorkbenchController.GestureLimit"/> after it. It prints
-    /// <c>MEASURE plan held-drag frame ms</c> and fails when the point did not move, no frame held, or fewer than 30 frames
-    /// were sampled. It sets no time ceiling: the numbers are reported, and a quiet-machine re-take sets the budget check.
+    /// wing, LE corner 40 mm) drags the LE's last interior point aft through the real plan-canvas pointer in the real
+    /// <see cref="MainWindow"/> (its menu and title refresh on Changed and SelectionChanged run in the frame): 60 steps out to
+    /// 1.2 × <paramref name="reach"/>, past the blend-start hold, and 60 steps back to the press. The same drag runs once
+    /// first and is released and undone, so the sampled frames are warm (JIT tier-0 frames are not the user's steady frame,
+    /// report held-drag-frame-cost.md §4.4). One frame is the pointer move, the dispatcher jobs it posts (the Render-priority
+    /// gesture flush and what it fans out to), one layout pass and a render of the plan canvas at the window's
+    /// <c>RenderScaling</c>. A frame still under the drag threshold is not sampled; the rest are classed free or held by
+    /// <see cref="WorkbenchController.GestureLimit"/> after the frame. It prints <c>MEASURE plan held-drag frame ms</c> with the
+    /// p95, median and max of each class, the canvas size and the scale. Spec A7's 16.7 ms is the target and is not met; the
+    /// check holds Ruling 291's regression ceilings (the 2026-12-03 measured p95 + 20 %): held p95 ≤ 31.8 ms, free p95 ≤ 194.8 ms.
+    /// The moving-frame track lowers each ceiling to what it measures.
     /// </summary>
     private static void CheckHeldDragFrames(double reach)
     {
-        WithShell((controller, host, window) =>
+        var controller = new WorkbenchController();
+        Pump(controller.OpenExampleAsync());
+        var window = new MainWindow(new PreferenceStore(TestTemp.NewDirectory("held-drag-prefs-"), () => new ProjectStore()), null, controller);
+        try
         {
+            window.Show();
+            Settle(window);
+            var host = (ShellHost)window.Content!;
             Ready(controller, window);
             if (Pump(controller.ApplyTipCornerRadiusAsync("leading", 0.040)) is not CommitOutcome.Committed)
                 throw new InvalidOperationException("fixture: LE 40 mm");
             Ready(controller, window);
-
             var canvas = host.GetVisualDescendants().OfType<PlanCanvas>().First();
-            var point = controller.Planform!.Leading.Points[^2];
-            canvas.SelectPoint(new PointRef("leading", point.Id), false, false);
-            Settle(window);
-            var start = canvas.ScreenPoint(point);
-            var end = canvas.ScreenPoint(point with { Ordinate = point.Ordinate + reach });
-            var size = new PixelSize((int)canvas.Bounds.Width, (int)canvas.Bounds.Height);
-            var pointer = new Pointer(1, PointerType.Mouse, true);
-            var free = new List<(double Total, double Update, double Render)>();
-            var held = new List<(double Total, double Update, double Render)>();
-            Press(canvas, pointer, start);
-            Settle(window);
-            ShellEvents.Clear();
-            int selectionChanges = 0;
-            void CountSelection() => selectionChanges++;
-            controller.SelectionChanged += CountSelection;
-            const int Steps = 40;
-            for (int step = 1; step <= 2 * Steps; step++)
+            double scale = window.RenderScaling;
+            var size = new PixelSize((int)Math.Ceiling(canvas.Bounds.Width * scale), (int)Math.Ceiling(canvas.Bounds.Height * scale));
+            var dpi = new Vector(96 * scale, 96 * scale);
+            // One surface for every frame, as the compositor keeps one: a fresh 6 MB bitmap per frame forced a gen-2 GC every ~6 frames
+            // (native memory pressure) that the app never pays, and it showed as 50-65 ms render spikes.
+            using var bitmap = new RenderTargetBitmap(size, dpi);
+            const int Steps = 60;
+            const double Out = 1.2;
+            // MainWindow's menu refresh re-queries every menu command (CanExecuteChanged), counted on one of them: during the drag
+            // frames and after the release.
+            static IEnumerable<NativeMenuItem> Items(NativeMenu? level) =>
+                level?.Items.OfType<NativeMenuItem>().SelectMany(item => Items(item.Menu).Prepend(item)) ?? [];
+            var menuCommand = Items(NativeMenu.GetMenu(window)).First(item => item.Command is not null).Command!;
+            int menuDuring = 0, menuAfter = 0;
+            bool released = false;
+            menuCommand.CanExecuteChanged += (_, _) => { if (released) menuAfter++; else menuDuring++; };
+
+            List<(bool Held, double Total, double Update, double Render)> Drag(out double moved, out GestureLimit? limit, out int selectionChanges, out int resizes)
             {
-                var at = start + (end - start) * (step / (double)Steps);
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                Move(canvas, pointer, at);
-                Dispatcher.UIThread.RunJobs();
-                controller.FlushGestureFrame();
-                window.UpdateLayout();
-                double update = clock.Elapsed.TotalMilliseconds;
-                using (var bitmap = new RenderTargetBitmap(size)) bitmap.Render(canvas);
-                double total = clock.Elapsed.TotalMilliseconds;
-                (controller.GestureLimit is null ? free : held).Add((total, update, total - update));
+                var point = controller.Planform!.Leading.Points[^2];
+                canvas.SelectPoint(new PointRef("leading", point.Id), false, false);
+                Settle(window);
+                var start = canvas.ScreenPoint(point);
+                var end = canvas.ScreenPoint(point with { Ordinate = point.Ordinate + Out * reach });
+                var pointer = new Pointer(1, PointerType.Mouse, true);
+                var frames = new List<(bool Held, double Total, double Update, double Render)>();
+                Press(canvas, pointer, start);
+                Settle(window);
+                ShellEvents.Clear();
+                moved = 0;
+                limit = null;
+                menuDuring = menuAfter = 0;
+                released = false;
+                int selections = 0;
+                int sizes = 0;
+                void CountSize(object? sender, SizeChangedEventArgs e) => sizes++;
+                canvas.SizeChanged += CountSize;
+                void CountSelection() => selections++;
+                controller.SelectionChanged += CountSelection;
+                for (int step = 1; step <= 2 * Steps; step++)
+                {
+                    double t = step <= Steps ? step / (double)Steps : (2 * Steps - step) / (double)Steps;
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    Move(canvas, pointer, start + (end - start) * t);
+                    Dispatcher.UIThread.RunJobs();
+                    controller.FlushGestureFrame();
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    double update = clock.Elapsed.TotalMilliseconds;
+                    bitmap.Render(canvas);
+                    double total = clock.Elapsed.TotalMilliseconds;
+                    if (controller.Gesture == GestureState.Pressed) continue;
+                    frames.Add((controller.GestureLimit is not null, total, update, total - update));
+                    if (step == Steps)
+                    {
+                        moved = controller.Planform!.Leading.Points[^2].Ordinate - point.Ordinate;
+                        limit = controller.GestureLimit;
+                    }
+                }
+                controller.SelectionChanged -= CountSelection;
+                canvas.SizeChanged -= CountSize;
+                resizes = sizes;
+                released = true;
+                selectionChanges = selections;
+                Release(canvas, pointer, start);
+                WaitIdle(controller, window);
+                return frames;
             }
-            controller.SelectionChanged -= CountSelection;
-            double moved = controller.Planform!.Leading.Points[^2].Ordinate - point.Ordinate;
-            var limit = controller.GestureLimit;
-            Release(canvas, pointer, end);
-            WaitIdle(controller, window);
+
+            // Warm-up: the same drag, released and undone. Its frames are not sampled.
+            var warmSource = controller.AcceptedSource;
+            Drag(out _, out _, out _, out _);
+            if (controller.AcceptedSource != warmSource)
+            {
+                controller.Undo();
+                WaitIdle(controller, window);
+            }
+            if (controller.AcceptedSource != warmSource) throw new InvalidOperationException("fixture: the warm-up drag did not undo");
+
+            var frames = Drag(out double moved, out var limit, out int selectionChanges, out int resizes);
+            var free = frames.Where(f => !f.Held).ToList();
+            var held = frames.Where(f => f.Held).ToList();
             // The controller's own split of the update phase (the session's gesture update versus the preview estimates), and
             // the shell events the drag emitted by name (the ring keeps 256, so a total of 256 means it saturated).
             var events = ShellEvents.Read();
@@ -573,26 +678,48 @@ public static class TipCornerDesktopTests
             var surfaces = events.Where(item => item.Name == "view.surface").Select(item => item.DurationMilliseconds).Order().ToArray();
             if (surfaces.Length > 0)
                 split += FormattableString.Invariant($"; view.surface ms median {surfaces[surfaces.Length / 2]:F2} max {surfaces[^1]:F2}");
-
-            static string Stats(List<(double Total, double Update, double Render)> frames)
-            {
-                if (frames.Count == 0) return "n=0";
-                double[] total = frames.Select(f => f.Total).Order().ToArray();
-                double Median(Func<(double Total, double Update, double Render), double> part) =>
-                    frames.Select(part).Order().ElementAt(frames.Count / 2);
-                return FormattableString.Invariant(
-                    $"n={frames.Count} median {total[total.Length / 2]:F2} max {total[^1]:F2} (update median {Median(f => f.Update):F2}, render median {Median(f => f.Render):F2})");
-            }
             Console.WriteLine(FormattableString.Invariant(
-                $"MEASURE plan held-drag frame ms: free {Stats(free)}; held {Stats(held)}; canvas {size.Width}x{size.Height}; moved {moved * 1e3:F2} mm of {reach * 1e3:F0} mm; limit {limit?.Kind.ToString() ?? "none"}; {split}"));
+                $"MEASURE plan held-drag frame ms (warm): free {FrameStats(free)}; held {FrameStats(held)}; canvas {canvas.Bounds.Width:F0}x{canvas.Bounds.Height:F0} DIP at scale {scale:F2} = bitmap {size.Width}x{size.Height} px; moved {moved * 1e3:F2} mm of {Out * reach * 1e3:F0} mm; limit {limit?.Kind.ToString() ?? "none"}; {split}"));
             if (!(moved > 1e-4)) throw new InvalidOperationException($"The drag did not move the point: {moved * 1e3:F3} mm");
-            if (held.Count == 0) throw new InvalidOperationException("The drag never reached the hold: no held frame");
-            if (free.Count + held.Count < 30) throw new InvalidOperationException($"Too few frames sampled: {free.Count + held.Count}");
+            if (held.Count < 40) throw new InvalidOperationException($"Too few held frames sampled: {held.Count}, expected ≥ 40");
+            if (free.Count < 20) throw new InvalidOperationException($"Too few free frames sampled: {free.Count}, expected ≥ 20");
+            // Ruling 291: regression ceilings, not spec A7 (16.7 ms is the target, not met).
+            const double HeldP95Ceiling = 31.8, FreeP95Ceiling = 194.8;
+            double heldP95 = Percentile(held.Select(f => f.Total).Order().ToArray(), 0.95);
+            double freeP95 = Percentile(free.Select(f => f.Total).Order().ToArray(), 0.95);
+            if (heldP95 > HeldP95Ceiling || freeP95 > FreeP95Ceiling)
+                throw new InvalidOperationException(FormattableString.Invariant(
+                    $"Ruling 291 ceilings: held p95 {heldP95:F2} ms (ceiling {HeldP95Ceiling}), free p95 {freeP95:F2} ms (ceiling {FreeP95Ceiling})"));
             // F1: a reconcile that keeps every selected point keeps the selection, so a drag raises no SelectionChanged.
             if (selectionChanges != 0) throw new InvalidOperationException($"The {2 * Steps}-frame drag raised SelectionChanged {selectionChanges} times, expected 0");
-            ExpectHeldFanout(gesture?.Fanout, held.Count);
-        });
+            // The Tracing strip under the plan wraps: a strip that showed the hover text and then the drag readout in one frame changed
+            // height twice, so the canvas was resized twice and rebuilt its plan twice (UpdatePlan, ~10.8 ms per frame). Once is real: the
+            // readout replaces the shorter point reading when the drag opens.
+            if (resizes > 1) throw new InvalidOperationException($"The {2 * Steps}-frame drag resized the plan canvas {resizes} times, expected at most 1");
+            // A pointer drag changes no menu command's enablement (the draft is not committed, the selection is fixed): the menu is
+            // refreshed by the release, not by each frame (~11.8 ms a free frame).
+            if (menuDuring != 0 || menuAfter == 0)
+                throw new InvalidOperationException($"The menu was refreshed {menuDuring} times during the {2 * Steps}-frame drag and {menuAfter} after the release, expected 0 and at least 1");
+            // Every held frame after the first of its run (it enters the hold) whose next frame was sampled: the controller
+            // counts a frame's window when the next frame opens it.
+            int steadyHeld = Enumerable.Range(1, frames.Count - 2).Count(i => frames[i].Held && frames[i - 1].Held);
+            ExpectHeldFanout(gesture?.Fanout, steadyHeld);
+        }
+        finally { window.Close(); }
     }
+
+    /// <summary>The nearest-rank p95, the median and the max of a class of frames, and the update and render medians.</summary>
+    private static string FrameStats(List<(bool Held, double Total, double Update, double Render)> frames)
+    {
+        if (frames.Count == 0) return "n=0";
+        double[] total = frames.Select(f => f.Total).Order().ToArray();
+        double Median(Func<(bool Held, double Total, double Update, double Render), double> part) =>
+            frames.Select(part).Order().ElementAt(frames.Count / 2);
+        return FormattableString.Invariant(
+            $"n={frames.Count} p95 {Percentile(total, 0.95):F2} median {total[total.Length / 2]:F2} max {total[^1]:F2} (update median {Median(f => f.Update):F2}, render median {Median(f => f.Render):F2})");
+    }
+
+    private static double Percentile(double[] sorted, double p) => sorted[Math.Max(0, (int)Math.Ceiling(p * sorted.Length) - 1)];
 
     // F4b (Ruling 290): a held frame after the first changes nothing, so it does no view work: no surface, no pane refresh. The
     // hold is announced once, clears when the pointer comes back inside, and a release while held commits the held position.
@@ -681,12 +808,11 @@ public static class TipCornerDesktopTests
         ("surface requests", fanout => fanout.SurfaceRequests, 0),
     ];
 
-    private static void ExpectHeldFanout(GestureFanout? fanout, int heldFrames)
+    private static void ExpectHeldFanout(GestureFanout? fanout, int steadyHeldFrames)
     {
         if (fanout is null) throw new InvalidOperationException("gesture.end carries no fan-out counts");
-        // Every held frame after the first (it enters the hold) and before the last (still open when the gesture ends).
-        if (fanout.HeldFrames != heldFrames - 2)
-            throw new InvalidOperationException($"gesture.end counted {fanout.HeldFrames} steady held frames, expected {heldFrames - 2}");
+        if (fanout.HeldFrames != steadyHeldFrames)
+            throw new InvalidOperationException($"gesture.end counted {fanout.HeldFrames} steady held frames, expected {steadyHeldFrames}");
         if (fanout.Notifies.Max > 0 != fanout.NotifyP95Ms > 0)
             throw new InvalidOperationException($"gesture.end Notify fan-out time {fanout.NotifyP95Ms} ms for {fanout.Notifies} Notify per frame");
         var wrong = HeldFrameFanout.Where(row => row.Read(fanout) != new FrameCount(row.Expected, row.Expected))

@@ -249,7 +249,9 @@ public sealed partial class MainWindow : Window
     private void OnWorkbenchChanged() => Dispatcher.UIThread.Post(() =>
     {
         if (closed) return;
-        RefreshShellEditMenu();
+        // A pointer drag frame changes no command's enablement (the draft is not committed, the selection is fixed), and the
+        // menu re-queries every command (~11.8 ms a frame). The release's change runs after the gesture ends and refreshes it.
+        if (workbench.Gesture != GestureState.Dragging) RefreshShellEditMenu();
         RefreshReadOnlyChrome();
     });
 

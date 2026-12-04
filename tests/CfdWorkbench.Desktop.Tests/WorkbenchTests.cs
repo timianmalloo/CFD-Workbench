@@ -22,6 +22,25 @@ using System.Text.Json.Nodes;
 /// </summary>
 internal static class DesktopHarness
 {
+    /// <summary>The parallel suite modes, longest first (the order notes are at the spawn).</summary>
+    internal static readonly string[] SuiteModes =
+    [
+        "--shell-window --part=2/2", "--shell-window --part=1/2", "--controller-shell",
+        "--plan-canvas --part=1/3", "--plan-canvas --part=2/3", "--plan-canvas --part=3/3",
+        "--properties-view --part=2/2", "--properties-view --part=1/2", "--analysis", "--notebook",
+        "--section-editor --part=1/3", "--section-editor --part=2/3", "--section-editor --part=3/3",
+        "--views --part=2/2", "--views --part=1/2", "--rounded-tips", "--ui-p0", "--ui-w7-analysis",
+        "--properties-cells --part=2/2", "--ui-w7-cad", "--wave11-ai", "--wave10-ui", "--sweeps", "--properties-cells --part=1/2",
+        "--optimize", "--status-strip --part=1/3", "--status-strip --part=2/3", "--setup", "--ui-w7-shell", "--uia-probe",
+        "--status-strip --part=3/3", "--solver-setup", "--export-cad", "--shell-model",
+    ];
+
+    /// <summary>The mode that runs the wall-clock ceiling check T_TC_Perf_PlanHeldDragFrameMeasured (Ruling 291).</summary>
+    internal const string CeilingMode = "--perf-ceilings";
+
+    /// <summary>The serial tail: run one at a time after every parallel suite has exited, so a wall-clock ceiling measures a
+    /// machine with no other Desktop child on it (TIME-LIMIT-CALIBRATED-ELSEWHERE).</summary>
+    internal static readonly string[] TailModes = [CeilingMode];
     public static async Task<int> Run(string[] args)
     {
         // A full run also writes its log to the file tools/run-tests.sh names: dotnet test shows harness output only when a
@@ -251,6 +270,14 @@ internal static class DesktopHarness
             AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
             CfdWorkbench.Desktop.Tests.DesktopChecks.PrintScaleContext("wave11-ai");
             CfdWorkbench.Desktop.Tests.Wave11AiUiTests.Run();
+            Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.ExitCode);
+        }
+
+        if (args.Contains("--perf-ceilings", StringComparer.Ordinal))
+        {
+            AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+            CfdWorkbench.Desktop.Tests.DesktopChecks.PrintScaleContext("perf-ceilings");
+            CfdWorkbench.Desktop.Tests.TipCornerDesktopTests.RunPerfCeilings();
             Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.ExitCode);
         }
 
@@ -637,6 +664,7 @@ internal static class DesktopHarness
         AssertThemeBrushes(emit: false);
         Console.WriteLine("THEME-RESOURCE-CHECK loaded-XAML Light/Dark/HighContrast 42");
         CfdWorkbench.Desktop.Tests.StageTimingTests.Run();
+        CfdWorkbench.Desktop.Tests.TipCornerDesktopTests.RunHarnessOrder();
         Stage("SectionCanvasTests");
         CfdWorkbench.Desktop.Tests.SectionCanvasTests.Run();
         Stage("spawn");
@@ -654,15 +682,7 @@ internal static class DesktopHarness
         // and section-editor now run as three parts each, and the order is longest first again. Full runs are Release; Debug
         // runs a suite at about 1.2-3x these and is for single checks and suites.
         if (themeEvidence) Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.Spawn("--theme-matrix"));
-        int spawnedExit = CfdWorkbench.Desktop.Tests.DesktopChecks.Spawn(
-            "--shell-window --part=2/2", "--shell-window --part=1/2", "--controller-shell",
-            "--plan-canvas --part=1/3", "--plan-canvas --part=2/3", "--plan-canvas --part=3/3",
-            "--properties-view --part=2/2", "--properties-view --part=1/2", "--analysis", "--notebook",
-            "--section-editor --part=1/3", "--section-editor --part=2/3", "--section-editor --part=3/3",
-            "--views --part=2/2", "--views --part=1/2", "--rounded-tips", "--ui-p0", "--ui-w7-analysis",
-            "--properties-cells --part=2/2", "--ui-w7-cad", "--wave11-ai", "--wave10-ui", "--sweeps", "--properties-cells --part=1/2",
-            "--optimize", "--status-strip --part=1/3", "--status-strip --part=2/3", "--setup", "--ui-w7-shell", "--uia-probe",
-            "--status-strip --part=3/3", "--solver-setup", "--export-cad", "--shell-model");
+        int spawnedExit = CfdWorkbench.Desktop.Tests.DesktopChecks.SpawnThenTail(SuiteModes, TailModes);
         // The in-process checks above fail the run too, not only the child suites.
         return spawnedExit != 0 ? spawnedExit : CfdWorkbench.Desktop.Tests.DesktopChecks.FailureCount > 0 ? 1 : 0;
     }
@@ -991,6 +1011,9 @@ namespace CfdWorkbench.Desktop.Tests
         /// </summary>
         public static int Spawn(params string[] modes) => SpawnWith(Console.Out, Console.Error, RunBuffered, modes);
 
+        /// <summary>Spawn the parallel modes, then each <paramref name="tail"/> mode alone once all of them have exited.</summary>
+        public static int SpawnThenTail(string[] modes, string[] tail) => SpawnWith(Console.Out, Console.Error, RunBuffered, modes, tail: tail);
+
         /// <summary>A stage name before it runs, with the time since the harness process started (Ruling 170: a killed log reads slow or hung).</summary>
         public static void Stage(string name, TextWriter output)
         {
@@ -1032,7 +1055,7 @@ namespace CfdWorkbench.Desktop.Tests
         /// <summary>Spawn with its output and child runner injected, so the start lines are checkable without launching a child.</summary>
         public static int SpawnWith(TextWriter output, TextWriter errors,
             Func<string, (List<(bool Error, string Text)> Lines, int ExitCode, double Seconds)> runBuffered, string[] modes,
-            Func<string, string?>? env = null, int? cpus = null)
+            Func<string, string?>? env = null, int? cpus = null, string[]? tail = null)
         {
             int slotCount;
             var getEnv = env ?? Environment.GetEnvironmentVariable;
@@ -1074,19 +1097,28 @@ namespace CfdWorkbench.Desktop.Tests
             }
             int exitCode = 0;
             var partCounts = new Dictionary<string, List<string>>();
-            for (int index = 0; index < modes.Length; index++)
+            // The serial tail (Ruling 291): a tail mode starts only when the loop has read every parallel child's exit, and runs
+            // alone, one at a time. Its output is reported like a parallel child's.
+            string[] tailModes = tail ?? [];
+            for (int index = 0; index < modes.Length + tailModes.Length; index++)
             {
-                var (rawLines, childExit, seconds) = runs[index].GetAwaiter().GetResult();
+                string current = index < modes.Length ? modes[index] : tailModes[index - modes.Length];
+                if (index >= modes.Length)
+                {
+                    output.WriteLine("SPAWN-START " + current + " elapsed_ms=" + HarnessElapsedMs() + " (serial tail)");
+                    output.Flush();
+                }
+                var (rawLines, childExit, seconds) = index < modes.Length ? runs[index].GetAwaiter().GetResult() : runBuffered(current);
                 // CR1: only a child run under ProcDump (CFD_TEST_CHILD_WRAPPER) shares stdout with its UTF-16 text, whose NULs can start a harness line.
                 var lines = wrapped ? rawLines.Select(line => (line.Error, Text: line.Text.Replace("\0", "", StringComparison.Ordinal))).ToList() : rawLines;
                 foreach (var (error, text) in lines) (error ? errors : output).WriteLine(text);
-                output.WriteLine($"SUITE {modes[index]} exit {childExit}");
-                output.WriteLine(FormattableString.Invariant($"SUITE-TIME {modes[index]} {seconds:F1} s"));
+                output.WriteLine($"SUITE {current} exit {childExit}");
+                output.WriteLine(FormattableString.Invariant($"SUITE-TIME {current} {seconds:F1} s"));
                 if (seconds >= childLimit * 0.75)
-                    output.WriteLine(FormattableString.Invariant($"MARGIN {modes[index]} {seconds:F1} s is {100 * seconds / childLimit:F1} % of the {childLimit} s child limit"));
+                    output.WriteLine(FormattableString.Invariant($"MARGIN {current} {seconds:F1} s is {100 * seconds / childLimit:F1} % of the {childLimit} s child limit"));
                 string? splitParts = lines.LastOrDefault(line => !line.Error && line.Text.StartsWith("SPLIT-PARTS ", StringComparison.Ordinal)).Text;
-                if (splitParts is not null) output.WriteLine(StartupSplitLine(modes[index], splitParts, seconds));
-                string[] spec = modes[index].Split(' ');
+                if (splitParts is not null) output.WriteLine(StartupSplitLine(current, splitParts, seconds));
+                string[] spec = current.Split(' ');
                 if (spec.Length > 1)
                 {
                     string counts = string.Join(",", lines.Where(line => !line.Error && line.Text.StartsWith("PARTITION ", StringComparison.Ordinal))
@@ -1096,11 +1128,11 @@ namespace CfdWorkbench.Desktop.Tests
                 }
                 if (ScaleModes.Contains(spec[0]) && !lines.Any(line => !line.Error && line.Text.StartsWith($"{ScaleContextTag} mode={spec[0][2..]} ", StringComparison.Ordinal)))
                 {
-                    output.WriteLine($"FAIL {ScaleContextTag} {modes[index]} printed no {ScaleContextTag} line before its first check");
+                    output.WriteLine($"FAIL {ScaleContextTag} {current} printed no {ScaleContextTag} line before its first check");
                     if (exitCode == 0) exitCode = 1;
                 }
                 if (childExit == 0) continue;
-                output.WriteLine(ExitLine(modes[index], childExit, OperatingSystem.IsWindows()));
+                output.WriteLine(ExitLine(current, childExit, OperatingSystem.IsWindows()));
                 if (exitCode == 0) exitCode = childExit;
             }
             // The parts run each check once only if the mode list holds parts 1..n of one n, and each part enumerated the
