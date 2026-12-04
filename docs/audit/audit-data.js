@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-04T01:00:08Z",
+  "generated": "2026-12-04T01:39:37Z",
   "audit": [
     {
       "actor": null,
@@ -47450,6 +47450,43 @@ window.AUDIT_DATA = {
         "branch": "perf/held-drag-frame-budget",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M8ZB9YAC87GH9YFYAQ9MZTHC",
+      "shortname": "track-i-ruling-291-ceilings",
+      "datetime": "2026-12-04T01:39:37Z",
+      "session": "track-i",
+      "prompt": "Track I resume: Ruling 291 ceilings in T_TC_Perf_PlanHeldDragFrameMeasured, spec A7 note, 3 quiet runs, full gate",
+      "summary": "Track I resume after Ruling 291 (option A). Rebased on main a6b397a2. bc04ab0d: T_TC_Perf_PlanHeldDragFrameMeasured asserts Ruling 291's regression ceilings on warm frames in the real MainWindow at RenderScaling 2.00 (held p95 <= 31.8 ms, free p95 <= 194.8 ms, n held 87, n free 30); spec A7 row marked not met as of 2026-12-03 with held p95 23.7-26.5 and free p95 139-162 ms, 16.7 ms stays the target, the moving frame is a follow-up track; HTML view re-rendered; check-docs passed. 3 quiet runs, all PASS: held p95 23.35/24.62/27.41 (median 20.33/20.14/22.21, max 95.04/102.20/80.06); free p95 141.31/146.07/148.25 (median 87.57/89.88/90.20, max 167.11/146.82/156.30). Full run-tests.sh TESTS-RED 454 s: the only failure is this check under the gate's 10-slot parallel Desktop run, held p95 43.30 ms > 31.8 (free p95 169.59 <= 194.8); the --rounded-tips and harness-exit failures are the same check. A wall-clock ceiling inside the parallel gate needs a ruling: enforce it only on a solo run, or serialize it in run-tests.sh (not in this track's scope). Not re-run for luck.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": "claude",
+      "artifacts": [
+        "tests/CfdWorkbench.Desktop.Tests/TipCornerDesktopTests.cs",
+        "docs/specs/rounded-wing-tips.md"
+      ],
+      "tags": [],
+      "outcome": "blocked",
+      "compiled": false,
+      "goal": "Ruling 291: regression ceilings in the check, A7 marked not met, 3 quiet runs, full gate green",
+      "done_when": "ceilings committed; 3 runs pass; spec note and HTML; full run-tests.sh green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": false,
+        "regression": false
+      },
+      "started_at": "2026-12-04T01:29:21Z",
+      "duration_seconds": 616.0,
+      "git": {
+        "sha": "bc04ab0def67c33fae0a267b847754833d0e4415",
+        "short": "bc04ab0de",
+        "branch": "perf/held-drag-frame-budget",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -51790,6 +51827,24 @@ window.AUDIT_DATA = {
       "to": "claude-tip-corner-owner",
       "kind": "ruling",
       "ref": "req-01M8Z2JYW035HYJ714BEGCBTHF",
+      "session": "operator"
+    },
+    {
+      "id": "mail-01M8Z8KK8Q1X6K64YCGYM0AEAG",
+      "ts": "2026-12-04T00:52:28Z",
+      "from": "track-i",
+      "to": "claude-tip-corner-owner",
+      "kind": "decision-request",
+      "ref": "req-01M8Z8KK86TGYAVC5QYPPZ9M1D",
+      "session": "track-i"
+    },
+    {
+      "id": "mail-01M8ZAPRV6AHB15RY3K3115P2A",
+      "ts": "2026-12-04T01:29:09Z",
+      "from": "operator",
+      "to": "track-i",
+      "kind": "ruling",
+      "ref": "req-01M8Z8KK86TGYAVC5QYPPZ9M1D",
       "session": "operator"
     }
   ]
