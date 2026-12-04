@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-04T00:13:04Z",
+  "generated": "2026-12-04T00:24:47Z",
   "audit": [
     {
       "actor": null,
@@ -47382,6 +47382,35 @@ window.AUDIT_DATA = {
       "tier": "T2",
       "started_at": "2026-12-03T23:37:58Z",
       "duration_seconds": 2106.0
+    },
+    {
+      "id": "al-01M8Z70X9N90WVS65YCE76TJHT",
+      "shortname": "join-track-g-gesture-fanout",
+      "datetime": "2026-12-04T00:24:47Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "the join of perf/gesture-fanout into main",
+      "summary": "Track G: P0 gesture.end per-frame fan-out counts; P1 a reconcile keeping every point keeps the selection; P2 model area re-shown only on foil-open change; P3 mesh landing raises SurfaceChanged, builds coalesce; P4b held frames after the first do no view work (1/1/2/3/0 -> 0/0/0/0/0); P6 class control over every gesture (section-mode move 1/1/0/1 -> 0). Quiet machine, 3 runs: held median 199-204 -> 33.4-34.3 ms, free 357-475 -> 90-103 ms; rounded-tips 29/0 x3. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/held-drag-frame-fixes.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join perf/gesture-fanout into main locally (coordination-held-drag-frame-fixes)",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-04T00:16:09Z",
+      "duration_seconds": 518.0
     }
   ],
   "changes": [
