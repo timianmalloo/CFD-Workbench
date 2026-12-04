@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-04T02:07:12Z",
+  "generated": "2026-12-04T02:16:48Z",
   "audit": [
     {
       "actor": null,
@@ -47525,6 +47525,35 @@ window.AUDIT_DATA = {
         "branch": "perf/held-drag-frame-budget",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M8ZDE0P24DD667CMSBS9ZSNQ",
+      "shortname": "join-track-i-frame-budget",
+      "datetime": "2026-12-04T02:16:48Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "the join of perf/held-drag-frame-budget into main",
+      "summary": "Track I: the held-drag check measures warm frames in the real MainWindow at RenderScaling (baseline held p95 86-89 ms); one bitmap per check (GC spikes gone, held p95 37-40); the Tracing strip no longer resizes the canvas twice per frame (held p95 23.5-23.9); no menu re-query during a pointer drag (free median 86-89). Spec A7 not met: held p95 23.4-27.4, free p95 141-148 quiet. Ruling 291 ceilings (held 31.8, free 194.8) run in a serial --perf-ceilings tail after the parallel suites; 3 gates green (held p95 28.5-31.6 in the gate). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/specs/rounded-wing-tips.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join perf/held-drag-frame-budget into main locally (coordination-held-drag-frame-fixes)",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-04T02:08:16Z",
+      "duration_seconds": 512.0
     }
   ],
   "changes": [
