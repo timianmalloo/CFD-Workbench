@@ -606,8 +606,12 @@ public partial class ModelArea : UserControl
     public Results.ResultsWorkspaceView ResultsView => ResultsWorkspace;
     public Notebook.NotebookWorkspaceView NotebookView => NotebookWorkspace;
 
+    /// <summary>How many times the model area rebuilt its views; a mesh landing (ShowSurface alone) is not one.</summary>
+    public long ViewRefreshes { get; private set; }
+
     private void RefreshViews(WorkbenchController controller)
     {
+        ViewRefreshes++;
         controller.CountViewRefresh(ViewRefresh.ModelArea);
         AnalysisConditionsBand.IsVisible = foilOpen && controller.IsAnalysis;
         AnalysisConditionsBand.ReferenceChordMeters = controller.Estimates?.MeanChordMeters;

@@ -16,6 +16,102 @@ public static class GestureFanoutTests
         Pane("Fanout_UndoingASelectedPointsDeletionShowsTheSelection", CheckUndoDeletion);
         DesktopChecks.Check("Fanout_SurfaceCompletionRefreshesNoPaneAndShowsTheSurface", CheckSurfaceCompletion);
         DesktopChecks.Check("Fanout_SurfaceRequestsCoalesceDuringAGesture", CheckSurfaceCoalescing);
+        Pane("Fanout_EveryGestureFrameFansOutOnce", CheckEveryGesture);
+    }
+
+    private readonly record struct FrameCost(int Notifies, long Panes, int Selections, long ModelArea)
+    {
+        public override string ToString() => $"{Notifies}/{Panes}/{Selections}/{ModelArea}";
+    }
+
+    // The class control for GESTURE-FRAME-BROADCAST-FANOUT (report §6 siblings). Each gesture is driven through the
+    // controller entry its view calls; a frame is one entry call plus the UI work it posts. Per frame after the first (which
+    // opens the draft): at most one Notify, one pane refresh and one model-area refresh, and no SelectionChanged on an
+    // unchanged selection. A section-mode move changes no state, so it refreshes no pane and no model area.
+    private static void CheckEveryGesture(WorkbenchController controller, ShellHost host, Avalonia.Controls.Window window)
+    {
+        var failures = new List<string>();
+        void Expect(string gesture, IReadOnlyList<FrameCost> frames, int notify, int panes, int modelArea)
+        {
+            var worst = new FrameCost(frames.Max(f => f.Notifies), frames.Max(f => f.Panes), frames.Max(f => f.Selections),
+                frames.Max(f => f.ModelArea));
+            Console.WriteLine($"MEASURE fan-out per frame (Notify/panes/SelectionChanged/model area), worst of {frames.Count}: {gesture} {worst}");
+            if (worst.Notifies > notify || worst.Panes > panes || worst.Selections > 0 || worst.ModelArea > modelArea)
+                failures.Add($"{gesture} {worst} (limit {notify}/{panes}/0/{modelArea})");
+        }
+        List<FrameCost> Frames(int count, Action<int> frame)
+        {
+            int notifies = 0, selections = 0;
+            void Notified() => notifies++;
+            void Selected() => selections++;
+            controller.Changed += Notified;
+            controller.SelectionChanged += Selected;
+            var costs = new List<FrameCost>();
+            try
+            {
+                for (int i = 0; i <= count; i++)
+                {
+                    int n = notifies, s = selections;
+                    long panes = host.PaneRefreshes, area = host.ModelView.ViewRefreshes;
+                    frame(i);
+                    Settle(window);
+                    if (i > 0) costs.Add(new(notifies - n, host.PaneRefreshes - panes, selections - s, host.ModelView.ViewRefreshes - area));
+                }
+            }
+            finally
+            {
+                controller.Changed -= Notified;
+                controller.SelectionChanged -= Selected;
+            }
+            return costs;
+        }
+        void Drag(string gesture, PointRef point, PointView at, double dSpan, double dValue, int notify = 1, int panes = 1, int modelArea = 1,
+            bool flush = true)
+        {
+            Require(controller.BeginGesture(point, GestureInput.Pointer), $"{gesture}: the gesture did not begin");
+            var frames = Frames(6, i =>
+            {
+                controller.UpdateGesture(at.SpanMeters + dSpan * (i + 1), at.Ordinate + dValue * (i + 1), 20 + i);
+                if (flush) controller.FlushGestureFrame();
+            });
+            Pump(controller.EndGestureAsync(GestureEnd.Escape));
+            Settle(window);
+            Expect(gesture, frames, notify, panes, modelArea);
+        }
+
+        var leading = controller.Planform!.Leading.Points;
+        var interior = leading[leading.Count / 2];
+        controller.Select(new Selection.Points([Ref(interior)]));
+        Settle(window);
+        Drag("plan point", Ref(interior), interior, 0, 0.0005);
+
+        var trailing = controller.Planform!.Trailing.Points;
+        controller.Select(new Selection.Points([Ref(trailing[2]), Ref(trailing[3]), Ref(trailing[4])]));
+        Settle(window);
+        Drag("plan group", Ref(trailing[3]), trailing[3], 0, 0.0005);
+
+        var twist = controller.CurveFor("twist")!.Points;
+        var lane = twist[twist.Count / 2];
+        controller.Select(new Selection.Points([Ref(lane)]));
+        Settle(window);
+        Drag("elevation lane (twist)", Ref(lane), lane, 0, 0.05);
+
+        controller.Select(new Selection.Points([Ref(interior)]));
+        Settle(window);
+        Require(controller.BeginGesture(Ref(interior), GestureInput.Keyboard), "nudge: the gesture did not begin");
+        var keys = Frames(6, _ => controller.Nudge(0, 1, NudgeModifier.Plain));
+        Pump(controller.EndGestureAsync(GestureEnd.KeyUp));
+        Settle(window);
+        Expect("keyboard nudge", keys, 1, 1, 1);
+
+        Pump(controller.EnterSectionAsync(0, EntryOrigin.Side));
+        Settle(window);
+        var upper = controller.SectionCurve(SurfaceSide.Upper)!.Points.Single(item => item.Id == "cv-3");
+        var section = new PointRef("upper", upper.Id, controller.Section!.Draft.Profile);
+        // The section mode records the target only; its step lands on release, so no frame is flushed (UpdateSectionGesture).
+        Drag("plan drag in the section mode", section, upper, 0, 0.001, notify: 0, panes: 0, modelArea: 0, flush: false);
+
+        if (failures.Count > 0) throw new InvalidOperationException("Per gesture frame: " + string.Join("; ", failures));
     }
 
     private static void Require(bool condition, string message)

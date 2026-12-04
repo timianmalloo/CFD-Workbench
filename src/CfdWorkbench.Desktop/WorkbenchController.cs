@@ -3228,8 +3228,9 @@ public sealed class WorkbenchController : IDisposable
         }
         if (Section is not null)
         {
+            // GESTURE-FRAME-BROADCAST-FANOUT: a move records the target and nothing else, as UpdateSectionGesture and the section
+            // nudge do; the step lands on release. A Notify here rebuilt the shell on every pointer move with no state change.
             pendingGestureTarget = (spanMeters, aftMeters);
-            Notify();
             return;
         }
         bool opening = draft is null;
