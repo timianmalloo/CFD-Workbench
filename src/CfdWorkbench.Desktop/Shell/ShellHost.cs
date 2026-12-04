@@ -1007,6 +1007,7 @@ public sealed class ShellHost : Grid
     private void RefreshPanes(bool full)
     {
         PaneRefreshes++;
+        Controller.CountViewRefresh(ViewRefresh.Panes);
         var inputs = SectionPaneInputs.Of(Controller);
         bool propertiesCurrent = !full && inputs is { } now && sectionPaneInputs is { } shown && now.Same(shown);
         sectionPaneInputs = inputs;
@@ -1031,7 +1032,9 @@ public sealed class ShellHost : Grid
         StatusStrip.ShowItems(SelectionItemText(), foilOpen, Controller.Estimates is not null, Properties.TextScale, StripUnits());
         ModelView.SetupView.SetDisplayUnits(Controller.AnalysisUnits);
         RefreshActivityRail();
-        ModelView.ShowFoilOpen(foilOpen);
+        // F2 (GESTURE-FRAME-BROADCAST-FANOUT): the model area refreshes itself on Changed; this re-bind and re-refresh runs only
+        // when the foil-open state changes, or each pane refresh would rebuild the model area a second time.
+        if (ModelView.FoilOpen != foilOpen) ModelView.ShowFoilOpen(foilOpen);
         if (foilOpen)
         {
             // The accepted source changes only with the acceptance (Inspection), one of the inputs above.

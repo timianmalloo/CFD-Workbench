@@ -3243,6 +3243,16 @@ not added to every-push checks. This register remains an always-loaded control.
 
   The counts it would assert were observed on the unfixed code: 2 / 4 / 2 / 6 / 1 per held frame. The test itself is not written yet, so it has not been seen failing. Register-only until P6 lands.
   P0 puts the same counts on `gesture.end`, so an operator sees the fan-out from telemetry.
+- **Control (landed, track G, 2026-12-03, rung: automated control):** `Fanout_EveryGestureFrameFansOutOnce`
+  (`tests/CfdWorkbench.Desktop.Tests/GestureFanoutTests.cs`, the `--rounded-tips` mode) drives the plan point, the plan
+  group, an elevation lane (twist), the keyboard nudge and a drag in the section mode. Per frame after the first it
+  asserts ≤ 1 `Notify`, ≤ 1 pane refresh, 0 `SelectionChanged` and ≤ 1 model-area refresh, and 0 / 0 / 0 / 0 for the
+  section-mode move. It was seen failing on the section mode (1/1/0/1 against 0/0/0/0) before `UpdateGestureTarget`
+  stopped notifying. The other four were already at 1/1/0/1 after P1–P4b, so their failing run was the steady held frame
+  in `T_TC_Perf_PlanHeldDragFrameMeasured`, which now reads 0 / 0 / 0 / 0 / 0 from `gesture.end`. The fixes: F1 `Kept`
+  (one reconcile rule), F2 `ShowFoilOpen` on change, F3 `SurfaceChanged` and gesture-time coalescing, F4b the
+  unchanged-held-frame guard. Open: the 250 ms surface-behind timer still calls `Notify` (it does not fire on a steady
+  held frame).
 
 **HOLD-RECOMPUTED-FROM-MOVING-INPUT · 2026-12-03 · Closed (control landed, track H, P4a) · A held state is searched again on every frame from the current input instead of kept once reached, so the "hold" moves whenever the input moves in a new direction.**
 - **Signature:** a per-frame limit search (bisection, clamp along a ray) whose input is the press→pointer ray of *this* frame, with no state that says "already held". A 2-D drag past a limit whose ray turns as the pointer moves. A check that sends a second past-limit frame on the *same* ray, so it cannot see the drift.

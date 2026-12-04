@@ -35,6 +35,7 @@ public static class TipCornerDesktopTests
         DesktopChecks.Check("T_TC_10_PlanInteriorPointDragHoldsAtTheFlatMinimum", CheckInteriorDragHolds);
         DesktopChecks.Check("T_TC_10_PlanInteriorPointDragHoldsAtTheBlendStart", CheckInteriorDragHoldsAtBlend);
         DesktopChecks.Check("T_TC_Perf_PlanHeldDragFrameMeasured", () => CheckHeldDragFrames(0.05));
+        DesktopChecks.Check("T_TC_10_PlanHeldFramesDoNoViewWorkAndReleaseAtTheLimit", CheckHeldFramesQuiet);
         DesktopChecks.Check("T_TC_AnalysisDesktopPathMarksBlendStrips", CheckAnalysisBlends);
         DesktopChecks.Check("T_TC_ExportSummaryNamesTipCorners", CheckExportSummary);
         DesktopChecks.Check("T_TC_11_PaneTipChordIsTheFlatEdgeCornerChordTyped", CheckTipChordIsFlat);
@@ -539,6 +540,9 @@ public static class TipCornerDesktopTests
             Press(canvas, pointer, start);
             Settle(window);
             ShellEvents.Clear();
+            int selectionChanges = 0;
+            void CountSelection() => selectionChanges++;
+            controller.SelectionChanged += CountSelection;
             const int Steps = 40;
             for (int step = 1; step <= 2 * Steps; step++)
             {
@@ -553,6 +557,7 @@ public static class TipCornerDesktopTests
                 double total = clock.Elapsed.TotalMilliseconds;
                 (controller.GestureLimit is null ? free : held).Add((total, update, total - update));
             }
+            controller.SelectionChanged -= CountSelection;
             double moved = controller.Planform!.Leading.Points[^2].Ordinate - point.Ordinate;
             var limit = controller.GestureLimit;
             Release(canvas, pointer, end);
@@ -563,7 +568,7 @@ public static class TipCornerDesktopTests
             var gesture = events.LastOrDefault(item => item.Name == "gesture.end");
             string names = string.Join(",", events.GroupBy(item => item.Name).Select(group => $"{group.Key}={group.Count()}"));
             string split = (gesture is null ? "gesture.end not recorded" : FormattableString.Invariant(
-                $"gesture.end update_p95 {gesture.UpdateP95Ms:F2} estimates_p95 {gesture.EstimatesP95Ms:F2} frames {gesture.Frames} three_d_visible {gesture.ThreeDVisible}")) +
+                $"gesture.end update_p95 {gesture.UpdateP95Ms:F2} estimates_p95 {gesture.EstimatesP95Ms:F2} frames {gesture.Frames} three_d_visible {gesture.ThreeDVisible} fanout [{gesture.Fanout}]")) +
                 $"; events {events.Count} [{names}]";
             var surfaces = events.Where(item => item.Name == "view.surface").Select(item => item.DurationMilliseconds).Order().ToArray();
             if (surfaces.Length > 0)
@@ -583,7 +588,110 @@ public static class TipCornerDesktopTests
             if (!(moved > 1e-4)) throw new InvalidOperationException($"The drag did not move the point: {moved * 1e3:F3} mm");
             if (held.Count == 0) throw new InvalidOperationException("The drag never reached the hold: no held frame");
             if (free.Count + held.Count < 30) throw new InvalidOperationException($"Too few frames sampled: {free.Count + held.Count}");
+            // F1: a reconcile that keeps every selected point keeps the selection, so a drag raises no SelectionChanged.
+            if (selectionChanges != 0) throw new InvalidOperationException($"The {2 * Steps}-frame drag raised SelectionChanged {selectionChanges} times, expected 0");
+            ExpectHeldFanout(gesture?.Fanout, held.Count);
         });
+    }
+
+    // F4b (Ruling 290): a held frame after the first changes nothing, so it does no view work: no surface, no pane refresh. The
+    // hold is announced once, clears when the pointer comes back inside, and a release while held commits the held position.
+    private static void CheckHeldFramesQuiet()
+    {
+        WithShell((controller, host, window) =>
+        {
+            Ready(controller, window);
+            if (Pump(controller.ApplyTipCornerRadiusAsync("leading", 0.040)) is not CommitOutcome.Committed)
+                throw new InvalidOperationException("fixture: LE 40 mm");
+            Ready(controller, window);
+            var canvas = host.GetVisualDescendants().OfType<PlanCanvas>().First();
+            var point = controller.Planform!.Leading.Points[^2];
+            canvas.SelectPoint(new PointRef("leading", point.Id), false, false);
+            Settle(window);
+            var start = canvas.ScreenPoint(point);
+            var end = canvas.ScreenPoint(point with { Ordinate = point.Ordinate + 0.05 });
+            var pointer = new Pointer(1, PointerType.Mouse, true);
+            Press(canvas, pointer, start);
+            Settle(window);
+            int announced = 0, heldFrames = 0;
+            string? holdText = null;
+            double? heldOrdinate = null;
+            long panes = 0;
+            int surfaces = 0;
+            void Frame(double t)
+            {
+                Move(canvas, pointer, start + (end - start) * t);
+                Dispatcher.UIThread.RunJobs();
+                controller.FlushGestureFrame();
+                window.UpdateLayout();
+            }
+            for (int step = 1; step <= 40; step++)
+            {
+                string shown = controller.Status;
+                Frame(step / 40.0);
+                if (controller.GestureLimit is not { } limit)
+                {
+                    if (heldFrames > 0) throw new InvalidOperationException($"the hold let go at step {step} while the pointer stayed past the limit");
+                    continue;
+                }
+                if (controller.Status != shown && controller.Status == TipChord.HoldText(limit)) announced++;
+                if (++heldFrames == 1)
+                {
+                    holdText = controller.Status;
+                    heldOrdinate = controller.Planform!.Leading.Points[^2].Ordinate;
+                    panes = host.PaneRefreshes;
+                    surfaces = ShellEvents.Read().Count(item => item.Name == "view.surface");
+                }
+                else if (controller.Planform!.Leading.Points[^2].Ordinate != heldOrdinate)
+                    throw new InvalidOperationException($"the held point moved at step {step}");
+            }
+            if (heldFrames < 10) throw new InvalidOperationException($"fixture: only {heldFrames} held frames");
+            Settle(window);
+            long quietPanes = host.PaneRefreshes - panes;
+            int quietSurfaces = ShellEvents.Read().Count(item => item.Name == "view.surface") - surfaces;
+            if (quietPanes != 0 || quietSurfaces != 0)
+                throw new InvalidOperationException($"{heldFrames - 1} held frames after the first refreshed the panes {quietPanes} times and drew {quietSurfaces} surfaces, expected 0 and 0");
+            if (announced != 1) throw new InvalidOperationException($"the hold was announced {announced} times, expected once");
+
+            Frame(0.05);   // back inside the limit
+            Settle(window);
+            if (controller.GestureLimit is not null || controller.Status == holdText)
+                throw new InvalidOperationException($"the hold did not clear inside the limit: limit {controller.GestureLimit}, strip '{controller.Status}'");
+
+            Frame(1.0);    // past the limit again, then release there
+            Settle(window);
+            if (controller.GestureLimit is null) throw new InvalidOperationException("fixture: the second hold did not hold");
+            double releaseHeld = controller.Planform!.Leading.Points[^2].Ordinate;
+            Release(canvas, pointer, end);
+            WaitIdle(controller, window);
+            double committed = controller.Planform!.Leading.Points[^2].Ordinate;
+            if (Math.Abs(committed - releaseHeld) > 1e-6)
+                throw new InvalidOperationException($"the release committed {committed * 1e3:F4} mm, the hold sat at {releaseHeld * 1e3:F4} mm");
+        });
+    }
+
+    // GESTURE-FRAME-BROADCAST-FANOUT (docs/investigations/held-drag-frame-cost.md §4.1, §7): what one held frame fans out to,
+    // read from gesture.end on the normal path. Each phase of docs/coordination/held-drag-frame-fixes.md lowers a number here.
+    private static readonly (string What, Func<GestureFanout, FrameCount> Read, int Expected)[] HeldFrameFanout =
+    [
+        ("Notify", fanout => fanout.Notifies, 0),
+        ("SelectionChanged", fanout => fanout.SelectionChanges, 0),
+        ("pane refreshes", fanout => fanout.PaneRefreshes, 0),
+        ("model-area refreshes", fanout => fanout.ModelAreaRefreshes, 0),
+        ("surface requests", fanout => fanout.SurfaceRequests, 0),
+    ];
+
+    private static void ExpectHeldFanout(GestureFanout? fanout, int heldFrames)
+    {
+        if (fanout is null) throw new InvalidOperationException("gesture.end carries no fan-out counts");
+        // Every held frame after the first (it enters the hold) and before the last (still open when the gesture ends).
+        if (fanout.HeldFrames != heldFrames - 2)
+            throw new InvalidOperationException($"gesture.end counted {fanout.HeldFrames} steady held frames, expected {heldFrames - 2}");
+        if (fanout.Notifies.Max > 0 != fanout.NotifyP95Ms > 0)
+            throw new InvalidOperationException($"gesture.end Notify fan-out time {fanout.NotifyP95Ms} ms for {fanout.Notifies} Notify per frame");
+        var wrong = HeldFrameFanout.Where(row => row.Read(fanout) != new FrameCount(row.Expected, row.Expected))
+            .Select(row => $"{row.What} {row.Read(fanout)} (expected {row.Expected})").ToArray();
+        if (wrong.Length > 0) throw new InvalidOperationException("Per held frame: " + string.Join("; ", wrong));
     }
 
     private static void CheckAnalysisBlends()

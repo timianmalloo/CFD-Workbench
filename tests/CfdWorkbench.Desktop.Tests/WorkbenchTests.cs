@@ -260,6 +260,7 @@ internal static class DesktopHarness
             CfdWorkbench.Desktop.Tests.DesktopChecks.PrintScaleContext("rounded-tips");
             CfdWorkbench.Desktop.Tests.RoundedTipDesktopTests.Run();
             CfdWorkbench.Desktop.Tests.TipCornerDesktopTests.Run();
+            CfdWorkbench.Desktop.Tests.GestureFanoutTests.Run();
             Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.ExitCode);
         }
 

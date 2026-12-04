@@ -355,6 +355,9 @@ public partial class ModelArea : UserControl
         return values[3];
     }
 
+    /// <summary>Whether the views show an open foil (the last <see cref="ShowFoilOpen"/>).</summary>
+    public bool FoilOpen => foilOpen;
+
     public void ShowFoilOpen(bool isOpen)
     {
         StartCardView.IsVisible = !isOpen;
@@ -471,6 +474,7 @@ public partial class ModelArea : UserControl
         source.SectionChanged += OnControllerChanged;
         source.LayersChanged += RefreshLayerNames;
         source.CombChanged += OnCombChanged;
+        source.SurfaceChanged += OnSurfaceChanged;
         controllerSubscribed = true;
     }
 
@@ -481,6 +485,7 @@ public partial class ModelArea : UserControl
         source.SectionChanged -= OnControllerChanged;
         source.LayersChanged -= RefreshLayerNames;
         source.CombChanged -= OnCombChanged;
+        source.SurfaceChanged -= OnSurfaceChanged;
         controllerSubscribed = false;
     }
 
@@ -572,6 +577,19 @@ public partial class ModelArea : UserControl
 
     private bool refreshing;
 
+    private void OnSurfaceChanged()
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(OnSurfaceChanged, DispatcherPriority.Background);
+            return;
+        }
+        if (controller is null || refreshing || detachingFromVisualTree || !foilOpen || Mode != ModelAreaMode.Views) return;
+        refreshing = true;
+        try { ShowSurface(controller, EffectiveLayout); }
+        finally { refreshing = false; }
+    }
+
     private void Refresh()
     {
         // Fitting a first camera writes it back to the controller, which raises Changed into this method again.
@@ -588,8 +606,13 @@ public partial class ModelArea : UserControl
     public Results.ResultsWorkspaceView ResultsView => ResultsWorkspace;
     public Notebook.NotebookWorkspaceView NotebookView => NotebookWorkspace;
 
+    /// <summary>How many times the model area rebuilt its views; a mesh landing (ShowSurface alone) is not one.</summary>
+    public long ViewRefreshes { get; private set; }
+
     private void RefreshViews(WorkbenchController controller)
     {
+        ViewRefreshes++;
+        controller.CountViewRefresh(ViewRefresh.ModelArea);
         AnalysisConditionsBand.IsVisible = foilOpen && controller.IsAnalysis;
         AnalysisConditionsBand.ReferenceChordMeters = controller.Estimates?.MeanChordMeters;
         AnalysisConditionsBand.Units = controller.AnalysisUnits;
@@ -647,6 +670,13 @@ public partial class ModelArea : UserControl
         controller.SurfaceWanted = attached && foilOpen &&
             (layout.Shows(SingleView.ThreeD) || layout.Shows(SingleView.Side) || layout.Shows(SingleView.Front));
         if (!foilOpen) return;
+        ShowSurface(controller, layout);
+    }
+
+    // Everything the views draw from the mesh: the renderers, the 3D placeholder and note, the plate titles ("Updating…") and the
+    // navbar's view commands. A mesh landing (SurfaceChanged) runs only this, never the whole refresh (F3).
+    private void ShowSurface(WorkbenchController controller, ViewLayout layout)
+    {
 
         var surface = controller.Surface;
         bool certified = controller.Inspection?.Geometry.Status == GeometryStatus.Certified;
