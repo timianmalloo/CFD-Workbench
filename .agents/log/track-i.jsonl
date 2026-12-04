@@ -1,0 +1,3 @@
+{"agent": "claude-tip-corner-owner", "at": 1796343901.3745012, "kind": "session-start", "path": "-", "seq": 1, "session": "track-i", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-perf-held-drag-frame-budget"}
+{"action": "add", "agent": "track-i", "at": 1796345548.03725, "deadline_at": 1796349148.03725, "id": "req-01M8Z8KK86TGYAVC5QYPPZ9M1D", "kind": "request", "path": "-", "seq": 2, "session": "track-i", "to": "claude-tip-corner-owner", "type": "request", "wi": "WI-0"}
+{"at": 1796345548.0551975, "from": "track-i", "kind": "decision-request", "mail_id": "mail-01M8Z8KK8Q1X6K64YCGYM0AEAG", "ref": "req-01M8Z8KK86TGYAVC5QYPPZ9M1D", "session": "track-i", "to": "claude-tip-corner-owner", "type": "mail"}

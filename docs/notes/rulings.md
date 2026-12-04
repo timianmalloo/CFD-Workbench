@@ -2139,3 +2139,9 @@ Ruled interactively by the operator on 2026-12-02. COPY-959 and COPY-960 (RTIP2-
 Ruled interactively by the operator on 2026-12-03, refining Rulings 285 and 288. When an LE or TE point drag reaches the flat-minimum or blend-start limit and the pointer keeps moving past it, the point stays exactly where it first held: held frames carry identical geometry. Moving the pointer back inside the limit frees the point, and a release while held commits the held position. The point does not slide along the limit.
 
 - request: req-01M8Z2JYW035HYJ714BEGCBTHF · ruled by: operator · at: 2026-12-03T23:07:16Z
+
+### Ruling 291 — Held-drag frame ceilings guard today's measurement; the moving frame gets its own track
+
+Ruled interactively by the operator on 2026-12-03. Spec A7 (plan view >= 60 fps while dragging, rounded-wing-tips.md:257) is not met and stays the target. T_TC_Perf_PlanHeldDragFrameMeasured takes regression ceilings at the measured p95 + 20 % (held 31.8 ms, free 194.8 ms, warm frames, MainWindow, RenderScaling), and the spec row is marked not met with those numbers. A new track works on the moving frame: panes and estimates coalesced during a drag (the read-out may lag by one frame), the plan drawn once per move, and no hover read-out mid-drag. Each ceiling is lowered to what that track measures.
+
+- request: req-01M8Z8KK86TGYAVC5QYPPZ9M1D · ruled by: operator · at: 2026-12-04T01:29:09Z
