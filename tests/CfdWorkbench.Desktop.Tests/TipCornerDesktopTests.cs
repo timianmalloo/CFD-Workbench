@@ -36,6 +36,7 @@ public static class TipCornerDesktopTests
         DesktopChecks.Check("T_TC_10_PlanInteriorPointDragHoldsAtTheFlatMinimum", CheckInteriorDragHolds);
         DesktopChecks.Check("T_TC_10_PlanInteriorPointDragHoldsAtTheBlendStart", CheckInteriorDragHoldsAtBlend);
         DesktopChecks.Check("T_TC_10_PlanHeldFramesDoNoViewWorkAndReleaseAtTheLimit", CheckHeldFramesQuiet);
+        DesktopChecks.Check("T_TC_10_PlanDragFrameDrawsThePlanOnce", CheckDragFrameWork);
         DesktopChecks.Check("T_TC_AnalysisDesktopPathMarksBlendStrips", CheckAnalysisBlends);
         DesktopChecks.Check("T_TC_ExportSummaryNamesTipCorners", CheckExportSummary);
         DesktopChecks.Check("T_TC_11_PaneTipChordIsTheFlatEdgeCornerChordTyped", CheckTipChordIsFlat);
@@ -794,6 +795,49 @@ public static class TipCornerDesktopTests
             double committed = controller.Planform!.Leading.Points[^2].Ordinate;
             if (Math.Abs(committed - releaseHeld) > 1e-6)
                 throw new InvalidOperationException($"the release committed {committed * 1e3:F4} mm, the hold sat at {releaseHeld * 1e3:F4} mm");
+        });
+    }
+
+    // Ruling 291, the moving frame: one drag frame is the pointer move, the jobs it posts, a layout pass and a render of the plan
+    // canvas into a bitmap (the window's own render pass runs in the jobs). Across free and held frames, the whole plan is
+    // drawn at most once per frame: the window's pass and the bitmap replay one drawing.
+    private static void CheckDragFrameWork()
+    {
+        WithShell((controller, host, window) =>
+        {
+            Ready(controller, window);
+            if (Pump(controller.ApplyTipCornerRadiusAsync("leading", 0.040)) is not CommitOutcome.Committed)
+                throw new InvalidOperationException("fixture: LE 40 mm");
+            Ready(controller, window);
+            var canvas = host.GetVisualDescendants().OfType<PlanCanvas>().First();
+            var point = controller.Planform!.Leading.Points[^2];
+            canvas.SelectPoint(new PointRef("leading", point.Id), false, false);
+            Settle(window);
+            var start = canvas.ScreenPoint(point);
+            var end = canvas.ScreenPoint(point with { Ordinate = point.Ordinate + 0.06 });
+            var pointer = new Pointer(1, PointerType.Mouse, true);
+            using var bitmap = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(canvas.Bounds.Width), (int)Math.Ceiling(canvas.Bounds.Height)));
+            Press(canvas, pointer, start);
+            Settle(window);
+            int free = 0, held = 0;
+            var draws = new List<string>();   // per sampled frame: F or H and the plan draws
+            for (int step = 1; step <= 40; step++)
+            {
+                long before = canvas.PlanDraws;
+                Move(canvas, pointer, start + (end - start) * (step / 40.0));
+                Dispatcher.UIThread.RunJobs();
+                controller.FlushGestureFrame();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                bitmap.Render(canvas);
+                if (controller.Gesture == GestureState.Pressed) continue;
+                if (controller.GestureLimit is null) free++; else held++;
+                draws.Add((controller.GestureLimit is null ? "F" : "H") + (canvas.PlanDraws - before));
+            }
+            if (free < 5 || held < 5) throw new InvalidOperationException($"fixture: {free} free and {held} held frames, expected 5 of each");
+            Release(canvas, pointer, end);
+            WaitIdle(controller, window);
+            if (draws.Any(frame => frame[1..] is not ("0" or "1"))) throw new InvalidOperationException($"a drag frame drew the whole plan more than once (frame: free/held and draws): {string.Join(" ", draws)}");
         });
     }
 
