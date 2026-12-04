@@ -696,8 +696,11 @@ public sealed class PlanCanvas : Control
             e.Handled = true;
             return;
         }
-        HoverAt(position);
-        if (Controller?.Gesture is not (GestureState.Pressed or GestureState.Dragging)) return;
+        if (Controller?.Gesture is not (GestureState.Pressed or GestureState.Dragging))
+        {
+            HoverAt(position);
+            return;
+        }
         var plan = Controller.Planform;
         if (plan is null) return;
         var map = Layer(plan);
@@ -720,29 +723,42 @@ public sealed class PlanCanvas : Control
             }
         }
         Controller.UpdateGesture(target.Span, target.Ordinate);
+        if (Controller.Gesture == GestureState.Dragging) SuspendHover(position);
+        else HoverAt(position);   // under the drag threshold the pointer still hovers
         gesturePointer = position;
-        probeBase = ProbeText;
         probeTarget = (target.Span, target.Ordinate);
         ApplyGestureProbe();
-        // HoverAt published the hover text; the strip shows the drag readout by the frame's layout. Without this the wrapping
-        // strip changed height twice a frame (hover text, then the readout from UpdatePlan), and each height change resized
-        // this canvas and rebuilt its plan (UpdatePlan via SizeChanged, ~10.8 ms a frame: GESTURE-FRAME-BROADCAST-FANOUT).
+        // The strip shows the drag readout by the frame's layout. A hover text and then the readout from UpdatePlan in one frame
+        // changed the wrapping strip's height twice, and each height change resized this canvas and rebuilt its plan
+        // (UpdatePlan via SizeChanged, ~10.8 ms a frame: GESTURE-FRAME-BROADCAST-FANOUT).
         PublishTracing(announce: false);
         InvalidateVisual();   // the tether is drawn live; a frame that changes the draft redraws the plan (UpdatePlan)
         e.Handled = true;
     }
 
-    private string? probeBase;
     private (double Span, double Aft)? probeTarget;
 
     /// <summary>
-    /// The Δ readout of a gesture in progress, applied value first (the box clips the tail). Δ runs from the press (the gesture's
-    /// origin), never from the live curve, which a group drag has already moved. A group shows the move Core applied, not the
-    /// pointer's (design §3.3, findings 1, 2); the controller refreshes it after each frame, so it never lags one frame.
+    /// Ruling 291: a drag reads no hover (it cost 2.5 ms a move). No tooltip, hover ring or probe rings show while the drag's
+    /// Δ readout has the strip; the release reads the hover again where the pointer is (UpdatePlan).
+    /// </summary>
+    private void SuspendHover(Point position)
+    {
+        if (lastHover != position) tooltipDismissed = false;
+        lastHover = position;
+        hoveredPoint = null;
+        TooltipText = null;
+        if (rings.Count > 0) rings = [];
+    }
+
+    /// <summary>
+    /// The Δ readout of a gesture in progress, applied value first. Δ runs from the press (the gesture's origin), never from the
+    /// live curve, which a group drag has already moved. A group shows the move Core applied, not the pointer's (design §3.3,
+    /// findings 1, 2); the controller refreshes it after each frame, so it never lags one frame.
     /// </summary>
     private void ApplyGestureProbe()
     {
-        if (Controller is not { } controller || probeTarget is not { } target || probeBase is null ||
+        if (Controller is not { } controller || probeTarget is not { } target ||
             controller.Gesture is not (GestureState.Pressed or GestureState.Dragging) || controller.GestureOrigin is not { } origin) return;
         var (shownSpan, shownAft) = controller.GestureGroup is not null && controller.GestureApplied is { } applied
             ? (applied.SpanMeters, applied.Ordinate) : target;
@@ -756,7 +772,7 @@ public sealed class PlanCanvas : Control
             tipRadiusReadout = $" · R = {Quantity.DerivedLength(Planform.TipRadiusMeters(liveRail))} mm";
         }
         ProbeText = $"Δ from root {Quantity.Delta((shownSpan - origin.SpanMeters) * 1000)} mm" +
-            $" · Δ aft {Quantity.Delta((shownAft - origin.Ordinate) * 1000)} mm{tipRadiusReadout} · " + probeBase;
+            $" · Δ aft {Quantity.Delta((shownAft - origin.Ordinate) * 1000)} mm{tipRadiusReadout}";
     }
 
     /// <summary>

@@ -800,7 +800,8 @@ public static class TipCornerDesktopTests
 
     // Ruling 291, the moving frame: one drag frame is the pointer move, the jobs it posts, a layout pass and a render of the plan
     // canvas into a bitmap (the window's own render pass runs in the jobs). Across free and held frames, the whole plan is
-    // drawn at most once per frame: the window's pass and the bitmap replay one drawing.
+    // drawn at most once per frame: the window's pass and the bitmap replay one drawing. No frame reads the hover (the strip
+    // shows the drag's Δ, no tooltip); the release reads it again where the pointer is, on the committed plan.
     private static void CheckDragFrameWork()
     {
         WithShell((controller, host, window) =>
@@ -821,6 +822,7 @@ public static class TipCornerDesktopTests
             Settle(window);
             int free = 0, held = 0;
             var draws = new List<string>();   // per sampled frame: F or H and the plan draws
+            var hovered = new List<string>();
             for (int step = 1; step <= 40; step++)
             {
                 long before = canvas.PlanDraws;
@@ -833,11 +835,25 @@ public static class TipCornerDesktopTests
                 if (controller.Gesture == GestureState.Pressed) continue;
                 if (controller.GestureLimit is null) free++; else held++;
                 draws.Add((controller.GestureLimit is null ? "F" : "H") + (canvas.PlanDraws - before));
+                if (canvas.ProbeText?.Contains("At pointer", StringComparison.Ordinal) != false || canvas.TooltipText is not null)
+                    hovered.Add($"step {step}: probe '{canvas.ProbeText}', tooltip '{canvas.TooltipText}'");
             }
             if (free < 5 || held < 5) throw new InvalidOperationException($"fixture: {free} free and {held} held frames, expected 5 of each");
             Release(canvas, pointer, end);
             WaitIdle(controller, window);
             if (draws.Any(frame => frame[1..] is not ("0" or "1"))) throw new InvalidOperationException($"a drag frame drew the whole plan more than once (frame: free/held and draws): {string.Join(" ", draws)}");
+            if (hovered.Count > 0) throw new InvalidOperationException($"{hovered.Count} drag frames read the hover: {hovered[0]}");
+            string? released = canvas.ProbeText;
+            if (released?.StartsWith("At pointer", StringComparison.Ordinal) != true)
+                throw new InvalidOperationException($"the hover readout did not return on release: '{released}'");
+            // The returned readout is the committed plan's at the station it names.
+            var named = System.Text.RegularExpressions.Regex.Match(released, @"from root (\d+\.\d+) mm .* chord (\d+\.\d+) mm");
+            double Number(int group) => double.Parse(named.Groups[group].Value, System.Globalization.CultureInfo.InvariantCulture);
+            if (!named.Success) throw new InvalidOperationException($"no station and chord in the readout after release: '{released}'");
+            var plan = controller.Planform!;
+            double chord = Planform.Probe(plan, Number(1) / 1000 / plan.HalfSpanMeters).ChordMeters * 1000;
+            if (Math.Abs(chord - Number(2)) > 0.02)
+                throw new InvalidOperationException($"the readout after release names chord {Number(2)} mm at {Number(1)} mm, the committed plan has {chord:F3} mm");
         });
     }
 
