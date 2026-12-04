@@ -254,7 +254,7 @@ Footprint per unit radius, as tip edge used (`s/r`): about 1.04 at a square corn
 | Attribute | Requirement |
 |---|---|
 | Determinism | Blend sizing and max-radius solves use fixed iteration counts. Results are bit-identical on Windows and macOS (Ruling 156; no `Math.Pow`). |
-| Performance | Dragging a corner or radius handle keeps the plan view ≥ 60 fps (blend rebuild < 2 ms per edge). The geometry check stays within `ProofBudget`. |
+| Performance | Dragging a corner or radius handle keeps the plan view ≥ 60 fps (blend rebuild < 2 ms per edge). The geometry check stays within `ProofBudget`. **Not met as of 2026-12-03:** an interior point drag held at the blend start (`T_TC_Perf_PlanHeldDragFrameMeasured`, warm frames, real `MainWindow`, RenderScaling 2.00) measured held p95 23.7–26.5 ms and free p95 139–162 ms in 3 quiet runs. The check holds Ruling 291's regression ceilings (held p95 ≤ 31.8 ms, free p95 ≤ 194.8 ms); 16.7 ms stays the target, and the moving frame is a follow-up track. |
 | Reliability | Every refusal leaves the accepted revision byte-identical. One Undo per commit. |
 | Maintainability | No stored blend geometry. One effective-edge accessor for every compute reader. Authored curves remain the only editable authority. |
 | Usability | From a sharp wing, one typed value rounds a corner (no prerequisite rows). |

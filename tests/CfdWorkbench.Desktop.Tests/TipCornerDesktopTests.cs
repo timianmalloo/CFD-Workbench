@@ -520,7 +520,9 @@ public static class TipCornerDesktopTests
     /// gesture flush and what it fans out to), one layout pass and a render of the plan canvas at the window's
     /// <c>RenderScaling</c>. A frame still under the drag threshold is not sampled; the rest are classed free or held by
     /// <see cref="WorkbenchController.GestureLimit"/> after the frame. It prints <c>MEASURE plan held-drag frame ms</c> with the
-    /// p95, median and max of each class, the canvas size and the scale.
+    /// p95, median and max of each class, the canvas size and the scale. Spec A7's 16.7 ms is the target and is not met; the
+    /// check holds Ruling 291's regression ceilings (the 2026-12-03 measured p95 + 20 %): held p95 ≤ 31.8 ms, free p95 ≤ 194.8 ms.
+    /// The moving-frame track lowers each ceiling to what it measures.
     /// </summary>
     private static void CheckHeldDragFrames(double reach)
     {
@@ -635,6 +637,13 @@ public static class TipCornerDesktopTests
             if (!(moved > 1e-4)) throw new InvalidOperationException($"The drag did not move the point: {moved * 1e3:F3} mm");
             if (held.Count < 40) throw new InvalidOperationException($"Too few held frames sampled: {held.Count}, expected ≥ 40");
             if (free.Count < 20) throw new InvalidOperationException($"Too few free frames sampled: {free.Count}, expected ≥ 20");
+            // Ruling 291: regression ceilings, not spec A7 (16.7 ms is the target, not met).
+            const double HeldP95Ceiling = 31.8, FreeP95Ceiling = 194.8;
+            double heldP95 = Percentile(held.Select(f => f.Total).Order().ToArray(), 0.95);
+            double freeP95 = Percentile(free.Select(f => f.Total).Order().ToArray(), 0.95);
+            if (heldP95 > HeldP95Ceiling || freeP95 > FreeP95Ceiling)
+                throw new InvalidOperationException(FormattableString.Invariant(
+                    $"Ruling 291 ceilings: held p95 {heldP95:F2} ms (ceiling {HeldP95Ceiling}), free p95 {freeP95:F2} ms (ceiling {FreeP95Ceiling})"));
             // F1: a reconcile that keeps every selected point keeps the selection, so a drag raises no SelectionChanged.
             if (selectionChanges != 0) throw new InvalidOperationException($"The {2 * Steps}-frame drag raised SelectionChanged {selectionChanges} times, expected 0");
             // The Tracing strip under the plan wraps: a strip that showed the hover text and then the drag readout in one frame changed
