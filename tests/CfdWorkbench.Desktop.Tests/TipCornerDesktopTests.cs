@@ -546,7 +546,7 @@ public static class TipCornerDesktopTests
             const int Steps = 60;
             const double Out = 1.2;
 
-            List<(bool Held, double Total, double Update, double Render)> Drag(out double moved, out GestureLimit? limit, out int selectionChanges)
+            List<(bool Held, double Total, double Update, double Render)> Drag(out double moved, out GestureLimit? limit, out int selectionChanges, out int resizes)
             {
                 var point = controller.Planform!.Leading.Points[^2];
                 canvas.SelectPoint(new PointRef("leading", point.Id), false, false);
@@ -561,6 +561,9 @@ public static class TipCornerDesktopTests
                 moved = 0;
                 limit = null;
                 int selections = 0;
+                int sizes = 0;
+                void CountSize(object? sender, SizeChangedEventArgs e) => sizes++;
+                canvas.SizeChanged += CountSize;
                 void CountSelection() => selections++;
                 controller.SelectionChanged += CountSelection;
                 for (int step = 1; step <= 2 * Steps; step++)
@@ -584,6 +587,8 @@ public static class TipCornerDesktopTests
                     }
                 }
                 controller.SelectionChanged -= CountSelection;
+                canvas.SizeChanged -= CountSize;
+                resizes = sizes;
                 selectionChanges = selections;
                 Release(canvas, pointer, start);
                 WaitIdle(controller, window);
@@ -592,7 +597,7 @@ public static class TipCornerDesktopTests
 
             // Warm-up: the same drag, released and undone. Its frames are not sampled.
             var warmSource = controller.AcceptedSource;
-            Drag(out _, out _, out _);
+            Drag(out _, out _, out _, out _);
             if (controller.AcceptedSource != warmSource)
             {
                 controller.Undo();
@@ -600,7 +605,7 @@ public static class TipCornerDesktopTests
             }
             if (controller.AcceptedSource != warmSource) throw new InvalidOperationException("fixture: the warm-up drag did not undo");
 
-            var frames = Drag(out double moved, out var limit, out int selectionChanges);
+            var frames = Drag(out double moved, out var limit, out int selectionChanges, out int resizes);
             var free = frames.Where(f => !f.Held).ToList();
             var held = frames.Where(f => f.Held).ToList();
             // The controller's own split of the update phase (the session's gesture update versus the preview estimates), and
@@ -621,6 +626,10 @@ public static class TipCornerDesktopTests
             if (free.Count < 20) throw new InvalidOperationException($"Too few free frames sampled: {free.Count}, expected ≥ 20");
             // F1: a reconcile that keeps every selected point keeps the selection, so a drag raises no SelectionChanged.
             if (selectionChanges != 0) throw new InvalidOperationException($"The {2 * Steps}-frame drag raised SelectionChanged {selectionChanges} times, expected 0");
+            // The Tracing strip under the plan wraps: a strip that showed the hover text and then the drag readout in one frame changed
+            // height twice, so the canvas was resized twice and rebuilt its plan twice (UpdatePlan, ~10.8 ms per frame). Once is real: the
+            // readout replaces the shorter point reading when the drag opens.
+            if (resizes > 1) throw new InvalidOperationException($"The {2 * Steps}-frame drag resized the plan canvas {resizes} times, expected at most 1");
             // Every held frame after the first of its run (it enters the hold) whose next frame was sampled: the controller
             // counts a frame's window when the next frame opens it.
             int steadyHeld = Enumerable.Range(1, frames.Count - 2).Count(i => frames[i].Held && frames[i - 1].Held);
