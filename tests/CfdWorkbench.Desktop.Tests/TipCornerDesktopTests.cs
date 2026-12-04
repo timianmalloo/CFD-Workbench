@@ -568,8 +568,9 @@ public static class TipCornerDesktopTests
     /// <c>RenderScaling</c>. A frame still under the drag threshold is not sampled; the rest are classed free or held by
     /// <see cref="WorkbenchController.GestureLimit"/> after the frame. It prints <c>MEASURE plan held-drag frame ms</c> with the
     /// p95, median and max of each class, the canvas size and the scale. Spec A7's 16.7 ms is the target and is not met; the
-    /// check holds Ruling 291's regression ceilings (the 2026-12-03 measured p95 + 20 %): held p95 ≤ 31.8 ms, free p95 ≤ 194.8 ms.
-    /// The moving-frame track lowers each ceiling to what it measures.
+    /// check holds Ruling 291's regression ceilings, lowered by track J to its worst full-gate p95 + 20 % (gates of 2026-12-04:
+    /// held 17.19 / 16.00 / 17.41, free 129.42 / 134.61 / 129.35 ms): held p95 ≤ 20.9 ms, free p95 ≤ 161.6 ms.
+    /// A ceiling is only ever lowered.
     /// </summary>
     private static void CheckHeldDragFrames(double reach)
     {
@@ -685,7 +686,7 @@ public static class TipCornerDesktopTests
             if (held.Count < 40) throw new InvalidOperationException($"Too few held frames sampled: {held.Count}, expected ≥ 40");
             if (free.Count < 20) throw new InvalidOperationException($"Too few free frames sampled: {free.Count}, expected ≥ 20");
             // Ruling 291: regression ceilings, not spec A7 (16.7 ms is the target, not met).
-            const double HeldP95Ceiling = 31.8, FreeP95Ceiling = 194.8;
+            const double HeldP95Ceiling = 20.9, FreeP95Ceiling = 161.6;
             double heldP95 = Percentile(held.Select(f => f.Total).Order().ToArray(), 0.95);
             double freeP95 = Percentile(free.Select(f => f.Total).Order().ToArray(), 0.95);
             if (heldP95 > HeldP95Ceiling || freeP95 > FreeP95Ceiling)
