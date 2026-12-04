@@ -545,6 +545,14 @@ public static class TipCornerDesktopTests
             using var bitmap = new RenderTargetBitmap(size, dpi);
             const int Steps = 60;
             const double Out = 1.2;
+            // MainWindow's menu refresh re-queries every menu command (CanExecuteChanged), counted on one of them: during the drag
+            // frames and after the release.
+            static IEnumerable<NativeMenuItem> Items(NativeMenu? level) =>
+                level?.Items.OfType<NativeMenuItem>().SelectMany(item => Items(item.Menu).Prepend(item)) ?? [];
+            var menuCommand = Items(NativeMenu.GetMenu(window)).First(item => item.Command is not null).Command!;
+            int menuDuring = 0, menuAfter = 0;
+            bool released = false;
+            menuCommand.CanExecuteChanged += (_, _) => { if (released) menuAfter++; else menuDuring++; };
 
             List<(bool Held, double Total, double Update, double Render)> Drag(out double moved, out GestureLimit? limit, out int selectionChanges, out int resizes)
             {
@@ -560,6 +568,8 @@ public static class TipCornerDesktopTests
                 ShellEvents.Clear();
                 moved = 0;
                 limit = null;
+                menuDuring = menuAfter = 0;
+                released = false;
                 int selections = 0;
                 int sizes = 0;
                 void CountSize(object? sender, SizeChangedEventArgs e) => sizes++;
@@ -589,6 +599,7 @@ public static class TipCornerDesktopTests
                 controller.SelectionChanged -= CountSelection;
                 canvas.SizeChanged -= CountSize;
                 resizes = sizes;
+                released = true;
                 selectionChanges = selections;
                 Release(canvas, pointer, start);
                 WaitIdle(controller, window);
@@ -630,6 +641,10 @@ public static class TipCornerDesktopTests
             // height twice, so the canvas was resized twice and rebuilt its plan twice (UpdatePlan, ~10.8 ms per frame). Once is real: the
             // readout replaces the shorter point reading when the drag opens.
             if (resizes > 1) throw new InvalidOperationException($"The {2 * Steps}-frame drag resized the plan canvas {resizes} times, expected at most 1");
+            // A pointer drag changes no menu command's enablement (the draft is not committed, the selection is fixed): the menu is
+            // refreshed by the release, not by each frame (~11.8 ms a free frame).
+            if (menuDuring != 0 || menuAfter == 0)
+                throw new InvalidOperationException($"The menu was refreshed {menuDuring} times during the {2 * Steps}-frame drag and {menuAfter} after the release, expected 0 and at least 1");
             // Every held frame after the first of its run (it enters the hold) whose next frame was sampled: the controller
             // counts a frame's window when the next frame opens it.
             int steadyHeld = Enumerable.Range(1, frames.Count - 2).Count(i => frames[i].Held && frames[i - 1].Held);
