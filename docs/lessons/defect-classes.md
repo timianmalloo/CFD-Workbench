@@ -3253,6 +3253,22 @@ not added to every-push checks. This register remains an always-loaded control.
   (one reconcile rule), F2 `ShowFoilOpen` on change, F3 `SurfaceChanged` and gesture-time coalescing, F4b the
   unchanged-held-frame guard. Open: the 250 ms surface-behind timer still calls `Notify` (it does not fire on a steady
   held frame).
+- **Two more siblings (track I, P5, 2026-12-03), both outside `Notify`:**
+  - **Layout feedback, not a broadcast:** the plan's wrapping Tracing strip got the hover text and then the drag readout
+    in one frame. It changed height twice, so the plan canvas was resized twice, and `SizeChanged` rebuilt the plan twice
+    (10.85 ms a held frame). It was found by Avalonia's per-element `ArrangingLayoutable` / `RaisingRoutedEvent`
+    activities, after the meters showed "arrange" with no pane refresh. Fixed in `PlanCanvas.OnPointerMoved`.
+  - **A broadcast to the window:** `MainWindow.OnWorkbenchChanged` re-queried every menu command on each `Changed`
+    (11.76 ms a free frame). It now skips that while a pointer drag is open.
+  - **Control (landed, rung: automated control):** `T_TC_Perf_PlanHeldDragFrameMeasured` now runs in the real
+    `MainWindow` and asserts on the drag frames: ≤ 1 plan-canvas resize (red: 231), and 0 menu `CanExecuteChanged` with
+    ≥ 1 after the release (red: 31 during the drag).
+  - **Signature to sweep for:** a control that sets text in a wrapping or auto-sized element on every pointer move,
+    above or beside a star-sized canvas whose `SizeChanged` rebuilds it. The 2026-12-03 sweep (`TracingChanged`, wrapping
+    read-outs) found no other instance: only `ModelArea`'s `PlanTracingStrip` takes per-move text.
+- **Measurement sibling (check, not product):** the check allocated a fresh 6 MB `RenderTargetBitmap` on every frame.
+  That forced a gen-2 GC about every 6th frame, which showed as 50–65 ms "render" spikes: the held p95 was 88 ms, and
+  37 ms once one bitmap was reused. A frame-time check must not allocate per frame what the app keeps.
 
 **HOLD-RECOMPUTED-FROM-MOVING-INPUT · 2026-12-03 · Closed (control landed, track H, P4a) · A held state is searched again on every frame from the current input instead of kept once reached, so the "hold" moves whenever the input moves in a new direction.**
 - **Signature:** a per-frame limit search (bisection, clamp along a ray) whose input is the press→pointer ray of *this* frame, with no state that says "already held". A 2-D drag past a limit whose ray turns as the pointer moves. A check that sends a second past-limit frame on the *same* ray, so it cannot see the drift.
