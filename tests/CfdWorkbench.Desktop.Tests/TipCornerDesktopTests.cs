@@ -35,11 +35,57 @@ public static class TipCornerDesktopTests
         DesktopChecks.Check("T_TC_10_PlanRadiusDragCommitsOnceAndEscapeAddsNoUndo", CheckRadiusDrag);
         DesktopChecks.Check("T_TC_10_PlanInteriorPointDragHoldsAtTheFlatMinimum", CheckInteriorDragHolds);
         DesktopChecks.Check("T_TC_10_PlanInteriorPointDragHoldsAtTheBlendStart", CheckInteriorDragHoldsAtBlend);
-        DesktopChecks.Check("T_TC_Perf_PlanHeldDragFrameMeasured", () => CheckHeldDragFrames(0.05));
         DesktopChecks.Check("T_TC_10_PlanHeldFramesDoNoViewWorkAndReleaseAtTheLimit", CheckHeldFramesQuiet);
         DesktopChecks.Check("T_TC_AnalysisDesktopPathMarksBlendStrips", CheckAnalysisBlends);
         DesktopChecks.Check("T_TC_ExportSummaryNamesTipCorners", CheckExportSummary);
         DesktopChecks.Check("T_TC_11_PaneTipChordIsTheFlatEdgeCornerChordTyped", CheckTipChordIsFlat);
+    }
+
+    /// <summary>The wall-clock ceilings (Ruling 291), in their own mode: the harness runs it in the serial tail, alone.</summary>
+    public static void RunPerfCeilings() =>
+        DesktopChecks.Check("T_TC_Perf_PlanHeldDragFrameMeasured", () => CheckHeldDragFrames(0.05));
+
+    /// <summary>In the harness parent, before the spawn: where the wall-clock ceiling check runs.</summary>
+    public static void RunHarnessOrder() =>
+        DesktopChecks.Check("Spawn_CeilingCheckRunsAloneAfterEveryParallelSuite", CheckCeilingRunsAlone);
+
+    // Ruling 291's ceilings are wall-clock, so their mode must run with no other Desktop child (TIME-LIMIT-CALIBRATED-ELSEWHERE:
+    // inside the 10-slot wave the held p95 read 43.30 ms against 23-27 ms alone). The real mode lists run through the
+    // injected runner: the ceiling mode starts only after every parallel suite has exited, alone, and once.
+    private static void CheckCeilingRunsAlone()
+    {
+        int running = 0, finished = 0, ceilingRuns = 0;
+        string? violation = null;
+        string[] suites = DesktopHarness.SuiteModes;
+        int others = suites.Count(mode => mode != DesktopHarness.CeilingMode);
+        if (suites.Concat(DesktopHarness.TailModes).Count(mode => mode == DesktopHarness.CeilingMode) != 1)
+            throw new InvalidOperationException($"{DesktopHarness.CeilingMode} is listed more than once or not at all");
+        (List<(bool Error, string Text)> Lines, int ExitCode, double Seconds) Run(string mode)
+        {
+            int now = Interlocked.Increment(ref running);
+            try
+            {
+                if (mode != DesktopHarness.CeilingMode) Thread.Sleep(5);
+                else
+                {
+                    Interlocked.Increment(ref ceilingRuns);
+                    int done = Volatile.Read(ref finished);
+                    if (now != 1 || done != others)
+                        violation ??= $"{mode} started with {now - 1} other children running and {done} of {others} parallel suites exited";
+                }
+                return ([], 0, 0.0);
+            }
+            finally
+            {
+                if (mode != DesktopHarness.CeilingMode) Interlocked.Increment(ref finished);
+                Interlocked.Decrement(ref running);
+            }
+        }
+        // The exit is not read: the injected children print no SCALE_CONTEXT line, which SpawnWith fails on its own.
+        DesktopChecks.SpawnWith(TextWriter.Null, TextWriter.Null, Run, suites, key => key == "CFD_DESKTOP_SLOTS" ? "10" : null,
+            tail: DesktopHarness.TailModes);
+        if (violation is not null) throw new InvalidOperationException(violation);
+        if (ceilingRuns != 1) throw new InvalidOperationException($"the ceiling mode ran {ceilingRuns} times, expected once");
     }
 
     private static void CheckTypedRadiusRounds()
