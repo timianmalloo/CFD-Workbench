@@ -28,6 +28,8 @@ docs/proof/_*.json
 bin/
 obj/
 .tmp-tests/
+# The join's readiness-ring log (tools/readiness-ring.sh, Ruling 297): outside .tmp-tests, which run-tests.sh deletes
+.tmp-readiness/
 
 # CFD run artifacts (operator rule, Ruling 60): runs/<timestamp>/ is never committed and never overwritten
 /runs/
