@@ -2169,3 +2169,9 @@ Ruled by the owner (claude-followups-owner) on 2026-12-07; test fidelity only, n
 Ruled by the owner (claude-followups-owner) on 2026-12-07; test fidelity only, no product behaviour changes. ContextMenu_MakeAnchor_SameEffectAsProperties clicked the inert placeholder items of a menu it never opened; opening the menu rebuilds the items for the current selection, so the check exercised a state no user reaches. The check opens the context menu on the selected row first, then clicks Make anchor, and still asserts the same effect as Properties. Track K2's tested patch (contextmenu-open-first.patch) is the change; K3 lands it red-then-green: the old check's failing line, then the pass.
 
 - request: req-01M98ZG588W0EGQ0QCVH8VN4V4 · ruled by: claude-followups-owner · at: 2026-12-07T19:36:57Z
+
+### Ruling 296 — During a gesture the surface-behind timer raises SurfaceChanged, never a second Notify
+
+Ruled by the owner (claude-followups-owner) on 2026-12-07; option A, no user-visible change. Cause (track M2, verified on main 43b446e8 and the branch, gate-shaped load 1/5 each): a gesture frame that stalls past SurfaceBehindAfter (250 ms) lets WorkbenchController's surface-behind timer post Notify, a second pane broadcast inside that frame (TIMER-BROADCAST-INSIDE-A-GESTURE-FRAME). During a gesture the timer raises SurfaceChanged instead; ModelArea.OnSurfaceChanged runs ShowSurface, which sets the ' · Updating…' suffix (ModelArea.axaml.cs:580, :687), and ElevationView and NativeMenuBuilder already listen to it. Outside a gesture nothing changes (Notify). Pinned by Fanout_AGestureFrameSlowerThanTheSurfaceTimerFansOutOnce (manual clock, one frame past 250 ms): red 3/3 on main and the branch, green with the fix. The fan-out limit is unchanged.
+
+- request: req-01M997J1A427GRAGKN45NKXXTA · ruled by: claude-followups-owner · at: 2026-12-07T21:55:01Z
