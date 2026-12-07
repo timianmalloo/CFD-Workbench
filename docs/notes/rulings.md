@@ -2157,3 +2157,9 @@ Ruled interactively by the operator on 2026-12-07, under Ruling 291. Track J's c
 Ruled interactively by the operator on 2026-12-07, refining Ruling 290. When an interior LE or TE point drag first crosses the flat-minimum or blend-start limit, the held point is the last admitted point on the straight line from the press to the pointer on that crossing frame (the existing HoldAtCorner search). Later frames past the limit keep it (Ruling 290). So the stop point depends on the pointer's direction on the crossing frame (measured: 15.27 mm approached gradually, 13.26 mm after re-entering and jumping past in one move); both are on the limit, and this is intended. Rejected: the limit point nearest the pointer (a new constrained search on the crossing frame) and the last free position (stops short after a jump). The spec states the rule in one sentence, and a Core check pins it: two drags with different crossing directions hold at different points, each on its own press-to-pointer line, each at the limit.
 
 - request: req-01M98TZJKYT6G4DGSZ3V59DFV9 · ruled by: operator · at: 2026-12-07T18:06:50Z
+
+### Ruling 294 — SectionCommands check: a dock toggle's effect is its dock's visibility; an Expander header acts
+
+Ruled by the owner (claude-followups-owner) on 2026-12-07; test fidelity only, no product behaviour changes. SectionCommands_EveryRow_RunsOrNamesReason keeps its rule: every row runs or names why, and every visible enabled button acts. Its detectors widen to two mechanisms the product already uses: view.toggle-right's effect is the right dock's visibility flipping (W7-SHELL F-18, a548bbad), and a ToggleButton whose TemplatedParent is an Expander acts through IsExpanded. Each widened detector has a negative control: a toggle that flips nothing, and an Expander whose header does not change IsExpanded, still fail.
+
+- request: req-01M98WPK28B9P4VHQPX2SEAG0G · ruled by: claude-followups-owner · at: 2026-12-07T18:58:56Z

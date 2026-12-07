@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "cbe6803701b15daad75704877a4866e83a75f92d388063eb34ecdebc39ae17d4"
+      "sourceSha256": "484fa936018c8e919d8c07b54516c7d261b0add8e1e6b24cfc6489a11f54f985"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -13110,6 +13110,37 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "a8fe6a11d37a3e71fe06bf0d627574d5605bc612ca34692e9eb09a1b7f1efcce"
+    },
+    {
+      "id": "coordination-held-drag-followups",
+      "path": "docs/coordination/held-drag-followups.md",
+      "title": "Coordination plan - held-drag follow-ups (readiness ring, release read-out, hold point, moving-frame panes)",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@claude-followups-owner",
+      "phase": "",
+      "reviewBy": "2026-12-21",
+      "reviewSuggested": [],
+      "summary": "The five follow-ups of the held-drag frame fixes, as two serial tracks. K makes the Desktop readiness ring trustworthy (the off-thread-commit wait, triage of every failure on main, the release hover read-out) and pins Ruling 293. Then M cuts the moving-drag pane refresh toward spec A7. No parallel tracks: the two share Desktop files and one quiet machine.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "desktop",
+        "performance",
+        "testing"
+      ],
+      "links": [
+        {
+          "to": "coordination-held-drag-frame-fixes",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-rounded-wing-tips",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e69227b71ea03cf2984e418330c96724032f621cd95bbbce37a563fa1c0132f9"
     },
     {
       "id": "coordination-held-drag-frame-fixes",
@@ -27346,22 +27377,6 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-round-oct05"
     },
     {
-      "id": "surface-coordination-round-oct06",
-      "path": "docs/coordination/round-oct06.html",
-      "title": "CFD-Workbench — coordination plan",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-round-oct06"
-    },
-    {
-      "id": "surface-coordination-wave3-next-steps",
-      "path": "docs/coordination/wave3-next-steps.html",
-      "title": "CFD-Workbench — coordination plan",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-wave3-next-steps"
-    },
-    {
       "id": "surface-mockups-guided-ai-assistant",
       "path": "docs/mockups/guided-ai-assistant.html",
       "title": "CFD-Workbench — Integrated Guided AI Assistant & Conversational CAD (Review Mockup)",
@@ -27442,22 +27457,6 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-workbench-v7"
     },
     {
-      "id": "surface-coordination-next-best-six-wave2",
-      "path": "docs/coordination/next-best-six-wave2.html",
-      "title": "Coordination plan - next-best-six wave 2: the operator's decisions of 2026-10-22",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-next-best-six-wave2"
-    },
-    {
-      "id": "surface-coordination-next-best-six",
-      "path": "docs/coordination/next-best-six.html",
-      "title": "Coordination plan - the six next-best items of the 2026-10-21 stock-take",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-next-best-six"
-    },
-    {
       "id": "surface-mockups-export",
       "path": "docs/mockups/export.html",
       "title": "Export Dialog",
@@ -27490,20 +27489,20 @@ window.DOCS_INDEX = {
       "artifactId": "spec-guided-ai-assistant"
     },
     {
+      "id": "surface-coordination-held-drag-followups",
+      "path": "docs/coordination/held-drag-followups.html",
+      "title": "Held Drag Followups",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-held-drag-followups"
+    },
+    {
       "id": "surface-investigations-held-drag-frame-cost",
       "path": "docs/investigations/held-drag-frame-cost.html",
       "title": "Held Drag Frame Cost",
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "investigation-held-drag-frame-cost"
-    },
-    {
-      "id": "surface-coordination-held-drag-frame-fixes",
-      "path": "docs/coordination/held-drag-frame-fixes.html",
-      "title": "Held Drag Frame Fixes",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-held-drag-frame-fixes"
     },
     {
       "id": "surface-reviews-local-sweeps-native",
@@ -27551,14 +27550,6 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "investigation-notebook-schema-refusal"
-    },
-    {
-      "id": "surface-coordination-openfoam-gpu-status-r220",
-      "path": "docs/coordination/openfoam-gpu-status-r220.html",
-      "title": "OpenFOAM GPU status — Ruling 220",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-openfoam-gpu-status-r220"
     },
     {
       "id": "surface-investigations-perf-budget-sweep-2026-12",
@@ -27721,14 +27712,6 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-tip-corner-fillet"
     },
     {
-      "id": "surface-coordination-tip-corner-followups",
-      "path": "docs/coordination/tip-corner-followups.html",
-      "title": "Tip Corner Followups",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-tip-corner-followups"
-    },
-    {
       "id": "surface-reviews-ui-ai-guided-design-notebook",
       "path": "docs/reviews/ui-ai-guided-design-notebook.html",
       "title": "Ui Ai Guided Design Notebook",
@@ -27775,95 +27758,7 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "mockup-w2-recovery"
-    },
-    {
-      "id": "surface-coordination-wave10-cfd-run-results-and-rail",
-      "path": "docs/coordination/wave10-cfd-run-results-and-rail.html",
-      "title": "Wave10 Cfd Run Results And Rail",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-wave10-cfd-run-results-and-rail"
-    },
-    {
-      "id": "surface-coordination-wave11-byok-assistants-and-prior-carryforwards",
-      "path": "docs/coordination/wave11-byok-assistants-and-prior-carryforwards.html",
-      "title": "Wave11 Byok Assistants And Prior Carryforwards",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-wave11-byok-assistants-and-prior-carryforwards"
-    },
-    {
-      "id": "surface-coordination-wave12-ui-unification-and-polish",
-      "path": "docs/coordination/wave12-ui-unification-and-polish.html",
-      "title": "Wave12 Ui Unification And Polish",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-wave12-ui-unification-and-polish"
-    },
-    {
-      "id": "surface-coordination-wave13-rounded-tips-and-ai-notebook",
-      "path": "docs/coordination/wave13-rounded-tips-and-ai-notebook.html",
-      "title": "Wave13 Rounded Tips And Ai Notebook",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-wave13-rounded-tips-and-ai-notebook"
-    },
-    {
-      "id": "surface-coordination-wave5-next-steps",
-      "path": "docs/coordination/wave5-next-steps.html",
-      "title": "Wave5 Next Steps",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-wave5-next-steps"
-    },
-    {
-      "id": "surface-coordination-wave6-and-area5-wsl",
-      "path": "docs/coordination/wave6-and-area5-wsl.html",
-      "title": "Wave6 And Area5 Wsl",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-wave6-and-area5-wsl"
-    },
-    {
-      "id": "surface-coordination-wave7-ui-polish-and-at-proof",
-      "path": "docs/coordination/wave7-ui-polish-and-at-proof.html",
-      "title": "Wave7 Ui Polish And At Proof",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-wave7-ui-polish-and-at-proof"
-    },
-    {
-      "id": "surface-coordination-wave8-remaining-w5-w6-w7-closure",
-      "path": "docs/coordination/wave8-remaining-w5-w6-w7-closure.html",
-      "title": "Wave8 Remaining W5 W6 W7 Closure",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-wave8-remaining-w5-w6-w7-closure"
-    },
-    {
-      "id": "surface-coordination-windows-gpu-f1-preflight-r217",
-      "path": "docs/coordination/windows-gpu-f1-preflight-r217.html",
-      "title": "Windows GPU F1 dependency preflight coordination plan",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-windows-gpu-f1-preflight-r217"
-    },
-    {
-      "id": "surface-coordination-windows-gpu-f1-design",
-      "path": "docs/coordination/windows-gpu-f1-design.html",
-      "title": "Windows GPU F1 design coordination plan",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-windows-gpu-f1-design"
-    },
-    {
-      "id": "surface-coordination-windows-w0-w5-execution",
-      "path": "docs/coordination/windows-w0-w5-execution.html",
-      "title": "Windows W-0 through W-5 execution plan",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-windows-w0-w5-execution"
     }
   ],
-  "graphSha256": "9e9b663bf4fa62acc93409eef6b0e3778c95316c577fd46b09077b3f53078c81"
+  "graphSha256": "8989223d0ef5fd4f33e7388d6c4b66060217b0e08ec4f66c85736c952146ac8b"
 };
