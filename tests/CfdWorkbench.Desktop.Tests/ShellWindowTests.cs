@@ -70,17 +70,26 @@ public static class ShellWindowTests
                     throw new InvalidOperationException("properties did not make an anchor");
                 Settled("undo", controller.Undo);
                 var leadingPoint = U2Control(controller, "leading");
+                // The user reaches the row's menu in the Browser tab, and opening the menu builds its items (W7-CAD F-27: rows
+                // update in place and the menu is refreshed on open, BrowserPane.CreateRailItem). Items read before the open
+                // are the inert placeholders of a row built while the Browser was not in the shell.
+                host.LayoutFactory.LeftToolDock.ActiveDockable = host.LayoutFactory.BrowserTool;
+                Settle(window);
                 var list = U2Need<ListBox>(host.Browser, "LeadingEdgeList");
                 var row = list.Items.OfType<ListBoxItem>().First(item => Equals(item.Tag, leadingPoint.Id));
+                list.SelectedItem = row;
                 var menu = row.ContextMenu ?? list.ContextMenu ?? throw new InvalidOperationException("context menu missing");
+                menu.Open(row);
+                Settle(window);
                 var item = menu.Items.OfType<MenuItem>().FirstOrDefault(entry => entry.Header?.ToString() == "Make anchor")
                     ?? throw new InvalidOperationException("Make anchor item missing");
-                list.SelectedItem = row;
+                if (!item.IsEnabled) throw new InvalidOperationException("Make anchor is disabled on an open menu for a control point");
                 var viaMenu = Settled("context menu", () =>
                 {
                     if (item.Command is not null) item.Command.Execute(row);
                     else item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
                 });
+                menu.Close();
                 if (U2Reload(controller, leadingPoint.Curve, leadingPoint.Id).Role != PointRole.Anchor)
                     throw new InvalidOperationException("context menu did not make an anchor");
                 if (Report(viaProperties).Length == 0 || Report(viaMenu).Length == 0)
