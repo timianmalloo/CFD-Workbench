@@ -195,7 +195,7 @@ public static class UnitsSwitchTests
                 window.Show();
                 VerifySwitch(controller, units => Pump(host.RunCommand(units == Units.Imperial ? Imperial : Metric)));
                 var button = Need<Button>(host.StatusStrip, "UnitsButton");
-                Click(button);
+                Click(button);   // settle-only: the units switch is view state on the UI thread
                 if (controller.AnalysisUnits != Units.Imperial) throw new Exception("the item did not switch the controller");
             }
             finally { window.Close(); }
@@ -225,11 +225,11 @@ public static class UnitsSwitchTests
             var button = Need<Button>(host.StatusStrip, "UnitsButton");
             if ((string?)button.Content != "Metric" || !button.IsEffectivelyVisible) throw new Exception($"item reads '{button.Content}'");
             Capture(host.StatusStrip, "status-metric");
-            Click(button);
+            Click(button);   // settle-only: the units switch is view state on the UI thread
             Capture(host.StatusStrip, "status-imperial");
             if ((string?)button.Content != "Imperial" || controller.AnalysisUnits != Units.Imperial)
                 throw new Exception($"after a click: '{button.Content}', {controller.AnalysisUnits}");
-            Click(button);
+            Click(button);   // settle-only: the units switch is view state on the UI thread
             if ((string?)button.Content != "Metric" || controller.AnalysisUnits != Units.Metric) throw new Exception("a second click did not return to Metric");
             _ = host.RunCommand(Imperial);
             if ((string?)button.Content != "Imperial") throw new Exception("the menu route did not update the item");
@@ -241,7 +241,7 @@ public static class UnitsSwitchTests
             if (!palette.SequenceEqual([Metric, Imperial])) throw new Exception("palette rows: " + string.Join(", ", palette));
             var button = Need<Button>(host.StatusStrip, "UnitsButton");
             if (!button.Focusable || !button.IsTabStop) throw new Exception("the status item is not a tab stop");
-            foreach (var pressed in new[] { Avalonia.Input.Key.Space, Avalonia.Input.Key.Enter })
+            foreach (var pressed in new[] { Avalonia.Input.Key.Space, Avalonia.Input.Key.Enter })   // settle-only: a key table; the press is in the loop body, and it changes view state on the UI thread
             {
                 var before = controller.AnalysisUnits;
                 button.Focus(NavigationMethod.Tab);

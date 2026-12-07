@@ -78,7 +78,7 @@ public static partial class PlanCanvasTests
             first.Settle();
             Click(Part<Button>(first, "LargerButton"));
             Click(Part<Button>(first, "LargerButton"));
-            Click(Part<Button>(first, "DenserButton"));
+            Click(Part<Button>(first, "DenserButton"));   // settle-only: a comb plate control (density, scale) is a view preference on the UI thread
             first.Settle();
             WaitSaved(first);
             Require(first.Controller.CombVisible && first.Controller.CombGain is not null && first.Controller.CombDensity == 64, "The session did not keep its own choice");
@@ -95,7 +95,7 @@ public static partial class PlanCanvasTests
         using (var third = PrefFixture(other, store: store))
         {
             Require(!third.Controller.CombVisible && third.Controller.CombGain is null && third.Controller.CombDensity == 32, "A file the store cannot read was applied");
-            Click(Part<Button>(third, "DenserButton"));
+            Click(Part<Button>(third, "DenserButton"));   // settle-only: a comb plate control (density, scale) is a view preference on the UI thread
             WaitSaved(third);
             Require(third.Controller.CombDensity == 64, "The session choice was refused");
         }
@@ -120,7 +120,7 @@ public static partial class PlanCanvasTests
                 first.Settle();
                 Click(Part<Button>(first, "LargerButton"));
                 Click(Part<Button>(first, "LargerButton"));
-                Click(Part<Button>(first, "DenserButton"));
+                Click(Part<Button>(first, "DenserButton"));   // settle-only: a comb plate control (density, scale) is a view preference on the UI thread
                 first.Settle();
                 WaitSaved(first);
                 Require(first.Controller.CombVisible && first.Controller.CombGain is not null && first.Controller.CombDensity == 64, "The first session did not take its choice");
@@ -163,7 +163,7 @@ public static partial class PlanCanvasTests
             using (var first = PrefFixture(root))
             {
                 first.Controller.CombVisible = true;
-                Click(Part<Button>(first, "LargerButton"));
+                Click(Part<Button>(first, "LargerButton"));   // settle-only: a comb plate control (density, scale) is a view preference on the UI thread
                 first.Settle();
                 Require(first.Controller.CombGain is not null, "Larger teeth left Auto on");
                 first.Controller.SetCombAuto();
@@ -221,7 +221,7 @@ public static partial class PlanCanvasTests
             ShellEvents.Clear();
             var saved = fixture.Host.CombSaved;
             Click(larger);
-            Click(larger);
+            Click(larger);   // settle-only: a comb plate control (density, scale) is a view preference on the UI thread
             fixture.Settle();
             Require(ReferenceEquals(saved, fixture.Host.CombSaved), "A press at the limit started a save");
             Require(!ShellEvents.Read().Any(item => item.Name == "display.save"), "A press at the limit recorded a save");
@@ -237,7 +237,7 @@ public static partial class PlanCanvasTests
             ShellEvents.Clear();
             fixture.Controller.CombVisible = true;
             Click(Part<Button>(fixture, "DenserButton"));
-            Click(Part<Button>(fixture, "LargerButton"));
+            Click(Part<Button>(fixture, "LargerButton"));   // settle-only: a comb plate control (density, scale) is a view preference on the UI thread
             WaitSaved(fixture);
             Require(fixture.Controller.AcceptedSource == source && fixture.Controller.Planform!.SourceHash == hash && fixture.Controller.CanUndo == undo,
                 "A comb preference changed the foil, its hash or the undo stack");
@@ -271,7 +271,7 @@ public static partial class PlanCanvasTests
             using (var fixture = PrefFixture(root))
             {
                 Require(fixture.Controller.CombGain is null && fixture.Controller.CombDensity == 64 && fixture.Controller.CombVisible, "A bad scale did not default alone");
-                Click(Part<Button>(fixture, "DenserButton"));
+                Click(Part<Button>(fixture, "DenserButton"));   // settle-only: a comb plate control (density, scale) is a view preference on the UI thread
                 WaitSaved(fixture);
                 Require(fixture.Controller.CombDensity == 128, "The session choice was refused");
             }

@@ -271,7 +271,7 @@ public static class AnalysisToggleTests
                 {
                     RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent,
                     Source = host.PaletteSearch,
-                    Key = Avalonia.Input.Key.Enter
+                    Key = Avalonia.Input.Key.Enter   // settle-only: palette Enter toggles Analysis on the UI thread (no direct command)
                 });
                 if (!host.Controller.IsAnalysis) throw new Exception("Palette Enter did not enter Analysis.");
             }

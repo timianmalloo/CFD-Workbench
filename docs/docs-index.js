@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a9032b2fb2b88dd2a04e3e407e7bd9a27411044cc9cdb1b054518fef3cf60cf9"
+      "sourceSha256": "02299d975c4acf42629b54adad38836a350a70d02407e052d54d3f28e37d6536"
     },
     {
       "id": "domain-experts",
@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "484fa936018c8e919d8c07b54516c7d261b0add8e1e6b24cfc6489a11f54f985"
+      "sourceSha256": "aea63476b3223b42a7b0b8fd6356ff29d8cc975184d3612fcb4da90502d492d9"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -13140,7 +13140,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e69227b71ea03cf2984e418330c96724032f621cd95bbbce37a563fa1c0132f9"
+      "sourceSha256": "698cc8c7940aeeaff81f0a5d860cbe1259c8ab38571dd7d8ce5507f6e97aa27c"
     },
     {
       "id": "coordination-held-drag-frame-fixes",
@@ -21934,6 +21934,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "a569a58cd068796b119fa83878c2efbd3a3480cd33b0c667db16cf84c21dc79f"
     },
     {
+      "id": "proof-track-k-readiness",
+      "path": "docs/proof/track-k-readiness/README.md",
+      "title": "Proof - track K: trustworthy readiness ring, release read-out, Ruling 293 pin",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups-owner",
+      "phase": "",
+      "reviewBy": "2026-12-21",
+      "reviewSuggested": [],
+      "summary": "Track K's evidence: the Ruling 293 pin and its two mutants, the off-thread-commit wait (red that fails every time, the source scan, 7+7 alternating runs), the triage of main's readiness failures, the release read-out red and green, and the ring counts; track K2's classification of the four checks that failed every run, the Ruling 294 detectors, the alone-run READINESS-MISS table and two rings. Scripts here reproduce each run; logs are kept outside git (see Logs).",
+      "tags": [
+        "proof",
+        "testing",
+        "desktop",
+        "readiness"
+      ],
+      "links": [
+        {
+          "to": "coordination-held-drag-followups",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "eba20bc820dea49db32649e46f259df2ec93005add133bbe299ea966be67d3e8"
+    },
+    {
       "id": "proof-u1fix-red-runs",
       "path": "docs/proof/u1fix-red-runs.md",
       "title": "U1FIX app-shell repair proof",
@@ -27013,7 +27039,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  s[\"CAD plan view, sharp corners\"] --> e{\"How?\"}\n  e -- \"Type a radius\" --> f{\"Fits? (flat ≥ min, blend on edge, Certified)\"}\n  e -- \"Drag a radius handle\" --> f\n  e -- \"Corner shape ▾ Round tip\" --> r[\"Radii derived so flat = min\"]\n  e -- \"Drag a corner\" --> c{\"Flat ≥ min with current radii?\"}\n  f -- yes --> ok[\"Commit (1 undo step); outline, comb, 3D refresh\"]\n  f -- no --> no[\"Row error rail: largest that fits + Use max; nothing changed\"]\n  no -- \"Use max\" --> ok\n  no -- \"Escape\" --> s\n  c -- yes --> ok\n  c -- no --> lim[\"Drag stops at the limit (existing limit-in-gesture behaviour)\"]\n  r --> ok"
         }
       ],
-      "sourceSha256": "8b46161631fcf8e5eb145ef888fb1336015a745f30a67e02d4fc9afd99d477b2"
+      "sourceSha256": "e66e088efbccd61d868faeb55b460bb6b7ff99436bd5b45e7f8bb293d36e567f"
     },
     {
       "id": "threat-model",
@@ -27760,5 +27786,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "8989223d0ef5fd4f33e7388d6c4b66060217b0e08ec4f66c85736c952146ac8b"
+  "graphSha256": "8486c21e92c5b3a38cb8f479a93897ba19dccf8d5c3e658bf9ab9c1feb1e0cfe"
 };

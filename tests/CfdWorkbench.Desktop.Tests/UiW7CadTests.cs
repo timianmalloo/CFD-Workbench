@@ -124,7 +124,7 @@ public static class UiW7CadTests
             Settle(window);
             if (!plan.IsFocused)
                 throw new InvalidOperationException("Precondition failed: PlanCanvas did not hold focus before Return");
-            plan.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Source = plan, Key = Key.Return });
+            plan.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Source = plan, Key = Key.Return });   // settle-only: Return on a single point moves focus to Properties; it starts no commit
             Settle(window);
             if (!host.Properties.IsKeyboardFocusWithin)
                 throw new InvalidOperationException("Single-point Return on PlanCanvas did not focus PropertiesPane");
@@ -140,7 +140,7 @@ public static class UiW7CadTests
             Settle(window);
             host.ModelView.SideElevation.RaiseEvent(new KeyEventArgs
             {
-                RoutedEvent = InputElement.KeyDownEvent, Source = host.ModelView.SideElevation, Key = Key.Return
+                RoutedEvent = InputElement.KeyDownEvent, Source = host.ModelView.SideElevation, Key = Key.Return   // settle-only: Return on a single point moves focus to Properties; it starts no commit
             });
             Settle(window);
             if (!host.Properties.IsKeyboardFocusWithin)
@@ -580,7 +580,7 @@ public static class UiW7CadTests
             {
                 var narrowPlate = new CombPlate { Controller = controller, DisclosureHost = hostBorder };
                 narrowPlate.SetWidth(320);
-                narrowPlate.FindControl<Button>("SummaryButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                narrowPlate.FindControl<Button>("SummaryButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // settle-only: the comb summary button opens its disclosure on the UI thread
                 narrowWin.Show();
                 Settle(narrowWin);
                 var narrowCard = narrowPlate.FindControl<Border>("Card")!;

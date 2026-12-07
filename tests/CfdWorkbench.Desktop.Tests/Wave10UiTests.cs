@@ -101,7 +101,7 @@ public static class Wave10UiTests
                 "C4 violated: LeftToolDock must remain visible on initial Cad/Start");
 
             // R2-14: clicking Analysis or Experiment on Start (!foilOpen) keeps CAD/Start active and reports status.
-            Click(Need<Button>(rail, "RailAnalysisButton"));
+            Click(Need<Button>(rail, "RailAnalysisButton"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(controller.ActiveArea == WorkbenchArea.Cad &&
                     !Need<Button>(rail, "RailAnalysisButton").Classes.Contains("active") &&
@@ -109,7 +109,7 @@ public static class Wave10UiTests
                     host.StatusStrip.Text == "Open or seed a foil first.",
                 $"Start Analysis click should guard with status, got area={controller.ActiveArea}, status='{host.StatusStrip.Text}'");
 
-            Click(Need<Button>(rail, "RailExperimentButton"));
+            Click(Need<Button>(rail, "RailExperimentButton"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(controller.ActiveArea == WorkbenchArea.Cad &&
                     !Need<Button>(rail, "RailExperimentButton").Classes.Contains("active") &&
@@ -140,7 +140,7 @@ public static class Wave10UiTests
                 "Both Left and Right docks should be visible in CAD before switching");
 
             // Slot 1: Setup auto-collapses Left/Right docks, hides Navbar, removes SweepNavbarClearance.
-            Click(Need<Button>(rail, "RailSetupButton"));
+            Click(Need<Button>(rail, "RailSetupButton"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(controller.ActiveArea == WorkbenchArea.Setup && controller.IsSetup, "Rail Setup click did not enter Setup");
             Require(host.ModelView.SetupView.IsVisible, "SetupWorkspaceView must be visible on rail slot 1");
@@ -153,7 +153,7 @@ public static class Wave10UiTests
                 "SetupWorkspaceView must have zero bottom SweepNavbarClearance margin");
 
             // Slot 4: Experiment keeps docks collapsed, hides Navbar, zero SweepNavbarClearance.
-            Click(Need<Button>(rail, "RailExperimentButton"));
+            Click(Need<Button>(rail, "RailExperimentButton"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(controller.ActiveArea == WorkbenchArea.Experiment && controller.IsSweeps, "Rail Experiment click did not enter Sweeps");
             Require(host.ModelView.SweepsView.IsVisible, "SweepsWorkspaceView must be visible on rail slot 4");
@@ -166,7 +166,7 @@ public static class Wave10UiTests
                 "SweepsWorkspaceView must have zero bottom SweepNavbarClearance margin");
 
             // Slot 5: Run keeps docks collapsed, hides Navbar, zero SweepNavbarClearance.
-            Click(Need<Button>(rail, "RailRunButton"));
+            Click(Need<Button>(rail, "RailRunButton"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(controller.ActiveArea == WorkbenchArea.Run && controller.IsRun, "Rail Run click did not enter Run");
             Require(host.ModelView.RunView.IsVisible, "RunWorkspaceView must be visible on rail slot 5");
@@ -179,7 +179,7 @@ public static class Wave10UiTests
                 "RunWorkspaceView must have zero bottom SweepNavbarClearance margin");
 
             // Slot 6: Results keeps docks collapsed, hides Navbar, zero SweepNavbarClearance.
-            Click(Need<Button>(rail, "RailResultsButton"));
+            Click(Need<Button>(rail, "RailResultsButton"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(controller.ActiveArea == WorkbenchArea.Results && controller.IsResults, "Rail Results click did not enter Results");
             Require(host.ModelView.ResultsView.IsVisible, "ResultsWorkspaceView must be visible on rail slot 6");
@@ -192,7 +192,7 @@ public static class Wave10UiTests
                 "ResultsWorkspaceView must have zero bottom SweepNavbarClearance margin");
 
             // Slot 2: CAD restores prior Left & Right dock visibility and shows viewport Navbar.
-            Click(Need<Button>(rail, "RailCadButton"));
+            Click(Need<Button>(rail, "RailCadButton"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(controller.ActiveArea == WorkbenchArea.Cad, "Rail CAD click did not return to CAD");
             Require(Need<Button>(rail, "RailCadButton").Classes.Contains("active"), "RailCadButton must be active");
@@ -202,20 +202,20 @@ public static class Wave10UiTests
                 "R2-05: returning to CAD must restore prior Left and Right dock visibility");
 
             // Slot 3: Analysis activates Analysis, shows AnalysisPanel and viewport Navbar, keeps docks restored.
-            Click(Need<Button>(rail, "RailAnalysisButton"));
+            Click(Need<Button>(rail, "RailAnalysisButton"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(controller.ActiveArea == WorkbenchArea.Analysis && controller.IsAnalysis, "Rail Analysis click did not enter Analysis");
             Require(Need<Button>(rail, "RailAnalysisButton").Classes.Contains("active"), "RailAnalysisButton must be active");
             Require(host.ModelView.FindControl<Border>("Navbar")!.IsVisible, "Navbar must be visible in Analysis");
 
             // Slot 7: Export opens existing ExportDialog.
-            Click(Need<Button>(rail, "RailExportButton"));
+            Click(Need<Button>(rail, "RailExportButton"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(exportOpened, "Rail Export button must invoke ExportDialog");
 
             // Footer: Solver setup jumps to existing non-blocking SolverSetupDocument, highlights RailSolverSetupButton .active,
             // clears area .active flags, and auto-collapses CAD docks.
-            Click(Need<Button>(rail, "RailSolverSetupButton"));
+            Click(Need<Button>(rail, "RailSolverSetupButton"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(ReferenceEquals(host.LayoutFactory.MainDocumentDock.ActiveDockable, host.SolverSetupDocument),
                 "Rail Solver setup footer button must open SolverSetupDocument");
@@ -531,7 +531,7 @@ public static class Wave10UiTests
 
             // Offline AI-01 Explain this failure (zero network calls, cites log line numbers).
             runView.SetLogExcerptForInspection("line 1 info\nline 2 FATAL: non-orthogonality exceeded\nline 3 done");
-            Click(Need<Button>(runView, "ExplainFailureButton"));
+            Click(Need<Button>(runView, "ExplainFailureButton"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             string explainSummary = NeedText(runView, "FailureExplanationSummaryText");
             string citedLines = NeedText(runView, "FailureCitedLinesText");
@@ -541,14 +541,14 @@ public static class Wave10UiTests
                 $"Explain this failure did not cite line 2: '{citedLines}'");
 
             // Offline AI-11 Preview case diff validates without auto-launching and refuses queued mutation.
-            Click(Need<Button>(runView, "PreviewCaseDiffButton"));
+            Click(Need<Button>(runView, "PreviewCaseDiffButton"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             string diffResult = NeedText(runView, "CaseDiffResultText");
             Require(diffResult.Contains("Draft", StringComparison.Ordinal),
                 $"Preview case diff must state new Draft version creation: '{diffResult}'");
 
             // Set up a solver button jumps cleanly to SolverSetupDocument.
-            Click(Need<Button>(runView, "SetUpSolverButton"));
+            Click(Need<Button>(runView, "SetUpSolverButton"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(ReferenceEquals(host.LayoutFactory.MainDocumentDock.ActiveDockable, host.SolverSetupDocument),
                 "RunWorkspaceView 'Set up a solver' must jump to SolverSetupDocument");
@@ -712,11 +712,11 @@ public static class Wave10UiTests
             Settle(window);
             Require(NeedText(resultsView, "ReplayBannerText") == ReplaySequence.SeriesBanner,
                 "Replay must show exact series banner");
-            Click(Need<Button>(resultsView, "ReplayPlayButton"));
+            Click(Need<Button>(resultsView, "ReplayPlayButton"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(resultsView.ActiveReplay?.IsPlaying == true, "Replay Play did not start playback on admitted sample");
 
-            Click(Need<Button>(resultsView, "ReplayStepForwardButton"));
+            Click(Need<Button>(resultsView, "ReplayStepForwardButton"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(resultsView.ActiveReplay?.IsPlaying == false, "Stepping onto failed sample MUST pause playback");
             Require(resultsView.ActiveReplay?.ActiveFieldData is null && resultsView.ActiveReplay?.ActiveMetrics is null,
@@ -726,7 +726,7 @@ public static class Wave10UiTests
                 "Replay failure banner must be visible on failed sample");
 
             // Range unlock shows exact label.
-            Click(Need<ToggleButton>(resultsView, "ReplayLockRangeToggle"));
+            Click(Need<ToggleButton>(resultsView, "ReplayLockRangeToggle"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(NeedText(resultsView, "ReplayRangeLabelText") == ReplaySequence.RangeUnlockedLabel,
                 $"Unlocked range must display '{ReplaySequence.RangeUnlockedLabel}'");
@@ -752,7 +752,7 @@ public static class Wave10UiTests
             Settle(window);
             var acceptBtn = Need<Button>(resultsView, "AcceptAsDraftButton");
             Require(acceptBtn.IsEnabled, "Accept as draft must be enabled when base AcceptedId matches");
-            Click(acceptBtn);
+            Click(acceptBtn);   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(controller.ActiveArea == WorkbenchArea.Cad, "Accept as draft must jump to CAD");
             Require(controller.ActiveCandidateDraft is not null && controller.ActiveCandidateDraft.CandidateId == cand.CandidateId,
@@ -787,7 +787,7 @@ public static class Wave10UiTests
             StatusReport? lastReport = null;
             runView.StatusReported += r => lastReport = r;
             runView.SubstrateOverride = null;
-            Click(runBtn);
+            Click(runBtn);   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(runBtn.IsEnabled && !cancelBtn.IsEnabled,
                 "R2-13: RunButton must remain enabled (never stuck disabled) when no substrate is configured");
@@ -798,7 +798,7 @@ public static class Wave10UiTests
             var substrate = new RecordingCfdRunSubstrate();
             runView.SubstrateOverride = substrate;
             int beforeCount = controller.ReadCfdLedger().Runs.Count;
-            Click(runBtn);
+            Click(runBtn);   // settle-only: waits in a bounded loop on the result; the assertion re-reads it
             var deadline = DateTime.UtcNow.AddSeconds(10);
             while (DateTime.UtcNow < deadline && (!substrate.StageCalled || !runBtn.IsEnabled))
             {
@@ -1025,7 +1025,7 @@ public static class Wave10UiTests
                 $"R2-07: Asymmetric Cp [-2.0, +0.5] must render symmetric zero-pinned legend [-2, +2] (got [{canvas.LastLegendMinLabel}, {canvas.LastLegendMaxLabel}])");
 
             // Switch to SurfaceCf on runA1 ([0.001, 0.003]) and verify adaptive precision on real rendered legend!
-            Click(Need<ToggleButton>(resultsView, "LayerSurfaceCfToggle"));
+            Click(Need<ToggleButton>(resultsView, "LayerSurfaceCfToggle"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             RenderControl(canvas);
             Require(canvas.ActiveVariable == "Cf", $"Expected Cf active variable after toggle click, got '{canvas.ActiveVariable}'");
@@ -1173,7 +1173,7 @@ public static class Wave10UiTests
             var toggleAssistBtn = Need<ToggleButton>(slv, "ToggleAssistantButton");
             Require(!assistantPane.IsVisible && toggleAssistBtn.IsChecked == false,
                 $"R2-05: SolverSetup AssistantPane must auto-collapse below 1100 px (view width={slv.Bounds.Width:0.#})");
-            Click(toggleAssistBtn);
+            Click(toggleAssistBtn);   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(assistantPane.IsVisible && toggleAssistBtn.IsChecked == true,
                 "R2-05: Clicking ToggleAssistantButton must explicitly open AssistantPane");

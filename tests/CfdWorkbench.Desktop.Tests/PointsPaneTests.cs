@@ -204,7 +204,7 @@ public static class PointsPaneTests
         Section("PointsPane_RowClick_SelectsPointInCanvas", (controller, host, window) =>
         {
             var button = Need<Button>(host.Points, "PointButton_upper_cv-5");
-            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // settle-only: a row click selects the point on the UI thread
             Settle(window);
             var upper = controller.SectionCurve(SurfaceSide.Upper)!;
             int index = upper.Points.Single(point => point.Id == "cv-5").Index;
@@ -282,7 +282,7 @@ public static class PointsPaneTests
             var action = Need<Button>(StatusStripTests.Strip(host), "StatusTryAgainButton");
             if (host.StatusStrip.Text != Copy123 || !action.IsEffectivelyVisible || action.Content as string != "Show")
                 throw new InvalidOperationException($"crossing strip '{host.StatusStrip.Text}', action '{action.Content}' visible {action.IsEffectivelyVisible}");
-            action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // settle-only: Show selects and frames the point on the UI thread
             Settle(window);
             if (controller.Selection is not Selection.Points { Items: [{ Curve: "upper", VertexId: "cv-3" }] } ||
                 shown is not { Point.VertexId: "cv-3", Range: not null })
@@ -394,7 +394,7 @@ public static class PointsPaneTests
             var link = Need<HyperlinkButton>(host.Properties, "Link_s_edit");
             if (!link.IsEffectivelyVisible || link.Content as string != PropertiesView.EditSection)
                 throw new InvalidOperationException("the Edit section… link is not drawn");
-            link.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            link.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // settle-only: waits in a bounded loop on the result; the assertion re-reads it
             var start = DateTime.UtcNow;
             while (controller.Section is null && DateTime.UtcNow - start < TimeSpan.FromSeconds(8)) Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             if (controller.Section is not { Origin: EntryOrigin.Properties, Draft.Assignment: 0 })

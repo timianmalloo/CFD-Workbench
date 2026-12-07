@@ -134,7 +134,7 @@ public static class SolverSetupViewTests
                 // Verify primary consent button records a ConsentRecordFact with exact technical command shown.
                 var primaryBtn = Need<Button>(view, "PrimaryActionButton");
                 Require(primaryBtn.IsEffectivelyVisible && primaryBtn.IsEnabled, "Primary consent button must be enabled");
-                Click(primaryBtn);
+                Click(primaryBtn);   // settle-only: a Solver setup control, outside the direct-command surfaces (entrypoints.py)
                 Settle(window);
                 var consents = service.Store.ReadAll().Where(f => f.Kind == SetupFactEnvelope.KindConsent).ToList();
                 Require(consents.Count == 1 && consents[0].Consent!.StepId == "wsl.enable" &&
@@ -151,7 +151,7 @@ public static class SolverSetupViewTests
                 Settle(window);
                 Require(view.ViewModel.Screen == SetupScreenKind.NeedsRestart, $"expected NeedsRestart, got {view.ViewModel.Screen}");
                 Require(Need<Control>(view, "NeedsRestartPanel").IsVisible, "NeedsRestartPanel must be visible");
-                Click(Need<Button>(view, "RestartNowButton"));
+                Click(Need<Button>(view, "RestartNowButton"));   // settle-only: a Solver setup control, outside the direct-command surfaces (entrypoints.py)
                 Settle(window);
                 Require(runOnce.TryRead(SolverSetupService.RunOnceEntryName) is not null,
                     "RestartNowButton must register one-time RunOnce resume entry via injected store");
@@ -196,7 +196,7 @@ public static class SolverSetupViewTests
                     Require(Need<Button>(view, "InstallTestedButton").IsEffectivelyVisible, "InstallTestedButton must be visible");
                     var useMine = Need<Button>(view, "UseMineAnywayButton");
                     Require(useMine.IsEffectivelyVisible, "UseMineAnywayButton must be visible");
-                    Click(useMine);
+                    Click(useMine);   // settle-only: a Solver setup control, outside the direct-command surfaces (entrypoints.py)
                     Settle(window);
                     Require(unverifiedService.Store.ReadAll().Any(f => f.Kind == SetupFactEnvelope.KindAcceptance),
                         "Clicking Use mine anyway must append InstallAcceptanceFact");
@@ -266,7 +266,7 @@ public static class SolverSetupViewTests
                     .GetVisualDescendants().OfType<Button>()
                     .FirstOrDefault(b => Equals(b.Tag, RouteCatalogue.WinSu2Id))
                     ?? throw new InvalidOperationException("Missing route switch button for win-su2-850");
-                Click(switchBtn);
+                Click(switchBtn);   // settle-only: a Solver setup control, outside the direct-command surfaces (entrypoints.py)
                 Settle(window);
 
                 Require(view.SelectedRouteId == RouteCatalogue.WinSu2Id,
@@ -307,7 +307,7 @@ public static class SolverSetupViewTests
                 view.BindService(service, sessionId: "sess-pii");
                 Settle(window);
 
-                Click(Need<Button>(view, "CopyReportButton"));
+                Click(Need<Button>(view, "CopyReportButton"));   // settle-only: a Solver setup control, outside the direct-command surfaces (entrypoints.py)
                 Settle(window);
 
                 string report = view.LastCopiedReport ?? "";
@@ -452,7 +452,7 @@ public static class SolverSetupViewTests
                 Settle(window);
                 Require(!host.LayoutFactory.MainDocumentDock.VisibleDockables!.Contains(host.SolverSetupDocument),
                     "CloseSolverSetup did not remove SolverSetupDocument");
-                Click(Need<Button>(host.StatusStrip, "SolverButton"));
+                Click(Need<Button>(host.StatusStrip, "SolverButton"));   // settle-only: a Solver setup control, outside the direct-command surfaces (entrypoints.py)
                 Settle(window);
                 Require(ReferenceEquals(host.LayoutFactory.MainDocumentDock.ActiveDockable, host.SolverSetupDocument),
                     "Clicking StatusStrip SolverButton did not open SolverSetupDocument");
@@ -465,7 +465,7 @@ public static class SolverSetupViewTests
                 Settle(window);
                 var analysisSolverBtn = Need<Button>(host.AnalysisPanel, "SolverSetupButton");
                 Require(analysisSolverBtn.IsEffectivelyVisible, "AnalysisPanel SolverSetupButton must be visible in Analysis");
-                Click(analysisSolverBtn);
+                Click(analysisSolverBtn);   // settle-only: a Solver setup control, outside the direct-command surfaces (entrypoints.py)
                 Settle(window);
                 Require(ReferenceEquals(host.LayoutFactory.MainDocumentDock.ActiveDockable, host.SolverSetupDocument),
                     "Clicking AnalysisPanel SolverSetupButton did not open SolverSetupDocument");

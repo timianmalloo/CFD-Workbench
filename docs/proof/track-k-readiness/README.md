@@ -33,13 +33,18 @@ The harness records no load on Windows (`load=not-recorded`), so every run below
 | `k2-bisect-check.sh <check> <bad pattern> <tag>` | track K2: a `git bisect run` step: pass is good, a failure matching the pattern is bad, anything else skips |
 | `k2-bisect-step.sh` | track K2: the four-view bisect step (good when the conditions band is 1234 px wide at a 1500 window) |
 | `k2-miss-alone.sh` | track K2: each READINESS-MISS-capable check alone, 3 runs (§7) |
+| `k3-entrypoints.py <src/CfdWorkbench.Desktop>` | track K3: the source files that can start a direct command (§9) |
+| `k3-classify.py <tests dir> <table> [--apply]` | track K3: rules every site of the widened scan; `--apply` writes the `settle-only:` notes (§9; per-site line numbers are those at `96949145` with the six fixes, before Ruling 295's patch) |
+| `k3-allowlist.py <tests dir>` | track K3: prints the allowlist (every `settle-only:` note) as the §9 table |
 
 Logs: track K wrote them to `.tmp-tests/track-k/` in the branch checkout (`base-main-*`, `red-*`, `alt-*`, `tri-*`,
 `end-*`, `run-tests.log`, `summary.txt`, `cluster.txt`). They are gone: the full gate's `rm -rf .tmp-tests`
 (`tools/run-tests.sh:27`) removed them (register: PROOF-LOG-UNDER-CLEARED-DIR). The numbers in §1–§5 are the copies quoted
 here. Track K2's logs are kept outside git and outside `.tmp-tests`, in the session scratch folder
 `%USERPROFILE%/AppData/Local/Temp/claude/fa0ac1bb28ff4c7e/f7092c5a-c57c-4f94-a170-df91283fda6d/scratchpad/track-k2/`
-(`run.sh`, `summary.txt`, `bisect-*.txt`, `miss.txt`, one `.log` per run). A reboot or cleanup can clear that folder too.
+(`run.sh`, `summary.txt`, `bisect-*.txt`, `miss.txt`, one `.log` per run). Track K3's are beside them in `track-k3/`
+(`summary.txt`, `scan0.txt`, `scan2.txt`, `table.md`, `allowlist.md`, `ring-*.log`, `run-tests.log`, one `.log` per run), run
+through `k2-run.sh` with `K2_OUT` set there. A reboot or cleanup can clear these folders too; the numbers that matter are quoted here.
 
 ## 1. Ruling 293 pin (commit 2a2b30cd)
 `TipCorner_293_HoldIsOnTheCrossingFramesPressToPointerLine`, flat minimum, LE and TE. Drag A approaches 1 mm a frame;
@@ -158,8 +163,190 @@ else, so they are findings, not load. They are reported to the owner; the budget
 K's end-state rings had 5 FAIL each; the 4 K2 changes account for the difference. The one FAIL left waits on the decision
 request; both MISS names are the budgets missed alone in §7.
 
+## 9. Track K3: Ruling 295, the SETTLE sweep and the widened scan
+Base `96949145` (K2's branch plus main `5353dafe`, Ruling 295). Logs in the K3 scratch folder (see Logs).
+
+**Ruling 295** (commit 8767b3d9, K2's `contextmenu-open-first.patch`), alone in `--readiness`:
+- red before (`r295-red`): `FAIL ContextMenu_MakeAnchor_SameEffectAsProperties InvalidOperationException: context menu: sampling did not settle; provenance accepted`
+- green after (`r295-green`): `PASS ContextMenu_MakeAnchor_SameEffectAsProperties`
+
+**The scan rule, widened** (`GroupDragTests.SettleOnlySites`, check `SettleWait_SourceScan_InputThatCanCommit_WaitsBeforeItsAssertion`):
+- scope: every `tests/CfdWorkbench.Desktop.Tests/*.cs` file, not two;
+- inputs: a button click event, Enter or Return, and now a `Click(` helper call. Only GroupDrag's `Click(rig, …)` pumps; the
+  `Click(button)` helpers in eight other files only raise the event, so the old rule counted them as waits and hid their call sites;
+- waits: `Pump`, `WaitIdle`, `TypeInto`, the pumping `Click(rig`, and the condition waits the files already use (`U2WaitIdle`,
+  `WaitFor`, `WaitUntil`, `PumpUntil`, `PumpToCompletion`, `StationWait`, `Await`, `SpinUntil`), or a `// settle-only: <reason>` note;
+- assertions: `Require(`, `Need(`, `Equal(` and `throw new` (the old rule missed `Need` and `Equal`);
+- the walk stops without a site at the next member or check, so a click inside a helper body is not a site.
+
+On the branch before the sweep the old rule over every file flagged 94 sites in 26 files (`scan0.txt`); the widened rule flagged
+123 sites in 28 files (`scan2.txt`). K's prototype count was 75 on main.
+
+**The sweep.** The deciding rule: an input can start an off-thread direct command only if its target is on a surface that calls a
+direct-command entry point. `k3-entrypoints.py` finds the controller members that reach `RunDirectCommandAsync` or
+`ApplySectionStepAsync` and the source files that call them: `CatalogDialog`, `ElevationView`, `MainWindow` (save), `ModelArea`,
+`PointsPane`, `PropertiesPane`, `PlanCanvas`, `PointsView`, `RebuildPopover`, `SectionCanvas` and `ShellHost`. `k3-classify.py`
+then rules each site: a file-wide rule for targets outside those surfaces (view chrome, 3D camera, comb plates, units, rail,
+Notebook, Solver setup, AI, dialogs), and a per-site reason for targets on them (read in the handler: `"abc"` refuses before any
+work, Return moves focus, a refusal throws before the first await, `EnterSectionAsync` sets `Section` before it returns, the
+catalog Enter arms its apply while the fit is pending). It applied the reasons as `// settle-only:` notes on the input lines.
+A site with no rule stops the script (exit 1): 0 were unclassified.
+
+Fixed: 5 flagged sites, plus 1 adjacent site the rule cannot see.
+
+| file | line | verdict | reason |
+|---|---|---|---|
+| `GestureLimitTests.cs` | 47 | fixed (not flagged) | the typed tip is a direct command (`PropertiesPane.CommitWingAsync` → `ApplyChordAsync`); the next Enter could meet `Busy`, so `WaitIdle` |
+| `GestureLimitTests.cs` | 52 | fixed | typed root above the maximum: the refusal and its Use offer land after the direct command, so `WaitIdle` |
+| `GestureLimitTests.cs` | 59 | fixed | the Use click commits the root maximum, so `WaitIdle` |
+| `GestureLimitTests.cs` | 68 | fixed | typed tip below the minimum, so `WaitIdle` |
+| `GestureLimitTests.cs` | 78 | fixed | the Use click commits the tip minimum, so `WaitIdle` |
+| `StatusStripTests.cs` | 355 | fixed | the root-chord Enter asserted the commit with no wait at all. The helper must not pump (a pump fires the toast hold before the caller hovers, per its summary), so it spins on `AcceptedSource` (which reads the session) for up to 10 s and throws by name |
+
+The fixed checks, alone, 3 runs (`fixed-1..3`): `PropertiesPane_TypedRootAboveMaximum_*`, `PropertiesPane_TypedTipBelowMinimum_*`,
+`Toast_Hold_ClosesAfterHold_PausedWhileHovered`, `StatusStrip_CrossingCleared_*`: PASS 4 / FAIL 0 each run.
+
+Ruled out: the allowlist is the `// settle-only:` notes, one per site, each with its reason. `k3-allowlist.py` prints it from
+the source. 118 are K3's and 5 are track K's (`GroupDragTests`, `PropertiesViewTests`):
+
+| file | line | verdict | reason |
+|---|---|---|---|
+| `AnalysisToggleTests.cs` | 274 | ruled out | palette Enter toggles Analysis on the UI thread (no direct command) |
+| `CatalogDialogTests.cs` | 128 | ruled out | Enter while the row's fit is pending arms the apply and returns before any await (CatalogDialog.ApplyAsync) |
+| `CatalogDialogTests.cs` | 148 | ruled out | Enter while the row's fit is pending arms the apply and returns before any await (CatalogDialog.ApplyAsync) |
+| `CatalogDialogTests.cs` | 159 | ruled out | Enter while the row's fit is pending arms the apply and returns before any await (CatalogDialog.ApplyAsync) |
+| `ControllerViewTests.cs` | 586 | ruled out | a view-layout control (plate label, picker, Try again) changes layout on the UI thread |
+| `ControllerViewTests.cs` | 592 | ruled out | a view-layout control (plate label, picker, Try again) changes layout on the UI thread |
+| `ControllerViewTests.cs` | 600 | ruled out | a view-layout control (plate label, picker, Try again) changes layout on the UI thread |
+| `ControllerViewTests.cs` | 761 | ruled out | a view-layout control (plate label, picker, Try again) changes layout on the UI thread |
+| `ControllerViewTests.cs` | 829 | ruled out | a view-layout control (plate label, picker, Try again) changes layout on the UI thread |
+| `ControllerViewTests.cs` | 849 | ruled out | a view-layout control (plate label, picker, Try again) changes layout on the UI thread |
+| `ControllerViewTests.cs` | 923 | ruled out | a key table; the press is in the loop body, and it changes view state on the UI thread |
+| `DxSectionPanelTests.cs` | 120 | ruled out | the find-alpha dialog's Cancel sets its answer on the UI thread |
+| `FolderRefusalDialogTests.cs` | 31 | ruled out | the folder-refusal dialog answers and closes on the UI thread |
+| `FolderRefusalDialogTests.cs` | 45 | ruled out | the folder-refusal dialog answers and closes on the UI thread |
+| `GroupDragTests.cs` | 508 | ruled out | the check shows a settle reading the old value while the commit is held |
+| `GroupDragTests.cs` | 835 | ruled out | Return on the canvas moves focus to the value row; it starts no commit |
+| `NotebookDesktopTests.cs` | 184 | ruled out | a Notebook control, outside the direct-command surfaces (entrypoints.py) |
+| `NotebookDesktopTests.cs` | 563 | ruled out | a Notebook control, outside the direct-command surfaces (entrypoints.py) |
+| `OptimizationDesktopTests.cs` | 153 | ruled out | an Optimization chart toggle, outside the direct-command surfaces (entrypoints.py) |
+| `PlanCanvasTests.cs` | 991 | ruled out | Try again re-renders Plan on the UI thread |
+| `PlanCanvasTests.cs` | 1226 | ruled out | the Rebuild link opens the popover; it starts no command |
+| `PlanCombTests.cs` | 135 | ruled out | a comb plate control (density, scale, summary) is a view preference on the UI thread |
+| `PlanCombTests.cs` | 139 | ruled out | a comb plate control (density, scale, summary) is a view preference on the UI thread |
+| `PlanCombTests.cs` | 181 | ruled out | a comb plate control (density, scale, summary) is a view preference on the UI thread |
+| `PlanCombTests.cs` | 186 | ruled out | a comb plate control (density, scale, summary) is a view preference on the UI thread |
+| `PlanCombTests.cs` | 193 | ruled out | a comb plate control (density, scale, summary) is a view preference on the UI thread |
+| `PlanCombTests.cs` | 195 | ruled out | a comb plate control (density, scale, summary) is a view preference on the UI thread |
+| `PlanCombTests.cs` | 490 | ruled out | a comb plate control (density, scale, summary) is a view preference on the UI thread |
+| `PlanCombTests.cs` | 504 | ruled out | a comb plate control (density, scale, summary) is a view preference on the UI thread |
+| `PlanCombViewPrefsTests.cs` | 81 | ruled out | a comb plate control (density, scale) is a view preference on the UI thread |
+| `PlanCombViewPrefsTests.cs` | 98 | ruled out | a comb plate control (density, scale) is a view preference on the UI thread |
+| `PlanCombViewPrefsTests.cs` | 123 | ruled out | a comb plate control (density, scale) is a view preference on the UI thread |
+| `PlanCombViewPrefsTests.cs` | 166 | ruled out | a comb plate control (density, scale) is a view preference on the UI thread |
+| `PlanCombViewPrefsTests.cs` | 224 | ruled out | a comb plate control (density, scale) is a view preference on the UI thread |
+| `PlanCombViewPrefsTests.cs` | 240 | ruled out | a comb plate control (density, scale) is a view preference on the UI thread |
+| `PlanCombViewPrefsTests.cs` | 274 | ruled out | a comb plate control (density, scale) is a view preference on the UI thread |
+| `PointsPaneTests.cs` | 207 | ruled out | a row click selects the point on the UI thread |
+| `PointsPaneTests.cs` | 285 | ruled out | Show selects and frames the point on the UI thread |
+| `PointsPaneTests.cs` | 397 | ruled out | waits in a bounded loop on the result; the assertion re-reads it |
+| `PropertiesCellsTests.cs` | 438 | ruled out | "abc" does not parse, so Enter refuses on the UI thread and starts no commit |
+| `PropertiesCellsTests.cs` | 603 | ruled out | "abc" does not parse, so Enter refuses on the UI thread and starts no commit |
+| `PropertiesCellsTests.cs` | 630 | ruled out | "abc" does not parse, so Enter refuses on the UI thread and starts no commit |
+| `PropertiesCellsTests.cs` | 815 | ruled out | the definitions link expands a section of the pane |
+| `PropertiesCellsTests.cs` | 864 | ruled out | "abc" does not parse, so Enter refuses on the UI thread and starts no commit |
+| `PropertiesViewTests.cs` | 561 | ruled out | Enter on an Expander header toggles it; it starts no commit |
+| `PropertiesViewTests.cs` | 743 | ruled out | "abc" does not parse, so Enter refuses on the UI thread and starts no commit |
+| `PropertiesViewTests.cs` | 977 | ruled out | "abc" does not parse, so Enter refuses on the UI thread and starts no commit |
+| `SaveBlockedDialogTests.cs` | 82 | ruled out | the dialog moves to its confirm page on the UI thread |
+| `SaveBlockedDialogTests.cs` | 147 | ruled out | the check asserts the in-progress state the click sets before its first await |
+| `SaveBlockedDialogTests.cs` | 199 | ruled out | Cancel returns the dialog to its first page on the UI thread |
+| `SectionEditorTests.cs` | 78 | ruled out | EnterSectionAsync sets Section on the UI thread before it returns; the check reads Section and Mode |
+| `SectionEditorTests.cs` | 447 | ruled out | a dirty station switch is refused before any await (EnterSectionAsync throws DSL-DRAFT-OWNED) |
+| `SectionEditorTests.cs` | 595 | ruled out | Finish is blocked, so the shortcut focuses the reason on the UI thread and starts no step |
+| `SectionEditorTests.cs` | 626 | ruled out | Return on a section point moves focus to its x field; it starts no commit |
+| `SectionMainAreaTests.cs` | 106 | ruled out | the action opens the Section document on the UI thread |
+| `SectionMainAreaTests.cs` | 225 | ruled out | waits in a bounded loop on the result; the assertion re-reads it |
+| `SetupViewTests.cs` | 346 | ruled out | Apply calls SetupController.UpdateConstraintBound on the UI thread (no direct command) |
+| `ShellModelTests.cs` | 527 | ruled out | a native View menu item (layout, display, camera, pan, fit) runs on the UI thread |
+| `ShellModelTests.cs` | 564 | ruled out | a native View menu item (layout, display, camera, pan, fit) runs on the UI thread |
+| `ShellModelTests.cs` | 606 | ruled out | a native View menu item (layout, display, camera, pan, fit) runs on the UI thread |
+| `ShellModelTests.cs` | 632 | ruled out | a native View menu item (layout, display, camera, pan, fit) runs on the UI thread |
+| `ShellModelTests.cs` | 666 | ruled out | a native View menu item (layout, display, camera, pan, fit) runs on the UI thread |
+| `ShellWindowTests.cs` | 1466 | ruled out | palette Enter runs the check's stub command on the UI thread |
+| `ShellWindowTests.cs` | 1829 | ruled out | waits in a bounded loop on the result; the assertion re-reads it |
+| `ShellWindowTests.cs` | 2182 | ruled out | Enter on a station row selects the station on the UI thread |
+| `ShellWindowTests.cs` | 2594 | ruled out | nothing is pending, so AcceptCandidateAsync throws DSL-IDS-REQUIRED before any await |
+| `ShellWindowTests.cs` | 2676 | ruled out | waits in a bounded loop on the result; the assertion re-reads it |
+| `ShellWindowTests.cs` | 2739 | ruled out | waits in a bounded loop on the result; the assertion re-reads it |
+| `ShellWindowTests.cs` | 3275 | ruled out | Return on the canvas moves focus to the span field; it starts no commit |
+| `SolverSetupViewTests.cs` | 137 | ruled out | a Solver setup control, outside the direct-command surfaces (entrypoints.py) |
+| `SolverSetupViewTests.cs` | 154 | ruled out | a Solver setup control, outside the direct-command surfaces (entrypoints.py) |
+| `SolverSetupViewTests.cs` | 199 | ruled out | a Solver setup control, outside the direct-command surfaces (entrypoints.py) |
+| `SolverSetupViewTests.cs` | 269 | ruled out | a Solver setup control, outside the direct-command surfaces (entrypoints.py) |
+| `SolverSetupViewTests.cs` | 310 | ruled out | a Solver setup control, outside the direct-command surfaces (entrypoints.py) |
+| `SolverSetupViewTests.cs` | 455 | ruled out | a Solver setup control, outside the direct-command surfaces (entrypoints.py) |
+| `SolverSetupViewTests.cs` | 468 | ruled out | a Solver setup control, outside the direct-command surfaces (entrypoints.py) |
+| `StatusStripTests.cs` | 263 | ruled out | the Solver button activates the Solver document on the UI thread |
+| `UiP0HardeningTests.cs` | 320 | ruled out | palette Enter sets the text scale on the UI thread (no direct command) |
+| `UiP0HardeningTests.cs` | 331 | ruled out | palette Enter toggles the comb on the UI thread (no direct command) |
+| `UiP0HardeningTests.cs` | 343 | ruled out | palette Enter zooms the Plan camera on the UI thread (no direct command) |
+| `UiP0HardeningTests.cs` | 1218 | ruled out | the group toggle expands or collapses a Points group on the UI thread |
+| `UiW7CadTests.cs` | 127 | ruled out | Return on a single point moves focus to Properties; it starts no commit |
+| `UiW7CadTests.cs` | 143 | ruled out | Return on a single point moves focus to Properties; it starts no commit |
+| `UiW7CadTests.cs` | 583 | ruled out | the comb summary button opens its disclosure on the UI thread |
+| `UiW7ShellTests.cs` | 448 | ruled out | Enter on the Recent list raises RecentRequested to the check's own handler |
+| `UnitsSwitchTests.cs` | 198 | ruled out | the units switch is view state on the UI thread |
+| `UnitsSwitchTests.cs` | 228 | ruled out | the units switch is view state on the UI thread |
+| `UnitsSwitchTests.cs` | 232 | ruled out | the units switch is view state on the UI thread |
+| `UnitsSwitchTests.cs` | 244 | ruled out | a key table; the press is in the loop body, and it changes view state on the UI thread |
+| `View3dTests.cs` | 375 | ruled out | a 3D camera control sets the camera on the UI thread |
+| `View3dTests.cs` | 394 | ruled out | a 3D camera control sets the camera on the UI thread |
+| `View3dTests.cs` | 534 | ruled out | a 3D camera control sets the camera on the UI thread |
+| `View3dTests.cs` | 688 | ruled out | a 3D camera control sets the camera on the UI thread |
+| `Wave10UiTests.cs` | 104 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 112 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 143 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 156 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 169 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 182 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 195 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 205 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 212 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 218 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 534 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 544 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 551 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 715 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 719 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 729 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 755 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 790 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 801 | ruled out | waits in a bounded loop on the result; the assertion re-reads it |
+| `Wave10UiTests.cs` | 1028 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave10UiTests.cs` | 1176 | ruled out | a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave11AiUiTests.cs` | 100 | ruled out | an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave11AiUiTests.cs` | 125 | ruled out | an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave11AiUiTests.cs` | 189 | ruled out | an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave11AiUiTests.cs` | 704 | ruled out | an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave11AiUiTests.cs` | 815 | ruled out | waits in a bounded loop on the result; the assertion re-reads it |
+| `Wave11AiUiTests.cs` | 940 | ruled out | waits in a bounded loop on the result; the assertion re-reads it |
+| `Wave11AiUiTests.cs` | 979 | ruled out | an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave11AiUiTests.cs` | 1170 | ruled out | an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave11AiUiTests.cs` | 1182 | ruled out | an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py) |
+
+123 ruled-out sites in 29 files.
+
+**The widened scan, red then green** (`--controller-shell`, `CFD_TEST_ONLY=SettleWait_SourceScan`; the scan reads the source,
+so no rebuild). A scratch edit put `Settle(window)` back after the Use click at `GestureLimitTests.cs:59` (`scan-red`):
+`FAIL SettleWait_SourceScan_InputThatCanCommit_WaitsBeforeItsAssertion InvalidOperationException: an input reaches an assertion through a settle only (SETTLE-BEFORE-OFF-THREAD-COMMIT): GestureLimitTests.cs:59 use.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));`
+The file was restored from a copy; then `scan-green-2`: `PASS SettleWait_SourceScan_InputThatCanCommit_WaitsBeforeItsAssertion`.
+
+What the scan still cannot see: an arrow-key nudge (inputs are clicks, Enter and Return only), a click raised through a helper
+with another name (`U2Click`, a local `Press(button)` lambda), and a commit whose wait is a loop the rule does not name (8 sites
+carry "waits in a bounded loop" as their reason).
+
 ## Remaining
-- `ContextMenu_MakeAnchor_*`: waits on req-01M98ZG588W0EGQ0QCVH8VN4V4.
 - The three budgets missed alone (§7): orbit frame p95, section release freeze, side-view arrow pan.
-- The sweep's other 29 files: each flagged site fixed or given a `settle-only:` reason, then widen the source scan to every Desktop test file.
+- The scan's blind spots (§9): arrow-key nudges, clicks through differently named helpers, unnamed wait loops.
 - A Windows load source for Ruling 81, or a ruling on what a MISS means when load is not recorded.

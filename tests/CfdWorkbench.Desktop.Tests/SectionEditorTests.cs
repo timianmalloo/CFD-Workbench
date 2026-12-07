@@ -75,7 +75,7 @@ public static class SectionEditorTests
             {
                 RoutedEvent = InputElement.KeyDownEvent,
                 Source = area.SideElevation,
-                Key = Key.Return
+                Key = Key.Return   // settle-only: EnterSectionAsync sets Section on the UI thread before it returns; the check reads Section and Mode
             });
             var mode = area.GetType().GetProperty("Mode")?.GetValue(area)?.ToString();
             if (controller.Section is null || mode != "Section")
@@ -444,7 +444,7 @@ public static class SectionEditorTests
             var point = fixture.Controller.SectionCurve(SurfaceSide.Upper)!.Points[3];
             Wait(fixture.Controller.ApplySectionStepAsync(new SectionStep.Move(SurfaceSide.Upper, point.Id, point.SpanMeters + .001, point.Ordinate)));
             var strip = fixture.View.FindControl<StackPanel>("StationStrip")!;
-            ((Button)strip.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ((Button)strip.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // settle-only: a dirty station switch is refused before any await (EnterSectionAsync throws DSL-DRAFT-OWNED)
             Dispatcher.UIThread.RunJobs();
             if (fixture.Controller.Section!.Draft.Assignment != 0 ||
                 !fixture.Text("ModeReason").Text!.Contains("Finish or cancel"))
@@ -592,7 +592,7 @@ public static class SectionEditorTests
             fixture.Reset();
             fixture.Cross();
             fixture.Canvas.Focus();
-            fixture.Key(Key.Return, KeyModifiers.Meta);
+            fixture.Key(Key.Return, KeyModifiers.Meta);   // settle-only: Finish is blocked, so the shortcut focuses the reason on the UI thread and starts no step
             Dispatcher.UIThread.RunJobs();
             var reason = fixture.Text("ModeReason");
             if (fixture.Controller.Section is null || fixture.Button("ModeFinishButton").IsEnabled ||
@@ -623,7 +623,7 @@ public static class SectionEditorTests
                 shell.Controller.Select(new Selection.Points([new PointRef("upper", point.Id, shell.Controller.Section!.Draft.Profile)]));
                 shell.Settle();
                 shell.Canvas.Focus();
-                shell.Key(shell.Canvas, Key.Return);
+                shell.Key(shell.Canvas, Key.Return);   // settle-only: Return on a section point moves focus to its x field; it starts no commit
                 var focused = shell.Window.FocusManager?.GetFocusedElement();
                 if (focused is not TextBox { Name: "PointSpanInput" }) throw new Exception("Return on a section point did not focus its x: " + focused);
                 shell.Canvas.Focus();

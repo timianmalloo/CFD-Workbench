@@ -524,7 +524,7 @@ public static class ShellModelTests
             if (Checked() != "Plan + 3D") failures.Add("default checks " + Checked());
             foreach (var (title, want) in new[] { ("Four views", ViewLayout.Four), ("One view", ViewLayout.One(SingleView.Plan)), ("Plan + 3D", ViewLayout.Plan3d) })
             {
-                Click(views.Single(item => Equals(item.Header, title)), window);
+                Click(views.Single(item => Equals(item.Header, title)), window);   // settle-only: a native View menu item (layout, display, camera, pan, fit) runs on the UI thread
                 if (controller.Layout != want || Checked() != title) failures.Add($"{title}: layout {controller.Layout}, checked {Checked()}");
             }
             controller.ToggleOneView(SingleView.ThreeD);   // a view label's path
@@ -561,7 +561,7 @@ public static class ShellModelTests
                 failures.Add($"Side: {controller.DisplayFor(SingleView.Side)} front {controller.DisplayFor(SingleView.Front)} strip '{strip}'");
             controller.TargetView = SingleView.Plan;
             PropertiesViewTests.Settle(window);
-            Click(display.Single(item => Equals(item.Header, "Shaded")), window);
+            Click(display.Single(item => Equals(item.Header, "Shaded")), window);   // settle-only: a native View menu item (layout, display, camera, pan, fit) runs on the UI thread
             if (controller.DisplayFor(SingleView.ThreeD) != DisplayMode.Shaded || Checked() != "Shaded")
                 failures.Add($"Plan target: 3D {controller.DisplayFor(SingleView.ThreeD)} checked {Checked()}");
             if (failures.Count > 0) throw new InvalidOperationException(string.Join("; ", failures));
@@ -603,7 +603,7 @@ public static class ShellModelTests
             PropertiesViewTests.Settle(window);
             var threeD = host.ModelView.FindControl<View3d>("ThreeDView")!;
             if (threeD.CubeVisible) failures.Add($"the cube still shows at {threeD.Bounds.Width:0} px");
-            Click(cameras.Single(item => Equals(item.Header, "Back")), window);
+            Click(cameras.Single(item => Equals(item.Header, "Back")), window);   // settle-only: a native View menu item (layout, display, camera, pan, fit) runs on the UI thread
             if (controller.Camera3d?.Name != NamedCamera.Back) failures.Add("cube hidden: Camera ▸ Back gave " + controller.Camera3d?.Name);
             if (failures.Count > 0) throw new InvalidOperationException(string.Join("; ", failures));
         });
@@ -629,7 +629,7 @@ public static class ShellModelTests
             }
             controller.TargetView = SingleView.Plan;
             var plan = controller.PlanCamera;
-            Click(pans.Single(item => Equals(item.Header, "Pan left")), window);
+            Click(pans.Single(item => Equals(item.Header, "Pan left")), window);   // settle-only: a native View menu item (layout, display, camera, pan, fit) runs on the UI thread
             double wantSpan = plan.PanSpanPixels - host.ViewSize(SingleView.Plan).Width * 0.1;
             if (Math.Abs(controller.PlanCamera.PanSpanPixels - wantSpan) > 1e-9 || controller.PlanCamera.PanAftPixels != plan.PanAftPixels)
                 failures.Add($"Plan: {controller.PlanCamera}, want span pan {wantSpan}");
@@ -663,7 +663,7 @@ public static class ShellModelTests
                 failures.Add($"the station spans {spread:0} px of {size.Width:0} ({string.Join(" ", projected)})");
             controller.Select(new Selection.Foil());
             var stationFit = controller.Camera3d!.Value;
-            Click(fit, window);
+            Click(fit, window);   // settle-only: a native View menu item (layout, display, camera, pan, fit) runs on the UI thread
             var all = controller.FitBounds()!.Value;
             if (controller.Camera3d!.Value != stationFit.Fit(all.Minimum, all.Maximum, size))
                 failures.Add($"nothing selected: camera {controller.Camera3d}, want the whole-foil fit");

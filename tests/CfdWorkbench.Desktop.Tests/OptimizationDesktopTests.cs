@@ -150,7 +150,7 @@ public static class OptimizationDesktopTests
             parallelBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             var twinBtn = optView.FindControl<ToggleButton>("OptTableTwinButton")!;
             twinBtn.IsChecked = true;
-            twinBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            twinBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: an Optimization chart toggle, outside the direct-command surfaces (entrypoints.py)
             window.UpdateLayout();
             Flush();
             Thread.Sleep(80);

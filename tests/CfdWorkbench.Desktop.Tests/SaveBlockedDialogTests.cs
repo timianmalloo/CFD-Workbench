@@ -79,7 +79,7 @@ public static class SaveBlockedDialogTests
             Need(dialog.Title == "Save is blocked", $"title '{dialog.Title}'");
             Need(Labels(dialog).SequenceEqual(Ordered("Save As…", "Clear unfinished save…", "Cancel")), "S3 buttons: " + string.Join(" | ", Labels(dialog)));
             Need(Find(dialog, "Save As…").IsDefault && Focused(dialog) == Find(dialog, "Save As…"), "Save As… is not the default with first focus on S3");
-            Click(Find(dialog, "Clear unfinished save…"));
+            Click(Find(dialog, "Clear unfinished save…"));   // settle-only: the dialog moves to its confirm page on the UI thread
             Need(dialog.Title == "Clear the unfinished save?", $"S4 title '{dialog.Title}'");
             Need(Texts(dialog).Contains(ConfirmBody), "S4 body: " + string.Join(" | ", Texts(dialog)));
             Need(Labels(dialog).SequenceEqual(Ordered("Clear unfinished save", "Cancel")), "S4 buttons: " + string.Join(" | ", Labels(dialog)));
@@ -144,7 +144,7 @@ public static class SaveBlockedDialogTests
         var dialog = Shown(() => gate.Task);
         try
         {
-            Click(Find(dialog, "Clear unfinished save…")); Click(Find(dialog, "Clear unfinished save"));
+            Click(Find(dialog, "Clear unfinished save…")); Click(Find(dialog, "Clear unfinished save"));   // settle-only: the check asserts the in-progress state the click sets before its first await
             Need(Buttons(dialog).All(button => !button.IsEnabled), "the buttons stay enabled while clearing");
             Need(Focused(dialog) is TextBlock heading && heading.Text == "Clear the unfinished save?" && ReferenceEquals(heading.GetVisualRoot(), dialog),
                 "while clearing, focus is not the dialog heading: " + Focused(dialog));
@@ -196,7 +196,7 @@ public static class SaveBlockedDialogTests
             {
                 Click(Find(dialog, "Clear unfinished save…"));
                 if (state != "confirm") { Click(Find(dialog, "Clear unfinished save")); Pump(() => Labels(dialog).Contains("Try again"), state + " did not appear"); }
-                if (escape) PressEscape(dialog); else Click(Find(dialog, "Cancel"));
+                if (escape) PressEscape(dialog); else Click(Find(dialog, "Cancel"));   // settle-only: Cancel returns the dialog to its first page on the UI thread
                 Need(dialog.IsVisible && dialog.Title == "Save is blocked", $"{state}: {(escape ? "Escape" : "Cancel")} did not return to S3 (title '{dialog.Title}')");
                 Need(Labels(dialog).SequenceEqual(Ordered("Save As…", "Clear unfinished save…", "Cancel")), $"{state}: S3 buttons " + string.Join(" | ", Labels(dialog)));
                 Need(Focused(dialog) == Find(dialog, "Clear unfinished save…"), $"{state}: focus did not return to Clear unfinished save…");

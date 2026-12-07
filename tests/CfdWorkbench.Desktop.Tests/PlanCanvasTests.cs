@@ -988,7 +988,7 @@ public static partial class PlanCanvasTests
                 !ShellEvents.Read().Any(item => item.Name == "shell.pane.render" && item.Code == "shell.pane.render"))
                 throw new Exception($"Render error omitted copy, Try again, or telemetry: visible={error.IsEffectivelyVisible}, button={retry.Content}, events={ShellEvents.Read().Count}");
             fixture.Canvas.RenderGuard = null;
-            retry.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            retry.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: Try again re-renders Plan on the UI thread
             fixture.Settle();
             if (error.IsEffectivelyVisible) throw new Exception("Try again did not restore Plan rendering");
         });
@@ -1223,7 +1223,7 @@ public static partial class PlanCanvasTests
             var link = fixture.Host.Properties.GetLogicalDescendants().OfType<HyperlinkButton>()
                 .FirstOrDefault(item => item.Name == "Link_r_rebuild");
             if (link is null) throw new Exception("Curve group has no Rebuild link");
-            link.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            link.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the Rebuild link opens the popover; it starts no command
             if (!fixture.Host.ModelView.RebuildPanel.IsVisible)
                 throw new Exception("Properties Rebuild link did not open the curve popover");
         });

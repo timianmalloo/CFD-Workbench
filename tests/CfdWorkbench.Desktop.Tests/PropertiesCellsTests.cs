@@ -435,7 +435,7 @@ public static class PropertiesCellsTests
             var aft = Need<TextBox>(host.Properties, "PointAftInput");
             aft.Focus();
             aft.Text = "abc";
-            Key(aft, Avalonia.Input.Key.Enter);
+            Key(aft, Avalonia.Input.Key.Enter);   // settle-only: "abc" does not parse, so Enter refuses on the UI thread and starts no commit
             Settle(window);
             var box = Part<Border>(aft, "PART_BorderElement");
             var ring = Part<Border>(aft, "PART_ErrorRing");
@@ -600,7 +600,7 @@ public static class PropertiesCellsTests
             Settle(window);
             Inside("focused", Presenter(aft), Presenter(aft).TextLayout.Height, Part<Border>(aft, "PART_BorderElement"));
             aft.Text = "abc";
-            Key(aft, Avalonia.Input.Key.Enter);
+            Key(aft, Avalonia.Input.Key.Enter);   // settle-only: "abc" does not parse, so Enter refuses on the UI thread and starts no commit
             Settle(window);
             Inside("error", Presenter(aft), Presenter(aft).TextLayout.Height, Part<Border>(aft, "PART_BorderElement"));
             var type = Need<ComboBox>(host.Properties, "TypeControl");
@@ -627,7 +627,7 @@ public static class PropertiesCellsTests
             aft.Focus();
             Expect("focus");
             aft.Text = "abc";
-            Key(aft, Avalonia.Input.Key.Enter);
+            Key(aft, Avalonia.Input.Key.Enter);   // settle-only: "abc" does not parse, so Enter refuses on the UI thread and starts no commit
             Expect("focus+error");
             if (Part<Border>(aft, "PART_ErrorRing").BorderThickness != new Thickness(1)) failures.Add("error ring");
             Need<TextBox>(host.Properties, "PointSpanInput").Focus();
@@ -812,7 +812,7 @@ public static class PropertiesCellsTests
                 underline.StrokeDashArray is { Count: > 0 } || Paint(text.Foreground) != Resolved(window, "PrimaryBrush") || link.Bounds.Height < 23.5)
                 throw new InvalidOperationException($"'{text.Text}' underline {underline?.Location} dashed {underline?.StrokeDashArray?.Count} h {link.Bounds.Height}");
             var toggle = ControlAutomationPeer.CreatePeerForElement(link).GetProvider<IToggleProvider>() ?? throw new InvalidOperationException("no toggle pattern");
-            link.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            link.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the definitions link expands a section of the pane
             Settle(window);
             if (toggle.ToggleState != ToggleState.On || !Need<TextBlock>(host.Properties, "HowMeasuredBody").IsVisible)
                 throw new InvalidOperationException("opening the definitions did not expose expanded");
@@ -861,7 +861,7 @@ public static class PropertiesCellsTests
                 throw new InvalidOperationException(FormattableString.Invariant($"precondition: tip bottom {parkedBottom:0.#} is not at the {scroll.Viewport.Height:0.#} px viewport edge (offset {scroll.Offset.Y:0.#}, extent {scroll.Extent.Height:0.#})"));
             double awayOffset = scroll.Offset.Y;
             tip.Text = "abc";
-            Key(tip, Avalonia.Input.Key.Enter);
+            Key(tip, Avalonia.Input.Key.Enter);   // settle-only: "abc" does not parse, so Enter refuses on the UI thread and starts no commit
             Settle(window);
             if (scroll.Offset.Y <= awayOffset + 0.5)
                 throw new InvalidOperationException("BringIntoView did not move the Wing's scroll offset");

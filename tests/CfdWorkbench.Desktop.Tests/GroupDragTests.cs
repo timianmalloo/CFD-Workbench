@@ -47,26 +47,34 @@ public static class GroupDragTests
         string.Join(" ", indexes.Select(index => $"{At(c, curve, index).SpanMeters * 1000:F2},{At(c, curve, index).Ordinate * 1000:F2}"));
 
     /// <summary>
-    /// The SETTLE-BEFORE-OFF-THREAD-COMMIT control (rung: automated check). In the files whose checks type group values and
-    /// click Use offers, an input that can start an off-thread commit (a button click, Enter or Return) reaches its next
-    /// assertion only through a wait for the commit (<c>Pump</c>, <c>WaitIdle</c>, or the <c>Click</c> and <c>TypeInto</c>
-    /// helpers that pump). A settle alone is accepted only with a <c>// settle-only: &lt;reason&gt;</c> note on the settle line.
+    /// The SETTLE-BEFORE-OFF-THREAD-COMMIT control (rung: automated check). In every Desktop test file, an input that can start
+    /// an off-thread commit (a button click, Enter or Return, or a <c>Click</c> helper other than this file's pumping
+    /// <c>Click(rig, …)</c>) reaches its next assertion only through a wait for the commit (<c>Pump</c>, <c>WaitIdle</c>,
+    /// <c>TypeInto</c>, or a condition wait such as <c>PumpUntil</c>, <c>StationWait</c> or <c>SpinUntil</c>). A settle alone is
+    /// accepted only with a <c>// settle-only: &lt;reason&gt;</c> note on the input or settle line. The walk ends without a site
+    /// at the next member or check, so an input inside a helper body is not a site (track K3).
     /// </summary>
-    internal static IReadOnlyList<string> SettleOnlySites(string directory, params string[] files)
+    internal static IReadOnlyList<string> SettleOnlySites(string directory)
     {
-        var input = new System.Text.RegularExpressions.Regex(@"Button\.ClickEvent|Key\.(Enter|Return)\b");
-        var wait = new System.Text.RegularExpressions.Regex(@"\b(Pump|WaitIdle|Click|TypeInto)\(|// settle-only: \S");
-        var assertion = new System.Text.RegularExpressions.Regex(@"\bRequire\(|\bthrow new\b");
+        var input = new System.Text.RegularExpressions.Regex(@"Button\.ClickEvent|Key\.(Enter|Return)\b|(?<![\w.])Click\((?!rig\b)");
+        var wait = new System.Text.RegularExpressions.Regex(
+            @"\b(Pump|WaitIdle|U2WaitIdle|TypeInto|WaitFor|WaitUntil|PumpUntil|PumpToCompletion|StationWait|Await|SpinUntil)\(|\bClick\(rig\b|// settle-only: \S");
+        var assertion = new System.Text.RegularExpressions.Regex(@"\bRequire\(|\bNeed\(|\bEqual\(|\bthrow new\b");
+        var boundary = new System.Text.RegularExpressions.Regex(@"^\s*(private|internal|public|protected)\b|DesktopChecks\.Check\(|^\s*(static\s+)?void\s+\w+\(");
+        var declaration = new System.Text.RegularExpressions.Regex(@"^\s*(private|internal|public|protected)?\s*(static\s+)?\w+\s+\w+\([^)]*\)\s*(=>|$)");
         var sites = new List<string>();
-        foreach (string file in files)
+        foreach (string path in Directory.GetFiles(directory, "*.cs").Order(StringComparer.Ordinal))
         {
-            string[] lines = File.ReadAllLines(Path.Combine(directory, file));
+            string[] lines = File.ReadAllLines(path);
             for (int i = 0; i < lines.Length; i++)
             {
-                if (!input.IsMatch(lines[i]) || lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal) || wait.IsMatch(lines[i])) continue;
+                if (!input.IsMatch(lines[i]) || lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal) || wait.IsMatch(lines[i]) ||
+                    declaration.IsMatch(lines[i])) continue;
                 int next = i + 1;
-                while (next < lines.Length && !wait.IsMatch(lines[next]) && !input.IsMatch(lines[next]) && !assertion.IsMatch(lines[next])) next++;
-                if (next < lines.Length && assertion.IsMatch(lines[next]) && !wait.IsMatch(lines[next])) sites.Add($"{file}:{i + 1} {lines[i].Trim()}");
+                while (next < lines.Length && !wait.IsMatch(lines[next]) && !input.IsMatch(lines[next]) && !assertion.IsMatch(lines[next]) &&
+                    !boundary.IsMatch(lines[next])) next++;
+                if (next < lines.Length && assertion.IsMatch(lines[next]) && !wait.IsMatch(lines[next]) && !boundary.IsMatch(lines[next]))
+                    sites.Add($"{Path.GetFileName(path)}:{i + 1} {lines[i].Trim()}");
             }
         }
         return sites;
@@ -78,7 +86,7 @@ public static class GroupDragTests
     {
         DesktopChecks.Check("SettleWait_SourceScan_InputThatCanCommit_WaitsBeforeItsAssertion", () =>
         {
-            var sites = SettleOnlySites(TestsDirectory(), "GroupDragTests.cs", "PropertiesViewTests.cs");
+            var sites = SettleOnlySites(TestsDirectory());
             Require(sites.Count == 0, "an input reaches an assertion through a settle only (SETTLE-BEFORE-OFF-THREAD-COMMIT): " + string.Join(" | ", sites));
         });
         DesktopChecks.Check("GroupDrag_PressOnMember_KeepsSelection", () =>

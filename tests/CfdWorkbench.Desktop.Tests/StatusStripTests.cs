@@ -260,7 +260,7 @@ public static class StatusStripTests
             if (solverText.Text != "Solver: Ready" || !solverDot.Classes.Contains("ready"))
                 throw new InvalidOperationException($"ready state text='{solverText.Text}' classes='{string.Join(",", solverDot.Classes)}'");
 
-            solverButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            solverButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the Solver button activates the Solver document on the UI thread
             Settle(window);
             if (!ReferenceEquals(host.LayoutFactory.MainDocumentDock.ActiveDockable, host.SolverSetupDocument))
                 throw new InvalidOperationException("Clicking StatusStrip SolverButton did not activate SolverSetupDocument");
@@ -353,7 +353,9 @@ public static class StatusStripTests
         input.Focus();
         input.Text = (controller.Estimates!.RootChordMeters * 1000 * factor).ToString("0.##", Inv);
         Key(input, Avalonia.Input.Key.Enter);
-        if (controller.AcceptedSource == before) throw new InvalidOperationException("the root chord was not committed: " + controller.Status);
+        // The commit runs on the pool thread and AcceptedSource reads the session, so wait for it without running the dispatcher.
+        if (!SpinWait.SpinUntil(() => controller.AcceptedSource != before, TimeSpan.FromSeconds(10)))
+            throw new InvalidOperationException("the root chord was not committed: " + controller.Status);
     }
 
     private static void Hover(Control target, bool entered)

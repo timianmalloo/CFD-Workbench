@@ -103,7 +103,7 @@ public static class SectionMainAreaTests
                 Equal(Labels.OpenInMainArea, (string?)open.Content, "COPY-405 label");
                 Equal(true, open.Focusable && open.IsTabStop && open.IsEffectivelyEnabled, "the action is keyboard reachable");
                 Equal(true, open.Focus(NavigationMethod.Tab), "the action takes keyboard focus");
-                open.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                open.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the action opens the Section document on the UI thread
                 Settle(window);
                 Equal(true, ReferenceEquals(host.LayoutFactory.MainDocumentDock.ActiveDockable, host.LayoutFactory.SectionDocument), "the action opens the Section document");
                 Equal(true, panel.SectionView.IsEffectivelyVisible, "the document is on screen");
@@ -222,7 +222,7 @@ public static class SectionMainAreaTests
                 string? before = controller.AnalysisView.RunKey;
                 band.FindControl<TextBox>("AlphaInput")!.Text = "4.00";
                 Settle(window);
-                band.FindControl<Button>("EvaluateButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                band.FindControl<Button>("EvaluateButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: waits in a bounded loop on the result; the assertion re-reads it
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 while ((controller.AnalysisView.RunKey == before || controller.AnalysisState == RunState.Running) && sw.Elapsed.TotalSeconds < 60)
                 {

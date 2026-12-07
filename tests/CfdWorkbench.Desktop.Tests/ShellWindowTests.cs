@@ -1463,7 +1463,7 @@ public static class ShellWindowTests
                 {
                     RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent,
                     Source = search,
-                    Key = Avalonia.Input.Key.Enter
+                    Key = Avalonia.Input.Key.Enter   // settle-only: palette Enter runs the check's stub command on the UI thread
                 });
                 if (invoked != "file.new" || host.PaletteVisible)
                     throw new InvalidOperationException("Palette Enter did not run and close the command");
@@ -1826,7 +1826,7 @@ public static class ShellWindowTests
                 var start = host.ModelView.FindControl<StartView>("StartCardView")!;
                 var accept = StartControl<Button>(start, "AlertAcceptIdsButton");
                 if (!accept.IsVisible) throw new InvalidOperationException("ID candidate has no Accept action on Start");
-                accept.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                accept.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: waits in a bounded loop on the result; the assertion re-reads it
                 using var acceptTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
                 while (StartControl<Border>(start, "AlertPanel").IsVisible && !acceptTimeout.IsCancellationRequested)
                     Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -2179,7 +2179,7 @@ public static class ShellWindowTests
                 {
                     RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent,
                     Source = row,
-                    Key = Avalonia.Input.Key.Enter
+                    Key = Avalonia.Input.Key.Enter   // settle-only: Enter on a station row selects the station on the UI thread
                 });
                 if (!row.IsFocused || controller.Selection is not Selection.Station { Index: 1 })
                     throw new InvalidOperationException("Enter did not keep row focus and select the station");
@@ -2591,7 +2591,7 @@ public static class ShellWindowTests
             host.HandleOpenOutcome(new OpenOutcome.NeedsIds([1], [2]), "/example/sample.foil");
             // Nothing is pending in the controller on this path, so Accept candidate IDs fails and says COPY-142.
             host.ModelView.FindControl<Button>("AcceptIdsButton")!
-                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: nothing is pending, so AcceptCandidateAsync throws DSL-IDS-REQUIRED before any await
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             string acceptFailed = BandLine(host.ModelView);
             var cases = new (string Row, string Built)[] { ("COPY-140", candidate), ("COPY-141", refused), ("COPY-142", acceptFailed) };
@@ -2673,7 +2673,7 @@ public static class ShellWindowTests
                     removed = entries.Count == 1 && entries[0].Path == kept;
                     if (removed) timeout.Cancel();
                 };
-                remove.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                remove.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: waits in a bounded loop on the result; the assertion re-reads it
                 Avalonia.Threading.Dispatcher.UIThread.MainLoop(timeout.Token);
                 var entries = preferences.LoadRecentAsync(CancellationToken.None).GetAwaiter().GetResult().Entries;
                 if (!removed || entries.Count != 1 || entries[0].Path != kept)
@@ -2736,7 +2736,7 @@ public static class ShellWindowTests
                     host.HandleOpenOutcome(new OpenOutcome.Failed(action == "AlertTryAgainButton"
                         ? new OpenFailure.Unreadable("DOC-IO", path)
                         : new OpenFailure.Missing("FILE-NOT-FOUND", path)), path);
-                    StartControl<Button>(start, action).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    StartControl<Button>(start, action).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: waits in a bounded loop on the result; the assertion re-reads it
                     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
                     while (controller.Inspection is null && !timeout.IsCancellationRequested)
                         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -3272,7 +3272,7 @@ public static class ShellWindowTests
                     ?? throw new InvalidOperationException("missing PlanCanvas");
                 var span = U2Need<TextBox>(host.Properties, "PointSpanInput");
                 canvas.Focus();
-                U2Key(canvas, Key.Return);
+                U2Key(canvas, Key.Return);   // settle-only: Return on the canvas moves focus to the span field; it starts no commit
                 Settle(window);
                 if (!span.IsFocused) throw new InvalidOperationException("Return did not focus the point span field");
                 U2Key(span, Key.Escape);

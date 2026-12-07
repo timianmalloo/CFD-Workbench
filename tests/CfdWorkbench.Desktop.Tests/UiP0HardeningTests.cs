@@ -317,7 +317,7 @@ public static class UiP0HardeningTests
                 host.PaletteSearch.Text = "%";
                 host.PaletteSearch.SelectedItem = "150 %";
                 Settle(window);
-                RaiseKey(host.PaletteSearch, Key.Enter);
+                RaiseKey(host.PaletteSearch, Key.Enter);   // settle-only: palette Enter sets the text scale on the UI thread (no direct command)
                 Settle(window);
                 if (Math.Abs(host.Properties.TextScale - 1.5) > 1e-6)
                     throw new InvalidOperationException($"Palette did not execute selected '150 %' item; TextScale={host.Properties.TextScale}");
@@ -328,7 +328,7 @@ public static class UiP0HardeningTests
                 host.PaletteSearch.Text = "Curvature comb";
                 host.PaletteSearch.SelectedItem = "Curvature comb";
                 Settle(window);
-                RaiseKey(host.PaletteSearch, Key.Enter);
+                RaiseKey(host.PaletteSearch, Key.Enter);   // settle-only: palette Enter toggles the comb on the UI thread (no direct command)
                 Settle(window);
                 if (controller.CombVisible == combBefore)
                     throw new InvalidOperationException("Palette 'Curvature comb' (view.comb) was dropped as a no-op");
@@ -340,7 +340,7 @@ public static class UiP0HardeningTests
                 host.PaletteSearch.Text = "Zoom in";
                 host.PaletteSearch.SelectedItem = "Zoom in";
                 Settle(window);
-                RaiseKey(host.PaletteSearch, Key.Enter);
+                RaiseKey(host.PaletteSearch, Key.Enter);   // settle-only: palette Enter zooms the Plan camera on the UI thread (no direct command)
                 Settle(window);
                 var camAfter = controller.PlanCamera;
                 if (camAfter is null || (camBefore is not null && camAfter.PixelsPerMeter <= camBefore.PixelsPerMeter))
@@ -1215,7 +1215,7 @@ public static class UiP0HardeningTests
                 string groupName = groupBtn.Name!;
                 groupBtn.Focus();
                 Settle(window);
-                groupBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                groupBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the group toggle expands or collapses a Points group on the UI thread
                 Settle(window);
                 var refocusedGroup = host.Points.GetVisualDescendants().OfType<Button>().First(b => b.Name == groupName);
                 if (!refocusedGroup.IsFocused)

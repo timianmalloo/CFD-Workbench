@@ -117,7 +117,7 @@ public static class DxSectionPanelTests
                 Equal(before, controller.AnalysisView.RunKey, "Find records no run");
                 bool cancelled = false;
                 var dialog = new FindAlphaDialog(controller, 5.14, _ => cancelled = true);
-                dialog.CancelButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                dialog.CancelButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the find-alpha dialog's Cancel sets its answer on the UI thread
                 Equal(false, cancelled, "Cancel applies nothing");
                 Equal(alpha0, controller.AnalysisOperatingPoint.AlphaDeg, "Cancel leaves α alone");
                 controller.ApplyFoundAlpha(found.Alpha!.Value);
