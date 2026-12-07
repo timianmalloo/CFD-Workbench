@@ -3756,13 +3756,7 @@ public static class ShellWindowTests
         return best;
     }
 
-    private static void U2WaitIdle(WorkbenchController controller, Window window)
-    {
-        var start = DateTime.UtcNow;
-        while (controller.Gesture != GestureState.Idle && DateTime.UtcNow - start < TimeSpan.FromSeconds(8))
-            Avalonia.Threading.Dispatcher.UIThread.RunJobs(Avalonia.Threading.DispatcherPriority.Background);
-        Settle(window);
-    }
+    private static void U2WaitIdle(WorkbenchController controller, Window window) => PropertiesViewTests.WaitIdle(controller, window);
 
     /// <summary>A non-symlinked scratch path under the harness's temp root — TMPDIR under
     /// <c>tools/run-tests.sh</c> and under the readiness gate, the OS default otherwise — never

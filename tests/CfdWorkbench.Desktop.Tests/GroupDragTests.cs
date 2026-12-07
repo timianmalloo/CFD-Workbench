@@ -46,8 +46,41 @@ public static class GroupDragTests
     private static string Report(WorkbenchController c, string curve, params int[] indexes) =>
         string.Join(" ", indexes.Select(index => $"{At(c, curve, index).SpanMeters * 1000:F2},{At(c, curve, index).Ordinate * 1000:F2}"));
 
+    /// <summary>
+    /// The SETTLE-BEFORE-OFF-THREAD-COMMIT control (rung: automated check). In the files whose checks type group values and
+    /// click Use offers, an input that can start an off-thread commit (a button click, Enter or Return) reaches its next
+    /// assertion only through a wait for the commit (<c>Pump</c>, <c>WaitIdle</c>, or the <c>Click</c> and <c>TypeInto</c>
+    /// helpers that pump). A settle alone is accepted only with a <c>// settle-only: &lt;reason&gt;</c> note on the settle line.
+    /// </summary>
+    internal static IReadOnlyList<string> SettleOnlySites(string directory, params string[] files)
+    {
+        var input = new System.Text.RegularExpressions.Regex(@"Button\.ClickEvent|Key\.(Enter|Return)\b");
+        var wait = new System.Text.RegularExpressions.Regex(@"\b(Pump|WaitIdle|Click|TypeInto)\(|// settle-only: \S");
+        var assertion = new System.Text.RegularExpressions.Regex(@"\bRequire\(|\bthrow new\b");
+        var sites = new List<string>();
+        foreach (string file in files)
+        {
+            string[] lines = File.ReadAllLines(Path.Combine(directory, file));
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (!input.IsMatch(lines[i]) || lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal) || wait.IsMatch(lines[i])) continue;
+                int next = i + 1;
+                while (next < lines.Length && !wait.IsMatch(lines[next]) && !input.IsMatch(lines[next]) && !assertion.IsMatch(lines[next])) next++;
+                if (next < lines.Length && assertion.IsMatch(lines[next]) && !wait.IsMatch(lines[next])) sites.Add($"{file}:{i + 1} {lines[i].Trim()}");
+            }
+        }
+        return sites;
+    }
+
+    private static string TestsDirectory([System.Runtime.CompilerServices.CallerFilePath] string self = "") => Path.GetDirectoryName(self)!;
+
     public static void RunController()
     {
+        DesktopChecks.Check("SettleWait_SourceScan_InputThatCanCommit_WaitsBeforeItsAssertion", () =>
+        {
+            var sites = SettleOnlySites(TestsDirectory(), "GroupDragTests.cs", "PropertiesViewTests.cs");
+            Require(sites.Count == 0, "an input reaches an assertion through a settle only (SETTLE-BEFORE-OFF-THREAD-COMMIT): " + string.Join(" | ", sites));
+        });
         DesktopChecks.Check("GroupDrag_PressOnMember_KeepsSelection", () =>
         {
             using var c = Example();
@@ -273,12 +306,18 @@ public static class GroupDragTests
             Settle();
         }
 
-        /// <summary>Lets a release's validate-and-apply finish.</summary>
-        public void Pump()
+        /// <summary>
+        /// Lets a release's validate-and-apply, or a typed value's or a Use click's off-thread commit, finish: pumps the
+        /// dispatcher until the controller's Gesture is Idle, then settles. A commit still running after <paramref name="seconds"/>
+        /// throws, naming the Gesture state, so a check never asserts on a commit that has not landed (SETTLE-BEFORE-OFF-THREAD-COMMIT).
+        /// </summary>
+        public void Pump(double seconds = 10)
         {
             var deadline = System.Diagnostics.Stopwatch.StartNew();
-            while (Controller.Gesture != GestureState.Idle && deadline.Elapsed.TotalSeconds < 10)
+            while (Controller.Gesture != GestureState.Idle)
             {
+                if (deadline.Elapsed.TotalSeconds >= seconds)
+                    throw new TimeoutException($"Pump: Gesture is still {Controller.Gesture} after {seconds:F0} s; the off-thread commit did not finish");
                 Dispatcher.UIThread.RunJobs();
                 Thread.Yield();
             }
@@ -294,12 +333,64 @@ public static class GroupDragTests
 
     private static void Pump(Task task) => PropertiesViewTests.Pump(task);
 
+    /// <summary>
+    /// Holds every pool thread that starts work flowed from this check's UI thread (the controller's <c>Task.Run</c> of a direct
+    /// command) until <c>holdFor</c> has passed, so the controller stays Busy (class SETTLE-BEFORE-OFF-THREAD-COMMIT, made to
+    /// fail every time). The hold rides the execution context: an <see cref="AsyncLocal{T}"/> set here flows into each
+    /// <c>Task.Run</c>, and its change handler runs on the pool thread before the work item, where it sleeps out the hold. The
+    /// UI thread is never held (holding the session's lock was tried and blocks it too). <see cref="Dispose"/> waits out the
+    /// rest of the hold, and the controller leaves Busy only in a dispatcher job, so a helper that settles without waiting
+    /// reads the old state on every run.
+    /// </summary>
+    private sealed class CommitHold : IDisposable
+    {
+        private static readonly AsyncLocal<CommitHold?> Flowing = new(Hold);
+        private readonly long until;
+
+        public CommitHold(TimeSpan holdFor)
+        {
+            until = System.Diagnostics.Stopwatch.GetTimestamp() + (long)(holdFor.TotalSeconds * System.Diagnostics.Stopwatch.Frequency);
+            Flowing.Value = this;
+        }
+
+        private TimeSpan Left => TimeSpan.FromSeconds(Math.Max(0, until - System.Diagnostics.Stopwatch.GetTimestamp()) / (double)System.Diagnostics.Stopwatch.Frequency);
+
+        // The sleeps are the hold itself (the blocked resource), not a wait for async work.
+        private static void Hold(AsyncLocalValueChangedArgs<CommitHold?> change)
+        {
+            if (change.ThreadContextChanged && change.CurrentValue is { } hold && Thread.CurrentThread.IsThreadPoolThread) Thread.Sleep(hold.Left);
+        }
+
+        public void Dispose()
+        {
+            Thread.Sleep(Left);
+            Flowing.Value = null;
+        }
+    }
+
+    /// <summary>The commit hold of the off-thread-commit checks: far longer than a dispatcher settle, far shorter than Pump's 10 s.</summary>
+    private static readonly TimeSpan HeldCommit = TimeSpan.FromSeconds(1.5);
+
+    private static Exception? Record(Action action)
+    {
+        try { action(); return null; }
+        catch (Exception exception) { return exception; }
+    }
+
+    /// <summary>Clicks a button that may start an off-thread commit (a Use offer, an entry-mode switch).</summary>
+    private static void Click(Rig rig, Button button)
+    {
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        rig.Pump();
+    }
+
+    /// <summary>Types a value and presses Enter, then waits for the commit it starts off the UI thread.</summary>
     private static void TypeInto(Rig rig, TextBox box, string text)
     {
         box.Focus();
         box.Text = text;
         rig.Key(box, Avalonia.Input.Key.Enter);
-        rig.Settle();
+        rig.Pump();
     }
 
     private static void Check(string name, Action<Rig> body) => DesktopChecks.Check(name, () =>
@@ -366,8 +457,7 @@ public static class GroupDragTests
             Pick(c, "trailing", 3, 6);
             rig.Settle();
             Capture(rig, rig.Host.Properties, "typed-set-to");
-            PropertiesViewTests.Need<ToggleButton>(rig.Host.Properties, "GroupModeMoveBy").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            rig.Settle();
+            Click(rig, PropertiesViewTests.Need<ToggleButton>(rig.Host.Properties, "GroupModeMoveBy"));
             Capture(rig, rig.Host.Properties, "typed-move-by");
             TypeInto(rig, Aft(rig), "-200");
             Capture(rig, rig.Host.Properties, "typed-refusal-use");
@@ -392,6 +482,50 @@ public static class GroupDragTests
             for (int step = 1; step <= 30; step++) rig.Move(rig.Side, drag, at + new Vector(0, -step * 4));
             Capture(rig, rig.Window, "hold-twist-domain");
             rig.Release(rig.Side, drag, at + new Vector(0, -120));
+        });
+        Check("SettleWait_HeldCommit_SettleReadsTheOldValue_PumpThrowsNamingGesture", rig =>
+        {
+            // The mechanism, made deterministic: with the commit's pool thread held, a settle returns before the commit and reads
+            // the old value; Pump does not return quietly while the controller is Busy, it throws and names the Gesture state.
+            var c = rig.Controller;
+            Pick(c, "trailing", 2, 3, 4);
+            rig.Settle();
+            Exception? timeout;
+            using (new CommitHold(TimeSpan.FromSeconds(3)))
+            {
+                var aft = Aft(rig);
+                aft.Focus();
+                aft.Text = "30";
+                rig.Key(aft, Avalonia.Input.Key.Enter);
+                rig.Settle();   // settle-only: the check shows a settle reading the old value while the commit is held
+                Require(c.Gesture == GestureState.Busy && Math.Abs(At(c, "trailing", 3).Ordinate - 0.120) < 1e-9,
+                    $"with the commit held, a settle reads the old value: {c.Gesture}, aft {At(c, "trailing", 3).Ordinate * 1000:F2} mm");
+                timeout = Record(() => rig.Pump(1));
+            }
+            Require(timeout is TimeoutException && timeout.Message.Contains("Gesture", StringComparison.Ordinal) && timeout.Message.Contains("Busy", StringComparison.Ordinal),
+                "Pump returned quietly or did not name the Gesture state: " + timeout?.Message);
+            rig.Pump();
+            Require(c.Gesture == GestureState.Idle && Math.Abs(At(c, "trailing", 3).Ordinate - 0.030) < 1.1e-6, "after the release, Pump waits for the commit: " + Report(c, "trailing", 2, 3, 4));
+        });
+        Check("SettleWait_TypeInto_WaitsForTheHeldCommit", rig =>
+        {
+            var c = rig.Controller;
+            Pick(c, "trailing", 2, 3, 4);
+            rig.Settle();
+            using (new CommitHold(HeldCommit)) TypeInto(rig, Aft(rig), "30");
+            Require(c.Gesture == GestureState.Idle && new[] { 2, 3, 4 }.All(index => Math.Abs(At(c, "trailing", index).Ordinate - 0.030) < 1.1e-6) && c.Status == "Set aft of 3 points to 30.00 mm.",
+                $"TypeInto returned before the commit: {c.Gesture}, {Report(c, "trailing", 2, 3, 4)}, '{c.Status}'");
+        });
+        Check("SettleWait_UseClick_WaitsForTheHeldCommit", rig =>
+        {
+            var c = rig.Controller;
+            Pick(c, "trailing", 3, 6);
+            rig.Settle();
+            TypeInto(rig, Aft(rig), "3");
+            var use = PropertiesViewTests.Need<HyperlinkButton>(rig.Host.Properties, "UseLimit_p_aft");
+            Require(use.IsVisible && use.Content?.ToString() == "Use 5 mm", "no Use offer: " + use.Content);
+            using (new CommitHold(HeldCommit)) Click(rig, use);
+            Require(c.Gesture == GestureState.Idle && Math.Abs(At(c, "trailing", 6).Ordinate - 0.005) < 1e-6, $"the Use click returned before the commit: {c.Gesture}, tip {At(c, "trailing", 6).Ordinate * 1000:F2} mm");
         });
         Check("Properties_MultiplePoints_SharedValueShown_MixedWhereDiffer", rig =>
         {
@@ -460,8 +594,7 @@ public static class GroupDragTests
             Pick(c, "trailing", 2, 3, 4);
             rig.Settle();
             var moveBy = PropertiesViewTests.Need<ToggleButton>(rig.Host.Properties, "GroupModeMoveBy");
-            moveBy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            rig.Settle();
+            Click(rig, moveBy);
             Require(Aft(rig).Text == "0" && Msg(rig, "Description_p_aft") == "Now 120.00 mm.", $"move-by row: {Aft(rig).Text} / {Msg(rig, "Description_p_aft")}");
             TypeInto(rig, Aft(rig), "5");
             Require(new[] { 2, 3, 4 }.All(index => Math.Abs(At(c, "trailing", index).Ordinate - 0.125) < 1.1e-6), "values: " + Report(c, "trailing", 2, 3, 4));
@@ -488,15 +621,13 @@ public static class GroupDragTests
             Require(Msg(rig, "Message_p_aft") == TipChord.TypedRefusalReason(c.Estimates!.RootChordMeters), "refusal: " + Msg(rig, "Message_p_aft"));
             var use = PropertiesViewTests.Need<HyperlinkButton>(rig.Host.Properties, "UseLimit_p_aft");
             Require(use.IsVisible && use.Content?.ToString() == "Use 5 mm" && c.AcceptedSource == before, "no Use offer, or the refusal applied something");
-            use.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            rig.Settle();
+            Click(rig, use);
             Require(c.AcceptedSource != before && Math.Abs(At(c, "trailing", 6).Ordinate - 0.005) < 1e-6, "Use did not apply the minimum");
             // Move by past the tip limit: Core's amount and a Use of the most the group can move.
             c.Undo();
             Pick(c, "trailing", 3, 6);
             rig.Settle();
-            PropertiesViewTests.Need<ToggleButton>(rig.Host.Properties, "GroupModeMoveBy").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            rig.Settle();
+            Click(rig, PropertiesViewTests.Need<ToggleButton>(rig.Host.Properties, "GroupModeMoveBy"));
             TypeInto(rig, Aft(rig), "-200");
             Require(Msg(rig, "Message_p_aft").EndsWith("would take the tip chord below 5 mm. The most they can move that way is 115.00 mm.", StringComparison.Ordinal),
                 "refusal: " + Msg(rig, "Message_p_aft"));
@@ -504,8 +635,7 @@ public static class GroupDragTests
             Require(Aft(rig).Text == "-200" && c.AcceptedSource == before, "text rewritten or applied");
             use = PropertiesViewTests.Need<HyperlinkButton>(rig.Host.Properties, "UseLimit_p_aft");
             Require(use.IsVisible && use.Content?.ToString() == "Use −115.00 mm", "Use: " + use.Content);
-            use.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            rig.Settle();
+            Click(rig, use);
             Require(Math.Abs(At(c, "trailing", 6).Ordinate - 0.005) < 1e-6, "Use did not move the group by the most it can");
         });
         Check("Properties_MultiplePoints_TwistMoveBySpan_RefusalHasUnitAndPointNumber_UseEqualsTheAllowedAmount", rig =>
@@ -515,8 +645,7 @@ public static class GroupDragTests
             var free = c.CurveFor("twist")!.Points.Where(point => point.Role is PointRole.Control or PointRole.Anchor && point.Freedom == PointFreedom.Free).Take(2).ToArray();
             c.Select(new Selection.Points(free.Select(point => new PointRef("twist", point.Id)).ToArray()));
             rig.Settle();
-            PropertiesViewTests.Need<ToggleButton>(rig.Host.Properties, "GroupModeMoveBy").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            rig.Settle();
+            Click(rig, PropertiesViewTests.Need<ToggleButton>(rig.Host.Properties, "GroupModeMoveBy"));
             string before = c.AcceptedSource;
             TypeInto(rig, PropertiesViewTests.Need<TextBox>(rig.Host.Properties, "PointSpanInput"), "200");
             string message = Msg(rig, "Message_p_from");
@@ -524,8 +653,7 @@ public static class GroupDragTests
             Require(match.Success, "refusal: " + message);
             var use = PropertiesViewTests.Need<HyperlinkButton>(rig.Host.Properties, "UseLimit_p_from");
             Require(use.IsVisible && use.Content?.ToString() == $"Use {match.Groups[2].Value} mm" && c.AcceptedSource == before, "Use offer: " + use.Content);
-            use.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            rig.Settle();
+            Click(rig, use);
             double moved = (c.CurveFor("twist")!.Points.First(point => point.Id == free[0].Id).SpanMeters - free[0].SpanMeters) * 1000;
             Require(Math.Abs(moved - double.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture)) < 0.011, $"Use moved the group by {moved:F3} mm");
         });
@@ -536,8 +664,7 @@ public static class GroupDragTests
             var free = c.CurveFor("twist")!.Points.Where(point => point.Role is PointRole.Control or PointRole.Anchor && point.Freedom == PointFreedom.Free).Take(2).ToArray();
             c.Select(new Selection.Points(free.Select(point => new PointRef("twist", point.Id)).ToArray()));
             rig.Settle();
-            PropertiesViewTests.Need<ToggleButton>(rig.Host.Properties, "GroupModeMoveBy").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            rig.Settle();
+            Click(rig, PropertiesViewTests.Need<ToggleButton>(rig.Host.Properties, "GroupModeMoveBy"));
             TypeInto(rig, Aft(rig), "-200");
             string message = Msg(rig, "Message_p_aft");
             Require(System.Text.RegularExpressions.Regex.IsMatch(message, @"^Point \d+ would leave its allowed range \(−57\.30° to 57\.30°\)\.$"), "refusal: " + message);   // Ruling 120: each bound carries its unit
@@ -658,7 +785,7 @@ public static class GroupDragTests
             rig.Pump();
             Require(Math.Abs(At(c, "trailing", 2).Ordinate - 0.1203) < 1.1e-6 && Math.Abs(At(c, "trailing", 3).Ordinate - 0.1203) < 1.1e-6, "nudged: " + Report(c, "trailing", 2, 3));
             Require(c.Selection is Selection.Points { Items.Count: 2 }, "the nudge dropped the group");
-            rig.Key(canvas, Avalonia.Input.Key.Return);
+            rig.Key(canvas, Avalonia.Input.Key.Return);   // settle-only: Return on the canvas moves focus to the value row; it starts no commit
             Require(Aft(rig).IsKeyboardFocusWithin, "Return did not go to the value row");
             TypeInto(rig, Aft(rig), "10");
             Require(Math.Abs(At(c, "trailing", 2).Ordinate - 0.010) < 1.1e-6 && Math.Abs(At(c, "trailing", 3).Ordinate - 0.010) < 1.1e-6, "typed: " + Report(c, "trailing", 2, 3));
