@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-04T02:16:48Z",
+  "generated": "2026-12-07T17:10:35Z",
   "audit": [
     {
       "actor": null,
@@ -47554,6 +47554,71 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-04T02:08:16Z",
       "duration_seconds": 512.0
+    },
+    {
+      "id": "al-01M8ZGKPK4DWGZV8PTDZXJE0K0",
+      "shortname": "track-j-moving-drag-frame",
+      "datetime": "2026-12-04T03:12:20Z",
+      "session": "track-j",
+      "prompt": "Track J of docs/coordination/held-drag-frame-fixes.md (Ruling 291): the moving drag frame.",
+      "summary": "ff274b8b plan drawn once per drag frame (red 3 draws/frame -> <=1, held 0): quiet held p95 25.2/27.0/24.5 -> 19.3/18.9/19.7, free 152.8/142.4/145.9 -> 127.5/126.6/130.4. 674c9dbf no hover read-out mid-drag, returns on release (red 38/38 -> 0): held p95 16.4/17.0/14.3, free 116.5/122.4/113.8; GroupDragTests:567 (--readiness only) red pending seam req-01M8ZEF576AQKJF287STN1G9FC. Change 3 red->green but free p95 rose to 129.3/131.1/134.7; parked on perf/moving-drag-frame-coalesce 13794d77, decision req-01M8ZF8S56716GSPECXNHTJBAV. Gates: TESTS-GREEN 459/453/449 s; held p95 17.19/16.00/17.41, free 129.42/134.61/129.35. Ceilings held 20.9, free 161.6 ms. A7 not met. Flagged: release hover readout uses the pre-resize pointer mapping (pre-existing).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Track J (Ruling 291): plan drawn once per move, no hover read-out mid-drag, panes/estimates coalesced; ceilings from 3 gates; A7 note",
+      "done_when": "changes 1-3 red then green; ceilings from 3 green gates; A7 note; closing audit entry",
+      "tier": "T2",
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": false,
+        "regression": false
+      },
+      "started_at": "2026-12-04T02:17:33Z",
+      "duration_seconds": 3287.0,
+      "git": {
+        "sha": "674c9dbffda6a60baa274e7ae8587f53353b3f89",
+        "short": "674c9dbff",
+        "branch": "perf/moving-drag-frame",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01M98QRPM5TBEWDQFEG7RXVWV4",
+      "shortname": "track-j2-readiness-flake",
+      "datetime": "2026-12-07T17:10:33Z",
+      "session": "track-j2",
+      "prompt": "Track J2: fix the 3 Desktop --readiness regressions on perf/moving-drag-frame at their root (held-drag-frame-fixes.md, Rulings 290-292).",
+      "summary": "The 3 readiness \"regressions\" are pre-existing flakes, not regressions. Alone (CFD_TEST_ONLY + --readiness, 3 runs per tree): branch 1/9 failures (keyboard check 1/3), main 0/9. Cluster Properties_MultiplePoints_,GroupDrag_ (7 runs per tree): branch 12 failures, main 17; keyboard check branch 2/7, main 4/7; twist-range check 2/7 on both; TypedSetTo 0/7 on both. Full readiness ring: main 11 fails, branch 10. They differ only inside the flaky cluster (main-only: TwistMoveBySpan, TypedMoveBy; branch-only: GroupDrag_Keyboard). Cause (Verified by code read and probe): TypeInto settles 6x RunJobs, but a typed group value runs Core in Task.Run with Gesture=Busy until a finally (CompleteDirectCommandAsync), so the assertion or the next Undo (DSL-DRAFT-OWNED) races the pool thread. Probe TypeInto -> rig.Pump(): the 3 named checks 0 failures in 3 cluster runs; the Use-click sites still flake (same class). The probe was reverted: the brief allowed changing these checks only on Ruling 291 grounds. The flush-priority hypothesis is not needed, because main fails at the same or a higher rate. No product change was made, so the perf ceilings were not re-measured (the code is unchanged since 0550e2f4). New class SETTLE-BEFORE-OFF-THREAD-COMMIT appended to the register. run-tests.sh: TESTS-GREEN 453 s.",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "the 3 readiness regressions fixed at their root without reverting track J's gains",
+      "done_when": "each of the 3 is classified with counts; cause verified by experiment; readiness matches main; run-tests green; audit committed",
+      "tier": "T1",
+      "signals": {
+        "regression": false
+      },
+      "started_at": "2026-12-07T16:45:48Z",
+      "duration_seconds": 1485.0,
+      "git": {
+        "sha": "73dd32892a30ce4882c5015c960b71f5e59a2f9f",
+        "short": "73dd32892",
+        "branch": "perf/moving-drag-frame",
+        "pushed": null
+      }
     }
   ],
   "changes": [

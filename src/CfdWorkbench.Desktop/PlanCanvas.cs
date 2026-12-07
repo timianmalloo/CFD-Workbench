@@ -83,7 +83,7 @@ public sealed class PlanCanvas : Control
         source.CameraChanged += OnCameraChanged;
         source.LayersChanged += OnLayersChanged;
         source.CombChanged += UpdatePlan;
-        source.TipCornersChanged += InvalidateVisual;
+        source.TipCornersChanged += Redraw;
     }
 
     private void Unsubscribe(WorkbenchController source)
@@ -92,11 +92,11 @@ public sealed class PlanCanvas : Control
         source.CameraChanged -= OnCameraChanged;
         source.LayersChanged -= OnLayersChanged;
         source.CombChanged -= UpdatePlan;
-        source.TipCornersChanged -= InvalidateVisual;
+        source.TipCornersChanged -= Redraw;
     }
 
     // Reading AnalysisView refreshes the controller's LayerSet before this canvas redraws it.
-    private void OnLayersChanged() { _ = Controller?.AnalysisView; InvalidateVisual(); }
+    private void OnLayersChanged() { _ = Controller?.AnalysisView; Redraw(); }
 
     private void OnCameraChanged(SingleView view)
     {
@@ -242,7 +242,7 @@ public sealed class PlanCanvas : Control
                 args.Property == SelectionBrushProperty || args.Property == FocusBrushProperty ||
                 args.Property == MuteBrushProperty || args.Property == DangerBrushProperty ||
                 args.Property == WarningBrushProperty || args.Property == SoftBrushProperty || args.Property == InkBrushProperty)
-                InvalidateVisual();
+                Redraw();
         };
     }
 
@@ -254,7 +254,7 @@ public sealed class PlanCanvas : Control
         {
             rebuildPreview = value;
             if (Controller is not null) Controller.CombPreviewOpen = value is not null;
-            InvalidateVisual();
+            Redraw();
         }
     }
 
@@ -323,7 +323,7 @@ public sealed class PlanCanvas : Control
             $"LE {probe.LeadingAftMeters * 1000:F2} mm · TE {probe.TrailingAftMeters * 1000:F2} mm · chord {probe.ChordMeters * 1000:F2} mm" + radius;
         rings = stations;
         PublishTracing(announce: false);
-        InvalidateVisual();
+        InvalidateVisual();   // the rings, the hover ring and the tooltip are drawn live: the plan is replayed
     }
 
     /// <summary>The Tracing strip's radius readout of both rails at a station η, on the curve (design section 4), and where each ring goes.</summary>
@@ -416,7 +416,7 @@ public sealed class PlanCanvas : Control
         }
         else existing = [point];
         Controller.Select(existing.Count == 0 ? new Selection.Foil() : new Selection.Points(existing));
-        InvalidateVisual();
+        Redraw();
     }
 
     public void FocusPoint(PointRef point)
@@ -441,7 +441,7 @@ public sealed class PlanCanvas : Control
         }
         Focus();
         RefreshSelectedReading(Controller?.Planform, announce: true);
-        InvalidateVisual();
+        Redraw();
     }
 
     private int? focusedStationIndex;
@@ -477,7 +477,7 @@ public sealed class PlanCanvas : Control
             focusedRadius = null;
             focusedStationIndex = next - targets.Length - radii.Count;
             Focus();
-            InvalidateVisual();
+            Redraw();
         }
         return true;
     }
@@ -488,7 +488,7 @@ public sealed class PlanCanvas : Control
         if (Controller is null) return;
         if (this.FindAncestorOfType<Shell.ShellHost>() is { } host) { _ = host.RunCommand("view.comb"); return; }
         if (!Controller.IsAnalysis) Controller.CombVisible = !Controller.CombVisible;
-        InvalidateVisual();
+        Redraw();
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -501,7 +501,7 @@ public sealed class PlanCanvas : Control
         TooltipText = null;
         ProbeText = null;
         RefreshSelectedReading(Controller?.Planform, announce: true);
-        InvalidateVisual();
+        Redraw();
     }
 
     protected override void OnLostFocus(RoutedEventArgs e)
@@ -513,7 +513,7 @@ public sealed class PlanCanvas : Control
         ProbeText = null;
         lastHover = null;
         RefreshSelectedReading(Controller?.Planform, announce: true);
-        InvalidateVisual();
+        Redraw();
     }
 
     public void ZoomAt(double factor, Point pivot)
@@ -558,7 +558,7 @@ public sealed class PlanCanvas : Control
         {
             e.Pointer.Capture(this);
             Focus();
-            InvalidateVisual();
+            Redraw();
             e.Handled = true;
             return;
         }
@@ -696,8 +696,11 @@ public sealed class PlanCanvas : Control
             e.Handled = true;
             return;
         }
-        HoverAt(position);
-        if (Controller?.Gesture is not (GestureState.Pressed or GestureState.Dragging)) return;
+        if (Controller?.Gesture is not (GestureState.Pressed or GestureState.Dragging))
+        {
+            HoverAt(position);
+            return;
+        }
         var plan = Controller.Planform;
         if (plan is null) return;
         var map = Layer(plan);
@@ -720,29 +723,42 @@ public sealed class PlanCanvas : Control
             }
         }
         Controller.UpdateGesture(target.Span, target.Ordinate);
+        if (Controller.Gesture == GestureState.Dragging) SuspendHover(position);
+        else HoverAt(position);   // under the drag threshold the pointer still hovers
         gesturePointer = position;
-        probeBase = ProbeText;
         probeTarget = (target.Span, target.Ordinate);
         ApplyGestureProbe();
-        // HoverAt published the hover text; the strip shows the drag readout by the frame's layout. Without this the wrapping
-        // strip changed height twice a frame (hover text, then the readout from UpdatePlan), and each height change resized
-        // this canvas and rebuilt its plan (UpdatePlan via SizeChanged, ~10.8 ms a frame: GESTURE-FRAME-BROADCAST-FANOUT).
+        // The strip shows the drag readout by the frame's layout. A hover text and then the readout from UpdatePlan in one frame
+        // changed the wrapping strip's height twice, and each height change resized this canvas and rebuilt its plan
+        // (UpdatePlan via SizeChanged, ~10.8 ms a frame: GESTURE-FRAME-BROADCAST-FANOUT).
         PublishTracing(announce: false);
-        InvalidateVisual();
+        InvalidateVisual();   // the tether is drawn live; a frame that changes the draft redraws the plan (UpdatePlan)
         e.Handled = true;
     }
 
-    private string? probeBase;
     private (double Span, double Aft)? probeTarget;
 
     /// <summary>
-    /// The Δ readout of a gesture in progress, applied value first (the box clips the tail). Δ runs from the press (the gesture's
-    /// origin), never from the live curve, which a group drag has already moved. A group shows the move Core applied, not the
-    /// pointer's (design §3.3, findings 1, 2); the controller refreshes it after each frame, so it never lags one frame.
+    /// Ruling 291: a drag reads no hover (it cost 2.5 ms a move). No tooltip, hover ring or probe rings show while the drag's
+    /// Δ readout has the strip; the release reads the hover again where the pointer is (UpdatePlan).
+    /// </summary>
+    private void SuspendHover(Point position)
+    {
+        if (lastHover != position) tooltipDismissed = false;
+        lastHover = position;
+        hoveredPoint = null;
+        TooltipText = null;
+        if (rings.Count > 0) rings = [];
+    }
+
+    /// <summary>
+    /// The Δ readout of a gesture in progress, applied value first. Δ runs from the press (the gesture's origin), never from the
+    /// live curve, which a group drag has already moved. A group shows the move Core applied, not the pointer's (design §3.3,
+    /// findings 1, 2); the controller refreshes it after each frame, so it never lags one frame.
     /// </summary>
     private void ApplyGestureProbe()
     {
-        if (Controller is not { } controller || probeTarget is not { } target || probeBase is null ||
+        if (Controller is not { } controller || probeTarget is not { } target ||
             controller.Gesture is not (GestureState.Pressed or GestureState.Dragging) || controller.GestureOrigin is not { } origin) return;
         var (shownSpan, shownAft) = controller.GestureGroup is not null && controller.GestureApplied is { } applied
             ? (applied.SpanMeters, applied.Ordinate) : target;
@@ -756,7 +772,7 @@ public sealed class PlanCanvas : Control
             tipRadiusReadout = $" · R = {Quantity.DerivedLength(Planform.TipRadiusMeters(liveRail))} mm";
         }
         ProbeText = $"Δ from root {Quantity.Delta((shownSpan - origin.SpanMeters) * 1000)} mm" +
-            $" · Δ aft {Quantity.Delta((shownAft - origin.Ordinate) * 1000)} mm{tipRadiusReadout} · " + probeBase;
+            $" · Δ aft {Quantity.Delta((shownAft - origin.Ordinate) * 1000)} mm{tipRadiusReadout}";
     }
 
     /// <summary>
@@ -823,7 +839,7 @@ public sealed class PlanCanvas : Control
         if (panOrigin is { } origin && cancel && Controller is not null) Controller.PlanCamera = origin;
         panOrigin = null;
         panning = false;
-        InvalidateVisual();
+        Redraw();
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
@@ -842,7 +858,7 @@ public sealed class PlanCanvas : Control
             ? selected
             : plan.Leading.Points.Concat(plan.Trailing.Points).Select(point => new PointRef(point.Curve, point.Id)).Cast<PointRef?>().FirstOrDefault();
         if (target is { } start) FocusPoint(start);
-        else { focusedPoint = null; keyboardIndex = -1; InvalidateVisual(); }
+        else { focusedPoint = null; keyboardIndex = -1; Redraw(); }
     }
 
     /// <summary>DR-NAV-1: where Tab from a selected point goes; the shell points it at the Properties pane's first value.</summary>
@@ -923,7 +939,7 @@ public sealed class PlanCanvas : Control
                          is { AnchorId: { } anchorId })
                 FocusPoint(new PointRef(handleRef.Curve, anchorId));
             else Controller.Select(new Selection.Foil());
-            InvalidateVisual();
+            Redraw();
             e.Handled = true;
             return;
         }
@@ -1018,7 +1034,7 @@ public sealed class PlanCanvas : Control
         {
             targets.Clear();
             advisoryCrossing = false;
-            InvalidateVisual();
+            Redraw();
             return;
         }
         var map = Layer(plan);
@@ -1046,7 +1062,7 @@ public sealed class PlanCanvas : Control
         // D-2: the marker mirrors the controller's preview of the release check, at the offending hull point.
         advisoryCrossing = Controller!.GestureCrossing is not null;
         if (Controller.GestureCrossing is { } crossing) advisoryPoint = map.ToScreen(crossing.SpanMeters, crossing.Ordinate);
-        InvalidateVisual();
+        Redraw();
     }
 
     // Ruling 111 (10) & F-24: double-click / Return on a group or single point focuses the Properties pane.
@@ -1094,7 +1110,7 @@ public sealed class PlanCanvas : Control
         RenderBanner = null;
         renderFailureNotified = false;
         RenderRecovered?.Invoke();
-        InvalidateVisual();
+        Redraw();
     }
 
     private void RenderScene(DrawingContext context)
@@ -1640,11 +1656,42 @@ public sealed class PlanCanvas : Control
             .Concat(Enumerable.Range(0, view.Stations.Count).Select(index => $"station:{index}"))
             .ToArray();
 
+    /// <summary>How many times the whole plan was drawn. A drag frame draws it at most once (Ruling 291).</summary>
+    public long PlanDraws { get; private set; }
+
+    // The whole plan, recorded once per change and replayed by every render until the next one: the window's pass and any
+    // bitmap of the canvas. A pointer move changes only what is drawn live around it (the station rings, the hover ring, the
+    // tether), so it replays the plan (GESTURE-FRAME-BROADCAST-FANOUT, Ruling 291). The rings sit between the two layers.
+    private (DrawingGroup Under, DrawingGroup Over)? planScene;
+
+    /// <summary>What the plan shows changed: the next render draws it again.</summary>
+    private void Redraw()
+    {
+        planScene = null;
+        InvalidateVisual();
+    }
+
     private void DrawPlan(DrawingContext context, CurvePointLayer map, PlanformView plan, Selection selection)
+    {
+        if (planScene is not var (under, over))
+        {
+            PlanDraws++;
+            under = new DrawingGroup();
+            using (var recording = under.Open()) DrawPlanUnder(recording, map, plan, selection);
+            over = new DrawingGroup();
+            using (var recording = over.Open()) DrawPlanOver(recording, map, plan, selection);
+            planScene = (under, over);
+        }
+        under.Draw(context);
+        DrawRings(context, map);
+        over.Draw(context);
+    }
+
+    // Paint order, bottom to top (design section 6): fill, comb, curves, probe rings, then the point glyphs.
+    private void DrawPlanUnder(DrawingContext context, CurvePointLayer map, PlanformView plan, Selection selection)
     {
         var foil = FoilBrush ?? Brushes.White;
         var mute = MuteBrush ?? Brushes.White;
-        var brushes = new PointGlyphBrushes(foil, SelectionBrush ?? Brushes.White, BackgroundBrush ?? Brushes.Transparent, mute);
         var railPen = new Pen(foil, 2);
         double centreX = map.ToScreen(0, plan.Leading.Samples[0].Ordinate).X;
         context.DrawLine(new Pen(mute, 1), new Point(centreX, 0), new Point(centreX, Bounds.Height));
@@ -1665,12 +1712,16 @@ public sealed class PlanCanvas : Control
         }
         if (Controller?.IsAnalysis == true && Controller.LayerSet.FirstOrDefault(l => l.Id == "plan-gamma") is { } gamma)
             PlanLoadLayer.Draw(context, map, plan, gamma, Bounds.Size, foil, SoftBrush ?? Brushes.Black, WarningBrush ?? foil, this);
-        // Paint order, bottom to top (design section 6): fill, comb, curves, probe rings, then the point glyphs.
         DrawComb(context, map, plan, selection);
         foreach (var rail in new[] { plan.Leading, plan.Trailing })
             foreach (double side in new[] { -1d, 1d })
                 map.DrawCurve(context, rail.Samples, railPen, side);
-        DrawRings(context, map);
+    }
+
+    private void DrawPlanOver(DrawingContext context, CurvePointLayer map, PlanformView plan, Selection selection)
+    {
+        var foil = FoilBrush ?? Brushes.White;
+        var brushes = new PointGlyphBrushes(foil, SelectionBrush ?? Brushes.White, BackgroundBrush ?? Brushes.Transparent, MuteBrush ?? Brushes.White);
         DrawVerticalTipGuides(context, map, plan);
         foreach (var rail in new[] { plan.Leading, plan.Trailing })
             map.DrawPoints(context, rail, brushes, selection, Controller?.IsAnalysis == true);
@@ -1807,7 +1858,7 @@ public sealed class PlanCanvas : Control
         int index = RadiusKeyboardRails(plan).ToList().IndexOf(rail);
         if (index >= 0) keyboardIndex = plan.Leading.Points.Count + plan.Trailing.Points.Count + index;
         Focus();
-        InvalidateVisual();
+        Redraw();
     }
 
     /// <summary>The radius handles in the keyboard walk (after the points, before the stations): the ones drawn without focus.</summary>
@@ -1850,7 +1901,7 @@ public sealed class PlanCanvas : Control
         run.Value = value;
         run.Flat = run.Drag.FlatTipEdgeMeters(value);
         run.Preview = run.Drag.View(value, ++previewGeneration);
-        InvalidateVisual();
+        Redraw();
     }
 
     /// <summary>Ends the run: a changed radius commits once (one undo step); Escape, or no change, commits nothing.</summary>
@@ -1863,7 +1914,7 @@ public sealed class PlanCanvas : Control
             landingPreview = run.Preview;
             pendingCommit = CommitRadiusAsync(controller, run.Drag.Rail, run.Value);
         }
-        InvalidateVisual();
+        Redraw();
     }
 
     private async Task CommitRadiusAsync(WorkbenchController controller, string rail, double radiusMeters)
@@ -1876,7 +1927,7 @@ public sealed class PlanCanvas : Control
         finally
         {
             landingPreview = null;
-            InvalidateVisual();
+            Redraw();
         }
     }
 

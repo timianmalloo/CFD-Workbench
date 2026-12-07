@@ -36,6 +36,7 @@ public static class TipCornerDesktopTests
         DesktopChecks.Check("T_TC_10_PlanInteriorPointDragHoldsAtTheFlatMinimum", CheckInteriorDragHolds);
         DesktopChecks.Check("T_TC_10_PlanInteriorPointDragHoldsAtTheBlendStart", CheckInteriorDragHoldsAtBlend);
         DesktopChecks.Check("T_TC_10_PlanHeldFramesDoNoViewWorkAndReleaseAtTheLimit", CheckHeldFramesQuiet);
+        DesktopChecks.Check("T_TC_10_PlanDragFrameDrawsThePlanOnce", CheckDragFrameWork);
         DesktopChecks.Check("T_TC_AnalysisDesktopPathMarksBlendStrips", CheckAnalysisBlends);
         DesktopChecks.Check("T_TC_ExportSummaryNamesTipCorners", CheckExportSummary);
         DesktopChecks.Check("T_TC_11_PaneTipChordIsTheFlatEdgeCornerChordTyped", CheckTipChordIsFlat);
@@ -567,8 +568,9 @@ public static class TipCornerDesktopTests
     /// <c>RenderScaling</c>. A frame still under the drag threshold is not sampled; the rest are classed free or held by
     /// <see cref="WorkbenchController.GestureLimit"/> after the frame. It prints <c>MEASURE plan held-drag frame ms</c> with the
     /// p95, median and max of each class, the canvas size and the scale. Spec A7's 16.7 ms is the target and is not met; the
-    /// check holds Ruling 291's regression ceilings (the 2026-12-03 measured p95 + 20 %): held p95 ≤ 31.8 ms, free p95 ≤ 194.8 ms.
-    /// The moving-frame track lowers each ceiling to what it measures.
+    /// check holds Ruling 291's regression ceilings, lowered by track J to its worst full-gate p95 + 20 % (gates of 2026-12-04:
+    /// held 17.19 / 16.00 / 17.41, free 129.42 / 134.61 / 129.35 ms): held p95 ≤ 20.9 ms, free p95 ≤ 161.6 ms.
+    /// A ceiling is only ever lowered.
     /// </summary>
     private static void CheckHeldDragFrames(double reach)
     {
@@ -684,7 +686,7 @@ public static class TipCornerDesktopTests
             if (held.Count < 40) throw new InvalidOperationException($"Too few held frames sampled: {held.Count}, expected ≥ 40");
             if (free.Count < 20) throw new InvalidOperationException($"Too few free frames sampled: {free.Count}, expected ≥ 20");
             // Ruling 291: regression ceilings, not spec A7 (16.7 ms is the target, not met).
-            const double HeldP95Ceiling = 31.8, FreeP95Ceiling = 194.8;
+            const double HeldP95Ceiling = 20.9, FreeP95Ceiling = 161.6;
             double heldP95 = Percentile(held.Select(f => f.Total).Order().ToArray(), 0.95);
             double freeP95 = Percentile(free.Select(f => f.Total).Order().ToArray(), 0.95);
             if (heldP95 > HeldP95Ceiling || freeP95 > FreeP95Ceiling)
@@ -794,6 +796,65 @@ public static class TipCornerDesktopTests
             double committed = controller.Planform!.Leading.Points[^2].Ordinate;
             if (Math.Abs(committed - releaseHeld) > 1e-6)
                 throw new InvalidOperationException($"the release committed {committed * 1e3:F4} mm, the hold sat at {releaseHeld * 1e3:F4} mm");
+        });
+    }
+
+    // Ruling 291, the moving frame: one drag frame is the pointer move, the jobs it posts, a layout pass and a render of the plan
+    // canvas into a bitmap (the window's own render pass runs in the jobs). Across free and held frames, the whole plan is
+    // drawn at most once per frame: the window's pass and the bitmap replay one drawing. No frame reads the hover (the strip
+    // shows the drag's Δ, no tooltip); the release reads it again where the pointer is, on the committed plan.
+    private static void CheckDragFrameWork()
+    {
+        WithShell((controller, host, window) =>
+        {
+            Ready(controller, window);
+            if (Pump(controller.ApplyTipCornerRadiusAsync("leading", 0.040)) is not CommitOutcome.Committed)
+                throw new InvalidOperationException("fixture: LE 40 mm");
+            Ready(controller, window);
+            var canvas = host.GetVisualDescendants().OfType<PlanCanvas>().First();
+            var point = controller.Planform!.Leading.Points[^2];
+            canvas.SelectPoint(new PointRef("leading", point.Id), false, false);
+            Settle(window);
+            var start = canvas.ScreenPoint(point);
+            var end = canvas.ScreenPoint(point with { Ordinate = point.Ordinate + 0.06 });
+            var pointer = new Pointer(1, PointerType.Mouse, true);
+            using var bitmap = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(canvas.Bounds.Width), (int)Math.Ceiling(canvas.Bounds.Height)));
+            Press(canvas, pointer, start);
+            Settle(window);
+            int free = 0, held = 0;
+            var draws = new List<string>();   // per sampled frame: F or H and the plan draws
+            var hovered = new List<string>();
+            for (int step = 1; step <= 40; step++)
+            {
+                long before = canvas.PlanDraws;
+                Move(canvas, pointer, start + (end - start) * (step / 40.0));
+                Dispatcher.UIThread.RunJobs();
+                controller.FlushGestureFrame();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                bitmap.Render(canvas);
+                if (controller.Gesture == GestureState.Pressed) continue;
+                if (controller.GestureLimit is null) free++; else held++;
+                draws.Add((controller.GestureLimit is null ? "F" : "H") + (canvas.PlanDraws - before));
+                if (canvas.ProbeText?.Contains("At pointer", StringComparison.Ordinal) != false || canvas.TooltipText is not null)
+                    hovered.Add($"step {step}: probe '{canvas.ProbeText}', tooltip '{canvas.TooltipText}'");
+            }
+            if (free < 5 || held < 5) throw new InvalidOperationException($"fixture: {free} free and {held} held frames, expected 5 of each");
+            Release(canvas, pointer, end);
+            WaitIdle(controller, window);
+            if (draws.Any(frame => frame[1..] is not ("0" or "1"))) throw new InvalidOperationException($"a drag frame drew the whole plan more than once (frame: free/held and draws): {string.Join(" ", draws)}");
+            if (hovered.Count > 0) throw new InvalidOperationException($"{hovered.Count} drag frames read the hover: {hovered[0]}");
+            string? released = canvas.ProbeText;
+            if (released?.StartsWith("At pointer", StringComparison.Ordinal) != true)
+                throw new InvalidOperationException($"the hover readout did not return on release: '{released}'");
+            // The returned readout is the committed plan's at the station it names.
+            var named = System.Text.RegularExpressions.Regex.Match(released, @"from root (\d+\.\d+) mm .* chord (\d+\.\d+) mm");
+            double Number(int group) => double.Parse(named.Groups[group].Value, System.Globalization.CultureInfo.InvariantCulture);
+            if (!named.Success) throw new InvalidOperationException($"no station and chord in the readout after release: '{released}'");
+            var plan = controller.Planform!;
+            double chord = Planform.Probe(plan, Number(1) / 1000 / plan.HalfSpanMeters).ChordMeters * 1000;
+            if (Math.Abs(chord - Number(2)) > 0.02)
+                throw new InvalidOperationException($"the readout after release names chord {Number(2)} mm at {Number(1)} mm, the committed plan has {chord:F3} mm");
         });
     }
 

@@ -3321,6 +3321,8 @@ public sealed class WorkbenchController : IDisposable
     private static string PointNoun(PointView point, CurveView curve) =>
         point.Role == PointRole.RootEnd ? "root end" : point.Role == PointRole.TipEnd ? "tip end" : $"point {point.Index + 1}";
 
+    // The frame's state lands before its render pass (Normal runs ahead of the Render-priority pass the pointer move
+    // queued first): at Render the pass drew the stale frame and the flush queued a second (Ruling 291, one draw per move).
     private void ScheduleGestureFrame()
     {
         if (gestureFrameScheduled || Application.Current is null) return;
@@ -3329,7 +3331,7 @@ public sealed class WorkbenchController : IDisposable
         {
             gestureFrameScheduled = false;
             FlushGestureFrame();
-        }, DispatcherPriority.Render);
+        }, DispatcherPriority.Normal);
     }
 
     public void FlushGestureFrame()

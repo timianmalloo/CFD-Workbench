@@ -565,11 +565,14 @@ public static class GroupDragTests
             string probe = rig.Canvas.ProbeText ?? "";
             string wanted = $"Δ from root {Quantity.Delta(dSpan)} mm · Δ aft {Quantity.Delta(dAft)} mm";
             Require(probe.StartsWith(wanted, StringComparison.Ordinal), $"the Plan readout is '{probe}', wanted it to start '{wanted}'");
-            Require(probe.Contains("chord", StringComparison.Ordinal), "the readout lost its tail: " + probe);
+            // Ruling 291: no hover read-out mid-drag; it returns on release (asserted after the release below).
+            Require(!probe.Contains("At pointer", StringComparison.Ordinal), "the readout reads the hover mid-drag (Ruling 291): " + probe);
             string hold = c.GroupHold ?? "";
             Require(hold.Contains($"{Quantity.Delta(dSpan)} mm from root", StringComparison.Ordinal), "the inspector's applied move has no span term: " + hold);
             rig.Release(rig.Canvas, pointer, origin + new Vector(30, 12));
             PlanReadoutIsTheModels(rig, "after release");
+            Require(rig.Canvas.ProbeText?.StartsWith("At pointer", StringComparison.Ordinal) == true,
+                "the hover read-out did not return after release: " + rig.Canvas.ProbeText);
             // A second gesture ended by Escape, then an undo: the readout never keeps the drag's Δ or a stale chord.
             var again = rig.Press(rig.Canvas, origin);
             for (int step = 1; step <= 6; step++) rig.Move(rig.Canvas, again, origin + new Vector(3 * step, 1.2 * step));
