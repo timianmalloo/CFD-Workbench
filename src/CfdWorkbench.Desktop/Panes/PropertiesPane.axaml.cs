@@ -173,7 +173,7 @@ public partial class PropertiesPane : UserControl
             // PG-31: a disclosure whose checked state is its expanded state.
             HowMeasuredBody.IsVisible = !HowMeasuredBody.IsVisible;
             HowMeasuredButton.IsChecked = HowMeasuredBody.IsVisible;
-            HowMeasuredChevron.Data = Avalonia.Media.Geometry.Parse(HowMeasuredBody.IsVisible ? DisclosureOpen : DisclosureClosed);
+            HowMeasuredChevron.Data = Shape(HowMeasuredBody.IsVisible ? DisclosureOpen : DisclosureClosed);
         };
         RecoveryApplyButton.Click += (_, _) => TrackPending(ApplyRecoveryAsync());
         RecoveryDiscardButton.Click += (_, _) => boundController?.DiscardRecovery();
@@ -488,7 +488,7 @@ public partial class PropertiesPane : UserControl
         IdentityPanel.IsVisible = identity is not null;
         if (identity is null) return;
         IdentityTitle.Text = identity.Title;
-        IdentityGlyphPath.Data = Avalonia.Media.Geometry.Parse(GlyphPath(identity.Glyph));
+        IdentityGlyphPath.Data = Shape(GlyphPath(identity.Glyph));
         IdentityGlyphPath.Classes.Set("filled", identity.Glyph is IdentityGlyph.Control or IdentityGlyph.Several);
         IdentityGlyphPath.StrokeDashArray = identity.Glyph == IdentityGlyph.Station ? [2, 2] : null;
         AutomationProperties.SetAccessibilityView(IdentityGlyphPath, AccessibilityView.Raw);
@@ -509,7 +509,7 @@ public partial class PropertiesPane : UserControl
         bool expanded = !collapsed.GetValueOrDefault(group.Id);
         if (view.Expander.IsExpanded != expanded) view.Expander.IsExpanded = expanded;
         view.Summary.IsVisible = !expanded && group.Summary.Length > 0;
-        view.Chevron.Data = Avalonia.Media.Geometry.Parse(expanded ? ChevronOpen : ChevronClosed);
+        view.Chevron.Data = Shape(expanded ? ChevronOpen : ChevronClosed);
         AutomationProperties.SetName(view.Expander, group.Title);
         AutomationProperties.SetHelpText(view.Expander, group.Summary);
         if (view.Header is { } header)
@@ -545,14 +545,10 @@ public partial class PropertiesPane : UserControl
     private List<Control> BodyControls(PropertyGroup group, StackPanel container, HashSet<Control> used)
     {
         var body = new List<Control>();
-        var notes = Notes(group.Id, group.Lead is null ? group.Notes : [group.Lead, .. group.Notes]);
-        if (group.Lead is not null)
-        {
-            // DR-CELL-4: the angle reference shows only while focus is in its group; it stays in the tree.
-            notes[0].Classes.Set("lead", true);
-            notes[0].IsVisible = container.IsKeyboardFocusWithin;
-            body.Add(notes[0]);
-        }
+        // DR-CELL-4: the angle reference (the lead note) shows only while focus is in its group; it stays in the tree.
+        var notes = Notes(group.Id, group.Lead is null ? group.Notes : [group.Lead, .. group.Notes],
+            leadVisible: group.Lead is null ? null : container.IsKeyboardFocusWithin);
+        if (group.Lead is not null) body.Add(notes[0]);
         bool underSubhead = false;
         foreach (var row in group.Rows)
         {
@@ -622,18 +618,17 @@ public partial class PropertiesPane : UserControl
         RuleRows(WingDimensions);
         RuleRows(WingEstimates);
         // PG-27: the first Wing note stays attached (hidden while empty) so a change is only a text change.
-        var notes = Notes("wing", wing.Notes.Count > 0 ? wing.Notes : [new RowMessage("", MessageKind.Info)]);
-        foreach (var note in notes)
-        {
-            AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);
-            note.IsVisible = note.Text?.Length > 0;
-        }
+        var notes = Notes("wing", wing.Notes.Count > 0 ? wing.Notes : [new RowMessage("", MessageKind.Info)], hideEmpty: true);
+        foreach (var note in notes) AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);
         Sync(WingNotes, [.. notes]);
         WingHeader.ContextMenu ??= new ContextMenu { Name = "WingMenu" };
         FillCopyMenu(WingHeader.ContextMenu, [wing]);
     }
 
-    private List<TextBlock> Notes(string groupId, IReadOnlyList<RowMessage> notes)
+    // Each note's class and visibility are written once per render, to their final value: a lead note (leadVisible not null)
+    // shows by focus, and with hideEmpty an empty note stays attached but hidden. Writing every note visible and then hiding
+    // it again flipped it on each frame of a drag (track M).
+    private List<TextBlock> Notes(string groupId, IReadOnlyList<RowMessage> notes, bool? leadVisible = null, bool hideEmpty = false)
     {
         if (!noteViews.TryGetValue(groupId, out var views)) noteViews[groupId] = views = [];
         while (views.Count < notes.Count)
@@ -645,9 +640,10 @@ public partial class PropertiesPane : UserControl
         for (int index = 0; index < notes.Count; index++)
         {
             if (views[index].Text != notes[index].Text) views[index].Text = notes[index].Text;
+            bool lead = index == 0 && leadVisible is not null;
             views[index].Classes.Set("warning", notes[index].Kind == MessageKind.Warning);
-            views[index].Classes.Set("lead", false);
-            views[index].IsVisible = true;
+            views[index].Classes.Set("lead", lead);
+            views[index].IsVisible = lead ? leadVisible!.Value : !hideEmpty || notes[index].Text?.Length > 0;
         }
         return views.Take(notes.Count).ToList();
     }
@@ -815,7 +811,7 @@ public partial class PropertiesPane : UserControl
         view.Message.Classes.Set("warning", message?.Kind == MessageKind.Warning);
         if (view.MessageIcon is { } icon && message is not null)
         {
-            icon.Data = Avalonia.Media.Geometry.Parse(message.Kind switch
+            icon.Data = Shape(message.Kind switch
             {
                 MessageKind.Error => IconError,
                 MessageKind.Warning => IconWarning,
@@ -1184,7 +1180,7 @@ public partial class PropertiesPane : UserControl
 
     private void Toggled(string id, GroupView view, bool expanded)
     {
-        view.Chevron.Data = Avalonia.Media.Geometry.Parse(expanded ? ChevronOpen : ChevronClosed);
+        view.Chevron.Data = Shape(expanded ? ChevronOpen : ChevronClosed);
         if (rendering) return;
         collapsed[id] = !expanded;
         view.Summary.IsVisible = !expanded && view.Summary.Text?.Length > 0;
@@ -1221,6 +1217,16 @@ public partial class PropertiesPane : UserControl
         WingScroll.VerticalScrollBarVisibility = inline ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         SelectionScroll.AllowAutoHide = !inline;   // the one scroll shows its bar, so what is below the fold is never hidden
         FitToPane();
+    }
+
+    // One parsed geometry per path string. A render assigns the instance it assigned before, so an unchanged icon or chevron
+    // raises no Data change (a fresh Geometry.Parse per render re-measured and repainted six paths on each drag frame, track M).
+    private static readonly Dictionary<string, Avalonia.Media.Geometry> Shapes = new(StringComparer.Ordinal);
+
+    private static Avalonia.Media.Geometry Shape(string path)
+    {
+        if (!Shapes.TryGetValue(path, out var geometry)) Shapes[path] = geometry = Avalonia.Media.Geometry.Parse(path);
+        return geometry;
     }
 
     // A pane bound before it is attached reads the application's tokens; it re-reads them on its first render attached.
