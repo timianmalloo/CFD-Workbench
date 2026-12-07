@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-07T20:23:25Z",
+  "generated": "2026-12-07T21:54:04Z",
   "audit": [
     {
       "actor": null,
@@ -47875,6 +47875,31 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-07T20:14:52Z",
       "duration_seconds": 513.0
+    },
+    {
+      "id": "al-01M997ZTDYY65P40T2VAKC3WCG",
+      "shortname": "track-m2-fanout-diagnosis",
+      "datetime": "2026-12-07T21:54:04Z",
+      "session": "track-m2",
+      "prompt": "Track M2: continue track M of held-drag-followups.md: diagnose Fanout_EveryGestureFrameFansOutOnce red, Simplifier check on 46c22290, readiness MISS rerun, 3 calibration gates, docs.",
+      "summary": "Fan-out red pre-existing on main at the same rate (gate-shaped k/n main 1/5, branch 1/5): the 250 ms surface-behind timer's Notify lands inside a frame stalled 500-540 ms. Deterministic red check (manual clock) red 3/3 on both trees, green 3/3 with a gesture-scoped SurfaceChanged fix; fix and check uncommitted, awaiting ruling req-01M997J1A427GRAGKN45NKXXTA. Geometry cache stays (without it 55 unchanged writes). WindowRenderPlan3d alone: branch 26.9/27.7/27.8, main 27.6/30.8/35.7 ms. Calibration gates not run (fallback). Register: TIMER-BROADCAST-INSIDE-A-GESTURE-FRAME.",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-m-panes/README.md",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [
+        "track-m2",
+        "held-drag"
+      ],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Diagnose the fan-out red, check the 46c22290 cache, rerun the WindowRenderPlan3d miss, calibrate, and close the docs (track M2)",
+      "started_at": "2026-12-07T21:12:04Z",
+      "duration_seconds": 2520.0
     }
   ],
   "changes": [
