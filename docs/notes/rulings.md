@@ -2175,3 +2175,9 @@ Ruled by the owner (claude-followups-owner) on 2026-12-07; test fidelity only, n
 Ruled by the owner (claude-followups-owner) on 2026-12-07; option A, no user-visible change. Cause (track M2, verified on main 43b446e8 and the branch, gate-shaped load 1/5 each): a gesture frame that stalls past SurfaceBehindAfter (250 ms) lets WorkbenchController's surface-behind timer post Notify, a second pane broadcast inside that frame (TIMER-BROADCAST-INSIDE-A-GESTURE-FRAME). During a gesture the timer raises SurfaceChanged instead; ModelArea.OnSurfaceChanged runs ShowSurface, which sets the ' · Updating…' suffix (ModelArea.axaml.cs:580, :687), and ElevationView and NativeMenuBuilder already listen to it. Outside a gesture nothing changes (Notify). Pinned by Fanout_AGestureFrameSlowerThanTheSurfaceTimerFansOutOnce (manual clock, one frame past 250 ms): red 3/3 on main and the branch, green with the fix. The fan-out limit is unchanged.
 
 - request: req-01M997J1A427GRAGKN45NKXXTA · ruled by: claude-followups-owner · at: 2026-12-07T21:55:01Z
+
+### Ruling 297 — The readiness ring runs at each code join and fails the join on a FAIL
+
+Ruled interactively by the operator on 2026-12-07 (option A). conductor-join runs the Desktop readiness ring (--readiness, Release) as a join.json check after the test ring, on every join that is not docs-only (the Ruling 89 rule). The join fails when a readiness check prints FAIL, unless that exact check name is listed in a committed known-failures file with its reason and the track that clears it; the file only shrinks except by an owner ruling. READINESS-MISS lines are reported, never failing (Ruling 81). The ring's log is kept outside .tmp-tests (run-tests.sh clears it). This adds the ring's time to each code join. m12b-points 12.3 still holds: tools/run-tests.sh never spawns the ring.
+
+- request: req-01M99CJZX4QW4HJK1W7MQ0C1FJ · ruled by: operator · at: 2026-12-07T23:14:27Z

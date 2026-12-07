@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-07T22:31:44Z",
+  "generated": "2026-12-07T23:18:17Z",
   "audit": [
     {
       "actor": null,
@@ -48014,6 +48014,45 @@ window.AUDIT_DATA = {
         "speedup": 1.0,
         "peak_concurrency": 1
       }
+    },
+    {
+      "id": "al-01M99BZ7H2JQT4RAAYH06DCQWJ",
+      "shortname": "plan the follow-ups with /prepare-for-coordination then execute (second …",
+      "datetime": "2026-12-07T23:03:39Z",
+      "session": "prompt-log",
+      "prompt": "plan the follow-ups with /prepare-for-coordination then execute (second round)",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01M99CT0MGREG79HFX5YB2FZ5R",
+      "shortname": "coordination-readiness-and-frame-followups",
+      "datetime": "2026-12-07T23:18:16Z",
+      "session": "claude-followups2-owner",
+      "prompt": "plan the follow-ups with /prepare-for-coordination then execute",
+      "summary": "Five serial tracks: N (N1 join readiness ring per Ruling 297 + self-test + CI step; N2 Windows load source for Ruling 81, SectionReleaseFreeze verdict, scan blind spots), P (500 ms stall + held rise), Q (estimates, accepted-state reads, status icon), R1 (orbit, camera-step budgets), R2 (section release). Struck: surface timer Notify outside a gesture; N as one session; R1+R2 merged. Test Architect BLOCK, C1-C9 applied.",
+      "kind": "skill",
+      "skill": "prepare-for-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/readiness-and-frame-followups.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Coordination plan for the readiness and frame follow-ups",
+      "done_when": "plan md+html committed with Test Architect conditions",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-07T23:03:38Z",
+      "duration_seconds": 878.0
     }
   ],
   "changes": [
@@ -52454,6 +52493,24 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01M997J1A427GRAGKN45NKXXTA",
       "session": "claude-followups-owner"
+    },
+    {
+      "id": "mail-01M99CJZXNYAZQ4B4PVMR8TP1W",
+      "ts": "2026-12-07T23:14:26Z",
+      "from": "claude-followups2-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M99CJZX4QW4HJK1W7MQ0C1FJ",
+      "session": "claude-followups2-owner"
+    },
+    {
+      "id": "mail-01M99CK0BPH0J17RMJY99PQPKT",
+      "ts": "2026-12-07T23:14:27Z",
+      "from": "operator",
+      "to": "claude-followups2-owner",
+      "kind": "ruling",
+      "ref": "req-01M99CJZX4QW4HJK1W7MQ0C1FJ",
+      "session": "operator"
     }
   ]
 };

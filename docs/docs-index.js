@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "458e0ef972d09252a5c35bca93baa29ca74a0ee5db1798aa7ac0d8d98da1c27b"
+      "sourceSha256": "25d87940ac41863ab4e9fae6111987dd5c7356e19e77285cc308e7f86c0daf63"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -13429,6 +13429,37 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "00f11106030f8afe3b2eb66526a744b92064898ecc9bf5d4e6a502dd4d6348b3"
+    },
+    {
+      "id": "coordination-readiness-and-frame-followups",
+      "path": "docs/coordination/readiness-and-frame-followups.md",
+      "title": "Coordination plan - readiness control, frame stall, held regression, moving frame, readiness budgets",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@claude-followups2-owner",
+      "phase": "",
+      "reviewBy": "2026-12-21",
+      "reviewSuggested": [],
+      "summary": "The follow-ups left by the held-drag follow-ups plan, as five serial tracks: - N: the readiness ring at each join (Ruling 297), a Windows load source for Ruling 81, and the scan's blind spots; - P: the 500 ms frame stall and the held-frame rise since track M; - Q: the remaining moving-frame costs; - R1: the 3D readiness budgets; - R2: the section-release budget. One item is struck.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "desktop",
+        "performance",
+        "testing"
+      ],
+      "links": [
+        {
+          "to": "coordination-held-drag-followups",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-rounded-wing-tips",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "cb2c7794d562a9f0ee65bb8f899fce316d5757416ba29e7720e01d1dbc706bd8"
     },
     {
       "id": "coordination-round-oct05",
@@ -27644,6 +27675,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-rail-comb"
     },
     {
+      "id": "surface-coordination-readiness-and-frame-followups",
+      "path": "docs/coordination/readiness-and-frame-followups.html",
+      "title": "Readiness And Frame Followups",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-readiness-and-frame-followups"
+    },
+    {
       "id": "surface-proof-area4-optimization-readme",
       "path": "docs/proof/area4-optimization/README.html",
       "title": "Readme",
@@ -27820,5 +27859,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "46a95f03e0a7e451bd571a1727ab1ec9941e80a07dadab6f370d2f575441e8c8"
+  "graphSha256": "47756a03e7ee3b4ce7d5285fa1c934b3ed9ab5b5305f02d30de9ef8be7461aa3"
 };
