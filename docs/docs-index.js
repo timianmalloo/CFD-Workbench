@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4735b852d8d7027ec2ab2afa694eb0f76d314a187c148efd89b8a4963869e989"
+      "sourceSha256": "4c627a9bd8ec5fac52d84f33a8573e04b1cb925481d5bac1087d963b98daaa87"
     },
     {
       "id": "domain-experts",
@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "aea63476b3223b42a7b0b8fd6356ff29d8cc975184d3612fcb4da90502d492d9"
+      "sourceSha256": "458e0ef972d09252a5c35bca93baa29ca74a0ee5db1798aa7ac0d8d98da1c27b"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -27065,7 +27065,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  s[\"CAD plan view, sharp corners\"] --> e{\"How?\"}\n  e -- \"Type a radius\" --> f{\"Fits? (flat ≥ min, blend on edge, Certified)\"}\n  e -- \"Drag a radius handle\" --> f\n  e -- \"Corner shape ▾ Round tip\" --> r[\"Radii derived so flat = min\"]\n  e -- \"Drag a corner\" --> c{\"Flat ≥ min with current radii?\"}\n  f -- yes --> ok[\"Commit (1 undo step); outline, comb, 3D refresh\"]\n  f -- no --> no[\"Row error rail: largest that fits + Use max; nothing changed\"]\n  no -- \"Use max\" --> ok\n  no -- \"Escape\" --> s\n  c -- yes --> ok\n  c -- no --> lim[\"Drag stops at the limit (existing limit-in-gesture behaviour)\"]\n  r --> ok"
         }
       ],
-      "sourceSha256": "54b01aa497f2f6b5e31389f58d96970300fc1bb4b7796d3c3b43e7ed7a7fa42a"
+      "sourceSha256": "33c178c88fb2ab27689341313c4c91131bcbdddd22c3c461b050f83fca114af5"
     },
     {
       "id": "threat-model",
@@ -27820,5 +27820,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "d215b2d9cac20a35e38e3fb9fd1d1eec8f8189317a1b72c12821e3f5b89db6c4"
+  "graphSha256": "a6ea7252e6e5cf46583b6590e98b8d89c839df8f3bc3f2a310c0a9e2e9864332"
 };
