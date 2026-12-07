@@ -70,17 +70,26 @@ public static class ShellWindowTests
                     throw new InvalidOperationException("properties did not make an anchor");
                 Settled("undo", controller.Undo);
                 var leadingPoint = U2Control(controller, "leading");
+                // The user reaches the row's menu in the Browser tab, and opening the menu builds its items (W7-CAD F-27: rows
+                // update in place and the menu is refreshed on open, BrowserPane.CreateRailItem). Items read before the open
+                // are the inert placeholders of a row built while the Browser was not in the shell.
+                host.LayoutFactory.LeftToolDock.ActiveDockable = host.LayoutFactory.BrowserTool;
+                Settle(window);
                 var list = U2Need<ListBox>(host.Browser, "LeadingEdgeList");
                 var row = list.Items.OfType<ListBoxItem>().First(item => Equals(item.Tag, leadingPoint.Id));
+                list.SelectedItem = row;
                 var menu = row.ContextMenu ?? list.ContextMenu ?? throw new InvalidOperationException("context menu missing");
+                menu.Open(row);
+                Settle(window);
                 var item = menu.Items.OfType<MenuItem>().FirstOrDefault(entry => entry.Header?.ToString() == "Make anchor")
                     ?? throw new InvalidOperationException("Make anchor item missing");
-                list.SelectedItem = row;
+                if (!item.IsEnabled) throw new InvalidOperationException("Make anchor is disabled on an open menu for a control point");
                 var viaMenu = Settled("context menu", () =>
                 {
                     if (item.Command is not null) item.Command.Execute(row);
                     else item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
                 });
+                menu.Close();
                 if (U2Reload(controller, leadingPoint.Curve, leadingPoint.Id).Role != PointRole.Anchor)
                     throw new InvalidOperationException("context menu did not make an anchor");
                 if (Report(viaProperties).Length == 0 || Report(viaMenu).Length == 0)
@@ -1454,7 +1463,7 @@ public static class ShellWindowTests
                 {
                     RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent,
                     Source = search,
-                    Key = Avalonia.Input.Key.Enter
+                    Key = Avalonia.Input.Key.Enter   // settle-only: palette Enter runs the check's stub command on the UI thread
                 });
                 if (invoked != "file.new" || host.PaletteVisible)
                     throw new InvalidOperationException("Palette Enter did not run and close the command");
@@ -1817,7 +1826,7 @@ public static class ShellWindowTests
                 var start = host.ModelView.FindControl<StartView>("StartCardView")!;
                 var accept = StartControl<Button>(start, "AlertAcceptIdsButton");
                 if (!accept.IsVisible) throw new InvalidOperationException("ID candidate has no Accept action on Start");
-                accept.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                accept.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: waits in a bounded loop on the result; the assertion re-reads it
                 using var acceptTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
                 while (StartControl<Border>(start, "AlertPanel").IsVisible && !acceptTimeout.IsCancellationRequested)
                     Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -2170,7 +2179,7 @@ public static class ShellWindowTests
                 {
                     RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent,
                     Source = row,
-                    Key = Avalonia.Input.Key.Enter
+                    Key = Avalonia.Input.Key.Enter   // settle-only: Enter on a station row selects the station on the UI thread
                 });
                 if (!row.IsFocused || controller.Selection is not Selection.Station { Index: 1 })
                     throw new InvalidOperationException("Enter did not keep row focus and select the station");
@@ -2582,7 +2591,7 @@ public static class ShellWindowTests
             host.HandleOpenOutcome(new OpenOutcome.NeedsIds([1], [2]), "/example/sample.foil");
             // Nothing is pending in the controller on this path, so Accept candidate IDs fails and says COPY-142.
             host.ModelView.FindControl<Button>("AcceptIdsButton")!
-                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: nothing is pending, so AcceptCandidateAsync throws DSL-IDS-REQUIRED before any await
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             string acceptFailed = BandLine(host.ModelView);
             var cases = new (string Row, string Built)[] { ("COPY-140", candidate), ("COPY-141", refused), ("COPY-142", acceptFailed) };
@@ -2664,7 +2673,7 @@ public static class ShellWindowTests
                     removed = entries.Count == 1 && entries[0].Path == kept;
                     if (removed) timeout.Cancel();
                 };
-                remove.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                remove.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: waits in a bounded loop on the result; the assertion re-reads it
                 Avalonia.Threading.Dispatcher.UIThread.MainLoop(timeout.Token);
                 var entries = preferences.LoadRecentAsync(CancellationToken.None).GetAwaiter().GetResult().Entries;
                 if (!removed || entries.Count != 1 || entries[0].Path != kept)
@@ -2727,7 +2736,7 @@ public static class ShellWindowTests
                     host.HandleOpenOutcome(new OpenOutcome.Failed(action == "AlertTryAgainButton"
                         ? new OpenFailure.Unreadable("DOC-IO", path)
                         : new OpenFailure.Missing("FILE-NOT-FOUND", path)), path);
-                    StartControl<Button>(start, action).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    StartControl<Button>(start, action).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: waits in a bounded loop on the result; the assertion re-reads it
                     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
                     while (controller.Inspection is null && !timeout.IsCancellationRequested)
                         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -3263,7 +3272,7 @@ public static class ShellWindowTests
                     ?? throw new InvalidOperationException("missing PlanCanvas");
                 var span = U2Need<TextBox>(host.Properties, "PointSpanInput");
                 canvas.Focus();
-                U2Key(canvas, Key.Return);
+                U2Key(canvas, Key.Return);   // settle-only: Return on the canvas moves focus to the span field; it starts no commit
                 Settle(window);
                 if (!span.IsFocused) throw new InvalidOperationException("Return did not focus the point span field");
                 U2Key(span, Key.Escape);
@@ -3756,13 +3765,7 @@ public static class ShellWindowTests
         return best;
     }
 
-    private static void U2WaitIdle(WorkbenchController controller, Window window)
-    {
-        var start = DateTime.UtcNow;
-        while (controller.Gesture != GestureState.Idle && DateTime.UtcNow - start < TimeSpan.FromSeconds(8))
-            Avalonia.Threading.Dispatcher.UIThread.RunJobs(Avalonia.Threading.DispatcherPriority.Background);
-        Settle(window);
-    }
+    private static void U2WaitIdle(WorkbenchController controller, Window window) => PropertiesViewTests.WaitIdle(controller, window);
 
     /// <summary>A non-symlinked scratch path under the harness's temp root — TMPDIR under
     /// <c>tools/run-tests.sh</c> and under the readiness gate, the OS default otherwise — never

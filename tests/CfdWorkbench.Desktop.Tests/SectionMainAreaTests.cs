@@ -39,10 +39,11 @@ public static class SectionMainAreaTests
         {
             DesktopChecks.Check("SectionMainArea_Tabs_PlanSectionFoilSource_SampleGone", () =>
             {
-                var (_, host, window) = shared.Value;
+                var (controller, host, window) = shared.Value;
                 string[] ids = host.LayoutFactory.MainDocumentDock.VisibleDockables!.Select(d => d.Id).ToArray();
                 Equal("model,section,foil-source", string.Join(",", ids), "the main-area documents");
-                Equal("example.foil,Section,Foil source", string.Join(",", host.LayoutFactory.MainDocumentDock.VisibleDockables!.Select(d => d.Title)), "the tab titles (F-22 loaded filename + COPY-404 Section)");
+                // DESIGN.md §5 (F-22, W7-SHELL a548bbad): "Plan (title `<fileName>[ •]` when open)": the dirty dot follows the document.
+                Equal($"example.foil{(controller.IsDirty ? " •" : "")},Section,Foil source", string.Join(",", host.LayoutFactory.MainDocumentDock.VisibleDockables!.Select(d => d.Title)), "the tab titles (F-22 loaded filename + COPY-404 Section)");
                 Equal(true, host.LayoutFactory.FindDockable("section-sample") is null, "no Section sample document");
                 Equal(true, host.ModelView.FindControl<Control>("SectionViewport") is null && host.ModelView.FindControl<Control>("SectionReadout") is null,
                     "the Section sample controls are gone from the model area");
@@ -102,7 +103,7 @@ public static class SectionMainAreaTests
                 Equal(Labels.OpenInMainArea, (string?)open.Content, "COPY-405 label");
                 Equal(true, open.Focusable && open.IsTabStop && open.IsEffectivelyEnabled, "the action is keyboard reachable");
                 Equal(true, open.Focus(NavigationMethod.Tab), "the action takes keyboard focus");
-                open.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                open.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the action opens the Section document on the UI thread
                 Settle(window);
                 Equal(true, ReferenceEquals(host.LayoutFactory.MainDocumentDock.ActiveDockable, host.LayoutFactory.SectionDocument), "the action opens the Section document");
                 Equal(true, panel.SectionView.IsEffectivelyVisible, "the document is on screen");
@@ -221,7 +222,7 @@ public static class SectionMainAreaTests
                 string? before = controller.AnalysisView.RunKey;
                 band.FindControl<TextBox>("AlphaInput")!.Text = "4.00";
                 Settle(window);
-                band.FindControl<Button>("EvaluateButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                band.FindControl<Button>("EvaluateButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: waits in a bounded loop on the result; the assertion re-reads it
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 while ((controller.AnalysisView.RunKey == before || controller.AnalysisState == RunState.Running) && sw.Elapsed.TotalSeconds < 60)
                 {

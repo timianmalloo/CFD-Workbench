@@ -476,16 +476,7 @@ foil "Swept25Rounded" {
         }
     }
 
-    private static void WaitIdle(WorkbenchController controller, Window window)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (controller.Gesture != GestureState.Idle && DateTime.UtcNow < deadline)
-        {
-            Dispatcher.UIThread.RunJobs(DispatcherPriority.Background);
-            Thread.Sleep(5);
-        }
-        Settle(window);
-    }
+    private static void WaitIdle(WorkbenchController controller, Window window) => PropertiesViewTests.WaitIdle(controller, window, 10);
 
     private static void Pump(Task task, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(task))] string what = "") =>
         DesktopChecks.PumpToCompletion(task, what, TimeSpan.FromSeconds(15));

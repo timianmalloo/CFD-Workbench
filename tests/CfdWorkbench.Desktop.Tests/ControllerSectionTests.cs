@@ -77,7 +77,10 @@ public static class ControllerSectionTests
             Wait(controller.ApplySectionStepAsync(new SectionStep.MakeUnique()));
             WaitFor(() => controller.Section is { Assessment: not null, CanFinish: true });
             var before = controller.Section!;
-            var target = controller.SectionCurve(SurfaceSide.Upper)!.Points[3];
+            // Core refuses this step at the nose (SectionStep_LandedOrExit_ClearsPriorCertificate relies on the same refusal).
+            // Points[3] was refused by Ruling 71's early abscissa refusal until Compatible Fit (Ruling 269, b078b56c) made
+            // that step land.
+            var target = controller.SectionCurve(SurfaceSide.Upper)!.Points[0];
             arm = true;
             var refused = controller.ApplySectionStepAsync(new SectionStep.SetType(SurfaceSide.Upper, target.Id, true));
             WaitFor(() => refused.IsCompleted && Volatile.Read(ref heldCalls) > 0);

@@ -181,7 +181,7 @@ public static class NotebookDesktopTests
             view.ApplyPreviewState(NotebookWorkspaceState.Refused);
             Settle(window);
             Require(!Need<Button>(view, "OpenInCadButton").IsEnabled, "Refused v2b must keep OpenInCadButton disabled");
-            Click(Need<Button>(view, "SwitchToCheckedBaselineButton"));
+            Click(Need<Button>(view, "SwitchToCheckedBaselineButton"));   // settle-only: a Notebook control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(Need<Button>(view, "OpenInCadButton").IsEnabled, "Switching to certified v1 must re-enable OpenInCadButton");
         }
@@ -560,7 +560,7 @@ public static class NotebookDesktopTests
             Settle(window);
 
             // Clicking StartAiNotebookButton enters Notebook from Start (!foilOpen), hides StartCardView, shows NotebookWorkspace, collapses CAD docks.
-            Click(btnAi);
+            Click(btnAi);   // settle-only: a Notebook control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(controller.IsNotebook && controller.ActiveArea == WorkbenchArea.Notebook, "StartAiNotebookButton did not enter Notebook");
             Require(!host.ModelView.StartCardView.IsVisible, "ModelArea MUST hide StartCardView when IsNotebook is true");

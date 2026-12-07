@@ -125,7 +125,7 @@ public static class CatalogDialogTests
                 case "CatalogDialog_PendingRowEnter_NothingChanges":
                     byte[] beforeBytes = controller.Section!.Draft.Bytes.ToArray();
                     SelectCatalog(list, "E817");
-                    PressKey(search, Key.Enter);
+                    PressKey(search, Key.Enter);   // settle-only: E817 is a disabled row (Pending admission), so CatalogDialog.ApplyAsync returns at its first guard (DisabledReason not null) before any work
                     Require(beforeBytes.AsSpan().SequenceEqual(controller.Section!.Draft.Bytes) && !replace.IsEnabled &&
                         detail.Text?.Contains("Pending admission", StringComparison.Ordinal) == true,
                         "Enter on a pending row changed the section or hid its reason");
@@ -145,7 +145,7 @@ public static class CatalogDialogTests
                         { Entry: { DisabledReason: null, Coordinates: not null } entry } && entry.Designation != "NACA 0012");
                     SelectCatalog(list, "NACA 0012");
                     Dispatcher.UIThread.RunJobs();
-                    PressKey(search, Key.Enter);
+                    PressKey(search, Key.Enter);   // settle-only: Enter while the row's fit is pending arms the apply and returns before any await (CatalogDialog.ApplyAsync)
                     Dispatcher.UIThread.RunJobs();
                     Require(detail.Text == pending && !replace.IsEnabled,
                         $"Enter during the fit: detail \"{detail.Text}\", Replace enabled {replace.IsEnabled}");
@@ -156,7 +156,7 @@ public static class CatalogDialogTests
                         "the cleared arm was not recorded as catalog.apply dropped-fitting");
                     SelectCatalog(list, "NACA 0012");
                     Dispatcher.UIThread.RunJobs();
-                    PressKey(search, Key.Enter);
+                    PressKey(search, Key.Enter);   // settle-only: Enter while the row's fit is pending arms the apply and returns before any await (CatalogDialog.ApplyAsync)
                     Dispatcher.UIThread.RunJobs();
                     Require(detail.Text == pending && !replace.IsEnabled, "Enter after moving back: " + detail.Text);
                     hold.Set();

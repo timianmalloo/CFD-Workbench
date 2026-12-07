@@ -343,7 +343,7 @@ public static class SetupViewTests
             var boundBox = editableRow!.Children.OfType<TextBox>().First();
             var applyBtn = editableRow.Children.OfType<Button>().First();
             boundBox.Text = "1.35";
-            applyBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            applyBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: Apply calls SetupController.UpdateConstraintBound on the UI thread (no direct command)
             Flush();
             Require(controller.Setup.CurrentGoalVersion == goalVersionBefore + 1,
                 $"R2-13: Inline constraint Apply must append immutable Goal version (before={goalVersionBefore}, after={controller.Setup.CurrentGoalVersion})");

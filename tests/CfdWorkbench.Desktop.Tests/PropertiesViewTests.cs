@@ -558,7 +558,7 @@ public static class PropertiesViewTests
             var header = Need<Expander>(host.Properties, "Group_pos").GetVisualDescendants().OfType<ToggleButton>().First();
             header.Focus();
             Key(header, Avalonia.Input.Key.Enter);
-            Settle(window);
+            Settle(window);   // settle-only: Enter on an Expander header toggles it; it starts no commit
             if (Need<Expander>(host.Properties, "Group_pos").IsExpanded || !header.IsFocused)
                 throw new InvalidOperationException($"Return on the header: expanded {Need<Expander>(host.Properties, "Group_pos").IsExpanded}, focus on header {header.IsFocused}");
             Key(header, Avalonia.Input.Key.Enter);
@@ -740,7 +740,7 @@ public static class PropertiesViewTests
             host.RefreshPanes();
             Settle(window);
             Key(aft, Avalonia.Input.Key.Enter);
-            Settle(window);
+            Settle(window);   // settle-only: "abc" does not parse, so Enter refuses on the UI thread and starts no commit
             if (announced.Count(text => text == "Enter a number. Aft is unchanged.") != 2 || AutomationProperties.GetLiveSetting(line) != AutomationLiveSetting.Assertive)
                 throw new InvalidOperationException("announced: " + string.Join(" | ", announced));
             if (Text(host.Properties, "Message_p_aft") != "Enter a number. Aft is unchanged." || aft.Text != "abc")
@@ -974,7 +974,7 @@ public static class PropertiesViewTests
             aft.Focus();
             aft.Text = "abc";
             Key(aft, Avalonia.Input.Key.Enter);
-            Settle(window);
+            Settle(window);   // settle-only: "abc" does not parse, so Enter refuses on the UI thread and starts no commit
             var line = Need<TextBlock>(host.Properties, "Message_p_aft");
             if (line.Text != "Enter a number. Aft is unchanged." || !line.IsEffectivelyVisible ||
                 AutomationProperties.GetLiveSetting(line) != AutomationLiveSetting.Assertive)
@@ -1420,11 +1420,20 @@ public static class PropertiesViewTests
         }
     }
 
-    internal static void WaitIdle(WorkbenchController controller, Window window)
+    /// <summary>
+    /// Waits for a gesture's release or an off-thread commit (a typed value, a Use click) to finish: pumps until the controller's
+    /// Gesture is Idle, then settles. Still not Idle after <paramref name="seconds"/> throws, naming the Gesture state, so a
+    /// check never asserts on a commit that has not landed (SETTLE-BEFORE-OFF-THREAD-COMMIT).
+    /// </summary>
+    internal static void WaitIdle(WorkbenchController controller, Window window, double seconds = 8)
     {
-        var start = DateTime.UtcNow;
-        while (controller.Gesture != GestureState.Idle && DateTime.UtcNow - start < TimeSpan.FromSeconds(8))
+        var deadline = System.Diagnostics.Stopwatch.StartNew();
+        while (controller.Gesture != GestureState.Idle)
+        {
+            if (deadline.Elapsed.TotalSeconds >= seconds)
+                throw new TimeoutException($"WaitIdle: Gesture is still {controller.Gesture} after {seconds:F0} s; the off-thread commit did not finish");
             Avalonia.Threading.Dispatcher.UIThread.RunJobs(Avalonia.Threading.DispatcherPriority.Background);
+        }
         Settle(window);
     }
 

@@ -445,7 +445,7 @@ public static class UiW7ShellTests
             standaloneStart.RecentRequested += p => requested = p;
             var recentList = standaloneStart.FindControl<ListBox>("RecentListBox")!;
             recentList.SelectedItem = row;
-            recentList.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter, Source = recentList });
+            recentList.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter, Source = recentList });   // settle-only: Enter on the Recent list raises RecentRequested to the check's own handler
             if (requested != fullPath)
                 throw new InvalidOperationException($"RecentRequested emitted '{requested}', expected full path '{fullPath}'");
 

@@ -372,7 +372,7 @@ public static class View3dTests
             Equal("3D · Side", fixture.Area.ThreeDLabel.Content as string, "title");
             fixture.Reset(ViewCamera.Named(NamedCamera.Iso, minimum, maximum, size));
             var front = fixture.View.FaceButton(NamedCamera.Front) ?? throw new Exception("The F face is not a button at Iso");
-            front.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            front.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // settle-only: a 3D camera control sets the camera on the UI thread
             fixture.Settle();
             Equal(ViewCamera.Named(NamedCamera.Front, minimum, maximum, size), fixture.Camera, "the F face button");
             Equal("3D view: Front.", fixture.Host.StatusStrip.Text, "announced");
@@ -391,7 +391,7 @@ public static class View3dTests
                 Equal(name, AutomationProperties.GetName(button), "chevron name");
                 if (button.Bounds.Width < 24 || button.Bounds.Height < 24) throw new Exception(name + " is smaller than 24 px: " + button.Bounds);
                 fixture.Reset(start);
-                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // settle-only: a 3D camera control sets the camera on the UI thread
                 fixture.Settle();
                 Equal(start.Orbit(azimuth, elevation), fixture.Camera, name);
             }
@@ -531,7 +531,7 @@ public static class View3dTests
             if (!ReferenceEquals(KeyboardNavigationHandler.GetNext(home, NavigationDirection.Next), view.Chevrons[0]))
                 throw new Exception("Tab from Home does not reach the first arrow");
             if (!home.Focus(NavigationMethod.Tab)) throw new Exception("Home takes no keyboard focus");
-            fixture.KeyOn(home, Key.Enter, KeyModifiers.None);
+            fixture.KeyOn(home, Key.Enter, KeyModifiers.None);   // settle-only: a 3D camera control sets the camera on the UI thread
             Equal(iso, fixture.Camera, "Return on Home");
 
             // Home hides with the cube; View ▸ Camera ▸ Iso stays the path (View3d_CubeHiddenBelow240_FocusToViewMenuReachesPresets).
@@ -685,7 +685,7 @@ public static class View3dTests
             var target = ViewCamera.Named(NamedCamera.Side, minimum, maximum, size);
             try
             {
-                fixture.View.FaceButton(NamedCamera.Side)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                fixture.View.FaceButton(NamedCamera.Side)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // settle-only: a 3D camera control sets the camera on the UI thread
                 Equal(target, fixture.Controller.Camera3d, "the preset camera, before any frame");
                 for (int frame = 0; frame < 20; frame++) fixture.Settle();
             }

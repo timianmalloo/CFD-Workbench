@@ -28,7 +28,7 @@ public static class FolderRefusalDialogTests
                 Need((string?)choose.Content == "Choose another folder…" && choose.IsDefault && !choose.IsCancel, "primary button");
                 Need((string?)cancel.Content == "Cancel" && cancel.IsCancel && !cancel.IsDefault, "Cancel button");
                 Need(!dialog.ChooseAnotherFolder, "the choice starts as Cancel");
-                choose.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                choose.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the folder-refusal dialog answers and closes on the UI thread
                 Dispatcher.UIThread.RunJobs();
                 Need(dialog.ChooseAnotherFolder && !dialog.IsVisible, "Choose another folder… did not answer and close");
             }
@@ -42,7 +42,7 @@ public static class FolderRefusalDialogTests
                 Need(dialog.Title == "Can't check this folder", $"title '{dialog.Title}'");
                 Need(Body(dialog) == "Couldn't check whether this folder is synced by OneDrive (DOC-IO). Nothing was saved. Choose another folder.", $"body '{Body(dialog)}'");
                 var (_, cancel) = Buttons(dialog);
-                cancel.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                cancel.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the folder-refusal dialog answers and closes on the UI thread
                 Dispatcher.UIThread.RunJobs();
                 Need(!dialog.ChooseAnotherFolder && !dialog.IsVisible, "Cancel did not close the dialog with no choice");
             }

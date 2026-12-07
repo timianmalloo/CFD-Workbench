@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-07T18:10:58Z",
+  "generated": "2026-12-07T20:14:04Z",
   "audit": [
     {
       "actor": null,
@@ -47756,6 +47756,96 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-07T18:00:29Z",
       "duration_seconds": 629.0
+    },
+    {
+      "id": "al-01M9903RSBD094F6MRVKW17912",
+      "shortname": "track-k2-readiness",
+      "datetime": "2026-12-07T19:36:25Z",
+      "session": "track-k2",
+      "prompt": "Track K2: classify and fix the four readiness checks that fail every run (red first or by quoting the line that changed the behaviour), apply Ruling 294 with negative controls, run each READINESS-MISS check alone x3, two rings, update the proof note, register the proof-log-under-cleared-dir class.",
+      "summary": "All four were stale checks, none a product defect. Fixed by authority: Analysis_FourViews (DESIGN.md s5 item 2 / Ruling 277; bisect 14af0062 ActivityRail), SectionStep_Refused (Ruling 269; bisect b078b56c Compatible Fit), PlanCanvas_CrossingMarker (rounded-wing-tips.md s3.3; bisect c2a8787f/03ba39bf). ContextMenu_MakeAnchor: no authority line, decision request req-01M98ZG588W0EGQ0QCVH8VN4V4, left failing. Ruling 294 applied (015110f8), both negative controls red. MISS alone x3: orbit p95 35.98/42.36/36.33 vs 33, section release freeze 90.5/118.9/106.2 vs 50, side arrow pan 0.73/14.35/17.44 vs 8; budgets unchanged. Rings: 102 PASS / 1 FAIL / 0 SKIP / 2 MISS, twice. Register: PROOF-LOG-UNDER-CLEARED-DIR. check-docs fails only on the proof note's index drift (docs-graph sync is K3 scope).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": "claude-opus-5.5",
+      "artifacts": [
+        "docs/proof/track-k-readiness/README.md",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "K exit items 3 and 5 (partly): the four every-run failures classified and fixed or ruled; Ruling 294 applied; MISS measured alone; two rings; proof note and register updated.",
+      "done_when": "each of the four has a quoted mechanism and is fixed by its authority line or has an open decision request; Ruling 294 detectors with both negative controls observed failing; MISS table; 2 ring counts by name; register entry; commits on fix/readiness-ring",
+      "tier": "T1",
+      "started_at": "2026-12-07T19:06:04Z",
+      "duration_seconds": 1821.0,
+      "git": {
+        "sha": "1abff7ac0db7f98a30496ccc6687f81fb3b86638",
+        "short": "1abff7ac0",
+        "branch": "fix/readiness-ring",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01M991V76TSD9SCYX5K07ENF87",
+      "shortname": "track-k3-settle-sweep",
+      "datetime": "2026-12-07T20:06:42Z",
+      "session": "track-k3",
+      "prompt": "Track K3 (last session of track K, held-drag-followups): land K2's contextmenu-open-first.patch red-then-green (Ruling 295); SETTLE sweep of the sites outside GroupDragTests/PropertiesViewTests (fix with Pump/WaitIdle or rule out with a reason, scripted); widen the source scan to every Desktop test file with an allowlist of ruled-out sites, red then green; docs-graph derive and check-docs gating the commit; 3 readiness rings, full run-tests.sh last; finish the proof note; mark the register control landed; closing audit entry.",
+      "summary": "Ruling 295 landed (8767b3d9): red 'context menu: sampling did not settle; provenance accepted', green PASS. Widened scan (every file, non-pumping Click helpers as inputs, Need/Equal as assertions, member boundary) flagged 123 sites in 28 files: 5 fixed (+1 adjacent; GestureLimitTests WaitIdle, StatusStripTests SpinUntil on AcceptedSource), 118 ruled out by k3-classify.py with settle-only notes, 0 unclassified (1a68b592). Scan red at GestureLimitTests.cs:59, green after revert. Rings 1-3: 103 PASS/0 FAIL/0 SKIP/2 MISS (OrbitFrameP95 49.25/50.10/46.87 ms, SectionReleaseFreeze). run-tests TESTS-GREEN 462 s. Register status line; proof note s9 (3fcf0a65). Blind spots: nudges, differently named click helpers, unnamed wait loops.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Track K3: land Ruling 295, sweep the SETTLE class over every Desktop test file, widen the source scan, end rings and full gate, close the proof note",
+      "done_when": "Ruling 295 red/green quoted; every flagged site fixed or ruled out with a reason; scan red/green; check-docs passes; 3 rings 0 FAIL; run-tests TESTS-GREEN; register status line; commits",
+      "tier": "T2",
+      "main_calls": 84,
+      "main_budget": 100,
+      "main_over_budget": false,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-07T19:37:22Z",
+      "duration_seconds": 1760.0
+    },
+    {
+      "id": "al-01M9928QH00KX0W2WXGCQBPFCH",
+      "shortname": "track-k3-join-conditions",
+      "datetime": "2026-12-07T20:14:04Z",
+      "session": "track-k3",
+      "prompt": "Resume track K3 for the Test Architect's PASS-WITH-CONDITIONS join review: (1) pin the settle-only note count at 123, red with a 124th note then green; (2) correct CatalogDialogTests:128 (disabled row) and re-check Wave11AiUiTests:704 (ModelArea surface); (3) proof note: four-view rail assertion, scan blind spots (MenuItem.ClickEvent, Command.Execute, proxy while loops), condition 8 reading. Run the scan and the two checks alone; check-docs gates the commit; closing audit entry.",
+      "summary": "Pinned (d8cb93d2): scan check fails unless exactly 123 settle-only notes; red 'FAIL ... 124 settle-only notes, 123 reviewed ...', green PASS after revert. CatalogDialogTests:128 reason corrected to the disabled-row guard; Wave11AiUiTests:704 re-checked: ModelArea.ToggleCadAssistantBar only toggles visibility and refreshes status, no direct command, note kept with the true reason (count stays 123). PASS CatalogDialog_PendingRowEnter_NothingChanges, PASS W12B_CadAssistantTrigger_CommandPalette_AndAutoCollapse, PASS SettleWait_SourceScan. Four-view check reads the rail width; the 84 DIP assertion is in NotebookDesktopTests:536 (the review's claim did not hold for the four-view check itself). Condition-8 reading recorded; the review's reason text is not in this tree.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Track K3 join conditions: pin the settle-only allowlist, correct two false reasons, record the review's small items",
+      "done_when": "pin red/green quoted; both reasons corrected or waited; the two checks and the scan pass alone; check-docs gates the commit; audit entry committed",
+      "tier": "T2",
+      "main_calls": 15,
+      "main_budget": 25,
+      "main_over_budget": false,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-07T20:11:28Z",
+      "duration_seconds": 156.0
     }
   ],
   "changes": [
@@ -52142,6 +52232,42 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01M98TZJKYT6G4DGSZ3V59DFV9",
       "session": "operator"
+    },
+    {
+      "id": "mail-01M98WPK2KP950P0JQ3D162G8F",
+      "ts": "2026-12-07T18:36:47Z",
+      "from": "track-k",
+      "to": "claude-followups-owner",
+      "kind": "decision-request",
+      "ref": "req-01M98WPK28B9P4VHQPX2SEAG0G",
+      "session": "track-k"
+    },
+    {
+      "id": "mail-01M98XZ5K779AXGFZQ54CAQPYF",
+      "ts": "2026-12-07T18:58:57Z",
+      "from": "claude-followups-owner",
+      "to": "track-k",
+      "kind": "ruling",
+      "ref": "req-01M98WPK28B9P4VHQPX2SEAG0G",
+      "session": "claude-followups-owner"
+    },
+    {
+      "id": "mail-01M98ZG58QMTZ7BCXJ2GTQ8GPD",
+      "ts": "2026-12-07T19:25:42Z",
+      "from": "track-k2",
+      "to": "claude-followups-owner",
+      "kind": "decision-request",
+      "ref": "req-01M98ZG588W0EGQ0QCVH8VN4V4",
+      "session": "track-k2"
+    },
+    {
+      "id": "mail-01M9904RHW7D7QKMXARZ3SJBWN",
+      "ts": "2026-12-07T19:36:57Z",
+      "from": "claude-followups-owner",
+      "to": "track-k2",
+      "kind": "ruling",
+      "ref": "req-01M98ZG588W0EGQ0QCVH8VN4V4",
+      "session": "claude-followups-owner"
     }
   ]
 };

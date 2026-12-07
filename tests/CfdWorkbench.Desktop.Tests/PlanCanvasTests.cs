@@ -988,7 +988,7 @@ public static partial class PlanCanvasTests
                 !ShellEvents.Read().Any(item => item.Name == "shell.pane.render" && item.Code == "shell.pane.render"))
                 throw new Exception($"Render error omitted copy, Try again, or telemetry: visible={error.IsEffectivelyVisible}, button={retry.Content}, events={ShellEvents.Read().Count}");
             fixture.Canvas.RenderGuard = null;
-            retry.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            retry.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: Try again re-renders Plan on the UI thread
             fixture.Settle();
             if (error.IsEffectivelyVisible) throw new Exception("Try again did not restore Plan rendering");
         });
@@ -1169,8 +1169,18 @@ public static partial class PlanCanvasTests
                 if (!refused) { fixture.Controller.Undo(); fixture.Settle(); }
                 return refused;
             }
+            // The release check is spanwise-local (docs/design/rounded-wing-tips.md §3.3, Bernstein.CertifyPositiveChord, which
+            // replaced the global hull test in Wave 13A): a control point 4 cm past the leading curve need not make the trailing
+            // curve cross it. So the refused end starts there and doubles until Core refuses the release.
             double valid = -8, refusedAt = Math.Round(cross);
-            if (Probe(valid) || !Probe(refusedAt)) throw new Exception("the bracket does not straddle the refusal");
+            if (Probe(valid)) throw new Exception("the bracket's valid end is refused");
+            while (!Probe(refusedAt))
+            {
+                valid = refusedAt;
+                refusedAt *= 2;
+                if (refusedAt < -1000) throw new Exception("no release refused within 1000 px of the press");
+            }
+            cross = refusedAt;
             while (valid - refusedAt > 1)
             {
                 double mid = Math.Round((valid + refusedAt) / 2);
@@ -1213,7 +1223,7 @@ public static partial class PlanCanvasTests
             var link = fixture.Host.Properties.GetLogicalDescendants().OfType<HyperlinkButton>()
                 .FirstOrDefault(item => item.Name == "Link_r_rebuild");
             if (link is null) throw new Exception("Curve group has no Rebuild link");
-            link.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            link.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the Rebuild link opens the popover; it starts no command
             if (!fixture.Host.ModelView.RebuildPanel.IsVisible)
                 throw new Exception("Properties Rebuild link did not open the curve popover");
         });

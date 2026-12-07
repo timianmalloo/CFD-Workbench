@@ -607,9 +607,11 @@ public static class AnalysisPanelTests
                     Equal(true, labelTop >= 3 && find.Bounds.Height - labelBottom >= 3, $"Find alpha label clears its button edges by 3 px at {what}: text {labelTop} to {labelBottom} of {find.Bounds.Height}");
                     // Measured in docs/proof/lay-1280/options.md: 613 x 275 at a client of 1500 x 860. The platform reports a client of
                     // 860 to 870 for this window, and each client pixel is half a pixel of a view, so the expected height follows it.
+                    // The width was measured before the activity rail (DESIGN.md §5 item 2, Ruling 277; W10-RAIL-UI 14af0062):
+                    // the rail takes its width from the model area, half from each column of views.
                     if (width == 1500)
                         foreach (var frame in views)
-                            Equal(true, Math.Abs(frame.Bounds.Width - 2 - 613) <= 1 && Math.Abs(frame.Bounds.Height - 2 - (275 + (host.Bounds.Height - 860) / 2)) <= 1,
+                            Equal(true, Math.Abs(frame.Bounds.Width - 2 - (613 - host.ActivityRail.Bounds.Width / 2)) <= 1 &&Math.Abs(frame.Bounds.Height - 2 - (275 + (host.Bounds.Height - 860) / 2)) <= 1,
                                 $"1500x870 geometry is unchanged: a view is {frame.Bounds.Width - 2} x {frame.Bounds.Height - 2} at {what}");
                 }
                 finally { window.Close(); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); }

@@ -583,13 +583,13 @@ public static class ControllerViewTests
             fixture.Controller.Layout = ViewLayout.Four;
             fixture.Settle();
             area.SideLabel.Focus();
-            area.SideLabel.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Return, Source = area.SideLabel });
+            area.SideLabel.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Return, Source = area.SideLabel });   // settle-only: a view-layout control (plate label, picker, Try again) changes layout on the UI thread
             fixture.Settle();
             if (fixture.Controller.Layout != ViewLayout.One(SingleView.Side) || !area.SideSlot.IsEffectivelyVisible || area.PlanSlot.IsEffectivelyVisible)
                 throw new Exception("Return on the Side label did not show Side alone");
             // Changed by DR-VIEW-10/11: in One view Return opens the plate's picker, and the way back is its first item,
             // "↩ Back to <layout>" (ModelArea_OneView_PickerBack_RestoresPreviousLayout), for pointer and keyboard alike.
-            area.SideLabel.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Return, Source = area.SideLabel });
+            area.SideLabel.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Return, Source = area.SideLabel });   // settle-only: a view-layout control (plate label, picker, Try again) changes layout on the UI thread
             fixture.Settle();
             var back = (area.SideLabel.Flyout as MenuFlyout) is { IsOpen: true } picker ? picker.Items.OfType<MenuItem>().First()
                 : throw new Exception("Return on the Side label in One view did not open its picker");
@@ -597,7 +597,7 @@ public static class ControllerViewTests
             back.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             fixture.Settle();
             if (fixture.Controller.Layout != ViewLayout.Four) throw new Exception("Back to Four views did not return to Four views");
-            area.FrontLabel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            area.FrontLabel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // settle-only: a view-layout control (plate label, picker, Try again) changes layout on the UI thread
             Equal(SingleView.Front, fixture.Controller.TargetView, "a click makes the view the command target");
         });
 
@@ -758,7 +758,7 @@ public static class ControllerViewTests
                     item.ExceptionType == nameof(InvalidOperationException)))
                 throw new Exception("No shell.pane.render event for the 3D view");
             area.ThreeDRenderer.RenderGuard = null;
-            area.ThreeDRenderTryAgainButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            area.ThreeDRenderTryAgainButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // settle-only: a view-layout control (plate label, picker, Try again) changes layout on the UI thread
             fixture.Shoot();
             if (area.ThreeDRenderErrorBand.IsEffectivelyVisible) throw new Exception("Try again did not restore the 3D view");
         });
@@ -826,7 +826,7 @@ public static class ControllerViewTests
                     if (keyboard)
                     {
                         if (!label.Focus(NavigationMethod.Tab)) throw new Exception($"{how}: the plate takes no focus");
-                        label.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Return, Source = label });
+                        label.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Return, Source = label });   // settle-only: a view-layout control (plate label, picker, Try again) changes layout on the UI thread
                     }
                     else if (Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(label) is Avalonia.Automation.Provider.IInvokeProvider invoke)
                         invoke.Invoke();   // the Button's own click (see ModelArea_OneView_PlatePicker_SwitchesView)
@@ -846,7 +846,7 @@ public static class ControllerViewTests
                         Press(root, Key.Up);
                         if (!ReferenceEquals(root.FocusManager?.GetFocusedElement(), back))
                             throw new Exception($"{how}: ↓ ↑ land on {(root.FocusManager?.GetFocusedElement() as MenuItem)?.Header ?? root.FocusManager?.GetFocusedElement()}, not Back");
-                        Press(root, Key.Return);
+                        Press(root, Key.Return);   // settle-only: a view-layout control (plate label, picker, Try again) changes layout on the UI thread
                     }
                     else back.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                     fixture.Settle();
@@ -920,7 +920,7 @@ public static class ControllerViewTests
             AssertOne(SingleView.ThreeD, "pointer");
 
             // Keyboard: Return, Space and ↓ on the focused plate each open it.
-            foreach (var (key, next) in new[] { (Key.Return, SingleView.Side), (Key.Space, SingleView.Front), (Key.Down, SingleView.Plan) })
+            foreach (var (key, next) in new[] { (Key.Return, SingleView.Side), (Key.Space, SingleView.Front), (Key.Down, SingleView.Plan) })   // settle-only: a key table; the press is in the loop body, and it changes view state on the UI thread
             {
                 var shown = controller.Layout.Single;
                 var label = AssertPicker(shown);

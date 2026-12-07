@@ -46,18 +46,18 @@ public static class GestureLimitTests
             var tip = Need<TextBox>(host.Properties, "TipChordInput");
             tip.Text = "6";
             Key(tip, Avalonia.Input.Key.Enter);
-            Settle(window);
+            WaitIdle(controller, window);
             var rootBox = Need<TextBox>(host.Properties, "RootChordInput");
             rootBox.Text = "400";
             Key(rootBox, Avalonia.Input.Key.Enter);
-            Settle(window);
+            WaitIdle(controller, window);
             Require(rootBox.Text == "400", "the typed root was rewritten");
             Require(Text(host.Properties, "ChordWarningText") == "Root chord can't go above 300 mm while the tip chord is 6 mm (the tip must stay at least 2 % of the root). Widen the tip first.",
                 "refusal: " + Text(host.Properties, "ChordWarningText"));
             var use = Need<HyperlinkButton>(host.Properties, "UseLimit_w_root");
             Require(use.IsVisible && use.Content?.ToString() == "Use 300 mm", "no Use 300 mm: " + use.Content);
             use.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Settle(window);
+            WaitIdle(controller, window);
             Require(Math.Abs(controller.Estimates!.RootChordMeters - 0.3) < 1e-6, "Use did not apply the root maximum");
         });
         Pane("PropertiesPane_TypedTipBelowMinimum_KeepsTextRefusesAndOffersUseOnlyOnClick", (controller, host, window) =>
@@ -66,7 +66,7 @@ public static class GestureLimitTests
             string before = controller.AcceptedSource;
             tip.Text = "3";
             Key(tip, Avalonia.Input.Key.Enter);
-            Settle(window);
+            WaitIdle(controller, window);
             string minimum = Min(controller);
             Require(tip.Text == "3", "the typed text was rewritten: " + tip.Text);
             Require(Text(host.Properties, "Message_w_tip") == TipChord.TypedRefusalReason(controller.Estimates!.RootChordMeters),
@@ -76,7 +76,7 @@ public static class GestureLimitTests
             Require(use.IsVisible && use.Content?.ToString() == $"Use {minimum}", "no Use action: " + use.Content);
             Require(controller.AcceptedSource == before, "the refusal changed the source before any click");
             use.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Settle(window);
+            WaitIdle(controller, window);
             Require(controller.AcceptedSource != before && Math.Abs(controller.Estimates!.TipChordMeters - 0.005) < 1e-6, "Use did not apply the minimum");
             Require(!Need<HyperlinkButton>(host.Properties, "UseLimit_w_tip").IsVisible, "Use stayed after it was applied");
         });

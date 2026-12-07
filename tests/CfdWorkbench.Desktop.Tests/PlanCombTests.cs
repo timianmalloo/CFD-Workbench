@@ -132,11 +132,11 @@ public static partial class PlanCanvasTests
             string source = fixture.Controller.AcceptedSource;
             string hash = fixture.Controller.Planform!.SourceHash;
             Require(fixture.Controller.Comb!.Leading.Count is >= 32 and < 40, $"Density 32 drew {fixture.Controller.Comb!.Leading.Count} teeth");
-            Click(Part<Button>(fixture, "DenserButton"));
+            Click(Part<Button>(fixture, "DenserButton"));   // settle-only: a comb plate control (density, scale, summary) is a view preference on the UI thread
             fixture.Settle();
             Require(fixture.Controller.CombDensity == 64 && fixture.Controller.Comb!.Leading.Count is >= 64 and < 72, "Denser did not give 64 per rail");
             Click(Part<Button>(fixture, "SparserButton"));
-            Click(Part<Button>(fixture, "SparserButton"));
+            Click(Part<Button>(fixture, "SparserButton"));   // settle-only: a comb plate control (density, scale, summary) is a view preference on the UI thread
             fixture.Settle();
             Require(fixture.Controller.CombDensity == 16 && fixture.Controller.Comb!.Leading.Count is >= 16 and < 24, "Sparser did not give 16 per rail");
             Require(fixture.Controller.AcceptedSource == source && fixture.Controller.Planform!.SourceHash == hash, "Density changed the foil");
@@ -178,21 +178,21 @@ public static partial class PlanCanvasTests
         {
             using var fixture = CombFixture();
             var larger = Part<Button>(fixture, "LargerButton");
-            while (fixture.Controller.CanStepScale(larger: true)) Click(larger);
+            while (fixture.Controller.CanStepScale(larger: true)) Click(larger);   // settle-only: a comb plate control (density, scale, summary) is a view preference on the UI thread
             fixture.Settle();
             double gain = fixture.Controller.CombPerMetre;
             Require(gain == RailComb.Gains[0], $"Larger teeth ended at {gain}");
             Require(larger.Focus(), "Larger teeth takes no focus");
-            Click(larger);
+            Click(larger);   // settle-only: a comb plate control (density, scale, summary) is a view preference on the UI thread
             fixture.Settle();
             Require(ReferenceEquals(Focused(fixture), larger), "Focus left the stepper at its limit: " + Focused(fixture));
             Require(larger.IsEnabled && larger.Classes.Contains("limit"), "The limit stepper is natively disabled, or not marked");
             Require(PlateOf(fixture).LiveAnnouncement == "Largest teeth reached." && fixture.Controller.CombPerMetre == gain, "No limit announcement, or the gain moved");
             Require((AutomationProperties.GetHelpText(larger) ?? "").Contains("Largest teeth.", StringComparison.Ordinal), "No reason on the stepper");
             var denser = Part<Button>(fixture, "DenserButton");
-            while (fixture.Controller.CanStepDensity(denser: true)) Click(denser);
+            while (fixture.Controller.CanStepDensity(denser: true)) Click(denser);   // settle-only: a comb plate control (density, scale, summary) is a view preference on the UI thread
             Require(denser.Focus(), "Denser takes no focus");
-            Click(denser);
+            Click(denser);   // settle-only: a comb plate control (density, scale, summary) is a view preference on the UI thread
             fixture.Settle();
             Require(ReferenceEquals(Focused(fixture), denser) && PlateOf(fixture).LiveAnnouncement == "Densest density reached.", "Density limit lost focus or its announcement");
         });
@@ -487,7 +487,7 @@ public static partial class PlanCanvasTests
             Require(plate.IsNarrow, $"The plate is not narrow at {fixture.Host.ModelView.PlanSlot.Bounds.Width} px");
             var summary = Part<Button>(fixture, "SummaryButton");
             Require(summary.IsVisible && summary.Content?.ToString() == "Comb · Auto · 32 per rail ▾", "The narrow summary is " + summary.Content);
-            Click(summary);
+            Click(summary);   // settle-only: a comb plate control (density, scale, summary) is a view preference on the UI thread
             fixture.Settle();
             Require(plate.IsOpen && fixture.Host.ModelView.FindControl<Border>("CombDisclosure")!.IsVisible, "The summary did not open the disclosure");
             var denser = Part<Button>(fixture, "DenserButton");
@@ -501,7 +501,7 @@ public static partial class PlanCanvasTests
         {
             using var fixture = CombFixture(width: 1050);
             var plate = PlateOf(fixture);
-            Click(Part<Button>(fixture, "SummaryButton"));
+            Click(Part<Button>(fixture, "SummaryButton"));   // settle-only: a comb plate control (density, scale, summary) is a view preference on the UI thread
             fixture.Settle();
             var area = fixture.Host.ModelView;
             var disclosure = area.FindControl<Border>("CombDisclosure")!;

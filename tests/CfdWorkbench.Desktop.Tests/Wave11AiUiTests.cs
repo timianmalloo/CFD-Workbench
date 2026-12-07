@@ -97,7 +97,7 @@ public static class Wave11AiUiTests
                 $"Expected initial Settings badge '{AssistantCopy.BadgeNoKey}', got '{NeedText(rail, "BadgeSettingsText")}'");
 
             // Clicking RailSettingsButton routes through view.settings -> ShowSettingsDialog.
-            Click(settingsBtn);
+            Click(settingsBtn);   // settle-only: an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(settingsHookCalled, "Clicking ActivityRail.RailSettingsButton must route to view.settings / ShowSettingsDialog");
 
@@ -122,7 +122,7 @@ public static class Wave11AiUiTests
                 // Save key takes effect immediately without restart.
                 const string testKey = "sk-ant-test-wave11-desktop-9876543210";
                 keyBox.Text = testKey;
-                Click(Need<Button>(settingsDlg, "SaveKeyButton"));
+                Click(Need<Button>(settingsDlg, "SaveKeyButton"));   // settle-only: an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py)
                 Settle(settingsDlg);
                 Settle(window);
                 Require(controller.Assistant.HasApiKey, "Save key must take effect immediately without restart");
@@ -186,7 +186,7 @@ public static class Wave11AiUiTests
                     $"Lookalike endpoint must trigger inline refusal error, got visible={endpointErr.IsVisible} text='{endpointErr.Text}'");
 
                 // Remove key takes effect immediately without restart.
-                Click(Need<Button>(settingsDlg, "RemoveKeyButton"));
+                Click(Need<Button>(settingsDlg, "RemoveKeyButton"));   // settle-only: an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py)
                 Settle(settingsDlg);
                 Settle(window);
                 Require(!controller.Assistant.HasApiKey, "Remove key must take effect immediately without restart");
@@ -701,7 +701,7 @@ public static class Wave11AiUiTests
                 ?? throw new InvalidOperationException("R2-01: ModelArea.Navbar missing NavCadAssistantButton");
             Require(navBtn.IsEffectivelyVisible && navBtn.IsEnabled,
                 "R2-01: NavCadAssistantButton must be visible and enabled in CAD views");
-            Click(navBtn);
+            Click(navBtn);   // settle-only: the button only toggles CadAssistantBar visibility on the UI thread (ModelArea.ToggleCadAssistantBar); no direct command
             Settle(window);
             Require(host.ModelView.CadAssistantBar.IsVisible,
                 "R2-01: clicking NavCadAssistantButton must reveal CadAssistantBar");
@@ -812,7 +812,7 @@ public static class Wave11AiUiTests
                 Require(!dlg.Accepted, "R2-03: Accept() must refuse while base revision drifted");
 
                 // Click "Refresh over current revision" -> must return cleanly to Step 1 Consent Preview over newAcceptedId & fresh SHA-256!
-                Click(Need<Button>(dlg, "RefreshBaseButton"));
+                Click(Need<Button>(dlg, "RefreshBaseButton"));   // settle-only: waits in a bounded loop on the result; the assertion re-reads it
                 // Wait for async refresh callback to settle.
                 var deadline = DateTime.UtcNow.AddSeconds(5);
                 while (!Need<StackPanel>(dlg, "ConsentPanel").IsVisible && DateTime.UtcNow < deadline)
@@ -937,7 +937,7 @@ public static class Wave11AiUiTests
                 server.EnqueueJson(
                     """{"kind":"setup-seed","purpose":"surf","softTargets":{"maxSpanMeters":0.95,"maxSpanWeight":1.0,"maxChordMm":145,"maxChordWeight":1.0,"targetAreaCm2":1150,"targetAreaWeight":1.0,"targetAspectRatio":8.2,"targetAspectRatioWeight":1.0},"riderMassKg":80,"isSaltWater":true,"waterTemperatureC":15,"hRefMeters":0.45,"mastLengthCm":85,"provenance":[{"fieldName":"riderMassKg","tag":"Stated","valueDisplay":"80 kg","reason":"User stated rider mass"},{"fieldName":"waterTemperatureC","tag":"Defaulted","valueDisplay":"15 C","reason":"Preset default"}]}""",
                     inputTokens: 80, outputTokens: 50);
-                Click(retryBtn);
+                Click(retryBtn);   // settle-only: waits in a bounded loop on the result; the assertion re-reads it
                 var deadline = DateTime.UtcNow.AddSeconds(5);
                 while (cancelDlg.ExecutionResult?.Succeeded != true && DateTime.UtcNow < deadline)
                 {
@@ -976,7 +976,7 @@ public static class Wave11AiUiTests
                 var editBtn = Need<Button>(recoverDlg, "EditPromptButton");
                 Require(editBtn.IsVisible && Need<Button>(recoverDlg, "RetryButton").IsVisible,
                     "R2-11: Refused/Withheld responses must show RetryButton and EditPromptButton");
-                Click(editBtn);
+                Click(editBtn);   // settle-only: an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py)
                 Settle(window);
                 Require(recoverDlg.EditPromptRequested && !recoverDlg.Accepted,
                     "R2-11: Clicking EditPromptButton must set EditPromptRequested = true and leave Accepted = false");
@@ -1167,7 +1167,7 @@ public static class Wave11AiUiTests
             Require(string.Join(",", tabs.Items.OfType<TabItem>().Select(t => t.Header)) == "Spanwise loading,Section,Loads,Provenance,Compare",
                 "C6: AnalysisPanel must preserve exact 5 TabItem headers");
 
-            Click(Need<Button>(panel, "AskCalculationButton"));
+            Click(Need<Button>(panel, "AskCalculationButton"));   // settle-only: an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(drawer.IsVisible, "R2-08: Clicking AskCalculationButton must open inline AnalysisAssistantDrawer");
             var anaBar = panel.FindControl<AssistantPromptBar>("AnalysisAssistantBar")
@@ -1179,7 +1179,7 @@ public static class Wave11AiUiTests
             Require(ansCard.IsVisible && NeedText(panel, "AnalysisAnswerText").Contains("CL is 0.42", StringComparison.Ordinal),
                 "R2-08: AnalysisPanel must render assistant answers in inline scrollable AnalysisAnswerCard");
 
-            Click(Need<Button>(panel, "AskCalculationButton"));
+            Click(Need<Button>(panel, "AskCalculationButton"));   // settle-only: an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(!drawer.IsVisible, "R2-08: Second AskCalculationButton click must collapse AnalysisAssistantDrawer");
         }
