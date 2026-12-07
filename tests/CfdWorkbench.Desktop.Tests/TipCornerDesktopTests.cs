@@ -40,6 +40,7 @@ public static class TipCornerDesktopTests
         DesktopChecks.Check("T_TC_AnalysisDesktopPathMarksBlendStrips", CheckAnalysisBlends);
         DesktopChecks.Check("T_TC_ExportSummaryNamesTipCorners", CheckExportSummary);
         DesktopChecks.Check("T_TC_11_PaneTipChordIsTheFlatEdgeCornerChordTyped", CheckTipChordIsFlat);
+        DesktopChecks.Check("T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged", CheckMovingDragWrites);
     }
 
     /// <summary>The wall-clock ceilings (Ruling 291), in their own mode: the harness runs it in the serial tail, alone.</summary>
@@ -569,7 +570,9 @@ public static class TipCornerDesktopTests
     /// <see cref="WorkbenchController.GestureLimit"/> after the frame. It prints <c>MEASURE plan held-drag frame ms</c> with the
     /// p95, median and max of each class, the canvas size and the scale. Spec A7's 16.7 ms is the target and is not met; the
     /// check holds Ruling 291's regression ceilings, lowered by track J to its worst full-gate p95 + 20 % (gates of 2026-12-04:
-    /// held 17.19 / 16.00 / 17.41, free 129.42 / 134.61 / 129.35 ms): held p95 ≤ 20.9 ms, free p95 ≤ 161.6 ms.
+    /// held 17.19 / 16.00 / 17.41, free 129.42 / 134.61 / 129.35 ms): held p95 ≤ 20.9 ms. Track M lowered the free ceiling
+    /// from its 3 gates (2026-12-07: free 122.49 / 125.89 / 122.86 ms; held 17.80 / 19.11 / 19.03, whose + 20 % is above
+    /// 20.9, so the held ceiling stays): free p95 ≤ 151.1 ms.
     /// A ceiling is only ever lowered.
     /// </summary>
     private static void CheckHeldDragFrames(double reach)
@@ -686,7 +689,7 @@ public static class TipCornerDesktopTests
             if (held.Count < 40) throw new InvalidOperationException($"Too few held frames sampled: {held.Count}, expected ≥ 40");
             if (free.Count < 20) throw new InvalidOperationException($"Too few free frames sampled: {free.Count}, expected ≥ 20");
             // Ruling 291: regression ceilings, not spec A7 (16.7 ms is the target, not met).
-            const double HeldP95Ceiling = 20.9, FreeP95Ceiling = 161.6;
+            const double HeldP95Ceiling = 20.9, FreeP95Ceiling = 151.1;
             double heldP95 = Percentile(held.Select(f => f.Total).Order().ToArray(), 0.95);
             double freeP95 = Percentile(free.Select(f => f.Total).Order().ToArray(), 0.95);
             if (heldP95 > HeldP95Ceiling || freeP95 > FreeP95Ceiling)
@@ -708,6 +711,189 @@ public static class TipCornerDesktopTests
             ExpectHeldFanout(gesture?.Fanout, steadyHeld);
         }
         finally { window.Close(); }
+    }
+
+    /// <summary>
+    /// Ruling 292 follow-up (track M): during a moving drag each pane rewrites only what changed, synchronously. The fixture is
+    /// the held-drag frame check's (MainWindow, example wing, LE corner 40 mm, the LE's last interior point dragged through the
+    /// plan canvas), but the drag stays inside the limit, so every sampled frame is free. A frame is the same as that check's:
+    /// the move, the dispatcher jobs, the gesture flush and one layout pass. Every local-value Avalonia property change in the
+    /// window is recorded; a write whose value at the frame's end equals its value at the frame's start (an equal new
+    /// instance included) rewrote an unchanged value, and must be 0. Positive control: each frame changes at least one value
+    /// (the dragged point's read-outs). With <c>CFD_PANE_CAPTURE=&lt;file&gt;</c> it also writes every text in the window after
+    /// each frame and after the release, with no extra settle, and the estimate doubles as bits: the byte-identical
+    /// comparison against main.
+    /// </summary>
+    private static void CheckMovingDragWrites()
+    {
+        var controller = new WorkbenchController();
+        Pump(controller.OpenExampleAsync());
+        var window = new MainWindow(new PreferenceStore(TestTemp.NewDirectory("pane-writes-prefs-"), () => new ProjectStore()), null, controller);
+        var recorder = new WriteRecorder();
+        string? capturePath = Environment.GetEnvironmentVariable("CFD_PANE_CAPTURE");
+        var capture = capturePath is null ? null : new StringBuilder();
+        try
+        {
+            window.Show();
+            Settle(window);
+            var host = (ShellHost)window.Content!;
+            Ready(controller, window);
+            if (Pump(controller.ApplyTipCornerRadiusAsync("leading", 0.040)) is not CommitOutcome.Committed)
+                throw new InvalidOperationException("fixture: LE 40 mm");
+            Ready(controller, window);
+            var canvas = host.GetVisualDescendants().OfType<PlanCanvas>().First();
+            var point = controller.Planform!.Leading.Points[^2];
+            canvas.SelectPoint(new PointRef("leading", point.Id), false, false);
+            Settle(window);
+            var start = canvas.ScreenPoint(point);
+            var end = canvas.ScreenPoint(point with { Ordinate = point.Ordinate + 0.010 });
+            var pointer = new Pointer(1, PointerType.Mouse, true);
+            Press(canvas, pointer, start);
+            Settle(window);
+            const int Steps = 16;
+            var unchanged = new List<string>();
+            var reads = new List<string>();
+            int sampled = 0, leastChanged = int.MaxValue;
+            long Sequence() => controller.LocalEvents.LastOrDefault()?.Sequence ?? 0;
+            for (int step = 1; step <= Steps; step++)
+            {
+                recorder.Watch(window);
+                long mark = Sequence();
+                recorder.Begin();
+                Move(canvas, pointer, start + (end - start) * (step / (double)Steps));
+                Dispatcher.UIThread.RunJobs();
+                controller.FlushGestureFrame();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var (same, changed) = recorder.End();
+                capture?.Append(Capture(window, controller, $"frame {step}"));
+                if (controller.Gesture != GestureState.Dragging || controller.GestureLimit is not null) continue;
+                sampled++;
+                leastChanged = Math.Min(leastChanged, changed);
+                unchanged.AddRange(same.Select(item => $"frame {step}: {item}"));
+                reads.AddRange(controller.LocalEvents.Where(item => item.Sequence > mark).Select(item => $"frame {step}: {item.Operation}"));
+            }
+            long released = Sequence();
+            Release(canvas, pointer, end);
+            capture?.Append(Capture(window, controller, "release"));
+            WaitIdle(controller, window);
+            // The release commits and refreshes every pane from the session, so it records the Setup reads: the control for that count.
+            int releaseEvents = controller.LocalEvents.Count(item => item.Sequence > released);
+            int releaseSetupReads = controller.LocalEvents.Count(item => item.Sequence > released && SetupReads.Contains(item.Operation));
+            int frameSetupReads = reads.Count(item => SetupReads.Contains(item[(item.IndexOf(':') + 2)..]));
+            capture?.Append(Capture(window, controller, "idle"));
+            if (capturePath is not null) File.WriteAllText(capturePath, capture!.ToString());
+            string top = string.Join("; ", unchanged.Select(item => item[(item.IndexOf(':') + 2)..]).GroupBy(key => key)
+                .OrderByDescending(group => group.Count()).Take(12).Select(group => $"{group.Key} ×{group.Count()}"));
+            Console.WriteLine($"MEASURE moving-drag writes: {sampled} free frames, unchanged-value writes {unchanged.Count} " +
+                              $"({(sampled == 0 ? 0 : unchanged.Count / (double)sampled):F1} a frame), least changed-value writes in a frame {leastChanged}; top: {top}; " +
+                              $"session events in free frames {reads.Count} [{string.Join(",", reads.Select(item => item[(item.IndexOf(':') + 2)..]).GroupBy(op => op).Select(group => $"{group.Key}={group.Count()}"))}], after the release {releaseEvents}");
+            if (sampled < Steps / 2) throw new InvalidOperationException($"Only {sampled} of {Steps} frames were free drag frames");
+            var failures = new List<string>();
+            if (leastChanged < 1) failures.Add("positive control: a free drag frame changed no value");
+            if (releaseSetupReads < 1) failures.Add("positive control: the release recorded no Setup read");
+            // The status strip (Shell/StatusStrip.axaml.cs) is outside track M's files: its writes are measured above and named as
+            // a follow-up, not asserted here. Every pane track M owns rewrites nothing unchanged.
+            int owned = unchanged.Count(item => !item.Contains(": StatusStrip/", StringComparison.Ordinal));
+            if (owned > 0) failures.Add($"{owned} unchanged-value writes in {sampled} free frames: {top}");
+            // A drag changes only the draft: the Setup state (the accepted revision's envelope, the setup record, the recipe status)
+            // is read again by the release's refresh, not by each frame.
+            if (frameSetupReads > 0) failures.Add($"{frameSetupReads} Setup session reads in {sampled} free frames, expected 0");
+            if (failures.Count > 0) throw new InvalidOperationException(string.Join(" | ", failures));
+        }
+        finally
+        {
+            recorder.Dispose();
+            window.Close();
+        }
+    }
+
+    /// <summary>
+    /// Records every local-value property change on the objects it watches, per frame: the value before the frame's first change
+    /// and after its last. A key whose two values are equal (<see cref="SameValue"/>) was rewritten with what it already held.
+    /// </summary>
+    // The session operations SetupController.RefreshFromSession records (and no other reader on a drag frame).
+    private static readonly HashSet<string> SetupReads = ["document.envelope", "document.read-setup", "document.recipe-status"];
+
+    private sealed class WriteRecorder : IDisposable
+    {
+        private readonly HashSet<AvaloniaObject> watched = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<(AvaloniaObject Owner, AvaloniaProperty Property), (object? Before, object? After)> frame = new();
+        private bool open;
+
+        public void Watch(Window window)
+        {
+            foreach (var item in window.GetSelfAndVisualDescendants().Cast<AvaloniaObject>()
+                         .Concat(window.GetSelfAndLogicalDescendants().Cast<AvaloniaObject>()))
+                if (watched.Add(item)) item.PropertyChanged += OnChanged;
+        }
+
+        public void Begin()
+        {
+            frame.Clear();
+            open = true;
+        }
+
+        public (List<string> Unchanged, int Changed) End()
+        {
+            open = false;
+            var same = frame.Where(entry => SameValue(entry.Value.Before, entry.Value.After)).Select(entry => Describe(entry.Key.Owner, entry.Key.Property)).ToList();
+            return (same, frame.Count - same.Count);
+        }
+
+        private void OnChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+        {
+            // A read-only property is the control's own computed state (a scroll extent), not a write the product made.
+            if (!open || e.Property.IsReadOnly || e.Priority != Avalonia.Data.BindingPriority.LocalValue || sender is not AvaloniaObject owner) return;
+            var key = (owner, e.Property);
+            frame[key] = frame.TryGetValue(key, out var seen) ? (seen.Before, e.NewValue) : (e.OldValue, e.NewValue);
+        }
+
+        // A new instance equal by value is not a change: a re-parsed geometry with the same bounds, an equal list.
+        private static bool SameValue(object? before, object? after) => Equals(before, after) || (before, after) switch
+        {
+            (string, _) => false,
+            (Avalonia.Media.Geometry a, Avalonia.Media.Geometry b) => a.GetType() == b.GetType() && a.Bounds == b.Bounds,
+            (System.Collections.IEnumerable a, System.Collections.IEnumerable b) => a.Cast<object?>().SequenceEqual(b.Cast<object?>()),
+            _ => false
+        };
+
+        // The owning product control (the nearest CfdWorkbench type above it), then the object and the property.
+        private static string Describe(AvaloniaObject owner, AvaloniaProperty property)
+        {
+            string self = owner is Control control ? $"{control.GetType().Name}#{control.Name}" : owner.GetType().Name;
+            string? pane = (owner as Visual)?.GetVisualAncestors().FirstOrDefault(item => item.GetType().Namespace?.StartsWith("CfdWorkbench", StringComparison.Ordinal) == true)?.GetType().Name;
+            return $"{pane ?? "-"}/{self}.{property.Name}";
+        }
+
+        public void Dispose()
+        {
+            foreach (var item in watched) item.PropertyChanged -= OnChanged;
+            watched.Clear();
+        }
+    }
+
+    // The byte-identical capture: every text the window shows (visible or not, in tree order) and the estimate doubles as bits.
+    private static string Capture(Window window, WorkbenchController controller, string label)
+    {
+        var text = new StringBuilder().Append("== ").Append(label).Append('\n');
+        foreach (var item in window.GetVisualDescendants().OfType<Control>())
+        {
+            string? value = item switch
+            {
+                TextBox box => box.Text,
+                TextBlock block => block.Text,
+                ContentControl { Content: string content } => content,
+                _ => null
+            };
+            if (value is not null)
+                text.Append(item.GetType().Name).Append('#').Append(item.Name).Append(item.IsEffectivelyVisible ? " " : " (hidden) ").Append(value).Append('\n');
+        }
+        if (controller.Estimates is { } estimates)
+            foreach (var property in estimates.GetType().GetProperties().Where(property => property.PropertyType == typeof(double)))
+                text.Append("estimate ").Append(property.Name).Append(' ')
+                    .Append(BitConverter.DoubleToInt64Bits((double)property.GetValue(estimates)!).ToString("X16", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
+        return text.ToString();
     }
 
     /// <summary>The nearest-rank p95, the median and the max of a class of frames, and the update and render medians.</summary>
