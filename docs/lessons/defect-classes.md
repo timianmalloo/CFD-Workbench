@@ -1415,6 +1415,15 @@ and reports the receipt; the Coordinator's briefs carry that line. Control (part
 key count from the named key sets, so a new brush is one set entry, not a magic number. Uncontrolled until a join
 refuses a src/ branch without a green branch-tip receipt — recorded as the upgrade trigger: a third occurrence.
 
+**Status 2026-12-07 (track N1, Ruling 297; rung: automated join check):** the control for the Desktop readiness tier is
+now the join step `tools/readiness-ring.sh` (`docs/coordination/join.json` checks, after `tools/join-ring.sh`). On every
+join that is not docs-only (Ruling 89) it runs `--harness --readiness` in Release and fails the join on a FAIL whose
+exact name is not in `tests/readiness-known-failures.txt` (each line: reason, clearing track, ruling; the count is pinned
+in the script). MISS and SKIP are reported, never failing (Ruling 81). Its `--self-test` runs in the join and in CI's
+docs job on every push; two mutants (the known-failures filter removed, the log check removed) fail it
+(`docs/proof/track-n1-readiness-ring/README.md`). Not covered: the `run-verify-gates.py` readiness-only gates named
+above, and Windows frame checks, which print MISS until track N2 gives Windows a load source.
+
 **RENDER-NOT-STYLE · A computed style asserted as if it were the rendering.** The structure-B mockup gave editable
 values `text-decoration: underline dotted` (the non-colour editability cue, SC 1.4.1). The page audit read
 `getComputedStyle(...).textDecorationLine === 'underline'` and passed. But Chrome does not draw an `<input>`'s text
