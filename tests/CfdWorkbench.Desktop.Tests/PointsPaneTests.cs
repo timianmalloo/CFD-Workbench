@@ -45,10 +45,13 @@ public static class PointsPaneTests
                 string? reason = host.ShellCommandReason(id);
                 string before = host.StatusStrip.Text;
                 long generation = controller.Section?.Draft.Generation ?? -1;
+                bool rightShown = host.RightSidebarShown;
                 Pump(host.RunCommand(id));
                 WaitAssessed(controller, window);
                 if (reason is not null && host.StatusStrip.Text != reason) failures.Add($"{id}: refusal not reported ('{host.StatusStrip.Text}')");
-                if (reason is null && host.StatusStrip.Text == before && (controller.Section?.Draft.Generation ?? -1) == generation)
+                // Ruling 294: a dock toggle's effect is its dock's visibility (view.toggle-right, W7-SHELL F-18).
+                if (reason is null && host.StatusStrip.Text == before && (controller.Section?.Draft.Generation ?? -1) == generation &&
+                    host.RightSidebarShown == rightShown)
                     failures.Add($"{id}: ran with no visible effect");
                 if (controller.Section is null) Pump(controller.EnterSectionAsync(0, EntryOrigin.Palette));
                 if (controller.Selection is not Selection.Points) SelectControl(controller);
@@ -59,6 +62,18 @@ public static class PointsPaneTests
                          button.Name?.StartsWith("PART_", StringComparison.Ordinal) != true))
             {
                 if (button.Command is not null || button.Flyout is MenuFlyout { Items.Count: > 0 }) continue;
+                // Ruling 294: an Expander's template header acts through IsExpanded. Toggle it the way input does (its
+                // automation peer), read IsExpanded, and toggle it back.
+                if (button is Avalonia.Controls.Primitives.ToggleButton { TemplatedParent: Expander expander } header)
+                {
+                    var toggle = Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(header)
+                        .GetProvider<Avalonia.Automation.Provider.IToggleProvider>();
+                    bool expanded = expander.IsExpanded;
+                    toggle?.Toggle();
+                    if (expander.IsExpanded != expanded) toggle!.Toggle();
+                    else failures.Add("dead Expander header " + (expander.Name ?? expander.Header?.ToString()));
+                    continue;
+                }
                 var store = typeof(Interactive).GetField("_eventHandlers", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
                     .GetValue(button) as System.Collections.IDictionary;
                 if (store?.Contains(Button.ClickEvent) != true) failures.Add("dead button " + (button.Name ?? button.Content?.ToString()));
