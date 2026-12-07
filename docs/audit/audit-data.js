@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-07T23:18:17Z",
+  "generated": "2026-12-07T23:45:12Z",
   "audit": [
     {
       "actor": null,
@@ -48053,6 +48053,43 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-07T23:03:38Z",
       "duration_seconds": 878.0
+    },
+    {
+      "id": "al-01M99EBAE1M1N46CEW8PKYAFWB",
+      "shortname": "track-n1-readiness-ring",
+      "datetime": "2026-12-07T23:45:12Z",
+      "session": "track-n1",
+      "prompt": "Track N1 of docs/coordination/readiness-and-frame-followups.md: tools/readiness-ring.sh join step with known-failures file, --self-test (C3, C4), mutants, join.json and CI wiring, evidence (item 5, N1 share).",
+      "summary": "Track N1 (Ruling 297, plan readiness-and-frame-followups track N item 1, C3, C4) on branch tools/readiness-join-ring. Commits: 872b679a tools/readiness-ring.sh + tests/readiness-known-failures.txt (empty, pin 0) + .gitignore .tmp-readiness/; 2b1700a1 join.json checks gain the ring after join-ring.sh and its --self-test, tests.yml docs job gains the self-test step; e2265778 proof note docs/proof/track-n1-readiness-ring (README, run-three.sh, mutants.sh); 1ac3c523 READINESS-LATE status line. Evidence: --self-test 23/23; mutants killed (filter removed 20/23, log check removed 21/23 - a missing log passed without it); three real rings exit 0, 103 PASS / 0 FAIL / 2 MISS lines / 0 SKIP, wall 134, 134, 133 s; full run-tests.sh green (Core 1087, Desktop 1047, Analysis 383, Cli 51 passed, 0 failed, 452 s); check-docs passed. Staleness is judged against build inputs newer than the newest output, not HEAD's commit time (an incremental build of a tools-only merge rewrites no output). Open: Windows frame checks MISS until N2; no timeout on a hung harness; not pushed or merged.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "tools/readiness-ring.sh",
+        "tests/readiness-known-failures.txt",
+        "docs/proof/track-n1-readiness-ring/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The join runs the Desktop readiness ring on every code join and fails only on an unlisted FAIL (Ruling 297).",
+      "done_when": "Step, self-test, mutants killed, wiring, 3 real rings, full gate and check-docs green, proof note and register line committed.",
+      "tier": "T2",
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-07T23:19:12Z",
+      "duration_seconds": 1560.0,
+      "git": {
+        "sha": "1ac3c523a89bce546af439a495c43358ddb47af1",
+        "short": "1ac3c523a",
+        "branch": "tools/readiness-join-ring",
+        "pushed": null
+      }
     }
   ],
   "changes": [
