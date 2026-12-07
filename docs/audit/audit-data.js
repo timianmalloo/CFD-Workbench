@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-07T22:21:19Z",
+  "generated": "2026-12-07T22:30:48Z",
   "audit": [
     {
       "actor": null,
@@ -47925,6 +47925,35 @@ window.AUDIT_DATA = {
       "goal": "Land Ruling 296's fix with its red check, run 3 green calibration gates, update A7 and the register (track M2)",
       "started_at": "2026-12-07T21:55:16Z",
       "duration_seconds": 1563.0
+    },
+    {
+      "id": "al-01M99A3360ME7J6Z1WYSEJQR6Z",
+      "shortname": "join-track-m-panes",
+      "datetime": "2026-12-07T22:30:48Z",
+      "session": "claude-followups-owner",
+      "prompt": "the join of perf/moving-drag-panes into main",
+      "summary": "Track M (M, M2): free-frame attribution re-taken (estimates 14.8 Core, ShellHost 15.3, ModelArea 11.2, render 16.0 ms); ModelArea skips Setup.RefreshFromSession during a drag (33 -> 0 reads, free p95 about -6.6 ms); Properties pane caches parsed geometry and writes each note once (77 -> 1 unchanged writes, no measurable gain); pane text byte-identical to main (4,015 lines). TIMER-BROADCAST-INSIDE-A-GESTURE-FRAME, pre-existing on main (1/5 under gate load): Ruling 296, the surface-behind timer raises SurfaceChanged during a gesture, pinned red 3/3 -> green. 3 calibration gates green: held p95 16.7-19.4, free 115-127 ms; ceilings held 20.9, free 151.1. A7 not met (moving frame). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-m-panes/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join perf/moving-drag-panes into main locally (coordination-held-drag-followups)",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-07T22:22:09Z",
+      "duration_seconds": 519.0
     }
   ],
   "changes": [
