@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "02299d975c4acf42629b54adad38836a350a70d02407e052d54d3f28e37d6536"
+      "sourceSha256": "14bb4b598607f5ed497a560bd03f7a597461104ce08c1c2988ea6d1014bf53d6"
     },
     {
       "id": "domain-experts",
@@ -21943,7 +21943,7 @@ window.DOCS_INDEX = {
       "phase": "",
       "reviewBy": "2026-12-21",
       "reviewSuggested": [],
-      "summary": "Track K's evidence: the Ruling 293 pin and its two mutants, the off-thread-commit wait (red that fails every time, the source scan, 7+7 alternating runs), the triage of main's readiness failures, the release read-out red and green, and the ring counts; track K2's classification of the four checks that failed every run, the Ruling 294 detectors, the alone-run READINESS-MISS table and two rings. Scripts here reproduce each run; logs are kept outside git (see Logs).",
+      "summary": "Track K's evidence: the Ruling 293 pin and its two mutants, the off-thread-commit wait (red that fails every time, the source scan, 7+7 alternating runs), the triage of main's readiness failures, the release read-out red and green, and the ring counts; track K2's classification of the four checks that failed every run, the Ruling 294 detectors, the alone-run READINESS-MISS table and two rings; track K3's Ruling 295 red and green, the SETTLE sweep with its allowlist, the source scan widened to every Desktop test file, three rings and the full gate. Scripts here reproduce each run; logs are kept outside git (see Logs).",
       "tags": [
         "proof",
         "testing",
@@ -21957,7 +21957,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "eba20bc820dea49db32649e46f259df2ec93005add133bbe299ea966be67d3e8"
+      "sourceSha256": "fd8c880d8cdf514236bb37a720be447ebfb9e1cc34223d38e051a57c5dc2763d"
     },
     {
       "id": "proof-u1fix-red-runs",
@@ -27658,6 +27658,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-spike-cad-01"
     },
     {
+      "id": "surface-proof-track-k-readiness-readme",
+      "path": "docs/proof/track-k-readiness/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-track-k-readiness"
+    },
+    {
       "id": "surface-proof-wsl-area5-build-readme",
       "path": "docs/proof/wsl-area5-build/README.html",
       "title": "Readme",
@@ -27786,5 +27794,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "8486c21e92c5b3a38cb8f479a93897ba19dccf8d5c3e658bf9ab9c1feb1e0cfe"
+  "graphSha256": "eb598cd8430e86e01816d420bef3e7f65367ad8342be7df9dd9d98f6806aa907"
 };

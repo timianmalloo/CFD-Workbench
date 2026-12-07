@@ -12,7 +12,9 @@ summary: >-
   Track K's evidence: the Ruling 293 pin and its two mutants, the off-thread-commit wait (red that fails every time, the
   source scan, 7+7 alternating runs), the triage of main's readiness failures, the release read-out red and green, and
   the ring counts; track K2's classification of the four checks that failed every run, the Ruling 294 detectors, the
-  alone-run READINESS-MISS table and two rings. Scripts here reproduce each run; logs are kept outside git (see Logs).
+  alone-run READINESS-MISS table and two rings; track K3's Ruling 295 red and green, the SETTLE sweep with its allowlist,
+  the source scan widened to every Desktop test file, three rings and the full gate. Scripts here reproduce each run; logs
+  are kept outside git (see Logs).
 ---
 
 # Proof - track K
@@ -95,7 +97,7 @@ Main's 20 failures by name: RefusalKeepsText 7, TwistMoveBySpan 4, Keyboard_Sele
 | `SectionMainArea_Tabs_PlanSectionFoilSource_SampleGone` | stale check | title bytes `example.foil \a` = the dirty dot; DESIGN.md §5 "Plan (title `<fileName>[ •]` when open)" (F-22, a548bbad) | main 3/3 | fixed by quoting that line, 018b776f |
 | `SectionCommands_EveryRow_RunsOrNamesReason` | stale check, ruled | toggle-right's layout effect and the Expander template header are outside the check's effect and dead-control detectors | main 3/3, branch 3/3 | Ruling 294; detectors widened (track K2, 015110f8), see §6 |
 | `PlanCanvas_CrossingMarker_OnlyWhileReleaseWouldBeRefused` | stale check | see §6 | 10/10 targeted, 3/3 main rings | fixed by quoting `docs/design/rounded-wing-tips.md` §3.3 (track K2, cacf796c) |
-| `ContextMenu_MakeAnchor_SameEffectAsProperties` | stale check, no ruling | see §6; K's suspicion confirmed by a probe | 10/10 targeted | decision request req-01M98ZG588W0EGQ0QCVH8VN4V4 (open); left failing, listed |
+| `ContextMenu_MakeAnchor_SameEffectAsProperties` | stale check, no ruling | see §6; K's suspicion confirmed by a probe | 10/10 targeted | decision request req-01M98ZG588W0EGQ0QCVH8VN4V4, ruled as Ruling 295; landed by track K3 (8767b3d9), see §9 |
 | `Analysis_FourViews_At1280x800_AndGeometryUnchangedAt1500x870` | stale check | see §6 | 10/10 targeted | fixed by quoting DESIGN.md §5 item 2 (track K2, b657380e) |
 | `SectionStep_Refused_RestoresCertificate` | stale check | see §6 | 10/10 targeted | fixed by quoting Ruling 269 (track K2, ec5f70bc) |
 
@@ -345,6 +347,25 @@ The file was restored from a copy; then `scan-green-2`: `PASS SettleWait_SourceS
 What the scan still cannot see: an arrow-key nudge (inputs are clicks, Enter and Return only), a click raised through a helper
 with another name (`U2Click`, a local `Press(button)` lambda), and a commit whose wait is a loop the rule does not name (8 sites
 carry "waits in a bounded loop" as their reason).
+
+**End state** (HEAD 1a68b592, Release, alone on the machine; `ring-1..3.log`, `run-tests.log`). Three consecutive readiness rings:
+
+| ring | secs | PASS | FAIL | SKIP | READINESS-MISS |
+|---|---|---|---|---|---|
+| 1 | 136 | 103 | 0 | 0 | 2: `Readiness_OrbitFrameP95Under33Ms` (49.25 ms), `SectionReleaseFreeze` |
+| 2 | 135 | 103 | 0 | 0 | 2: `Readiness_OrbitFrameP95Under33Ms` (50.10 ms), `SectionReleaseFreeze` |
+| 3 | 136 | 103 | 0 | 0 | 2: `Readiness_OrbitFrameP95Under33Ms` (46.87 ms), `SectionReleaseFreeze` |
+
+Both MISS names are the budgets K2 measured missing alone (§7); the budgets are unchanged. No new FAIL, so no regression reruns
+were needed. Then the full gate, `bash tools/run-tests.sh`, run last:
+```
+== CfdWorkbench.Core.Tests: 1087 passed, 7 skipped, 0 failed, exit 0
+== CfdWorkbench.Desktop.Tests: 1045 passed, 1 skipped, 0 failed, exit 0
+== CfdWorkbench.Analysis.Tests: 383 passed, 1 skipped, 0 failed, exit 0
+== CfdWorkbench.Cli.Tests: 51 passed, 1 skipped, 0 failed, exit 0
+== Python unittest: 16 ran, exit 0
+TESTS-GREEN 462 s
+```
 
 ## Remaining
 - The three budgets missed alone (§7): orbit frame p95, section release freeze, side-view arrow pan.
