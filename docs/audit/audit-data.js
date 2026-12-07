@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-07T21:54:04Z",
+  "generated": "2026-12-07T22:21:19Z",
   "audit": [
     {
       "actor": null,
@@ -47900,6 +47900,31 @@ window.AUDIT_DATA = {
       "goal": "Diagnose the fan-out red, check the 46c22290 cache, rerun the WindowRenderPlan3d miss, calibrate, and close the docs (track M2)",
       "started_at": "2026-12-07T21:12:04Z",
       "duration_seconds": 2520.0
+    },
+    {
+      "id": "al-01M999HPWVXJNJ2WBN5TT5NKFP",
+      "shortname": "track-m2-ruling-296-close",
+      "datetime": "2026-12-07T22:21:19Z",
+      "session": "track-m2",
+      "prompt": "Resume track M2: merge main (Ruling 296), commit fix and check, run --views/--rounded-tips/--controller-shell, 3 calibration gates, A7 note, register status, audit.",
+      "summary": "Fix 2484d9e7 (Ruling 296): during a gesture the surface-behind timer raises SurfaceChanged; check red 3/3 main and branch, green 3/3. --views 111/0, --rounded-tips 31/0, --controller-shell 162/0. Gates TESTS-GREEN 450/449/450 s: held p95 18.47/19.37/16.69, free 126.75/115.14/119.08 ms; ceilings unchanged (20.9/151.1). A7 not met. Register control landed.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/specs/rounded-wing-tips.md",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [
+        "track-m2",
+        "held-drag"
+      ],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Land Ruling 296's fix with its red check, run 3 green calibration gates, update A7 and the register (track M2)",
+      "started_at": "2026-12-07T21:55:16Z",
+      "duration_seconds": 1563.0
     }
   ],
   "changes": [
@@ -52321,6 +52346,24 @@ window.AUDIT_DATA = {
       "to": "track-k2",
       "kind": "ruling",
       "ref": "req-01M98ZG588W0EGQ0QCVH8VN4V4",
+      "session": "claude-followups-owner"
+    },
+    {
+      "id": "mail-01M997J1AFE9BCTQNMT97XEVHS",
+      "ts": "2026-12-07T21:46:32Z",
+      "from": "track-m2",
+      "to": "claude-followups-owner",
+      "kind": "decision-request",
+      "ref": "req-01M997J1A427GRAGKN45NKXXTA",
+      "session": "track-m2"
+    },
+    {
+      "id": "mail-01M9981JR1B9P47TZSRDVB2EQX",
+      "ts": "2026-12-07T21:55:02Z",
+      "from": "claude-followups-owner",
+      "to": "track-m2",
+      "kind": "ruling",
+      "ref": "req-01M997J1A427GRAGKN45NKXXTA",
       "session": "claude-followups-owner"
     }
   ]
