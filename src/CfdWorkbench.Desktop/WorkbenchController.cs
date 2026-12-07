@@ -2068,8 +2068,18 @@ public sealed class WorkbenchController : IDisposable
         surfaceWaiting = new SurfaceRequest(ticket, bytes, basis, generation);
         if (Gesture is GestureState.Idle or GestureState.Busy) surfaceRunning?.Cancel();
         surfaceBehindTimer?.Dispose();
-        surfaceBehindTimer = time.CreateTimer(_ => OnUiThread(Notify), null, SurfaceBehindAfter, Timeout.InfiniteTimeSpan);
+        surfaceBehindTimer = time.CreateTimer(_ => OnUiThread(ShowSurfaceBehind), null, SurfaceBehindAfter, Timeout.InfiniteTimeSpan);
         if (!surfaceBusy) StartSurface();
+    }
+
+    // The flip to "· Updating…" is mesh state. During a gesture each frame's own Notify is its one pane broadcast (P6): a frame
+    // that stalled past SurfaceBehindAfter let this timer broadcast a second time inside it (TIMER-BROADCAST-INSIDE-A-GESTURE-FRAME),
+    // so the flip reaches only the surface readers then. Outside a gesture the views still learn it through Notify.
+    private void ShowSurfaceBehind()
+    {
+        if (disposed) return;
+        if (Gesture is GestureState.Idle or GestureState.Busy) Notify();
+        else SurfaceChanged?.Invoke();
     }
 
     private void StartSurface()

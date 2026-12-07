@@ -17,6 +17,7 @@ public static class GestureFanoutTests
         DesktopChecks.Check("Fanout_SurfaceCompletionRefreshesNoPaneAndShowsTheSurface", CheckSurfaceCompletion);
         DesktopChecks.Check("Fanout_SurfaceRequestsCoalesceDuringAGesture", CheckSurfaceCoalescing);
         Pane("Fanout_EveryGestureFrameFansOutOnce", CheckEveryGesture);
+        DesktopChecks.Check("Fanout_AGestureFrameSlowerThanTheSurfaceTimerFansOutOnce", CheckSlowFrame);
     }
 
     private readonly record struct FrameCost(int Notifies, long Panes, int Selections, long ModelArea)
@@ -114,6 +115,113 @@ public static class GestureFanoutTests
         if (failures.Count > 0) throw new InvalidOperationException("Per gesture frame: " + string.Join("; ", failures));
     }
 
+    // GESTURE-FRAME-BROADCAST-FANOUT sibling (track M2): a drag frame that stalls past SurfaceBehindAfter with its build still
+    // running let the 250 ms timer call Notify inside that frame, a second pane broadcast (the full gate's red: one frame stalled
+    // about 540 ms under load). During a gesture the flip to "· Updating…" is mesh state: it reaches the surface readers
+    // (SurfaceChanged) and no pane. The clock is manual, so the stall is exact rather than a load accident.
+    private static void CheckSlowFrame()
+    {
+        var gate = new GatedSurfaces();
+        var time = new ManualClock();
+        using var controller = new WorkbenchController(surfaceCompute: gate.Compute, time: time);
+        var host = new ShellHost(controller);
+        var window = new Avalonia.Controls.Window { Content = host, Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            Settle(window);
+            Pump(host.OpenExampleAsync());
+            controller.Layout = ViewLayout.Four;
+            Settle(window);
+            PumpUntil(() => gate.Calls.Count > 0, "the first surface build");
+            gate.ReleaseUntilSettled(controller);
+            Settle(window);
+            var twist = controller.CurveFor("twist")!.Points;
+            var lane = twist[twist.Count / 2];
+            controller.Select(new Selection.Points([Ref(lane)]));
+            Settle(window);
+            Require(controller.BeginGesture(Ref(lane), GestureInput.Pointer), "fixture: the gesture did not begin");
+            int notifies = 0, surfaces = 0;
+            void Notified() => notifies++;
+            void SurfaceShown() => surfaces++;
+            controller.Changed += Notified;
+            controller.SurfaceChanged += SurfaceShown;
+            try
+            {
+                int calls = gate.Calls.Count;
+                controller.UpdateGesture(lane.SpanMeters, lane.Ordinate + 0.05, 20);   // opens the draft; its build is held
+                controller.FlushGestureFrame();
+                Settle(window);
+                PumpUntil(() => gate.Calls.Count > calls, "the drag's surface build");
+                int n = notifies, s = surfaces;
+                long panes = host.PaneRefreshes;
+                controller.UpdateGesture(lane.SpanMeters, lane.Ordinate + 0.10, 21);
+                controller.FlushGestureFrame();
+                time.Advance(WorkbenchController.SurfaceBehindAfter);   // the frame stalls past the timer with its build running
+                Settle(window);
+                Require(controller.SurfaceBehind, "fixture: the frame's build is not behind after the stall");
+                Require(notifies - n <= 1 && host.PaneRefreshes - panes <= 1,
+                    $"a frame slower than the surface timer: {notifies - n} Notify, {host.PaneRefreshes - panes} pane refreshes (limit 1/1)");
+                Require(surfaces > s, "the Updating… flip reached no surface reader (SurfaceChanged)");
+            }
+            finally
+            {
+                controller.Changed -= Notified;
+                controller.SurfaceChanged -= SurfaceShown;
+            }
+            Pump(controller.EndGestureAsync(GestureEnd.Escape));
+            gate.ReleaseUntilSettled(controller);
+            Settle(window);
+        }
+        finally { window.Close(); }
+    }
+
+    /// <summary>A clock the check advances: timestamps move only on <see cref="Advance"/>, which fires each timer then due.</summary>
+    private sealed class ManualClock : TimeProvider
+    {
+        private long now;
+        private readonly List<ManualTimer> timers = [];
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => now;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new ManualTimer(callback, state, now + dueTime.Ticks);
+            timers.Add(timer);
+            return timer;
+        }
+
+        public void Advance(TimeSpan by)
+        {
+            now += by.Ticks;
+            foreach (var timer in timers.Where(timer => !timer.Disposed && timer.Due <= now).ToList())
+            {
+                timer.Disposed = true;
+                timer.Callback(timer.State);
+            }
+        }
+
+        private sealed class ManualTimer(TimerCallback callback, object? state, long due) : ITimer
+        {
+            public TimerCallback Callback { get; } = callback;
+            public object? State { get; } = state;
+            public long Due { get; } = due;
+            public bool Disposed { get; set; }
+
+            // The controller replaces its surface timer rather than re-arming it (IssueSurface).
+            public bool Change(TimeSpan dueTime, TimeSpan period) => throw new NotSupportedException("the surface timer is never re-armed");
+
+            public void Dispose() => Disposed = true;
+            public ValueTask DisposeAsync()
+            {
+                Dispose();
+                return ValueTask.CompletedTask;
+            }
+        }
+    }
+
     private static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
@@ -139,7 +247,7 @@ public static class GestureFanoutTests
             return view;
         }
 
-        /// <summary>Releases each build as it starts until the controller's surface has settled.</summary>
+        /// <summary>Releases each build not yet released, as it starts, until the controller's surface has settled.</summary>
         public void ReleaseUntilSettled(WorkbenchController controller)
         {
             var deadline = DateTime.UtcNow.AddSeconds(30);
@@ -147,6 +255,7 @@ public static class GestureFanoutTests
             {
                 if (DateTime.UtcNow > deadline) throw new TimeoutException("the surface did not settle");
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                while (released < Calls.Count && Calls[released].Gate.Task.IsCompleted) released++;
                 if (released < Calls.Count) Release(released++);
                 else Thread.Sleep(2);
             }
