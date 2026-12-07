@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-07T23:45:12Z",
+  "generated": "2026-12-07T23:54:59Z",
   "audit": [
     {
       "actor": null,
@@ -48090,6 +48090,35 @@ window.AUDIT_DATA = {
         "branch": "tools/readiness-join-ring",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M99EX7ZEWZZSA69ABN4M93EC",
+      "shortname": "join-track-n1-readiness-ring",
+      "datetime": "2026-12-07T23:54:59Z",
+      "session": "claude-followups2-owner",
+      "prompt": "the join of tools/readiness-join-ring into main",
+      "summary": "Track N1: tools/readiness-ring.sh runs --readiness at each non-docs join after the test ring, fails on any FAIL not in tests/readiness-known-failures.txt (empty, pinned 0, each line cites its ruling), reports MISS/SKIP, LISTED-STALE, fails on missing/unterminated logs and stale exes; log in .tmp-readiness. Self-test 23/23 in join.json and CI docs job; two mutants killed. Real ring 133-134 s, 103 PASS / 0 FAIL x3. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-n1-readiness-ring/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join tools/readiness-join-ring into main locally (coordination-readiness-and-frame-followups)",
+      "done_when": "merge committed on main, gates and readiness step green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-07T23:46:26Z",
+      "duration_seconds": 513.0
     }
   ],
   "changes": [
