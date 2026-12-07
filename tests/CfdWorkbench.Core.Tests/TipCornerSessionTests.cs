@@ -29,6 +29,84 @@ internal static class TipCornerSessionTests
         Check("TipCorner_288_InteriorDragHoldsAtTheBlendStartLimit", T288_InteriorDragHoldsAtBlend);
         Check("TipCorner_288_TypedInteriorGroupMoveNamesTheMostThatKeepsTheBlend", T288_TypedGroupMove);
         Check("TipCorner_290_HeldDragSticksAtTheLimitAndFreesInside", T290_HeldDragSticks);
+        Check("TipCorner_293_HoldIsOnTheCrossingFramesPressToPointerLine", T293_HoldOnTheCrossingLine);
+    }
+
+    /// <summary>
+    /// Ruling 293 (refining 290): the held point is the last admitted point on the straight line from the press to the
+    /// pointer on the frame that first crosses the limit. Two drags of one interior point, flat minimum on LE and TE: drag A
+    /// approaches the limit 1 mm a frame on a ray that turns as it goes; drag B jumps past it in one frame in another
+    /// direction. Each hold is within 1 µm of its own crossing frame's press-to-pointer line and within 1 µm of the release
+    /// path's limit (<see cref="TipCornerMath.TryEffective"/>) along that line, and the two holds are at least 1 mm apart.
+    /// So the hold is neither the last free position (it stops short after a jump) nor the limit point nearest the pointer
+    /// (off the line when the line meets the limit obliquely); both were rejected by the ruling.
+    /// </summary>
+    private static void T293_HoldOnTheCrossingLine()
+    {
+        var cases = new (string Name, string Rail, double Span, double Aft)[]
+        {
+            ("flat LE", "leading", -0.005, 0.001),
+            ("flat TE", "trailing", -0.005, -0.001),
+        };
+        foreach (var c in cases)
+        {
+            using var session = NearFlatWing();
+            Definition accepted = Accepted(session);
+            var point = InteriorPoint(session, c.Rail);
+            int index = (c.Rail == "leading" ? Planform.View(Bytes(session), "Accepted", 0).Leading : Planform.View(Bytes(session), "Accepted", 0).Trailing)
+                .Points.ToList().FindIndex(p => p.Id == point.Id);
+            double halfSpan = point.SpanMeters / point.Eta;
+
+            // The hold of a drag whose frames go to the given pointer offsets (metres from the press): the first held frame,
+            // checked against its own press-to-pointer line and the release-path limit along it.
+            (double Span, double Aft) Hold(string drag, IEnumerable<(double Span, double Aft)> pointer, out (double Span, double Aft) crossing)
+            {
+                var draft = session.BeginPointGesture(Id(), c.Rail, point.Id);
+                long generation = draft.Generation;
+                GestureFrame? first = null;
+                crossing = default;
+                foreach (var offset in pointer)
+                {
+                    var frame = session.UpdatePointGesture(draft.Id, generation, point.SpanMeters + offset.Span, point.Ordinate + offset.Aft);
+                    generation = frame.Draft.Generation;
+                    if (frame.Limit is null) continue;
+                    first = frame;
+                    crossing = offset;
+                    break;
+                }
+                True(first?.Limit is { Kind: GestureLimitKind.TipMinimum }, $"{c.Name} {drag}: the drag holds at the flat minimum: {first?.Limit}");
+                Definition held = FoilSource.Parse(first!.Draft.Bytes).Definition!;
+                double[] at = held.Curves[c.Rail].Points[index];
+                double dSpan = at[0] * halfSpan - point.SpanMeters, dAft = at[1] - point.Ordinate;
+                double line = Math.Sqrt(crossing.Span * crossing.Span + crossing.Aft * crossing.Aft);
+                double uSpan = crossing.Span / line, uAft = crossing.Aft / line;
+                double offLine = Math.Abs(dSpan * uAft - dAft * uSpan), along = dSpan * uSpan + dAft * uAft;
+                Definition Along(double meters)
+                {
+                    var curve = held.Curves[c.Rail];
+                    var points = curve.Points.Select(p => (double[])p.Clone()).ToArray();
+                    points[index][0] += uSpan * meters / halfSpan; points[index][1] += uAft * meters;
+                    return held with { Curves = new Dictionary<string, Curve>(held.Curves, StringComparer.Ordinal) { [c.Rail] = curve with { Points = points } } };
+                }
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"MEASURE hold-293 {c.Name} {drag}: crossing pointer ({crossing.Span * 1e3:F3}, {crossing.Aft * 1e3:F3}) mm, held ({dSpan * 1e3:F4}, {dAft * 1e3:F4}) mm, {along * 1e3:F4} mm along the line, {offLine * 1e6:F4} µm off it"));
+                True(offLine <= 1e-6, $"{c.Name} {drag}: the hold is {offLine * 1e6:F3} µm off the crossing frame's press-to-pointer line");
+                True(along > 1e-4 && TipCornerMath.TryEffective(held) is not null, $"{c.Name} {drag}: the release admits the hold, {along * 1e3:F4} mm along the line");
+                True(TipCornerMath.TryEffective(Along(1e-6)) is null, $"{c.Name} {drag}: the hold is within 1 µm of the release-path limit along the line");
+                session.Cancel(draft.Id);
+                True(Accepted(session).Curves[c.Rail].Points[index].AsSpan().SequenceEqual(accepted.Curves[c.Rail].Points[index]), $"{c.Name} {drag}: the cancel keeps the bytes");
+                return (dSpan, dAft);
+            }
+
+            // A: a constant span offset with the ordinate growing 1 mm a frame, so the line turns until the frame that crosses.
+            var a = Hold("A gradual", Enumerable.Range(1, 200).Select(k => (c.Span, k * c.Aft)), out var crossA);
+            // B: one frame past A's crossing, 30 mm the other way in span, so its line points about 13° away from A's.
+            var b = Hold("B jump", [(-6 * c.Span, 3 * crossA.Aft)], out var crossB);
+            double turn = Math.Abs(Math.Atan2(crossA.Span * crossB.Aft - crossA.Aft * crossB.Span, crossA.Span * crossB.Span + crossA.Aft * crossB.Aft)) * 180 / Math.PI;
+            True(turn > 5, $"{c.Name}: the two crossing frames point in different directions ({turn:F2}°)");
+            double apart = Math.Sqrt((a.Span - b.Span) * (a.Span - b.Span) + (a.Aft - b.Aft) * (a.Aft - b.Aft));
+            True(apart >= 1e-3, $"{c.Name}: the two holds are {apart * 1e3:F3} mm apart, not at least 1 mm");
+        }
     }
 
     /// <summary>
