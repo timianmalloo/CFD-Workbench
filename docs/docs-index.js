@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "800381654f7d1f8db997ee67e05fa791e3effec7861b66dda51b744bc0dea709"
+      "sourceSha256": "14bb4b598607f5ed497a560bd03f7a597461104ce08c1c2988ea6d1014bf53d6"
     },
     {
       "id": "domain-experts",
@@ -21934,6 +21934,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "a569a58cd068796b119fa83878c2efbd3a3480cd33b0c667db16cf84c21dc79f"
     },
     {
+      "id": "proof-track-k-readiness",
+      "path": "docs/proof/track-k-readiness/README.md",
+      "title": "Proof - track K: trustworthy readiness ring, release read-out, Ruling 293 pin",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups-owner",
+      "phase": "",
+      "reviewBy": "2026-12-21",
+      "reviewSuggested": [],
+      "summary": "Track K's evidence: the Ruling 293 pin and its two mutants, the off-thread-commit wait (red that fails every time, the source scan, 7+7 alternating runs), the triage of main's readiness failures, the release read-out red and green, and the ring counts; track K2's classification of the four checks that failed every run, the Ruling 294 detectors, the alone-run READINESS-MISS table and two rings; track K3's Ruling 295 red and green, the SETTLE sweep with its allowlist, the source scan widened to every Desktop test file, three rings and the full gate. Scripts here reproduce each run; logs are kept outside git (see Logs).",
+      "tags": [
+        "proof",
+        "testing",
+        "desktop",
+        "readiness"
+      ],
+      "links": [
+        {
+          "to": "coordination-held-drag-followups",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "d87bc9fa069dfe027941986ca71abe2c8dd55e960b3799c1e7d46535e14faef1"
+    },
+    {
       "id": "proof-u1fix-red-runs",
       "path": "docs/proof/u1fix-red-runs.md",
       "title": "U1FIX app-shell repair proof",
@@ -27013,7 +27039,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  s[\"CAD plan view, sharp corners\"] --> e{\"How?\"}\n  e -- \"Type a radius\" --> f{\"Fits? (flat ≥ min, blend on edge, Certified)\"}\n  e -- \"Drag a radius handle\" --> f\n  e -- \"Corner shape ▾ Round tip\" --> r[\"Radii derived so flat = min\"]\n  e -- \"Drag a corner\" --> c{\"Flat ≥ min with current radii?\"}\n  f -- yes --> ok[\"Commit (1 undo step); outline, comb, 3D refresh\"]\n  f -- no --> no[\"Row error rail: largest that fits + Use max; nothing changed\"]\n  no -- \"Use max\" --> ok\n  no -- \"Escape\" --> s\n  c -- yes --> ok\n  c -- no --> lim[\"Drag stops at the limit (existing limit-in-gesture behaviour)\"]\n  r --> ok"
         }
       ],
-      "sourceSha256": "8b46161631fcf8e5eb145ef888fb1336015a745f30a67e02d4fc9afd99d477b2"
+      "sourceSha256": "e66e088efbccd61d868faeb55b460bb6b7ff99436bd5b45e7f8bb293d36e567f"
     },
     {
       "id": "threat-model",
@@ -27632,6 +27658,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-spike-cad-01"
     },
     {
+      "id": "surface-proof-track-k-readiness-readme",
+      "path": "docs/proof/track-k-readiness/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-track-k-readiness"
+    },
+    {
       "id": "surface-proof-wsl-area5-build-readme",
       "path": "docs/proof/wsl-area5-build/README.html",
       "title": "Readme",
@@ -27760,5 +27794,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "4c3b2895a4f9b70505ea52864c99956c5bc57442f54310e0c8b633df4c6fa2dd"
+  "graphSha256": "d9d4b3ce0d92ca107caeca1014cf94c2460bf4aa49f9a6478ce60a00af0e9330"
 };

@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-07T20:14:04Z",
+  "generated": "2026-12-07T20:23:25Z",
   "audit": [
     {
       "actor": null,
@@ -47846,6 +47846,35 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-07T20:11:28Z",
       "duration_seconds": 156.0
+    },
+    {
+      "id": "al-01M992STYC574GFG79H1C2X9PS",
+      "shortname": "join-track-k-readiness",
+      "datetime": "2026-12-07T20:23:25Z",
+      "session": "claude-followups-owner",
+      "prompt": "the join of fix/readiness-ring into main",
+      "summary": "Track K (K, K2, K3): Ruling 293 pinned in Core (two mutants killed); typed values and Use clicks wait for the off-thread commit, Pump/WaitIdle throw on timeout; SETTLE source scan over every Desktop test file with 123 reviewed settle-only notes pinned; 22 named checks 0 failures in 7 alternating runs vs main 20; release hover read-out uses the current pointer; 8 stale readiness checks updated with quoted authority (Rulings 269, 277, 294, 295, DESIGN.md, rounded-wing-tips 3.3). Readiness ring 103 PASS / 0 FAIL x3 (main 10-11 FAIL). Three timing budgets miss alone (follow-ups). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-k-readiness/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join fix/readiness-ring into main locally (coordination-held-drag-followups)",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-07T20:14:52Z",
+      "duration_seconds": 513.0
     }
   ],
   "changes": [
