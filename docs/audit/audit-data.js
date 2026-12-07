@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-07T17:21:06Z",
+  "generated": "2026-12-07T18:10:58Z",
   "audit": [
     {
       "actor": null,
@@ -47717,6 +47717,45 @@ window.AUDIT_DATA = {
         "speedup": 1.0,
         "peak_concurrency": 1
       }
+    },
+    {
+      "id": "al-01M98TM4AHTXGX3T6WH70YWBKQ",
+      "shortname": "plan the follow-ups with /prepare-for-coordination then execute",
+      "datetime": "2026-12-07T18:00:29Z",
+      "session": "prompt-log",
+      "prompt": "plan the follow-ups with /prepare-for-coordination then execute",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01M98V79YH8JVDCQF2YYGBQ8R2",
+      "shortname": "coordination-held-drag-followups",
+      "datetime": "2026-12-07T18:10:58Z",
+      "session": "claude-followups-owner",
+      "prompt": "plan the follow-ups with /prepare-for-coordination then execute",
+      "summary": "Two serial tracks: K (readiness ring trustworthy: off-thread-commit wait + source-scan control, triage of main's failures, release hover read-out, Ruling 293 pin with two mutants) then M (moving-drag pane refresh, synchronous per Ruling 292). Struck: L (Ruling 293 alone), item 4 alone, items 2/3 split, K||M. Ruling 293 (operator): the hold is on the crossing frame's press-to-pointer line. Test Architect BLOCK, 9 conditions applied.",
+      "kind": "skill",
+      "skill": "prepare-for-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/held-drag-followups.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Coordination plan for the five held-drag follow-ups",
+      "done_when": "plan md+html committed, Test Architect conditions applied",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-07T18:00:29Z",
+      "duration_seconds": 629.0
     }
   ],
   "changes": [
@@ -52084,6 +52123,24 @@ window.AUDIT_DATA = {
       "to": "unknown",
       "kind": "ruling",
       "ref": "req-01M8ZF8S56716GSPECXNHTJBAV",
+      "session": "operator"
+    },
+    {
+      "id": "mail-01M98TZJMDNNT8Y1F9RQ8HZC1S",
+      "ts": "2026-12-07T18:06:44Z",
+      "from": "claude-followups-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M98TZJKYT6G4DGSZ3V59DFV9",
+      "session": "claude-followups-owner"
+    },
+    {
+      "id": "mail-01M98TZRNZY61QEW8C4STJ0A92",
+      "ts": "2026-12-07T18:06:51Z",
+      "from": "operator",
+      "to": "claude-followups-owner",
+      "kind": "ruling",
+      "ref": "req-01M98TZJKYT6G4DGSZ3V59DFV9",
       "session": "operator"
     }
   ]

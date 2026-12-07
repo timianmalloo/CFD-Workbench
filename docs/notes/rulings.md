@@ -2151,3 +2151,9 @@ Ruled interactively by the operator on 2026-12-03. Spec A7 (plan view >= 60 fps 
 Ruled interactively by the operator on 2026-12-07, under Ruling 291. Track J's change 3 (panes and live estimates refreshed after the frame, lag at most one frame) made the moving drag slower (free p95 about 117 to 131 ms), because a one-frame cap still refreshes every frame in a second layout and render pass. It is not landed; it stays on branch perf/moving-drag-frame-coalesce for reference. Panes and estimates stay synchronous during a drag. The remaining moving-frame cost (about 41 ms of pane and estimate refresh) is a follow-up: refresh only what changed in each pane. Spec A7 stays not met for the moving frame.
 
 - request: req-01M8ZF8S56716GSPECXNHTJBAV · ruled by: operator · at: 2026-12-07T16:45:22Z
+
+### Ruling 293 — A held drag sticks where the press-to-pointer line meets the limit on the crossing frame
+
+Ruled interactively by the operator on 2026-12-07, refining Ruling 290. When an interior LE or TE point drag first crosses the flat-minimum or blend-start limit, the held point is the last admitted point on the straight line from the press to the pointer on that crossing frame (the existing HoldAtCorner search). Later frames past the limit keep it (Ruling 290). So the stop point depends on the pointer's direction on the crossing frame (measured: 15.27 mm approached gradually, 13.26 mm after re-entering and jumping past in one move); both are on the limit, and this is intended. Rejected: the limit point nearest the pointer (a new constrained search on the crossing frame) and the last free position (stops short after a jump). The spec states the rule in one sentence, and a Core check pins it: two drags with different crossing directions hold at different points, each on its own press-to-pointer line, each at the limit.
+
+- request: req-01M98TZJKYT6G4DGSZ3V59DFV9 · ruled by: operator · at: 2026-12-07T18:06:50Z
