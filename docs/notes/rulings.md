@@ -2145,3 +2145,9 @@ Ruled interactively by the operator on 2026-12-03, refining Rulings 285 and 288.
 Ruled interactively by the operator on 2026-12-03. Spec A7 (plan view >= 60 fps while dragging, rounded-wing-tips.md:257) is not met and stays the target. T_TC_Perf_PlanHeldDragFrameMeasured takes regression ceilings at the measured p95 + 20 % (held 31.8 ms, free 194.8 ms, warm frames, MainWindow, RenderScaling), and the spec row is marked not met with those numbers. A new track works on the moving frame: panes and estimates coalesced during a drag (the read-out may lag by one frame), the plan drawn once per move, and no hover read-out mid-drag. Each ceiling is lowered to what that track measures.
 
 - request: req-01M8Z8KK86TGYAVC5QYPPZ9M1D · ruled by: operator · at: 2026-12-04T01:29:09Z
+
+### Ruling 292 — Pane and estimate coalescing with a one-frame lag is dropped; partial pane refresh is a follow-up
+
+Ruled interactively by the operator on 2026-12-07, under Ruling 291. Track J's change 3 (panes and live estimates refreshed after the frame, lag at most one frame) made the moving drag slower (free p95 about 117 to 131 ms), because a one-frame cap still refreshes every frame in a second layout and render pass. It is not landed; it stays on branch perf/moving-drag-frame-coalesce for reference. Panes and estimates stay synchronous during a drag. The remaining moving-frame cost (about 41 ms of pane and estimate refresh) is a follow-up: refresh only what changed in each pane. Spec A7 stays not met for the moving frame.
+
+- request: req-01M8ZF8S56716GSPECXNHTJBAV · ruled by: operator · at: 2026-12-07T16:45:22Z
