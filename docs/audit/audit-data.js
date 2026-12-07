@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-07T18:10:58Z",
+  "generated": "2026-12-07T19:36:25Z",
   "audit": [
     {
       "actor": null,
@@ -47756,6 +47756,36 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-07T18:00:29Z",
       "duration_seconds": 629.0
+    },
+    {
+      "id": "al-01M9903RSBD094F6MRVKW17912",
+      "shortname": "track-k2-readiness",
+      "datetime": "2026-12-07T19:36:25Z",
+      "session": "track-k2",
+      "prompt": "Track K2: classify and fix the four readiness checks that fail every run (red first or by quoting the line that changed the behaviour), apply Ruling 294 with negative controls, run each READINESS-MISS check alone x3, two rings, update the proof note, register the proof-log-under-cleared-dir class.",
+      "summary": "All four were stale checks, none a product defect. Fixed by authority: Analysis_FourViews (DESIGN.md s5 item 2 / Ruling 277; bisect 14af0062 ActivityRail), SectionStep_Refused (Ruling 269; bisect b078b56c Compatible Fit), PlanCanvas_CrossingMarker (rounded-wing-tips.md s3.3; bisect c2a8787f/03ba39bf). ContextMenu_MakeAnchor: no authority line, decision request req-01M98ZG588W0EGQ0QCVH8VN4V4, left failing. Ruling 294 applied (015110f8), both negative controls red. MISS alone x3: orbit p95 35.98/42.36/36.33 vs 33, section release freeze 90.5/118.9/106.2 vs 50, side arrow pan 0.73/14.35/17.44 vs 8; budgets unchanged. Rings: 102 PASS / 1 FAIL / 0 SKIP / 2 MISS, twice. Register: PROOF-LOG-UNDER-CLEARED-DIR. check-docs fails only on the proof note's index drift (docs-graph sync is K3 scope).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": "claude-opus-5.5",
+      "artifacts": [
+        "docs/proof/track-k-readiness/README.md",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "K exit items 3 and 5 (partly): the four every-run failures classified and fixed or ruled; Ruling 294 applied; MISS measured alone; two rings; proof note and register updated.",
+      "done_when": "each of the four has a quoted mechanism and is fixed by its authority line or has an open decision request; Ruling 294 detectors with both negative controls observed failing; MISS table; 2 ring counts by name; register entry; commits on fix/readiness-ring",
+      "tier": "T1",
+      "started_at": "2026-12-07T19:06:04Z",
+      "duration_seconds": 1821.0,
+      "git": {
+        "sha": "1abff7ac0db7f98a30496ccc6687f81fb3b86638",
+        "short": "1abff7ac0",
+        "branch": "fix/readiness-ring",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -52142,6 +52172,24 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01M98TZJKYT6G4DGSZ3V59DFV9",
       "session": "operator"
+    },
+    {
+      "id": "mail-01M98WPK2KP950P0JQ3D162G8F",
+      "ts": "2026-12-07T18:36:47Z",
+      "from": "track-k",
+      "to": "claude-followups-owner",
+      "kind": "decision-request",
+      "ref": "req-01M98WPK28B9P4VHQPX2SEAG0G",
+      "session": "track-k"
+    },
+    {
+      "id": "mail-01M98XZ5K779AXGFZQ54CAQPYF",
+      "ts": "2026-12-07T18:58:57Z",
+      "from": "claude-followups-owner",
+      "to": "track-k",
+      "kind": "ruling",
+      "ref": "req-01M98WPK28B9P4VHQPX2SEAG0G",
+      "session": "claude-followups-owner"
     }
   ]
 };
