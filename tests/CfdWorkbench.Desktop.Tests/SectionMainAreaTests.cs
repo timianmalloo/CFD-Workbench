@@ -39,10 +39,11 @@ public static class SectionMainAreaTests
         {
             DesktopChecks.Check("SectionMainArea_Tabs_PlanSectionFoilSource_SampleGone", () =>
             {
-                var (_, host, window) = shared.Value;
+                var (controller, host, window) = shared.Value;
                 string[] ids = host.LayoutFactory.MainDocumentDock.VisibleDockables!.Select(d => d.Id).ToArray();
                 Equal("model,section,foil-source", string.Join(",", ids), "the main-area documents");
-                Equal("example.foil,Section,Foil source", string.Join(",", host.LayoutFactory.MainDocumentDock.VisibleDockables!.Select(d => d.Title)), "the tab titles (F-22 loaded filename + COPY-404 Section)");
+                // DESIGN.md §5 (F-22, W7-SHELL a548bbad): "Plan (title `<fileName>[ •]` when open)": the dirty dot follows the document.
+                Equal($"example.foil{(controller.IsDirty ? " •" : "")},Section,Foil source", string.Join(",", host.LayoutFactory.MainDocumentDock.VisibleDockables!.Select(d => d.Title)), "the tab titles (F-22 loaded filename + COPY-404 Section)");
                 Equal(true, host.LayoutFactory.FindDockable("section-sample") is null, "no Section sample document");
                 Equal(true, host.ModelView.FindControl<Control>("SectionViewport") is null && host.ModelView.FindControl<Control>("SectionReadout") is null,
                     "the Section sample controls are gone from the model area");

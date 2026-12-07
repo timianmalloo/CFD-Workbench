@@ -79,7 +79,8 @@ public static class PointsPaneTests
             box.Focus();
             box.Text = typed;
             Key(box, Avalonia.Input.Key.Enter);
-            Settle(window);
+            Pump(host.Properties.Pending);   // the typed step runs off the UI thread (SETTLE-BEFORE-OFF-THREAD-COMMIT)
+            WaitAssessed(controller, window);
             var point = controller.SectionCurve(SurfaceSide.Upper)!.Points.Single(item => item.Id == "cv-5");
             if (controller.Section!.Draft.StepCount != steps + 1 || point.SpanMeters != expected)
                 throw new InvalidOperationException($"steps {steps} → {controller.Section.Draft.StepCount}; x {point.SpanMeters:R}");
@@ -96,7 +97,8 @@ public static class PointsPaneTests
             box.Focus();
             box.Text = mm + " mm";
             Key(box, Avalonia.Input.Key.Enter);
-            Settle(window);
+            Pump(host.Properties.Pending);   // the typed step runs off the UI thread (SETTLE-BEFORE-OFF-THREAD-COMMIT)
+            WaitAssessed(controller, window);
             var point = controller.SectionCurve(SurfaceSide.Upper)!.Points.Single(item => item.Id == "cv-5");
             double expected = double.Parse(mm, System.Globalization.CultureInfo.InvariantCulture) / 1000 / chord;
             string strip = host.StatusStrip.Text;
