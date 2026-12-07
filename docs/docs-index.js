@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a9032b2fb2b88dd2a04e3e407e7bd9a27411044cc9cdb1b054518fef3cf60cf9"
+      "sourceSha256": "800381654f7d1f8db997ee67e05fa791e3effec7861b66dda51b744bc0dea709"
     },
     {
       "id": "domain-experts",
@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "484fa936018c8e919d8c07b54516c7d261b0add8e1e6b24cfc6489a11f54f985"
+      "sourceSha256": "aea63476b3223b42a7b0b8fd6356ff29d8cc975184d3612fcb4da90502d492d9"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -13140,7 +13140,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e69227b71ea03cf2984e418330c96724032f621cd95bbbce37a563fa1c0132f9"
+      "sourceSha256": "5e03311abc2e7168c889ed694a8c38e3204b0f60476b56fb0cc436052c7afbba"
     },
     {
       "id": "coordination-held-drag-frame-fixes",
@@ -27760,5 +27760,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "8989223d0ef5fd4f33e7388d6c4b66060217b0e08ec4f66c85736c952146ac8b"
+  "graphSha256": "4c3b2895a4f9b70505ea52864c99956c5bc57442f54310e0c8b633df4c6fa2dd"
 };

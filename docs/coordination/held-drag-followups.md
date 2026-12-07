@@ -156,7 +156,18 @@ It also required a proof folder for each track. **Residual risk:** macOS frame t
 - **Ruling 294 (owner):** `SectionCommands_EveryRow` detects the dock toggle and Expander headers. This is test fidelity; the rule it checks is unchanged.
 - **The Test Architect's "one quiet ring" condition is replaced (owner).** Windows records no load (`load=not-recorded`), so under Ruling 81 every ring prints READINESS-MISS and no ring can be quiet on this machine. The intent is kept by running each Ruling 81 check that missed alone, 3 times, and reporting its measured value against its budget. Recording load on Windows is a proposed control for the operator.
 
+## Follow-ups (not started)
+**Readiness timing budgets missed with nothing else running** (track K2, 2026-12-07). Each check was run alone (`CFD_TEST_ONLY=<name> ... --readiness`, Release), 3 runs, on this ARM64 laptop at 200 %. The budgets are unchanged. Windows records no load, so these print READINESS-MISS under Ruling 81 rather than failing.
+
+| check | measured (3 runs) | budget | note |
+|---|---|---|---|
+| `Readiness_OrbitFrameP95Under33Ms` | 35.98, 42.36, 36.33 ms | 33 ms | missed 3/3; also missed in both K2 rings (42.46, 40.80 ms) |
+| `SectionReleaseFreeze` | 90.5, 118.9, 106.2 ms | 50 ms | missed 3/3; the check prints MISS but passes |
+| `Readiness_CameraStep_NoPaneRefresh_Under8Ms` | 0.73, 14.35, 17.44 ms | 8 ms | missed 2/3, `side_arrow_pan` only |
+
+Each needs its own investigation: attribute the frame (as track I did), then fix it or rule its budget. A Windows load source for Ruling 81 is a related proposal, because without one no ring on this machine is "quiet".
+
 ## Status
 | Completed | Remaining | Best next action |
 |---|---|---|
-| Plan committed; K (items 1, 2, 4, part of 3); Rulings 293, 294 | K2, K3, join K; M | wait for K2 |
+| Plan committed; K (items 1, 2, 4, part of 3); K2 (the four every-run failures); Rulings 293–295 | K3, join K; M | wait for K3 |
