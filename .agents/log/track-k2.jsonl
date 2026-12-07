@@ -1,0 +1,2 @@
+{"action": "add", "agent": "track-k2", "at": 1796671542.5361693, "deadline_at": 1796675142.5361693, "id": "req-01M98ZG588W0EGQ0QCVH8VN4V4", "kind": "request", "path": "-", "seq": 1, "session": "track-k2", "to": "claude-followups-owner", "type": "request", "wi": "WI-0"}
+{"at": 1796671542.5515776, "from": "track-k2", "kind": "decision-request", "mail_id": "mail-01M98ZG58QMTZ7BCXJ2GTQ8GPD", "ref": "req-01M98ZG588W0EGQ0QCVH8VN4V4", "session": "track-k2", "to": "claude-followups-owner", "type": "mail"}
