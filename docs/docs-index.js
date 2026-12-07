@@ -13116,7 +13116,7 @@ window.DOCS_INDEX = {
       "path": "docs/coordination/held-drag-followups.md",
       "title": "Coordination plan - held-drag follow-ups (readiness ring, release read-out, hold point, moving-frame panes)",
       "type": "plan",
-      "status": "proposed",
+      "status": "complete",
       "owner": "@claude-followups-owner",
       "phase": "",
       "reviewBy": "2026-12-21",
@@ -13140,7 +13140,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5e03311abc2e7168c889ed694a8c38e3204b0f60476b56fb0cc436052c7afbba"
+      "sourceSha256": "41600dc6f6504cf06b0a1d8621c3f8474234f3641f4d55bf7183c9f6e3500ecf"
     },
     {
       "id": "coordination-held-drag-frame-fixes",
@@ -27820,5 +27820,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "a6ea7252e6e5cf46583b6590e98b8d89c839df8f3bc3f2a310c0a9e2e9864332"
+  "graphSha256": "46a95f03e0a7e451bd571a1727ab1ec9941e80a07dadab6f370d2f575441e8c8"
 };

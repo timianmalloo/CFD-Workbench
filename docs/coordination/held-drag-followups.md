@@ -2,7 +2,7 @@
 id: coordination-held-drag-followups
 title: "Coordination plan - held-drag follow-ups (readiness ring, release read-out, hold point, moving-frame panes)"
 type: plan
-status: proposed
+status: complete
 owner: "@claude-followups-owner"
 tags: [coordination, worktrees, desktop, performance, testing]
 links:
@@ -167,7 +167,49 @@ It also required a proof folder for each track. **Residual risk:** macOS frame t
 
 Each needs its own investigation: attribute the frame (as track I did), then fix it or rule its budget. A Windows load source for Ruling 81 is a related proposal, because without one no ring on this machine is "quiet".
 
+## Planned vs actual (2026-12-07)
+All five follow-ups were done or decided. Both tracks were joined to local main, and every join gate was green:
+- K: 43b446e8, TESTS-GREEN 460 s.
+- M: 6ce4ad4d, TESTS-GREEN 467 s.
+
+| track | budget | spent (harness count) | result | deviation |
+|---|---|---|---|---|
+| K (readiness, read-out, Ruling 293) | ≤150 calls, ≤4 h | 171 calls, 3194 s (no closing entry, so not audited) | Ruling 293 pinned (two mutants killed). Off-thread-commit waits; `Pump` throws. 22 checks: 0 failures in 7 runs, against main's 20. Release read-out fixed. 3 of 8 triaged failures fixed | **Budget fired.** Five items, slow rings and 7+7 runs in one session. Its end-state gate deleted its logs (`run-tests.sh:27`, class PROOF-LOG-UNDER-CLEARED-DIR). Split into K2 and K3 |
+| K2 (four every-run failures) | ≤100 | 150 calls (it reported about 98), 1821 s | All 4 were stale checks: three fixed with the authority quoted, one ruled (295). Ruling 294's detectors, with negative controls. MISS table taken alone | **Over by 50 %, and under-reported.** Later briefs said "as the harness counts them" |
+| K3 (sweep, close K) | ≤100 + ≤25 | 85 + 13 calls, 1760 + 156 s | Ruling 295 landed. 123 sites classified (5 fixed, 118 allowlisted), and the source scan covers every Desktop test file. Readiness 103 PASS / 0 FAIL ×3. Test Architect join review: pin the allowlist count, fix 2 reasons, both done | within budget |
+| M (moving-drag panes) | ≤150 | 160 calls, 2836 s (no closing entry, so not audited) | Attribution re-taken (−4.1 %). ModelArea skips Setup mid-drag (free p95 about −6.6 ms). Properties writes each unchanged value once (77 → 1), with no measurable gain. Byte-identical across 4,015 lines. Free ceiling 161.6 → 151.1 | **Budget fired. 2 of 3 gates red** on the fan-out check, left to M2 |
+| M2 (fan-out red, close M) | ≤110 + ≤35 | 96 + 13 calls, 2520 + 1563 s | **Not M's regression.** Main also fails 1/5 under gate load: a 500 ms frame stall lets the surface timer `Notify` a second time (TIMER-BROADCAST-INSIDE-A-GESTURE-FRAME). Ruling 296: `SurfaceChanged` during a gesture, pinned red 3/3 → green. 3 calibration gates green | within budget |
+
+**A7 (≥ 60 fps) is not met.** These are the moving-drag numbers at the 95th percentile, from the gate tail:
+
+| Point | Free p95 |
+|---|---|
+| Plan start | 132.9 ms |
+| M's 3 calibration gates | 115–127 ms |
+| M's join | 122.8 ms |
+
+The panes, estimates and render pass account for the rest of the frame (attribution in the A7 note).
+
+**Did the division pay?**
+- **The serial K → M order paid.** M's numbers were taken on a quiet machine, and K's readiness state was the baseline M was held to.
+- **Splitting K paid.** Three short sessions each converged, where one long session ran out of budget and lost its logs.
+- **The owner's misreading cost one probe cycle.** I treated the fan-out red as M's regression because about 12 main gates had been clean. Those clean gates only showed the failure is rare: main failed 1/5 under the same load. A regression call needs both trees under the same load (the reproducer M2 built).
+
+**The plan's misses:**
+- (a) Budgets were too low for tracks whose evidence is slow readiness rings.
+- (b) Agents under-count their own tool calls (K2: 98 reported against 150).
+- (c) The gate clears `.tmp-tests/`, which wiped a proof's logs.
+- (d) The owner committed past a red `check-docs` (GATE-RESULT-NOT-CONSUMED).
+
+**Follow-ups (new):**
+- **Held frame about 2 ms slower since M.** Gate p95 was 16.0–17.4 ms before (J, K) and 16.7–20.7 ms after (M's gates and join). The join read 20.72 against a 20.9 ms ceiling. This is unmeasured, either noise or cost from 926d877a/46c22290. Attribute the held frame on both trees under the same load. Until then, a held-ceiling red in a gate needs reading as possible load first.
+- **Moving frame:** the estimates (14.8 ms, Core, needs a seam), 11 accepted-state reads per free frame, and the status-strip icon re-parse.
+- **The 500 ms frame stall:** cause unmeasured (garbage collection or the scheduler).
+- **Outside a gesture**, the surface timer still calls `Notify`.
+- **Scan blind spots:** `MenuItem.ClickEvent`, `Command.Execute`, and proxy wait loops.
+- **Readiness rot:** proposed controls are a weekly report-only ring with a diff by name, and a Windows load source for Ruling 81.
+
 ## Status
 | Completed | Remaining | Best next action |
 |---|---|---|
-| Plan committed; K (items 1, 2, 4, part of 3); K2 (the four every-run failures); Rulings 293–295 | K3, join K; M | wait for K3 |
+| K (K, K2, K3) and M (M, M2) joined to local main 6ce4ad4d. Rulings 293–296 | push (ask). Follow-ups above | ask before pushing main |

@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-07T22:30:48Z",
+  "generated": "2026-12-07T22:31:44Z",
   "audit": [
     {
       "actor": null,
@@ -47954,6 +47954,66 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-07T22:22:09Z",
       "duration_seconds": 519.0
+    },
+    {
+      "id": "al-01M99A4SDV1GAXZA0V3P0SW168",
+      "shortname": "coordinate-held-drag-followups",
+      "datetime": "2026-12-07T22:31:44Z",
+      "session": "claude-followups-owner",
+      "prompt": "plan the follow-ups with /prepare-for-coordination then execute",
+      "summary": "Tracks K (split K/K2/K3: readiness ring 103 PASS 0 FAIL x3 from 10-11 FAIL, off-thread-commit waits + pinned source scan, 8 stale checks with quoted authority, release read-out, Ruling 293 pin) and M (split M/M2: Setup not re-read mid-drag, Properties unchanged writes 77->1, Ruling 296 surface timer never broadcasts twice in a gesture frame) joined to local main, gates green. A7 not met (moving p95 ~115-127 ms). Rulings 293-296. Misses: budgets too low for ring-heavy tracks, agents under-count calls, gate cleared proof logs, owner committed past a red check-docs, owner misread a pre-existing flake as a regression.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/held-drag-followups.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Plan and execute the five held-drag follow-ups",
+      "done_when": "every track joined with a green gate or ruled; planned vs actual recorded; push asked",
+      "tier": "T2",
+      "fan_out": 0,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-07T22:20:32Z",
+      "duration_seconds": 672.0,
+      "agent_runs": [
+        {
+          "agent": "track-k2",
+          "started_at": "2026-12-07T19:06:04Z",
+          "ended_at": "2026-12-07T19:36:25Z",
+          "duration_seconds": 1821.0,
+          "calls": 150,
+          "budget_calls": 100,
+          "over_budget": true
+        },
+        {
+          "agent": "track-k3",
+          "started_at": "2026-12-07T19:37:22Z",
+          "ended_at": "2026-12-07T20:14:04Z",
+          "duration_seconds": 2202.0,
+          "calls": 98,
+          "budget_calls": 125,
+          "over_budget": false
+        },
+        {
+          "agent": "track-m2",
+          "started_at": "2026-12-07T21:12:04Z",
+          "ended_at": "2026-12-07T22:21:19Z",
+          "duration_seconds": 4155.0,
+          "calls": 109,
+          "budget_calls": 145,
+          "over_budget": false
+        }
+      ],
+      "parallelism": {
+        "agent_seconds": 8178.0,
+        "span_seconds": 8178.0,
+        "speedup": 1.0,
+        "peak_concurrency": 1
+      }
     }
   ],
   "changes": [
