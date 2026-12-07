@@ -147,7 +147,16 @@ It must kill two mutants, each FAIL line quoted: (a) hold at the last free posit
 
 It also required a proof folder for each track. **Residual risk:** macOS frame times and readiness rings; the Desktop harness never runs in CI; load thresholds are calibrated on one ARM64 laptop.
 
+## Boundary corrections during execution (owner)
+- **K split into K → K2 → K3 (2026-12-07).** K's budget fired: 171 calls against 150. K landed items 1, 2 and 4, part of item 3 (3 of 8 failures fixed), and the proof note. Then its end-state `run-tests.sh` deleted K's ring logs (`tools/run-tests.sh:27` does `rm -rf .tmp-tests`).
+  - **Why the estimate was wrong:** five items, each needing slow readiness rings plus alternating 7+7 runs, in one session.
+  - **K2** (≤100 calls): the four deterministic failures, the Ruling 294 check update, and the MISS substitute.
+  - **K3** (≤100 calls): the 75-site sweep, widening the source scan, the end rings, the full gate and the close.
+  - All logs go under the session scratch folder, never `.tmp-tests/`.
+- **Ruling 294 (owner):** `SectionCommands_EveryRow` detects the dock toggle and Expander headers. This is test fidelity; the rule it checks is unchanged.
+- **The Test Architect's "one quiet ring" condition is replaced (owner).** Windows records no load (`load=not-recorded`), so under Ruling 81 every ring prints READINESS-MISS and no ring can be quiet on this machine. The intent is kept by running each Ruling 81 check that missed alone, 3 times, and reporting its measured value against its budget. Recording load on Windows is a proposed control for the operator.
+
 ## Status
 | Completed | Remaining | Best next action |
 |---|---|---|
-| Layer measured, Ruling 293, plan, Test Architect conditions applied | commit, K, M | row 4 |
+| Plan committed; K (items 1, 2, 4, part of 3); Rulings 293, 294 | K2, K3, join K; M | wait for K2 |

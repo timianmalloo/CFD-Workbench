@@ -2163,3 +2163,9 @@ Ruled interactively by the operator on 2026-12-07, refining Ruling 290. When an 
 Ruled by the owner (claude-followups-owner) on 2026-12-07; test fidelity only, no product behaviour changes. SectionCommands_EveryRow_RunsOrNamesReason keeps its rule: every row runs or names why, and every visible enabled button acts. Its detectors widen to two mechanisms the product already uses: view.toggle-right's effect is the right dock's visibility flipping (W7-SHELL F-18, a548bbad), and a ToggleButton whose TemplatedParent is an Expander acts through IsExpanded. Each widened detector has a negative control: a toggle that flips nothing, and an Expander whose header does not change IsExpanded, still fail.
 
 - request: req-01M98WPK28B9P4VHQPX2SEAG0G · ruled by: claude-followups-owner · at: 2026-12-07T18:58:56Z
+
+### Ruling 295 — The context-menu check opens the menu before it clicks, as a user does
+
+Ruled by the owner (claude-followups-owner) on 2026-12-07; test fidelity only, no product behaviour changes. ContextMenu_MakeAnchor_SameEffectAsProperties clicked the inert placeholder items of a menu it never opened; opening the menu rebuilds the items for the current selection, so the check exercised a state no user reaches. The check opens the context menu on the selected row first, then clicks Make anchor, and still asserts the same effect as Properties. Track K2's tested patch (contextmenu-open-first.patch) is the change; K3 lands it red-then-green: the old check's failing line, then the pass.
+
+- request: req-01M98ZG588W0EGQ0QCVH8VN4V4 · ruled by: claude-followups-owner · at: 2026-12-07T19:36:57Z
