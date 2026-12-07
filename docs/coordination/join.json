@@ -4,6 +4,8 @@
     ["python3", "docs/ai-forward-pack/scripts/conductor-join.py", "--self-test"],
     ["python3", "tools/check-docs.py"],
     ["tools/join-ring.sh"],
+    ["tools/readiness-ring.sh"],
+    ["tools/readiness-ring.sh", "--self-test"],
     ["python3", "docs/ai-forward-pack/scripts/xaml-token-lint.py", "--root", ".", "src/CfdWorkbench.Desktop"],
     ["python3", "tools/check-event-subscribers.py"]
   ],
