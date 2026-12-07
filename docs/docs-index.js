@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4c627a9bd8ec5fac52d84f33a8573e04b1cb925481d5bac1087d963b98daaa87"
+      "sourceSha256": "2e2fc720fa1bfa3cd927f46a4ec6fe29d3b232f7b133d7749b4b1777a69a2682"
     },
     {
       "id": "domain-experts",
@@ -22017,6 +22017,33 @@ window.DOCS_INDEX = {
       "sourceSha256": "5b6df17865fe04affad3ccd6efa203ddd940296719925442c534151ae941469b"
     },
     {
+      "id": "proof-track-n1-readiness-ring",
+      "path": "docs/proof/track-n1-readiness-ring/README.md",
+      "title": "Track N1: the readiness ring runs at each code join (Ruling 297)",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@pc-laptop-leader",
+      "phase": "readiness",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "tools/readiness-ring.sh runs the Desktop readiness tier in Release as a join.json check, fails on an unlisted FAIL, reports MISS and SKIP; 23/23 self-test cases, two mutants killed, three real rings 103 PASS / 0 FAIL at about 134 s.",
+      "tags": [
+        "readiness",
+        "join",
+        "ring",
+        "ruling-297",
+        "bash"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ed8875a69f0d4cfc5207921716370bcdc5619d033a35f42060d5f14958b55f24"
+    },
+    {
       "id": "proof-u1fix-red-runs",
       "path": "docs/proof/u1fix-red-runs.md",
       "title": "U1FIX app-shell repair proof",
@@ -27859,5 +27886,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "47756a03e7ee3b4ce7d5285fa1c934b3ed9ab5b5305f02d30de9ef8be7461aa3"
+  "graphSha256": "dabcaa0dafdfbfe00a20f879bf9bcba0a68004a2968035f6794a32b9334cfa2f"
 };

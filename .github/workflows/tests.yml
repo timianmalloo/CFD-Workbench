@@ -52,3 +52,5 @@ jobs:
         run: python3 -m pip install --quiet jsonschema pyyaml
       - name: Documentation graph and repository checks
         run: python3 tools/check-docs.py
+      - name: Readiness-ring step self-test (Ruling 297)
+        run: bash tools/readiness-ring.sh --self-test
