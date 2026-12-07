@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "14bb4b598607f5ed497a560bd03f7a597461104ce08c1c2988ea6d1014bf53d6"
+      "sourceSha256": "4735b852d8d7027ec2ab2afa694eb0f76d314a187c148efd89b8a4963869e989"
     },
     {
       "id": "domain-experts",
@@ -21960,6 +21960,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "d87bc9fa069dfe027941986ca71abe2c8dd55e960b3799c1e7d46535e14faef1"
     },
     {
+      "id": "proof-track-m-panes",
+      "path": "docs/proof/track-m-panes/README.md",
+      "title": "Proof - track M: moving-drag pane refresh",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups-owner",
+      "phase": "",
+      "reviewBy": "2026-12-21",
+      "reviewSuggested": [],
+      "summary": "Track M's evidence: the free-frame attribution re-taken on main after track K, the pane-refresh count check (red on main, green per change), the byte-identical capture against main, before and after numbers from quiet --perf-ceilings runs, three full gates with the recomputed ceilings, and three readiness rings. Logs stay outside git (see Logs).",
+      "tags": [
+        "proof",
+        "performance",
+        "desktop",
+        "held-drag"
+      ],
+      "links": [
+        {
+          "to": "coordination-held-drag-followups",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "5b6df17865fe04affad3ccd6efa203ddd940296719925442c534151ae941469b"
+    },
+    {
       "id": "proof-u1fix-red-runs",
       "path": "docs/proof/u1fix-red-runs.md",
       "title": "U1FIX app-shell repair proof",
@@ -27039,7 +27065,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  s[\"CAD plan view, sharp corners\"] --> e{\"How?\"}\n  e -- \"Type a radius\" --> f{\"Fits? (flat ≥ min, blend on edge, Certified)\"}\n  e -- \"Drag a radius handle\" --> f\n  e -- \"Corner shape ▾ Round tip\" --> r[\"Radii derived so flat = min\"]\n  e -- \"Drag a corner\" --> c{\"Flat ≥ min with current radii?\"}\n  f -- yes --> ok[\"Commit (1 undo step); outline, comb, 3D refresh\"]\n  f -- no --> no[\"Row error rail: largest that fits + Use max; nothing changed\"]\n  no -- \"Use max\" --> ok\n  no -- \"Escape\" --> s\n  c -- yes --> ok\n  c -- no --> lim[\"Drag stops at the limit (existing limit-in-gesture behaviour)\"]\n  r --> ok"
         }
       ],
-      "sourceSha256": "e66e088efbccd61d868faeb55b460bb6b7ff99436bd5b45e7f8bb293d36e567f"
+      "sourceSha256": "54b01aa497f2f6b5e31389f58d96970300fc1bb4b7796d3c3b43e7ed7a7fa42a"
     },
     {
       "id": "threat-model",
@@ -27794,5 +27820,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "d9d4b3ce0d92ca107caeca1014cf94c2460bf4aa49f9a6478ce60a00af0e9330"
+  "graphSha256": "d215b2d9cac20a35e38e3fb9fd1d1eec8f8189317a1b72c12821e3f5b89db6c4"
 };
