@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-07T19:36:25Z",
+  "generated": "2026-12-07T20:06:42Z",
   "audit": [
     {
       "actor": null,
@@ -47786,6 +47786,36 @@ window.AUDIT_DATA = {
         "branch": "fix/readiness-ring",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M991V76TSD9SCYX5K07ENF87",
+      "shortname": "track-k3-settle-sweep",
+      "datetime": "2026-12-07T20:06:42Z",
+      "session": "track-k3",
+      "prompt": "Track K3 (last session of track K, held-drag-followups): land K2's contextmenu-open-first.patch red-then-green (Ruling 295); SETTLE sweep of the sites outside GroupDragTests/PropertiesViewTests (fix with Pump/WaitIdle or rule out with a reason, scripted); widen the source scan to every Desktop test file with an allowlist of ruled-out sites, red then green; docs-graph derive and check-docs gating the commit; 3 readiness rings, full run-tests.sh last; finish the proof note; mark the register control landed; closing audit entry.",
+      "summary": "Ruling 295 landed (8767b3d9): red 'context menu: sampling did not settle; provenance accepted', green PASS. Widened scan (every file, non-pumping Click helpers as inputs, Need/Equal as assertions, member boundary) flagged 123 sites in 28 files: 5 fixed (+1 adjacent; GestureLimitTests WaitIdle, StatusStripTests SpinUntil on AcceptedSource), 118 ruled out by k3-classify.py with settle-only notes, 0 unclassified (1a68b592). Scan red at GestureLimitTests.cs:59, green after revert. Rings 1-3: 103 PASS/0 FAIL/0 SKIP/2 MISS (OrbitFrameP95 49.25/50.10/46.87 ms, SectionReleaseFreeze). run-tests TESTS-GREEN 462 s. Register status line; proof note s9 (3fcf0a65). Blind spots: nudges, differently named click helpers, unnamed wait loops.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Track K3: land Ruling 295, sweep the SETTLE class over every Desktop test file, widen the source scan, end rings and full gate, close the proof note",
+      "done_when": "Ruling 295 red/green quoted; every flagged site fixed or ruled out with a reason; scan red/green; check-docs passes; 3 rings 0 FAIL; run-tests TESTS-GREEN; register status line; commits",
+      "tier": "T2",
+      "main_calls": 84,
+      "main_budget": 100,
+      "main_over_budget": false,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-07T19:37:22Z",
+      "duration_seconds": 1760.0
     }
   ],
   "changes": [
@@ -52189,6 +52219,24 @@ window.AUDIT_DATA = {
       "to": "track-k",
       "kind": "ruling",
       "ref": "req-01M98WPK28B9P4VHQPX2SEAG0G",
+      "session": "claude-followups-owner"
+    },
+    {
+      "id": "mail-01M98ZG58QMTZ7BCXJ2GTQ8GPD",
+      "ts": "2026-12-07T19:25:42Z",
+      "from": "track-k2",
+      "to": "claude-followups-owner",
+      "kind": "decision-request",
+      "ref": "req-01M98ZG588W0EGQ0QCVH8VN4V4",
+      "session": "track-k2"
+    },
+    {
+      "id": "mail-01M9904RHW7D7QKMXARZ3SJBWN",
+      "ts": "2026-12-07T19:36:57Z",
+      "from": "claude-followups-owner",
+      "to": "track-k2",
+      "kind": "ruling",
+      "ref": "req-01M98ZG588W0EGQ0QCVH8VN4V4",
       "session": "claude-followups-owner"
     }
   ]
