@@ -527,6 +527,45 @@ public static class GroupDragTests
             using (new CommitHold(HeldCommit)) Click(rig, use);
             Require(c.Gesture == GestureState.Idle && Math.Abs(At(c, "trailing", 6).Ordinate - 0.005) < 1e-6, $"the Use click returned before the commit: {c.Gesture}, tip {At(c, "trailing", 6).Ordinate * 1000:F2} mm");
         });
+        Check("PlanCanvas_ReleaseReadout_AfterAResizeMidDrag_NamesTheStationUnderThePointerNow", rig =>
+        {
+            // Track K item 4: the pointer stays still in the window while the canvas resizes under it mid-drag; the hover
+            // readout that returns on release names the station under the pointer now, not the canvas-local point from
+            // before the resize. The pointer is held in window coordinates and mapped into the canvas through TranslatePoint
+            // (m12b §12.3 tier 3), and the station is read from the canvas's own model-to-screen map at release.
+            var c = rig.Controller;
+            var canvas = rig.Canvas;
+            Pick(c, "trailing", 3);
+            rig.Settle();
+            Point Local(Point inWindow) => rig.Window.TranslatePoint(inWindow, canvas) ?? throw new InvalidOperationException("no canvas point");
+            var grab = canvas.ScreenPoint(At(c, "trailing", 3));
+            var target = rig.Win(canvas, grab) + new Vector(0, 12);
+            var pressBounds = canvas.Bounds;
+            var pressOrigin = rig.Win(canvas, new Point(0, 0));
+            var pointer = rig.Press(canvas, grab);
+            rig.Move(canvas, pointer, Local(target));
+            rig.Window.Width -= 160;
+            rig.Settle();
+            var releaseBounds = canvas.Bounds;
+            var releaseOrigin = rig.Win(canvas, new Point(0, 0));
+            Require(releaseBounds.Size != pressBounds.Size || releaseOrigin != pressOrigin, $"the canvas did not resize mid-drag: {pressBounds} at {pressOrigin}");
+            rig.Release(canvas, pointer, Local(target));
+            // The station under the pointer now: the canvas's model-to-screen map is linear, so the screen points of η 0 and η 1
+            // at one ordinate span its span axis, and the pointer's projection on that axis is its η.
+            var plan = c.Planform!;
+            var at = At(c, "trailing", 3);
+            var eta0 = canvas.ScreenPoint(at with { SpanMeters = 0 });
+            var eta1 = canvas.ScreenPoint(at with { SpanMeters = plan.HalfSpanMeters });
+            var axis = eta1 - eta0;
+            var offset = Local(target) - eta0;
+            double expected = (offset.X * axis.X + offset.Y * axis.Y) / (axis.X * axis.X + axis.Y * axis.Y);
+            string probe = canvas.ProbeText ?? "";
+            var eta = System.Text.RegularExpressions.Regex.Match(probe, @"^At pointer: η (\d\.\d{3})");
+            Require(eta.Success, "the hover readout did not return on release: " + probe);
+            double named = double.Parse(eta.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            Require(Math.Abs(named - expected) <= 0.0006, $"the release readout names η {named:F3}; the pointer is at η {expected:F4} now (canvas {pressBounds.Size} -> {releaseBounds.Size})");
+            c.Undo();
+        });
         Check("Properties_MultiplePoints_SharedValueShown_MixedWhereDiffer", rig =>
         {
             var c = rig.Controller;

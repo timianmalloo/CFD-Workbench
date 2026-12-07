@@ -291,7 +291,19 @@ public sealed class PlanCanvas : Control
             .HitTest(targets, position, Controller!.Selection);
     }
 
-    private Point? lastHover;
+    // The hover is where the pointer is in the window. It is kept in the visual root's coordinates and mapped into the canvas
+    // when read, so a canvas that resizes or moves under a still pointer (panes refreshing mid-drag) re-reads the station
+    // under the pointer now, not the canvas point from before the resize (track K item 4). Detached, it stays canvas-local.
+    private Point? hoverLocal, hoverInRoot;
+    private Point? LastHover
+    {
+        get => hoverInRoot is { } at && this.GetVisualRoot() is Visual root && root.TranslatePoint(at, this) is { } now ? now : hoverLocal;
+        set
+        {
+            hoverLocal = value;
+            hoverInRoot = value is { } local && this.GetVisualRoot() is Visual root ? this.TranslatePoint(local, root) : null;
+        }
+    }
 
     // Escape sets this; a pointer move to a different position clears it. A refresh re-reads the saved hover and must not
     // rebuild a tooltip the operator dismissed (Ruling 188).
@@ -299,13 +311,13 @@ public sealed class PlanCanvas : Control
 
     public void HoverAt(Point position)
     {
-        if (lastHover != position) tooltipDismissed = false;
+        if (LastHover != position) tooltipDismissed = false;
         ReadHover(position);
     }
 
     private void ReadHover(Point position)
     {
-        lastHover = position;
+        LastHover = position;
         var plan = Controller?.Planform;
         if (plan is null) return;
         hoveredPoint = HitTestPoint(position);
@@ -496,7 +508,7 @@ public sealed class PlanCanvas : Control
         base.OnPointerExited(e);
         if (panOrigin is not null || Controller?.Gesture is GestureState.Pressed or GestureState.Dragging) return;
         // The hover reading ends with the pointer: the strip goes back to the selected point's reading.
-        lastHover = null;
+        LastHover = null;
         hoveredPoint = null;
         TooltipText = null;
         ProbeText = null;
@@ -511,7 +523,7 @@ public sealed class PlanCanvas : Control
         if (Controller?.Gesture is not (null or GestureState.Idle)) return;
         // C10: when focus leaves the canvas the strip returns to the selected point's reading, as it does on pointer leave.
         ProbeText = null;
-        lastHover = null;
+        LastHover = null;
         RefreshSelectedReading(Controller?.Planform, announce: true);
         Redraw();
     }
@@ -744,8 +756,8 @@ public sealed class PlanCanvas : Control
     /// </summary>
     private void SuspendHover(Point position)
     {
-        if (lastHover != position) tooltipDismissed = false;
-        lastHover = position;
+        if (LastHover != position) tooltipDismissed = false;
+        LastHover = position;
         hoveredPoint = null;
         TooltipText = null;
         if (rings.Count > 0) rings = [];
@@ -1053,7 +1065,7 @@ public sealed class PlanCanvas : Control
             // is read again from the model as it is now, never the text saved before the drag.
             if (Controller.Gesture == GestureState.Idle && ProbeText is not null)
             {
-                if (lastHover is { } at) ReadHover(at); else ProbeText = null;
+                if (LastHover is { } at) ReadHover(at); else ProbeText = null;
             }
         }
         else ApplyGestureProbe();
