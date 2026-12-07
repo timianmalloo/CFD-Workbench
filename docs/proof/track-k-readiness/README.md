@@ -106,7 +106,10 @@ None of these four is a flake or a timing-under-load row: each failed every run 
 ## 4. Release read-out (commit 500a1731)
 `PlanCanvas_ReleaseReadout_AfterAResizeMidDrag_NamesTheStationUnderThePointerNow`. Red on the old `PlanCanvas.cs` (`red-readout-1`):
 `FAIL ... the release readout names η 0.778; the pointer is at η 0.9638 now (canvas 521, 379.5 -> 457, 379.5)`.
-The plan's 0.899 was track J's observation with a smaller resize; this check resizes the window by 160 px. Green: `green-k-1`.
+The plan's 0.899 was track J's observation with a smaller resize; this check resizes the window by 160 px.
+Gate condition 8 ("the text is read through `TranslatePoint`") was read as: the pointer is mapped through `TranslatePoint`, and the
+check reads the model's `ProbeText`, not the rendered text. The Test Architect's join review accepted that reading; its stated
+reason is in that review, which is not in this tree, so it is not restated here. Green: `green-k-1`.
 
 ## 5. End state
 Branch rings (`end-branch-*`, alone on the machine): ring 1 98 PASS / 5 FAIL / 0 SKIP / 2 READINESS-MISS; ring 2 98 / 5 / 0 / 2;
@@ -125,7 +128,7 @@ fixed was changed by a ruled or specified change.
 
 | check | failing line (before) | mechanism (evidence) | authority | change |
 |---|---|---|---|---|
-| `Analysis_FourViews_*` | `1500x870 geometry is unchanged: a view is 571 x 279 at 1500x870 (client 1500x870)` | the conditions band at a 1500 window is 1150 px wide, was 1234 (`docs/proof/dx/red-first.md:133`); 1280: 930, was 1014. Bisect on that width: first bad `14af0062` W10-RAIL-UI, the 84 px `ActivityRail` (`ActivityRailWidth` 84) | DESIGN.md §5 item 2: "7-Area Left Activity Rail (`ActivityRail`, Ruling 277): single canonical area switcher spanning the dock and bottom Analysis panel" | expected width `613 - rail/2`, tolerance unchanged (1 px); the floor and 1280x800 clauses unchanged |
+| `Analysis_FourViews_*` | `1500x870 geometry is unchanged: a view is 571 x 279 at 1500x870 (client 1500x870)` | the conditions band at a 1500 window is 1150 px wide, was 1234 (`docs/proof/dx/red-first.md:133`); 1280: 930, was 1014. Bisect on that width: first bad `14af0062` W10-RAIL-UI, the 84 px `ActivityRail` (`ActivityRailWidth` 84) | DESIGN.md §5 item 2: "7-Area Left Activity Rail (`ActivityRail`, Ruling 277): single canonical area switcher spanning the dock and bottom Analysis panel" | expected width `613 - rail/2`, tolerance unchanged (1 px); the floor and 1280x800 clauses unchanged. The check reads the rail's width; it does not assert 84 itself. The 84 DIP rail is asserted by `NotebookDesktopTests.cs:536` (`ActivityRail.Bounds.Width` within 1 of 84), so a wrong rail width fails there |
 | `SectionStep_Refused_*` | `TimeoutException: Section controller state did not settle` (line 83) | probe: `SetType(upper, cv-12, anchor)` is no longer refused: `step LANDED gen 1 -> 2 ... status 'Surfaces no longer cross. Finish is available.'`, so the step awaits the held re-check. Bisect: first bad `b078b56c` (`cf:`, adds `Core/Compatible.cs`) | Ruling 269 (Compatible Fit CF-0): mixed abscissae are prepared compatibly, which retires Ruling 71's early refusal for this step | the refused step is the nose `SetType`, which Core still refuses (its sibling `SectionStep_LandedOrExit_*` relies on it) |
 | `PlanCanvas_CrossingMarker_*` | `the bracket does not straddle the refusal` | probe: `dy=-60 shown=False refused=False ordinate 0.09182 -> -0.02734 ... leadingAft 0.01211` — a TE control point 4 cm past the leading *curve* is accepted, and the marker agrees. Bisect: `c2a8787f` (Core) made the marker and release disagree (`dy=-60: marker during the drag=True, release refused=False`); `03ba39bf` aligned the marker; both Wave 13A | `docs/design/rounded-wing-tips.md` §3.3: `Bernstein.CertifyPositiveChord` "(replaces `Geometry.cs:371-375`)", the spanwise-local positive-chord rule in place of the global hull test | the refused end starts at the old point and doubles until Core refuses (cap 1000 px); every probe still asserts marker == refusal and no marker after release or Escape |
 | `ContextMenu_MakeAnchor_*` | `context menu: sampling did not settle; provenance accepted` | probe: `K2PROBE menu item enabled=False items=3 sameItem=True cmd=False`, and no `Changed` event at all (`seen=[]`). The row was built while the Browser tab was not in the shell, so its eager items are the three inert placeholders (`BrowserPane.PopulatePointMenu` fallback). Opening the menu rebuilds them with the host (`CreateRailItem`, W7-CAD `71eae2c8`, review F-27) and the check never opens it | none found (F-27 is a review row, not a ruling or spec line) | decision request `req-01M98ZG588W0EGQ0QCVH8VN4V4`; the tested patch (show Browser, `menu.Open(row)`, assert Make anchor enabled) is kept in the scratch folder as `contextmenu-open-first.patch`; the check stays failing, listed |
@@ -214,7 +217,7 @@ the source. 118 are K3's and 5 are track K's (`GroupDragTests`, `PropertiesViewT
 | file | line | verdict | reason |
 |---|---|---|---|
 | `AnalysisToggleTests.cs` | 274 | ruled out | palette Enter toggles Analysis on the UI thread (no direct command) |
-| `CatalogDialogTests.cs` | 128 | ruled out | Enter while the row's fit is pending arms the apply and returns before any await (CatalogDialog.ApplyAsync) |
+| `CatalogDialogTests.cs` | 128 | ruled out | E817 is a disabled row (Pending admission), so CatalogDialog.ApplyAsync returns at its first guard (DisabledReason not null) before any work |
 | `CatalogDialogTests.cs` | 148 | ruled out | Enter while the row's fit is pending arms the apply and returns before any await (CatalogDialog.ApplyAsync) |
 | `CatalogDialogTests.cs` | 159 | ruled out | Enter while the row's fit is pending arms the apply and returns before any await (CatalogDialog.ApplyAsync) |
 | `ControllerViewTests.cs` | 586 | ruled out | a view-layout control (plate label, picker, Try again) changes layout on the UI thread |
@@ -330,7 +333,7 @@ the source. 118 are K3's and 5 are track K's (`GroupDragTests`, `PropertiesViewT
 | `Wave11AiUiTests.cs` | 100 | ruled out | an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py) |
 | `Wave11AiUiTests.cs` | 125 | ruled out | an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py) |
 | `Wave11AiUiTests.cs` | 189 | ruled out | an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py) |
-| `Wave11AiUiTests.cs` | 704 | ruled out | an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py) |
+| `Wave11AiUiTests.cs` | 704 | ruled out | the button only toggles CadAssistantBar visibility on the UI thread (ModelArea.ToggleCadAssistantBar); no direct command |
 | `Wave11AiUiTests.cs` | 815 | ruled out | waits in a bounded loop on the result; the assertion re-reads it |
 | `Wave11AiUiTests.cs` | 940 | ruled out | waits in a bounded loop on the result; the assertion re-reads it |
 | `Wave11AiUiTests.cs` | 979 | ruled out | an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py) |
@@ -343,6 +346,20 @@ the source. 118 are K3's and 5 are track K's (`GroupDragTests`, `PropertiesViewT
 so no rebuild). A scratch edit put `Settle(window)` back after the Use click at `GestureLimitTests.cs:59` (`scan-red`):
 `FAIL SettleWait_SourceScan_InputThatCanCommit_WaitsBeforeItsAssertion InvalidOperationException: an input reaches an assertion through a settle only (SETTLE-BEFORE-OFF-THREAD-COMMIT): GestureLimitTests.cs:59 use.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));`
 The file was restored from a copy; then `scan-green-2`: `PASS SettleWait_SourceScan_InputThatCanCommit_WaitsBeforeItsAssertion`.
+
+**Join review corrections (Test Architect, PASS-WITH-CONDITIONS).** Two reasons were false as written and are corrected in
+the table above. `CatalogDialogTests.cs:128` is a disabled row, not an armed apply (the armed-apply reason holds at :148 and :159,
+where NACA 0012's fit is running). `Wave11AiUiTests.cs:704` clicks `NavCadAssistantButton`, which is on `ModelArea`, a
+direct-command surface; its handler is `ModelArea.ToggleCadAssistantBar` (visibility, then `RefreshAssistantStatus`), which reaches
+no direct command, so the note stays with that reason. Both checks alone after the change (`reasons-default`):
+`PASS CatalogDialog_PendingRowEnter_NothingChanges`, `PASS W12B_CadAssistantTrigger_CommandPalette_AndAutoCollapse`.
+
+**The allowlist size is pinned.** A `// settle-only:` note silences the scan at its site, so the scan check also counts the notes
+(`GroupDragTests.SettleOnlyNoteCount`) and fails unless there are exactly `ReviewedSettleOnlyNotes` = 123. The count is raised
+only in a reviewed diff. Red, with a scratch 124th note on `View3dTests.cs:1` (`pin-red`):
+`FAIL SettleWait_SourceScan_InputThatCanCommit_WaitsBeforeItsAssertion InvalidOperationException: 124 settle-only notes, 123 reviewed: each note silences the scan at its site, so raise the pinned count only in a reviewed diff (docs/proof/track-k-readiness 9)`
+(the console dropped the section sign; the message now says "section 9"). The file was restored from a copy; then `pin-green-2`:
+`PASS SettleWait_SourceScan_InputThatCanCommit_WaitsBeforeItsAssertion`.
 
 What the scan still cannot see: an arrow-key nudge (inputs are clicks, Enter and Return only), a click raised through a helper
 with another name (`U2Click`, a local `Press(button)` lambda), and a commit whose wait is a loop the rule does not name (8 sites
@@ -369,5 +386,8 @@ TESTS-GREEN 462 s
 
 ## Remaining
 - The three budgets missed alone (§7): orbit frame p95, section release freeze, side-view arrow pan.
-- The scan's blind spots (§9): arrow-key nudges, clicks through differently named helpers, unnamed wait loops.
+- The scan's blind spots (§9): arrow-key nudges; clicks through differently named helpers (`U2Click`, a local `Press(button)`);
+  `MenuItem.ClickEvent` (11 raises in the Desktop tests, none live today); `Command.Execute`; and bounded `while (` loops whose
+  condition is a proxy for the commit (e.g. `ShellWindowTests.cs:1829` waits for the alert panel to hide, then asserts the
+  inspection). Each would need its own rule and its own red.
 - A Windows load source for Ruling 81, or a ruling on what a MISS means when load is not recorded.

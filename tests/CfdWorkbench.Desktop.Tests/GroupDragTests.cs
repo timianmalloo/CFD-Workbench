@@ -80,6 +80,17 @@ public static class GroupDragTests
         return sites;
     }
 
+    /// <summary>The allowlist size reviewed at the track K3 join. A note added without review changes the count and fails the scan check.</summary>
+    private const int ReviewedSettleOnlyNotes = 123;
+
+    /// <summary>Counts the settle-only notes in every Desktop test file, skipping doc comments and the scan's own regex.</summary>
+    internal static int SettleOnlyNoteCount(string directory)
+    {
+        var note = new System.Text.RegularExpressions.Regex(@"//\s*settle-only:\s*\S");
+        return Directory.GetFiles(directory, "*.cs").SelectMany(File.ReadLines)
+            .Count(line => note.IsMatch(line) && !line.TrimStart().StartsWith("///", StringComparison.Ordinal) && !line.Contains("@\"", StringComparison.Ordinal));
+    }
+
     private static string TestsDirectory([System.Runtime.CompilerServices.CallerFilePath] string self = "") => Path.GetDirectoryName(self)!;
 
     public static void RunController()
@@ -88,6 +99,9 @@ public static class GroupDragTests
         {
             var sites = SettleOnlySites(TestsDirectory());
             Require(sites.Count == 0, "an input reaches an assertion through a settle only (SETTLE-BEFORE-OFF-THREAD-COMMIT): " + string.Join(" | ", sites));
+            int notes = SettleOnlyNoteCount(TestsDirectory());
+            Require(notes == ReviewedSettleOnlyNotes, $"{notes} settle-only notes, {ReviewedSettleOnlyNotes} reviewed: each note silences the scan at its site, " +
+                "so raise the pinned count only in a reviewed diff (docs/proof/track-k-readiness, section 9)");
         });
         DesktopChecks.Check("GroupDrag_PressOnMember_KeepsSelection", () =>
         {

@@ -701,7 +701,7 @@ public static class Wave11AiUiTests
                 ?? throw new InvalidOperationException("R2-01: ModelArea.Navbar missing NavCadAssistantButton");
             Require(navBtn.IsEffectivelyVisible && navBtn.IsEnabled,
                 "R2-01: NavCadAssistantButton must be visible and enabled in CAD views");
-            Click(navBtn);   // settle-only: an AI settings or assistant control, outside the direct-command surfaces (entrypoints.py)
+            Click(navBtn);   // settle-only: the button only toggles CadAssistantBar visibility on the UI thread (ModelArea.ToggleCadAssistantBar); no direct command
             Settle(window);
             Require(host.ModelView.CadAssistantBar.IsVisible,
                 "R2-01: clicking NavCadAssistantButton must reveal CadAssistantBar");
