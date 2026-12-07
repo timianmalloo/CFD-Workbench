@@ -628,7 +628,10 @@ public partial class ModelArea : UserControl
         controller.Sweeps.CheckPreviewFreshness();
         bool showSweepItem = foilOpen && (controller.IsSweeps || controller.Sweeps.IsRunning || controller.Sweeps.Experiments.Count > 0);
         showHost?.StatusStrip.ShowSweepState(controller.Sweeps.StatusStripText, showSweepItem, controller.Sweeps.IsRunning, controller.Sweeps.CancelRun);
-        controller.Setup.RefreshFromSession(notify: false);
+        // A pointer drag frame changes only the draft. The Setup state is read from the accepted revision through the session
+        // (envelope, snapshot and its estimates, setup record, recipe status: ~9.3 ms a moving frame, track M), and a drag
+        // changes none of it; the release's refresh, after the gesture ends, reads it again.
+        if (controller.Gesture != GestureState.Dragging) controller.Setup.RefreshFromSession(notify: false);
         bool showSetupItem = controller.IsSetup || controller.Setup.HasSetupOrActive;
         showHost?.StatusStrip.ShowSetupState(controller.Setup.StatusStripText, showSetupItem);
         Mode = controller.IsSetup || controller.IsAnalysis || controller.IsSweeps || controller.IsRun || controller.IsResults || controller.IsNotebook || controller.Section is null ? ModelAreaMode.Views : ModelAreaMode.Section;
