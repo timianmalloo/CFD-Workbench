@@ -3287,3 +3287,12 @@ not added to every-push checks. This register remains an always-loaded control.
 - **Experiment:** `GroupDragTests.TypeInto` calling `rig.Pump()` (wait until `Gesture` is Idle, then settle) in place of `rig.Settle()`: 0 failures of the three named checks in 3 cluster runs. The `Use`-click sites, followed by `rig.Settle()` and then `c.Undo()`, still failed (`RefusalKeepsText` `DSL-DRAFT-OWNED`, `TwistMoveBySpan` "Use moved the group by 0.000 mm"): the same class at a sibling site. The probe was reverted, because the track's brief did not allow changing these checks.
 - **Sweep (to do):** every `RaiseEvent(Button.ClickEvent)`, `Key(..., Enter)` and key-up after which a check reads a commit's result through `Settle` only: in `GroupDragTests.cs` (TypeInto, the `Use` clicks) and the `PropertiesViewTests` helpers.
 - **Control (proposed, rung: automated test helper):** an input that can start a direct command is followed by `rig.Pump()` (wait for `GestureState.Idle`), never by `Settle` alone. A guard like SECTION-EDITOR-LOAD-FLAKE's proposed regex is not built yet.
+
+**GATE-RESULT-NOT-CONSUMED · 2026-12-07 · Open (control proposed) · A gate ran, failed, and the next step in the same shell line did not depend on its status.**
+- **Signature:** `check; echo "check $?"; ...; git add && git commit`. The check's exit code is printed for a reader, and nothing downstream is chained on it.
+- **Instance:** the owner committed the held-drag follow-ups plan (17d7e31e) while `tools/check-docs.py` had just exited 1. The cause was SURFACE_LIMIT_EXCEEDED: the plan's HTML view was the 101st page against the pack cap of 100 (`docs-graph.py:82`). It was caught by reading the output after the commit, not by the chain. Fixed forward: the HTML views of the 18 completed or superseded plans were retired (operator, 2026-12-07), and the Markdown stays canonical.
+- **Sibling (the cap itself):** `docs-graph.py` gives no early warning. It is silent at 100 and a hard error at 101, so the first sign is a red check on an unrelated change.
+- **Why it survived:** CT27 governs a gate behind a *pipe*. A gate on its own line followed by an unconditional commit is the same failure without a pipe. The commit boundary ran advisory (`AGENT_SESSION` unset).
+- **Control (proposed, rung: automated):**
+  - (a) The owner's close-out is one script with `set -e`: check, then commit.
+  - (b) Upstream (`/extendaibundle`): `docs-graph.py validate` warns at 90 % of SURFACE_LIMIT.
