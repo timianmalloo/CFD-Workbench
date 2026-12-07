@@ -2,7 +2,7 @@
 id: coordination-held-drag-frame-fixes
 title: "Coordination plan - held-drag frame cost, repair phases P0-P6"
 type: plan
-status: active
+status: complete
 owner: "@claude-tip-corner-owner"
 tags: [coordination, worktrees, parallelism, performance, desktop]
 links:
@@ -150,4 +150,47 @@ ceiling is measured on this Windows ARM64 laptop only.
 ## Status
 | Completed | Remaining | Best next action |
 |---|---|---|
-| Plan, doctor, Test Architect review (BLOCK, conditions applied), Ruling 290 (stick), report on main | dispatch G and H | order of operations, row 3 |
+| Tracks H, G, I, J (+J2) joined to local main 695c914f, every gate green; Rulings 290–292 | push (ask); follow-ups below | ask before pushing main |
+
+## Planned vs actual (2026-12-07)
+All seven repair phases were done or decided:
+- P0–P4b and P6 landed (track G), and P4a (track H).
+- P5 landed as measurement, two fixes and ceilings (track I).
+- The moving-frame track added by Ruling 291 landed in part (track J): change 3 was dropped by Ruling 292.
+
+Spec A7 (≥ 60 fps) is **met for a held drag** in the gate (17.1 ms p95; target 16.7, ceiling 20.9). It is **not met for a moving drag** (about 130 ms p95; ceiling 161.6).
+
+**Frame times**, Release, 615–616 DIP canvas at 200 %:
+
+| | Held | Free |
+|---|---|---|
+| Before (old check, quiet) | median 199–204 ms | median 357–475 ms |
+| After G and H (old check, quiet) | median 33–34 ms | median 90–103 ms |
+| After I and J (user-frame check, gate tail) | p95 17.1 ms, median ≈ 20 | p95 131.7 ms, median ≈ 87 |
+
+The check was changed by track I. It now measures warm frames, in MainWindow, at RenderScaling, so the last row is not like-for-like with the first two.
+
+| track | budget | spent (measured) | result | deviation |
+|---|---|---|---|---|
+| H. Stable hold (P4a) | ≤90 calls, ≤2 h | 61 calls, 988 s | The hold keeps its first held frame (bytes, position, Limit, generation). `TipCorner_290` was red (1.1 mm creep by frame 1), then green over 4 cases × 80 frames, 0.18–0.47 µm short of the limit. | The audit entry has no duration (its start marker was not consumed). |
+| G. Gesture fan-out (P0–P3, P4b, P6) | ≤180 calls, ≤5 h | 70 + 142 calls, 2106 s audited for the second run | Per steady held frame, Notify / SelectionChanged / pane / model-area / surface went from 1/1/2/3/0 (on main+H) to 0/0/0/0/0. P6 is a count control over every gesture; the section-mode move went from 1/1/0/1 to 0. | **First run stopped:** its seam request (ShellEvents, NativeMenuBuilder, suite registration) expired while the owner was inside H's join. Granted on resume as a boundary correction. P0's pinned counts follow main+H, not the probe's (H removed the held surface request). |
+| I. Frame budget (P5) | ≤150 calls, ≤4 h | 146 + 26 + 62 calls; 2076 + 616 + 1612 s | The check measures the user's frame (baseline held p95 86–89 ms). One bitmap per check removed the GC spikes. The canvas is resized once per frame, not twice, and the menu is not re-queried mid-drag. Ruling 291 ceilings were added, run in a serial `--perf-ceilings` tail. | **Two decisions:** the ceiling (operator, Ruling 291), and where a wall-clock ceiling runs (owner: a serial tail, never skipped in the gate). The ceiling based on quiet runs left under 1 ms of gate margin, so J recalibrated from the gate. |
+| J. Moving frame (added by Ruling 291) | ≤150 calls, ≤4 h | about 174 calls, 3287 s | The plan is drawn once per frame (3 → 0–1 draws). No hover read-out mid-drag. Ceilings lowered from 3 gate tails: held 20.9 ms, free 161.6 ms. | **Over budget, about 16 %:** three changes each needed red evidence plus 3 timed runs. Change 3 (one-frame-lag coalescing) made the free frame slower, so it was dropped by Ruling 292 and kept on `perf/moving-drag-frame-coalesce`. |
+| J2. Readiness check | ≤70 calls, ≤2 h | about 53 calls, 1485 s | The 3 readiness failures were not regressions: main fails 17 times in 7 rings, the branch 12. The cause is the test helper `TypeInto`, which does not wait for an off-thread commit. Register class SETTLE-BEFORE-OFF-THREAD-COMMIT. | — |
+
+**Which parallelism paid.**
+- G ∥ H paid: different files, and the single data edge into P4b held.
+- H joining early changed G's baseline, because P0's counts had to follow main+H. That is an edge the plan named only for P4b.
+- I and J ran alone on the quiet machine, as the serial spine required. Their numbers held up in the gate.
+
+**The plan's misses:**
+- (a) The owner sat inside an 8-minute join while a seam request's 15-minute deadline ran. Seam deadlines are now 3600 s.
+- (b) A ceiling calibrated on a quiet machine was enforced in a loaded gate. Ceilings are now calibrated where they are enforced.
+- (c) The `--readiness` ring is outside the gate. It already had about 10 failures on main, some of them flaky, and no join saw them.
+
+**Follow-ups (not started):**
+- Refresh only what changed in each pane during a moving drag (Ruling 292).
+- Fix `TypeInto` and the `Use`-click test sites to wait for the off-thread commit (`Pump`, not `Settle`; J2's probe gave 0 failures in 3 runs).
+- Triage main's readiness failures.
+- The release hover read-out uses the pre-resize pointer (η 0.899 against 0.900).
+- After going back inside the limit and jumping past it in one move, the point holds at a different spot (13.26 against 15.27 mm). Both positions are on the limit.

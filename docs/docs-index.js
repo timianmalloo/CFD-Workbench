@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9a92f6978d19801fbaac1cbd9b675c8468c8c269caa417f157852957779e734c"
+      "sourceSha256": "a9032b2fb2b88dd2a04e3e407e7bd9a27411044cc9cdb1b054518fef3cf60cf9"
     },
     {
       "id": "domain-experts",
@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "af54017a8eafe54197d046f87e69c47ec1805d5ca550a206af5c42cc6f012be2"
+      "sourceSha256": "cbe6803701b15daad75704877a4866e83a75f92d388063eb34ecdebc39ae17d4"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -13116,7 +13116,7 @@ window.DOCS_INDEX = {
       "path": "docs/coordination/held-drag-frame-fixes.md",
       "title": "Coordination plan - held-drag frame cost, repair phases P0-P6",
       "type": "plan",
-      "status": "active",
+      "status": "complete",
       "owner": "@claude-tip-corner-owner",
       "phase": "",
       "reviewBy": "2026-12-17",
@@ -13140,7 +13140,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d339be3bbc8613a82ad7041635771eee52a78a2cbf85ab5a350822616262c772"
+      "sourceSha256": "dfe8422b659d13b1bc44ed6118b7eff8b522aa0784573c9ae772ac9757f6334c"
     },
     {
       "id": "coordination-m12b-build",
@@ -26982,7 +26982,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  s[\"CAD plan view, sharp corners\"] --> e{\"How?\"}\n  e -- \"Type a radius\" --> f{\"Fits? (flat ≥ min, blend on edge, Certified)\"}\n  e -- \"Drag a radius handle\" --> f\n  e -- \"Corner shape ▾ Round tip\" --> r[\"Radii derived so flat = min\"]\n  e -- \"Drag a corner\" --> c{\"Flat ≥ min with current radii?\"}\n  f -- yes --> ok[\"Commit (1 undo step); outline, comb, 3D refresh\"]\n  f -- no --> no[\"Row error rail: largest that fits + Use max; nothing changed\"]\n  no -- \"Use max\" --> ok\n  no -- \"Escape\" --> s\n  c -- yes --> ok\n  c -- no --> lim[\"Drag stops at the limit (existing limit-in-gesture behaviour)\"]\n  r --> ok"
         }
       ],
-      "sourceSha256": "f9e9f9579f3aa58e3e8738492362a0b441bdcdd95b3b69d7b57abafab6f04f11"
+      "sourceSha256": "8b46161631fcf8e5eb145ef888fb1336015a745f30a67e02d4fc9afd99d477b2"
     },
     {
       "id": "threat-model",
@@ -27865,5 +27865,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-windows-w0-w5-execution"
     }
   ],
-  "graphSha256": "2383468c5fb70ab332a257e2dd05881ad6af10d5fea90941f6186a44d7e43980"
+  "graphSha256": "9e9b663bf4fa62acc93409eef6b0e3778c95316c577fd46b09077b3f53078c81"
 };

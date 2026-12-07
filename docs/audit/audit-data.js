@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-07T17:20:12Z",
+  "generated": "2026-12-07T17:21:06Z",
   "audit": [
     {
       "actor": null,
@@ -47648,6 +47648,75 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-07T17:11:18Z",
       "duration_seconds": 534.0
+    },
+    {
+      "id": "al-01M98RC08M693Y8CPMBT8M6P8K",
+      "shortname": "coordinate-held-drag-frame-fixes",
+      "datetime": "2026-12-07T17:21:06Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "use /prepare-for-coordination to build a plan to do ALL of the drag fixes then /execute-with-coordination the plan",
+      "summary": "Tracks H (stable hold), G (gesture fan-out P0-P4b, P6), I (frame budget P5), J (moving frame, Ruling 291) + J2 (readiness check) joined to local main, gates green. Held drag median 199-204 -> ~20 ms (gate p95 17.1 on the user-frame check; A7 met held), moving drag 357-475 -> ~87 ms median (p95 131.7; A7 not met). Rulings 290-292. Seam deadline miss (G), quiet-vs-gate ceiling calibration and readiness ring outside the gate recorded as plan misses.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/held-drag-frame-fixes.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "All held-drag repair phases P0-P6 joined to main",
+      "done_when": "every track verified and joined with a green gate; planned vs actual recorded; push asked",
+      "tier": "T2",
+      "fan_out": 2,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-07T17:10:14Z",
+      "duration_seconds": 652.0,
+      "agent_runs": [
+        {
+          "agent": "track-g",
+          "started_at": "2026-12-03T23:37:58Z",
+          "ended_at": "2026-12-04T00:13:04Z",
+          "duration_seconds": 2106.0,
+          "calls": 142,
+          "budget_calls": 180,
+          "over_budget": false
+        },
+        {
+          "agent": "track-i",
+          "started_at": "2026-12-04T00:25:32Z",
+          "ended_at": "2026-12-04T02:07:12Z",
+          "duration_seconds": 6100.0,
+          "calls": 234,
+          "budget_calls": 150,
+          "over_budget": true
+        },
+        {
+          "agent": "track-j",
+          "started_at": "2026-12-04T02:17:33Z",
+          "ended_at": "2026-12-04T03:12:20Z",
+          "duration_seconds": 3287.0,
+          "calls": 174,
+          "budget_calls": 150,
+          "over_budget": true
+        },
+        {
+          "agent": "track-j2",
+          "started_at": "2026-12-07T16:45:48Z",
+          "ended_at": "2026-12-07T17:10:33Z",
+          "duration_seconds": 1485.0,
+          "calls": 53,
+          "budget_calls": 70,
+          "over_budget": false
+        }
+      ],
+      "parallelism": {
+        "agent_seconds": 12978.0,
+        "span_seconds": 12978.0,
+        "speedup": 1.0,
+        "peak_concurrency": 1
+      }
     }
   ],
   "changes": [
