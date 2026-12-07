@@ -1169,8 +1169,18 @@ public static partial class PlanCanvasTests
                 if (!refused) { fixture.Controller.Undo(); fixture.Settle(); }
                 return refused;
             }
+            // The release check is spanwise-local (docs/design/rounded-wing-tips.md §3.3, Bernstein.CertifyPositiveChord, which
+            // replaced the global hull test in Wave 13A): a control point 4 cm past the leading curve need not make the trailing
+            // curve cross it. So the refused end starts there and doubles until Core refuses the release.
             double valid = -8, refusedAt = Math.Round(cross);
-            if (Probe(valid) || !Probe(refusedAt)) throw new Exception("the bracket does not straddle the refusal");
+            if (Probe(valid)) throw new Exception("the bracket's valid end is refused");
+            while (!Probe(refusedAt))
+            {
+                valid = refusedAt;
+                refusedAt *= 2;
+                if (refusedAt < -1000) throw new Exception("no release refused within 1000 px of the press");
+            }
+            cross = refusedAt;
             while (valid - refusedAt > 1)
             {
                 double mid = Math.Round((valid + refusedAt) / 2);
