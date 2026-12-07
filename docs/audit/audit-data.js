@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-07T20:06:42Z",
+  "generated": "2026-12-07T20:14:04Z",
   "audit": [
     {
       "actor": null,
@@ -47816,6 +47816,36 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-07T19:37:22Z",
       "duration_seconds": 1760.0
+    },
+    {
+      "id": "al-01M9928QH00KX0W2WXGCQBPFCH",
+      "shortname": "track-k3-join-conditions",
+      "datetime": "2026-12-07T20:14:04Z",
+      "session": "track-k3",
+      "prompt": "Resume track K3 for the Test Architect's PASS-WITH-CONDITIONS join review: (1) pin the settle-only note count at 123, red with a 124th note then green; (2) correct CatalogDialogTests:128 (disabled row) and re-check Wave11AiUiTests:704 (ModelArea surface); (3) proof note: four-view rail assertion, scan blind spots (MenuItem.ClickEvent, Command.Execute, proxy while loops), condition 8 reading. Run the scan and the two checks alone; check-docs gates the commit; closing audit entry.",
+      "summary": "Pinned (d8cb93d2): scan check fails unless exactly 123 settle-only notes; red 'FAIL ... 124 settle-only notes, 123 reviewed ...', green PASS after revert. CatalogDialogTests:128 reason corrected to the disabled-row guard; Wave11AiUiTests:704 re-checked: ModelArea.ToggleCadAssistantBar only toggles visibility and refreshes status, no direct command, note kept with the true reason (count stays 123). PASS CatalogDialog_PendingRowEnter_NothingChanges, PASS W12B_CadAssistantTrigger_CommandPalette_AndAutoCollapse, PASS SettleWait_SourceScan. Four-view check reads the rail width; the 84 DIP assertion is in NotebookDesktopTests:536 (the review's claim did not hold for the four-view check itself). Condition-8 reading recorded; the review's reason text is not in this tree.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Track K3 join conditions: pin the settle-only allowlist, correct two false reasons, record the review's small items",
+      "done_when": "pin red/green quoted; both reasons corrected or waited; the two checks and the scan pass alone; check-docs gates the commit; audit entry committed",
+      "tier": "T2",
+      "main_calls": 15,
+      "main_budget": 25,
+      "main_over_budget": false,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-07T20:11:28Z",
+      "duration_seconds": 156.0
     }
   ],
   "changes": [
