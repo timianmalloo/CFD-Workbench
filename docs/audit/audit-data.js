@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-07T17:10:35Z",
+  "generated": "2026-12-07T17:20:12Z",
   "audit": [
     {
       "actor": null,
@@ -47619,6 +47619,35 @@ window.AUDIT_DATA = {
         "branch": "perf/moving-drag-frame",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M98RAC3M85W8MEYM31HVHKER",
+      "shortname": "join-track-j-moving-drag",
+      "datetime": "2026-12-07T17:20:12Z",
+      "session": "claude-tip-corner-owner",
+      "prompt": "the join of perf/moving-drag-frame into main",
+      "summary": "Track J: plan canvas records the plan once per change and replays it; gesture flush ahead of the render pass (draw count 3 -> 0-1 per frame); no hover read-out mid-drag, back on release. Quiet p95 held 25 -> 14-17 ms, free 142-153 -> 114-122 ms. Ceilings lowered from 3 gate tails (worst p95 + 20 %): held 20.9 ms, free 161.6 ms. A7 not met (free). Change 3 dropped (Ruling 292). J2: 3 readiness failures are pre-existing flakes (main 17/7 runs vs branch 12/7), cause a test helper that does not wait for an off-thread commit (SETTLE-BEFORE-OFF-THREAD-COMMIT). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/specs/rounded-wing-tips.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join perf/moving-drag-frame into main locally (coordination-held-drag-frame-fixes)",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-07T17:11:18Z",
+      "duration_seconds": 534.0
     }
   ],
   "changes": [
@@ -51977,6 +52006,15 @@ window.AUDIT_DATA = {
       "to": "track-i",
       "kind": "ruling",
       "ref": "req-01M8Z8KK86TGYAVC5QYPPZ9M1D",
+      "session": "operator"
+    },
+    {
+      "id": "mail-01M98PAK4TS30CQK018V0ZXQ9F",
+      "ts": "2026-12-07T16:45:22Z",
+      "from": "operator",
+      "to": "unknown",
+      "kind": "ruling",
+      "ref": "req-01M8ZF8S56716GSPECXNHTJBAV",
       "session": "operator"
     }
   ]
