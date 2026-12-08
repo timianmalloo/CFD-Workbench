@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T13:52:14Z",
+  "generated": "2026-12-08T14:03:17Z",
   "audit": [
     {
       "actor": null,
@@ -49360,6 +49360,35 @@ window.AUDIT_DATA = {
         "branch": "fix/section-views-key",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M9AZEG6XXGXQ3XEC8D719PKQ",
+      "shortname": "join-track-z2-section-views",
+      "datetime": "2026-12-08T14:03:17Z",
+      "session": "claude-followups3-owner",
+      "prompt": "the join of fix/section-views-key into main",
+      "summary": "Track Z2: sectionViews keyed on Inspection's lagging id and hash while ProfileAt reads the live session. No pool reader (thread-assert probe 0 hits over the full harness). F3: station 1 fresh A98C328E3E91 before, 3CE071557576 inside the window; red 294c9c1e (cache != fresh), green ebee5d63 (key on CurrentAcceptedId + draft id/generation, store guard). Mutants M1-M4 killed. F8 195/0. Open: the draft half of the key reads the controller's draft, which lags a pool section step (no reproducer; needs a Core accessor). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-z2-section-views/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join fix/section-views-key into main locally (coordination-channel-cache-followups)",
+      "done_when": "merge committed on main, gates and readiness step green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-08T13:53:02Z",
+      "duration_seconds": 615.0
     }
   ],
   "changes": [
