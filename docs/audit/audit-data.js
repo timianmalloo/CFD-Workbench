@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T01:23:42Z",
+  "generated": "2026-12-08T01:35:47Z",
   "audit": [
     {
       "actor": null,
@@ -48154,6 +48154,35 @@ window.AUDIT_DATA = {
         "branch": "tests/windows-load-source",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M99MNS8P1RYRS1611ZACFED0",
+      "shortname": "join-track-n2-load-source",
+      "datetime": "2026-12-08T01:35:46Z",
+      "session": "claude-followups2-owner",
+      "prompt": "the join of tests/windows-load-source into main",
+      "summary": "Track N2: Windows Ruling 81 load = CPUs other processes kept busy (own CPU excluded); gate 3.0 (Ruling 298), pinned 2.99 FAIL / 3.0 MISS; spinning planted frame FAIL quiet, MISS loaded. SectionReleaseFreeze routed through the shared verdict (MISS on main -> FAIL 82.9 ms at quiet load). Known failures: Orbit, CameraStep (R1), SectionReleaseFreeze (R2), pin 3. Scan covers MenuItem.ClickEvent, Command.Execute, proxy waits (46 sites: 5 waits, 41 notes; pin 164). 3 rings 102 PASS, only listed FAILs, 0 MISS. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-n2-load-source/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join tests/windows-load-source into main locally (coordination-readiness-and-frame-followups)",
+      "done_when": "merge committed on main, gates and readiness step green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-08T01:24:31Z",
+      "duration_seconds": 675.0
     }
   ],
   "changes": [
