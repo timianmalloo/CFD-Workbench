@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T11:29:21Z",
+  "generated": "2026-12-08T11:40:25Z",
   "audit": [
     {
       "actor": null,
@@ -49050,6 +49050,35 @@ window.AUDIT_DATA = {
         "branch": "perf/estimates-allocation",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M9AQ8XVPXWZWBJZDSB0PB7VA",
+      "shortname": "join-track-x-estimates-allocation",
+      "datetime": "2026-12-08T11:40:25Z",
+      "session": "claude-followups3-owner",
+      "prompt": "the join of perf/estimates-allocation into main",
+      "summary": "Track X: attribution of T's 20.51 MB per free frame in the estimates (ndu triangle 55 %, Values results 34 %, Evaluate jets 6 %). SplineBasis.Triangle writes into a stackalloc span (heap above 256 doubles); return contracts unchanged. Red 6f99a734 (3669960 B, limit 2925300), green b08001e4 (2338504 B). Bit-identical: 128,328 basis rows, captured drag 0/4015 lines, Core goldens, NaN-poison pool check, barrier 8 threads x 50 iterations; shared-static mutant killed. Per free frame 51.0 -> 39.1 MB, GC pause 7.44 -> 6.70 ms (claimed); frame p95 gains within spread (not claimed). Next lever: Values result arrays (6.9 MB, Placement.cs seam). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-x-estimates-allocation/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join perf/estimates-allocation into main locally (coordination-memo-estimates-flake-followups)",
+      "done_when": "merge committed on main, gates and readiness step green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-08T11:30:13Z",
+      "duration_seconds": 612.0
     }
   ],
   "changes": [
