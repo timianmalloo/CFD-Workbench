@@ -1667,9 +1667,34 @@ public sealed class WorkbenchController : IDisposable
     public (SurfaceSide Side, double ChordX, double DeviationMeters, double LimitMeters)? SectionRefitRefusal { get; private set; }
     public (string Profile, double DeviationMeters, double LimitMeters, double Eta)? SectionMatchRefusal { get; private set; }
     public WingEstimates? Estimates { get; private set; }
-    public PlanformView? Planform => Inspection is null ? null : CfdWorkbench.Core.Planform.View(
-        !IsAnalysis ? draft?.Bytes ?? ReadView().Source : ReadView().Source,
-        draft is null || IsAnalysis ? "accepted" : "preview", IsAnalysis ? 0 : draft?.Generation ?? 0);
+    public PlanformView? Planform => BuildPlanform();
+
+    /// <summary>
+    /// Every input <see cref="BuildPlanform"/> reads (track S, docs/proof/track-s-planform-broadcast §1.5). The draft's bytes
+    /// compare by reference: the session hands out a fresh array per draft record and nothing writes one in place. The
+    /// accepted source compares by its hash, because each snapshot decodes a new array.
+    /// </summary>
+    private readonly record struct PlanformKey(string AcceptedHash, byte[]? DraftBytes, long DraftGeneration, bool IsAnalysis)
+    {
+        public override string ToString() => string.Create(CultureInfo.InvariantCulture,
+            $"{AcceptedHash[..Math.Min(12, AcceptedHash.Length)]}/{(DraftBytes is null ? "-" : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(DraftBytes).ToString("x", CultureInfo.InvariantCulture))}/{DraftGeneration}/{(IsAnalysis ? "analysis" : "cad")}");
+    }
+
+    private PlanformKey PlanformKeyOf(AcceptedInspection inspection) =>
+        new(inspection.Authored.Binding.SourceHash, draft?.Bytes, draft?.Generation ?? 0, IsAnalysis);
+
+    /// <summary>Test seam: called with the key of each <see cref="PlanformView"/> built, so a check counts builds per key.</summary>
+    internal Action<string>? PlanformBuilt { get; set; }
+
+    /// <summary>Parses the source and builds the plan view from scratch, every call.</summary>
+    internal PlanformView? BuildPlanform()
+    {
+        if (Inspection is not { } inspection) return null;
+        PlanformBuilt?.Invoke(PlanformKeyOf(inspection).ToString());
+        return CfdWorkbench.Core.Planform.View(
+            !IsAnalysis ? draft?.Bytes ?? ReadView().Source : ReadView().Source,
+            draft is null || IsAnalysis ? "accepted" : "preview", IsAnalysis ? 0 : draft?.Generation ?? 0);
+    }
     public GestureState Gesture
     {
         get;

@@ -857,6 +857,335 @@ public static class SectionEditorTests
             using var pixels = PropertiesCellsTests.Render(fixture.Window, 1);
             Expect(pixels, fixture.Centre(moved), 0, 0, fixture.Colour("FoilBrush"), "the finished point's glyph at its new place");
         });
+        PlanformAndBroadcastChecks();
+    }
+
+    // Track S (Ruling 302, docs/proof/track-s-planform-broadcast): the Planform memo, and one model-area refresh per landing.
+    private static void PlanformAndBroadcastChecks()
+    {
+        // D5: one build per distinct key per UI turn, over a section drag, its release and the assessment landing.
+        DesktopChecks.Check("Planform_SectionReleaseTurns_OneBuildPerKey", () =>
+        {
+            using var shell = new ShellFixture(1280, 800);
+            shell.Enter();
+            var turns = new List<Dictionary<string, int>>();
+            var current = new Dictionary<string, int>(StringComparer.Ordinal);
+            shell.Controller.PlanformBuilt = key => current[key] = current.GetValueOrDefault(key) + 1;
+            void Turn()
+            {
+                Dispatcher.UIThread.RunJobs();
+                turns.Add(current);
+                current = new Dictionary<string, int>(StringComparer.Ordinal);
+            }
+            try
+            {
+                ReleaseSectionDrag(shell, 0, Turn);
+                // Item 3: whole-view readers after the landing (a Side elevation key, the plan's chips) build nothing new.
+                shell.Side.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Source = shell.Side, Key = Avalonia.Input.Key.Q });
+                _ = shell.Host.ModelView.PlanCanvas.SliceChipName;
+                Turn();
+            }
+            finally { shell.Controller.PlanformBuilt = null; }
+            Console.WriteLine("MEASURE planform builds per turn (turns that built): " + string.Join(" ", turns.Select(turn => turn.Values.Sum()).Where(sum => sum > 0)));
+            if (turns.Sum(turn => turn.Count) == 0) throw new Exception("no build was counted: the PlanformBuilt seam is not wired");
+            var over = turns.SelectMany((turn, index) => turn.Where(pair => pair.Value > 1)
+                .Select(pair => $"turn {index} built key {pair.Key} {pair.Value} times")).ToList();
+            if (over.Count > 0)
+                throw new Exception($"one Planform build per key per turn (main: 33 in the release turn, track R2); {string.Join("; ", over.Take(4))}");
+        });
+
+        // D5: the memoised view equals a fresh build by content, at every event and inside every broadcast.
+        DesktopChecks.Check("Planform_MemoEqualsFreshBuild_ByContent", () =>
+        {
+            using var shell = new ShellFixture(1280, 800);
+            var c = shell.Controller;
+            PlanformComparatorControl(c.BuildPlanform()!);
+            if (c.BuildPlanform() == c.BuildPlanform())
+                throw new Exception("two builds compared equal by record ==; the lists compare by reference, so == is not a content check");
+            string row = "file open";
+            var broken = new List<string>();
+            int compared = 0;
+            void Compare(string where)
+            {
+                compared++;
+                string memo = PlanformRead(() => c.Planform), fresh = PlanformRead(c.BuildPlanform);
+                if (memo != fresh) broken.Add($"{row}{where}: memo {Digest(memo)} != fresh {Digest(fresh)}");
+            }
+            void Row(string name, Action act)
+            {
+                row = name;
+                string before = PlanformRead(c.BuildPlanform);
+                act();
+                shell.Settle();
+                Compare("");
+                string after = PlanformRead(c.BuildPlanform);
+                Console.WriteLine($"MEASURE memo-row {name}: view {(before == after ? "unchanged" : "changed")} {Digest(after)}");
+            }
+            Action inBroadcast = () => Compare(" (in broadcast)");
+            c.Changed += inBroadcast;
+            c.SectionChanged += inBroadcast;
+            try
+            {
+                Row("file open", () => { });
+                Row("field entry", () => Wait(c.ApplySpanAsync("1400")));
+                Row("add station", () => { c.BeginAddStation(); Wait(c.PromoteSliceAsync()); });
+                var leading = c.Planform!.Leading.Points;
+                var interior = leading[leading.Count / 2];
+                var grab = new PointRef(interior.Curve, interior.Id);
+                c.Select(new Selection.Points([grab]));
+                shell.Settle();
+                Row("drag frame 1", () =>
+                {
+                    if (!c.BeginGesture(grab, GestureInput.Pointer)) throw new Exception("the plan drag did not begin");
+                    c.UpdateGesture(interior.SpanMeters, interior.Ordinate + 0.0005, 20);
+                    c.FlushGestureFrame();
+                });
+                Row("drag frame 2", () => { c.UpdateGesture(interior.SpanMeters, interior.Ordinate + 0.001, 21); c.FlushGestureFrame(); });
+                Row("draft cancel (Esc)", () => Wait(c.EndGestureAsync(GestureEnd.Escape)));
+                Row("drag frame 3", () =>
+                {
+                    if (!c.BeginGesture(grab, GestureInput.Pointer)) throw new Exception("the plan drag did not begin");
+                    c.UpdateGesture(interior.SpanMeters, interior.Ordinate + 0.0008, 20);
+                    c.FlushGestureFrame();
+                });
+                Row("release", () => Wait(c.EndGestureAsync(GestureEnd.Release)));
+                Row("undo", c.Undo);
+                Row("redo", c.Redo);
+                Row("analysis toggle on", c.ToggleAnalysis);
+                Row("analysis toggle off", c.ToggleAnalysis);
+                Row("section entry", shell.Enter);
+                Row("section step landing", () => ReleaseSectionDrag(shell, 1, () => Dispatcher.UIThread.RunJobs()));
+                Row("analysis toggle on (section)", c.ToggleAnalysis);
+                Row("analysis toggle off (section)", c.ToggleAnalysis);
+                row = "failed parse";
+                var draftField = typeof(WorkbenchController).GetField("draft",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+                var held = draftField.GetValue(c);
+                draftField.SetValue(c, ((SessionDraft)held!) with { Bytes = "not a foil source"u8.ToArray(), Generation = 99 });
+                try
+                {
+                    var reads = Enumerable.Range(0, 3).Select(_ => PlanformRead(() => c.Planform)).Append(PlanformRead(c.BuildPlanform)).ToList();
+                    Console.WriteLine($"MEASURE memo-row failed parse: {string.Join(", ", reads)}");
+                    if (reads.Distinct().Count() != 1 || !reads[0].StartsWith("throws ", StringComparison.Ordinal))
+                        broken.Add($"failed parse: reads {string.Join(", ", reads)}");
+                }
+                finally { draftField.SetValue(c, held); }
+                Compare(" (restored)");
+                shell.Leave();
+                Row("file open (reopen)", () => Wait(c.OpenFoilAsync(CfdWorkbench.Cli.Cli.ExampleBytes(), "Embedded Example")));
+            }
+            finally
+            {
+                c.Changed -= inBroadcast;
+                c.SectionChanged -= inBroadcast;
+            }
+            Console.WriteLine($"MEASURE memo comparisons {compared}, mismatches {broken.Count}");
+            if (broken.Count > 0) throw new Exception("the memo differs from a fresh build: " + string.Join("; ", broken.Take(4)));
+        });
+
+        // D7: per SectionChanged site, the model area refreshes once, and right after each broadcast the shell already shows
+        // what one more model-area refresh would show.
+        DesktopChecks.Check("Section_EachLanding_RefreshesModelAreaOnce", () =>
+        {
+            var rows = new List<(string Site, long Refreshes, string Capture)>();
+            var inconsistent = new List<string>();
+            ShellFixture? shell = null;
+            long started = 0, pending = 0;
+            string Site() => SectionSite(Environment.StackTrace);
+            void First() => started = shell?.Host.ModelView.ViewRefreshes ?? 0;
+            void Captured(string site, long since)
+            {
+                var host = shell!.Host;
+                long refreshes = host.ModelView.ViewRefreshes - since;
+                string capture = ShellDump(host);
+                typeof(ModelArea).GetMethod("Refresh", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                    .Invoke(host.ModelView, null);
+                string again = ShellDump(host);
+                if (capture != again) inconsistent.Add($"{site}: {FirstDifference(capture, again)}");
+                rows.Add((site, refreshes, Digest(capture)));
+            }
+            void LastSection()
+            {
+                if (shell is null) return;
+                if (Environment.StackTrace.Contains("WorkbenchController.NotifySection(", StringComparison.Ordinal)) pending = started;
+                else Captured("SectionChanged:" + Site(), started);
+            }
+            void LastChanged()
+            {
+                if (shell is null || !Environment.StackTrace.Contains("WorkbenchController.NotifySection(", StringComparison.Ordinal)) return;
+                Captured("NotifySection:" + Site(), pending);
+            }
+            using var fixture = shell = new ShellFixture(1280, 800, beforeHost: controller => controller.SectionChanged += First);
+            var c = fixture.Controller;
+            c.SectionChanged += LastSection;
+            c.Changed += LastChanged;
+            fixture.Enter();
+            ReleaseSectionDrag(fixture, 0, () => Dispatcher.UIThread.RunJobs());
+            Wait(c.UndoSectionStepAsync());
+            WaitUntil(() => c.Section!.Assessment is not null);
+            Wait(c.UndoSectionStepAsync());
+            Wait(c.RedoSectionStepAsync());
+            WaitUntil(() => c.Section!.Assessment is not null);
+            c.CancelSection();
+            fixture.Enter();
+            try { Wait(c.FinishSectionAsync()); } catch (ContractError error) when (error.Code == "DSL-NOT-ASSESSED") { }
+            ReleaseSectionDrag(fixture, 1, () => Dispatcher.UIThread.RunJobs());
+            Wait(c.FinishSectionAsync());
+            fixture.Settle();
+            fixture.Enter();
+            c.CloseFoil();
+            c.SectionChanged -= LastSection;
+            c.Changed -= LastChanged;
+            for (int i = 0; i < rows.Count; i++)
+                Console.WriteLine($"MEASURE section-site {i} {rows[i].Site} model_area_refreshes={rows[i].Refreshes} capture={rows[i].Capture}");
+            if (inconsistent.Count > 0)
+                throw new Exception("a broadcast left the shell behind a model-area refresh: " + string.Join("; ", inconsistent.Take(3)));
+            var twice = rows.Where(item => item.Refreshes != 1).Select(item => $"{item.Site} refreshed the model area {item.Refreshes} times").ToList();
+            if (twice.Count > 0) throw new Exception("one model-area refresh per section broadcast: " + string.Join("; ", twice.Take(4)));
+        });
+    }
+
+    /// <summary>One section drag on the canvas, released, then turns until the released step is assessed.</summary>
+    private static void ReleaseSectionDrag(ShellFixture shell, int run, Action turn)
+    {
+        var canvas = shell.Canvas;
+        Point At(Point local) => canvas.TranslatePoint(local, shell.Window)!.Value;
+        var point = shell.Controller.SectionCurve(SurfaceSide.Upper)!.Points[3];
+        var from = canvas.ModelToScreen(point.SpanMeters, point.Ordinate);
+        using var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true);
+        canvas.RaiseEvent(new PointerPressedEventArgs(canvas, pointer, shell.Window, At(from), 1,
+            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, 1));
+        turn();
+        var to = from + new Vector(6, run % 2 == 0 ? -6 : 6);
+        canvas.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, canvas, pointer, shell.Window, At(to), 2,
+            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.Other), KeyModifiers.None));
+        turn();
+        int cursor = shell.Controller.Section!.Draft.Cursor;
+        canvas.RaiseEvent(new PointerReleasedEventArgs(canvas, pointer, shell.Window, At(to), 3,
+            new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased), KeyModifiers.None, MouseButton.Left));
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        do
+        {
+            if (DateTime.UtcNow >= deadline) throw new TimeoutException("The released step was not assessed");
+            turn();
+            Thread.Yield();
+        } while (shell.Controller.Section!.Assessment is null || shell.Controller.Section.Draft.Cursor != cursor + 1);
+    }
+
+    /// <summary>The controller method that raised the broadcast, from the stack (async and lambda frames named by their method).</summary>
+    private static string SectionSite(string stack)
+    {
+        foreach (var line in stack.Split('\n'))
+        {
+            int at = line.IndexOf("WorkbenchController.", StringComparison.Ordinal);
+            if (at < 0) continue;
+            string frame = line[(at + "WorkbenchController.".Length)..];
+            int open = frame.IndexOf('(');
+            string name = open < 0 ? frame.Trim() : frame[..open];
+            if (System.Text.RegularExpressions.Regex.Match(name, @"<([A-Za-z_]\w*)>") is { Success: true } inner) name = inner.Groups[1].Value;
+            if (name is "RaiseSectionChanged" or "NotifySection" or "Notify" or "add_SectionChanged") continue;
+            return name;
+        }
+        return "?";
+    }
+
+    /// <summary>The panes, status strip and mode bar as text: each named or text-bearing control, its visibility and state.</summary>
+    private static string ShellDump(Control root)
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (var control in root.GetVisualDescendants().OfType<Control>())
+        {
+            string? value = control switch { TextBlock block => block.Text, TextBox box => box.Text, _ => null };
+            if (value is null && control is not Button && string.IsNullOrEmpty(control.Name)) continue;
+            text.Append(control.GetType().Name).Append('#').Append(control.Name)
+                .Append(control.IsEffectivelyVisible ? " visible" : " hidden").Append(control.IsEffectivelyEnabled ? " enabled " : " disabled ")
+                .Append(value).Append('\n');
+        }
+        return text.ToString();
+    }
+
+    private static string FirstDifference(string left, string right)
+    {
+        var a = left.Split('\n');
+        var b = right.Split('\n');
+        for (int i = 0; i < Math.Max(a.Length, b.Length); i++)
+        {
+            string x = i < a.Length ? a[i] : "<none>", y = i < b.Length ? b[i] : "<none>";
+            if (x != y) return $"line {i}: '{x}' then '{y}'";
+        }
+        return "same lines";
+    }
+
+    private static string Digest(string text) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..12];
+
+    /// <summary>A read as its canonical text, or "throws CODE" for a contract error.</summary>
+    private static string PlanformRead(Func<PlanformView?> read)
+    {
+        try { return PlanformCanon(read()); }
+        catch (ContractError error) { return "throws " + error.Code; }
+    }
+
+    /// <summary>
+    /// D5's comparator: a canonical serialization of every public property, nested records and lists included (RoundTip and
+    /// the derived Degree too), doubles in round-trip form. Record == compares the lists by reference, so it cannot serve.
+    /// </summary>
+    private static string PlanformCanon(object? value)
+    {
+        var text = new System.Text.StringBuilder();
+        void Write(object? item, int depth)
+        {
+            if (depth > 24) throw new Exception("PlanformCanon: the view nests deeper than 24 levels");
+            switch (item)
+            {
+                case null: text.Append("null"); return;
+                case string s: text.Append('"').Append(s).Append('"'); return;
+                case double d: text.Append(d.ToString("R", System.Globalization.CultureInfo.InvariantCulture)); return;
+                case IFormattable f when item.GetType().IsPrimitive || item is Enum or decimal:
+                    text.Append(f.ToString(null, System.Globalization.CultureInfo.InvariantCulture)); return;
+                case bool b: text.Append(b ? "true" : "false"); return;
+                case System.Collections.IEnumerable items:
+                    text.Append('[');
+                    foreach (var element in items) { Write(element, depth + 1); text.Append(','); }
+                    text.Append(']');
+                    return;
+            }
+            var type = item.GetType();
+            text.Append(type.Name).Append('{');
+            foreach (var property in type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+                         .Where(property => property.GetIndexParameters().Length == 0).OrderBy(property => property.Name, StringComparer.Ordinal))
+            {
+                text.Append(property.Name).Append('=');
+                Write(property.GetValue(item), depth + 1);
+                text.Append(';');
+            }
+            text.Append('}');
+        }
+        Write(value, 0);
+        return text.ToString();
+    }
+
+    /// <summary>D5's negative control: a copy compares equal, and a change to each field (and to nested lists) is reported.</summary>
+    private static void PlanformComparatorControl(PlanformView view)
+    {
+        string original = PlanformCanon(view);
+        if (PlanformCanon(view with { }) != original) throw new Exception("comparator control: a copy compared different");
+        var changed = new (string Field, PlanformView View)[]
+        {
+            ("SourceHash", view with { SourceHash = view.SourceHash + "x" }),
+            ("Basis", view with { Basis = view.Basis + "x" }),
+            ("Generation", view with { Generation = view.Generation + 1 }),
+            ("Version", view with { Version = view.Version + "x" }),
+            ("HalfSpanMeters", view with { HalfSpanMeters = Math.BitIncrement(view.HalfSpanMeters) }),
+            ("Leading", view with { Leading = view.Leading with { Ceiling = view.Leading.Ceiling + 1 } }),
+            ("Leading.Points", view with { Leading = view.Leading with { Points = view.Leading.Points.Skip(1).ToList() } }),
+            ("Trailing", view with { Trailing = view.Trailing with { Samples = view.Trailing.Samples.Skip(1).ToList() } }),
+            ("Stations", view with { Stations = view.Stations.Skip(1).ToList() }),
+            ("RoundTip", view with { RoundTip = !view.RoundTip }),
+        };
+        var missed = changed.Where(item => PlanformCanon(item.View) == original).Select(item => item.Field).ToList();
+        if (missed.Count > 0) throw new Exception("comparator control: no difference reported for " + string.Join(", ", missed));
+        Console.WriteLine($"MEASURE planform comparator control: {changed.Length} of {changed.Length} field changes reported");
     }
 
     // Readiness tier (wall time; load-sensitive, so never in the fast ring): one section drag through the whole shell.
@@ -1337,9 +1666,12 @@ public static class SectionEditorTests
         internal SectionCanvas Canvas => View.FindControl<SectionCanvas>("ModeCanvas")!;
         internal Color Colour(string key) => ColourOf(Canvas, key);
 
-        internal ShellFixture(double width = 1400, double height = 1000, Func<long, Task>? assessmentGate = null)
+        // beforeHost runs before the shell subscribes, so a handler it adds runs first in each broadcast.
+        internal ShellFixture(double width = 1400, double height = 1000, Func<long, Task>? assessmentGate = null,
+            Action<WorkbenchController>? beforeHost = null)
         {
             Controller = new WorkbenchController(sectionAssessmentGate: assessmentGate);
+            beforeHost?.Invoke(Controller);
             Wait(Controller.OpenExampleAsync());
             Host = new ShellHost(Controller);
             Window = new Window { Content = Host, Width = width, Height = height };
