@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T15:48:43Z",
+  "generated": "2026-12-08T16:09:09Z",
   "audit": [
     {
       "actor": null,
@@ -49658,6 +49658,36 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01M9B6MZGXZA91KNH950VE9KW1",
+      "shortname": "track-ac-defer-checking",
+      "datetime": "2026-12-08T16:09:09Z",
+      "session": "track-ac",
+      "prompt": "Track AC: Ruling 307, move the section step's Checking broadcast off the release turn",
+      "summary": "Deferred the Checking Notify to a Background dispatcher job (state still written at landing; dropped when a Notify already published). Count check red on main then green; ordering (a)-(d) and fidelity checks; 5 mutants killed. Freeze not cleared: 56.13/59.85/61.41 ms at load 0.32/0.45/0.28; drain longest turn 52.75-53.05 (before 63.23-68.76); line and pin stay. Ring, full run-tests and register not run (budget stop at 80 calls).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-ac-defer-checking/README.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Defer only the Checking shell broadcast per Ruling 307, with checks, mutants and Y 1.1 clearance",
+      "done_when": "Exit evidence 1-8 met, or the line reported not cleared",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-08T15:50:27Z",
+      "duration_seconds": 1122.0,
+      "git": {
+        "sha": "9b26abf9de80df7036873c052a61bcb02e3902fa",
+        "short": "9b26abf9d",
+        "branch": "perf/defer-section-checking",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -54269,6 +54299,24 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01M9B0FEV345V04R0H192NS636",
       "session": "claude-followups3-owner"
+    },
+    {
+      "id": "mail-01M9B5HH7HWV61V2P0N0X4QWZQ",
+      "ts": "2026-12-08T15:49:47Z",
+      "from": "claude-followups3-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M9B5HH75BC7EASNYANSMK8DW",
+      "session": "claude-followups3-owner"
+    },
+    {
+      "id": "mail-01M9B5HHKD7F7ABCJZXK07HZAM",
+      "ts": "2026-12-08T15:49:48Z",
+      "from": "operator",
+      "to": "claude-followups3-owner",
+      "kind": "ruling",
+      "ref": "req-01M9B5HH75BC7EASNYANSMK8DW",
+      "session": "operator"
     }
   ]
 };
