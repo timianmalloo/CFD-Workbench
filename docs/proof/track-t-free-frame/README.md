@@ -124,7 +124,7 @@ attributed.
   and its suite line); gates 2 and 3 **TESTS-GREEN** 417 s and 423 s. The T_TC_09 failure ran before T-0a's check in the
   same process (harness log lines 2001 vs 2061) and the product code is main's, so it is a main-side intermittent
   failure, 1 of 3, recorded as open and not acted on (not in scope).
-- **Gate p95 (held / free):** 5.36 / 95.40, 5.60 / 96.15, 5.82 / 94.62 ms. **Ceilings** (worst + 20 %, lowered only):
+- **Gate p95 (held / free):** 5.36 / 95.40, 5.60 / 96.15, 5.82 / 94.62 ms. **Ceilings, first proposal** (superseded by Ruling 304, below):
   held 5.82 x 1.2 = 6.98, so **7.0 ms** (was 20.9); free 96.15 x 1.2 = 115.38, so **115.4 ms** (was 142.8). The lowered
   constants were not re-run in a gate.
 - **A7:** not met. Held p95 is under 16.7 ms in all 3 gates; free is not (94.6-96.2 ms).
@@ -136,3 +136,16 @@ attributed.
 ## 7. Scripts
 The probe and its aggregator are uncommitted (D9); their shape is section 1.1. `p95.py` and `alone.sh` are track S's,
 beside `docs/proof/track-s-planform-broadcast/README.md`.
+
+## 8. Ruling 304 (owner, 2026-12-08): the ceilings and the Core lever
+- **Ceilings replaced.** The section 6 proposal (held 7.0, free 115.4 ms, from 3 gates) would fail on noise: tonight's
+  recorded runs at the head reached held p95 11.82 ms and free 115.10 ms (main's code, probe off). The ceilings are the
+  worst p95 over every recorded run + 20 %: **held 14.2 ms, free 138.1 ms**, set in `T_TC_Perf_PlanHeldDragFrameMeasured`
+  and in the A7 note.
+- **Decision request `req-01M9ABB10BFSN568E2GVH3FV3T` ruled:** no cut in track T; the estimates' allocation cut goes to
+  the next plan.
+- **T_TC_09.** `T_TC_09_PaneRefusalUseMaxAndRoundTipReadOnly` failed in gate 1 (`tip:le-corner must be read-only 'Set
+  by Round tip' under Round tip`): 1 failure in 88 harness logs tonight, a flake on main's code. It is open and was not
+  acted on.
+- **One `--perf-ceilings` run with the new constants** (Release, alone on the machine): quoted in the track report. The
+  join runs the full gate.
