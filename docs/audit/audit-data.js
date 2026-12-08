@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T09:47:05Z",
+  "generated": "2026-12-08T10:16:11Z",
   "audit": [
     {
       "actor": null,
@@ -48944,6 +48944,29 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-08T09:43:28Z",
       "duration_seconds": 217.0
+    },
+    {
+      "id": "al-01M9AJEP3XHEWF2EYB04WPH0FV",
+      "shortname": "track-w-memo-consistency",
+      "datetime": "2026-12-08T10:16:11Z",
+      "session": "track-w",
+      "prompt": "Track W of docs/coordination/memo-estimates-flake-followups.md: reproduce the Planform memo divergence (E1), list the commit paths with quiescence checks (E2), choose and fix (E3), smoke under load (E5).",
+      "summary": "E1 red 3/3 with U's run-6 digests (f4860130); E2 path table committed before any fix (4a9b763a); :4242 stale Inspection fixed (7bd6e00c), :3806/:4243 deletion mutants killed; E3 choice (a) needs a Core accessor: request req-01M9AHKR3Z7FA88BA6ES3XX2T3 open, option A green as an uncommitted probe; ring and run-tests not run at the budget stop.",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-w-memo-consistency/README.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "The Planform memo equals a fresh build inside every broadcast, and Inspection follows the session on every commit path.",
+      "done_when": "E1-E3 red then green with mutants killed, E5 smoke, ring exit 0, run-tests TESTS-GREEN, audit entry committed.",
+      "tier": "T2",
+      "started_at": "2026-12-08T09:47:50Z",
+      "duration_seconds": 1701.0
     }
   ],
   "changes": [
