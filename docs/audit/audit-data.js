@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T14:49:22Z",
+  "generated": "2026-12-08T15:00:40Z",
   "audit": [
     {
       "actor": null,
@@ -49563,6 +49563,35 @@ window.AUDIT_DATA = {
         "branch": "perf/values-arrays",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M9B2QK6DA982PCEPYWXCDF5Y",
+      "shortname": "join-track-ab-values-arrays",
+      "datetime": "2026-12-08T15:00:40Z",
+      "session": "claude-followups3-owner",
+      "prompt": "the join of perf/values-arrays into main",
+      "summary": "Track AB: attribution on T's free frame (IntegrateSquare 6.94 of 9.18 MB per frame, the Values result arrays 6.90 MB through ChannelEvaluator.Dot). SplineBasis.Combine keeps the triangle on the stack and adds the span's terms in index order from +0; only ChannelEvaluator calls it; Values, Evaluate and ChannelEvaluations unchanged. Red 058c9465 (635008 B, limit 0), green 3baf2ade (0 B). Bit-identical: 80,697 etas over 63 channels against main's Dot (G6), 128,328 basis rows, stack poison, barrier 8 x 50, captured drag 0 lines, Core goldens. Mutants: shared static killed; buffer-length bound equivalent on stackalloc, killed on a thread-static buffer with mixed degrees. Per free frame 38.78 -> 31.55 MB, GC 6.81 -> 6.10 ms (claimed); free p95 no gain claimed. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-ab-values-arrays/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join perf/values-arrays into main locally (coordination-section-release-and-values-followups)",
+      "done_when": "merge committed on main, gates and readiness step green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-08T14:50:23Z",
+      "duration_seconds": 617.0
     }
   ],
   "changes": [
