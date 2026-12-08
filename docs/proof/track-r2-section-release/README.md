@@ -105,8 +105,23 @@ on `WorkbenchController.cs`, `ModelArea`, `ShellHost`, `PlanCanvas` and `Elevati
 single broadcast now; **C** an operator ruling on the budget (C9: a budget change needs its own ruling). Recommendation
 A. Fallback at the deadline: A, provisionally.
 
-## 6. Known failures, gates
+## 6. Rings (e8d1b40f, main's code; `rings.sh` beside this note)
+| ring | exit | SectionReleaseFreeze worst ms (load) | counts |
+|---|---|---|---|
+| 1 | 0 | 56.74 (0.69) LISTED-FAIL | pass 103, fail 1, miss 0 |
+| 2 | 0 | 57.82 (1.12) LISTED-FAIL | pass 103, fail 1, miss 0 |
+| 3 | 0 | 50.30 (0.32) LISTED-FAIL | pass 103, fail 1, miss 0 |
+
+In a ring the process is warm (other checks ran first), so the worst block is 35-45 ms lower than alone (88-98 ms,
+cold: first-release JIT and first render). The ring value is near the budget; the alone value is not. An owner choosing
+a lever should read both: a memo might clear the ring (Inferred) and would not clear the alone rule (measured, section 4).
+`bash tools/readiness-ring.sh --self-test`: 23/23 cases PASS.
+
+## 7. Known failures, gates
 - `tests/readiness-known-failures.txt` is unchanged: the line stays (not cleared), so the pin in
   `tools/readiness-ring.sh` stays 1.
 - No product or test source changed on this branch; every probe was reverted before the commit (`git status` shows only
   this folder and the register).
+- `bash tools/run-tests.sh` on e8d1b40f: `TESTS-GREEN 427 s` (Core 1090 passed, 7 skipped; Desktop 1052 passed,
+  1 skipped; Analysis 383 passed, 1 skipped; Cli 51 passed, 1 skipped; Python 16 ran; 0 failed).
+- `python tools/check-docs.py`: passed.
