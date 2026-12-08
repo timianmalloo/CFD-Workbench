@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T13:30:23Z",
+  "generated": "2026-12-08T13:52:14Z",
   "audit": [
     {
       "actor": null,
@@ -49322,6 +49322,44 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T13:20:04Z",
       "duration_seconds": 619.0
+    },
+    {
+      "id": "al-01M9AYT8T0K26ZF1FBC5XB8GZR",
+      "shortname": "track-z2-section-views-key",
+      "datetime": "2026-12-08T13:52:14Z",
+      "session": "track-z2",
+      "prompt": "Track Z2 of docs/coordination/channel-cache-followups.md: apply track Z's proven pattern to sectionViews (F1-F8, Ruling 305).",
+      "summary": "sectionViews keyed on SectionKey(Session, CurrentAcceptedId, DraftId, DraftGeneration) with a store guard. Inventory d0ac9478; F1 probe 0 off-thread reads (assert kept); F3 red 294c9c1e (station 1 cache A98C328E3E91 != fresh 3CE071557576), green ebee5d63; M1-M4 killed; F8 195 comparisons 0 mismatches; perf, ring 104/0, TESTS-GREEN 415 s. Open sibling: the draft half of the key mirrors the session's draft (Core accessor needed).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": "track-z2",
+      "artifacts": [
+        "docs/proof/track-z2-section-views/README.md",
+        "src/CfdWorkbench.Desktop/WorkbenchController.cs",
+        "tests/CfdWorkbench.Desktop.Tests/SectionEditorTests.cs",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "sectionViews answers the live session inside a commit window, proven red-first with mutants killed and every gate green",
+      "done_when": "F3 red/green, F4, mutants killed, F8 green, perf+ring+TESTS-GREEN, register entry, all committed",
+      "tier": "T2",
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-08T13:31:14Z",
+      "duration_seconds": 1260.0,
+      "git": {
+        "sha": "855f3e012211f0afb5fed022ef5bec838df42688",
+        "short": "855f3e012",
+        "branch": "fix/section-views-key",
+        "pushed": null
+      }
     }
   ],
   "changes": [

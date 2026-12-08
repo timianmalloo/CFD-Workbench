@@ -236,7 +236,7 @@ public sealed class WorkbenchController : IDisposable
     private DisplayFrame? acceptedFrame;
     private bool disposed;
     private bool draftInputValid = true;
-    private readonly Dictionary<int, (string Key, ProfileView View)> sectionViews = new();
+    private readonly Dictionary<int, (SectionKey Key, ProfileView View)> sectionViews = new();
     private CancellationTokenSource? sectionAssessmentCancellation;
     private long sectionAssessmentTicket;
     // §7 Concurrency (release-freeze, 2026-10-04): a step's Core patch took 173-219 ms on the UI thread at load 34, and
@@ -4748,11 +4748,41 @@ public sealed class WorkbenchController : IDisposable
 
     public ProfileView SectionView(int assignmentIndex)
     {
-        string key = SectionViewKey(assignmentIndex);
+        // The cache fields are UI-thread state; every reader is a UI-thread view (docs/proof/track-z2-section-views §1.3, §2).
+        if (Environment.CurrentManagedThreadId != memoThread)
+            throw new InvalidOperationException($"the section cache was touched on thread {Environment.CurrentManagedThreadId}, not the UI thread {memoThread}");
+        var key = SectionKeyOf(assignmentIndex);
         if (sectionViews.TryGetValue(assignmentIndex, out var cached) && cached.Key == key) return cached.View;
-        var view = session.ProfileAt(assignmentIndex);
-        sectionViews[assignmentIndex] = (key, view);
+        SectionKeyRead?.Invoke();
+        var view = BuildSection(assignmentIndex);
+        // A commit between the key read and the build moved the session: the view is returned and not kept, so a stored view
+        // always matches its key.
+        if (session.CurrentAcceptedId == key.AcceptedId) sectionViews[assignmentIndex] = (key, view);
         return view;
+    }
+
+    /// <summary>
+    /// The inputs <see cref="AuthoringSession.ProfileAt"/> reads (docs/proof/track-z2-section-views §1.2): the session and its
+    /// current accepted id, which names the live accepted source (Ruling 305; Inspection's id and hash lag a pool commit), and the
+    /// section draft of that station with its generation.
+    /// </summary>
+    private readonly record struct SectionKey(AuthoringSession Session, string? AcceptedId, string? DraftId, long DraftGeneration);
+
+    private SectionKey SectionKeyOf(int assignmentIndex) => draft is { Profile: not null } active && active.Assignment == assignmentIndex
+        ? new(session, session.CurrentAcceptedId, active.Id, active.Generation)
+        : new(session, session.CurrentAcceptedId, null, 0);
+
+    /// <summary>Test seam: called with the station and key of each section built, so a check counts builds per key.</summary>
+    internal Action<string>? SectionBuilt { get; set; }
+
+    /// <summary>Test seam: called between the section cache's key read and its build, so a check can commit in that gap.</summary>
+    internal Action? SectionKeyRead { get; set; }
+
+    /// <summary>Builds one station's section view from the session, every call.</summary>
+    internal ProfileView BuildSection(int assignmentIndex)
+    {
+        SectionBuilt?.Invoke(assignmentIndex.ToString(CultureInfo.InvariantCulture) + "@" + SectionKeyOf(assignmentIndex));
+        return session.ProfileAt(assignmentIndex);
     }
 
     public void InvalidateDraftInput(string? reason = null)
@@ -5335,16 +5365,6 @@ public sealed class WorkbenchController : IDisposable
 
     private string SectionDraftPrefix() =>
         draft is { Profile: not null, Assignment: >= 0 } section ? $"Draft {section.Id} owns station {section.Assignment}. " : "";
-
-    private string SectionViewKey(int assignmentIndex)
-    {
-        var binding = Inspection?.Authored.Binding;
-        string accepted = binding?.AcceptedId ?? "";
-        string hash = binding?.SourceHash ?? "";
-        if (draft is { Profile: not null } active && active.Assignment == assignmentIndex)
-            return accepted + ":" + hash + ":d:" + active.Id + ":" + active.Generation;
-        return accepted + ":" + hash + ":a";
-    }
 
     private void Notify()
     {

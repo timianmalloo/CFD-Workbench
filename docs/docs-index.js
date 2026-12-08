@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "165276bc6ced22026a4179bd505dceac8d7e0cfec418e6e6ae5f6a7ec5fd8753"
+      "sourceSha256": "6de5f4567b986827499aaa68fe42471441618a425854f384777a872d3bdcbdac"
     },
     {
       "id": "domain-experts",
@@ -22566,7 +22566,42 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "04a28d26bcb9ea38f9d9abfb8081b622d0e7bbd349db1cb8435e418f57a2f01c"
+      "sourceSha256": "e3ab08b63e113974f3786ccc7f05608c42090bbd2e9087ab6f4f6183cbf7fe5f"
+    },
+    {
+      "id": "proof-track-z2-section-views",
+      "path": "docs/proof/track-z2-section-views/README.md",
+      "title": "Proof - track Z2: the sectionViews cache key",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "Track Z2's evidence: the sectionViews cache behind WorkbenchController.SectionView was keyed on Inspection's accepted id and hash, a lagging mirror of the session. The inventory of its readers, threads, inputs and clears, the off-thread probe (F1), the lagging key inside a commit window (F3) and its fix (F4), the mutants and the by-content check (F8).",
+      "tags": [
+        "proof",
+        "correctness",
+        "desktop",
+        "controller",
+        "section-cache"
+      ],
+      "links": [
+        {
+          "to": "coordination-channel-cache-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-z-channel-cache",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-w-memo-consistency",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "9534b1f1423f42e55dd1a7cde35ea55496f31f41e348de3940aac9d587e821a7"
     },
     {
       "id": "proof-u1fix-red-runs",
@@ -28467,5 +28502,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "1f8b017c8e0b4426a79787bdf30c13ba93d2d8da5b779b619f0a02c36d699872"
+  "graphSha256": "5d48ccd359e59c4195172d27a06b7bb456ece7ee007a7fd6a1070e5f2832832a"
 };
