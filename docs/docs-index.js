@@ -22136,7 +22136,42 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "22858c59d10e9af7fc6e4df892fc1a2597e2dc19b71722696a6c24f4097d34f8"
+      "sourceSha256": "3f890e4b167338f5828aea5af20a36b3764c6df09e302683012c8b51d7a441ff"
+    },
+    {
+      "id": "proof-track-r1-view3d",
+      "path": "docs/proof/track-r1-view3d/README.md",
+      "title": "Proof - track R1: 3D readiness budgets (orbit 33 ms, camera step 8 ms, WindowRenderPlan3d)",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups2-owner",
+      "phase": "",
+      "reviewBy": "2026-12-21",
+      "reviewSuggested": [],
+      "summary": "Track R1's evidence: the decision rule written before any run, the camera-step clearance runs, the orbit frame attribution, the fix or the floor, the WindowRenderPlan3d margin, the cube-click flake rate, rings and gates.",
+      "tags": [
+        "proof",
+        "performance",
+        "desktop",
+        "readiness",
+        "view3d"
+      ],
+      "links": [
+        {
+          "to": "coordination-readiness-and-frame-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-n2-load-source",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-q-moving-frame",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "f873dc4f2533ac26fefbca8d6173cb75f73a340554a335504b0d469110d54f4b"
     },
     {
       "id": "proof-u1fix-red-runs",
@@ -27981,5 +28016,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "d9e9935c1fb27a5decf2db852515b1360c610e869704c6cd958bdf52a805cbad"
+  "graphSha256": "998708f4ef1c5975d384ab8e196124c803abf1ded734311ac9d56ae236c9a0c6"
 };
