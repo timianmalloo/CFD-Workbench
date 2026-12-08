@@ -22473,6 +22473,41 @@ window.DOCS_INDEX = {
       "sourceSha256": "b46345be7023e5e340d2a8e5d9ea82420631bb233c504730b4d8c66c068034fe"
     },
     {
+      "id": "proof-track-y-fidelity",
+      "path": "docs/proof/track-y-fidelity/README.md",
+      "title": "Proof - track Y: held-frame baseline, T_TC_09, SectionReleaseFreeze clearance",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "Track Y's evidence: the rules written before the runs, the held-frame baseline reproducer and its fix, the T_TC_09 mechanism, and the SectionReleaseFreeze clearance runs.",
+      "tags": [
+        "proof",
+        "testing",
+        "desktop",
+        "readiness",
+        "flake"
+      ],
+      "links": [
+        {
+          "to": "coordination-memo-estimates-flake-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-s-planform-broadcast",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-t-free-frame",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "a5d11d97b5957e484fee0df26e70af91892e805271e5222a21603cce17b11bd3"
+    },
+    {
       "id": "proof-u1fix-red-runs",
       "path": "docs/proof/u1fix-red-runs.md",
       "title": "U1FIX app-shell repair proof",
@@ -28355,5 +28390,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "4e9da084ee0ee42db7d94e798c939c3ae1303755c2f19519a4b2c0253409353c"
+  "graphSha256": "bd84ed284d645fdc25ee33e6ba3870b38cbc801711598a9d2e9891d5783bf099"
 };
