@@ -191,6 +191,103 @@ internal static class WingEstimatesTests
             if (failure is not null) throw new InvalidOperationException(failure);
             if (compared != 2 * Threads * Iterations) throw new InvalidOperationException($"only {compared} results compared");
         });
+        // Track AB: the channel inversion's 60-step bisection took a fresh Values array at every step, 6.9 MB per free frame
+        // on track T's wing (track X). A channel value or parameter allocates nothing.
+        Check("ChannelEvaluator_ValueAndParameter_AllocateNothing", () =>
+        {
+            var channels = ExampleChannels();
+            foreach (var (knots, degree, points) in channels) _ = ChannelEvaluator.Value(knots, degree, points, Midpoint(points));
+            long allocated = 0;
+            int calls = 0;
+            foreach (var (knots, degree, points) in channels)
+            {
+                double eta = Midpoint(points);
+                long start = GC.GetAllocatedBytesForCurrentThread();
+                _ = ChannelEvaluator.Value(knots, degree, points, eta);
+                _ = ChannelEvaluator.Parameter(knots, degree, points, eta);
+                allocated += GC.GetAllocatedBytesForCurrentThread() - start;
+                calls += 2;
+            }
+            Console.WriteLine($"MEASURE ChannelEvaluator: {calls} calls on {channels.Count} channels allocated {allocated} bytes");
+            if (allocated > 0) throw new InvalidOperationException($"{calls} channel calls allocated {allocated} bytes, limit 0");
+        });
+        // G6: Value and Parameter equal main's dot product (a copy of Placement.cs at 3b9fbb94, below) bit for bit, so a
+        // change in summation order shows. Every channel of every example foil (degrees 3 and 5), a dense eta grid, both
+        // ends, every knot value, the eta at every knot, and their neighbours one ulp away.
+        Check("ChannelEvaluator_ValueAndParameter_SameBitsAsMainDot", () =>
+        {
+            int compared = 0;
+            foreach (var (knots, degree, points) in ExampleChannels())
+            {
+                foreach (double eta in Etas(knots, degree, points))
+                {
+                    if (BitConverter.DoubleToInt64Bits(MainValue(knots, degree, points, eta)) != BitConverter.DoubleToInt64Bits(ChannelEvaluator.Value(knots, degree, points, eta)))
+                        throw new InvalidOperationException($"degree {degree} eta {eta:R}: Value {ChannelEvaluator.Value(knots, degree, points, eta):R} vs main {MainValue(knots, degree, points, eta):R}");
+                    if (BitConverter.DoubleToInt64Bits(MainParameter(knots, degree, points, eta)) != BitConverter.DoubleToInt64Bits(ChannelEvaluator.Parameter(knots, degree, points, eta)))
+                        throw new InvalidOperationException($"degree {degree} eta {eta:R}: Parameter {ChannelEvaluator.Parameter(knots, degree, points, eta):R} vs main {MainParameter(knots, degree, points, eta):R}");
+                    compared++;
+                }
+            }
+            Console.WriteLine($"MEASURE ChannelEvaluator: {compared} etas, Value and Parameter bit-identical to main's Dot");
+            if (compared < 10_000) throw new InvalidOperationException($"only {compared} etas compared");
+        });
+        // G7: the inversion's scratch is the evaluating thread's stack. A NaN-filled stack region of 32 KB is left directly
+        // under the caller's frame before every call, so a read of a cell the call did not write changes the bits.
+        Check("ChannelEvaluator_PoisonedStack_SameBits", () =>
+        {
+            int compared = 0;
+            foreach (var (knots, degree, points) in ExampleChannels())
+                for (int index = 0; index <= 20; index++)
+                {
+                    double eta = points[0][0] + (points[^1][0] - points[0][0]) * index / 20.0;
+                    long expected = BitConverter.DoubleToInt64Bits(MainValue(knots, degree, points, eta));
+                    PoisonStack();
+                    double actual = ChannelEvaluator.Value(knots, degree, points, eta);
+                    if (BitConverter.DoubleToInt64Bits(actual) != expected)
+                        throw new InvalidOperationException($"degree {degree} eta {eta:R} after a NaN-poisoned stack: {actual:R} vs main {BitConverter.Int64BitsToDouble(expected):R}");
+                    compared++;
+                }
+            Console.WriteLine($"MEASURE ChannelEvaluator after a NaN-poisoned stack: {compared} values bit-identical to main");
+        });
+        // G7: no scratch may be shared across threads. Eight threads start each of 50 iterations at a barrier, first all on
+        // one channel, then on mixed channels of degrees 3 and 5; every value and parameter has the serial bits.
+        Check("ChannelEvaluator_ConcurrentThreads_SameBitsAsSerial", () =>
+        {
+            var channels = ExampleChannels();
+            var etas = channels.Select(channel => Enumerable.Range(0, 9).Select(index => channel.Points[0][0] + (channel.Points[^1][0] - channel.Points[0][0]) * index / 8.0).ToArray()).ToList();
+            var expected = channels.Select((channel, c) => ChannelBits(channel, etas[c])).ToList();
+            const int Threads = 8, Iterations = 50;
+            int compared = 0;
+            string? failure = null;
+            foreach (bool mixed in new[] { false, true })
+            {
+                using var barrier = new Barrier(Threads);
+                var threads = Enumerable.Range(0, Threads).Select(thread => new Thread(() =>
+                {
+                    for (int iteration = 0; iteration < Iterations; iteration++)
+                    {
+                        int index = (mixed ? thread * 7 + iteration : iteration) % channels.Count;
+                        barrier.SignalAndWait();
+                        string? difference = null;
+                        try
+                        {
+                            long[] actual = ChannelBits(channels[index], etas[index]);
+                            int at = Enumerable.Range(0, actual.Length).FirstOrDefault(i => actual[i] != expected[index][i], -1);
+                            if (at >= 0) difference = $"result {at}: {BitConverter.Int64BitsToDouble(actual[at]):R} vs serial {BitConverter.Int64BitsToDouble(expected[index][at]):R}";
+                        }
+                        catch (Exception error) { difference = $"threw {error.GetType().Name}: {error.Message}"; }
+                        if (difference is not null)
+                            Interlocked.CompareExchange(ref failure, $"{(mixed ? "mixed" : "same")} channels, thread {thread}, iteration {iteration}, channel {index} (degree {channels[index].Degree}): {difference}", null);
+                        Interlocked.Increment(ref compared);
+                    }
+                })).ToList();
+                threads.ForEach(thread => thread.Start());
+                threads.ForEach(thread => thread.Join());
+            }
+            Console.WriteLine($"MEASURE ChannelEvaluator on {Threads} threads at a barrier: {compared} runs compared with the serial bits, {channels.Count} channels");
+            if (failure is not null) throw new InvalidOperationException(failure);
+            if (compared != 2 * Threads * Iterations) throw new InvalidOperationException($"only {compared} runs compared");
+        });
         Check("WingEstimates_Save_NoEstimateInFile", () =>
         {
             using var session = new AuthoringSession();
@@ -235,6 +332,74 @@ internal static class WingEstimatesTests
                 return string.Create(CultureInfo.InvariantCulture,
                     $"field {i}: {BitConverter.Int64BitsToDouble(actual[i]):R} vs serial {BitConverter.Int64BitsToDouble(expected[i]):R} (bits {actual[i]} vs {expected[i]})");
         return null;
+    }
+
+    // Every channel of every example foil, in file and channel order.
+    private static List<(double[] Knots, int Degree, double[][] Points)> ExampleChannels() =>
+        [.. ExampleCurves().Select(curve => (curve.Knots, curve.Degree, curve.Points))];
+
+    private static double Midpoint(double[][] points) => (points[0][0] + points[^1][0]) / 2;
+
+    // A dense grid over the channel's eta range, both ends and one ulp outside them, every knot value and the eta at every
+    // knot, each with its neighbours one ulp away.
+    private static IEnumerable<double> Etas(double[] knots, int degree, double[][] points)
+    {
+        double first = points[0][0], last = points[^1][0];
+        var centres = Enumerable.Range(0, 401).Select(index => first + (last - first) * index / 400.0).ToList();
+        centres.AddRange([first, last]);
+        foreach (double knot in knots) centres.AddRange([knot, MainDot(knots, degree, points, knot, 0)]);
+        return centres.SelectMany(eta => new[] { Math.BitDecrement(eta), eta, Math.BitIncrement(eta) });
+    }
+
+    private static long[] ChannelBits((double[] Knots, int Degree, double[][] Points) channel, double[] etas) =>
+    [
+        .. etas.SelectMany(eta => new[]
+        {
+            ChannelEvaluator.Value(channel.Knots, channel.Degree, channel.Points, eta),
+            ChannelEvaluator.Parameter(channel.Knots, channel.Degree, channel.Points, eta)
+        }).Select(BitConverter.DoubleToInt64Bits)
+    ];
+
+    // 32 KB of NaN on the stack, released just before the caller's next call reuses the region.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void PoisonStack()
+    {
+        Span<double> poison = stackalloc double[4096];
+        poison.Fill(double.NaN);
+        PoisonSink = poison[^1];
+    }
+
+    private static double PoisonSink;
+
+    // Main's channel inversion at 3b9fbb94 (Placement.cs ChannelEvaluator), held here as the G6 reference: the dot
+    // product over the whole basis array, in index order, from +0.
+    private static double MainValue(double[] knots, int degree, double[][] points, double eta)
+    {
+        if (eta <= points[0][0]) return points[0][1];
+        if (eta >= points[^1][0]) return points[^1][1];
+        return MainDot(knots, degree, points, MainParameter(knots, degree, points, eta), 1);
+    }
+
+    private static double MainParameter(double[] knots, int degree, double[][] points, double eta)
+    {
+        if (eta <= points[0][0]) return 0;
+        if (eta >= points[^1][0]) return 1;
+        double lo = 0, hi = 1;
+        for (int step = 0; step < 60; step++)
+        {
+            double mid = (lo + hi) / 2;
+            if (MainDot(knots, degree, points, mid, 0) < eta) lo = mid;
+            else hi = mid;
+        }
+        return (lo + hi) / 2;
+    }
+
+    private static double MainDot(double[] knots, int degree, double[][] points, double t, int coordinate)
+    {
+        double[] basis = SplineBasis.Values(knots, degree, t);
+        double value = 0;
+        for (int i = 0; i < basis.Length; i++) value += basis[i] * points[i][coordinate];
+        return value;
     }
 
     private static IEnumerable<Curve> ExampleCurves() =>
