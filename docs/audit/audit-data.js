@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T07:56:53Z",
+  "generated": "2026-12-08T08:38:25Z",
   "audit": [
     {
       "actor": null,
@@ -48695,6 +48695,70 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T07:46:36Z",
       "duration_seconds": 617.0
+    },
+    {
+      "id": "al-01M9ACQG693EHT5H5K341G29TW",
+      "shortname": "track-t-free-frame",
+      "datetime": "2026-12-08T08:36:09Z",
+      "session": "track-t",
+      "prompt": "Track T of docs/coordination/controller-and-stall-followups.md: T-0a check and mutant, T-0b mechanism, D9 free-frame attribution, cut the dominant part, numbers, ceilings, A7 note, close.",
+      "summary": "T-0a check added, mutant killed (360663d4). T-0b recorded as HELD-FRAME-BASELINE-BEFORE-AN-IN-FLIGHT-BUILD (Inferred, no reproducer). D9 attribution valid (+1.3 %, 180 free frames): flush 32 ms (estimates 12 Core, ShellHost panes 8, session 6.2, ModelArea 3.1), about 18 ms layout/render unattributed, 51.6 MB and 7.3 ms GC pause a frame. No cut: no Desktop lever clears the stop rule; decision request req-01M9ABB10BFSN568E2GVH3FV3T. Gates: 1 red (T_TC_09, main-side, before T-0a's check), 2 green. Ceilings held 7.0, free 115.4. Ring 104/0.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-t-free-frame/README.md",
+        "docs/specs/rounded-wing-tips.md",
+        "tests/CfdWorkbench.Desktop.Tests/GestureFanoutTests.cs",
+        "tests/CfdWorkbench.Desktop.Tests/TipCornerDesktopTests.cs",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Track T exit evidence items 1-3 with D9",
+      "done_when": "attribution valid under D9, cut or stop-rule verdict recorded, 3 gates, ceilings lowered, A7 note updated, proof note and audit entry committed",
+      "tier": "T2",
+      "started_at": "2026-12-08T07:57:45Z",
+      "duration_seconds": 2304.0,
+      "git": {
+        "sha": "d35d90e662439e41f916cd4d7ea2e266f290428e",
+        "short": "d35d90e66",
+        "branch": "perf/free-frame-pane-redraw",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01M9ACVNCN4STN22DV543QJMMK",
+      "shortname": "track-t-ruling-304",
+      "datetime": "2026-12-08T08:38:25Z",
+      "session": "track-t",
+      "prompt": "Resume track T: merge main, set Ruling 304 ceilings (held 14.2, free 138.1) in TipCornerDesktopTests.cs and the A7 note, render, one --perf-ceilings run, record T_TC_09 as 1 failure in 88 harness logs, check-docs and commit.",
+      "summary": "Merged main (5d58da1c). Ceilings held 14.2 / free 138.1 ms per Ruling 304 in the check and A7 note, rendered. One --perf-ceilings run: PASS T_TC_Perf_PlanHeldDragFrameMeasured, free p95 81.52, held p95 5.38 ms, exit 0. T_TC_09 recorded as a flake on main's code.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "tests/CfdWorkbench.Desktop.Tests/TipCornerDesktopTests.cs",
+        "docs/specs/rounded-wing-tips.md",
+        "docs/proof/track-t-free-frame/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Apply Ruling 304 to track T's branch",
+      "done_when": "ceilings and A7 note match Ruling 304, one perf-ceilings run passes, proof note records T_TC_09, committed",
+      "tier": "T2",
+      "started_at": "2026-12-08T08:37:14Z",
+      "duration_seconds": 71.0,
+      "git": {
+        "sha": "205fcdac0b1f1d547333407df843c65b7d7e4c27",
+        "short": "205fcdac0",
+        "branch": "perf/free-frame-pane-redraw",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -53251,6 +53315,24 @@ window.AUDIT_DATA = {
       "to": "track-s",
       "kind": "ruling",
       "ref": "req-01M9A73AW8P0E1BKZRPB83CEQM",
+      "session": "claude-followups3-owner"
+    },
+    {
+      "id": "mail-01M9ABB10WCVPWHK2J2ZBGRA8G",
+      "ts": "2026-12-08T08:11:51Z",
+      "from": "track-t",
+      "to": "claude-followups3-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9ABB10BFSN568E2GVH3FV3T",
+      "session": "track-t"
+    },
+    {
+      "id": "mail-01M9ACS7Q6BEEARAKKT6G1BH95",
+      "ts": "2026-12-08T08:37:05Z",
+      "from": "claude-followups3-owner",
+      "to": "track-t",
+      "kind": "ruling",
+      "ref": "req-01M9ABB10BFSN568E2GVH3FV3T",
       "session": "claude-followups3-owner"
     }
   ]

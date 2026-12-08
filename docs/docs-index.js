@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "74cef284ccee79a86d290fa3f1b21d7dfe4ff233939d5bceffa25f0f42689b0c"
+      "sourceSha256": "6932f87c27d0ea6ff2ebd4b2d6b74fbcc7c5a4b174c1aa13a40b19ca34be067f"
     },
     {
       "id": "domain-experts",
@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "28e3aa50bc01b74903e3e52a439768587c4a51eb73e95ce0edc5708c94fd0b7e"
+      "sourceSha256": "fb1a3feebbd888b176b2dabfb048085c8c99208548b32623e2dcb8222ef09051"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -22273,7 +22273,37 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "041fd8ee8bff7e799b4727d669a108c6a10ef7f7d62f194368a8f29cea84de59"
+      "sourceSha256": "18631145ae0d64a8afb1eadd452bcc2563140a98ab5769e61526b210dfa86cab"
+    },
+    {
+      "id": "proof-track-t-free-frame",
+      "path": "docs/proof/track-t-free-frame/README.md",
+      "title": "Proof - track T: free-frame pane redraw",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "Track T's evidence: the D9 attribution and stop rules written before any timing run, the per-subscriber and per-pane attribution of the free drag frame, each cut red first with its restore mutant, and the p95 numbers.",
+      "tags": [
+        "proof",
+        "performance",
+        "desktop",
+        "controller"
+      ],
+      "links": [
+        {
+          "to": "coordination-controller-and-stall-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-s-planform-broadcast",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "44e2664c338dab349caa409a3505748a7c44da117b7b6a1fc7e16a07b22004bc"
     },
     {
       "id": "proof-track-v-join-hardening",
@@ -27388,7 +27418,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  s[\"CAD plan view, sharp corners\"] --> e{\"How?\"}\n  e -- \"Type a radius\" --> f{\"Fits? (flat ≥ min, blend on edge, Certified)\"}\n  e -- \"Drag a radius handle\" --> f\n  e -- \"Corner shape ▾ Round tip\" --> r[\"Radii derived so flat = min\"]\n  e -- \"Drag a corner\" --> c{\"Flat ≥ min with current radii?\"}\n  f -- yes --> ok[\"Commit (1 undo step); outline, comb, 3D refresh\"]\n  f -- no --> no[\"Row error rail: largest that fits + Use max; nothing changed\"]\n  no -- \"Use max\" --> ok\n  no -- \"Escape\" --> s\n  c -- yes --> ok\n  c -- no --> lim[\"Drag stops at the limit (existing limit-in-gesture behaviour)\"]\n  r --> ok"
         }
       ],
-      "sourceSha256": "e9f74f40b4c4b05c14f0bbf5b441b1e9c79f0cf0646214fd0b1b898b2b4af585"
+      "sourceSha256": "e6d1e68e8fa760d5565b13faa8c562ddae6898bbfac9dbee23d42b7224171481"
     },
     {
       "id": "threat-model",
@@ -28031,6 +28061,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-track-k-readiness"
     },
     {
+      "id": "surface-proof-track-s-planform-broadcast-readme",
+      "path": "docs/proof/track-s-planform-broadcast/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-track-s-planform-broadcast"
+    },
+    {
       "id": "surface-proof-wsl-area5-build-readme",
       "path": "docs/proof/wsl-area5-build/README.html",
       "title": "Readme",
@@ -28159,5 +28197,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "5b5dc55ed235cbc415d487d60763b7dc842e394e66282dc8cfe0255ce65c9cdc"
+  "graphSha256": "bf8fb9dd29fbfbda251fe715f126bb856f002b2034b98deca97043d338d63f53"
 };

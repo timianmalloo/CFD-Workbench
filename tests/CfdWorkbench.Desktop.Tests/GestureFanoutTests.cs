@@ -19,6 +19,79 @@ public static class GestureFanoutTests
         Pane("Fanout_EveryGestureFrameFansOutOnce", CheckEveryGesture);
         DesktopChecks.Check("Fanout_AGestureFrameSlowerThanTheSurfaceTimerFansOutOnce", CheckSlowFrame);
         DesktopChecks.Check("Fanout_AnAcceptedSamplingLandingInsideADragFrameFansOutOnce", CheckLandingInAFrame);
+        DesktopChecks.Check("Fanout_ALandingDeferredByASectionDragShowsAfterItsEscape", CheckLandingBeforeEscape);
+    }
+
+    // Ruling 303 (track S2): a landing deferred by a gesture waits for the next frame's Notify or the gesture's end. A section
+    // drag flushes no frame and its Escape raises no Notify of its own, so the end posts one; without it the landed frame and
+    // its status stay off the panes until some later broadcast.
+    private static void CheckLandingBeforeEscape()
+    {
+        var gate = new GatedSurfaces();
+        using var controller = new WorkbenchController(surfaceCompute: gate.Compute, time: new TimersNeverFire());
+        var host = new ShellHost(controller);
+        var window = new Avalonia.Controls.Window { Content = host, Width = 1280, Height = 800 };
+        var held = new TaskCompletionSource();
+        int holds = 0;
+        try
+        {
+            window.Show();
+            Settle(window);
+            Pump(host.OpenExampleAsync());
+            controller.Layout = ViewLayout.Four;
+            Settle(window);
+            gate.ReleaseUntilSettled(controller);
+            Settle(window);
+            // A sampling lands only at the η it started at; entering and leaving the section first sets that η to the section's.
+            Pump(controller.EnterSectionAsync(0, EntryOrigin.Side));
+            Settle(window);
+            controller.CancelSection();
+            gate.ReleaseUntilSettled(controller);
+            Settle(window);
+            var twist = controller.CurveFor("twist")!.Points;
+            var lane = twist[twist.Count / 2];
+            controller.Select(new Selection.Points([Ref(lane)]));
+            Settle(window);
+            Require(controller.BeginGesture(Ref(lane), GestureInput.Pointer), "fixture: the drag did not begin");
+            controller.UpdateGesture(lane.SpanMeters, lane.Ordinate + 0.05, 20);
+            controller.FlushGestureFrame();
+            Settle(window);
+            Require(Pumped(controller.EndGestureAsync(GestureEnd.Release)) is GestureOutcome.Committed, "fixture: the drag did not commit");
+            gate.ReleaseUntilSettled(controller);
+            Settle(window);
+            // An undo starts the accepted sampling (RefreshAcceptedAsync); the seam holds it until the section drag is open.
+            controller.AcceptedSamplingHold = () => { holds++; return held.Task; };
+            controller.Undo();
+            gate.ReleaseUntilSettled(controller);
+            PumpUntil(() => holds > 0, "the undo's accepted sampling at the hold");
+            Pump(controller.EnterSectionAsync(0, EntryOrigin.Side));
+            Settle(window);
+            Require(controller.Provenance.Contains("sampling"), $"fixture: the sampling landed before the section drag ('{controller.Provenance}')");
+            var upper = controller.SectionCurve(SurfaceSide.Upper)!.Points.Single(item => item.Id == "cv-3");
+            var point = new PointRef("upper", upper.Id, controller.Section!.Draft.Profile);
+            Require(controller.BeginGesture(point, GestureInput.Pointer), "fixture: the section drag did not begin");
+            controller.UpdateGesture(upper.SpanMeters, upper.Ordinate + 0.001, 20);
+            int notifies = 0;
+            void Notified() => notifies++;
+            controller.Changed += Notified;
+            try
+            {
+                held.SetResult();
+                PumpUntil(() => !controller.Provenance.Contains("sampling"), "the held sampling's landing");
+                Settle(window);
+                Require(notifies == 0, $"fixture: the landing inside the section drag raised {notifies} Notify, expected 0 (deferred)");
+                Pump(controller.EndGestureAsync(GestureEnd.Escape));
+                Settle(window);
+                Require(notifies == 1, $"a landing deferred by a section drag raised {notifies} Notify after its Escape, expected 1");
+            }
+            finally { controller.Changed -= Notified; }
+        }
+        finally
+        {
+            controller.AcceptedSamplingHold = null;
+            held.TrySetResult();
+            window.Close();
+        }
     }
 
     // Ruling 303 (track S2): the accepted sampling a commit starts can land inside the next drag's frame, and its continuation
