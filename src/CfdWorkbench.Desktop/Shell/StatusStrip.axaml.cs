@@ -38,6 +38,7 @@ public partial class StatusStrip : UserControl
     }
 
     private Action? sweepCancelAction;
+    private ReportKind? iconKind;
 
     /// <summary>Raised when the user clicks the Solver status item to open Guided Solver Setup (Ruling 69).</summary>
     public event Action? SolverSetupRequested;
@@ -72,12 +73,17 @@ public partial class StatusStrip : UserControl
             control.Classes.Set("warning", report.Kind == ReportKind.Warning);
             control.Classes.Set("error", report.Kind == ReportKind.Error);
         }
-        StatusKindIcon.Data = Avalonia.Media.Geometry.Parse(report.Kind switch
+        // Parsed only when the kind changes: a report of the same kind rewrites no icon (track Q).
+        if (iconKind != report.Kind)
         {
-            ReportKind.Warning => IconWarning,
-            ReportKind.Error => IconError,
-            _ => IconInfo
-        });
+            iconKind = report.Kind;
+            StatusKindIcon.Data = Avalonia.Media.Geometry.Parse(report.Kind switch
+            {
+                ReportKind.Warning => IconWarning,
+                ReportKind.Error => IconError,
+                _ => IconInfo
+            });
+        }
         StatusKindIcon.IsVisible = report.Text.Length > 0;
         Action = action;
         StatusTryAgainButton.Content = action?.Label ?? "Try again";
