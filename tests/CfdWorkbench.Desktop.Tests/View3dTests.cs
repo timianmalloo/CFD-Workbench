@@ -734,7 +734,7 @@ public static class View3dTests
         // camera, the cube and title, layout, and the 3D view's draw (mesh to screen, painter's sort, one Skia draw).
         DesktopChecks.Check("Readiness_OrbitFrameP95Under33Ms", () =>
         {
-            double? loadBefore = DesktopChecks.LoadAverage1();
+            var loadMark = DesktopChecks.MarkLoad();
             using var fixture = new Fixture(width: 1440, height: 900);
             var renderer = fixture.Area.ThreeDRenderer;
             var size = new PixelSize((int)renderer.Bounds.Width, (int)renderer.Bounds.Height);
@@ -758,7 +758,7 @@ public static class View3dTests
             Console.WriteLine(FormattableString.Invariant(
                 $"READINESS Readiness_OrbitFrameP95Under33Ms value_ms={p95:F3} target_ms=33 samples={warm.Length} median_ms={warm[warm.Length / 2]:F3} size={size.Width}x{size.Height}"));
             // Ruling 81: fails at a quiet load, prints READINESS-MISS (no PASS) above the load gate.
-            DesktopChecks.RequireFrameBudget("Readiness_OrbitFrameP95Under33Ms", p95, 33, loadBefore);
+            DesktopChecks.RequireFrameBudget("Readiness_OrbitFrameP95Under33Ms", p95, 33, loadMark);
         });
         // Wall-clock (TEST-RING): one wheel step and one arrow pan on the 3D view and on the Side elevation, Four views at
         // 1440 × 900. The gated step is the input event and layout: the UI thread's own work for a camera step (before the
@@ -773,7 +773,7 @@ public static class View3dTests
             if (fixture.Controller.CameraFor(SingleView.Side) is null) throw new Exception("The Side elevation has no camera");
             var failures = new List<string>();
             var over = new List<(string Step, double P95)>();
-            double? loadBefore = DesktopChecks.LoadAverage1();
+            var loadMark = DesktopChecks.MarkLoad();
             Measure("3d_wheel", fixture.View, fixture.Area.ThreeDRenderer, step => Wheel(fixture, fixture.View, step));
             Measure("3d_arrow_pan", fixture.View, fixture.Area.ThreeDRenderer,
                 step => PressKey(fixture.View, step % 2 == 0 ? Avalonia.Input.Key.Left : Avalonia.Input.Key.Right, KeyModifiers.Shift));
@@ -782,12 +782,12 @@ public static class View3dTests
                 step => PressKey(side, step % 2 == 0 ? Avalonia.Input.Key.Left : Avalonia.Input.Key.Right, KeyModifiers.Alt));
             if (failures.Count > 0) throw new Exception(string.Join("; ", failures));
             // Ruling 81, as Readiness_OrbitFrameP95Under33Ms: a step over its budget fails at a quiet recorded load and is a
-            // READINESS-MISS line (no PASS, no FAIL) above the gate or where no load is recorded (Windows). The laptop measured
+            // READINESS-MISS line (no PASS, no FAIL) above the gate or where no load is recorded. The laptop measured
             // a 1 ms median with isolated 14-20 ms samples in every run (CFD_DIAG_STEPS=1), host noise this rule exists for.
             if (over.Count > 0)
             {
                 var worst = over.MaxBy(item => item.P95);
-                DesktopChecks.RequireFrameBudget("Readiness_CameraStep_NoPaneRefresh_Under8Ms:" + worst.Step, worst.P95, 8, loadBefore);
+                DesktopChecks.RequireFrameBudget("Readiness_CameraStep_NoPaneRefresh_Under8Ms:" + worst.Step, worst.P95, 8, loadMark);
             }
 
             void Measure(string name, Control target, SurfaceRenderer renderer, Action<int> step)

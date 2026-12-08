@@ -19,18 +19,50 @@ public static class ShellModelTests
             {
                 if (!EqualityComparer<T>.Default.Equals(expected, actual)) throw new Exception($"{what}: expected {expected}, got {actual}");
             }
-            Equal(DesktopChecks.FrameVerdict.Fail, DesktopChecks.FrameBudgetVerdict(50, 33, 5), "slow frame at load 5");
-            Equal(DesktopChecks.FrameVerdict.Fail, DesktopChecks.FrameBudgetVerdict(50, 33, 24), "slow frame at the gate");
-            Equal(DesktopChecks.FrameVerdict.Miss, DesktopChecks.FrameBudgetVerdict(50, 33, 24.01), "slow frame just above the gate");
-            Equal(DesktopChecks.FrameVerdict.Miss, DesktopChecks.FrameBudgetVerdict(50, 33, null), "slow frame, load not recorded");
-            Equal(DesktopChecks.FrameVerdict.Pass, DesktopChecks.FrameBudgetVerdict(20, 33, 90), "fast frame at load 90");
+            double unix = DesktopChecks.ReadinessLoadGate;
+            Equal(DesktopChecks.FrameVerdict.Fail, DesktopChecks.FrameBudgetVerdict(50, 33, 5, unix), "slow frame at load 5");
+            Equal(DesktopChecks.FrameVerdict.Fail, DesktopChecks.FrameBudgetVerdict(50, 33, 24, unix), "slow frame at the gate");
+            Equal(DesktopChecks.FrameVerdict.Miss, DesktopChecks.FrameBudgetVerdict(50, 33, 24.01, unix), "slow frame just above the gate");
+            Equal(DesktopChecks.FrameVerdict.Miss, DesktopChecks.FrameBudgetVerdict(50, 33, null, unix), "slow frame, load not recorded");
+            Equal(DesktopChecks.FrameVerdict.Pass, DesktopChecks.FrameBudgetVerdict(20, 33, 90, unix), "fast frame at load 90");
+            // Track N2 (C2): the Windows gate is not ruled (req-01M99G66TCH9RGAWGFS6BM4PCV: the calibration overlapped), so a slow frame is
+            // READINESS-MISS at any measured load there. A ruling replaces this pin with the gate's boundaries.
+            Equal(true, DesktopChecks.WindowsReadinessLoadGate is null, "Windows gate not ruled");
+            Equal(DesktopChecks.FrameVerdict.Miss, DesktopChecks.FrameBudgetVerdict(50, 33, 0.2, null), "slow frame, no gate ruled");
             Equal(24.5, DesktopChecks.LoadDuring(5, 24.5), "the larger load counts");
             Equal(true, DesktopChecks.LoadDuring(5, null) is null, "an unrecorded load stays unrecorded");
-            string loaded = DesktopChecks.Outcome("X", () => DesktopChecks.RequireFrameBudget("X", 50, 33, 90));
+            // The Windows source leaves the harness's own CPU out: 10 CPU-s busy in 2 s, 2 of them ours, is 4 other CPUs.
+            Equal(4.0, DesktopChecks.OtherBusyCpus(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2)), "other CPUs");
+            Equal(0.0, DesktopChecks.OtherBusyCpus(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(1)), "never below 0");
+            Equal(true, DesktopChecks.OtherBusyCpus(TimeSpan.FromSeconds(1), TimeSpan.Zero, TimeSpan.Zero) is null, "no wall time, no load");
+            string loaded = DesktopChecks.Outcome("X", () => DesktopChecks.RequireFrameBudget("X", 50, 33, 90, unix));
             if (!loaded.StartsWith("READINESS-MISS X ", StringComparison.Ordinal) || loaded.Contains("PASS"))
                 throw new Exception("a slow frame at load 90 did not end in READINESS-MISS: " + loaded);
-            if (DesktopChecks.Outcome("X", () => DesktopChecks.RequireFrameBudget("X", 20, 33, 90)) != "PASS X")
+            if (DesktopChecks.Outcome("X", () => DesktopChecks.RequireFrameBudget("X", 20, 33, 90, unix)) != "PASS X")
                 throw new Exception("a fast frame did not pass");
+        });
+        // Track N2 (C2), red-first: a planted frame that spins every processor for 60 ms. The load is recorded on every OS, and
+        // on Windows it leaves out the harness's own CPU (own_cpus shows the spin), so at a quiet load the frame FAILs rather
+        // than reading its own spin as load; above the gate, or with no gate ruled (Windows today), it is READINESS-MISS. Ring: fast. Cost: about 60 ms.
+        DesktopChecks.Check("ReadinessGate_SpinningFrame_LoadWithoutOwnCpu", () =>
+        {
+            var mark = DesktopChecks.MarkLoad();
+            TimeSpan ownBefore;
+            using (var self = System.Diagnostics.Process.GetCurrentProcess()) ownBefore = self.TotalProcessorTime;
+            var spun = System.Diagnostics.Stopwatch.StartNew();
+            Parallel.For(0, Environment.ProcessorCount, _ => { while (spun.ElapsedMilliseconds < 60) { } });
+            double frameMs = spun.Elapsed.TotalMilliseconds;
+            double? load = DesktopChecks.LoadSince(mark);
+            double ownCpus;
+            using (var self = System.Diagnostics.Process.GetCurrentProcess()) ownCpus = (self.TotalProcessorTime - ownBefore) / spun.Elapsed;
+            if (load is not { } recorded) throw new Exception("the planted frame recorded no load");
+            double? gate = DesktopChecks.ReadinessGateHere;
+            string outcome = DesktopChecks.Outcome("PlantedSpin", () => DesktopChecks.RequireFrameBudget("PlantedSpin", frameMs, 33, recorded, gate));
+            Console.WriteLine(FormattableString.Invariant(
+                $"MEASURE ReadinessGate_SpinningFrame value_ms={frameMs:F2} load={recorded:F2} own_cpus={ownCpus:F2} gate={DesktopChecks.GateText(gate)} outcome={outcome.Split(' ')[0]}"));
+            string expected = gate is { } ruled && recorded <= ruled ? "FAIL PlantedSpin " : "READINESS-MISS PlantedSpin ";
+            if (!outcome.StartsWith(expected, StringComparison.Ordinal))
+                throw new Exception($"the planted frame at load {recorded:F2} (gate {DesktopChecks.GateText(gate)}) gave \"{outcome}\", expected {expected.Trim()}");
         });
         DesktopChecks.Check("CommandTable_PointRemove_GesturesPerOs", () =>
         {

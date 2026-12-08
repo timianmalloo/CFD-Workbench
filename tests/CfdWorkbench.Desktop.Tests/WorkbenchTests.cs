@@ -776,6 +776,18 @@ namespace CfdWorkbench.Desktop.Tests
         /// </summary>
         public const double ReadinessLoadGate = 24.0;
 
+        /// <summary>
+        /// Ruling 81 on Windows (track N2): Windows has no getloadavg, so the load is the CPUs that other processes kept busy
+        /// across the check (<see cref="OtherBusyCpus"/>), in a load average's units but sampled over the timed region, not
+        /// smoothed over a minute. No gate is ruled yet: the calibration's idle and loaded distributions overlapped
+        /// (docs/proof/track-n2-load-source/README.md; decision request req-01M99G66TCH9RGAWGFS6BM4PCV), so until the owner rules, a Windows frame
+        /// over budget is READINESS-MISS with its measured load, never a guessed gate.
+        /// </summary>
+        public static readonly double? WindowsReadinessLoadGate = null;
+
+        /// <summary>The gate for this machine's load source: <see cref="WindowsReadinessLoadGate"/> on Windows, else <see cref="ReadinessLoadGate"/>.</summary>
+        public static double? ReadinessGateHere => OperatingSystem.IsWindows() ? WindowsReadinessLoadGate : ReadinessLoadGate;
+
         public enum FrameVerdict { Pass, Fail, Miss }
 
         /// <summary>
@@ -871,16 +883,20 @@ namespace CfdWorkbench.Desktop.Tests
         private static readonly string[] ScaleModes =
             ["--section-editor", "--properties-view", "--shell-window", "--plan-canvas", "--views", "--analysis", "--properties-cells", "--status-strip", "--ui-w7-shell", "--ui-w7-cad", "--ui-w7-analysis", "--uia-probe", "--export-cad", "--solver-setup", "--wave10-ui", "--wave11-ai", "--notebook", "--optimize"];
 
-        /// <summary>Pure verdict: over the limit is Fail at a recorded load at or below the gate, else Miss; at or under it, Pass.</summary>
-        public static FrameVerdict FrameBudgetVerdict(double valueMs, double limitMs, double? load) =>
+        /// <summary>Pure verdict: over the limit is Fail at a recorded load at or below a ruled gate, else Miss; at or under it, Pass.</summary>
+        public static FrameVerdict FrameBudgetVerdict(double valueMs, double limitMs, double? load, double? gate) =>
             valueMs <= limitMs ? FrameVerdict.Pass
-            : load is { } l && l <= ReadinessLoadGate ? FrameVerdict.Fail : FrameVerdict.Miss;
+            : load is { } l && gate is { } g && l <= g ? FrameVerdict.Fail : FrameVerdict.Miss;
 
         [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "getloadavg")]
         private static extern int GetLoadAverage(double[] values, int count);
 
+        [System.Runtime.InteropServices.DllImport("kernel32")]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+        private static extern bool GetSystemTimes(out long idleTime, out long kernelTime, out long userTime);
+
         /// <summary>The 1-minute load average; null where libc has no getloadavg (Windows), never a guess.</summary>
-        public static double? LoadAverage1()
+        private static double? LoadAverage1()
         {
             try
             {
@@ -894,20 +910,72 @@ namespace CfdWorkbench.Desktop.Tests
         public static double? LoadDuring(double? before, double? after) =>
             before is { } b && after is { } a ? Math.Max(a, b) : null;
 
+        /// <summary>
+        /// Pure: the CPUs other processes kept busy over <paramref name="wall"/>, the system's busy time less this process's own
+        /// CPU (so a frame that spins is never read as load). Never below 0, since the two clocks tick at different grains.
+        /// </summary>
+        public static double? OtherBusyCpus(TimeSpan systemBusy, TimeSpan ownCpu, TimeSpan wall) =>
+            wall > TimeSpan.Zero ? Math.Max(0, (systemBusy - ownCpu) / wall) : null;
+
+        /// <summary>A load reading opened at a check's start and closed by <see cref="LoadSince"/> at its end.</summary>
+        public readonly record struct LoadMark(double? LoadAverage, long Started, TimeSpan? SystemBusy, TimeSpan OwnCpu);
+
+        // Busy = kernel + user - idle (kernel time includes idle); FILETIME and TimeSpan ticks are both 100 ns.
+        private static TimeSpan? SystemBusyTime() =>
+            GetSystemTimes(out long idle, out long kernel, out long user) ? TimeSpan.FromTicks(kernel + user - idle) : null;
+
+        private static TimeSpan OwnCpuTime()
+        {
+            using var self = System.Diagnostics.Process.GetCurrentProcess();
+            return self.TotalProcessorTime;
+        }
+
+        /// <summary>Opens a load reading: the 1-minute load average, or on Windows the system's busy time and this process's CPU.</summary>
+        public static LoadMark MarkLoad() => OperatingSystem.IsWindows()
+            ? new LoadMark(null, System.Diagnostics.Stopwatch.GetTimestamp(), SystemBusyTime(), OwnCpuTime())
+            : new LoadMark(LoadAverage1(), System.Diagnostics.Stopwatch.GetTimestamp(), null, TimeSpan.Zero);
+
+        /// <summary>The load across the check: <see cref="OtherBusyCpus"/> on Windows, else the larger load average; null when unread.</summary>
+        public static double? LoadSince(LoadMark mark)
+        {
+            if (!OperatingSystem.IsWindows()) return LoadDuring(mark.LoadAverage, LoadAverage1());
+            TimeSpan wall = System.Diagnostics.Stopwatch.GetElapsedTime(mark.Started);
+            return mark.SystemBusy is { } before && SystemBusyTime() is { } after
+                ? OtherBusyCpus(after - before, OwnCpuTime() - mark.OwnCpu, wall)
+                : null;
+        }
+
+        private static string LoadText(double? load) =>
+            load is { } l ? l.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : "not-recorded";
+
+        /// <summary>A gate as a readiness line prints it: the value, or <c>not-ruled</c>.</summary>
+        public static string GateText(double? gate) =>
+            gate is { } g ? g.ToString(System.Globalization.CultureInfo.InvariantCulture) : "not-ruled";
+
         private sealed class ReadinessMissException(string line) : Exception(line);
 
-        /// <summary>Applies the Ruling 81 verdict to a measured value; a Miss ends the check without PASS or FAIL.</summary>
-        public static void RequireFrameBudget(string name, double valueMs, double limitMs, double? loadBefore)
+        /// <summary>
+        /// Applies the Ruling 81 verdict to a measured value with the load read across the check since <paramref name="mark"/>,
+        /// and prints the load on every verdict (READINESS-LOAD), so the gate's calibration is read from ordinary rings.
+        /// </summary>
+        public static void RequireFrameBudget(string name, double valueMs, double limitMs, LoadMark mark)
         {
-            double? load = LoadDuring(loadBefore, LoadAverage1());
-            string loadText = load is { } l ? l.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : "not-recorded";
-            switch (FrameBudgetVerdict(valueMs, limitMs, load))
+            double? load = LoadSince(mark);
+            Console.WriteLine(FormattableString.Invariant(
+                $"READINESS-LOAD {name} load={LoadText(load)} gate={GateText(ReadinessGateHere)} source={(OperatingSystem.IsWindows() ? "other-busy-cpus" : "loadavg-1m")}"));
+            RequireFrameBudget(name, valueMs, limitMs, load, ReadinessGateHere);
+        }
+
+        /// <summary>The pure half of <see cref="RequireFrameBudget(string, double, double, LoadMark)"/>: a Miss ends the check without PASS or FAIL.</summary>
+        public static void RequireFrameBudget(string name, double valueMs, double limitMs, double? load, double? gate)
+        {
+            switch (FrameBudgetVerdict(valueMs, limitMs, load, gate))
             {
                 case FrameVerdict.Fail:
-                    throw new Exception(FormattableString.Invariant($"{name} {valueMs:F2} ms is over {limitMs:F0} ms at load {loadText} (gate {ReadinessLoadGate:F0})"));
+                    throw new Exception(FormattableString.Invariant($"{name} {valueMs:F2} ms is over {limitMs:F0} ms at load {LoadText(load)} (gate {GateText(gate)})"));
                 case FrameVerdict.Miss:
                     throw new ReadinessMissException(FormattableString.Invariant(
-                        $"READINESS-MISS {name} value_ms={valueMs:F2} target_ms={limitMs:F0} load={loadText} gate={ReadinessLoadGate:F0}"));
+                        $"READINESS-MISS {name} value_ms={valueMs:F2} target_ms={limitMs:F0} load={LoadText(load)} gate={GateText(gate)}"));
             }
         }
 

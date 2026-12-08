@@ -844,7 +844,7 @@ public static class SectionEditorTests
             Wait(fixture.Controller.ApplySectionStepAsync(new SectionStep.Move(SurfaceSide.Upper, point.Id, point.SpanMeters, raised)));
             WaitUntil(() => fixture.Controller.Section!.CanFinish);
             fixture.Canvas.Focus();
-            fixture.Key(Key.Return, KeyModifiers.Meta);
+            fixture.Key(Key.Return, KeyModifiers.Meta);   // settle-only: Section is null only after the steps and assessment are awaited; they set no Gesture
             WaitUntil(() => fixture.Controller.Section is null);
             Dispatcher.UIThread.RunJobs();
             if (fixture.Area.Mode != ModelAreaMode.Views || !fixture.Area.PlanCanvas.IsEffectivelyVisible || fixture.View.IsEffectivelyVisible)
@@ -911,6 +911,7 @@ public static class SectionEditorTests
         {
             using var shell = new ShellFixture(1280, 800);
             shell.Enter();
+            var loadMark = DesktopChecks.MarkLoad();
             var canvas = shell.Canvas;
             Point At(Point local) => canvas.TranslatePoint(local, shell.Window)!.Value;
             var handlers = new List<double>();
@@ -978,23 +979,11 @@ public static class SectionEditorTests
             static double Median(List<double> values) => values.Order().ElementAt(values.Count / 2);
             double worst = blocks.Max();
             Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"READINESS SectionReleaseFreeze value_ms={worst:F3} target_ms=50 release_handler_median_ms={Median(handlers):F3} release_block_median_ms={Median(blocks):F3} landing_median_ms={Median(landings):F3} nudge_key_median_ms={Median(keys):F3} nudge_key_max_ms={keys.Max():F3} nudge_keyup_ms={keyUp:F3} nudge_block_ms={Math.Max(keyUp, nudgeBlock):F3} nudge_landing_ms={nudgeLanding:F3} load={LoadAverage()} samples={blocks.Count}"));
-            if (worst >= 50) Console.WriteLine("READINESS-MISS SectionReleaseFreeze UI thread blocked past 50 ms; read with the load average");
+                $"READINESS SectionReleaseFreeze value_ms={worst:F3} target_ms=50 release_handler_median_ms={Median(handlers):F3} release_block_median_ms={Median(blocks):F3} landing_median_ms={Median(landings):F3} nudge_key_median_ms={Median(keys):F3} nudge_key_max_ms={keys.Max():F3} nudge_keyup_ms={keyUp:F3} nudge_block_ms={Math.Max(keyUp, nudgeBlock):F3} nudge_landing_ms={nudgeLanding:F3} samples={blocks.Count}"));
+            // Ruling 81 (track N2, C1): the shared verdict and load source, so the freeze fails at a quiet load and prints
+            // READINESS-MISS (no PASS) above the gate.
+            DesktopChecks.RequireFrameBudget("Readiness_SectionReleaseFreeze_Under50Ms", worst, 50, loadMark);
         });
-    }
-
-    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "getloadavg")]
-    private static extern int GetLoadAverage(double[] values, int count);
-
-    // The 1-minute load average for a readiness line; "not-recorded" where libc has no getloadavg (Windows), never a guess.
-    private static string LoadAverage()
-    {
-        try
-        {
-            var values = new double[1];
-            return GetLoadAverage(values, 1) == 1 ? values[0].ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : "not-recorded";
-        }
-        catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException) { return "not-recorded"; }
     }
 
     /// <summary>The drawn curves' screen polylines, for "did the curve follow" checks.</summary>

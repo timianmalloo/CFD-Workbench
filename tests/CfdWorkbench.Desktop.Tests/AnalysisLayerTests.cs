@@ -60,7 +60,7 @@ public static class AnalysisLayerTests
                 controller.SetLayerVisible("plan-gamma", true);
                 bitmap.Render(window);
                 var firstScene = sceneField.GetValue(threeD) ?? throw new Exception("3D scene was not built on render.");
-                double? loadBefore = DesktopChecks.LoadAverage1();
+                var loadMark = DesktopChecks.MarkLoad();
                 long paneRefreshes = host.PaneRefreshes;
                 var camera = controller.Camera3d ?? throw new Exception("No 3D camera");
                 for (int i = 0; i < 8; i++)
@@ -88,7 +88,7 @@ public static class AnalysisLayerTests
                 Console.WriteLine(FormattableString.Invariant($"MEASURE AnalysisLayers_CameraStep_WithLayers full_step_p95_ms={p95:F3} event_p95_ms={eventP95:F3} pane_refreshes={host.PaneRefreshes - paneRefreshes} samples={steps.Count}"));
                 if (host.PaneRefreshes != paneRefreshes)
                     throw new Exception($"Layers-on camera step refreshed {host.PaneRefreshes - paneRefreshes} panes.");
-                DesktopChecks.RequireFrameBudget("AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms", eventP95, 3, loadBefore);
+                DesktopChecks.RequireFrameBudget("AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms", eventP95, 3, loadMark);
             }
             finally { window.Close(); }
         });
