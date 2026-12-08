@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1fa6079c9150e604ea611525f4421e449f2cb4de8709e915208b8c2045838b18"
+      "sourceSha256": "74cef284ccee79a86d290fa3f1b21d7dfe4ff233939d5bceffa25f0f42689b0c"
     },
     {
       "id": "domain-experts",
@@ -22273,7 +22273,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2459fdc239acaa3ae8abfcdb6ec3b4a671fbb4fd739c0523cb28aad1ff561481"
+      "sourceSha256": "0a09c8ffe496191099ca89c51ff6cc91373d5dd21170462e2f340e11fabd1ca7"
     },
     {
       "id": "proof-track-v-join-hardening",
@@ -28159,5 +28159,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "2cbab83bef6f9ab413f95f92ce2ef0571ada84ba3b5d8c3431f0193b5efc80dc"
+  "graphSha256": "3a79f920d3e64db22ddf6680b8c71e47e064128b8b39ab5e161e5cb461f76a4c"
 };

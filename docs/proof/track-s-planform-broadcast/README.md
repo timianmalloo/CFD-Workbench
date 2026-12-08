@@ -96,3 +96,66 @@ probes only.
   **median of the 3 per-run p95s**, for held and for free. A gain is claimed only when the before-median minus the
   after-median is **larger than the spread (max - min) of the 3 before runs**; otherwise the result is "no change shown".
 - **The measurement is fixed (C9).** No check's timed region, sample count, percentile or warm-up changes in the diff.
+
+## 3. Item 1: the memo (red `ee4cd211`, green `e59034e9`)
+- **Red:** `FAIL Planform_SectionReleaseTurns_OneBuildPerKey Exception: one Planform build per key per turn (main: 33 in the
+  release turn, track R2); turn 0 built key 373a939f5893/17e9997/0/cad 19 times; turn 1659994 built key 373a939f5893/2911cc5/1/cad 33 times`.
+  **Green:** 1 build in the only turn that built.
+- **Key change found by the table.** The first green run failed the "file open (reopen)" row inside a broadcast:
+  `Adopt` swaps the session before it re-reads `Inspection` (`WorkbenchController.cs` `Adopt`), so the key also holds
+  the session reference. This was a gap in 1.3.
+- **Memo table** (`Planform_MemoEqualsFreshBuild_ByContent`, content comparator, 67 comparisons, 0 mismatches, also run
+  inside every `Changed`/`SectionChanged`): file open, field entry (span 1400), add station, drag frames 1-3, draft
+  cancel (Esc), release, undo, redo, analysis toggle on/off (workspace and section), section entry, section step landing,
+  failed parse (`throws DSL-VERSION` on 3 memo reads and the fresh build), reopen. Comparator negative control: 10 of 10
+  field changes reported; two builds are not record-`==`.
+- **Mutants** (scratch, reverted): ignore session - killed by "file open (reopen)"; ignore accepted hash - killed by
+  "field entry"; ignore draft bytes - killed by "section entry" (the entry draft has generation 0); ignore IsAnalysis -
+  killed by "analysis toggle on (section)"; never clears - killed by "field entry". Ignore generation - **equivalent**:
+  every generation step is a new array (`Copy`), so the bytes reference already differs. Basis has no field: it is a
+  function of draft null and IsAnalysis.
+- **D6 UI-thread assert: not met.** `Dispatcher.UIThread.VerifyAccess()` in the getter made
+  `Readiness_SectionReleaseFreeze_Under50Ms` throw `InvalidOperationException: Cannot perform this operation while
+  dispatcher processing is suspended` at fixture open in 3 of 3 `--readiness` runs; without it the check ran (60.37 ms).
+  The tripping reader is not identified. `87fe7ca2` replaces the assert with an `assume:` marker. Open for the owner.
+
+## 4. Item 2: one model-area refresh per landing (red `ee4cd211`, green `1f75fa35`)
+- **Red:** `FAIL Section_EachLanding_RefreshesModelAreaOnce Exception: one model-area refresh per section broadcast:
+  NotifySection:AssessCurrentSectionAsync refreshed the model area 2 times; ...`. **Green:** every site 1.
+- **Shape.** The two events stay: `ShellHost.OnSectionChanged` (strip) needs `SectionChanged` and the panes need
+  `Changed`. `NotifySection` sets `ChangedFollows` while it raises `SectionChanged`; `ModelArea` skips that one and
+  refreshes on `Changed`. `SectionChanged` raised alone still refreshes `ModelArea`.
+- **Site table** (22 broadcasts, captured inside the last handler of each broadcast; `MEASURE section-site` lines):
+  SectionChanged alone - EnterSectionAsync (x3), QueueSectionStep (x4, Finish greys), ApplySectionStepAsync (x2, step
+  landed), MoveSectionCursorAsync (x2), CloseFoil: 1 refresh on main and branch. NotifySection - AssessCurrentSectionAsync
+  (x5), MoveSectionCursorAsync no-op, CancelSection, FinishSectionAsync refused and done: 2 on main, 1 on the branch.
+  Not exercised: the refused step (`ApplySectionStepAsync` catch) and recovery resume.
+- **Captures** (text dump of every named or text-bearing control: panes, status strip, mode bar): 22 of 22 hashes
+  identical, main vs branch; main's own two runs identical. Each capture also equals the dump after one more forced
+  `ModelArea` refresh.
+- **Unsubscribe mutant** (ModelArea not on `SectionChanged`): killed - `SectionChanged:QueueSectionStep: 'Button#ModeFinishButton visible enabled' then 'visible disabled'`.
+
+## 5. Item 3: reads swept
+Every whole-view `Planform` read, R1's `ElevationView.OnPointerPressed` included, now reads the memo; the count check's
+last turn (a Side elevation key and `SliceChipName`) builds 0 views. No reader changed.
+
+## 6. Item 4: budget (D8 rule) - not cleared
+| run | before (main code) worst ms (load) | after `1f75fa35`/`87fe7ca2` worst ms (load) |
+|---|---|---|
+| 1 | 90.49 (0.34) | 69.16 (1.29) |
+| 2 | 87.71 (1.52) | 86.36 (0.51) |
+| 3 | 77.20 (0.39) | 61.92 (0.33) |
+Plus 60.37 (0.56) in the probe run. All quiet, all FAIL: **not cleared**. The line stays and the pin stays 1. No new
+attribution was taken (budget stop); R2's parts put the remaining turn in two layout+render passes and the step
+broadcast's pane refresh. Decision request below.
+
+## 7. Item 5: keep-green and p95 (D8 rule)
+| | before p95 (3 runs) | median | spread | after p95 | median | gain | claimed |
+|---|---|---|---|---|---|---|---|
+| held | 15.37, 14.89, 16.48 | 15.37 | 1.59 | 5.68, 6.46, 5.45 | 5.68 | 9.69 | yes |
+| free | 109.97, 108.90, 98.74 | 108.90 | 11.23 | 100.22, 95.19, 85.09 | 95.19 | 13.71 | yes (by 2.5 ms) |
+- `bash tools/readiness-ring.sh`: exit 0 (1 ring). `--self-test`: exit 0, PASS.
+- `bash tools/run-tests.sh` at `87fe7ca2`: **not green.** Core 1090, Analysis 383, Cli 51 pass; Desktop 1053 pass,
+  1 fail: `FAIL T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged InvalidOperationException: 6 accepted-state reads
+  repeated within a free frame ... frame 9: document.snapshot x8`. Alone it passes 3 of 3, so the failure is intermittent.
+  Whether it also happens on main is not measured.
