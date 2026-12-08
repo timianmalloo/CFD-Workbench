@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "74cef284ccee79a86d290fa3f1b21d7dfe4ff233939d5bceffa25f0f42689b0c"
+      "sourceSha256": "7a246f338337d396955a43fb447d3b7baec548976f472cf6dd9b9d78ee5516d5"
     },
     {
       "id": "domain-experts",
@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "28e3aa50bc01b74903e3e52a439768587c4a51eb73e95ce0edc5708c94fd0b7e"
+      "sourceSha256": "de2e169b38df4d74a9756ed11c3a5be1f863ce34ccf2a9704b24eca1681127d9"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -22273,7 +22273,37 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "041fd8ee8bff7e799b4727d669a108c6a10ef7f7d62f194368a8f29cea84de59"
+      "sourceSha256": "18631145ae0d64a8afb1eadd452bcc2563140a98ab5769e61526b210dfa86cab"
+    },
+    {
+      "id": "proof-track-t-free-frame",
+      "path": "docs/proof/track-t-free-frame/README.md",
+      "title": "Proof - track T: free-frame pane redraw",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "Track T's evidence: the D9 attribution and stop rules written before any timing run, the per-subscriber and per-pane attribution of the free drag frame, each cut red first with its restore mutant, and the p95 numbers.",
+      "tags": [
+        "proof",
+        "performance",
+        "desktop",
+        "controller"
+      ],
+      "links": [
+        {
+          "to": "coordination-controller-and-stall-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-s-planform-broadcast",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "0814545305457fe487b7150d7ad6072dca1bd787794887ded3675567045c70d1"
     },
     {
       "id": "proof-track-v-join-hardening",
@@ -28031,6 +28061,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-track-k-readiness"
     },
     {
+      "id": "surface-proof-track-s-planform-broadcast-readme",
+      "path": "docs/proof/track-s-planform-broadcast/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-track-s-planform-broadcast"
+    },
+    {
       "id": "surface-proof-wsl-area5-build-readme",
       "path": "docs/proof/wsl-area5-build/README.html",
       "title": "Readme",
@@ -28159,5 +28197,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "5b5dc55ed235cbc415d487d60763b7dc842e394e66282dc8cfe0255ce65c9cdc"
+  "graphSha256": "d5a2db53226c1007606aa7524b727da309f6c32144eb375ec119b3339cc37b99"
 };
