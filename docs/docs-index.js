@@ -13261,6 +13261,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "58b48f57cdf0861c1fef89081e40150be60eb7f03b062762e23756751fd3573e"
     },
     {
+      "id": "coordination-memo-estimates-flake-followups",
+      "path": "docs/coordination/memo-estimates-flake-followups.md",
+      "title": "Coordination plan - Planform memo consistency under load, estimates allocation, test-fidelity flakes",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "The schedulable follow-ups of the controller and stall plan, as three serial tracks: - W: the Planform memo's divergence from a fresh build under load (correctness, first); - X: the estimates' 20.5 MB allocation per free frame (Core seam, Ruling 304); - Y: test fidelity: the held-frame baseline, the T_TC_09 flake, and clearing SectionReleaseFreeze.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "desktop",
+        "performance",
+        "testing"
+      ],
+      "links": [
+        {
+          "to": "coordination-controller-and-stall-followups",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-rounded-wing-tips",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "51a86f3ab9753c3b390174134f5357722794d0c1675dc51af238f20f21f95755"
+    },
+    {
       "id": "coordination-next-best-six",
       "path": "docs/coordination/next-best-six.md",
       "title": "Coordination plan - the six next-best items of the 2026-10-21 stock-take",
@@ -27984,6 +28015,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-m12d-catalog"
     },
     {
+      "id": "surface-coordination-memo-estimates-flake-followups",
+      "path": "docs/coordination/memo-estimates-flake-followups.html",
+      "title": "Memo Estimates Flake Followups",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-memo-estimates-flake-followups"
+    },
+    {
       "id": "surface-mockups-tip-corner-fillet",
       "path": "docs/mockups/tip-corner-fillet.html",
       "title": "Mockup — Tip corner + radius (smooth G2 blend)",
@@ -28231,5 +28270,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "bb60afc722dcc67ded0afbff71de32f577a56a7848f6768e9a6bf5672cf995dc"
+  "graphSha256": "096ba5a7cafe1e12d0ae27a0dab419ee1edf5449bd4a08bc6773f62057a701ab"
 };

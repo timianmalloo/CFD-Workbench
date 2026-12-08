@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T09:41:53Z",
+  "generated": "2026-12-08T09:47:05Z",
   "audit": [
     {
       "actor": null,
@@ -48919,6 +48919,31 @@ window.AUDIT_DATA = {
         "speedup": 1.0,
         "peak_concurrency": 1
       }
+    },
+    {
+      "id": "al-01M9AGSCEWFRJ1CGAB4JB3QNC8",
+      "shortname": "coordination-memo-estimates-flake-followups",
+      "datetime": "2026-12-08T09:47:05Z",
+      "session": "claude-followups3-owner",
+      "prompt": "keep working through the night; when these tasks are done push; then take stock of the best next actions and /prepare-for-coordination for the best next items and then execute",
+      "summary": "Three serial tracks: W Planform memo consistency under load (correctness first), X estimates allocation (Core seam, Ruling 304), Y test fidelity (held-frame baseline, T_TC_09, clear SectionReleaseFreeze). Struck: wpr capture (operator), cube fix (no failure yet), X+Y merged, any parallel pair. Test Architect BLOCK with E1-E11, applied to the cells.",
+      "kind": "skill",
+      "skill": "prepare-for-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/memo-estimates-flake-followups.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Plan the schedulable follow-ups of the controller and stall plan",
+      "done_when": "plan committed with tracks, spine, struck tracks and Test Architect conditions",
+      "tier": "T1",
+      "fan_out": 0,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-08T09:43:28Z",
+      "duration_seconds": 217.0
     }
   ],
   "changes": [
