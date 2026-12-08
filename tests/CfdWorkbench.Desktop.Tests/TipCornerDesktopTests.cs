@@ -35,7 +35,8 @@ public static class TipCornerDesktopTests
         DesktopChecks.Check("T_TC_10_PlanRadiusDragCommitsOnceAndEscapeAddsNoUndo", CheckRadiusDrag);
         DesktopChecks.Check("T_TC_10_PlanInteriorPointDragHoldsAtTheFlatMinimum", CheckInteriorDragHolds);
         DesktopChecks.Check("T_TC_10_PlanInteriorPointDragHoldsAtTheBlendStart", CheckInteriorDragHoldsAtBlend);
-        DesktopChecks.Check("T_TC_10_PlanHeldFramesDoNoViewWorkAndReleaseAtTheLimit", CheckHeldFramesQuiet);
+        DesktopChecks.Check("T_TC_10_PlanHeldFramesDoNoViewWorkAndReleaseAtTheLimit", () => CheckHeldFramesQuiet(null));
+        DesktopChecks.Check("T_TC_10_PlanHeldFramesBaselineOutlastsABuildInFlight", () => CheckHeldFramesQuiet(new HeldSurfaces()));
         DesktopChecks.Check("T_TC_10_PlanDragFrameDrawsThePlanOnce", CheckDragFrameWork);
         DesktopChecks.Check("T_TC_AnalysisDesktopPathMarksBlendStrips", CheckAnalysisBlends);
         DesktopChecks.Check("T_TC_ExportSummaryNamesTipCorners", CheckExportSummary);
@@ -1115,9 +1116,11 @@ public static class TipCornerDesktopTests
 
     // F4b (Ruling 290): a held frame after the first changes nothing, so it does no view work: no surface, no pane refresh. The
     // hold is announced once, clears when the pointer comes back inside, and a release while held commits the held position.
-    private static void CheckHeldFramesQuiet()
+    // With `held` (HELD-FRAME-BASELINE-BEFORE-AN-IN-FLIGHT-BUILD), the drag's surface builds are held on the pool until the
+    // first held frame, then let go there: a build the moving frames requested lands during the held frames, deterministically.
+    private static void CheckHeldFramesQuiet(HeldSurfaces? held)
     {
-        WithShell((controller, host, window) =>
+        WithShell(held is null ? null : held.Compute, (controller, host, window) =>
         {
             Ready(controller, window);
             if (Pump(controller.ApplyTipCornerRadiusAsync("leading", 0.040)) is not CommitOutcome.Committed)
@@ -1132,6 +1135,7 @@ public static class TipCornerDesktopTests
             var pointer = new Pointer(1, PointerType.Mouse, true);
             Press(canvas, pointer, start);
             Settle(window);
+            held?.Hold();
             int announced = 0, heldFrames = 0;
             string? holdText = null;
             double? heldOrdinate = null;
@@ -1156,6 +1160,8 @@ public static class TipCornerDesktopTests
                 if (controller.Status != shown && controller.Status == TipChord.HoldText(limit)) announced++;
                 if (++heldFrames == 1)
                 {
+                    if (held is not null && held.LetGo() == 0)
+                        throw new InvalidOperationException("fixture: no surface build was in flight at the first held frame");
                     holdText = controller.Status;
                     heldOrdinate = controller.Planform!.Leading.Points[^2].Ordinate;
                     panes = host.PaneRefreshes;
@@ -1165,6 +1171,8 @@ public static class TipCornerDesktopTests
                     throw new InvalidOperationException($"the held point moved at step {step}");
             }
             if (heldFrames < 10) throw new InvalidOperationException($"fixture: only {heldFrames} held frames");
+            // Every build requested so far lands before the closing count, so a held frame that requested one is counted.
+            Pump(controller.WhenSurfaceSettledAsync());
             Settle(window);
             long quietPanes = host.PaneRefreshes - panes;
             int quietSurfaces = ShellEvents.Read().Count(item => item.Name == "view.surface") - surfaces;
@@ -1365,9 +1373,11 @@ public static class TipCornerDesktopTests
         return Color.FromArgb(pixel[3], pixel[2], pixel[1], pixel[0]);
     }
 
-    private static void WithShell(Action<WorkbenchController, ShellHost, Window> body)
+    private static void WithShell(Action<WorkbenchController, ShellHost, Window> body) => WithShell(null, body);
+
+    private static void WithShell(WorkbenchController.SurfaceCompute? surfaces, Action<WorkbenchController, ShellHost, Window> body)
     {
-        using var controller = new WorkbenchController();
+        using var controller = new WorkbenchController(surfaceCompute: surfaces);
         Pump(controller.OpenExampleAsync());
         var host = new ShellHost(controller);
         var window = new Window { Width = 1280, Height = 800, Content = host };
@@ -1397,6 +1407,34 @@ public static class TipCornerDesktopTests
         {
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
+        }
+    }
+
+    /// <summary>The product's pool build, except that between <see cref="Hold"/> and <see cref="LetGo"/> each build waits on a gate.</summary>
+    private sealed class HeldSurfaces
+    {
+        private readonly List<TaskCompletionSource> gates = [];
+        private bool holding;
+
+        public void Hold() => holding = true;
+
+        /// <summary>Stops holding and opens every gate; returns how many builds were held.</summary>
+        public int LetGo()
+        {
+            holding = false;
+            foreach (var gate in gates) gate.SetResult();
+            return gates.Count;
+        }
+
+        public async Task<SurfaceView> Compute(byte[] source, string basis, long generation, CancellationToken cancellation)
+        {
+            if (holding)
+            {
+                var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                gates.Add(gate);
+                await gate.Task.ConfigureAwait(false);
+            }
+            return await Task.Run(() => Placement.Surface(source, basis, generation, cancellation), cancellation).ConfigureAwait(false);
         }
     }
 
