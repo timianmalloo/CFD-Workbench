@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T08:36:09Z",
+  "generated": "2026-12-08T08:38:25Z",
   "audit": [
     {
       "actor": null,
@@ -48728,6 +48728,37 @@ window.AUDIT_DATA = {
         "branch": "perf/free-frame-pane-redraw",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M9ACVNCN4STN22DV543QJMMK",
+      "shortname": "track-t-ruling-304",
+      "datetime": "2026-12-08T08:38:25Z",
+      "session": "track-t",
+      "prompt": "Resume track T: merge main, set Ruling 304 ceilings (held 14.2, free 138.1) in TipCornerDesktopTests.cs and the A7 note, render, one --perf-ceilings run, record T_TC_09 as 1 failure in 88 harness logs, check-docs and commit.",
+      "summary": "Merged main (5d58da1c). Ceilings held 14.2 / free 138.1 ms per Ruling 304 in the check and A7 note, rendered. One --perf-ceilings run: PASS T_TC_Perf_PlanHeldDragFrameMeasured, free p95 81.52, held p95 5.38 ms, exit 0. T_TC_09 recorded as a flake on main's code.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "tests/CfdWorkbench.Desktop.Tests/TipCornerDesktopTests.cs",
+        "docs/specs/rounded-wing-tips.md",
+        "docs/proof/track-t-free-frame/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Apply Ruling 304 to track T's branch",
+      "done_when": "ceilings and A7 note match Ruling 304, one perf-ceilings run passes, proof note records T_TC_09, committed",
+      "tier": "T2",
+      "started_at": "2026-12-08T08:37:14Z",
+      "duration_seconds": 71.0,
+      "git": {
+        "sha": "205fcdac0b1f1d547333407df843c65b7d7e4c27",
+        "short": "205fcdac0",
+        "branch": "perf/free-frame-pane-redraw",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -53284,6 +53315,24 @@ window.AUDIT_DATA = {
       "to": "track-s",
       "kind": "ruling",
       "ref": "req-01M9A73AW8P0E1BKZRPB83CEQM",
+      "session": "claude-followups3-owner"
+    },
+    {
+      "id": "mail-01M9ABB10WCVPWHK2J2ZBGRA8G",
+      "ts": "2026-12-08T08:11:51Z",
+      "from": "track-t",
+      "to": "claude-followups3-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9ABB10BFSN568E2GVH3FV3T",
+      "session": "track-t"
+    },
+    {
+      "id": "mail-01M9ACS7Q6BEEARAKKT6G1BH95",
+      "ts": "2026-12-08T08:37:05Z",
+      "from": "claude-followups3-owner",
+      "to": "track-t",
+      "kind": "ruling",
+      "ref": "req-01M9ABB10BFSN568E2GVH3FV3T",
       "session": "claude-followups3-owner"
     }
   ]
