@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T03:57:23Z",
+  "generated": "2026-12-08T04:08:42Z",
   "audit": [
     {
       "actor": null,
@@ -48306,6 +48306,35 @@ window.AUDIT_DATA = {
         "branch": "perf/moving-frame-costs",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M99XDSGM63G1RSRW6Y12987T",
+      "shortname": "join-track-q-moving-frame",
+      "datetime": "2026-12-08T04:08:42Z",
+      "session": "claude-followups2-owner",
+      "prompt": "the join of perf/moving-frame-costs into main",
+      "summary": "Track Q: Q-1 attribution put 90.4 % of the 18.93 ms estimate in IntegrateSquare (SplineBasis.Values building a discarded derivative jet); Ruling 301 makes Values value-only (bit-identical, 128,328 rows; drag capture 0/4015 differ), estimates p95 ~23 -> ~10 ms. Accepted-state snapshots 111 -> 12 in 11 free frames; unchanged icon writes 1 -> 0; estimate error code in gesture.end. C8 28 rows, 5 mutants killed. Free ceiling 151.1 -> 142.8 ms; held stays 20.9. A7 not met (quiet free median 58.8 ms, ~40 ms pane redraw unattributed). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-q-moving-frame/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join perf/moving-frame-costs into main locally (coordination-readiness-and-frame-followups)",
+      "done_when": "merge committed on main, gates and readiness step green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-08T03:58:11Z",
+      "duration_seconds": 631.0
     }
   ],
   "changes": [
