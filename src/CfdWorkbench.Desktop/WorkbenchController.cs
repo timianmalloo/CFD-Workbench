@@ -1705,16 +1705,18 @@ public sealed class WorkbenchController : IDisposable
     /// Every input <see cref="BuildPlanform"/> reads (track S, docs/proof/track-s-planform-broadcast §1.5). The draft's bytes
     /// compare by reference: the session hands out a fresh array per draft record and nothing writes one in place. The
     /// accepted source compares by its session (an open swaps it before Inspection follows) and its hash, because each
-    /// snapshot decodes a new array.
+    /// snapshot decodes a new array. The session's current accepted id is in the key too: a pool commit moves the session
+    /// before Inspection follows (track W), and a read in that window must miss and build fresh, not return the stored view.
     /// </summary>
-    private readonly record struct PlanformKey(AuthoringSession Session, string AcceptedHash, byte[]? DraftBytes, long DraftGeneration, bool IsAnalysis)
+    private readonly record struct PlanformKey(AuthoringSession Session, string? SessionAcceptedId, string AcceptedHash, byte[]? DraftBytes,
+        long DraftGeneration, bool IsAnalysis)
     {
         public override string ToString() => string.Create(CultureInfo.InvariantCulture,
             $"{AcceptedHash[..Math.Min(12, AcceptedHash.Length)]}/{(DraftBytes is null ? "-" : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(DraftBytes).ToString("x", CultureInfo.InvariantCulture))}/{DraftGeneration}/{(IsAnalysis ? "analysis" : "cad")}");
     }
 
     private PlanformKey PlanformKeyOf(AcceptedInspection inspection) =>
-        new(session, inspection.Authored.Binding.SourceHash, draft?.Bytes, draft?.Generation ?? 0, IsAnalysis);
+        new(session, session.CurrentAcceptedId, inspection.Authored.Binding.SourceHash, draft?.Bytes, draft?.Generation ?? 0, IsAnalysis);
 
     /// <summary>Test seam: called with the key of each <see cref="PlanformView"/> built, so a check counts builds per key.</summary>
     internal Action<string>? PlanformBuilt { get; set; }
@@ -3803,6 +3805,7 @@ public sealed class WorkbenchController : IDisposable
             else
             {
                 string id = await Task.Run(() => session.Apply(Guid.NewGuid().ToString("D"), assessment));
+                if (CommitLandingHold is { } hold) await hold();
                 Inspection = session.InspectAccepted();
                 outcome = new GestureOutcome.Committed(id, "Point change applied as one accepted source revision.");
             }
@@ -4239,9 +4242,18 @@ public sealed class WorkbenchController : IDisposable
         try
         {
             var outcome = await Task.Run(action);
-            if (!ReferenceEquals(session, captured) || stateVersion != version) return outcome;
+            if (CommitLandingHold is { } hold) await hold();
+            if (!ReferenceEquals(session, captured)) return outcome;
+            // The action committed on the pool, so the session moved even when newer state superseded this command (stateVersion
+            // moved during the await). Inspection follows it before the finally's Notify, and the accepted sampling restarts for
+            // the moved source; the newer state keeps its status and selection.
             Inspection = session.InspectAccepted();
             UpdateEstimates();
+            if (stateVersion != version)
+            {
+                _ = RefreshAcceptedAsync(preserveStatus: true);
+                return outcome;
+            }
             var committed = (CommitOutcome.Committed)outcome;
             Status = committed.Report;
             if (committed.ClearPointSelection) queuedSelection = new Selection.Foil();
@@ -5117,6 +5129,12 @@ public sealed class WorkbenchController : IDisposable
 
     /// <summary>Test seam: awaited after the accepted sampling, before it lands, so a check can land it inside a gesture.</summary>
     internal Func<Task>? AcceptedSamplingHold { get; set; }
+
+    /// <summary>
+    /// Test seam: awaited after a pool commit has moved the session (a direct command's action, a point gesture's Apply) and
+    /// before Inspection follows, so a check can hold that window open.
+    /// </summary>
+    internal Func<Task>? CommitLandingHold { get; set; }
 
     private static DisplayFrame Sample(GeometryCertificate certificate, string sourceHash, string provenance, double interiorEta, CancellationToken cancellation)
     {

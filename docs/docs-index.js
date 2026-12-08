@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "20f38e69193c5eaab679e25995b9da25a44fc4a762c099a39ada5cdd6a7f9ac6"
+      "sourceSha256": "6b164d7461cbd1070d147e5b4ddd14caec8b28efba16a128b9ea22716eff00bb"
     },
     {
       "id": "domain-experts",
@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "fb1a3feebbd888b176b2dabfb048085c8c99208548b32623e2dcb8222ef09051"
+      "sourceSha256": "35f95bb542d4703d089d80716d6121d4401adaf445905dcaccc8d41ba1038a2a"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -22404,6 +22404,41 @@ window.DOCS_INDEX = {
       "sourceSha256": "2052f602cc03629686dbd0834a148dc3971381e202029f5bd2954409776c2f63"
     },
     {
+      "id": "proof-track-w-memo-consistency",
+      "path": "docs/proof/track-w-memo-consistency/README.md",
+      "title": "Proof - track W: Planform memo consistency inside a commit window",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "Track W's evidence: the deterministic reproducer of U's run-6 memo failure (E1), the commit paths where Inspection and the session can diverge with a quiescence check on each (E2), the (a)/(b) choice (E3), the fix and its mutants, and the 10-run load smoke (E5).",
+      "tags": [
+        "proof",
+        "correctness",
+        "desktop",
+        "controller",
+        "planform-memo"
+      ],
+      "links": [
+        {
+          "to": "coordination-memo-estimates-flake-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-s-planform-broadcast",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-u-stall-wait",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "3b7598e77bc2659670cad244738a89bd4ed714483156a13d049ac12d60ab1471"
+    },
+    {
       "id": "proof-u1fix-red-runs",
       "path": "docs/proof/u1fix-red-runs.md",
       "title": "U1FIX app-shell repair proof",
@@ -28142,6 +28177,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-track-s-planform-broadcast"
     },
     {
+      "id": "surface-proof-track-w-memo-consistency-readme",
+      "path": "docs/proof/track-w-memo-consistency/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-track-w-memo-consistency"
+    },
+    {
       "id": "surface-proof-wsl-area5-build-readme",
       "path": "docs/proof/wsl-area5-build/README.html",
       "title": "Readme",
@@ -28270,5 +28313,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "096ba5a7cafe1e12d0ae27a0dab419ee1edf5449bd4a08bc6773f62057a701ab"
+  "graphSha256": "7149c84a1d31b55789d40c3b04bf8708a38594a13fab0d35141e10a924f8666b"
 };

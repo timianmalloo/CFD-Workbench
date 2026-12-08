@@ -983,6 +983,146 @@ public static class SectionEditorTests
             if (broken.Count > 0) throw new Exception("the memo differs from a fresh build: " + string.Join("; ", broken.Take(4)));
         });
 
+        // Track W (docs/proof/track-w-memo-consistency, E1): a production broadcast inside a commit window, where a pool commit
+        // has moved the session and Inspection has not followed. A field entry's accepted sampling is held; the add-station
+        // commit is held after its action (CommitLandingHold); then the sampling lands (RefreshAcceptedAsync -> NotifyLanding ->
+        // Notify) inside that window. Inside that broadcast the memo equals a fresh build.
+        DesktopChecks.Check("Planform_LandingInsideACommitWindow_MemoEqualsFreshBuild", () =>
+        {
+            using var shell = new ShellFixture(1280, 800);
+            var c = shell.Controller;
+            var sampling = new TaskCompletionSource();
+            var landing = new TaskCompletionSource();
+            bool held = false;
+            int samplings = 0;
+            var reads = new List<string>();
+            void InBroadcast()
+            {
+                string memo = PlanformRead(() => c.Planform), fresh = PlanformRead(c.BuildPlanform);
+                bool moved = c.Inspection?.Authored.Binding.SourceHash != c.ActiveSession.InspectAccepted().Authored.Binding.SourceHash;
+                reads.Add($"{(moved ? "inside" : "outside")} the window: memo {Digest(memo)} {(memo == fresh ? "==" : "!=")} fresh {Digest(fresh)}");
+            }
+            void Until(string stage, Func<bool> condition)
+            {
+                try { WaitUntil(condition); }
+                catch (TimeoutException)
+                {
+                    throw new Exception($"fixture: {stage} did not happen (status '{c.Status}', provenance '{c.Provenance}', selection {c.Selection}, gesture {c.Gesture})");
+                }
+            }
+            Task promote = Task.CompletedTask;
+            try
+            {
+                c.AcceptedSamplingHold = () => { samplings++; return sampling.Task; };
+                Wait(c.ApplySpanAsync("1400"));
+                // No surface build stays outstanding, so the surface timer cannot broadcast in the window.
+                WaitUntil(() => { shell.Settle(); return !c.SurfaceUpdating; });
+                c.CommitLandingHold = () => { held = true; return landing.Task; };
+                // Placing the slice moves the interior η, so it starts a new accepted sampling: the held one that lands below.
+                c.BeginAddStation();
+                promote = c.PromoteSliceAsync();
+                Until("the add-station commit reaching its hold", () => held);
+                c.Changed += InBroadcast;
+                try
+                {
+                    sampling.SetResult();
+                    Until("the held sampling's landing broadcast", () => reads.Count > 0);
+                }
+                finally { c.Changed -= InBroadcast; }
+            }
+            finally
+            {
+                c.CommitLandingHold = null;
+                c.AcceptedSamplingHold = null;
+                sampling.TrySetResult();
+                landing.TrySetResult();
+            }
+            Wait(promote);
+            shell.Settle();
+            Console.WriteLine($"MEASURE commit-window landing ({samplings} held samplings): " + string.Join("; ", reads));
+            if (!reads[0].StartsWith("inside", StringComparison.Ordinal))
+                throw new Exception("fixture: the sampling landed outside the commit window: " + reads[0]);
+            if (reads.Any(read => read.Contains("!=", StringComparison.Ordinal)))
+                throw new Exception("the memo differs from a fresh build inside a commit window: " + string.Join("; ", reads));
+        });
+
+        // Track W (E2): after each commit path settles, Inspection names the session's accepted source, and the first broadcast
+        // after a pool commit lands already carries it.
+        DesktopChecks.Check("Inspection_FollowsTheSession_OnEveryCommitPath", () =>
+        {
+            using var shell = new ShellFixture(1280, 800);
+            var c = shell.Controller;
+            var broken = new List<string>();
+            static string Short(string? hash) => hash is null ? "null" : hash[..Math.Min(12, hash.Length)];
+            string SessionHash() => c.ActiveSession.InspectAccepted().Authored.Binding.SourceHash;
+            void Quiet(string path)
+            {
+                WaitUntil(() =>
+                {
+                    shell.Settle();
+                    return !c.SurfaceUpdating && c.Gesture == GestureState.Idle && !c.Provenance.Contains("sampling", StringComparison.Ordinal);
+                });
+                string? shown = c.Inspection?.Authored.Binding.SourceHash;
+                string accepted = SessionHash();
+                Console.WriteLine($"MEASURE inspection-path {path}: inspection {Short(shown)} session {Short(accepted)}");
+                if (shown != accepted) broken.Add($"{path}: after quiescence Inspection names {Short(shown)}, the session {Short(accepted)}");
+            }
+            // Holds the pool commit after it moved the session, runs `during`, releases it, and reads the first broadcast after.
+            void Held(string path, Func<Task> start, Action? during = null)
+            {
+                var release = new TaskCompletionSource();
+                bool held = false;
+                Task task = Task.CompletedTask;
+                c.CommitLandingHold = () => { held = true; return release.Task; };
+                try
+                {
+                    task = start();
+                    WaitUntil(() => { shell.Settle(); return held && !c.SurfaceUpdating; });
+                    during?.Invoke();
+                }
+                finally { c.CommitLandingHold = null; }
+                string? first = null;
+                void First() => first ??= c.Inspection?.Authored.Binding.SourceHash == SessionHash()
+                    ? "matches" : $"Inspection {Short(c.Inspection?.Authored.Binding.SourceHash)} != session {Short(SessionHash())}";
+                c.Changed += First;
+                try
+                {
+                    release.SetResult();
+                    Wait(task);
+                }
+                finally { c.Changed -= First; }
+                if (first != "matches") broken.Add($"{path}: the first broadcast after the commit landed: {first ?? "none"}");
+                Quiet(path);
+            }
+            Quiet("file open");
+            Held("direct command, add station (:4243)", () => { c.BeginAddStation(); return c.PromoteSliceAsync(); });
+            Held("direct command superseded during its await (:4242)", () => { c.BeginAddStation(); return c.PromoteSliceAsync(); }, () =>
+            {
+                var version = typeof(WorkbenchController).GetField("stateVersion",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+                version.SetValue(c, (long)version.GetValue(c)! + 1);
+            });
+            var leading = c.Planform!.Leading.Points;
+            var interior = leading[leading.Count / 2];
+            var grab = new PointRef(interior.Curve, interior.Id);
+            c.Select(new Selection.Points([grab]));
+            shell.Settle();
+            Held("point gesture Apply (:3806)", () =>
+            {
+                if (!c.BeginGesture(grab, GestureInput.Pointer)) throw new Exception("the plan drag did not begin");
+                c.UpdateGesture(interior.SpanMeters, interior.Ordinate + 0.0008, 20);
+                c.FlushGestureFrame();
+                return c.EndGestureAsync(GestureEnd.Release);
+            });
+            c.Undo();
+            Quiet("undo, RefreshAcceptedAsync (:5068)");
+            c.CloseFoil();
+            shell.Settle();
+            Console.WriteLine($"MEASURE inspection-path close (:5015): inspection {(c.Inspection is null ? "null" : "set")} planform {(c.Planform is null ? "null" : "set")}");
+            if (c.Inspection is not null || c.Planform is not null) broken.Add("close (:5015): Inspection or Planform survives the close");
+            if (broken.Count > 0) throw new Exception("Inspection does not follow the session: " + string.Join("; ", broken));
+        });
+
         // Ruling 303 (track S2): CurveFor and ApplyPointCommandAsync read Planform from pool threads. A read off the UI thread
         // builds fresh and never touches the memo, so the memo's thread check does not fire, and every read equals a fresh build.
         DesktopChecks.Check("Planform_ReadOffTheUiThread_BuildsFreshNotTheMemo", () =>

@@ -651,6 +651,11 @@ public sealed class AuthoringSession : IDisposable
     public string Undo(string operationId) => Run("undo", () => UndoCore(operationId));
     public string Redo(string operationId) => Run("redo", () => RedoCore(operationId));
     public SessionView Snapshot() => Run("snapshot", SnapshotCore);
+    /// <summary>
+    /// The current accepted revision's id, read without the lock and without a session event: a commit on any thread changes it
+    /// before the commit returns, so a cache keyed by it misses once the session moves (track W).
+    /// </summary>
+    public string? CurrentAcceptedId => Volatile.Read(ref current);
     public RecoveryRow CaptureRecovery() => Run("capture-recovery", CaptureRecoveryCore);
     public void ResumeRecovery() => Run("resume-recovery", () => { ResumeRecoveryCore(); return true; });
     public void DiscardRecovery() => Run("discard-recovery", () => { DiscardRecoveryCore(); return true; });
