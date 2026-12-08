@@ -2,7 +2,7 @@
 id: coordination-channel-cache-followups
 title: "Coordination plan - channelViews cache: lagging key and off-thread mutation"
 type: plan
-status: proposed
+status: complete
 owner: "@claude-followups3-owner"
 tags: [coordination, worktrees, desktop, correctness]
 links:
@@ -112,7 +112,35 @@ The common rules of plan 4 apply:
 - Timings come from one ARM64 laptop.
 - The barrier check samples races; it does not prove there are none.
 
+## Planned vs actual
+Executed 2026-12-08 by `claude-followups3-owner` under the operator's overnight authorisation. Each branch was joined through `conductor-join.py` with the readiness step at 104 PASS and 0 FAIL, and the full gate green.
+
+| track | planned | actual | outcome |
+|---|---|---|---|
+| Z | one track, ≤80 calls | **Three runs: Z (68 calls), its resume (42), Z3 (76); 12:13–13:20Z** | **Off-thread:** `CurveFor` off the UI thread builds fresh from `session.Snapshot()` (F1 red, then green; F2 at 8 readers × 50 phases with 0 mismatches). Only harness callers reached the pool path.<br>**Lagging key:** red `cache ACC5FB31065D != fresh F2E2EE4EAD2B`, then green with `ChannelKey(CurrentAcceptedId)` and a store guard (F4). `SourceKey` is unchanged for the surface request (F5).<br>**The key fix broke two views checks.** Z3 measured it with a probe: the check waited on the point count instead of the command's end, and its undo guard read `Inspection`'s lagging hash. The old check passed only because of the stale cache. Fixed in the test only; the check still requires the selection.<br>**M4 was killed** with a drag that changes content; M1–M5 killed. F8: 237 comparisons, 0 mismatches. **Pushed straight after the join** |
+| Z2 (from Z's F7 sweep) | not planned | 70 calls; 13:30–13:53Z | **`sectionViews` had the same lagging key.** Red `station 1 cache A98C328E3E91 != fresh 3CE071557576`, then green.<br>No pool reader: the probe ran over the full harness with 0 hits. M1–M4 killed. F8: 195 comparisons, 0 mismatches |
+
+**What the plan got wrong:**
+- **Z's budget** (80) assumed the fix would be clean. Two hung harness runs (the UI thread blocked on a controller task), a 348-row sweep, and a regression in the checks took three runs.
+- **The F7 sweep found a second instance**, so Z2 was added as a track.
+
+**What paid:**
+- **F1** made the race red deterministic.
+- **F3 and F4** gave the lagging key a red that could not pass vacuously.
+- **F7** found `sectionViews`.
+- **Measuring with a probe** instead of reasoning resolved the regression in one run.
+
+## Follow-ups (next plan)
+| item | evidence | priority |
+|---|---|---|
+| The draft half of the section and channel keys reads the controller's `draft`, which lags a pool section step. No reproducer yet; the fix needs a read-only Core accessor (an owner grant) | Z2 proof note (residual risk) | correctness, once a reproducer exists |
+| `T_TC_09`: pump until the landing is posted | plan 4, Y | test fix |
+| The `Values` result arrays, 6.9 MB per frame (a `Placement.cs` seam) | plan 4, X | perf |
+| `SectionReleaseFreeze` at 59–83 ms alone | plan 4, Y | perf |
+| The elevated `wpr` capture | plan 3, U | **operator** |
+| The cube flake | plan 3, V | wait |
+
 ## Status
 | Completed | Remaining | Best next action |
 |---|---|---|
-| `channelViews` and `CurveFor` read (`WorkbenchController.cs:2092-2125`); plan drafted; Test Architect conditions F1–F8 applied | commit; Z | row 2 |
+| Z (with Z3) and Z2 joined with every gate green; Z pushed | push main | push |

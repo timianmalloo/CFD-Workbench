@@ -12866,7 +12866,7 @@ window.DOCS_INDEX = {
       "path": "docs/coordination/channel-cache-followups.md",
       "title": "Coordination plan - channelViews cache: lagging key and off-thread mutation",
       "type": "plan",
-      "status": "proposed",
+      "status": "complete",
       "owner": "@claude-followups3-owner",
       "phase": "",
       "reviewBy": "2026-12-22",
@@ -12889,7 +12889,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e190900e41f08d45c71c72d879f1b79d8e92c4bb9bdc212f5718a195c3d4bc7a"
+      "sourceSha256": "f3aab018b9a18f96e756797adaf5a27c355435b984ca853599a43a0b39132e98"
     },
     {
       "id": "coordination-contract-b-core",
@@ -28502,5 +28502,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "5d48ccd359e59c4195172d27a06b7bb456ece7ee007a7fd6a1070e5f2832832a"
+  "graphSha256": "ef76958c8f3517a1ef08eb07df7198a67cdf39366cc1928f42c82c5804c2b9f3"
 };

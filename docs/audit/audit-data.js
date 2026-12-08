@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T14:03:17Z",
+  "generated": "2026-12-08T14:03:56Z",
   "audit": [
     {
       "actor": null,
@@ -49389,6 +49389,57 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T13:53:02Z",
       "duration_seconds": 615.0
+    },
+    {
+      "id": "al-01M9AZFPVBC9H30G8REKJSP11D",
+      "shortname": "coordinate-channel-cache-followups",
+      "datetime": "2026-12-08T14:03:56Z",
+      "session": "claude-followups3-owner",
+      "prompt": "keep working through the night; when these tasks are done push; then take stock of the best next actions and /prepare-for-coordination for the best next items and then execute",
+      "summary": "Track Z (+ resume, Z3): channelViews off the UI thread builds fresh; the key names the session's CurrentAcceptedId with a store guard; two views checks raced the command and were fixed in the test only (measured with a probe); M1-M5 killed; pushed. Track Z2 (from Z's sweep): sectionViews same lagging key, red then green, M1-M4 killed. Readiness 104/0 at both joins. Next: the draft half of the keys (no reproducer).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/channel-cache-followups.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Execute the channelViews cache plan",
+      "done_when": "every track joined with a green gate; planned vs actual recorded; main pushed (overnight authorisation)",
+      "tier": "T2",
+      "fan_out": 0,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-08T13:51:32Z",
+      "duration_seconds": 744.0,
+      "agent_runs": [
+        {
+          "agent": "track-z",
+          "started_at": "2026-12-08T12:13:08Z",
+          "ended_at": "2026-12-08T13:20:03Z",
+          "duration_seconds": 4015.0,
+          "calls": 186,
+          "budget_calls": 80,
+          "over_budget": true
+        },
+        {
+          "agent": "track-z2",
+          "started_at": "2026-12-08T13:30:47Z",
+          "ended_at": "2026-12-08T13:53:01Z",
+          "duration_seconds": 1334.0,
+          "calls": 70,
+          "budget_calls": 90,
+          "over_budget": false
+        }
+      ],
+      "parallelism": {
+        "agent_seconds": 5349.0,
+        "span_seconds": 5349.0,
+        "speedup": 1.0,
+        "peak_concurrency": 1
+      }
     }
   ],
   "changes": [
