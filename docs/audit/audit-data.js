@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T12:10:13Z",
+  "generated": "2026-12-08T12:12:48Z",
   "audit": [
     {
       "actor": null,
@@ -49199,6 +49199,31 @@ window.AUDIT_DATA = {
         "speedup": 1.0,
         "peak_concurrency": 1
       }
+    },
+    {
+      "id": "al-01M9AS46WZ4W5E06N66KYEA7A2",
+      "shortname": "coordination-channel-cache-followups",
+      "datetime": "2026-12-08T12:12:48Z",
+      "session": "claude-followups3-owner",
+      "prompt": "keep working through the night; when these tasks are done push; then take stock of the best next actions and /prepare-for-coordination for the best next items and then execute",
+      "summary": "One track Z: the channelViews cache (lagging Inspection-hash key, MEMO-KEYED-ON-A-LAGGING-MIRROR, and off-thread mutation via CurveFor), fixed with the memo's pattern (Rulings 303, 305), plus a bounded sweep of Desktop caches. Struck: a second sweep track, T_TC_09, Values arrays, section release. Test Architect BLOCK with F1-F8, applied to the cell.",
+      "kind": "skill",
+      "skill": "prepare-for-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/channel-cache-followups.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Plan the first follow-up of the memo, estimates and flake plan",
+      "done_when": "plan committed with the track, struck tracks and Test Architect conditions",
+      "tier": "T1",
+      "fan_out": 0,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-08T12:12:20Z",
+      "duration_seconds": 28.0
     }
   ],
   "changes": [

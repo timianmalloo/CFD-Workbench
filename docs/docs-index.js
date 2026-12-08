@@ -12862,6 +12862,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "cfba797958fff76505451299da30d6db6280137d3199687d10376a36ed8f5195"
     },
     {
+      "id": "coordination-channel-cache-followups",
+      "path": "docs/coordination/channel-cache-followups.md",
+      "title": "Coordination plan - channelViews cache: lagging key and off-thread mutation",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "One track (Z). The channelViews cache in WorkbenchController has the memo's lagging-mirror key (Inspection's hash), and it is mutated from pool threads through CurveFor. Fix both with the memo's proven pattern (Rulings 303, 305), and sweep the controller for other caches keyed on a lagging mirror.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "desktop",
+        "correctness"
+      ],
+      "links": [
+        {
+          "to": "coordination-memo-estimates-flake-followups",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-rounded-wing-tips",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e190900e41f08d45c71c72d879f1b79d8e92c4bb9bdc212f5718a195c3d4bc7a"
+    },
+    {
       "id": "coordination-contract-b-core",
       "path": "docs/coordination/contract-b-core.md",
       "title": "Proposed first production core author assignment",
@@ -28031,6 +28061,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-workbench-v7"
     },
     {
+      "id": "surface-coordination-channel-cache-followups",
+      "path": "docs/coordination/channel-cache-followups.html",
+      "title": "Channel Cache Followups",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-channel-cache-followups"
+    },
+    {
       "id": "surface-coordination-controller-and-stall-followups",
       "path": "docs/coordination/controller-and-stall-followups.html",
       "title": "Controller And Stall Followups",
@@ -28398,5 +28436,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "011a05fff865313bd4bb6b361d4f62e3087e90bbedcbb104d5cc52e997637ed5"
+  "graphSha256": "aa9cae1401949c5823ce04cc3ef1d70aed103b0600c66986c36c30d048cd83b3"
 };
