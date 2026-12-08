@@ -1134,7 +1134,8 @@ public static class SectionEditorTests
                     c.FlushGestureFrame();
                 });
                 Row("release", () => Wait(c.EndGestureAsync(GestureEnd.Release)));
-                // A twist point's drag: one draft whose generations change the twist channel itself (a rail drag does not).
+                // A twist point's drag through the controller's gesture path. Measured: frames 1 and 2 give the same twist content,
+                // so this row does not kill the draft-generation mutant (docs/proof/track-z-channel-cache §4).
                 var twist = c.CurveFor("twist")!.Points;
                 var bend = twist.Skip(1).Take(twist.Count - 2).First(point => point.Freedom != PointFreedom.Fixed);
                 var bent = new PointRef(bend.Curve, bend.Id);
