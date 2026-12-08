@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T05:31:49Z",
+  "generated": "2026-12-08T05:33:17Z",
   "audit": [
     {
       "actor": null,
@@ -48450,6 +48450,84 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T05:30:38Z",
       "duration_seconds": 71.0
+    },
+    {
+      "id": "al-01M9A28NCPTWPVN3A5B4575DS0",
+      "shortname": "coordinate-readiness-and-frame-followups",
+      "datetime": "2026-12-08T05:33:17Z",
+      "session": "claude-followups2-owner",
+      "prompt": "plan the follow-ups with /prepare-for-coordination then execute",
+      "summary": "Tracks N1 (readiness ring at each code join, self-test in CI), N2 (Windows load source, gate 3.0 Ruling 298; SectionReleaseFreeze through the shared verdict; scan blind spots), P (held rise is load not track M; stall classed scheduler 5/5, Ruling 300), Q (value-only SplineBasis.Values Ruling 301, estimates ~23->~10 ms, reads 111->12, free ceiling 151.1->142.8), R1 (orbit and camera-step within budget, two known-failures lines removed), R2 (section release attributed to controller broadcasts and Planform builds; Ruling 302 keeps the line). Readiness at close 103 PASS / 1 listed FAIL / 0 MISS. Misses: review-only persona named for implementation tracks; R2's paths sized before attribution; Q over budget; N2 committed past a red check-docs.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/readiness-and-frame-followups.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Plan and execute the readiness and frame follow-ups",
+      "done_when": "every track joined with a green gate or ruled; planned vs actual recorded; main pushed (operator's overnight authorisation)",
+      "tier": "T2",
+      "fan_out": 0,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-08T04:57:23Z",
+      "duration_seconds": 2154.0,
+      "agent_runs": [
+        {
+          "agent": "track-n2",
+          "started_at": "2026-12-07T23:55:25Z",
+          "ended_at": "2026-12-08T01:24:30Z",
+          "duration_seconds": 5345.0,
+          "calls": 117,
+          "budget_calls": 155,
+          "over_budget": false
+        },
+        {
+          "agent": "track-p",
+          "started_at": "2026-12-08T01:36:06Z",
+          "ended_at": "2026-12-08T02:52:17Z",
+          "duration_seconds": 4571.0,
+          "calls": 97,
+          "budget_calls": 120,
+          "over_budget": false
+        },
+        {
+          "agent": "track-q",
+          "started_at": "2026-12-08T02:53:50Z",
+          "ended_at": "2026-12-08T03:58:10Z",
+          "duration_seconds": 3860.0,
+          "calls": 171,
+          "budget_calls": 210,
+          "over_budget": false
+        },
+        {
+          "agent": "track-r1",
+          "started_at": "2026-12-08T04:09:03Z",
+          "ended_at": "2026-12-08T04:45:58Z",
+          "duration_seconds": 2215.0,
+          "calls": 111,
+          "budget_calls": 120,
+          "over_budget": false
+        },
+        {
+          "agent": "track-r2",
+          "started_at": "2026-12-08T04:56:42Z",
+          "ended_at": "2026-12-08T05:30:37Z",
+          "duration_seconds": 2035.0,
+          "calls": 77,
+          "budget_calls": 100,
+          "over_budget": false
+        }
+      ],
+      "parallelism": {
+        "agent_seconds": 18026.0,
+        "span_seconds": 18026.0,
+        "speedup": 1.0,
+        "peak_concurrency": 1
+      }
     }
   ],
   "changes": [

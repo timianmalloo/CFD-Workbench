@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7c70c7c90b2848c4da2637d1201749410cab281792fd8a6254907eb90753d9aa"
+      "sourceSha256": "28e3aa50bc01b74903e3e52a439768587c4a51eb73e95ce0edc5708c94fd0b7e"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -13435,7 +13435,7 @@ window.DOCS_INDEX = {
       "path": "docs/coordination/readiness-and-frame-followups.md",
       "title": "Coordination plan - readiness control, frame stall, held regression, moving frame, readiness budgets",
       "type": "plan",
-      "status": "proposed",
+      "status": "complete",
       "owner": "@claude-followups2-owner",
       "phase": "",
       "reviewBy": "2026-12-21",
@@ -13459,7 +13459,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "cb2c7794d562a9f0ee65bb8f899fce316d5757416ba29e7720e01d1dbc706bd8"
+      "sourceSha256": "f525ea73ec2572699dc54488e2d25c3615814d75506b34d4a3c51fb0c67d4158"
     },
     {
       "id": "coordination-round-oct05",
@@ -28051,5 +28051,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "775ba80c53b2b888a754a7d2f7906e8a77860e1e41e555eb1b0cc019ea169ee0"
+  "graphSha256": "906beae1bad7a7b368a4c1c849905d7ae981e9ac93b6b105314d88b98ad01b35"
 };

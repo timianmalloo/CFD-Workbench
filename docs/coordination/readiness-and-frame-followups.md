@@ -2,7 +2,7 @@
 id: coordination-readiness-and-frame-followups
 title: "Coordination plan - readiness control, frame stall, held regression, moving frame, readiness budgets"
 type: plan
-status: proposed
+status: complete
 owner: "@claude-followups2-owner"
 tags: [coordination, worktrees, desktop, performance, testing]
 links:
@@ -161,7 +161,40 @@ TA C2 adds four requirements:
 - Joins never run the readiness ring on macOS.
 - CI never runs the Desktop harness.
 
+## Planned vs actual
+Executed 2026-12-07/08 by `claude-followups2-owner`. Every track ran alone on the machine and was joined through `conductor-join.py`. After N1, every code join ran the readiness step. The times below run from the start of the session to the join.
+
+| track | planned | actual | outcome |
+|---|---|---|---|
+| N1 | ≤90 calls | 23:18–23:46Z | The ring runs at each code join and its self-test runs in CI: 23/23, with 2 mutants killed. **The join that landed it still used the old `join.json`**, because the join script reads its checks before the merge. The first real step ran at N2's join |
+| N2 | ≤120 calls | 94 + 23 calls on resume; 23:55–01:24Z | Windows load = CPUs that other processes keep busy. Gate 3.0 (Ruling 298, operator). `SectionReleaseFreeze` goes through the shared verdict. The scan now covers menu clicks, `Command.Execute` and proxy waits: 46 sites, with the pin at 164. Rings: 0 MISS. **`677656ff` was committed past a red check-docs** (GATE-RESULT-NOT-CONSUMED, instance 2) |
+| P | ≤120 calls | 97 calls; 01:36–02:52Z | Held rise: the before-M and after-M builds do not separate. Gate load adds about 2.7 ms. Stall: classed "scheduler" in 5 of 5 captures. Ruling 300: no product lever until the wait reason is measured. No code change. The closing gate showed one 3D cube flake |
+| Q | ≤150 calls | first dispatch: 13 calls, review only; then 119 + 39 calls; 02:53–03:58Z | `IntegrateSquare` was 90 % of the estimates. Ruling 301 made `SplineBasis.Values` value-only and bit-identical. Estimates p95 went from about 23 ms to about 10. Snapshots went from 111 to 12 across 11 frames. Unchanged icon writes went from 1 to 0. The free ceiling went from 151.1 to 142.8 ms. A7 is still not met. **Over budget: 158 calls against 150 + 60** |
+| R1 | ≤120 calls | 111 calls; 04:09–04:45Z | Orbit: the mesh edge list is cached; it had been 8.95 MB a frame. Rings 8–9 ms. CameraStep: the key handler no longer builds the planform; 0.6 ms. Both lines are removed. The cube flake rate is about 1 in 54 |
+| R2 | ≤100 calls | 77 calls; 04:56–05:30Z | The budget is **not cleared**. About 94 % of the release block is two broadcasts plus re-renders, plus 33 `Planform` builds in controller code. Ruling 302: the line stays and a controller track clears it |
+
+**What the plan got wrong:**
+- **The plan named `sre-diagnostician` for Q, R1 and R2.** That persona is review-only and refused to implement (Q's first dispatch). Implementation tracks name `csharp-developer`.
+- **R2's owned paths could not hold its fix.** The plan scoped R2 to the section editor before anything was attributed. Size an attribution-first track's paths after the attribution, or have it end at the attribution.
+- **Q's plan row prescribed the lever ("a re-parse") before attribution.** The adversary review caught it: parsing was 3 %.
+
+**What paid:**
+- Running one track at a time kept every timing as evidence: P's A/B, Q's and R1's alone runs.
+- The readiness step caught nothing new; it held the line at 0 unlisted FAILs across 4 code joins.
+
+**Readiness at close:** 103 PASS, 1 listed FAIL (`SectionReleaseFreeze`), 0 MISS.
+
+## Follow-ups (next plan)
+| item | evidence | owner of the call |
+|---|---|---|
+| Memoise `WorkbenchController.Planform` and raise one broadcast per section landing; this clears `SectionReleaseFreeze` (Ruling 302) | R2: 33 builds and 31 MB per turn; two passes, about 94 % of the block | next plan |
+| The free-frame pane redraw, about 40 ms unattributed (A7 floor) | Q: quiet free median 58.8 ms | next plan |
+| The stall's wait reason (Ruling 300); lead: `lock(sync)` in `AuthoringSession.Run` | P: 5 of 5 captures classed "scheduler" | next plan |
+| The 3D cube-click flake, about 1 in 54; the failing line does not print the actual camera | P, R1 | next plan |
+| `ElevationView.OnPointerPressed` and the other `Planform` reads build the whole view | R1 register | with the memo |
+| A timeout for the readiness step | N1 residual | next plan |
+
 ## Status
 | Completed | Remaining | Best next action |
 |---|---|---|
-| Layer measured, Ruling 297, plan, Test Architect conditions applied | commit, N, P, Q, R1, R2 | row 4 |
+| N1, N2, P, Q, R1 and R2 joined, with every code join green. Rulings 297–302 | push main; next plan | push, then `/prepare-for-coordination` on the follow-ups |
