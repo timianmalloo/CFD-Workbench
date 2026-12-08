@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T08:38:25Z",
+  "generated": "2026-12-08T08:49:13Z",
   "audit": [
     {
       "actor": null,
@@ -48759,6 +48759,35 @@ window.AUDIT_DATA = {
         "branch": "perf/free-frame-pane-redraw",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M9ADFE1HF22HF7FGMP6JTSBT",
+      "shortname": "join-track-t-free-frame",
+      "datetime": "2026-12-08T08:49:13Z",
+      "session": "claude-followups3-owner",
+      "prompt": "the join of perf/free-frame-pane-redraw into main",
+      "summary": "Track T: T-0a check Fanout_ALandingDeferredByASectionDragShowsAfterItsEscape (mutant killed). T-0b held-frame surface 'draw' is a finished build counted against an early baseline (HELD-FRAME-BASELINE-BEFORE-AN-IN-FLIGHT-BUILD, open). Free frame attributed over 180 warm frames (probe +1.3 %): update 51 ms / 51.6 MB, gesture flush 32 ms (estimates 12 ms / 20.5 MB, panes 8 ms, session 6.2 ms, ModelArea 3.1 ms), layout+render ~18 ms unsplit, GC 7.3 ms. No cut: no pane over the 3 ms stop rule; estimates allocation needs Core (next plan). Ruling 304: ceilings held 20.9 -> 14.2, free 142.8 -> 138.1. T_TC_09 flake 1 in 88 logs. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-t-free-frame/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join perf/free-frame-pane-redraw into main locally (coordination-controller-and-stall-followups)",
+      "done_when": "merge committed on main, gates and readiness step green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-08T08:38:51Z",
+      "duration_seconds": 622.0
     }
   ],
   "changes": [
