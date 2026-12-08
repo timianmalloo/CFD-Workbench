@@ -77,6 +77,21 @@ internal static class WingEstimatesTests
             Equal(true, double.IsFinite(estimate.MacMeters) && double.IsFinite(estimate.AspectRatio));
             Equal(true, estimate.MeanChordMeters <= estimate.MacMeters && estimate.MacMeters <= estimate.RootChordMeters);
         });
+        // Track Q: 90 % of an estimate is the squared-chord integral, whose integrand inverts both rails by a 60-step bisection.
+        // Each step evaluated the full basis jet (values and three derivatives, ten arrays) and kept only the values. The count
+        // of that part is the bytes one estimate of the basic example allocates: the jet's arrays
+        // dominate it, so a value-only evaluation brings it under the limit.
+        Check("WingEstimates_SquaredChord_AllocatesNoBasisJets", () =>
+        {
+            byte[] source = File.ReadAllBytes("docs/examples/foildsl/foil-basic.foil");
+            _ = WingEstimates.From(source, "accepted", 0);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            var estimate = WingEstimates.From(source, "accepted", 0);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Console.WriteLine($"MEASURE estimates allocated {allocated} bytes, intervals {estimate.Compute.IntervalCount}, iterations {estimate.Compute.Iterations}");
+            const long Limit = 2_000_000;
+            if (allocated > Limit) throw new InvalidOperationException($"one estimate allocated {allocated} bytes, limit {Limit}");
+        });
         Check("WingEstimates_Save_NoEstimateInFile", () =>
         {
             using var session = new AuthoringSession();
