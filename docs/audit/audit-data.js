@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T04:56:25Z",
+  "generated": "2026-12-08T05:29:28Z",
   "audit": [
     {
       "actor": null,
@@ -48392,6 +48392,35 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T04:45:59Z",
       "duration_seconds": 626.0
+    },
+    {
+      "id": "al-01M9A21NMXNTYY6G7YMJZST6PX",
+      "shortname": "track-r2-close",
+      "datetime": "2026-12-08T05:29:27Z",
+      "session": "track-r2",
+      "prompt": "Track R2 of docs/coordination/readiness-and-frame-followups.md: the section-release budget (SectionReleaseFreeze, 50 ms), conditions C1 and C9.",
+      "summary": "Track R2. Red confirmed at quiet load on c95f6b16: 94.72/92.56/96.64 ms (loads 0.56/0.36/0.38). Attribution (parts sum to the timer): the worst block is the assessment-landing dispatcher turn holding two broadcasts (step ~40 %, assessment ~19 %) and two layout+render passes (~41 %); ModelArea refreshes 4x; 91 MB, 11-12 gen0, 9-12 ms GC pause; Planform read 33x (14-24 ms, 31 MB); JIT 6 ms first release. Section-editor sources hold ~24 ms: 50 ms cannot be met in R2's scope. A Planform memo probe alone gives 76-92 ms worst. No fix committed; known-failures line kept (pin 1). Decision request req-01M9A0VJM7CXW76HJ1CAMPK18T (recommend A, fallback A). Rings 3x exit 0 (LISTED-FAIL 50.30-57.82 ms warm), self-test 23/23, TESTS-GREEN 427 s. Commits e8d1b40f, 0dc5ff47.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-r2-section-release/README.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Clear Readiness_SectionReleaseFreeze_Under50Ms at quiet load, or report the floor with a decision request.",
+      "done_when": "3/3 quiet alone PASS + 3 rings exit 0 with the line removed, or the floor reported and a decision request sent to claude-followups2-owner.",
+      "tier": "T2",
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": false,
+        "regression": false
+      },
+      "started_at": "2026-12-08T04:57:28Z",
+      "duration_seconds": 1919.0
     }
   ],
   "changes": [
