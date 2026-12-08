@@ -208,6 +208,7 @@ public static class ElevationTests
             if (f.Side.HitTestPoint(at) is not null) throw new Exception("Twist sample overlaps a point glyph");
             int before = curve.Points.Count;
             var original = f.Controller.Inspection!.Authored.Binding.SourceHash;
+            string? originalId = f.Controller.ActiveSession.CurrentAcceptedId;
             try
             {
                 using var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true);
@@ -215,14 +216,18 @@ public static class ElevationTests
                     f.Side.TranslatePoint(at, f.Window)!.Value, 1,
                     new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed),
                     KeyModifiers.None, 2));
-                Pump(() => f.Curve("twist").Points.Count == before + 1, "the twist double-click add");
+                // The channel shows the live session inside the commit window (Ruling 305), before the command's completion
+                // selects the new point: the count alone is not the end of the add (docs/proof/track-z-channel-cache §7).
+                Pump(() => f.Curve("twist").Points.Count == before + 1 && f.Controller.Gesture == GestureState.Idle, "the twist double-click add");
                 if (f.Controller.Selection is not Selection.Points { Items.Count: 1 })
                     throw new Exception("Twist add did not select the new point");
             }
             finally
             {
-                // Leave the shared window as it was: one undo step takes the add back.
-                if (f.Controller.Inspection!.Authored.Binding.SourceHash != original) f.Controller.Undo();
+                // Leave the shared window as it was: one undo step takes the add back. Inspection lags a pool commit, so the add
+                // is seen by the session's id once the command has ended.
+                Pump(() => f.Controller.Gesture == GestureState.Idle, "the add's end");
+                if (f.Controller.ActiveSession.CurrentAcceptedId != originalId) f.Controller.Undo();
                 Pump(() => f.Controller.Inspection!.Authored.Binding.SourceHash == original && !f.Controller.SurfaceUpdating, "the undo");
             }
         });
@@ -461,6 +466,7 @@ public static class ElevationTests
         {
             var f = Example.Reset();
             string original = f.Controller.Inspection!.Authored.Binding.SourceHash;
+            string? originalId = f.Controller.ActiveSession.CurrentAcceptedId;
             try
             {
                 var point = f.Curve("dihedral").Points[^1];
@@ -493,7 +499,8 @@ public static class ElevationTests
             {
                 // Leave the shared window as it was: one undo step takes the commit back (§0.1 step 7).
                 if (f.Controller.Gesture != GestureState.Idle) Await(f.Controller.EndGestureAsync(GestureEnd.Escape));
-                if (f.Controller.Inspection!.Authored.Binding.SourceHash != original) f.Controller.Undo();
+                // The session's id, not Inspection's lagging hash, tells whether the release committed (track Z3 sweep).
+                if (f.Controller.ActiveSession.CurrentAcceptedId != originalId) f.Controller.Undo();
                 Pump(() => f.Controller.Inspection!.Authored.Binding.SourceHash == original && !f.Controller.SurfaceUpdating, "the undo");
             }
         });

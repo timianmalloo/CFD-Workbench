@@ -858,6 +858,328 @@ public static class SectionEditorTests
             Expect(pixels, fixture.Centre(moved), 0, 0, fixture.Colour("FoilBrush"), "the finished point's glyph at its new place");
         });
         PlanformAndBroadcastChecks();
+        ChannelCacheChecks();
+    }
+
+    // Track Z (docs/proof/track-z-channel-cache): the channel cache behind CurveFor, by Ruling 303's and Ruling 305's pattern.
+    private static void ChannelCacheChecks()
+    {
+        // F1: a pool reader of CurveFor builds fresh and never touches the cache, so the cache's thread check does not fire, and
+        // the read equals a fresh build.
+        DesktopChecks.Check("Channels_ReadOffTheUiThread_BuildsFreshNotTheCache", () =>
+        {
+            // The inventoried pool reader (proof section 1.2): a direct command awaited with no UI context resumes on the pool, and
+            // its Notify reconciles the selected twist point through CurveFor (ChannelPointExists).
+            using var c = new WorkbenchController();
+            Wait(c.NewFoilAsync());
+            var broken = new List<string>();
+            try
+            {
+                // Started from the pool (as ComparePaneTests.cs:68 does); the UI thread pumps while it waits, since the command's
+                // Notify may marshal to it.
+                var added = Task.Run(() => c.ApplyPointCommandAsync(new PointCommand.AddPoint("twist", 0.45)));
+                Wait(added);
+                if (added.GetAwaiter().GetResult() is not CommitOutcome.Committed)
+                    throw new Exception("fixture: the twist add-point was refused");
+            }
+            catch (InvalidOperationException error) { broken.Add($"twist add-point continuation: {error.Message}"); }
+            foreach (string curve in ChannelCurves())
+            {
+                string off;
+                try { off = Task.Run(() => CurveRead(() => c.CurveFor(curve))).GetAwaiter().GetResult(); }
+                catch (InvalidOperationException error) { broken.Add($"{curve}: {error.Message}"); continue; }
+                string fresh = CurveRead(() => c.BuildChannel(curve)), cached = CurveRead(() => c.CurveFor(curve));
+                if (off != fresh) broken.Add($"{curve}: off-thread {Digest(off)} != fresh {Digest(fresh)}");
+                if (cached != fresh) broken.Add($"{curve}: cache {Digest(cached)} != fresh {Digest(fresh)}");
+            }
+            if (broken.Count > 0) throw new Exception("an off-thread channel read: " + string.Join("; ", broken.Take(3)));
+        });
+
+        // F2: a stress guard, not the red. Eight pool readers and the UI thread meet at a barrier each phase; the UI thread moves
+        // the draft only between phases, so every read is compared with a fresh build of that phase's snapshot.
+        DesktopChecks.Check("Channels_BarrierReads_EqualThePhaseSnapshot", () =>
+        {
+            using var shell = new ShellFixture(1280, 800);
+            var c = shell.Controller;
+            var leading = c.Planform!.Leading.Points;
+            var interior = leading[leading.Count / 2];
+            var grab = new PointRef(interior.Curve, interior.Id);
+            c.Select(new Selection.Points([grab]));
+            shell.Settle();
+            if (!c.BeginGesture(grab, GestureInput.Pointer)) throw new Exception("the plan drag did not begin");
+            const int Readers = 8, Phases = 50;
+            string[] curves = ChannelCurves();
+            var draftField = typeof(WorkbenchController).GetField("draft",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            var expected = new string[Phases][];
+            var generations = new long[Phases];
+            var broken = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            using var barrier = new Barrier(Readers + 1);
+            void Meet(string where)
+            {
+                if (!barrier.SignalAndWait(TimeSpan.FromSeconds(20))) throw new TimeoutException("the barrier timed out: " + where);
+            }
+            void Compare(int phase, string who)
+            {
+                for (int i = 0; i < curves.Length; i++)
+                {
+                    string curve = curves[i], read;
+                    try { read = CurveRead(() => c.CurveFor(curve)); }
+                    catch (Exception error) { broken.Enqueue($"phase {phase} {who} {curve}: {error.GetType().Name}: {error.Message}"); continue; }
+                    if (read != expected[phase][i])
+                        broken.Enqueue($"phase {phase} (generation {generations[phase]}) {who} {curve}: {Digest(read)} != fresh {Digest(expected[phase][i])}");
+                }
+            }
+            var readers = Enumerable.Range(0, Readers).Select(reader => Task.Factory.StartNew(() =>
+            {
+                for (int phase = 0; phase < Phases; phase++)
+                {
+                    Meet($"reader {reader} opens phase {phase}");
+                    Compare(phase, $"reader {reader}");
+                    Meet($"reader {reader} closes phase {phase}");
+                }
+            }, TaskCreationOptions.LongRunning)).ToArray();
+            try
+            {
+                for (int phase = 0; phase < Phases; phase++)
+                {
+                    expected[phase] = curves.Select(curve => CurveRead(() => c.BuildChannel(curve))).ToArray();
+                    generations[phase] = ((SessionDraft?)draftField.GetValue(c))?.Generation ?? -1;
+                    Meet($"the UI thread opens phase {phase}");
+                    Compare(phase, "UI");
+                    Meet($"the UI thread closes phase {phase}");
+                    c.UpdateGesture(interior.SpanMeters, interior.Ordinate + 0.00002 * (phase + 1), 20 + phase);
+                    c.FlushGestureFrame();
+                }
+                if (!Task.WaitAll(readers, TimeSpan.FromSeconds(30))) throw new TimeoutException("the pool readers did not finish");
+            }
+            finally { Wait(c.EndGestureAsync(GestureEnd.Escape)); }
+            Console.WriteLine($"MEASURE channels barrier: {Readers} pool readers and the UI thread, {Phases} phases, draft generations " +
+                $"{generations[0]}..{generations[^1]} ({generations.Distinct().Count()} distinct), mismatches {broken.Count}");
+            if (!broken.IsEmpty) throw new Exception("a phase-locked channel read differs from its phase's fresh build: " + string.Join("; ", broken.Take(3)));
+        });
+
+        // Step 3 (F3; E1's rule: the check raises no broadcast): track W's commit window. The field entry's accepted sampling is
+        // held; the twist add-point commit is held after its action (CommitLandingHold), so the session has moved and Inspection
+        // has not; then the sampling lands (RefreshAcceptedAsync -> NotifyLanding -> Notify). Inside that production broadcast
+        // the cached twist channel equals a fresh build.
+        DesktopChecks.Check("Channels_LandingInsideACommitWindow_CacheEqualsFreshBuild", () =>
+        {
+            using var shell = new ShellFixture(1280, 800);
+            var c = shell.Controller;
+            var sampling = new TaskCompletionSource();
+            var landing = new TaskCompletionSource();
+            bool held = false;
+            int samplings = 0;
+            var reads = new List<string>();
+            string before = "", inside = "";
+            void InBroadcast()
+            {
+                string cached = CurveRead(() => c.CurveFor("twist")), fresh = CurveRead(() => c.BuildChannel("twist"));
+                if (inside.Length == 0) inside = fresh;
+                bool moved = c.Inspection?.Authored.Binding.SourceHash != c.ActiveSession.InspectAccepted().Authored.Binding.SourceHash;
+                reads.Add($"{(moved ? "inside" : "outside")} the window: cache {Digest(cached)} {(cached == fresh ? "==" : "!=")} fresh {Digest(fresh)}");
+            }
+            Task commit = Task.CompletedTask;
+            try
+            {
+                c.AcceptedSamplingHold = () => { samplings++; return sampling.Task; };
+                Wait(c.ApplySpanAsync("1400"));
+                WaitUntil(() => { shell.Settle(); return !c.SurfaceUpdating; });
+                _ = c.CurveFor("twist");   // the cache holds the twist view under the key before the commit
+                before = CurveRead(() => c.BuildChannel("twist"));
+                c.CommitLandingHold = () => { held = true; return landing.Task; };
+                commit = c.ApplyPointCommandAsync(new PointCommand.AddPoint("twist", 0.45));
+                WaitUntil(() => held);
+                c.Changed += InBroadcast;
+                try
+                {
+                    sampling.SetResult();
+                    WaitUntil(() => reads.Count > 0);
+                }
+                finally { c.Changed -= InBroadcast; }
+            }
+            finally
+            {
+                c.CommitLandingHold = null;
+                c.AcceptedSamplingHold = null;
+                sampling.TrySetResult();
+                landing.TrySetResult();
+            }
+            Wait(commit);
+            shell.Settle();
+            Console.WriteLine($"MEASURE channel commit window ({samplings} held samplings): F3 fresh before the commit {Digest(before)}, " +
+                $"inside {Digest(inside)}; " + string.Join("; ", reads));
+            if (before == inside) throw new Exception("fixture (F3): the commit did not move the twist channel, so the check tests nothing");
+            if (!reads[0].StartsWith("inside", StringComparison.Ordinal))
+                throw new Exception("fixture: the sampling landed outside the commit window: " + reads[0]);
+            if (reads.Any(read => read.Contains("!=", StringComparison.Ordinal)))
+                throw new Exception("the channel cache differs from a fresh build inside a commit window: " + string.Join("; ", reads));
+        });
+
+        // F4: a commit between the cache's key read and its build (the ChannelKeyRead seam) moves the session. The view built from
+        // the moved source is returned and not stored, so when an undo brings the old id back the cache does not answer it with
+        // the moved bytes.
+        DesktopChecks.Check("Channels_CommitBetweenKeyAndBuild_NotStored", () =>
+        {
+            using var shell = new ShellFixture(1280, 800);
+            var c = shell.Controller;
+            shell.Settle();
+            var cache = (System.Collections.IDictionary)typeof(WorkbenchController).GetField("channelViews",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(c)!;
+            cache.Clear();   // the next read misses under the same key and reaches the seam
+            string? before = c.ActiveSession.CurrentAcceptedId, moved = null;
+            c.ChannelKeyRead = () =>
+            {
+                c.ChannelKeyRead = null;
+                c.ActiveSession.ApplyPointCommand(Guid.NewGuid().ToString("D"), new PointCommand.AddPoint("twist", 0.45));
+                moved = c.ActiveSession.CurrentAcceptedId;
+            };
+            try { _ = c.CurveFor("twist"); }
+            finally { c.ChannelKeyRead = null; }
+            c.Undo();
+            shell.Settle();
+            string? undone = c.ActiveSession.CurrentAcceptedId;
+            string cached = CurveRead(() => c.CurveFor("twist")), fresh = CurveRead(() => c.BuildChannel("twist"));
+            Console.WriteLine($"MEASURE key-read commit: accepted id before {before}, moved {moved}, after the undo {undone}; " +
+                $"cache {Digest(cached)} {(cached == fresh ? "==" : "!=")} fresh {Digest(fresh)}");
+            if (moved is null || moved == before) throw new Exception("fixture: the seam's commit did not move the session");
+            if (undone != before) throw new Exception("fixture: the undo did not bring the old accepted id back, so a stored view is not observable");
+            if (cached != fresh) throw new Exception($"a view built across a commit was stored under the old key: cache {Digest(cached)} != fresh {Digest(fresh)}");
+        });
+
+        // F6: one build per channel and key per UI turn, so a disabled cache fails here.
+        DesktopChecks.Check("Channels_OneBuildPerKeyPerTurn", () =>
+        {
+            using var shell = new ShellFixture(1280, 800);
+            var c = shell.Controller;
+            shell.Settle();
+            var turns = new List<(string Name, Dictionary<string, int> Builds)>();
+            var current = new Dictionary<string, int>(StringComparer.Ordinal);
+            c.ChannelBuilt = key => current[key] = current.GetValueOrDefault(key) + 1;
+            void Turn(string name)
+            {
+                foreach (string curve in ChannelCurves())
+                    for (int read = 0; read < 3; read++) _ = c.CurveFor(curve);
+                Dispatcher.UIThread.RunJobs();
+                turns.Add((name, current));
+                current = new Dictionary<string, int>(StringComparer.Ordinal);
+            }
+            try
+            {
+                Turn("settled");
+                Wait(c.ApplyPointCommandAsync(new PointCommand.AddPoint("twist", 0.45)));
+                Turn("twist add point");
+                c.Undo();
+                Turn("undo");
+            }
+            finally { c.ChannelBuilt = null; }
+            Console.WriteLine("MEASURE channels builds per turn: " + string.Join(", ", turns.Select(turn => $"{turn.Name} {turn.Builds.Values.Sum()}")));
+            if (turns.Sum(turn => turn.Builds.Count) == 0) throw new Exception("no build was counted: the ChannelBuilt seam is not wired");
+            var over = turns.SelectMany(turn => turn.Builds.Where(pair => pair.Value > 1).Select(pair => $"{turn.Name}: {pair.Value} builds of {pair.Key}")).ToList();
+            if (over.Count > 0) throw new Exception("one channel build per key per turn: " + string.Join("; ", over.Take(3)));
+        });
+
+        // F8: the cached channels equal a fresh build by content, settled and inside every broadcast, over every commit path.
+        DesktopChecks.Check("Channels_CacheEqualsFreshBuild_ByContent", () =>
+        {
+            using var shell = new ShellFixture(1280, 800);
+            var c = shell.Controller;
+            string[] curves = ChannelCurves();
+            string row = "file open";
+            var broken = new List<string>();
+            int compared = 0;
+            void Compare(string where)
+            {
+                foreach (string curve in curves)
+                {
+                    compared++;
+                    string cached = CurveRead(() => c.CurveFor(curve)), fresh = CurveRead(() => c.BuildChannel(curve));
+                    if (cached != fresh) broken.Add($"{row}{where} {curve}: cache {Digest(cached)} != fresh {Digest(fresh)}");
+                }
+            }
+            void Row(string name, Action act)
+            {
+                row = name;
+                act();
+                shell.Settle();
+                Compare("");
+            }
+            Action inBroadcast = () => Compare(" (in broadcast)");
+            c.Changed += inBroadcast;
+            c.SectionChanged += inBroadcast;
+            try
+            {
+                Row("file open", () => { });
+                Row("field entry", () => Wait(c.ApplySpanAsync("1400")));
+                Row("add station", () => { c.BeginAddStation(); Wait(c.PromoteSliceAsync()); });
+                Row("twist add point", () => Wait(c.ApplyPointCommandAsync(new PointCommand.AddPoint("twist", 0.45))));
+                var leading = c.Planform!.Leading.Points;
+                var interior = leading[leading.Count / 2];
+                var grab = new PointRef(interior.Curve, interior.Id);
+                c.Select(new Selection.Points([grab]));
+                shell.Settle();
+                Row("drag frame 1", () =>
+                {
+                    if (!c.BeginGesture(grab, GestureInput.Pointer)) throw new Exception("the plan drag did not begin");
+                    c.UpdateGesture(interior.SpanMeters, interior.Ordinate + 0.0005, 20);
+                    c.FlushGestureFrame();
+                });
+                Row("drag frame 2", () => { c.UpdateGesture(interior.SpanMeters, interior.Ordinate + 0.001, 21); c.FlushGestureFrame(); });
+                Row("draft cancel (Esc)", () => Wait(c.EndGestureAsync(GestureEnd.Escape)));
+                Row("drag frame 3", () =>
+                {
+                    if (!c.BeginGesture(grab, GestureInput.Pointer)) throw new Exception("the plan drag did not begin");
+                    c.UpdateGesture(interior.SpanMeters, interior.Ordinate + 0.0008, 20);
+                    c.FlushGestureFrame();
+                });
+                Row("release", () => Wait(c.EndGestureAsync(GestureEnd.Release)));
+                // A twist point free in value, dragged through the controller's gesture path: one draft id whose generations move the twist
+                // content (frames 1 and 2 differ), so a key without the draft generation answers frame 1 in frame 2 (M4, track Z3).
+                var twist = c.CurveFor("twist")!.Points;
+                var bend = twist.Skip(1).Take(twist.Count - 2).First(point => point.Freedom is PointFreedom.ValueOnly or PointFreedom.Free);
+                var bent = new PointRef(bend.Curve, bend.Id);
+                c.Select(new Selection.Points([bent]));
+                shell.Settle();
+                Row("twist drag frame 1", () =>
+                {
+                    if (!c.BeginGesture(bent, GestureInput.Pointer)) throw new Exception("the twist drag did not begin");
+                    c.UpdateGesture(bend.SpanMeters, bend.Ordinate + 0.05, 20);
+                    c.FlushGestureFrame();
+                });
+                string frame1 = CurveRead(() => c.BuildChannel("twist"));
+                Row("twist drag frame 2", () => { c.UpdateGesture(bend.SpanMeters, bend.Ordinate + 0.1, 21); c.FlushGestureFrame(); });
+                Console.WriteLine($"MEASURE channels twist drag: frame 1 {Digest(frame1)}, frame 2 {Digest(CurveRead(() => c.BuildChannel("twist")))}, draft generation {c.Draft?.Generation}, ordinate {bend.Ordinate}");
+                Row("twist drag cancel (Esc)", () => Wait(c.EndGestureAsync(GestureEnd.Escape)));
+                Row("undo", c.Undo);
+                Row("redo", c.Redo);
+                Row("analysis toggle on", c.ToggleAnalysis);
+                Row("analysis toggle off", c.ToggleAnalysis);
+                Row("section entry", shell.Enter);
+                Row("section step landing", () => ReleaseSectionDrag(shell, 1, () => Dispatcher.UIThread.RunJobs()));
+                Row("analysis toggle on (section)", c.ToggleAnalysis);
+                Row("analysis toggle off (section)", c.ToggleAnalysis);
+                shell.Leave();
+                Row("file open (reopen)", () => Wait(c.OpenFoilAsync(CfdWorkbench.Cli.Cli.ExampleBytes(), "Embedded Example")));
+            }
+            finally
+            {
+                c.Changed -= inBroadcast;
+                c.SectionChanged -= inBroadcast;
+            }
+            Console.WriteLine($"MEASURE channels comparisons {compared}, mismatches {broken.Count}");
+            if (broken.Count > 0) throw new Exception("the channel cache differs from a fresh build: " + string.Join("; ", broken.Take(4)));
+        });
+    }
+
+    /// <summary>The channels CurveFor caches: every editable curve but the rails, which it reads from the Planform.</summary>
+    private static string[] ChannelCurves() => PointModel.EditableCurves.Where(curve => curve is not ("leading" or "trailing")).ToArray();
+
+    /// <summary>A read as its canonical text (D5's comparator), or "throws CODE" for a contract error.</summary>
+    private static string CurveRead(Func<object?> read)
+    {
+        try { return PlanformCanon(read()); }
+        catch (ContractError error) { return "throws " + error.Code; }
     }
 
     // Track S (Ruling 302, docs/proof/track-s-planform-broadcast): the Planform memo, and one model-area refresh per landing.

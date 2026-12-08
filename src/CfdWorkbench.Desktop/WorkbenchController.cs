@@ -304,7 +304,7 @@ public sealed class WorkbenchController : IDisposable
     private readonly Dictionary<SingleView, ViewCamera> elevationCameras = new();
     private readonly Dictionary<SingleView, DisplayMode> displayModes = new();
     private readonly Dictionary<string, CurveView> channelViews = new(StringComparer.Ordinal);
-    private string? channelViewsKey;
+    private ChannelKey? channelViewsKey;
     private ShellMode areaMode = ShellMode.Workspace;
     private ShellMode returnToCadMode = ShellMode.Workspace;
     private bool isSweeps;
@@ -2094,22 +2094,60 @@ public sealed class WorkbenchController : IDisposable
         if (curve == "leading") return Planform?.Leading;
         if (curve == "trailing") return Planform?.Trailing;
         if (Inspection is null || !PointModel.EditableCurves.Contains(curve)) return null;
-        string key = SourceKey();
+        // A direct command awaited off the UI context reconciles its selection from the pool (docs/proof/track-z-channel-cache
+        // §1.2): off the UI thread, build fresh and leave the cache alone (Ruling 303's pattern).
+        return Environment.CurrentManagedThreadId == memoThread ? CachedChannel(curve) : BuildChannel(curve);
+    }
+
+    private CurveView? CachedChannel(string curve)
+    {
+        // The cache fields are UI-thread state; a read from any other thread races them.
+        if (Environment.CurrentManagedThreadId != memoThread)
+            throw new InvalidOperationException($"the channel cache was touched on thread {Environment.CurrentManagedThreadId}, not the UI thread {memoThread}");
+        var key = ChannelKeyOf();
         if (channelViewsKey != key)
         {
             channelViews.Clear();
             channelViewsKey = key;
         }
         if (channelViews.TryGetValue(curve, out var cached)) return cached;
-        CurveView view;
+        ChannelKeyRead?.Invoke();
+        if (BuildChannel(curve) is not { } view) return null;
+        // A commit between the key read and the build moved the session: the view is returned and not kept, so a stored view
+        // always matches its key.
+        if (session.CurrentAcceptedId == key.AcceptedId) channelViews[curve] = view;
+        return view;
+    }
+
+    /// <summary>
+    /// Every input <see cref="BuildChannel"/> reads (docs/proof/track-z-channel-cache §1.1): the session and its current accepted
+    /// id, which names the live accepted source (Ruling 305; Inspection's hash lags a pool commit), the draft and its generation,
+    /// and the analysis toggle. <see cref="SourceKey"/> keeps its other reader, the surface request.
+    /// </summary>
+    private readonly record struct ChannelKey(AuthoringSession Session, string? AcceptedId, string? DraftId, long DraftGeneration, bool IsAnalysis);
+
+    private ChannelKey ChannelKeyOf() => !IsAnalysis && draft is { } active
+        ? new(session, session.CurrentAcceptedId, active.Id, active.Generation, false)
+        : new(session, session.CurrentAcceptedId, null, 0, IsAnalysis);
+
+    /// <summary>Test seam: called with the curve and key of each channel built, so a check counts builds per key.</summary>
+    internal Action<string>? ChannelBuilt { get; set; }
+
+    /// <summary>Test seam: called between the cache's key read and its build, so a check can commit in that gap.</summary>
+    internal Action? ChannelKeyRead { get; set; }
+
+    /// <summary>Builds one channel's view from scratch, every call; null for a source that does not parse.</summary>
+    internal CurveView? BuildChannel(string curve)
+    {
+        // Off the UI thread the source comes straight from the session: ReadView's frame scope is UI-thread state too.
+        byte[] Accepted() => Environment.CurrentManagedThreadId == memoThread ? ReadView().Source : session.Snapshot().Source;
+        ChannelBuilt?.Invoke(curve + "@" + ChannelKeyOf());
         try
         {
-            view = Channels.View(!IsAnalysis ? draft?.Bytes ?? ReadView().Source : ReadView().Source,
+            return Channels.View(!IsAnalysis ? draft?.Bytes ?? Accepted() : Accepted(),
                 curve, draft is null || IsAnalysis ? "accepted" : "preview", IsAnalysis ? 0 : draft?.Generation ?? 0);
         }
         catch (ContractError) { return null; }
-        channelViews[curve] = view;
-        return view;
     }
 
     private string SourceKey() => !IsAnalysis && draft is { } active
