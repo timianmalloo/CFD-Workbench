@@ -1,0 +1,3 @@
+{"agent": "claude-followups3-owner", "at": 1796710978.8526902, "kind": "session-start", "path": "-", "seq": 1, "session": "track-s", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-perf-planform-memo-one-broadcast"}
+{"action": "add", "agent": "track-s", "at": 1796713065.3519652, "deadline_at": 1796716665.3519652, "id": "req-01M9A73AW8P0E1BKZRPB83CEQM", "kind": "request", "path": "-", "seq": 2, "session": "track-s", "to": "claude-followups3-owner", "type": "request", "wi": "WI-0"}
+{"at": 1796713065.3641038, "from": "track-s", "kind": "decision-request", "mail_id": "mail-01M9A73AWMVMNCYNP6DR8JF03J", "ref": "req-01M9A73AW8P0E1BKZRPB83CEQM", "session": "track-s", "to": "claude-followups3-owner", "type": "mail"}
