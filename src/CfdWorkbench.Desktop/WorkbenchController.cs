@@ -1736,6 +1736,8 @@ public sealed class WorkbenchController : IDisposable
             field = value;
             // The preview belongs to a live drag: release, Escape, a refusal or a new gesture clear it.
             if (value != GestureState.Dragging) GestureCrossing = null;
+            if (value is GestureState.Idle or GestureState.Busy && landingDeferred)
+                Dispatcher.UIThread.Post(() => { if (landingDeferred) Notify(); });
             if (value is not (GestureState.Dragging or GestureState.Nudging))
             {
                 GestureLimit = null; announcedLimit = null; stripBeforeHold = null;
@@ -5094,13 +5096,24 @@ public sealed class WorkbenchController : IDisposable
             if (!preserveStatus)
                 statusSlot.TryReplace(placeholder,
                     $"{SectionDraftPrefix()}Accepted η {eta:G3} slice; 15 measured display points in {frame.ElapsedMilliseconds:F0} ms. Segment interpolation error is Not assessed.");
-            Notify();
+            NotifyLanding();
         }
         catch (OperationCanceledException) { }
         catch (ContractError error) when (error.Code == "GEOMETRY-CANCELLED") { }
-        catch (ContractError error) { Status = Labels.DrawFailed(DraftStationName(), error.Code); Notify(); }
+        catch (ContractError error) { Status = Labels.DrawFailed(DraftStationName(), error.Code); NotifyLanding(); }
         finally { if (ReferenceEquals(activeSampling, linked)) activeSampling = null; }
     }
+
+    // A sampling that lands during a gesture raised a second full broadcast inside the gesture's frame
+    // (TIMER-BROADCAST-INSIDE-A-GESTURE-FRAME, Ruling 303, as Ruling 296 for the surface timer). Then its state waits for
+    // the next frame's Notify, or for the gesture's end: an end that raises no Notify of its own gets one posted.
+    private void NotifyLanding()
+    {
+        if (Gesture is GestureState.Idle or GestureState.Busy) Notify();
+        else landingDeferred = true;
+    }
+
+    private bool landingDeferred;
 
     /// <summary>Test seam: awaited after the accepted sampling, before it lands, so a check can land it inside a gesture.</summary>
     internal Func<Task>? AcceptedSamplingHold { get; set; }
@@ -5282,6 +5295,7 @@ public sealed class WorkbenchController : IDisposable
         // UI-LIFETIME: a callback queued before Dispose (the 250 ms surface timer, a command's finally) still runs after
         // it; a disposed controller notifies no view, because every view read would hit the closed session (DOC-CLOSED).
         if (disposed || isNotifying) return;
+        landingDeferred = false;
         isNotifying = true;
         var window = fanoutWindow;
         long started = window is null ? 0 : Stopwatch.GetTimestamp();
