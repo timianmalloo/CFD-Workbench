@@ -665,9 +665,11 @@ internal static class SplineBasis
     {
         int count = knots.Length - degree - 1;
         int span = FindSpan(knots, degree, count, t);
-        var ndu = Triangle(knots, degree, t, span);
+        int width = degree + 1;
+        Span<double> ndu = width * width <= StackDoubles ? stackalloc double[width * width] : new double[width * width];
+        Triangle(knots, degree, t, span, ndu);
         var n = new double[count];
-        for (int column = 0; column <= degree; column++) n[span - degree + column] = ndu[column, degree];
+        for (int column = 0; column <= degree; column++) n[span - degree + column] = ndu[column * width + degree];
         return n;
     }
 
@@ -677,10 +679,12 @@ internal static class SplineBasis
     internal static Jet Evaluate(double[] knots, int degree, double t, int span)
     {
         int count = knots.Length - degree - 1;
-        var ndu = Triangle(knots, degree, t, span);
+        int width = degree + 1;
+        Span<double> ndu = width * width <= StackDoubles ? stackalloc double[width * width] : new double[width * width];
+        Triangle(knots, degree, t, span, ndu);
         int order = Math.Min(3, degree);
         var derivatives = new double[4, degree + 1];
-        for (int column = 0; column <= degree; column++) derivatives[0, column] = ndu[column, degree];
+        for (int column = 0; column <= degree; column++) derivatives[0, column] = ndu[column * width + degree];
         var alternates = new double[2, degree + 1];
         for (int function = 0; function <= degree; function++)
         {
@@ -693,20 +697,20 @@ internal static class SplineBasis
                 int pk = degree - derivative;
                 if (function >= derivative)
                 {
-                    alternates[second, 0] = alternates[first, 0] / ndu[pk + 1, rk];
-                    value = alternates[second, 0] * ndu[rk, pk];
+                    alternates[second, 0] = alternates[first, 0] / ndu[(pk + 1) * width + rk];
+                    value = alternates[second, 0] * ndu[rk * width + pk];
                 }
                 int start = rk >= -1 ? 1 : -rk;
                 int finish = function - 1 <= pk ? derivative - 1 : degree - function;
                 for (int column = start; column <= finish; column++)
                 {
-                    alternates[second, column] = (alternates[first, column] - alternates[first, column - 1]) / ndu[pk + 1, rk + column];
-                    value += alternates[second, column] * ndu[rk + column, pk];
+                    alternates[second, column] = (alternates[first, column] - alternates[first, column - 1]) / ndu[(pk + 1) * width + rk + column];
+                    value += alternates[second, column] * ndu[(rk + column) * width + pk];
                 }
                 if (function <= pk)
                 {
-                    alternates[second, derivative] = -alternates[first, derivative - 1] / ndu[pk + 1, function];
-                    value += alternates[second, derivative] * ndu[function, pk];
+                    alternates[second, derivative] = -alternates[first, derivative - 1] / ndu[(pk + 1) * width + function];
+                    value += alternates[second, derivative] * ndu[function * width + pk];
                 }
                 derivatives[derivative, function] = value;
                 (first, second) = (second, first);
@@ -733,13 +737,18 @@ internal static class SplineBasis
         return new Jet(n, d1, d2, d3);
     }
 
-    // The ndu triangle of The NURBS Book A2.2: ndu[column, degree] is basis function span - degree + column at t.
-    private static double[,] Triangle(double[] knots, int degree, double t, int span)
+    // Track X: the triangle was a heap double[,] per evaluation, 55 % of an estimate's bytes. Up to 256 doubles
+    // (degree 15) it is on the evaluating thread's stack; a larger one is on the heap. No buffer outlives its call.
+    private const int StackDoubles = 256;
+
+    // The ndu triangle of The NURBS Book A2.2, row-major in the caller's zeroed (degree + 1)² buffer:
+    // ndu[column * (degree + 1) + degree] is basis function span - degree + column at t. It reads only cells it wrote.
+    private static void Triangle(double[] knots, int degree, double t, int span, Span<double> ndu)
     {
-        var ndu = new double[degree + 1, degree + 1];
-        Span<double> left = stackalloc double[degree + 1];
-        Span<double> right = stackalloc double[degree + 1];
-        ndu[0, 0] = 1;
+        int width = degree + 1;
+        Span<double> left = stackalloc double[width];
+        Span<double> right = stackalloc double[width];
+        ndu[0] = 1;
         for (int level = 1; level <= degree; level++)
         {
             left[level] = t - knots[span + 1 - level];
@@ -747,14 +756,13 @@ internal static class SplineBasis
             double saved = 0;
             for (int row = 0; row < level; row++)
             {
-                ndu[level, row] = right[row + 1] + left[level - row];
-                double temp = ndu[row, level - 1] / ndu[level, row];
-                ndu[row, level] = saved + right[row + 1] * temp;
+                ndu[level * width + row] = right[row + 1] + left[level - row];
+                double temp = ndu[row * width + level - 1] / ndu[level * width + row];
+                ndu[row * width + level] = saved + right[row + 1] * temp;
                 saved = left[level - row] * temp;
             }
-            ndu[level, level] = saved;
+            ndu[level * width + level] = saved;
         }
-        return ndu;
     }
 
     private static int FindSpan(double[] knots, int degree, int count, double t)
