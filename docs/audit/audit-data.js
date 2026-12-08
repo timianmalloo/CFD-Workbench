@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T05:29:28Z",
+  "generated": "2026-12-08T05:31:49Z",
   "audit": [
     {
       "actor": null,
@@ -48421,6 +48421,35 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T04:57:28Z",
       "duration_seconds": 1919.0
+    },
+    {
+      "id": "al-01M9A25ZXK5XVXCPMY59BVG9KG",
+      "shortname": "join-track-r2-section-release",
+      "datetime": "2026-12-08T05:31:49Z",
+      "session": "claude-followups2-owner",
+      "prompt": "the join of perf/section-release-budget into main",
+      "summary": "Track R2 (docs only): red 92.6-96.6 ms alone at quiet load; worst block is one UI turn with two broadcasts and two layout+render passes (~94 %), 91 MB allocated, Planform read 33x (14-24 ms, 31 MB), release handler 4-7 ms. Section-editor sources hold ~24 ms; a Planform memo probe left 76-92 ms. Ruling 302: line stays listed, cleared by a controller track (Planform memo, one broadcast per landing). Rings warm 50.3-57.8 ms. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-r2-section-release/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join perf/section-release-budget into main locally (coordination-readiness-and-frame-followups)",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-08T05:30:38Z",
+      "duration_seconds": 71.0
     }
   ],
   "changes": [
@@ -52941,6 +52970,24 @@ window.AUDIT_DATA = {
       "to": "track-q",
       "kind": "ruling",
       "ref": "req-01M99SR7B0WWRX7HBHQF7GA2WF",
+      "session": "claude-followups2-owner"
+    },
+    {
+      "id": "mail-01M9A0VJMMEY1HQRHDMP6T5P52",
+      "ts": "2026-12-08T05:08:39Z",
+      "from": "track-r2",
+      "to": "claude-followups2-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9A0VJM7CXW76HJ1CAMPK18T",
+      "session": "track-r2"
+    },
+    {
+      "id": "mail-01M9A23BT73PPRFEGX8JNF4YV6",
+      "ts": "2026-12-08T05:30:23Z",
+      "from": "claude-followups2-owner",
+      "to": "track-r2",
+      "kind": "ruling",
+      "ref": "req-01M9A0VJM7CXW76HJ1CAMPK18T",
       "session": "claude-followups2-owner"
     }
   ]
