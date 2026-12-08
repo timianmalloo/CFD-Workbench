@@ -2181,3 +2181,15 @@ Ruled by the owner (claude-followups-owner) on 2026-12-07; option A, no user-vis
 Ruled interactively by the operator on 2026-12-07 (option A). conductor-join runs the Desktop readiness ring (--readiness, Release) as a join.json check after the test ring, on every join that is not docs-only (the Ruling 89 rule). The join fails when a readiness check prints FAIL, unless that exact check name is listed in a committed known-failures file with its reason and the track that clears it; the file only shrinks except by an owner ruling. READINESS-MISS lines are reported, never failing (Ruling 81). The ring's log is kept outside .tmp-tests (run-tests.sh clears it). This adds the ring's time to each code join. m12b-points 12.3 still holds: tools/run-tests.sh never spawns the ring.
 
 - request: req-01M99CJZX4QW4HJK1W7MQ0C1FJ · ruled by: operator · at: 2026-12-07T23:14:27Z
+
+### Ruling 298 — Windows quiet-load gate for Ruling 81 is 3 busy CPUs; three readiness checks admitted as known failures
+
+Ruled interactively by the operator on 2026-12-07 (threshold), with the owner's admission of the known failures. On Windows, Ruling 81's load is the CPUs other processes kept busy across the check (GetSystemTimes busy delta minus the harness's own CPU delta, over wall time). A frame-time readiness check FAILs over budget when that load is below 3.0, and prints READINESS-MISS at or above it. Calibration (track N2, docs/proof/track-n2-load-source): idle max 2.17 for frame checks (one 3.30 outlier beside a grepping agent), straight after run-tests.sh max 1.55, the heavy Desktop+Core phase 13.2-19.4, the lighter Core-only tail 1.5-5.8. 3.0 keeps quiet meaning idle; moderate background work warns, not fails. macOS and Linux keep getloadavg and their thresholds. Admitted to tests/readiness-known-failures.txt under this ruling: Readiness_OrbitFrameP95Under33Ms (p95 over 33 ms at quiet load; cleared by R1), Readiness_CameraStep_NoPaneRefresh_Under8Ms (step p95 over 8 ms at quiet load, intermittent; cleared by R1), Readiness_SectionReleaseFreeze_Under50Ms (worst release block over 50 ms at quiet load; cleared by R2). Lines leave only when their track clears them; LISTED-STALE reports a listed check that passes.
+
+- request: req-01M99G66TCH9RGAWGFS6BM4PCV · ruled by: operator · at: 2026-12-08T01:03:52Z
+
+### Ruling 299 — WindowRenderPlan3d at 95 % of budget stays enforced and goes to R1 to watch
+
+Ruled by the owner (claude-followups2-owner) on 2026-12-07 under the plan's 15 % near-budget rule (TA C5). Readiness_WindowRenderPlan3d_Under33Ms passes (worst quiet 95 % of 33 ms across track N2's 3 rings; one 34.78 ms alone-run miss on main in track M2). It is not listed as a known failure and keeps failing the join if it fails. Track R1 includes it in its 3D frame attribution and reports its margin; a fix is in R1's scope if the shared 3D render path holds both it and the orbit frame.
+
+- request: req-01M99H4ZNR9EZW0XR01CNDCXSQ · ruled by: claude-followups2-owner · at: 2026-12-08T01:03:53Z
