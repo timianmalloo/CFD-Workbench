@@ -1,0 +1,3 @@
+{"agent": "claude-followups3-owner", "at": 1796738933.5678668, "kind": "session-start", "path": "-", "seq": 1, "session": "track-aa", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-perf-section-release"}
+{"action": "add", "agent": "track-aa", "at": 1796739677.026822, "deadline_at": 1796743277.026822, "id": "req-01M9B0FEV345V04R0H192NS636", "kind": "request", "path": "-", "seq": 2, "session": "track-aa", "to": "claude-followups3-owner", "type": "request", "wi": "WI-0"}
+{"at": 1796739677.0384395, "from": "track-aa", "kind": "decision-request", "mail_id": "mail-01M9B0FEVED9S3B29ARW2PKX28", "ref": "req-01M9B0FEV345V04R0H192NS636", "session": "track-aa", "to": "claude-followups3-owner", "type": "mail"}
