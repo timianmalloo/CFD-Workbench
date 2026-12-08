@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T14:08:32Z",
+  "generated": "2026-12-08T14:21:54Z",
   "audit": [
     {
       "actor": null,
@@ -49465,6 +49465,40 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-08T14:05:18Z",
       "duration_seconds": 194.0
+    },
+    {
+      "id": "al-01M9B0GK2BNF5PS718XGZMDF1D",
+      "shortname": "track-aa-section-release",
+      "datetime": "2026-12-08T14:21:54Z",
+      "session": "track-aa",
+      "prompt": "Track AA of docs/coordination/section-release-and-values-followups.md: rules first, re-attribution, the cut by input key, clearance per Y 1.1, close.",
+      "summary": "Rules committed (3cfd529a). Re-attribution on main: 3 quiet alone runs 69.39/118.47/93.12 ms FAIL; drain before 64.10/63.51/58.92 max, totals 1163.90/1173.71/1165.43. Keyed-skippable parts about 8-14 ms against a not-skippable floor of about 48-60 ms, so clearing needs a forbidden lever; no cut made; decision request req-01M9B0FEV345V04R0H192NS636 to claude-followups3-owner; line and pin unchanged (858adeba).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-aa-section-release/README.md"
+      ],
+      "tags": [],
+      "outcome": "blocked",
+      "compiled": false,
+      "goal": "Cut SectionReleaseFreeze under 50 ms without a product lever and clear the known-failures line (plan AA, G1-G5)",
+      "done_when": "3 of 3 quiet alone runs <= 50 ms and 3 rings quoting PASS, or the runs quoted and the line kept; close gates green",
+      "tier": "T2",
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": false
+      },
+      "started_at": "2026-12-08T14:09:19Z",
+      "duration_seconds": 755.0,
+      "git": {
+        "sha": "858adebaf0cb09e8d582ee57eb7862c2c1d059d1",
+        "short": "858adebaf",
+        "branch": "perf/section-release",
+        "pushed": null
+      }
     }
   ],
   "changes": [

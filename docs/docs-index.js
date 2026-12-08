@@ -22087,6 +22087,45 @@ window.DOCS_INDEX = {
       "sourceSha256": "a569a58cd068796b119fa83878c2efbd3a3480cd33b0c667db16cf84c21dc79f"
     },
     {
+      "id": "proof-track-aa-section-release",
+      "path": "docs/proof/track-aa-section-release/README.md",
+      "title": "Proof - track AA: section release under 50 ms",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "Track AA's evidence: the rules written before the runs (Y's clearance rule, the drain rule, the subscriber table), the re-attribution of the section-release turn on main, the cut by input key, and the clearance runs.",
+      "tags": [
+        "proof",
+        "performance",
+        "desktop",
+        "readiness",
+        "section-editor"
+      ],
+      "links": [
+        {
+          "to": "coordination-section-release-and-values-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-y-fidelity",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-r2-section-release",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-s-planform-broadcast",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "3e891948901964fae726688583ae24adebcc7ca4f10e6f58293659c178901d34"
+    },
+    {
       "id": "proof-track-k-readiness",
       "path": "docs/proof/track-k-readiness/README.md",
       "title": "Proof - track K: trustworthy readiness ring, release read-out, Ruling 293 pin",
@@ -28364,6 +28403,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-spike-cad-01"
     },
     {
+      "id": "surface-proof-track-aa-section-release-readme",
+      "path": "docs/proof/track-aa-section-release/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-track-aa-section-release"
+    },
+    {
       "id": "surface-proof-track-k-readiness-readme",
       "path": "docs/proof/track-k-readiness/README.html",
       "title": "Readme",
@@ -28540,5 +28587,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "f277e0cec2f125fa0b2a725ef88711a4eb0845a8c90c561eba01396f28840c3b"
+  "graphSha256": "068593ce01f93b430a7336ed4a8d98654cb1b3290e068d8fc2a05455398f5c35"
 };
