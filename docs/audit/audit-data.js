@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T11:40:25Z",
+  "generated": "2026-12-08T11:58:25Z",
   "audit": [
     {
       "actor": null,
@@ -49079,6 +49079,37 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T11:30:13Z",
       "duration_seconds": 612.0
+    },
+    {
+      "id": "al-01M9AR9WA9J5J4TNWJ1GHRQ220",
+      "shortname": "track-y-test-fidelity",
+      "datetime": "2026-12-08T11:58:25Z",
+      "session": "track-y",
+      "prompt": "Track Y of docs/coordination/memo-estimates-flake-followups.md: held-frame baseline (E9), T_TC_09 (E10), SectionReleaseFreeze clearance (E11).",
+      "summary": "Track Y. Item 1: held-frame baseline reproducer red 3/3 on main (3f88f603), green 3/3 (f556caba); held-frame-2 request mutant killed by both checks, reverted. Item 2: T_TC_09 mechanism Inferred (TipCornersChanged ContinueWith pool hop vs Settle's fixed passes); no reproducer, no change, registered. Item 3: SectionReleaseFreeze not cleared: 3 quiet alone FAILs 59.82 ms @1.66, 59.46 @0.26, 83.35 @0.26; line stays, pin 1. Ring and full run:\n== build exit 0\n== ring exit 0\n== run-tests exit 0\n== CfdWorkbench.Core.Tests: 1093 passed, 7 skipped, 0 failed, exit 0\n== CfdWorkbench.Desktop.Tests: 1061 passed, 1 skipped, 0 failed, exit 0\n== CfdWorkbench.Analysis.Tests: 383 passed, 1 skipped, 0 failed, exit 0\n== CfdWorkbench.Cli.Tests: 51 passed, 1 skipped, 0 failed, exit 0\n== Python unittest: 16 ran, exit 0\nTESTS-GREEN 408 s\nBudget: stop line 56 reached; this entry is call 57.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-y-fidelity/README.md",
+        "tests/CfdWorkbench.Desktop.Tests/TipCornerDesktopTests.cs",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Close track Y items 1-3 under E9-E11 on tests/fidelity-flakes.",
+      "done_when": "Item 1 red then green with the mutant killed; T_TC_09 mechanism written and registered; SectionReleaseFreeze runs quoted with the verdict; ring exit 0; run-tests TESTS-GREEN; audit entry committed.",
+      "tier": "T1",
+      "started_at": "2026-12-08T11:41:09Z",
+      "duration_seconds": 1036.0,
+      "git": {
+        "sha": "21c00ad6919cd44f1a550431fa389ef7adfea9bc",
+        "short": "21c00ad69",
+        "branch": "tests/fidelity-flakes",
+        "pushed": null
+      }
     }
   ],
   "changes": [
