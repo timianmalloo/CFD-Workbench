@@ -22306,6 +22306,40 @@ window.DOCS_INDEX = {
       "sourceSha256": "44e2664c338dab349caa409a3505748a7c44da117b7b6a1fc7e16a07b22004bc"
     },
     {
+      "id": "proof-track-u-stall-wait",
+      "path": "docs/proof/track-u-stall-wait/README.md",
+      "title": "Proof - track U: the gesture-frame stall's wait reason",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "Track U's evidence (conditions D10-D12): what the UI thread is doing during a 500 ms gesture-frame stall under gate-shaped load, sampled by wait state, with a planted control per class. The rules were written here before the first run. Logs stay outside git.",
+      "tags": [
+        "proof",
+        "performance",
+        "desktop",
+        "held-drag"
+      ],
+      "links": [
+        {
+          "to": "coordination-controller-and-stall-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-p-stall-held",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-t-free-frame",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "feecfe0a787d9d1965fc59adc790bb2b3bc8c2ecde3e3ab1eac14bf71323d341"
+    },
+    {
       "id": "proof-track-v-join-hardening",
       "path": "docs/proof/track-v-join-hardening/README.md",
       "title": "Track V: readiness-step timeout and cube-click diagnostics",
@@ -28197,5 +28231,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "bf8fb9dd29fbfbda251fe715f126bb856f002b2034b98deca97043d338d63f53"
+  "graphSha256": "3c4a1835d19109fbe8433669a4dfc2b9a096cb38db125d117a71c484527e00f6"
 };
