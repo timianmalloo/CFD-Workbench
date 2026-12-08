@@ -13,6 +13,7 @@ using Avalonia.VisualTree;
 using CfdWorkbench.Core;
 using CfdWorkbench.Desktop.Shell;
 using CfdWorkbench.Persistence;
+using SkiaSharp;
 
 namespace CfdWorkbench.Desktop.Tests;
 
@@ -76,6 +77,23 @@ public static class View3dTests
                 for (int x = (int)plate.X; x < (int)plate.Right; x++)
                     if (Distance(fixture.RgbAtView(new Point(x + 0.5, y + 0.5)), ink) < 60) inkPixels++;
             if (inkPixels < 40) throw new Exception($"Triad shows {inkPixels} ink pixels");
+        });
+
+        // Track R1: the orbit frame's tail was the mesh build's garbage (8.8 MB a frame, gen2 every one or two frames). The
+        // per-mesh edge topology is built once with the mesh, so an orbit redraw allocates its scratch and its batches only.
+        DesktopChecks.Check("View3d_MeshBuild_OrbitRedrawAllocatesUnder4MB", () =>
+        {
+            var fixture = Fixture.Shared();
+            var surface = fixture.Controller.Surface!;
+            var size = fixture.Area.ThreeDRenderer.Bounds.Size;
+            var palette = new SurfacePalette(SKColors.Gray, SKColors.LightGray, SKColors.White, SKColors.Cyan, SKColors.Yellow,
+                SKColors.Silver, SKColors.DarkGray);
+            var camera = fixture.Camera;
+            SurfaceMesh.Build(surface, camera, size, DisplayMode.Shaded, null, palette, null, ground: true);   // the mesh's one-off topology
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            SurfaceMesh.Build(surface, camera.Orbit(4, 1), size, DisplayMode.Shaded, null, palette, null, ground: true);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (allocated > 4_000_000) throw new Exception($"one orbit redraw's mesh build allocated {allocated} bytes, limit 4000000");
         });
 
         DesktopChecks.Check("View3d_DefaultIso_FromFrontFillsWidth", () =>
