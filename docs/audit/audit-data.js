@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T15:00:40Z",
+  "generated": "2026-12-08T15:01:19Z",
   "audit": [
     {
       "actor": null,
@@ -49592,6 +49592,57 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T14:50:23Z",
       "duration_seconds": 617.0
+    },
+    {
+      "id": "al-01M9B2RSDSEMHZGJ2Z7W0B5HS4",
+      "shortname": "coordinate-section-release-and-values-followups",
+      "datetime": "2026-12-08T15:01:19Z",
+      "session": "claude-followups3-owner",
+      "prompt": "keep working through the night; when these tasks are done push; then take stock of the best next actions and /prepare-for-coordination for the best next items and then execute",
+      "summary": "Track AA: section release re-attributed on current main (69-118 ms alone; keyed sub-cuts 8-14 ms, unskippable 48-60 ms); no cut; Ruling 306 keeps the line, operator decides lever or budget. Track AB: SplineBasis.Combine, channel calls 0 bytes, free frame 38.78 -> 31.55 MB, GC 6.81 -> 6.10 ms, bit-identical over 80,697 etas. Readiness 104/0.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/section-release-and-values-followups.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Execute the section release and Values arrays plan",
+      "done_when": "every track joined with a green gate or ruled; planned vs actual recorded; main pushed (overnight authorisation)",
+      "tier": "T2",
+      "fan_out": 0,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-08T14:24:44Z",
+      "duration_seconds": 2195.0,
+      "agent_runs": [
+        {
+          "agent": "track-aa",
+          "started_at": "2026-12-08T14:08:53Z",
+          "ended_at": "2026-12-08T14:22:55Z",
+          "duration_seconds": 842.0,
+          "calls": 57,
+          "budget_calls": 100,
+          "over_budget": false
+        },
+        {
+          "agent": "track-ab",
+          "started_at": "2026-12-08T14:24:23Z",
+          "ended_at": "2026-12-08T14:50:23Z",
+          "duration_seconds": 1560.0,
+          "calls": 64,
+          "budget_calls": 80,
+          "over_budget": false
+        }
+      ],
+      "parallelism": {
+        "agent_seconds": 2402.0,
+        "span_seconds": 2402.0,
+        "speedup": 1.0,
+        "peak_concurrency": 1
+      }
     }
   ],
   "changes": [

@@ -2,7 +2,7 @@
 id: coordination-section-release-and-values-followups
 title: "Coordination plan - section release under 50 ms, and the Values result arrays"
 type: plan
-status: proposed
+status: complete
 owner: "@claude-followups3-owner"
 tags: [coordination, worktrees, desktop, performance]
 links:
@@ -126,7 +126,34 @@ The common rules of plans 4 and 5 apply:
 - All timings come from one ARM64 laptop.
 - A timing clearance is statistical, not a proof.
 
+## Planned vs actual
+Executed 2026-12-08 by `claude-followups3-owner` under the operator's overnight authorisation.
+
+| track | planned | actual | outcome |
+|---|---|---|---|
+| AA | ≤100 calls; a cut and clearance | 57 calls; 14:08–14:22Z; **no cut** | **Re-attribution on current main:** 3 quiet alone runs, all FAIL (69.39, 118.47 and 93.12 ms). The drain probe's longest turn was 58.9–64.1 ms, and nothing was deferred past idle.<br>**After the memo and the caches,** plan and elevation cost about 0.6 ms to update and 3 ms to render.<br>**The floor:** the keyed sub-cuts sum to 8–14 ms, and the unskippable rest is 48–60 ms (Inferred, arithmetic over measured parts). Clearing 50 ms needs an operator lever or a budget change.<br>**Ruling 306** (provisional): the line stays. Joined as docs only |
+| AB | ≤80 calls | 64 calls; 14:24–14:50Z | **The cut:** `SplineBasis.Combine` keeps the basis triangle on the stack. Channel calls now allocate 0 bytes, down from 635,008.<br>**Memory:** the free frame went from 38.78 to 31.55 MB, and GC from 6.81 to 6.10 ms per frame.<br>**Bit-identical:** 80,697 etas over 63 channels against main's `Dot`, plus basis rows, the poison check, the barrier check, the captured drag and the goldens. The owner checked the diff: terms outside the span are ±0, added from +0 in the same order.<br>**Free p95:** no gain claimed |
+
+**What the plan got wrong:**
+- **AA assumed a cut existed.** The plan should have asked for the floor first, as R2 §4 did. A floor of 48–60 ms against a 50 ms budget is the finding.
+- **G3's counts were wrong:** 7 call sites, not 8; 6 subscriber types, not 8. AA corrected them in the code.
+
+**What paid:**
+- **G1** kept AA from passing by changing the gate.
+- **G6** proved bit identity across summation order.
+- **G7's thread-static variant** gave the bounded-loop mutant a real kill.
+
+## Follow-ups (next plan)
+| item | evidence | priority |
+|---|---|---|
+| **Section release, 50 ms:** choose a lever (async deferral of the "Checking…" refresh, GC config) or a budget change | AA, Ruling 306 | **operator** |
+| The keyed sub-cuts in a release (3 model-area refreshes, 2 pane refreshes, 2 plan updates and 4 elevation updates; about 8–14 ms) | AA §3 | perf |
+| `Evaluate`'s jet arrays in `MaxOrdinate`, 1.2 MB per frame | AB | perf (small) |
+| The draft half of the section and channel keys | Z2 | correctness, once a reproducer exists |
+| `T_TC_09`: pump until the landing is posted | Y | test fix |
+| The elevated `wpr` capture | U | **operator** |
+
 ## Status
 | Completed | Remaining | Best next action |
 |---|---|---|
-| R2's attribution read (`docs/proof/track-r2-section-release/README.md` §3–4); plan drafted; Test Architect conditions G1–G7 applied | commit; AA; AB | row 2 |
+| AA joined (docs only; Ruling 306); AB joined with every gate green | push main | push |

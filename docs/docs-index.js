@@ -13661,7 +13661,7 @@ window.DOCS_INDEX = {
       "path": "docs/coordination/section-release-and-values-followups.md",
       "title": "Coordination plan - section release under 50 ms, and the Values result arrays",
       "type": "plan",
-      "status": "proposed",
+      "status": "complete",
       "owner": "@claude-followups3-owner",
       "phase": "",
       "reviewBy": "2026-12-22",
@@ -13684,7 +13684,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "10f09f44119149cb7c3c477539d14aee9edd82ea8a3b466d341a2e49d30acbf4"
+      "sourceSha256": "40f9185fb47b329838ab5cf47907b1177e446c31fea5041a4d395700994bfdb2"
     },
     {
       "id": "coordination-tip-corner-followups",
@@ -28441,6 +28441,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-track-aa-section-release"
     },
     {
+      "id": "surface-proof-track-ab-values-arrays-readme",
+      "path": "docs/proof/track-ab-values-arrays/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-track-ab-values-arrays"
+    },
+    {
       "id": "surface-proof-track-k-readiness-readme",
       "path": "docs/proof/track-k-readiness/README.html",
       "title": "Readme",
@@ -28617,5 +28625,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "4b59a04b0782bbad94933549e084f03743bb837629a87cf5b0cd23f2e8119e9b"
+  "graphSha256": "e3c288d4de097e402afee87602b541e8fe543c320eb86a7bc9a2c984685fe609"
 };
