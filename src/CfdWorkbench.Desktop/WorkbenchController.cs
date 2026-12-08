@@ -2094,6 +2094,13 @@ public sealed class WorkbenchController : IDisposable
         if (curve == "leading") return Planform?.Leading;
         if (curve == "trailing") return Planform?.Trailing;
         if (Inspection is null || !PointModel.EditableCurves.Contains(curve)) return null;
+        // A direct command awaited off the UI context reconciles its selection from the pool (docs/proof/track-z-channel-cache
+        // §1.2): off the UI thread, build fresh and leave the cache alone (Ruling 303's pattern).
+        return Environment.CurrentManagedThreadId == memoThread ? CachedChannel(curve) : BuildChannel(curve);
+    }
+
+    private CurveView? CachedChannel(string curve)
+    {
         // The cache fields are UI-thread state; a read from any other thread races them.
         if (Environment.CurrentManagedThreadId != memoThread)
             throw new InvalidOperationException($"the channel cache was touched on thread {Environment.CurrentManagedThreadId}, not the UI thread {memoThread}");
@@ -2112,9 +2119,11 @@ public sealed class WorkbenchController : IDisposable
     /// <summary>Builds one channel's view from scratch, every call; null for a source that does not parse.</summary>
     internal CurveView? BuildChannel(string curve)
     {
+        // Off the UI thread the source comes straight from the session: ReadView's frame scope is UI-thread state too.
+        byte[] Accepted() => Environment.CurrentManagedThreadId == memoThread ? ReadView().Source : session.Snapshot().Source;
         try
         {
-            return Channels.View(!IsAnalysis ? draft?.Bytes ?? ReadView().Source : ReadView().Source,
+            return Channels.View(!IsAnalysis ? draft?.Bytes ?? Accepted() : Accepted(),
                 curve, draft is null || IsAnalysis ? "accepted" : "preview", IsAnalysis ? 0 : draft?.Generation ?? 0);
         }
         catch (ContractError) { return null; }

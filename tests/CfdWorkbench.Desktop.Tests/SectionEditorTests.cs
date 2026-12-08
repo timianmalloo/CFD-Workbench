@@ -894,6 +894,70 @@ public static class SectionEditorTests
             }
             if (broken.Count > 0) throw new Exception("an off-thread channel read: " + string.Join("; ", broken.Take(3)));
         });
+
+        // F2: a stress guard, not the red. Eight pool readers and the UI thread meet at a barrier each phase; the UI thread moves
+        // the draft only between phases, so every read is compared with a fresh build of that phase's snapshot.
+        DesktopChecks.Check("Channels_BarrierReads_EqualThePhaseSnapshot", () =>
+        {
+            using var shell = new ShellFixture(1280, 800);
+            var c = shell.Controller;
+            var leading = c.Planform!.Leading.Points;
+            var interior = leading[leading.Count / 2];
+            var grab = new PointRef(interior.Curve, interior.Id);
+            c.Select(new Selection.Points([grab]));
+            shell.Settle();
+            if (!c.BeginGesture(grab, GestureInput.Pointer)) throw new Exception("the plan drag did not begin");
+            const int Readers = 8, Phases = 50;
+            string[] curves = ChannelCurves();
+            var draftField = typeof(WorkbenchController).GetField("draft",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            var expected = new string[Phases][];
+            var generations = new long[Phases];
+            var broken = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            using var barrier = new Barrier(Readers + 1);
+            void Meet(string where)
+            {
+                if (!barrier.SignalAndWait(TimeSpan.FromSeconds(20))) throw new TimeoutException("the barrier timed out: " + where);
+            }
+            void Compare(int phase, string who)
+            {
+                for (int i = 0; i < curves.Length; i++)
+                {
+                    string curve = curves[i], read;
+                    try { read = CurveRead(() => c.CurveFor(curve)); }
+                    catch (Exception error) { broken.Enqueue($"phase {phase} {who} {curve}: {error.GetType().Name}: {error.Message}"); continue; }
+                    if (read != expected[phase][i])
+                        broken.Enqueue($"phase {phase} (generation {generations[phase]}) {who} {curve}: {Digest(read)} != fresh {Digest(expected[phase][i])}");
+                }
+            }
+            var readers = Enumerable.Range(0, Readers).Select(reader => Task.Factory.StartNew(() =>
+            {
+                for (int phase = 0; phase < Phases; phase++)
+                {
+                    Meet($"reader {reader} opens phase {phase}");
+                    Compare(phase, $"reader {reader}");
+                    Meet($"reader {reader} closes phase {phase}");
+                }
+            }, TaskCreationOptions.LongRunning)).ToArray();
+            try
+            {
+                for (int phase = 0; phase < Phases; phase++)
+                {
+                    expected[phase] = curves.Select(curve => CurveRead(() => c.BuildChannel(curve))).ToArray();
+                    generations[phase] = ((SessionDraft?)draftField.GetValue(c))?.Generation ?? -1;
+                    Meet($"the UI thread opens phase {phase}");
+                    Compare(phase, "UI");
+                    Meet($"the UI thread closes phase {phase}");
+                    c.UpdateGesture(interior.SpanMeters, interior.Ordinate + 0.00002 * (phase + 1), 20 + phase);
+                    c.FlushGestureFrame();
+                }
+                if (!Task.WaitAll(readers, TimeSpan.FromSeconds(30))) throw new TimeoutException("the pool readers did not finish");
+            }
+            finally { Wait(c.EndGestureAsync(GestureEnd.Escape)); }
+            Console.WriteLine($"MEASURE channels barrier: {Readers} pool readers and the UI thread, {Phases} phases, draft generations " +
+                $"{generations[0]}..{generations[^1]} ({generations.Distinct().Count()} distinct), mismatches {broken.Count}");
+            if (!broken.IsEmpty) throw new Exception("a phase-locked channel read differs from its phase's fresh build: " + string.Join("; ", broken.Take(3)));
+        });
     }
 
     /// <summary>The channels CurveFor caches: every editable curve but the rails, which it reads from the Planform.</summary>
