@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2e2fc720fa1bfa3cd927f46a4ec6fe29d3b232f7b133d7749b4b1777a69a2682"
+      "sourceSha256": "7fbc0523dc8f46f897919918f06dead8ef2cea610e1994a2541224062ddb470a"
     },
     {
       "id": "domain-experts",
@@ -22053,7 +22053,7 @@ window.DOCS_INDEX = {
       "phase": "readiness",
       "reviewBy": "",
       "reviewSuggested": [],
-      "summary": "Windows readiness checks now record a measured load (CPUs other processes kept busy, own CPU excluded). The calibration overlapped, so no Windows gate is ruled and Windows frame checks stay READINESS-MISS. SectionReleaseFreeze goes through the shared verdict. The settle scan sees menu clicks, Command.Execute and proxy waits.",
+      "summary": "Windows readiness checks record a measured load (CPUs other processes kept busy, own CPU excluded); Ruling 298 sets the gate at 3.0, three known failures are listed, and three rings ran with 0 MISS. SectionReleaseFreeze goes through the shared verdict. The settle scan sees menu clicks, Command.Execute and proxy waits.",
       "tags": [
         "readiness",
         "load",
@@ -22072,7 +22072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "030ef7a642de58b184f4f82f2f637e93d6e10993d819d27f365d107cd838ddb4"
+      "sourceSha256": "bcdd6b9af43c5819ffd50c256181f939e4558cd9733922ffc58a96e0a7de38db"
     },
     {
       "id": "proof-u1fix-red-runs",
@@ -27917,5 +27917,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "f00c73b9e4699a21665924e3be75213bf94cd5ef29e932d0eb1bd295104cca6d"
+  "graphSha256": "6f01808c7cc5dce88a3de41cecfaa25cfc1396fbaab6dc66de414a91bb7110e5"
 };

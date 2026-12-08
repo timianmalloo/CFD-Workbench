@@ -2,7 +2,7 @@
 id: proof-track-n2-load-source
 title: "Track N2: the Windows load source, SectionReleaseFreeze and the scan blind spots"
 type: proof-pack
-summary: "Windows readiness checks now record a measured load (CPUs other processes kept busy, own CPU excluded). The calibration overlapped, so no Windows gate is ruled and Windows frame checks stay READINESS-MISS. SectionReleaseFreeze goes through the shared verdict. The settle scan sees menu clicks, Command.Execute and proxy waits."
+summary: "Windows readiness checks record a measured load (CPUs other processes kept busy, own CPU excluded); Ruling 298 sets the gate at 3.0, three known failures are listed, and three rings ran with 0 MISS. SectionReleaseFreeze goes through the shared verdict. The settle scan sees menu clicks, Command.Execute and proxy waits."
 status: active
 owner: "@pc-laptop-leader"
 phase: readiness
@@ -104,4 +104,37 @@ The scan passes clean before the plant and after its removal.
 - `tools/readiness-ring.sh --self-test`: 23/23. `check-docs`: passed.
 - Three rings straight after (`ring-summary.py`): each had 102 PASS, 0 FAIL and 2 MISS (Orbit, SectionReleaseFreeze),
   in 134 to 135 s.
-- **Not met:** "2 of 3 rings without MISS". That needs the Windows gate, so it is back with the owner (TA C3).
+- At that point the "2 of 3 rings without MISS" end state was not met, because it needed the Windows gate. Section 6
+  meets it.
+
+## 6. After the rulings (2026-12-08, merged main a4dfd0a9)
+
+This section supersedes the null gate in sections 1 and 3.
+- **Ruling 298:** the Windows gate is 3.0. A frame FAILs below 3.0 and is READINESS-MISS at or above it, so the gate is
+  exclusive on Windows (`ReadinessGateFailsAtValue`); the Unix gate of 24 still fails at its value. The three lines are
+  admitted under Ruling 298.
+- **Ruling 299:** WindowRenderPlan3d stays unlisted and enforced.
+
+**Pins.** `ShellModelTests` pins the gate at 3.0, with load 2.99 giving Fail and 3.0 giving Miss.
+
+**Known failures.** `tests/readiness-known-failures.txt` has Orbit (R1), CameraStep (R1) and SectionReleaseFreeze
+(R2), and `READINESS_KNOWN_PIN` is 3. The self-test's scratch repos now copy the committed entries, so the pin holds
+there too. Self-test 23/23. N1's mutants are still killed (log check removed: 21/23).
+
+**Red/green** (`gate-red-green.sh`, with 8 busy `yes` processes for the loaded run):
+- quiet: `MEASURE ReadinessGate_SpinningFrame value_ms=60.92 load=1.02 own_cpus=12.79 gate=3 outcome=FAIL`
+- loaded: `MEASURE ReadinessGate_SpinningFrame value_ms=63.03 load=8.85 own_cpus=6.43 gate=3 outcome=READINESS-MISS`
+
+**Three rings** (`tools/readiness-ring.sh` via `run-three.sh`). Each exited 0 in 134 to 135 s with 102 PASS, 2 FAIL and
+0 MISS.
+- The two FAILs are both listed: `READINESS-LISTED-FAIL` Orbit and SectionReleaseFreeze, in every ring.
+- CameraStep passed every time, so it printed `LISTED-STALE`.
+- Loads (WindowRender / Orbit / SectionRelease / AnalysisLayers):
+  - ring 1: 0.51 / 0.52 / 0.35 / 0.00
+  - ring 2: 0.65 / 1.90 / 0.43 / 0.44
+  - ring 3: 0.62 / 0.59 / 0.49 / 0.00
+- Worst values against budget: Orbit 51.54 ms (156 %), SectionReleaseFreeze 69.98 ms (140 %), WindowRenderPlan3d
+  30.61 ms (93 %).
+
+**Full gate after the rings.** `bash tools/run-tests.sh`: TESTS-GREEN in 460 s (Core 1087, Desktop 1048, Analysis 383,
+Cli 51 passed; 0 failed).
