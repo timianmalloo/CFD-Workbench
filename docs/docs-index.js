@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "03bc15d76bd8cf3a3f209a8c225f07c8a4bf5805ab08ad25cf50060914da97af"
+      "sourceSha256": "8ab327f76dc05e0f5b25fbced1d19cb351543ac994d00d04ee95f5264ebc8f05"
     },
     {
       "id": "domain-experts",
@@ -22174,6 +22174,41 @@ window.DOCS_INDEX = {
       "sourceSha256": "6ff8152c28bfc6562432f115d70bb0457fa47db1182791b5beac6dcd0ab04506"
     },
     {
+      "id": "proof-track-r2-section-release",
+      "path": "docs/proof/track-r2-section-release/README.md",
+      "title": "Proof - track R2: section-release budget (SectionReleaseFreeze, 50 ms)",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups2-owner",
+      "phase": "",
+      "reviewBy": "2026-12-21",
+      "reviewSuggested": [],
+      "summary": "Track R2's evidence: the decision rule written before any run, the quiet red, the attribution of the worst release block, the fix or the floor, alone runs, rings and gates.",
+      "tags": [
+        "proof",
+        "performance",
+        "desktop",
+        "readiness",
+        "section-editor"
+      ],
+      "links": [
+        {
+          "to": "coordination-readiness-and-frame-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-n2-load-source",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-r1-view3d",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "738239e1aa4a09203c610ff888852251c66af16e20f1d0551425b476e141676e"
+    },
+    {
       "id": "proof-u1fix-red-runs",
       "path": "docs/proof/u1fix-red-runs.md",
       "title": "U1FIX app-shell repair proof",
@@ -28016,5 +28051,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "7a365d5581e1642dcefb2ddb8adf8ba4890ddf908f67b3a310dad997ba4fac29"
+  "graphSha256": "16ff5815e7569c8d284e2e2623fb8df148895f4a8e6b7f080671ffa896be11e6"
 };
