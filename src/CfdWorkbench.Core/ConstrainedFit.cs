@@ -659,7 +659,17 @@ internal static class SplineBasis
 {
     internal readonly record struct Jet(double[] N, double[] D1, double[] D2, double[] D3);
 
-    internal static double[] Values(double[] knots, int degree, double t) => Evaluate(knots, degree, t).N;
+    // The basis values alone (Ruling 301): the ndu triangle Evaluate builds first, without the jet's three derivatives.
+    // Bit-identical to Evaluate(...).N (SplineBasis_Values_SameBitsAsEvaluate).
+    internal static double[] Values(double[] knots, int degree, double t)
+    {
+        int count = knots.Length - degree - 1;
+        int span = FindSpan(knots, degree, count, t);
+        var ndu = Triangle(knots, degree, t, span);
+        var n = new double[count];
+        for (int column = 0; column <= degree; column++) n[span - degree + column] = ndu[column, degree];
+        return n;
+    }
 
     internal static Jet Evaluate(double[] knots, int degree, double t) =>
         Evaluate(knots, degree, t, FindSpan(knots, degree, knots.Length - degree - 1, t));
@@ -667,24 +677,7 @@ internal static class SplineBasis
     internal static Jet Evaluate(double[] knots, int degree, double t, int span)
     {
         int count = knots.Length - degree - 1;
-        var ndu = new double[degree + 1, degree + 1];
-        var left = new double[degree + 1];
-        var right = new double[degree + 1];
-        ndu[0, 0] = 1;
-        for (int level = 1; level <= degree; level++)
-        {
-            left[level] = t - knots[span + 1 - level];
-            right[level] = knots[span + level] - t;
-            double saved = 0;
-            for (int row = 0; row < level; row++)
-            {
-                ndu[level, row] = right[row + 1] + left[level - row];
-                double temp = ndu[row, level - 1] / ndu[level, row];
-                ndu[row, level] = saved + right[row + 1] * temp;
-                saved = left[level - row] * temp;
-            }
-            ndu[level, level] = saved;
-        }
+        var ndu = Triangle(knots, degree, t, span);
         int order = Math.Min(3, degree);
         var derivatives = new double[4, degree + 1];
         for (int column = 0; column <= degree; column++) derivatives[0, column] = ndu[column, degree];
@@ -738,6 +731,30 @@ internal static class SplineBasis
             d3[index] = derivatives[3, column];
         }
         return new Jet(n, d1, d2, d3);
+    }
+
+    // The ndu triangle of The NURBS Book A2.2: ndu[column, degree] is basis function span - degree + column at t.
+    private static double[,] Triangle(double[] knots, int degree, double t, int span)
+    {
+        var ndu = new double[degree + 1, degree + 1];
+        Span<double> left = stackalloc double[degree + 1];
+        Span<double> right = stackalloc double[degree + 1];
+        ndu[0, 0] = 1;
+        for (int level = 1; level <= degree; level++)
+        {
+            left[level] = t - knots[span + 1 - level];
+            right[level] = knots[span + level] - t;
+            double saved = 0;
+            for (int row = 0; row < level; row++)
+            {
+                ndu[level, row] = right[row + 1] + left[level - row];
+                double temp = ndu[row, level - 1] / ndu[level, row];
+                ndu[row, level] = saved + right[row + 1] * temp;
+                saved = left[level - row] * temp;
+            }
+            ndu[level, level] = saved;
+        }
+        return ndu;
     }
 
     private static int FindSpan(double[] knots, int degree, int count, double t)

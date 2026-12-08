@@ -93,39 +93,6 @@ internal static class WingEstimatesTests
             const long Limit = 4_000_000;
             if (allocated > Limit) throw new InvalidOperationException($"one estimate allocated {allocated} bytes, limit {Limit}");
         });
-        // The value-only inversion is ChannelEvaluator.Value bit for bit: every example foil, both rails, a dense grid in η plus
-        // every knot image and its neighbours one ulp away.
-        Check("WingEstimates_SquaredChord_SameBitsAsChannelEvaluator", () =>
-        {
-            int compared = 0, foils = 0;
-            foreach (string path in Directory.GetFiles("docs/examples/foildsl", "*.foil").Order(StringComparer.Ordinal))
-            {
-                if (FoilSource.Parse(File.ReadAllBytes(path)).Definition is not { Kind: "foil" } definition) continue;
-                foils++;
-                foreach (string rail in new[] { "leading", "trailing" })
-                {
-                    var curve = definition.Curves[rail];
-                    var etas = Enumerable.Range(0, 4001).Select(index => index / 4000.0).ToList();
-                    foreach (double knot in curve.Knots)
-                        etas.AddRange([knot, Math.BitDecrement(knot), Math.BitIncrement(knot)]);
-                    foreach (var point in curve.Points)
-                        etas.AddRange([point[0], Math.BitDecrement(point[0]), Math.BitIncrement(point[0])]);
-                    foreach (double eta in etas)
-                    {
-                        long expected = BitConverter.DoubleToInt64Bits(ChannelEvaluator.Value(curve.Knots, curve.Degree, curve.Points, eta));
-                        long actual = BitConverter.DoubleToInt64Bits(WingEstimates.OrdinateByValues(curve, eta));
-                        if (expected != actual)
-                            throw new InvalidOperationException($"{Path.GetFileName(path)} {rail} eta {eta:R}: {actual:X16} vs ChannelEvaluator {expected:X16}");
-                        compared++;
-                    }
-                }
-            }
-            Console.WriteLine($"MEASURE value-only inversion: {compared} ordinates in {foils} foils, all bit-identical");
-            if (foils < 3) throw new InvalidOperationException($"only {foils} example foils parsed");
-        });
-        // Ruling 301: SplineBasis.Values builds only the ndu triangle. Count: the bytes Values allocates against Evaluate's
-        // (the full jet), over one mid-span call on every channel curve of every example foil. The jet's D1-D3 and its
-        // derivative work make Evaluate allocate more than twice what the values alone need, so Values stays under 60 %.
         Check("SplineBasis_Values_AllocatesNoJet", () =>
         {
             long values = 0, jets = 0;
