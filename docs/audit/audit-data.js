@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T09:40:56Z",
+  "generated": "2026-12-08T09:41:53Z",
   "audit": [
     {
       "actor": null,
@@ -48841,6 +48841,84 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T09:39:37Z",
       "duration_seconds": 79.0
+    },
+    {
+      "id": "al-01M9AGFVYMCQN9K5AFAA0ZMJHQ",
+      "shortname": "coordinate-controller-and-stall-followups",
+      "datetime": "2026-12-08T09:41:53Z",
+      "session": "claude-followups3-owner",
+      "prompt": "keep working through the night; when these tasks are done push; then take stock of the best next actions and /prepare-for-coordination for the best next items and then execute",
+      "summary": "Tracks V (readiness timeout 420 s with Windows tree kill; cube diagnostics), S+S2 (Planform memo on the UI thread 33->1 builds per turn, one model-area refresh per landing, no Notify from a background landing inside a gesture; held p95 15.37->6.95 ms; Rulings 303), T (free frame attributed 51 ms/51.6 MB; no cut; Ruling 304 ceilings held 14.2 free 138.1), U (stall wait(ExecutionDelay) 5/5 in the keyboard nudge; needs elevated wpr). Readiness 104 PASS 0 FAIL. Open: the memo differed from a fresh build once under load (first item next).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/controller-and-stall-followups.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Execute the controller and stall follow-ups plan",
+      "done_when": "every track joined with a green gate or ruled; planned vs actual recorded; main pushed (overnight authorisation)",
+      "tier": "T2",
+      "fan_out": 0,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-08T08:49:54Z",
+      "duration_seconds": 3119.0,
+      "agent_runs": [
+        {
+          "agent": "track-v",
+          "started_at": "2026-12-08T05:47:41Z",
+          "ended_at": "2026-12-08T06:12:05Z",
+          "duration_seconds": 1464.0,
+          "calls": 44,
+          "budget_calls": 45,
+          "over_budget": false
+        },
+        {
+          "agent": "track-s",
+          "started_at": "2026-12-08T06:22:58Z",
+          "ended_at": "2026-12-08T07:19:31Z",
+          "duration_seconds": 3393.0,
+          "calls": 126,
+          "budget_calls": 170,
+          "over_budget": false
+        },
+        {
+          "agent": "track-s2",
+          "started_at": "2026-12-08T07:19:31Z",
+          "ended_at": "2026-12-08T07:46:35Z",
+          "duration_seconds": 1624.0,
+          "calls": 77,
+          "budget_calls": 90,
+          "over_budget": false
+        },
+        {
+          "agent": "track-t",
+          "started_at": "2026-12-08T07:57:14Z",
+          "ended_at": "2026-12-08T08:38:49Z",
+          "duration_seconds": 2495.0,
+          "calls": 109,
+          "budget_calls": 142,
+          "over_budget": false
+        },
+        {
+          "agent": "track-u",
+          "started_at": "2026-12-08T08:49:32Z",
+          "ended_at": "2026-12-08T09:39:36Z",
+          "duration_seconds": 3004.0,
+          "calls": 78,
+          "budget_calls": 100,
+          "over_budget": false
+        }
+      ],
+      "parallelism": {
+        "agent_seconds": 11980.0,
+        "span_seconds": 11980.0,
+        "speedup": 1.0,
+        "peak_concurrency": 1
+      }
     }
   ],
   "changes": [

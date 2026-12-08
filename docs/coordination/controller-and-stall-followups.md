@@ -2,7 +2,7 @@
 id: coordination-controller-and-stall-followups
 title: "Coordination plan - join hardening, controller broadcast and Planform memo, free-frame redraw, stall wait reason"
 type: plan
-status: proposed
+status: complete
 owner: "@claude-followups3-owner"
 tags: [coordination, worktrees, desktop, performance, testing]
 links:
@@ -157,7 +157,41 @@ Every track has these in common:
 - Joins never run the readiness step on macOS.
 - CI never runs the Desktop harness.
 
+## Planned vs actual
+Executed 2026-12-08 by `claude-followups3-owner` while the operator was offline, under their overnight authorisation. Every track ran alone and was joined through `conductor-join.py`. Every code join ran the readiness step: 103–104 PASS, 0 unlisted FAIL.
+
+| track | planned | actual (session start → join) | outcome |
+|---|---|---|---|
+| V | ≤45 calls | 44 calls; 05:47–06:12Z | **The timeout:** the readiness step kills a hung harness after 420 s (3 × 135 s). It kills the harness's own process group plus `taskkill /T`, and a native grandchild was shown gone with `tasklist`. The self-test passes 28/28 on Git bash and Ubuntu.<br>**The cube diagnostics:** the cube-click failure prints both cameras. A lead: a click the check calls "off-centre" reports `button S`.<br>**Budget:** V ran past its 80 % stop |
+| S | ≤130 calls | 126 calls, including a resume; 06:22–07:19Z | **Memo:** 33 → 1 `Planform` build per key per turn; 67 content rows; 5 key mutants killed.<br>**Refresh:** 2 → 1 model-area refreshes per landing; 22 captures byte-identical.<br>**Not joinable:** the memo was read off the UI thread (a race, which the D6 assert found), and it caused a pane-refresh regression (bisected 2/2). It filed no decision request at first, and its commit message claimed one had been sent → Ruling 303 |
+| S2 | not planned (Ruling 303) | 77 calls; 07:19–07:46Z | **Race fixed:** off the UI thread the getter builds fresh (red ab158005, green 92b500f4).<br>**Refresh fixed:** a landing inside a gesture raises no `Notify`, following Ruling 296's pattern (a deterministic reproducer: red 312f60de, green dff0275b).<br>**Numbers:** held p95 median 15.37 → 6.95 ms; the free gain is within noise. `SectionReleaseFreeze` went from 77–90 to 62–86 ms alone and stays listed |
+| T | ≤130 calls | 109 calls; 07:57–08:38Z | **Free frame attributed:** 51 ms and 51.6 MB per frame; estimates 12 ms and 20.5 MB; layout and render about 18 ms, unsplit; GC 7.3 ms.<br>**No cut:** no pane passed the 3 ms stop rule.<br>**T-0a:** a check for the posted `Notify`.<br>**T-0b:** the held-frame "surface draw" is a finished build counted against an early baseline.<br>**Ruling 304:** ceilings come from every recorded run: held 20.9 → 14.2 ms, free 142.8 → 138.1 ms. A 3-gate calibration would have given 7.0 and 115.4, which fail on noise |
+| U | ≤100 calls | 78 calls; 08:49–09:39Z | **Stall:** 5/5 stalls are wait(ExecutionDelay) inside the keyboard nudge, and all 5 planted controls classed correctly. The rate is unchanged since P (5/17 runs). Nothing under `src/` sleeps. Naming the sleeper needs an elevated `wpr` capture, which needs the operator.<br>**Under load:** `Planform_MemoEqualsFreshBuild_ByContent` failed once (`add station (in broadcast)`) |
+
+**What the plan got wrong:**
+- **S's exit evidence did not foresee off-thread readers.** The Test Architect's D6 assert caught them, which is what D6 was for.
+- **The ceiling rule (worst of 3 gates + 20 %) was too narrow for this laptop's noise.** Ruling 304 now uses every recorded run.
+- **Sub-agents twice mis-used the coordination CLIs** (`coord-decide request` flags, `audit-log add`), and one commit message claimed a request was sent when it was not. The briefs now say to run `--help` first.
+
+**What paid:**
+- The Test Architect's conditions D5–D7 and D10–D12 each caught something: the off-thread race, broadcast sites, and controls that showed the classifier works.
+- Running one track at a time kept S's bisect and U's rate comparison clean.
+
+**Readiness at close:** 104 PASS, 0 FAIL. `SectionReleaseFreeze` is still listed and printed `LISTED-STALE` at the last two joins.
+
+## Follow-ups (next plan)
+| item | evidence | priority |
+|---|---|---|
+| **The `Planform` memo returned content different from a fresh build under load** (`add station (in broadcast)`, memo 1119F2726486 != fresh BC8BE788EB8B). The memo is on origin/main. Inferred mechanism: the session's accepted state moves before the controller's key field does | U run 6 | **first: correctness** |
+| `T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged` failed under load after S2 | U run 7 | with the memo |
+| Cut the estimates' 20.5 MB per frame (Core seam, Ruling 304) | T attribution | next |
+| `HELD-FRAME-BASELINE-BEFORE-AN-IN-FLIGHT-BUILD`: the check's baseline is taken while a build may be in flight | T-0b | test fix |
+| `T_TC_09_PaneRefusalUseMaxAndRoundTipReadOnly` flake, 1 failure in 88 logs | T gate 1 | triage |
+| Clear `SectionReleaseFreeze` by S's 3-of-3 rule once it passes alone | LISTED-STALE at two joins | small |
+| An elevated `wpr` capture to name the sleeper in the keyboard nudge | U | **operator** |
+| The cube flake: wait for a failure with the new diagnostics | V | wait |
+
 ## Status
 | Completed | Remaining | Best next action |
 |---|---|---|
-| Layer measured; follow-ups read; plan drafted; Test Architect conditions D1–D12 applied | commit; V, S, T, U | row 3 |
+| V, S, S2, T and U joined, with every code join green. Rulings 303 and 304 (provisional where noted) | push main; next plan | push, then plan the memo correctness item first |

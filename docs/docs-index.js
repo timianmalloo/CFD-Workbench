@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "6932f87c27d0ea6ff2ebd4b2d6b74fbcc7c5a4b174c1aa13a40b19ca34be067f"
+      "sourceSha256": "20f38e69193c5eaab679e25995b9da25a44fc4a762c099a39ada5cdd6a7f9ac6"
     },
     {
       "id": "domain-experts",
@@ -13116,7 +13116,7 @@ window.DOCS_INDEX = {
       "path": "docs/coordination/controller-and-stall-followups.md",
       "title": "Coordination plan - join hardening, controller broadcast and Planform memo, free-frame redraw, stall wait reason",
       "type": "plan",
-      "status": "proposed",
+      "status": "complete",
       "owner": "@claude-followups3-owner",
       "phase": "",
       "reviewBy": "2026-12-22",
@@ -13140,7 +13140,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7d44a149a51b31d6a798adc261dc28f714fa98ea0c39359dbc490e2dd79be731"
+      "sourceSha256": "e32d6a81b04806a3c400ea59b416efe3f8b0da24bf0cfd3da08814f969a65b2f"
     },
     {
       "id": "coordination-held-drag-followups",
@@ -22337,7 +22337,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "feecfe0a787d9d1965fc59adc790bb2b3bc8c2ecde3e3ab1eac14bf71323d341"
+      "sourceSha256": "d2a63d25c21d3770f3b8af0b25c4bd99209033b3dc18b80fe2f4f4b421fdb289"
     },
     {
       "id": "proof-track-v-join-hardening",
@@ -28231,5 +28231,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "3c4a1835d19109fbe8433669a4dfc2b9a096cb38db125d117a71c484527e00f6"
+  "graphSha256": "bb60afc722dcc67ded0afbff71de32f577a56a7848f6768e9a6bf5672cf995dc"
 };
