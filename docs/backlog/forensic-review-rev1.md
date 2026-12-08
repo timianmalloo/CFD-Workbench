@@ -24,11 +24,32 @@ summary: >-
 
 Every item is **`proposed`** until human triage. FR ids start at 001; no earlier backlog exists. The evidence for each item is in [`forensic-review-rev1.md`](../reviews/forensic-review-rev1.md) and the lens reports it cites. "Operator" in the owner column means a decision or external run that only the operator can do.
 
+## Operator decisions (Ruling 309, 2026-12-08)
+
+| # | decision | effect on the backlog |
+|---|---|---|
+| D1 | **Punt on macOS.** It is not a near-term target; the focus is Windows with NVIDIA GPUs | FR-001 is **deferred**, not fixed. The macOS job leaves the per-push set and runs weekly as information only (a W0 change). Cross-OS identity is not claimed |
+| D2 | **Backend of record: local OpenFOAM on an NVIDIA GPU.** On Windows, the pinned ESI v2512 build in WSL2; SU2 is not supported | FR-011 is decided; its ADR records this and a spike picks the GPU solver path. W6 builds on it |
+| D3 | **Approved:** the rounded-tip-not-applied P3/P4 repairs and COPY-961..965 | FR-003 and FR-040 unblocked |
+| D4 | **Rebuild the guided assistant on FoilDSL 4.3 as soon as possible** | W4 moves ahead of W3. It starts once FR-002 lands and extracts its own assistant component instead of waiting for the full split |
+| D5 | **Interaction budget of record** (owner seat): held drag p95 ≤ 16.7 ms; **free drag p95 ≤ 33.3 ms binding** (A7's 16.7 ms stays the goal); every UI-thread turn, including deferred work, ≤ 50 ms; orbit ≤ 33 ms; edit echo ≤ 100 ms | FR-012 and FR-036 have their target; FR-013 keeps 50 ms |
+| D6 | **Runner cost** (owner seat): the repo is public, so standard hosted runners are free. The Desktop suite runs on every push on `windows-11-arm` and `windows-latest`, each with a 60-min job timeout; no paid GPU runners | FR-007 and FR-008 are scoped to Windows. GPU evidence stays local. If hosted sessions cannot sample pixels, a nightly self-hosted run is the fallback |
+| D7 | **wpr capture deferred** ("push on this for now") | FR-037 stays open, with the operator as owner |
+
+**Revised order:**
+1. W0: green on Windows, honest AI apply, accessibility.
+2. **W4: guided assistant on 4.3**, with W2's FR-003 and FR-015 in parallel.
+3. W1: Windows hosted runners and telemetry.
+4. W3: the remaining controller seams.
+5. W5: feel.
+6. W6: OpenFOAM on NVIDIA.
+7. W7: release.
+
 ## Items
 
 | id | kind | P | title | evidence | acceptance criteria (falsifiable) | owner | next skill | wave |
 |---|---|---|---|---|---|---|---|---|
-| FR-001 | issue | **P0** | macOS CI has been red since 2026-12-03: hashed rebuild bytes depend on the platform's libm (`Math.Tan`, RecipeSeeder.cs:438) | `gh run list` (3 of 3 failed); defect class HASHED-BYTES-PLATFORM-LIBM | 3 consecutive green `harnesses (macos-latest)` runs on main. A cross-OS test: bytes certified on Windows verify on macOS. A sweep lists every transcendental call on a hashed path, each fixed or ruled safe | operator picks the fix (platform-exact trig, or store the certified bytes), then agent | /investigate then /implement | W0 |
+| FR-001 | issue | P0 → **deferred** (R309 D1) | macOS CI has been red since 2026-12-03: hashed rebuild bytes depend on the platform's libm (`Math.Tan`, RecipeSeeder.cs:438) | `gh run list` (3 of 3 failed); defect class HASHED-BYTES-PLATFORM-LIBM | 3 consecutive green `harnesses (macos-latest)` runs on main. A cross-OS test: bytes certified on Windows verify on macOS. A sweep lists every transcendental call on a hashed path, each fixed or ruled safe | operator (deferred by Ruling 309 D1) | /investigate then /implement | deferred |
 | FR-002 | issue | P1 | AI Accept applies less than the preview showed: the loop breaks after the first commit; RemoveStation and AssignProfile do nothing; the delta snaps to the nearest point; AddStation is always "trailing" | WorkbenchController.cs `ApplyAssistantGeometryEditAsync` (read) | The committed bytes equal the preview bytes for a 3-op proposal. Each op is applied or refused with a typed code shown to the user. A mutant restoring `break` is killed | agent | /design-slice then /implement | W0 |
 | FR-003 | issue | P2 | Accepted AI fields never consumed: case-diff becomes a summary string; optimize fields and `tier: cfd` unread | ACCEPTED-FIELD-NEVER-CONSUMED; rounded-tip-not-applied P3/P4; ExperimentSetupView.axaml.cs:69-98 | A contract-inventory test maps every response field to a consumer or an explicit refusal, and fails on a planted unread field | operator approves P3/P4, then agent | /implement | W2 |
 | FR-004 | issue | P1 | The current rail area and notebook phase are shown by colour only (WCAG 4.1.2 / 1.3.1): the rail is plain Buttons with no selection or ItemStatus | ActivityRail.axaml (Name only); NotebookWorkspaceView.axaml:38-49 | The UIA/AX tree reports selected or current on the active rail item and phase pill. A Desktop check reads it. An NVDA or VoiceOver trace announces "current" | agent | /implement | W0 |
@@ -85,7 +106,7 @@ Order: **contain → measure → trust → seams → guide → feel → earn →
 
 | wave | goal | items | needs from the operator | exit evidence |
 |---|---|---|---|---|
-| **W0 Green and honest** | Main is green on both OSes; what the user approves is what the app does; no accessibility Blocker; status metadata tells the truth | FR-001, FR-002, FR-004, FR-005, FR-021, FR-028, FR-013 (reason), FR-019 (quick win) | Fix route for FR-001 | 3 green macOS runs; the FR-002 mutant killed; a rail AX check; a refreshed known-failure reason |
+| **W0 Green and honest** | Main is green on Windows; what the user approves is what the app does; no accessibility Blocker; status metadata tells the truth | macOS job to weekly (R309 D1), FR-002, FR-004, FR-005, FR-021, FR-028, FR-013 (reason), FR-019 (quick win) | decided (R309) | 3 green main runs; the FR-002 mutant killed; a rail AX check; a refreshed known-failure reason |
 | **W1 Measurable everywhere** | Evidence comes from more than one machine, and the shipped app reports how it behaves | FR-006, FR-007, FR-008, FR-029, FR-030, FR-034, FR-035, FR-036, FR-037, FR-041 | Runner cost; the elevated `wpr` capture; the single interaction budget | A planted crash leaves a dump; Desktop checks on hosted runners; count floors |
 | **W2 AI you can trust** (AI-1, AI-2) | Every accepted field is consumed or refused; the eval measures quality, not form | FR-003, FR-015, FR-020, FR-040, FR-043, FR-048 | Approve P3/P4; COPY-961..965; default model | Contract-inventory test; eval v3 with k-of-n; copy lint red then green |
 | **W3 Controller seams** (enabler) | Split the god class before the next feature waves, so tracks stop contending on one file | FR-014, FR-027, FR-031, FR-044, FR-046 | Core accessor grant (FR-046) | Reference fitness test; no file > 2k lines; Notify thread assert |

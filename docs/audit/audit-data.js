@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T16:51:38Z",
+  "generated": "2026-12-08T16:59:04Z",
   "audit": [
     {
       "actor": null,
@@ -49774,6 +49774,21 @@ window.AUDIT_DATA = {
       "fan_out": 6,
       "started_at": "2026-12-08T16:32:33Z",
       "duration_seconds": 1145.0
+    },
+    {
+      "id": "al-01M9B9GCHPAGRPG4HESGWPWB2B",
+      "shortname": "push it and publish the html after recording the following answers 1: ju…",
+      "datetime": "2026-12-08T16:59:04Z",
+      "session": "prompt-log",
+      "prompt": "push it and publish the html after recording the following answers 1: just punt on MacOS for now.. Mac will not by a primary consideration in the near term, focus will be windows and NVidia 2: the backend will be local openfoam against nvidia 3: yes approve 4: rebuild asap 5: you choose the right budget 6: you set the right cost based on current data 7: push on this for now",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
@@ -54420,6 +54435,24 @@ window.AUDIT_DATA = {
       "to": "claude-followups3-owner",
       "kind": "ruling",
       "ref": "req-01M9B5R9TB18AFKBZ6K4Y57WRK",
+      "session": "operator"
+    },
+    {
+      "id": "mail-01M9B9EKYRHPFH838GSYDGVR96",
+      "ts": "2026-12-08T16:58:06Z",
+      "from": "claude-followups3-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M9B9EK05RTZM808202D011MH",
+      "session": "claude-followups3-owner"
+    },
+    {
+      "id": "mail-01M9B9EMB9A554MPEC351QPR55",
+      "ts": "2026-12-08T16:58:07Z",
+      "from": "operator",
+      "to": "claude-followups3-owner",
+      "kind": "ruling",
+      "ref": "req-01M9B9EK05RTZM808202D011MH",
       "session": "operator"
     }
   ]

@@ -114,12 +114,31 @@ footer{color:var(--muted);font-size:13px;margin-top:48px;border-top:1px solid va
   </ul>
 </div>
 
+<div class="card" style="border-left:4px solid var(--ok)" role="note">
+  <b>Your decisions are recorded as Ruling 309 (2026-12-08).</b>
+  <ul class="tight">
+    <li><b>Platform:</b> macOS is punted; the focus is Windows with NVIDIA GPUs. The macOS CI job moves to a weekly, information-only run.</li>
+    <li><b>Backend:</b> local OpenFOAM on an NVIDIA GPU (on Windows, ESI v2512 in WSL2). SU2 is dropped.</li>
+    <li><b>Approved:</b> the AI repairs and COPY-961..965.</li>
+    <li><b>Guided assistant:</b> rebuilt on FoilDSL 4.3 as soon as possible, right after W0.</li>
+    <li><b>Budget</b> (my choice, as you delegated):
+      <ul class="tight">
+        <li>Free drag p95 ≤ 33 ms binding; 60 fps stays the goal.</li>
+        <li>Held drag ≤ 16.7 ms.</li>
+        <li>Every UI turn ≤ 50 ms.</li>
+      </ul></li>
+    <li><b>Runner cost</b> (my choice, as you delegated): $0. The repo is public, so the Desktop suite runs on hosted <code>windows-11-arm</code> and <code>windows-latest</code> on every push.</li>
+    <li><b>wpr capture:</b> deferred.</li>
+  </ul>
+  See <a href="#decisions">Decisions</a> and the revised <a href="#waves">wave order</a>.
+</div>
+
 <section id="glance" aria-labelledby="h-glance">
 <h2 id="h-glance">At a glance</h2>
 <div class="tiles">
   <div class="tile"><div class="k">Backlog findings</div><div class="v">48</div><div class="d"><span class="P0">1 P0</span> · <span class="P1">15 P1</span> · <span class="P2">23 P2</span> · 9 P3</div></div>
   <div class="tile"><div class="k">Open items recorded</div><div class="v">44</div><div class="d">15 need an operator decision or run</div></div>
-  <div class="tile"><div class="k">CI on main</div><div class="v P0">Red</div><div class="d">macOS since 2026-12-03 (libm bytes)</div></div>
+  <div class="tile"><div class="k">CI on main</div><div class="v P0">Red</div><div class="d">macOS only, since 2026-12-03; deferred by R309, so the job moves to weekly</div></div>
   <div class="tile"><div class="k">UX critique</div><div class="v">2.5<span class="sub"> / 4</span></div><div class="d">Conditional block (rail state, U16)</div></div>
   <div class="tile"><div class="k">AI-guided journey</div><div class="v">9<span class="sub"> / 13</span></div><div class="d">steps built on main; 1 partial, 3 absent</div></div>
   <div class="tile"><div class="k">Free drag p95</div><div class="v">~95<span class="sub"> ms</span></div><div class="d">A7 target 16.7 ms; held drag 5-8 ms (met)</div></div>
@@ -272,6 +291,17 @@ footer{color:var(--muted);font-size:13px;margin-top:48px;border-top:1px solid va
 <path class="edge" d="M670,36 L720,66" marker-end="url(#arr)"/><path class="edge" d="M670,110 L720,80" marker-end="url(#arr)"/>
 <path class="edge" d="M870,73 L920,73" marker-end="url(#arr)"/>
 </svg>
+<div class="card" style="border-left:4px solid var(--ok)"><b>Order revised by Ruling 309:</b>
+<ol class="tight">
+<li><b>W0:</b> green on Windows, with the macOS job moved to weekly.</li>
+<li><b>W4, the guided assistant on 4.3,</b> as soon as FR-002 lands. It carries its own assistant-component extraction, so it no longer waits for W3. W2's FR-003 and FR-015 run in parallel.</li>
+<li><b>W1:</b> Windows-only hosted runners (<code>windows-11-arm</code> and <code>windows-latest</code>) plus telemetry.</li>
+<li><b>W3:</b> the remaining controller seams.</li>
+<li><b>W5:</b> feel, against the 33 ms free-drag budget.</li>
+<li><b>W6:</b> local OpenFOAM on NVIDIA.</li>
+<li><b>W7:</b> release.</li>
+</ol>
+The diagram above shows the original proposal.</div>
 <div id="wavecards"></div>
 </section>
 
@@ -293,6 +323,7 @@ footer{color:var(--muted);font-size:13px;margin-top:48px;border-top:1px solid va
   <button class="btn" type="button" data-f="bw" data-v="W4" aria-pressed="false">W4</button><button class="btn" type="button" data-f="bw" data-v="W5" aria-pressed="false">W5</button>
   <button class="btn" type="button" data-f="bw" data-v="W6" aria-pressed="false">W6</button><button class="btn" type="button" data-f="bw" data-v="W7" aria-pressed="false">W7</button>
   <button class="btn" type="button" data-f="bw" data-v="alongside" aria-pressed="false">alongside</button>
+  <button class="btn" type="button" data-f="bw" data-v="deferred" aria-pressed="false">deferred</button>
   <span class="count" id="blcount" aria-live="polite"></span>
 </div>
 <div class="tbl-wrap"><table>
@@ -323,6 +354,19 @@ footer{color:var(--muted);font-size:13px;margin-top:48px;border-top:1px solid va
 
 <section id="decisions" aria-labelledby="h-dec">
 <h2 id="h-dec">Operator decisions that unblock the waves</h2>
+<p><b>Status:</b> decisions 1-8 were answered on 2026-12-08 and recorded as <b>Ruling 309</b> in <code>docs/notes/rulings.md</code>. Decisions 9-11 are still open.</p>
+<div class="tbl-wrap"><table>
+<thead><tr><th scope="col">#</th><th scope="col">Ruling 309 answer</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><b>Punt on macOS.</b> FR-001 is deferred, and the macOS job runs weekly as information only. Cross-OS identity is not claimed.</td></tr>
+<tr><td>2</td><td><b>Local OpenFOAM on an NVIDIA GPU</b> (on Windows, ESI v2512 in WSL2). SU2 is not supported. A spike picks the GPU solver path before the ADR is accepted.</td></tr>
+<tr><td>3</td><td><b>Approved:</b> the P3/P4 repairs and COPY-961..965.</td></tr>
+<tr><td>4</td><td><b>As soon as possible.</b> The rebuild starts once FR-002 lands, with its own assistant extraction. The branch is a design source only.</td></tr>
+<tr><td>5</td><td><b>Free drag p95 ≤ 33.3 ms binding</b>; A7's 16.7 ms stays the goal. Held drag ≤ 16.7 ms. Every UI turn ≤ 50 ms. Orbit ≤ 33 ms. Edit echo ≤ 100 ms.</td></tr>
+<tr><td>6</td><td><b>Free hosted runners</b> (public repo): <code>windows-11-arm</code> and <code>windows-latest</code> on every push, each with a 60-min timeout. No paid GPU runners; NVIDIA evidence stays local.</td></tr>
+<tr><td>7-8</td><td>The <code>wpr</code> capture is <b>deferred</b>. Section release keeps its 50 ms budget, with the sub-cuts next.</td></tr>
+</tbody></table></div>
+<h3>The original queue</h3>
 <div class="tbl-wrap"><table>
 <thead><tr><th scope="col">#</th><th scope="col">Decision</th><th scope="col">Options</th><th scope="col">Unblocks</th></tr></thead>
 <tbody>
@@ -456,7 +500,7 @@ const W=[
 document.getElementById('wavecards').innerHTML='<div class="grid2">'+W.map(w=>`<div class="card wave"><h3>${w[0]} · ${esc(w[1])}</h3><p>${esc(w[2])}</p><div class="meta"><b>Items:</b> ${esc(w[3])}<br><b>Needs from the operator:</b> ${esc(w[4])}<br><b>Exit evidence:</b> ${esc(w[5])}</div></div>`).join('')+'</div>';
 
 const B=[
-["FR-001","P0","issue","macOS CI has been red since 2026-12-03: hashed rebuild bytes depend on the platform's libm (`Math.Tan`)","3 consecutive green macOS runs; a cross-OS certified-bytes test; transcendental calls on hashed paths swept","operator → agent","W0"],
+["FR-001","P0","issue","macOS CI has been red since 2026-12-03: hashed rebuild bytes depend on the platform's libm (`Math.Tan`)","Deferred by Ruling 309 D1 (macOS punted): the macOS job moves to weekly, information only","operator","deferred"],
 ["FR-002","P1","issue","AI Accept applies less than the preview showed: the loop breaks after the first commit; RemoveStation and AssignProfile do nothing","Committed bytes equal the preview for a 3-op proposal; each op applied or refused with a typed code; the break mutant killed","agent","W0"],
 ["FR-003","P2","issue","Accepted AI fields never consumed (case-diff, optimize fields, `tier: cfd`)","A contract-inventory test maps every field to a consumer or refusal; red on a planted field","operator → agent","W2"],
 ["FR-004","P1","issue","Current rail area and notebook phase shown by colour only (WCAG 4.1.2)","The AX tree reports current; a Desktop check; an NVDA or VoiceOver trace","agent","W0"],
