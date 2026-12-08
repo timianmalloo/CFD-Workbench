@@ -22240,6 +22240,42 @@ window.DOCS_INDEX = {
       "sourceSha256": "95ee6acb368f24bd9f3765a8dccfd475036de07e8c50ae683d5a228e306d0906"
     },
     {
+      "id": "proof-track-s-planform-broadcast",
+      "path": "docs/proof/track-s-planform-broadcast/README.md",
+      "title": "Proof - track S: Planform memo and one model-area refresh per section landing",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-21",
+      "reviewSuggested": [],
+      "summary": "Track S's evidence: the D6 inventory and the memo key written before coding, the D8 timing rule written before any timing run, the red counts, the memo correctness table and mutants, the per-site broadcast table, and the budget runs.",
+      "tags": [
+        "proof",
+        "performance",
+        "desktop",
+        "readiness",
+        "section-editor",
+        "controller"
+      ],
+      "links": [
+        {
+          "to": "coordination-controller-and-stall-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-r2-section-release",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-r1-view3d",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "2459fdc239acaa3ae8abfcdb6ec3b4a671fbb4fd739c0523cb28aad1ff561481"
+    },
+    {
       "id": "proof-track-v-join-hardening",
       "path": "docs/proof/track-v-join-hardening/README.md",
       "title": "Track V: readiness-step timeout and cube-click diagnostics",
@@ -28123,5 +28159,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "7d9e351a64d19c244842facb59d3e62cc5e4a6cde3ba498a4f37b9aef8b27fb9"
+  "graphSha256": "2cbab83bef6f9ab413f95f92ce2ef0571ada84ba3b5d8c3431f0193b5efc80dc"
 };
