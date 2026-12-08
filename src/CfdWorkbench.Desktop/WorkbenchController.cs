@@ -3076,9 +3076,18 @@ public sealed class WorkbenchController : IDisposable
         if (had && !disposed) PreviewChanged?.Invoke();
     }
 
+    /// <summary>
+    /// True while <see cref="NotifySection"/> raises <see cref="SectionChanged"/> with <see cref="Changed"/> to follow in the same
+    /// call, so a view that refreshes on both skips this one (track S, Ruling 302). False when SectionChanged is raised alone,
+    /// and when a Notify already running means Changed will not follow.
+    /// </summary>
+    internal bool ChangedFollows { get; private set; }
+
     private void NotifySection()
     {
-        RaiseSectionChanged();
+        ChangedFollows = !isNotifying;
+        try { RaiseSectionChanged(); }
+        finally { ChangedFollows = false; }
         Notify();
     }
 
