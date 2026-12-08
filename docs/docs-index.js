@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "25d87940ac41863ab4e9fae6111987dd5c7356e19e77285cc308e7f86c0daf63"
+      "sourceSha256": "7b2c4910c67cf94f264303f75b7da94d3fb49fd785a90eba2a8b3d0fb6aa4054"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -22044,6 +22044,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "ed8875a69f0d4cfc5207921716370bcdc5619d033a35f42060d5f14958b55f24"
     },
     {
+      "id": "proof-track-n2-load-source",
+      "path": "docs/proof/track-n2-load-source/README.md",
+      "title": "Track N2: the Windows load source, SectionReleaseFreeze and the scan blind spots",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@pc-laptop-leader",
+      "phase": "readiness",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Windows readiness checks now record a measured load (CPUs other processes kept busy, own CPU excluded). The calibration overlapped, so no Windows gate is ruled and Windows frame checks stay READINESS-MISS. SectionReleaseFreeze goes through the shared verdict. The settle scan sees menu clicks, Command.Execute and proxy waits.",
+      "tags": [
+        "readiness",
+        "load",
+        "ruling-81",
+        "ruling-297",
+        "scan"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-track-n1-readiness-ring",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "030ef7a642de58b184f4f82f2f637e93d6e10993d819d27f365d107cd838ddb4"
+    },
+    {
       "id": "proof-u1fix-red-runs",
       "path": "docs/proof/u1fix-red-runs.md",
       "title": "U1FIX app-shell repair proof",
@@ -27886,5 +27917,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "dabcaa0dafdfbfe00a20f879bf9bcba0a68004a2968035f6794a32b9334cfa2f"
+  "graphSha256": "f00c73b9e4699a21665924e3be75213bf94cd5ef29e932d0eb1bd295104cca6d"
 };
