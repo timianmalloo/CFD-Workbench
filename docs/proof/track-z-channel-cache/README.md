@@ -174,3 +174,49 @@ prints one row per matching line (348 rows at `6cceb697`) and exits 1 if a store
   reads the live session; `analysisProjectionKey` (`:329`) is keyed by the live snapshot's freshness key.
 - The sweep re-run at the head counts more rows (the track's own lines); every store row still has a verdict.
 - **Outside the root:** none registered yet.
+
+## 7. The views regression (track Z3): the mechanism, measured
+**Result first: the product is right and the check's wait was wrong.** At `70f1931b` the channel cache answers the live
+session inside the commit window, as Ruling 305 chose. `ElevationView_DoubleClickOnTwistCurve_AddsPoint` waited on the
+twist point count as its signal that the add had finished. That signal now arrives before the command's completion selects
+the new point. Its `finally` then decides whether to undo from `Inspection`, which still lags, so it skips the undo. The
+add stays, and `Elevation_AutomationPeers_*` (the next check on the shared window) reads 8 twist points instead of 7: a
+cascade, not a second defect.
+
+**Probe** (scratch `track-z3/probe.py`, not committed): one line per twist `CachedChannel` call (key, hit or miss, the
+cached point ids, Inspection's id, the session's id, the gesture), per build, per `ChannelPointExists`, per queued
+`Reconcile`, and at the direct command's completion. Both checks run together, Release, `--harness --views`.
+
+**Head (`57514b49`, `probe-head2.log`), both FAIL:**
+- line 194: `CC curve=twist key=cee18e29/-/0/False prev=c9be003f/-/0/False hit=False insp=c9be003f sess=cee18e29 gesture=Busy`
+- line 196: `CC-BUILT ... key=cee18e29 stored=True n=8 ids=cv-0,cv-1,cv-2,cv-7,cv-3,cv-4,cv-5,cv-6`
+- line 198: `DIRECT-DONE outcome=Committed sess=cee18e29 insp=c9be003f select=cv-7`
+- line 200: `EXISTS curve=twist vertex=cv-7 found=True`; line 201: the queued `Points` selection is kept.
+
+The pool commit moved the session (`sess=cee18e29`) while Inspection still named `c9be003f`. A render read the twist
+channel, missed under the new id and built 8 points (lines 194-196). The check's `Pump(() => f.Curve("twist").Points.Count
+== before + 1)` became true there, with the gesture still `Busy`, and the check read `Selection` before line 198-201 ran.
+The selection itself is correct: the completion selects `cv-7` and `ChannelPointExists` finds it. After the throw, the
+`finally` compared Inspection's hash with the original. Inspection had not followed yet, so the hashes were equal, no
+undo ran, and the undo's `Pump` was already true. The key never returns to `c9be003f` in the rest of the log.
+
+**Base (`6958644d` controller, the same probe, `probe-base.log`), both PASS:**
+- 4 reads before the completion, for example: `CC curve=twist key=a:373a939f... hit=True cached=n=7 ... insp=8f776b88 sess=3a6b9c8b gesture=Busy`
+- line 309: `DIRECT-DONE outcome=Committed sess=3a6b9c8b insp=8f776b88 select=cv-7`
+- line 310-312: the key moves to `a:bb2eff3e...` only now (Inspection followed), the build has 8 points, and line 313
+  `EXISTS ... vertex=cv-7 found=True`.
+
+At the base the cache answered the **old** 7-point channel after the session had moved: the F3 defect itself. The check
+passed because of it: the 8th point and the selection became visible in one synchronous continuation.
+
+**One more measurement:** the first probe also called `session.Snapshot()` on every logged read, and with it both checks
+passed. The extra lock and work moved the timing, so the count and the selection landed together again. A probe that only
+reads fields reproduces the failure. This is a timing race in the check, not a stale cache.
+
+**Decision:** the mechanism does not show that the channel cache must agree with Inspection. It shows that the check used
+the lagging mirror as a completion signal. No decision request is needed, and the controller is not changed. **Fix
+(test-side, red is the two checks):** the add waits for the command to finish (`Gesture == Idle`) as well as the count. The
+`finally` waits for the gesture to end and decides on the undo from the session's accepted id, not Inspection's hash.
+Sweep of the class (`Pump` on a channel count, an undo guard read from Inspection) over
+`tests/CfdWorkbench.Desktop.Tests/*.cs`: one more guard, `ElevationTests.cs:496` (the dihedral drag's `finally`). Its
+`try` already waits for `Gesture == Idle && Draft is null`, so it is not red today. It gets the same session-id guard.
