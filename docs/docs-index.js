@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "68e96dc1785f672f842d48720ed90e62f508201e41d08cde6878b03847dff58e"
+      "sourceSha256": "5763f607b1beaf9a080be30182b36842c7674d28300fb751bab464c113b223be"
     },
     {
       "id": "domain-experts",
@@ -22505,7 +22505,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a5d11d97b5957e484fee0df26e70af91892e805271e5222a21603cce17b11bd3"
+      "sourceSha256": "2dfbf00efc65b3efd7bb8fbbb426e1f5b08b3df27c2fbd258bd2dc181d6f769e"
     },
     {
       "id": "proof-u1fix-red-runs",
@@ -28262,6 +28262,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-track-x-estimates-allocation"
     },
     {
+      "id": "surface-proof-track-y-fidelity-readme",
+      "path": "docs/proof/track-y-fidelity/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-track-y-fidelity"
+    },
+    {
       "id": "surface-proof-wsl-area5-build-readme",
       "path": "docs/proof/wsl-area5-build/README.html",
       "title": "Readme",
@@ -28390,5 +28398,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "bd84ed284d645fdc25ee33e6ba3870b38cbc801711598a9d2e9891d5783bf099"
+  "graphSha256": "18ceaf5b40b601a39684318d719b789599bb7be3ebb16a81ea0efff3baf9cbbe"
 };
