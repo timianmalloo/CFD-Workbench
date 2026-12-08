@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T10:16:11Z",
+  "generated": "2026-12-08T10:42:15Z",
   "audit": [
     {
       "actor": null,
@@ -48967,6 +48967,29 @@ window.AUDIT_DATA = {
       "tier": "T2",
       "started_at": "2026-12-08T09:47:50Z",
       "duration_seconds": 1701.0
+    },
+    {
+      "id": "al-01M9AKYCWVTKZVWRV1M3KYMHHB",
+      "shortname": "track-w-memo-consistency-close",
+      "datetime": "2026-12-08T10:42:15Z",
+      "session": "track-w",
+      "prompt": "Resume track W under Ruling 305: merge main, commit the Core accessor, the memo key and a Core check as E1's green, run the E5 smoke, the ring and run-tests, the register entries, and the closing audit entry.",
+      "summary": "E1 green 04c97d52 (memo BC8BE788EB8B == fresh; key-drop mutant killed); :4242 fix 7bd6e00c; E5 smoke 10 urun.sh runs, 0 FAIL lines (memo 0, pane-refresh 0); register MEMO-KEYED-ON-A-LAGGING-MIRROR; ring and run-tests ran after the smoke, results in the report.",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-w-memo-consistency/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The Planform memo equals a fresh build inside every broadcast, and Inspection follows the session on every commit path.",
+      "done_when": "E1-E3 red then green with mutants killed, E5 smoke, ring exit 0, run-tests TESTS-GREEN, audit entry committed.",
+      "tier": "T2",
+      "started_at": "2026-12-08T10:17:10Z",
+      "duration_seconds": 1505.0
     }
   ],
   "changes": [
@@ -53541,6 +53564,24 @@ window.AUDIT_DATA = {
       "to": "track-t",
       "kind": "ruling",
       "ref": "req-01M9ABB10BFSN568E2GVH3FV3T",
+      "session": "claude-followups3-owner"
+    },
+    {
+      "id": "mail-01M9AHKR4BCVS03M7ZBXGAGQD9",
+      "ts": "2026-12-08T10:01:28Z",
+      "from": "track-w",
+      "to": "claude-followups3-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9AHKR3Z7FA88BA6ES3XX2T3",
+      "session": "track-w"
+    },
+    {
+      "id": "mail-01M9AJG5S3GKJATN1W7YYKMAPA",
+      "ts": "2026-12-08T10:17:00Z",
+      "from": "claude-followups3-owner",
+      "to": "track-w",
+      "kind": "ruling",
+      "ref": "req-01M9AHKR3Z7FA88BA6ES3XX2T3",
       "session": "claude-followups3-owner"
     }
   ]
