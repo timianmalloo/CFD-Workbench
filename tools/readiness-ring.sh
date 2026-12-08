@@ -234,7 +234,7 @@ readiness_self_test() {
   }
   # N is a constant on a real join: an inherited variable of the same name does not change it (D3).
   expect "an inherited READINESS_TIMEOUT_S does not change N (420 s)" 0 "N=420" \
-    env READINESS_TIMEOUT_S=5 bash -c '. "$1"; echo "N=$READINESS_TIMEOUT_S"' sourced "$READINESS_HERE/readiness-ring.sh"
+    env READINESS_TIMEOUT_S=5 bash -c '. "$1"; echo "N=$READINESS_TIMEOUT_S"' sourced "${BASH_SOURCE[0]}"
   saved_n="$READINESS_TIMEOUT_S"; saved_pin="$READINESS_KNOWN_PIN"
   READINESS_TIMEOUT_S=3; READINESS_KNOWN_PIN=1
   make_repo "$dir/run"
