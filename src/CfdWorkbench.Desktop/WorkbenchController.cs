@@ -1705,16 +1705,18 @@ public sealed class WorkbenchController : IDisposable
     /// Every input <see cref="BuildPlanform"/> reads (track S, docs/proof/track-s-planform-broadcast §1.5). The draft's bytes
     /// compare by reference: the session hands out a fresh array per draft record and nothing writes one in place. The
     /// accepted source compares by its session (an open swaps it before Inspection follows) and its hash, because each
-    /// snapshot decodes a new array.
+    /// snapshot decodes a new array. The session's current accepted id is in the key too: a pool commit moves the session
+    /// before Inspection follows (track W), and a read in that window must miss and build fresh, not return the stored view.
     /// </summary>
-    private readonly record struct PlanformKey(AuthoringSession Session, string AcceptedHash, byte[]? DraftBytes, long DraftGeneration, bool IsAnalysis)
+    private readonly record struct PlanformKey(AuthoringSession Session, string? SessionAcceptedId, string AcceptedHash, byte[]? DraftBytes,
+        long DraftGeneration, bool IsAnalysis)
     {
         public override string ToString() => string.Create(CultureInfo.InvariantCulture,
             $"{AcceptedHash[..Math.Min(12, AcceptedHash.Length)]}/{(DraftBytes is null ? "-" : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(DraftBytes).ToString("x", CultureInfo.InvariantCulture))}/{DraftGeneration}/{(IsAnalysis ? "analysis" : "cad")}");
     }
 
     private PlanformKey PlanformKeyOf(AcceptedInspection inspection) =>
-        new(session, inspection.Authored.Binding.SourceHash, draft?.Bytes, draft?.Generation ?? 0, IsAnalysis);
+        new(session, session.CurrentAcceptedId, inspection.Authored.Binding.SourceHash, draft?.Bytes, draft?.Generation ?? 0, IsAnalysis);
 
     /// <summary>Test seam: called with the key of each <see cref="PlanformView"/> built, so a check counts builds per key.</summary>
     internal Action<string>? PlanformBuilt { get; set; }
