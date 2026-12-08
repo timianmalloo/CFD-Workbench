@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T11:58:25Z",
+  "generated": "2026-12-08T12:09:25Z",
   "audit": [
     {
       "actor": null,
@@ -49110,6 +49110,35 @@ window.AUDIT_DATA = {
         "branch": "tests/fidelity-flakes",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M9ARY0GAFGWWA12RZHDCG1NG",
+      "shortname": "join-track-y-fidelity",
+      "datetime": "2026-12-08T12:09:25Z",
+      "session": "claude-followups3-owner",
+      "prompt": "the join of tests/fidelity-flakes into main",
+      "summary": "Track Y: held-frame baseline reproducer (a test gate holds the drag's surface builds to held frame 1) red 3f88f603 3/3 'drew 2 surfaces', green f556caba 3/3 (the baseline waits for builds requested so far); frame-2 mutant killed. T_TC_09: Inferred mechanism (fixed 10 dispatcher passes vs a second pool hop and post, WorkbenchController.cs:4164-4165 -> PropertiesPane.axaml.cs:311); no reproducer in 20 calls; registered, unchanged. SectionReleaseFreeze 59.82/59.46/83.35 ms alone at quiet load: not cleared, line stays. Ring 104/0; TESTS-GREEN 408 s. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-y-fidelity/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join tests/fidelity-flakes into main locally (coordination-memo-estimates-flake-followups)",
+      "done_when": "merge committed on main, gates and readiness step green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-08T11:59:13Z",
+      "duration_seconds": 612.0
     }
   ],
   "changes": [
