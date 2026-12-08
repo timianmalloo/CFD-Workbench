@@ -22075,6 +22075,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "bcdd6b9af43c5819ffd50c256181f939e4558cd9733922ffc58a96e0a7de38db"
     },
     {
+      "id": "proof-track-p-stall-held",
+      "path": "docs/proof/track-p-stall-held/README.md",
+      "title": "Proof - track P: the held-frame rise and the 500 ms gesture-frame stall",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups2-owner",
+      "phase": "",
+      "reviewBy": "2026-12-21",
+      "reviewSuggested": [],
+      "summary": "Track P's evidence: whether track M raised the held-drag frame (TA C7), and what the 500 ms gesture-frame stall under gate-shaped load is (TA C6). Both decision rules were written here before the first run. Logs stay outside git.",
+      "tags": [
+        "proof",
+        "performance",
+        "desktop",
+        "held-drag"
+      ],
+      "links": [
+        {
+          "to": "coordination-readiness-and-frame-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-m-panes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ebb1fa91999f54c349e35f6c1a82ef09768e7b2ea16cb1c1a128ed42804b0cf8"
+    },
+    {
       "id": "proof-u1fix-red-runs",
       "path": "docs/proof/u1fix-red-runs.md",
       "title": "U1FIX app-shell repair proof",
@@ -27917,5 +27947,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "6f01808c7cc5dce88a3de41cecfaa25cfc1396fbaab6dc66de414a91bb7110e5"
+  "graphSha256": "ed7d9a6a0b7fa603d8c4ca1323118a9ec5759f38410ded2d071152e1ae2958e1"
 };
