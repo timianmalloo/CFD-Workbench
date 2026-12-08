@@ -2094,6 +2094,9 @@ public sealed class WorkbenchController : IDisposable
         if (curve == "leading") return Planform?.Leading;
         if (curve == "trailing") return Planform?.Trailing;
         if (Inspection is null || !PointModel.EditableCurves.Contains(curve)) return null;
+        // The cache fields are UI-thread state; a read from any other thread races them.
+        if (Environment.CurrentManagedThreadId != memoThread)
+            throw new InvalidOperationException($"the channel cache was touched on thread {Environment.CurrentManagedThreadId}, not the UI thread {memoThread}");
         string key = SourceKey();
         if (channelViewsKey != key)
         {
@@ -2101,15 +2104,20 @@ public sealed class WorkbenchController : IDisposable
             channelViewsKey = key;
         }
         if (channelViews.TryGetValue(curve, out var cached)) return cached;
-        CurveView view;
+        if (BuildChannel(curve) is not { } view) return null;
+        channelViews[curve] = view;
+        return view;
+    }
+
+    /// <summary>Builds one channel's view from scratch, every call; null for a source that does not parse.</summary>
+    internal CurveView? BuildChannel(string curve)
+    {
         try
         {
-            view = Channels.View(!IsAnalysis ? draft?.Bytes ?? ReadView().Source : ReadView().Source,
+            return Channels.View(!IsAnalysis ? draft?.Bytes ?? ReadView().Source : ReadView().Source,
                 curve, draft is null || IsAnalysis ? "accepted" : "preview", IsAnalysis ? 0 : draft?.Generation ?? 0);
         }
         catch (ContractError) { return null; }
-        channelViews[curve] = view;
-        return view;
     }
 
     private string SourceKey() => !IsAnalysis && draft is { } active

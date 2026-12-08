@@ -858,6 +858,52 @@ public static class SectionEditorTests
             Expect(pixels, fixture.Centre(moved), 0, 0, fixture.Colour("FoilBrush"), "the finished point's glyph at its new place");
         });
         PlanformAndBroadcastChecks();
+        ChannelCacheChecks();
+    }
+
+    // Track Z (docs/proof/track-z-channel-cache): the channel cache behind CurveFor, by Ruling 303's and Ruling 305's pattern.
+    private static void ChannelCacheChecks()
+    {
+        // F1: a pool reader of CurveFor builds fresh and never touches the cache, so the cache's thread check does not fire, and
+        // the read equals a fresh build.
+        DesktopChecks.Check("Channels_ReadOffTheUiThread_BuildsFreshNotTheCache", () =>
+        {
+            // The inventoried pool reader (proof section 1.2): a direct command awaited with no UI context resumes on the pool, and
+            // its Notify reconciles the selected twist point through CurveFor (ChannelPointExists).
+            using var c = new WorkbenchController();
+            Wait(c.NewFoilAsync());
+            var broken = new List<string>();
+            try
+            {
+                // Started from the pool (as ComparePaneTests.cs:68 does); the UI thread pumps while it waits, since the command's
+                // Notify may marshal to it.
+                var added = Task.Run(() => c.ApplyPointCommandAsync(new PointCommand.AddPoint("twist", 0.45)));
+                Wait(added);
+                if (added.GetAwaiter().GetResult() is not CommitOutcome.Committed)
+                    throw new Exception("fixture: the twist add-point was refused");
+            }
+            catch (InvalidOperationException error) { broken.Add($"twist add-point continuation: {error.Message}"); }
+            foreach (string curve in ChannelCurves())
+            {
+                string off;
+                try { off = Task.Run(() => CurveRead(() => c.CurveFor(curve))).GetAwaiter().GetResult(); }
+                catch (InvalidOperationException error) { broken.Add($"{curve}: {error.Message}"); continue; }
+                string fresh = CurveRead(() => c.BuildChannel(curve)), cached = CurveRead(() => c.CurveFor(curve));
+                if (off != fresh) broken.Add($"{curve}: off-thread {Digest(off)} != fresh {Digest(fresh)}");
+                if (cached != fresh) broken.Add($"{curve}: cache {Digest(cached)} != fresh {Digest(fresh)}");
+            }
+            if (broken.Count > 0) throw new Exception("an off-thread channel read: " + string.Join("; ", broken.Take(3)));
+        });
+    }
+
+    /// <summary>The channels CurveFor caches: every editable curve but the rails, which it reads from the Planform.</summary>
+    private static string[] ChannelCurves() => PointModel.EditableCurves.Where(curve => curve is not ("leading" or "trailing")).ToArray();
+
+    /// <summary>A read as its canonical text (D5's comparator), or "throws CODE" for a contract error.</summary>
+    private static string CurveRead(Func<object?> read)
+    {
+        try { return PlanformCanon(read()); }
+        catch (ContractError error) { return "throws " + error.Code; }
     }
 
     // Track S (Ruling 302, docs/proof/track-s-planform-broadcast): the Planform memo, and one model-area refresh per landing.
