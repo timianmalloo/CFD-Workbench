@@ -2,7 +2,7 @@
 id: coordination-memo-estimates-flake-followups
 title: "Coordination plan - Planform memo consistency under load, estimates allocation, test-fidelity flakes"
 type: plan
-status: proposed
+status: complete
 owner: "@claude-followups3-owner"
 tags: [coordination, worktrees, desktop, performance, testing]
 links:
@@ -142,7 +142,35 @@ Every track has these in common:
 - The readiness step never runs on macOS.
 - CI never runs the Desktop harness.
 
+## Planned vs actual
+Executed 2026-12-08 by `claude-followups3-owner` under the operator's overnight authorisation. Every track ran alone and was joined through `conductor-join.py`. At each join the readiness step gave 104 PASS and 0 FAIL, and the full gate was green.
+
+| track | planned | actual (session start → join) | outcome |
+|---|---|---|---|
+| W | ≤110 calls | 142 calls, including a resume; 09:47–10:51Z | **The memo divergence is real.** A deterministic reproducer showed it 3/3, with U's exact digests. A background landing inside the add-station commit window saw the memo serve the old accepted view.<br>**A second defect:** the superseded return at :4242 left `Inspection` stale after quiescence; fixed red first.<br>**The fix:** `AuthoringSession.CurrentAcceptedId` is now in the memo key (Ruling 305).<br>**Load smoke:** 10 runs with 0 memo and 0 pane-refresh FAILs.<br>**Pushed straight after the join**, because it corrected code already on origin |
+| X | ≤90 calls | 72 calls; 11:01–11:30Z | **Allocation:** the spline basis triangle moved to the stack. One estimate went from 3.67 to 2.34 MB, and a free frame from 51.0 to 39.1 MB. GC pause went from 7.44 to 6.70 ms per frame.<br>**Bit-identical:** 128,328 rows, the captured drag, the NaN-poison check, and the barrier check at 8 threads × 50; the shared-static mutant was killed.<br>**Frame p95:** the gains are within the spread, so none is claimed |
+| Y | ≤70 calls | 57 calls; 11:40–11:59Z | **Held-frame baseline:** fixed. Red was 3/3 and green 3/3, and the frame-2 mutant was killed.<br>**`T_TC_09`:** registered with an Inferred mechanism (a fixed pump against a pool hop); not changed.<br>**`SectionReleaseFreeze`:** 59.8, 59.5 and 83.4 ms alone, so not cleared; the line stays |
+
+**What the plan got wrong:**
+- **W's budget** (110 calls) did not allow for a Core seam round trip; it took a resume.
+- **X's readiness run** refused a stale exe because a reverted probe build was the newest. The join ran it correctly.
+
+**What paid:**
+- **The Test Architect's E2** found the :4242 defect.
+- **E3's rule** chose fix (a) on evidence, rather than turning the check into a tautology.
+- **E8's barrier check** killed the one dangerous mutant.
+
+## Follow-ups (next plan)
+| item | evidence | priority |
+|---|---|---|
+| `channelViews` is keyed on `SourceKey()` from `Inspection`'s hash (`WorkbenchController.cs:2097-2101`): the same lagging-mirror shape as the memo | W sweep (MEMO-KEYED-ON-A-LAGGING-MIRROR) | **first: correctness** |
+| `T_TC_09`: pump until the landing is posted, not a fixed 10 passes, once a reproducer exists | Y | test fix |
+| The `Values` result arrays, 6.9 MB a frame (a `Placement.cs` `ChannelEvaluator.Dot` seam) | X | perf |
+| `SectionReleaseFreeze` at 59–83 ms alone: the remaining layout and render pass | Y, S | perf |
+| The elevated `wpr` capture of the keyboard-nudge sleeper | U | **operator** |
+| The cube flake: wait for a failure with V's diagnostics | V | wait |
+
 ## Status
 | Completed | Remaining | Best next action |
 |---|---|---|
-| Follow-ups read; memo code read (`WorkbenchController.cs:1676-1730`); plan drafted; Test Architect conditions E1–E11 applied | commit; W, X, Y | row 2 |
+| W, X and Y joined, with every gate green. Ruling 305 | push main | push, then the `channelViews` key sweep |

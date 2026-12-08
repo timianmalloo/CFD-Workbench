@@ -13265,7 +13265,7 @@ window.DOCS_INDEX = {
       "path": "docs/coordination/memo-estimates-flake-followups.md",
       "title": "Coordination plan - Planform memo consistency under load, estimates allocation, test-fidelity flakes",
       "type": "plan",
-      "status": "proposed",
+      "status": "complete",
       "owner": "@claude-followups3-owner",
       "phase": "",
       "reviewBy": "2026-12-22",
@@ -13289,7 +13289,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "51a86f3ab9753c3b390174134f5357722794d0c1675dc51af238f20f21f95755"
+      "sourceSha256": "debdbdf31686b6d05192f73c31c04e4bd3e05b268db338d4c15475ec42deb062"
     },
     {
       "id": "coordination-next-best-six",
@@ -28398,5 +28398,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "18ceaf5b40b601a39684318d719b789599bb7be3ebb16a81ea0efff3baf9cbbe"
+  "graphSha256": "011a05fff865313bd4bb6b361d4f62e3087e90bbedcbb104d5cc52e997637ed5"
 };

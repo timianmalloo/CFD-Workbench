@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T12:09:25Z",
+  "generated": "2026-12-08T12:10:13Z",
   "audit": [
     {
       "actor": null,
@@ -49139,6 +49139,66 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T11:59:13Z",
       "duration_seconds": 612.0
+    },
+    {
+      "id": "al-01M9ARZFM1MN3GQT036E38NS6Q",
+      "shortname": "coordinate-memo-estimates-flake-followups",
+      "datetime": "2026-12-08T12:10:13Z",
+      "session": "claude-followups3-owner",
+      "prompt": "keep working through the night; when these tasks are done push; then take stock of the best next actions and /prepare-for-coordination for the best next items and then execute",
+      "summary": "Tracks W (Planform memo divergence reproduced 3/3 and fixed with AuthoringSession.CurrentAcceptedId in the key, Ruling 305; superseded-return Inspection staleness fixed; pushed straight after), X (spline basis triangle on the stack: estimate 3.67->2.34 MB, free frame 51.0->39.1 MB, GC 7.44->6.70 ms; bit-identical incl. barrier concurrency), Y (held-frame baseline race fixed; T_TC_09 registered; SectionReleaseFreeze not cleared 59-83 ms). Readiness 104/0 at every join. Next: channelViews lagging-mirror key.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/memo-estimates-flake-followups.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Execute the memo, estimates and flake follow-ups plan",
+      "done_when": "every track joined with a green gate; planned vs actual recorded; main pushed (overnight authorisation)",
+      "tier": "T2",
+      "fan_out": 0,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-08T11:58:12Z",
+      "duration_seconds": 721.0,
+      "agent_runs": [
+        {
+          "agent": "track-w",
+          "started_at": "2026-12-08T09:47:25Z",
+          "ended_at": "2026-12-08T10:51:00Z",
+          "duration_seconds": 3815.0,
+          "calls": 142,
+          "budget_calls": 145,
+          "over_budget": false
+        },
+        {
+          "agent": "track-x",
+          "started_at": "2026-12-08T11:01:45Z",
+          "ended_at": "2026-12-08T11:30:12Z",
+          "duration_seconds": 1707.0,
+          "calls": 72,
+          "budget_calls": 90,
+          "over_budget": false
+        },
+        {
+          "agent": "track-y",
+          "started_at": "2026-12-08T11:40:44Z",
+          "ended_at": "2026-12-08T11:59:13Z",
+          "duration_seconds": 1109.0,
+          "calls": 57,
+          "budget_calls": 70,
+          "over_budget": false
+        }
+      ],
+      "parallelism": {
+        "agent_seconds": 6631.0,
+        "span_seconds": 6631.0,
+        "speedup": 1.0,
+        "peak_concurrency": 1
+      }
     }
   ],
   "changes": [
