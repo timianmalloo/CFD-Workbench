@@ -86,6 +86,19 @@ runs the inventoried reader (a twist add-point awaited off the UI context, as `S
 pool read of every channel. **F2** is a stress guard over a phase-locked barrier (8 pool readers and the UI thread, 50
 phases); the UI thread moves the draft only between barriers.
 
+**F1 red, `f8d6242d`** (Release, `CFD_TEST_ONLY=Channels_ --harness --section-editor`):
+`FAIL Channels_ReadOffTheUiThread_BuildsFreshNotTheCache Exception: an off-thread channel read: twist add-point continuation: the channel cache was touched on thread 11, not the UI thread 2; dihedral: the channel cache was touched on thread 11, not the UI thread 2; twist: the channel cache was touched on thread 11, not the UI thread 2`
+
+The red commit also extracts `BuildChannel` (the miss path, unchanged in behaviour) as the fresh-build oracle.
+
+## Status at the budget stop (64 tool calls)
+- **Done:** inventory and sweep table (`71cd42cb`); F1 red (`f8d6242d`).
+- **Not done:** F1 green (off-thread branch) and F2; F3/step-3 red and fix (F4, F5); the `sectionViews` red and fix; F6
+  mutants (script ready in the scratch folder, `zmutants.py`); F8; close gates (`zclose.sh`); register; closing audit.
+- **The tree's head is red on purpose** (the assert is on, the off-thread branch is not): do not join it as it stands.
+- **Fixture lesson:** in the section-editor suite the UI thread has a `SynchronizationContext`, so a blocking
+  `GetAwaiter().GetResult()` on a controller task deadlocks (two hung runs). Use the pumping `Wait(task)`.
+
 ## 6. F7 sweep
 Root `src/CfdWorkbench.Desktop/**/*.cs`, token set `Dictionary<`, `Key;`, `memo`, `cache`, `SourceKey(`, `.SourceHash`,
 `Inspection` (case-insensitive for `memo` and `cache`). One pass: `python docs/proof/track-z-channel-cache/sweep.py`
