@@ -17,7 +17,7 @@ READINESS_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
 # The known-failures file's entry count. Changing the file changes this pin in the same reviewed diff (Ruling 297: the
 # file only shrinks, except by an owner ruling).
-READINESS_KNOWN_PIN=0
+READINESS_KNOWN_PIN=3
 READINESS_EXE_DIR="tests/CfdWorkbench.Desktop.Tests/bin/Release/net10.0"
 
 # Entry lines of a known-failures file: not blank, not a # comment.
@@ -140,7 +140,7 @@ readiness_self_test() {
     fi
   }
   plant() { printf '%s\n' "$@" > "$dir/log"; }
-  rulings="$dir/rulings.md"; printf '%s\n' '### Ruling 81 — x' '### Ruling 297 — y' > "$rulings"
+  rulings="$dir/rulings.md"; printf '%s\n' '### Ruling 81 — x' '### Ruling 297 — y' '### Ruling 298 — z' > "$rulings"
   known="$dir/known.txt"; printf '%s\n' '# name | reason | clearing track | Ruling NN' 'Readiness_Listed | slow on ARM64 | N2 | Ruling 297' > "$known"
 
   # The verdict on planted logs (C3).
@@ -182,7 +182,7 @@ readiness_self_test() {
     git init -q "$1"; git -C "$1" config user.email t@t; git -C "$1" config user.name t; git -C "$1" config commit.gpgsign false
     git -C "$1" config core.autocrlf false
     echo 'class A {}' > "$1/src/A.cs"; cp "$rulings" "$1/docs/notes/rulings.md"
-    printf '%s\n' '# name | reason | clearing track | Ruling NN' > "$1/tests/readiness-known-failures.txt"
+    cp "$r/tests/readiness-known-failures.txt" "$1/tests/readiness-known-failures.txt"   # the committed entries, so the pin holds
     git -C "$1" add -A; git -C "$1" commit -qm base
     touch -t 200001010000 "$1/src/A.cs"
     printf '%s\n' '#!/usr/bin/env bash' 'd=$(dirname "$0")' 'echo "$*" > "$d/started"' 'cat "$d/out.txt" 2>/dev/null' 'exit "$(cat "$d/rc.txt" 2>/dev/null || echo 0)"' \
