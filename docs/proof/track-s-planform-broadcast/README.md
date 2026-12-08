@@ -186,3 +186,60 @@ broadcast's pane refresh. Decision request below.
 held: before [15.37, 14.89, 16.48] median 15.37 spread 1.59; after [5.68, 6.46, 5.45] median 5.68; gain 9.69 -> claimed
 free: before [109.97, 108.9, 98.74] median 108.90 spread 11.23; after [100.22, 95.19, 85.09] median 95.19; gain 13.71 -> claimed
 ```
+
+## 9. Track S2 (Ruling 303): the memo race and the landing inside a drag frame
+
+### 9.1 The memo race (red `ab158005`, green `92b500f4`)
+- **Red:** `FAIL Planform_ReadOffTheUiThread_BuildsFreshNotTheMemo Exception: an off-thread Planform read: frame 1 (racing):
+  the Planform memo was touched on thread 15, not the UI thread 2`. The check reads `Planform` from `Task.Run` while the
+  UI thread runs drag frames, then compares a pool read and the memo with a fresh build by content (section 3's comparator).
+  The red commit adds the memo path's thread-id check (the id captured at construction; no dispatcher call).
+- **Green:** off that thread the getter calls `BuildPlanform` and never reads or writes the memo; the memo path
+  (`MemoisedPlanform`) keeps the check and throws. The full Release Desktop harness with the check on: 1055 pass, 0 fail,
+  1 skip. S's 39 failures are gone because the pool readers (`CurveFor`, `ApplyPointCommandAsync`) no longer reach the memo
+  path; the check was not loosened. The section 8 `assume:` marker is removed.
+- **Residual (Inferred):** `BuildPlanform` off the UI thread still reads controller fields (`Inspection`, `draft`,
+  `IsAnalysis`) that the UI thread replaces by reference, as main's getter did before the memo. Not in S2's scope.
+
+### 9.2 The landing inside a drag frame (red `312f60de`, green `dff0275b`)
+- **Reproducer:** `Fanout_AnAcceptedSamplingLandingInsideADragFrameFansOutOnce` (`GestureFanoutTests.cs`, `--rounded-tips`).
+  The `AcceptedSamplingHold` seam holds `RefreshAcceptedAsync` after its sampling and before it lands. A twist-lane drag
+  commits, an undo starts the sampling (held), a second drag opens its draft, and the hold is released inside the next
+  frame. No timer and no load decide where the landing falls.
+- **Red on main's behaviour (seam only), 2 of 2:** `an accepted sampling landing inside a drag frame: 2 Notify, 2 pane
+  refreshes (limit 1/1)`.
+- **Fix (Ruling 296's pattern):** the landing's post-await `Notify` calls (success and `ContractError`) go through
+  `NotifyLanding`. Outside a gesture it is `Notify`. During one it sets a flag; the next frame's `Notify` clears it, and a
+  gesture end that raises no `Notify` of its own (a section gesture's Escape returns without one) gets one posted.
+- **Captures** (SHA-256 of the shell's control-text dump, `\d+ ms` normalised): after the next frame `5B5524E7CF1A`, after
+  release `E2204FEC18B9`, after the surface settles `E2204FEC18B9` - identical on main's behaviour (2 runs) and with the fix.
+- **Mutant:** the landing's `Notify` restored - killed: `2 Notify, 2 pane refreshes (limit 1/1)`. Reverted.
+- **Subscribers of `Changed`** (grep `Changed +=` over `src/`): `ShellHost.OnControllerChanged` (panes, status strip, mode
+  bar), `ModelArea.OnControllerChanged`, `MainWindow.OnWorkbenchChanged`, `NativeMenuBuilder.Sync`,
+  `SetupWorkspaceView.OnControllerChanged`, `SweepsWorkspaceView.OnControllerChanged`. None reads the landing's state
+  (`Frame`, `Provenance`, the status text) between frames: each gets it at the next point-drag frame (each frame calls
+  `Notify`) or at the gesture's end (`Notify` on release, cancel and refusal; the posted `Notify` otherwise). The landing
+  raises no narrower event, so no subscriber had a second path to lose.
+- **Not covered by a check:** the posted `Notify` for a gesture end that raises none (a section drag ended by Escape
+  after a deferred landing). No mutant was run against it.
+
+### 9.3 Close
+- **3 full Release Desktop harness runs at `dff0275b`:** 1056/0/1, 1055/2/1, 1056/0/1 (pass/fail/skip).
+  `T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged` and `T_TC_10_PlanDragFrameDrawsThePlanOnce` passed 3 of 3. Run 2
+  failed `T_TC_10_PlanHeldFramesDoNoViewWorkAndReleaseAtTheLimit` (`27 held frames after the first refreshed the panes 0
+  times and drew 1 surfaces, expected 0 and 0`), so `--rounded-tips` exited 1. It is a surface draw, not a `Notify`, and is
+  not one of Ruling 303's checks. Whether it is S2's is **not measured** (1 of 3 here, 0 in the run-tests and the race-fix
+  runs); open for the owner.
+- **p95 (D8 rule, `p95.py`, S's before logs, 3 quiet `--perf-ceilings` runs at `dff0275b`):**
+
+```
+held: before [15.37, 14.89, 16.48] median 15.37 spread 1.59; after [5.67, 6.95, 8.14] median 6.95; gain 8.42 -> claimed
+free: before [109.97, 108.9, 98.74] median 108.90 spread 11.23; after [99.19, 102.75, 113.34] median 102.75; gain 6.15 -> no change shown
+```
+  S's held claim still holds. S's free claim **no longer holds** under the rule: the gain (6.15 ms) is below the before
+  spread (11.23 ms).
+- **Readiness ring:** `bash tools/readiness-ring.sh` exit 0, `READINESS-COUNTS pass=104 fail=0 miss=0 skip=0`, wall 116 s.
+  It printed `LISTED-STALE Readiness_SectionReleaseFreeze_Under50Ms passed`; the line stays listed (Ruling 303; clearing it
+  is not S2's scope and one pass is not S's 3-of-3 rule).
+- **`bash tools/run-tests.sh`:** TESTS-GREEN 419 s - Core 1090, Desktop 1057, Analysis 383, Cli 51 passed, 0 failed;
+  Python 16 ran.
