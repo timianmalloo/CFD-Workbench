@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T12:56:10Z",
+  "generated": "2026-12-08T13:19:09Z",
   "audit": [
     {
       "actor": null,
@@ -49253,6 +49253,43 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "75f6a4d8ef520dedda05bc8d2fd3443f3a8aa3bf",
         "short": "75f6a4d8e",
+        "branch": "fix/channel-cache-key",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01M9AWXPT6B0RT04QT155S3XTV",
+      "shortname": "track-z3-views-regression",
+      "datetime": "2026-12-08T13:19:09Z",
+      "session": "track-z3",
+      "prompt": "Track Z3: continue track Z on fix/channel-cache-key - measure the views regression at 70f1931b with a probe, fix it red first, kill M4, rerun M1-M6, zclose, proof note, register, audit.",
+      "summary": "Mechanism measured: the channel cache answers the live session inside the commit window (Ruling 305), so the twist add's Pump on the point count returned before the command's completion selected the point, and the finally's Inspection-hash guard skipped the undo (AutomationPeers was the cascade). Test-side fix 70342832; M4 killed f61788d8; M1-M5 killed; perf held p95 10.11/14.2, free 97.07/138.1; ring pass=104 fail=0; TESTS-GREEN 414 s; register class CHECK-WAITS-ON-A-VIEW-NOT-THE-COMMAND. No decision request.",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-z-channel-cache/README.md",
+        "tests/CfdWorkbench.Desktop.Tests/ElevationTests.cs",
+        "tests/CfdWorkbench.Desktop.Tests/SectionEditorTests.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Measure and fix the two views checks that regressed at 70f1931b; kill M4; close gates green",
+      "done_when": "mechanism in the proof note with probe lines; both checks green; M1-M5 killed; perf, ring, TESTS-GREEN",
+      "tier": "T2",
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-08T12:57:50Z",
+      "duration_seconds": 1279.0,
+      "git": {
+        "sha": "6a2bdad3372327b2276610248ffbcf2c33d87e18",
+        "short": "6a2bdad33",
         "branch": "fix/channel-cache-key",
         "pushed": null
       }
