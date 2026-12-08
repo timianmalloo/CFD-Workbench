@@ -86,9 +86,72 @@ A class whose control is not classed correctly cannot be the verdict. A control 
 - **A fix's red.** Either a deterministic reproducer that fails on main, or a rate rule: 20 probed G runs on each tree,
   alternating run by run, and a one-sided Fisher exact test that the fix's share of runs with a stall is lower, p < 0.05.
 
+## 2. Results
+
+### Controls (D11): 5 of 5 classed correctly
+Run alone on the scratch build of main `1337c0b6`, 2026-12-08. Each planted stall is frame 3 of the plan-point drag.
+| control | wall (ms) | overrun (ms) | regions (share of overrun) | samples (UI thread, past 250 ms) | class | correct |
+|---|---|---|---|---|---|---|
+| lock | 472.7 | 416.0 | lock 99 %, GC 2 %, RunJobs 6 % | 29: Wait.UserRequest 22, Running 7 | lock | yes |
+| sleep | 484.0 | 422.7 | lock 0 %, GC 2 %, RunJobs 7 % | 30: Wait.ExecutionDelay 19, Running 11 | wait(ExecutionDelay) | yes |
+| spin | 576.2 | 524.6 | lock 0 %, GC 1 %, RunJobs 3 % | 37: Ready 32, Running 5 | ready/starved | yes (second form) |
+| gc | 463.9 | 412.3 | GC 100 % | 7: Running 7 | GC | yes |
+| render | 468.6 | 413.4 | RunJobs 106 %, entry call 31.4 ms | 28: Wait.ExecutionDelay 26, Running 2 | render | yes |
+
+- **The spin control needed a second form.** As written (one thread per processor at `AboveNormal`, 400 ms) it made no
+  stall: the gesture's frame median rose from about 55 to 110.9 ms and its worst frame was 232.7 ms. The UI thread kept
+  getting a core, which fits Windows' priority boosts for a GUI thread (Inferred). At `Highest` for 600 ms it stalled
+  and was classed ready/starved. `uprobe.py` carries the second form.
+- **A lock wait samples as `Wait.UserRequest`.** So a `UserRequest` stall outside the `sync` region is a blocking
+  wait on some other object: another lock, an event, or a driver or GPU sync. Sampling cannot say which (Flagged).
+- The GC control's thread runs the collection itself, so it samples as `Running`; the GC region classes it first.
+
+### Capture (D10, D12): wait(ExecutionDelay), 5 of 5
+The probed build ran 17 G runs and stopped at the fifth stall. Load was 79.0-82.8 % in every run.
+| run | gesture, frame | wall (ms) | entry call (ms) | overrun (ms) | GC / lock / RunJobs share | gen 0/1/2 | samples past 250 ms | class |
+|---|---|---|---|---|---|---|---|---|
+| 2 | keyboard nudge, 3 | 342.0 | 311.2 | 309.1 | 4 / 0 / 10 % | +4/+1/+0 | 10: ExecutionDelay 9, Running 1 | wait(ExecutionDelay) |
+| 6 | keyboard nudge, 1 | 310.4 | 280.3 | 275.4 | 3 / 0 / 11 % | +3/+1/+0 | 6: ExecutionDelay 5, Running 1 | wait(ExecutionDelay) |
+| 10 | keyboard nudge, 4 | 362.8 | 332.6 | 329.6 | 3 / 0 / 9 % | +4/+1/+0 | 13: ExecutionDelay 10, Running 3 | wait(ExecutionDelay) |
+| 11 | keyboard nudge, 1 | 337.3 | 306.4 | 305.3 | 3 / 0 / 10 % | +4/+1/+0 | 10: ExecutionDelay 9, Running 1 | wait(ExecutionDelay) |
+| 17 | keyboard nudge, 4 | 345.3 | 314.4 | 313.7 | 3 / 0 / 10 % | +3/+1/+0 | 9: ExecutionDelay 8, Running 1 | wait(ExecutionDelay) |
+
+- **Verdict by the rule: wait(ExecutionDelay), 5/5 (100 %).** GC 0/5, lock 0/5, render 0/5, ready/starved 0/5.
+  - `ExecutionDelay` is the kernel's delay-execution wait: the UI thread is inside a `Sleep`/`SleepEx` call. The sleep
+    control gives the same class; the lock, spin and render controls do not.
+  - `AuthoringSession`'s `sync` was never contended in a stalled frame: 0.0 ms and a contention delta of 0.
+  - Every stall is inside the controller entry call (`Nudge`, which ends in `FlushGestureFrame`), as in track P.
+- **Not our own lock or continuation, so there is no fix.** Nothing under `src/` sleeps or spins: no `Thread.Sleep`,
+  `SpinWait`, `SpinUntil`, `SpinLock`, `Thread.Yield` or `.Wait(` (searched on main `1337c0b6`). The sleeper is in the
+  runtime or a dependency on the `Nudge` path (Inferred). Sampling cannot name it.
+- **Not a GC suspension (Inferred).** The GC pause is 3-4 % of the overrun. The sampler, itself a managed thread that
+  returns from a P/Invoke on every sample, kept sampling every 7-8 ms through each stall. A pending suspension would
+  have stopped it.
+- **Changes since track P.** P's stalls were 467-514 ms overrun, 4 of 5 in the twist-lane drag. Here they are
+  275-330 ms, all in the keyboard nudge. The memo (S) and S2 changed this path; the class is new evidence, not a
+  comparison.
+- **Levers.** No product lever is indicated: not priority (the thread is not starved), not GC mode (3-4 %). The next
+  measurement is the one sampling cannot make: an elevated `wpr` context-switch capture with stacks, to name the code
+  that calls `Sleep` on the UI thread during `Nudge`. It needs administrator rights (an operator action).
+
+### Stall rate
+- With the probe: 5 stalled frames in 17 runs; 5 runs had one each (29 %).
+- Against P's 5/10 with its probe: two-sided Fisher p = 0.415. Against P's 2/16 without: p = 0.398. The rate is
+  **not shown to differ** from either; there is no large drop.
+- Main has no uninstrumented signal (Ruling 296), so the probe's own effect is not measured here.
+
+### Other failures seen in the 17 G runs (not this track's scope)
+- `Planform_MemoEqualsFreshBuild_ByContent` failed once (run 6): "add station (in broadcast): memo 1119F2726486 !=
+  fresh BC8BE788EB8B". The scratch probe changes only how `sync` is entered, not what it guards; a memo that differs
+  from a fresh build under load is in Ruling 303's area (Flagged).
+- `T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged` failed once (run 7): "positive control: a free drag frame changed
+  no value".
+
 ### Scripts
 | script | what it does |
 |---|---|
+| `usetup.sh <logdir> <commit>` | the scratch worktree with P's and U's probes planted, built Release, and this tree's Core harness |
 | `uprobe.py <tree>` | after P's `probe.py`: plants the sampler, the regions and the controls in a scratch tree |
+| `ucontrol.sh <logdir> <tree> <control>...` | each control alone, in the probed fan-out check only |
 | `urun.sh <logdir> <label> <tree> <runs> [stalls]` | probed G runs until `stalls` stalls (default 5) or `runs` runs |
 | `uclass.py <log>...` | the class rule over the `PROBE stall` lines, the rate and the Fisher tests |
