@@ -159,6 +159,11 @@ Not met: held and free p95 are above 16.7 ms. The quiet free frame is median 58.
 3 ms) and the estimates (p95 about 10 ms). The rest of the update, about 40 ms, is the pane broadcast, **not measured**
 by part in this track (track M's probe gave ShellHost 15.3, ModelArea 11.2, the plan 4.9 before tracks M and Q).
 
+### Readiness ring
+`bash tools/readiness-ring.sh` at `944e9ef2`: exit 0, wall 130 s, `pass=102 fail=2 miss=0 skip=0`. Both FAILs are listed
+(`Readiness_OrbitFrameP95Under33Ms`, `Readiness_SectionReleaseFreeze_Under50Ms`); the third listed name,
+`Readiness_CameraStep_NoPaneRefresh_Under8Ms`, passed (`LISTED-STALE`), which is track R1's to clear, not this track's.
+
 ## 7. Leads, not acted on
 - **The stall (Ruling 300).** `AuthoringSession.Run` takes `lock (sync)` on every session call (~:345), reads included;
   a drag frame now makes about 10 session calls instead of 27. A UI-thread wait on that lock while a background writer
