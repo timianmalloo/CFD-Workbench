@@ -22404,6 +22404,41 @@ window.DOCS_INDEX = {
       "sourceSha256": "2052f602cc03629686dbd0834a148dc3971381e202029f5bd2954409776c2f63"
     },
     {
+      "id": "proof-track-w-memo-consistency",
+      "path": "docs/proof/track-w-memo-consistency/README.md",
+      "title": "Proof - track W: Planform memo consistency inside a commit window",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "Track W's evidence: the deterministic reproducer of U's run-6 memo failure (E1), the commit paths where Inspection and the session can diverge with a quiescence check on each (E2), the (a)/(b) choice (E3), the fix and its mutants, and the 10-run load smoke (E5).",
+      "tags": [
+        "proof",
+        "correctness",
+        "desktop",
+        "controller",
+        "planform-memo"
+      ],
+      "links": [
+        {
+          "to": "coordination-memo-estimates-flake-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-s-planform-broadcast",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-u-stall-wait",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "9530b327f7904a930a6dfe84f32cf1c72428f602f73da79c92a9d09647048881"
+    },
+    {
       "id": "proof-u1fix-red-runs",
       "path": "docs/proof/u1fix-red-runs.md",
       "title": "U1FIX app-shell repair proof",
@@ -28270,5 +28305,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "096ba5a7cafe1e12d0ae27a0dab419ee1edf5449bd4a08bc6773f62057a701ab"
+  "graphSha256": "80865dd63ce764f0d561f22f9ad7b0e00006693a764b22d40309147088c2f84f"
 };

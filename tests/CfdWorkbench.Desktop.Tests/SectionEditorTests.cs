@@ -994,6 +994,7 @@ public static class SectionEditorTests
             var sampling = new TaskCompletionSource();
             var landing = new TaskCompletionSource();
             bool held = false;
+            int samplings = 0;
             var reads = new List<string>();
             void InBroadcast()
             {
@@ -1012,7 +1013,7 @@ public static class SectionEditorTests
             Task promote = Task.CompletedTask;
             try
             {
-                c.AcceptedSamplingHold = () => sampling.Task;
+                c.AcceptedSamplingHold = () => { samplings++; return sampling.Task; };
                 Wait(c.ApplySpanAsync("1400"));
                 // No surface build stays outstanding, so the surface timer cannot broadcast in the window.
                 WaitUntil(() => { shell.Settle(); return !c.SurfaceUpdating; });
@@ -1038,7 +1039,7 @@ public static class SectionEditorTests
             }
             Wait(promote);
             shell.Settle();
-            Console.WriteLine("MEASURE commit-window landing: " + string.Join("; ", reads));
+            Console.WriteLine($"MEASURE commit-window landing ({samplings} held samplings): " + string.Join("; ", reads));
             if (!reads[0].StartsWith("inside", StringComparison.Ordinal))
                 throw new Exception("fixture: the sampling landed outside the commit window: " + reads[0]);
             if (reads.Any(read => read.Contains("!=", StringComparison.Ordinal)))
