@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T07:18:30Z",
+  "generated": "2026-12-08T07:45:43Z",
   "audit": [
     {
       "actor": null,
@@ -48636,6 +48636,36 @@ window.AUDIT_DATA = {
       "done_when": "ring exit 0, TESTS-GREEN, proof note, register, audit committed",
       "started_at": "2026-12-08T06:57:39Z",
       "duration_seconds": 1251.0
+    },
+    {
+      "id": "al-01M9A9V5HMWNXEKNHAJYZC7G2D",
+      "shortname": "track-s2-memo-race-landing",
+      "datetime": "2026-12-08T07:45:43Z",
+      "session": "track-s2",
+      "prompt": "Track S2 (Ruling 303): fix the off-thread Planform memo race and the RefreshAcceptedAsync landing inside a gesture frame, red first; close with 3 full harness runs, p95, ring, run-tests",
+      "summary": "Race red ab158005 green 92b500f4; landing red 312f60de green dff0275b, mutant killed, captures equal main; both named checks 3/3; held p95 claim holds (15.37->6.95), free no longer (gain 6.15 < spread 11.23); ring 104/0; TESTS-GREEN; one held-frame surface FAIL in 1 of 3 full runs, open",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-s-planform-broadcast/README.md",
+        "src/CfdWorkbench.Desktop/WorkbenchController.cs"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Track S joins: memo race and pane-refresh regression fixed per Ruling 303",
+      "done_when": "Both fixes red-first and green; full harness, ring and run-tests green; proof note and register updated",
+      "tier": "T2",
+      "started_at": "2026-12-08T07:19:31Z",
+      "duration_seconds": 1572.0,
+      "git": {
+        "sha": "d4d01712a7fc388d1e2966ef95c2c793e7dd0b58",
+        "short": "d4d01712a",
+        "branch": "perf/planform-memo-one-broadcast",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -53175,6 +53205,24 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01M9A0VJM7CXW76HJ1CAMPK18T",
       "session": "claude-followups2-owner"
+    },
+    {
+      "id": "mail-01M9A73AWMVMNCYNP6DR8JF03J",
+      "ts": "2026-12-08T06:57:45Z",
+      "from": "track-s",
+      "to": "claude-followups3-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9A73AW8P0E1BKZRPB83CEQM",
+      "session": "track-s"
+    },
+    {
+      "id": "mail-01M9A8ADQ60T01ARAGMYDNA44X",
+      "ts": "2026-12-08T07:19:06Z",
+      "from": "claude-followups3-owner",
+      "to": "track-s",
+      "kind": "ruling",
+      "ref": "req-01M9A73AW8P0E1BKZRPB83CEQM",
+      "session": "claude-followups3-owner"
     }
   ]
 };
