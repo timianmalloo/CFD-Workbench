@@ -22436,7 +22436,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9530b327f7904a930a6dfe84f32cf1c72428f602f73da79c92a9d09647048881"
+      "sourceSha256": "3fab3bcddcf250d781a2c30313aac59ac67ae13e831bcf59bb87793e2bf49ee7"
     },
     {
       "id": "proof-u1fix-red-runs",
@@ -28177,6 +28177,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-track-s-planform-broadcast"
     },
     {
+      "id": "surface-proof-track-w-memo-consistency-readme",
+      "path": "docs/proof/track-w-memo-consistency/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-track-w-memo-consistency"
+    },
+    {
       "id": "surface-proof-wsl-area5-build-readme",
       "path": "docs/proof/wsl-area5-build/README.html",
       "title": "Readme",
@@ -28305,5 +28313,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "80865dd63ce764f0d561f22f9ad7b0e00006693a764b22d40309147088c2f84f"
+  "graphSha256": "c7f47ff79498d4ece43b0e67a4cc469716fc0475983d192aeafb61bf760e72b6"
 };

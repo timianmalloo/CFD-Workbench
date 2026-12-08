@@ -107,3 +107,50 @@ the moved Inspection.
 `:4242` fails, and `CurveFor` reads the live session. **Choice: (a).** The memo key must capture the session's current
 accepted identity, so a moved session misses and the read builds fresh, as main did before the memo. The settled rows of
 `Planform_MemoEqualsFreshBuild_ByContent` keep the live-session oracle.
+
+## 3. Fixes and mutants
+
+### 3.1 The `:4242` superseded return (red `f4860130`, green `7bd6e00c`)
+- **Red:** `FAIL Inspection_FollowsTheSession_OnEveryCommitPath Exception: Inspection does not follow the session: direct
+  command superseded during its await (:4242): the first broadcast after the commit landed: Inspection b0e43787b72b !=
+  session 4a5137fd6f04; ... after quiescence Inspection names b0e43787b72b, the session 4a5137fd6f04` (3 of 3).
+- **Fix:** when the session is the same, the continuation re-reads Inspection and the estimates after the action committed,
+  whether or not `stateVersion` moved. A superseded command then restarts the accepted sampling (`preserveStatus: true`) and
+  returns; the newer state keeps its status and selection.
+- **Green:** every row of the check passes; the `:4242` row reads `4a5137fd6f04` = session.
+
+### 3.2 The named mutants (scratch, reverted; `wmutants.sh`)
+| mutant | killed by |
+|---|---|
+| delete `Inspection =` after the point `Apply` (`:3806`) | `Inspection_FollowsTheSession_OnEveryCommitPath`: `point gesture Apply (:3806): the first broadcast after the commit landed: Inspection 4a5137fd6f04 != session 41e6aaa3b09f`, and stale after quiescence |
+| delete `Inspection =` in the direct-command continuation (`:4243`) | the same check: `direct command, add station (:4243): the first broadcast after the commit landed: Inspection 373a939f5893 != session b0e43787b72b`; also `Planform_MemoEqualsFreshBuild_ByContent` (`add station (in broadcast): memo 1119F2726486 != fresh BC8BE788EB8B`) |
+
+Neither is masked by the `finally` `Notify`: the check reads the **first** broadcast after the held commit is released.
+
+### 3.3 The memo key (choice (a)): **pending the Core seam ruling**
+- **Request:** `req-01M9AHKR3Z7FA88BA6ES3XX2T3` to `claude-followups3-owner` (options A/B/C, recommendation A, fallback B,
+  deadline 3600 s). Open at this report; nothing in Core is committed.
+- **Option A, tried as an uncommitted probe** (the patch is `fix-a.patch` in the scratch folder): `AuthoringSession.CurrentAcceptedId
+  => Volatile.Read(ref current)` (no lock, no `Run`, so no session event), and `PlanformKey` gains the session's current
+  accepted id. In the window the key misses, the read builds fresh, and the view is not stored (its hash differs from
+  Inspection's), as main did before the memo.
+- **Probe results (Release):** `MEASURE commit-window landing (1 held samplings): inside the window: memo BC8BE788EB8B ==
+  fresh BC8BE788EB8B`, `PASS Planform_LandingInsideACommitWindow_MemoEqualsFreshBuild`; `PASS
+  Planform_MemoEqualsFreshBuild_ByContent` (66 comparisons, 0 mismatches; the settled rows keep the live-session oracle);
+  `PASS Inspection_FollowsTheSession_OnEveryCommitPath`; guards `PASS Planform_SectionReleaseTurns_OneBuildPerKey`,
+  `PASS Planform_ReadOffTheUiThread_BuildsFreshNotTheMemo`; `--rounded-tips`: all 8 `Fanout_*` checks pass;
+  `--perf-ceilings`: held p95 8.01 ms (ceiling 14.2), free p95 90.72 ms (ceiling 138.1), `PASS T_TC_Perf_PlanHeldDragFrameMeasured`.
+- **Mutant restoring the faulty key** (the id dropped from the key): killed, `memo 1119F2726486 != fresh BC8BE788EB8B`.
+- **Session reads.** The key adds one volatile reference read and no `Run` call, so it adds no counted session event.
+  `T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged` failed once in the probe's `--rounded-tips` run with `positive
+  control: a free drag frame changed no value` (not the reads limit), and passed 3 of 3 alone. U saw the same message on
+  main without this change (run 7). Its mechanism is **not identified** (budget); it is not shown to be W's.
+
+## 4. E5: load smoke
+Rule written before the runs: 0 memo FAILs in 10 `urun.sh` runs. The runs use the probe build of section 3.3. The result
+is in the scratch file `smoke.out` at the time of the report; it is a smoke check, not proof, and this note claims no fix
+"under load".
+
+## 5. Not done at the budget stop
+The memo-key commit (waits for the ruling), `bash tools/readiness-ring.sh`, the full `bash tools/run-tests.sh`, the
+register entries.
