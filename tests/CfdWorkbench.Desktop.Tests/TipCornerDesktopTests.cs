@@ -1162,6 +1162,9 @@ public static class TipCornerDesktopTests
                 {
                     if (held is not null && held.LetGo() == 0)
                         throw new InvalidOperationException("fixture: no surface build was in flight at the first held frame");
+                    // The baseline follows the builds requested up to here (HELD-FRAME-BASELINE-BEFORE-AN-IN-FLIGHT-BUILD): a
+                    // landing of one of them is the moving frames' mesh, not held-frame work. Later requests are not waited for.
+                    Pump(controller.WhenSurfaceSettledAsync());
                     holdText = controller.Status;
                     heldOrdinate = controller.Planform!.Leading.Points[^2].Ordinate;
                     panes = host.PaneRefreshes;
