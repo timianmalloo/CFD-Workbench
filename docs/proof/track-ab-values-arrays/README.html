@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>Proof - track AB: the Values result arrays</h1>
+<p>Track AB of <code>docs/coordination/section-release-and-values-followups.md</code> (conditions G6-G7, after Rulings 301 and 304). Branch <code>perf/values-arrays</code>, base main <code>3b9fbb94</code>. One ARM64 Windows laptop at 200 %, Release builds, one agent alone on the machine. Logs, the uncommitted probes and the mutants live in the session scratchpad, folder <code>track-ab/</code>, outside git.</p>
+<h2>1. Timing rule (written before any run)</h2>
+<p>This is track X&#x27;s rule (<code>docs/proof/track-x-estimates-allocation/README.md</code> section 1), applied unchanged:</p>
+<ul><li><strong>Before</strong> is the base <code>3b9fbb94</code>. <strong>After</strong> is the cut commit. Both are Release builds, rebuilt before each harness run.</li><li><strong>Runs.</strong> 3 quiet <code>--perf-ceilings</code> runs on each side, probe off, with track S&#x27;s <code>alone.sh</code></li></ul>
+<p>(<code>alone.sh perf 3 &quot;&quot; --perf-ceilings</code>). Nothing else runs on the machine.</p>
+<ul><li><strong>Free and held p95</strong> come from track S&#x27;s <code>p95.py</code> over those logs, unchanged.</li><li><strong>Estimates p95</strong> is <code>estimates_p95</code> from the <code>gesture.end</code> summary in the same <code>MEASURE plan held-drag frame ms</code> line.</li><li><strong>GC pause per frame and bytes per frame</strong> come from 3 more runs on each side with track T&#x27;s uncommitted frame probe</li></ul>
+<p>on (<code>CFD_FRAME_PROBE=1</code>, the check <code>T_TC_Perf_PlanHeldDragFrameMeasured</code> alone), computed by track X&#x27;s <code>estimates_numbers.py</code>. These runs are not used for any p95.</p>
+<ul><li><strong>Attribution</strong> is one more probe-on run on each side with track X&#x27;s uncommitted Core probe (<code>CFD_EST_PROBE=1</code>),</li></ul>
+<p>paired per free frame by X&#x27;s <code>attrib.py</code> method. The probe hooks <code>SplineBasis.Values</code> and <code>Evaluate</code>; after the cut the channel inversion no longer calls <code>Values</code>, so whatever it still allocates falls in its part&#x27;s &quot;other&quot; column, and the parts still sum to the total.</p>
+<ul><li><strong>Statistic and claim.</strong> Per quantity: the median of the 3 per-run values, before and after, and the spread</li></ul>
+<p>(max - min) of the before runs. A gain is claimed only when the before median minus the after median is larger than the before spread. Otherwise the note says &quot;no gain claimed&quot; and quotes the numbers.</p>
+<ul><li><strong>Ceilings stay as they are</strong> (Ruling 304). No constant changes.</li><li><strong>Bytes per channel evaluation</strong> are deterministic: they are measured once on each side by the new Core check and need</li></ul>
+<p>no spread.</p>
+<ul><li><strong>Missing data</strong> prints &quot;not recorded&quot;, never a number.</li></ul>
+<h2>2. Attribution (track T&#x27;s frame and wing, X&#x27;s method)</h2>
+<p><code>measure.sh</code> (scratch) applies track T&#x27;s frame probe and track X&#x27;s Core probe unchanged (<code>probe-apply.py</code>), runs 30 warm free frames of <code>T_TC_Perf_PlanHeldDragFrameMeasured</code>, and pairs each frame&#x27;s <code>ctl.estimates</code> region with its preview estimate (X&#x27;s <code>est-attrib.py</code>). Before, on <code>c366d054</code> (main <code>3b9fbb94</code> plus section 1):</p>
+<table><thead><tr><th>part of <code>From</code></th><th>MB</th><th>share</th><th>of which</th></tr></thead><tbody><tr><td><code>IntegrateSquare</code></td><td>6.939</td><td>75.6 %</td><td><code>Values</code> result array 6.897, <code>Evaluate</code> 0.031, Gauss and Adaptive 0.010</td></tr><tr><td><code>MaxOrdinate</code></td><td>1.199</td><td>13.1 %</td><td><code>Evaluate</code> jet arrays 1.199</td></tr><tr><td>parse</td><td>0.722</td><td>7.9 %</td><td>parser objects</td></tr><tr><td><code>TipCornerMath.Effective</code></td><td>0.277</td><td>3.0 %</td><td>planform objects</td></tr><tr><td><code>IntegrateOrdinate</code></td><td>0.041</td><td>0.4 %</td><td><code>Evaluate</code></td></tr></tbody></table>
+<p>The frame&#x27;s estimate is 9.178 MB, and the parts sum to it within +0.00 %. 44,213 <code>Values</code> calls a frame at 156 B each are the channel inversion&#x27;s 60-step bisection (<code>ChannelEvaluator.Dot</code>). After the cut the same run gives 2.281 MB: <code>IntegrateSquare</code> 0.042 MB, 0 <code>Values</code> calls. What is left is <code>Evaluate</code>&#x27;s jet arrays (1.270 MB, 55.7 %), parse and the effective planform.</p>
+<h2>3. The cut (G6)</h2>
+<p><code>SplineBasis.Combine(knots, degree, points, t, coordinate)</code> builds the ndu triangle on the stack (X&#x27;s <code>StackDoubles</code> rule) and adds the span&#x27;s degree + 1 terms <code>ndu[column, degree] * points[span - degree + column][coordinate]</code> in index order from +0. <code>ChannelEvaluator.Value</code> and <code>Parameter</code> call it; their private <code>Dot</code> is deleted. Nothing else calls <code>Combine</code>. <code>Values</code>, <code>Evaluate</code>, <code>At</code> and <code>ChannelEvaluations</code> are unchanged.</p>
+<p>Bit identity holds by construction for finite points. Main&#x27;s <code>Dot</code> adds all <code>count</code> terms from +0. The terms outside the span are 0 × p = ±0. A sum that starts at +0 is never -0, and x + (±0) = x for any x that is not -0. G6&#x27;s check proves it, not this argument.</p>
+<table><thead><tr><th>commit</th><th>red (quoted)</th><th>green</th></tr></thead><tbody><tr><td><code>058c9465</code> test, <code>3baf2ade</code> fix</td><td><code>FAIL ChannelEvaluator_ValueAndParameter_AllocateNothing InvalidOperationException: 126 channel calls allocated 635008 bytes, limit 0</code></td><td><code>126 calls on 63 channels allocated 0 bytes</code>; full Core harness 1097 PASS, 0 FAIL, 7 SKIP</td></tr></tbody></table>
+<table><thead><tr><th>bytes</th><th>before</th><th>after</th></tr></thead><tbody><tr><td>one <code>Value</code> + <code>Parameter</code> pair (Core check, mean over 63 channels)</td><td>10,079 B (635,008 / 63)</td><td>0 B</td></tr><tr><td>one estimate of <code>foil-basic.foil</code> (<code>WingEstimates_SquaredChord_AllocatesNoBasisJets</code>)</td><td>2,340,240 B</td><td>1,871,760 B</td></tr><tr><td>the estimate on T&#x27;s free frame (probe)</td><td>9.178 MB</td><td>2.281 MB</td></tr></tbody></table>
+<h2>4. Proofs (G6, G7)</h2>
+<ul><li><strong>G6, value and parameter against main.</strong> <code>ChannelEvaluator_ValueAndParameter_SameBitsAsMainDot</code> holds a copy of</li></ul>
+<p>main&#x27;s <code>Value</code>, <code>Parameter</code> and <code>Dot</code> (<code>Placement.cs</code> at <code>3b9fbb94</code>). It compares both by <code>DoubleToInt64Bits</code> over all 63 channels of every example foil (degrees 3 and 5). The etas are a 401-point grid over each channel&#x27;s range, both ends, every knot value and the eta at every knot, each with its neighbours one ulp away. That is 80,697 etas, all bit-identical.</p>
+<ul><li><strong>Per-row basis bits.</strong> <code>SplineBasis_Values_SameBitsAsEvaluate</code>: 128,328 rows, unchanged (<code>Values</code> is untouched).</li><li><strong>Poison at the real buffer source (G7).</strong> The scratch is a <code>stackalloc</code>. <code>ChannelEvaluator_PoisonedStack_SameBits</code></li></ul>
+<p>fills 32 KB of the stack with NaN directly under the caller&#x27;s frame (<code>PoisonStack</code>, not inlined) before each call. 1,323 values match main&#x27;s bits.</p>
+<ul><li><strong>Barrier (G7).</strong> <code>ChannelEvaluator_ConcurrentThreads_SameBitsAsSerial</code>: 8 threads at a <code>Barrier</code>, 50 iterations,</li></ul>
+<p>first on one channel and then on mixed channels of degrees 3 and 5. 800 runs, each of 9 values and 9 parameters, equal the serial bits. X&#x27;s <code>WingEstimates_ConcurrentThreads_SameBitsAsSerial</code> and <code>PoisonedPool</code> still pass.</p>
+<ul><li><strong>Mutants</strong> (<code>mutant.py</code>, applied, built, run, reverted; never committed):</li></ul>
+<table><thead><tr><th>mutant</th><th>result</th><th>killing line (quoted)</th></tr></thead><tbody><tr><td>shared static: <code>Combine</code>&#x27;s triangle from one <code>static readonly double[]</code></td><td>killed</td><td><code>FAIL ChannelEvaluator_ConcurrentThreads_SameBitsAsSerial InvalidOperationException: same channels, thread 6, iteration 0, channel 0 (degree 3): result 7: 0.3749999999997726 vs serial 0.375</code>, plus X&#x27;s barrier check (<code>field 4: NaN vs serial 0.11038811028541452</code>). The serial checks passed under it.</td></tr><tr><td>loop bounded by the buffer&#x27;s length, on the real exact-size <code>stackalloc</code> (<code>column &lt; ndu.Length / width</code>)</td><td>survives: <strong>equivalent</strong></td><td>the buffer holds exactly (degree + 1)², so the bound is degree + 1. The bug cannot exist with this buffer source.</td></tr><tr><td>loop bounded by the buffer&#x27;s length, on a thread-static buffer kept at the largest size seen (G7&#x27;s case)</td><td>killed</td><td><code>FAIL ChannelEvaluator_ValueAndParameter_SameBitsAsMainDot InvalidOperationException: degree 3 eta 0.0024999999999999996: Parameter 4.336808689942018E-19 vs main 0.002499999999999999</code> (mixed degrees on one thread), plus the poison and barrier checks</td></tr></tbody></table>
+<ul><li><strong>Captured drag.</strong> <code>T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged</code> with <code>CFD_PANE_CAPTURE</code> on <code>c366d054</code> and</li></ul>
+<p><code>3baf2ade</code>, compared by track M&#x27;s <code>compare.py</code>: <code>lines 4015 vs 4015; frames 18; estimate-bit lines 162; masked timing lines 6; differing lines 0</code>.</p>
+<ul><li><strong>Core goldens.</strong> The full Core harness on the cut: 1097 PASS, 0 FAIL, 7 SKIP (X&#x27;s 1093 plus AB&#x27;s 4).</li></ul>
+<h2>5. Numbers (rule of section 1)</h2>
+<table><thead><tr><th>quantity</th><th>before (3 runs)</th><th>median, spread</th><th>after (3 runs)</th><th>median</th><th>verdict</th></tr></thead><tbody><tr><td>free p95 ms</td><td>88.06 / 87.94 / 92.96</td><td>88.06, 5.02</td><td>84.34 / 100.26 / 87.88</td><td>87.88</td><td>no gain claimed (0.18)</td></tr><tr><td>held p95 ms</td><td>8.09 / 6.75 / 8.11</td><td>8.09, 1.36</td><td>5.54 / 6.15 / 7.47</td><td>6.15</td><td><strong>gain 1.94 ms claimed</strong> by the rule</td></tr><tr><td>estimates p95 ms</td><td>14.00 / 16.67 / 33.95</td><td>16.67, 19.95</td><td>35.98 / 19.14 / 29.80</td><td>29.80</td><td>no gain claimed (-13.13, inside the spread)</td></tr><tr><td>GC pause ms per free frame</td><td>7.02 / 6.81 / 6.50</td><td>6.81, 0.52</td><td>6.10 / 5.99 / 6.42</td><td>6.10</td><td><strong>gain 0.71 ms claimed</strong></td></tr><tr><td>MB allocated per free frame</td><td>39.85 / 38.78 / 37.66</td><td>38.78, 2.19</td><td>31.55 / 31.49 / 32.22</td><td>31.55</td><td><strong>gain 7.23 MB claimed</strong></td></tr><tr><td>estimate MB per free frame</td><td>9.18 x 3</td><td>9.18, 0.00</td><td>2.28 x 3</td><td>2.28</td><td><strong>gain 6.90 MB claimed</strong></td></tr></tbody></table>
+<p><code>p95.py</code> computes the first two rows and X&#x27;s <code>estimates_numbers.py</code> the rest. The held gain passes the rule, but its mechanism is Inferred: held frames do not run the estimate, so the likely cause is fewer gen-0 collections landing in held frames. That was not measured. Ceilings are unchanged (14.2 / 138.1).</p>
+<h2>6. Close</h2>
+<ul><li>Readiness ring, Release rebuilt first: exit 0, <code>READINESS-COUNTS pass=104 fail=0 miss=0 skip=0 exit=0</code>. It also</li></ul>
+<p>prints <code>LISTED-STALE Readiness_SectionReleaseFreeze_Under50Ms passed</code>, which is AA&#x27;s line and outside this track.</p>
+<ul><li><code>bash tools/run-tests.sh</code>: exit 0, <code>TESTS-GREEN 423 s</code> (Core 1097 passed, 7 skipped, 0 failed; Desktop 1071 / 1 / 0; Analysis 383 / 1 / 0; Cli 51 / 1 / 0; Python 16 ran).</li></ul>
+<h2>7. Residual risk</h2>
+<ul><li>Timings come from one ARM64 laptop. The free and estimates p95 spreads hide any timing gain from this cut.</li><li>On this runtime a <code>stackalloc</code> is zero-initialised (Core sets no <code>SkipLocalsInit</code>), so the poison check holds by</li></ul>
+<p>construction. It becomes live only if <code>[SkipLocalsInit]</code> is ever added; no mutant showed it going red.</p>
+<ul><li>Combine equals main&#x27;s <code>Dot</code> only for finite control points. A NaN or infinite point would differ outside the span.</li></ul>
+<p>Parsed foils carry finite points (Inferred; not checked here).</p>
+<ul><li>A triangle above 256 doubles (degree 16 and up) takes the heap path, which no example channel reaches (as in X).</li></ul></main></body></html>
