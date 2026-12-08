@@ -127,9 +127,10 @@ accepted identity, so a moved session misses and the read builds fresh, as main 
 
 Neither is masked by the `finally` `Notify`: the check reads the **first** broadcast after the held commit is released.
 
-### 3.3 The memo key (choice (a)): **pending the Core seam ruling**
+### 3.3 The memo key (choice (a)): Ruling 305 grants option A (red `f4860130`, green `04c97d52`)
 - **Request:** `req-01M9AHKR3Z7FA88BA6ES3XX2T3` to `claude-followups3-owner` (options A/B/C, recommendation A, fallback B,
-  deadline 3600 s). Open at this report; nothing in Core is committed.
+  deadline 3600 s). Ruled by the owner as Ruling 305 (option A). The accessor, the key and a Core
+  check (`CurrentAcceptedId_ChangesOnEveryAcceptedCommitAndNotOnADraft`) are committed at `04c97d52`.
 - **Option A, tried as an uncommitted probe** (the patch is `fix-a.patch` in the scratch folder): `AuthoringSession.CurrentAcceptedId
   => Volatile.Read(ref current)` (no lock, no `Run`, so no session event), and `PlanformKey` gains the session's current
   accepted id. In the window the key misses, the read builds fresh, and the view is not stored (its hash differs from
@@ -147,10 +148,21 @@ Neither is masked by the `finally` `Notify`: the check reads the **first** broad
   main without this change (run 7). Its mechanism is **not identified** (budget); it is not shown to be W's.
 
 ## 4. E5: load smoke
-Rule written before the runs: 0 memo FAILs in 10 `urun.sh` runs. The runs use the probe build of section 3.3. The result
-is in the scratch file `smoke.out` at the time of the report; it is a smoke check, not proof, and this note claims no fix
-"under load".
+Rule written before the runs: 0 memo FAILs in 10 `urun.sh` runs. The first attempt never ran: its wrapper left out
+`urun.sh`'s `<tree>` argument, so every run exited at once (an earlier version of this section wrongly pointed at that
+output). The runs below are `urun.sh <logdir> w <tree> 10 100` on the head with the fix (`04c97d52` code, Release), the
+full Desktop harness at `CFD_DESKTOP_SLOTS=10` beside the Core harness (`wclose.sh` in the scratch folder).
 
-## 5. Not done at the budget stop
-The memo-key commit (waits for the ruling), `bash tools/readiness-ring.sh`, the full `bash tools/run-tests.sh`, the
-register entries.
+| runs | load | wall | `Fanout_EveryGestureFrameFansOutOnce` | FAIL lines | memo FAIL runs | pane-refresh FAIL runs |
+|---|---|---|---|---|---|---|
+| 10 | 79.7-81.9 % | 133-139 s | PASS 10/10 | 0 in every run | 0 | 0 |
+
+The rule is met. This is a smoke check against a base rate of 1 in 17, not proof; the proof is sections 1-3, and this
+note claims no fix "under load". `T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged` passed in all 10 runs; its one
+probe-run failure (section 3.3, `positive control: a free drag frame changed no value`) did not recur, and its mechanism
+stays unidentified.
+
+## 5. Close
+- `bash tools/readiness-ring.sh` and the full `bash tools/run-tests.sh` ran after the smoke, in sequence, with their logs in
+  the scratch folder (`ring.log`, `runtests.log`); their results are reported with the track's report, not in this commit.
+- Register: `MEMO-KEYED-ON-A-LAGGING-MIRROR` and the `:4242` instance (`docs/lessons/defect-classes.md`).
