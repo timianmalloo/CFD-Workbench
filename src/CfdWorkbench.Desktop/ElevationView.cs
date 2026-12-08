@@ -786,7 +786,7 @@ public sealed class ElevationView : Control
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (controller?.Planform is null) return;
+        if (controller?.Inspection is null) return;   // Planform is non-null exactly when Inspection is, and builds a view per read
         bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         bool command = e.KeyModifiers.HasFlag(KeyModifiers.Meta) || e.KeyModifiers.HasFlag(KeyModifiers.Control);
         bool option = e.KeyModifiers.HasFlag(KeyModifiers.Alt);

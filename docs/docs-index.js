@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "571c042eb50cc52b2296a09a45e626fca9674197c80405cb022d5643767e8984"
+      "sourceSha256": "03bc15d76bd8cf3a3f209a8c225f07c8a4bf5805ab08ad25cf50060914da97af"
     },
     {
       "id": "domain-experts",
@@ -22136,7 +22136,42 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "22858c59d10e9af7fc6e4df892fc1a2597e2dc19b71722696a6c24f4097d34f8"
+      "sourceSha256": "3f890e4b167338f5828aea5af20a36b3764c6df09e302683012c8b51d7a441ff"
+    },
+    {
+      "id": "proof-track-r1-view3d",
+      "path": "docs/proof/track-r1-view3d/README.md",
+      "title": "Proof - track R1: 3D readiness budgets (orbit 33 ms, camera step 8 ms, WindowRenderPlan3d)",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups2-owner",
+      "phase": "",
+      "reviewBy": "2026-12-21",
+      "reviewSuggested": [],
+      "summary": "Track R1's evidence: the decision rule written before any run, the camera-step clearance runs, the orbit frame attribution, the fix or the floor, the WindowRenderPlan3d margin, the cube-click flake rate, rings and gates.",
+      "tags": [
+        "proof",
+        "performance",
+        "desktop",
+        "readiness",
+        "view3d"
+      ],
+      "links": [
+        {
+          "to": "coordination-readiness-and-frame-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-n2-load-source",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-q-moving-frame",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "6ff8152c28bfc6562432f115d70bb0457fa47db1182791b5beac6dcd0ab04506"
     },
     {
       "id": "proof-u1fix-red-runs",
@@ -27981,5 +28016,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "d9e9935c1fb27a5decf2db852515b1360c610e869704c6cd958bdf52a805cbad"
+  "graphSha256": "7a365d5581e1642dcefb2ddb8adf8ba4890ddf908f67b3a310dad997ba4fac29"
 };

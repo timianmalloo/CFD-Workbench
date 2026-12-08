@@ -232,7 +232,7 @@ internal static class SurfaceMesh
             shade[triangle] = Math.Clamp(Ambient + (1 - Ambient) * facing, 0, 1);
             centre[triangle] = (depth[a] + depth[b] + depth[c]) / 3;
         }
-        var edges = Edges(mesh, front, centre);
+        var edges = EdgeFaces.Of(mesh, front, centre);
 
         // One painter's order for faces and strokes, far first. A stroke sorts just after the nearest front face it
         // borders (or at its own depth when it borders none), so faces nearer the eye cover it: no line shows through.
@@ -255,8 +255,8 @@ internal static class SurfaceMesh
             {
                 if (!Visible(a) || !Visible(b)) continue;
                 var key = a < b ? (a, b) : (b, a);
-                double at = edges.TryGetValue(key, out var edge) && edge.NearestFront < double.PositiveInfinity
-                    ? edge.NearestFront - bias : (depth[a] + depth[b]) / 2;
+                double at = mesh.EdgeIds.TryGetValue(key, out int edge) && edges.NearestFront[edge] < double.PositiveInfinity
+                    ? edges.NearestFront[edge] - bias : (depth[a] + depth[b]) / 2;
                 items.Add((at, layers.Count - 1, segments.Count));
                 segments.Add((a, b));
             }
@@ -267,8 +267,7 @@ internal static class SurfaceMesh
             Layer(palette.Mute, 1, mesh.SectionEdges(WireframeRibRows(surface)));
         Layer(palette.FoilEdge, 1, mesh.SectionEdges(rows.Where(row => surface.Sections[row].Assignment is not null)));
         Layer(palette.Foil, (float)SurfaceRenderer.OutlineWidth,
-            edges.Where(edge => edge.Value.Front > 0 && edge.Value.Back > 0 || edge.Value.Front + edge.Value.Back == 1)
-                .Select(edge => edge.Key).Concat(mesh.Outline()));
+            edges.Silhouette(mesh).Concat(mesh.Outline()));
         if (selectedEta is double eta)
             Layer(palette.Station, 3, mesh.SectionEdges(rows.Where(row => surface.Sections[row].Eta == eta)));
 
@@ -359,23 +358,43 @@ internal static class SurfaceMesh
     }
 
     /// <summary>
-    /// Per edge: how many front and back faces border it, and the depth of the nearest front face. The silhouette is the
-    /// edges with one of each, plus boundary edges (one face).
+    /// Per edge of one frame, indexed by the mesh's edge ids: how many front and back faces border it, and the depth of
+    /// the nearest front face. The silhouette is the edges with one of each, plus boundary edges (one face). The edges
+    /// themselves are the mesh's (<see cref="Topology.EdgeEnds"/>), built once; a frame counts faces into flat arrays.
     /// </summary>
-    private static Dictionary<(int, int), (int Front, int Back, double NearestFront)> Edges(Topology mesh, bool[] front, double[] centre)
+    private sealed class EdgeFaces
     {
-        var edges = new Dictionary<(int, int), (int Front, int Back, double NearestFront)>();
-        for (int triangle = 0; triangle < mesh.Triangles.Count; triangle++)
+        public required int[] Front { get; init; }
+        public required int[] Back { get; init; }
+        public required double[] NearestFront { get; init; }
+
+        public static EdgeFaces Of(Topology mesh, bool[] front, double[] centre)
         {
-            var (a, b, c) = mesh.Triangles[triangle];
-            foreach (var (u, v) in new[] { (a, b), (b, c), (c, a) })
-            {
-                var key = u < v ? (u, v) : (v, u);
-                var (f, k, nearest) = edges.TryGetValue(key, out var seen) ? seen : (0, 0, double.PositiveInfinity);
-                edges[key] = front[triangle] ? (f + 1, k, Math.Min(nearest, centre[triangle])) : (f, k + 1, nearest);
-            }
+            int count = mesh.EdgeEnds.Length;
+            var faces = new EdgeFaces { Front = new int[count], Back = new int[count], NearestFront = new double[count] };
+            Array.Fill(faces.NearestFront, double.PositiveInfinity);
+            var triangleEdges = mesh.TriangleEdges;
+            for (int triangle = 0; triangle < front.Length; triangle++)
+                for (int side = 0; side < 3; side++)
+                {
+                    int edge = triangleEdges[3 * triangle + side];
+                    if (front[triangle])
+                    {
+                        faces.Front[edge]++;
+                        faces.NearestFront[edge] = Math.Min(faces.NearestFront[edge], centre[triangle]);
+                    }
+                    else faces.Back[edge]++;
+                }
+            return faces;
         }
-        return edges;
+
+        /// <summary>The silhouette and boundary edges, in the mesh's edge order.</summary>
+        public IEnumerable<(int, int)> Silhouette(Topology mesh)
+        {
+            for (int edge = 0; edge < Front.Length; edge++)
+                if (Front[edge] > 0 && Back[edge] > 0 || Front[edge] + Back[edge] == 1)
+                    yield return mesh.EdgeEnds[edge];
+        }
     }
 
     /// <summary>Lerp in sRGB from grazing to lit; t ≤ 1, so no face is brighter than the lit token.</summary>
@@ -496,7 +515,43 @@ internal static class SurfaceMesh
                     }
                 }
             }
+            mesh.IndexEdges();
             return mesh;
+        }
+
+        /// <summary>Each undirected edge once, as (low, high), in the order its first triangle meets it.</summary>
+        public (int A, int B)[] EdgeEnds { get; private set; } = [];
+
+        /// <summary>The edge id of an edge's (low, high) key.</summary>
+        public Dictionary<(int, int), int> EdgeIds { get; } = [];
+
+        /// <summary>Triangle t's edges (a, b), (b, c), (c, a) are ids [3t], [3t + 1], [3t + 2].</summary>
+        public int[] TriangleEdges { get; private set; } = [];
+
+        private void IndexEdges()
+        {
+            var ends = new List<(int A, int B)>();
+            TriangleEdges = new int[3 * Triangles.Count];
+            for (int triangle = 0; triangle < Triangles.Count; triangle++)
+            {
+                var (a, b, c) = Triangles[triangle];
+                TriangleEdges[3 * triangle] = Id(a, b);
+                TriangleEdges[3 * triangle + 1] = Id(b, c);
+                TriangleEdges[3 * triangle + 2] = Id(c, a);
+            }
+            EdgeEnds = [.. ends];
+
+            int Id(int u, int v)
+            {
+                var key = u < v ? (u, v) : (v, u);
+                if (!EdgeIds.TryGetValue(key, out int id))
+                {
+                    id = ends.Count;
+                    EdgeIds.Add(key, id);
+                    ends.Add(key);
+                }
+                return id;
+            }
         }
 
         private void Add(int a, int b, int c, bool reverse)

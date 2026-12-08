@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T04:08:42Z",
+  "generated": "2026-12-08T04:45:09Z",
   "audit": [
     {
       "actor": null,
@@ -48335,6 +48335,34 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T03:58:11Z",
       "duration_seconds": 631.0
+    },
+    {
+      "id": "al-01M99ZGHP5G6GA1V6CSE92VBSH",
+      "shortname": "track-r1-close",
+      "datetime": "2026-12-08T04:45:09Z",
+      "session": "track-r1",
+      "prompt": "Track R1 of docs/coordination/readiness-and-frame-followups.md: the 3D readiness budgets (orbit 33 ms, camera step 8 ms), WindowRenderPlan3d margin, cube-click flake.",
+      "summary": "Track R1 (3D readiness budgets). Orbit fixed: the cached mesh Topology now holds the edge topology; a frame counts faces into flat arrays (08f34fa8; red d501d1f6 8954720 bytes). Orbit p95 37-41 -> 16-22 ms alone, 8-9 ms in rings; output bit-identical over 424 builds. CameraStep cleared: ElevationView.OnKeyDown read the Planform getter (~960 KB parse) for a null check (1a10d616; red 6208d5c5 968440 bytes); 10/10 alone runs PASS. Known-failures lines for both removed (f4a4eedb pin 3->2, aad5fe2c pin 2->1). WindowRenderPlan3d median 27.5-29.5 -> 19-27 ms. Cube flake 0/12 alone, 0/18 at 6-way co-load. 3 rings exit 0 (only SectionReleaseFreeze listed FAIL), self-test 23/23, run-tests TESTS-GREEN 429 s. Proof: docs/proof/track-r1-view3d.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": "claude-track-r1",
+      "artifacts": [
+        "docs/proof/track-r1-view3d/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Orbit and CameraStep within budget at quiet load, lines removed, measurement unchanged",
+      "done_when": "3 of 3 alone and 3 rings within budget, self-test and run-tests green, proof note committed",
+      "tier": "T2",
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-08T04:09:34Z",
+      "duration_seconds": 2135.0
     }
   ],
   "changes": [
