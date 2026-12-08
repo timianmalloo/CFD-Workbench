@@ -22538,6 +22538,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "2dfbf00efc65b3efd7bb8fbbb426e1f5b08b3df27c2fbd258bd2dc181d6f769e"
     },
     {
+      "id": "proof-track-z-channel-cache",
+      "path": "docs/proof/track-z-channel-cache/README.md",
+      "title": "Proof - track Z: the channelViews cache key and off-thread reads",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "Track Z's evidence: the inventory of CurveFor's readers and threads and of Channels.View's inputs (step 1), the off-thread read (F1, F2), the lagging key inside a commit window (F3, step 3) and its fix (F4, F5), the mutants (F6), the by-content check (F8) and the F7 sweep.",
+      "tags": [
+        "proof",
+        "correctness",
+        "desktop",
+        "controller",
+        "channel-cache"
+      ],
+      "links": [
+        {
+          "to": "coordination-channel-cache-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-w-memo-consistency",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "52e25821611cf73e19806854f9c01afdf00a2fa962e8af72388a8d58599bb38f"
+    },
+    {
       "id": "proof-u1fix-red-runs",
       "path": "docs/proof/u1fix-red-runs.md",
       "title": "U1FIX app-shell repair proof",
@@ -28436,5 +28467,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "aa9cae1401949c5823ce04cc3ef1d70aed103b0600c66986c36c30d048cd83b3"
+  "graphSha256": "7ff0bfc4688c5c1f06828a41c007ee90acb16432a8da2c7a42ab476a844dd71e"
 };
