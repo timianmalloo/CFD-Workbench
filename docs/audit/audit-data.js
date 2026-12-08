@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T06:10:52Z",
+  "generated": "2026-12-08T06:22:40Z",
   "audit": [
     {
       "actor": null,
@@ -48585,6 +48585,35 @@ window.AUDIT_DATA = {
         "branch": "tools/readiness-timeout",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M9A533DZCYQC63RY3Y4YD90K",
+      "shortname": "join-track-v-join-hardening",
+      "datetime": "2026-12-08T06:22:40Z",
+      "session": "claude-followups3-owner",
+      "prompt": "the join of tools/readiness-timeout into main",
+      "summary": "Track V: readiness step timeout N=420 s (3x the largest measured wall 135 s), fixed in the script; harness runs in its own process group, killed with taskkill /T plus the group (native grandchild PID gone per tasklist); a timeout fails whatever the log says; self-test 28/28 on Git bash and Ubuntu, 3 mutants killed. Cube-click failure prints before/after camera, view size, click point, button and face corners (lead: 'off-centre' click reports button S). Real ring 127 s, 103 PASS, 1 listed FAIL. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-v-join-hardening/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join tools/readiness-timeout into main locally (coordination-controller-and-stall-followups)",
+      "done_when": "merge committed on main, gates and readiness step green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-08T06:12:05Z",
+      "duration_seconds": 635.0
     }
   ],
   "changes": [
