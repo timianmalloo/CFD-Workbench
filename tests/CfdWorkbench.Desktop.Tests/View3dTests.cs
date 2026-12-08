@@ -96,6 +96,24 @@ public static class View3dTests
             if (allocated > 4_000_000) throw new Exception($"one orbit redraw's mesh build allocated {allocated} bytes, limit 4000000");
         });
 
+        // Track R1: every key on an elevation built the whole planform view (~960 KB) for a null check before it was read, so
+        // the camera step's ⌥-arrow pan carried it. A pan allocates its event and its camera only.
+        DesktopChecks.Check("View3d_SideArrowPan_AllocatesUnder100KB", () =>
+        {
+            using var fixture = new Fixture(width: 1440, height: 900);
+            fixture.Controller.Layout = ViewLayout.Four;
+            fixture.Settle();
+            var side = fixture.Area.FindControl<ElevationView>("SideElevation") ?? throw new Exception("No Side elevation");
+            side.Focus();
+            PressKey(side, Avalonia.Input.Key.Left, KeyModifiers.Alt);   // first-call costs
+            var before = fixture.Controller.CameraFor(SingleView.Side);
+            long started = GC.GetAllocatedBytesForCurrentThread();
+            PressKey(side, Avalonia.Input.Key.Right, KeyModifiers.Alt);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - started;
+            if (fixture.Controller.CameraFor(SingleView.Side) == before) throw new Exception("Alt+Right did not pan the Side camera");
+            if (allocated > 100_000) throw new Exception($"one Alt+arrow pan on the Side elevation allocated {allocated} bytes, limit 100000");
+        });
+
         DesktopChecks.Check("View3d_DefaultIso_FromFrontFillsWidth", () =>
         {
             // DR-VIEW-5: Iso looks from the front, starboard and above (the approved mockup): the leading edge is nearer
