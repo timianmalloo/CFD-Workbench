@@ -1676,18 +1676,25 @@ public sealed class WorkbenchController : IDisposable
         get
         {
             if (Inspection is not { } inspection) return null;
-            // The memo fields are UI-thread state; a read from any other thread races them (Ruling 303).
-            if (Environment.CurrentManagedThreadId != memoThread)
-                throw new InvalidOperationException($"the Planform memo was touched on thread {Environment.CurrentManagedThreadId}, not the UI thread {memoThread}");
-            var key = PlanformKeyOf(inspection);
-            if (planformMemo is { } held && planformMemoKey == key) return held;
-            var view = BuildPlanform()!;
-            // An accepted view whose bytes the inspection's hash does not name (the session moved before Inspection followed)
-            // is returned and not kept, so a stored view always matches its key.
-            bool preview = !key.IsAnalysis && key.DraftBytes is not null;
-            if (preview || view.SourceHash == key.AcceptedHash) (planformMemoKey, planformMemo) = (key, view);
-            return view;
+            // CurveFor and ApplyPointCommandAsync read this from pool threads (Ruling 303): off the UI thread, build fresh and
+            // leave the memo alone.
+            return Environment.CurrentManagedThreadId == memoThread ? MemoisedPlanform(inspection) : BuildPlanform();
         }
+    }
+
+    private PlanformView MemoisedPlanform(AcceptedInspection inspection)
+    {
+        // The memo fields are UI-thread state; a read from any other thread races them.
+        if (Environment.CurrentManagedThreadId != memoThread)
+            throw new InvalidOperationException($"the Planform memo was touched on thread {Environment.CurrentManagedThreadId}, not the UI thread {memoThread}");
+        var key = PlanformKeyOf(inspection);
+        if (planformMemo is { } held && planformMemoKey == key) return held;
+        var view = BuildPlanform()!;
+        // An accepted view whose bytes the inspection's hash does not name (the session moved before Inspection followed)
+        // is returned and not kept, so a stored view always matches its key.
+        bool preview = !key.IsAnalysis && key.DraftBytes is not null;
+        if (preview || view.SourceHash == key.AcceptedHash) (planformMemoKey, planformMemo) = (key, view);
+        return view;
     }
 
     private PlanformKey planformMemoKey;
