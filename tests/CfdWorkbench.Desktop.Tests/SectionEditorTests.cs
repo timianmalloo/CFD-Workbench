@@ -958,6 +958,64 @@ public static class SectionEditorTests
                 $"{generations[0]}..{generations[^1]} ({generations.Distinct().Count()} distinct), mismatches {broken.Count}");
             if (!broken.IsEmpty) throw new Exception("a phase-locked channel read differs from its phase's fresh build: " + string.Join("; ", broken.Take(3)));
         });
+
+        // Step 3 (F3; E1's rule: the check raises no broadcast): track W's commit window. The field entry's accepted sampling is
+        // held; the twist add-point commit is held after its action (CommitLandingHold), so the session has moved and Inspection
+        // has not; then the sampling lands (RefreshAcceptedAsync -> NotifyLanding -> Notify). Inside that production broadcast
+        // the cached twist channel equals a fresh build.
+        DesktopChecks.Check("Channels_LandingInsideACommitWindow_CacheEqualsFreshBuild", () =>
+        {
+            using var shell = new ShellFixture(1280, 800);
+            var c = shell.Controller;
+            var sampling = new TaskCompletionSource();
+            var landing = new TaskCompletionSource();
+            bool held = false;
+            int samplings = 0;
+            var reads = new List<string>();
+            string before = "", inside = "";
+            void InBroadcast()
+            {
+                string cached = CurveRead(() => c.CurveFor("twist")), fresh = CurveRead(() => c.BuildChannel("twist"));
+                if (inside.Length == 0) inside = fresh;
+                bool moved = c.Inspection?.Authored.Binding.SourceHash != c.ActiveSession.InspectAccepted().Authored.Binding.SourceHash;
+                reads.Add($"{(moved ? "inside" : "outside")} the window: cache {Digest(cached)} {(cached == fresh ? "==" : "!=")} fresh {Digest(fresh)}");
+            }
+            Task commit = Task.CompletedTask;
+            try
+            {
+                c.AcceptedSamplingHold = () => { samplings++; return sampling.Task; };
+                Wait(c.ApplySpanAsync("1400"));
+                WaitUntil(() => { shell.Settle(); return !c.SurfaceUpdating; });
+                _ = c.CurveFor("twist");   // the cache holds the twist view under the key before the commit
+                before = CurveRead(() => c.BuildChannel("twist"));
+                c.CommitLandingHold = () => { held = true; return landing.Task; };
+                commit = c.ApplyPointCommandAsync(new PointCommand.AddPoint("twist", 0.45));
+                WaitUntil(() => held);
+                c.Changed += InBroadcast;
+                try
+                {
+                    sampling.SetResult();
+                    WaitUntil(() => reads.Count > 0);
+                }
+                finally { c.Changed -= InBroadcast; }
+            }
+            finally
+            {
+                c.CommitLandingHold = null;
+                c.AcceptedSamplingHold = null;
+                sampling.TrySetResult();
+                landing.TrySetResult();
+            }
+            Wait(commit);
+            shell.Settle();
+            Console.WriteLine($"MEASURE channel commit window ({samplings} held samplings): F3 fresh before the commit {Digest(before)}, " +
+                $"inside {Digest(inside)}; " + string.Join("; ", reads));
+            if (before == inside) throw new Exception("fixture (F3): the commit did not move the twist channel, so the check tests nothing");
+            if (!reads[0].StartsWith("inside", StringComparison.Ordinal))
+                throw new Exception("fixture: the sampling landed outside the commit window: " + reads[0]);
+            if (reads.Any(read => read.Contains("!=", StringComparison.Ordinal)))
+                throw new Exception("the channel cache differs from a fresh build inside a commit window: " + string.Join("; ", reads));
+        });
     }
 
     /// <summary>The channels CurveFor caches: every editable curve but the rails, which it reads from the Planform.</summary>
