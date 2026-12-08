@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7b2c4910c67cf94f264303f75b7da94d3fb49fd785a90eba2a8b3d0fb6aa4054"
+      "sourceSha256": "e4b269f33a569b80e9eed283ba1d2ac8ed4e8c342ac417f24256d810b98b5f06"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -22105,6 +22105,40 @@ window.DOCS_INDEX = {
       "sourceSha256": "e024f846bb54c0cf335339c4f827c11547e2e7dda0d78c7d2021c65de3f4aee7"
     },
     {
+      "id": "proof-track-q-moving-frame",
+      "path": "docs/proof/track-q-moving-frame/README.md",
+      "title": "Proof - track Q: moving-frame costs (estimates, accepted-state reads, status icon)",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups2-owner",
+      "phase": "",
+      "reviewBy": "2026-12-21",
+      "reviewSuggested": [],
+      "summary": "Track Q's evidence: the split of the 14.8 ms estimate (90 % is the squared-chord integrand's basis jets), the value-only inversion that removes them bit for bit, one read of each accepted-state kind per drag frame, the status icon parsed only on a kind change, the C8 table with its mutants, quiet before/after numbers, gates and ceilings.",
+      "tags": [
+        "proof",
+        "performance",
+        "desktop",
+        "held-drag"
+      ],
+      "links": [
+        {
+          "to": "coordination-readiness-and-frame-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-m-panes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-p-stall-held",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "af05110bb4cd8c4b776781f796c342ea106d16fb0e52c571b012a179ed51d7e8"
+    },
+    {
       "id": "proof-u1fix-red-runs",
       "path": "docs/proof/u1fix-red-runs.md",
       "title": "U1FIX app-shell repair proof",
@@ -27947,5 +27981,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "889caa3e04a6efae4cadf52d2262208a3987ee7f2e3cd1aeb3b54a1871cf881d"
+  "graphSha256": "7ea093db9caf8bed8b18a2d9a53b609ffc75693ee4e8703d9f973de2dbe6da9b"
 };
