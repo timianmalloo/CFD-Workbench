@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>Proof - track S</h1>
+<p>Branch <code>perf/planform-memo-one-broadcast</code>, base main <code>9a845b69</code>. One ARM64 Windows laptop at 200 %, Release builds, one agent alone on the machine. Logs live in the session scratchpad, folder <code>track-s/</code>, outside git.</p>
+<h2>1. D6 inventory (written before any code)</h2>
+<h3>1.1 The getter&#x27;s inputs (<code>WorkbenchController.cs:1670</code>, main)</h3>
+<p><code>Planform =&gt; Inspection is null ? null : Planform.View(!IsAnalysis ? draft?.Bytes ?? ReadView().Source : ReadView().Source, draft is null || IsAnalysis ? &quot;accepted&quot; : &quot;preview&quot;, IsAnalysis ? 0 : draft?.Generation ?? 0)</code>. It reads <code>Inspection</code> (null test), <code>IsAnalysis</code>, the <code>draft</code> field (<code>Bytes</code>, <code>Generation</code>), and the session&#x27;s accepted source through <code>ReadView()</code> (<code>frameReads.Read(&quot;snapshot&quot;, session.Snapshot)</code>, <code>:365</code>).</p>
+<h3>1.2 <code>Planform.View</code> reads only its three arguments (Verified, <code>src/CfdWorkbench.Core/PointModel.cs:49-58</code>)</h3>
+<p>It calls <code>FoilSource.Parse(source)</code>, <code>Project(definition, ...)</code> and <code>parsed.Authored()</code>: functions of the parsed bytes. <code>basis</code> and <code>generation</code> are copied into the record. No static or instance state is read (no static cache in <code>PointModel.cs</code>; grep for <code>static .*Dictionary|Cache|ThreadStatic</code> in the parser and model files is empty).</p>
+<h3>1.3 Writers of the arrays (none writes in place)</h3>
+<ul><li><strong>`draft.Bytes`</strong> (<code>SessionDraft.Bytes</code>, <code>AuthoringSession.cs:46</code>). The controller&#x27;s <code>draft</code> field is assigned whole</li></ul>
+<p>records only: <code>:2288</code>, <code>:2296</code>, <code>:2356</code>, <code>:2389</code>, <code>:3064</code>, <code>:3084</code>, <code>:3294</code>, <code>:3377</code>, <code>:3755</code>, <code>:3803</code>, <code>:4705</code>, <code>:4724</code>, <code>:4889</code>, <code>:4974</code>, <code>:5122</code> (null or a session record). Every record the session hands out is <code>Copy(d) =&gt; d with { Bytes = d.Bytes.ToArray() }</code> (<code>AuthoringSession.cs:1301</code>), a fresh array per snapshot.</p>
+<ul><li><strong>Snapshot `Source`</strong> (<code>SessionView.Source</code>): <code>SnapshotCore</code> builds it from <code>CurrentBytes</code></li></ul>
+<p>(<code>AuthoringSession.cs:704</code>), which decodes the stored base64 chunks into a <strong>new array on every call</strong>.</p>
+<ul><li><strong>In-place write sweep</strong> over <code>src/**/*.cs</code>: element assignment or <code>++/--/+=</code> on <code>Bytes[...]</code>/<code>Source[...]</code>,</li></ul>
+<p><code>AsSpan().Fill/Clear/Reverse/Sort</code>, <code>Array.Fill/Clear/Reverse/Sort/Copy</code> into them, <code>CopyTo(... .Bytes|.Source)</code>, <code>MemoryMarshal</code>: <strong>no match</strong>. Readers that cache by reference already exist (<code>SectionCanvas.cs:556</code>, <code>:566</code>, <code>SectionEditorView.axaml.cs:203</code>).</p>
+<ul><li><strong>Consequence for the key.</strong> <code>draft.Bytes</code> is stable per draft record, so the preview source is keyed by</li></ul>
+<p><strong>reference</strong>. The accepted source is <strong>not</strong>: <code>ReadView().Source</code> is a new array on each read outside a frame scope, so a reference key would never hit. The accepted source is keyed by its content hash, <code>Inspection.Authored.Binding.SourceHash</code>, which every accepted-state change re-reads (<code>Inspection = session.InspectAccepted()</code> at <code>:3065</code>, <code>:3123</code>, <code>:3737</code>, <code>:4119</code>, <code>:4174</code>, <code>:4709</code>, <code>:4742</code>, <code>:4759</code>, <code>:4999</code>, <code>:5103</code>, <code>:5290</code>, <code>:5307</code>; null at <code>:4946</code>).</p>
+<ul><li><code>assume:</code> the session&#x27;s accepted source changes only through controller calls that re-read <code>Inspection</code> before the next</li></ul>
+<p>broadcast. Confirmed by: the memo table rows below (undo, redo, release, file open, section finish) and a stored view is only kept when its <code>SourceHash</code> equals the key&#x27;s hash. Breaks if: a background writer moves the session and a UI read comes before <code>Inspection</code> follows; the memo then shows the revision <code>Inspection</code> describes (one revision behind the session) until the landing re-reads it, where main would show the session&#x27;s newer bytes beside the older <code>Inspection</code>.</p>
+<h3>1.4 Readers and threads</h3>
+<p>Every reader is an Avalonia control, pane or controller method (pointer, key, layout or <code>Render</code> overrides, and the broadcast handlers), so it runs on the UI thread. Counts on main: <code>PlanCanvas.cs</code> 50, <code>ElevationView.cs</code> 10, <code>PropertiesPane.axaml.cs</code> 4, <code>PropertiesView.cs</code> 3, <code>WorkbenchController.cs</code> 3, <code>ModelArea.axaml.cs</code> 2, <code>RebuildPopover.axaml.cs</code> 1, <code>View3d.cs</code> 1 (<code>ShellHost.cs</code>&#x27;s 3 matches are <code>WorkspaceId.Planform</code>, not the getter). None of these files reads it from <code>Task.Run</code> or a thread-pool callback. The memo asserts it runs on the UI thread, and the full harness runs with the assert on (section 6).</p>
+<h3>1.5 The memo key (written before coding)</h3>
+<ul><li><strong>Inputs:</strong> <code>Inspection</code> (null gives null), <code>IsAnalysis</code>, the draft (<code>Bytes</code> by reference, <code>Generation</code>), and the</li></ul>
+<p>accepted source (by <code>Inspection.Authored.Binding.SourceHash</code>).</p>
+<ul><li><strong>Key:</strong> <code>(object Source, string Basis, long Generation, bool IsAnalysis)</code>, where <code>Source</code> is <code>draft.Bytes</code> (reference</li></ul>
+<p>equality) in the preview case and the accepted hash string (ordinal equality) otherwise; <code>Basis</code> and <code>Generation</code> are computed exactly as main&#x27;s getter computes them.</p>
+<ul><li><strong>One entry.</strong> The memo holds the last key and view; a new key replaces it.</li><li><strong>A failed parse is not stored.</strong> Every read rebuilds and throws the same <code>ContractError</code> code, as on main</li></ul>
+<p>(<code>simplify:</code> failures are rare; ceiling: one parse per read of an unparseable draft; upgrade when a count check shows it).</p>
+<ul><li><strong>A view whose `SourceHash` differs from the accepted key&#x27;s hash is returned and not stored</strong> (1.3&#x27;s assumption).</li></ul>
+<h3>1.6 <code>SectionChanged</code> sites (D7; line numbers on main)</h3>
+<p><code>NotifySection()</code> (<code>:3031</code>) raises <code>SectionChanged</code> then <code>Notify()</code> (<code>Changed</code>). It is called 7 times (<code>:2351</code>, <code>:2400</code>, <code>:2517</code>, <code>:3054</code>, <code>:3070</code>, <code>:3087</code>, <code>:4902</code>), not 8 as the plan states (grep of <code>NotifySection();</code>, Verified). <code>SectionChanged</code> alone: <code>:2365</code> (step landed, before the assessment), <code>:2401</code> (cursor moved), <code>:2422</code> (Finish greys at once), directly at <code>:2305</code> (section entered), and <code>:4990</code> (foil closed, then <code>Notify()</code> after a selection check). Subscribers: <code>ModelArea.OnControllerChanged</code> (<code>ModelArea.axaml.cs:474</code>, the same handler as <code>Changed</code>), <code>ShellHost.OnSectionChanged</code> (<code>Shell/ShellHost.cs:481</code>, the strip&#x27;s step report and section chrome). Tests subscribe probes only.</p>
+<h2>2. D8 timing rule (written before any timing run)</h2>
+<ul><li><strong>Load.</strong> A run counts as quiet when its load (the <code>READINESS-LOAD</code> line, the FAIL line&#x27;s load, or the orbit&#x27;s line in</li></ul>
+<p>the same process when the check prints none) is below 3.0 (Ruling 298). A run at or above 3.0 is recorded and does not count, for or against.</p>
+<ul><li><strong>SectionReleaseFreeze alone</strong> (<code>alone.sh</code>): <strong>cleared</strong> when 3 of 3 consecutive quiet alone runs print</li></ul>
+<p><code>PASS Readiness_SectionReleaseFreeze_Under50Ms</code>, and 3 rings of <code>bash tools/readiness-ring.sh</code> exit 0 with the line removed. Any quiet FAIL means not cleared; no re-run clears a FAIL. Not cleared means the line stays, the floor is reported with an attribution whose parts sum within 10 % of the timed block, and a decision request goes to the owner.</p>
+<ul><li><strong>p95 claims (item 5).</strong> Three quiet <code>--perf-ceilings</code> runs before (main&#x27;s code) and three after. The statistic is the</li></ul>
+<p><strong>median of the 3 per-run p95s</strong>, for held and for free. A gain is claimed only when the before-median minus the after-median is <strong>larger than the spread (max - min) of the 3 before runs</strong>; otherwise the result is &quot;no change shown&quot;.</p>
+<ul><li><strong>The measurement is fixed (C9).</strong> No check&#x27;s timed region, sample count, percentile or warm-up changes in the diff.</li></ul>
+<h2>3. Item 1: the memo (red <code>ee4cd211</code>, green <code>e59034e9</code>)</h2>
+<ul><li><strong>Red:</strong> `FAIL Planform_SectionReleaseTurns_OneBuildPerKey Exception: one Planform build per key per turn (main: 33 in the</li></ul>
+<p>release turn, track R2); turn 0 built key 373a939f5893/17e9997/0/cad 19 times; turn 1659994 built key 373a939f5893/2911cc5/1/cad 33 times`. <strong>Green:</strong> 1 build in the only turn that built.</p>
+<ul><li><strong>Key change found by the table.</strong> The first green run failed the &quot;file open (reopen)&quot; row inside a broadcast:</li></ul>
+<p><code>Adopt</code> swaps the session before it re-reads <code>Inspection</code> (<code>WorkbenchController.cs</code> <code>Adopt</code>), so the key also holds the session reference. This was a gap in 1.3.</p>
+<ul><li><strong>Memo table</strong> (<code>Planform_MemoEqualsFreshBuild_ByContent</code>, content comparator, 67 comparisons, 0 mismatches, also run</li></ul>
+<p>inside every <code>Changed</code>/<code>SectionChanged</code>): file open, field entry (span 1400), add station, drag frames 1-3, draft cancel (Esc), release, undo, redo, analysis toggle on/off (workspace and section), section entry, section step landing, failed parse (<code>throws DSL-VERSION</code> on 3 memo reads and the fresh build), reopen. Comparator negative control: 10 of 10 field changes reported; two builds are not record-<code>==</code>.</p>
+<ul><li><strong>Mutants</strong> (scratch, reverted): ignore session - killed by &quot;file open (reopen)&quot;; ignore accepted hash - killed by</li></ul>
+<p>&quot;field entry&quot;; ignore draft bytes - killed by &quot;section entry&quot; (the entry draft has generation 0); ignore IsAnalysis - killed by &quot;analysis toggle on (section)&quot;; never clears - killed by &quot;field entry&quot;. Ignore generation - <strong>equivalent</strong>: every generation step is a new array (<code>Copy</code>), so the bytes reference already differs. Basis has no field: it is a function of draft null and IsAnalysis.</p>
+<ul><li><strong>D6 UI-thread assert: not met.</strong> <code>Dispatcher.UIThread.VerifyAccess()</code> in the getter made</li></ul>
+<p><code>Readiness_SectionReleaseFreeze_Under50Ms</code> throw <code>InvalidOperationException: Cannot perform this operation while dispatcher processing is suspended</code> at fixture open in 3 of 3 <code>--readiness</code> runs; without it the check ran (60.37 ms). The tripping reader is not identified. <code>87fe7ca2</code> replaces the assert with an <code>assume:</code> marker. Open for the owner.</p>
+<h2>4. Item 2: one model-area refresh per landing (red <code>ee4cd211</code>, green <code>1f75fa35</code>)</h2>
+<ul><li><strong>Red:</strong> `FAIL Section_EachLanding_RefreshesModelAreaOnce Exception: one model-area refresh per section broadcast:</li></ul>
+<p>NotifySection:AssessCurrentSectionAsync refreshed the model area 2 times; ...`. <strong>Green:</strong> every site 1.</p>
+<ul><li><strong>Shape.</strong> The two events stay: <code>ShellHost.OnSectionChanged</code> (strip) needs <code>SectionChanged</code> and the panes need</li></ul>
+<p><code>Changed</code>. <code>NotifySection</code> sets <code>ChangedFollows</code> while it raises <code>SectionChanged</code>; <code>ModelArea</code> skips that one and refreshes on <code>Changed</code>. <code>SectionChanged</code> raised alone still refreshes <code>ModelArea</code>.</p>
+<ul><li><strong>Site table</strong> (22 broadcasts, captured inside the last handler of each broadcast; <code>MEASURE section-site</code> lines):</li></ul>
+<p>SectionChanged alone - EnterSectionAsync (x3), QueueSectionStep (x4, Finish greys), ApplySectionStepAsync (x2, step landed), MoveSectionCursorAsync (x2), CloseFoil: 1 refresh on main and branch. NotifySection - AssessCurrentSectionAsync (x5), MoveSectionCursorAsync no-op, CancelSection, FinishSectionAsync refused and done: 2 on main, 1 on the branch. Not exercised: the refused step (<code>ApplySectionStepAsync</code> catch) and recovery resume.</p>
+<ul><li><strong>Captures</strong> (text dump of every named or text-bearing control: panes, status strip, mode bar): 22 of 22 hashes</li></ul>
+<p>identical, main vs branch; main&#x27;s own two runs identical. Each capture also equals the dump after one more forced <code>ModelArea</code> refresh.</p>
+<ul><li><strong>Unsubscribe mutant</strong> (ModelArea not on <code>SectionChanged</code>): killed - <code>SectionChanged:QueueSectionStep: &#x27;Button#ModeFinishButton visible enabled&#x27; then &#x27;visible disabled&#x27;</code>.</li></ul>
+<h2>5. Item 3: reads swept</h2>
+<p>Every whole-view <code>Planform</code> read, R1&#x27;s <code>ElevationView.OnPointerPressed</code> included, now reads the memo; the count check&#x27;s last turn (a Side elevation key and <code>SliceChipName</code>) builds 0 views. No reader changed.</p>
+<h2>6. Item 4: budget (D8 rule) - not cleared</h2>
+<table><thead><tr><th>run</th><th>before (main code) worst ms (load)</th><th>after <code>1f75fa35</code>/<code>87fe7ca2</code> worst ms (load)</th></tr></thead><tbody><tr><td>1</td><td>90.49 (0.34)</td><td>69.16 (1.29)</td></tr><tr><td>2</td><td>87.71 (1.52)</td><td>86.36 (0.51)</td></tr><tr><td>3</td><td>77.20 (0.39)</td><td>61.92 (0.33)</td></tr></tbody></table>
+<p>Plus 60.37 (0.56) in the probe run. All quiet, all FAIL: <strong>not cleared</strong>. The line stays and the pin stays 1. No new attribution was taken (budget stop); R2&#x27;s parts put the remaining turn in two layout+render passes and the step broadcast&#x27;s pane refresh. Decision request below.</p>
+<h2>7. Item 5: keep-green and p95 (D8 rule)</h2>
+<table><thead><tr><th></th><th>before p95 (3 runs)</th><th>median</th><th>spread</th><th>after p95</th><th>median</th><th>gain</th><th>claimed</th></tr></thead><tbody><tr><td>held</td><td>15.37, 14.89, 16.48</td><td>15.37</td><td>1.59</td><td>5.68, 6.46, 5.45</td><td>5.68</td><td>9.69</td><td>yes</td></tr><tr><td>free</td><td>109.97, 108.90, 98.74</td><td>108.90</td><td>11.23</td><td>100.22, 95.19, 85.09</td><td>95.19</td><td>13.71</td><td>yes (by 2.5 ms)</td></tr></tbody></table>
+<ul><li><code>bash tools/readiness-ring.sh</code>: exit 0 (1 ring). <code>--self-test</code>: exit 0, PASS.</li><li><code>bash tools/run-tests.sh</code> at <code>87fe7ca2</code>: <strong>not green.</strong> Core 1090, Analysis 383, Cli 51 pass; Desktop 1053 pass,</li></ul>
+<p>1 fail: <code>FAIL T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged InvalidOperationException: 6 accepted-state reads repeated within a free frame ... frame 9: document.snapshot x8</code>. Alone it passes 3 of 3, so the failure is intermittent. Whether it also happens on main is not measured.</p>
+<h2>8. Correction and resume (2026-12-08, coordinator&#x27;s resume)</h2>
+<ul><li><strong>Correction.</strong> Commit <code>d495b2b1</code>&#x27;s message says a decision request was sent. It was not: <code>coord-decide.py</code> refused</li></ul>
+<p>it for missing flags. The real request is <strong>`req-01M9A73AW8P0E1BKZRPB83CEQM`</strong> (options A/B/C, recommendation and fallback A, deadline 3600 s).</p>
+<ul><li><strong>Pane-refresh failure is an S regression (Verified by bisect).</strong> Full Release Desktop harness, 2 runs each:</li></ul>
+<p><code>ee4cd211</code> (main&#x27;s behaviour + test seam) PASS 2/2; <code>e59034e9</code> (memo) FAIL 2/2; head <code>d495b2b1</code> FAIL 2/2 (and once <code>T_TC_10_PlanDragFrameDrawsThePlanOnce</code>, <code>F1 F2 ...</code>). It passes alone 3/3.</p>
+<ul><li><strong>Cause (partly measured).</strong> The memo adds no session read per access: the key reads only controller fields. A</li></ul>
+<p>scratch probe printing every <code>Notify()</code> during a drag names the extra broadcast: <code>Notify() &lt;- RefreshAcceptedAsync</code> (the accepted-sampling continuation) running inside <code>CheckMovingDragWrites</code>&#x27;s free frames, outside the frame&#x27;s read scope. Its whole pane refresh is the repeated <code>document.snapshot x8, read-runs x7, ...</code>. Free-frame session events: 116 before the memo, 135 after. Why the landing now falls in a free frame is <strong>not shown</strong> (Inferred: the memo shortens UI-thread work, so the drag starts before the sampling lands). No fix is committed and no red is written.</p>
+<ul><li><strong>D6 assert: not met, and the assumption in 1.3/1.4 is false.</strong> A thread-id assert (<code>Environment.CurrentManagedThreadId</code></li></ul>
+<p>against the id captured at construction; no dispatcher call) fails 39 checks in the full harness (64 lines), and the readiness ring exits 1 (<code>the harness exited 70</code>). Off-thread readers: <code>WorkbenchController.CurveFor</code> (<code>WorkbenchController.cs:2083</code>, 28 failures) and <code>ApplyPointCommandAsync</code> (<code>:3968</code>, 4), reached from thread-pool callers. The memo fields are therefore read and written off the UI thread at head: a race. The assert is not committed. Recommended next change: off the UI thread, bypass the memo (build fresh), with a check that reads <code>Planform</code> from <code>Task.Run</code>.</p>
+<ul><li><strong>p95 medians</strong> come from <code>p95.py</code> beside this note (output below), not from hand arithmetic.</li></ul>
+<pre><code>held: before [15.37, 14.89, 16.48] median 15.37 spread 1.59; after [5.68, 6.46, 5.45] median 5.68; gain 9.69 -&gt; claimed
+free: before [109.97, 108.9, 98.74] median 108.90 spread 11.23; after [100.22, 95.19, 85.09] median 95.19; gain 13.71 -&gt; claimed</code></pre>
+<h2>9. Track S2 (Ruling 303): the memo race and the landing inside a drag frame</h2>
+<h3>9.1 The memo race (red <code>ab158005</code>, green <code>92b500f4</code>)</h3>
+<ul><li><strong>Red:</strong> `FAIL Planform_ReadOffTheUiThread_BuildsFreshNotTheMemo Exception: an off-thread Planform read: frame 1 (racing):</li></ul>
+<p>the Planform memo was touched on thread 15, not the UI thread 2<code>. The check reads </code>Planform<code> from </code>Task.Run` while the UI thread runs drag frames, then compares a pool read and the memo with a fresh build by content (section 3&#x27;s comparator). The red commit adds the memo path&#x27;s thread-id check (the id captured at construction; no dispatcher call).</p>
+<ul><li><strong>Green:</strong> off that thread the getter calls <code>BuildPlanform</code> and never reads or writes the memo; the memo path</li></ul>
+<p>(<code>MemoisedPlanform</code>) keeps the check and throws. The full Release Desktop harness with the check on: 1055 pass, 0 fail, 1 skip. S&#x27;s 39 failures are gone because the pool readers (<code>CurveFor</code>, <code>ApplyPointCommandAsync</code>) no longer reach the memo path; the check was not loosened. The section 8 <code>assume:</code> marker is removed.</p>
+<ul><li><strong>Residual (Inferred):</strong> <code>BuildPlanform</code> off the UI thread still reads controller fields (<code>Inspection</code>, <code>draft</code>,</li></ul>
+<p><code>IsAnalysis</code>) that the UI thread replaces by reference, as main&#x27;s getter did before the memo. Not in S2&#x27;s scope.</p>
+<h3>9.2 The landing inside a drag frame (red <code>312f60de</code>, green <code>dff0275b</code>)</h3>
+<ul><li><strong>Reproducer:</strong> <code>Fanout_AnAcceptedSamplingLandingInsideADragFrameFansOutOnce</code> (<code>GestureFanoutTests.cs</code>, <code>--rounded-tips</code>).</li></ul>
+<p>The <code>AcceptedSamplingHold</code> seam holds <code>RefreshAcceptedAsync</code> after its sampling and before it lands. A twist-lane drag commits, an undo starts the sampling (held), a second drag opens its draft, and the hold is released inside the next frame. No timer and no load decide where the landing falls.</p>
+<ul><li><strong>Red on main&#x27;s behaviour (seam only), 2 of 2:</strong> `an accepted sampling landing inside a drag frame: 2 Notify, 2 pane</li></ul>
+<p>refreshes (limit 1/1)`.</p>
+<ul><li><strong>Fix (Ruling 296&#x27;s pattern):</strong> the landing&#x27;s post-await <code>Notify</code> calls (success and <code>ContractError</code>) go through</li></ul>
+<p><code>NotifyLanding</code>. Outside a gesture it is <code>Notify</code>. During one it sets a flag; the next frame&#x27;s <code>Notify</code> clears it, and a gesture end that raises no <code>Notify</code> of its own (a section gesture&#x27;s Escape returns without one) gets one posted.</p>
+<ul><li><strong>Captures</strong> (SHA-256 of the shell&#x27;s control-text dump, <code>\d+ ms</code> normalised): after the next frame <code>5B5524E7CF1A</code>, after</li></ul>
+<p>release <code>E2204FEC18B9</code>, after the surface settles <code>E2204FEC18B9</code> - identical on main&#x27;s behaviour (2 runs) and with the fix.</p>
+<ul><li><strong>Mutant:</strong> the landing&#x27;s <code>Notify</code> restored - killed: <code>2 Notify, 2 pane refreshes (limit 1/1)</code>. Reverted.</li><li><strong>Subscribers of `Changed`</strong> (grep <code>Changed +=</code> over <code>src/</code>): <code>ShellHost.OnControllerChanged</code> (panes, status strip, mode</li></ul>
+<p>bar), <code>ModelArea.OnControllerChanged</code>, <code>MainWindow.OnWorkbenchChanged</code>, <code>NativeMenuBuilder.Sync</code>, <code>SetupWorkspaceView.OnControllerChanged</code>, <code>SweepsWorkspaceView.OnControllerChanged</code>. None reads the landing&#x27;s state (<code>Frame</code>, <code>Provenance</code>, the status text) between frames: each gets it at the next point-drag frame (each frame calls <code>Notify</code>) or at the gesture&#x27;s end (<code>Notify</code> on release, cancel and refusal; the posted <code>Notify</code> otherwise). The landing raises no narrower event, so no subscriber had a second path to lose.</p>
+<ul><li><strong>Not covered by a check:</strong> the posted <code>Notify</code> for a gesture end that raises none (a section drag ended by Escape</li></ul>
+<p>after a deferred landing). No mutant was run against it.</p>
+<h3>9.3 Close</h3>
+<ul><li><strong>3 full Release Desktop harness runs at `dff0275b`:</strong> 1056/0/1, 1055/2/1, 1056/0/1 (pass/fail/skip).</li></ul>
+<p><code>T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged</code> and <code>T_TC_10_PlanDragFrameDrawsThePlanOnce</code> passed 3 of 3. Run 2 failed <code>T_TC_10_PlanHeldFramesDoNoViewWorkAndReleaseAtTheLimit</code> (<code>27 held frames after the first refreshed the panes 0 times and drew 1 surfaces, expected 0 and 0</code>), so <code>--rounded-tips</code> exited 1. It is a surface draw, not a <code>Notify</code>, and is not one of Ruling 303&#x27;s checks. Whether it is S2&#x27;s is <strong>not measured</strong> (1 of 3 here, 0 in the run-tests and the race-fix runs); open for the owner.</p>
+<ul><li><strong>p95 (D8 rule, `p95.py`, S&#x27;s before logs, 3 quiet `--perf-ceilings` runs at `dff0275b`):</strong></li></ul>
+<pre><code>held: before [15.37, 14.89, 16.48] median 15.37 spread 1.59; after [5.67, 6.95, 8.14] median 6.95; gain 8.42 -&gt; claimed
+free: before [109.97, 108.9, 98.74] median 108.90 spread 11.23; after [99.19, 102.75, 113.34] median 102.75; gain 6.15 -&gt; no change shown</code></pre>
+<p>S&#x27;s held claim still holds. S&#x27;s free claim <strong>no longer holds</strong> under the rule: the gain (6.15 ms) is below the before spread (11.23 ms).</p>
+<ul><li><strong>Readiness ring:</strong> <code>bash tools/readiness-ring.sh</code> exit 0, <code>READINESS-COUNTS pass=104 fail=0 miss=0 skip=0</code>, wall 116 s.</li></ul>
+<p>It printed <code>LISTED-STALE Readiness_SectionReleaseFreeze_Under50Ms passed</code>; the line stays listed (Ruling 303; clearing it is not S2&#x27;s scope and one pass is not S&#x27;s 3-of-3 rule).</p>
+<ul><li><strong>`bash tools/run-tests.sh`:</strong> TESTS-GREEN 419 s - Core 1090, Desktop 1057, Analysis 383, Cli 51 passed, 0 failed;</li></ul>
+<p>Python 16 ran.</p></main></body></html>

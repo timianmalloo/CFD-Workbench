@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1fa6079c9150e604ea611525f4421e449f2cb4de8709e915208b8c2045838b18"
+      "sourceSha256": "74cef284ccee79a86d290fa3f1b21d7dfe4ff233939d5bceffa25f0f42689b0c"
     },
     {
       "id": "domain-experts",
@@ -22240,6 +22240,42 @@ window.DOCS_INDEX = {
       "sourceSha256": "95ee6acb368f24bd9f3765a8dccfd475036de07e8c50ae683d5a228e306d0906"
     },
     {
+      "id": "proof-track-s-planform-broadcast",
+      "path": "docs/proof/track-s-planform-broadcast/README.md",
+      "title": "Proof - track S: Planform memo and one model-area refresh per section landing",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-21",
+      "reviewSuggested": [],
+      "summary": "Track S's evidence: the D6 inventory and the memo key written before coding, the D8 timing rule written before any timing run, the red counts, the memo correctness table and mutants, the per-site broadcast table, and the budget runs.",
+      "tags": [
+        "proof",
+        "performance",
+        "desktop",
+        "readiness",
+        "section-editor",
+        "controller"
+      ],
+      "links": [
+        {
+          "to": "coordination-controller-and-stall-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-r2-section-release",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-r1-view3d",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "041fd8ee8bff7e799b4727d669a108c6a10ef7f7d62f194368a8f29cea84de59"
+    },
+    {
       "id": "proof-track-v-join-hardening",
       "path": "docs/proof/track-v-join-hardening/README.md",
       "title": "Track V: readiness-step timeout and cube-click diagnostics",
@@ -28123,5 +28159,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "7d9e351a64d19c244842facb59d3e62cc5e4a6cde3ba498a4f37b9aef8b27fb9"
+  "graphSha256": "5b5dc55ed235cbc415d487d60763b7dc842e394e66282dc8cfe0255ce65c9cdc"
 };

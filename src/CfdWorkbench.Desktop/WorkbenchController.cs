@@ -1667,9 +1667,67 @@ public sealed class WorkbenchController : IDisposable
     public (SurfaceSide Side, double ChordX, double DeviationMeters, double LimitMeters)? SectionRefitRefusal { get; private set; }
     public (string Profile, double DeviationMeters, double LimitMeters, double Eta)? SectionMatchRefusal { get; private set; }
     public WingEstimates? Estimates { get; private set; }
-    public PlanformView? Planform => Inspection is null ? null : CfdWorkbench.Core.Planform.View(
-        !IsAnalysis ? draft?.Bytes ?? ReadView().Source : ReadView().Source,
-        draft is null || IsAnalysis ? "accepted" : "preview", IsAnalysis ? 0 : draft?.Generation ?? 0);
+    /// <summary>
+    /// The plan view, memoised per <see cref="PlanformKey"/> on the UI thread (track S, Ruling 302): a release turn read it 33
+    /// times, each a parse and a whole-view build. A failed parse is not stored, so every read throws the same code.
+    /// </summary>
+    public PlanformView? Planform
+    {
+        get
+        {
+            if (Inspection is not { } inspection) return null;
+            // CurveFor and ApplyPointCommandAsync read this from pool threads (Ruling 303): off the UI thread, build fresh and
+            // leave the memo alone.
+            return Environment.CurrentManagedThreadId == memoThread ? MemoisedPlanform(inspection) : BuildPlanform();
+        }
+    }
+
+    private PlanformView MemoisedPlanform(AcceptedInspection inspection)
+    {
+        // The memo fields are UI-thread state; a read from any other thread races them.
+        if (Environment.CurrentManagedThreadId != memoThread)
+            throw new InvalidOperationException($"the Planform memo was touched on thread {Environment.CurrentManagedThreadId}, not the UI thread {memoThread}");
+        var key = PlanformKeyOf(inspection);
+        if (planformMemo is { } held && planformMemoKey == key) return held;
+        var view = BuildPlanform()!;
+        // An accepted view whose bytes the inspection's hash does not name (the session moved before Inspection followed)
+        // is returned and not kept, so a stored view always matches its key.
+        bool preview = !key.IsAnalysis && key.DraftBytes is not null;
+        if (preview || view.SourceHash == key.AcceptedHash) (planformMemoKey, planformMemo) = (key, view);
+        return view;
+    }
+
+    private PlanformKey planformMemoKey;
+    private PlanformView? planformMemo;
+    private readonly int memoThread = Environment.CurrentManagedThreadId;
+
+    /// <summary>
+    /// Every input <see cref="BuildPlanform"/> reads (track S, docs/proof/track-s-planform-broadcast §1.5). The draft's bytes
+    /// compare by reference: the session hands out a fresh array per draft record and nothing writes one in place. The
+    /// accepted source compares by its session (an open swaps it before Inspection follows) and its hash, because each
+    /// snapshot decodes a new array.
+    /// </summary>
+    private readonly record struct PlanformKey(AuthoringSession Session, string AcceptedHash, byte[]? DraftBytes, long DraftGeneration, bool IsAnalysis)
+    {
+        public override string ToString() => string.Create(CultureInfo.InvariantCulture,
+            $"{AcceptedHash[..Math.Min(12, AcceptedHash.Length)]}/{(DraftBytes is null ? "-" : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(DraftBytes).ToString("x", CultureInfo.InvariantCulture))}/{DraftGeneration}/{(IsAnalysis ? "analysis" : "cad")}");
+    }
+
+    private PlanformKey PlanformKeyOf(AcceptedInspection inspection) =>
+        new(session, inspection.Authored.Binding.SourceHash, draft?.Bytes, draft?.Generation ?? 0, IsAnalysis);
+
+    /// <summary>Test seam: called with the key of each <see cref="PlanformView"/> built, so a check counts builds per key.</summary>
+    internal Action<string>? PlanformBuilt { get; set; }
+
+    /// <summary>Parses the source and builds the plan view from scratch, every call.</summary>
+    internal PlanformView? BuildPlanform()
+    {
+        if (Inspection is not { } inspection) return null;
+        PlanformBuilt?.Invoke(PlanformKeyOf(inspection).ToString());
+        return CfdWorkbench.Core.Planform.View(
+            !IsAnalysis ? draft?.Bytes ?? ReadView().Source : ReadView().Source,
+            draft is null || IsAnalysis ? "accepted" : "preview", IsAnalysis ? 0 : draft?.Generation ?? 0);
+    }
     public GestureState Gesture
     {
         get;
@@ -1678,6 +1736,8 @@ public sealed class WorkbenchController : IDisposable
             field = value;
             // The preview belongs to a live drag: release, Escape, a refusal or a new gesture clear it.
             if (value != GestureState.Dragging) GestureCrossing = null;
+            if (value is GestureState.Idle or GestureState.Busy && landingDeferred)
+                Dispatcher.UIThread.Post(() => { if (landingDeferred) Notify(); });
             if (value is not (GestureState.Dragging or GestureState.Nudging))
             {
                 GestureLimit = null; announcedLimit = null; stripBeforeHold = null;
@@ -3028,9 +3088,18 @@ public sealed class WorkbenchController : IDisposable
         if (had && !disposed) PreviewChanged?.Invoke();
     }
 
+    /// <summary>
+    /// True while <see cref="NotifySection"/> raises <see cref="SectionChanged"/> with <see cref="Changed"/> to follow in the same
+    /// call, so a view that refreshes on both skips this one (track S, Ruling 302). False when SectionChanged is raised alone,
+    /// and when a Notify already running means Changed will not follow.
+    /// </summary>
+    internal bool ChangedFollows { get; private set; }
+
     private void NotifySection()
     {
-        RaiseSectionChanged();
+        ChangedFollows = !isNotifying;
+        try { RaiseSectionChanged(); }
+        finally { ChangedFollows = false; }
         Notify();
     }
 
@@ -5018,6 +5087,7 @@ public sealed class WorkbenchController : IDisposable
             }
             var frame = await Task.Run(() => Sample(inspected.Geometry.Certificate, inspected.Authored.Binding.SourceHash,
                 "accepted", eta, linked.Token), linked.Token);
+            if (AcceptedSamplingHold is { } hold) await hold();
             if (version != stateVersion || Inspection?.Authored.Binding.SourceHash != frame.SourceHash || interiorEta != frame.InteriorEta) return;
             Frame = acceptedFrame = frame;
             Provenance = draft is null ? "accepted" : "draft — accepted geometry shown";
@@ -5026,13 +5096,27 @@ public sealed class WorkbenchController : IDisposable
             if (!preserveStatus)
                 statusSlot.TryReplace(placeholder,
                     $"{SectionDraftPrefix()}Accepted η {eta:G3} slice; 15 measured display points in {frame.ElapsedMilliseconds:F0} ms. Segment interpolation error is Not assessed.");
-            Notify();
+            NotifyLanding();
         }
         catch (OperationCanceledException) { }
         catch (ContractError error) when (error.Code == "GEOMETRY-CANCELLED") { }
-        catch (ContractError error) { Status = Labels.DrawFailed(DraftStationName(), error.Code); Notify(); }
+        catch (ContractError error) { Status = Labels.DrawFailed(DraftStationName(), error.Code); NotifyLanding(); }
         finally { if (ReferenceEquals(activeSampling, linked)) activeSampling = null; }
     }
+
+    // A sampling that lands during a gesture raised a second full broadcast inside the gesture's frame
+    // (TIMER-BROADCAST-INSIDE-A-GESTURE-FRAME, Ruling 303, as Ruling 296 for the surface timer). Then its state waits for
+    // the next frame's Notify, or for the gesture's end: an end that raises no Notify of its own gets one posted.
+    private void NotifyLanding()
+    {
+        if (Gesture is GestureState.Idle or GestureState.Busy) Notify();
+        else landingDeferred = true;
+    }
+
+    private bool landingDeferred;
+
+    /// <summary>Test seam: awaited after the accepted sampling, before it lands, so a check can land it inside a gesture.</summary>
+    internal Func<Task>? AcceptedSamplingHold { get; set; }
 
     private static DisplayFrame Sample(GeometryCertificate certificate, string sourceHash, string provenance, double interiorEta, CancellationToken cancellation)
     {
@@ -5211,6 +5295,7 @@ public sealed class WorkbenchController : IDisposable
         // UI-LIFETIME: a callback queued before Dispose (the 250 ms surface timer, a command's finally) still runs after
         // it; a disposed controller notifies no view, because every view read would hit the closed session (DOC-CLOSED).
         if (disposed || isNotifying) return;
+        landingDeferred = false;
         isNotifying = true;
         var window = fanoutWindow;
         long started = window is null ? 0 : Stopwatch.GetTimestamp();

@@ -471,7 +471,7 @@ public partial class ModelArea : UserControl
     {
         if (controllerSubscribed) return;
         source.Changed += OnControllerChanged;
-        source.SectionChanged += OnControllerChanged;
+        source.SectionChanged += OnSectionChanged;
         source.LayersChanged += RefreshLayerNames;
         source.CombChanged += OnCombChanged;
         source.SurfaceChanged += OnSurfaceChanged;
@@ -482,11 +482,19 @@ public partial class ModelArea : UserControl
     {
         if (!controllerSubscribed) return;
         source.Changed -= OnControllerChanged;
-        source.SectionChanged -= OnControllerChanged;
+        source.SectionChanged -= OnSectionChanged;
         source.LayersChanged -= RefreshLayerNames;
         source.CombChanged -= OnCombChanged;
         source.SurfaceChanged -= OnSurfaceChanged;
         controllerSubscribed = false;
+    }
+
+    // A section landing raises SectionChanged and then Changed in one call, and Changed refreshes this area, so the area
+    // refreshes once per landing (track S, Ruling 302). SectionChanged raised alone still refreshes it.
+    private void OnSectionChanged()
+    {
+        if (controller is { ChangedFollows: true }) return;
+        OnControllerChanged();
     }
 
     // The comb plate's place (design section 6, C11): the corner of the viewport that covers no rail, tooth, point or chip.

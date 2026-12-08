@@ -3390,3 +3390,32 @@ not added to every-push checks. This register remains an always-loaded control.
 - **Control (rung: mutation run):** `docs/proof/track-v-join-hardening/mutants.sh` kills the env mutant.
 
 **Cube-face click flake — diagnostics added · 2026-12-08 · Open (characterized), follows the 2026-12-08 instance entry.** `View3d_CubeFaceClick_PresetOrthographicAndAnnounced` now prints the camera before and after, view size, click point, the face and the face button under it, and every face's corners for both clicks (track V). A planted failure shows the click point reports `button S` although the check calls it "off its centre button" (Inferred lead). The shared fixture's state from `RenderedChecks` and `NavigationChecks` is not fully restored (window size, hover, capture, focus), so the flake may depend on check order. No fix, retry or tolerance change.
+
+## 2026-12-08 round — the Planform memo and one model-area refresh per landing (track S, docs/proof/track-s-planform-broadcast)
+
+**GETTER-WORK-FOR-A-NULL-CHECK — Planform memo · 2026-12-08 · Mitigated (track S).** `WorkbenchController.Planform` is memoised on the key (session, accepted hash, draft bytes by reference, draft generation, IsAnalysis). One section-release turn builds one view instead of 33.
+- **Instance:** `FAIL Planform_SectionReleaseTurns_OneBuildPerKey ... built key ... 33 times` at `ee4cd211`; green at `e59034e9`.
+- **Sweep:** every whole-view reader (PlanCanvas 50, ElevationView 10, panes) now hits the memo; R1's `ElevationView.OnPointerPressed` read included. The table caught one window that the D6 inventory missed: `Adopt` swaps the session before `Inspection` follows, so the session is in the key.
+- **Control (rung: automated check):** `Planform_MemoEqualsFreshBuild_ByContent` (content comparator with a per-field negative control) kills 5 of 6 scratch mutants; ignoring the generation is equivalent.
+
+**DOUBLE-BROADCAST-PER-LANDING · 2026-12-08 · Mitigated (track S); the freeze stays open.** `ModelArea` refreshes once per `NotifySection` (it skips `SectionChanged` when `ChangedFollows`).
+- **Instance:** `FAIL Section_EachLanding_RefreshesModelAreaOnce ... refreshed the model area 2 times` at `ee4cd211`; green at `1f75fa35`.
+- **Sweep:** 22 site captures (enter, queue, step landing, cursor move, no-op cursor, assessment, cancel, finish refused, finish, close) are byte-identical with main.
+- **Control (rung: automated check):** the same check; the scratch mutant that unsubscribes `ModelArea` from `SectionChanged` is killed at the QueueSectionStep row.
+
+**ASSERT-THAT-BREAKS-A-MODE — a thread assert in a getter broke every --readiness run · 2026-12-08 · Open (track S).** `Dispatcher.UIThread.VerifyAccess()` in the memo made `Readiness_SectionReleaseFreeze_Under50Ms` throw `Cannot perform this operation while dispatcher processing is suspended` at fixture open (3 of 3 runs). It passed in `--harness` mode, and without the assert the check ran. The reader or mode that trips it is not identified. The assert was replaced by an `assume:` marker (`87fe7ca2`).
+- **Control:** none yet (a memoir until the reader is found and a check pins it).
+
+## 2026-12-08 round — the memo race and the landing inside a drag frame (track S2, Ruling 303, docs/proof/track-s-planform-broadcast §9)
+
+**TIMER-BROADCAST-INSIDE-A-GESTURE-FRAME — instance: the accepted-sampling landing · 2026-12-08 · Mitigated (track S2).** `RefreshAcceptedAsync`'s continuation (the accepted sampling an undo, redo or commit command starts) called `Notify` when it landed. A drag started before it landed took that `Notify` inside a frame: `T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged` failed 2/2 at S's memo commit, because the memo shortened the UI work so the drag began first (Inferred by S; the timing is no longer needed to reproduce it).
+- **Instance:** `FAIL Fanout_AnAcceptedSamplingLandingInsideADragFrameFansOutOnce InvalidOperationException: an accepted sampling landing inside a drag frame: 2 Notify, 2 pane refreshes (limit 1/1)` at `312f60de` (main's behaviour plus the `AcceptedSamplingHold` seam), 2 of 2; green at `dff0275b`.
+- **Fix (Ruling 296's pattern):** `NotifyLanding` - outside a gesture `Notify`; during one the landing's state waits for the next frame's `Notify` or the gesture's end, and an end that raises no `Notify` gets one posted.
+- **Sweep:** the landing's two post-await `Notify` calls (success and `ContractError`) both go through `NotifyLanding`; the pre-await `Notify`s are synchronous with their caller, not landings. The surface timer was Ruling 296. Other `await` continuations that end in `Notify` during a gesture (open, preview, section assessment) are not swept here (Inferred: most cancel or refuse during a gesture; not measured).
+- **Control (rung: automated check):** the check above holds the landing with a seam, so it is deterministic (no load, no timing luck); the mutant that restores the landing's `Notify` is killed (2 Notify, 2 pane refreshes).
+
+**MEMO-ON-A-GETTER-READ-OFF-THREAD · 2026-12-08 · Mitigated (track S2).** A memo added to a property getter on the assumption that "every reader is a control, so the UI thread" was read and written from pool threads (`WorkbenchController.CurveFor`, `ApplyPointCommandAsync`, reached from `Task.Run`). Two unsynchronised fields (key and view) can then pair a key with another key's view. The D6 inventory listed readers by file, not by the thread of each call path, so the pool callers inside the controller were missed.
+- **Instance:** S's uncommitted thread-id assert failed 39 harness checks; `FAIL Planform_ReadOffTheUiThread_BuildsFreshNotTheMemo Exception: an off-thread Planform read: frame 1 (racing): the Planform memo was touched on thread 15, not the UI thread 2` at `ab158005`; green at `92b500f4`.
+- **Fix:** off the thread captured at construction the getter builds fresh and never touches the memo; the memo path keeps its thread-id check (it throws), and the full Release Desktop harness is green with it on.
+- **Control (rung: automated check + a fail-fast assert):** the check reads `Planform` from `Task.Run` while the UI thread runs drag frames and compares by content with a fresh build; the assert turns any new off-thread route to the memo into a failing check rather than a silent race.
+- **Prevent:** a memo on a getter states its thread rule in code (an assert or a bypass), never in an `assume:` comment; the inventory lists threads per call path (grep `Task.Run` bodies for the getter's callers), not per file.
