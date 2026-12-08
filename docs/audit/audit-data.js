@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T06:22:40Z",
+  "generated": "2026-12-08T07:18:30Z",
   "audit": [
     {
       "actor": null,
@@ -48614,6 +48614,28 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T06:12:05Z",
       "duration_seconds": 635.0
+    },
+    {
+      "id": "al-01M9A89ARFB8KMA5496WFYZWEQ",
+      "shortname": "track-s-planform-broadcast",
+      "datetime": "2026-12-08T07:18:30Z",
+      "session": "track-s",
+      "prompt": "Track S: Planform memo and one broadcast per landing (Ruling 302), then the coordinator's resume (request, pane-refresh regression, D6 assert, p95 script)",
+      "summary": "Memo 33->1 builds/turn and one ModelArea refresh per landing landed; freeze not cleared (61.9-86.4 ms), request req-01M9A73AW8P0E1BKZRPB83CEQM; memo causes T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged to fail in full runs (bisect, unfixed); Planform is read off the UI thread (CurveFor, ApplyPointCommandAsync), so the memo races; branch not joinable",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-s-planform-broadcast/README.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Track S exit evidence items 1-5, D5-D8",
+      "done_when": "ring exit 0, TESTS-GREEN, proof note, register, audit committed",
+      "started_at": "2026-12-08T06:57:39Z",
+      "duration_seconds": 1251.0
     }
   ],
   "changes": [
