@@ -91,13 +91,75 @@ phases); the UI thread moves the draft only between barriers.
 
 The red commit also extracts `BuildChannel` (the miss path, unchanged in behaviour) as the fresh-build oracle.
 
-## Status at the budget stop (64 tool calls)
-- **Done:** inventory and sweep table (`71cd42cb`); F1 red (`f8d6242d`).
-- **Not done:** F1 green (off-thread branch) and F2; F3/step-3 red and fix (F4, F5); the `sectionViews` red and fix; F6
-  mutants (script ready in the scratch folder, `zmutants.py`); F8; close gates (`zclose.sh`); register; closing audit.
-- **The tree's head is red on purpose** (the assert is on, the off-thread branch is not): do not join it as it stands.
-- **Fixture lesson:** in the section-editor suite the UI thread has a `SynchronizationContext`, so a blocking
-  `GetAwaiter().GetResult()` on a controller task deadlocks (two hung runs). Use the pumping `Wait(task)`.
+**F1 green, `6958644d`.** Off the UI thread `CurveFor` calls `BuildChannel`, which reads `session.Snapshot()` directly:
+neither the cache nor `ReadView`'s frame scope (`FrameReads`, also UI-thread state) is touched. The cache path
+(`CachedChannel`) keeps the thread-id assert. `PASS Channels_ReadOffTheUiThread_BuildsFreshNotTheCache`.
+
+**F2 guard (same commit):** `PASS Channels_BarrierReads_EqualThePhaseSnapshot`;
+`MEASURE channels barrier: 8 pool readers and the UI thread, 50 phases, draft generations -1..49 (50 distinct), mismatches 0`.
+Generation -1 is phase 0, before the drag's first frame makes a draft.
+
+**Fixture lesson:** in the section-editor suite the UI thread has a `SynchronizationContext`, so a blocking
+`GetAwaiter().GetResult()` on a controller task deadlocks (two hung runs before the red). Use the pumping `Wait(task)`.
+
+## 3. Step 3: the lagging key (F3, red `93d9b646`, green `70f1931b`)
+`Channels_LandingInsideACommitWindow_CacheEqualsFreshBuild` reuses track W's window: the field entry's accepted sampling is
+held, the twist add-point (`ApplyPointCommandAsync`, a pool commit) is held by `CommitLandingHold` after its action, then
+the sampling is released and lands through the production `Notify`. The check raises no broadcast.
+- **F3:** the content moves. Fresh build before the commit `ACC5FB31065D`, inside the window `F2E2EE4EAD2B`.
+- **Red:** `FAIL Channels_LandingInsideACommitWindow_CacheEqualsFreshBuild Exception: the channel cache differs from a fresh build inside a commit window: inside the window: cache ACC5FB31065D != fresh F2E2EE4EAD2B` (one held sampling).
+- **Fix:** `ChannelKey(Session, AcceptedId = session.CurrentAcceptedId, DraftId, DraftGeneration, IsAnalysis)`, every
+  input `BuildChannel` reads (section 1.1). Inspection's hash is no longer in it.
+- **Green:** `inside the window: cache F2E2EE4EAD2B == fresh F2E2EE4EAD2B`.
+- **F4:** the key and the bytes are not read from one snapshot, so the id is re-read after the build, and the view is
+  stored only if it still equals the key's id. `Channels_CommitBetweenKeyAndBuild_NotStored` commits through the
+  `ChannelKeyRead` seam between the key read and the build, then undoes; the undo brings the old id back (`07c009a3...`
+  before, `2caf6bf9...` moved, `07c009a3...` after), so a wrongly stored view would answer it. Green:
+  `cache 3FC27A3220F7 == fresh 3FC27A3220F7`.
+- **F5:** the fix changes **only the channel key**. `SourceKey()` is unchanged and keeps one reader, the surface request
+  (`RequestSurfaceIfChanged`; section 6 rules it out). `Planform_SectionReleaseTurns_OneBuildPerKey`, the Planform memo
+  checks and `Inspection_FollowsTheSession_OnEveryCommitPath` pass beside the channel checks (11 PASS, 0 FAIL);
+  `GestureFanoutTests` run in the full gates (section 5).
+
+## 4. F6 mutants (scratch `zmutants.py`, each applied to `70f1931b`, built Release, run, reverted)
+| mutant | result |
+|---|---|
+| M1 key without the session's accepted id (the mirror's id) | killed: `FAIL Channels_LandingInsideACommitWindow_CacheEqualsFreshBuild ... cache ACC5FB31065D != fresh F2E2EE4EAD2B` |
+| M2 the off-thread branch removed | killed: `FAIL Channels_ReadOffTheUiThread_BuildsFreshNotTheCache ... the channel cache was touched on thread 11, not the UI thread 2`; also `FAIL Channels_BarrierReads_EqualThePhaseSnapshot` |
+| M3 the cache disabled | killed: `FAIL Channels_OneBuildPerKeyPerTurn ... settled: 3 builds of dihedral@ChannelKey { ... }` |
+| M4 `draft.Generation` dropped from the key | **survived.** No channel check failed. The run's only FAIL line was a selector line (`SectionViews_ matched no check`), not a kill. A rail drag does not change a channel's content, and the twist-drag rows added at `1baeea1f` measured the same twist content in frames 1 and 2 (`F2E2EE4EAD2B`), so no path the checks drive tells the generation apart. Residual risk, below. |
+| M5 a view stored when its id does not match | killed: `FAIL Channels_CommitBetweenKeyAndBuild_NotStored ... cache F5CC73C6C605 != fresh 3FC27A3220F7` |
+
+## 5. F8 and the close
+- **F8:** `Channels_CacheEqualsFreshBuild_ByContent`, every channel, settled and inside every `Changed`/`SectionChanged`
+  broadcast, over file open, field entry, add station, twist add-point, rail drag frames, Esc, release, a twist drag and
+  Esc, undo, redo, the analysis toggle, section entry and landing, the toggle in section, and reopen: 237 comparisons, 0
+  mismatches. It was added with the fix (`70f1931b`), not red first: it is the settled guard, as the Planform check is.
+- **Close gates (`zclose.sh` at `4bfef12f`, Release rebuilt first):**
+  - perf ceilings: exit 0, `PASS T_TC_Perf_PlanHeldDragFrameMeasured`, held p95 8.17 ms (ceiling 14.2), free p95 101.15 ms
+    (ceiling 138.1);
+  - readiness ring: exit 0, `READINESS-COUNTS pass=104 fail=0 miss=0 skip=0 exit=0` (`LISTED-STALE
+    Readiness_SectionReleaseFreeze_Under50Ms passed`, not this track's);
+  - `run-tests.sh`: **TESTS-RED** (412 s). Core 1093 pass; Desktop 1064 pass, 1 skip, 4 failed, all from `--views --part=1/2`:
+    `FAIL ElevationView_DoubleClickOnTwistCurve_AddsPoint Exception: Twist add did not select the new point` and
+    `FAIL Elevation_AutomationPeers_BandGroupChannelNamesCarryValueAndUnit Exception: twist child: expected Twist, point 5 of 7, ... actual Twist, point 5 of 8`
+    (the other two are the suite exit and the harness exit).
+- **The regression is this track's (Verified).** Both fail 2 of 2 alone at the head. Bisect: the controller of `6958644d`
+  (F1 green) passes both, and `70f1931b` (the key fix) fails both. One hypothesis was tested and **falsified**: that
+  `ReadView()`'s frame scope hands back a pre-commit snapshot under the new id. Building only from a snapshot whose id
+  matches the key left both failures unchanged; the probe was reverted. **The mechanism is not identified.** The twist add
+  from the elevation view does not select its new point, which means `ChannelPointExists` (via `CurveFor`) does not see
+  the point when the selection is reconciled.
+- **Do not join `fix/channel-cache-key` as it stands.** Next step: a probe on `CachedChannel` (key, stored or not, point
+  count) across the elevation double-click's `AddAtAsync` (`ElevationView.cs:918`).
+
+## Residual risk
+- **M4 survives:** a key without the draft generation is not seen by any check. The key keeps the generation because
+  `Channels.View` takes it as an input. Next control: a channel drag that changes the channel's content per frame.
+- **The F4 guard compares ids, not bytes:** a commit and an undo both inside one build would pass it (ABA). It is not
+  reproduced and needs two pool commits inside one UI-thread build.
+- **The pool reader is a harness shape** (a command awaited off the UI context); no production path is shown to reach it.
+- **`sectionViews` (`:239`) has the same lagging key; it is track Z2.**
 
 ## 6. F7 sweep
 Root `src/CfdWorkbench.Desktop/**/*.cs`, token set `Dictionary<`, `Key;`, `memo`, `cache`, `SourceKey(`, `.SourceHash`,
@@ -105,8 +167,10 @@ Root `src/CfdWorkbench.Desktop/**/*.cs`, token set `Dictionary<`, `Key;`, `memo`
 prints one row per matching line (348 rows at `6cceb697`) and exits 1 if a store row has no verdict.
 - **294 read rows:** the line reads or passes the value and stores nothing keyed on it.
 - **54 store rows:** a field that holds a value. Each has a verdict in `VERDICTS` (`--fields` prints them).
-- **To fix, red first:** `channelViews`/`channelViewsKey` (the subject) and **`sectionViews`** (`:239`): `SectionViewKey`
-  (`:5301`) names Inspection's accepted id and hash, and the value is `session.ProfileAt` (`:4715`), the live session.
-- **Ruled out, the three named rows:** `surfaceKey` (`:294`) is a request gate, not a stored value, and the request reads
-  the live session; `analysisProjectionKey` (`:329`) is keyed by the live snapshot's freshness key; `sectionViews` is fixed.
+- **Fixed, red first:** `channelViews`/`channelViewsKey` (red `93d9b646`, green `70f1931b`).
+- **To fix, Z2:** **`sectionViews`** (`:239`): `SectionViewKey` (`:5301`) names Inspection's accepted id and hash, and the
+  value is `session.ProfileAt` (`:4715`), the live session. Not in this run.
+- **Ruled out, the other two named rows:** `surfaceKey` (`:294`) is a request gate, not a stored value, and the request
+  reads the live session; `analysisProjectionKey` (`:329`) is keyed by the live snapshot's freshness key.
+- The sweep re-run at the head counts more rows (the track's own lines); every store row still has a verdict.
 - **Outside the root:** none registered yet.

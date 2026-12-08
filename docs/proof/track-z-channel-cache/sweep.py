@@ -17,7 +17,7 @@ FIELD = re.compile(r"^\s*(private|internal|protected|public)\s+(static\s+)?(read
 # Verdicts for every store row: (file name, field) -> verdict. See README section 6.
 WIDGETS = "ruled out: maps controls or view state; no value derived from the document"
 STATIC = "ruled out: a static table or resource; no key"
-FIX = "FIX: keyed on Inspection (a lagging mirror), filled from the live session; red first (README section 6)"
+FIX = "fixed (track Z, red 93d9b646, green 70f1931b): was keyed on Inspection (a lagging mirror), filled from the live session"
 VERDICTS: dict[tuple[str, str], str] = {
     ("LayersPane.axaml.cs", "rows"): WIDGETS,
     ("PlanLoadLayer.cs", "ramps"): STATIC + " (keyed by theme)",
@@ -60,7 +60,7 @@ VERDICTS: dict[tuple[str, str], str] = {
     ("View3d.cs", "faceButtons"): WIDGETS,
     ("View3d.cs", "placements"): WIDGETS,
     ("WorkbenchController.cs", "replaceNames"): "ruled out: a profile's display name recorded by the replace verb (:2424); cleared on open (:5066)",
-    ("WorkbenchController.cs", "sectionViews"): FIX + ": SectionViewKey (:5301) names Inspection's accepted id and hash, the value is session.ProfileAt (:4715)",
+    ("WorkbenchController.cs", "sectionViews"): "to fix, Z2: keyed on Inspection (a lagging mirror), filled from the live session; SectionViewKey (:5301) names Inspection's accepted id and hash, the value is session.ProfileAt (:4715)",
     ("WorkbenchController.cs", "surfaceKey"): "ruled out: a request gate (:2123), not a stored value; the request reads the live session (:2127) and a lagging key only delays it until Inspection follows. F5: SourceKey keeps this reader",
     ("WorkbenchController.cs", "elevationCameras"): WIDGETS,
     ("WorkbenchController.cs", "displayModes"): WIDGETS,
