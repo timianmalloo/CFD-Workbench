@@ -936,6 +936,144 @@ public static class SectionEditorTests
             if (reads.Any(read => read.Contains("!=", StringComparison.Ordinal)))
                 throw new Exception("the section cache differs from a fresh build inside a commit window: " + string.Join("; ", reads));
         });
+
+        // F4: a commit between the cache's key read and its build (the SectionKeyRead seam) moves the session: an added station
+        // takes index 1. The view built from the moved source is returned and not stored, so when an undo brings the old id
+        // back the cache does not answer station 1 with the added station's section.
+        DesktopChecks.Check("Sections_CommitBetweenKeyAndBuild_NotStored", () =>
+        {
+            using var shell = new ShellFixture(1280, 800);
+            var c = shell.Controller;
+            shell.Settle();
+            var cache = (System.Collections.IDictionary)typeof(WorkbenchController).GetField("sectionViews",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(c)!;
+            cache.Clear();   // the next read misses under the same key and reaches the seam
+            string? before = c.ActiveSession.CurrentAcceptedId, moved = null;
+            c.SectionKeyRead = () =>
+            {
+                c.SectionKeyRead = null;
+                c.ActiveSession.AddStation(Guid.NewGuid().ToString("D"), 0.5, "50 %", false);
+                moved = c.ActiveSession.CurrentAcceptedId;
+            };
+            string built;
+            try { built = CurveRead(() => c.SectionView(1)); }
+            finally { c.SectionKeyRead = null; }
+            c.Undo();
+            shell.Settle();
+            string? undone = c.ActiveSession.CurrentAcceptedId;
+            string cached = CurveRead(() => c.SectionView(1)), fresh = CurveRead(() => c.ActiveSession.ProfileAt(1));
+            Console.WriteLine($"MEASURE section key-read commit: accepted id before {before}, moved {moved}, after the undo {undone}; " +
+                $"built across the commit {Digest(built)}; cache {Digest(cached)} {(cached == fresh ? "==" : "!=")} fresh {Digest(fresh)}");
+            if (moved is null || moved == before) throw new Exception("fixture: the seam's commit did not move the session");
+            if (undone != before) throw new Exception("fixture: the undo did not bring the old accepted id back, so a stored view is not observable");
+            if (built == fresh) throw new Exception("fixture: the commit did not change station 1's section, so a stored view is not observable");
+            if (cached != fresh) throw new Exception($"a view built across a commit was stored under the old key: cache {Digest(cached)} != fresh {Digest(fresh)}");
+        });
+
+        // F6: one build per station and key per UI turn, so a disabled cache fails here.
+        DesktopChecks.Check("Sections_OneBuildPerKeyPerTurn", () =>
+        {
+            using var shell = new ShellFixture(1280, 800);
+            var c = shell.Controller;
+            shell.Settle();
+            var turns = new List<(string Name, Dictionary<string, int> Builds)>();
+            var current = new Dictionary<string, int>(StringComparer.Ordinal);
+            c.SectionBuilt = key => current[key] = current.GetValueOrDefault(key) + 1;
+            void Turn(string name)
+            {
+                int stations = c.Inspection!.Authored.Assignments.Count;
+                for (int index = 0; index < stations; index++)
+                    for (int read = 0; read < 3; read++) _ = c.SectionView(index);
+                Dispatcher.UIThread.RunJobs();
+                turns.Add((name, current));
+                current = new Dictionary<string, int>(StringComparer.Ordinal);
+            }
+            try
+            {
+                Turn("settled");
+                c.BeginAddStation();
+                Wait(c.PromoteSliceAsync());
+                shell.Settle();
+                Turn("add station");
+                c.Undo();
+                shell.Settle();
+                Turn("undo");
+            }
+            finally { c.SectionBuilt = null; }
+            Console.WriteLine("MEASURE sections builds per turn: " + string.Join(", ", turns.Select(turn => $"{turn.Name} {turn.Builds.Values.Sum()}")));
+            if (turns.Sum(turn => turn.Builds.Count) == 0) throw new Exception("no build was counted: the SectionBuilt seam is not wired");
+            var over = turns.SelectMany(turn => turn.Builds.Where(pair => pair.Value > 1).Select(pair => $"{turn.Name}: {pair.Value} builds of {pair.Key}")).ToList();
+            if (over.Count > 0) throw new Exception("one section build per key per turn: " + string.Join("; ", over.Take(3)));
+        });
+
+        // F8: every station's cached section equals a fresh ProfileAt by content, settled and inside every broadcast, over every
+        // commit path, the section draft's entry, steps and finish included.
+        DesktopChecks.Check("Sections_CacheEqualsFreshBuild_ByContent", () =>
+        {
+            using var shell = new ShellFixture(1280, 800);
+            var c = shell.Controller;
+            string row = "file open";
+            var broken = new List<string>();
+            int compared = 0;
+            void Compare(string where)
+            {
+                int stations = c.Inspection?.Authored.Assignments.Count ?? 0;
+                for (int index = 0; index < stations; index++)
+                {
+                    int at = index;
+                    compared++;
+                    string cached = CurveRead(() => c.SectionView(at)), fresh = CurveRead(() => c.ActiveSession.ProfileAt(at));
+                    if (cached != fresh) broken.Add($"{row}{where} station {at}: cache {Digest(cached)} != fresh {Digest(fresh)}");
+                }
+            }
+            void Row(string name, Action act)
+            {
+                row = name;
+                act();
+                shell.Settle();
+                Compare("");
+            }
+            Action inBroadcast = () => Compare(" (in broadcast)");
+            c.Changed += inBroadcast;
+            c.SectionChanged += inBroadcast;
+            try
+            {
+                Row("file open", () => { });
+                Row("field entry", () => Wait(c.ApplySpanAsync("1400")));
+                Row("add station", () => { c.BeginAddStation(); Wait(c.PromoteSliceAsync()); });
+                Row("twist add point", () => Wait(c.ApplyPointCommandAsync(new PointCommand.AddPoint("twist", 0.45))));
+                var leading = c.Planform!.Leading.Points;
+                var interior = leading[leading.Count / 2];
+                var grab = new PointRef(interior.Curve, interior.Id);
+                c.Select(new Selection.Points([grab]));
+                shell.Settle();
+                Row("drag frame", () =>
+                {
+                    if (!c.BeginGesture(grab, GestureInput.Pointer)) throw new Exception("the plan drag did not begin");
+                    c.UpdateGesture(interior.SpanMeters, interior.Ordinate + 0.0005, 20);
+                    c.FlushGestureFrame();
+                });
+                Row("release", () => Wait(c.EndGestureAsync(GestureEnd.Release)));
+                Row("undo", c.Undo);
+                Row("redo", c.Redo);
+                Row("analysis toggle on", c.ToggleAnalysis);
+                Row("analysis toggle off", c.ToggleAnalysis);
+                Row("section entry", shell.Enter);
+                Row("section step landing", () => ReleaseSectionDrag(shell, 1, () => Dispatcher.UIThread.RunJobs()));
+                Row("section step 2 landing", () => ReleaseSectionDrag(shell, 2, () => Dispatcher.UIThread.RunJobs()));
+                Row("analysis toggle on (section)", c.ToggleAnalysis);
+                Row("analysis toggle off (section)", c.ToggleAnalysis);
+                Row("section leave", shell.Leave);
+                Row("file open (reopen)", () => Wait(c.OpenFoilAsync(CfdWorkbench.Cli.Cli.ExampleBytes(), "Embedded Example")));
+            }
+            finally
+            {
+                c.Changed -= inBroadcast;
+                c.SectionChanged -= inBroadcast;
+            }
+            Console.WriteLine($"MEASURE sections comparisons {compared}, mismatches {broken.Count}");
+            if (broken.Count > 0) throw new Exception("the section cache differs from a fresh build: " + string.Join("; ", broken.Take(4)));
+        });
     }
 
     // Track Z (docs/proof/track-z-channel-cache): the channel cache behind CurveFor, by Ruling 303's and Ruling 305's pattern.
