@@ -85,6 +85,64 @@ The draft half of the key reads the **controller's** `draft`. A section step app
 answers the new one. The session has no lock-free accessor for its draft generation; adding one is a Core edit, which this
 track does not own (plan row `Z -> owner`). It is the residual risk below and a candidate for the owner.
 
+## 2. F1: the off-thread probe
+**Measured (a scratch probe, not committed):** `SectionView` throwing on any thread but the UI thread, over the full Release
+Desktop harness at `d0ac9478` (`probe-harness.log`): exit 1, 1065 PASS, 2 FAIL, 1 SKIP, **0 probe hits**. No reader touches
+the section cache off the UI thread, so there is **no pool reader and no off-thread branch** (F1: step 2 dropped). The two
+FAIL lines are one check and its suite exit:
+`FAIL Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive Exception: The dispatcher was starved during the preview: 230 ticks, worst gap 575 ms`.
+Probe before change: the same build, that check alone (`--harness --controller-shell`, `CFD_TEST_ONLY`), passed 2 of 2.
+It is a dispatcher-timing check in a direct full run, with no section-cache read in its path; not this probe.
+**Kept:** the thread assert on the cache path, in the fix commit; the close gates (section 5) run it over the full harness.
+
+## 3. Step 3: the lagging key (F3, red `294c9c1e`, green `ebee5d63`)
+`Sections_LandingInsideACommitWindow_CacheEqualsFreshBuild` reuses track W's add-station window: the field entry's accepted
+sampling is held, the add-station commit (`PromoteSliceAsync`, a pool commit) is held by `CommitLandingHold` after its
+action, then the sampling is released and lands through the production `Notify`. The check raises no broadcast; the
+oracle is `ActiveSession.ProfileAt(i)`.
+- **F3:** the content moves. Station 1, fresh before the commit `A98C328E3E91`, inside the window `3CE071557576` (the
+  added station takes index 1).
+- **Red:** `FAIL Sections_LandingInsideACommitWindow_CacheEqualsFreshBuild Exception: the section cache differs from a fresh build inside a commit window: inside the window: station 0 cache A98C328E3E91 == fresh A98C328E3E91, station 1 cache A98C328E3E91 != fresh 3CE071557576`
+  (one held sampling, 2 stations).
+- **Fix:** `SectionKey(Session, AcceptedId = session.CurrentAcceptedId, DraftId, DraftGeneration)`, with the draft half
+  only for a section draft of that station; Inspection's id and hash are no longer in it. The miss path is `BuildSection`
+  (a `SectionBuilt` seam, then `session.ProfileAt`).
+- **Green:** `station 1 cache 3CE071557576 == fresh 3CE071557576`.
+- **F4:** the id is re-read after the build, and the view is stored only if it still equals the key's id.
+  `Sections_CommitBetweenKeyAndBuild_NotStored` adds a station through the `SectionKeyRead` seam between the key read and
+  the build, then undoes; the undo brings the old id back (`bce92d4b...` before, `6ca21e6d...` moved, `bce92d4b...`
+  after). The view built across the commit was `3CE071557576`; green: `cache A98C328E3E91 == fresh A98C328E3E91`.
+- **F5:** no shared key is touched. `SectionViewKey` had one reader and is gone; `SourceKey()` is unchanged.
+- **The six clears** stay (section 1.4).
+
+## 4. Mutants (scratch `zmutants.py`, each applied to `ebee5d63`, built Release, run, reverted)
+| mutant | result |
+|---|---|
+| M1 key on Inspection's accepted id, not the session's | killed: `FAIL Sections_LandingInsideACommitWindow_CacheEqualsFreshBuild ... station 1 cache A98C328E3E91 != fresh 3CE071557576` |
+| M2 the store guard removed | killed: `FAIL Sections_CommitBetweenKeyAndBuild_NotStored ... cache 3CE071557576 != fresh A98C328E3E91` |
+| M3 the cache disabled | killed: `FAIL Sections_OneBuildPerKeyPerTurn ... settled: 3 builds of 0@SectionKey { ... }` |
+| M4 the draft generation dropped from the key | killed: `FAIL Sections_CacheEqualsFreshBuild_ByContent ... section step landing (in broadcast) station 0: cache A98C328E3E91 != fresh 4AA3541FDC4C` |
+
+There is no off-thread-branch mutant: step 2 added no branch (section 2).
+
+## 5. F8 and the close
+- **F8:** `Sections_CacheEqualsFreshBuild_ByContent`, every station, settled and inside every `Changed`/`SectionChanged`
+  broadcast, over file open, field entry, add station, twist add-point, a plan drag frame and release, undo, redo, the
+  analysis toggle, section entry, two section step landings, the toggle in section, section leave, and reopen: 195
+  comparisons, 0 mismatches. Added with the fix, as the settled guard.
+- `Sections_OneBuildPerKeyPerTurn`: `settled 2, add station 3, undo 2` builds, one per station and key.
+- **Close gates (adapted `zclose.sh` at `ebee5d63`, Release rebuilt first, build exit 0):**
+  - perf ceilings: exit 0, `PASS T_TC_Perf_PlanHeldDragFrameMeasured`, held p95 7.99 ms (ceiling 14.2), free p95 97.61 ms
+    (ceiling 138.1);
+  - readiness ring: exit 0, `READINESS-COUNTS pass=104 fail=0 miss=0 skip=0 exit=0` (`LISTED-STALE
+    Readiness_SectionReleaseFreeze_Under50Ms passed`, not this track's);
+  - `run-tests.sh`: exit 0, **TESTS-GREEN 415 s**. Core 1093 pass, 7 skip; Desktop 1071 pass, 1 skip, 0 fail (the four
+    `Sections_` checks and the thread assert included); Analysis 383 pass, 1 skip; Cli 51 pass, 1 skip.
+
 ## Residual risk
-- **The section draft's generation is still a mirror** (section 1.5). Next control: a Core accessor for the session's
-  draft id and generation (owner grant), and a check that holds a section step's landing.
+- **The section draft's generation is still a mirror** (section 1.5). A section step that is applying on the pool can be
+  read through the cache at the previous generation. No check reproduces it here: F8's broadcasts land after the
+  controller's `draft` follows. Next control: a Core accessor for the session's draft id and generation (owner grant), and
+  a check that holds a section step inside `ApplyOffUiThread` while a broadcast lands.
+- **The F4 guard compares ids, not bytes** (ABA), as in track Z.
+- **The thread assert has no pool reader to catch today**; it guards the next one.
