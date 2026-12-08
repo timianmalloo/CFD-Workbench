@@ -1,0 +1,323 @@
+idle 1 | MEASURE ReadinessGate_SpinningFrame value_ms=63.17 load=0.00 own_cpus=10.83 gate=3 outcome=FAIL
+idle 1 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+idle 1 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=0.93 gate=3 source=other-busy-cpus
+idle 1 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+idle 1 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=0.49 gate=3 source=other-busy-cpus
+idle 1 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 43.71 ms is over 33 ms at load 0.49 (gate 3)
+idle 1 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=0.40 gate=3 source=other-busy-cpus
+idle 1 | FAIL Readiness_CameraStep_NoPaneRefresh_Under8Ms Exception: Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan 14.86 ms is over 8 ms at load 0.40 (gate 3)
+idle 1 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.28 gate=3 source=other-busy-cpus
+idle 1 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 71.09 ms is over 50 ms at load 0.28 (gate 3)
+idle 1 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+idle 2 | MEASURE ReadinessGate_SpinningFrame value_ms=71.75 load=0.65 own_cpus=11.70 gate=3 outcome=FAIL
+idle 2 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+idle 2 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=0.36 gate=3 source=other-busy-cpus
+idle 2 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+idle 2 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=0.66 gate=3 source=other-busy-cpus
+idle 2 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 37.57 ms is over 33 ms at load 0.66 (gate 3)
+idle 2 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=0.58 gate=3 source=other-busy-cpus
+idle 2 | FAIL Readiness_CameraStep_NoPaneRefresh_Under8Ms Exception: Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan 8.91 ms is over 8 ms at load 0.58 (gate 3)
+idle 2 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.55 gate=3 source=other-busy-cpus
+idle 2 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 74.17 ms is over 50 ms at load 0.55 (gate 3)
+idle 2 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+idle 3 | MEASURE ReadinessGate_SpinningFrame value_ms=60.31 load=0.00 own_cpus=9.81 gate=3 outcome=FAIL
+idle 3 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+idle 3 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=1.51 gate=3 source=other-busy-cpus
+idle 3 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+idle 3 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=0.61 gate=3 source=other-busy-cpus
+idle 3 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 36.97 ms is over 33 ms at load 0.61 (gate 3)
+idle 3 | PASS Readiness_CameraStep_NoPaneRefresh_Under8Ms
+idle 3 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.48 gate=3 source=other-busy-cpus
+idle 3 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 68.40 ms is over 50 ms at load 0.48 (gate 3)
+idle 3 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+idle 4 | MEASURE ReadinessGate_SpinningFrame value_ms=60.12 load=0.77 own_cpus=9.83 gate=3 outcome=FAIL
+idle 4 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+idle 4 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=0.47 gate=3 source=other-busy-cpus
+idle 4 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+idle 4 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=0.60 gate=3 source=other-busy-cpus
+idle 4 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 37.24 ms is over 33 ms at load 0.60 (gate 3)
+idle 4 | PASS Readiness_CameraStep_NoPaneRefresh_Under8Ms
+idle 4 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.35 gate=3 source=other-busy-cpus
+idle 4 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 70.82 ms is over 50 ms at load 0.35 (gate 3)
+idle 4 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+idle 5 | MEASURE ReadinessGate_SpinningFrame value_ms=60.03 load=0.00 own_cpus=12.70 gate=3 outcome=FAIL
+idle 5 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+idle 5 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=1.09 gate=3 source=other-busy-cpus
+idle 5 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+idle 5 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=0.81 gate=3 source=other-busy-cpus
+idle 5 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 39.13 ms is over 33 ms at load 0.81 (gate 3)
+idle 5 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=0.95 gate=3 source=other-busy-cpus
+idle 5 | FAIL Readiness_CameraStep_NoPaneRefresh_Under8Ms Exception: Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan 14.44 ms is over 8 ms at load 0.95 (gate 3)
+idle 5 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.59 gate=3 source=other-busy-cpus
+idle 5 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 71.87 ms is over 50 ms at load 0.59 (gate 3)
+idle 5 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+idle 6 | MEASURE ReadinessGate_SpinningFrame value_ms=61.95 load=0.75 own_cpus=12.06 gate=3 outcome=FAIL
+idle 6 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+idle 6 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=2.17 gate=3 source=other-busy-cpus
+idle 6 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+idle 6 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=1.51 gate=3 source=other-busy-cpus
+idle 6 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 36.68 ms is over 33 ms at load 1.51 (gate 3)
+idle 6 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=0.52 gate=3 source=other-busy-cpus
+idle 6 | FAIL Readiness_CameraStep_NoPaneRefresh_Under8Ms Exception: Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan 12.12 ms is over 8 ms at load 0.52 (gate 3)
+idle 6 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.42 gate=3 source=other-busy-cpus
+idle 6 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 72.42 ms is over 50 ms at load 0.42 (gate 3)
+idle 6 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+idle 7 | MEASURE ReadinessGate_SpinningFrame value_ms=60.12 load=0.77 own_cpus=12.39 gate=3 outcome=FAIL
+idle 7 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+idle 7 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=0.57 gate=3 source=other-busy-cpus
+idle 7 | FAIL Readiness_WindowRenderPlan3d_Under33Ms Exception: Readiness_WindowRenderPlan3d_Under33Ms 34.79 ms is over 33 ms at load 0.57 (gate 3)
+idle 7 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=1.53 gate=3 source=other-busy-cpus
+idle 7 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 40.03 ms is over 33 ms at load 1.53 (gate 3)
+idle 7 | PASS Readiness_CameraStep_NoPaneRefresh_Under8Ms
+idle 7 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.46 gate=3 source=other-busy-cpus
+idle 7 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 69.17 ms is over 50 ms at load 0.46 (gate 3)
+idle 7 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+idle 8 | MEASURE ReadinessGate_SpinningFrame value_ms=67.80 load=0.00 own_cpus=12.80 gate=3 outcome=FAIL
+idle 8 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+idle 8 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=1.30 gate=3 source=other-busy-cpus
+idle 8 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+idle 8 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=1.08 gate=3 source=other-busy-cpus
+idle 8 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 37.08 ms is over 33 ms at load 1.08 (gate 3)
+idle 8 | PASS Readiness_CameraStep_NoPaneRefresh_Under8Ms
+idle 8 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=1.75 gate=3 source=other-busy-cpus
+idle 8 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 88.17 ms is over 50 ms at load 1.75 (gate 3)
+idle 8 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+idle 9 | MEASURE ReadinessGate_SpinningFrame value_ms=60.14 load=3.30 own_cpus=15.47 gate=3 outcome=READINESS-MISS
+idle 9 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+idle 9 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=0.53 gate=3 source=other-busy-cpus
+idle 9 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+idle 9 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=0.66 gate=3 source=other-busy-cpus
+idle 9 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 38.26 ms is over 33 ms at load 0.66 (gate 3)
+idle 9 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=0.58 gate=3 source=other-busy-cpus
+idle 9 | FAIL Readiness_CameraStep_NoPaneRefresh_Under8Ms Exception: Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan 14.07 ms is over 8 ms at load 0.58 (gate 3)
+idle 9 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=1.39 gate=3 source=other-busy-cpus
+idle 9 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 74.81 ms is over 50 ms at load 1.39 (gate 3)
+idle 9 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+idle 10 | MEASURE ReadinessGate_SpinningFrame value_ms=60.10 load=1.03 own_cpus=13.47 gate=3 outcome=FAIL
+idle 10 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+idle 10 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=0.72 gate=3 source=other-busy-cpus
+idle 10 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+idle 10 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=1.34 gate=3 source=other-busy-cpus
+idle 10 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 39.83 ms is over 33 ms at load 1.34 (gate 3)
+idle 10 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=0.62 gate=3 source=other-busy-cpus
+idle 10 | FAIL Readiness_CameraStep_NoPaneRefresh_Under8Ms Exception: Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan 11.92 ms is over 8 ms at load 0.62 (gate 3)
+idle 10 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.29 gate=3 source=other-busy-cpus
+idle 10 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 73.02 ms is over 50 ms at load 0.29 (gate 3)
+idle 10 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+loaded 1 | MEASURE ReadinessGate_SpinningFrame value_ms=60.99 load=5.83 own_cpus=11.22 gate=3 outcome=READINESS-MISS
+loaded 1 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+loaded 1 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=15.14 gate=3 source=other-busy-cpus
+loaded 1 | READINESS-MISS Readiness_WindowRenderPlan3d_Under33Ms value_ms=33.01 target_ms=33 load=15.14 gate=3
+loaded 1 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=15.68 gate=3 source=other-busy-cpus
+loaded 1 | READINESS-MISS Readiness_OrbitFrameP95Under33Ms value_ms=48.50 target_ms=33 load=15.68 gate=3
+loaded 1 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=17.24 gate=3 source=other-busy-cpus
+loaded 1 | READINESS-MISS Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan value_ms=8.61 target_ms=8 load=17.24 gate=3
+loaded 1 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=17.08 gate=3 source=other-busy-cpus
+loaded 1 | READINESS-MISS Readiness_SectionReleaseFreeze_Under50Ms value_ms=144.15 target_ms=50 load=17.08 gate=3
+loaded 1 | procs-before desktop=0 core=1 analysis=0 cli=0 | procs-after desktop=0 core=2 analysis=0 cli=0
+loaded 2 | MEASURE ReadinessGate_SpinningFrame value_ms=60.49 load=19.15 own_cpus=1.29 gate=3 outcome=READINESS-MISS
+loaded 2 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+loaded 2 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=18.79 gate=3 source=other-busy-cpus
+loaded 2 | READINESS-MISS Readiness_WindowRenderPlan3d_Under33Ms value_ms=41.61 target_ms=33 load=18.79 gate=3
+loaded 2 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=18.19 gate=3 source=other-busy-cpus
+loaded 2 | READINESS-MISS Readiness_OrbitFrameP95Under33Ms value_ms=58.27 target_ms=33 load=18.19 gate=3
+loaded 2 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:3d_arrow_pan load=18.90 gate=3 source=other-busy-cpus
+loaded 2 | READINESS-MISS Readiness_CameraStep_NoPaneRefresh_Under8Ms:3d_arrow_pan value_ms=8.68 target_ms=8 load=18.90 gate=3
+loaded 2 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=16.69 gate=3 source=other-busy-cpus
+loaded 2 | READINESS-MISS Readiness_SectionReleaseFreeze_Under50Ms value_ms=163.03 target_ms=50 load=16.69 gate=3
+loaded 2 | procs-before desktop=0 core=2 analysis=0 cli=0 | procs-after desktop=0 core=2 analysis=0 cli=0
+loaded 3 | MEASURE ReadinessGate_SpinningFrame value_ms=61.15 load=14.54 own_cpus=5.59 gate=3 outcome=READINESS-MISS
+loaded 3 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+loaded 3 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=14.36 gate=3 source=other-busy-cpus
+loaded 3 | READINESS-MISS Readiness_WindowRenderPlan3d_Under33Ms value_ms=44.55 target_ms=33 load=14.36 gate=3
+loaded 3 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=13.18 gate=3 source=other-busy-cpus
+loaded 3 | READINESS-MISS Readiness_OrbitFrameP95Under33Ms value_ms=37.48 target_ms=33 load=13.18 gate=3
+loaded 3 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=14.55 gate=3 source=other-busy-cpus
+loaded 3 | READINESS-MISS Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan value_ms=14.24 target_ms=8 load=14.55 gate=3
+loaded 3 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=15.62 gate=3 source=other-busy-cpus
+loaded 3 | READINESS-MISS Readiness_SectionReleaseFreeze_Under50Ms value_ms=104.28 target_ms=50 load=15.62 gate=3
+loaded 3 | procs-before desktop=0 core=2 analysis=0 cli=0 | procs-after desktop=0 core=2 analysis=0 cli=0
+loaded 4 | MEASURE ReadinessGate_SpinningFrame value_ms=90.39 load=19.44 own_cpus=0.17 gate=3 outcome=READINESS-MISS
+loaded 4 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+loaded 4 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=17.86 gate=3 source=other-busy-cpus
+loaded 4 | READINESS-MISS Readiness_WindowRenderPlan3d_Under33Ms value_ms=48.25 target_ms=33 load=17.86 gate=3
+loaded 4 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=16.81 gate=3 source=other-busy-cpus
+loaded 4 | READINESS-MISS Readiness_OrbitFrameP95Under33Ms value_ms=43.22 target_ms=33 load=16.81 gate=3
+loaded 4 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=18.18 gate=3 source=other-busy-cpus
+loaded 4 | READINESS-MISS Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan value_ms=15.50 target_ms=8 load=18.18 gate=3
+loaded 4 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=16.07 gate=3 source=other-busy-cpus
+loaded 4 | READINESS-MISS Readiness_SectionReleaseFreeze_Under50Ms value_ms=109.11 target_ms=50 load=16.07 gate=3
+loaded 4 | procs-before desktop=0 core=2 analysis=0 cli=0 | procs-after desktop=0 core=2 analysis=0 cli=0
+loaded 5 | MEASURE ReadinessGate_SpinningFrame value_ms=60.46 load=16.00 own_cpus=3.86 gate=3 outcome=READINESS-MISS
+loaded 5 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+loaded 5 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=16.91 gate=3 source=other-busy-cpus
+loaded 5 | READINESS-MISS Readiness_WindowRenderPlan3d_Under33Ms value_ms=45.57 target_ms=33 load=16.91 gate=3
+loaded 5 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=16.29 gate=3 source=other-busy-cpus
+loaded 5 | READINESS-MISS Readiness_OrbitFrameP95Under33Ms value_ms=51.61 target_ms=33 load=16.29 gate=3
+loaded 5 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:3d_arrow_pan load=16.19 gate=3 source=other-busy-cpus
+loaded 5 | READINESS-MISS Readiness_CameraStep_NoPaneRefresh_Under8Ms:3d_arrow_pan value_ms=16.37 target_ms=8 load=16.19 gate=3
+loaded 5 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=15.96 gate=3 source=other-busy-cpus
+loaded 5 | READINESS-MISS Readiness_SectionReleaseFreeze_Under50Ms value_ms=132.72 target_ms=50 load=15.96 gate=3
+loaded 5 | procs-before desktop=0 core=2 analysis=0 cli=0 | procs-after desktop=0 core=2 analysis=0 cli=0
+loaded 6 | MEASURE ReadinessGate_SpinningFrame value_ms=60.19 load=10.67 own_cpus=8.45 gate=3 outcome=READINESS-MISS
+loaded 6 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+loaded 6 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=3.11 gate=3 source=other-busy-cpus
+loaded 6 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+loaded 6 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=2.99 gate=3 source=other-busy-cpus
+loaded 6 | PASS Readiness_OrbitFrameP95Under33Ms
+loaded 6 | PASS Readiness_CameraStep_NoPaneRefresh_Under8Ms
+loaded 6 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=3.03 gate=3 source=other-busy-cpus
+loaded 6 | READINESS-MISS Readiness_SectionReleaseFreeze_Under50Ms value_ms=74.21 target_ms=50 load=3.03 gate=3
+loaded 6 | procs-before desktop=0 core=2 analysis=0 cli=0 | procs-after desktop=0 core=2 analysis=0 cli=0
+loaded 7 | MEASURE ReadinessGate_SpinningFrame value_ms=61.48 load=3.77 own_cpus=14.66 gate=3 outcome=READINESS-MISS
+loaded 7 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+loaded 7 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=3.79 gate=3 source=other-busy-cpus
+loaded 7 | READINESS-MISS Readiness_WindowRenderPlan3d_Under33Ms value_ms=39.31 target_ms=33 load=3.79 gate=3
+loaded 7 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=4.53 gate=3 source=other-busy-cpus
+loaded 7 | READINESS-MISS Readiness_OrbitFrameP95Under33Ms value_ms=38.15 target_ms=33 load=4.53 gate=3
+loaded 7 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=3.63 gate=3 source=other-busy-cpus
+loaded 7 | READINESS-MISS Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan value_ms=16.06 target_ms=8 load=3.63 gate=3
+loaded 7 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=3.65 gate=3 source=other-busy-cpus
+loaded 7 | READINESS-MISS Readiness_SectionReleaseFreeze_Under50Ms value_ms=78.26 target_ms=50 load=3.65 gate=3
+loaded 7 | procs-before desktop=0 core=2 analysis=0 cli=0 | procs-after desktop=0 core=2 analysis=0 cli=2
+loaded 8 | MEASURE ReadinessGate_SpinningFrame value_ms=60.20 load=4.36 own_cpus=8.26 gate=3 outcome=READINESS-MISS
+loaded 8 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+loaded 8 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=4.06 gate=3 source=other-busy-cpus
+loaded 8 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+loaded 8 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=3.97 gate=3 source=other-busy-cpus
+loaded 8 | READINESS-MISS Readiness_OrbitFrameP95Under33Ms value_ms=35.30 target_ms=33 load=3.97 gate=3
+loaded 8 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=4.69 gate=3 source=other-busy-cpus
+loaded 8 | READINESS-MISS Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan value_ms=13.71 target_ms=8 load=4.69 gate=3
+loaded 8 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=3.61 gate=3 source=other-busy-cpus
+loaded 8 | READINESS-MISS Readiness_SectionReleaseFreeze_Under50Ms value_ms=81.26 target_ms=50 load=3.61 gate=3
+loaded 8 | procs-before desktop=0 core=2 analysis=0 cli=2 | procs-after desktop=0 core=2 analysis=0 cli=2
+loaded 9 | MEASURE ReadinessGate_SpinningFrame value_ms=60.20 load=4.62 own_cpus=10.58 gate=3 outcome=READINESS-MISS
+loaded 9 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+loaded 9 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=4.81 gate=3 source=other-busy-cpus
+loaded 9 | READINESS-MISS Readiness_WindowRenderPlan3d_Under33Ms value_ms=40.26 target_ms=33 load=4.81 gate=3
+loaded 9 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=2.36 gate=3 source=other-busy-cpus
+loaded 9 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 37.48 ms is over 33 ms at load 2.36 (gate 3)
+loaded 9 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=2.99 gate=3 source=other-busy-cpus
+loaded 9 | FAIL Readiness_CameraStep_NoPaneRefresh_Under8Ms Exception: Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan 15.73 ms is over 8 ms at load 2.99 (gate 3)
+loaded 9 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=2.62 gate=3 source=other-busy-cpus
+loaded 9 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 81.34 ms is over 50 ms at load 2.62 (gate 3)
+loaded 9 | procs-before desktop=0 core=2 analysis=0 cli=2 | procs-after desktop=0 core=2 analysis=0 cli=0
+loaded 10 | MEASURE ReadinessGate_SpinningFrame value_ms=60.18 load=1.54 own_cpus=15.51 gate=3 outcome=FAIL
+loaded 10 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+loaded 10 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=1.47 gate=3 source=other-busy-cpus
+loaded 10 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+loaded 10 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=11.02 gate=3 source=other-busy-cpus
+loaded 10 | READINESS-MISS Readiness_OrbitFrameP95Under33Ms value_ms=47.10 target_ms=33 load=11.02 gate=3
+loaded 10 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=15.42 gate=3 source=other-busy-cpus
+loaded 10 | READINESS-MISS Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan value_ms=15.31 target_ms=8 load=15.42 gate=3
+loaded 10 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=17.97 gate=3 source=other-busy-cpus
+loaded 10 | READINESS-MISS Readiness_SectionReleaseFreeze_Under50Ms value_ms=251.96 target_ms=50 load=17.97 gate=3
+loaded 10 | procs-before desktop=0 core=2 analysis=0 cli=0 | procs-after desktop=0 core=2 analysis=0 cli=0
+run-tests exit 1
+after 1 | MEASURE ReadinessGate_SpinningFrame value_ms=60.02 load=1.03 own_cpus=12.70 gate=3 outcome=FAIL
+after 1 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+after 1 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=1.24 gate=3 source=other-busy-cpus
+after 1 | FAIL Readiness_WindowRenderPlan3d_Under33Ms Exception: Readiness_WindowRenderPlan3d_Under33Ms 35.54 ms is over 33 ms at load 1.24 (gate 3)
+after 1 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=0.62 gate=3 source=other-busy-cpus
+after 1 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 38.96 ms is over 33 ms at load 0.62 (gate 3)
+after 1 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=1.28 gate=3 source=other-busy-cpus
+after 1 | FAIL Readiness_CameraStep_NoPaneRefresh_Under8Ms Exception: Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan 15.52 ms is over 8 ms at load 1.28 (gate 3)
+after 1 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.35 gate=3 source=other-busy-cpus
+after 1 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 83.61 ms is over 50 ms at load 0.35 (gate 3)
+after 1 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+after 2 | MEASURE ReadinessGate_SpinningFrame value_ms=69.39 load=0.22 own_cpus=8.50 gate=3 outcome=FAIL
+after 2 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+after 2 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=0.65 gate=3 source=other-busy-cpus
+after 2 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+after 2 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=0.48 gate=3 source=other-busy-cpus
+after 2 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 35.48 ms is over 33 ms at load 0.48 (gate 3)
+after 2 | PASS Readiness_CameraStep_NoPaneRefresh_Under8Ms
+after 2 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.34 gate=3 source=other-busy-cpus
+after 2 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 75.94 ms is over 50 ms at load 0.34 (gate 3)
+after 2 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+after 3 | MEASURE ReadinessGate_SpinningFrame value_ms=60.03 load=1.55 own_cpus=13.48 gate=3 outcome=FAIL
+after 3 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+after 3 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=0.77 gate=3 source=other-busy-cpus
+after 3 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+after 3 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=0.51 gate=3 source=other-busy-cpus
+after 3 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 39.73 ms is over 33 ms at load 0.51 (gate 3)
+after 3 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=0.40 gate=3 source=other-busy-cpus
+after 3 | FAIL Readiness_CameraStep_NoPaneRefresh_Under8Ms Exception: Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan 16.20 ms is over 8 ms at load 0.40 (gate 3)
+after 3 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.36 gate=3 source=other-busy-cpus
+after 3 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 75.11 ms is over 50 ms at load 0.36 (gate 3)
+after 3 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+after 4 | MEASURE ReadinessGate_SpinningFrame value_ms=60.06 load=1.03 own_cpus=16.33 gate=3 outcome=FAIL
+after 4 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+after 4 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=0.70 gate=3 source=other-busy-cpus
+after 4 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+after 4 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=0.57 gate=3 source=other-busy-cpus
+after 4 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 36.25 ms is over 33 ms at load 0.57 (gate 3)
+after 4 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=0.52 gate=3 source=other-busy-cpus
+after 4 | FAIL Readiness_CameraStep_NoPaneRefresh_Under8Ms Exception: Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan 15.56 ms is over 8 ms at load 0.52 (gate 3)
+after 4 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.33 gate=3 source=other-busy-cpus
+after 4 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 72.12 ms is over 50 ms at load 0.33 (gate 3)
+after 4 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+after 5 | MEASURE ReadinessGate_SpinningFrame value_ms=62.51 load=0.00 own_cpus=8.72 gate=3 outcome=FAIL
+after 5 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+after 5 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=0.94 gate=3 source=other-busy-cpus
+after 5 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+after 5 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=0.51 gate=3 source=other-busy-cpus
+after 5 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 43.02 ms is over 33 ms at load 0.51 (gate 3)
+after 5 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=0.48 gate=3 source=other-busy-cpus
+after 5 | FAIL Readiness_CameraStep_NoPaneRefresh_Under8Ms Exception: Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan 16.58 ms is over 8 ms at load 0.48 (gate 3)
+after 5 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.52 gate=3 source=other-busy-cpus
+after 5 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 70.91 ms is over 50 ms at load 0.52 (gate 3)
+after 5 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+after 6 | MEASURE ReadinessGate_SpinningFrame value_ms=66.48 load=0.23 own_cpus=7.25 gate=3 outcome=FAIL
+after 6 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+after 6 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=1.02 gate=3 source=other-busy-cpus
+after 6 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+after 6 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=0.56 gate=3 source=other-busy-cpus
+after 6 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 40.81 ms is over 33 ms at load 0.56 (gate 3)
+after 6 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=0.49 gate=3 source=other-busy-cpus
+after 6 | FAIL Readiness_CameraStep_NoPaneRefresh_Under8Ms Exception: Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan 13.25 ms is over 8 ms at load 0.49 (gate 3)
+after 6 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.53 gate=3 source=other-busy-cpus
+after 6 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 79.22 ms is over 50 ms at load 0.53 (gate 3)
+after 6 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+after 7 | MEASURE ReadinessGate_SpinningFrame value_ms=60.17 load=0.26 own_cpus=8.78 gate=3 outcome=FAIL
+after 7 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+after 7 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=0.90 gate=3 source=other-busy-cpus
+after 7 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+after 7 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=0.49 gate=3 source=other-busy-cpus
+after 7 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 43.04 ms is over 33 ms at load 0.49 (gate 3)
+after 7 | READINESS-LOAD Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan load=0.45 gate=3 source=other-busy-cpus
+after 7 | FAIL Readiness_CameraStep_NoPaneRefresh_Under8Ms Exception: Readiness_CameraStep_NoPaneRefresh_Under8Ms:side_arrow_pan 15.49 ms is over 8 ms at load 0.45 (gate 3)
+after 7 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.28 gate=3 source=other-busy-cpus
+after 7 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 69.59 ms is over 50 ms at load 0.28 (gate 3)
+after 7 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+after 8 | MEASURE ReadinessGate_SpinningFrame value_ms=60.74 load=1.27 own_cpus=12.81 gate=3 outcome=FAIL
+after 8 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+after 8 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=0.38 gate=3 source=other-busy-cpus
+after 8 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+after 8 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=0.49 gate=3 source=other-busy-cpus
+after 8 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 35.31 ms is over 33 ms at load 0.49 (gate 3)
+after 8 | PASS Readiness_CameraStep_NoPaneRefresh_Under8Ms
+after 8 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.53 gate=3 source=other-busy-cpus
+after 8 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 72.96 ms is over 50 ms at load 0.53 (gate 3)
+after 8 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+after 9 | MEASURE ReadinessGate_SpinningFrame value_ms=67.78 load=0.00 own_cpus=11.91 gate=3 outcome=FAIL
+after 9 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+after 9 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=0.44 gate=3 source=other-busy-cpus
+after 9 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+after 9 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=0.42 gate=3 source=other-busy-cpus
+after 9 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 36.00 ms is over 33 ms at load 0.42 (gate 3)
+after 9 | PASS Readiness_CameraStep_NoPaneRefresh_Under8Ms
+after 9 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.42 gate=3 source=other-busy-cpus
+after 9 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 75.53 ms is over 50 ms at load 0.42 (gate 3)
+after 9 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+after 10 | MEASURE ReadinessGate_SpinningFrame value_ms=60.16 load=0.52 own_cpus=11.13 gate=3 outcome=FAIL
+after 10 | PASS ReadinessGate_SpinningFrame_LoadWithoutOwnCpu
+after 10 | READINESS-LOAD Readiness_WindowRenderPlan3d_Under33Ms load=0.51 gate=3 source=other-busy-cpus
+after 10 | PASS Readiness_WindowRenderPlan3d_Under33Ms
+after 10 | READINESS-LOAD Readiness_OrbitFrameP95Under33Ms load=0.47 gate=3 source=other-busy-cpus
+after 10 | FAIL Readiness_OrbitFrameP95Under33Ms Exception: Readiness_OrbitFrameP95Under33Ms 36.83 ms is over 33 ms at load 0.47 (gate 3)
+after 10 | PASS Readiness_CameraStep_NoPaneRefresh_Under8Ms
+after 10 | READINESS-LOAD Readiness_SectionReleaseFreeze_Under50Ms load=0.41 gate=3 source=other-busy-cpus
+after 10 | FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 70.69 ms is over 50 ms at load 0.41 (gate 3)
+after 10 | procs-before desktop=0 core=0 analysis=0 cli=0 | procs-after desktop=0 core=0 analysis=0 cli=0
+CALIBRATION-DONE
