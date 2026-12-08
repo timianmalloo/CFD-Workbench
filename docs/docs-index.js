@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "87415eeeef686e96a72c2397eb44e2cea68d1d807ba783e0b2d64844d2d67c02"
+      "sourceSha256": "c6f1f34e71bde8d57c44866b75eb8aa45781ee4e65fb9e51a18611a8cdcddf6f"
     },
     {
       "id": "domain-experts",
@@ -6984,6 +6984,102 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "790d1260faea480f213a19882fd77808c8803c32c917d9b265077592b50e2111"
+    },
+    {
+      "id": "forensic-review-rev1",
+      "path": "docs/reviews/forensic-review-rev1.md",
+      "title": "Forensic review rev1 - architecture, feature coverage, AI-guided experience and UX at main 6dbc35bb",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "review",
+      "reviewBy": "2027-01-08",
+      "reviewSuggested": [],
+      "summary": "The first forensic review of CFD-Workbench, at main 6dbc35bb on 2026-12-08. It covers architecture, feature coverage against the v1 spec, the AI-guided design experience, UX and ergonomics, and test, CI and operations, plus an inventory of 44 open items. Verdict: a credible offline release of CAD plus estimators on Windows ARM64, but not ready to ship. macOS CI is red, there is one accessibility Blocker, the AI applies less than the user approved, and areas 5 and 6 (CFD run, results) are scaffolding proven against stubs. The 48 findings are in the rev1 backlog, grouped into proposed waves.",
+      "tags": [
+        "forensic-review",
+        "architecture",
+        "coverage",
+        "ai-guided",
+        "ux",
+        "ergonomics",
+        "ci",
+        "inventory",
+        "waves"
+      ],
+      "links": [
+        {
+          "to": "architecture-application",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-ai-guided-design-notebook",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-guided-ai-assistant",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "review-ui-as-built-workbench-r3",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev1-backlog",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e0b130e51fdf6e1089782d2de9696fc5fc05b5dc49ac7b073663d8f8af950a8d"
+    },
+    {
+      "id": "forensic-review-rev1-backlog",
+      "path": "docs/backlog/forensic-review-rev1.md",
+      "title": "Backlog - forensic review rev1 (FR-001..FR-048) and proposed waves",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "review",
+      "reviewBy": "2027-01-08",
+      "reviewSuggested": [],
+      "summary": "The proposed backlog from forensic review rev1 at main 6dbc35bb: 48 deduplicated items (1 P0, 15 P1, 23 P2, 9 P3). Each item gives its kind, evidence, falsifiable acceptance criteria, owner, next skill and proposed wave. The waves are ordered: contain first (green CI, honest AI apply, accessibility), then measurement, AI trust, controller seams, the guided CAD assistant and closed loop, feel, earning the CFD, and release. Everything is status proposed until human triage.",
+      "tags": [
+        "backlog",
+        "forensic-review",
+        "waves",
+        "ai-guided",
+        "ux",
+        "ci",
+        "architecture"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev1",
+          "rel": "refines"
+        },
+        {
+          "to": "review-ui-as-built-workbench-r3",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "c3373774faf3c9b4c1407a57f970aa79d63e611622ac4b44f162f75226d58934"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -10276,6 +10372,52 @@ window.DOCS_INDEX = {
       "sourceSha256": "75c990470c950249d8ffd69240efe8a775b1654b9f9be7b74b9e11dde19e91ff"
     },
     {
+      "id": "review-ui-as-built-workbench-r3",
+      "path": "docs/reviews/ui-as-built-workbench-r3.md",
+      "title": "UI design review (Round 3): as-built CFD-Workbench desktop at 6dbc35bb - UX and ergonomics",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "ui-design",
+      "reviewBy": "2027-01-08",
+      "reviewSuggested": [],
+      "summary": "Round 3 /ui-design review-mode critique of the as-built Avalonia desktop at main 6dbc35bb, run as one lens of forensic review rev1. Overall 2.5 of 4, CONDITIONAL BLOCK under U16: the current rail area and notebook phase are shown by colour only. It records measurements, 18 rubric findings and a scorecard, and re-checks Round 2 items. The highest-leverage change is 2D trackpad parity (FR-019); the largest felt gain is the free-drag frame (FR-012).",
+      "tags": [
+        "ui-design",
+        "review",
+        "avalonia",
+        "desktop",
+        "ergonomics",
+        "accessibility",
+        "ai-notebook",
+        "trackpad"
+      ],
+      "links": [
+        {
+          "to": "review-ui-as-built-workbench-r2",
+          "rel": "refines"
+        },
+        {
+          "to": "design-language",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-ai-guided-design-notebook",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev1",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "f633f836a5fe83f840bf6760a84031cb084afa537221447274efd0424d54e45d"
+    },
+    {
       "id": "review-ui-m12c-paired",
       "path": "docs/reviews/ui-m12c-paired.md",
       "title": "M1.2c section editor — paired point types, before/after against the approved mockup",
@@ -11072,7 +11214,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a2bcad36ab32e12c6ab4194613174318db8e83e58d608e78d5a2976a971c6587"
+      "sourceSha256": "f281b0bc0f8c23496316bb2b1a375ef27304c44d6e3ac145a3a1a3cf145a4432"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -28265,6 +28407,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-workbench-v7"
     },
     {
+      "id": "surface-reviews-forensic-review-rev1",
+      "path": "docs/reviews/forensic-review-rev1.html",
+      "title": "CFD-Workbench: forensic review rev1 and next-wave inventory (main 6dbc35bb)",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "forensic-review-rev1"
+    },
+    {
       "id": "surface-coordination-channel-cache-followups",
       "path": "docs/coordination/channel-cache-followups.html",
       "title": "Channel Cache Followups",
@@ -28295,6 +28445,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "spec-foildsl"
+    },
+    {
+      "id": "surface-backlog-forensic-review-rev1",
+      "path": "docs/backlog/forensic-review-rev1.html",
+      "title": "Forensic Review Rev1",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "forensic-review-rev1-backlog"
     },
     {
       "id": "surface-mockups-group-move-node-m",
@@ -28640,6 +28798,14 @@ window.DOCS_INDEX = {
       "artifactId": "review-ui-as-built-workbench-r2"
     },
     {
+      "id": "surface-reviews-ui-as-built-workbench-r3",
+      "path": "docs/reviews/ui-as-built-workbench-r3.html",
+      "title": "Ui As Built Workbench R3",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "review-ui-as-built-workbench-r3"
+    },
+    {
       "id": "surface-reviews-ui-guided-ai-assistant",
       "path": "docs/reviews/ui-guided-ai-assistant.html",
       "title": "Ui Guided Ai Assistant",
@@ -28664,5 +28830,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "b62ae5cc1a2c91544432302fbfd3027a5762144b6bfac1ee5841cf6636728be2"
+  "graphSha256": "bf7049ffca30533c8fd9f64f362c330e1e5d53089e99353eb8a1077f63b54c68"
 };

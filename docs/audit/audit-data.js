@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T16:19:59Z",
+  "generated": "2026-12-08T16:51:38Z",
   "audit": [
     {
       "actor": null,
@@ -49732,6 +49732,48 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T16:09:45Z",
       "duration_seconds": 614.0
+    },
+    {
+      "id": "al-01M9B7ZVC8V67R0JTFM8A5VV4W",
+      "shortname": "push now; then step back: take stock of all remaining outstanding items …",
+      "datetime": "2026-12-08T16:32:34Z",
+      "session": "prompt-log",
+      "prompt": "push now; then step back: take stock of all remaining outstanding items and the ask for a full AI guided experience; do a full /forensicreview and /ui-design critique of architecture, feature coverage, user experience and ergonomics; provide a comprehensive HTML assessment of gaps, opportunities and work still to be done, as a new inventory for the next waves of work",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01M9B92S1X2AAPYHJ4TP47GX1K",
+      "shortname": "forensicreview-cfd-workbench-rev1",
+      "datetime": "2026-12-08T16:51:38Z",
+      "session": "claude-followups3-owner",
+      "prompt": "push now / then / lets step back / lets take stock of all the remaining outstanding items, lets also think about my ask for a full AI guided experience. / do a full /forensicreview and /ui-design critique to see where we are in terms of the architecture, feature coverage and user experience and ergonomics / provide a comprehensive assessment (in html) on gaps, opportunities, work still to be done etc ... use this as a new inventory to think about our next waves of work that we need to do",
+      "summary": "Forensic review rev1 at main 6dbc35bb across six lenses (architecture, coverage vs v1 spec, AI-guided experience, UX/ergonomics via /ui-design r3, test/CI/ops, a 44-item inventory). Verdict: not ready to ship; a credible offline CAD-plus-estimator product on Windows ARM64. 48 backlog items (1 P0, 15 P1, 23 P2, 9 P3) in 8 proposed waves (W0 green and honest to W7 release) plus an AI track AI-1..AI-5. UI critique 2.5/4, conditional block (rail current state, U16). Gate corrections: memo mismatch stale, ADR acceptance overstated, CFD-run P0 lowered to P1. Stopped for human triage.",
+      "kind": "skill",
+      "skill": "forensicreview",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/reviews/forensic-review-rev1.md",
+        "docs/reviews/forensic-review-rev1.html",
+        "docs/backlog/forensic-review-rev1.md",
+        "docs/reviews/ui-as-built-workbench-r3.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A comprehensive, evidence-based assessment (md canonical plus an HTML view) of architecture, feature coverage, the AI-guided experience and UX, with an inventory and proposed next waves",
+      "done_when": "Review, backlog and UI critique written with frontmatter; HTML assessment written; docs-graph validate and check-docs green; audit appended; stopped for triage",
+      "tier": "T2",
+      "fan_out": 6,
+      "started_at": "2026-12-08T16:32:33Z",
+      "duration_seconds": 1145.0
     }
   ],
   "changes": [

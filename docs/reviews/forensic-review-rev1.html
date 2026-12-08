@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CFD-Workbench: forensic review rev1 and next-wave inventory (main 6dbc35bb)</title>
+<style>
+:root{
+  --bg:#f7f7f5;--surface:#ffffff;--raised:#f0f0ec;--ink:#1b1d21;--muted:#5a5f68;--line:#d9dad5;
+  --accent:#1f5fa8;--p0:#b3261e;--p1:#b85c00;--p2:#1f5fa8;--p3:#5a5f68;
+  --ok:#1e6b3a;--okbg:#e3f1e7;--warn:#8a5a00;--warnbg:#fbf0d9;--bad:#a1261c;--badbg:#f9e2df;--gate:#5b3a8c;--gatebg:#ece5f6;
+  --mono:ui-monospace,"Cascadia Mono","SF Mono",Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#141518;--surface:#1c1e22;--raised:#24272c;--ink:#e8e9ea;--muted:#a3a8b0;--line:#363a41;
+  --accent:#7fb0ea;--p0:#ff8a80;--p1:#ffb35c;--p2:#7fb0ea;--p3:#a3a8b0;
+  --ok:#8fd4a5;--okbg:#1d3326;--warn:#f0c56b;--warnbg:#3a2f17;--bad:#ff9a8f;--badbg:#3d1f1c;--gate:#c7aef0;--gatebg:#2d2540;}}
+:root[data-theme=dark]{
+  --bg:#141518;--surface:#1c1e22;--raised:#24272c;--ink:#e8e9ea;--muted:#a3a8b0;--line:#363a41;
+  --accent:#7fb0ea;--p0:#ff8a80;--p1:#ffb35c;--p2:#7fb0ea;--p3:#a3a8b0;
+  --ok:#8fd4a5;--okbg:#1d3326;--warn:#f0c56b;--warnbg:#3a2f17;--bad:#ff9a8f;--badbg:#3d1f1c;--gate:#c7aef0;--gatebg:#2d2540;}
+*{box-sizing:border-box}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans)}
+header.top{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+header.top .in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header.top strong{font-size:15px}
+nav.toc{display:flex;gap:4px;flex-wrap:wrap;flex:1}
+nav.toc a{color:var(--muted);text-decoration:none;font-size:13px;padding:4px 8px;border-radius:6px}
+nav.toc a:hover,nav.toc a:focus-visible{background:var(--raised);color:var(--ink)}
+button{font:inherit;color:inherit}
+.btn{background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:13px}
+.btn[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{max-width:1180px;margin:0 auto;padding:24px 20px 80px}
+h1{font-size:26px;line-height:1.25;margin:8px 0 4px}
+h2{font-size:20px;margin:48px 0 12px;padding-top:8px;border-top:1px solid var(--line)}
+h3{font-size:16px;margin:24px 0 8px}
+p{margin:8px 0}
+.sub{color:var(--muted);font-size:14px}
+code,.mono{font-family:var(--mono);font-size:.9em}
+.verdict{margin:18px 0;padding:16px 18px;border:1px solid var(--line);border-left:4px solid var(--p0);background:var(--surface);border-radius:8px}
+.verdict b{display:block;font-size:17px;margin-bottom:4px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:16px 0}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.tile .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.tile .v{font-size:26px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.2;margin-top:2px}
+.tile .d{font-size:13px;color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:12px 0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
+table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:7px 10px;border-bottom:1px solid var(--line)}
+th{background:var(--raised);font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);font-weight:600}
+tr:last-child td{border-bottom:0}
+td.id{font-family:var(--mono);white-space:nowrap;font-size:13px}
+.tbl-wrap{overflow-x:auto}
+.chip{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;white-space:nowrap;border:1px solid transparent}
+.s-ok{color:var(--ok);background:var(--okbg)}.s-part{color:var(--warn);background:var(--warnbg)}
+.s-no{color:var(--bad);background:var(--badbg)}.s-gate{color:var(--gate);background:var(--gatebg)}
+.pr{font-family:var(--mono);font-weight:700;font-size:12px;padding:1px 6px;border-radius:4px;border:1px solid currentColor}
+.P0{color:var(--p0)}.P1{color:var(--p1)}.P2{color:var(--p2)}.P3{color:var(--p3)}
+.bar{height:8px;background:var(--raised);border-radius:4px;overflow:hidden;min-width:120px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.bar i.lo{background:var(--p1)}.bar i.vlo{background:var(--p0)}
+.filters{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.filters span{font-size:12px;color:var(--muted);margin-right:2px}
+.count{font-size:13px;color:var(--muted);margin-left:auto}
+.journey{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:10px;counter-reset:step}
+.step{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;position:relative}
+.step::before{counter-increment:step;content:counter(step);position:absolute;top:10px;right:12px;font:600 12px var(--mono);color:var(--muted)}
+.step h4{margin:0 0 6px;font-size:14px;padding-right:20px}
+.step p{font-size:13px;color:var(--muted);margin:6px 0 0}
+.wave{border-left:4px solid var(--accent)}
+.wave h3{margin:0 0 4px}
+.wave .meta{font-size:13px;color:var(--muted)}
+ul.tight{margin:6px 0;padding-left:20px}ul.tight li{margin:2px 0}
+svg text{fill:var(--ink);font-family:var(--sans)}
+svg .muted{fill:var(--muted)}
+svg .box{fill:var(--surface);stroke:var(--line);stroke-width:1.5}
+svg .box.hot{stroke:var(--p1);stroke-width:2}
+svg .edge{stroke:var(--muted);stroke-width:1.5;fill:none}
+svg .edge.bad{stroke:var(--p0);stroke-dasharray:5 4;stroke-width:2}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:6px 0}
+footer{color:var(--muted);font-size:13px;margin-top:48px;border-top:1px solid var(--line);padding-top:12px}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+@media print{header.top{position:static}.filters,.btn{display:none}}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <strong>Forensic review rev1</strong>
+  <nav class="toc" aria-label="Sections">
+    <a href="#glance">At a glance</a><a href="#coverage">Coverage</a><a href="#ai">AI-guided</a><a href="#arch">Architecture</a>
+    <a href="#ux">UX</a><a href="#ops">Test &amp; ops</a><a href="#waves">Waves</a><a href="#backlog">Backlog</a>
+    <a href="#inventory">Inventory</a><a href="#decisions">Decisions</a><a href="#ledger">Ledger</a>
+  </nav>
+  <button class="btn" id="theme" type="button" aria-label="Toggle colour theme">Theme</button>
+</div></header>
+
+<main>
+<p class="sub">CFD-Workbench · <span class="mono">main 6dbc35bb</span> (equals origin) · 2026-12-08 · read-only review, no production code changed</p>
+<h1>Where we are, what's missing, and the next waves</h1>
+<p>A forensic review across six lenses plus a <code>/ui-design</code> critique. It covers architecture and code, feature coverage against <code>cfd-workbench-v1</code>, the AI-guided design experience, UX and ergonomics, test, CI and operations, and an inventory of every open item the repo records. The canonical records are <a href="forensic-review-rev1.md">the review</a>, <a href="../backlog/forensic-review-rev1.md">the backlog</a> and <a href="ui-as-built-workbench-r3.md">the UI critique r3</a>.</p>
+
+<div class="verdict" role="note">
+  <b>Verdict: not ready to ship. A credible offline CAD-plus-estimator product on Windows ARM64.</b>
+  Areas 1 to 4 and the local half of export are built and proven against named numeric fixtures. Four things stand between this build and the seven-area v1:
+  <ul class="tight">
+    <li><b>Parity:</b> macOS CI has been red for 6 days, and all UI evidence comes from one laptop.</li>
+    <li><b>Trust in the AI:</b> Accept applies less than the preview showed.</li>
+    <li><b>Accessibility:</b> one WCAG Blocker.</li>
+    <li><b>The "CFD" is not yet earned:</b> no solver run is reachable from the app, and the acceptance spikes are NO-GO.</li>
+  </ul>
+</div>
+
+<section id="glance" aria-labelledby="h-glance">
+<h2 id="h-glance">At a glance</h2>
+<div class="tiles">
+  <div class="tile"><div class="k">Backlog findings</div><div class="v">48</div><div class="d"><span class="P0">1 P0</span> · <span class="P1">15 P1</span> · <span class="P2">23 P2</span> · 9 P3</div></div>
+  <div class="tile"><div class="k">Open items recorded</div><div class="v">44</div><div class="d">15 need an operator decision or run</div></div>
+  <div class="tile"><div class="k">CI on main</div><div class="v P0">Red</div><div class="d">macOS since 2026-12-03 (libm bytes)</div></div>
+  <div class="tile"><div class="k">UX critique</div><div class="v">2.5<span class="sub"> / 4</span></div><div class="d">Conditional block (rail state, U16)</div></div>
+  <div class="tile"><div class="k">AI-guided journey</div><div class="v">9<span class="sub"> / 13</span></div><div class="d">steps built on main; 1 partial, 3 absent</div></div>
+  <div class="tile"><div class="k">Free drag p95</div><div class="v">~95<span class="sub"> ms</span></div><div class="d">A7 target 16.7 ms; held drag 5-8 ms (met)</div></div>
+</div>
+</section>
+
+<section id="coverage" aria-labelledby="h-cov">
+<h2 id="h-cov">Feature coverage against the v1 spec</h2>
+<p>Status from the coverage lens, then checked. <span class="chip s-ok">Proven</span> built, with checks against named fixtures. <span class="chip s-part">Partial</span> built, with gaps. <span class="chip s-gate">Gated</span> built but held back by its own release gate. <span class="chip s-no">Absent</span> not built, Inferred from grep.</p>
+<div class="tbl-wrap"><table>
+<thead><tr><th scope="col">Area</th><th scope="col">Spec ids</th><th scope="col">Status</th><th scope="col">Gap</th></tr></thead>
+<tbody id="cov"></tbody></table></div>
+<p class="sub">Traceability: about 70 of 130 v1 story ids and 19 of 20 DSL ids appear in no test (FR-032). Many specs the code relies on are still proposed, in-review or draft.</p>
+</section>
+
+<section id="ai" aria-labelledby="h-ai">
+<h2 id="h-ai">The full AI-guided experience</h2>
+<p><b>The ask:</b> a designer states a goal in plain words, and the AI guides every step. It turns the goal into requirements and asks the right questions. It proposes candidates that fixed code builds and certifies, analyses them, and explains the results only from solver numbers. It hands a candidate to CAD, edits it by conversation, suggests the next best action, seeds the optimizer, checks it with CFD, and loops back. The AI never writes geometry directly: it emits typed deltas that deterministic code applies and certifies.</p>
+<h3>Today's journey on main</h3>
+<div class="journey" id="journey"></div>
+<div class="grid2">
+<div class="card"><h3 style="margin-top:0">What already holds (Verified)</h3>
+<ul class="tight">
+<li>Keys in DPAPI or Keychain with no plaintext fallback; key forms scrubbed from error text.</li>
+<li>HTTPS-only egress with redirects refused; replies capped at 1 MiB.</li>
+<li>The consent preview is checked by SHA-256; user and host names are redacted; the audit log keeps only a hash.</li>
+<li>The AI emits a typed delta; fixed code produces FoilDSL and certifies it; the CAD hand-off checks the hash.</li>
+<li>Explanations use solver numbers only, and withhold otherwise (COPY-934). Repair is capped at 2 attempts.</li>
+</ul></div>
+<div class="card"><h3 style="margin-top:0">What blocks "full"</h3>
+<ul class="tight">
+<li><b>Approve ≠ apply.</b> Accept commits only the first operation (FR-002), and accepted fields are never consumed (FR-003).</li>
+<li><b>Quality is unmeasured.</b> The eval checks form, with 1-3 single-sample cases (FR-015).</li>
+<li><b>The guided CAD assistant</b> exists only on a branch 345 commits behind main, on FoilDSL 4.2 (FR-016).</li>
+<li><b>The loop is open:</b> no next-action guidance, no CAD → notebook re-entry, no optimize seeding, no CFD check (FR-038, FR-009).</li>
+<li><b>No CI coverage</b> of the AI UI states, because the Desktop suite runs on one laptop (FR-007).</li>
+</ul></div>
+</div>
+<h3>The AI track across the waves</h3>
+<div class="tbl-wrap"><table>
+<thead><tr><th scope="col">AI step</th><th scope="col">Wave</th><th scope="col">What it delivers</th><th scope="col">Exit evidence</th></tr></thead>
+<tbody>
+<tr><td><b>AI-1</b> What you approve is what is applied</td><td>W0, W2</td><td>Commit the preview's exact bytes. Each operation is applied or refused with a typed code. Case-diff, optimize and <code>cfd</code> fields are consumed or refused.</td><td>A contract-inventory test maps every field to a consumer; a mutant restoring the <code>break</code> is killed</td></tr>
+<tr><td><b>AI-2</b> Eval v3</td><td>W2</td><td>Answer keys for decomposition. Candidates scored against FoilReq bounds. Explanation cases. At least 5 samples per item with k-of-n thresholds. Pinned replies replayed in CI. Cost shown before a run.</td><td>The eval separates the two models; c06-style flips are measured</td></tr>
+<tr><td><b>AI-3</b> Guided CAD assistant on 4.3</td><td>W4 (after W3)</td><td>Port the branch's design (not its commits): next-action engine, conversational edits, Q&amp;A, corner radii. Approve the spec and renumber its copy.</td><td>4 scenarios certified; eval-13/14 live; transport-failure state</td></tr>
+<tr><td><b>AI-4</b> Close the loop</td><td>W4</td><td>The CAD revision becomes the notebook baseline. The AI's optimize proposal seeds Area 4. A trend across iterations.</td><td>An end-to-end loopback test: goal → candidate → CAD edit → re-analysis → optimize</td></tr>
+<tr><td><b>AI-5</b> CFD check</td><td>W6</td><td>Gated on the backend ADR and a real product-path run.</td><td>eval-12 un-reserved; a run record from the app</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="arch" aria-labelledby="h-arch">
+<h2 id="h-arch">Architecture (recovered from code)</h2>
+<div class="grid2">
+<div class="card">
+<svg viewBox="0 0 470 300" width="100%" role="img" aria-labelledby="archT archD">
+<title id="archT">Project reference graph</title>
+<desc id="archD">Desktop references Cli and Analysis. Cli references Core, Persistence and Analysis. Persistence and Analysis reference Core. The Desktop to Cli edge, and Cli embedding a Desktop asset, are flagged.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor" style="color:var(--muted)"/></marker></defs>
+<rect class="box hot" x="160" y="14" width="150" height="54" rx="8"/><text x="235" y="38" text-anchor="middle" font-weight="600">Desktop</text><text x="235" y="56" text-anchor="middle" class="muted" font-size="12">41.2k · WinExe</text>
+<rect class="box" x="20" y="120" width="140" height="54" rx="8"/><text x="90" y="144" text-anchor="middle" font-weight="600">Cli</text><text x="90" y="162" text-anchor="middle" class="muted" font-size="12">2.6k · exe</text>
+<rect class="box" x="310" y="120" width="140" height="54" rx="8"/><text x="380" y="144" text-anchor="middle" font-weight="600">Analysis</text><text x="380" y="162" text-anchor="middle" class="muted" font-size="12">17.2k · kernels + I/O</text>
+<rect class="box" x="20" y="232" width="140" height="54" rx="8"/><text x="90" y="256" text-anchor="middle" font-weight="600">Persistence</text><text x="90" y="274" text-anchor="middle" class="muted" font-size="12">5.0k</text>
+<rect class="box" x="235" y="232" width="150" height="54" rx="8"/><text x="310" y="256" text-anchor="middle" font-weight="600">Core</text><text x="310" y="274" text-anchor="middle" class="muted" font-size="12">38.7k · no refs</text>
+<path class="edge bad" d="M180,68 L120,120" marker-end="url(#arr)"/>
+<path class="edge" d="M290,68 L350,120" marker-end="url(#arr)"/>
+<path class="edge" d="M90,174 L90,232" marker-end="url(#arr)"/>
+<path class="edge" d="M140,174 L265,232" marker-end="url(#arr)"/>
+<path class="edge" d="M160,140 L310,140" marker-end="url(#arr)"/>
+<path class="edge" d="M380,174 L345,232" marker-end="url(#arr)"/>
+<path class="edge" d="M160,259 L235,259" marker-end="url(#arr)"/>
+<text x="102" y="92" font-size="11" class="muted">FR-027</text>
+</svg>
+<div class="legend"><span>Solid: project reference</span><span style="color:var(--p0)">Dashed: flagged edge (Desktop → Cli; Cli embeds a Desktop asset)</span><span style="color:var(--p1)">Orange: hotspot (5,535-line controller)</span></div>
+</div>
+<div class="card"><h3 style="margin-top:0">Findings</h3>
+<ul class="tight">
+<li><span class="pr P1">P1</span> <b>God class.</b> <code>WorkbenchController</code> is 5,535 lines with 148 public method names and at least 11 responsibilities. Every wave edits it (FR-014).</li>
+<li><span class="pr P1">P1</span> <b>Backend chosen in code, not in an ADR.</b> OpenFOAM v2512 runs via the macOS app and a WSL distro, and there is an SU2 emitter. AGENTS.md says "unselected" (FR-011).</li>
+<li><span class="pr P1">P1</span> <b>Windows ARM64 is not a RID.</b> It is the platform of record, yet absent from the lock file and from CI (FR-008).</li>
+<li><span class="pr P2">P2</span> <b>Desktop → Cli dependency.</b> Desktop references the Cli executable, and the Analysis project mixes kernels with I/O. No fitness test guards this (FR-027).</li>
+<li><span class="pr P2">P2</span> <b>Status drift.</b> ADR statuses lag the rulings; <code>application.md</code> has no Analysis container (FR-028).</li>
+<li><span class="pr P2">P2</span> <b>Supply chain.</b> Pinning is partial and there is no SBOM (FR-029). The notices list 2 of about 10 components (FR-030).</li>
+<li><span class="pr P2">P2</span> <b>Threading (Inferred).</b> A sweep <code>finally</code> may call <code>Notify</code> off the UI thread (FR-031).</li>
+<li><b>What holds:</b>
+  <ul class="tight">
+    <li>Project references are acyclic.</li>
+    <li>Core does no file, process or HTTP work.</li>
+    <li>ADRs 0003, 0004, 0010 and 0011 are honoured.</li>
+    <li>0 TODO markers; 33 <code>simplify:</code> and 12 <code>assume:</code> markers in <code>src/</code>.</li>
+  </ul></li>
+</ul></div>
+</div>
+</section>
+
+<section id="ux" aria-labelledby="h-ux">
+<h2 id="h-ux">UX and ergonomics (<code>/ui-design</code> review)</h2>
+<div class="grid2">
+<div class="card"><h3 style="margin-top:0">Scorecard (0-4)</h3>
+<table><tbody id="score"></tbody></table></div>
+<div class="card"><h3 style="margin-top:0">Ranked fixes</h3>
+<ol class="tight">
+<li><span class="chip s-no">Blocker</span> <b>Current rail area and notebook phase shown by colour only.</b> No selection state is exposed to screen readers (FR-004).</li>
+<li><b>Text fields.</b> The TextBox boundary is 1.49:1 against a 3:1 requirement; confirm on a render (FR-005).</li>
+<li><b>Highest leverage: 2D trackpad parity.</b> Two-finger pan and pinch in the plan, elevation and section views, reusing the 3D helper (FR-019).</li>
+<li><b>Largest felt gain:</b> the free drag runs at about 11 fps (FR-012).</li>
+<li><b>Copy.</b> Internal ids such as <code>AI-04</code> and <code>COMMIT-01</code> are shown to users (FR-020).</li>
+<li><b>Notebook values.</b> A substitute value is labelled "Takeoff", in hard-coded knots (FR-021).</li>
+<li><b>Text scaling.</b> View ▸ Text size misses caption text (FR-022).</li>
+<li><b>Discoverability.</b> No ⌘, Settings, Help menu, shortcuts sheet or named undo (FR-023).</li>
+<li><b>IA.</b> The Notebook is missing from the IA, and Checks is buried in Setup (FR-024).</li>
+</ol>
+<p class="sub">Strengths: the 3-step nudge and point walking; Esc cancels with no undo step; typed unit expressions; complete hard states in the notebook; no generic-AI-look tells.</p></div>
+</div>
+</section>
+
+<section id="ops" aria-labelledby="h-ops">
+<h2 id="h-ops">Test, CI, performance and operations</h2>
+<div class="tbl-wrap"><table>
+<thead><tr><th scope="col">P</th><th scope="col">Finding</th><th scope="col">Evidence</th><th scope="col">FR</th></tr></thead>
+<tbody>
+<tr><td><span class="pr P0">P0</span></td><td>Main CI has been red for 6 days. A second macOS regression would hide behind it.</td><td>The last 3 main runs failed on <code>TipCorner_Golden_NotebookRebuildBytesUnchanged</code>, which depends on <code>Math.Tan</code> per platform.</td><td class="id">FR-001</td></tr>
+<tr><td><span class="pr P1">P1</span></td><td>All 1,074 Desktop and 104 readiness checks run on one laptop.</td><td>CI runs <code>--no-desktop</code>; on macOS the store checks print SKIP.</td><td class="id">FR-007</td></tr>
+<tr><td><span class="pr P1">P1</span></td><td>The shipped app records nothing.</td><td>An in-memory event ring; no crash handler; stderr of a WinExe goes nowhere.</td><td class="id">FR-006</td></tr>
+<tr><td><span class="pr P1">P1</span></td><td>Budgets missed: free drag about 95 ms (target 16.7); section release 56-61 ms (target 50).</td><td>Ceilings catch regressions, not budget misses: free drag can regress about 45 % before a check fails.</td><td class="id">FR-012, FR-013</td></tr>
+<tr><td><span class="pr P2">P2</span></td><td>7 of 23 budget lines are unmeasured, and one interaction budget has 4 definitions.</td><td>Cold launch, the Notebook 5 s solve, cancel values.</td><td class="id">FR-036</td></tr>
+<tr><td><span class="pr P2">P2</span></td><td>Suite integrity: no check-count floor; SETTLE scan blind spots; flakes at 1 in 88 and 1 in 54.</td><td>404 bare <code>Settle()</code> against 8 <code>Pump()</code>; register status is free text.</td><td class="id">FR-034, FR-035</td></tr>
+<tr><td><span class="pr P2">P2</span></td><td>The 275-330 ms stall is still unnamed.</td><td><code>wait(ExecutionDelay)</code> 5 of 5 times; needs an elevated <code>wpr</code> capture.</td><td class="id">FR-037</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="waves" aria-labelledby="h-waves">
+<h2 id="h-waves">Proposed next waves</h2>
+<p>Order: <b>contain → measure → trust → seams → guide → feel → earn → release.</b> Completeness and rigor come before tokens, and tokens before speed. W3 splits the controller before the two feature waves, because W4 and W5 would otherwise contend on one 5,535-line file. FR-011 (the backend ADR) is a decision to take early, even though its build work is in W6.</p>
+<svg viewBox="0 0 1100 150" width="100%" role="img" aria-labelledby="wT wD" style="margin:8px 0">
+<title id="wT">Wave dependency graph</title>
+<desc id="wD">W0 first. W1 and W2 in parallel. Then W3. Then W4 and W5 in parallel. Then W6, then W7.</desc>
+<g font-size="13">
+<rect class="box hot" x="10" y="50" width="110" height="46" rx="8"/><text x="65" y="70" text-anchor="middle" font-weight="600">W0</text><text x="65" y="87" text-anchor="middle" class="muted" font-size="11">Green &amp; honest</text>
+<rect class="box" x="170" y="10" width="130" height="46" rx="8"/><text x="235" y="30" text-anchor="middle" font-weight="600">W1</text><text x="235" y="47" text-anchor="middle" class="muted" font-size="11">Measurable</text>
+<rect class="box" x="170" y="90" width="130" height="46" rx="8"/><text x="235" y="110" text-anchor="middle" font-weight="600">W2</text><text x="235" y="127" text-anchor="middle" class="muted" font-size="11">AI you can trust</text>
+<rect class="box" x="350" y="50" width="120" height="46" rx="8"/><text x="410" y="70" text-anchor="middle" font-weight="600">W3</text><text x="410" y="87" text-anchor="middle" class="muted" font-size="11">Controller seams</text>
+<rect class="box" x="520" y="10" width="150" height="46" rx="8"/><text x="595" y="30" text-anchor="middle" font-weight="600">W4</text><text x="595" y="47" text-anchor="middle" class="muted" font-size="11">Guided CAD + loop</text>
+<rect class="box" x="520" y="90" width="150" height="46" rx="8"/><text x="595" y="110" text-anchor="middle" font-weight="600">W5</text><text x="595" y="127" text-anchor="middle" class="muted" font-size="11">Feel</text>
+<rect class="box" x="720" y="50" width="150" height="46" rx="8"/><text x="795" y="70" text-anchor="middle" font-weight="600">W6</text><text x="795" y="87" text-anchor="middle" class="muted" font-size="11">Earn the CFD</text>
+<rect class="box" x="920" y="50" width="150" height="46" rx="8"/><text x="995" y="70" text-anchor="middle" font-weight="600">W7</text><text x="995" y="87" text-anchor="middle" class="muted" font-size="11">Release</text>
+</g>
+<path class="edge" d="M120,66 L170,36" marker-end="url(#arr)"/><path class="edge" d="M120,80 L170,110" marker-end="url(#arr)"/>
+<path class="edge" d="M300,36 L350,66" marker-end="url(#arr)"/><path class="edge" d="M300,110 L350,80" marker-end="url(#arr)"/>
+<path class="edge" d="M470,66 L520,36" marker-end="url(#arr)"/><path class="edge" d="M470,80 L520,110" marker-end="url(#arr)"/>
+<path class="edge" d="M670,36 L720,66" marker-end="url(#arr)"/><path class="edge" d="M670,110 L720,80" marker-end="url(#arr)"/>
+<path class="edge" d="M870,73 L920,73" marker-end="url(#arr)"/>
+</svg>
+<div id="wavecards"></div>
+</section>
+
+<section id="backlog" aria-labelledby="h-bl">
+<h2 id="h-bl">Backlog (FR-001 to FR-048, all proposed)</h2>
+<div class="filters" role="group" aria-label="Filter backlog by priority">
+  <span>Priority</span>
+  <button class="btn" type="button" data-f="bp" data-v="all" aria-pressed="true">All</button>
+  <button class="btn" type="button" data-f="bp" data-v="P0" aria-pressed="false">P0</button>
+  <button class="btn" type="button" data-f="bp" data-v="P1" aria-pressed="false">P1</button>
+  <button class="btn" type="button" data-f="bp" data-v="P2" aria-pressed="false">P2</button>
+  <button class="btn" type="button" data-f="bp" data-v="P3" aria-pressed="false">P3</button>
+</div>
+<div class="filters" role="group" aria-label="Filter backlog by wave">
+  <span>Wave</span>
+  <button class="btn" type="button" data-f="bw" data-v="all" aria-pressed="true">All</button>
+  <button class="btn" type="button" data-f="bw" data-v="W0" aria-pressed="false">W0</button><button class="btn" type="button" data-f="bw" data-v="W1" aria-pressed="false">W1</button>
+  <button class="btn" type="button" data-f="bw" data-v="W2" aria-pressed="false">W2</button><button class="btn" type="button" data-f="bw" data-v="W3" aria-pressed="false">W3</button>
+  <button class="btn" type="button" data-f="bw" data-v="W4" aria-pressed="false">W4</button><button class="btn" type="button" data-f="bw" data-v="W5" aria-pressed="false">W5</button>
+  <button class="btn" type="button" data-f="bw" data-v="W6" aria-pressed="false">W6</button><button class="btn" type="button" data-f="bw" data-v="W7" aria-pressed="false">W7</button>
+  <button class="btn" type="button" data-f="bw" data-v="alongside" aria-pressed="false">alongside</button>
+  <span class="count" id="blcount" aria-live="polite"></span>
+</div>
+<div class="tbl-wrap"><table>
+<thead><tr><th scope="col">Id</th><th scope="col">P</th><th scope="col">Kind</th><th scope="col">Finding</th><th scope="col">Done when</th><th scope="col">Owner</th><th scope="col">Wave</th></tr></thead>
+<tbody id="bl"></tbody></table></div>
+</section>
+
+<section id="inventory" aria-labelledby="h-inv">
+<h2 id="h-inv">Inventory of recorded open items (OI-01 to OI-44)</h2>
+<p class="sub">Gathered from the coordination plans' follow-ups, the defect register, rulings, specs, plans, memory and code markers. Items found stale (recorded open, already done) are listed under <a href="#ledger">Ledger</a>.</p>
+<div class="filters" role="group" aria-label="Filter inventory by kind">
+  <span>Kind</span>
+  <button class="btn" type="button" data-f="ik" data-v="all" aria-pressed="true">All</button>
+  <button class="btn" type="button" data-f="ik" data-v="perf" aria-pressed="false">perf</button>
+  <button class="btn" type="button" data-f="ik" data-v="test" aria-pressed="false">test</button>
+  <button class="btn" type="button" data-f="ik" data-v="correctness" aria-pressed="false">correctness</button>
+  <button class="btn" type="button" data-f="ik" data-v="hygiene" aria-pressed="false">hygiene</button>
+  <button class="btn" type="button" data-f="ik" data-v="ops" aria-pressed="false">ops</button>
+  <button class="btn" type="button" data-f="ik" data-v="docs" aria-pressed="false">docs</button>
+  <button class="btn" type="button" data-f="ik" data-v="decision" aria-pressed="false">decision</button>
+  <button class="btn" type="button" data-f="ik" data-v="feature" aria-pressed="false">feature</button>
+  <span class="count" id="invcount" aria-live="polite"></span>
+</div>
+<div class="tbl-wrap"><table>
+<thead><tr><th scope="col">Id</th><th scope="col">Item</th><th scope="col">Kind</th><th scope="col">Owner</th><th scope="col">FR</th></tr></thead>
+<tbody id="inv"></tbody></table></div>
+</section>
+
+<section id="decisions" aria-labelledby="h-dec">
+<h2 id="h-dec">Operator decisions that unblock the waves</h2>
+<div class="tbl-wrap"><table>
+<thead><tr><th scope="col">#</th><th scope="col">Decision</th><th scope="col">Options</th><th scope="col">Unblocks</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>How to make hashed bytes identical across OSes (FR-001)</td><td>Platform-exact trig on hashed paths · store the certified bytes instead of rebuilding them</td><td>W0, green CI</td></tr>
+<tr><td>2</td><td>The backend of record and its ADR (FR-011)</td><td>OpenFOAM via WSL on Windows plus the macOS app · drop or keep the SU2 emitter · defer Area 5 by ruling</td><td>W6, AI-5</td></tr>
+<tr><td>3</td><td>Approve the P3/P4 AI repairs and COPY-961..965 (FR-003, FR-040)</td><td>Approve · amend</td><td>W2</td></tr>
+<tr><td>4</td><td>The guided-AI redesign on 4.3, and retiring its branch and worktree (FR-016)</td><td>Port the design now · later</td><td>W4</td></tr>
+<tr><td>5</td><td>The drag target and the single interaction budget (FR-012, FR-036)</td><td>A7 60 fps · a ruled interim (for example 30 fps) · per-part budgets</td><td>W5</td></tr>
+<tr><td>6</td><td>Section release: the next lever or the budget (FR-013)</td><td>Sub-cuts first · UI-thread priority or GC config · change the 50 ms budget</td><td>W5</td></tr>
+<tr><td>7</td><td>Hosted-runner cost for the Desktop suite (FR-007)</td><td>Hosted Windows and macOS · self-hosted · nightly only</td><td>W1</td></tr>
+<tr><td>8</td><td>The elevated <code>wpr</code> capture (FR-037)</td><td>Run it · defer</td><td>W1</td></tr>
+<tr><td>9</td><td>Accept the specs, or defer the absent stories (FR-032, FR-033)</td><td>Per spec and story</td><td>Alongside</td></tr>
+<tr><td>10</td><td>External runs: SPIKE-03/04 route to GO, the CAM systems for STEP, signing certificates (FR-017, FR-018, FR-039)</td><td>Name hosts and dates</td><td>W6, W7</td></tr>
+<tr><td>11</td><td>The small queue (FR-045): Notebook <code>taper</code>, Ruling 262 deltas, fractional-scale proof, 64 MB cap, October copy, manual smoke run, the Core accessor (FR-046), two reference branches</td><td>Per item</td><td>Various</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="ledger" aria-labelledby="h-led">
+<h2 id="h-led">Adversarial corrections, confidence and residual risk</h2>
+<div class="grid2">
+<div class="card"><h3 style="margin-top:0">Corrections made at the gate</h3>
+<ul class="tight">
+<li><b>Memo-vs-fresh mismatch:</b> stale. Track W fixed it (Ruling 305), so it was dropped.</li>
+<li><b>"8 of 13 ADRs not accepted":</b> overstated.
+  <ul class="tight">
+    <li>Rulings accepted 0006, 0007 and 0009.</li>
+    <li>0012 was split-accepted.</li>
+    <li>0013 stays proposed by design.</li>
+  </ul>
+  Recast as status drift plus the missing WSL ADR, and lowered to P2.</li>
+<li><b>"No CFD run" at P0:</b> a scope gap, not data loss or a safety issue. Lowered to P1.</li>
+<li><b>Marker counts:</b> 33 <code>simplify:</code> and 12 <code>assume:</code> in <code>src/</code>, measured (the lens said 24 and 10).</li>
+<li><b>Confirmed by reading:</b> the AI apply <code>break</code>, and the rail's missing current-state.</li>
+</ul></div>
+<div class="card"><h3 style="margin-top:0">Stale records to sweep (FR-028)</h3>
+<ul class="tight">
+<li><b>Register headers still marked open:</b> SETTLE, TIMER-BROADCAST, PREREQ-MODE, MEMO-KEYED, DRAIN.</li>
+<li><b>Investigations still marked active or proposed:</b> desktop-native-crash, held-drag-frame-cost, notebook-schema-refusal.</li>
+<li><b>Plan follow-up rows already done:</b> tracks S, V, U, W, X, AB, Y, Z and R1.</li>
+<li><b>Memory notes:</b> FU-7 is done; held margin is now ceiling 14.2; the transport error is ported; the W-2 store landed.</li>
+</ul></div>
+</div>
+<div class="card"><h3 style="margin-top:0">Residual risk</h3>
+<ul class="tight">
+<li>No live screen-reader, macOS display or Narrator pass.</li>
+<li>The craft detector cannot run on Windows ARM64.</li>
+<li>Security, Data and Privacy had partial passes only: no trust-boundary pass over the solver launcher or the store, and no migration pass.</li>
+<li>Performance figures come from committed proofs, not a fresh run.</li>
+<li>Inferred items still to confirm:
+  <ul class="tight">
+    <li>the cross-OS refusal of a certified candidate;</li>
+    <li>the off-thread <code>Notify</code>;</li>
+    <li>the TextBox contrast on a render;</li>
+    <li>the absent stories.</li>
+  </ul></li>
+</ul></div>
+</section>
+
+<footer>
+Generated by the forensic review rev1 session on 2026-12-08 from six read-only lens reports, then checked by the coordinator. Markdown is canonical: <a href="forensic-review-rev1.md">review</a> · <a href="../backlog/forensic-review-rev1.md">backlog</a> · <a href="ui-as-built-workbench-r3.md">UI critique r3</a>. All backlog items are <i>proposed</i> pending human triage.
+</footer>
+</main>
+
+<script>
+(function(){
+const root=document.documentElement, tb=document.getElementById('theme');
+const saved=localStorage.getItem('fr1-theme'); if(saved) root.dataset.theme=saved;
+tb.addEventListener('click',()=>{const dark=root.dataset.theme? root.dataset.theme==='dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+ root.dataset.theme=dark?'light':'dark'; localStorage.setItem('fr1-theme',root.dataset.theme);});
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const code=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');
+
+const COV=[
+["Start screen, the Example","DOC-01, CAD-14","ok","No check carries the story id"],
+["Save, reopen, recovery","DOC-02/04, EXP-01","part","The cross-OS identity check fails (libm, FR-001)"],
+["Undo and redo","DOC-03","ok","65 undo checks"],
+["Area 1: setup and goal","SET-01-04, GOAL-01-03","ok","spec-setup-seeding still proposed"],
+["Area 2: curves, points, stations","GEO-03-06, CAD-01-04, 15-17, 21","ok","GEO-01 drivers and the GEO-02 analytic-channel hook not built"],
+["Area 2: ghost, alternatives, baseline, decisions","GEO-12, CAD-12, F10, DSL-18","no","No deferral ruling (FR-033)"],
+["Section editor, catalog, DAT import","GEO-08, CAT-02, CAD-18-20","ok","UIUC sections pending admission (honest)"],
+["Catalog ranking at operating points","CAT-01","no","FR-033"],
+["FoilDSL 4.0-4.3","SRC-01-11, DSL-01-20","part","v3 import and migration not built; 19 of 20 DSL ids in no test"],
+["Rounded wing tips","US-RT1-8","part","Built and proven; the A7 drag performance is not met (FR-012)"],
+["Area 3: section and wing tiers","ANA-01-05, 15, 18-20","ok","Bertin-Smith, Richardson, strip fixtures"],
+["Area 3: compare, freshness, provenance","ANA-06-09","ok","Amendments 1.7.7 and 1.7.8 still proposed"],
+["Area 3: visuals","ANA-10/11/16/21-23","part","No check for 3D lift vectors or the moment arc"],
+["Checks drawer","DRC-01","part","Only a Setup sub-tab (FR-024)"],
+["Area 4: sweeps and optimize","XS-01-03","ok","spec-local-sweeps still proposed"],
+["Guided solver setup","SETUP-01-09, RUN-01","part","Ready-on-a-real-host smoke run not observed"],
+["Area 5: CFD run end to end","RUN-02-06, COMMIT-05","no","Not reachable from the app; substrate gaps; spikes NO-GO (FR-009, 010, 017)"],
+["Area 6: results and candidates","RES-01-05, CAND-01","part","Built on fixtures only; no real field evidence"],
+["Area 7: DAT, STL, 3MF","EXP-02/03","ok","About 112 checks"],
+["Area 7: STEP, 3DM, Fusion","EXP-02/04/05","gate","CAM receipts never produced (FR-018)"],
+["Area 7: AVL export","EXP-02","no","FR-033"],
+["AI-guided notebook","AI-01-11","part","See the AI section"],
+["Native platform acceptance","A8.1, OI-3, UX-05","no","No screen-reader trace, signing, installer or study (FR-039)"]
+];
+const chip={ok:['s-ok','Proven'],part:['s-part','Partial'],no:['s-no','Absent'],gate:['s-gate','Gated']};
+document.getElementById('cov').innerHTML=COV.map(r=>`<tr><td>${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td><span class="chip ${chip[r[2]][0]}">${chip[r[2]][1]}</span></td><td>${esc(r[3])}</td></tr>`).join('');
+
+const J=[
+["Entry: new AI-guided design","ok","Desktop checks only (CI skips them)"],
+["Key and live eval before use","ok","10 of 11 items met live; 1-3 cases per item"],
+["Goal → requirement and questions","ok","The eval checks structure, not brief fidelity"],
+["AI proposes a candidate","ok","One live case; no check against the requirement"],
+["Fixed-code build and geometry check","ok","Proven"],
+["Local analysis and scorecard","ok","Panel, VLM, strip; no CFD"],
+["AI explains (solver numbers only)","ok","Withholds otherwise; no notebook eval case"],
+["Iterate: refine or repair (≤2)","ok","No convergence measure"],
+["Hand-off to CAD (hash checked)","ok","Pre-Ruling-282 radius candidates refuse"],
+["Conversational CAD edits","part","Applies the first op only (FR-002); full version on a stale branch"],
+["Next-action guidance and Q&A","no","Branch only (FR-016)"],
+["AI → Optimize; CAD → Notebook re-entry","no","Optimize fields ignored; the loop closes one way (FR-003, FR-038)"],
+["CFD check","no","Backend unselected; eval-12 reserved (FR-009, FR-011)"]
+];
+document.getElementById('journey').innerHTML=J.map(s=>`<div class="step"><h4>${esc(s[0])}</h4><span class="chip ${chip[s[1]][0]}">${s[1]==='ok'?'Built':s[1]==='part'?'Partial':'Absent'}</span><p>${esc(s[2])}</p></div>`).join('');
+
+const SC=[["Archetype fit",3.5],["State completeness",3.5],["Flows",3],["IA and navigation",2.5],["Token discipline",2.5],["Quantitative craft",2.5],["Accessibility",2],["Copy",2],["macOS ergonomics",2],["Felt performance",1.5]];
+document.getElementById('score').innerHTML=SC.map(([k,v])=>`<tr><th scope="row" style="text-transform:none;font-size:14px;color:var(--ink);background:none;font-weight:500">${k}</th><td style="width:50%"><div class="bar" role="img" aria-label="${v} of 4"><i class="${v<=1.5?'vlo':v<=2?'lo':''}" style="width:${v/4*100}%"></i></div></td><td class="mono" style="width:3em">${v}</td></tr>`).join('');
+
+const W=[
+["W0","Green and honest","Main is green on both OSes; what the user approves is what the app does; no accessibility Blocker; status metadata tells the truth.","FR-001, 002, 004, 005, 021, 028, 013 (reason), 019 (quick win)","The fix route for FR-001","3 green macOS runs; the FR-002 mutant killed; a rail AX check"],
+["W1","Measurable everywhere","Evidence comes from more than one machine, and the shipped app reports how it behaves.","FR-006, 007, 008, 029, 030, 034, 035, 036, 037, 041","Runner cost; the wpr capture; the single budget","A planted crash leaves a dump; Desktop checks on hosted runners; count floors"],
+["W2","AI you can trust (AI-1, AI-2)","Every accepted field is consumed or refused; the eval measures quality, not form.","FR-003, 015, 020, 040, 043, 048","P3/P4 approval; COPY-961..965; default model","Contract-inventory test; eval v3 k-of-n; copy lint red then green"],
+["W3","Controller seams (enabler)","Split the 5,535-line controller so feature tracks stop contending on one file.","FR-014, 027, 031, 044, 046","Core accessor grant","Reference fitness test; no file over 2k lines; Notify thread assert"],
+["W4","Guided CAD assistant and closed loop (AI-3, AI-4)","The full AI-guided journey, from goal to CAD edits by conversation to optimize and back.","FR-016, 038","The guided spec on 4.3; retire the branch","4 scenarios certified; eval-13/14 live; a loopback test"],
+["W5","Feel","The CAD tool feels fast and precise on both OSes.","FR-012, 013, 022, 023, 024, 025, 026, 042, 047","Drag target; IA change; modifier ruling","Free drag p95 at target; SectionReleaseFreeze off the list"],
+["W6","Earn the CFD (AI-5)","A real solver run from the app, with honest telemetry and a route to GO.","FR-011, 010, 009, 017","Backend ADR; external runs","A run from the product path; substrate tests; eval-12"],
+["W7","Release","Signed installers, open-and-measure STEP, complete notices, screen-reader traces.","FR-018, 039 (+029 SBOM, 030)","CAM systems; certificates; study participants","Signed artifacts; CAM receipts; traces"]
+];
+document.getElementById('wavecards').innerHTML='<div class="grid2">'+W.map(w=>`<div class="card wave"><h3>${w[0]} · ${esc(w[1])}</h3><p>${esc(w[2])}</p><div class="meta"><b>Items:</b> ${esc(w[3])}<br><b>Needs from the operator:</b> ${esc(w[4])}<br><b>Exit evidence:</b> ${esc(w[5])}</div></div>`).join('')+'</div>';
+
+const B=[
+["FR-001","P0","issue","macOS CI has been red since 2026-12-03: hashed rebuild bytes depend on the platform's libm (`Math.Tan`)","3 consecutive green macOS runs; a cross-OS certified-bytes test; transcendental calls on hashed paths swept","operator → agent","W0"],
+["FR-002","P1","issue","AI Accept applies less than the preview showed: the loop breaks after the first commit; RemoveStation and AssignProfile do nothing","Committed bytes equal the preview for a 3-op proposal; each op applied or refused with a typed code; the break mutant killed","agent","W0"],
+["FR-003","P2","issue","Accepted AI fields never consumed (case-diff, optimize fields, `tier: cfd`)","A contract-inventory test maps every field to a consumer or refusal; red on a planted field","operator → agent","W2"],
+["FR-004","P1","issue","Current rail area and notebook phase shown by colour only (WCAG 4.1.2)","The AX tree reports current; a Desktop check; an NVDA or VoiceOver trace","agent","W0"],
+["FR-005","P1","issue","TextBox border 1.49:1 (WCAG 1.4.11)","≥ 3:1 on a render in both themes; a token check","agent","W0"],
+["FR-006","P1","issue","The shipped app records nothing (no sink, no crash handler, no dump)","A planted crash leaves JSONL and a minidump; gesture p95 and cold launch recorded","agent","W1"],
+["FR-007","P1","risk","Desktop and readiness evidence comes from one laptop; CI runs --no-desktop","≥ 80 % of Desktop checks on hosted Windows and macOS; store checks not SKIP; nightly readiness","agent (cost: operator)","W1"],
+["FR-008","P1","risk","Windows ARM64 is not a RID or lock target; win-x64 never Desktop-tested","win-arm64 RID and lock; publish and launch smoke per RID in CI","agent","W1"],
+["FR-009","P1","issue","No real CFD run is reachable from the product (SubstrateOverride is test-only)","A run record from the product path on a qualified host, or a deferral ruling with plain UI copy","operator → agent","W6"],
+["FR-010","P1","issue","The run substrate does not do what its contract says (snappyHexMesh, Backend, orphans, tree-kill claim, RSS)","One red-first test per gap; the cancel test sees the tree gone; no unmeasured telemetry value","agent","W6"],
+["FR-011","P1","issue","The backend is selected in code while AGENTS.md says unselected; no Windows/WSL ADR","An ADR for WSL, SU2 status, licence, packaging, rollback; AGENTS.md matches","operator","W6"],
+["FR-012","P1","issue","Free drag p95 about 95 ms against 16.7; about 40 ms unattributed","≥ 90 % of the frame attributed by part; p95 at the ruled target on 3 quiet runs","agent; operator target","W5"],
+["FR-013","P1","issue","SectionReleaseFreeze 56-61 ms against 50; the known-failure reason is stale","Reason refreshed now; then 3 quiet runs ≤ 50 ms plus 3 rings, or a budget ruling","agent / operator","W5"],
+["FR-014","P1","risk","WorkbenchController god class (5,535 lines, ≥ 11 responsibilities)","Split along its seams; one UI-thread Notify; no file over 2k lines; suite green","agent","W3"],
+["FR-015","P1","risk","The AI eval checks form, not quality; too small to separate models","Answer keys; bound scoring; ≥ 5 samples with k-of-n; pinned replay in CI; cost before run","agent","W2"],
+["FR-016","P2","todo","The guided-AI branch is stale (345 behind, 14 conflicts, FoilDSL 4.2, id collisions)","Design re-specified on 4.3 and ported as new commits; branch retired by decision","operator → agent","W4"],
+["FR-017","P1","risk","The Run and Results acceptance spikes are NO-GO, with no route to GO","A plan to GO, or a ruling that rescopes acceptance","operator","W6"],
+["FR-018","P2","todo","STEP and 3DM are built but gated; CAM receipts never produced","Receipts in 2 CAM systems plus Fusion; ADR-0013 accepted; COPY-481 lifted","operator","W7"],
+["FR-019","P2","issue","2D views: every wheel event zooms; no trackpad pan or pinch","Two-finger pan and pinch zoom in plan, elevation and section; one check per view","agent","W0"],
+["FR-020","P2","issue","Users see internal ids and jargon (R2-15 class recurred)","A whole-assembly copy lint, red on main, then green","agent","W2"],
+["FR-021","P1","issue","The notebook shows a substitute as \"Takeoff\" in hard-coded knots","\"No takeoff point\" when absent; units follow AnalysisUnits; a test","agent","W0"],
+["FR-022","P2","issue","Text size misses CaptionSize and the other base tokens","Every text token scales at 200 %; a render check","agent","W5"],
+["FR-023","P2","issue","No ⌘, Settings, Help, shortcuts sheet or named undo; AltGr collisions","Menu items exist; the sheet generated from CommandTable; no Ctrl+Alt chords on Windows","agent","W5"],
+["FR-024","P2","issue","The Notebook is missing from the v1 IA; Checks is buried in Setup","B1 updated; Checks reachable from every area with its count","operator → agent","W5"],
+["FR-025","P3","todo","72 AXAML spacing literals unlinted; Brushes.* grew to 141","The linter flags them (red first); a pinned ceiling","agent","W5"],
+["FR-026","P2","todo","Precision ladder: field nudge off, no selection cycling, modifier unreviewed","Nudge enabled or ruled out; cycling; a modifier ruling","agent; operator","W5"],
+["FR-027","P2","issue","Desktop → Cli dependency and file cycle; the Analysis project mixes kernels and I/O; no fitness test","A reference fitness test, red then green","agent","W3"],
+["FR-028","P2","issue","Status drift: ADRs, application.md, register headers, investigations, plans, memory","Statuses match rulings; a C4 container view; a check-docs rule for ADR status","agent","W0"],
+["FR-029","P2","issue","Supply-chain pinning is partial; no NuGetAudit or SBOM","CPM, locked restore, NuGetAudit, SHA-pinned actions, SDK from global.json, an SBOM","agent","W1"],
+["FR-030","P2","todo","THIRD-PARTY-NOTICES lists 2 of about 10 components","Generated from the package graph; a check fails on a missing package","agent","W1"],
+["FR-031","P2","risk","Possible off-UI-thread Notify from the sweep finally (Inferred)","A thread assert plus the sweeps suite confirms or rules it out","agent","W3"],
+["FR-032","P2","todo","Specs never accepted; about 70 of 130 story ids in no test","Specs ruled; a traceability report; check-docs fails on an unmapped id","operator; agent","alongside"],
+["FR-033","P2","todo","Stories absent without a deferral ruling (CAT-01, GEO-12, CAD-12, AVL, DSL v3 import…)","Each built or deferred by a cited ruling","operator","alongside"],
+["FR-034","P2","issue","Flakes: T_TC_09 (1 in 88), cube click (1 in 54), PaneRefresh","Wait on landing; 200 alone runs clean; the cube gets a class","agent","W1"],
+["FR-035","P2","issue","Suite integrity: no count floor, SETTLE blind spots, free-text register status","Count floors; the scan extended (red on a plant); a status token lint","agent","W1"],
+["FR-036","P2","todo","7 of 23 budgets unmeasured; one interaction budget has 4 definitions","A MEASURE source and tied ceiling per line; one budget of record","agent; operator","W1"],
+["FR-037","P2","issue","The 275-330 ms stall's sleeper is unnamed","An elevated wpr capture names it; a fix or ruling","operator","W1"],
+["FR-038","P2","todo","AI loop gaps: next-action, re-entry, optimize seed, timeout state, explanation eval","A Desktop check and an eval case per step; a loopback test","agent","W4"],
+["FR-039","P2","todo","Native acceptance unproven: signing, notarization, installer, screen-reader traces, study","Signed installers per RID; committed traces; study triaged","operator; agent","W7"],
+["FR-040","P3","todo","AI specs still draft; copy id overlaps; COPY-961..965 unapproved","Specs approved; renumbered with no collisions; ruled","operator","W2"],
+["FR-041","P3","todo","Register controls not built (commit-msg hook and others); reference branches","Each control red on a plant; branches decided","agent; operator","W1"],
+["FR-042","P3","todo","Small performance items (jets, parse, catalog memo, timer Notify, sub-cuts)","Before/after MEASURE lines","agent","W5"],
+["FR-043","P3","risk","The default model costs about 4.7× more at equal measured quality","Cost shown; the default confirmed with eval v3 numbers","operator","W2"],
+["FR-044","P3","todo","Composition root and service locator; unused MVVM package; format inside Core","One composition root; package removed; an ADR decision","agent","W3"],
+["FR-045","P3","todo","The small operator queue (taper, R262 deltas, scale proof, 64 MB, October copy, smoke run)","Each ruled or closed","operator","alongside"],
+["FR-046","P2","risk","The draft half of the cache keys can lag a pool step; a mutant survived","A reproducer, or the accessor grant with the mutant killed","operator → agent","W3"],
+["FR-047","P3","todo","UX polish: bands shift the viewport; Station vs Foil 1.14:1; jargon","No layout shift; distinguishable beyond colour","agent","W5"],
+["FR-048","P3","risk","BYOK provider retention and DPA posture unchecked","A privacy note per provider; retention stated in settings","agent","W2"]
+];
+const INV=[
+["OI-01","Cross-OS hashed bytes (Math.Tan); macOS golden red","correctness","operator","FR-001"],
+["OI-02","The draft half of the section and channel keys lags a pool step","correctness","operator","FR-046"],
+["OI-03","The draft-generation mutant on the channel key survived","test","agent","FR-046"],
+["OI-04","AI fields accepted, then ignored (geometry, case-diff, optimize, cfd)","correctness","operator","FR-002, FR-003"],
+["OI-05","No control for TEST-REACHES-REAL-ENDPOINT-AFTER-DEFAULT-FLIP","test","agent","FR-041"],
+["OI-06","Notebook taper (tip ÷ root) seeds the corner chord","decision","operator","FR-045"],
+["OI-07","SectionReleaseFreeze 56-61 ms after AC","perf","operator","FR-013"],
+["OI-08","Keyed sub-cuts in a release (8-14 ms)","perf","agent","FR-013, FR-042"],
+["OI-09","A7 free drag p95 about 95 ms","perf","agent","FR-012"],
+["OI-10","MaxOrdinate jet arrays, 1.2 MB per frame","perf","agent","FR-042"],
+["OI-11","The nudge Sleep is unnamed (wpr capture)","ops","operator","FR-037"],
+["OI-12","Surface timer calls Notify outside a gesture","perf","agent","FR-042"],
+["OI-13","First notebook store check rebuilds candidates (partly done)","perf","agent","FR-042"],
+["OI-14","WingEstimates parses bytes, not the definition","perf","agent","FR-042"],
+["OI-15","No Catalog.Load memo","perf","agent","FR-042"],
+["OI-16","Unmeasured budgets FU-1 to FU-9","test","agent","FR-036"],
+["OI-17","Cross-run panel cache deferred (Ruling 90)","perf","agent","—"],
+["OI-18","64 MB document cap optimisation (Ruling 263)","perf","operator","FR-045"],
+["OI-19","WindowRenderPlan3d at 95 % of budget (watch)","perf","agent","—"],
+["OI-20","T_TC_09 flake 1 in 88","test","agent","FR-034"],
+["OI-21","Cube-face click flake about 1 in 54","test","agent","FR-034"],
+["OI-22","No GetResult lint or Inspection undo-guard lint","hygiene","agent","FR-041"],
+["OI-23","Review the Desktop direct-run slot default","test","agent","FR-035"],
+["OI-24","A weekly report-only readiness ring","test","agent","FR-007"],
+["OI-25","ASSERT-THAT-BREAKS-A-MODE has no control","hygiene","agent","FR-041"],
+["OI-26","GATE-RESULT-NOT-CONSUMED and COMMIT-NOT-GATED: no control","hygiene","agent","FR-041"],
+["OI-27","PROOF-LOG-UNDER-CLEARED-DIR: no check-docs rule","hygiene","agent","FR-041"],
+["OI-28","Track AC register entries and wrong prediction unregistered","docs","agent","FR-028"],
+["OI-29","Two unmerged reference branches","hygiene","operator","FR-041"],
+["OI-30","Pack-upstream items still open","hygiene","pack","—"],
+["OI-31","Stale frontmatter: 3 investigations, ADRs, 11 plans, register headers","docs","agent","FR-028"],
+["OI-32","Guided spec COPY ids collide with the eval-gate ids","docs","agent","FR-040"],
+["OI-33","Guided-AI redesign on FoilDSL 4.3; stale branch","feature","operator","FR-016"],
+["OI-34","S2-R sweep deferred; blend strips \"Not judged\"","feature","operator","—"],
+["OI-35","3D handle dragging; Fusion, Onshape, Blender presets","feature","operator","—"],
+["OI-36","Manual smoke run of rounded tips and the Notebook","ops","operator","FR-045"],
+["OI-37","Backend external runs (A5-RESUME, Windows OpenFOAM, x64 rerun)","ops","operator","FR-011, FR-017"],
+["OI-38","SPIKE-CAD-02 CAM open-and-measure; accept ADR-0013","ops","operator","FR-018"],
+["OI-39","Code signing and notarization","ops","operator","FR-039"],
+["OI-40","Windows fractional-scale proof paused (Ruling 186)","decision","operator","FR-045"],
+["OI-41","Ruling 262 dimensional deltas \"operator to confirm\"","decision","operator","FR-045"],
+["OI-42","October copy and UX items, unverified since","docs","operator","FR-045"],
+["OI-43","Approve COPY-961..965","decision","operator","FR-040"],
+["OI-44","Unconfirmed assume: markers (salinity table due, O_EXLOCK, CMEK)","test","agent","—"]
+];
+const st={bp:'all',bw:'all',ik:'all'};
+function renderB(){const rows=B.filter(r=>(st.bp==='all'||r[1]===st.bp)&&(st.bw==='all'||r[6]===st.bw));
+ document.getElementById('bl').innerHTML=rows.map(r=>`<tr><td class="id">${r[0]}</td><td><span class="pr ${r[1]}">${r[1]}</span></td><td>${r[2]}</td><td>${code(r[3])}</td><td>${code(r[4])}</td><td>${esc(r[5])}</td><td class="mono">${r[6]}</td></tr>`).join('');
+ document.getElementById('blcount').textContent=rows.length+' of '+B.length+' shown';}
+function renderI(){const rows=INV.filter(r=>st.ik==='all'||r[2]===st.ik);
+ document.getElementById('inv').innerHTML=rows.map(r=>`<tr><td class="id">${r[0]}</td><td>${esc(r[1])}</td><td>${r[2]}</td><td>${r[3]}</td><td class="mono">${r[4]}</td></tr>`).join('');
+ document.getElementById('invcount').textContent=rows.length+' of '+INV.length+' shown';}
+document.querySelectorAll('[data-f]').forEach(b=>b.addEventListener('click',()=>{const f=b.dataset.f;st[f]=b.dataset.v;
+ document.querySelectorAll(`[data-f="${f}"]`).forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+ f==='ik'?renderI():renderB();}));
+renderB();renderI();
+})();
+</script>
+</body>
+</html>
