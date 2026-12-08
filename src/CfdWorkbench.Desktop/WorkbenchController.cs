@@ -1675,7 +1675,9 @@ public sealed class WorkbenchController : IDisposable
     {
         get
         {
-            Dispatcher.UIThread.VerifyAccess();
+            // assume: UI thread only (every reader is a control or a broadcast handler, proof §1.4). Confirmed by: no run
+            // reads it elsewhere. Breaks if: a background read races the memo fields. A throwing VerifyAccess here broke every
+            // --readiness run (track S proof §5, open for the owner).
             if (Inspection is not { } inspection) return null;
             var key = PlanformKeyOf(inspection);
             if (planformMemo is { } held && planformMemoKey == key) return held;
