@@ -24,11 +24,13 @@ public sealed class SweepController
     private CancellationTokenSource? activeCts;
     private CancellationTokenSource? activeOptCts;
     private readonly List<double> measuredCaseWallMs = [];
+    private readonly FrameReads frameReads;
 
     public SweepController(AuthoringSession session, IWingMethod method, IEvaluationBarrier? barrier = null, TimeProvider? time = null,
-        Action<string>? onOptimizationCandidateAccepted = null)
+        Action<string>? onOptimizationCandidateAccepted = null, FrameReads? frameReads = null)
     {
         this.session = session;
+        this.frameReads = frameReads ?? new FrameReads();
         this.method = method;
         this.barrier = barrier;
         this.time = time ?? TimeProvider.System;
@@ -85,7 +87,7 @@ public sealed class SweepController
     {
         get
         {
-            try { return session.ReadExperiments(); }
+            try { return frameReads.Read("read-experiments", session.ReadExperiments); }
             catch (ContractError) { return []; }
         }
     }

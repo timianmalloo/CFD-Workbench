@@ -2365,7 +2365,7 @@ public partial class PropertiesPane : UserControl
 
     private void ResumeRecoveryIfNeeded(WorkbenchController controller)
     {
-        if (!controller.HasRecovery || controller.Draft is not null || resumingRecovery) return;
+        if (controller.Draft is not null || resumingRecovery || !controller.HasRecovery) return; // the draft first: a drag frame reads no session state here
         resumingRecovery = true;
         try { controller.ResumeRecovery(); }
         finally { resumingRecovery = false; }

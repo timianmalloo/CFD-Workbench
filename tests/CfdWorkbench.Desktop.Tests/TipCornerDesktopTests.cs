@@ -753,6 +753,7 @@ public static class TipCornerDesktopTests
             const int Steps = 16;
             var unchanged = new List<string>();
             var reads = new List<string>();
+            var afterWrite = new List<string>();
             int sampled = 0, leastChanged = int.MaxValue;
             long Sequence() => controller.LocalEvents.LastOrDefault()?.Sequence ?? 0;
             for (int step = 1; step <= Steps; step++)
@@ -771,7 +772,16 @@ public static class TipCornerDesktopTests
                 sampled++;
                 leastChanged = Math.Min(leastChanged, changed);
                 unchanged.AddRange(same.Select(item => $"frame {step}: {item}"));
-                reads.AddRange(controller.LocalEvents.Where(item => item.Sequence > mark).Select(item => $"frame {step}: {item.Operation}"));
+                // A write starts a new view: the frame that begins the drag reads the accepted state before the begin and once after it,
+                // so only the reads after a frame's last write are counted against the one-read rule.
+                var frameEvents = controller.LocalEvents.Where(item => item.Sequence > mark).ToList();
+                int lastWrite = frameEvents.FindLastIndex(item => item.Operation == "document.begin");
+                reads.AddRange(frameEvents.Select(item => $"frame {step}: {item.Operation}"));
+                afterWrite.AddRange(frameEvents.Skip(lastWrite + 1).Select(item => $"frame {step}: {item.Operation}"));
+                // The dirty marker on a drag frame comes from the controller's draft: it must be the session's.
+                if (controller.ActiveSession.Snapshot().Draft is not { } sessionDraft || controller.Draft is not { } mirror ||
+                    sessionDraft.Id != mirror.Id || sessionDraft.Generation != mirror.Generation)
+                    throw new InvalidOperationException($"frame {step}: the controller's draft is not the session's");
             }
             long released = Sequence();
             Release(canvas, pointer, end);
@@ -800,7 +810,7 @@ public static class TipCornerDesktopTests
             // is read again by the release's refresh, not by each frame.
             if (frameSetupReads > 0) failures.Add($"{frameSetupReads} Setup session reads in {sampled} free frames, expected 0");
             // Track Q: a frame changes only the draft, so every pane reads the accepted state from one read of each kind a frame.
-            var repeated = reads.Where(item => AcceptedReads.Contains(item[(item.IndexOf(':') + 2)..])).GroupBy(item => item)
+            var repeated = afterWrite.Where(item => AcceptedReads.Contains(item[(item.IndexOf(':') + 2)..])).GroupBy(item => item)
                 .Where(group => group.Count() > 1).Select(group => $"{group.Key} x{group.Count()}").ToList();
             if (repeated.Count > 0)
                 failures.Add($"{repeated.Count} accepted-state reads repeated within a free frame (at most 1 of each a frame): {string.Join("; ", repeated.Take(8))}");
