@@ -141,7 +141,7 @@ public sealed record WingEstimates(
                     double power = 1.0;
                     for (int k = 1; k < exponent; k++) power *= s;
                     double eta = 1.0 - spanLen * power * s;
-                    double chord = OrdinateAt(trailing, eta) - OrdinateAt(leading, eta);
+                    double chord = OrdinateByValues(trailing, eta) - OrdinateByValues(leading, eta);
                     return chord * chord * exponent * spanLen * power;
                 });
             }
@@ -149,7 +149,7 @@ public sealed record WingEstimates(
             {
                 piece = Adaptive(previous, end, eta =>
                 {
-                    double chord = OrdinateAt(trailing, eta) - OrdinateAt(leading, eta);
+                    double chord = OrdinateByValues(trailing, eta) - OrdinateByValues(leading, eta);
                     return chord * chord;
                 });
             }
@@ -236,6 +236,74 @@ public sealed record WingEstimates(
 
     private static double OrdinateAt(Curve curve, double eta) =>
         ChannelEvaluator.Value(curve.Knots, curve.Degree, curve.Points, eta);
+
+    // The squared-chord integrand's ordinate at η (90 % of an estimate, track Q): ChannelEvaluator.Value's 60-step bisection
+    // and dot product with the same arithmetic, but each step evaluates the basis values only (SplineBasis.Evaluate's ndu
+    // triangle and FindSpan) on the stack, not the full jet whose three derivatives Value discarded. Bit-identical by
+    // construction; WingEstimates_SquaredChord_SameBitsAsChannelEvaluator pins it to ChannelEvaluator.Value.
+    internal static double OrdinateByValues(Curve curve, double eta)
+    {
+        double[][] points = curve.Points;
+        if (eta <= points[0][0]) return points[0][1];
+        if (eta >= points[^1][0]) return points[^1][1];
+        double lo = 0, hi = 1;
+        for (int step = 0; step < 60; step++)
+        {
+            double mid = (lo + hi) / 2;
+            if (ValueDot(curve, mid, 0) < eta) lo = mid;
+            else hi = mid;
+        }
+        return ValueDot(curve, (lo + hi) / 2, 1);
+    }
+
+    private static double ValueDot(Curve curve, double t, int coordinate)
+    {
+        double[] knots = curve.Knots;
+        int degree = curve.Degree, width = degree + 1;
+        int count = knots.Length - degree - 1;
+        int span = FindSpan(knots, degree, count, t);
+        Span<double> ndu = stackalloc double[width * width];
+        Span<double> left = stackalloc double[width];
+        Span<double> right = stackalloc double[width];
+        ndu[0] = 1;
+        for (int level = 1; level <= degree; level++)
+        {
+            left[level] = t - knots[span + 1 - level];
+            right[level] = knots[span + level] - t;
+            double saved = 0;
+            for (int row = 0; row < level; row++)
+            {
+                ndu[level * width + row] = right[row + 1] + left[level - row];
+                double temp = ndu[row * width + level - 1] / ndu[level * width + row];
+                ndu[row * width + level] = saved + right[row + 1] * temp;
+                saved = left[level - row] * temp;
+            }
+            ndu[level * width + level] = saved;
+        }
+        // Every basis function, zero outside the span, in index order: the same sum as the full-length basis array.
+        double[][] points = curve.Points;
+        int first = span - degree;
+        double value = 0;
+        for (int i = 0; i < count; i++)
+        {
+            double basis = i >= first && i <= span ? ndu[(i - first) * width + degree] : 0;
+            value += basis * points[i][coordinate];
+        }
+        return value;
+    }
+
+    private static int FindSpan(double[] knots, int degree, int count, double t)
+    {
+        if (t >= knots[count]) return count - 1;
+        int low = degree, high = count, mid = (low + high) / 2;
+        while (t < knots[mid] || t >= knots[mid + 1])
+        {
+            if (t < knots[mid]) high = mid;
+            else low = mid;
+            mid = (low + high) / 2;
+        }
+        return mid;
+    }
 
     private static double Abscissa(Curve curve, double parameter) => Dot(curve, parameter, 0, false);
     private static double Ordinate(Curve curve, double parameter) => Dot(curve, parameter, 1, false);
