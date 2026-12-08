@@ -401,16 +401,20 @@ public static class View3dTests
             var size = fixture.View.Bounds.Size;
             var (minimum, maximum) = View3d.FullBounds(fixture.Controller.Surface!);
             var side = fixture.View.Faces.Single(face => face.Camera == NamedCamera.Side);
-            fixture.ClickView(Lerp(side.Centre, side.Corners[2], 0.6));   // on the face, off its centre button
-            Equal(ViewCamera.Named(NamedCamera.Side, minimum, maximum, size), fixture.Camera, "pointer on the S face");
+            var at = Lerp(side.Centre, side.Corners[2], 0.6);   // on the face, off its centre button
+            var before = CubeClickContext(fixture, at);
+            fixture.ClickView(at);
+            Equal(ViewCamera.Named(NamedCamera.Side, minimum, maximum, size), fixture.Camera, $"pointer on the S face; before: {before}; after: {CubeClickContext(fixture, at)}");
             Equal(Projection.Orthographic, fixture.Camera.Projection, "axis preset is orthographic");
             Equal("3D view: Side.", fixture.Host.StatusStrip.Text, "announced in the status strip");
             Equal("3D · Side", fixture.Area.ThreeDLabel.Content as string, "title");
             fixture.Reset(ViewCamera.Named(NamedCamera.Iso, minimum, maximum, size));
             var front = fixture.View.FaceButton(NamedCamera.Front) ?? throw new Exception("The F face is not a button at Iso");
+            var pressed = front.Bounds.Center;
+            before = CubeClickContext(fixture, pressed);
             front.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // settle-only: a 3D camera control sets the camera on the UI thread
             fixture.Settle();
-            Equal(ViewCamera.Named(NamedCamera.Front, minimum, maximum, size), fixture.Camera, "the F face button");
+            Equal(ViewCamera.Named(NamedCamera.Front, minimum, maximum, size), fixture.Camera, $"the F face button; before: {before}; after: {CubeClickContext(fixture, pressed)}");
             Equal("3D view: Front.", fixture.Host.StatusStrip.Text, "announced");
         });
 
@@ -1303,6 +1307,40 @@ public static class View3dTests
     }
 
     private static Point Lerp(Point a, Point b, double t) => new(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t);
+
+    /// <summary>
+    /// A cube click's failure context: the camera, the view size, the click point, the face and the face button under
+    /// it (<c>*</c> marks a target face), and every face's corners. The cube-face click flake printed only the cameras.
+    /// </summary>
+    private static string CubeClickContext(Fixture fixture, Point at)
+    {
+        var view = fixture.View;
+        var camera = fixture.Camera;
+        string Format(Point p) => FormattableString.Invariant($"({p.X:F1},{p.Y:F1})");
+        string Letter(Func<CubeFace, bool> under) => view.Faces.FirstOrDefault(under)?.Letter ?? "none";
+        string face = Letter(item => InsideConvex(item.Corners, at));
+        string button = Letter(item => view.FaceButton(item.Camera) is { IsEffectivelyVisible: true } shown && shown.Bounds.Contains(at));
+        string corners = string.Join(" ", view.Faces.Select(item =>
+            item.Letter + (item.IsTarget ? "*" : "") + "[" + string.Join(" ", item.Corners.Select(Format)) + "]"));
+        return FormattableString.Invariant(
+            $"camera az {camera.AzimuthDegrees:F2} el {camera.ElevationDegrees:F2} {camera.Projection} {camera.Name?.ToString() ?? "free"}, view {view.Bounds.Width:F1}x{view.Bounds.Height:F1}, click {Format(at)} on face {face}, button {button}, faces {corners}");
+    }
+
+    /// <summary>Whether the point is inside or on a convex polygon: every edge's cross product has one sign.</summary>
+    private static bool InsideConvex(IReadOnlyList<Point> corners, Point p)
+    {
+        int sign = 0;
+        for (int i = 0; i < corners.Count; i++)
+        {
+            var a = corners[i];
+            var b = corners[(i + 1) % corners.Count];
+            int side = Math.Sign((b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X));
+            if (side == 0) continue;
+            if (sign != 0 && side != sign) return false;
+            sign = side;
+        }
+        return true;
+    }
 
     private static string Describe(object? element) => element switch
     {

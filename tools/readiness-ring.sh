@@ -3,7 +3,8 @@
 # that is not docs-only (Ruling 89's rule, join_ring_decide), run the Desktop readiness tier in Release and fail the join on
 # a readiness FAIL whose exact check name is not in tests/readiness-known-failures.txt. READINESS-MISS and SKIP lines are
 # reported, never failing (Ruling 81). tools/run-tests.sh never spawns this ring (m12b-points 12.3); the join's test ring
-# builds the exe first, and an exe older than HEAD's build inputs fails here instead of running stale code.
+# builds the exe first, and an exe older than HEAD's build inputs fails here instead of running stale code. A harness
+# still running after READINESS_TIMEOUT_S is killed with its process tree and fails the join, whatever its log says.
 #
 #   tools/readiness-ring.sh              run, or skip, the ring for the current HEAD
 #   tools/readiness-ring.sh --self-test  planted logs, a stubbed harness and scratch repos (every push; 17 s measured on
@@ -19,6 +20,9 @@ READINESS_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # file only shrinks, except by an owner ruling).
 READINESS_KNOWN_PIN=1
 READINESS_EXE_DIR="tests/CfdWorkbench.Desktop.Tests/bin/Release/net10.0"
+# The harness's wall-clock limit: about 3x the measured ring walls of 130-135 s (docs/proof/track-v-join-hardening). It
+# is assigned here, never read from the environment, so no inherited variable changes it on a real join.
+READINESS_TIMEOUT_S=420
 
 # Entry lines of a known-failures file: not blank, not a # comment.
 readiness_known_lines() {
@@ -100,6 +104,37 @@ readiness_stale_input() {
       \( -name bin -o -name obj \) -prune -o -type f ! -name '*.md' -newer "$newest" -print 2>/dev/null | head -1)
 }
 
+# pid, the leader of its own process group. Kills the group and, on Git bash, the Windows PID tree from
+# /proc/<pid>/winpid. taskkill //T reaches native children (the harness's child processes), whose Windows parent chain
+# is intact; the group reaches Git bash and POSIX descendants, whose Windows parent chain a Git bash exec breaks.
+readiness_kill_tree() {
+  local pid="$1"
+  if [ -r "/proc/$pid/winpid" ]; then taskkill //T //F //PID "$(cat "/proc/$pid/winpid")" > /dev/null 2>&1; fi
+  kill -9 -- "-$pid" 2> /dev/null
+  return 0
+}
+
+# limit (s), log, dir, command... Runs the command in dir, its output in log, and returns its exit status. Past the
+# limit it kills the command's process tree, sets READINESS_TIMED_OUT=1 and returns 1. No GNU timeout; Bash 3.2-safe.
+readiness_run_bounded() {
+  local limit="$1" log="$2" dir="$3" pid start monitor=
+  shift 3
+  READINESS_TIMED_OUT=0
+  case $- in *m*) monitor=1;; esac
+  set -m   # job control: the command starts as the leader of its own process group, so the kill reaches all of it
+  (cd "$dir" && "$@") < /dev/null > "$log" 2>&1 &
+  pid=$!
+  [ -n "$monitor" ] || set +m
+  start=$SECONDS
+  while kill -0 "$pid" 2> /dev/null; do
+    if [ $((SECONDS - start)) -ge "$limit" ]; then
+      readiness_kill_tree "$pid"; wait "$pid" 2> /dev/null; READINESS_TIMED_OUT=1; return 1
+    fi
+    sleep 1
+  done
+  wait "$pid"
+}
+
 readiness_main() {
   local root verdict exe known log status start stale
   root="${READINESS_ROOT:-$(cd "$READINESS_HERE/.." && pwd -P)}"
@@ -121,14 +156,18 @@ readiness_main() {
   unset CFD_TEST_ONLY CFD_NATIVE_CAPABILITY_PROBE CFD_DESKTOP_SLOTS_BASELINE CFD_TEST_CHILD_WRAPPER \
         CFD_FORCE_HEAP_CORRUPTION CFD_COMPARE_ENCODE_TIMING CFD_SF2_TIMING CFD_VERTICES_GC_PROBE
   start=$SECONDS
-  (cd "$root" && "$exe" --harness --readiness > "$log" 2>&1)
+  readiness_run_bounded "$READINESS_TIMEOUT_S" "$log" "$root" "$exe" --harness --readiness
   status=$?
   echo "READINESS-WALL $((SECONDS - start)) s, log $log"
+  if [ "$READINESS_TIMED_OUT" -eq 1 ]; then
+    # D2: a timeout fails the join whatever the log says.
+    echo "READINESS-FAIL timeout after $READINESS_TIMEOUT_S s: the harness and its child processes were killed"; return 1
+  fi
   readiness_verdict "$log" "$status" "$known"
 }
 
 readiness_self_test() {
-  local dir fails=0 total=0 out rc known rulings r
+  local dir fails=0 total=0 out rc known rulings r gc saved_n saved_pin
   dir=$(mktemp -d "${TMPDIR:-/tmp}/readiness-ring-test.XXXXXX")
   # expect <label> <want exit> <text the output must contain, or ""> <command...>
   expect() {
@@ -182,19 +221,38 @@ readiness_self_test() {
     git init -q "$1"; git -C "$1" config user.email t@t; git -C "$1" config user.name t; git -C "$1" config commit.gpgsign false
     git -C "$1" config core.autocrlf false
     echo 'class A {}' > "$1/src/A.cs"; cp "$rulings" "$1/docs/notes/rulings.md"
-    cp "$r/tests/readiness-known-failures.txt" "$1/tests/readiness-known-failures.txt"   # the committed entries, so the pin holds
+    cp "$known" "$1/tests/readiness-known-failures.txt"   # one entry, Readiness_Listed; the steps below run with pin 1
     git -C "$1" add -A; git -C "$1" commit -qm base
     touch -t 200001010000 "$1/src/A.cs"
-    printf '%s\n' '#!/usr/bin/env bash' 'd=$(dirname "$0")' 'echo "$*" > "$d/started"' 'cat "$d/out.txt" 2>/dev/null' 'exit "$(cat "$d/rc.txt" 2>/dev/null || echo 0)"' \
+    # The stub harness. With a `hang` file it starts a background grandchild, then hangs for 30 s: that bound is the hang
+    # case's own watchdog, so a step without the timeout returns (and the case fails) long before the CI job limit.
+    printf '%s\n' '#!/usr/bin/env bash' 'd=$(dirname "$0")' 'echo "$*" > "$d/started"' 'cat "$d/out.txt" 2>/dev/null' \
+      'if [ -f "$d/hang" ]; then sleep 60 & echo "$!" > "$d/grandchild"; sleep 30; fi' 'exit "$(cat "$d/rc.txt" 2>/dev/null || echo 0)"' \
       > "$1/$READINESS_EXE_DIR/CfdWorkbench.Desktop.Tests"
     chmod +x "$1/$READINESS_EXE_DIR/CfdWorkbench.Desktop.Tests"
     printf '%s\n' 'PASS A' 'READINESS-MISS Readiness_Orbit load=not-recorded' 'SPLIT-PARTS x' > "$1/$READINESS_EXE_DIR/out.txt"
   }
+  # N is a constant on a real join: an inherited variable of the same name does not change it (D3).
+  expect "an inherited READINESS_TIMEOUT_S does not change N (420 s)" 0 "N=420" \
+    env READINESS_TIMEOUT_S=5 bash -c '. "$1"; echo "N=$READINESS_TIMEOUT_S"' sourced "${BASH_SOURCE[0]}"
+  saved_n="$READINESS_TIMEOUT_S"; saved_pin="$READINESS_KNOWN_PIN"
+  READINESS_TIMEOUT_S=3; READINESS_KNOWN_PIN=1
   make_repo "$dir/run"
   READINESS_ROOT="$dir/run"
   expect "a current exe runs the ring and passes" 0 "READINESS-WALL" readiness_main
   expect "the stub was started with --harness --readiness" 0 "--harness --readiness" cat "$dir/run/$READINESS_EXE_DIR/started"
   expect "the ring log is kept under .tmp-readiness" 0 "SPLIT-PARTS" cat "$dir/run/.tmp-readiness/readiness.log"
+  # A hung harness (D1, D2): its log passes on its own, yet the timeout fails the join and kills the process tree.
+  printf '%s\n' 'PASS A' 'FAIL Readiness_Listed E: x' 'SPLIT-PARTS x' > "$dir/run/$READINESS_EXE_DIR/out.txt"
+  touch "$dir/run/$READINESS_EXE_DIR/hang"
+  expect "a hung harness fails the join with the timeout line" 1 "READINESS-FAIL timeout after 3 s" readiness_main
+  expect "the hung harness's log alone would pass" 0 "READINESS-LISTED-FAIL Readiness_Listed" \
+    readiness_verdict "$dir/run/.tmp-readiness/readiness.log" 0 "$dir/run/tests/readiness-known-failures.txt"
+  expect "the hung harness started its grandchild" 0 "" test -s "$dir/run/$READINESS_EXE_DIR/grandchild"
+  gc=$(cat "$dir/run/$READINESS_EXE_DIR/grandchild" 2>/dev/null)
+  expect "the timeout leaves the grandchild dead" 1 "" kill -0 "$gc"
+  kill "$gc" 2>/dev/null   # alive only under a mutant; never leak it into the CI job
+  rm -f "$dir/run/$READINESS_EXE_DIR/hang"
   rm -f "$dir/run/$READINESS_EXE_DIR/started"; touch -t 203001010000 "$dir/run/src/A.cs"
   expect "a test exe older than HEAD's build fails" 1 "older than HEAD's build input src/A.cs" readiness_main
   expect "a stale exe is never started" 1 "" test -f "$dir/run/$READINESS_EXE_DIR/started"
@@ -207,6 +265,7 @@ readiness_self_test() {
   expect "a docs-only merge skips" 0 "READINESS-SKIPPED docs-only: docs/notes/a.md" readiness_main
   expect "a docs-only merge never starts the harness" 1 "" test -f "$dir/docs/$READINESS_EXE_DIR/started"
   unset READINESS_ROOT
+  READINESS_TIMEOUT_S="$saved_n"; READINESS_KNOWN_PIN="$saved_pin"
 
   rm -rf "$dir"
   echo "SELFTEST $((total - fails))/$total cases"

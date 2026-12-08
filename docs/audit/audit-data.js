@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T05:47:15Z",
+  "generated": "2026-12-08T06:10:52Z",
   "audit": [
     {
       "actor": null,
@@ -48552,6 +48552,39 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-08T05:34:14Z",
       "duration_seconds": 781.0
+    },
+    {
+      "id": "al-01M9A4DFEGYS4V4ZJAGZV88G9Z",
+      "shortname": "track-v-join-hardening",
+      "datetime": "2026-12-08T06:10:51Z",
+      "session": "track-v",
+      "prompt": "Track V of docs/coordination/controller-and-stall-followups.md (join hardening: readiness timeout, cube-click diagnostics)",
+      "summary": "N=420 s (3x walls 130-135 s). Timeout: own process group + taskkill //T on winpid; READINESS-FAIL timeout after N s whatever the log says; N constant. Self-test 28/28 Git bash and Ubuntu WSL; 3 mutants killed (env mutant first survived, fixed 60596aeb). D1 native ping PID 29980 gone. Cube check prints before/after camera, view size, click, face/button hit, corners; plant shows click reports button S (Inferred lead). run-tests TESTS-GREEN 422 s; real ring exit 0 wall 127 s, only listed SectionReleaseFreeze FAIL. Budget: 44 calls (over the 36 report point).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "tools/readiness-ring.sh",
+        "docs/proof/track-v-join-hardening/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Readiness step times out and kills the harness tree; cube-click check prints full context",
+      "done_when": "self-test green with new cases, mutants killed, real ring exit 0, run-tests TESTS-GREEN, proof note, register, audit committed",
+      "tier": "T1",
+      "main_calls": 44,
+      "main_budget": 45,
+      "main_over_budget": false,
+      "started_at": "2026-12-08T05:48:04Z",
+      "duration_seconds": 1367.0,
+      "git": {
+        "sha": "06059db78dde70b4cf0c38a3fff2c89c65c5af15",
+        "short": "06059db78",
+        "branch": "tools/readiness-timeout",
+        "pushed": null
+      }
     }
   ],
   "changes": [
