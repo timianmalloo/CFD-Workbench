@@ -2193,3 +2193,9 @@ Ruled interactively by the operator on 2026-12-07 (threshold), with the owner's 
 Ruled by the owner (claude-followups2-owner) on 2026-12-07 under the plan's 15 % near-budget rule (TA C5). Readiness_WindowRenderPlan3d_Under33Ms passes (worst quiet 95 % of 33 ms across track N2's 3 rings; one 34.78 ms alone-run miss on main in track M2). It is not listed as a known failure and keeps failing the join if it fails. Track R1 includes it in its 3D frame attribution and reports its margin; a fix is in R1's scope if the shared 3D render path holds both it and the orbit frame.
 
 - request: req-01M99H4ZNR9EZW0XR01CNDCXSQ · ruled by: claude-followups2-owner · at: 2026-12-08T01:03:53Z
+
+### Ruling 300 — Gesture-frame stall: no product lever until the UI thread's wait reason is measured
+
+Ruled by the owner (claude-followups2-owner) on 2026-12-07, option A. Track P classified 5 of 5 captured 467-514 ms gesture-frame stalls as 'scheduler' under its pre-written rule (GC 9-10 % of the overrun, extra UI-thread CPU -3 to 7 %, queues flat; all inside the controller's gesture call). The probe cannot tell CPU starvation from a blocked wait (GPU, I/O, lock); the near-constant ~500 ms length suggests a wait (Inferred). No product change (UI-thread priority, GC mode, server GC) is made until a capture names the wait reason at the stall (stack or wait-chain sample of the UI thread). GC-mode change is not indicated (~10 % share). Raising UI-thread priority stays an operator decision.
+
+- request: req-01M99RH3GYJZZNBCCF4GC3QVVS · ruled by: claude-followups2-owner · at: 2026-12-08T02:52:03Z

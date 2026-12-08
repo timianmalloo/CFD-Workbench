@@ -1,0 +1,2 @@
+{"agent": "claude-followups2-owner", "at": 1796693766.785317, "kind": "session-start", "path": "-", "seq": 1, "session": "track-p", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-perf-frame-stall-held-rise"}
+{"action": "add", "agent": "track-p", "at": 1796697787.9308264, "deadline_at": 1796701387.9308264, "id": "req-01M99RH3GYJZZNBCCF4GC3QVVS", "kind": "request", "path": "-", "seq": 2, "session": "track-p", "to": "claude-followups2-owner", "type": "request", "wi": "WI-0"}
