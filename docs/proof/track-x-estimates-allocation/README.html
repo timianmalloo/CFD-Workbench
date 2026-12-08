@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>Proof - track X: estimates allocation</h1>
+<p>Track X of <code>docs/coordination/memo-estimates-flake-followups.md</code> (conditions E6-E8, Ruling 304). Branch <code>perf/estimates-allocation</code>, base main <code>56636748</code>. One ARM64 Windows laptop at 200 %, Release builds, one agent alone on the machine. Logs, the uncommitted probes and the mutants live in the session scratchpad, folder <code>track-x/</code>, outside git.</p>
+<h2>1. Timing rule (written before any run, commit <code>57a44075</code>)</h2>
+<ul><li><strong>Before</strong> is the base <code>56636748</code>. <strong>After</strong> is the cut commit. Both are Release builds of the Desktop tests.</li><li><strong>Runs.</strong> 3 quiet <code>--perf-ceilings</code> runs on each side, probe off, with track S&#x27;s <code>alone.sh</code></li></ul>
+<p>(<code>alone.sh perf 3 &quot;&quot; --perf-ceilings</code>). Nothing else runs on the machine.</p>
+<ul><li><strong>Free and held p95</strong> come from track S&#x27;s <code>p95.py</code> over those logs, unchanged.</li><li><strong>Estimates p95</strong> is <code>estimates_p95</code> from the <code>gesture.end</code> summary in the same <code>MEASURE plan held-drag frame ms</code> line.</li><li><strong>GC pause per frame and bytes per frame</strong> come from 3 more runs on each side with track T&#x27;s uncommitted probe on</li></ul>
+<p>(<code>CFD_FRAME_PROBE=1</code>, the check <code>T_TC_Perf_PlanHeldDragFrameMeasured</code> alone): the mean over the run&#x27;s free frames of <code>GC.GetTotalPauseDuration</code> and the allocated bytes. These runs are not used for any p95.</p>
+<ul><li><strong>Statistic and claim.</strong> Per quantity: the median of the 3 per-run values, before and after, and the spread</li></ul>
+<p>(max - min) of the before runs. A gain is claimed only when the before median minus the after median is larger than the before spread. Otherwise the note says &quot;no gain claimed&quot; and quotes the numbers.</p>
+<ul><li><strong>Ceilings stay as they are.</strong> Ruling 304 lowers them only from every recorded run at the head. The note may state</li></ul>
+<p>what that rule would give, but it changes no constant.</p>
+<ul><li><strong>Bytes per estimate</strong> are deterministic. They are measured once on each side, by the Core check on</li></ul>
+<p><code>foil-basic.foil</code> and by the probe on track T&#x27;s free frame. They need no spread.</p>
+<ul><li><strong>Missing data</strong> prints &quot;not recorded&quot;, never a number.</li></ul>
+<h2>2. Attribution (E8: track T&#x27;s frame and wing)</h2>
+<p><code>measure.sh</code> applies two uncommitted probes: track T&#x27;s Desktop frame probe (<code>probe.patch</code>, <code>FrameProbe.cs</code>) and a Core probe that takes <code>GC.GetAllocatedBytesForCurrentThread</code> deltas around each part of <code>WingEstimates.From</code> and around every allocation in <code>SplineBasis.Values</code>, <code>SplineBasis.Evaluate</code>, <code>GaussLegendre</code> and <code>Adaptive</code> (thread-static counters). <code>attrib.py</code> pairs each free frame&#x27;s <code>ctl.estimates</code> region with the preview estimate printed inside it. 30 warm free frames of <code>T_TC_Perf_PlanHeldDragFrameMeasured</code>; one frame carried a second estimate line, so 29 of 30 pair exactly.</p>
+<p>The frame&#x27;s <code>ctl.estimates</code> region allocates <strong>20.511 MB</strong> (T: 20.5 MB). The parts sum to the probe-free total (20.501 MB) within <strong>+0.00 %</strong>; the probe itself allocates 8.4 KB.</p>
+<table><thead><tr><th>part of <code>From</code></th><th>MB</th><th>share</th><th>of which</th></tr></thead><tbody><tr><td><code>IntegrateSquare</code></td><td>17.912</td><td>87.4 %</td><td><code>Values</code> ndu triangle 10.965, <code>Values</code> result array 6.897, the rest 0.050</td></tr><tr><td><code>MaxOrdinate</code></td><td>1.539</td><td>7.5 %</td><td><code>Evaluate</code> jet arrays 1.199, <code>Evaluate</code> ndu triangle 0.340</td></tr><tr><td>parse (<code>FoilSource.Parse</code>)</td><td>0.722</td><td>3.5 %</td><td>parser objects</td></tr><tr><td><code>TipCornerMath.Effective</code></td><td>0.277</td><td>1.4 %</td><td>planform objects</td></tr><tr><td><code>IntegrateOrdinate</code></td><td>0.051</td><td>0.2 %</td><td><code>Evaluate</code></td></tr><tr><td>span count, tip, chords, record</td><td>0.000</td><td>0.0 %</td><td></td></tr></tbody></table>
+<table><thead><tr><th>kind</th><th>MB</th><th>share</th></tr></thead><tbody><tr><td><strong>ndu triangle (`double[,]`, 248 B per `Values` call)</strong></td><td><strong>11.323</strong></td><td><strong>55.2 %</strong></td></tr><tr><td><code>Values</code> result array (156 B per call)</td><td>6.897</td><td>33.6 %</td></tr><tr><td><code>Evaluate</code> jet arrays (derivatives, alternates, four arrays)</td><td>1.270</td><td>6.2 %</td></tr><tr><td>parse, effective planform, closures, lists</td><td>1.000</td><td>4.9 %</td></tr><tr><td>Gauss tables, Adaptive&#x27;s orders array</td><td>0.011</td><td>0.1 %</td></tr></tbody></table>
+<p>44,213 <code>Values</code> calls a frame (the channel inversion&#x27;s 60-step bisection, twice per integrand node) and 2,089 <code>Evaluate</code> calls. The dominant allocation is the ndu triangle.</p>
+<h2>3. The cut (E6)</h2>
+<p><code>SplineBasis.Triangle</code> writes into a caller&#x27;s <code>Span&lt;double&gt;</code> (row-major, <code>(degree + 1)²</code> doubles). <code>Values</code> and <code>Evaluate</code> take it from <code>stackalloc</code> up to 256 doubles (degree 15), else from the heap. No buffer is reused across calls or shared across threads, so no new entry point was needed: <code>Values</code> and <code>Evaluate</code> keep their signatures and return fresh arrays, and their callers&#x27; tests are unchanged.</p>
+<table><thead><tr><th>commit</th><th>red (quoted)</th><th>green</th></tr></thead><tbody><tr><td><code>6f99a734</code> test, <code>b08001e4</code> fix</td><td><code>FAIL WingEstimates_SquaredChord_AllocatesNoBasisJets InvalidOperationException: one estimate allocated 3669960 bytes, limit 2925300</code></td><td>2338504 bytes; full Core harness 1093 PASS, 0 FAIL, 7 SKIP</td></tr></tbody></table>
+<p>The limit is the green value (2340240 bytes, measured before the test commit) + 25 %. Bytes per estimate:</p>
+<table><thead><tr><th>wing</th><th>before</th><th>after</th></tr></thead><tbody><tr><td><code>foil-basic.foil</code> (Core check)</td><td>3,669,960 B</td><td>2,340,240 B (-36 %)</td></tr><tr><td>T&#x27;s free frame (probe)</td><td>20.50 MB</td><td>9.18 MB (-55 %)</td></tr></tbody></table>
+<p>After the cut the frame&#x27;s estimate is 75 % <code>Values</code> result arrays (6.90 MB) and 14 % <code>Evaluate</code> jets in <code>MaxOrdinate</code>. The next lever is the result array, which <code>ChannelEvaluator.Dot</code> (<code>Placement.cs</code>) takes from <code>Values</code>. It needs a seam outside this track&#x27;s files.</p>
+<h2>4. Proofs (E7, E8)</h2>
+<ul><li><strong>Bits (Ruling 301&#x27;s shape).</strong> <code>SplineBasis_Values_SameBitsAsEvaluate</code>: 128,328 basis rows bit-identical by</li></ul>
+<p><code>DoubleToInt64Bits</code>. Core golden checks unchanged (full Core harness 1093 PASS).</p>
+<ul><li><strong>Captured drag against main.</strong> <code>T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged</code> with <code>CFD_PANE_CAPTURE</code> on</li></ul>
+<p><code>56636748</code> and on <code>b08001e4</code>, compared by track M&#x27;s <code>compare.py</code>: <code>lines 4015 vs 4015; frames 18; estimate-bit lines 162; masked timing lines 6; differing lines 0</code>.</p>
+<ul><li><strong>Poison (E7).</strong> <code>WingEstimates_PoisonedPool_SameBits</code>: 40 oversized buffers (16 to 4096 doubles) are rented from</li></ul>
+<p><code>ArrayPool&lt;double&gt;.Shared</code>, filled with NaN and returned; <code>From</code> then gives the same bits on 10 wings (the default and every example foil). Every loop in <code>Values</code>, <code>Evaluate</code> and <code>Triangle</code> is bounded by <code>degree</code> and <code>count</code>.</p>
+<ul><li><strong>Concurrency (E8).</strong> <code>WingEstimates_ConcurrentThreads_SameBitsAsSerial</code>: 8 threads start each of 50 iterations at a</li></ul>
+<p><code>Barrier</code>, first all on one wing, then on mixed wings; 800 results equal the serial bits. <code>From</code> runs on the calling thread only, so <code>GC.GetAllocatedBytesForCurrentThread</code> is the right counter.</p>
+<ul><li><strong>Shared-static mutant, killed.</strong> The triangle taken from one <code>static readonly double[]</code> for every thread:</li></ul>
+<p><code>FAIL WingEstimates_ConcurrentThreads_SameBitsAsSerial InvalidOperationException: same wings, thread 3, iteration 0, wing 0: field 3: 0.18900466867155818 vs serial 0.1 (bits 4595977631133739532 vs 4591870180066957722)</code>. The serial checks (bits, poison) passed under the mutant. Reverted; not committed.</p>
+<h2>5. Numbers (rule of section 1)</h2>
+<table><thead><tr><th>quantity</th><th>before (3 runs)</th><th>median, spread</th><th>after (3 runs)</th><th>median</th><th>verdict</th></tr></thead><tbody><tr><td>free p95 ms</td><td>102.85 / 103.12 / 92.79</td><td>102.85, 10.33</td><td>99.04 / 106.10 / 98.50</td><td>99.04</td><td>no gain claimed</td></tr><tr><td>held p95 ms</td><td>7.70 / 7.23 / 5.58</td><td>7.23, 2.12</td><td>7.16 / 8.99 / 7.51</td><td>7.51</td><td>no gain claimed</td></tr><tr><td>estimates p95 ms</td><td>59.42 / 67.78 / 40.32</td><td>59.42, 27.46</td><td>48.60 / 37.93 / 14.48</td><td>37.93</td><td>no gain claimed (21.49 &lt; 27.46)</td></tr><tr><td>GC pause ms per free frame</td><td>7.94 / 7.34 / 7.44</td><td>7.44, 0.60</td><td>6.38 / 6.70 / 6.70</td><td>6.70</td><td><strong>gain 0.75 ms claimed</strong></td></tr><tr><td>MB allocated per free frame</td><td>51.72 / 51.00 / 49.98</td><td>51.00, 1.74</td><td>38.74 / 39.81 / 39.09</td><td>39.09</td><td><strong>gain 11.9 MB claimed</strong></td></tr></tbody></table>
+<p><code>estimates_numbers.py</code> computes the last three rows; <code>p95.py</code> the first two. Ceilings are unchanged. Ruling 304&#x27;s rule over these three after runs alone would give free 106.10 x 1.2 = 127.3 ms and held 8.99 x 1.2 = 10.8 ms; the ceilings come from every recorded run at the head, so this is not a proposal.</p>
+<h2>6. Files</h2>
+<ul><li><code>measure.sh &lt;tag&gt;</code> (<code>X_OUT</code> = the scratch folder holding the uncommitted <code>probe-apply.py</code> and <code>EstProbe.cs</code>): the</li></ul>
+<p>Core check, the 3 perf runs, the probe build, the 3 GC runs and the attribution run, then the probe is reverted.</p>
+<ul><li><code>attrib.py</code>: the section 2 tables. <code>estimates_numbers.py</code>: section 5&#x27;s estimates, GC and bytes rows.</li></ul>
+<h2>7. Residual risk</h2>
+<ul><li>Timings come from one ARM64 laptop; the estimates p95 spread (27 ms) hides any timing gain from this cut.</li><li>A triangle above 256 doubles (degree 16 and up) takes the heap path; no example wing reaches it, so that path is</li></ul>
+<p>covered only by the same arithmetic, not by a check.</p></main></body></html>
