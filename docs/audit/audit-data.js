@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T14:21:54Z",
+  "generated": "2026-12-08T14:24:14Z",
   "audit": [
     {
       "actor": null,
@@ -49499,6 +49499,35 @@ window.AUDIT_DATA = {
         "branch": "perf/section-release",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M9B0MW1Y1G343DJ5BKSW2FKG",
+      "shortname": "join-track-aa-section-release",
+      "datetime": "2026-12-08T14:24:14Z",
+      "session": "claude-followups3-owner",
+      "prompt": "the join of perf/section-release into main",
+      "summary": "Track AA: rules first (Y 1.1 quoted, G2 drain rule, G3 subscriber table); re-attribution on main b5cd8cdf, 3 quiet alone FAILs (69.39/118.47/93.12 ms); drain longest turn 58.9-64.1 ms, nothing deferred past idle; keyed sub-cuts 8-14 ms, unskippable rest 48-60 ms. No source change; decision request ruled as Ruling 306 (line stays, operator decides lever or budget). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-aa-section-release/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join perf/section-release into main locally (coordination-section-release-and-values-followups)",
+      "done_when": "merge committed on main, docs gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-08T14:22:55Z",
+      "duration_seconds": 79.0
     }
   ],
   "changes": [
@@ -54091,6 +54120,24 @@ window.AUDIT_DATA = {
       "to": "track-w",
       "kind": "ruling",
       "ref": "req-01M9AHKR3Z7FA88BA6ES3XX2T3",
+      "session": "claude-followups3-owner"
+    },
+    {
+      "id": "mail-01M9B0FEVED9S3B29ARW2PKX28",
+      "ts": "2026-12-08T14:21:17Z",
+      "from": "track-aa",
+      "to": "claude-followups3-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9B0FEV345V04R0H192NS636",
+      "session": "track-aa"
+    },
+    {
+      "id": "mail-01M9B0J32ZRC7EZ8P33CFD0MF1",
+      "ts": "2026-12-08T14:22:43Z",
+      "from": "claude-followups3-owner",
+      "to": "track-aa",
+      "kind": "ruling",
+      "ref": "req-01M9B0FEV345V04R0H192NS636",
       "session": "claude-followups3-owner"
     }
   ]
