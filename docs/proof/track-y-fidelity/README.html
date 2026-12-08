@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>Track Y - test fidelity</h1>
+<p>Plan: <code>docs/coordination/memo-estimates-flake-followups.md</code>, track Y, conditions E9-E11. Base: main <code>c94e55ec</code>. Release builds only; alone on the machine; logs in the session scratchpad, never under <code>.tmp-tests/</code>.</p>
+<h2>1. Rules (written before any run)</h2>
+<h3>1.1 SectionReleaseFreeze clearance (item 3, E11)</h3>
+<ul><li><strong>Run.</strong> Rebuild Release, then `bash docs/proof/track-s-planform-broadcast/alone.sh freeze 3</li></ul>
+<p>Readiness_SectionReleaseFreeze_Under50Ms --readiness<code> (track S&#x27;s script, unchanged; </code>S_OUT` set to the scratchpad).</p>
+<ul><li><strong>Load.</strong> A run is quiet when its load (the check&#x27;s <code>READINESS-LOAD</code> line, or the load in its FAIL line) is below 3.0</li></ul>
+<p>(Ruling 298). A run at or above 3.0 is recorded and counts neither for nor against.</p>
+<ul><li><strong>Each alone run quotes its ms value and its load</strong> (E11).</li><li><strong>Cleared</strong> only when 3 of 3 consecutive quiet alone runs print <code>PASS Readiness_SectionReleaseFreeze_Under50Ms</code> with</li></ul>
+<p>the worst release block at or under 50 ms, <strong>and</strong> 3 rings of <code>bash tools/readiness-ring.sh</code> with the line removed each exit 0 <strong>and</strong> each quote <code>PASS Readiness_SectionReleaseFreeze_Under50Ms</code> (exit 0 alone does not show the check ran).</p>
+<ul><li><strong>Any quiet FAIL means not cleared.</strong> No re-run clears a FAIL. Not cleared: the line stays in</li></ul>
+<p><code>tests/readiness-known-failures.txt</code>, the pin in <code>tools/readiness-ring.sh</code> stays 1, and the runs are quoted here.</p>
+<ul><li><strong>Cleared:</strong> remove the line, set the pin 1 -&gt; 0, and <code>bash tools/readiness-ring.sh --self-test</code> must be green.</li><li><strong>The measurement is fixed (C9).</strong> No timed region, sample count, budget or load gate changes in this track.</li></ul>
+<h3>1.2 Held-frame baseline (item 1, E9)</h3>
+<ul><li>Red first: a check that holds the drag&#x27;s surface builds on the pool until the first held frame, then lets them go, fails</li></ul>
+<p>on main every run (3 of 3), its FAIL line quoted with the SHA.</p>
+<ul><li>Green: the baseline waits for the builds requested up to the end of held frame 1 (<code>WhenSurfaceSettledAsync</code>) before it</li></ul>
+<p>is read. The baseline cannot be read before held frame 1, because a frame is known to be held only after it runs; the check is about the held frames after the first, as before. Nothing requested from held frame 2 on is waited for.</p>
+<ul><li>The closing count waits for every build requested so far to land, so a held frame that requests one is counted.</li><li>Mutant (E9): held frame 2 requests a surface build. It must turn the check red; it is reverted, never committed.</li></ul>
+<h3>1.3 T_TC_09 (item 2, E10)</h3>
+<ul><li>At most 20 tool calls. Without a red reproducer neither the check nor its source changes; the instance is registered</li></ul>
+<p>with its mechanism marked Inferred.</p>
+<h2>2. Item 1: held-frame baseline (red <code>3f88f603</code>, green <code>f556caba</code>)</h2>
+<ul><li><strong>Seam.</strong> <code>HeldSurfaces</code> (test-only, <code>TipCornerDesktopTests.cs</code>) is the product&#x27;s pool build, except that after the press</li></ul>
+<p>every build waits on a gate; the first held frame lets them all go. A build the moving frames requested is therefore in flight across the baseline every run. <code>WithShell</code> takes an optional <code>SurfaceCompute</code>. The fixture fails if no build was held.</p>
+<ul><li><strong>Red on main&#x27;s check, 3 of 3:</strong> `FAIL T_TC_10_PlanHeldFramesBaselineOutlastsABuildInFlight InvalidOperationException:</li></ul>
+<p>27 held frames after the first refreshed the panes 0 times and drew 2 surfaces, expected 0 and 0<code>. The unheld </code>T_TC_10_PlanHeldFramesDoNoViewWorkAndReleaseAtTheLimit` passed in the same runs.</p>
+<ul><li><strong>Green, 3 of 3</strong> (both checks PASS): at held frame 1 the baseline pumps <code>controller.WhenSurfaceSettledAsync()</code> before it</li></ul>
+<p>is read, so it covers only builds requested up to then (E9). The closing count pumps it again, so a later request lands before it is counted. No product change.</p>
+<ul><li><strong>Mutant (E9), killed and reverted:</strong> in <code>WorkbenchController</code>&#x27;s held-frame return (<code>if (unchanged) return;</code>), the first</li></ul>
+<p>unchanged frame (held frame 2) called <code>IssueSurface(draft.Bytes, &quot;preview&quot;, draft.Generation)</code>. Both checks failed: <code>27 held frames after the first refreshed the panes 0 times and drew 1 surfaces, expected 0 and 0</code>. Not committed.</p>
+<h2>3. Item 2: T_TC_09 (no reproducer; register only)</h2>
+<ul><li><strong>Mechanism, Inferred from the code:</strong> <code>Ready</code> pumps the facts task (<code>controller.TipCornersReady</code>), then runs <code>Settle</code>&#x27;s</li></ul>
+<p>fixed 10 dispatcher passes. The pane learns the facts only through <code>facts.ContinueWith(... OnUiThread(... TipCornersChanged))</code> (<code>WorkbenchController.cs:4164-4165</code>): a second pool work item, then a <code>Post</code>. If that item has not run when the passes end, <code>PropertiesPane.RefreshTipCorners</code> (<code>PropertiesPane.axaml.cs:311</code>) has not rebuilt the Tip group, and <code>tip:le-corner</code> is not yet <code>Locked</code> / <code>Set by Round tip</code>. A co-loaded pool makes this likely (1 in 88 logs).</p>
+<ul><li><strong>Action (E10):</strong> no deterministic reproducer within the 20-call cap, so neither the check nor its source changed. The</li></ul>
+<p>instance is registered under <code>VIEW-READ-AFTER-A-FIXED-PUMP-WHILE-A-LANDING-HOPS-THE-POOL</code> with the next control.</p>
+<h2>4. Item 3: SectionReleaseFreeze (not cleared)</h2>
+<p>Release rebuilt at <code>f556caba</code>, then <code>alone.sh freeze 3 Readiness_SectionReleaseFreeze_Under50Ms --readiness</code>:</p>
+<table><thead><tr><th>run</th><th>worst release block</th><th>load</th><th>result</th></tr></thead><tbody><tr><td>1</td><td>59.82 ms</td><td>1.66</td><td>FAIL (quiet)</td></tr><tr><td>2</td><td>59.46 ms</td><td>0.26</td><td>FAIL (quiet)</td></tr><tr><td>3</td><td>83.35 ms</td><td>0.26</td><td>FAIL (quiet)</td></tr></tbody></table>
+<p>Three quiet FAILs, so not cleared (rule 1.1): the line stays in <code>tests/readiness-known-failures.txt</code>, the pin stays 1, and no clearance rings were run. Release-block medians 56.41, 53.77, 64.20 ms; release handler medians 4.41, 4.85, 6.90 ms.</p></main></body></html>
