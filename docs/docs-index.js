@@ -13112,6 +13112,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "a8fe6a11d37a3e71fe06bf0d627574d5605bc612ca34692e9eb09a1b7f1efcce"
     },
     {
+      "id": "coordination-controller-and-stall-followups",
+      "path": "docs/coordination/controller-and-stall-followups.md",
+      "title": "Coordination plan - join hardening, controller broadcast and Planform memo, free-frame redraw, stall wait reason",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "The six follow-ups left by the readiness and frame follow-ups plan, as four serial tracks: - V: join hardening (a readiness-step timeout, and the cube-click check prints the actual camera); - S: the Planform memo and one broadcast per section landing, which clears SectionReleaseFreeze (Ruling 302); - T: the free-frame pane redraw; - U: the gesture stall's wait reason (Ruling 300).",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "desktop",
+        "performance",
+        "testing"
+      ],
+      "links": [
+        {
+          "to": "coordination-readiness-and-frame-followups",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-rounded-wing-tips",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "7d44a149a51b31d6a798adc261dc28f714fa98ea0c39359dbc490e2dd79be731"
+    },
+    {
       "id": "coordination-held-drag-followups",
       "path": "docs/coordination/held-drag-followups.md",
       "title": "Coordination plan - held-drag follow-ups (readiness ring, release read-out, hold point, moving-frame panes)",
@@ -27732,6 +27763,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-workbench-v7"
     },
     {
+      "id": "surface-coordination-controller-and-stall-followups",
+      "path": "docs/coordination/controller-and-stall-followups.html",
+      "title": "Controller And Stall Followups",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-controller-and-stall-followups"
+    },
+    {
       "id": "surface-mockups-export",
       "path": "docs/mockups/export.html",
       "title": "Export Dialog",
@@ -28051,5 +28090,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "906beae1bad7a7b368a4c1c849905d7ae981e9ac93b6b105314d88b98ad01b35"
+  "graphSha256": "649a202aae8dff56b3d65ed691a41205f6c779e7617ccd21ec3d7c57fd4bb8ea"
 };

@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T05:33:17Z",
+  "generated": "2026-12-08T05:47:15Z",
   "audit": [
     {
       "actor": null,
@@ -48528,6 +48528,30 @@ window.AUDIT_DATA = {
         "speedup": 1.0,
         "peak_concurrency": 1
       }
+    },
+    {
+      "id": "al-01M9A3284N6KNJJ97H0QP7WZ4B",
+      "shortname": "coordination-controller-and-stall-followups",
+      "datetime": "2026-12-08T05:47:15Z",
+      "session": "claude-followups3-owner",
+      "prompt": "keep working through the night; when these tasks are done push; then take stock of the best next actions and /prepare-for-coordination for the best next items and then execute",
+      "summary": "Four serial tracks: V join hardening (readiness timeout, cube-flake diagnostics), S Planform memo + one broadcast per section landing (Ruling 302), T free-frame pane redraw, U gesture-stall wait reason (Ruling 300). Serial spine: one laptop, shared controller/pane sources. Struck: item 5 as its own track (merged into S), items 4+6 as two tracks, S+T merged, any parallel pair, a cube-flake fix. Test Architect BLOCK with D1-D12, applied to the track cells.",
+      "kind": "skill",
+      "skill": "prepare-for-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/controller-and-stall-followups.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Plan the six follow-ups from the readiness and frame plan",
+      "done_when": "plan committed with layer state, classes, tracks, spine, struck tracks and Test Architect conditions",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-08T05:34:14Z",
+      "duration_seconds": 781.0
     }
   ],
   "changes": [
