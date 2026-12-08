@@ -119,11 +119,45 @@ write counts. The estimates change gains 17.3 ms mean `estimates_p95` and about 
 rule). Run 2's 18.69 ms is one slow frame in that run (Q-10: stalls are counted per run in the gates below, so a change
 in stall rate is not credited to this track).
 
-**Not done (the track's call budget fired at 120 of 150):** the 3 full gates, the ceilings recomputed from them, the
-readiness ring, the A7 note in `docs/specs/rounded-wing-tips.md`, a whole-frame attribution of a free frame for the A7
-floor (Q-8), per-run stall counts (Q-10) and the 3 quiet runs after `498379df` (a test plus a catch body). The ceilings
-in `T_TC_Perf_PlanHeldDragFrameMeasured` stay held 20.9 ms and free 151.1 ms. Expected floor (Inferred, from track M's
-attribution minus this track's measured estimate gain): free p95 about 105-110 ms, held is unchanged by this track.
+### Ruling 301 (option A of the seam request)
+`SplineBasis.Values` builds only the ndu triangle, shared with `Evaluate` (its scratch rows on the stack), and the private
+copy in `WingEstimates.cs` is deleted: the evaluator has one definition again. `WingEstimatesTests.cs` was outside the
+track's owned list; the owner accepts it as the natural home for these checks.
+
+| commit | red (quoted) | green |
+|---|---|---|
+| `0768648c` test, `d011398c` fix | `Values allocated 60952 bytes, Evaluate 60952: over 60 % (a full jet)` | 18712 against 53320 bytes (35 %); `SplineBasis_Values_SameBitsAsEvaluate` 128328 rows bit-identical; full Core harness 1090 PASS (golden checks unchanged); captured drag 0 of 4015 lines differ; C8 PASS |
+
+One estimate allocates 3.67 MB (7.55 MB before track Q, 2.45 MB with the deleted stack copy). It did not fall, so the
+4 MB limit stays. The heap rows cost time too: quiet `estimates_p95` 9.72 / 11.76 / 10.29 ms against 5.97 / 18.69 / 6.05
+with the copy and about 23 on main.
+
+Quiet `--perf-ceilings` at `d011398c` (Q-10: the slowest frame of each class per run, so a stall would show; none over
+250 ms):
+
+| run | free p95 | held p95 | estimates_p95 | max free / held |
+|---|---|---|---|---|
+| 1 | 105.94 | 15.84 | 9.72 | 117.10 / 62.27 |
+| 2 | 112.79 | 20.16 | 11.76 | 115.43 / 63.08 |
+| 3 | 114.90 | 17.36 | 10.29 | 116.97 / 60.05 |
+
+### Gates and ceilings
+Three full gates (`bash tools/run-tests.sh`) at `d011398c`, alone on the machine, each `Desktop-harness.log` copied out:
+
+| gate | result | free p95 | held p95 |
+|---|---|---|---|
+| 1 | TESTS-GREEN | 118.99 | 20.00 |
+| 2 | TESTS-GREEN | 110.56 | 17.94 |
+| 3 | TESTS-GREEN | 114.72 | 19.67 |
+
+Ceilings (worst gate p95 + 20 %, lowered only): free 118.99 x 1.2 -> 142.8, so **142.8 ms**; held
+20.00 x 1.2 -> 24.0, so **20.9 ms**. The lowered constants were not re-run in a gate.
+
+### A7 floor (Q-8)
+Not met: held and free p95 are above 16.7 ms. The quiet free frame is median 58.8 ms = update 54.0 + render 4.2 (sum
+-1.2 % against the median). Inside the update only two parts are measured here: the session's gesture update (p95 about
+3 ms) and the estimates (p95 about 10 ms). The rest of the update, about 40 ms, is the pane broadcast, **not measured**
+by part in this track (track M's probe gave ShellHost 15.3, ModelArea 11.2, the plan 4.9 before tracks M and Q).
 
 ## 7. Leads, not acted on
 - **The stall (Ruling 300).** `AuthoringSession.Run` takes `lock (sync)` on every session call (~:345), reads included;

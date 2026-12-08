@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "683127c24cac6a0d954814dfa977d3ad121f18fbdfca65dfc2f28a42c59ac119"
+      "sourceSha256": "571c042eb50cc52b2296a09a45e626fca9674197c80405cb022d5643767e8984"
     },
     {
       "id": "domain-experts",
@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e4b269f33a569b80e9eed283ba1d2ac8ed4e8c342ac417f24256d810b98b5f06"
+      "sourceSha256": "7c70c7c90b2848c4da2637d1201749410cab281792fd8a6254907eb90753d9aa"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -22136,7 +22136,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "af05110bb4cd8c4b776781f796c342ea106d16fb0e52c571b012a179ed51d7e8"
+      "sourceSha256": "22858c59d10e9af7fc6e4df892fc1a2597e2dc19b71722696a6c24f4097d34f8"
     },
     {
       "id": "proof-u1fix-red-runs",
@@ -27218,7 +27218,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  s[\"CAD plan view, sharp corners\"] --> e{\"How?\"}\n  e -- \"Type a radius\" --> f{\"Fits? (flat ≥ min, blend on edge, Certified)\"}\n  e -- \"Drag a radius handle\" --> f\n  e -- \"Corner shape ▾ Round tip\" --> r[\"Radii derived so flat = min\"]\n  e -- \"Drag a corner\" --> c{\"Flat ≥ min with current radii?\"}\n  f -- yes --> ok[\"Commit (1 undo step); outline, comb, 3D refresh\"]\n  f -- no --> no[\"Row error rail: largest that fits + Use max; nothing changed\"]\n  no -- \"Use max\" --> ok\n  no -- \"Escape\" --> s\n  c -- yes --> ok\n  c -- no --> lim[\"Drag stops at the limit (existing limit-in-gesture behaviour)\"]\n  r --> ok"
         }
       ],
-      "sourceSha256": "33c178c88fb2ab27689341313c4c91131bcbdddd22c3c461b050f83fca114af5"
+      "sourceSha256": "e9f74f40b4c4b05c14f0bbf5b441b1e9c79f0cf0646214fd0b1b898b2b4af585"
     },
     {
       "id": "threat-model",
@@ -27981,5 +27981,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "7ea093db9caf8bed8b18a2d9a53b609ffc75693ee4e8703d9f973de2dbe6da9b"
+  "graphSha256": "d9e9935c1fb27a5decf2db852515b1360c610e869704c6cd958bdf52a805cbad"
 };
