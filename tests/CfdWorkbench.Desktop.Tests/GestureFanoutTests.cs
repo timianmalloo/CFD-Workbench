@@ -18,6 +18,96 @@ public static class GestureFanoutTests
         DesktopChecks.Check("Fanout_SurfaceRequestsCoalesceDuringAGesture", CheckSurfaceCoalescing);
         Pane("Fanout_EveryGestureFrameFansOutOnce", CheckEveryGesture);
         DesktopChecks.Check("Fanout_AGestureFrameSlowerThanTheSurfaceTimerFansOutOnce", CheckSlowFrame);
+        DesktopChecks.Check("Fanout_AnAcceptedSamplingLandingInsideADragFrameFansOutOnce", CheckLandingInAFrame);
+    }
+
+    // Ruling 303 (track S2): the accepted sampling a commit starts can land inside the next drag's frame, and its continuation
+    // raised a second full Notify there (TIMER-BROADCAST-INSIDE-A-GESTURE-FRAME). The seam holds the sampling until the drag
+    // has started, so the landing falls inside a frame on every run. The captures after the next frame and after release are
+    // printed for comparison with main.
+    private static GestureOutcome Pumped(Task<GestureOutcome> end)
+    {
+        Pump(end);
+        return end.Result;
+    }
+
+    private static void CheckLandingInAFrame()
+    {
+        var gate = new GatedSurfaces();
+        using var controller = new WorkbenchController(surfaceCompute: gate.Compute, time: new TimersNeverFire());
+        var host = new ShellHost(controller);
+        var window = new Avalonia.Controls.Window { Content = host, Width = 1280, Height = 800 };
+        var held = new TaskCompletionSource();
+        int holds = 0;
+        string Capture() => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+            System.Text.RegularExpressions.Regex.Replace(SectionEditorTests.ShellDump(host), @"\d+ ms", "N ms"))))[..12];
+        try
+        {
+            window.Show();
+            Settle(window);
+            Pump(host.OpenExampleAsync());
+            controller.Layout = ViewLayout.Four;
+            Settle(window);
+            gate.ReleaseUntilSettled(controller);
+            Settle(window);
+            var twist = controller.CurveFor("twist")!.Points;
+            var lane = twist[twist.Count / 2];
+            controller.Select(new Selection.Points([Ref(lane)]));
+            Settle(window);
+            Require(controller.BeginGesture(Ref(lane), GestureInput.Pointer), "fixture: the first drag did not begin");
+            controller.UpdateGesture(lane.SpanMeters, lane.Ordinate + 0.05, 20);
+            controller.FlushGestureFrame();
+            Settle(window);
+            Require(Pumped(controller.EndGestureAsync(GestureEnd.Release)) is GestureOutcome.Committed, "fixture: the first drag did not commit");
+            gate.ReleaseUntilSettled(controller);
+            Settle(window);
+            // An undo starts the accepted sampling (RefreshAcceptedAsync), as a commit command does; the seam holds it.
+            controller.AcceptedSamplingHold = () => { holds++; return held.Task; };
+            controller.Undo();
+            gate.ReleaseUntilSettled(controller);
+            PumpUntil(() => holds > 0, "the undo's accepted sampling at the hold");
+            Settle(window);
+            var moved = controller.CurveFor("twist")!.Points.First(point => point.Id == lane.Id);
+            Require(controller.BeginGesture(Ref(moved), GestureInput.Pointer), "fixture: the second drag did not begin");
+            controller.UpdateGesture(moved.SpanMeters, moved.Ordinate + 0.05, 20);   // opens the draft
+            controller.FlushGestureFrame();
+            Settle(window);
+            Require(controller.Frame is null, "fixture: the accepted sampling landed before the second drag");
+            int notifies = 0;
+            string? fanout = null;
+            void Notified() => notifies++;
+            controller.Changed += Notified;
+            long panes = host.PaneRefreshes;
+            try
+            {
+                controller.UpdateGesture(moved.SpanMeters, moved.Ordinate + 0.10, 21);
+                controller.FlushGestureFrame();
+                held.SetResult();   // the sampling lands inside this frame
+                PumpUntil(() => controller.Frame is not null, "the held sampling's landing");
+                Settle(window);
+                if (notifies > 1 || host.PaneRefreshes - panes > 1) fanout =
+                    $"an accepted sampling landing inside a drag frame: {notifies} Notify, {host.PaneRefreshes - panes} pane refreshes (limit 1/1)";
+            }
+            finally { controller.Changed -= Notified; }
+            controller.UpdateGesture(moved.SpanMeters, moved.Ordinate + 0.12, 22);
+            controller.FlushGestureFrame();
+            Settle(window);
+            Console.WriteLine($"MEASURE landing-capture next-frame {Capture()} provenance '{controller.Provenance}'");
+            Pump(controller.EndGestureAsync(GestureEnd.Release));
+            Settle(window);
+            Console.WriteLine($"MEASURE landing-capture release {Capture()}");
+            gate.ReleaseUntilSettled(controller);
+            PumpUntil(() => controller.Frame is not null, "an accepted frame after release");
+            Settle(window);
+            Console.WriteLine($"MEASURE landing-capture settled {Capture()}");
+            Require(fanout is null, fanout ?? "");
+        }
+        finally
+        {
+            controller.AcceptedSamplingHold = null;
+            held.TrySetResult();
+            window.Close();
+        }
     }
 
     private readonly record struct FrameCost(int Notifies, long Panes, int Selections, long ModelArea)

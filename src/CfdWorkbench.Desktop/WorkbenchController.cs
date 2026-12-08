@@ -5085,6 +5085,7 @@ public sealed class WorkbenchController : IDisposable
             }
             var frame = await Task.Run(() => Sample(inspected.Geometry.Certificate, inspected.Authored.Binding.SourceHash,
                 "accepted", eta, linked.Token), linked.Token);
+            if (AcceptedSamplingHold is { } hold) await hold();
             if (version != stateVersion || Inspection?.Authored.Binding.SourceHash != frame.SourceHash || interiorEta != frame.InteriorEta) return;
             Frame = acceptedFrame = frame;
             Provenance = draft is null ? "accepted" : "draft — accepted geometry shown";
@@ -5100,6 +5101,9 @@ public sealed class WorkbenchController : IDisposable
         catch (ContractError error) { Status = Labels.DrawFailed(DraftStationName(), error.Code); Notify(); }
         finally { if (ReferenceEquals(activeSampling, linked)) activeSampling = null; }
     }
+
+    /// <summary>Test seam: awaited after the accepted sampling, before it lands, so a check can land it inside a gesture.</summary>
+    internal Func<Task>? AcceptedSamplingHold { get; set; }
 
     private static DisplayFrame Sample(GeometryCertificate certificate, string sourceHash, string provenance, double interiorEta, CancellationToken cancellation)
     {

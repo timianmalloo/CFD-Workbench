@@ -1127,7 +1127,7 @@ public static class SectionEditorTests
     }
 
     /// <summary>The panes, status strip and mode bar as text: each named or text-bearing control, its visibility and state.</summary>
-    private static string ShellDump(Control root)
+    internal static string ShellDump(Control root)
     {
         var text = new System.Text.StringBuilder();
         foreach (var control in root.GetVisualDescendants().OfType<Control>())
