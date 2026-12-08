@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T12:12:48Z",
+  "generated": "2026-12-08T12:56:10Z",
   "audit": [
     {
       "actor": null,
@@ -49224,6 +49224,38 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-08T12:12:20Z",
       "duration_seconds": 28.0
+    },
+    {
+      "id": "al-01M9AVKKPWWK9C975VCVZ5SC54",
+      "shortname": "track-z-channel-cache",
+      "datetime": "2026-12-08T12:56:10Z",
+      "session": "track-z",
+      "prompt": "Track Z of docs/coordination/channel-cache-followups.md, resumed: channelViews only, through close (F1 green, F2, F3 and step 3, F4, F5, F6 mutants, F8, zclose, register, audit); sectionViews deferred to Z2.",
+      "summary": "F1 red f8d6242d, green 6958644d (off-thread CurveFor builds fresh from session.Snapshot; assert on); F2 barrier guard 8x50 phases 0 mismatches; step 3 red 93d9b646 (cache ACC5FB31065D != fresh F2E2EE4EAD2B), green 70f1931b (ChannelKey with CurrentAcceptedId, F4 store guard; F5: only the channel key changes); mutants M1 M2 M3 M5 killed, M4 (generation dropped) survived; F8 237 comparisons 0 mismatches; perf and ring (104/0) green; run-tests TESTS-RED: ElevationView_DoubleClickOnTwistCurve_AddsPoint and Elevation_AutomationPeers_* fail 2/2 at 70f1931b, pass at 6958644d, mechanism not identified; do not join.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-z-channel-cache/README.md",
+        "src/CfdWorkbench.Desktop/WorkbenchController.cs",
+        "tests/CfdWorkbench.Desktop.Tests/SectionEditorTests.cs",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Fix the channelViews lagging key and off-thread mutation with Ruling 303/305's pattern, red first, through the close gates.",
+      "done_when": "F1-F8 met, mutants killed, perf ceilings and readiness ring green, run-tests TESTS-GREEN, register and audit committed.",
+      "tier": "T2",
+      "started_at": "2026-12-08T12:36:45Z",
+      "duration_seconds": 1165.0,
+      "git": {
+        "sha": "75f6a4d8ef520dedda05bc8d2fd3443f3a8aa3bf",
+        "short": "75f6a4d8e",
+        "branch": "fix/channel-cache-key",
+        "pushed": null
+      }
     }
   ],
   "changes": [
