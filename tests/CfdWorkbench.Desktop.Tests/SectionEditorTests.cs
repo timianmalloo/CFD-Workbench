@@ -983,6 +983,43 @@ public static class SectionEditorTests
             if (broken.Count > 0) throw new Exception("the memo differs from a fresh build: " + string.Join("; ", broken.Take(4)));
         });
 
+        // Ruling 303 (track S2): CurveFor and ApplyPointCommandAsync read Planform from pool threads. A read off the UI thread
+        // builds fresh and never touches the memo, so the memo's thread check does not fire, and every read equals a fresh build.
+        DesktopChecks.Check("Planform_ReadOffTheUiThread_BuildsFreshNotTheMemo", () =>
+        {
+            using var shell = new ShellFixture(1280, 800);
+            var c = shell.Controller;
+            var leading = c.Planform!.Leading.Points;
+            var interior = leading[leading.Count / 2];
+            var grab = new PointRef(interior.Curve, interior.Id);
+            c.Select(new Selection.Points([grab]));
+            shell.Settle();
+            if (!c.BeginGesture(grab, GestureInput.Pointer)) throw new Exception("the plan drag did not begin");
+            var broken = new List<string>();
+            string OffThread(string what)
+            {
+                try { return Task.Run(() => PlanformRead(() => c.Planform)).GetAwaiter().GetResult(); }
+                catch (InvalidOperationException error) { broken.Add($"{what}: {error.Message}"); return "memo touched"; }
+            }
+            try
+            {
+                for (int frame = 1; frame <= 6 && broken.Count == 0; frame++)
+                {
+                    // A pool thread reads while the UI thread moves the draft; then, with the UI thread still, a pool read, the
+                    // memo and a fresh build agree by content.
+                    var racing = Task.Run(() => OffThread($"frame {frame} (racing)"));
+                    c.UpdateGesture(interior.SpanMeters, interior.Ordinate + 0.0002 * frame, 20 + frame);
+                    c.FlushGestureFrame();
+                    racing.GetAwaiter().GetResult();
+                    string off = OffThread($"frame {frame}"), fresh = PlanformRead(c.BuildPlanform), memo = PlanformRead(() => c.Planform);
+                    if (off != fresh) broken.Add($"frame {frame}: off-thread {Digest(off)} != fresh {Digest(fresh)}");
+                    if (memo != fresh) broken.Add($"frame {frame}: memo {Digest(memo)} != fresh {Digest(fresh)}");
+                }
+            }
+            finally { Wait(c.EndGestureAsync(GestureEnd.Escape)); }
+            if (broken.Count > 0) throw new Exception("an off-thread Planform read: " + string.Join("; ", broken.Take(3)));
+        });
+
         // D7: per SectionChanged site, the model area refreshes once, and right after each broadcast the shell already shows
         // what one more model-area refresh would show.
         DesktopChecks.Check("Section_EachLanding_RefreshesModelAreaOnce", () =>
