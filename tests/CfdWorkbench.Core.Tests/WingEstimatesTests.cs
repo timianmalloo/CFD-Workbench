@@ -123,6 +123,51 @@ internal static class WingEstimatesTests
             Console.WriteLine($"MEASURE value-only inversion: {compared} ordinates in {foils} foils, all bit-identical");
             if (foils < 3) throw new InvalidOperationException($"only {foils} example foils parsed");
         });
+        // Ruling 301: SplineBasis.Values builds only the ndu triangle. Count: the bytes Values allocates against Evaluate's
+        // (the full jet), over one mid-span call on every channel curve of every example foil. The jet's D1-D3 and its
+        // derivative work make Evaluate allocate more than twice what the values alone need, so Values stays under 60 %.
+        Check("SplineBasis_Values_AllocatesNoJet", () =>
+        {
+            long values = 0, jets = 0;
+            foreach (var curve in ExampleCurves())
+            {
+                double t = 0.37;
+                _ = SplineBasis.Values(curve.Knots, curve.Degree, t);
+                _ = SplineBasis.Evaluate(curve.Knots, curve.Degree, t);
+                long start = GC.GetAllocatedBytesForCurrentThread();
+                _ = SplineBasis.Values(curve.Knots, curve.Degree, t);
+                long middle = GC.GetAllocatedBytesForCurrentThread();
+                _ = SplineBasis.Evaluate(curve.Knots, curve.Degree, t);
+                long end = GC.GetAllocatedBytesForCurrentThread();
+                values += middle - start;
+                jets += end - middle;
+            }
+            Console.WriteLine($"MEASURE SplineBasis.Values allocated {values} bytes against Evaluate {jets} ({100.0 * values / jets:F0} %)");
+            if (values > 0.6 * jets) throw new InvalidOperationException($"Values allocated {values} bytes, Evaluate {jets}: over 60 % (a full jet)");
+        });
+        // Values is Evaluate(...).N bit for bit: every channel curve of every example foil, a dense grid in t plus every knot
+        // and its neighbours one ulp away.
+        Check("SplineBasis_Values_SameBitsAsEvaluate", () =>
+        {
+            int compared = 0;
+            foreach (var curve in ExampleCurves())
+            {
+                var parameters = Enumerable.Range(0, 2001).Select(index => index / 2000.0).ToList();
+                foreach (double knot in curve.Knots)
+                    parameters.AddRange([knot, Math.Clamp(Math.BitDecrement(knot), 0, 1), Math.Clamp(Math.BitIncrement(knot), 0, 1)]);
+                foreach (double t in parameters)
+                {
+                    double[] expected = SplineBasis.Evaluate(curve.Knots, curve.Degree, t).N, actual = SplineBasis.Values(curve.Knots, curve.Degree, t);
+                    if (expected.Length != actual.Length) throw new InvalidOperationException($"t {t:R}: length {actual.Length} vs {expected.Length}");
+                    for (int i = 0; i < expected.Length; i++)
+                        if (BitConverter.DoubleToInt64Bits(expected[i]) != BitConverter.DoubleToInt64Bits(actual[i]))
+                            throw new InvalidOperationException($"t {t:R} basis {i}: {actual[i]:R} vs Evaluate {expected[i]:R}");
+                    compared++;
+                }
+            }
+            Console.WriteLine($"MEASURE SplineBasis.Values: {compared} basis rows bit-identical to Evaluate(...).N");
+            if (compared < 1000) throw new InvalidOperationException($"only {compared} rows compared");
+        });
         Check("WingEstimates_Save_NoEstimateInFile", () =>
         {
             using var session = new AuthoringSession();
@@ -140,6 +185,12 @@ internal static class WingEstimatesTests
     }
 
     private static string Id() => Guid.NewGuid().ToString("D");
+
+    private static IEnumerable<Curve> ExampleCurves() =>
+        Directory.GetFiles("docs/examples/foildsl", "*.foil").Order(StringComparer.Ordinal)
+            .Select(path => FoilSource.Parse(File.ReadAllBytes(path)).Definition)
+            .OfType<Definition>().Where(definition => definition.Kind == "foil")
+            .SelectMany(definition => definition.Curves.Values);
 
     private static void Near(double expected, double actual)
     {
