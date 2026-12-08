@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "28e822c27323cc53aad58ae2858f7d4ed8cc50fd18d75dca30d03853f33ad5da"
+      "sourceSha256": "a2bcad36ab32e12c6ab4194613174318db8e83e58d608e78d5a2976a971c6587"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -22156,6 +22156,45 @@ window.DOCS_INDEX = {
       "sourceSha256": "8dac479385d6d40dae6765a1af2d2a755f03a90c74bb6a04d1d13dd7cb07bcb9"
     },
     {
+      "id": "proof-track-ac-defer-checking",
+      "path": "docs/proof/track-ac-defer-checking/README.md",
+      "title": "Proof - track AC: the section step's Checking refresh off the release turn",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "Track AC's evidence for Ruling 307: the rules written before the runs (Y's clearance rule, the G2 drain rule), the deferred Checking broadcast, its count, ordering and fidelity checks, the mutants, and the clearance runs.",
+      "tags": [
+        "proof",
+        "performance",
+        "desktop",
+        "readiness",
+        "section-editor"
+      ],
+      "links": [
+        {
+          "to": "coordination-section-release-and-values-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-aa-section-release",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-y-fidelity",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-z-channel-cache",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "7b90dd87d7a1c36f376fc3bd81aa85bda6e2244dd190d26ef8e7ef9411994ef2"
+    },
+    {
       "id": "proof-track-k-readiness",
       "path": "docs/proof/track-k-readiness/README.md",
       "title": "Proof - track K: trustworthy readiness ring, release read-out, Ruling 293 pin",
@@ -28625,5 +28664,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "e3c288d4de097e402afee87602b541e8fe543c320eb86a7bc9a2c984685fe609"
+  "graphSha256": "b62ae5cc1a2c91544432302fbfd3027a5762144b6bfac1ee5841cf6636728be2"
 };

@@ -438,6 +438,158 @@ public static class SectionEditorTests
             if (host.PaneRefreshes == refreshes || !finish.IsEnabled)
                 throw new Exception($"The assessment landing did not refresh the other panes ({host.PaneRefreshes - refreshes}) or turn Finish on");
         });
+        // Ruling 307 (track AC): the landing turn writes the Checking state and runs no pane refresh for it; the broadcast runs
+        // in a later dispatcher job. From the release to idle the count is unchanged: 2 (AA §2.3).
+        DesktopChecks.Check("SectionStep_CheckingBroadcast_LeavesTheLandingTurn", () =>
+        {
+            var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var shell = new ShellFixture(1280, 800, generation => generation == 1 ? gate.Task : Task.CompletedTask);
+            shell.Enter();
+            shell.Settle();
+            var host = shell.Host;
+            var reason = shell.View.FindControl<TextBlock>("ModeReason")!;
+            var point = shell.Controller.SectionCurve(SurfaceSide.Upper)!.Points.Single(item => item.Id == "cv-3");
+            var step = host.ApplySectionStepAsync(new SectionStep.Move(SurfaceSide.Upper, "cv-3", point.SpanMeters, point.Ordinate + .005));
+            long released = host.PaneRefreshes;
+            LandAboveInput(shell.Controller);
+            long landing = host.PaneRefreshes - released;
+            var mode = shell.Controller.Section!;
+            if (mode.Draft.Cursor != 1 || mode.FinishReason != "Checking…" || mode.Assessment is not null || reason.Text != "Checking…")
+                throw new Exception($"The landing turn did not write and show the Checking state: cursor {mode.Draft.Cursor}, reason '{mode.FinishReason}', mode bar '{reason.Text}'");
+            if (landing != 0)
+                throw new Exception($"The landing turn ran {landing} pane refreshes; the Checking broadcast belongs to a later turn (expected 0)");
+            shell.Settle();
+            if (host.PaneRefreshes - released != 1)
+                throw new Exception($"The deferred Checking broadcast ran {host.PaneRefreshes - released} pane refreshes before the assessment (expected 1)");
+            gate.SetResult();
+            Wait(step);
+            shell.Settle();
+            if (host.PaneRefreshes - released != 2)
+                throw new Exception($"From the release to idle the panes refreshed {host.PaneRefreshes - released} times (expected 2, AA §2.3)");
+        });
+        // Ruling 307 ordering (a), (c) and fidelity (G4): the assessment landing before the job drops it; two landings before
+        // the jobs publish once, the latest state; after idle every surface equals a fresh build and the step changed it.
+        DesktopChecks.Check("SectionStep_CheckingBroadcast_DroppedOnceAPublishedState", () =>
+        {
+            var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            bool hold = false;
+            using var shell = new ShellFixture(1280, 800, _ => hold ? held.Task : Task.CompletedTask);
+            shell.Enter();
+            shell.Settle();
+            var c = shell.Controller;
+            var host = shell.Host;
+            var published = new Published(c);
+            var reason = shell.View.FindControl<TextBlock>("ModeReason")!;
+            string entered = ShellDump(host);
+            var point = c.SectionCurve(SurfaceSide.Upper)!.Points.Single(item => item.Id == "cv-3");
+            // (a) The assessment lands before the job runs: the job is dropped, and Checking is never shown again.
+            int posted = c.CheckingPosted, ran = c.CheckingRan, dropped = c.CheckingDropped;
+            var first = host.ApplySectionStepAsync(new SectionStep.Move(SurfaceSide.Upper, "cv-3", point.SpanMeters, point.Ordinate + .005));
+            PumpAboveInput(() => c.Section!.Assessment is not null);
+            var assessed = c.Section!;
+            long panes = host.PaneRefreshes;
+            shell.Settle();
+            Wait(first);
+            if (c.CheckingPosted - posted != 1 || c.CheckingDropped - dropped != 1 || c.CheckingRan != ran)
+                throw new Exception($"(a) posted {c.CheckingPosted - posted}, ran {c.CheckingRan - ran}, dropped {c.CheckingDropped - dropped} (expected 1, 0, 1)");
+            if (host.PaneRefreshes != panes || !ReferenceEquals(c.Section, assessed) || reason.Text == "Checking…" || c.Section!.FinishReason == "Checking…")
+                throw new Exception($"(a) after the assessment the job refreshed {host.PaneRefreshes - panes} panes; mode bar '{reason.Text}'");
+            string stepped = published.Require(shell, "(a) idle");
+            if (stepped == entered || published.Section!.Draft.Cursor != 1)
+                throw new Exception("(a) the step changed no surface: the fidelity comparison is vacuous");
+            // (c) Two steps land before their jobs run: one broadcast, the latest state.
+            hold = true;
+            posted = c.CheckingPosted; ran = c.CheckingRan; dropped = c.CheckingDropped;
+            _ = host.ApplySectionStepAsync(new SectionStep.Move(SurfaceSide.Upper, "cv-3", point.SpanMeters, point.Ordinate + .010));
+            var third = host.ApplySectionStepAsync(new SectionStep.Move(SurfaceSide.Upper, "cv-3", point.SpanMeters, point.Ordinate + .015));
+            LandAboveInput(c);
+            panes = host.PaneRefreshes;
+            var latest = c.Section!;
+            if (latest.Draft.Cursor != 3 || c.CheckingPosted - posted != 2 || c.CheckingRan != ran)
+                throw new Exception($"(c) landed cursor {latest.Draft.Cursor}, posted {c.CheckingPosted - posted}, ran {c.CheckingRan - ran} (expected 3, 2, 0)");
+            shell.Settle();
+            if (c.CheckingRan - ran != 1 || c.CheckingDropped - dropped != 1 || host.PaneRefreshes - panes != 1)
+                throw new Exception($"(c) ran {c.CheckingRan - ran}, dropped {c.CheckingDropped - dropped}, pane refreshes {host.PaneRefreshes - panes} (expected 1, 1, 1)");
+            if (!ReferenceEquals(c.Section, latest) || reason.Text != "Checking…")
+                throw new Exception($"(c) the broadcast showed cursor {c.Section!.Draft.Cursor} '{reason.Text}', not the latest step's Checking");
+            published.Require(shell, "(c) idle, assessment held");
+            held.SetResult();
+            Wait(third);
+            WaitUntil(() => c.Section!.Assessment is not null && !c.SectionStepPending);
+            shell.Settle();
+            published.Require(shell, "(c) idle");
+        });
+        // Ruling 307 ordering (b) and (d): a refused step posts nothing and never shows Checking; an undo and a redo defer the
+        // broadcast as a step does; a no-op cursor move says so at once.
+        DesktopChecks.Check("SectionStep_CheckingBroadcast_RefusedUndoRedoNoOp", () =>
+        {
+            var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            bool hold = false;
+            using var shell = new ShellFixture(1280, 800, _ => hold ? held.Task : Task.CompletedTask);
+            shell.Enter();
+            var c = shell.Controller;
+            var host = shell.Host;
+            var published = new Published(c);
+            var reason = shell.View.FindControl<TextBlock>("ModeReason")!;
+            // A unique Root first, so the undo and redo below cross two steps.
+            Wait(host.ApplySectionStepAsync(new SectionStep.MakeUnique()));
+            WaitUntil(() => c.Section!.Assessment is not null);
+            var point = c.SectionCurve(SurfaceSide.Upper)!.Points[3];
+            Wait(host.ApplySectionStepAsync(new SectionStep.Move(SurfaceSide.Upper, point.Id, point.SpanMeters, point.Ordinate + .002)));
+            WaitUntil(() => c.Section!.Assessment is not null);
+            shell.Settle();
+            int top = c.Section!.Draft.Cursor;
+            // (b) A refused step: the draft is unchanged, nothing is posted, and Checking is never shown after it lands.
+            var before = c.Section!;
+            int posted = c.CheckingPosted;
+            var refused = c.ApplySectionStepAsync(new SectionStep.Delete(SurfaceSide.Upper, "cv-no-such-point"));
+            LandAboveInput(c);
+            var seen = new List<string?>();
+            c.Changed += () => seen.Add(c.Section?.FinishReason);
+            if (refused is not { IsFaulted: true } || refused.Exception!.InnerException is not ContractError)
+                throw new Exception($"(b) the step was not refused: {refused.Status} {refused.Exception?.InnerException?.GetType().Name}");
+            if (c.CheckingPosted != posted || c.Section!.FinishReason == "Checking…" || reason.Text == "Checking…" || c.Section.Draft.Cursor != before.Draft.Cursor)
+                throw new Exception($"(b) after the refusal: posted {c.CheckingPosted - posted}, reason '{c.Section!.FinishReason}', mode bar '{reason.Text}'");
+            int refusedBroadcasts = published.Broadcasts;
+            WaitUntil(() => published.Broadcasts > refusedBroadcasts);   // the re-check's landing
+            shell.Settle();
+            if (seen.Contains("Checking…") || reason.Text == "Checking…")
+                throw new Exception($"(b) Checking was shown after the refusal: {string.Join(" | ", seen)}");
+            published.Require(shell, "(b) idle");
+            // (d) Undo and redo: the state lands with no pane refresh; one later job publishes it.
+            foreach (var (move, cursor) in new (Func<Task> Move, int Cursor)[] { (c.UndoSectionStepAsync, top - 1), (c.RedoSectionStepAsync, top) })
+            {
+                hold = true;
+                held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                posted = c.CheckingPosted;
+                int ran = c.CheckingRan;
+                long panes = host.PaneRefreshes;
+                var task = move();
+                LandAboveInput(c);
+                if (c.Section!.Draft.Cursor != cursor || c.Section.FinishReason != "Checking…" || host.PaneRefreshes != panes || c.CheckingPosted - posted != 1)
+                    throw new Exception($"(d) cursor move to {cursor}: landed at {c.Section!.Draft.Cursor} '{c.Section.FinishReason}', pane refreshes {host.PaneRefreshes - panes}, posted {c.CheckingPosted - posted} (expected Checking, 0, 1)");
+                shell.Settle();
+                if (c.CheckingRan - ran != 1 || host.PaneRefreshes - panes != 1 || reason.Text != "Checking…")
+                    throw new Exception($"(d) cursor move to {cursor}: ran {c.CheckingRan - ran}, pane refreshes {host.PaneRefreshes - panes}, mode bar '{reason.Text}' (expected 1, 1, Checking)");
+                published.Require(shell, $"(d) cursor {cursor}, assessment held");
+                hold = false;
+                held.SetResult();
+                Wait(task);
+                WaitUntil(() => c.Section!.Assessment is not null);
+                shell.Settle();
+                published.Require(shell, $"(d) cursor {cursor} idle");
+            }
+            // (d) A no-op redo at the last step: it notifies in its landing turn and posts nothing.
+            posted = c.CheckingPosted;
+            long noOpPanes = host.PaneRefreshes;
+            var noOp = c.RedoSectionStepAsync();
+            LandAboveInput(c);
+            if (c.Section!.FinishReason != "No later step." || host.PaneRefreshes - noOpPanes != 1 || c.CheckingPosted != posted)
+                throw new Exception($"(d) no-op: '{c.Section!.FinishReason}', pane refreshes {host.PaneRefreshes - noOpPanes}, posted {c.CheckingPosted - posted} (expected 1, 0)");
+            Wait(noOp);
+            shell.Settle();
+            published.Require(shell, "(d) no-op idle");
+        });
         DesktopChecks.Check("SectionEditor_StripSwitchWithEdits_RefusedByClick", () =>
         {
             fixture.Reset();
@@ -2149,6 +2301,51 @@ public static class SectionEditorTests
 
     // A deadline, not a turn count: a section step now applies on the thread pool (§7 Concurrency), and under load a
     // fixed number of dispatcher turns can pass before it lands.
+    // Ruling 307: pumps only the jobs at or above Input (a landing continuation, layout, render), never a Background job.
+    private static void PumpAboveInput(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(20);
+        while (!condition())
+        {
+            if (DateTime.UtcNow >= deadline) throw new TimeoutException("The section state did not land above Input");
+            Dispatcher.UIThread.RunJobs(DispatcherPriority.Input);
+            Thread.Yield();
+        }
+    }
+
+    private static void LandAboveInput(WorkbenchController controller) => PumpAboveInput(() => !controller.SectionStepPending);
+
+    // G4 (track AC): after idle, the last Changed broadcast carried the current section and status, so every Changed
+    // subscriber (panes, model area, plan, elevation, the Undo menu, the title) read the current state; and the shell shows
+    // what a fresh pane and model-area build shows.
+    private sealed class Published
+    {
+        private readonly WorkbenchController controller;
+        internal SectionMode? Section;
+        internal string? Status;
+        internal int Broadcasts;
+        internal Published(WorkbenchController controller)
+        {
+            this.controller = controller;
+            controller.Changed += () => { Section = controller.Section; Status = controller.Status; Broadcasts++; };
+        }
+
+        internal string Require(ShellFixture shell, string when)
+        {
+            if (!ReferenceEquals(Section, controller.Section) || Status != controller.Status)
+                throw new Exception($"{when}: the last broadcast published cursor {Section?.Draft.Cursor} '{Section?.FinishReason}' status '{Status}', " +
+                    $"the state is cursor {controller.Section?.Draft.Cursor} '{controller.Section?.FinishReason}' status '{controller.Status}'");
+            string shown = ShellDump(shell.Host);
+            shell.Host.RefreshPanes();
+            typeof(ModelArea).GetMethod("Refresh", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                .Invoke(shell.Host.ModelView, null);
+            shell.Window.UpdateLayout();
+            string fresh = ShellDump(shell.Host);
+            if (shown != fresh) throw new Exception($"{when}: the shell differs from a fresh build: {FirstDifference(shown, fresh)}");
+            return shown;
+        }
+    }
+
     private static void WaitUntil(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(20);
