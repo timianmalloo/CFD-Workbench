@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T14:24:14Z",
+  "generated": "2026-12-08T14:49:22Z",
   "audit": [
     {
       "actor": null,
@@ -49528,6 +49528,41 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T14:22:55Z",
       "duration_seconds": 79.0
+    },
+    {
+      "id": "al-01M9B22WPWCR2PFQX6GFM4D9ET",
+      "shortname": "track AB: Values result arrays",
+      "datetime": "2026-12-08T14:49:22Z",
+      "session": "track-ab",
+      "prompt": "Track AB of docs/coordination/section-release-and-values-followups.md: the Values result arrays (exit evidence steps 1-5 with Test Architect conditions G6-G7)",
+      "summary": "Track AB (Values result arrays), branch perf/values-arrays from main 3b9fbb94. Timing rule committed first (c366d054). Attribution on T's free frame (X's probe): estimate 9.178 MB, of which the Values result array 6.897 MB (44,213 calls x 156 B, ChannelEvaluator.Dot). Red 058c9465: FAIL ChannelEvaluator_ValueAndParameter_AllocateNothing 126 channel calls allocated 635008 bytes, limit 0. Cut 3baf2ade: SplineBasis.Combine (stack triangle, span terms in index order from +0), used only by ChannelEvaluator; Values, Evaluate, ChannelEvaluations unchanged; 0 bytes; estimate 2.281 MB per free frame. G6: 80,697 etas over 63 channels bit-identical to a copy of main's Dot. G7: stack poison 1,323 values same bits; barrier 8x50 same and mixed degrees; shared-static mutant killed by the barrier; the buffer-length-bound mutant is equivalent on the exact-size stackalloc and killed by G6 on a reused thread-static buffer with mixed degrees on one thread. Captured drag 0 of 4015 lines differ. Core 1097 PASS. Numbers: MB per free frame 38.78 -> 31.55 (spread 2.19) and GC pause 6.81 -> 6.10 ms (spread 0.52) claimed; held p95 8.09 -> 6.15 (spread 1.36) claimed by the rule, mechanism Inferred; free p95 and estimates p95 no gain claimed. Ceilings unchanged. Ring 104/0 exit 0; TESTS-GREEN 423 s. Proof: docs/proof/track-ab-values-arrays/README.md (2b1d929b).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-ab-values-arrays/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Remove the Values result arrays from the channel inversion through a value-only entry point, red first, bit-identical (G6-G7)",
+      "done_when": "Attribution, red/green, G6/G7 proofs, mutants, 3+3 perf runs, ring exit 0, TESTS-GREEN, register entry, closing audit entry committed",
+      "tier": "T2",
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-08T14:24:49Z",
+      "duration_seconds": 1473.0,
+      "git": {
+        "sha": "2b1d929b2f0594c75ee9a2e69206205098458941",
+        "short": "2b1d929b2",
+        "branch": "perf/values-arrays",
+        "pushed": null
+      }
     }
   ],
   "changes": [

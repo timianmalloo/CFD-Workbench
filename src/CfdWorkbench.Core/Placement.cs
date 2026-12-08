@@ -157,7 +157,7 @@ internal static class ChannelEvaluator
     {
         if (eta <= points[0][0]) return points[0][1];
         if (eta >= points[^1][0]) return points[^1][1];
-        return Dot(knots, degree, points, Parameter(knots, degree, points, eta), 1);
+        return SplineBasis.Combine(knots, degree, points, Parameter(knots, degree, points, eta), 1);
     }
 
     internal static double Parameter(double[] knots, int degree, double[][] points, double eta)
@@ -168,18 +168,10 @@ internal static class ChannelEvaluator
         for (int step = 0; step < 60; step++)
         {
             double mid = (lo + hi) / 2;
-            if (Dot(knots, degree, points, mid, 0) < eta) lo = mid;
+            if (SplineBasis.Combine(knots, degree, points, mid, 0) < eta) lo = mid;
             else hi = mid;
         }
         return (lo + hi) / 2;
-    }
-
-    private static double Dot(double[] knots, int degree, double[][] points, double t, int coordinate)
-    {
-        double[] basis = SplineBasis.Values(knots, degree, t);
-        double value = 0;
-        for (int i = 0; i < basis.Length; i++) value += basis[i] * points[i][coordinate];
-        return value;
     }
 }
 

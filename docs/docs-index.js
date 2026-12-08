@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "6de5f4567b986827499aaa68fe42471441618a425854f384777a872d3bdcbdac"
+      "sourceSha256": "87415eeeef686e96a72c2397eb44e2cea68d1d807ba783e0b2d64844d2d67c02"
     },
     {
       "id": "domain-experts",
@@ -11072,7 +11072,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "35f95bb542d4703d089d80716d6121d4401adaf445905dcaccc8d41ba1038a2a"
+      "sourceSha256": "28e822c27323cc53aad58ae2858f7d4ed8cc50fd18d75dca30d03853f33ad5da"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -22126,6 +22126,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "3e891948901964fae726688583ae24adebcc7ca4f10e6f58293659c178901d34"
     },
     {
+      "id": "proof-track-ab-values-arrays",
+      "path": "docs/proof/track-ab-values-arrays/README.md",
+      "title": "Proof - track AB: the Values result arrays",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "Track AB's evidence (conditions G6-G7): the timing rule written before any run, the attribution of the estimate's allocation on track T's free frame, the value-only channel entry point red first, the bit, poison, barrier and mutant proofs, and the numbers.",
+      "tags": [
+        "proof",
+        "performance",
+        "core",
+        "estimates"
+      ],
+      "links": [
+        {
+          "to": "proof-track-x-estimates-allocation",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-q-moving-frame",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8dac479385d6d40dae6765a1af2d2a755f03a90c74bb6a04d1d13dd7cb07bcb9"
+    },
+    {
       "id": "proof-track-k-readiness",
       "path": "docs/proof/track-k-readiness/README.md",
       "title": "Proof - track K: trustworthy readiness ring, release read-out, Ruling 293 pin",
@@ -28587,5 +28617,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "068593ce01f93b430a7336ed4a8d98654cb1b3290e068d8fc2a05455398f5c35"
+  "graphSha256": "4b59a04b0782bbad94933549e084f03743bb837629a87cf5b0cd23f2e8119e9b"
 };
