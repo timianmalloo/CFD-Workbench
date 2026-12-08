@@ -799,6 +799,11 @@ public static class TipCornerDesktopTests
             // A drag changes only the draft: the Setup state (the accepted revision's envelope, the setup record, the recipe status)
             // is read again by the release's refresh, not by each frame.
             if (frameSetupReads > 0) failures.Add($"{frameSetupReads} Setup session reads in {sampled} free frames, expected 0");
+            // Track Q: a frame changes only the draft, so every pane reads the accepted state from one read of each kind a frame.
+            var repeated = reads.Where(item => AcceptedReads.Contains(item[(item.IndexOf(':') + 2)..])).GroupBy(item => item)
+                .Where(group => group.Count() > 1).Select(group => $"{group.Key} x{group.Count()}").ToList();
+            if (repeated.Count > 0)
+                failures.Add($"{repeated.Count} accepted-state reads repeated within a free frame (at most 1 of each a frame): {string.Join("; ", repeated.Take(8))}");
             if (failures.Count > 0) throw new InvalidOperationException(string.Join(" | ", failures));
         }
         finally
@@ -814,6 +819,9 @@ public static class TipCornerDesktopTests
     /// </summary>
     // The session operations SetupController.RefreshFromSession records (and no other reader on a drag frame).
     private static readonly HashSet<string> SetupReads = ["document.envelope", "document.read-setup", "document.recipe-status"];
+    // The accepted-state reads the panes make on a drag frame (track Q): each kind is read at most once a frame.
+    private static readonly HashSet<string> AcceptedReads = ["document.snapshot", "document.read-runs", "document.read-experiments",
+        "document.read-notebook-session", "document.read-cfd-ledger", "document.revision-of"];
 
     private sealed class WriteRecorder : IDisposable
     {
