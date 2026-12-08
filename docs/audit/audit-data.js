@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T11:01:20Z",
+  "generated": "2026-12-08T11:29:21Z",
   "audit": [
     {
       "actor": null,
@@ -49019,6 +49019,37 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T10:51:00Z",
       "duration_seconds": 620.0
+    },
+    {
+      "id": "al-01M9APMMJV85JSM7Q1PN3D2VXV",
+      "shortname": "track-x-estimates-allocation",
+      "datetime": "2026-12-08T11:29:20Z",
+      "session": "track-x",
+      "prompt": "Track X of docs/coordination/memo-estimates-flake-followups.md: attribute the 20.5 MB per free frame inside WingEstimates.From, cut the dominant allocation red first, prove bit identity (E6-E8), and report 3 before and 3 after perf-ceilings runs.",
+      "summary": "Track X (Ruling 304): attribution on T's free frame 20.511 MB per estimate, ndu triangle 55.2 %, Values arrays 33.6 %, Evaluate jets 6.2 %, parse/other 4.9 % (sum of parts +0.00 %). Cut: SplineBasis ndu triangle on the stack; red 6f99a734 (one estimate allocated 3669960 bytes, limit 2925300), green b08001e4 (2338504). Estimate per free frame 20.50 -> 9.18 MB. Proofs: 128328 basis rows bit-identical, captured drag 0 of 4015 lines differ, poison check and 8-thread barrier check green, shared-static mutant killed. Numbers: GC pause per free frame 7.44 -> 6.70 ms and 51.0 -> 39.1 MB per frame claimed; free, held and estimates p95 no gain claimed. Close:\nring exit 1\nring PASS lines 0, FAIL lines 0\nrun-tests exit 0\n== CfdWorkbench.Core.Tests: 1093 passed, 7 skipped, 0 failed, exit 0\n== CfdWorkbench.Desktop.Tests: 1060 passed, 1 skipped, 0 failed, exit 0\n== CfdWorkbench.Analysis.Tests: 383 passed, 1 skipped, 0 failed, exit 0\n== CfdWorkbench.Cli.Tests: 51 passed, 1 skipped, 0 failed, exit 0\n== Python unittest: 16 ran, exit 0\nTESTS-GREEN 418 s",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-x-estimates-allocation/README.md",
+        "src/CfdWorkbench.Core/ConstrainedFit.cs",
+        "tests/CfdWorkbench.Core.Tests/WingEstimatesTests.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Cut the estimates' dominant allocation, bit-identical, with E6-E8 proofs and the numbers.",
+      "done_when": "Attribution within 10 %, cut red then green, E7 and E8 proofs green with the mutant killed, captured drag 0 lines differ, numbers reported, ring exit 0, run-tests green.",
+      "tier": "T2",
+      "started_at": "2026-12-08T11:02:11Z",
+      "duration_seconds": 1629.0,
+      "git": {
+        "sha": "990b65648514238392bae37c033d50c1e4bc13fa",
+        "short": "990b65648",
+        "branch": "perf/estimates-allocation",
+        "pushed": null
+      }
     }
   ],
   "changes": [

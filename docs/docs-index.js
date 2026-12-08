@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "6b164d7461cbd1070d147e5b4ddd14caec8b28efba16a128b9ea22716eff00bb"
+      "sourceSha256": "68e96dc1785f672f842d48720ed90e62f508201e41d08cde6878b03847dff58e"
     },
     {
       "id": "domain-experts",
@@ -22439,6 +22439,40 @@ window.DOCS_INDEX = {
       "sourceSha256": "3b7598e77bc2659670cad244738a89bd4ed714483156a13d049ac12d60ab1471"
     },
     {
+      "id": "proof-track-x-estimates-allocation",
+      "path": "docs/proof/track-x-estimates-allocation/README.md",
+      "title": "Proof - track X: estimates allocation",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "Track X's evidence (Ruling 304): the timing rule written before any run, the attribution of the estimate's allocation on track T's free frame, the cut red first, the bit-identity, poison and concurrency proofs, and the numbers.",
+      "tags": [
+        "proof",
+        "performance",
+        "core",
+        "estimates"
+      ],
+      "links": [
+        {
+          "to": "coordination-memo-estimates-flake-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-t-free-frame",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-q-moving-frame",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b46345be7023e5e340d2a8e5d9ea82420631bb233c504730b4d8c66c068034fe"
+    },
+    {
       "id": "proof-u1fix-red-runs",
       "path": "docs/proof/u1fix-red-runs.md",
       "title": "U1FIX app-shell repair proof",
@@ -28185,6 +28219,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-track-w-memo-consistency"
     },
     {
+      "id": "surface-proof-track-x-estimates-allocation-readme",
+      "path": "docs/proof/track-x-estimates-allocation/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-track-x-estimates-allocation"
+    },
+    {
       "id": "surface-proof-wsl-area5-build-readme",
       "path": "docs/proof/wsl-area5-build/README.html",
       "title": "Readme",
@@ -28313,5 +28355,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "7149c84a1d31b55789d40c3b04bf8708a38594a13fab0d35141e10a924f8666b"
+  "graphSha256": "4e9da084ee0ee42db7d94e798c939c3ae1303755c2f19519a4b2c0253409353c"
 };
