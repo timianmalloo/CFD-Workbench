@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T10:42:15Z",
+  "generated": "2026-12-08T11:01:20Z",
   "audit": [
     {
       "actor": null,
@@ -48990,6 +48990,35 @@ window.AUDIT_DATA = {
       "tier": "T2",
       "started_at": "2026-12-08T10:17:10Z",
       "duration_seconds": 1505.0
+    },
+    {
+      "id": "al-01M9AN1BN5NKXKY25YWNS322FX",
+      "shortname": "join-track-w-memo-consistency",
+      "datetime": "2026-12-08T11:01:20Z",
+      "session": "claude-followups3-owner",
+      "prompt": "the join of fix/planform-memo-consistency into main",
+      "summary": "Track W: deterministic reproducer (CommitLandingHold seam) of U's run-6 divergence, red f4860130 3/3 with the same digests: the field entry's accepted sampling lands inside the add-station commit window, after the pool commit moves the session and before Inspection follows. E2: the superseded return at :4242 left Inspection stale after quiescence (fixed 7bd6e00c). E3 choice (a): AuthoringSession.CurrentAcceptedId (Volatile.Read, Ruling 305) in the memo key, green 04c97d52; memo table 65/0; Core check on the accessor. Smoke 10 gate-shaped runs, 0 memo and 0 pane-refresh FAILs. Ring 104/0. Register MEMO-KEYED-ON-A-LAGGING-MIRROR; sibling channelViews SourceKey() open. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-w-memo-consistency/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join fix/planform-memo-consistency into main locally (coordination-memo-estimates-flake-followups)",
+      "done_when": "merge committed on main, gates and readiness step green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-08T10:51:00Z",
+      "duration_seconds": 620.0
     }
   ],
   "changes": [
