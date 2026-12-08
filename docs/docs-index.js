@@ -13657,6 +13657,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "f15850e050b00672e2a5aad74f8fdf5c402b3f4c6fd000aac883d92b54a79636"
     },
     {
+      "id": "coordination-section-release-and-values-followups",
+      "path": "docs/coordination/section-release-and-values-followups.md",
+      "title": "Coordination plan - section release under 50 ms, and the Values result arrays",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "Two serial tracks. AA re-attributes the section-release turn on current main and cuts it under the 50 ms readiness budget without a product lever, clearing the last listed readiness failure. AB removes the 6.9 MB of Values result arrays per free frame through a value-only Core entry point.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "desktop",
+        "performance"
+      ],
+      "links": [
+        {
+          "to": "coordination-channel-cache-followups",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-rounded-wing-tips",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "10f09f44119149cb7c3c477539d14aee9edd82ea8a3b466d341a2e49d30acbf4"
+    },
+    {
       "id": "coordination-tip-corner-followups",
       "path": "docs/coordination/tip-corner-followups.md",
       "title": "Coordination plan - tip-corner close-out follow-ups (2026-12-02)",
@@ -28414,6 +28444,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-section-main-area"
     },
     {
+      "id": "surface-coordination-section-release-and-values-followups",
+      "path": "docs/coordination/section-release-and-values-followups.html",
+      "title": "Section Release And Values Followups",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-section-release-and-values-followups"
+    },
+    {
       "id": "surface-reviews-setup-seeding-native",
       "path": "docs/reviews/setup-seeding-native.html",
       "title": "Setup Seeding Native",
@@ -28502,5 +28540,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "ef76958c8f3517a1ef08eb07df7198a67cdf39366cc1928f42c82c5804c2b9f3"
+  "graphSha256": "f277e0cec2f125fa0b2a725ef88711a4eb0845a8c90c561eba01396f28840c3b"
 };
