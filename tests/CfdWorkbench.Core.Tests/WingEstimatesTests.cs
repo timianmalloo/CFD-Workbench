@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using CfdWorkbench.Core;
@@ -89,8 +90,9 @@ internal static class WingEstimatesTests
             var estimate = WingEstimates.From(source, "accepted", 0);
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             Console.WriteLine($"MEASURE estimates allocated {allocated} bytes, intervals {estimate.Compute.IntervalCount}, iterations {estimate.Compute.Iterations}");
-            // Measured: 7.55 MB with the jets, 2.45 MB without them (parse, effective planform, max thickness); 4 MB separates the two.
-            const long Limit = 4_000_000;
+            // Measured: 7.55 MB with the jets, 3.67 MB with a heap ndu triangle in every basis evaluation, 2.34 MB with the
+            // triangle on the stack (track X). The limit is the last + 25 %.
+            const long Limit = 2_925_300;
             if (allocated > Limit) throw new InvalidOperationException($"one estimate allocated {allocated} bytes, limit {Limit}");
         });
         Check("SplineBasis_Values_AllocatesNoJet", () =>
@@ -135,6 +137,60 @@ internal static class WingEstimatesTests
             Console.WriteLine($"MEASURE SplineBasis.Values: {compared} basis rows bit-identical to Evaluate(...).N");
             if (compared < 1000) throw new InvalidOperationException($"only {compared} rows compared");
         });
+        // Track X (E7): a basis evaluation reads only cells it wrote, within the logical length. Oversized buffers filled
+        // with NaN go back to the shared pool before the estimates run again; a read of a reused buffer's old contents or
+        // past the logical length would change the bits.
+        Check("WingEstimates_PoisonedPool_SameBits", () =>
+        {
+            var wings = ExampleWings();
+            var expected = wings.Select(wing => Bits(WingEstimates.From(wing, "accepted", 0))).ToList();
+            var rented = new List<double[]>();
+            foreach (int length in new[] { 16, 64, 256, 1024, 4096 })
+                for (int copy = 0; copy < 8; copy++)
+                {
+                    var buffer = ArrayPool<double>.Shared.Rent(length);
+                    buffer.AsSpan().Fill(double.NaN);
+                    rented.Add(buffer);
+                }
+            foreach (var buffer in rented) ArrayPool<double>.Shared.Return(buffer);
+            for (int index = 0; index < wings.Count; index++)
+                if (Difference(expected[index], Bits(WingEstimates.From(wings[index], "accepted", 0))) is { } difference)
+                    throw new InvalidOperationException($"wing {index} after a NaN-poisoned pool: {difference}");
+            Console.WriteLine($"MEASURE estimates after a NaN-poisoned pool: {wings.Count} wings bit-identical");
+        });
+        // Track X (E8): Analysis and Cli call From concurrently, so no buffer may be shared across threads. Eight threads
+        // start every iteration at a barrier, first all on one wing, then on mixed wings; every result has the serial bits.
+        Check("WingEstimates_ConcurrentThreads_SameBitsAsSerial", () =>
+        {
+            var wings = ExampleWings();
+            var expected = wings.Select(wing => Bits(WingEstimates.From(wing, "accepted", 0))).ToList();
+            const int Threads = 8, Iterations = 50;
+            int compared = 0;
+            string? failure = null;
+            foreach (bool mixed in new[] { false, true })
+            {
+                using var barrier = new Barrier(Threads);
+                var threads = Enumerable.Range(0, Threads).Select(thread => new Thread(() =>
+                {
+                    for (int iteration = 0; iteration < Iterations; iteration++)
+                    {
+                        int index = (mixed ? thread + iteration : iteration) % wings.Count;
+                        barrier.SignalAndWait();
+                        string? difference;
+                        try { difference = Difference(expected[index], Bits(WingEstimates.From(wings[index], "accepted", 0))); }
+                        catch (Exception error) { difference = $"threw {error.GetType().Name}: {error.Message}"; }
+                        if (difference is not null)
+                            Interlocked.CompareExchange(ref failure, $"{(mixed ? "mixed" : "same")} wings, thread {thread}, iteration {iteration}, wing {index}: {difference}", null);
+                        Interlocked.Increment(ref compared);
+                    }
+                })).ToList();
+                threads.ForEach(thread => thread.Start());
+                threads.ForEach(thread => thread.Join());
+            }
+            Console.WriteLine($"MEASURE estimates on {Threads} threads at a barrier: {compared} results compared with the serial bits, {wings.Count} wings");
+            if (failure is not null) throw new InvalidOperationException(failure);
+            if (compared != 2 * Threads * Iterations) throw new InvalidOperationException($"only {compared} results compared");
+        });
         Check("WingEstimates_Save_NoEstimateInFile", () =>
         {
             using var session = new AuthoringSession();
@@ -152,6 +208,34 @@ internal static class WingEstimatesTests
     }
 
     private static string Id() => Guid.NewGuid().ToString("D");
+
+    // The default wing and every example foil.
+    private static List<byte[]> ExampleWings() =>
+    [
+        FoilSource.NewDefault(),
+        .. Directory.GetFiles("docs/examples/foildsl", "*.foil").Order(StringComparer.Ordinal).Select(File.ReadAllBytes)
+            .Where(bytes => FoilSource.Parse(bytes).Definition is { Kind: "foil" })
+    ];
+
+    // An estimate's doubles as bits, then its convergence and counts. The duration is a timing, not a result.
+    private static long[] Bits(WingEstimates estimate) =>
+    [
+        .. new[]
+        {
+            estimate.SpanMeters, estimate.RootChordMeters, estimate.TipChordMeters, estimate.MeanChordMeters, estimate.MacMeters,
+            estimate.MaxThicknessRatio, estimate.AspectRatio, estimate.AreaSquareMeters, estimate.OverallSpanMeters
+        }.Select(BitConverter.DoubleToInt64Bits),
+        estimate.Converged ? 1 : 0, estimate.Compute.IntervalCount, estimate.Compute.Iterations
+    ];
+
+    private static string? Difference(long[] expected, long[] actual)
+    {
+        for (int i = 0; i < expected.Length; i++)
+            if (expected[i] != actual[i])
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"field {i}: {BitConverter.Int64BitsToDouble(actual[i]):R} vs serial {BitConverter.Int64BitsToDouble(expected[i]):R} (bits {actual[i]} vs {expected[i]})");
+        return null;
+    }
 
     private static IEnumerable<Curve> ExampleCurves() =>
         Directory.GetFiles("docs/examples/foildsl", "*.foil").Order(StringComparer.Ordinal)
