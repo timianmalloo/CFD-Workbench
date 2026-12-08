@@ -41,6 +41,8 @@ public static class TipCornerDesktopTests
         DesktopChecks.Check("T_TC_ExportSummaryNamesTipCorners", CheckExportSummary);
         DesktopChecks.Check("T_TC_11_PaneTipChordIsTheFlatEdgeCornerChordTyped", CheckTipChordIsFlat);
         DesktopChecks.Check("T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged", CheckMovingDragWrites);
+        DesktopChecks.Check("T_TC_PaneRefresh_StatusIconWrittenOnKindChangeOnly", CheckStatusIconWrites);
+        DesktopChecks.Check("T_TC_FrameReads_EveryEditKindMatchesFromScratch", CheckFrameReadsFromScratch);
     }
 
     /// <summary>The wall-clock ceilings (Ruling 291), in their own mode: the harness runs it in the serial tail, alone.</summary>
@@ -573,6 +575,7 @@ public static class TipCornerDesktopTests
     /// held 17.19 / 16.00 / 17.41, free 129.42 / 134.61 / 129.35 ms): held p95 ≤ 20.9 ms. Track M lowered the free ceiling
     /// from its 3 gates (2026-12-07: free 122.49 / 125.89 / 122.86 ms; held 17.80 / 19.11 / 19.03, whose + 20 % is above
     /// 20.9, so the held ceiling stays): free p95 ≤ 151.1 ms.
+    /// Track Q (2026-12-08: free 118.99 / 110.56 / 114.72; held 20.00 / 17.94 / 19.67 ms): free p95 ≤ 142.8 ms, held p95 ≤ 20.9 ms.
     /// A ceiling is only ever lowered.
     /// </summary>
     private static void CheckHeldDragFrames(double reach)
@@ -689,7 +692,7 @@ public static class TipCornerDesktopTests
             if (held.Count < 40) throw new InvalidOperationException($"Too few held frames sampled: {held.Count}, expected ≥ 40");
             if (free.Count < 20) throw new InvalidOperationException($"Too few free frames sampled: {free.Count}, expected ≥ 20");
             // Ruling 291: regression ceilings, not spec A7 (16.7 ms is the target, not met).
-            const double HeldP95Ceiling = 20.9, FreeP95Ceiling = 151.1;
+            const double HeldP95Ceiling = 20.9, FreeP95Ceiling = 142.8;
             double heldP95 = Percentile(held.Select(f => f.Total).Order().ToArray(), 0.95);
             double freeP95 = Percentile(free.Select(f => f.Total).Order().ToArray(), 0.95);
             if (heldP95 > HeldP95Ceiling || freeP95 > FreeP95Ceiling)
@@ -753,6 +756,7 @@ public static class TipCornerDesktopTests
             const int Steps = 16;
             var unchanged = new List<string>();
             var reads = new List<string>();
+            var afterWrite = new List<string>();
             int sampled = 0, leastChanged = int.MaxValue;
             long Sequence() => controller.LocalEvents.LastOrDefault()?.Sequence ?? 0;
             for (int step = 1; step <= Steps; step++)
@@ -771,7 +775,16 @@ public static class TipCornerDesktopTests
                 sampled++;
                 leastChanged = Math.Min(leastChanged, changed);
                 unchanged.AddRange(same.Select(item => $"frame {step}: {item}"));
-                reads.AddRange(controller.LocalEvents.Where(item => item.Sequence > mark).Select(item => $"frame {step}: {item.Operation}"));
+                // A write starts a new view: the frame that begins the drag reads the accepted state before the begin and once after it,
+                // so only the reads after a frame's last write are counted against the one-read rule.
+                var frameEvents = controller.LocalEvents.Where(item => item.Sequence > mark).ToList();
+                int lastWrite = frameEvents.FindLastIndex(item => item.Operation == "document.begin");
+                reads.AddRange(frameEvents.Select(item => $"frame {step}: {item.Operation}"));
+                afterWrite.AddRange(frameEvents.Skip(lastWrite + 1).Select(item => $"frame {step}: {item.Operation}"));
+                // The dirty marker on a drag frame comes from the controller's draft: it must be the session's.
+                if (controller.ActiveSession.Snapshot().Draft is not { } sessionDraft || controller.Draft is not { } mirror ||
+                    sessionDraft.Id != mirror.Id || sessionDraft.Generation != mirror.Generation)
+                    throw new InvalidOperationException($"frame {step}: the controller's draft is not the session's");
             }
             long released = Sequence();
             Release(canvas, pointer, end);
@@ -792,13 +805,16 @@ public static class TipCornerDesktopTests
             var failures = new List<string>();
             if (leastChanged < 1) failures.Add("positive control: a free drag frame changed no value");
             if (releaseSetupReads < 1) failures.Add("positive control: the release recorded no Setup read");
-            // The status strip (Shell/StatusStrip.axaml.cs) is outside track M's files: its writes are measured above and named as
-            // a follow-up, not asserted here. Every pane track M owns rewrites nothing unchanged.
-            int owned = unchanged.Count(item => !item.Contains(": StatusStrip/", StringComparison.Ordinal));
-            if (owned > 0) failures.Add($"{owned} unchanged-value writes in {sampled} free frames: {top}");
+            // Every pane, the status strip included (track Q), rewrites nothing unchanged.
+            if (unchanged.Count > 0) failures.Add($"{unchanged.Count} unchanged-value writes in {sampled} free frames: {top}");
             // A drag changes only the draft: the Setup state (the accepted revision's envelope, the setup record, the recipe status)
             // is read again by the release's refresh, not by each frame.
             if (frameSetupReads > 0) failures.Add($"{frameSetupReads} Setup session reads in {sampled} free frames, expected 0");
+            // Track Q: a frame changes only the draft, so every pane reads the accepted state from one read of each kind a frame.
+            var repeated = afterWrite.Where(item => AcceptedReads.Contains(item[(item.IndexOf(':') + 2)..])).GroupBy(item => item)
+                .Where(group => group.Count() > 1).Select(group => $"{group.Key} x{group.Count()}").ToList();
+            if (repeated.Count > 0)
+                failures.Add($"{repeated.Count} accepted-state reads repeated within a free frame (at most 1 of each a frame): {string.Join("; ", repeated.Take(8))}");
             if (failures.Count > 0) throw new InvalidOperationException(string.Join(" | ", failures));
         }
         finally
@@ -809,11 +825,197 @@ public static class TipCornerDesktopTests
     }
 
     /// <summary>
+    /// Track Q, TA C8: after every edit kind, and inside every drag frame's broadcast, the estimates equal a from-scratch
+    /// WingEstimates.From of the bytes the frame shows (bit for bit) and the frame's accepted-state reads equal the session's.
+    /// Rows: drag frames, a recovery capture between frames, a failed frame estimate (none shown, its code in gesture.end),
+    /// release, undo, redo, field entry, add point, tip-mode change, Esc-cancel, and a second source dragged to the same
+    /// draft generation as the first.
+    /// </summary>
+    private static void CheckFrameReadsFromScratch()
+    {
+        var controller = new WorkbenchController();
+        Pump(controller.OpenExampleAsync());
+        var window = new MainWindow(new PreferenceStore(TestTemp.NewDirectory("frame-reads-prefs-"), () => new ProjectStore()), null, controller);
+        var rows = new List<string>();
+        var failures = new List<string>();
+        int inFrame = 0;
+        string? inFrameMismatch = null;
+        static string Bits(WingEstimates? estimates) => estimates is null ? "none" : string.Join(",", typeof(WingEstimates).GetProperties()
+            .Where(property => property.PropertyType == typeof(double))
+            .Select(property => BitConverter.DoubleToInt64Bits((double)property.GetValue(estimates)!).ToString("X16", System.Globalization.CultureInfo.InvariantCulture)));
+        string? ReadsDiffer()
+        {
+            var session = controller.ActiveSession;
+            var view = session.Snapshot();
+            if (controller.HasRecovery != (view.Recovery is not null)) return "HasRecovery";
+            if (controller.AcceptedSource != Encoding.UTF8.GetString(view.Source)) return "AcceptedSource";
+            if (controller.CompareRuns.Runs.Count != session.ReadRuns().Runs.Count) return "runs";
+            if (controller.HasNotebookSession != (controller.IsNotebook || session.ReadNotebookSession() is not null)) return "notebook";
+            return null;
+        }
+        // A pane inside the frame's broadcast: its reads must be the session's (the in-frame half of every drag row).
+        void Observe()
+        {
+            if (controller.Gesture != GestureState.Dragging) return;
+            inFrame++;
+            inFrameMismatch ??= ReadsDiffer();
+        }
+        void Row(string name, bool preview)
+        {
+            var session = controller.ActiveSession;
+            WingEstimates? scratch;
+            try
+            {
+                scratch = preview && controller.Draft is { } shown ? WingEstimates.From(shown.Bytes, "preview", shown.Generation)
+                    : WingEstimates.From(session.Snapshot().Source, "accepted", 0);
+            }
+            catch (ContractError) { scratch = null; }
+            bool same = Bits(controller.Estimates) == Bits(scratch);
+            string? reads = ReadsDiffer() ?? inFrameMismatch;
+            rows.Add($"{name}: estimates {(same ? "same" : "DIFFER")}, reads {reads ?? "same"}");
+            if (!same || reads is not null) failures.Add($"{name} ({(same ? "" : "estimates ")}{reads})");
+            inFrameMismatch = null;
+        }
+        PlanCanvas Canvas() => ((ShellHost)window.Content!).GetVisualDescendants().OfType<PlanCanvas>().First();
+        // Presses the LE's last interior point and moves it aft in frames; returns the pointer, the canvas and the end point.
+        (Pointer Pointer, PlanCanvas Canvas, Point End) Drag(int frames, string label, Action<int>? between = null)
+        {
+            var canvas = Canvas();
+            var point = controller.Planform!.Leading.Points[^2];
+            canvas.SelectPoint(new PointRef("leading", point.Id), false, false);
+            Settle(window);
+            var start = canvas.ScreenPoint(point);
+            var end = canvas.ScreenPoint(point with { Ordinate = point.Ordinate + 0.010 });
+            var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true);
+            Press(canvas, pointer, start);
+            Settle(window);
+            for (int step = 1; step <= frames; step++)
+            {
+                between?.Invoke(step);
+                Move(canvas, pointer, start + (end - start) * (step / 16.0));
+                Dispatcher.UIThread.RunJobs();
+                controller.FlushGestureFrame();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                if (controller.Gesture == GestureState.Dragging && controller.GestureLimit is null && controller.EstimateOf == (Func<byte[], string, long, WingEstimates>)WingEstimates.From)
+                    Row($"{label} frame {step}", preview: true);
+            }
+            return (pointer, canvas, end);
+        }
+        controller.Changed += Observe;
+        try
+        {
+            window.Show();
+            Settle(window);
+            Ready(controller, window);
+            if (Pump(controller.ApplyTipCornerRadiusAsync("leading", 0.040)) is not CommitOutcome.Committed)
+                throw new InvalidOperationException("fixture: LE 40 mm");
+            Ready(controller, window);
+            Row("fixture", preview: false);
+            // A recovery capture between frames 9 and 10 is a session write: frame 10 must read it, not frame 9's view.
+            // Frame 12's estimate fails: the frame shows none, never frame 11's, and the code reaches gesture.end.
+            var drag = Drag(14, "drag", step =>
+            {
+                if (step == 10) controller.ActiveSession.CaptureRecovery();
+                controller.EstimateOf = step == 12 ? (_, _, _) => throw new ContractError("DSL-PATCH") : WingEstimates.From;
+                if (step == 13)
+                {
+                    bool none = controller.Estimates is null;
+                    rows.Add($"failed frame estimate: {(none ? "none shown" : "a value shown")}");
+                    if (!none) failures.Add("failed frame estimate showed a value");
+                }
+            });
+            controller.EstimateOf = WingEstimates.From;
+            Row("after a recovery capture mid-drag", preview: true);
+            Release(drag.Canvas, drag.Pointer, drag.End);
+            WaitIdle(controller, window);
+            Row("release", preview: false);
+            string? codes = CfdWorkbench.Desktop.Shell.ShellEvents.Read().LastOrDefault(item => item.Name == "gesture.end")?.EstimateErrors;
+            rows.Add($"gesture.end estimate errors: {codes ?? "none"}");
+            if (codes != "DSL-PATCH x1") failures.Add($"gesture.end estimate errors '{codes}', expected 'DSL-PATCH x1'");
+            controller.Undo();
+            WaitIdle(controller, window);
+            Row("undo", preview: false);
+            controller.Redo();
+            WaitIdle(controller, window);
+            Row("redo", preview: false);
+            _ = Pump(controller.ApplySpanAsync("1.3"));
+            WaitIdle(controller, window);
+            Row("field entry (span)", preview: false);
+            _ = Pump(controller.ApplyPointCommandAsync(new PointCommand.AddPoint("trailing", 0.5)));
+            WaitIdle(controller, window);
+            Row("add point", preview: false);
+            _ = Pump(controller.ApplyTipCapAsync("open"));
+            WaitIdle(controller, window);
+            Row("tip-mode change", preview: false);
+            _ = Drag(8, "cancelled drag");
+            long generationA = controller.Draft?.Generation ?? -1;
+            _ = Pump(controller.EndGestureAsync(GestureEnd.Escape));
+            WaitIdle(controller, window);
+            Row("Esc-cancel", preview: false);
+            // A second source, dragged to the same draft generation: every value must be its own, never the first source's.
+            var opened = Pump(controller.OpenAsync(Path.GetFullPath("docs/examples/foildsl/foil-basic.foil")));
+            if (opened is OpenOutcome.NeedsIds ids)
+            {
+                string withIds = Path.Combine(TestTemp.NewDirectory("frame-reads-second-"), "second.foil");
+                File.WriteAllBytes(withIds, ids.Candidate);
+                opened = Pump(controller.OpenAsync(withIds));
+            }
+            if (opened is not OpenOutcome.Opened)
+                throw new InvalidOperationException($"fixture: open foil-basic: {opened}");
+            Ready(controller, window);
+            Row("second source opened", preview: false);
+            var second = Drag(8, "second source");
+            rows.Add($"same generation: first {generationA}, second {controller.Draft?.Generation}");
+            if (controller.Draft?.Generation != generationA) failures.Add($"the second drag reached generation {controller.Draft?.Generation}, not {generationA}");
+            Release(second.Canvas, second.Pointer, second.End);
+            WaitIdle(controller, window);
+            Row("second source release", preview: false);
+            Console.WriteLine($"MEASURE frame reads from scratch: {rows.Count} rows, {inFrame} in-frame reads checked; " + string.Join(" | ", rows));
+            if (inFrame < 10) failures.Add($"only {inFrame} in-frame observations");
+            if (failures.Count > 0) throw new InvalidOperationException(string.Join("; ", failures));
+        }
+        finally
+        {
+            controller.Changed -= Observe;
+            window.Close();
+        }
+    }
+
+    /// <summary>
+    /// Track Q: the status strip parses its kind icon only when the kind changes. A report of the same kind leaves the icon's
+    /// geometry as it was (no write); a report of another kind writes a new one (the positive control), and so does a return.
+    /// </summary>
+    private static void CheckStatusIconWrites()
+    {
+        var strip = new StatusStrip();
+        var icon = strip.FindControl<Avalonia.Controls.Shapes.Path>("StatusKindIcon") ?? throw new InvalidOperationException("no StatusKindIcon");
+        int writes = 0;
+        icon.PropertyChanged += (_, e) => { if (e.Property == Avalonia.Controls.Shapes.Path.DataProperty) writes++; };
+        strip.Show(new StatusReport("first", ReportKind.Info));
+        int afterFirst = writes;
+        var shown = icon.Data;
+        strip.Show(new StatusReport("second", ReportKind.Info));
+        if (writes != afterFirst || !ReferenceEquals(icon.Data, shown))
+            throw new InvalidOperationException($"a same-kind report wrote the icon {writes - afterFirst} times, expected 0");
+        strip.Show(new StatusReport("careful", ReportKind.Warning));
+        if (writes != afterFirst + 1 || ReferenceEquals(icon.Data, shown))
+            throw new InvalidOperationException($"positive control: a Warning after Info wrote the icon {writes - afterFirst} times, expected 1");
+        strip.Show(new StatusReport("back", ReportKind.Info));
+        if (writes != afterFirst + 2)
+            throw new InvalidOperationException($"positive control: Info after Warning wrote the icon {writes - afterFirst - 1} times, expected 1");
+        Console.WriteLine($"MEASURE status icon writes: same kind 0, kind changes 2 of 2");
+    }
+
+    /// <summary>
     /// Records every local-value property change on the objects it watches, per frame: the value before the frame's first change
     /// and after its last. A key whose two values are equal (<see cref="SameValue"/>) was rewritten with what it already held.
     /// </summary>
     // The session operations SetupController.RefreshFromSession records (and no other reader on a drag frame).
     private static readonly HashSet<string> SetupReads = ["document.envelope", "document.read-setup", "document.recipe-status"];
+    // The accepted-state reads the panes make on a drag frame (track Q): each kind is read at most once a frame.
+    private static readonly HashSet<string> AcceptedReads = ["document.snapshot", "document.read-runs", "document.read-experiments",
+        "document.read-notebook-session", "document.read-cfd-ledger", "document.revision-of"];
 
     private sealed class WriteRecorder : IDisposable
     {

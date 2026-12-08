@@ -1116,7 +1116,7 @@ public sealed class ShellHost : Grid
         }
 
         bool solverSetupActive = ReferenceEquals(LayoutFactory.MainDocumentDock.ActiveDockable, SolverSetupDocument);
-        var nbSession = Controller.ActiveSession.ReadNotebookSession();
+        var nbSession = Controller.ReadNotebookSession();
         string notebookBadge = nbSession is { Candidates.Count: > 0 }
             ? nbSession.Candidates[^1].CandidateId
             : Controller.IsNotebook ? "Active" : "Saved";

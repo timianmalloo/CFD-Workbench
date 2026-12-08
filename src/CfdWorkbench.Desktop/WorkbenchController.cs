@@ -261,6 +261,9 @@ public sealed class WorkbenchController : IDisposable
     private bool gestureFrameScheduled;
     private readonly List<double> gestureUpdateTimes = new();
     private readonly List<double> gestureEstimateTimes = new();
+    private readonly List<string> gestureEstimateErrors = new();
+    /// <summary>The estimate a gesture frame computes; a check replaces it to fail one frame.</summary>
+    internal Func<byte[], string, long, WingEstimates> EstimateOf { get; set; } = WingEstimates.From;
     private long gestureStarted;
     private int gestureFrames;
     private int gestureClamped;
@@ -342,7 +345,7 @@ public sealed class WorkbenchController : IDisposable
     /// <summary>True when the Wave 13B AI-Guided Hydrofoil Design Notebook is active.</summary>
     public bool IsNotebook => isNotebook;
     /// <summary>True when a notebook session is currently active or attached to the open project.</summary>
-    public bool HasNotebookSession => !disposed && (isNotebook || session.ReadNotebookSession() is not null);
+    public bool HasNotebookSession => !disposed && (isNotebook || ReadNotebookSession() is not null);
     /// <summary>Active document workspace aligned with the Left Activity Rail.</summary>
     public WorkbenchArea ActiveArea =>
         isNotebook ? WorkbenchArea.Notebook
@@ -357,12 +360,18 @@ public sealed class WorkbenchController : IDisposable
     /// <summary>Typed CAD draft opened from Area 6 Candidate Ladder Accept as draft / Rebase (COMMIT-01; never mutates accepted geometry directly).</summary>
     public CandidateGeometryDraft? ActiveCandidateDraft { get; private set; }
     /// <summary>Current accepted revision ordinal (1-based) when a foil is open, else 0.</summary>
+    // One gesture frame's broadcast reads each kind of accepted state once (track Q); outside a frame these read the session.
+    private readonly FrameReads frameReads = new();
+    private SessionView ReadView() => frameReads.Read("snapshot", session.Snapshot);
+    private RunLedger ReadRuns() => frameReads.Read("read-runs", session.ReadRuns);
+    /// <summary>The open project's notebook session record, read once per gesture frame (track Q).</summary>
+    public CfdWorkbench.Core.Notebook.NotebookSessionRecord? ReadNotebookSession() => frameReads.Read("read-notebook-session", session.ReadNotebookSession);
     public int CurrentRevisionOrdinal
     {
         get
         {
             if (disposed || Inspection?.Authored.Binding.AcceptedId is not { } acceptedId) return 0;
-            try { return session.RevisionOf(acceptedId).Ordinal; }
+            try { return frameReads.Read("revision-of:" + acceptedId, () => session.RevisionOf(acceptedId)).Ordinal; }
             catch (ContractError err) when (err.Code is "DOC-CLOSED" or "DOC-EMPTY" or "DOC-REFERENCE") { return 0; }
         }
     }
@@ -417,10 +426,10 @@ public sealed class WorkbenchController : IDisposable
             if (Inspection is null)
                 return new AnalysisViewModel(RunState.NoResult, "Analysis: no result", null, null, [], [], null);
             long started = time.GetTimestamp();
-            var snapshot = session.Snapshot();
+            var snapshot = ReadView();
             var current = Freshness.Current(snapshot, analysisWater, ComparedOp, analysisMethod.Method, analysisMethod.Settings);
             // The Analysis panel reads VLM + strip runs only: an estimator run (Compare) is shown in the Compare tab, never here as a VLM result.
-            var vlmRuns = session.ReadRuns().Runs.Where(row => row.Run.Tier == "vlm-strip").ToArray();
+            var vlmRuns = ReadRuns().Runs.Where(row => row.Run.Tier == "vlm-strip").ToArray();
             var selected = vlmRuns.LastOrDefault();
             string key = Freshness.CurrentKey(current) + ":" + selected?.Run.RunId + ":" + selected?.Integrity + ":" + AnalysisRunning + ":" + analysisUnits;
             if (analysisProjectionKey == key && analysisView is not null) return analysisView;
@@ -620,11 +629,11 @@ public sealed class WorkbenchController : IDisposable
     public string? CompareBaseId => compareBaseId;
     public string? CompareComparedId => compareComparedId;
     /// <summary>The stored runs, every tier, in document order (the Compare pane's source).</summary>
-    public RunLedger CompareRuns => session.ReadRuns();
+    public RunLedger CompareRuns => ReadRuns();
 
     /// <summary>Enabled in Analysis with a selected Completed VLM + strip run (design 5.1).</summary>
     public bool CanCompare => IsAnalysis && Inspection is not null && !compareEvaluating &&
-        session.ReadRuns().Runs.LastOrDefault(row => row.Run.Tier == "vlm-strip") is { Integrity: RunIntegrity.Intact, Run.Outcome: RunOutcome.Completed };
+        ReadRuns().Runs.LastOrDefault(row => row.Run.Tier == "vlm-strip") is { Integrity: RunIntegrity.Intact, Run.Outcome: RunOutcome.Completed };
 
     /// <summary>Compare runs…: opens the tab with the defaults (the selected run against the latest earlier run of its tier with another key).</summary>
     public void OpenCompare()
@@ -674,9 +683,9 @@ public sealed class WorkbenchController : IDisposable
     {
         get
         {
-            var current = Inspection is null ? null : Freshness.Current(session.Snapshot(), analysisWater, ComparedOp, analysisMethod.Method, analysisMethod.Settings);
+            var current = Inspection is null ? null : Freshness.Current(ReadView(), analysisWater, ComparedOp, analysisMethod.Method, analysisMethod.Settings);
             var ordinal = Compare.AcceptedOrdinal(session);
-            return [.. session.ReadRuns().Runs.Select(stored =>
+            return [.. ReadRuns().Runs.Select(stored =>
             {
                 var run = stored.Run;
                 if (run.Outcome is RunOutcome.Failed) return new CompareOption(run.RunId, $"r{ordinal(run.Inputs.AcceptedId)} · failed", false, Labels.FailedRunCompare);
@@ -696,7 +705,7 @@ public sealed class WorkbenchController : IDisposable
     {
         get
         {
-            var runs = session.ReadRuns().Runs;
+            var runs = ReadRuns().Runs;
             var first = FindCompareRun(runs, compareBaseId ?? DefaultCompareBase()?.RunId);
             var second = FindCompareRun(runs, compareComparedId ?? DefaultCompareCompared(first?.Run)?.RunId);
             return CompareProjection.Build(first?.Run, second?.Run, CompareContextFor() with
@@ -710,7 +719,7 @@ public sealed class WorkbenchController : IDisposable
     /// <summary>What the Compare projection reads besides the two runs: freshness, units, the coefficient source and ordinals.</summary>
     public CompareContext CompareContextFor()
     {
-        var current = Freshness.Current(session.Snapshot(), analysisWater, ComparedOp, analysisMethod.Method, analysisMethod.Settings);
+        var current = Freshness.Current(ReadView(), analysisWater, ComparedOp, analysisMethod.Method, analysisMethod.Settings);
         return new CompareContext(current, analysisUnits, Compare.Derivation(session.AcceptedSourceOf), Compare.AcceptedOrdinal(session))
         {
             EnvelopeVerdict = EnvelopeVerdictOf, EstimatorCurrentKey = EstimatorCurrentKey(current)
@@ -734,14 +743,14 @@ public sealed class WorkbenchController : IDisposable
         runId is null ? null : runs.FirstOrDefault(stored => stored.Run.RunId == runId);
 
     private AnalysisRun? DefaultCompareBase() =>
-        session.ReadRuns().Runs.LastOrDefault(stored => stored.Run.Tier == "vlm-strip" && stored.Integrity == RunIntegrity.Intact &&
+        ReadRuns().Runs.LastOrDefault(stored => stored.Run.Tier == "vlm-strip" && stored.Integrity == RunIntegrity.Intact &&
             stored.Run.Outcome is RunOutcome.Completed)?.Run;
 
     // Revisions: the latest earlier Completed run of the same tier with a different key, in document order.
     private AnalysisRun? DefaultCompareCompared(AnalysisRun? basis)
     {
         if (basis is null) return null;
-        var runs = session.ReadRuns().Runs;
+        var runs = ReadRuns().Runs;
         int at = runs.ToList().FindIndex(stored => stored.Run.RunId == basis.RunId);
         return runs.Take(Math.Max(at, 0)).LastOrDefault(stored => stored.Run.Tier == basis.Tier && stored.Integrity == RunIntegrity.Intact &&
             stored.Run.Outcome is RunOutcome.Completed && stored.Run.RunKey != basis.RunKey)?.Run;
@@ -751,7 +760,7 @@ public sealed class WorkbenchController : IDisposable
     private void RefreshCompare()
     {
         compareResult = null; compareIntegrity = null; compareErrorReason = null; compareErrorCode = null;
-        var runs = session.ReadRuns().Runs;
+        var runs = ReadRuns().Runs;
         var first = FindCompareRun(runs, compareBaseId ?? DefaultCompareBase()?.RunId);
         var second = FindCompareRun(runs, compareComparedId ?? DefaultCompareCompared(first?.Run)?.RunId);
         if (first is null || second is null || first.Run.RunId == second.Run.RunId) return;
@@ -1445,7 +1454,7 @@ public sealed class WorkbenchController : IDisposable
     public CfdLedger ReadCfdLedger()
     {
         if (disposed || Inspection is null) return new CfdLedger([], [], []);
-        try { return session.ReadCfdLedger(); }
+        try { return frameReads.Read("read-cfd-ledger", session.ReadCfdLedger); }
         catch (ContractError err) when (err.Code is "DOC-CLOSED" or "DOC-EMPTY") { return new CfdLedger([], [], []); }
     }
 
@@ -1539,7 +1548,7 @@ public sealed class WorkbenchController : IDisposable
         this.analysisMethod = analysisMethod ?? new ProductWingMethod();
         this.analysisBarrier = analysisBarrier;
         analysisService = new AnalysisService(session, this.analysisMethod, analysisBarrier, this.time);
-        Sweeps = new Sweeps.SweepController(session, this.analysisMethod, analysisBarrier, this.time, OnOptimizationCandidateAccepted);
+        Sweeps = new Sweeps.SweepController(session, this.analysisMethod, analysisBarrier, this.time, OnOptimizationCandidateAccepted, frameReads);
         Sweeps.Changed += OnSweepsChanged;
         Setup = new Setup.SetupController(session, OnSetupSeeded);
         Setup.Changed += OnSetupChanged;
@@ -1659,7 +1668,7 @@ public sealed class WorkbenchController : IDisposable
     public (string Profile, double DeviationMeters, double LimitMeters, double Eta)? SectionMatchRefusal { get; private set; }
     public WingEstimates? Estimates { get; private set; }
     public PlanformView? Planform => Inspection is null ? null : CfdWorkbench.Core.Planform.View(
-        !IsAnalysis ? draft?.Bytes ?? session.Snapshot().Source : session.Snapshot().Source,
+        !IsAnalysis ? draft?.Bytes ?? ReadView().Source : ReadView().Source,
         draft is null || IsAnalysis ? "accepted" : "preview", IsAnalysis ? 0 : draft?.Generation ?? 0);
     public GestureState Gesture
     {
@@ -2033,7 +2042,7 @@ public sealed class WorkbenchController : IDisposable
         CurveView view;
         try
         {
-            view = Channels.View(!IsAnalysis ? draft?.Bytes ?? session.Snapshot().Source : session.Snapshot().Source,
+            view = Channels.View(!IsAnalysis ? draft?.Bytes ?? ReadView().Source : ReadView().Source,
                 curve, draft is null || IsAnalysis ? "accepted" : "preview", IsAnalysis ? 0 : draft?.Generation ?? 0);
         }
         catch (ContractError) { return null; }
@@ -3191,6 +3200,7 @@ public sealed class WorkbenchController : IDisposable
         gestureClampReason = null;
         gestureUpdateTimes.Clear();
         gestureEstimateTimes.Clear();
+        gestureEstimateErrors.Clear();
         fanoutWindow = null;
         heldFanout.Clear();
         gestureStarted = Stopwatch.GetTimestamp();
@@ -3374,9 +3384,15 @@ public sealed class WorkbenchController : IDisposable
         else RecordGroupFrame(frame, target);
         if (unchanged) return;
         timer.Restart();
-        try { Estimates = WingEstimates.From(draft.Bytes, "preview", draft.Generation); }
-        catch { Estimates = null; }
+        // A frame whose estimate fails shows none, never the last good one; its code goes into the gesture summary (Q-9).
+        try { Estimates = EstimateOf(draft.Bytes, "preview", draft.Generation); }
+        catch (Exception error)
+        {
+            Estimates = null;
+            gestureEstimateErrors.Add(error is ContractError contract ? contract.Code : error.GetType().Name);
+        }
         gestureEstimateTimes.Add(timer.Elapsed.TotalMilliseconds);
+        using var reads = frameReads.Begin();
         GestureCrossing = Gesture == GestureState.Dragging && gesturePoint is { Curve: "leading" or "trailing" } dragged &&
             Planform is { } plan ? EdgeHullCrossing(plan, dragged.Curve) : null;
         Notify();
@@ -3821,7 +3837,9 @@ public sealed class WorkbenchController : IDisposable
             updateP95Ms: Percentile95(gestureUpdateTimes), estimatesP95Ms: Percentile95(gestureEstimateTimes),
             editKind: "gesture", operationId: gestureOperationId,
             curveFamily: gesturePoint is null ? null : Channels.Family(gesturePoint.Curve), threeDVisible: ThreeDVisible,
-            fanout: LastGestureFanout);
+            fanout: LastGestureFanout,
+            estimateErrors: gestureEstimateErrors.Count == 0 ? null
+                : string.Join(",", gestureEstimateErrors.GroupBy(code => code).Select(group => $"{group.Key} x{group.Count()}")));
     }
 
     /// <summary>What each held frame of the last gesture fanned out to (the <c>gesture.end</c> <c>fanout</c> field); null
@@ -4256,13 +4274,17 @@ public sealed class WorkbenchController : IDisposable
     }
     public bool DraftInputValid => draftInputValid;
     public SectionReport? SectionReport { get; private set; }
-    public bool HasRecovery => Inspection is not null && session.Snapshot().Recovery is not null;
+    public bool HasRecovery => Inspection is not null && ReadView().Recovery is not null;
     public bool IsDirty
     {
         get
         {
             if (Inspection is null) return false;
-            var view = session.Snapshot();
+            // A drag frame stores the session's draft (each gesture update returns it), so a draft other than the saved one is
+            // dirty without a session read: the frame's one accepted-state read stays its broadcast's (track Q).
+            if (Gesture == GestureState.Dragging && draft is { } moving && (savedDraftId != moving.Id || savedDraftGeneration != moving.Generation))
+                return true;
+            var view = ReadView();
             if (uncertainImage is not null || !draftInputValid) return true;
             return view.Draft is { } active
                 ? savedDraftId != active.Id || savedDraftGeneration != active.Generation || savedAcceptedId != view.AcceptedId
@@ -4271,7 +4293,7 @@ public sealed class WorkbenchController : IDisposable
     }
     public bool SaveUncertain => uncertainImage is not null;
     public string? UncertainPath => uncertainPath;
-    public string AcceptedSource => Inspection is null ? "" : Encoding.UTF8.GetString(session.Snapshot().Source);
+    public string AcceptedSource => Inspection is null ? "" : Encoding.UTF8.GetString(ReadView().Source);
 
     /// <summary>Appends an export event to the open session's ring (the dialog's sink; the CLI records on its own session).</summary>
     public void RecordExport(ExportTelemetry entry) => session.RecordExport(entry);

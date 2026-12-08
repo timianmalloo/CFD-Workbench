@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T02:53:31Z",
+  "generated": "2026-12-08T03:57:23Z",
   "audit": [
     {
       "actor": null,
@@ -48246,6 +48246,66 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T02:52:18Z",
       "duration_seconds": 73.0
+    },
+    {
+      "id": "al-01M99TT2YJ6K0XV3N8Q7N5TBPD",
+      "shortname": "track-q-moving-frame",
+      "datetime": "2026-12-08T03:22:59Z",
+      "session": "track-q",
+      "prompt": "Track Q (implementing seat) of docs/coordination/readiness-and-frame-followups.md: moving-frame costs - estimates, accepted-state reads, status icon, C8, numbers, gates (conditions Q-1..Q-10).",
+      "summary": "Estimates: 90 % in IntegrateSquare basis jets -> value-only inversion in WingEstimates.cs (bit-identical; estimates_p95 23.1/23.4/23.9 -> 6.0/18.7/6.1 ms). Reads: one of each accepted-state kind per drag frame (snapshot 111 -> 12 in 11 frames). Status icon: unchanged writes 1 -> 0. C8: 28 rows; mutants 5 killed, 1 equivalent. Budget fired at 120 calls: gates, ceilings, readiness ring, A7 note not run.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Track Q exit evidence items 1-5 with C8",
+      "done_when": "items 1-5 evidenced, full gate green, closing audit committed",
+      "tier": "T2",
+      "main_calls": 125,
+      "main_budget": 150,
+      "main_over_budget": false,
+      "started_at": "2026-12-08T02:57:40Z",
+      "duration_seconds": 1519.0,
+      "git": {
+        "sha": "91cdb705e19fb0f27950ae568237a2e86715290b",
+        "short": "91cdb705e",
+        "branch": "perf/moving-frame-costs",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01M99WS2F7ZBBVYH7TFGH8GN2E",
+      "shortname": "track-q-moving-frame-close",
+      "datetime": "2026-12-08T03:57:23Z",
+      "session": "track-q",
+      "prompt": "Resume track Q: Ruling 301 (value-only SplineBasis.Values, private copy deleted), quiet runs with stalls, 3 full gates, ceilings, A7 note, readiness ring, register, proof note, closing audit.",
+      "summary": "Ruling 301: red 0768648c (Values 60952 = Evaluate 60952 bytes) -> green d011398c (35 %, 128328 rows bit-identical, Core 1090 PASS, drag capture 0 diff). Quiet free p95 105.9/112.8/114.9, estimates_p95 9.7/11.8/10.3. Gates TESTS-GREEN x3: free 119.0/110.6/114.7, held 20.0/17.9/19.7; free ceiling 151.1 -> 142.8, held stays 20.9. Ring exit 0, pass 102, 2 listed FAILs, Camera step listed-stale. A7 not met; pane broadcast ~40 ms not split.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Ruling 301 red-green, numbers, gates, ceilings, A7, readiness, register",
+      "done_when": "3 green gates, ceilings lowered, ring exit 0, docs checked and committed",
+      "tier": "T2",
+      "main_calls": 48,
+      "main_budget": 60,
+      "main_over_budget": false,
+      "started_at": "2026-12-08T03:24:09Z",
+      "duration_seconds": 1994.0,
+      "git": {
+        "sha": "944e9ef22d334847bec81b2e3b11173b6f838383",
+        "short": "944e9ef22",
+        "branch": "perf/moving-frame-costs",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -52748,6 +52808,24 @@ window.AUDIT_DATA = {
       "to": "track-p",
       "kind": "ruling",
       "ref": "req-01M99RH3GYJZZNBCCF4GC3QVVS",
+      "session": "claude-followups2-owner"
+    },
+    {
+      "id": "mail-01M99SR7BDSQW93M2DYJDB9NBX",
+      "ts": "2026-12-08T03:04:29Z",
+      "from": "track-q",
+      "to": "claude-followups2-owner",
+      "kind": "decision-request",
+      "ref": "req-01M99SR7B0WWRX7HBHQF7GA2WF",
+      "session": "track-q"
+    },
+    {
+      "id": "mail-01M99TVSRJ5NQCCPA7HCHA1H8Y",
+      "ts": "2026-12-08T03:23:55Z",
+      "from": "claude-followups2-owner",
+      "to": "track-q",
+      "kind": "ruling",
+      "ref": "req-01M99SR7B0WWRX7HBHQF7GA2WF",
       "session": "claude-followups2-owner"
     }
   ]

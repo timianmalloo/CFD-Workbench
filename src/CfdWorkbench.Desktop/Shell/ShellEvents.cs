@@ -34,7 +34,8 @@ public sealed record ShellEvent(
     int? PointsAfter = null,
     string? ExceptionMessage = null,
     string? ClampReason = null,
-    GestureFanout? Fanout = null);
+    GestureFanout? Fanout = null,
+    string? EstimateErrors = null);
 
 public static class ShellEvents
 {
@@ -84,7 +85,8 @@ public static class ShellEvents
         int? pointsAfter = null,
         string? exceptionMessage = null,
         string? clampReason = null,
-        GestureFanout? fanout = null)
+        GestureFanout? fanout = null,
+        string? estimateErrors = null)
     {
         lock (sync)
         {
@@ -93,7 +95,7 @@ public static class ShellEvents
                 seq, name, outcome, durationMs, traceId, code, bytes, droppedCount, clampedCount,
                 trigger, pane, from, to, corner, exceptionType, publicationKnown, durabilityConfirmed, retried,
                 frames, updateP95Ms, estimatesP95Ms, renderP95Ms, commitMs, editKind, operationId,
-                basis, stations, chordSamples, curveFamily, threeDVisible, pointsAfter, exceptionMessage, clampReason, fanout));
+                basis, stations, chordSamples, curveFamily, threeDVisible, pointsAfter, exceptionMessage, clampReason, fanout, estimateErrors));
         }
     }
 

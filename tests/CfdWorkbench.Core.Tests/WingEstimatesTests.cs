@@ -77,6 +77,64 @@ internal static class WingEstimatesTests
             Equal(true, double.IsFinite(estimate.MacMeters) && double.IsFinite(estimate.AspectRatio));
             Equal(true, estimate.MeanChordMeters <= estimate.MacMeters && estimate.MacMeters <= estimate.RootChordMeters);
         });
+        // Track Q: 90 % of an estimate is the squared-chord integral, whose integrand inverts both rails by a 60-step bisection.
+        // Each step evaluated the full basis jet (values and three derivatives, ten arrays) and kept only the values. The count
+        // of that part is the bytes one estimate of the basic example allocates: the jet's arrays
+        // dominate it, so a value-only evaluation brings it under the limit.
+        Check("WingEstimates_SquaredChord_AllocatesNoBasisJets", () =>
+        {
+            byte[] source = File.ReadAllBytes("docs/examples/foildsl/foil-basic.foil");
+            _ = WingEstimates.From(source, "accepted", 0);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            var estimate = WingEstimates.From(source, "accepted", 0);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Console.WriteLine($"MEASURE estimates allocated {allocated} bytes, intervals {estimate.Compute.IntervalCount}, iterations {estimate.Compute.Iterations}");
+            // Measured: 7.55 MB with the jets, 2.45 MB without them (parse, effective planform, max thickness); 4 MB separates the two.
+            const long Limit = 4_000_000;
+            if (allocated > Limit) throw new InvalidOperationException($"one estimate allocated {allocated} bytes, limit {Limit}");
+        });
+        Check("SplineBasis_Values_AllocatesNoJet", () =>
+        {
+            long values = 0, jets = 0;
+            foreach (var curve in ExampleCurves())
+            {
+                double t = 0.37;
+                _ = SplineBasis.Values(curve.Knots, curve.Degree, t);
+                _ = SplineBasis.Evaluate(curve.Knots, curve.Degree, t);
+                long start = GC.GetAllocatedBytesForCurrentThread();
+                _ = SplineBasis.Values(curve.Knots, curve.Degree, t);
+                long middle = GC.GetAllocatedBytesForCurrentThread();
+                _ = SplineBasis.Evaluate(curve.Knots, curve.Degree, t);
+                long end = GC.GetAllocatedBytesForCurrentThread();
+                values += middle - start;
+                jets += end - middle;
+            }
+            Console.WriteLine($"MEASURE SplineBasis.Values allocated {values} bytes against Evaluate {jets} ({100.0 * values / jets:F0} %)");
+            if (values > 0.6 * jets) throw new InvalidOperationException($"Values allocated {values} bytes, Evaluate {jets}: over 60 % (a full jet)");
+        });
+        // Values is Evaluate(...).N bit for bit: every channel curve of every example foil, a dense grid in t plus every knot
+        // and its neighbours one ulp away.
+        Check("SplineBasis_Values_SameBitsAsEvaluate", () =>
+        {
+            int compared = 0;
+            foreach (var curve in ExampleCurves())
+            {
+                var parameters = Enumerable.Range(0, 2001).Select(index => index / 2000.0).ToList();
+                foreach (double knot in curve.Knots)
+                    parameters.AddRange([knot, Math.Clamp(Math.BitDecrement(knot), 0, 1), Math.Clamp(Math.BitIncrement(knot), 0, 1)]);
+                foreach (double t in parameters)
+                {
+                    double[] expected = SplineBasis.Evaluate(curve.Knots, curve.Degree, t).N, actual = SplineBasis.Values(curve.Knots, curve.Degree, t);
+                    if (expected.Length != actual.Length) throw new InvalidOperationException($"t {t:R}: length {actual.Length} vs {expected.Length}");
+                    for (int i = 0; i < expected.Length; i++)
+                        if (BitConverter.DoubleToInt64Bits(expected[i]) != BitConverter.DoubleToInt64Bits(actual[i]))
+                            throw new InvalidOperationException($"t {t:R} basis {i}: {actual[i]:R} vs Evaluate {expected[i]:R}");
+                    compared++;
+                }
+            }
+            Console.WriteLine($"MEASURE SplineBasis.Values: {compared} basis rows bit-identical to Evaluate(...).N");
+            if (compared < 1000) throw new InvalidOperationException($"only {compared} rows compared");
+        });
         Check("WingEstimates_Save_NoEstimateInFile", () =>
         {
             using var session = new AuthoringSession();
@@ -94,6 +152,12 @@ internal static class WingEstimatesTests
     }
 
     private static string Id() => Guid.NewGuid().ToString("D");
+
+    private static IEnumerable<Curve> ExampleCurves() =>
+        Directory.GetFiles("docs/examples/foildsl", "*.foil").Order(StringComparer.Ordinal)
+            .Select(path => FoilSource.Parse(File.ReadAllBytes(path)).Definition)
+            .OfType<Definition>().Where(definition => definition.Kind == "foil")
+            .SelectMany(definition => definition.Curves.Values);
 
     private static void Near(double expected, double actual)
     {
