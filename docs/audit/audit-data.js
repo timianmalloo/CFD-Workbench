@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T07:45:43Z",
+  "generated": "2026-12-08T07:56:53Z",
   "audit": [
     {
       "actor": null,
@@ -48666,6 +48666,35 @@ window.AUDIT_DATA = {
         "branch": "perf/planform-memo-one-broadcast",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M9AAFM08HN91K8P41KD5PGY9",
+      "shortname": "join-track-s-planform-broadcast",
+      "datetime": "2026-12-08T07:56:53Z",
+      "session": "claude-followups3-owner",
+      "prompt": "the join of perf/planform-memo-one-broadcast into main",
+      "summary": "Tracks S+S2: Planform memo keyed on session, accepted hash, draft bytes by reference, generation, IsAnalysis; 33 -> 1 build per key per turn; content-compared over 67 rows, 5 key mutants killed. Off the UI thread the getter builds fresh (race red ab158005, green 92b500f4; thread-id check on the memo path). ModelArea refreshes once per landing (2 -> 1), 22 captures byte-identical. RefreshAcceptedAsync landing inside a gesture raises no Notify (deterministic reproducer red 312f60de, green dff0275b; Ruling 296 pattern). Held p95 median 15.37 -> 6.95 ms; free claim not held (6.15 ms gain < 11.23 spread). SectionReleaseFreeze 61.9-86.4 ms alone, stays listed (Ruling 303). Open: T_TC_10_PlanHeldFramesDoNoViewWorkAndReleaseAtTheLimit failed 1 of 3 S2 full runs (1 in 62 logs tonight). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-s-planform-broadcast/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join perf/planform-memo-one-broadcast into main locally (coordination-controller-and-stall-followups)",
+      "done_when": "merge committed on main, gates and readiness step green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-08T07:46:36Z",
+      "duration_seconds": 617.0
     }
   ],
   "changes": [
