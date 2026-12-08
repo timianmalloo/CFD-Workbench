@@ -3803,6 +3803,7 @@ public sealed class WorkbenchController : IDisposable
             else
             {
                 string id = await Task.Run(() => session.Apply(Guid.NewGuid().ToString("D"), assessment));
+                if (CommitLandingHold is { } hold) await hold();
                 Inspection = session.InspectAccepted();
                 outcome = new GestureOutcome.Committed(id, "Point change applied as one accepted source revision.");
             }
@@ -4239,6 +4240,7 @@ public sealed class WorkbenchController : IDisposable
         try
         {
             var outcome = await Task.Run(action);
+            if (CommitLandingHold is { } hold) await hold();
             if (!ReferenceEquals(session, captured) || stateVersion != version) return outcome;
             Inspection = session.InspectAccepted();
             UpdateEstimates();
@@ -5117,6 +5119,12 @@ public sealed class WorkbenchController : IDisposable
 
     /// <summary>Test seam: awaited after the accepted sampling, before it lands, so a check can land it inside a gesture.</summary>
     internal Func<Task>? AcceptedSamplingHold { get; set; }
+
+    /// <summary>
+    /// Test seam: awaited after a pool commit has moved the session (a direct command's action, a point gesture's Apply) and
+    /// before Inspection follows, so a check can hold that window open.
+    /// </summary>
+    internal Func<Task>? CommitLandingHold { get; set; }
 
     private static DisplayFrame Sample(GeometryCertificate certificate, string sourceHash, string provenance, double interiorEta, CancellationToken cancellation)
     {
