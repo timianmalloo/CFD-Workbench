@@ -127,7 +127,7 @@ the sampling is released and lands through the production `Notify`. The check ra
 | M1 key without the session's accepted id (the mirror's id) | killed: `FAIL Channels_LandingInsideACommitWindow_CacheEqualsFreshBuild ... cache ACC5FB31065D != fresh F2E2EE4EAD2B` |
 | M2 the off-thread branch removed | killed: `FAIL Channels_ReadOffTheUiThread_BuildsFreshNotTheCache ... the channel cache was touched on thread 11, not the UI thread 2`; also `FAIL Channels_BarrierReads_EqualThePhaseSnapshot` |
 | M3 the cache disabled | killed: `FAIL Channels_OneBuildPerKeyPerTurn ... settled: 3 builds of dihedral@ChannelKey { ... }` |
-| M4 `draft.Generation` dropped from the key | **survived.** No channel check failed. The run's only FAIL line was a selector line (`SectionViews_ matched no check`), not a kill. A rail drag does not change a channel's content, and the twist-drag rows added at `1baeea1f` measured the same twist content in frames 1 and 2 (`F2E2EE4EAD2B`), so no path the checks drive tells the generation apart. Residual risk, below. |
+| M4 `draft.Generation` dropped from the key | survived at `70f1931b` (the dragged twist point was `SpanOnly`, so frames 1 and 2 gave the same content `F2E2EE4EAD2B`). **Killed at `f61788d8`** (track Z3): the drag takes a `ValueOnly`/`Free` point, frames 1 and 2 differ (`52318259E087`, `32D8F9CE6F1C`, draft generation 2): `FAIL Channels_CacheEqualsFreshBuild_ByContent ... twist drag frame 2 (in broadcast) twist: cache 52318259E087 != fresh 32D8F9CE6F1C` |
 | M5 a view stored when its id does not match | killed: `FAIL Channels_CommitBetweenKeyAndBuild_NotStored ... cache F5CC73C6C605 != fresh 3FC27A3220F7` |
 
 ## 5. F8 and the close
@@ -150,11 +150,11 @@ the sampling is released and lands through the production `Notify`. The check ra
   matches the key left both failures unchanged; the probe was reverted. **The mechanism is not identified.** The twist add
   from the elevation view does not select its new point, which means `ChannelPointExists` (via `CurveFor`) does not see
   the point when the selection is reconciled.
-- **Do not join `fix/channel-cache-key` as it stands.** Next step: a probe on `CachedChannel` (key, stored or not, point
+- **Superseded by section 7 (track Z3):** the mechanism is measured, the two checks are fixed and the close gates are green.
   count) across the elevation double-click's `AddAtAsync` (`ElevationView.cs:918`).
 
 ## Residual risk
-- **M4 survives:** a key without the draft generation is not seen by any check. The key keeps the generation because
+- **M4 is killed** (section 4, `f61788d8`); the key keeps the generation.
   `Channels.View` takes it as an input. Next control: a channel drag that changes the channel's content per frame.
 - **The F4 guard compares ids, not bytes:** a commit and an undo both inside one build would pass it (ABA). It is not
   reproduced and needs two pool commits inside one UI-thread build.
@@ -220,3 +220,21 @@ the lagging mirror as a completion signal. No decision request is needed, and th
 Sweep of the class (`Pump` on a channel count, an undo guard read from Inspection) over
 `tests/CfdWorkbench.Desktop.Tests/*.cs`: one more guard, `ElevationTests.cs:496` (the dihedral drag's `finally`). Its
 `try` already waits for `Gesture == Idle && Draft is null`, so it is not red today. It gets the same session-id guard.
+
+### 7.1 Z3 results (head `f61788d8`, Release rebuilt by each gate)
+- **Red:** the two checks, at `57514b49`: `FAIL ElevationView_DoubleClickOnTwistCurve_AddsPoint Exception: Twist add did not
+  select the new point`; `FAIL Elevation_AutomationPeers_BandGroupChannelNamesCarryValueAndUnit ... actual Twist, point 5 of 8`.
+- **Green (`70342832`):** `PASS ElevationView_DoubleClickOnTwistCurve_AddsPoint`, `PASS Elevation_AutomationPeers_*`,
+  `PASS Elevation_DragDihedralPoint_BandAnd3dFollowBeforeRelease` (the swept guard). The controller is unchanged, so F1-F5
+  hold: the six `Channels_` checks pass, the thread assert stays on.
+- **Mutants M1-M5 (scratch `zmutants.py` has five; there is no M6) on `f61788d8`:** all killed. M1 by
+  `Channels_LandingInsideACommitWindow_*` (`cache ACC5FB31065D != fresh F2E2EE4EAD2B`); M2 by
+  `Channels_ReadOffTheUiThread_*` and `Channels_BarrierReads_*` (thread 11 and 16, not the UI thread 2); M3 by
+  `Channels_OneBuildPerKeyPerTurn` (3 builds of one key); M4 by `Channels_CacheEqualsFreshBuild_ByContent`
+  (`cache 52318259E087 != fresh 32D8F9CE6F1C`); M5 by `Channels_CommitBetweenKeyAndBuild_NotStored`
+  (`cache F5CC73C6C605 != fresh 3FC27A3220F7`).
+- **Close gates (`zclose.sh`):** perf exit 0, `PASS T_TC_Perf_PlanHeldDragFrameMeasured`, held p95 10.11 ms (ceiling 14.2),
+  free p95 97.07 ms (ceiling 138.1); readiness ring exit 0, `READINESS-COUNTS pass=104 fail=0 miss=0 skip=0 exit=0`
+  (`LISTED-STALE Readiness_SectionReleaseFreeze_Under50Ms passed`, not this track's); `run-tests.sh` exit 0, **TESTS-GREEN 414 s**.
+- **Residual:** the cache answers the live session inside the commit window, so a view can show a new point one frame
+  before the command's completion selects it. That is Ruling 305's choice; no check relies on the old order now.

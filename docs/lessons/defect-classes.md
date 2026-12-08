@@ -3463,3 +3463,22 @@ not added to every-push checks. This register remains an always-loaded control.
   - **Sweep (F7):** `docs/proof/track-z-channel-cache/sweep.py`, 348 rows over `src/CfdWorkbench.Desktop`. `sectionViews` (`WorkbenchController.cs:239`, key from `Inspection`, value from `session.ProfileAt`) is the open sibling: to fix in track Z2. Every other store row is ruled out with a reason.
 - **Class: HARNESS-BLOCKS-THE-UI-THREAD-ON-A-CONTROLLER-TASK (test fidelity).** A check on the harness's UI thread called `.GetAwaiter().GetResult()` on a controller task (`NewFoilAsync`, `ApplyPointCommandAsync`). The suite's UI thread has a `SynchronizationContext`, so the task's continuation waits for the thread that is blocked on it: the run hung with no output (two runs, track Z). The same call passes in a suite without that context, so it reads as safe. Signature: a run that stops after `SCALE_CONTEXT` and prints no `PASS`/`FAIL`.
   - **Control (rung: convention, next rung a lint):** block only through the pumping `Wait(task)` helper. Next control: a check-docs or analyzer rule that flags `.GetAwaiter().GetResult()` and `.Result` on a `WorkbenchController` task in `tests/CfdWorkbench.Desktop.Tests`, outside `Task.Run`.
+
+## 2026-12-08 round - the views regression after the channel key fix (track Z3, docs/proof/track-z-channel-cache section 7)
+- **Class: CHECK-WAITS-ON-A-VIEW-NOT-THE-COMMAND (test fidelity).** A check took a derived view's state (the twist point
+  count from `CurveFor`) as the sign that a command had finished, then asserted what the command's completion does (the
+  selection). Its `finally` chose the undo from a lagging mirror (`Inspection`'s hash). The view used to lag with the
+  mirror, so view and completion moved together. Once the cache answered the live session (track Z, Ruling 305), the view
+  moved first: the check read the selection too early, skipped its undo, and the next check on the shared window failed
+  (a cascade). A product fix that makes a view *fresher* turns this check red, so it reads as a product regression.
+  Signature: `Pump(() => <view count> == before + 1)` followed by an assert on a side effect of the command; a cleanup
+  guard read from `Inspection`. Measured with an uncommitted probe (head: the 8-point build at `gesture=Busy` before
+  `DIRECT-DONE`; base: 4 cache hits with 7 points after the session moved).
+  - **Instance fixed (`70342832`):** `ElevationView_DoubleClickOnTwistCurve_AddsPoint` waits for `Gesture == Idle` as well
+    as the count; both elevation `finally` guards wait for the gesture to end and compare
+    `ActiveSession.CurrentAcceptedId`, not Inspection's hash.
+  - **Sweep:** `tests/CfdWorkbench.Desktop.Tests/*.cs` for `Pump` on a channel count and for undo guards read from
+    `Inspection`: two guards (`ElevationTests.cs` twist add and dihedral drag), both fixed; no other `Pump` on a count.
+  - **Control (rung: convention, next rung a lint):** a check waits on the command's own end (`Gesture == Idle`, the awaited
+    task through `Wait(task)`), never on a view of its result. Next control: a check-docs rule that flags an
+    `Inspection!.Authored.Binding.SourceHash != ` undo guard in `tests/CfdWorkbench.Desktop.Tests`.
