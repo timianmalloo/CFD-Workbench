@@ -859,6 +859,83 @@ public static class SectionEditorTests
         });
         PlanformAndBroadcastChecks();
         ChannelCacheChecks();
+        SectionCacheChecks();
+    }
+
+    // Track Z2 (docs/proof/track-z2-section-views): the section cache behind SectionView, by track Z's pattern (Ruling 305).
+    private static void SectionCacheChecks()
+    {
+        // Step 3 (F3; E1's rule: the check raises no broadcast): track W's add-station commit window. The field entry's accepted
+        // sampling is held; the add-station commit is held after its action (CommitLandingHold), so the session has moved and
+        // Inspection has not; then the sampling lands through the production Notify. Inside that broadcast every cached section
+        // equals a fresh ProfileAt.
+        DesktopChecks.Check("Sections_LandingInsideACommitWindow_CacheEqualsFreshBuild", () =>
+        {
+            using var shell = new ShellFixture(1280, 800);
+            var c = shell.Controller;
+            var sampling = new TaskCompletionSource();
+            var landing = new TaskCompletionSource();
+            bool held = false;
+            int samplings = 0, stations = 0;
+            var reads = new List<string>();
+            var before = new List<string>();
+            string moved = "";
+            void InBroadcast()
+            {
+                if (reads.Count > 0) return;
+                bool window = c.Inspection?.Authored.Binding.SourceHash != c.ActiveSession.InspectAccepted().Authored.Binding.SourceHash;
+                var rows = new List<string>();
+                for (int index = 0; index < stations; index++)
+                {
+                    int at = index;
+                    string cached = CurveRead(() => c.SectionView(at)), fresh = CurveRead(() => c.ActiveSession.ProfileAt(at));
+                    if (moved.Length == 0 && fresh != before[at]) moved = $"station {at}: fresh before the commit {Digest(before[at])}, inside {Digest(fresh)}";
+                    rows.Add($"station {at} cache {Digest(cached)} {(cached == fresh ? "==" : "!=")} fresh {Digest(fresh)}");
+                }
+                reads.Add($"{(window ? "inside" : "outside")} the window: " + string.Join(", ", rows));
+            }
+            Task promote = Task.CompletedTask;
+            try
+            {
+                c.AcceptedSamplingHold = () => { samplings++; return sampling.Task; };
+                Wait(c.ApplySpanAsync("1400"));
+                WaitUntil(() => { shell.Settle(); return !c.SurfaceUpdating; });
+                stations = c.Inspection!.Authored.Assignments.Count;
+                for (int index = 0; index < stations; index++)
+                {
+                    _ = c.SectionView(index);   // the cache holds every station's view under the key before the commit
+                    int at = index;
+                    before.Add(CurveRead(() => c.ActiveSession.ProfileAt(at)));
+                }
+                c.CommitLandingHold = () => { held = true; return landing.Task; };
+                c.BeginAddStation();
+                promote = c.PromoteSliceAsync();
+                WaitUntil(() => held);
+                c.Changed += InBroadcast;
+                try
+                {
+                    sampling.SetResult();
+                    WaitUntil(() => reads.Count > 0);
+                }
+                finally { c.Changed -= InBroadcast; }
+            }
+            finally
+            {
+                c.CommitLandingHold = null;
+                c.AcceptedSamplingHold = null;
+                sampling.TrySetResult();
+                landing.TrySetResult();
+            }
+            Wait(promote);
+            shell.Settle();
+            Console.WriteLine($"MEASURE section commit window ({samplings} held samplings, {stations} stations): F3 " +
+                (moved.Length > 0 ? moved : "no station moved") + "; " + string.Join("; ", reads));
+            if (moved.Length == 0) throw new Exception("fixture (F3): the commit did not move any station's section, so the check tests nothing");
+            if (!reads[0].StartsWith("inside", StringComparison.Ordinal))
+                throw new Exception("fixture: the sampling landed outside the commit window: " + reads[0]);
+            if (reads.Any(read => read.Contains("!=", StringComparison.Ordinal)))
+                throw new Exception("the section cache differs from a fresh build inside a commit window: " + string.Join("; ", reads));
+        });
     }
 
     // Track Z (docs/proof/track-z-channel-cache): the channel cache behind CurveFor, by Ruling 303's and Ruling 305's pattern.
