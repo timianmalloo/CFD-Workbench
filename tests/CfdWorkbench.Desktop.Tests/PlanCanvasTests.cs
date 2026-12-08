@@ -1124,7 +1124,7 @@ public static partial class PlanCanvasTests
         // (§1237). Baseline when this check was written (VW1, 2026-10-02): see docs/design/m12b2-3d-elevations.md §12.3.
         DesktopChecks.Check("Readiness_WindowRenderPlan3d_Under33Ms", () =>
         {
-            double? loadBefore = DesktopChecks.LoadAverage1();
+            var loadMark = DesktopChecks.MarkLoad();
             using var fixture = new PlanFixture(tenPoint: true, width: 1440, height: 900);
             var deadline = System.Diagnostics.Stopwatch.StartNew();
             while (fixture.Controller.Surface is null || fixture.Controller.SurfaceUpdating)
@@ -1137,7 +1137,7 @@ public static partial class PlanCanvasTests
             double median = MedianRenderMilliseconds(fixture.Window);
             Console.WriteLine(FormattableString.Invariant($"READINESS-MEASURE WindowRenderPlan3d median {median:F2} ms target 33.00 ms"));
             // Ruling 81: fails at a quiet load, prints READINESS-MISS (no PASS) above the load gate.
-            DesktopChecks.RequireFrameBudget("Readiness_WindowRenderPlan3d_Under33Ms", median, 33, loadBefore);
+            DesktopChecks.RequireFrameBudget("Readiness_WindowRenderPlan3d_Under33Ms", median, 33, loadMark);
         });
         DesktopChecks.Check("PlanCanvas_CrossingMarker_OnlyWhileReleaseWouldBeRefused", () =>
         {
@@ -1380,11 +1380,7 @@ public static partial class PlanCanvasTests
             fixture.KeyDown(Key.Apps);
             var bound = Open("Context-menu key");
             bound.Items.OfType<MenuItem>().First().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
-            for (int i = 0; i < 400 && fixture.Controller.Planform!.Trailing.Points.Single(p => p.Id == point.Id).Role != PointRole.Anchor; i++)
-            {
-                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-                Thread.Sleep(5);
-            }
+            fixture.WaitGesture();
             if (fixture.Controller.Planform!.Trailing.Points.Single(p => p.Id == point.Id).Role != PointRole.Anchor)
                 throw new Exception("Make Anchor Point did not run point.make-anchor");
         });

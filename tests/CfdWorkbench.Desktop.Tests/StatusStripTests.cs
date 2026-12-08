@@ -352,7 +352,7 @@ public static class StatusStripTests
         string before = controller.AcceptedSource;
         input.Focus();
         input.Text = (controller.Estimates!.RootChordMeters * 1000 * factor).ToString("0.##", Inv);
-        Key(input, Avalonia.Input.Key.Enter);
+        Key(input, Avalonia.Input.Key.Enter);   // settle-only: SpinUntil waits for AcceptedSource, which the pool-thread commit sets as it lands
         // The commit runs on the pool thread and AcceptedSource reads the session, so wait for it without running the dispatcher.
         if (!SpinWait.SpinUntil(() => controller.AcceptedSource != before, TimeSpan.FromSeconds(10)))
             throw new InvalidOperationException("the root chord was not committed: " + controller.Status);

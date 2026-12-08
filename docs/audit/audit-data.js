@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-07T23:54:59Z",
+  "generated": "2026-12-08T01:23:42Z",
   "audit": [
     {
       "actor": null,
@@ -48119,6 +48119,41 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-07T23:46:26Z",
       "duration_seconds": 513.0
+    },
+    {
+      "id": "al-01M99KZNPY49SRKM4X7CJFP0P2",
+      "shortname": "track-n2-load-source",
+      "datetime": "2026-12-08T01:23:42Z",
+      "session": "track-n2",
+      "prompt": "Track N2 of docs/coordination/readiness-and-frame-followups.md (items 2-5, C1 C2 C3 C5), resumed after Rulings 298/299",
+      "summary": "Windows load = other-process busy CPUs across the check (own CPU excluded); calibration overlapped (idle max 3.30 vs loaded min 1.47) -> req to owner; Ruling 298 gate 3.0 (exclusive on Windows). SectionReleaseFreeze through RequireFrameBudget, second probe deleted. Scan: MenuItem.ClickEvent, Command.Execute, proxy waits; 46 sites (5 waits, 41 notes, pin 164). Known failures Orbit/CameraStep (R1), SectionReleaseFreeze (R2), pin 3. 3 rings: 102 PASS, 2 listed FAIL, 0 MISS each, loads 0.00-1.90; TESTS-GREEN 460 s; check-docs red at 677656ff fixed 5c358888 (GATE-RESULT-NOT-CONSUMED instance 2).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": "claude-csharp-developer",
+      "artifacts": [
+        "docs/proof/track-n2-load-source/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Track N2: Windows load source for Ruling 81, SectionReleaseFreeze through the shared verdict, known failures, scan blind spots, end state",
+      "done_when": "gate 3.0 pinned (Ruling 298), 3 known-failure lines with pin 3, self-test 23/23, 3 rings exit 0 with only listed FAILs and 0 MISS, check-docs green, TESTS-GREEN",
+      "tier": "T2",
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-08T01:04:09Z",
+      "duration_seconds": 1173.0,
+      "git": {
+        "sha": "39610fde499983063b9af3acc2154b9e9d4e344e",
+        "short": "39610fde4",
+        "branch": "tests/windows-load-source",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -52577,6 +52612,42 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01M99CJZX4QW4HJK1W7MQ0C1FJ",
       "session": "operator"
+    },
+    {
+      "id": "mail-01M99G66TQPGT0A79FFF9EPH3P",
+      "ts": "2026-12-08T00:17:22Z",
+      "from": "track-n2",
+      "to": "claude-followups2-owner",
+      "kind": "decision-request",
+      "ref": "req-01M99G66TCH9RGAWGFS6BM4PCV",
+      "session": "track-n2"
+    },
+    {
+      "id": "mail-01M99H4ZP8YBF9TAR8FTSV8ASZ",
+      "ts": "2026-12-08T00:34:10Z",
+      "from": "track-n2",
+      "to": "claude-followups2-owner",
+      "kind": "decision-request",
+      "ref": "req-01M99H4ZNR9EZW0XR01CNDCXSQ",
+      "session": "track-n2"
+    },
+    {
+      "id": "mail-01M99JVC7TTZ4ACCKRZJ3WAWVV",
+      "ts": "2026-12-08T01:03:53Z",
+      "from": "operator",
+      "to": "track-n2",
+      "kind": "ruling",
+      "ref": "req-01M99G66TCH9RGAWGFS6BM4PCV",
+      "session": "operator"
+    },
+    {
+      "id": "mail-01M99JVCKWJT610VRAKEETJGRB",
+      "ts": "2026-12-08T01:03:53Z",
+      "from": "claude-followups2-owner",
+      "to": "track-n2",
+      "kind": "ruling",
+      "ref": "req-01M99H4ZNR9EZW0XR01CNDCXSQ",
+      "session": "claude-followups2-owner"
     }
   ]
 };

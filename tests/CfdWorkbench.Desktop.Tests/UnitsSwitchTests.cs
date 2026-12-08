@@ -210,10 +210,10 @@ public static class UnitsSwitchTests
             if (!items.Select(item => item.Header).SequenceEqual(["Metric", "Imperial"]))
                 throw new Exception("Units items: " + string.Join(", ", items.Select(item => item.Header)));
             RequireChecked(items, true, false, "start");
-            items[1].Command!.Execute(null);
+            items[1].Command!.Execute(null);   // settle-only: the Units item sets AnalysisUnits synchronously; it starts no commit
             RequireChecked(items, false, true, "after Imperial");
             if (controller.AnalysisUnits != Units.Imperial) throw new Exception("the Imperial item did not set Imperial");
-            items[0].Command!.Execute(null);
+            items[0].Command!.Execute(null);   // settle-only: the Units item sets AnalysisUnits synchronously; it starts no commit
             RequireChecked(items, true, false, "after Metric");
             if (controller.AnalysisUnits != Units.Metric) throw new Exception("the Metric item did not set Metric");
             controller.AnalysisUnits = Units.Imperial;

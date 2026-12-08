@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -52,13 +52,22 @@ public static class GroupDragTests
     /// <c>Click(rig, …)</c>) reaches its next assertion only through a wait for the commit (<c>Pump</c>, <c>WaitIdle</c>,
     /// <c>TypeInto</c>, or a condition wait such as <c>PumpUntil</c>, <c>StationWait</c> or <c>SpinUntil</c>). A settle alone is
     /// accepted only with a <c>// settle-only: &lt;reason&gt;</c> note on the input or settle line. The walk ends without a site
-    /// at the next member or check, so an input inside a helper body is not a site (track K3).
+    /// at the next member or check, so an input inside a helper body is not a site (track K3). Track N2 closed two blind spots:
+    /// a menu item's click and a <c>Command.Execute</c> are inputs too, and a condition wait (a lambda) is a proxy unless its
+    /// condition names the commit (<c>Gesture</c>, <c>Busy</c>, <c>WaitIdle</c>) or the line carries the note; a wait for a task
+    /// still counts.
     /// </summary>
     internal static IReadOnlyList<string> SettleOnlySites(string directory)
     {
-        var input = new System.Text.RegularExpressions.Regex(@"Button\.ClickEvent|Key\.(Enter|Return)\b|(?<![\w.])Click\((?!rig\b)");
-        var wait = new System.Text.RegularExpressions.Regex(
-            @"\b(Pump|WaitIdle|U2WaitIdle|TypeInto|WaitFor|WaitUntil|PumpUntil|PumpToCompletion|StationWait|Await|SpinUntil)\(|\bClick\(rig\b|// settle-only: \S");
+        var input = new System.Text.RegularExpressions.Regex(
+            @"(Button|MenuItem)\.ClickEvent|Key\.(Enter|Return)\b|(?<![\w.])Click\((?!rig\b)|\bCommand!?\.Execute\(");
+        var anyWait = new System.Text.RegularExpressions.Regex(
+            @"\b(Pump|WaitIdle|U2WaitIdle|WaitGesture|TypeInto|WaitFor|WaitUntil|PumpUntil|PumpToCompletion|StationWait|Await|SpinUntil)\(|\bClick\(rig\b|// settle-only: \S");
+        var proxy = new System.Text.RegularExpressions.Regex(@"\b(Pump|WaitFor|WaitUntil|PumpUntil|StationWait|SpinUntil)\([^;]*=>");
+        var namesCommit = new System.Text.RegularExpressions.Regex(@"Gesture|Busy|WaitIdle|// settle-only: \S");
+        var otherWait = new System.Text.RegularExpressions.Regex(@"\b(WaitIdle|U2WaitIdle|TypeInto|PumpToCompletion|Await)\(|\bClick\(rig\b");
+        bool Wait(string line) => anyWait.IsMatch(line) &&
+            (!proxy.IsMatch(line) || namesCommit.IsMatch(line) || otherWait.IsMatch(proxy.Replace(line, "")));
         var assertion = new System.Text.RegularExpressions.Regex(@"\bRequire\(|\bNeed\(|\bEqual\(|\bthrow new\b");
         var boundary = new System.Text.RegularExpressions.Regex(@"^\s*(private|internal|public|protected)\b|DesktopChecks\.Check\(|^\s*(static\s+)?void\s+\w+\(");
         var declaration = new System.Text.RegularExpressions.Regex(@"^\s*(private|internal|public|protected)?\s*(static\s+)?\w+\s+\w+\([^)]*\)\s*(=>|$)");
@@ -68,20 +77,20 @@ public static class GroupDragTests
             string[] lines = File.ReadAllLines(path);
             for (int i = 0; i < lines.Length; i++)
             {
-                if (!input.IsMatch(lines[i]) || lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal) || wait.IsMatch(lines[i]) ||
+                if (!input.IsMatch(lines[i]) || lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal) || Wait(lines[i]) ||
                     declaration.IsMatch(lines[i])) continue;
                 int next = i + 1;
-                while (next < lines.Length && !wait.IsMatch(lines[next]) && !input.IsMatch(lines[next]) && !assertion.IsMatch(lines[next]) &&
+                while (next < lines.Length && !Wait(lines[next]) && !input.IsMatch(lines[next]) && !assertion.IsMatch(lines[next]) &&
                     !boundary.IsMatch(lines[next])) next++;
-                if (next < lines.Length && assertion.IsMatch(lines[next]) && !wait.IsMatch(lines[next]) && !boundary.IsMatch(lines[next]))
+                if (next < lines.Length && assertion.IsMatch(lines[next]) && !Wait(lines[next]) && !boundary.IsMatch(lines[next]))
                     sites.Add($"{Path.GetFileName(path)}:{i + 1} {lines[i].Trim()}");
             }
         }
         return sites;
     }
 
-    /// <summary>The allowlist size reviewed at the track K3 join. A note added without review changes the count and fails the scan check.</summary>
-    private const int ReviewedSettleOnlyNotes = 123;
+    /// <summary>The allowlist size reviewed at the track K3 join, raised at track N2 by the notes on the sites its widened scan flagged. A note added without review changes the count and fails the scan check.</summary>
+    private const int ReviewedSettleOnlyNotes = 164;
 
     /// <summary>Counts the settle-only notes in every Desktop test file, skipping doc comments and the scan's own regex.</summary>
     internal static int SettleOnlyNoteCount(string directory)

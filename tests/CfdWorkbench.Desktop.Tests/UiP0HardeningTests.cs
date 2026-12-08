@@ -177,7 +177,7 @@ public static class UiP0HardeningTests
                 };
 
                 var saveAsItem = FindMenuItem(window, "File", "Save As…");
-                saveAsItem.Command!.Execute(null);
+                saveAsItem.Command!.Execute(null);   // settle-only: the wait names IsDirty, cleared as the save lands; Save sets no Gesture
                 PumpUntil(() => pickerCalls > 0 && File.Exists(pathB) && !controller.IsDirty, window, TimeSpan.FromSeconds(5));
                 Settle(window);
 
@@ -195,7 +195,7 @@ public static class UiP0HardeningTests
                 Settle(window);
                 pickerCalls = 0;
                 var saveItem = FindMenuItem(window, "File", "Save");
-                saveItem.Command!.Execute(null);
+                saveItem.Command!.Execute(null);   // settle-only: the wait names IsDirty, cleared as the save lands; Save sets no Gesture
                 PumpUntil(() => !controller.IsDirty, window, TimeSpan.FromSeconds(5));
                 Settle(window);
                 if (pickerCalls != 0)
@@ -233,21 +233,21 @@ public static class UiP0HardeningTests
                 };
 
                 // 1. file.new must prompt and preserve dirty edits on Cancel.
-                FindMenuItem(window, "File", "New foil").Command!.Execute(null);
+                FindMenuItem(window, "File", "New foil").Command!.Execute(null);   // settle-only: Cancel on the unsaved prompt returns before any open or write
                 PumpUntil(() => prompts >= 1, window, TimeSpan.FromSeconds(2));
                 Settle(window);
                 if (prompts != 1 || !controller.IsDirty)
                     throw new InvalidOperationException($"file.new prompts={prompts} isDirty={controller.IsDirty}");
 
                 // 2. file.new-example must prompt and preserve dirty edits on Cancel.
-                FindMenuItem(window, "File", "New from example").Command!.Execute(null);
+                FindMenuItem(window, "File", "New from example").Command!.Execute(null);   // settle-only: Cancel on the unsaved prompt returns before any open or write
                 PumpUntil(() => prompts >= 2, window, TimeSpan.FromSeconds(2));
                 Settle(window);
                 if (prompts != 2 || !controller.IsDirty)
                     throw new InvalidOperationException($"file.new-example prompts={prompts} isDirty={controller.IsDirty}");
 
                 // 3. file.open must prompt BEFORE picking and preserve dirty edits on Cancel.
-                FindMenuItem(window, "File", "Open…").Command!.Execute(null);
+                FindMenuItem(window, "File", "Open…").Command!.Execute(null);   // settle-only: Cancel on the unsaved prompt returns before any open or write
                 PumpUntil(() => prompts >= 3, window, TimeSpan.FromSeconds(2));
                 Settle(window);
                 if (prompts != 3 || !controller.IsDirty)
@@ -260,7 +260,7 @@ public static class UiP0HardeningTests
                     () => _ = host.ClearRecentAsync());
                 var recentMenu = FindMenuItem(window, "File", "Open Recent").Menu!;
                 var recentItem = recentMenu.Items.OfType<NativeMenuItem>().First(item => Equals(item.Header, otherPath));
-                recentItem.Command!.Execute(null);
+                recentItem.Command!.Execute(null);   // settle-only: Cancel on the unsaved prompt returns before any open or write
                 PumpUntil(() => prompts >= 4, window, TimeSpan.FromSeconds(2));
                 Settle(window);
                 if (prompts != 4 || !controller.IsDirty)
@@ -269,7 +269,7 @@ public static class UiP0HardeningTests
                 // 5. Answering Discard replaces the document cleanly (span 0.95 m is replaced by default new foil).
                 string editedSource = controller.AcceptedSource;
                 answer = "Discard";
-                FindMenuItem(window, "File", "New foil").Command!.Execute(null);
+                FindMenuItem(window, "File", "New foil").Command!.Execute(null);   // settle-only: the wait names AcceptedSource, set as New foil lands; it sets no Gesture
                 PumpUntil(() => prompts >= 5 && controller.AcceptedSource != editedSource, window, TimeSpan.FromSeconds(5));
                 Settle(window);
                 if (prompts != 5 || controller.AcceptedSource == editedSource)
@@ -395,7 +395,7 @@ public static class UiP0HardeningTests
                 var compareMenu = FindMenuItem(window, "View", Labels.CompareRunsCommand);
                 if (!compareMenu.Command!.CanExecute(null))
                     throw new InvalidOperationException("View ▸ Compare runs… CanExecute returned false with a Completed VLM run");
-                compareMenu.Command!.Execute(null);
+                compareMenu.Command!.Execute(null);   // settle-only: Compare runs opens the Compare tab synchronously; it starts no commit
                 Settle(window);
                 if (!ReferenceEquals(host.AnalysisPanel.PanelTabs.SelectedItem, host.AnalysisPanel.CompareTab))
                     throw new InvalidOperationException("View ▸ Compare runs… menu command did not open the Compare tab");
@@ -1038,7 +1038,7 @@ public static class UiP0HardeningTests
                 Settle(window);
                 if (controller.Selection is not Selection.Station { Index: 0 })
                     throw new InvalidOperationException($"PlanCanvas Space on keyboard-focused station 0 did not select it (selection={controller.Selection})");
-                RaiseKey(plan, Key.Return);
+                RaiseKey(plan, Key.Return);   // settle-only: Return enters section mode on the UI thread; it starts no commit
                 PumpUntil(() => controller.Section is not null, window, TimeSpan.FromSeconds(5));
                 if (controller.Section is null)
                     throw new InvalidOperationException("PlanCanvas Return on keyboard-focused station 0 did not enter section mode");
@@ -1062,7 +1062,7 @@ public static class UiP0HardeningTests
                 }
                 if (!reachedStation)
                     throw new InvalidOperationException("Side ElevationView FocusNext + Space could not reach and select a station");
-                RaiseKey(side, Key.Return);
+                RaiseKey(side, Key.Return);   // settle-only: Return enters section mode on the UI thread; it starts no commit
                 PumpUntil(() => controller.Section is not null, window, TimeSpan.FromSeconds(5));
                 if (controller.Section is null)
                     throw new InvalidOperationException("Side ElevationView Return on keyboard-focused station did not enter section mode");
