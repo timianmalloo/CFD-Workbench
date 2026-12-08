@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T01:35:47Z",
+  "generated": "2026-12-08T02:51:11Z",
   "audit": [
     {
       "actor": null,
@@ -48183,6 +48183,40 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T01:24:31Z",
       "duration_seconds": 675.0
+    },
+    {
+      "id": "al-01M99RZVSV6MVSMF6TVVF1B6ZD",
+      "shortname": "track-p-stall-held",
+      "datetime": "2026-12-08T02:51:11Z",
+      "session": "track-p",
+      "prompt": "Track P of docs/coordination/readiness-and-frame-followups.md (C6 stall, C7 held rise)",
+      "summary": "C7: 43b446e8 vs 3e4c21e7 alternated n=6 each; quiet p=0.208 +0.39 ms, gate-shaped p=0.090 +0.55 ms (load 75.3 vs 75.7 %): does not separate, nothing reverted, held ceiling stays 20.9. Gate load adds ~2.7 ms on both trees. C6: scratch probe, 5 stalls in 10 gate-shaped runs, overrun 467-514 ms, GC 9-10 %, excess UI CPU -3..7 %, all inside the controller entry call: scheduler 5/5 (starved vs blocked not separable, Flagged). Rate 5/10 probed vs 2/16 unprobed proxy (Fisher p 0.069). Lever request req-01M99RH3GYJZZNBCCF4GC3QVVS (recommend none). No product change; ceilings and A7 unchanged. Closing gate TESTS-RED 469 s: View3d_CubeFaceClick_PresetOrthographicAndAnnounced (branch diff docs-only; 0 of 22 earlier full runs) - reported, not re-run.",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-p-stall-held/README.md",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Attribute the post-M held-frame rise (C7) and classify the 500 ms gesture-frame stall (C6), rules written first",
+      "done_when": "both rules committed before runs; held-rise A/B verdict; >=5 stalls classified or not classified; proof note, register, audit entry committed",
+      "tier": "T2",
+      "main_calls": 95,
+      "main_budget": 120,
+      "main_over_budget": false,
+      "fan_out": 0,
+      "started_at": "2026-12-08T01:36:43Z",
+      "duration_seconds": 4468.0,
+      "git": {
+        "sha": "d769a3f4443b68129b912864867cf27382224f89",
+        "short": "d769a3f44",
+        "branch": "perf/frame-stall-held-rise",
+        "pushed": null
+      }
     }
   ],
   "changes": [
