@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T02:51:11Z",
+  "generated": "2026-12-08T02:53:31Z",
   "audit": [
     {
       "actor": null,
@@ -48217,6 +48217,35 @@ window.AUDIT_DATA = {
         "branch": "perf/frame-stall-held-rise",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M99S448ZHHH32MKD22RWVVA7",
+      "shortname": "join-track-p-stall-held",
+      "datetime": "2026-12-08T02:53:31Z",
+      "session": "claude-followups2-owner",
+      "prompt": "the join of perf/frame-stall-held-rise into main",
+      "summary": "Track P (docs and scripts only): C7 alternating before/after-M builds, n=6 each, quiet and gate-shaped: no separation (p=0.208 / 0.090, gaps +0.39 / +0.55 ms); gate load adds ~2.7 ms to held p95. C6: 5/5 stalls of 467-514 ms classed scheduler (GC 9-10 %, UI CPU -3..7 %, queues flat), all inside the controller's gesture call; wait reason unmeasured. Ruling 300: no product lever until the wait is captured. Ceilings unchanged. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-p-stall-held/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join perf/frame-stall-held-rise into main locally (coordination-readiness-and-frame-followups)",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-08T02:52:18Z",
+      "duration_seconds": 73.0
     }
   ],
   "changes": [
@@ -52710,6 +52739,15 @@ window.AUDIT_DATA = {
       "to": "track-n2",
       "kind": "ruling",
       "ref": "req-01M99H4ZNR9EZW0XR01CNDCXSQ",
+      "session": "claude-followups2-owner"
+    },
+    {
+      "id": "mail-01M99S1F1Z8JQFGAA8TAPA431M",
+      "ts": "2026-12-08T02:52:04Z",
+      "from": "claude-followups2-owner",
+      "to": "track-p",
+      "kind": "ruling",
+      "ref": "req-01M99RH3GYJZZNBCCF4GC3QVVS",
       "session": "claude-followups2-owner"
     }
   ]
