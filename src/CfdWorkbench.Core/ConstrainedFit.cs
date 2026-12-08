@@ -673,6 +673,21 @@ internal static class SplineBasis
         return n;
     }
 
+    // One coordinate of the curve at t, without the basis array (track AB; ChannelEvaluator's inversion only). It adds the
+    // span's degree + 1 terms in index order from +0, so it equals the dot product with Values(...) bit for bit: the other
+    // terms are ±0 for finite points, and a sum from +0 is never -0 (ChannelEvaluator_ValueAndParameter_SameBitsAsMainDot).
+    internal static double Combine(double[] knots, int degree, double[][] points, double t, int coordinate)
+    {
+        int count = knots.Length - degree - 1;
+        int span = FindSpan(knots, degree, count, t);
+        int width = degree + 1;
+        Span<double> ndu = width * width <= StackDoubles ? stackalloc double[width * width] : new double[width * width];
+        Triangle(knots, degree, t, span, ndu);
+        double value = 0;
+        for (int column = 0; column <= degree; column++) value += ndu[column * width + degree] * points[span - degree + column][coordinate];
+        return value;
+    }
+
     internal static Jet Evaluate(double[] knots, int degree, double t) =>
         Evaluate(knots, degree, t, FindSpan(knots, degree, knots.Length - degree - 1, t));
 
