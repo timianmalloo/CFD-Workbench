@@ -6914,7 +6914,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8ab327f76dc05e0f5b25fbced1d19cb351543ac994d00d04ee95f5264ebc8f05"
+      "sourceSha256": "1fa6079c9150e604ea611525f4421e449f2cb4de8709e915208b8c2045838b18"
     },
     {
       "id": "domain-experts",
@@ -22240,6 +22240,39 @@ window.DOCS_INDEX = {
       "sourceSha256": "95ee6acb368f24bd9f3765a8dccfd475036de07e8c50ae683d5a228e306d0906"
     },
     {
+      "id": "proof-track-v-join-hardening",
+      "path": "docs/proof/track-v-join-hardening/README.md",
+      "title": "Track V: readiness-step timeout and cube-click diagnostics",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@pc-laptop-leader",
+      "phase": "readiness",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "tools/readiness-ring.sh kills a harness past 420 s (process group plus the Windows PID tree) and fails the join with READINESS-FAIL timeout; 28/28 self-test cases on Git bash and Ubuntu, three mutants killed, native ping grandchild gone; the cube-face click check prints full before/after context.",
+      "tags": [
+        "readiness",
+        "join",
+        "ring",
+        "ruling-297",
+        "bash",
+        "timeout",
+        "diagnostics"
+      ],
+      "links": [
+        {
+          "to": "proof-track-n1-readiness-ring",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "2052f602cc03629686dbd0834a148dc3971381e202029f5bd2954409776c2f63"
+    },
+    {
       "id": "proof-u1fix-red-runs",
       "path": "docs/proof/u1fix-red-runs.md",
       "title": "U1FIX app-shell repair proof",
@@ -28090,5 +28123,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "649a202aae8dff56b3d65ed691a41205f6c779e7617ccd21ec3d7c57fd4bb8ea"
+  "graphSha256": "7d9e351a64d19c244842facb59d3e62cc5e4a6cde3ba498a4f37b9aef8b27fb9"
 };
