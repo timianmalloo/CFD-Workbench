@@ -779,11 +779,14 @@ namespace CfdWorkbench.Desktop.Tests
         /// <summary>
         /// Ruling 81 on Windows (track N2): Windows has no getloadavg, so the load is the CPUs that other processes kept busy
         /// across the check (<see cref="OtherBusyCpus"/>), in a load average's units but sampled over the timed region, not
-        /// smoothed over a minute. No gate is ruled yet: the calibration's idle and loaded distributions overlapped
-        /// (docs/proof/track-n2-load-source/README.md; decision request req-01M99G66TCH9RGAWGFS6BM4PCV), so until the owner rules, a Windows frame
-        /// over budget is READINESS-MISS with its measured load, never a guessed gate.
+        /// smoothed over a minute. Ruling 298 sets the gate at 3.0 from the calibration in
+        /// docs/proof/track-n2-load-source/README.md: a Windows frame over budget FAILs below 3.0 and is READINESS-MISS at
+        /// or above it (the Unix gate fails at its value, Ruling 81/84).
         /// </summary>
-        public static readonly double? WindowsReadinessLoadGate = null;
+        public const double WindowsReadinessLoadGate = 3.0;
+
+        /// <summary>Whether a load equal to the gate still fails: yes for the Unix gate, no for Windows (Ruling 298, "below 3.0").</summary>
+        public static bool ReadinessGateFailsAtValue => !OperatingSystem.IsWindows();
 
         /// <summary>The gate for this machine's load source: <see cref="WindowsReadinessLoadGate"/> on Windows, else <see cref="ReadinessLoadGate"/>.</summary>
         public static double? ReadinessGateHere => OperatingSystem.IsWindows() ? WindowsReadinessLoadGate : ReadinessLoadGate;
@@ -883,10 +886,13 @@ namespace CfdWorkbench.Desktop.Tests
         private static readonly string[] ScaleModes =
             ["--section-editor", "--properties-view", "--shell-window", "--plan-canvas", "--views", "--analysis", "--properties-cells", "--status-strip", "--ui-w7-shell", "--ui-w7-cad", "--ui-w7-analysis", "--uia-probe", "--export-cad", "--solver-setup", "--wave10-ui", "--wave11-ai", "--notebook", "--optimize"];
 
-        /// <summary>Pure verdict: over the limit is Fail at a recorded load at or below a ruled gate, else Miss; at or under it, Pass.</summary>
-        public static FrameVerdict FrameBudgetVerdict(double valueMs, double limitMs, double? load, double? gate) =>
+        /// <summary>
+        /// Pure verdict: over the limit is Fail at a recorded load below a ruled gate (or at it, when <paramref name="failsAtGate"/>),
+        /// else Miss; at or under the limit, Pass.
+        /// </summary>
+        public static FrameVerdict FrameBudgetVerdict(double valueMs, double limitMs, double? load, double? gate, bool failsAtGate = true) =>
             valueMs <= limitMs ? FrameVerdict.Pass
-            : load is { } l && gate is { } g && l <= g ? FrameVerdict.Fail : FrameVerdict.Miss;
+            : load is { } l && gate is { } g && (l < g || (failsAtGate && l == g)) ? FrameVerdict.Fail : FrameVerdict.Miss;
 
         [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "getloadavg")]
         private static extern int GetLoadAverage(double[] values, int count);
@@ -963,13 +969,13 @@ namespace CfdWorkbench.Desktop.Tests
             double? load = LoadSince(mark);
             Console.WriteLine(FormattableString.Invariant(
                 $"READINESS-LOAD {name} load={LoadText(load)} gate={GateText(ReadinessGateHere)} source={(OperatingSystem.IsWindows() ? "other-busy-cpus" : "loadavg-1m")}"));
-            RequireFrameBudget(name, valueMs, limitMs, load, ReadinessGateHere);
+            RequireFrameBudget(name, valueMs, limitMs, load, ReadinessGateHere, ReadinessGateFailsAtValue);
         }
 
         /// <summary>The pure half of <see cref="RequireFrameBudget(string, double, double, LoadMark)"/>: a Miss ends the check without PASS or FAIL.</summary>
-        public static void RequireFrameBudget(string name, double valueMs, double limitMs, double? load, double? gate)
+        public static void RequireFrameBudget(string name, double valueMs, double limitMs, double? load, double? gate, bool failsAtGate = true)
         {
-            switch (FrameBudgetVerdict(valueMs, limitMs, load, gate))
+            switch (FrameBudgetVerdict(valueMs, limitMs, load, gate, failsAtGate))
             {
                 case FrameVerdict.Fail:
                     throw new Exception(FormattableString.Invariant($"{name} {valueMs:F2} ms is over {limitMs:F0} ms at load {LoadText(load)} (gate {GateText(gate)})"));
