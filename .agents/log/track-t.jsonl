@@ -1,0 +1,3 @@
+{"agent": "claude-followups3-owner", "at": 1796716634.7169347, "kind": "session-start", "path": "-", "seq": 1, "session": "track-t", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-perf-free-frame-pane-redraw"}
+{"action": "add", "agent": "track-t", "at": 1796717511.6907196, "deadline_at": 1796718411.6907196, "id": "req-01M9ABB10BFSN568E2GVH3FV3T", "kind": "request", "path": "-", "seq": 2, "session": "track-t", "to": "claude-followups3-owner", "type": "request", "wi": "WI-0"}
+{"at": 1796717511.7080803, "from": "track-t", "kind": "decision-request", "mail_id": "mail-01M9ABB10WCVPWHK2J2ZBGRA8G", "ref": "req-01M9ABB10BFSN568E2GVH3FV3T", "session": "track-t", "to": "claude-followups3-owner", "type": "mail"}
