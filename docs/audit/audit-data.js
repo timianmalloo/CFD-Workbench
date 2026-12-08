@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T15:01:19Z",
+  "generated": "2026-12-08T15:48:43Z",
   "audit": [
     {
       "actor": null,
@@ -49643,6 +49643,21 @@ window.AUDIT_DATA = {
         "speedup": 1.0,
         "peak_concurrency": 1
       }
+    },
+    {
+      "id": "al-01M9B5FHZSPS88K1AP3MYQ03AS",
+      "shortname": "move the Checking refresh off the release turn",
+      "datetime": "2026-12-08T15:48:43Z",
+      "session": "prompt-log",
+      "prompt": "move the Checking refresh off the release turn",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
