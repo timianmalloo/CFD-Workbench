@@ -17,7 +17,7 @@ READINESS_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
 # The known-failures file's entry count. Changing the file changes this pin in the same reviewed diff (Ruling 297: the
 # file only shrinks, except by an owner ruling).
-READINESS_KNOWN_PIN=3
+READINESS_KNOWN_PIN=2
 READINESS_EXE_DIR="tests/CfdWorkbench.Desktop.Tests/bin/Release/net10.0"
 
 # Entry lines of a known-failures file: not blank, not a # comment.
