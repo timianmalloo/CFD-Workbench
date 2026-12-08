@@ -296,7 +296,7 @@ public static partial class PlanCanvasTests
             fixture.Settle();
             if (controller.Selection is not Selection.Slice { Eta: var typed } || Math.Abs(typed - .35) > 1e-6) throw new Exception("Typing 35 did not move the slice: " + controller.Selection);
             input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Return, Source = input });
-            StationWait(fixture, () => StationDesktopTests.StationCount(controller) == 4 && !controller.SurfaceUpdating, "the promotion from the entry");
+            StationWait(fixture, () => controller.Gesture == GestureState.Idle && StationDesktopTests.StationCount(controller) == 4 && !controller.SurfaceUpdating, "the promotion from the entry");
             if (controller.Selection is not Selection.Station { Index: 1 }) throw new Exception("Return did not promote: " + controller.Selection);
             if (input.IsEffectivelyVisible) throw new Exception("The entry stays open after Return");
 
@@ -435,7 +435,7 @@ public static partial class PlanCanvasTests
                 ?? throw new Exception("No visible link '" + text + "'");
             var promote = Link("Promote");
             promote.Focus();
-            promote.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            promote.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: Promote at 50 only previews; the wait names Checking: false
             StationWait(fixture, () => controller.Flyout is { Checking: false }, "the approximate-promotion preview");
             fixture.Host.RefreshPanes();
             fixture.Settle();
@@ -459,7 +459,7 @@ public static partial class PlanCanvasTests
                 ?? throw new Exception("No visible link '" + text + "'");
             var remove = Link("Remove station");
             remove.Focus();
-            remove.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            remove.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: Remove only previews off-thread; it commits nothing
             StationWait(fixture, () => controller.Flyout is { Checking: false }, "the Remove preview");
             fixture.Host.RefreshPanes();
             fixture.Settle();
@@ -503,7 +503,7 @@ public static partial class PlanCanvasTests
             // 1. stn:match opens the Match flyout; Escape returns focus to "Match the blend…".
             var match = Link(WorkbenchController.MatchLabel);
             match.Focus();
-            match.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            match.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: Match only previews off-thread; it commits nothing
             StationWait(fixture, () => controller.Flyout is { Kind: WorkbenchController.StationFlyoutKind.Match, Checking: false }, "the Match preview after a click on stn:match");
             fixture.Host.RefreshPanes();
             fixture.Settle();
@@ -515,21 +515,21 @@ public static partial class PlanCanvasTests
             if (fixture.Window.FocusManager?.GetFocusedElement() is not HyperlinkButton { Content: WorkbenchController.MatchLabel })
                 throw new Exception("Escape did not return focus to the Match link: " + fixture.Window.FocusManager?.GetFocusedElement());
             // 2. fly:match in the refused Remove flyout opens the Match flyout; fly:apply applies it.
-            Link("Remove station").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Link("Remove station").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: Remove only previews off-thread; it commits nothing
             StationWait(fixture, () => controller.Flyout is { Kind: WorkbenchController.StationFlyoutKind.Remove, Checking: false, MatchOffered: true }, "the Remove preview");
             fixture.Host.RefreshPanes();
             fixture.Settle();
             string removeLine = controller.Flyout!.Line;
             if (fixture.Window.GetVisualDescendants().OfType<HyperlinkButton>().Count(link => link.Content as string == WorkbenchController.MatchLabel && link.IsVisible) != 2)
                 throw new Exception("The panel and the Remove flyout should each show one visible Match link");
-            FlyoutMatchLink().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            FlyoutMatchLink().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the Match link opens the Match preview; it commits nothing
             StationWait(fixture, () => controller.Flyout is { Kind: WorkbenchController.StationFlyoutKind.Match, Checking: false }, "the Match preview after a click on fly:match");
             fixture.Host.RefreshPanes();
             fixture.Settle();
             var apply = Link("Apply");
             if (!apply.IsEnabled) throw new Exception("Apply is disabled on the Match flyout");
             apply.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-            StationWait(fixture, () => controller.Flyout is { Kind: WorkbenchController.StationFlyoutKind.Remove, Checking: false }, "the Remove flyout reopened after the match");
+            StationWait(fixture, () => controller.Gesture == GestureState.Idle && controller.Flyout is { Kind: WorkbenchController.StationFlyoutKind.Remove, Checking: false }, "the Remove flyout reopened after the match");
             // The reopened Remove preview replaces the receipt in the status line, so the apply is read from the document: the station now matches (no Match offered) and Remove changes the loft less.
             if (controller.Flyout is not { MatchOffered: false } || controller.Flyout.Line == removeLine)
                 throw new Exception("fly:apply did not apply the match: " + controller.Flyout?.Line + " (before: " + removeLine + ")");
@@ -542,7 +542,7 @@ public static partial class PlanCanvasTests
             StationWait(fixture, () => controller.Flyout is { Kind: WorkbenchController.StationFlyoutKind.Remove, Checking: false, MatchOffered: true }, "the Remove preview after Undo");
             fixture.Host.RefreshPanes();
             fixture.Settle();
-            FlyoutMatchLink().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            FlyoutMatchLink().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the Match link opens the Match preview; it commits nothing
             StationWait(fixture, () => controller.Flyout is { Kind: WorkbenchController.StationFlyoutKind.Match, Checking: false }, "the Match preview from the Remove flyout");
             fixture.Host.RefreshPanes();
             fixture.Settle();

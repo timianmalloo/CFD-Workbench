@@ -604,7 +604,7 @@ public static class PropertiesViewTests
             Key(header, Avalonia.Input.Key.F10, KeyModifiers.Shift);
             var menu = rail.ContextMenu ?? throw new InvalidOperationException("the header has no context menu");
             if (!menu.IsOpen) throw new InvalidOperationException("Shift+F10 on a focused header did not open its menu");
-            menu.Items.OfType<MenuItem>().First().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            menu.Items.OfType<MenuItem>().First().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));   // settle-only: Copy writes the clipboard seam synchronously; it starts no commit
             menu.Close();
             var group = copied.SingleOrDefault()?.Split('\n') ?? [];
             if (group.Length != 2 || !group[0].StartsWith("Degree ", StringComparison.Ordinal) || !group[1].StartsWith("Points ", StringComparison.Ordinal))
@@ -717,7 +717,7 @@ public static class PropertiesViewTests
             host.Properties.ClipboardWriter = text => { copied.Add(text); return Task.CompletedTask; };
             var menu = Need<Grid>(host.Properties, "WingHeader").ContextMenu ?? throw new InvalidOperationException("the Wing header has no menu");
             foreach (var item in menu.Items.OfType<MenuItem>().Where(item => item.Header as string is "Copy MAC" or "Copy MAC with unit"))
-                item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));   // settle-only: Copy writes the clipboard seam synchronously; it starts no commit
             var value = Build(controller, controller.Selection).Wing!.Rows.First(row => row.Key == "e:mac").Value;
             if (!copied.SequenceEqual([value, value + " mm"])) failures.Add("copied: " + string.Join(" | ", copied));
             if (failures.Count > 0) throw new InvalidOperationException(string.Join("; ", failures));

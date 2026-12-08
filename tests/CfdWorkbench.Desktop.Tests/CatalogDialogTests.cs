@@ -176,7 +176,7 @@ public static class CatalogDialogTests
                 case "CatalogDialog_Replace_FocusToSectionMenu":
                     SelectCatalog(list, "NACA 0012");
                     WaitFor(() => controller.CurrentPreview is not null);
-                    replace.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    replace.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the wait for the dialog to close follows the step and its assessment; section steps set no Gesture
                     WaitFor(() => controller.Section!.Draft.Cursor == 1 && !dialog.IsVisible);
                     Require(!dialog.IsVisible, "Replace did not close the dialog");
                     break;
@@ -196,8 +196,8 @@ public static class CatalogDialogTests
                 case "CatalogDialog_ChainButton_AppliesAllStations":
                     SelectCatalog(list, "NACA 4412");
                     WaitFor(() => controller.RefusedPreview is not null);
-                    chain.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                    WaitFor(() => controller.Section!.Draft.Cursor == 2);
+                    chain.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the wait for the dialog to close follows the step and its assessment; section steps set no Gesture
+                    WaitFor(() => controller.Section!.Draft.Cursor == 2 && !dialog.IsVisible);
                     Require(controller.Section!.LastReport?.Import?.Stations?.Count == controller.Inspection!.Authored.Assignments.Count,
                         "Chain button did not apply at all stations");
                     break;
@@ -683,7 +683,7 @@ public static class CatalogDialogTests
                 Require(importPos is { X: >= 0 } && replacePos is { X: var right } && right <= dialog.ClientSize.Width + 1.0,
                     $"Footer buttons clipped horizontally: left={importPos?.X:F1}, right={replacePos?.X:F1}, width={dialog.ClientSize.Width:F1}");
 
-                importBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                importBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the imported row is selected after the import's await; the import sets no Gesture
                 WaitFor(() => list.SelectedItem is ListBoxItem { Tag: CatalogChoice.Mine } && controller.CurrentPreview is not null);
                 var selected = (CatalogChoice.Mine)((ListBoxItem)list.SelectedItem!).Tag!;
                 Require(selected.Entry.Name == "Eppler E817", "Imported name mismatch: " + selected.Entry.Name);
@@ -696,7 +696,7 @@ public static class CatalogDialogTests
                 // Second import from the same disabled catalog row deduplicates the name to "Eppler E817 (2)".
                 list.SelectedItem = CatalogRow(list, "Eppler E817");
                 Dispatcher.UIThread.RunJobs();
-                importBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                importBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the imported row is selected after the import's await; the import sets no Gesture
                 WaitFor(() => list.SelectedItem is ListBoxItem { Tag: CatalogChoice.Mine { Entry.Name: "Eppler E817 (2)" } }
                     && controller.CurrentPreview is not null);
                 Require(library.Scan().Entries.Count == 2, "Expected 2 entries after deduplicated second import");
@@ -731,17 +731,17 @@ public static class CatalogDialogTests
 
                 list.SelectedItem = CatalogRow(list, "Eppler E817");
                 Dispatcher.UIThread.RunJobs();
-                importBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                importBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the picker returns null; the import never starts
                 WaitFor(() => detail.Text == Labels.CatalogImportCancelled);
                 Require(library.Scan().Entries.Count == 0, "Cancelled import wrote to library");
 
                 nextPath = Path.Combine(root, "does-not-exist.dat");
-                importBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                importBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the import fails reading the file; the detail is set after its await ends
                 WaitFor(() => detail.Text == Labels.CatalogImportReadError);
                 Require(library.Scan().Entries.Count == 0, "Unreadable import wrote to library");
 
                 nextPath = invalidDat;
-                importBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                importBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the .dat is refused (DSL-IMPORT) before any write; the detail is set after the await
                 WaitFor(() => detail.Text == Labels.CatalogImportInvalidDat);
                 Require(library.Scan().Entries.Count == 0, "Invalid .dat import wrote to library");
             }

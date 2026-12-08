@@ -112,12 +112,12 @@ public static class SaveBlockedDialogTests
         var dialog = Shown(() => Task.FromResult(++calls == 1 ? new ClearResult(ClearOutcome.InUse, "DOC-CONFLICT", 0) : Cleared));
         try
         {
-            Click(Find(dialog, "Clear unfinished save…")); Click(Find(dialog, "Clear unfinished save"));
+            Click(Find(dialog, "Clear unfinished save…")); Click(Find(dialog, "Clear unfinished save"));   // settle-only: the clear seam is the test's fake task; Pump waits for the state it lands
             Pump(() => Labels(dialog).Contains("Try again"), "the in-use state did not appear");
             Need(Texts(dialog).Contains(InUseText), "COPY-449: " + string.Join(" | ", Texts(dialog)));
             Need(Labels(dialog).SequenceEqual(Ordered("Try again", "Cancel")), "A4 buttons: " + string.Join(" | ", Labels(dialog)));
             Need(dialog.IsVisible && !dialog.Cleared, "in use was shown as success");
-            Click(Find(dialog, "Try again"));
+            Click(Find(dialog, "Try again"));   // settle-only: the clear seam is the test's fake task; Pump waits for the state it lands
             Pump(() => dialog.Cleared, "Try again did not clear");
             Need(calls == 2 && !dialog.SaveAs, $"Try again ran {calls} clears");
         }
@@ -129,7 +129,7 @@ public static class SaveBlockedDialogTests
         var dialog = Shown(() => Task.FromResult(new ClearResult(ClearOutcome.Failed, "DOC-CONFLICT", 0)));
         try
         {
-            Click(Find(dialog, "Clear unfinished save…")); Click(Find(dialog, "Clear unfinished save"));
+            Click(Find(dialog, "Clear unfinished save…")); Click(Find(dialog, "Clear unfinished save"));   // settle-only: the clear seam is the test's fake task; Pump waits for the state it lands
             Pump(() => Labels(dialog).Contains("Try again"), "the failed state did not appear");
             Need(Texts(dialog).Contains("Couldn't clear the unfinished save (DOC-CONFLICT). Your saved file and your current work are unchanged."), "COPY-455: " + string.Join(" | ", Texts(dialog)));
             Need(Labels(dialog).SequenceEqual(Ordered("Try again", "Cancel")) && !dialog.Cleared, "A5 buttons: " + string.Join(" | ", Labels(dialog)));
@@ -157,7 +157,7 @@ public static class SaveBlockedDialogTests
         dialog = Shown(() => failing.Task);
         try
         {
-            Click(Find(dialog, "Clear unfinished save…")); Click(Find(dialog, "Clear unfinished save"));
+            Click(Find(dialog, "Clear unfinished save…")); Click(Find(dialog, "Clear unfinished save"));   // settle-only: the test completes the fake task; Pump waits for the state it lands
             failing.SetResult(new ClearResult(ClearOutcome.Failed, "DOC-IO", 0));
             Pump(() => Labels(dialog).Contains("Try again"), "the failed state did not appear");
             Need(Focused(dialog) == Find(dialog, "Cancel"), "after a failure, focus is not Cancel");
@@ -177,7 +177,7 @@ public static class SaveBlockedDialogTests
         var dialog = Shown(() => throw new InvalidOperationException("injected"));
         try
         {
-            Click(Find(dialog, "Clear unfinished save…")); Click(Find(dialog, "Clear unfinished save"));
+            Click(Find(dialog, "Clear unfinished save…")); Click(Find(dialog, "Clear unfinished save"));   // settle-only: the fake seam throws at once; Pump waits for the state it lands
             Pump(() => Labels(dialog).Contains("Try again"), "an unexpected exception left the dialog busy");
             Need(Texts(dialog).Contains("Couldn't clear the unfinished save (DOC-IO). Your saved file and your current work are unchanged."), "COPY-455: " + string.Join(" | ", Texts(dialog)));
             Need(Buttons(dialog).All(button => button.IsEnabled) && Focused(dialog) == Find(dialog, "Cancel"), "A5 buttons are disabled or focus is not Cancel");

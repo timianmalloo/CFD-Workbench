@@ -250,14 +250,14 @@ public static class UiW7ShellTests
             window.ConfirmUnsavedOverride = () => { prompts++; return Task.FromResult(reply); };
 
             var closeFoilItem = FindMenuItem(window, "File", "Close foil");
-            closeFoilItem.Command!.Execute(null);
+            closeFoilItem.Command!.Execute(null);   // settle-only: Cancel on the unsaved prompt keeps the foil; nothing runs
             PumpUntil(() => prompts == 1, window, TimeSpan.FromSeconds(3));
             Settle(window);
             if (host.Controller.Inspection is null)
                 throw new InvalidOperationException("Close foil discarded edits after Cancel");
 
             reply = "Discard";
-            closeFoilItem.Command!.Execute(null);
+            closeFoilItem.Command!.Execute(null);   // settle-only: Discard closes the foil synchronously; it starts no commit
             PumpUntil(() => prompts == 2 && host.Controller.Inspection is null, window, TimeSpan.FromSeconds(5));
             Settle(window);
             if (!window.IsVisible || host.Controller.Inspection is not null || !host.ModelView.StartCardView.IsVisible)

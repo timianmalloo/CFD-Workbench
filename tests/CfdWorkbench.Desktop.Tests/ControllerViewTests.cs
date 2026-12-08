@@ -594,7 +594,7 @@ public static class ControllerViewTests
             var back = (area.SideLabel.Flyout as MenuFlyout) is { IsOpen: true } picker ? picker.Items.OfType<MenuItem>().First()
                 : throw new Exception("Return on the Side label in One view did not open its picker");
             Equal("↩ Back to Four views", back.Header as string, "the picker's way back");
-            back.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            back.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));   // settle-only: the Back item restores the layout synchronously; it starts no commit
             fixture.Settle();
             if (fixture.Controller.Layout != ViewLayout.Four) throw new Exception("Back to Four views did not return to Four views");
             area.FrontLabel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // settle-only: a view-layout control (plate label, picker, Try again) changes layout on the UI thread
@@ -848,7 +848,7 @@ public static class ControllerViewTests
                             throw new Exception($"{how}: ↓ ↑ land on {(root.FocusManager?.GetFocusedElement() as MenuItem)?.Header ?? root.FocusManager?.GetFocusedElement()}, not Back");
                         Press(root, Key.Return);   // settle-only: a view-layout control (plate label, picker, Try again) changes layout on the UI thread
                     }
-                    else back.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                    else back.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));   // settle-only: the Back item restores the layout synchronously; it starts no commit
                     fixture.Settle();
                     Equal(before, controller.Layout, $"{how}: Back restores the layout");
                     if (menu.IsOpen) throw new Exception($"{how}: the picker stays open after Back");
@@ -976,7 +976,7 @@ public static class ControllerViewTests
 
             void Choose(MenuFlyout menu, string title)
             {
-                menu.Items.OfType<MenuItem>().Single(item => (string)item.Header! == title).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                menu.Items.OfType<MenuItem>().Single(item => (string)item.Header! == title).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));   // settle-only: a picker item sets the layout on the UI thread; it starts no commit
                 fixture.Settle();
                 if (menu.IsOpen) throw new Exception($"The picker stays open after {title}");
             }

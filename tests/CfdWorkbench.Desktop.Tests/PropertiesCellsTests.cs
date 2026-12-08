@@ -755,7 +755,7 @@ public static class PropertiesCellsTests
             var copied = new List<string>();
             host.Properties.ClipboardWriter = text => { copied.Add(text); return Task.CompletedTask; };
             foreach (var header in new[] { "Copy Aft with unit", "Copy Type" })
-                items[header].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                items[header].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));   // settle-only: Copy writes the clipboard seam synchronously; it starts no commit
             string aft = Quantity.TypedLength(Reload(controller, PropertiesViewTests.Control(controller, "trailing")).Ordinate);
             if (copied.Count != 2 || !copied[0].EndsWith(" mm", StringComparison.Ordinal) || copied[1] != "Anchor point")
                 throw new InvalidOperationException("copied: " + string.Join(" | ", copied) + " (aft " + aft + ")");

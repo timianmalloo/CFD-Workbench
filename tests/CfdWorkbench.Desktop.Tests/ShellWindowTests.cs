@@ -90,6 +90,7 @@ public static class ShellWindowTests
                     else item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
                 });
                 menu.Close();
+                U2WaitIdle(controller, window);
                 if (U2Reload(controller, leadingPoint.Curve, leadingPoint.Id).Role != PointRole.Anchor)
                     throw new InvalidOperationException("context menu did not make an anchor");
                 if (Report(viaProperties).Length == 0 || Report(viaMenu).Length == 0)
@@ -2045,7 +2046,7 @@ public static class ShellWindowTests
                     throw new InvalidOperationException("Closing the tab menu did not restore tab focus");
                 menu.Open(tab);
                 var close = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Close"));
-                close.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                close.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));   // settle-only: Close removes the tool pane synchronously; it starts no commit
                 menu.Close();
                 Settle(window);
                 if (!FocusedToolTab(host, "browser"))
