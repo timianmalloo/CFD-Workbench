@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T13:19:09Z",
+  "generated": "2026-12-08T13:30:23Z",
   "audit": [
     {
       "actor": null,
@@ -49293,6 +49293,35 @@ window.AUDIT_DATA = {
         "branch": "fix/channel-cache-key",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M9AXJ8TQ818SXQ99NYK1G0CT",
+      "shortname": "join-track-z-channel-cache",
+      "datetime": "2026-12-08T13:30:23Z",
+      "session": "claude-followups3-owner",
+      "prompt": "the join of fix/channel-cache-key into main",
+      "summary": "Track Z: CurveFor off the UI thread builds fresh from session.Snapshot() (F1 red f8d6242d, green 6958644d; F2 barrier 8 readers x 50 phases 0 mismatches). Lagging key: inside the commit window cache ACC5FB31065D != fresh F2E2EE4EAD2B (red 93d9b646), green 70f1931b with ChannelKey(CurrentAcceptedId) and a store guard (F4); SourceKey unchanged for the surface request (F5). F8 by-content 237/0. Z3: the two views regressions were a check racing the command (it waited on the point count, not the command's end; its undo read Inspection's lagging hash), measured with a probe; test-only fix 70342832; M4 killed f61788d8; M1-M5 killed. Sweep: sectionViews has the same defect (next). Register CHECK-WAITS-ON-A-VIEW-NOT-THE-COMMAND, HARNESS-BLOCKS-THE-UI-THREAD-ON-A-CONTROLLER-TASK. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-z-channel-cache/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join fix/channel-cache-key into main locally (coordination-channel-cache-followups)",
+      "done_when": "merge committed on main, gates and readiness step green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-08T13:20:04Z",
+      "duration_seconds": 619.0
     }
   ],
   "changes": [
