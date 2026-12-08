@@ -1134,6 +1134,22 @@ public static class SectionEditorTests
                     c.FlushGestureFrame();
                 });
                 Row("release", () => Wait(c.EndGestureAsync(GestureEnd.Release)));
+                // A twist point's drag: one draft whose generations change the twist channel itself (a rail drag does not).
+                var twist = c.CurveFor("twist")!.Points;
+                var bend = twist.Skip(1).Take(twist.Count - 2).First(point => point.Freedom != PointFreedom.Fixed);
+                var bent = new PointRef(bend.Curve, bend.Id);
+                c.Select(new Selection.Points([bent]));
+                shell.Settle();
+                Row("twist drag frame 1", () =>
+                {
+                    if (!c.BeginGesture(bent, GestureInput.Pointer)) throw new Exception("the twist drag did not begin");
+                    c.UpdateGesture(bend.SpanMeters, bend.Ordinate + 0.5, 20);
+                    c.FlushGestureFrame();
+                });
+                string frame1 = CurveRead(() => c.BuildChannel("twist"));
+                Row("twist drag frame 2", () => { c.UpdateGesture(bend.SpanMeters, bend.Ordinate + 1.0, 21); c.FlushGestureFrame(); });
+                Console.WriteLine($"MEASURE channels twist drag: frame 1 {Digest(frame1)}, frame 2 {Digest(CurveRead(() => c.BuildChannel("twist")))}");
+                Row("twist drag cancel (Esc)", () => Wait(c.EndGestureAsync(GestureEnd.Escape)));
                 Row("undo", c.Undo);
                 Row("redo", c.Redo);
                 Row("analysis toggle on", c.ToggleAnalysis);
