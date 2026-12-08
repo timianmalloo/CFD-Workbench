@@ -2461,9 +2461,10 @@ public sealed class WorkbenchController : IDisposable
             sectionBeforeChecking = null;
             Section = Section! with { Draft = next, Assessment = null, FinishReason = SectionChecking };
             if (step is SectionStep.Replace) ClearReplacePreview();
-            // One shell refresh per step: the assessment's "Checking…" write notifies, after the strip has the step report.
+            // One shell refresh per step: the assessment's "Checking…" write notifies in a later dispatcher job (Ruling 307),
+            // after the strip has the step report.
             RaiseSectionChanged();
-            assessed = AssessCurrentSectionAsync(cancellation);
+            assessed = AssessCurrentSectionAsync(cancellation, deferBroadcast: true);
         });
         await assessed;
     }
@@ -2496,10 +2497,11 @@ public sealed class WorkbenchController : IDisposable
             Draft = next, Assessment = null,
             FinishReason = moved ? SectionChecking : delta < 0 ? "No earlier step." : "No later step."
         };
-        // A moved cursor refreshes the shell once, through the assessment's "Checking…" write; a no-op says so at once.
+        // A moved cursor refreshes the shell once, through the assessment's "Checking…" write in a later dispatcher job
+        // (Ruling 307); a no-op says so at once.
         if (!moved) { NotifySection(); return; }
         RaiseSectionChanged();
-        _ = AssessCurrentSectionAsync();
+        _ = AssessCurrentSectionAsync(deferBroadcast: true);
     });
 
     /// <summary>
@@ -2584,14 +2586,15 @@ public sealed class WorkbenchController : IDisposable
         pendingGestureTarget = (x, y);
     }
 
-    private async Task AssessCurrentSectionAsync(CancellationToken cancellation = default)
+    private async Task AssessCurrentSectionAsync(CancellationToken cancellation = default, bool deferBroadcast = false)
     {
         if (Section is not { } mode) return;
         var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         sectionAssessmentCancellation = linked;
         long ticket = ++sectionAssessmentTicket;
         long placeholder = statusSlot.Write("Checking section geometry…");
-        Notify();
+        if (deferBroadcast) PostCheckingBroadcast();
+        else Notify();
         try
         {
             // Test seam: a gate may delay the call, but the assessment itself always runs in Core.
@@ -5195,6 +5198,31 @@ public sealed class WorkbenchController : IDisposable
 
     private bool landingDeferred;
 
+    // Ruling 307 (track AC): a landed step or a moved cursor writes its Checking state in the landing turn and publishes it
+    // in a later dispatcher job, so the landing turn runs no shell refresh for it. Background is below Input, so input and
+    // the landing's layout and render run first. The job reads the state when it runs. Any Notify before it publishes
+    // that state and clears the flag, so the job is dropped: the assessment landed first, or a newer step's job ran.
+    private void PostCheckingBroadcast()
+    {
+        checkingDeferred = true;
+        CheckingPosted++;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!checkingDeferred || disposed) { CheckingDropped++; return; }
+            CheckingRan++;
+            Notify();
+        }, DispatcherPriority.Background);
+    }
+
+    private bool checkingDeferred;
+
+    /// <summary>Deferred Checking broadcasts (Ruling 307): posted, run, and dropped because a Notify had published the state.</summary>
+    internal int CheckingPosted { get; private set; }
+
+    internal int CheckingRan { get; private set; }
+
+    internal int CheckingDropped { get; private set; }
+
     /// <summary>Test seam: awaited after the accepted sampling, before it lands, so a check can land it inside a gesture.</summary>
     internal Func<Task>? AcceptedSamplingHold { get; set; }
 
@@ -5372,6 +5400,7 @@ public sealed class WorkbenchController : IDisposable
         // it; a disposed controller notifies no view, because every view read would hit the closed session (DOC-CLOSED).
         if (disposed || isNotifying) return;
         landingDeferred = false;
+        checkingDeferred = false;
         isNotifying = true;
         var window = fanoutWindow;
         long started = window is null ? 0 : Stopwatch.GetTimestamp();
