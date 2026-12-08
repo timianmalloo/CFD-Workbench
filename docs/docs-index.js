@@ -22439,6 +22439,40 @@ window.DOCS_INDEX = {
       "sourceSha256": "3b7598e77bc2659670cad244738a89bd4ed714483156a13d049ac12d60ab1471"
     },
     {
+      "id": "proof-track-x-estimates-allocation",
+      "path": "docs/proof/track-x-estimates-allocation/README.md",
+      "title": "Proof - track X: estimates allocation",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@claude-followups3-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "Track X's evidence (Ruling 304): the timing rule written before any run, the attribution of the estimate's allocation on track T's free frame, the cut red first, the bit-identity, poison and concurrency proofs, and the numbers.",
+      "tags": [
+        "proof",
+        "performance",
+        "core",
+        "estimates"
+      ],
+      "links": [
+        {
+          "to": "coordination-memo-estimates-flake-followups",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-track-t-free-frame",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-q-moving-frame",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "2f2f4c736b9477d9897976f70e32d2a8d2a68fa4555b2fa84669ea33efe82f1e"
+    },
+    {
       "id": "proof-u1fix-red-runs",
       "path": "docs/proof/u1fix-red-runs.md",
       "title": "U1FIX app-shell repair proof",
@@ -28313,5 +28347,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "7149c84a1d31b55789d40c3b04bf8708a38594a13fab0d35141e10a924f8666b"
+  "graphSha256": "72ac81d03ccac5bbbce0da0831b6c2a190d089d838e66e5f36b3f5cadf55b94e"
 };
