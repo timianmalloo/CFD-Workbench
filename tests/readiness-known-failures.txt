@@ -2,5 +2,4 @@
 # One line per check: exact check name | reason | clearing track | Ruling NN (the ruling that admitted the line).
 # The file only shrinks, except by an owner ruling. Adding or removing a line changes READINESS_KNOWN_PIN in
 # tools/readiness-ring.sh in the same reviewed diff; its --self-test checks the count and that each ruling exists.
-Readiness_OrbitFrameP95Under33Ms | orbit frame p95 over 33 ms at quiet load (worst 49.67 ms, track N2) | R1 | Ruling 298
 Readiness_SectionReleaseFreeze_Under50Ms | worst release block over 50 ms at quiet load (82.91 ms, track N2) | R2 | Ruling 298
