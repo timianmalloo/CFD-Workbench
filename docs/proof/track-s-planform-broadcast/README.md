@@ -159,3 +159,30 @@ broadcast's pane refresh. Decision request below.
   1 fail: `FAIL T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged InvalidOperationException: 6 accepted-state reads
   repeated within a free frame ... frame 9: document.snapshot x8`. Alone it passes 3 of 3, so the failure is intermittent.
   Whether it also happens on main is not measured.
+
+## 8. Correction and resume (2026-12-08, coordinator's resume)
+- **Correction.** Commit `d495b2b1`'s message says a decision request was sent. It was not: `coord-decide.py` refused
+  it for missing flags. The real request is **`req-01M9A73AW8P0E1BKZRPB83CEQM`** (options A/B/C, recommendation and
+  fallback A, deadline 3600 s).
+- **Pane-refresh failure is an S regression (Verified by bisect).** Full Release Desktop harness, 2 runs each:
+  `ee4cd211` (main's behaviour + test seam) PASS 2/2; `e59034e9` (memo) FAIL 2/2; head `d495b2b1` FAIL 2/2 (and once
+  `T_TC_10_PlanDragFrameDrawsThePlanOnce`, `F1 F2 ...`). It passes alone 3/3.
+- **Cause (partly measured).** The memo adds no session read per access: the key reads only controller fields. A
+  scratch probe printing every `Notify()` during a drag names the extra broadcast: `Notify() <- RefreshAcceptedAsync`
+  (the accepted-sampling continuation) running inside `CheckMovingDragWrites`'s free frames, outside the frame's read
+  scope. Its whole pane refresh is the repeated `document.snapshot x8, read-runs x7, ...`. Free-frame session events:
+  116 before the memo, 135 after. Why the landing now falls in a free frame is **not shown** (Inferred: the memo
+  shortens UI-thread work, so the drag starts before the sampling lands). No fix is committed and no red is written.
+- **D6 assert: not met, and the assumption in 1.3/1.4 is false.** A thread-id assert (`Environment.CurrentManagedThreadId`
+  against the id captured at construction; no dispatcher call) fails 39 checks in the full harness (64 lines), and the
+  readiness ring exits 1 (`the harness exited 70`). Off-thread readers: `WorkbenchController.CurveFor`
+  (`WorkbenchController.cs:2083`, 28 failures) and `ApplyPointCommandAsync` (`:3968`, 4), reached from thread-pool
+  callers. The memo fields are therefore read and written off the UI thread at head: a race. The assert is not
+  committed. Recommended next change: off the UI thread, bypass the memo (build fresh), with a check that reads
+  `Planform` from `Task.Run`.
+- **p95 medians** come from `p95.py` beside this note (output below), not from hand arithmetic.
+
+```
+held: before [15.37, 14.89, 16.48] median 15.37 spread 1.59; after [5.68, 6.46, 5.45] median 5.68; gain 9.69 -> claimed
+free: before [109.97, 108.9, 98.74] median 108.90 spread 11.23; after [100.22, 95.19, 85.09] median 95.19; gain 13.71 -> claimed
+```

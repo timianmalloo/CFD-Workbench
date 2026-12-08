@@ -22273,7 +22273,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0a09c8ffe496191099ca89c51ff6cc91373d5dd21170462e2f340e11fabd1ca7"
+      "sourceSha256": "041fd8ee8bff7e799b4727d669a108c6a10ef7f7d62f194368a8f29cea84de59"
     },
     {
       "id": "proof-track-v-join-hardening",
@@ -28159,5 +28159,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "3a79f920d3e64db22ddf6680b8c71e47e064128b8b39ab5e161e5cb461f76a4c"
+  "graphSha256": "5b5dc55ed235cbc415d487d60763b7dc842e394e66282dc8cfe0255ce65c9cdc"
 };
