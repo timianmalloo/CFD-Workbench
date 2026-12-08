@@ -88,3 +88,90 @@ same content as a fresh build; plus a non-vacuity assert per surface (its fresh 
 its input key is equal and the surface is declared section-independent). Mutants M1-M6 are each run red, quoted, killed
 and reverted. A changed expected count in `GestureFanoutTests` or `T_TC_PaneRefresh_*` is quoted with its old value, new
 value and the probe that measured it; no `==` becomes `>=` (G5).
+
+## 2. Re-attribution on main `3cfd529a` (main's code; R2's method)
+**Probe** (scratch `track-aa/probe.py`, reverted, never committed): every `Changed` and `SectionChanged` handler is timed
+one by one from the invocation list, `RequestSurfaceIfChanged` in `Notify` is timed, every `Render` override of the
+visible canvases is timed, the step and assessment landings are marked, and each `Settle` turn records its allocation and
+GC counts. A second scratch layer (`probe2.py`, one run) splits `RefreshPanes`, `RefreshViews` and the strip's report.
+**The runtime invocation lists confirm section 1.3:** `Changed` reaches `ShellHost`, `ModelArea`, `PlanCanvas`,
+`ElevationView` (two instances) in the worst turn; `SectionChanged` reaches `ShellHost` and `ModelArea`.
+
+### 2.1 Alone runs with the probe (every run quoted)
+| run | value (worst release block) | release-block median | load | result |
+|---|---|---|---|---|
+| 1 | 69.39 ms | 63.45 ms | 1.82 | FAIL (quiet) |
+| 2 | 118.47 ms | 63.87 ms | 0.44 | FAIL (quiet) |
+| 3 | 93.12 ms | 62.59 ms | 0.47 | FAIL (quiet) |
+| split | 112.99 ms | - | 0.37 | FAIL (quiet; `probe2`) |
+
+Quoted: `FAIL Readiness_SectionReleaseFreeze_Under50Ms Exception: Readiness_SectionReleaseFreeze_Under50Ms 69.39 ms is over
+50 ms at load 1.82 (gate 3)`. The worst turn is always the one in which the step lands; when the assessment is fast its
+landing joins the same turn.
+
+### 2.2 The worst turn of each run, in time order (parts contiguous; ms)
+| part | run 1 (69.39) | run 2 (118.47) | run 3 (93.12) |
+|---|---|---|---|
+| step landing, `SectionChanged` alone: `ShellHost.OnSectionChanged` (strip step report) | 10.31 | 4.57 | 10.15 |
+| same: `ModelArea.OnSectionChanged` (full refresh; editor bind inside) | 11.83 | 58.26 (gen2 GC in this turn) | 15.01 |
+| gap before the "Checking..." `Notify` | 0.9 | 11.3 | 1.2 |
+| "Checking..." `Notify`: `ShellHost` pane refresh | 12.55 | 12.80 | 14.76 |
+| same: `ModelArea` refresh **again** | 3.08 | 2.51 | 5.60 |
+| same: `PlanCanvas.UpdatePlan` + 2 x `ElevationView.Update` | 0.60 | 0.60 | 0.67 |
+| layout (gap to the first render) | 6.0 | 7.1 | 4.9 |
+| render 1: `SectionCanvas` / `PlanCanvas` / elevation overlays / cues | 9.44 / 1.70 / 1.32 / 0.34 | 9.59 / 1.78 / 1.41 / 0.3 | 11.07 / 1.86 / 1.52 / 0.3 |
+| assessment landing `NotifySection`: panes / `ModelArea` / plan + elevation | 4.18 / 3.77 / 0.58 | 3.38 / 3.01 / 0.45 | 6.16 / 5.50 / 1.74 |
+| render 2 in the same turn: `SectionCanvas` / `PlanCanvas` / overlays | - (next turn) | - (next turn) | 4.84 / 2.38 / 1.53 |
+| **named parts, layout included** | **65.7 of 69.39 (95 %)** | **105.8 of 118.47 (89 %; the 11.3 ms gap is not attributed)** | **88.0 of 93.12 (95 %)** |
+| allocated on the UI thread; GC gen0/1/2; pause | 47.9 MB; 7/2/0; 12.7 | 47.8 MB; 8/2/1; 12.5 | 49.2 MB; 7/2/0; 10.4 |
+
+Inside the parts (`probe2` run, worst turn 63.48 ms): strip report 5.74; `SectionModeEditor.Bind` 8.04 (step), 1.00
+(assessment); `Setup.RefreshFromSession` 0.84 on **each** of the 3 `ModelArea` refreshes (2.4 MB each); Properties 6.49
+(rebinds: `Section.Draft` is in its key); Browser 1.49; Points 2.54 then 0.67; Layers 0.87 then 1.82; strip items 0.52;
+activity rail 1.79 then 0.52. Run 2 of that layer had Properties 37.58 and Browser 31.08 ms in one turn (gen2 GC):
+outliers of the same size as R2's.
+
+**What is left after S, S2 and the Z caches.** `Planform` and the channel/section caches no longer show: plan and
+elevation update in 0.6 ms and render in 3 ms. The turn is now the section editor's own work (strip report 5-10,
+editor bind 7-8, `SectionCanvas` 8.5-11), the panes (Properties 6.5, the rest 6-8), two to three `ModelArea` refreshes,
+one layout, and 10-13 ms of GC pause inside them.
+
+### 2.3 Drain before (G2 probe, 3 quiet runs)
+| run | load | longest drain turn | total UI-thread ms (4 drains) |
+|---|---|---|---|
+| 1 | 0.48 | 64.10 | 1163.90 |
+| 2 | 0.45 | 63.51 | 1173.71 |
+| 3 | 0.44 | 58.92 | 1165.43 |
+
+Spread of the totals: 9.81 ms. Counts from release to idle, identical in every release of every run: 2 `ShellHost`
+pane refreshes, 3 `ModelArea` refreshes (2 on `Changed`, 1 on `SectionChanged`; the assessment's `SectionChanged` is
+skipped by `ChangedFollows`), 2 `PlanCanvas.UpdatePlan`, 4 `ElevationView.Update`, 3 `SectionCanvas`, 2 `PlanCanvas` and
+4 elevation-overlay renders. Nothing runs after idle: the 1 s tail adds no busy turn, so `Settle` misses no deferred work
+on main.
+
+## 3. The cut: not made - the floor needs a forbidden lever
+**Skippable by input key** (inputs unchanged within the turn; G3 rule): the second `ModelArea` refresh of the step landing
+(2.5-5.6 ms; between `SectionChanged` and the "Checking..." `Notify` only the status slot changed, Inferred from
+`ApplySectionStepAsync` and `AssessCurrentSectionAsync`), `Setup.RefreshFromSession` twice of three (1.7 ms, 4.8 MB),
+Layers and the activity rail at the assessment landing (0.5-1.8 each), plan and elevation at the assessment landing
+(0.6 + about 3.3 of render, mostly in the next turn). Sum: **about 8-14 ms** of a 58-69 ms typical worst turn.
+**Not skippable** (their keys change on a step, or G4/M5 needs them at the landing): strip report 5-10, editor bind 7-8,
+`SectionCanvas` 8.5-11, Properties 6.5, Browser and Points 2-4, layout 5-7, the mode bar at the landing 3-5.5, and the GC
+pause 10-13 ms that runs inside them. That floor is **about 48-60 ms** in one turn.
+
+So the keyed cut leaves about 50-60 ms for the typical first release, over 50 ms, and run 2's 118 ms outlier is far over
+(arithmetic over measured parts, Inferred as in R2 section 4: it assumes the other parts do not change). Y's rule needs 3
+of 3 consecutive quiet alone runs ≤ 50 ms. Under G1 and Ruling 300 the remaining levers are forbidden to this track: moving
+the assessment landing or a pane refresh to a later turn (async deferral, Ruling 292 and G2), a GC or tiering change, or
+a budget change. A decision request went to the owner (section 4) and the track stopped there, as the plan requires.
+
+## 4. Decision request and state
+- `req-01M9B0FEV345V04R0H192NS636` to `claude-followups3-owner` (deadline 3600 s). Options: **A** keep the line, commit
+  this attribution, register the keyed sub-cuts (about 8-14 ms) as a follow-up with the G4 proof shape; **B** an operator
+  lever: the assessment landing and its panes in their own turn (async deferral, against Ruling 292); **C** an operator
+  ruling on the budget; **D** GC or tiering config (Ruling 300: no until a capture names the cause). Recommendation A.
+  Fallback at the deadline: A, provisionally.
+- No product or test source changed on this branch; every probe was reverted (`git status` shows only this note).
+- `tests/readiness-known-failures.txt` is unchanged: the line stays, the pin in `tools/readiness-ring.sh` stays 1.
+- Not run, because no cut was made: the count and fidelity checks, mutants M1-M6, the "after" drain, clearance runs and
+  rings, the close gates.

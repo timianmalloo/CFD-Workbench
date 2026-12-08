@@ -22123,7 +22123,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "750a07087fa0183fb8074955bdd86764211be3ac27af1c5295f7b5ddf90bb98e"
+      "sourceSha256": "3e891948901964fae726688583ae24adebcc7ca4f10e6f58293659c178901d34"
     },
     {
       "id": "proof-track-k-readiness",
@@ -28587,5 +28587,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "e48e88a7fe848dcebee8f9b2175091804ed5cac4acf93fdc6108e60f9cb6e3d6"
+  "graphSha256": "068593ce01f93b430a7336ed4a8d98654cb1b3290e068d8fc2a05455398f5c35"
 };
