@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T08:49:13Z",
+  "generated": "2026-12-08T09:38:41Z",
   "audit": [
     {
       "actor": null,
@@ -48788,6 +48788,30 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T08:38:51Z",
       "duration_seconds": 622.0
+    },
+    {
+      "id": "al-01M9AGA0KZXBYGBFVFWEGN86RV",
+      "shortname": "track-u-stall-wait-reason",
+      "datetime": "2026-12-08T09:38:41Z",
+      "session": "track-u",
+      "prompt": "Track U of docs/coordination/controller-and-stall-followups.md (D10-D12): measure the gesture-frame stall rate at main 1337c0b6 under P's gate-shaped reproducer, classify the UI thread's wait reason by ThreadState/WaitReason sampling with planted controls, fix only our own lock or continuation.",
+      "summary": "Rules committed first (b95d914c). Not elevated, so no wpr; sampling only. Controls 5/5 classed (spin needed Highest/600 ms; AboveNormal/400 ms made no stall). 17 G runs, 5 stalls, all keyboard nudge, 275-330 ms overrun, all wait(ExecutionDelay): GC 3-4 %, sync 0 ms, RunJobs 9-11 %. Rate 5/17 vs P 5/10 p=0.415, vs 2/16 p=0.398. No code changed: nothing under src sleeps; sleeper unnamed, needs elevated wpr. Seen once each: Planform_MemoEqualsFreshBuild_ByContent and T_TC_PaneRefresh fails under load.",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-u-stall-wait/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Name the UI thread's wait reason at the gesture-frame stall at main 1337c0b6 (D10-D12)",
+      "done_when": "Rules committed before runs; each class's control classed; >=5 stalls classified or 'not classified'; rate with Fisher p; proof note, register entry and audit entry committed",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-08T08:50:00Z",
+      "duration_seconds": 2921.0
     }
   ],
   "changes": [
