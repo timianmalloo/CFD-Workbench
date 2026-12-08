@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T09:38:41Z",
+  "generated": "2026-12-08T09:40:56Z",
   "audit": [
     {
       "actor": null,
@@ -48812,6 +48812,35 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-08T08:50:00Z",
       "duration_seconds": 2921.0
+    },
+    {
+      "id": "al-01M9AGE46CQRGJXRDZ9TP862VZ",
+      "shortname": "join-track-u-stall-wait",
+      "datetime": "2026-12-08T09:40:56Z",
+      "session": "claude-followups3-owner",
+      "prompt": "the join of perf/gesture-stall-wait-reason into main",
+      "summary": "Track U (docs only): rules first (b95d914c); not elevated, so UI-thread ThreadState/WaitReason sampling only. D11 controls 5/5 classed correctly (spin control needed Highest/600 ms). Stall rate at main 1337c0b6 5/17 runs, not different from P (Fisher p 0.415 / 0.398). All 5 stalls in the keyboard nudge, overrun 275-330 ms, GC 3-4 %, sync 0 ms, RunJobs 9-11 %, samples ExecutionDelay: wait(ExecutionDelay) 5/5. Nothing under src/ sleeps; the sleeper is in the runtime or a dependency (Inferred); naming it needs an elevated wpr capture. Seen under load: Planform_MemoEqualsFreshBuild_ByContent failed once (memo != fresh), T_TC_PaneRefresh once. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-u-stall-wait/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join perf/gesture-stall-wait-reason into main locally (coordination-controller-and-stall-followups)",
+      "done_when": "merge committed on main, gates green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-08T09:39:37Z",
+      "duration_seconds": 79.0
     }
   ],
   "changes": [
