@@ -4241,9 +4241,17 @@ public sealed class WorkbenchController : IDisposable
         {
             var outcome = await Task.Run(action);
             if (CommitLandingHold is { } hold) await hold();
-            if (!ReferenceEquals(session, captured) || stateVersion != version) return outcome;
+            if (!ReferenceEquals(session, captured)) return outcome;
+            // The action committed on the pool, so the session moved even when newer state superseded this command (stateVersion
+            // moved during the await). Inspection follows it before the finally's Notify, and the accepted sampling restarts for
+            // the moved source; the newer state keeps its status and selection.
             Inspection = session.InspectAccepted();
             UpdateEstimates();
+            if (stateVersion != version)
+            {
+                _ = RefreshAcceptedAsync(preserveStatus: true);
+                return outcome;
+            }
             var committed = (CommitOutcome.Committed)outcome;
             Status = committed.Report;
             if (committed.ClearPointSelection) queuedSelection = new Selection.Foil();
