@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T04:45:09Z",
+  "generated": "2026-12-08T04:56:25Z",
   "audit": [
     {
       "actor": null,
@@ -48363,6 +48363,35 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-08T04:09:34Z",
       "duration_seconds": 2135.0
+    },
+    {
+      "id": "al-01M9A0560AB14317NZSV1NHGEJ",
+      "shortname": "join-track-r1-view3d",
+      "datetime": "2026-12-08T04:56:25Z",
+      "session": "claude-followups2-owner",
+      "prompt": "the join of perf/view3d-readiness-budgets into main",
+      "summary": "Track R1: CameraStep failed alone on main (14.46 ms at load 0.41): ElevationView.OnKeyDown built the planform for a null check; now reads Inspection (10/10 alone, worst 0.60 ms). Orbit p95 37.49 ms at quiet load: every frame rebuilt the edge dictionary (8.95 MB/frame, gen2 every 1-2 frames); the edge list is cached with the mesh, render hash identical over 424 builds; alone 16.4-22.5 ms, rings 8.3-9.1 ms. Both lines removed from known failures (pin 1). WindowRenderPlan3d margin 3.5-5.5 -> 6.4-14.0 ms. Cube flake 0/30, ~1 in 54 overall, registered. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/track-r1-view3d/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join perf/view3d-readiness-budgets into main locally (coordination-readiness-and-frame-followups)",
+      "done_when": "merge committed on main, gates and readiness step green, not pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-08T04:45:59Z",
+      "duration_seconds": 626.0
     }
   ],
   "changes": [
