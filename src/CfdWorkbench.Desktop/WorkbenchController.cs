@@ -261,6 +261,9 @@ public sealed class WorkbenchController : IDisposable
     private bool gestureFrameScheduled;
     private readonly List<double> gestureUpdateTimes = new();
     private readonly List<double> gestureEstimateTimes = new();
+    private readonly List<string> gestureEstimateErrors = new();
+    /// <summary>The estimate a gesture frame computes; a check replaces it to fail one frame.</summary>
+    internal Func<byte[], string, long, WingEstimates> EstimateOf { get; set; } = WingEstimates.From;
     private long gestureStarted;
     private int gestureFrames;
     private int gestureClamped;
@@ -3197,6 +3200,7 @@ public sealed class WorkbenchController : IDisposable
         gestureClampReason = null;
         gestureUpdateTimes.Clear();
         gestureEstimateTimes.Clear();
+        gestureEstimateErrors.Clear();
         fanoutWindow = null;
         heldFanout.Clear();
         gestureStarted = Stopwatch.GetTimestamp();
@@ -3380,8 +3384,13 @@ public sealed class WorkbenchController : IDisposable
         else RecordGroupFrame(frame, target);
         if (unchanged) return;
         timer.Restart();
-        try { Estimates = WingEstimates.From(draft.Bytes, "preview", draft.Generation); }
-        catch { Estimates = null; }
+        // A frame whose estimate fails shows none, never the last good one; its code goes into the gesture summary (Q-9).
+        try { Estimates = EstimateOf(draft.Bytes, "preview", draft.Generation); }
+        catch (Exception error)
+        {
+            Estimates = null;
+            gestureEstimateErrors.Add(error is ContractError contract ? contract.Code : error.GetType().Name);
+        }
         gestureEstimateTimes.Add(timer.Elapsed.TotalMilliseconds);
         using var reads = frameReads.Begin();
         GestureCrossing = Gesture == GestureState.Dragging && gesturePoint is { Curve: "leading" or "trailing" } dragged &&
@@ -3828,7 +3837,9 @@ public sealed class WorkbenchController : IDisposable
             updateP95Ms: Percentile95(gestureUpdateTimes), estimatesP95Ms: Percentile95(gestureEstimateTimes),
             editKind: "gesture", operationId: gestureOperationId,
             curveFamily: gesturePoint is null ? null : Channels.Family(gesturePoint.Curve), threeDVisible: ThreeDVisible,
-            fanout: LastGestureFanout);
+            fanout: LastGestureFanout,
+            estimateErrors: gestureEstimateErrors.Count == 0 ? null
+                : string.Join(",", gestureEstimateErrors.GroupBy(code => code).Select(group => $"{group.Key} x{group.Count()}")));
     }
 
     /// <summary>What each held frame of the last gesture fanned out to (the <c>gesture.end</c> <c>fanout</c> field); null

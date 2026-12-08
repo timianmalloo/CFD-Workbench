@@ -42,6 +42,7 @@ public static class TipCornerDesktopTests
         DesktopChecks.Check("T_TC_11_PaneTipChordIsTheFlatEdgeCornerChordTyped", CheckTipChordIsFlat);
         DesktopChecks.Check("T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged", CheckMovingDragWrites);
         DesktopChecks.Check("T_TC_PaneRefresh_StatusIconWrittenOnKindChangeOnly", CheckStatusIconWrites);
+        DesktopChecks.Check("T_TC_FrameReads_EveryEditKindMatchesFromScratch", CheckFrameReadsFromScratch);
     }
 
     /// <summary>The wall-clock ceilings (Ruling 291), in their own mode: the harness runs it in the serial tail, alone.</summary>
@@ -818,6 +819,164 @@ public static class TipCornerDesktopTests
         finally
         {
             recorder.Dispose();
+            window.Close();
+        }
+    }
+
+    /// <summary>
+    /// Track Q, TA C8: after every edit kind, and inside every drag frame's broadcast, the estimates equal a from-scratch
+    /// WingEstimates.From of the bytes the frame shows (bit for bit) and the frame's accepted-state reads equal the session's.
+    /// Rows: drag frames, a recovery capture between frames, a failed frame estimate (none shown, its code in gesture.end),
+    /// release, undo, redo, field entry, add point, tip-mode change, Esc-cancel, and a second source dragged to the same
+    /// draft generation as the first.
+    /// </summary>
+    private static void CheckFrameReadsFromScratch()
+    {
+        var controller = new WorkbenchController();
+        Pump(controller.OpenExampleAsync());
+        var window = new MainWindow(new PreferenceStore(TestTemp.NewDirectory("frame-reads-prefs-"), () => new ProjectStore()), null, controller);
+        var rows = new List<string>();
+        var failures = new List<string>();
+        int inFrame = 0;
+        string? inFrameMismatch = null;
+        static string Bits(WingEstimates? estimates) => estimates is null ? "none" : string.Join(",", typeof(WingEstimates).GetProperties()
+            .Where(property => property.PropertyType == typeof(double))
+            .Select(property => BitConverter.DoubleToInt64Bits((double)property.GetValue(estimates)!).ToString("X16", System.Globalization.CultureInfo.InvariantCulture)));
+        string? ReadsDiffer()
+        {
+            var session = controller.ActiveSession;
+            var view = session.Snapshot();
+            if (controller.HasRecovery != (view.Recovery is not null)) return "HasRecovery";
+            if (controller.AcceptedSource != Encoding.UTF8.GetString(view.Source)) return "AcceptedSource";
+            if (controller.CompareRuns.Runs.Count != session.ReadRuns().Runs.Count) return "runs";
+            if (controller.HasNotebookSession != (controller.IsNotebook || session.ReadNotebookSession() is not null)) return "notebook";
+            return null;
+        }
+        // A pane inside the frame's broadcast: its reads must be the session's (the in-frame half of every drag row).
+        void Observe()
+        {
+            if (controller.Gesture != GestureState.Dragging) return;
+            inFrame++;
+            inFrameMismatch ??= ReadsDiffer();
+        }
+        void Row(string name, bool preview)
+        {
+            var session = controller.ActiveSession;
+            WingEstimates? scratch;
+            try
+            {
+                scratch = preview && controller.Draft is { } shown ? WingEstimates.From(shown.Bytes, "preview", shown.Generation)
+                    : WingEstimates.From(session.Snapshot().Source, "accepted", 0);
+            }
+            catch (ContractError) { scratch = null; }
+            bool same = Bits(controller.Estimates) == Bits(scratch);
+            string? reads = ReadsDiffer() ?? inFrameMismatch;
+            rows.Add($"{name}: estimates {(same ? "same" : "DIFFER")}, reads {reads ?? "same"}");
+            if (!same || reads is not null) failures.Add($"{name} ({(same ? "" : "estimates ")}{reads})");
+            inFrameMismatch = null;
+        }
+        PlanCanvas Canvas() => ((ShellHost)window.Content!).GetVisualDescendants().OfType<PlanCanvas>().First();
+        // Presses the LE's last interior point and moves it aft in frames; returns the pointer, the canvas and the end point.
+        (Pointer Pointer, PlanCanvas Canvas, Point End) Drag(int frames, string label, Action<int>? between = null)
+        {
+            var canvas = Canvas();
+            var point = controller.Planform!.Leading.Points[^2];
+            canvas.SelectPoint(new PointRef("leading", point.Id), false, false);
+            Settle(window);
+            var start = canvas.ScreenPoint(point);
+            var end = canvas.ScreenPoint(point with { Ordinate = point.Ordinate + 0.010 });
+            var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true);
+            Press(canvas, pointer, start);
+            Settle(window);
+            for (int step = 1; step <= frames; step++)
+            {
+                between?.Invoke(step);
+                Move(canvas, pointer, start + (end - start) * (step / 16.0));
+                Dispatcher.UIThread.RunJobs();
+                controller.FlushGestureFrame();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                if (controller.Gesture == GestureState.Dragging && controller.GestureLimit is null && controller.EstimateOf == (Func<byte[], string, long, WingEstimates>)WingEstimates.From)
+                    Row($"{label} frame {step}", preview: true);
+            }
+            return (pointer, canvas, end);
+        }
+        controller.Changed += Observe;
+        try
+        {
+            window.Show();
+            Settle(window);
+            Ready(controller, window);
+            if (Pump(controller.ApplyTipCornerRadiusAsync("leading", 0.040)) is not CommitOutcome.Committed)
+                throw new InvalidOperationException("fixture: LE 40 mm");
+            Ready(controller, window);
+            Row("fixture", preview: false);
+            // A recovery capture between frames 9 and 10 is a session write: frame 10 must read it, not frame 9's view.
+            // Frame 12's estimate fails: the frame shows none, never frame 11's, and the code reaches gesture.end.
+            var drag = Drag(14, "drag", step =>
+            {
+                if (step == 10) controller.ActiveSession.CaptureRecovery();
+                controller.EstimateOf = step == 12 ? (_, _, _) => throw new ContractError("DSL-PATCH") : WingEstimates.From;
+                if (step == 13)
+                {
+                    bool none = controller.Estimates is null;
+                    rows.Add($"failed frame estimate: {(none ? "none shown" : "a value shown")}");
+                    if (!none) failures.Add("failed frame estimate showed a value");
+                }
+            });
+            controller.EstimateOf = WingEstimates.From;
+            Row("after a recovery capture mid-drag", preview: true);
+            Release(drag.Canvas, drag.Pointer, drag.End);
+            WaitIdle(controller, window);
+            Row("release", preview: false);
+            string? codes = CfdWorkbench.Desktop.Shell.ShellEvents.Read().LastOrDefault(item => item.Name == "gesture.end")?.EstimateErrors;
+            rows.Add($"gesture.end estimate errors: {codes ?? "none"}");
+            if (codes != "DSL-PATCH x1") failures.Add($"gesture.end estimate errors '{codes}', expected 'DSL-PATCH x1'");
+            controller.Undo();
+            WaitIdle(controller, window);
+            Row("undo", preview: false);
+            controller.Redo();
+            WaitIdle(controller, window);
+            Row("redo", preview: false);
+            _ = Pump(controller.ApplySpanAsync("1.3"));
+            WaitIdle(controller, window);
+            Row("field entry (span)", preview: false);
+            _ = Pump(controller.ApplyPointCommandAsync(new PointCommand.AddPoint("trailing", 0.5)));
+            WaitIdle(controller, window);
+            Row("add point", preview: false);
+            _ = Pump(controller.ApplyTipCapAsync("open"));
+            WaitIdle(controller, window);
+            Row("tip-mode change", preview: false);
+            _ = Drag(8, "cancelled drag");
+            long generationA = controller.Draft?.Generation ?? -1;
+            _ = Pump(controller.EndGestureAsync(GestureEnd.Escape));
+            WaitIdle(controller, window);
+            Row("Esc-cancel", preview: false);
+            // A second source, dragged to the same draft generation: every value must be its own, never the first source's.
+            var opened = Pump(controller.OpenAsync(Path.GetFullPath("docs/examples/foildsl/foil-basic.foil")));
+            if (opened is OpenOutcome.NeedsIds ids)
+            {
+                string withIds = Path.Combine(TestTemp.NewDirectory("frame-reads-second-"), "second.foil");
+                File.WriteAllBytes(withIds, ids.Candidate);
+                opened = Pump(controller.OpenAsync(withIds));
+            }
+            if (opened is not OpenOutcome.Opened)
+                throw new InvalidOperationException($"fixture: open foil-basic: {opened}");
+            Ready(controller, window);
+            Row("second source opened", preview: false);
+            var second = Drag(8, "second source");
+            rows.Add($"same generation: first {generationA}, second {controller.Draft?.Generation}");
+            if (controller.Draft?.Generation != generationA) failures.Add($"the second drag reached generation {controller.Draft?.Generation}, not {generationA}");
+            Release(second.Canvas, second.Pointer, second.End);
+            WaitIdle(controller, window);
+            Row("second source release", preview: false);
+            Console.WriteLine($"MEASURE frame reads from scratch: {rows.Count} rows, {inFrame} in-frame reads checked; " + string.Join(" | ", rows));
+            if (inFrame < 10) failures.Add($"only {inFrame} in-frame observations");
+            if (failures.Count > 0) throw new InvalidOperationException(string.Join("; ", failures));
+        }
+        finally
+        {
+            controller.Changed -= Observe;
             window.Close();
         }
     }
