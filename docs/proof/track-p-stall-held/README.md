@@ -75,3 +75,83 @@ Release builds, one agent alone on the machine. Logs live in the session scratch
   `claude-followups2-owner`, not applied.
 
 ## 2. Results
+
+### C7 - the held rise: nothing separates the trees
+B and A alternated run by run, 6 runs each per condition, 2026-12-07. Load is the machine's busy CPU share over the run.
+
+| condition | tree | held p95 per run (ms) | median | free p95 median | load per run (%) |
+|---|---|---|---|---|---|
+| Q | B `43b446e8` | 14.48, 14.75, 14.80, 15.65, 14.65, 15.83 | 14.78 | 126.99 | 10.1, 10.7, 12.0, 11.7, 11.4, 11.1 |
+| Q | A `3e4c21e7` | 15.19, 14.47, 16.32, 17.46, 14.80, 15.14 | 15.16 | 114.26 | 10.8, 11.7, 10.9, 11.1, 11.1, 11.1 |
+| G | B `43b446e8` | 17.71, 18.45, 16.68, 16.34, 17.51, 17.34 | 17.43 | 131.02 | 75.3, 76.2, 74.8, 75.1, 75.7, 74.6 |
+| G | A `3e4c21e7` | 17.86, 17.68, 16.41, 18.10, 18.77, 18.82 | 17.98 | 129.26 | 76.4, 75.1, 75.4, 75.5, 76.1, 75.6 |
+
+- **Q:** U = 23.5, exact one-sided p = 0.208, median difference +0.39 ms. Does not separate.
+- **G:** U = 27, exact one-sided p = 0.090, median difference +0.55 ms, load difference +0.4 points. Does not separate.
+- **Verdict.** Track M does not raise the held frame by the rule. Neither condition passes either test: p > 0.025, and the
+  median gap is under 1.0 ms. No commit was reverted, and nothing was fixed.
+- **The held-frame split is unchanged.** A held frame's median update is 7.4–8.6 ms and its median render 5.3–6.2 ms, on
+  both trees and in both conditions.
+- **The free frame is faster after M.** In Q the free p95 median is −12.7 ms, as track M measured.
+- **Gate load explains most of the "rise".** The same tree moves +2.7 ms (B) and +2.8 ms (A) at the median between Q and
+  G. Across the 12 G runs, held p95 spans 16.34–18.82 ms. M's join reading of 20.72 ms is above every G run here, so it
+  is a tail of the gate's load, not of M's code (Inferred: one reading, and its load was not recorded).
+- **The ceiling stays at 20.9 ms.** G's worst run is 18.82 ms, 2.1 ms of headroom. A gate red on the held ceiling still
+  needs its load read first.
+
+### C6 - the stall: the scheduler class, 5 of 5
+The probed build ran 10 G runs, stopping at the fifth stall. The load was 75.2–76.1 % in every run.
+
+| run | gesture, frame | wall (ms) | entry call (ms) | overrun (ms) | GC pause (share) | gen 0/1/2 | excess UI CPU (share) | class |
+|---|---|---|---|---|---|---|---|---|
+| 1 | twist lane, 6 | 501.1 | 490.6 | 467.3 | 43.2 (9 %) | +7/+1/+0 | 15.7 (3 %) | scheduler |
+| 2 | keyboard nudge, 6 | 521.4 | 509.7 | 475.3 | 47.4 (10 %) | +9/+1/+0 | 31.3 (7 %) | scheduler |
+| 4 | twist lane, 6 | 522.7 | 353.0 | 488.6 | 48.7 (10 %) | +8/+2/+1 | 15.7 (3 %) | scheduler |
+| 8 | twist lane, 5 | 552.9 | 468.1 | 513.8 | 49.6 (10 %) | +6/+1/+0 | −15.7 (−3 %) | scheduler |
+| 10 | twist lane, 4 | 531.9 | 469.6 | 497.7 | 48.7 (10 %) | +6/+1/+0 | 31.3 (6 %) | scheduler |
+
+- **Verdict by the rule: the scheduler, 5/5 (100 %).** GC: 0/5. Our own work: 0/5.
+  - The GC pause is 9–10 % of the overrun.
+  - The UI thread's excess CPU is −3 to 7 %.
+  - The thread-pool queue was 0 at the start and end of every stalled frame. The dispatcher queue depth was 2 at both
+    ends.
+  - For about 450 ms the UI thread was not running our code, while the wall clock ran.
+- **Where it sits.** All five stalls are inside the controller entry call: `UpdateGesture` with `FlushGestureFrame`, or
+  `Nudge`. None is in `Settle`. Over the 40 gesture probes, the median of each gesture's frames averaged 38.6 ms.
+- **What the class cannot tell (Flagged).** "Scheduler" here means *not running our code*. The probe cannot separate a
+  runnable thread starved of a core from a thread blocked in a wait, such as a GPU or driver sync, I/O or a lock.
+  - The overrun is nearly constant at 467–514 ms, with no shorter or longer stalls. That fits a fixed wait better than
+    random starvation on 20 processors at 75 % load (Inferred).
+  - The next measurement is a wait-reason capture at the stall: ETW context switches (ready time and wait reason), or a
+    stack sample of the UI thread when a frame passes 250 ms.
+- **CPU resolution.** `GetThreadTimes` counts in 15.6 ms ticks, so each CPU figure is ±15.6 ms. That is ±3 % of a
+  480 ms overrun, which cannot move a stall across the 50 % line.
+- **Stall rate.**
+  - With the probe: 5 stalled frames in 10 runs. Five runs had one stall each.
+  - Without the probe: B's fan-out check failed 0 of 6 times in its G runs. Track M2's 10 G runs failed 2 times. Pooled,
+    that is 2 stalls in 16 runs.
+  - Fisher's exact test on runs with a stall (5/10 against 2/16) gives two-sided p ≈ 0.07, so the two rates are not
+    shown to differ.
+  - The proxy can also undercount: a frame over 250 ms fails the check only if the surface timer is armed in it.
+- **Levers.**
+  - A GC lever (server or non-concurrent GC) is not indicated, because GC is 10 % of the overrun.
+  - No defect in our own work is shown, so there is no fix.
+  - Raising the UI thread's priority would change the product, and would not help a blocked wait. It went to the owner as
+    decision request `req-01M99RH3GYJZZNBCCF4GC3QVVS`, recommending option A: no product lever until the wait reason
+    is measured. Ruling 296 already keeps a stalled frame to one broadcast.
+- **Probe overhead.** The probed build's held p95 in G was 14.66–18.50 ms (median 16.83), within the range of B and A
+  above. The probe sits only in the fan-out check.
+
+### Scripts
+| script | what it reproduces |
+|---|---|
+| `setup.sh <logdir> <name=commit>...` | detached worktrees `/d/Projects/CFD-P-<name>`, built Release, plus the Core harness co-load |
+| `heldab.sh <logdir> <label> <Q\|G> <n> <name=tree>...` | alternating runs. Each row records held and free p95, update and render medians, load, wall time, fan-out verdict and probe stalls |
+| `load.py` | the machine's busy CPU share between two `GetSystemTimes` snapshots |
+| `mw.py <tsv> --cond --hi --lo` | the C7 rule: exact one-sided Mann-Whitney, median gap, load guard |
+| `probe.py <tree>` | plants the C6 probe in a scratch tree's `GestureFanoutTests.cs`. It is never committed. `CFD_PROBE_MS` lowers the 250 ms print threshold, for a smoke check only |
+| `stallrun.sh <logdir> <label> <tree>` | probed G runs until 5 stalls or 20 runs |
+| `stall.py <log>...` | the C6 rule over the `PROBE stall` lines |
+
+### Gates and ceilings
+No product change landed, so the ceilings (held 20.9 ms, free 151.1 ms) and the A7 note stay as they are (step 3).
