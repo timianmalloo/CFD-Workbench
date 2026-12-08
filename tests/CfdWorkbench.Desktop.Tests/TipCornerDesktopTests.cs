@@ -41,6 +41,7 @@ public static class TipCornerDesktopTests
         DesktopChecks.Check("T_TC_ExportSummaryNamesTipCorners", CheckExportSummary);
         DesktopChecks.Check("T_TC_11_PaneTipChordIsTheFlatEdgeCornerChordTyped", CheckTipChordIsFlat);
         DesktopChecks.Check("T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged", CheckMovingDragWrites);
+        DesktopChecks.Check("T_TC_PaneRefresh_StatusIconWrittenOnKindChangeOnly", CheckStatusIconWrites);
     }
 
     /// <summary>The wall-clock ceilings (Ruling 291), in their own mode: the harness runs it in the serial tail, alone.</summary>
@@ -802,10 +803,8 @@ public static class TipCornerDesktopTests
             var failures = new List<string>();
             if (leastChanged < 1) failures.Add("positive control: a free drag frame changed no value");
             if (releaseSetupReads < 1) failures.Add("positive control: the release recorded no Setup read");
-            // The status strip (Shell/StatusStrip.axaml.cs) is outside track M's files: its writes are measured above and named as
-            // a follow-up, not asserted here. Every pane track M owns rewrites nothing unchanged.
-            int owned = unchanged.Count(item => !item.Contains(": StatusStrip/", StringComparison.Ordinal));
-            if (owned > 0) failures.Add($"{owned} unchanged-value writes in {sampled} free frames: {top}");
+            // Every pane, the status strip included (track Q), rewrites nothing unchanged.
+            if (unchanged.Count > 0) failures.Add($"{unchanged.Count} unchanged-value writes in {sampled} free frames: {top}");
             // A drag changes only the draft: the Setup state (the accepted revision's envelope, the setup record, the recipe status)
             // is read again by the release's refresh, not by each frame.
             if (frameSetupReads > 0) failures.Add($"{frameSetupReads} Setup session reads in {sampled} free frames, expected 0");
@@ -821,6 +820,31 @@ public static class TipCornerDesktopTests
             recorder.Dispose();
             window.Close();
         }
+    }
+
+    /// <summary>
+    /// Track Q: the status strip parses its kind icon only when the kind changes. A report of the same kind leaves the icon's
+    /// geometry as it was (no write); a report of another kind writes a new one (the positive control), and so does a return.
+    /// </summary>
+    private static void CheckStatusIconWrites()
+    {
+        var strip = new StatusStrip();
+        var icon = strip.FindControl<Avalonia.Controls.Shapes.Path>("StatusKindIcon") ?? throw new InvalidOperationException("no StatusKindIcon");
+        int writes = 0;
+        icon.PropertyChanged += (_, e) => { if (e.Property == Avalonia.Controls.Shapes.Path.DataProperty) writes++; };
+        strip.Show(new StatusReport("first", ReportKind.Info));
+        int afterFirst = writes;
+        var shown = icon.Data;
+        strip.Show(new StatusReport("second", ReportKind.Info));
+        if (writes != afterFirst || !ReferenceEquals(icon.Data, shown))
+            throw new InvalidOperationException($"a same-kind report wrote the icon {writes - afterFirst} times, expected 0");
+        strip.Show(new StatusReport("careful", ReportKind.Warning));
+        if (writes != afterFirst + 1 || ReferenceEquals(icon.Data, shown))
+            throw new InvalidOperationException($"positive control: a Warning after Info wrote the icon {writes - afterFirst} times, expected 1");
+        strip.Show(new StatusReport("back", ReportKind.Info));
+        if (writes != afterFirst + 2)
+            throw new InvalidOperationException($"positive control: Info after Warning wrote the icon {writes - afterFirst - 1} times, expected 1");
+        Console.WriteLine($"MEASURE status icon writes: same kind 0, kind changes 2 of 2");
     }
 
     /// <summary>
