@@ -1667,21 +1667,44 @@ public sealed class WorkbenchController : IDisposable
     public (SurfaceSide Side, double ChordX, double DeviationMeters, double LimitMeters)? SectionRefitRefusal { get; private set; }
     public (string Profile, double DeviationMeters, double LimitMeters, double Eta)? SectionMatchRefusal { get; private set; }
     public WingEstimates? Estimates { get; private set; }
-    public PlanformView? Planform => BuildPlanform();
+    /// <summary>
+    /// The plan view, memoised per <see cref="PlanformKey"/> on the UI thread (track S, Ruling 302): a release turn read it 33
+    /// times, each a parse and a whole-view build. A failed parse is not stored, so every read throws the same code.
+    /// </summary>
+    public PlanformView? Planform
+    {
+        get
+        {
+            Dispatcher.UIThread.VerifyAccess();
+            if (Inspection is not { } inspection) return null;
+            var key = PlanformKeyOf(inspection);
+            if (planformMemo is { } held && planformMemoKey == key) return held;
+            var view = BuildPlanform()!;
+            // An accepted view whose bytes the inspection's hash does not name (the session moved before Inspection followed)
+            // is returned and not kept, so a stored view always matches its key.
+            bool preview = !key.IsAnalysis && key.DraftBytes is not null;
+            if (preview || view.SourceHash == key.AcceptedHash) (planformMemoKey, planformMemo) = (key, view);
+            return view;
+        }
+    }
+
+    private PlanformKey planformMemoKey;
+    private PlanformView? planformMemo;
 
     /// <summary>
     /// Every input <see cref="BuildPlanform"/> reads (track S, docs/proof/track-s-planform-broadcast §1.5). The draft's bytes
     /// compare by reference: the session hands out a fresh array per draft record and nothing writes one in place. The
-    /// accepted source compares by its hash, because each snapshot decodes a new array.
+    /// accepted source compares by its session (an open swaps it before Inspection follows) and its hash, because each
+    /// snapshot decodes a new array.
     /// </summary>
-    private readonly record struct PlanformKey(string AcceptedHash, byte[]? DraftBytes, long DraftGeneration, bool IsAnalysis)
+    private readonly record struct PlanformKey(AuthoringSession Session, string AcceptedHash, byte[]? DraftBytes, long DraftGeneration, bool IsAnalysis)
     {
         public override string ToString() => string.Create(CultureInfo.InvariantCulture,
             $"{AcceptedHash[..Math.Min(12, AcceptedHash.Length)]}/{(DraftBytes is null ? "-" : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(DraftBytes).ToString("x", CultureInfo.InvariantCulture))}/{DraftGeneration}/{(IsAnalysis ? "analysis" : "cad")}");
     }
 
     private PlanformKey PlanformKeyOf(AcceptedInspection inspection) =>
-        new(inspection.Authored.Binding.SourceHash, draft?.Bytes, draft?.Generation ?? 0, IsAnalysis);
+        new(session, inspection.Authored.Binding.SourceHash, draft?.Bytes, draft?.Generation ?? 0, IsAnalysis);
 
     /// <summary>Test seam: called with the key of each <see cref="PlanformView"/> built, so a check counts builds per key.</summary>
     internal Action<string>? PlanformBuilt { get; set; }
