@@ -1,0 +1,3 @@
+{"agent": "claude-followups2-owner", "at": 1796698430.291548, "kind": "session-start", "path": "-", "seq": 1, "session": "track-q", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-perf-moving-frame-costs"}
+{"action": "add", "agent": "track-q", "at": 1796699069.7915282, "deadline_at": 1796702669.7915282, "id": "req-01M99SR7B0WWRX7HBHQF7GA2WF", "kind": "request", "path": "-", "seq": 2, "session": "track-q", "to": "claude-followups2-owner", "type": "request", "wi": "WI-0"}
+{"at": 1796699069.8050017, "from": "track-q", "kind": "decision-request", "mail_id": "mail-01M99SR7BDSQW93M2DYJDB9NBX", "ref": "req-01M99SR7B0WWRX7HBHQF7GA2WF", "session": "track-q", "to": "claude-followups2-owner", "type": "mail"}
