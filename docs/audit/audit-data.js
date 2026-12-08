@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T15:48:43Z",
+  "generated": "2026-12-08T15:53:29Z",
   "audit": [
     {
       "actor": null,
@@ -49658,6 +49658,21 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01M9B5R8FT9F0EC9BJTTD1GW3Q",
+      "shortname": "confirm rulings 303 and 304",
+      "datetime": "2026-12-08T15:53:28Z",
+      "session": "prompt-log",
+      "prompt": "confirm rulings 303 and 304",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
@@ -54269,6 +54284,24 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01M9B0FEV345V04R0H192NS636",
       "session": "claude-followups3-owner"
+    },
+    {
+      "id": "mail-01M9B5HH7HWV61V2P0N0X4QWZQ",
+      "ts": "2026-12-08T15:49:47Z",
+      "from": "claude-followups3-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M9B5HH75BC7EASNYANSMK8DW",
+      "session": "claude-followups3-owner"
+    },
+    {
+      "id": "mail-01M9B5HHKD7F7ABCJZXK07HZAM",
+      "ts": "2026-12-08T15:49:48Z",
+      "from": "operator",
+      "to": "claude-followups3-owner",
+      "kind": "ruling",
+      "ref": "req-01M9B5HH75BC7EASNYANSMK8DW",
+      "session": "operator"
     }
   ]
 };

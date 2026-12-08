@@ -2241,3 +2241,9 @@ Ruled by the owner (claude-followups3-owner) on 2026-12-08, option A, provisiona
 Operator decision, 2026-12-08, answering Ruling 306: option A, move the section step's Checking refresh off the release turn. Scope: only the shell broadcast (Notify) that publishes the Checking state after a section step or cursor move lands. The controller state (Section with FinishReason Checking) is still written in the landing turn, and the deferred broadcast reads current state when it runs, so a later assessment landing is never overwritten. Ruling 292 (no one-frame-lag coalescing for drags) and Ruling 300 (no UI-thread priority or GC-mode change) still hold; the 50 ms budget, the readiness check and the load gate are unchanged. Clearance per track Y's rule 1.1 plus the G2 drain rule (every drain turn, deferred work included, at or under 50 ms). Supersedes Ruling 306's operator-decides clause; the known-failures line is removed only when that clearance holds.
 
 - request: req-01M9B5HH75BC7EASNYANSMK8DW · ruled by: operator · at: 2026-12-08T15:49:48Z
+
+### Ruling 308 — Rulings 303 and 304 confirmed by the operator
+
+Operator decision, 2026-12-08: Rulings 303 and 304, ruled by the owner (claude-followups3-owner) under the overnight authorisation and pending operator review, are confirmed as ruled. Ruling 303 stands: track S joined only after its off-thread memo race and its pane-refresh regression were fixed (S2), and a background landing inside a gesture raises no Notify (Ruling 296's pattern). Ruling 304 stands: the --perf-ceilings limits come from the worst of every recorded run at the head plus 20 %, held 14.2 ms and free 138.1 ms (amending Ruling 291's worst-of-3-gates rule). Neither is provisional any longer. Ruling 306 is superseded by Ruling 307, not confirmed by this ruling.
+
+- request: req-01M9B5R9TB18AFKBZ6K4Y57WRK · ruled by: operator · at: 2026-12-08T15:53:29Z
