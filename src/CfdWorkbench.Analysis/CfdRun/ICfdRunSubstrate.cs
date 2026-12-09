@@ -32,7 +32,7 @@ public sealed record SubstrateStepRequest(
     TimeSpan? Timeout = null);
 
 /// <summary>
-/// One substrate step. <paramref name="PeakRssBytes"/> is read inside the distro (GNU time's ru_maxrss) and is null when
+/// One substrate step. <paramref name="PeakRssBytes"/> is read inside the distro (GNU time's ru_maxrss) and, like <paramref name="CpuSeconds"/>, is null when
 /// it was not recorded, never 0. The mesh fields come from the checkMesh log, the layer field and the polyMesh.
 /// </summary>
 public sealed record SubstrateProcessResult(
@@ -43,7 +43,7 @@ public sealed record SubstrateProcessResult(
     bool TimedOut,
     long DurationMs,
     int Ranks = 1,
-    double CpuSeconds = 0.0,
+    double? CpuSeconds = null,
     long? PeakRssBytes = null,
     MeshMetrics? ObservedMeshMetrics = null,
     CheckMeshSummary? CheckMesh = null,
@@ -191,6 +191,8 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
 
     private async Task<SubstrateProcessResult> MeshAsync(SubstrateStepRequest request, CancellationToken ct)
     {
+        if (File.Exists(Path.Combine(request.CaseDirectory, GmshCase.GeoPath)))
+            return await GmshMeshAsync(request, ct).ConfigureAwait(false);
         bool cfMesh = File.Exists(Path.Combine(request.CaseDirectory, "system", "meshDict"));
         (OpenFoamApp, IReadOnlyList<string>?)[] apps = cfMesh
             ?
@@ -199,7 +201,10 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
                     ["-angle", "30", OpenFoamCaseEmitter.CfMeshSurfacePath, OpenFoamCaseEmitter.CfMeshFeatureSurfacePath]),
                 (OpenFoamApp.CartesianMesh, null)
             ]
-            : [(OpenFoamApp.BlockMesh, null), (OpenFoamApp.SnappyHexMesh, ["-overwrite"])];
+            : File.Exists(Path.Combine(request.CaseDirectory, "system", "snappyHexMeshDict"))
+                ? [(OpenFoamApp.BlockMesh, null), (OpenFoamApp.SnappyHexMesh, ["-overwrite"])]
+                // The 2D-section case (Ruling 317): the C-grid is the whole mesh.
+                : [(OpenFoamApp.BlockMesh, null)];
         var done = new List<SubstrateProcessResult>();
         foreach (var (app, args) in apps)
         {
@@ -212,6 +217,38 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         }
         var check = await CheckMeshAsync(request, done, ct).ConfigureAwait(false);
         return check;
+    }
+
+    /// <summary>
+    /// The Gmsh route (Ruling 315 route b): gmsh meshes the staged .geo (prisms on the wing, tetrahedral core) to MSH 2.2,
+    /// gmshToFoam converts it, the patch types are set (gmshToFoam writes every patch as "patch"), then checkMesh. Gmsh
+    /// exits non-zero after any error it logs, even when it wrote a mesh, so a non-zero exit stops the step.
+    /// </summary>
+    private async Task<SubstrateProcessResult> GmshMeshAsync(SubstrateStepRequest request, CancellationToken ct)
+    {
+        string dir = request.CaseDirectory;
+        string msh = Path.Combine(dir, GmshCase.MeshPath);
+        string Wsl(string p) => hostOs == SetupOs.Windows ? SolverLauncherPolicy.ToWslPath(p) : p;
+        var done = new List<SubstrateProcessResult>();
+        var gmsh = await RunAppAsync(request, OpenFoamApp.Gmsh,
+            [Wsl(Path.Combine(dir, GmshCase.GeoPath)), "-3", "-format", "msh22", "-o", Wsl(msh)], ct).ConfigureAwait(false);
+        done.Add(gmsh);
+        if (gmsh.ExitCode != 0 || gmsh.Cancelled || gmsh.TimedOut) return Combine(done, gmsh);
+        var convert = await RunAppAsync(request, OpenFoamApp.GmshToFoam, [Wsl(msh)], ct).ConfigureAwait(false);
+        done.Add(convert);
+        if (convert.ExitCode != 0 || convert.Cancelled || convert.TimedOut) return Combine(done, convert);
+        string boundaryPath = Path.Combine(dir, "constant", "polyMesh", "boundary");
+        try
+        {
+            string boundary = ReadIfExists(dir, "constant", "polyMesh", "boundary")
+                ?? throw new ContractError("CFD-MESH-PATCHES", "gmshToFoam wrote no constant/polyMesh/boundary.");
+            File.WriteAllText(boundaryPath, GmshCase.SetPatchTypes(boundary));
+        }
+        catch (ContractError e)
+        {
+            return Combine(done, convert) with { FailureReason = e.Message };
+        }
+        return await CheckMeshAsync(request, done, ct).ConfigureAwait(false);
     }
 
     private async Task<SubstrateProcessResult> CheckMeshAsync(SubstrateStepRequest request, List<SubstrateProcessResult> before, CancellationToken ct)
@@ -314,7 +351,8 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     {
         string? wslHome = hostOs == SetupOs.Windows ? SolverLauncherPolicy.ToWslPath(request.HomeDirectory) : null;
         var stepArgs = new List<string>(typedArgs ?? []);
-        if (hostOs == SetupOs.Windows && !stepArgs.Contains("-case", StringComparer.Ordinal))
+        // Gmsh is not an OpenFOAM app and has no -case; its paths are absolute WSL paths.
+        if (hostOs == SetupOs.Windows && app != OpenFoamApp.Gmsh && !stepArgs.Contains("-case", StringComparer.Ordinal))
         {
             stepArgs.Add("-case");
             stepArgs.Add(SolverLauncherPolicy.ToWslPath(request.CaseDirectory));

@@ -83,10 +83,10 @@ public sealed record ResidualSummary(
     bool CriterionMet);
 
 public sealed record CfdRunResources(
-    long Cells,
+    long? Cells,
     int Ranks,
     double WallMs,
-    double CpuSeconds,
+    double? CpuSeconds,
     long? PeakRssBytes);
 
 public sealed record CfdCheckpointRecord(
@@ -120,7 +120,8 @@ public sealed record CfdRunRecord(
     ResidualSummary? ResidualSummary,
     CfdRunResources Resources,
     CfdCheckpointRecord? Checkpoint,
-    IReadOnlyList<CfdRunStateEvent> Events)
+    IReadOnlyList<CfdRunStateEvent> Events,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdSectionSummary? Section = null)
 {
     /// <summary>Derived current state (DM7): always the last event in the append-only transition log.</summary>
     [JsonIgnore]
@@ -372,9 +373,10 @@ public static class CfdRunRecords
         RequireHash(run.Water.TableHash);
         RequireFinite(run.Water.TemperatureC, run.Water.SalinityGPerKg, run.Water.Rho, run.Water.Nu, run.Water.Pv,
             run.Op.Speed, run.Op.PAtm, run.Op.AlphaDeg, run.Reference.SRef, run.Reference.BRef, run.Reference.CRef,
-            run.Resources.WallMs, run.Resources.CpuSeconds);
+            run.Resources.WallMs);
+        RequireFinite(run.Resources.CpuSeconds);
         RequireFinite(run.Op.HRef, run.Op.Load);
-        Guard.Require(run.Resources.Cells >= 0 && run.Resources.Ranks >= 0 && run.Resources.PeakRssBytes is null or >= 0, "DOC-SCHEMA");
+        Guard.Require(run.Resources.Cells is null or >= 0 && run.Resources.CpuSeconds is null or >= 0 && run.Resources.Ranks >= 0 && run.Resources.PeakRssBytes is null or >= 0, "DOC-SCHEMA");
 
         if (run.MeshGate is { } mg)
         {

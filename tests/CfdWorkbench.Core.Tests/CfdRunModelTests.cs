@@ -35,6 +35,8 @@ internal static class CfdRunModelTests
         Check("MeshGate_DrF31A_And_DrF23_ExactBoundaries", MeshGate_ExactBoundaries);
         Check("StateMachine_ElevenStates_And_DrF21_ThreePartCriterion", StateMachine_And_DrF21);
         MeshRouteRuling315Tests.Run();
+        GmshRouteTests.Run();
+        SectionCaseTests.Run();
     }
 
     private static void InflowAlpha_SameMeshHashAcrossAngles()

@@ -78,6 +78,20 @@ It supersedes ADR-0012 (OpenFOAM on macOS), which Ruling 310 D1 retires with the
   built by `CfMeshSurface.Build` from the product's own tessellation and typed domain extents, never from user text.
   The run key, clean `env -i` list, app-owned HOME and `Disallowing` controlDict are unchanged. `checkMesh` gains the
   fixed `-writeFields (cellDeterminant)` pair; it writes one field file inside the case directory.
+- **Gmsh (Ruling 315, route b):** `OpenFoamApp.Gmsh` and `OpenFoamApp.GmshToFoam` join the typed app list. Gmsh is a
+  new system package in the distro only: `gmsh 4.12.1+ds1-1.1build2` (arm64) from `ports.ubuntu.com noble/universe`,
+  installed with `apt-get` after `gpgv` verified each noble `InRelease` against the Ubuntu archive keyring; the `.deb`'s
+  SHA-256 equals the signed `Packages` index (receipt `docs/proof/w6a-valid-case/gmsh-provenance.txt`). The host
+  Ubuntu-24.04 distro is untouched. Gmsh (GPL-2.0-or-later) is not an OpenFOAM app: the launcher runs it by the
+  absolute path `/usr/bin/gmsh`, without the `openfoam2512` wrapper and without `-case`, under the same `env -i` list,
+  app-owned HOME and `/usr/bin/time -v`; its argv is fixed (the case's `.geo`, `-3 -format msh22 -o constant/wing.msh`,
+  absolute WSL paths inside the run directory). The `.geo` language can run programs (`SystemCall`, `OnelabRun`) and
+  read or write files (`Include`, `Merge`, `Save`), so the emitter writes it only from typed numbers and
+  `GmshCase.ValidateGeo` refuses those commands and any quoted string outside the allow-list (`wing-gmsh.stl` and the
+  four physical-group names); the OpenFOAM dictionary lint (M4) checks every other case file as before. `gmshToFoam`
+  ships in the signed `openfoam2512` package and gets one fixed argument (the `.msh` path); the substrate then sets the
+  patch types in `constant/polyMesh/boundary` (`wing` wall, `symmetry` symmetry) from constants. `wing-gmsh.stl` is
+  built by `GmshCase.BuildSurface` from the product's own tessellation, never from user text.
 - **GPU arm (not wired in W6a):** when the GPU arm is wired it adds fixed constants only to the `env -i` list
   (`LD_LIBRARY_PATH` to the PETSc, CUDA and petscFoam library directories, `PETSC_OPTIONS=-use_gpu_aware_mpi 0`) and
   `petscFoam` to foam-dict-lint `LIBS_ALLOWED`; that change carries its own security note. W6a changes neither list.
@@ -91,7 +105,7 @@ It supersedes ADR-0012 (OpenFOAM on macOS), which Ruling 310 D1 retires with the
 - The mesh gate (`MeshGateEvaluator`) carries Ruling 315's R1-R5 for the unstructured mesh: layers, expansion ratio,
   regions and the determinant split are measured from the polyMesh (`PolyMeshProbe`), and the wing patch is compared
   with the staged STL. Whether a mesh of the AR 8 wing passes it is a measurement recorded in
-  `docs/proof/w6a-valid-case/README.md`. snappyHexMesh stays selectable; cfMesh is the route of record.
+  `docs/proof/w6a-valid-case/README.md`. snappyHexMesh and cfMesh stay selectable (`cfd-run run --mesher`); cfMesh failed the gate in three configurations, so Gmsh is the route of record under Ruling 315.
 
 ## Rollback
 

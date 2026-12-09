@@ -40,7 +40,9 @@ public enum OpenFoamApp
     ReconstructPar,
     SnappyHexMesh,
     SurfaceFeatureEdges,
-    CartesianMesh
+    CartesianMesh,
+    Gmsh,
+    GmshToFoam
 }
 
 public enum AssistantVerdict { Shown, Withheld, Refused }

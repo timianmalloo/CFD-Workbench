@@ -15,10 +15,11 @@ namespace CfdWorkbench.Cli;
 internal static class CfdRunVerb
 {
     internal const string Usage =
-        "Usage: cfd-workbench cfd-run emit <example|path.foil|path.cfdw.json> --backend openfoam|su2 --out <dir> [--alpha <deg>] [--speed <m/s>] [--json]\n" +
+        "Usage: cfd-workbench cfd-run emit <example|path.foil|path.cfdw.json> --backend openfoam|su2 --out <dir> [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
         "       cfd-workbench cfd-run status <path.cfdw.json> [--json]\n" +
         "       cfd-workbench cfd-run harvest <path.cfdw.json> --case <dir> --run-id <uuid> [--backend openfoam|su2] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
-        "       cfd-workbench cfd-run run <example|path.foil|path.cfdw.json> --out <path.cfdw.json> --runs <dir> [--distro <name>] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
+        "       cfd-workbench cfd-run run <example|path.foil|path.cfdw.json> --out <path.cfdw.json> --runs <dir> [--distro <name>] [--mesher gmsh|cfmesh|snappy] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
+        "         --section: the 2D-section case (Ruling 317) of that station: the product .dat extruded one cell deep, a C-grid; labelled a 2D section case, never the wing\n" +
         "         run: the product pipeline (CfdCasePipelineService + LocalCfdRunSubstrate) in the WSL2 distro (default " + LocalCfdRunSubstrate.DefaultDistro + "); the run record is saved in --out";
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken cancellation)
@@ -43,6 +44,8 @@ internal static class CfdRunVerb
         string? runId = null;
         string? runsRoot = null;
         string? distro = null;
+        string mesherName = "gmsh";
+        string? sectionName = null;
         double alphaDeg = 3.0;
         double speedMs = 7.0;
 
@@ -58,6 +61,8 @@ internal static class CfdRunVerb
                 case "--run-id": runId = args[++i]; break;
                 case "--runs": runsRoot = args[++i]; break;
                 case "--distro": distro = args[++i]; break;
+                case "--mesher": mesherName = args[++i].ToLowerInvariant(); break;
+                case "--section": sectionName = args[++i]; break;
                 case "--alpha":
                     if (!double.TryParse(args[++i], NumberStyles.Float, CultureInfo.InvariantCulture, out alphaDeg))
                     { await output.WriteLineAsync("{\"code\":\"CFD-CASE-NONFINITE\"}"); return 2; }
@@ -70,6 +75,13 @@ internal static class CfdRunVerb
                     await output.WriteLineAsync(Usage);
                     return 2;
             }
+        }
+
+        MeshGenerator? mesher = mesherName switch { "gmsh" => MeshGenerator.Gmsh, "cfmesh" => MeshGenerator.CfMesh, "snappy" => MeshGenerator.SnappyHexMesh, _ => null };
+        if (mesher is null)
+        {
+            await output.WriteLineAsync("{\"code\":\"CFD-MESHER-UNKNOWN\"}");
+            return 2;
         }
 
         if (backendName is not ("openfoam" or "su2"))
@@ -88,12 +100,12 @@ internal static class CfdRunVerb
             if (sub == "run")
             {
                 if (string.IsNullOrWhiteSpace(outDir) || string.IsNullOrWhiteSpace(runsRoot)) { await output.WriteLineAsync(Usage); return 2; }
-                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, alphaDeg, speedMs, output, cancellation);
+                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, sectionName, alphaDeg, speedMs, output, cancellation);
             }
             if (sub == "emit")
             {
                 if (string.IsNullOrWhiteSpace(outDir)) { await output.WriteLineAsync(Usage); return 2; }
-                return await EmitAsync(input, backend, outDir, alphaDeg, speedMs, output, cancellation);
+                return await EmitAsync(input, backend, outDir, sectionName, alphaDeg, speedMs, output, cancellation);
             }
 
             if (string.IsNullOrWhiteSpace(caseDir) || string.IsNullOrWhiteSpace(runId))
@@ -117,13 +129,14 @@ internal static class CfdRunVerb
         string input,
         CfdBackendKind backend,
         string outDir,
+        string? sectionName,
         double alphaDeg,
         double speedMs,
         TextWriter output,
         CancellationToken cancellation)
     {
         using var session = await Cli.OpenAsync(input, cancellation);
-        var model = BuildModelFromSession(session, backend, alphaDeg, speedMs);
+        var model = sectionName is null ? BuildModelFromSession(session, backend, alphaDeg, speedMs) : BuildSectionModel(session, sectionName, alphaDeg, speedMs);
         var files = backend == CfdBackendKind.OpenFoamEsi
             ? OpenFoamCaseEmitter.EmitCaseFiles(model)
             : Su2CaseEmitter.EmitConfigFiles(model);
@@ -259,17 +272,55 @@ internal static class CfdRunVerb
     /// (the first layer is capped at twice that) for wall-resolved y+ below 1.
     /// </summary>
     internal static readonly MeshSettings ValidCaseMesh = new(SurfaceLayers: 20, ExpansionRatio: 1.18,
-        FirstLayerHeightMeters: 2.5e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 5, Mesher: MeshGenerator.CfMesh);
+        FirstLayerHeightMeters: 2.5e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 5, Mesher: MeshGenerator.Gmsh);
 
     /// <summary>The run's case: the emit model with the wing bounds read from the STL the pipeline stages, and the valid-case mesh.</summary>
-    private static (TypedCaseModel Model, StlExportResult Stl) BuildRunModel(AuthoringSession session, double alphaDeg, double speedMs)
+    private static (TypedCaseModel Model, StlExportResult Stl) BuildRunModel(AuthoringSession session, double alphaDeg, double speedMs, MeshGenerator mesher)
     {
         var stl = CfdCasePipelineService.BuildWingStl(session);
         var c = StlExport.Check(stl.Bytes);
         var bounds = new WingBounds(c.MinXMm / 1000.0, c.MaxXMm / 1000.0, c.MinYMm / 1000.0, c.MaxYMm / 1000.0, c.MinZMm / 1000.0, c.MaxZMm / 1000.0);
-        var model = BuildModelFromSession(session, CfdBackendKind.OpenFoamEsi, alphaDeg, speedMs) with { Bounds = bounds, Mesh = ValidCaseMesh };
+        var model = BuildModelFromSession(session, CfdBackendKind.OpenFoamEsi, alphaDeg, speedMs) with { Bounds = bounds, Mesh = ValidCaseMesh with { Mesher = mesher } };
         return (model, stl);
     }
+
+    /// <summary>
+    /// The 2D-section case (Ruling 317): the station's .dat section (CfdCasePipelineService.BuildSection), its own reference
+    /// (Aref = chord x depth, lRef = chord), bounds from the section, the valid-case layers (first cell centre 2.5 um) on the
+    /// C-grid, and up to <see cref="SectionMaxIterations"/> SIMPLE iterations (residualControl 1e-5 stops it earlier).
+    /// </summary>
+    private static TypedCaseModel BuildSectionModel(AuthoringSession session, string stationName, double alphaDeg, double speedMs)
+    {
+        var etas = session.InspectAccepted().Authored.Assignments.Select(a => a.Eta).ToArray();
+        int station = StationNames.Resolve(stationName, etas)
+            ?? throw new ContractError("CFD-CASE-SECTION", $"--section {stationName} is not a station of this foil; the stations are {string.Join(", ", StationNames.Choices(etas))}.");
+        var (section, _) = CfdCasePipelineService.BuildSection(session, station);
+        var wing = BuildModelFromSession(session, CfdBackendKind.OpenFoamEsi, alphaDeg, speedMs);
+        double c = section.ChordMeters, d = section.DepthMeters;
+        return wing with
+        {
+            Section = section,
+            Reference = new RunReference(c * d, d, c, wing.Reference.MomentDatum, wing.Reference.Axes),
+            Bounds = new WingBounds(0.0, c, 0.0, d, section.Lower.Min(p => p.Y) * c, section.Upper.Max(p => p.Y) * c),
+            Mesh = SectionMesh,
+            Domain = SectionDomain,
+            MaxIterations = SectionMaxIterations
+        };
+    }
+
+    /// <summary>The 2D case's iteration cap: endTime. 'Converged' needs SIMPLE's residualControl to stop it before this.</summary>
+    internal const int SectionMaxIterations = 6000;
+
+    /// <summary>
+    /// The 2D case's mesh as built (CFD lens, pre-run review): the C-grid's wall-normal growth (SectionCase.NormalGrowth), and a
+    /// first-cell centre of 1.4 um (first layer 2.8 um) so y+ max stays below 1 (run ee51b577 at 1.75 um measured 1.155; the harvester
+    /// takes p95 from the max when yPlus.dat has no p95 column). 20 layers is the R3 count the gate measures.
+    /// </summary>
+    internal static readonly MeshSettings SectionMesh = new(SurfaceLayers: 20, ExpansionRatio: SectionCase.NormalGrowth,
+        FirstLayerHeightMeters: 1.4e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 0, Mesher: MeshGenerator.SectionCGrid);
+
+    /// <summary>The 2D far field (CFD lens M1): a C of 50 chords, so the freestream far-field lift bias (about c / 2R) is near 1 %, not 4 % at 12 c.</summary>
+    internal static readonly DomainExtents SectionDomain = new(UpstreamChords: 50.0, DownstreamChords: 24.0, VerticalChords: 50.0);
 
     private static async Task<int> RunPipelineAsync(
         string input,
@@ -277,13 +328,15 @@ internal static class CfdRunVerb
         string outPath,
         string runsRoot,
         string? distro,
+        MeshGenerator mesher,
+        string? sectionName,
         double alphaDeg,
         double speedMs,
         TextWriter output,
         CancellationToken cancellation)
     {
         using var session = await Cli.OpenAsync(input, cancellation);
-        var (model, stl) = BuildRunModel(session, alphaDeg, speedMs);
+        var (model, stl) = sectionName is null ? BuildRunModel(session, alphaDeg, speedMs, mesher) : (BuildSectionModel(session, sectionName, alphaDeg, speedMs), (StlExportResult?)null);
         var capability = backend == CfdBackendKind.OpenFoamEsi ? BackendCapability.OpenFoamEsiV2512 : BackendCapability.Su2V850;
         var substrate = new LocalCfdRunSubstrate(Path.GetFullPath(runsRoot), activationPathOrDistro: distro ?? LocalCfdRunSubstrate.DefaultDistro);
         var outcome = await new CfdCasePipelineService(session, substrate).ExecuteAsync(model, capability, ct: cancellation);
@@ -310,14 +363,23 @@ internal static class CfdRunVerb
             distro = distro ?? LocalCfdRunSubstrate.DefaultDistro,
             state = run.CurrentState.ToString(),
             lastEvent = new { state = last.State.ToString(), code = last.Code, reason = last.Reason },
-            stl = new
+            caseKind = model.Section is null ? "3D wing (half model)" : SectionCase.Label,
+            section = model.Section is { } sc ? new
+            {
+                sc.Station, sc.Eta, sc.ChordMeters, sc.DepthMeters, sc.TwistDegrees, sc.DatBlake3,
+                stagedDatBlake3 = File.Exists(Path.Combine(caseDir, "constant", "section.dat")) ? Identity.Blake3(await UserFile.ReadAllBytesAsync(Path.Combine(caseDir, "constant", "section.dat"), cancellation)) : null,
+                perimeterM = sc.PerimeterMeters,
+                ribbonBlake3 = Identity.Blake3(SectionCase.BuildRibbonStl(sc)),
+                stagedRibbonBlake3 = File.Exists(stagedStl) ? Identity.Blake3(await UserFile.ReadAllBytesAsync(stagedStl, cancellation)) : null
+            } : null,
+            stl = stl is null ? null : new
             {
                 pipelineBlake3 = Identity.Blake3(stl.Bytes),
                 stagedBlake3 = File.Exists(stagedStl) ? Identity.Blake3(await UserFile.ReadAllBytesAsync(stagedStl, cancellation)) : null,
                 stl.Triangles,
                 halfWettedAreaM2 = CfMeshSurface.Geometry(stl.Bytes).HalfWettedAreaSquareMeters
             },
-            reference = new { aref = model.Reference.SRef * 0.5, lref = model.Reference.CRef, sref = model.Reference.SRef },
+            reference = new { aref = model.ForceReferenceArea, lref = model.Reference.CRef, sref = model.Reference.SRef },
             meshGate = run.MeshGate is { } g ? new
             {
                 passed = g.Passed,

@@ -15,10 +15,99 @@ summary: >-
   Handoff for track C and C2 (session track-c-openfoam). Ruling 315's gate rules R1-R5 are in MeshGateEvaluator, red
   first, with the CFD lens's review findings F1, F2 and F4 fixed. Route (e) cfMesh ran three configurations through the
   pipeline; none passes the amended gate (inverted cells, then a stopped mesher, then missing trailing-edge layers).
-  Route (b) Gmsh is next and not started: the session budget ran out. No valid case, so the GPU arms are not measured.
+  Route (b) Gmsh then ran three configurations through the pipeline (track C4); all three fail the unchanged gate
+  (negative volumes, non-orthogonality 85-135 deg, skewness 22 at the sharp edges). Ruling 317 sends W6 to the
+  2D-section valid case (d). Tracks C5/C6: run f2ced503 passes R1-R5 and sits inside the lens band; lens F1-F4 are
+  fixed red first; the GPU arm ran and CPU GAMG stays the default (median 87.8 s against 273.6 s).
 ---
 
 # W6a track C handoff
+
+## Tracks C5/C6: the 2D section valid case, lens F1-F4, the GPU arm (2026-12-09, session track-c4-valid-case)
+
+**Result first.** C5 ran the Ruling 317 2D section case (root station, Re_c 706,357) through the product pipeline. Run
+`f2ced503` passed R1-R5 (75,078 cells, non-orthogonality 53.5 deg, skewness 1.57). SIMPLE converged at iteration 1614 of
+6000. Cl 0.32091 (-0.06 % against XFOIL 6.99) and Cd 0.012319 (+1.31 %) are inside the lens band. The CFD lens gave
+PASS-WITH-CONDITIONS. The allowed label is "2D section case - root station ... Not the wing". The receipts are
+[README.md](README.md) (5e6a6500). C6 closed the lens conditions and ran the GPU arm.
+
+| Lens item | What changed | Red | Green |
+|---|---|---|---|
+| F1 | The receipts quote Re_c 706,357 (XFOIL ran at 706,886) | n/a (docs) | 4a71e3f6 |
+| F2 (Major) | A solve that stops at its iteration limit is residual-not-met and never gets "Converged". The harvester compares the last time, not the force row count, with the limit | d20fb27d | 37f243e1 |
+| F3 | The record writes the checkMesh cell count; CPU seconds are null ("not recorded"), never 0 | 6046549f | bfedfc13 |
+| F4 | The surface evidence reads every v2512 raw file at the latest time (`p_wing.raw` and `wallShearStress_wing.raw`) | 0d9fa46e | 0919a206 |
+
+- **GPU arm (exit item 5): ran; CPU GAMG stays the default.** Three runs each, 300 iterations, one rank. Median wall time:
+  CPU GAMG 87.8 s, GPU petsc4Foam (cg + jacobi, `aijcusparse`) 273.6 s. PETSc `-log_view` gives GPU %F 100 for `MatMult`.
+  82 of 300 GPU pressure solves stopped at PETSc's 1000-iteration cap. C5's abort was the `caching` block: the module reads
+  `caching { matrix always; }` (the form in its tutorials), not a sub-dictionary. Detail in [README.md](README.md#gpu-arms).
+- **Open.** Lens M2 (the y+ p95 is the max when `yPlus.dat` has no p95 column). The GPU arm with PETSc GAMG on the device
+  is untried. Run f2ced503's sealed record keeps the old zero resources and single surface record; the fixes apply to
+  new runs.
+
+## Track C4/C5: the Gmsh reruns, gate records (2026-12-09, session track-c4-valid-case, branch feat/w6c-valid-case)
+
+**Result first.** All three Gmsh configurations ran through the product pipeline (`cfd-workbench cfd-run run example
+--mesher gmsh`, `LocalCfdRunSubstrate`, distro `cfdw-openfoam2512-arm64`) against the unchanged R1-R5 gate. **All three
+fail.** Route (b) is exhausted under Ruling 315. Ruling 317 (req-01M9CT7PVHH7H7NXYJ1F28M4A4) sends W6 to fallback (d),
+the 2D-section valid case. The records are `.tmp-cfd/c4-config1..3/run.json` in the C4/C5 worktree (git-ignored; host
+banner). Every value below was read from those records (Verified).
+
+| Config | Run id | Cells | R1 validity | Non-ortho max (deg) | Skewness max | Min face weight | Min cell volume (m³) | R3 cov20 / cov10 | R4 ratio p95 | R5 area / box |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1: Delaunay core, curve cells wing/3 | b0663fa1-9f75-4970-beb8-0cba734e0916 | 6,868,216 | 7 invalid faces; 5 failed checks that are not report-only | **85.14** | **22.21** | **0.0052** | 3.5e-14 | 0.9995 / 1.0 | 1.180 | -0.006 % / 0.0004 mm |
+| 2: + HXT core | 8c3ac28e-2d34-425a-9b84-2e9988b5f040 | 6,310,972 | **negative volume**; 34 invalid faces; 8 failed checks | **135.22** | **22.21** | **0.0025** | **-1.40e-12** | 0.9995 / 1.0 | 1.180 | -0.006 % / 0.0004 mm |
+| 3: + no curve refinement | 70a6b913-e194-47aa-8d98-645b985c27a8 | 3,462,780 | **negative volume**; 20 invalid faces; 8 failed checks | **104.47** | **22.85** | **0.044** | **-6.99e-12** | 1.0 / 1.0 | 1.180 | -0.030 % / 0.0018 mm |
+
+- The failed checks by name in all three include open cells, skewness and small face weight. Configs 2 and 3 add
+  zero or negative cell volume and small volume ratio.
+- In all three, every region (LE, TE, tip, root) had at least 10 layers on every face. Layer coverage, the growth
+  ratio and the geometry check pass. Validity, non-orthogonality, skewness and face weight fail.
+- Mesh-step peak RSS in the distro: 6.15 GB, 5.74 GB, 3.20 GB. Mesh wall time: 804 s, 602 s, 303 s.
+- The failures sit at the sharp trailing edge and the tip edges, as hand5 predicted: normal extrusion shears the
+  prisms there.
+- In all three, the staged STL's BLAKE3 equals the pipeline's tessellation. `convergedLabel` is null: no solve ran.
+
+## Track C3: route (b) Gmsh (2026-12-09, session track-c3-gmsh, branch feat/w6b-gmsh-route)
+
+**Result first.** gmsh is installed with provenance, the Gmsh route is in the product (red a43fb415, green 98207e11) and selectable, and configurations 1-3 are committed (98207e11, ee15a511, 7e2aca5b). **No configuration has a gate measurement yet:** the coordinator's quiet window (`wsl --terminate`) killed all three pipeline runs mid-mesh, so each record reads `Failed / CFD-MESH-FAILED` ("Meshing exited with code 1"), gate null. These runs are **void**, not gate failures, and do not spend the three-configuration cap. Exit items 4-7 stay open; no decision request is raised. Next: after "released", rerun C1-C3 with `scratchpad run-config.sh`-style builds (CLI built per commit into its own folder, then `docs/proof/w6a-valid-case/run-valid-case.sh`), one at a time or two at most (gmshToFoam peaked at 5.25 GB VmHWM in C1).
+
+**gmsh provenance (Verified).** `gmsh 4.12.1+ds1-1.1build2` arm64 (with `libgmsh4.12t64`) from
+`http://ports.ubuntu.com/ubuntu-ports noble/universe`, installed by `apt-get install gmsh` in `cfdw-openfoam2512-arm64`
+only. `gpgv` against `/usr/share/keyrings/ubuntu-archive-keyring.gpg`: "Good signature from Ubuntu Archive Automatic
+Signing Key (2018)" on the noble, noble-updates and noble-security `InRelease` files (key F6EC…C93C). The cached `.deb`
+SHA-256 `1a58f515…b71a28` equals the `Packages` index entry. Receipt: [gmsh-provenance.txt](gmsh-provenance.txt).
+
+**Product code, red then green.** a43fb415 (red, stubs): `FAIL GmshSurface_UpperLowerTipSolids_RootCapDropped
+NotImplementedException`; `FAIL OpenFoamEmitter_Gmsh_... the .geo is emitted: expected True; actual False`; `FAIL
+GmshCase_SetPatchTypes_... NotImplementedException`; `FAIL SolverLauncher_GmshByAbsolutePath... ArgumentOutOfRangeException`;
+`FAIL CfdSubstrate_MeshStep_Gmsh_... expected /usr/bin/gmsh,gmshToFoam,checkMesh; actual blockMesh,snappyHexMesh,checkMesh`.
+98207e11 (green): the same five PASS. `GmshCase` stages the wing as upper/lower/tip solids without the root cap (the
+sharp TE and the tip edges are model curves), emits the `.geo` (20 prisms at 1.18 from 5 um, extruded on the wing
+normals in one call; root side faces chosen by topology; the stack's root outline cut from the y = 0 plane; tet core;
+MSH 2.2 in metres), sets the patch types after gmshToFoam, and lints the `.geo` (`ValidateGeo`). gmsh runs as
+`/usr/bin/gmsh` outside the OpenFOAM wrapper; ADR-0014 carries the security note. `cfd-run run --mesher
+gmsh|cfmesh|snappy` (gmsh default).
+
+**Hand mechanics checks (scratch, not pipeline runs, not counted).** hand3: an edge threshold without `StopAtDistMax`
+held the whole symmetry plane at the wing size (gmsh at 4.5 GB on one plane). hand4: before meshing an extruded face
+has no bounding box, so a box query returned all nine lateral faces. Both are pinned in the emitter check. hand5 (the
+committed `.geo`, Delaunay core): 4,535,625 cells (2,606,391 prisms, 1,929,225 tets, 9 polyhedra), gmsh 220 s / 1.49 GB,
+gmshToFoam 70 s / 3.6 GB; checkMesh Failed 10: 32 open cells, 8 negative-volume cells, non-ortho max 167.5 (463 > 70),
+79 bad face pyramids, skewness 22.2, 32 faces with weight < 0.05, and 84 `defaultFaces` (tet faces not matched to the
+stack top). Placed by region: non-ortho TE 316, LE 98, tip 68, root 5; skew faces TE 13,226 of 13,262; bad pyramids
+LE 27, TE 27, tip 15. The symmetry patch is flat to y ∈ [-0.023, 0.072] mm.
+
+**Pipeline configurations (gate R1-R5 unchanged; records under `.tmp-cfd/`, git-ignored).**
+
+| Config | Commit | Run id | Outcome |
+|---|---|---|---|
+| 1: Delaunay core, curve cells wing/3 | 98207e11 | 5cdb42f3-a0da-4421-92d9-7e225a57925d | **void**: killed in checkMesh by the quiet window (gmsh VmHWM 2.29 GB, gmshToFoam 5.25 GB) |
+| 2: + HXT core | ee15a511 | 9e25a885-b197-4faf-855d-885693b14919 | **void**: killed in gmsh by the quiet window |
+| 3: + no curve refinement (s/H 2.1) | 7e2aca5b | edb99898-b320-44cb-b14b-91062f92f58e | **void**: killed in gmsh by the quiet window |
+
+**Reading (Inferred).** hand5 says normal extrusion at the sharp TE and the tip edges is the dominant failure (shear about atan(H/s)); C2 targets the unmatched prism/tet interface, C3 the edge shear. If all three fail the gate when rerun, raise the request Ruling 315 names (fallback (d), the 2D-section valid case) with the hand5 placement and the three records. The symmetry-plane flatness (Flagged in C2) is measured here: within 0.1 mm. The lens review (F3: first-layer height or y+ before any label) is not convened: no mesh has passed.
 
 ## Track C2 phase 2: Ruling 315 (2026-12-09, session track-c-openfoam)
 

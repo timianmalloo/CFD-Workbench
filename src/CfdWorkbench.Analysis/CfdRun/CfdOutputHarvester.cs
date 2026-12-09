@@ -100,15 +100,16 @@ public static class CfdOutputHarvester
             ClHalfBandCap: model.ClHalfBandCap,
             CdHalfBandCap: model.CdHalfBandCap,
             TurbulenceBoundingCountInWindow: boundingCount,
-            RanToIterationLimit: clSeries.Count >= model.MaxIterations));
+            // Steady SIMPLE: time is the iteration. The last time, not the row count, says whether the solve hit endTime (lens F2).
+            RanToIterationLimit: clSeries.Count >= model.MaxIterations ||
+                                 double.Parse(finalTimeDir, NumberStyles.Float, CultureInfo.InvariantCulture) >= model.MaxIterations));
 
-        // 6. Harvest wingSurface .raw evidence if present
+        // 6. Harvest wingSurface .raw evidence if present: one record per file at the latest time, because v2512 writes one
+        // file per field (p_wing.raw, wallShearStress_wing.raw) (CFD lens F4).
         var evidence = new List<FieldEvidenceRecord>();
-        string? surfaceFile = FindLatestSurfaceSample(caseDir, "wingSurface");
-        if (surfaceFile is not null)
+        foreach (string surfaceFile in FindLatestSurfaceSamples(caseDir, "wingSurface"))
         {
-            var ev = ParseSurfaceSample(caseDir, surfaceFile, runId, meshHash, hasWallShearStress, model.TurbulenceModel == TurbulenceModelKind.KOmegaSst);
-            evidence.Add(ev);
+            evidence.Add(ParseSurfaceSample(caseDir, surfaceFile, runId, meshHash, hasWallShearStress, model.TurbulenceModel == TurbulenceModelKind.KOmegaSst));
             filesParsed++;
         }
 
@@ -379,7 +380,6 @@ public static class CfdOutputHarvester
         RequireColumn(headers, "patch", "wallShearStress.dat");
         RequireColumn(headers, "min", "wallShearStress.dat");
         RequireColumn(headers, "max", "wallShearStress.dat");
-        RequireColumn(headers, "integral", "wallShearStress.dat");
         if (rows.Count == 0)
             throw new ContractError("CFD-NO-OUTPUTS", "wallShearStress.dat contains no data rows.");
     }
@@ -408,7 +408,9 @@ public static class CfdOutputHarvester
         foreach (var (fieldName, idx) in fieldCols)
         {
             fields.Add(fieldName);
-            if (string.Equals(fieldName, "wallShearStress", StringComparison.Ordinal))
+            // A scalar column, or the vector components v2512 writes (wallShearStress_x, _y, _z).
+            if (string.Equals(fieldName, "wallShearStress", StringComparison.Ordinal) ||
+                fieldName.StartsWith("wallShearStress_", StringComparison.Ordinal))
                 sampleHasWss = true;
 
             double min = double.PositiveInfinity;
@@ -538,25 +540,27 @@ public static class CfdOutputHarvester
         return bestPath;
     }
 
-    private static string? FindLatestSurfaceSample(string caseDir, string objectName)
+    /// <summary>Every <c>*.raw</c> file of the latest time directory that has one, in ordinal order; empty when none.</summary>
+    private static string[] FindLatestSurfaceSamples(string caseDir, string objectName)
     {
         string objDir = Path.Combine(caseDir, "postProcessing", objectName);
-        if (!Directory.Exists(objDir)) return null;
+        if (!Directory.Exists(objDir)) return [];
         double bestTime = double.NegativeInfinity;
-        string? bestPath = null;
+        string[] bestFiles = [];
         foreach (string tDir in Directory.GetDirectories(objDir))
         {
             string name = Path.GetFileName(tDir);
             if (!double.TryParse(name, NumberStyles.Float, CultureInfo.InvariantCulture, out double t) || !double.IsFinite(t))
                 continue;
-            string? raw = Directory.GetFiles(tDir, "*.raw").OrderBy(p => p, StringComparer.Ordinal).FirstOrDefault();
-            if (raw is not null && t >= bestTime)
+            string[] raws = Directory.GetFiles(tDir, "*.raw");
+            if (raws.Length > 0 && t >= bestTime)
             {
                 bestTime = t;
-                bestPath = raw;
+                bestFiles = raws;
             }
         }
-        return bestPath;
+        Array.Sort(bestFiles, StringComparer.Ordinal);
+        return bestFiles;
     }
 
     private static bool HasValidFoamHeader(string path)

@@ -71,6 +71,9 @@ public static class PolyMeshProbe
         for (int f = 0; f < owner.Length; f++) cellFaces[fill[owner[f]]++] = f;
         for (int f = 0; f < neighbour.Length; f++) if (neighbour[f] >= 0) cellFaces[fill[neighbour[f]]++] = f;
 
+        // A one-cell-deep 2D mesh (an empty patch): a layer cell is measured against its wall edge in the plane, not against
+        // the square root of a cap whose area is set by the arbitrary depth (Ruling 317, R3 as it applies to 2D).
+        double? depth = EmptyDepth(mesh.Boundary, faces, points);
         var isLayerCell = new bool[nCells];
         var layers = new int[count];
         var firstHeights = new List<double>(count);
@@ -80,13 +83,13 @@ public static class PolyMeshProbe
         {
             int wall = start + i;
             centres[i] = Centroid(faces[wall], points);
-            var heights = Column(wall, faces, points, owner, neighbour, cellStart, cellFaces, isLayerCell);
+            var heights = Column(wall, faces, points, owner, neighbour, cellStart, cellFaces, isLayerCell, depth);
             layers[i] = heights.Count;
             if (heights.Count > 0) firstHeights.Add(heights[0]);
             if (heights.Count > 1) ratios.Add(MaxAdjacentRatio(heights));
         }
 
-        var regions = Regions(centres, layers);
+        var regions = Regions(centres, layers, twoDimensional: depth is not null);
         var (split, minLayer, minCore, fracLayer, fracCore) = DeterminantSplit(cellDeterminantField, isLayerCell);
         firstHeights.Sort();
         ratios.Sort();
@@ -122,7 +125,7 @@ public static class PolyMeshProbe
     }
 
     private static List<double> Column(int wall, int[][] faces, (double X, double Y, double Z)[] points, int[] owner, int[] neighbour,
-        int[] cellStart, int[] cellFaces, bool[] isLayerCell)
+        int[] cellStart, int[] cellFaces, bool[] isLayerCell, double? depth)
     {
         var heights = new List<double>();
         int current = wall;
@@ -146,7 +149,8 @@ public static class PolyMeshProbe
             var a = Centroid(cap, points);
             var b = Centroid(faces[opposite], points);
             double h = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y) + (b.Z - a.Z) * (b.Z - a.Z));
-            if (!(h < LayerAspectLimit * Math.Sqrt(Area(cap, points)))) break;
+            double size = depth is { } d ? Area(cap, points) / d : Math.Sqrt(Area(cap, points));
+            if (!(h < LayerAspectLimit * size)) break;
             heights.Add(h);
             isLayerCell[cell] = true;
             if (opposite >= neighbour.Length || neighbour[opposite] < 0) break;
@@ -157,7 +161,7 @@ public static class PolyMeshProbe
     }
 
     /// <summary>Leading edge, trailing edge, tip and root regions from the patch's own face centres (spanwise strips).</summary>
-    private static IReadOnlyList<RegionLayerCoverage> Regions((double X, double Y, double Z)[] centres, int[] layers)
+    private static IReadOnlyList<RegionLayerCoverage> Regions((double X, double Y, double Z)[] centres, int[] layers, bool twoDimensional)
     {
         double minY = centres.Min(c => c.Y), maxY = centres.Max(c => c.Y);
         double span = maxY - minY;
@@ -172,8 +176,10 @@ public static class PolyMeshProbe
         }
         var members = new Dictionary<string, List<int>>(StringComparer.Ordinal)
         {
-            ["leading-edge"] = [], ["trailing-edge"] = [], ["tip"] = [], ["root"] = []
+            ["leading-edge"] = [], ["trailing-edge"] = []
         };
+        // A 2D section has no tip and no root: its wall patch is one strip (Ruling 317).
+        if (!twoDimensional) { members["tip"] = []; members["root"] = []; }
         for (int i = 0; i < centres.Length; i++)
         {
             var c = centres[i];
@@ -182,6 +188,7 @@ public static class PolyMeshProbe
             double xi = chord > 0 ? (c.X - stripMin[s]) / chord : 0.5;
             if (xi <= EdgeRegionFraction) members["leading-edge"].Add(layers[i]);
             if (xi >= 1.0 - EdgeRegionFraction) members["trailing-edge"].Add(layers[i]);
+            if (twoDimensional) continue;
             if (c.Y >= maxY - EndRegionFraction * span) members["tip"].Add(layers[i]);
             if (c.Y <= minY + EndRegionFraction * span) members["root"].Add(layers[i]);
         }
@@ -261,6 +268,31 @@ public static class PolyMeshProbe
         var result = new (double, double, double)[n];
         for (int p = 0; p < n; p++) result[p] = (flat[3 * p], flat[3 * p + 1], flat[3 * p + 2]);
         return result;
+    }
+
+    /// <summary>
+    /// The depth of a one-cell-deep 2D mesh: the extent of the points along the normal of its first <c>empty</c> patch face.
+    /// Null for a 3D mesh (no empty patch) or an empty patch that cannot be read.
+    /// </summary>
+    private static double? EmptyDepth(string boundaryText, int[][] faces, (double X, double Y, double Z)[] points)
+    {
+        var empty = Regex.Match(boundaryText, @"\n\s*(\w+)\s*\n\s*\{[^}]*\btype\s+empty\s*;", RegexOptions.CultureInvariant);
+        if (!empty.Success || PatchRange(boundaryText, empty.Groups[1].Value) is not { Count: > 0 } range || range.Start >= faces.Length) return null;
+        int[] f = faces[range.Start];
+        var c = Centroid(f, points);
+        double nx = 0, ny = 0, nz = 0;
+        for (int k = 0; k < f.Length; k++)
+        {
+            var p = points[f[k]];
+            var q = points[f[(k + 1) % f.Length]];
+            nx += (p.Y - c.Y) * (q.Z - c.Z) - (p.Z - c.Z) * (q.Y - c.Y);
+            ny += (p.Z - c.Z) * (q.X - c.X) - (p.X - c.X) * (q.Z - c.Z);
+            nz += (p.X - c.X) * (q.Y - c.Y) - (p.Y - c.Y) * (q.X - c.X);
+        }
+        Func<(double X, double Y, double Z), double> axis = Math.Abs(nx) >= Math.Abs(ny) && Math.Abs(nx) >= Math.Abs(nz) ? p => p.X
+            : Math.Abs(ny) >= Math.Abs(nz) ? p => p.Y : p => p.Z;
+        double depth = points.Max(axis) - points.Min(axis);
+        return depth > 0 && double.IsFinite(depth) ? depth : null;
     }
 
     /// <summary>startFace and nFaces of <paramref name="patch"/> in an ASCII boundary file.</summary>

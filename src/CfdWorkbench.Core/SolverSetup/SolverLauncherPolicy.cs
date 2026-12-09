@@ -24,6 +24,9 @@ public static class SolverLauncherPolicy
     private static readonly Regex BuildIdRegex = new(@"^Build\s*:\s*([^\s]+)", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     private static readonly Regex CourantMeanRegex = new(@"Courant Number mean:\s*([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)", RegexOptions.CultureInvariant);
 
+    /// <summary>Gmsh from Ubuntu noble's signed archive (package gmsh 4.12.1+ds1-1.1build2 in the qualified distro).</summary>
+    public const string GmshBinaryPath = "/usr/bin/gmsh";
+
     public static string BinaryName(OpenFoamApp app) => app switch
     {
         OpenFoamApp.FoamVersion => "foamVersion",
@@ -38,6 +41,8 @@ public static class SolverLauncherPolicy
         OpenFoamApp.SnappyHexMesh => "snappyHexMesh",
         OpenFoamApp.SurfaceFeatureEdges => "surfaceFeatureEdges",
         OpenFoamApp.CartesianMesh => "cartesianMesh",
+        OpenFoamApp.Gmsh => "gmsh",
+        OpenFoamApp.GmshToFoam => "gmshToFoam",
         _ => throw new ArgumentOutOfRangeException(nameof(app))
     };
 
@@ -303,8 +308,17 @@ public static class SolverLauncherPolicy
                 args.Add("/usr/bin/time");
                 args.Add("-v");
             }
-            args.Add("/usr/bin/openfoam2512");
-            args.Add(appName);
+            if (app == OpenFoamApp.Gmsh)
+            {
+                // Gmsh is not an OpenFOAM app: the distro's signed noble package, run by its absolute path with no
+                // OpenFOAM environment (ADR-0014 security note). gmshToFoam is an OpenFOAM app and keeps the wrapper.
+                args.Add(GmshBinaryPath);
+            }
+            else
+            {
+                args.Add("/usr/bin/openfoam2512");
+                args.Add(appName);
+            }
             args.AddRange(extra);
             return new LauncherCommand("wsl.exe", args);
         }

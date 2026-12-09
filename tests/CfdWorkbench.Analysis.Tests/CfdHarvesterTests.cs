@@ -19,6 +19,66 @@ internal static class CfdHarvesterTests
     {
         Check("Harvester_OpenFoamAndSu2_FailClosedOnUnknownColumns", Harvester_OpenFoamAndSu2_FailClosed);
         Check("Harvester_DrF21_BoundingAndWallShearStressAbsence", Harvester_BoundingAndWssAbsence);
+        Check("Harvester_IterationLimit_NeverConverged", Harvester_IterationLimit_NeverConverged);
+        Check("Harvester_V2512SurfaceFiles_PressureAndWallShearStress", Harvester_V2512SurfaceFiles);
+    }
+
+    // CFD lens F4 (run f2ced503 review): v2512 writes one raw file per field (p_wing.raw, wallShearStress_wing.raw with
+    // vector columns). The surface evidence read only the first file, so it said "no wall shear stress".
+    private static void Harvester_V2512SurfaceFiles()
+    {
+        string ofDir = Path.Combine(Path.GetTempPath(), "cfdw-harv-raw-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.OpenFoamEsi);
+            WriteValidOpenFoamOutputs(ofDir, "500");
+            string surfDir = Path.Combine(ofDir, "postProcessing", "wingSurface", "500");
+            File.Delete(Path.Combine(surfDir, "wing.raw"));
+            // The headers as v2512 writes them (run f2ced503, wingSurface/1614).
+            File.WriteAllText(Path.Combine(surfDir, "p_wing.raw"),
+                "# p  POINT_DATA 2\n# x y z  p\n0.0061 0 0.0038 -19.6\n0.05 0 0.002 12.0\n", Encoding.UTF8);
+            File.WriteAllText(Path.Combine(surfDir, "wallShearStress_wing.raw"),
+                "# wallShearStress  POINT_DATA 2\n# x y z  wallShearStress_x wallShearStress_y wallShearStress_z\n" +
+                "0.0061 0 0.0038 -0.206 -1.8e-18 -0.058\n0.05 0 0.002 -0.031 0 0.004\n", Encoding.UTF8);
+
+            var res = CfdOutputHarvester.HarvestOpenFoam(ofDir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model, "End\n");
+
+            var surface = res.FieldEvidence.Where(e => e.Kind == "surface").ToArray();
+            Equal(true, surface.Any(e => e.Fields.Contains("p")), "the pressure file is read");
+            Equal(true, surface.Any(e => e.Fields.Contains("wallShearStress_x") && e.HasWallShearStress), "the wall shear stress file is read");
+            Equal(true, surface.Any(e => e.SeparationCriterion == "skin-friction-line convergence"));
+        }
+        finally
+        {
+            if (Directory.Exists(ofDir)) Directory.Delete(ofDir, recursive: true);
+        }
+    }
+
+    // CFD lens F2 (run f2ced503 review): a solve that stops at its iteration limit ran out of iterations; it did not
+    // converge, so it never gets the Converged label, even when the DR-F2-1 window looks clean.
+    private static void Harvester_IterationLimit_NeverConverged()
+    {
+        string ofDir = Path.Combine(Path.GetTempPath(), "cfdw-harv-limit-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            // The stub's last time is 500 (40 force rows at 12.5 apart) and the model's limit is 500: the log ends at the limit.
+            var model = CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.OpenFoamEsi) with { MaxIterations = 500 };
+            WriteValidOpenFoamOutputs(ofDir, "500");
+            var res = CfdOutputHarvester.HarvestOpenFoam(ofDir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model,
+                solverLog: "Time = 499\nTime = 500\n\nEnd\n");
+
+            Equal(true, res.ResidualSummary.RanToIterationLimit);
+            Equal(false, res.ResidualSummary.CriterionMet);
+            Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(res.ResidualSummary, outputsComplete: true));
+            // A record sealed before this rule (criterion met at the limit) still gets no Converged label.
+            Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(res.ResidualSummary with { CriterionMet = true }, outputsComplete: true));
+        }
+        finally
+        {
+            if (Directory.Exists(ofDir)) Directory.Delete(ofDir, recursive: true);
+        }
     }
 
     private static void Harvester_OpenFoamAndSu2_FailClosed()
@@ -156,7 +216,8 @@ internal static class CfdHarvesterTests
         string ypDir = Path.Combine(caseDir, "postProcessing", "yPlus", "0");
         Directory.CreateDirectory(ypDir);
         File.WriteAllText(Path.Combine(ypDir, "yPlus.dat"),
-            "# yPlus\n# Time\tpatch\tmin\tmax\taverage\tp95\n500\twing\t0.12\t1.38\t0.45\t0.62\n",
+            // The header as OpenFOAM v2512 writes it (run ee51b577, the 2D-section valid case): no p95 column.
+            "# y+ ()         \n# Time          \tpatch           \tmin             \tmax             \taverage         \n500\twing\t0.12\t0.95\t0.45\n",  // max 0.95: the harvester takes p95 from the max when no p95 column exists
             Encoding.UTF8);
 
         // wallShearStress
@@ -165,7 +226,8 @@ internal static class CfdHarvesterTests
             string wssDir = Path.Combine(caseDir, "postProcessing", "wallShearStress", "0");
             Directory.CreateDirectory(wssDir);
             File.WriteAllText(Path.Combine(wssDir, "wallShearStress.dat"),
-                "# wallShearStress\n# Time\tpatch\tmin\tmax\tintegral\n500\twing\t(-5 0 0)\t(20 0 0)\t(1.2 0 0)\n",
+                // The header as OpenFOAM v2512 writes it (run ee51b577): min and max only, no integral column.
+                "# Wall shear stress\n# Time          \tpatch           \tmin             \tmax             \n500\twing\t(-5 0 0)\t(20 0 0)\n",
                 Encoding.UTF8);
         }
 

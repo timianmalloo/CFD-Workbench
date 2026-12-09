@@ -21,6 +21,7 @@ internal static class CfdRunPipelineTests
         Check("Pipeline_CancelEscalation_OrphanScan_And_ValidatedCheckpointResume", CancelEscalation_And_CheckpointResume);
         Check("Pipeline_ExitZeroMissingOutputs_FailedNoOutputs", ExitZeroMissingOutputs_FailedNoOutputs);
         Check("Pipeline_MeshGateFail_StopsBeforeSolving", MeshGateFail_StopsBeforeSolving);
+        Check("Pipeline_Resources_CellsMeasured_CpuNotRecorded", Resources_CellsMeasured_CpuNotRecorded);
         Check("Pipeline_MissingMeshMetrics_FailsClosedBeforeSolving", MissingMeshMetrics_FailsClosedBeforeSolving);
         Check("Projection_ExplainFailure_And_CaseDiffImmutableGuard", Projection_ExplainAndCaseDiff);
         CfdSubstrateHonestyTests.Run();
@@ -150,6 +151,33 @@ internal static class CfdRunPipelineTests
             Equal(CfdRunState.Failed, outcome.Run.CurrentState);
             Equal("CFD-NO-OUTPUTS", outcome.Run.Events[^1].Code);
             Equal<string?>(null, outcome.ConvergedLabel);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    // CFD lens F3 (run f2ced503 review): the record carried cells 0 and CPU seconds 0. A count the mesh step measured is
+    // written; a quantity no step measured is "not recorded" (null), never 0.
+    private static void Resources_CellsMeasured_CpuNotRecorded()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-res-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = OpenDefault();
+            var model = BuildSampleModel(session);
+            var substrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+            {
+                CheckMesh = new CheckMeshSummary(75_078, 1e-12, 53.5, 1.57, 0.5, 0, 0, 0, 0, (0, 0, 0, 1, 1, 1), null),
+                StepsRecordCpu = false
+            };
+            var outcome = new CfdCasePipelineService(session, substrate)
+                .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512, ct: CancellationToken.None).GetAwaiter().GetResult();
+
+            Equal(CfdRunState.Completed, outcome.Run.CurrentState);
+            Equal<long?>(75_078, outcome.Run.Resources.Cells);
+            Equal<double?>(null, outcome.Run.Resources.CpuSeconds);
         }
         finally
         {
@@ -332,6 +360,10 @@ internal static class CfdRunPipelineTests
         public bool CancelCalled { get; private set; }
         public bool OrphanScanCalled { get; private set; }
         public Action? OnSolveStarted { get; set; }
+        /// <summary>The mesh step's checkMesh summary, as the WSL substrate returns it; null keeps the older stub shape.</summary>
+        public CheckMeshSummary? CheckMesh { get; init; }
+        /// <summary>False: the steps report no CPU time, as the WSL substrate does today.</summary>
+        public bool StepsRecordCpu { get; init; } = true;
 
         public async Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct)
         {
@@ -355,7 +387,8 @@ internal static class CfdRunPipelineTests
                 MeshStepExecuted = true;
                 return Task.FromResult(new SubstrateProcessResult(0,
                     "Build  : _bd2b6720-20260127\nDisallowing user-supplied system call operations\n", "",
-                    false, false, 40, Ranks: 2, CpuSeconds: 0.08, PeakRssBytes: 128_000_000L, ObservedMeshMetrics: meshMetrics));
+                    false, false, 40, Ranks: 2, PeakRssBytes: 128_000_000L, ObservedMeshMetrics: meshMetrics, CheckMesh: CheckMesh)
+                    { CpuSeconds = StepsRecordCpu ? 0.08 : null });
             }
             if (request.Step == SubstrateStepKind.Solve)
             {
@@ -374,7 +407,7 @@ internal static class CfdRunPipelineTests
                 }
                 return Task.FromResult(new SubstrateProcessResult(0,
                     "Build  : _bd2b6720-20260127\nDisallowing user-supplied system call operations\nEnd\n", "",
-                    false, false, 120, Ranks: 4, CpuSeconds: 0.45, PeakRssBytes: 512_000_000L));
+                    false, false, 120, Ranks: 4, PeakRssBytes: 512_000_000L) { CpuSeconds = StepsRecordCpu ? 0.45 : null });
             }
             return Task.FromResult(new SubstrateProcessResult(0, "Disallowing\n", "", false, false, 10, ObservedMeshMetrics: meshMetrics));
         }
