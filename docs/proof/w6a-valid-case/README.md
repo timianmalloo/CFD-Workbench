@@ -107,21 +107,39 @@ Mesh step 9.1 s.
 
 ## GPU arms
 
-**Not measured: the GPU arm did not run.** CPU GAMG stays the default (no arm earned otherwise). Three runs each,
-300 iterations, one rank, from the receipt case (scratch script `.tmp-cfd/arms/arms.sh`, not committed):
+**CPU GAMG stays the default: the GPU arm ran and is 3.1 times slower.** Three runs each, 300 iterations, one rank, from
+the receipt case, interleaved CPU then GPU (scratch scripts `.tmp-cfd/arms/arms.sh` and `arm-case.py`, not committed).
+Track C6 run, 2026-12-09, with track E4's Desktop checks on the same machine.
 
-- CPU GAMG: 80.3, 79.3, 79.0 s (median 79.3 s). The solver log reads `GAMG:  Solving for p`. Cl 0.300132 and Cd 0.0122377
-  at iteration 300, equal in all three.
-- GPU petsc4Foam (cg + jacobi, aijcusparse): all three aborted at the first pressure solve (exit 134) with
-  `FOAM FATAL IO ERROR: Attempt to return stream of primitives from a dictionary entry: matrix` in
-  `solvers/p/petsc/caching`. PETSc initialised (`Initializing PETSc... success`). The arm script wrote the caching block
-  in a form this libpetscFoam build does not read. Next: write the block in the form the module's `Caching::init` reads
-  (or drop it), confirm the device path from `-log_view`, then run the three-run comparison.
+| Arm | Wall (s), runs 1-3 | Median | Cl at 300 | Cd at 300 |
+|---|---|---|---|---|
+| CPU GAMG (the default) | 87.8, 93.8, 86.5 | **87.8 s** | 0.3001315 | 0.01223770 |
+| GPU petsc4Foam: cg + jacobi, `aijcusparse` | 273.6, 276.4, 272.2 | **273.6 s** | 0.3001318 | 0.01223809 |
 
-## Findings from this run (not fixed here)
+- The solver logs read `GAMG:  Solving for p` and `PETSc-cg:  Solving for p`. The PETSc `-log_view` gives GPU %F 100 for
+  `MatMult` in the solve stage: the pressure solve ran on the device.
+- In each GPU run, 82 of the 300 pressure solves stopped at PETSc's 1000-iteration cap before relTol 0.01. Jacobi is a weak
+  preconditioner on this stretched C-grid. The coefficients at iteration 300 still agree with CPU GAMG to 0.0001 % (Cl) and
+  0.003 % (Cd).
+- C5's first attempt (CPU 80.3, 79.3, 79.0 s, median 79.3 s, with no co-load) aborted every GPU run at the first pressure
+  solve (exit 134, `Attempt to return stream of primitives from a dictionary entry: matrix`). C5's script wrote
+  `caching { matrix { update always; } ... }`. The module reads `caching { matrix always; }`: `Caching::init` takes the
+  keyword as an enumeration (`petscLinearSolverContext.H`), and the module's tutorials
+  (`tutorials/incompressible/simpleFoam/pitzDaily/fvSolution-petsc`) use that form. The PC accepts only `auto` or
+  `periodic`, so the arm leaves it at the default.
+- Not tried: a PETSc GAMG preconditioner on the device (`fvSolution-petsc-gamg-device`). It is the next arm if the GPU
+  path is to earn the default; this run does not support that.
 
-- `resources.cells` and `resources.cpuSeconds` are 0 in the record (the mesh probe saw 75,078 cells).
-- The surface evidence takes the first `*.raw` at the latest time (`p_wing.raw`); v2512 writes the wall shear stress in
-  its own file (`wallShearStress_wing.raw`, vector columns), so the evidence says no wall shear stress (fail-safe).
-- The converged label does not check `ranToIterationLimit` (lens M3); here N = 1614 < 6000, so it does not bite.
-- The harvester's p95 is the max when `yPlus.dat` has no p95 column (lens M2); a true per-face p95 needs the field.
+## Findings from this run
+
+The record of run f2ced503 was sealed before these fixes, so it still shows the old values. The fixes apply to new runs.
+
+- Fixed (lens F3): `resources.cells` and `resources.cpuSeconds` were 0. Cells now come from the mesh step's checkMesh.
+  No step measures CPU time, so it is null ("not recorded"), never 0. Red 6046549f, green bfedfc13.
+- Fixed (lens F4): the surface evidence took only the first `*.raw` at the latest time (`p_wing.raw`). It now reads every
+  file there, one record per file. The `wallShearStress_x/_y/_z` columns count as wall shear stress. Red 0d9fa46e,
+  green 0919a206.
+- Fixed (lens F2, was M3): the converged label did not check `ranToIterationLimit`, and the harvester compared the force
+  row count, not the last time, with the limit. A solve that stops at its limit is now residual-not-met and never gets
+  "Converged". Red d20fb27d, green 37f243e1. Here N = 1614 < 6000, so the label of this run does not change.
+- Open (lens M2): the harvester's p95 is the max when `yPlus.dat` has no p95 column. A true per-face p95 needs the field.

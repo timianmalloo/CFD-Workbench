@@ -23571,7 +23571,7 @@ window.DOCS_INDEX = {
       "phase": "W6a groundwork (Ruling 309 D2, Ruling 310 D1 and D6)",
       "reviewBy": "2027-01-08",
       "reviewSuggested": [],
-      "summary": "Handoff for track C and C2 (session track-c-openfoam). Ruling 315's gate rules R1-R5 are in MeshGateEvaluator, red first, with the CFD lens's review findings F1, F2 and F4 fixed. Route (e) cfMesh ran three configurations through the pipeline; none passes the amended gate (inverted cells, then a stopped mesher, then missing trailing-edge layers). Route (b) Gmsh then ran three configurations through the pipeline (track C4); all three fail the unchanged gate (negative volumes, non-orthogonality 85-135 deg, skewness 22 at the sharp edges). Ruling 317 sends W6 to the 2D-section valid case (d).",
+      "summary": "Handoff for track C and C2 (session track-c-openfoam). Ruling 315's gate rules R1-R5 are in MeshGateEvaluator, red first, with the CFD lens's review findings F1, F2 and F4 fixed. Route (e) cfMesh ran three configurations through the pipeline; none passes the amended gate (inverted cells, then a stopped mesher, then missing trailing-edge layers). Route (b) Gmsh then ran three configurations through the pipeline (track C4); all three fail the unchanged gate (negative volumes, non-orthogonality 85-135 deg, skewness 22 at the sharp edges). Ruling 317 sends W6 to the 2D-section valid case (d). Tracks C5/C6: run f2ced503 passes R1-R5 and sits inside the lens band; lens F1-F4 are fixed red first; the GPU arm ran and CPU GAMG stays the default (median 87.8 s against 273.6 s).",
       "tags": [
         "w6a",
         "openfoam",
@@ -23595,7 +23595,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ff044b0b6e3bca6b5b01a7e9568a1c55e588071a216b23eb626039a9185a0592"
+      "sourceSha256": "8bf02268191e2f20883d58992369186cebea80d4a76951ef1f7612ed3f0452c9"
     },
     {
       "id": "proof-w6a-valid-case-receipts",
@@ -23632,7 +23632,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "58f6dc228877bd5965d61703c494ea174321febb16264cc0f7848d62cf44a809"
+      "sourceSha256": "7d99271e925ae8c0902977108c7788986c6320609ba3203b2845004afad6f65b"
     },
     {
       "id": "proof-wdf-red-first",
@@ -29259,5 +29259,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "65a0df4727bf06a4948ce0b21890ed82c5a9570d07a0d2ebea106623811b2e57"
+  "graphSha256": "c78b5416f5e30d1c3f5ba260664e5c73f8aead6ed7fd734e900aeb25e2a36347"
 };

@@ -17,10 +17,34 @@ summary: >-
   pipeline; none passes the amended gate (inverted cells, then a stopped mesher, then missing trailing-edge layers).
   Route (b) Gmsh then ran three configurations through the pipeline (track C4); all three fail the unchanged gate
   (negative volumes, non-orthogonality 85-135 deg, skewness 22 at the sharp edges). Ruling 317 sends W6 to the
-  2D-section valid case (d).
+  2D-section valid case (d). Tracks C5/C6: run f2ced503 passes R1-R5 and sits inside the lens band; lens F1-F4 are
+  fixed red first; the GPU arm ran and CPU GAMG stays the default (median 87.8 s against 273.6 s).
 ---
 
 # W6a track C handoff
+
+## Tracks C5/C6: the 2D section valid case, lens F1-F4, the GPU arm (2026-12-09, session track-c4-valid-case)
+
+**Result first.** C5 ran the Ruling 317 2D section case (root station, Re_c 706,357) through the product pipeline. Run
+`f2ced503` passed R1-R5 (75,078 cells, non-orthogonality 53.5 deg, skewness 1.57). SIMPLE converged at iteration 1614 of
+6000. Cl 0.32091 (-0.06 % against XFOIL 6.99) and Cd 0.012319 (+1.31 %) are inside the lens band. The CFD lens gave
+PASS-WITH-CONDITIONS. The allowed label is "2D section case - root station ... Not the wing". The receipts are
+[README.md](README.md) (5e6a6500). C6 closed the lens conditions and ran the GPU arm.
+
+| Lens item | What changed | Red | Green |
+|---|---|---|---|
+| F1 | The receipts quote Re_c 706,357 (XFOIL ran at 706,886) | n/a (docs) | 4a71e3f6 |
+| F2 (Major) | A solve that stops at its iteration limit is residual-not-met and never gets "Converged". The harvester compares the last time, not the force row count, with the limit | d20fb27d | 37f243e1 |
+| F3 | The record writes the checkMesh cell count; CPU seconds are null ("not recorded"), never 0 | 6046549f | bfedfc13 |
+| F4 | The surface evidence reads every v2512 raw file at the latest time (`p_wing.raw` and `wallShearStress_wing.raw`) | 0d9fa46e | 0919a206 |
+
+- **GPU arm (exit item 5): ran; CPU GAMG stays the default.** Three runs each, 300 iterations, one rank. Median wall time:
+  CPU GAMG 87.8 s, GPU petsc4Foam (cg + jacobi, `aijcusparse`) 273.6 s. PETSc `-log_view` gives GPU %F 100 for `MatMult`.
+  82 of 300 GPU pressure solves stopped at PETSc's 1000-iteration cap. C5's abort was the `caching` block: the module reads
+  `caching { matrix always; }` (the form in its tutorials), not a sub-dictionary. Detail in [README.md](README.md#gpu-arms).
+- **Open.** Lens M2 (the y+ p95 is the max when `yPlus.dat` has no p95 column). The GPU arm with PETSc GAMG on the device
+  is untried. Run f2ced503's sealed record keeps the old zero resources and single surface record; the fixes apply to
+  new runs.
 
 ## Track C4/C5: the Gmsh reruns, gate records (2026-12-09, session track-c4-valid-case, branch feat/w6c-valid-case)
 
