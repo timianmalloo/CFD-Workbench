@@ -136,6 +136,7 @@ public sealed partial class View3d : Panel
             button.LostFocus += (_, _) => overlay.InvalidateVisual();
             Children.Add(button);
         }
+        AddHandler(Gestures.PointerTouchPadGestureMagnifyEvent, OnMagnify);
     }
 
     public IBrush? SoftBrush { get => GetValue(SoftBrushProperty); set => SetValue(SoftBrushProperty, value); }
@@ -628,6 +629,14 @@ public sealed partial class View3d : Panel
         Navigate(trackpad
             ? camera.Pan(e.Delta.X * TrackpadPanPixels, e.Delta.Y * TrackpadPanPixels, Bounds.Size)
             : camera.ZoomAbout(e.GetPosition(this), Math.Pow(WheelZoomBase, e.Delta.Y), Bounds.Size), announce: false);
+        e.Handled = true;
+    }
+
+    /// <summary>Trackpad pinch (the touchpad magnify gesture) zooms about the pointer.</summary>
+    private void OnMagnify(object? sender, PointerDeltaEventArgs e)
+    {
+        if (Camera is not { } camera) return;
+        Navigate(camera.ZoomAbout(e.GetPosition(this), 1 + e.Delta.X, Bounds.Size), announce: false);
         e.Handled = true;
     }
 
