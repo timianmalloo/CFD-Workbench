@@ -3498,3 +3498,43 @@ not added to every-push checks. This register remains an always-loaded control.
   - **Signature:** a commit whose message names an artifact the commit's stat does not contain. Or a chain `<producer>; ...; git commit` with no `&&` and no `set -e` between the producer and the commit.
   - **Why it survives:** the standing rule gates commits on `check-docs` with `&&`, but nothing gates a commit on the step that produced its subject. The docs gate passed, because the audit entry was valid.
   - **Control (rung: always-loaded practice, not yet automated):** a commit that depends on a producer goes in a script with `set -euo pipefail`, and the producer's output is checked (here `grep` for the ruling heading) before `git add`. `scratchpad/ruling-307.sh` is the shape. **Next control (a lead):** a commit-msg hook that refuses `docs(rulings): NNN` unless `docs/notes/rulings.md` is staged with a `### Ruling NNN` heading.
+
+## 2026-12-08 round - track B, W0 honest and accessible (Rulings 310 D2 and 314, FR-002, FR-004)
+
+- **Class (placeholder id DC-TBD-AI-APPLY-DROPS-OPS): AI apply silently drops approved ops.** The assistant's geometry
+  apply took a draft the user approved, applied what its own path could reach, and reported success. A dihedral
+  (elevation) op, an op on an eta with no point, and the LockChange op were skipped with no refusal. The commit held
+  fewer changes than the approval. Red at `9f2dfbbe`: `AiApply_ThreeOpsOnThreeCurves_EveryOpApplied` "the dihedral op
+  was not applied: point cv-2 stayed at 0".
+  - **Signature:** an apply loop with `continue` or a silent `default:` over a list of approved operations; a success
+    report that does not count the operations it applied against the operations it was given.
+  - **Instance fixed:** `AssistantEditPlanner.Plan` (`src/CfdWorkbench.Core/Assistant/AssistantEditPlanner.cs`) is a
+    pure function from the base bytes and the draft to the candidate bytes. It is all or nothing: the first op it
+    cannot apply refuses the whole edit with a code. `AuthoringSession.CommitAssistantEdit` commits once, on the base
+    the user saw. The report says "n of n changes".
+  - **Sweep:** `grep -rnE "\.(Operations|Ops)\b" src` at `8a9d224e` finds two readers of an approved op list: the
+    planner (`AssistantEditPlanner.cs:45`) and the consent dialog's lock lookup
+    (`AssistantConsentPreviewDialog.axaml.cs:419`), which only displays. No other loop applies a list of approved ops.
+    The dialog still shows a LockChange op that the planner now refuses (`AI-OP-UNSUPPORTED`): honest, but the user
+    learns it at apply, not at consent. That is a W4 follow-up.
+  - **Control (rung: automated check):** the `AiPlanner_*` checks (Core) and the `AiApply_*` checks
+    (`tests/CfdWorkbench.Desktop.Tests/AssistantApplyHonestTests.cs`, `--wave11-ai`). A mutant that stops after the
+    first op (`if (outcomes.Count > 0) break;`) is killed by 3 checks.
+
+- **Class (placeholder id DC-TBD-UIA-NO-NAME-OR-CHILDREN): controls with no UIA name or children.** A screen reader
+  saw the activity-rail buttons as "Avalonia.Controls.StackPanel", with no current item, and the notebook phase pill
+  with no current phase. In-process automation peers looked right, so in-process checks passed. Only an
+  out-of-process UIA client sees what assistive technology sees. A second instance was in the check itself: the
+  out-of-process reader stopped at depth 40, and the notebook's pill sits about 41 raw-view levels deep under the dock
+  host, so the read was silently short.
+  - **Signature:** a `Button` whose content is a panel and that has no `AutomationProperties.Name`; selection or phase
+    state shown only by a style class; a tree walk with a silent depth or count cap.
+  - **Instance fixed:** the 8 rail buttons carry `AutomationProperties.Name`; the active button and the current phase
+    label carry `AutomationProperties.ItemStatus` "current". The reader's caps are 256 levels and 20,000 elements,
+    and hitting one prints `UIACAP`, which fails the read.
+  - **Sweep:** the rail and the notebook phase strip. Other Desktop controls whose state is only a style class are not
+    swept here; the next step is a rule that lists `Classes.Set("active"` call sites without a matching ItemStatus.
+  - **Control (rung: automated check):** `UiaOutOfProcess_RailActiveItem_ReportsCurrent_EveryItemNamed` and
+    `UiaOutOfProcess_NotebookPhasePill_ReportsCurrent` (`tests/CfdWorkbench.Desktop.Tests/UiaCurrentStateTests.cs`,
+    `--uia-probe`) read the tree with UIAutomationClient from a second process. Red at `56f8581a` (rail) and
+    `2b6b3094` (pill); a mutant that removes the pill label's ItemStatus is killed.

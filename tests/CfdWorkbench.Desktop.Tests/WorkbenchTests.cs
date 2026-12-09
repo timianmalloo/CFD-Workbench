@@ -65,6 +65,10 @@ internal static class DesktopHarness
         if (args is [var probeMode] && probeMode.StartsWith(CfdWorkbench.Desktop.Tests.VerticesLifetimeProbe.Mode + "=", StringComparison.Ordinal))
             Environment.Exit(CfdWorkbench.Desktop.Tests.VerticesLifetimeProbe.RunArm(probeMode[(probeMode.IndexOf('=') + 1)..]));
 
+        // FR-004 (G10): the out-of-process UIA reader a --uia-probe check launches; no Avalonia, no check, no suite.
+        if (args is [CfdWorkbench.Desktop.Tests.UiaCurrentStateTests.ReaderMode, var readHwnd])
+            Environment.Exit(CfdWorkbench.Desktop.Tests.UiaCurrentStateTests.ReaderMain(readHwnd));
+
         // Ruling 184: report the scale and nothing else (no check, no suite). Listed in no Spawn call and no ring.
         if (args is ["--scale-diagnostic"])
         {

@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 
 namespace CfdWorkbench.Desktop;
@@ -89,13 +90,21 @@ public partial class ActivityRail : UserControl
         BadgeSolverSetupText.Text = badges.SolverSetup;
         BadgeSettingsText.Text = badges.Settings;
 
-        RailNotebookButton.Classes.Set("active", !solverSetupActive && activeArea == WorkbenchArea.Notebook);
-        RailSetupButton.Classes.Set("active", !solverSetupActive && activeArea == WorkbenchArea.Setup);
-        RailCadButton.Classes.Set("active", !solverSetupActive && activeArea == WorkbenchArea.Cad);
-        RailAnalysisButton.Classes.Set("active", !solverSetupActive && activeArea == WorkbenchArea.Analysis);
-        RailExperimentButton.Classes.Set("active", !solverSetupActive && activeArea == WorkbenchArea.Experiment);
-        RailRunButton.Classes.Set("active", !solverSetupActive && activeArea == WorkbenchArea.Run);
-        RailResultsButton.Classes.Set("active", !solverSetupActive && activeArea == WorkbenchArea.Results);
-        RailSolverSetupButton.Classes.Set("active", solverSetupActive);
+        SetActive(RailNotebookButton, !solverSetupActive && activeArea == WorkbenchArea.Notebook);
+        SetActive(RailSetupButton, !solverSetupActive && activeArea == WorkbenchArea.Setup);
+        SetActive(RailCadButton, !solverSetupActive && activeArea == WorkbenchArea.Cad);
+        SetActive(RailAnalysisButton, !solverSetupActive && activeArea == WorkbenchArea.Analysis);
+        SetActive(RailExperimentButton, !solverSetupActive && activeArea == WorkbenchArea.Experiment);
+        SetActive(RailRunButton, !solverSetupActive && activeArea == WorkbenchArea.Run);
+        SetActive(RailResultsButton, !solverSetupActive && activeArea == WorkbenchArea.Results);
+        SetActive(RailSolverSetupButton, solverSetupActive);
+    }
+
+    /// <summary>The active item is the "active" class to the eye and ItemStatus "current" to assistive technology (FR-004,
+    /// WCAG 4.1.2 / 1.3.1): the colour is never the only cue.</summary>
+    private static void SetActive(Button item, bool active)
+    {
+        item.Classes.Set("active", active);
+        AutomationProperties.SetItemStatus(item, active ? "current" : null);
     }
 }

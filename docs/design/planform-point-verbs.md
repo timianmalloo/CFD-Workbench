@@ -635,7 +635,7 @@ operator's words (Add point, Remove point) in Section ▾ too.
 | 197 | "Too close to point <n> to add one here. Double-click further along the curve." · 197b "Removing point <n> would fold the curve. Move its neighbours apart first." | strip (warning) |
 | 198 | "Add points on the starboard half, where the points are." | strip |
 | 199 | "Rebuild <curve>: <a> → <b> points. Largest change <d> <unit> at <s> mm from root." | strip while the popover is open |
-| 200 | "Rebuilt the <curve> with <b> points. Largest change <d> <unit> at <s> mm from root. ⌘Z undoes it." | strip |
+| 200 | "Rebuilt the <curve> with <b> points. Largest change <d> <unit> at <s> mm from root. Ctrl+Z undoes it." | strip |
 | 201 | "Rebuild cancelled. The <curve> is as it was." | strip |
 | 202 | "Anchor at point <n> becomes a control point." (one per anchor) | popover readouts |
 | 203 | "With <b> points the leading and trailing edges would cross at <s> mm from root. Choose more points." | popover, Rebuild disabled with this reason |
