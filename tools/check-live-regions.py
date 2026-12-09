@@ -18,6 +18,13 @@ import tempfile
 
 from gate_files import worktree_files
 
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = "src/CfdWorkbench.Desktop/"
 CHECKS = "tests/CfdWorkbench.Desktop.Tests/LiveRegionUiaTests.cs"
@@ -76,7 +83,7 @@ def findings(root):
     for rel in worktree_files(root, SRC):
         if not rel.endswith((".axaml", ".cs")) or not (root / rel).exists():
             continue
-        text = (root / rel).read_text(encoding="utf-8")
+        text = (root / rel).read_text(encoding="utf-8", newline="\n")
         uses = xaml_uses(rel, text) if rel.endswith(".axaml") else cs_uses(rel, text)
         for line, name in uses:
             if name is None:
@@ -94,16 +101,16 @@ def self_test():
         subprocess.run(["git", "init", "-q"], cwd=tmp, check=True)
         (Path(tmp) / SRC).mkdir(parents=True)
         (Path(tmp) / CHECKS).parent.mkdir(parents=True)
-        (Path(tmp) / CHECKS).write_text('        Row("HeardText", () => { });\n', encoding="utf-8")
+        (Path(tmp) / CHECKS).write_text('        Row("HeardText", () => { });\n', encoding="utf-8", newline="\n")
         (Path(tmp) / SRC / "View.axaml").write_text(
             '<TextBlock x:Name="HeardText" AutomationProperties.LiveSetting="Polite" />\n'
             '<TextBlock x:Name="PlantedText"\n           AutomationProperties.LiveSetting="Assertive" />\n'
-            '<TextBlock x:Name="QuietText" AutomationProperties.LiveSetting="Off" />\n', encoding="utf-8")
+            '<TextBlock x:Name="QuietText" AutomationProperties.LiveSetting="Off" />\n', encoding="utf-8", newline="\n")
         (Path(tmp) / SRC / "View.cs").write_text(
             "AutomationProperties.SetLiveSetting(this, AutomationLiveSetting.Off);\n"
             "AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Assertive);\n"
             "AutomationProperties.SetLiveSetting(Heard, AutomationLiveSetting.Polite); // live-region: HeardText\n",
-            encoding="utf-8")
+            encoding="utf-8", newline="\n")
         got = findings(tmp)
         assert any("LIVE-SETTING-UNHEARD src/CfdWorkbench.Desktop/View.axaml:3: PlantedText" in f for f in got), got
         assert any("LIVE-SETTING-UNNAMED src/CfdWorkbench.Desktop/View.cs:2" in f for f in got), got
