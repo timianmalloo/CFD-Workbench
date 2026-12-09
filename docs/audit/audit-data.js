@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T00:53:32Z",
+  "generated": "2026-12-09T01:08:30Z",
   "audit": [
     {
       "actor": null,
@@ -49834,6 +49834,22 @@ window.AUDIT_DATA = {
         "branch": "fix/w0-honest-accessible",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M9C5GJ1TTN67BQ21AR9EA3AV",
+      "shortname": "track-b-ruling-314",
+      "datetime": "2026-12-09T01:08:30Z",
+      "session": "track-b-honest-accessible",
+      "prompt": "Ruling 314: root-cause the notebook UIA children, FR-028, two defect classes, SKIP counts",
+      "summary": "Pill check green (8a9d224e): the out-of-process reader's depth cap of 40 hid the notebook at about 41 levels; caps raised and made loud. FR-028 rule, ADR 0006/0007/0009 accepted, C4 container view, two defect classes (fc8ad2a5). SKIP Core 7, Analysis 1, Cli 1, equal to main.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false
     }
   ],
   "changes": [
