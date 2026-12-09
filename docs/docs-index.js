@@ -13602,7 +13602,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1a2894bd2cb7fa05764a36532cc1655a21cd6ee5db0a95b166dac5fd46d0f84c"
+      "sourceSha256": "9ec03e0e36545d41dc502fab00affd6805a97bbd3fe520af0ef056347a8d2d3b"
     },
     {
       "id": "coordination-pc-kickoff",
@@ -28914,5 +28914,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "cd4c621917fc2fc3a3ca54a6f9d51eb3ab3a615a0df2662d215087d9ff4ad626"
+  "graphSha256": "40cebdec5d9eee2c713f76fc222ece902df36da2cf867a5e54766d029b77b5af"
 };
