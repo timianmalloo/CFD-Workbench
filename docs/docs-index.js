@@ -23642,6 +23642,34 @@ window.DOCS_INDEX = {
       "sourceSha256": "9eb21e12f8684a79ec45aec28ac4f762efbb5083bb94fbb2689f3f49adbb74b3"
     },
     {
+      "id": "proof-w4-reader-notification",
+      "path": "docs/proof/w4-reader-notification/README.md",
+      "title": "W4 track E9: a UIA Notification from the window's root reaches a reader that has reached nothing",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-e9-reader-notification",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Ruling 323 option (a). Spike: UiaRaiseNotificationEvent from Avalonia's window root provider is received by a listener that holds only the window element (no walk), and by one at desktop scope, 3 of 3 on ARM64. Then the announcer raises its words as that notification, red first, and the cold rows prove it.",
+      "tags": [
+        "w4",
+        "accessibility",
+        "desktop",
+        "red-first",
+        "uia",
+        "spike"
+      ],
+      "links": [
+        {
+          "to": "proof-w4-live-region-sweep",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "f5e14f0109963e9f016b386e1934ab5b89352d84d6f77864efc6fa24279ea46c"
+    },
+    {
       "id": "proof-w6a-valid-case",
       "path": "docs/proof/w6a-valid-case/HANDOFF.md",
       "title": "W6a track C handoff: OpenFOAM in WSL2 on NVIDIA, substrate honesty, valid case (in progress)",
@@ -29442,5 +29470,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "5ecb90ef53d4a90e3159f496bee0778921477bdd84ecad8e66ac5b346685ed67"
+  "graphSha256": "773e178475c7730c41b7114737d35462ff3d6f14cf7a0b38087e4c5376d2890c"
 };
