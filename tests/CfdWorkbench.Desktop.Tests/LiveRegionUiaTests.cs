@@ -772,7 +772,7 @@ public static class LiveRegionUiaTests
         var notes = events.Where(e => e.EventId == UiaCurrentStateTests.NotificationEventId).ToList();
         Console.WriteLine($"INFO live-region\t{element}\tlistener={(cold ? onDesktop ? "cold-desktop" : "cold" : "walk-first")}\tLiveRegionChanged={own}\tnotification={notified}\t" +
             $"Name={names}\tfocus={focused}\t{reading}\t'{message}'\tlate={events.Count(e => e.Late)}\t" +
-            $"notifications [{string.Join("; ", notes.Select(e => $"'{e.Name}' kind={e.Kind} processing={e.Processing} activity={e.Activity}"))}]\t" +
+            $"notifications [{string.Join("; ", notes.Select(e => $"'{e.Name}' kind={e.Kind} processing={e.Processing} activity={e.Activity} root={e.SenderWindow == hwnd.ToInt64()}"))}]\t" +
             $"events [{string.Join("; ", events.Select(e => $"{e.EventId} {e.AutomationId}" + $" @{e.Milliseconds}{(e.Late ? " late" : "")}"))}]");
         Require(message.Length > 0, $"the flow left {element} without words, so it proves nothing");
         Require(mustBe is null || verdict == mustBe, $"{element} reached the {(cold ? "cold" : "walk-first")} reader by {verdict}, not by {mustBe}");

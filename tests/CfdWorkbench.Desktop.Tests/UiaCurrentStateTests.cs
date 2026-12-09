@@ -214,9 +214,10 @@ public static unsafe class UiaCurrentStateTests
     /// <summary>One UIA event the listening reader received: its event id and the sender's AutomationId and Name.</summary>
     /// <c>Late</c>: it arrived after the parent's STOP; <c>Milliseconds</c>: when, counted from UIAREADY.
     /// <c>Kind</c>, <c>Processing</c>, <c>Activity</c>: a Notification event's NotificationKind, NotificationProcessing and
-    /// activityId (its <c>Name</c> is the displayString); -1 and empty for any other event.
+    /// activityId (its <c>Name</c> is the displayString), and <c>SenderWindow</c> the sender's own HWND; -1, empty and 0 for any
+    /// other event.
     public sealed record ReadEvent(int EventId, string AutomationId, string Name, bool Late = false, long Milliseconds = -1,
-        int Kind = -1, int Processing = -1, string Activity = "");
+        int Kind = -1, int Processing = -1, string Activity = "", long SenderWindow = 0);
 
     public const string ListenFlag = "--listen";
 
@@ -324,7 +325,8 @@ public static unsafe class UiaCurrentStateTests
                 x.Fields.Length > 4 ? long.Parse(x.Fields[4], System.Globalization.CultureInfo.InvariantCulture) : -1,
                 x.Fields.Length > 6 ? int.Parse(x.Fields[5], System.Globalization.CultureInfo.InvariantCulture) : -1,
                 x.Fields.Length > 6 ? int.Parse(x.Fields[6], System.Globalization.CultureInfo.InvariantCulture) : -1,
-                x.Fields.Length > 7 ? x.Fields[7] : "")).ToList();
+                x.Fields.Length > 7 ? x.Fields[7] : "",
+                x.Fields.Length > 8 ? long.Parse(x.Fields[8], System.Globalization.CultureInfo.InvariantCulture) : 0)).ToList();
         var subscriptions = output.Where(l => l.StartsWith("UIASUB\t", StringComparison.Ordinal)).ToList();
         return (events, subscriptions, pid);
     }
@@ -482,7 +484,11 @@ public static unsafe class UiaCurrentStateTests
             string automationId = sender is null ? "" : ReadBstr(sender, VTable(sender)[29]);
             string words = display == IntPtr.Zero ? "" : Marshal.PtrToStringBSTR(display);
             string activityId = activity == IntPtr.Zero ? "" : Marshal.PtrToStringBSTR(activity);
-            Console.WriteLine($"UIAEVENT\t{NotificationEventId}\t{Clean(automationId)}\t{Clean(words)}\t{Since.ElapsedMilliseconds}\t{kind}\t{processing}\t{Clean(activityId)}");
+            // IUIAutomationElement::get_CurrentNativeWindowHandle (slot 36, UIAutomationClient.h): the sender's own HWND, so the parent
+            // can tell the window's root element from an element inside it (which has none).
+            IntPtr senderHwnd = IntPtr.Zero;
+            if (sender is not null) ((delegate* unmanaged[Stdcall]<void*, IntPtr*, int>)VTable(sender)[36])(sender, &senderHwnd);
+            Console.WriteLine($"UIAEVENT\t{NotificationEventId}\t{Clean(automationId)}\t{Clean(words)}\t{Since.ElapsedMilliseconds}\t{kind}\t{processing}\t{Clean(activityId)}\t{senderHwnd.ToInt64()}");
         }
         catch (Exception ex)
         {

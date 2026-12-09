@@ -51,13 +51,22 @@ public static class ReaderNotificationTests
             Console.WriteLine($"INFO reader-notification\tlistener={listener}\treceived={(heard is not null ? "yes" : "no")}\t" +
                 $"display='{heard?.Name}'\tkind={heard?.Kind}\tprocessing={heard?.Processing}\tactivity='{heard?.Activity}'\tsender='{heard?.AutomationId}'\t" +
                 $"hr=0x{raised?.HResult:X8}\trootNodeBefore={raised?.NodeExisted}\tnotifications={events.Count(e => e.EventId == UiaCurrentStateTests.NotificationEventId)}\t" +
-                $"process={System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}\tos={System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}\t{failure}");
+                $"process={System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}\tos={System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}\t" +
+                $"senderIsWindowRoot={heard?.SenderWindow == hwnd.ToInt64()}\tforeground={GetForegroundWindow() == hwnd}\t" +
+                $"narrator={string.Join(",", System.Diagnostics.Process.GetProcessesByName("Narrator").Select(p => p.Id))}\t{failure}");
             if (failure.Length > 0) throw new InvalidOperationException($"{listener}: {failure}");
             if (heard is null) throw new InvalidOperationException($"{listener}: the notification '{words}' was not received");
+            // The sender is the element whose HWND is the window's: its root provider, the one every client that has the window holds.
+            if (heard.SenderWindow != hwnd.ToInt64())
+                throw new InvalidOperationException($"{listener}: the notification came from HWND {heard.SenderWindow}, not the window's {hwnd}");
         }
         finally
         {
             window.Close();
         }
     }
+
+    // user32.dll: HWND GetForegroundWindow(void) (learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getforegroundwindow).
+    [System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)]
+    private static extern IntPtr GetForegroundWindow();
 }
