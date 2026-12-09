@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T03:04:30Z",
+  "generated": "2026-12-09T03:44:04Z",
   "audit": [
     {
       "actor": null,
@@ -49938,6 +49938,36 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-09T02:54:24Z",
       "duration_seconds": 606.0
+    },
+    {
+      "id": "al-01M9CEDD62A382CVWB92XVJPMS",
+      "shortname": "join-track-d-step0",
+      "datetime": "2026-12-09T03:44:04Z",
+      "session": "claude-nextwaves-owner",
+      "prompt": "the join of feat/w4-guided-core into main",
+      "summary": "Track D step 0 joined: GeometryEditOpKind gains the 4.3 corner, driving-dimension, profile and sweep ops (no legacy tip ops); GuidedAssistantContracts; AssistantEvalThresholds V2/V3 with KindOf and Unlocks; ContextualQa kind; AssistantSettings.ShowContextualTooltips; tests/Shared/LoopbackServer.cs. Owner grants: tests/Directory.Build.props, AssistantResponseContractTests, AnalysisChecks, IdentityTests one line each recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/next-waves-windows-guided-openfoam.md",
+        "docs/proof/w4-guided-core/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "W4 spine: contracts fixed before E and F dispatch",
+      "done_when": "plan row D exit item 0 met; ring, readiness and verify gates green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-09T03:33:50Z",
+      "duration_seconds": 614.0
     }
   ],
   "changes": [
@@ -54692,6 +54722,24 @@ window.AUDIT_DATA = {
       "to": "track-b-honest-accessible",
       "kind": "ruling",
       "ref": "req-01M9C4MMRSK6XYAMY2ZB4Y4YK4",
+      "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9CDRATQ2QN9S140Z350V7BV",
+      "ts": "2026-12-09T03:32:33Z",
+      "from": "track-c-openfoam",
+      "to": "claude-nextwaves-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9CDRATACFW5RXE9S364ZAEM",
+      "session": "track-c-openfoam"
+    },
+    {
+      "id": "mail-01M9CDWECFCWYKED0MTMF9RQGZ",
+      "ts": "2026-12-09T03:34:48Z",
+      "from": "claude-nextwaves-owner",
+      "to": "track-c-openfoam",
+      "kind": "ruling",
+      "ref": "req-01M9CDRATACFW5RXE9S364ZAEM",
       "session": "claude-nextwaves-owner"
     }
   ]
