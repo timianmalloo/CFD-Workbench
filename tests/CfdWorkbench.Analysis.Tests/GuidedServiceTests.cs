@@ -61,14 +61,7 @@ internal static class GuidedServiceTests
         return new Rig(server, store, assistant, new GuidedAssistantService(assistant, physics), replies);
     }
 
-    private static byte[] Baseline() => File.ReadAllBytes(Path.Combine(RepoRoot(), "tests", "fixtures", "foil", "guided-baseline-4.3.foil"));
-
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "CFDWorkbench.slnx"))) dir = dir.Parent;
-        return dir?.FullName ?? throw new InvalidOperationException("repo root not found");
-    }
+    private static byte[] Baseline() => File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(), "tests", "fixtures", "foil", "guided-baseline-4.3.foil"));
 
     private static string Example(AssistantProposalKind kind, string? label = null) => label is null
         ? AssistantResponseContracts.All.Single(c => c.Kind == kind).Variants[0].Example
