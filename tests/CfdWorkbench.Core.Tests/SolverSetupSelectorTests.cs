@@ -48,7 +48,9 @@ internal static class SolverSetupSelectorTests
         Equal(4, winSu2.Steps.Count);
 
         // Every cause code in the catalogue maps to a non-empty plain-words summary and one next step (R3).
-        Equal(true, RouteCatalogue.AllCauses.Count >= 24);
+        // 27 causes on main 9f2dfbbe, less the five mac.* causes that left with the macOS route (Ruling 310 D1).
+        Equal(22, RouteCatalogue.AllCauses.Count);
+        Equal(false, RouteCatalogue.AllCauses.Any(c => c.Code.StartsWith("mac.", StringComparison.Ordinal)));
         foreach (var cause in RouteCatalogue.AllCauses)
         {
             Equal(true, !string.IsNullOrWhiteSpace(cause.Summary));
