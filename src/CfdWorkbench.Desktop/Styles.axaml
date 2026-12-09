@@ -56,6 +56,7 @@
         <SolidColorBrush x:Key="StationBrush" Color="{StaticResource StationColor}" />
         <SolidColorBrush x:Key="PlanFoilBrush" Color="{StaticResource FoilColor}" />
         <SolidColorBrush x:Key="PlanSelectionBrush" Color="{StaticResource StationColor}" />
+        <SolidColorBrush x:Key="GuidedPreviewBrush" Color="{StaticResource GuidedPreviewColor}" />
         <SolidColorBrush x:Key="PlanFocusBrush" Color="{StaticResource FocusRingViewportColor}" />
         <SolidColorBrush x:Key="PlanMuteBrush" Color="{StaticResource ViewportMuteColor}" />
         <SolidColorBrush x:Key="PlanDangerBrush" Color="{StaticResource DangerViewportColor}" />
@@ -88,6 +89,7 @@
         <SolidColorBrush x:Key="StationBrush" Color="{StaticResource StationColor}" />
         <SolidColorBrush x:Key="PlanFoilBrush" Color="{StaticResource FoilColor}" />
         <SolidColorBrush x:Key="PlanSelectionBrush" Color="{StaticResource StationColor}" />
+        <SolidColorBrush x:Key="GuidedPreviewBrush" Color="{StaticResource GuidedPreviewColor}" />
         <SolidColorBrush x:Key="PlanFocusBrush" Color="{StaticResource FocusRingViewportColor}" />
         <SolidColorBrush x:Key="PlanMuteBrush" Color="{StaticResource ViewportMuteColor}" />
         <SolidColorBrush x:Key="PlanDangerBrush" Color="{StaticResource DangerViewportColor}" />
@@ -120,6 +122,7 @@
         <SolidColorBrush x:Key="StationBrush" Color="{StaticResource HighContrastStationColor}" />
         <SolidColorBrush x:Key="PlanFoilBrush" Color="{StaticResource HighContrastInkColor}" />
         <SolidColorBrush x:Key="PlanSelectionBrush" Color="{StaticResource HighContrastAccentColor}" />
+        <SolidColorBrush x:Key="GuidedPreviewBrush" Color="{StaticResource HighContrastStationColor}" />
         <SolidColorBrush x:Key="PlanFocusBrush" Color="{StaticResource HighContrastAccentColor}" />
         <SolidColorBrush x:Key="PlanMuteBrush" Color="{StaticResource HighContrastInkColor}" />
         <SolidColorBrush x:Key="PlanDangerBrush" Color="{StaticResource HighContrastAccentColor}" />
@@ -153,6 +156,7 @@
     <Color x:Key="ViewportInkColor">#edf4f2</Color>
     <Color x:Key="FoilColor">#85c9c4</Color>
     <Color x:Key="StationColor">#66ddc8</Color>
+    <Color x:Key="GuidedPreviewColor">#d9a6ff</Color>
     <Color x:Key="FocusRingViewportColor">#66ddc8</Color>
     <Color x:Key="ViewportMuteColor">#afc6c7</Color>
     <Color x:Key="DangerViewportColor">#ffaeb5</Color>

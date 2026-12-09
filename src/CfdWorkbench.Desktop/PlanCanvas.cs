@@ -38,6 +38,30 @@ public sealed class PlanCanvas : Control
 
     /// <summary>The viewport ink tone: the selected rail's teeth, the envelope steps and the station rings.</summary>
     public IBrush? InkBrush { get => GetValue(InkBrushProperty); set => SetValue(InkBrushProperty, value); }
+
+    public static readonly StyledProperty<IBrush?> GuidedPreviewBrushProperty =
+        AvaloniaProperty.Register<PlanCanvas, IBrush?>(nameof(GuidedPreviewBrush));
+
+    /// <summary>The proposed outline of an open guided CAD preview (UX-GAI-2), solid over the dimmed accepted wing.</summary>
+    public IBrush? GuidedPreviewBrush { get => GetValue(GuidedPreviewBrushProperty); set => SetValue(GuidedPreviewBrushProperty, value); }
+
+    private PlanformView? guidedPreview;
+
+    /// <summary>The proposed wing of the open guided preview, or null. Drawn until Apply or Discard; never committed from here.</summary>
+    public PlanformView? GuidedPreview
+    {
+        get => guidedPreview;
+        set
+        {
+            guidedPreview = value;
+            if (value is null) GuidedGhostProbe = null;
+            Redraw();
+        }
+    }
+
+    /// <summary>A point on the proposed starboard leading edge at mid half-span (this control's coordinates), or null with no
+    /// preview: where a check samples the token colour.</summary>
+    internal Point? GuidedGhostProbe { get; private set; }
     public IBrush? BackgroundBrush { get => GetValue(BackgroundBrushProperty); set => SetValue(BackgroundBrushProperty, value); }
     public IBrush? FoilBrush { get => GetValue(FoilBrushProperty); set => SetValue(FoilBrushProperty, value); }
     public IBrush? SelectionBrush { get => GetValue(SelectionBrushProperty); set => SetValue(SelectionBrushProperty, value); }
@@ -241,7 +265,8 @@ public sealed class PlanCanvas : Control
             if (args.Property == BackgroundBrushProperty || args.Property == FoilBrushProperty ||
                 args.Property == SelectionBrushProperty || args.Property == FocusBrushProperty ||
                 args.Property == MuteBrushProperty || args.Property == DangerBrushProperty ||
-                args.Property == WarningBrushProperty || args.Property == SoftBrushProperty || args.Property == InkBrushProperty)
+                args.Property == WarningBrushProperty || args.Property == SoftBrushProperty || args.Property == InkBrushProperty ||
+                args.Property == GuidedPreviewBrushProperty)
                 Redraw();
         };
     }
@@ -1123,6 +1148,21 @@ public sealed class PlanCanvas : Control
         }
     }
 
+    // The proposed outline, both halves, solid in the guided token over the dimmed accepted wing (dimmed = the ghost baseline).
+    private void DrawGuidedPreview(DrawingContext context, CurvePointLayer map)
+    {
+        GuidedGhostProbe = null;
+        if (guidedPreview is not { } proposed) return;
+        var pen = new Pen(GuidedPreviewBrush ?? SelectionBrush ?? Brushes.White, 3);
+        foreach (double side in new[] { -1d, 1d })
+            foreach (var rail in new[] { proposed.Leading, proposed.Trailing })
+                for (int i = 1; i < rail.Samples.Count; i++)
+                    context.DrawLine(pen, map.ToScreen(rail.Samples[i - 1].SpanMeters * side, rail.Samples[i - 1].Ordinate),
+                        map.ToScreen(rail.Samples[i].SpanMeters * side, rail.Samples[i].Ordinate));
+        var mid = proposed.Leading.Samples.MinBy(sample => Math.Abs(sample.SpanMeters - proposed.HalfSpanMeters / 2))!;
+        GuidedGhostProbe = map.ToScreen(mid.SpanMeters, mid.Ordinate);
+    }
+
     public void RetryRender()
     {
         RenderBanner = null;
@@ -1139,7 +1179,8 @@ public sealed class PlanCanvas : Control
         bool certified = Controller!.Inspection?.Geometry.Status == GeometryStatus.Certified;
         RenderBanner = certified ? null : "Foil geometry invalid. Point editing unavailable.";
         if (certified)
-            DrawPlan(context, map, DisplayedPlan ?? plan, Controller.Selection);
+            using (context.PushOpacity(guidedPreview is null ? 1 : .45))   // the accepted wing is the ghost under a guided preview
+                DrawPlan(context, map, DisplayedPlan ?? plan, Controller.Selection);
         else
         {
             using (context.PushOpacity(.35))
@@ -1255,6 +1296,7 @@ public sealed class PlanCanvas : Control
             if (target is not null)
                 map.DrawFocusRing(context, target, FocusBrush ?? Brushes.White);
         }
+        DrawGuidedPreview(context, map);
         // The probe readout is the Tracing strip beneath the Plan (CAD-08: a strip, never an overlay), fed by TracingChanged.
         if (TooltipText is { } tooltip && hoveredPoint is { } hoveredTarget)
         {

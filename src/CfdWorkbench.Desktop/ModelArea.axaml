@@ -93,6 +93,7 @@
                               BackgroundBrush="{DynamicResource ViewportBrush}"
                               FoilBrush="{DynamicResource PlanFoilBrush}"
                               SelectionBrush="{DynamicResource PlanSelectionBrush}"
+                              GuidedPreviewBrush="{DynamicResource GuidedPreviewBrush}"
                               FocusBrush="{DynamicResource PlanFocusBrush}"
                               MuteBrush="{DynamicResource PlanMuteBrush}"
                               DangerBrush="{DynamicResource PlanDangerBrush}"

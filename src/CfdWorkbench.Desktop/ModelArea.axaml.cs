@@ -85,6 +85,7 @@ public partial class ModelArea : UserControl
     {
         InitializeComponent();
         GuidedSidebar.ConfigureKeyRequested += () => ConfigureKeyRequested?.Invoke();
+        GuidedSidebar.GuidedPreviewChanged += bytes => PlanCanvas.GuidedPreview = bytes is null ? null : CfdWorkbench.Core.Planform.View(bytes, "guided-preview", 0);
         AnalysisConditionsBand.EvaluateRequested += (op, water) =>
         {
             if (controller is not null) _ = controller.EvaluateAnalysisAsync(op, water);

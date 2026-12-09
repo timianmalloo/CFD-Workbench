@@ -120,6 +120,9 @@ public sealed class AssistantComponent : IDisposable
         return string.IsNullOrWhiteSpace(analysisReadouts) ? wing + " Analysis: no current result." : wing + " Analysis: " + analysisReadouts;
     }
 
+    /// <summary>The Analysis area's freshness for the open revision, as the host reads it now.</summary>
+    public GuidedAnalysisFreshness AnalysisFreshnessNow => host.AnalysisFreshness;
+
     /// <summary>The Analysis readouts of the open revision (for <see cref="LiveContext"/>).</summary>
     public string AnalysisReadouts => host.AnalysisReadoutsText;
 

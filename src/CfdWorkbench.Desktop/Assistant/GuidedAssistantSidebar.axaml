@@ -111,6 +111,16 @@
                 </StackPanel>
               </Border>
               <Button x:Name="UndoLastAiEditButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}" />
+              <StackPanel x:Name="TrendPanel" IsVisible="False" Spacing="{StaticResource StackGap1}">
+                <TextBlock x:Name="TrendHeadingText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
+                <ItemsControl x:Name="TrendList">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding}" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
             </StackPanel>
           </TabItem>
           <TabItem x:Name="GuideTab">

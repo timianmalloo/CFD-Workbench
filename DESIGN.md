@@ -51,6 +51,7 @@ colors:
   foil: "#85c9c4"
   foil-edge: "#c4e7df"
   station: "#66ddc8"
+  guided-preview: "#d9a6ff"
   focus-ring-viewport: "#66ddc8"
   danger-viewport: "#ffaeb5"
   warning-viewport: "#efc576"

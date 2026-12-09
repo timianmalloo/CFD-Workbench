@@ -78,6 +78,24 @@ public static class GuidedCopy
             $"{name}: span {option.SpanMeters * 1e3:0.0} mm, area {option.AreaSquareMeters * 1e4:0.0} cm², root chord {option.RootChordMeters * 1e3:0.0} mm");
     }
 
+    public static string HoldRefused(HoldPolicyOptionSummary option)
+    {
+        ArgumentNullException.ThrowIfNull(option);
+        string name = option.Policy switch
+        {
+            ArHoldPolicy.HoldArea => "Hold area",
+            ArHoldPolicy.HoldRootChord => "Hold root chord",
+            _ => "Hold span"
+        };
+        return $"{name}: not possible for this wing";
+    }
+
+    public const string TrendHeading = "Trend across applied edits";
+
+    public static string TrendRow(int iteration, double spanMeters, double areaSquareMeters, double aspectRatio, double? takeoffKn) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"Edit {iteration}: span {spanMeters * 1e3:0.0} mm, area {areaSquareMeters * 1e4:0.0} cm², AR {aspectRatio:0.00}, takeoff {(takeoffKn is { } kn ? kn.ToString("0.0", CultureInfo.InvariantCulture) + " kn" : "not evaluated")}");
+
     public static string Refusal(string? message, string? code) =>
         string.IsNullOrEmpty(code) ? message ?? GuidedPreviewNotAdmitted : $"{message ?? GuidedPreviewNotAdmitted} ({code})";
 
