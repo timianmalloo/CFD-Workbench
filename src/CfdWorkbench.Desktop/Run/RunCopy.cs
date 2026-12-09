@@ -31,8 +31,9 @@ public static class RunCopy
     public const string SolverFoundBadge = "Solver: found by Solver setup · its build is checked when a run starts"; // COPY-1023
 
     /// <summary>The lens label of a 2D-section run (Ruling 317; CFD lens): never the wing.</summary>
+    /// <param name="station">The record's station name: "Root", "Tip" or "Station n" (StationNames.Of).</param>
     public static string SectionCaseLabel(string station) =>
-        $"2D section case - {station} station, one cell deep, one mesh. Not the wing.";                     // COPY-1024
+        $"2D section case - {(station.StartsWith("Station ", StringComparison.Ordinal) ? station.ToLowerInvariant() : station.ToLowerInvariant() + " station")}, one cell deep, one mesh. Not the wing."; // COPY-1024
 
     /// <summary>One coefficient against its independent reference, with the signed deviation and the band fixed before the run.</summary>
     public static string ReferenceLine(string coefficient, string value, string reference, string source, double deviation, double band, bool inBand) =>

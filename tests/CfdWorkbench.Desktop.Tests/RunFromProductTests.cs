@@ -108,7 +108,7 @@ public static class RunFromProductTests
             Require(runs.Count == before + 1, $"one sealed run record (expected {before + 1}, got {runs.Count})");
             var record = runs[^1].Run;
             Require(CfdRunRecords.VerifyRun(record), "the run record must be sealed (content hash verifies)");
-            Require(record.Section is { Station: "root" }, $"the record is the root 2D-section case (section: {record.Section?.Station ?? "none"})");
+            Require(record.Section is { Station: "Root" }, $"the record is the root 2D-section case (section: {record.Section?.Station ?? "none"})");
             Require(record.BackendPin == CfdCaseModels.OpenFoamPin, "the record pins the qualified OpenFOAM build");
         }
         finally
@@ -130,7 +130,7 @@ public static class RunFromProductTests
             view.SelectRun(record.RunId);
             Settle(window);
 
-            Require(Text(view, "CaseLabelText") == RunCopy.SectionCaseLabel("root"), $"lens label: '{Text(view, "CaseLabelText")}'");
+            Require(Text(view, "CaseLabelText") == RunCopy.SectionCaseLabel("Root"), $"lens label: '{Text(view, "CaseLabelText")}'");
             Require(Text(view, "CaseLabelText") == "2D section case - root station, one cell deep, one mesh. Not the wing.",
                 $"lens label words: '{Text(view, "CaseLabelText")}'");
             string cl = Text(view, "ReferenceClText"), cd = Text(view, "ReferenceCdText");
@@ -146,7 +146,7 @@ public static class RunFromProductTests
             Settle(window);
             Require(Text(view, "ReferenceClText") == RunCopy.NoSectionReference, $"no-reference line: '{Text(view, "ReferenceClText")}'");
             Require(!Need<TextBlock>(view, "ReferenceCdText").IsVisible, "no Cd deviation line without a reference");
-            Require(Text(view, "CaseLabelText") == RunCopy.SectionCaseLabel("root"), "the lens label shows on every 2D-section run");
+            Require(Text(view, "CaseLabelText") == RunCopy.SectionCaseLabel("Root"), "the lens label shows on every 2D-section run");
         }
         finally
         {
@@ -217,7 +217,7 @@ public static class RunFromProductTests
             Require(run.MeshGate is { Passed: true }, "the live run must pass R1-R5");
             Require(r is { CriterionMet: true, RanToIterationLimit: false }, "the live run must converge before its iteration limit");
             Require(CfdRunRecords.VerifyRun(run), "the live record must be sealed");
-            Require(Text(view, "CaseLabelText") == RunCopy.SectionCaseLabel("root"), "the lens label must show");
+            Require(Text(view, "CaseLabelText") == RunCopy.SectionCaseLabel("Root"), "the lens label must show");
             Require(CfdSectionReferences.Compare(run) is { ClInBand: true, CdInBand: true }, "Cl and Cd must sit inside the band fixed before the run");
         }
         finally
@@ -247,7 +247,7 @@ public static class RunFromProductTests
             CfdCaseModels.OpenFoamPin, inputs, water, op,
             new RunReference(0.12 * 0.012, 0.012, 0.12, "root-le", "x-aft,y-stbd,z-up"),
             null, residuals, new CfdRunResources(75_078, 1, wallMs, cpuSeconds, null), null, events,
-            new CfdSectionSummary("root", 0.0, 0.12, 0.012, 0.0, datBlake3)));
+            new CfdSectionSummary("Root", 0.0, 0.12, 0.012, 0.0, datBlake3)));
     }
 
     private static void Click(Button button) =>
