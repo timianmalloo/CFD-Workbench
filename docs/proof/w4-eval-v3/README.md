@@ -20,9 +20,9 @@ prints every eval, replay and assistant line of the Core, Analysis and Cli harne
 ## Red-first ledger (H10)
 
 Red commit `b8a3177b` adds the checks behind stubs that keep main's behaviour: one sample per case, thresholds `2.0`, no answer
-keys, no receipt kinds, no replay scoring, no cost per task, no tooltip persistence. The green commit is `GREEN_SHA`.
+keys, no receipt kinds, no replay scoring, no cost per task, no tooltip persistence. The green commit is `ebf48cfb`.
 
-| item | check | red line at `b8a3177b` | green at `GREEN_SHA` |
+| item | check | red line at `b8a3177b` | green at `ebf48cfb` |
 |---|---|---|---|
 | 1 Eval v3.0 | `EvalV3_SuiteIsV3_GuidedCasesOn43_OneCasePerLoopStep_EveryFixtureScoresItsExpectation` (Core) | `FAIL ... Expected 3.0; actual 2.0` | PASS |
 | 1 Answer key | `EvalV3_DecompAnswerKey_PlantedWrongFieldOrUnit_Fails` (Core) | `FAIL ... Expected False; actual True` (planted 80 kg reply Shown and scored a pass) | PASS |
@@ -84,7 +84,26 @@ The red run's full FAIL lines are in the session scratchpad (`red-*.log`); they 
 
 ## Gates (item 8)
 
-GATES_BLOCK
+Measured on `ebf48cfb` (Release, this worktree, scratchpad logs):
+
+| harness | PASS | FAIL | SKIP | main's SKIP |
+|---|---|---|---|---|
+| Core (full) | 1133 | 0 | 3 | 3 |
+| Analysis (full) | 395 | 0 | 3 | 3 |
+| Cli (full) | 54 | 0 | 2 | 1 |
+| Desktop `--wave11-ai` | 17 | 0 | 0 | 0 |
+| Desktop `--notebook` | 8 | 0 | 0 | 0 |
+
+- The one new SKIP is named: `SKIP AssistantEval_Live_Certifying_OsCredentialStoreKey live-eval-not-opted-in` (a key is in this
+  machine's OS store; the certifying run also needs `CFD_ASSISTANT_LIVE_EVAL=1`). On a machine with no key it reads
+  `no-key-in-os-credential-store`.
+- Desktop: every branch PASS name in the two suites is a PASS name in main's ring log (`comm -13` empty); the settings check gains
+  the cost-per-task assertion inside an existing check, so the names are unchanged.
+- The Core full run predates moving the reserved item `eval-12` back to the end of the suite (the dialog lists it last); the
+  eval subsets of Core and Analysis (`CFD_TEST_ONLY=AssistantEval,EvalV3,EvalGate,Guided`) and both Desktop suites were rerun after
+  the move, all green.
+- `bash tools/track-ready.sh` (build, `--theme-evidence` startup checks, check-docs, `run-verify-gates.py`):
+  `TRACK-READY ok ebf48cfb`.
 
 ## Seam request (Ruling 316)
 

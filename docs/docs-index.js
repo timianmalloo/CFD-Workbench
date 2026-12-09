@@ -23374,7 +23374,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "765b49b4b09667196aeedff6a53feaf3825cfe606de9fa76d65010b905f1c767"
+      "sourceSha256": "dda6756a701fd589f6c197b88f3adda7350001247aba584031710c2bc45a43d9"
     },
     {
       "id": "proof-w4-guided-core",
@@ -29080,5 +29080,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "927b011d6946320ea63ccaa466cbdcb6e6666c06596d0e55f2f49748a937f07d"
+  "graphSha256": "4ec772d460728a5909a52d2fba0e4dc65a13529a160d647a4bce6c6d436e6c4f"
 };
