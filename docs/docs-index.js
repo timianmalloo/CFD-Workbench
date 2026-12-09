@@ -6968,7 +6968,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2b8da26eacaa535c30cc987f6fe28f8be72700cab6ba0ab594c68d551bc767a5"
+      "sourceSha256": "1fab2adfe5857b64c6290761a687d6b9a1eeb836b6680b123921e31ac9934525"
     },
     {
       "id": "domain-experts",
@@ -23347,6 +23347,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "1569ddaacd9bac48b1fc276573a97ff3375015006a8fd71607ccda2e1aa3094f"
     },
     {
+      "id": "proof-w4-eval-v3",
+      "path": "docs/proof/w4-eval-v3/README.md",
+      "title": "W4 track F: eval v3.0 and the CLI",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-f-eval-v3",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Red-first ledger for track F: eval v3.0 answer keys and hard bounds, 4-of-5 sampling, the guided cases on FoilDSL 4.3, pinned replay under LoopbackOnlyHandler, receipt kinds, live-run cost and SKIP, cost per task, the tooltip preference.",
+      "tags": [
+        "w4",
+        "guided-assistant",
+        "eval-v3",
+        "red-first"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w4-guided-core",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "765b49b4b09667196aeedff6a53feaf3825cfe606de9fa76d65010b905f1c767"
+    },
+    {
       "id": "proof-w4-guided-core",
       "path": "docs/proof/w4-guided-core/README.md",
       "title": "W4 track D: the guided assistant core on FoilDSL 4.3",
@@ -29050,5 +29080,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "eb37cd7281fbe0ec79b9147e09fbd2dac1cf227b17b7d1d0d8dad8f1e5ec1a52"
+  "graphSha256": "927b011d6946320ea63ccaa466cbdcb6e6666c06596d0e55f2f49748a937f07d"
 };

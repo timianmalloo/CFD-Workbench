@@ -125,7 +125,7 @@
                            Watermark="Leave blank to use primary model"
                            AutomationProperties.Name="Optional fast model identifier" />
                   <TextBlock x:Name="OptionalFastModelHelperText"
-                             Text="Optional same-endpoint fast model pin; requires its own AI-06 evaluation receipt."
+                             Text="Optional same-endpoint fast model pin; requires its own evaluation receipt. Leave blank to use primary model."
                              TextWrapping="Wrap"
                              FontSize="{StaticResource CaptionSize}"
                              Foreground="{DynamicResource MutedBrush}" />
@@ -173,7 +173,7 @@
             </StackPanel>
           </Border>
 
-          <!-- Section 4: Model evaluation (A8.6, AI-06) -->
+          <!-- Section 4: Model evaluation (eval v3.0, Ruling 311 Q8) -->
           <Border Background="{DynamicResource CanvasBrush}"
                   BorderBrush="{DynamicResource LineBrush}"
                   BorderThickness="{StaticResource HairlineThickness}"
@@ -206,6 +206,11 @@
                            TextWrapping="Wrap" />
               </DockPanel>
               <TextBlock x:Name="EvalCostText"
+                         FontSize="{StaticResource CaptionSize}"
+                         Foreground="{DynamicResource MutedBrush}"
+                         TextWrapping="Wrap" />
+              <TextBlock x:Name="CostPerTaskText"
+                         AutomationProperties.Name="Cost per task"
                          FontSize="{StaticResource CaptionSize}"
                          Foreground="{DynamicResource MutedBrush}"
                          TextWrapping="Wrap" />

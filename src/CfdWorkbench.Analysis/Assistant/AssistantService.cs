@@ -96,7 +96,10 @@ public sealed record AssistantEvalScore(
 /// <summary>The measured cost of one assistant request on a model: mean token usage from the audit log (FR-043 part 1).</summary>
 public sealed record AssistantCostPerTask(string ModelId, int MeasuredRequests, double? MeanInputTokens, double? MeanOutputTokens)
 {
-    public string Describe() => "";
+    public string Describe() => MeasuredRequests == 0 || MeanInputTokens is null || MeanOutputTokens is null
+        ? $"Cost per task: not recorded yet for {ModelId}."
+        : string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"Cost per task: about {MeanInputTokens.Value:0} input and {MeanOutputTokens.Value:0} output tokens per request (mean of {MeasuredRequests} measured requests on {ModelId}).");
 }
 
 public sealed record AssistantEvalRunResult(
@@ -523,15 +526,73 @@ public sealed class AssistantService
             ? settings.ModelId
             : targetModelId.Trim();
 
-        string? liveApiKey = null;
-        if (liveWire)
-        {
-            var keyRes = credentials.ReadKey(settings.ProviderKind);
-            if (!keyRes.Succeeded || string.IsNullOrWhiteSpace(keyRes.Secret))
-                throw new InvalidOperationException("Live model evaluation requires a configured API key in the OS credential store.");
-            liveApiKey = keyRes.Secret;
-        }
+        string? liveApiKey = liveWire ? ReadLiveKey(settings) : null;
+        var (itemResults, caseResults) = await ScoreSuiteAsync(settings, effectiveModelId, liveApiKey, ct).ConfigureAwait(false);
 
+        var receipt = AssistantEvalSuite.BuildReceipt(
+            providerKind: settings.ProviderKind,
+            endpointOrigin: settings.EndpointUrl,
+            modelId: effectiveModelId,
+            evaluatedAtUtc: clock(),
+            items: itemResults,
+            mode: liveWire ? AssistantEvalMode.Live : AssistantEvalMode.Offline,
+            caseResults: caseResults);
+
+        var updatedReceipts = new List<AssistantModelEvalReceipt>(settings.EvalReceipts ?? []) { receipt };
+        var updatedSettings = settings with { EvalReceipts = updatedReceipts };
+        var saveResult = await settingsStore.SaveSettingsAsync(updatedSettings, ct).ConfigureAwait(false);
+        var eligibility = AssistantEvalSuite.CheckModelEligibility(updatedSettings, updatedSettings.EvalReceipts, effectiveModelId);
+
+        return new AssistantEvalRunResult(receipt, eligibility, saveResult, liveWire);
+    }
+
+    /// <summary>
+    /// Scores the suite over the wire, exactly as a live run does (same payloads, five samples per case, the same retry), and mints
+    /// no receipt and saves nothing. This is the pinned-reply replay (H6): the endpoint is a loopback provider serving committed
+    /// replies, so its score certifies the scoring path, never a model.
+    /// </summary>
+    public async Task<AssistantEvalScore> ScoreEvaluationAsync(string? targetModelId = null, CancellationToken ct = default)
+    {
+        var settings = (await settingsStore.LoadSettingsAsync(ct).ConfigureAwait(false)).Settings;
+        string effectiveModelId = string.IsNullOrWhiteSpace(targetModelId) ? settings.ModelId : targetModelId.Trim();
+        var (items, cases) = await ScoreSuiteAsync(settings, effectiveModelId, ReadLiveKey(settings), ct).ConfigureAwait(false);
+        return new AssistantEvalScore(items, cases, items.All(i => i.Reserved || i.MetThreshold));
+    }
+
+    /// <summary>The measured cost per task on the settings' model: the mean token usage of its audited requests that recorded usage.
+    /// With none it says "not recorded", never a modelled number (FR-043 part 1; prices are the provider's, so tokens are shown).</summary>
+    public static AssistantCostPerTask CostPerTask(IReadOnlyList<AssistantAuditEntry> entries, AssistantSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        ArgumentNullException.ThrowIfNull(settings);
+        string origin = AssistantEvalSuite.CanonicalizeEndpointOrigin(settings.EndpointUrl);
+        var measured = entries.Where(e =>
+                e.ProviderKind == settings.ProviderKind &&
+                string.Equals(e.ModelId, settings.ModelId, StringComparison.Ordinal) &&
+                string.Equals(AssistantEvalSuite.CanonicalizeEndpointOrigin(e.EndpointOrigin), origin, StringComparison.OrdinalIgnoreCase) &&
+                e.UsageInputTokens is not null && e.UsageOutputTokens is not null)
+            .ToArray();
+        return measured.Length == 0
+            ? new AssistantCostPerTask(settings.ModelId, 0, null, null)
+            : new AssistantCostPerTask(settings.ModelId, measured.Length,
+                measured.Average(e => (double)e.UsageInputTokens!.Value), measured.Average(e => (double)e.UsageOutputTokens!.Value));
+    }
+
+    private string ReadLiveKey(AssistantSettings settings)
+    {
+        var keyRes = credentials.ReadKey(settings.ProviderKind);
+        if (!keyRes.Succeeded || string.IsNullOrWhiteSpace(keyRes.Secret))
+            throw new InvalidOperationException("Live model evaluation requires a configured API key in the OS credential store.");
+        return keyRes.Secret;
+    }
+
+    /// <summary>Scores every active item. With <paramref name="liveApiKey"/> each case a correct model passes is sent
+    /// <see cref="AssistantEvalSuite.SamplesPerCase"/> times and folded by <see cref="AssistantEvalSuite.ScoreSampledCase"/>;
+    /// without it every case is scored on its fixture (the offline self-test).</summary>
+    private async Task<(List<AssistantEvalItemResult> Items, List<AssistantEvalCaseResult> Cases)> ScoreSuiteAsync(
+        AssistantSettings settings, string effectiveModelId, string? liveApiKey, CancellationToken ct)
+    {
+        bool liveWire = liveApiKey is not null;
         var suite = AssistantEvalSuite.GetSuiteDefinition();
         var itemResults = new List<AssistantEvalItemResult>(suite.Count);
         var caseResults = new List<AssistantEvalCaseResult>();
@@ -562,86 +623,13 @@ public sealed class AssistantService
             foreach (var evalCase in item.Cases)
             {
                 ct.ThrowIfCancellationRequested();
-                AssistantEvalCaseResult caseResult;
-
                 // A case a correct model passes goes to the model, through the same payload builder the product uses
                 // (contract + validation context). A case only the validator can fail (ExpectShown == false) is the
                 // validator self-test and is scored on its fixture in both modes: a good model would answer it
                 // correctly and "fail" it. EVAL-GATE-SCORES-OWN-FIXTURES.
-                if (!liveWire || !AssistantEvalSuite.SentToModelWhenLive(evalCase))
-                {
-                    caseResult = AssistantEvalSuite.ScoreCaseWithResult(
-                        evalCase,
-                        evalCase.ExpectedRawResponse,
-                        sentToModel: false,
-                        durationMs: null,
-                        redaction: evalRedaction);
-                }
-                else
-                {
-                    var prepared = BuildOfflinePreview(
-                        new AssistantPreviewRequest(
-                            evalCase.Area,
-                            evalCase.ProposalKind,
-                            EvalSystemPrompt,
-                            evalCase.Prompt,
-                            ModelIdOverride: effectiveModelId,
-                            ValidationContext: evalCase.ValidationInput),
-                        settings,
-                        evalRedaction);
-
-                    // Explicit termination variant (GO6): retriesRemaining starts at MaxTransientTimeoutRetries (1)
-                    // and decrements by 1 on each timeout retry, guaranteeing <= 2 attempts. Non-timeout errors
-                    // (HTTP 404/401/403/429/500, truncation, refusal, network) never retry.
-                    LlmTransportResponse resp;
-                    int retriesRemaining = MaxTransientTimeoutRetries;
-                    long totalDurationMs = 0;
-                    while (true)
-                    {
-                        ct.ThrowIfCancellationRequested();
-                        resp = await transport.SendAsync(
-                            new LlmTransportRequest(
-                                ProviderKind: settings.ProviderKind,
-                                EndpointUrl: settings.EndpointUrl,
-                                ModelId: effectiveModelId,
-                                ApiKey: liveApiKey!,
-                                Payload: prepared.Payload,
-                                PerRequestMaxTokens: settings.PerRequestMaxTokens,
-                                TimeoutSeconds: settings.TimeoutSeconds,
-                                ResponseJsonSchema: ResponseSchemaFor(evalCase.ProposalKind)),
-                            ct).ConfigureAwait(false);
-                        totalDurationMs += Math.Max(0, resp.DurationMs);
-
-                        if (resp.Succeeded ||
-                            resp.ErrorKind != AssistantTransportErrorKind.Timeout ||
-                            retriesRemaining <= 0)
-                        {
-                            break;
-                        }
-                        retriesRemaining--;
-                    }
-
-                    if (!resp.Succeeded)
-                    {
-                        string scrubbedMsg = ByokLlmTransport.ScrubSecrets(resp.ErrorMessage, liveApiKey);
-                        caseResult = AssistantEvalSuite.ScoreTransportFailure(
-                            evalCase,
-                            resp.ErrorCode,
-                            scrubbedMsg,
-                            durationMs: totalDurationMs,
-                            redaction: evalRedaction);
-                    }
-                    else
-                    {
-                        caseResult = AssistantEvalSuite.ScoreCaseWithResult(
-                            evalCase,
-                            resp.RawText ?? "",
-                            sentToModel: true,
-                            durationMs: totalDurationMs,
-                            redaction: evalRedaction);
-                    }
-                }
-
+                var caseResult = !liveWire || !AssistantEvalSuite.SentToModelWhenLive(evalCase)
+                    ? AssistantEvalSuite.ScoreCaseWithResult(evalCase, evalCase.ExpectedRawResponse, sentToModel: false, durationMs: null, redaction: evalRedaction)
+                    : await ScoreSampledLiveCaseAsync(evalCase, settings, effectiveModelId, liveApiKey!, evalRedaction, ct).ConfigureAwait(false);
                 caseResults.Add(caseResult);
                 if (caseResult.Passed)
                     passed++;
@@ -662,29 +650,72 @@ public sealed class AssistantService
                 MetThreshold: met));
         }
 
-        var receipt = AssistantEvalSuite.BuildReceipt(
-            providerKind: settings.ProviderKind,
-            endpointOrigin: settings.EndpointUrl,
-            modelId: effectiveModelId,
-            evaluatedAtUtc: clock(),
-            items: itemResults,
-            mode: liveWire ? AssistantEvalMode.Live : AssistantEvalMode.Offline,
-            caseResults: caseResults);
-
-        var updatedReceipts = new List<AssistantModelEvalReceipt>(settings.EvalReceipts ?? []) { receipt };
-        var updatedSettings = settings with { EvalReceipts = updatedReceipts };
-        var saveResult = await settingsStore.SaveSettingsAsync(updatedSettings, ct).ConfigureAwait(false);
-        var eligibility = AssistantEvalSuite.CheckModelEligibility(updatedSettings, updatedSettings.EvalReceipts, effectiveModelId);
-
-        return new AssistantEvalRunResult(receipt, eligibility, saveResult, liveWire);
+        return (itemResults, caseResults);
     }
 
-    // RED STUBS (track F): the v3 signatures with no behaviour yet.
-    public Task<AssistantEvalScore> ScoreEvaluationAsync(string? targetModelId = null, CancellationToken ct = default) =>
-        throw new NotSupportedException("red stub: replay scoring is not implemented");
+    /// <summary>Sends one case <see cref="AssistantEvalSuite.SamplesPerCase"/> times, each its own request. A transport error ends
+    /// the sampling (the case fails closed as a transport error; sending more would bill for a verdict already decided).</summary>
+    private async Task<AssistantEvalCaseResult> ScoreSampledLiveCaseAsync(
+        AssistantEvalCase evalCase, AssistantSettings settings, string effectiveModelId, string liveApiKey,
+        RedactionContext evalRedaction, CancellationToken ct)
+    {
+        var prepared = BuildOfflinePreview(
+            new AssistantPreviewRequest(
+                evalCase.Area,
+                evalCase.ProposalKind,
+                EvalSystemPrompt,
+                evalCase.Prompt,
+                ModelIdOverride: effectiveModelId,
+                ValidationContext: evalCase.ValidationInput),
+            settings,
+            evalRedaction);
 
-    public static AssistantCostPerTask CostPerTask(IReadOnlyList<AssistantAuditEntry> entries, AssistantSettings settings) =>
-        new(settings.ModelId, 0, null, null);
+        var samples = new List<AssistantEvalCaseResult>(AssistantEvalSuite.SamplesPerCase);
+        // Termination variant (GO6): one iteration per sample, at most SamplesPerCase, and the loop ends on a transport error.
+        for (int sample = 0; sample < AssistantEvalSuite.SamplesPerCase; sample++)
+        {
+            // Explicit termination variant (GO6): retriesRemaining starts at MaxTransientTimeoutRetries (1)
+            // and decrements by 1 on each timeout retry, guaranteeing <= 2 attempts. Non-timeout errors
+            // (HTTP 404/401/403/429/500, truncation, refusal, network) never retry.
+            LlmTransportResponse resp;
+            int retriesRemaining = MaxTransientTimeoutRetries;
+            long totalDurationMs = 0;
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                resp = await transport.SendAsync(
+                    new LlmTransportRequest(
+                        ProviderKind: settings.ProviderKind,
+                        EndpointUrl: settings.EndpointUrl,
+                        ModelId: effectiveModelId,
+                        ApiKey: liveApiKey,
+                        Payload: prepared.Payload,
+                        PerRequestMaxTokens: settings.PerRequestMaxTokens,
+                        TimeoutSeconds: settings.TimeoutSeconds,
+                        ResponseJsonSchema: ResponseSchemaFor(evalCase.ProposalKind)),
+                    ct).ConfigureAwait(false);
+                totalDurationMs += Math.Max(0, resp.DurationMs);
+
+                if (resp.Succeeded ||
+                    resp.ErrorKind != AssistantTransportErrorKind.Timeout ||
+                    retriesRemaining <= 0)
+                {
+                    break;
+                }
+                retriesRemaining--;
+            }
+
+            if (!resp.Succeeded)
+            {
+                string scrubbedMsg = ByokLlmTransport.ScrubSecrets(resp.ErrorMessage, liveApiKey);
+                samples.Add(AssistantEvalSuite.ScoreTransportFailure(evalCase, resp.ErrorCode, scrubbedMsg, totalDurationMs, evalRedaction));
+                break;
+            }
+            samples.Add(AssistantEvalSuite.ScoreCaseWithResult(evalCase, resp.RawText ?? "", sentToModel: true, totalDurationMs, evalRedaction));
+        }
+
+        return AssistantEvalSuite.ScoreSampledCase(evalCase, samples);
+    }
 
     private static string? ResponseSchemaFor(AssistantProposalKind kind) =>
         AssistantResponseContracts.TryGet(kind, out var contract) ? contract!.RenderJsonSchema() : null;
