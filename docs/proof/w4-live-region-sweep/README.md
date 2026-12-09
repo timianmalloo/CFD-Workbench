@@ -2,7 +2,7 @@
 id: proof-w4-live-region-sweep
 title: "W4 track E5: every LiveSetting text reaches a screen reader, read out of process"
 type: proof-pack
-summary: "Ruling 318: Avalonia 11.3 raises LiveRegionChanged only for a shown live TextBlock whose node a client reached. A shell-wide announcer echoes the texts it cannot raise; 18 out-of-process rows, red first; the LIVE-SETTING-UNHEARD lint."
+summary: "Ruling 318: Avalonia 11.3 raises LiveRegionChanged only for a shown live TextBlock whose node a client reached. A shell-wide announcer echoes the texts it cannot raise; 18 out-of-process rows, red first; the LIVE-SETTING-UNHEARD lint. Track E6 (Ruling 319): the join race fixed (node, not peer; focus events), E5 Majors closed, 17 of 31 pending rows added; 14 remain."
 status: active
 owner: "@track-e5-live-region"
 phase: implementation
@@ -93,6 +93,69 @@ Positive control: the same runs record native LiveRegionChanged from `StatusText
 must name an element with a row in `LiveRegionUiaTests.cs`. XAML takes the x:Name. C# takes a `// live-region: <name>`
 comment. E4 left no LiveSetting allowlist (searched `tools/`, `docs/lessons/`, `.github/`), so none was removed.
 
+## Track E6 (Ruling 319): the join's race, E5's two Majors, and 17 of the 31 pending rows
+
+Session `track-e6-live-region-finish`. All runs are `--uia-probe` in Release on the ARM64 laptop, out of process.
+
+### The race the E5 join measured (red 4ab6d29a, green 17e7c232)
+
+The join's ring failed `AskAnswerText_FocusMovedAway` ("silent, not by announcer"; only `'Waiting for the model.'` heard).
+Two causes, each now a deterministic row:
+
+- **The check (Verified).** The loopback answer can arrive inside the Send click's idle wait, before the check moves focus.
+  The answer takes focus (measured `focused=AskAnswerText`), so focus reads it. The listener heard no focus events and
+  read focus only at the end, so it said "silent". The listener now subscribes to focus changes
+  (`AddFocusChangedEventHandler`, slot 39). `AskAnswerText_AnswerThenMove` is that order and must read "focus".
+  `AskAnswerText_FocusMovedAway` holds the reply 2.5 s (`qa-grounded-slow.json`) and requires that the answer has not
+  arrived when the user moves.
+- **The product (Verified, the owner's reading).** The announcer skipped a shown live text that had an automation peer.
+  Avalonia raises only from a UIA node, and a peer can exist without one. `GuidedStateText_PeerWithoutNode` makes the peer
+  first: the second text was never read. The decision now reads the node: the peer's `PropertyChanged` holds
+  `AutomationNode.OnPeerPropertyChanged` once a client has reached it (measured by reflection on 11.3.14). The flush then
+  checks that the peer's name is the text: the status strip sets an explicit name after its text, and Avalonia raises on
+  that name change. If the field cannot be read, every text is echoed: read twice, never dropped.
+- **Read twice is now a failure.** `RequireReaches` fails a row that raised its own LiveRegionChanged and was echoed too.
+  So if a later Avalonia hides the node from the probe, `StatusText`, `FindSentence`, `MatchCount`, `PlanCanvas` and
+  `PlanTracingStrip` turn red.
+- **10 runs alone:** the four race rows (`FocusMovedAway`, `AnswerThenMove`, `GuidedStateText_PeerWithoutNode`,
+  `StatusText`), 10 runs, **40 of 40 PASS**. FocusMovedAway was 10 of 10 by "announcer".
+
+### E5's two Majors
+
+| Major | row | red | green |
+|---|---|---|---|
+| a text that hid before the announcer's pass is dropped | `GuidedStateText_HiddenBeforePass` | 71d37390: `FAIL ... no announcer carried 'Live region check: the state the card hid.'` | edbe56c9: `Flush` puts it back into `Unheard` |
+| no check for a reader that walked nothing | `AlertBand_ColdReader`, `StatusText_ColdReader` (`walkFirst: false`) | with `Register()` disabled (not committed): `FAIL ... AlertBand_ColdReader ... no announcer carried 'Live region check: the open failed.'` | 71d37390: both PASS. The cold reader hears the announcer and StatusText's own event |
+
+Why a cold reader hears is **Inferred**: something makes the nodes without our walk (the reader's own focus subscription,
+or another UIA client on the machine). The rows prove that the cold reader hears. They do not prove why.
+
+### 17 pending elements measured (PENDING 31 -> 14)
+
+Red is the tree with `LiveRegionAnnouncer.Register()` disabled (not committed). Green is the commit.
+
+| element (row) | area | real flow | red | green | remedy | commit |
+|---|---|---|---|---|---|---|
+| PanelErrorText | Analysis panel | a failed evaluation after a completed one | silent | announcer | c | dafc76c4 |
+| PanelBanner | Analysis panel | same | silent | announcer | c | dafc76c4 |
+| AlertBanner | Properties | same (Historical banner) | silent | announcer | c | dafc76c4 |
+| InputError | Conditions band | speed -5 | silent | announcer | c | dafc76c4 |
+| Note_ (Note_wing_0) | Properties | MAC NaN | silent | announcer | c | dafc76c4 |
+| RecoveryPanel | Properties | open `m12a-rail-recovery.cfdw` | silent | announcer | c | dafc76c4 |
+| PointError_ (PointError_upper_cv-5) | Points pane | "abc" + Enter in section mode | silent | announcer | c | dafc76c4 |
+| ModeReason | Section editor | a dirty station switch | silent | announcer | c | dafc76c4 |
+| MatchCount | Catalog dialog | search "E817" | announces | announces | native | 98d1b3f2 |
+| SaveError | Save section dialog | a library failure on Save | silent | announcer | c | 98d1b3f2 |
+| FailureText | Export dialog | export into a folder that is gone | silent | announcer | c | 98d1b3f2 |
+| RunStatusBanner | Sweeps local run | queue 2 x 2, run locally | silent | announcer | c | 98d1b3f2 |
+| OptRefusalText | Sweeps optimize | single-point refusal | silent | announcer | c | 98d1b3f2 |
+| PlanCanvas | Plan view | a locked nudge; the row reads the status line's words | announces | announces | native (status line) | 65fb1ba7 |
+| PlanTracingStrip | Plan view | focus a point, `]` | announces | announces | native | 65fb1ba7 |
+| ErrorText | Rebuild popover | count 99 | silent | announcer | c | 65fb1ba7 |
+| AddPointError | CAD Add point | typed "abc" | silent | announcer | c | the E6 close commit |
+
+The 14 left are in `HANDOFF.md` and in `PENDING`. W4 is not complete (Ruling 319 condition 3).
+
 ## ux-accessibility review (Adversary, one agent, no edits) and the owner's ruling
 
 Verdict **BLOCK**: one Blocker, two Majors. The owner's ruling on request req-01M9E03XXDHBB454Z40WKGWAHR (on main at fc2671c2)
@@ -100,13 +163,13 @@ chose option A: E5 joins as partial with the 31 names in `PENDING`, W4 is not co
 
 | finding | severity | status |
 |---|---|---|
-| 31 elements have no out-of-process row (Ruling 318 b) | Blocker (Verified) | open; owner ruling, option A, track E6 |
-| `Flush` drops a control scheduled while an ancestor is hidden (it is not put back into `Unheard`), so that text is never read | Major (Verified, code reading) | open, E6: `foreach (var c in due.Except(shown)) Unheard.AddOrUpdate(c, true);`, red first |
-| the remedy needs a reader that has reached the announcer; every row walks the window first; no Narrator or NVDA run | Major (Inferred) | open, E6: a cold-listener row (subscribe with no walk) and one real reader pass. "A reader reaches it like any other element" above is Inferred |
-| no check for double or repeated announcements; any IsVisible change re-schedules unheard texts app-wide | Minor | open |
+| 31 elements have no out-of-process row (Ruling 318 b) | Blocker (Verified) | E6: 17 measured, 14 left in PENDING; open |
+| `Flush` drops a control scheduled while an ancestor is hidden (it is not put back into `Unheard`), so that text is never read | Major (Verified, code reading) | fixed by E6 (red 71d37390, green edbe56c9) |
+| the remedy needs a reader that has reached the announcer; every row walks the window first; no Narrator or NVDA run | Major (Inferred) | E6: cold-reader rows pass (71d37390). No Narrator or NVDA pass yet: open |
+| no check for double or repeated announcements; any IsVisible change re-schedules unheard texts app-wide | Minor | E6: a read-twice guard in every row; the re-schedule part is open |
 | the announcer keeps its last message (scan mode can read it out of context) | Minor | open |
 | with focus moved away, the announcer reads the answer without its citations and disclosures (they are in help text only) | Minor | open |
-| `FocusResultLater` treats focus in a sidebar popup as "elsewhere"; the moved-away row failed once in a full run | Minor | open |
+| `FocusResultLater` treats focus in a sidebar popup as "elsewhere"; the moved-away row failed once in a full run | Minor | E6: the failure was the check (answer before the move), fixed; the popup part is open |
 | joined messages have no sentence break; one Assertive source makes the joined message Assertive; the check takes its expected words from `MessageOf` | Nit | open |
 
 ## Residual risk (Inferred)

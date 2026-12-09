@@ -6968,7 +6968,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e9fdf2c4541f3fa497420e1702488407f54defc88d4edba71fcea866468f2be8"
+      "sourceSha256": "56cf9efe62e5a1feced8d01be54b380c3f6a9234f5977d3f05892873ef285b4a"
     },
     {
       "id": "domain-experts",
@@ -15307,14 +15307,14 @@ window.DOCS_INDEX = {
     {
       "id": "handoff-w4-live-region-sweep",
       "path": "docs/proof/w4-live-region-sweep/HANDOFF.md",
-      "title": "W4 track E5 handoff: the live-region rows not yet measured",
+      "title": "W4 handoff after track E6: the live-region rows not yet measured",
       "type": "proof-pack",
       "status": "active",
-      "owner": "@track-e5-live-region",
+      "owner": "@track-e6-live-region-finish",
       "phase": "implementation",
       "reviewBy": "",
       "reviewSuggested": [],
-      "summary": "31 LiveSetting elements are covered by the shell announcer by class but have no out-of-process row yet; each with its shortest known trigger. The lint's PENDING set lists the same names and may only shrink.",
+      "summary": "Track E6 measured 17 of E5's 31 pending LiveSetting elements out of process. 14 remain, each with its known trigger and what blocked it. The lint's PENDING set lists the same names and may only shrink. W4 stays open.",
       "tags": [
         "w4",
         "accessibility",
@@ -15328,7 +15328,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ca73c4f9bf5211a8a6f4e946a2865713aa6494f34964a41cce6fcd86ff799156"
+      "sourceSha256": "c6e318836f4748c1d8ee2bff64180ec144579b0b33b692c8f86269861302c7c2"
     },
     {
       "id": "proof-a3a-cor-red-first",
@@ -23624,7 +23624,7 @@ window.DOCS_INDEX = {
       "phase": "implementation",
       "reviewBy": "",
       "reviewSuggested": [],
-      "summary": "Ruling 318: Avalonia 11.3 raises LiveRegionChanged only for a shown live TextBlock whose node a client reached. A shell-wide announcer echoes the texts it cannot raise; 18 out-of-process rows, red first; the LIVE-SETTING-UNHEARD lint.",
+      "summary": "Ruling 318: Avalonia 11.3 raises LiveRegionChanged only for a shown live TextBlock whose node a client reached. A shell-wide announcer echoes the texts it cannot raise; 18 out-of-process rows, red first; the LIVE-SETTING-UNHEARD lint. Track E6 (Ruling 319): the join race fixed (node, not peer; focus events), E5 Majors closed, 17 of 31 pending rows added; 14 remain.",
       "tags": [
         "w4",
         "accessibility",
@@ -23639,7 +23639,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0607862d3b51616330beb53559a27c91b110cc22029c699a405a08f07ad2f749"
+      "sourceSha256": "337736ae4c6c0f3af8d1271dbfdef7cbf74ef0684864ed0309fdc828118e2bc6"
     },
     {
       "id": "proof-w6a-valid-case",
@@ -29406,5 +29406,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "63839921d4860ddddac85c364328ab147d82c582857f96cd0573172620aad4ab"
+  "graphSha256": "5e16c79dbd232d9aac060ff72a875c0f9f4a62cfa44181bd6858b1be4d8c56d6"
 };

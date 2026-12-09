@@ -159,6 +159,14 @@ public static class LiveRegionUiaTests
             Key(canvas, Avalonia.Input.Key.OemCloseBrackets);
             Settle((Window)TopLevel.GetTopLevel(host)!);
         });
+        Shell("AddPointError", host =>
+        {
+            host.ModelView.BeginAddPoint(host.Controller.Planform!.Leading.Points[3]);
+            Settle((Window)TopLevel.GetTopLevel(host)!);
+            Need<TextBox>(host.ModelView, "AddPointTextBox").Text = "abc";
+            DesktopChecks.PumpToCompletion(host.ModelView.ApplyAddPointAsync(), "add a point", TimeSpan.FromSeconds(10));
+            Settle((Window)TopLevel.GetTopLevel(host)!);
+        });
         Shell("ErrorText", host =>
         {
             var canvas = (PlanCanvas)Named((Window)TopLevel.GetTopLevel(host)!, "PlanCanvas");
