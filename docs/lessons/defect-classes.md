@@ -3563,3 +3563,38 @@ not added to every-push checks. This register remains an always-loaded control.
     covers the `x.Count > local` shape only; a snapshot compared through a helper is not covered.
   - **Control (rung: convention; next rung: a check-docs rule):** wait on the state the event writes, or take the
     snapshot before the action that can cause the event, never after a pump.
+
+## 2026-12-09 round - round 2 joins (owner session claude-nextwaves-owner, plan next-waves-windows-guided-openfoam)
+
+- **Class (placeholder id DC-TBD-JOIN-ONLY-GUARD): a guard that only the join runs.** A track reports "ready" on its
+  targeted evidence: the suites it touched, the harnesses it ran, check-docs. Some guards run only inside the join's
+  full ring or its final step. A track never sees them fail, so the join turns red after a ~7 minute ring in a quiet
+  window, and the fix happens on the merged tree. Five instances in two rounds:
+  1. Round 1, B: the Desktop startup `SelfLaunchTests` scan (raw `Environment.ProcessPath`).
+  2. Round 1, B: `verify-portable-text-io.py` (step 8, `run-verify-gates`).
+  3. Round 1, A: an un-run suite flag (`--views`), where a removed handler still had a passing check.
+  4. Round 2, D: `SelfLaunchTests`' cwd-relative fixture scan over `GuidedScenarioTests.cs` (fixed on main at `f9c761a2`).
+  5. Round 2, D: `verify-portable-text-io.py` over `tools/check-guided-spec-ids.py` (fixed on main at `f196238b`).
+  - **Signature:** a join log with `TESTS-RED` or `run-verify-gates: ... FAILED` on a branch whose track reported
+    green; the failing line names a scan or gate the track's report does not list.
+  - **Why it survives:** after round 1 the control was a sentence in every brief ("before ready, run --theme-evidence
+    and run-verify-gates"). D's brief carried it, and D's report said it had not run them. A rule in a brief is a
+    memoir (CI6); a track under budget pressure drops the step that has no artifact to quote.
+  - **Control (rung: automated check, at the track boundary):** `tools/track-ready.sh` runs, in one command:
+    - the Release build;
+    - the Desktop startup self-checks (`--theme-evidence`);
+    - check-docs;
+    - `run-verify-gates.py`.
+
+    It prints `TRACK-READY ok <sha>`. Every brief now requires that line, quoted, and the coordinator joins only a
+    branch whose head SHA matches a quoted `TRACK-READY ok` line.
+
+    **Observed failing on the un-fixed tree:** at `be701a67` (D's merge before both fixes) it prints:
+    - `FAIL desktop-startup` (the cwd-relative scan names `GuidedScenarioTests.cs`);
+    - `FAIL verify-gates` (`verify-portable-text-io.py`);
+    - `TRACK-READY FAIL be701a67`.
+
+    At `0ff7531c` it prints `TRACK-READY ok`.
+
+    The PASS-name diff against main's ring log for each touched suite stays a brief rule (instance 3). An upgrade
+    trigger: a third un-run-suite instance moves it into the script.
