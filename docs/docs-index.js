@@ -23298,6 +23298,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "1569ddaacd9bac48b1fc276573a97ff3375015006a8fd71607ccda2e1aa3094f"
     },
     {
+      "id": "proof-w4-guided-core",
+      "path": "docs/proof/w4-guided-core/README.md",
+      "title": "W4 track D: the guided assistant core on FoilDSL 4.3",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-d-guided-core",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Red-first ledger for track D: the step-0 contracts and shared loopback provider, then the 4.3 compiler, validators, next-action engine and guided service.",
+      "tags": [
+        "w4",
+        "guided-assistant",
+        "foildsl-4-3",
+        "red-first"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "fa6581df429f7cfc0bd1d7a0ee896d6c9504090b064747755673605f2cef523e"
+    },
+    {
       "id": "proof-wdf-red-first",
       "path": "docs/proof/wdf/red-first.md",
       "title": "WDF: red-first record for the Windows fractional-scale fixes",
@@ -28914,5 +28940,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "40cebdec5d9eee2c713f76fc222ece902df36da2cf867a5e54766d029b77b5af"
+  "graphSha256": "83c9693908ba96b2a67c33d5b3b5cbf7b3203d509261a396b22c51e46810ca81"
 };

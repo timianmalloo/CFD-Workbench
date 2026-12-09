@@ -89,35 +89,6 @@ public sealed record SetupSeedProposal(
     string? ProfileId,
     IReadOnlyList<AssistantFieldProvenance> Provenance);
 
-public enum GeometryEditOpKind
-{
-    ChannelDelta,
-    AddStation,
-    RemoveStation,
-    AssignProfile,
-    LockChange
-}
-
-public sealed record GeometryEditOp(
-    GeometryEditOpKind Kind,
-    string? Channel,
-    double? Eta,
-    double? DeltaValue,
-    string? Unit,
-    string? ProfileId,
-    int? VertexIndex,
-    bool? Locked,
-    string? LockSource);
-
-public sealed record GeometryEditDraftSpec(
-    string ProposalId,
-    string BaseAcceptedId,
-    IReadOnlyList<GeometryEditOp> Operations,
-    IReadOnlyList<AssistantFieldProvenance> Provenance,
-    bool BaseDriftDetected,
-    bool AcceptAllowed,
-    string? DriftReason);
-
 public sealed record WhatIfOffer(
     double? SpeedMps,
     double? AlphaDeg,
@@ -230,7 +201,8 @@ public sealed record AssistantResponseValidation(
     string? SuggestedEnvironmentStepId = null,
     bool TriggersRun = false,
     RequirementDecompProposal? RequirementDecomp = null,
-    CandidateIntentDelta? CandidateIntent = null);
+    CandidateIntentDelta? CandidateIntent = null,
+    ContextualQaProposal? ContextualQa = null);
 
 /// <summary>
 /// Deterministic T0 validation authority across all seven workbench areas (docs/design/byok-assistants.md §2.3).
@@ -305,6 +277,7 @@ public static class AssistantValidators
             AssistantProposalKind.ResultsExplanation => ValidateResultsExplanation(rawJson, input),
             AssistantProposalKind.RequirementDecomp => ValidateRequirementDecomp(rawJson, input),
             AssistantProposalKind.CandidateIntentDelta => ValidateCandidateIntentDelta(rawJson, input),
+            AssistantProposalKind.ContextualQa => GuidedAssistantValidators.ValidateContextualQa(rawJson, input),
             _ => Refused("unsupported-proposal-kind", $"Unsupported proposal kind '{input.ProposalKind}'.", input.FallbackText)
         };
     }
@@ -1167,7 +1140,7 @@ public static class AssistantValidators
         return ValidateSolverSetup(rawJson, input.SetupContext);
     }
 
-    private static AssistantResponseValidation? CheckExplanationTextSafety(
+    internal static AssistantResponseValidation? CheckExplanationTextSafety(
         string text,
         AssistantValidationInput input,
         HashSet<int> citedLines)
@@ -1206,7 +1179,7 @@ public static class AssistantValidators
         return null;
     }
 
-    private static bool TryResolveCitations(
+    internal static bool TryResolveCitations(
         JsonElement root,
         AssistantValidationInput input,
         out List<string> citations,
@@ -1991,9 +1964,9 @@ public static class AssistantValidators
         return true;
     }
 
-    private static AssistantResponseValidation Refused(string reason, string message, string? fallbackText) =>
+    internal static AssistantResponseValidation Refused(string reason, string message, string? fallbackText) =>
         new(AssistantVerdict.Refused, ProposalDisposition.Refused, reason, message, fallbackText ?? message, [], TriggersRun: false);
 
-    private static AssistantResponseValidation Withheld(string reason, string message, string? fallbackText) =>
+    internal static AssistantResponseValidation Withheld(string reason, string message, string? fallbackText) =>
         new(AssistantVerdict.Withheld, ProposalDisposition.Withheld, reason, message, fallbackText ?? message, [], TriggersRun: false);
 }

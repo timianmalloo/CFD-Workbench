@@ -25,8 +25,70 @@ public enum AssistantProposalKind
     CaseDiff,
     ResultsExplanation,
     RequirementDecomp,
-    CandidateIntentDelta
+    CandidateIntentDelta,
+    ContextualQa
 }
+
+/// <summary>
+/// The closed union of typed geometry edits (COMMIT-04: no coordinates from a model). The FoilDSL 4.3 tip is rounded with the corner
+/// verbs; the 4.2 tip verbs (<c>SetTipTangent</c>, <c>SetTipRadius</c>) are not members and a reply carrying one is refused with
+/// <see cref="GuidedRefusalCodes.LegacyTipOp"/> (Ruling 311 Q2).
+/// </summary>
+public enum GeometryEditOpKind
+{
+    ChannelDelta,
+    AddStation,
+    RemoveStation,
+    AssignProfile,
+    LockChange,
+    /// <summary>One tip corner's radius (<see cref="GeometryEditOp.Rail"/>, <see cref="GeometryEditOp.RadiusMm"/>); 0 is sharp.</summary>
+    SetTipCornerRadius,
+    /// <summary>The tip corner shape (<see cref="GeometryEditOp.CornerShape"/>: <c>sharp</c>, <c>radius</c> or <c>round</c>).</summary>
+    SetTipCornerShape,
+    /// <summary>The 3D tip closure (<see cref="GeometryEditOp.TipMode"/>: <c>open</c> or <c>rounded</c>, optional cap ratio).</summary>
+    SetTipCap,
+    /// <summary>Aspect ratio, span or area with an explicit hold policy (<see cref="GeometryEditOp.Dimension"/>).</summary>
+    SetDrivingDimension,
+    /// <summary>A catalog section over an eta range (<see cref="GeometryEditOp.ProfileId"/>, <see cref="GeometryEditOp.EtaStart"/>..<see cref="GeometryEditOp.EtaEnd"/>).</summary>
+    TuneSectionProfile,
+    /// <summary>A rail's sweep and straightness (<see cref="GeometryEditOp.Rail"/>, <see cref="GeometryEditOp.SweepDeltaDeg"/>).</summary>
+    AdjustRailSweep
+}
+
+/// <summary>One typed geometry edit. Each kind reads only its own fields; the rest stay null. Lengths are in the unit the field
+/// names (mm), angles in degrees.</summary>
+public sealed record GeometryEditOp(
+    GeometryEditOpKind Kind,
+    string? Channel,
+    double? Eta,
+    double? DeltaValue,
+    string? Unit,
+    string? ProfileId,
+    int? VertexIndex,
+    bool? Locked,
+    string? LockSource,
+    string? Rail = null,
+    double? RadiusMm = null,
+    string? CornerShape = null,
+    string? TipMode = null,
+    double? CapRatio = null,
+    DrivingDimension? Dimension = null,
+    double? TargetValue = null,
+    ArHoldPolicy? HoldPolicy = null,
+    double? EtaStart = null,
+    double? EtaEnd = null,
+    bool? HoldSpanAndAr = null,
+    double? SweepDeltaDeg = null,
+    double? StraightenFactor = null);
+
+public sealed record GeometryEditDraftSpec(
+    string ProposalId,
+    string BaseAcceptedId,
+    IReadOnlyList<GeometryEditOp> Operations,
+    IReadOnlyList<AssistantFieldProvenance> Provenance,
+    bool BaseDriftDetected,
+    bool AcceptAllowed,
+    string? DriftReason);
 
 public enum AssistantProviderKind
 {
@@ -70,7 +132,8 @@ public sealed record AssistantSettings(
     int DailyRequestCap,
     int TimeoutSeconds,
     IReadOnlyList<AssistantModelEvalReceipt> EvalReceipts,
-    string? OptionalFastModelId = null)
+    string? OptionalFastModelId = null,
+    bool ShowContextualTooltips = true)
 {
     public const string FormatId = "cfdw-assistant";
     public const int CurrentVersion = 1;

@@ -470,13 +470,49 @@ public static class AssistantResponseContracts
                         Obj(Req("op", Const("LockChange"), "lock or unlock a vertex"),
                             Req("channel", Enum("leading", "trailing", "elevation", "twist", "thickness"), "the channel"),
                             Req("vertexIndex", Int(), "0 to 32"),
-                            Req("locked", Bool(), "true to lock")))),
+                            Req("locked", Bool(), "true to lock")),
+                        Obj(Req("op", Const("SetTipCornerRadius"), "round one tip corner (FoilDSL 4.3)"),
+                            Req("rail", Enum("leading", "trailing"), "the corner's edge"),
+                            Req("radiusMm", Num(), "corner radius in mm, 0 (sharp) to 500")),
+                        Obj(Req("op", Const("SetTipCornerShape"), "set the tip corner shape (FoilDSL 4.3)"),
+                            Req("shape", Enum("sharp", "radius", "round"), "sharp corners, rounded corners, or a round tip")),
+                        Obj(Req("op", Const("SetTipCap"), "set the 3D tip closure"),
+                            Req("tipMode", Enum("open", "rounded"), "open or rounded"),
+                            Opt("capRatio", Num(), "0.25 to 2.00; 1.00 is semicircular")),
+                        Obj(Req("op", Const("SetDrivingDimension"), "set aspect ratio, span or area"),
+                            Req("dimension", Enum("AspectRatio", "Span", "Area"), "the driving dimension"),
+                            Req("targetValue", Num(), "the target in the unit given"),
+                            Req("unit", Enum("ratio", "mm", "m", "cm2", "m2"), "ratio for AspectRatio; mm or m for Span; cm2 or m2 for Area"),
+                            Opt("holdPolicy", Enum("HoldSpan", "HoldArea", "HoldRootChord"), "what stays constant; omit to let the user choose")),
+                        Obj(Req("op", Const("TuneSectionProfile"), "put a catalog section over a span range"),
+                            Req("profileId", Str(), "an admitted profile id from the validation context"),
+                            Req("etaStart", Num(), "start of the range, 0 to 1"),
+                            Req("etaEnd", Num(), "end of the range, etaStart to 1"),
+                            Opt("holdSpanAndAr", Bool(), "true to keep span, area and aspect ratio")),
+                        Obj(Req("op", Const("AdjustRailSweep"), "sweep or straighten one planform edge"),
+                            Req("rail", Enum("leading", "trailing"), "the planform edge"),
+                            Req("sweepDeltaDeg", Num(), "sweep change in degrees, -25 to 25; positive sweeps the tip aft"),
+                            Opt("straightenFactor", Num(), "0 keeps the curve, 1 makes the edge straight")))),
                         "non-empty list of typed edits"),
                     Provenance
                 ],
                 """{"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"ChannelDelta","channel":"twist","eta":0.8,"deltaValue":-1.5,"unit":"deg"}],"provenance":[{"fieldName":"edits[0]","tag":"Inferred","valueDisplay":"-1.5 deg twist at eta 0.8","reason":"More washout near the tip"}]}""")
             ],
-            ["Never send coordinates, points, control vertices, meshes, forces or lift/drag values."]),
+            ["Never send coordinates, points, control vertices, meshes, forces or lift/drag values.",
+             "Round a tip only with SetTipCornerRadius or SetTipCornerShape; SetTipTangent and SetTipRadius are refused."]),
+
+            new AssistantResponseContract(AssistantProposalKind.ContextualQa,
+            [
+                new ContractVariant("contextual-qa",
+                [
+                    Req("kind", Const("contextual-qa"), "the response kind"),
+                    Req("text", Str(), "a grounded answer in plain sentences; numbers only from the shared context"),
+                    Citations,
+                    Opt("disclosures", Arr(Str()), "method or honesty disclosures")
+                ],
+                """{"kind":"contextual-qa","text":"At 9.5 m/s, sigma 1.24 is above -Cp_min 0.91.","citations":["kb:analysis-cavitation-screen"]}""")
+            ],
+            ExplanationRules),
 
             new AssistantResponseContract(AssistantProposalKind.AnalysisExplanation,
             [
