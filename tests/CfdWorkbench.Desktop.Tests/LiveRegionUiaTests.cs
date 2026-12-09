@@ -125,7 +125,7 @@ public static class LiveRegionUiaTests
             Shell("AlertBand", host => host.ModelView.ShowAlertBand("Live region check: the open failed."), check: "Cold_AlertBand", onDesktop: true);
             AskThenRail("Cold_AskAnswerText_FocusMovedAway", "qa-grounded-slow.json", answerFirst: false, mustBe: "announcer", cold: true);
         }
-        else Console.WriteLine("SKIP UiaOutOfProcess_LiveRegion_Cold_ measurement-only");
+        else if (DesktopChecks.FirstPartOrWhole) Console.WriteLine("SKIP UiaOutOfProcess_LiveRegion_Cold_ measurement-only");
         Shell("ValidationBannerText", host =>
         {
             host.Controller.Sweeps.SpeedsText = "10, 14, 14";

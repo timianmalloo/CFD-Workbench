@@ -1026,6 +1026,10 @@ namespace CfdWorkbench.Desktop.Tests
         private static readonly (int Index, int Count)? part = ParsePart(Environment.GetCommandLineArgs());
         private static int registered, ran;
 
+        /// <summary>True in a whole suite or its part 1: a line printed outside Check (a SKIP) is printed once across the parts
+        /// (track E8: eight --uia-probe parts printed the cold rows' SKIP eight times, and HarnessTests failed a name printed twice).</summary>
+        public static bool FirstPartOrWhole => part is not { Index: > 1 };
+
         public static (int Index, int Count)? ParsePart(string[] args)
         {
             string? value = args.LastOrDefault(arg => arg.StartsWith("--part=", StringComparison.Ordinal))?["--part=".Length..];
