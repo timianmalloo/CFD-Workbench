@@ -496,7 +496,7 @@ public static class AssistantResponseContracts
                         "non-empty list of typed edits"),
                     Provenance
                 ],
-                """{"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"ChannelDelta","channel":"twist","eta":0.8,"deltaValue":-1.5,"unit":"deg"}],"provenance":[{"fieldName":"edits[0]","tag":"Inferred","valueDisplay":"-1.5 deg twist at eta 0.8","reason":"More washout near the tip"}]}""")
+                """{"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetTipCornerRadius","rail":"leading","radiusMm":24.0},{"op":"SetTipCornerRadius","rail":"trailing","radiusMm":10.0}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"24 mm leading tip corner","reason":"User asked for a rounder tip"}]}""")
             ],
             ["Never send coordinates, points, control vertices, meshes, forces or lift/drag values.",
              "Round a tip only with SetTipCornerRadius or SetTipCornerShape; SetTipTangent and SetTipRadius are refused."]),

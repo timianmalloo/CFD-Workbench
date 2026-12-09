@@ -1461,9 +1461,7 @@ public static class AssistantValidators
                 return true;
 
             default:
-                reason = "unknown-edit-op:" + opName;
-                msg = $"Proposal refused: unsupported geometry-edit operation '{opName}'.";
-                return false;
+                return GuidedAssistantValidators.TryParseGuidedOp(opName, item, input, out op, out reason, out msg);
         }
     }
 
