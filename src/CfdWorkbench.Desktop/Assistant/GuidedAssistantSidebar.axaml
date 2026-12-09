@@ -111,6 +111,7 @@
                 </StackPanel>
               </Border>
               <Button x:Name="UndoLastAiEditButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}" />
+              <Button x:Name="ContinueInNotebookButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}" />
               <StackPanel x:Name="TrendPanel" IsVisible="False" Spacing="{StaticResource StackGap1}">
                 <TextBlock x:Name="TrendHeadingText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
                 <ItemsControl x:Name="TrendList">
@@ -128,6 +129,16 @@
               <CheckBox x:Name="TooltipsToggle" IsChecked="True" />
               <TextBlock x:Name="NextStepsHeadingText" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
               <StackPanel x:Name="NextStepsPanel" Spacing="{StaticResource StackGap1}" />
+              <!-- FR-038: goal, candidate and optimize seed; the CAD edit and its re-analysis are the Edit tab's. -->
+              <TextBlock x:Name="LoopHeadingText" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
+              <TextBox x:Name="GoalBox" IsEnabled="False" AcceptsReturn="False" TextWrapping="Wrap" />
+              <Button x:Name="SetGoalButton" IsEnabled="False" HorizontalAlignment="Right" MinHeight="{StaticResource CompactTargetSize}" />
+              <TextBlock x:Name="GoalSummaryText" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}"
+                         AutomationProperties.LiveSetting="Polite" />
+              <Button x:Name="ProposeCandidateButton" IsEnabled="False" MinHeight="{StaticResource CompactTargetSize}" />
+              <TextBlock x:Name="CandidateSummaryText" IsVisible="False" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}"
+                         AutomationProperties.LiveSetting="Polite" />
+              <Button x:Name="SeedOptimizeButton" IsEnabled="False" MinHeight="{StaticResource CompactTargetSize}" />
             </StackPanel>
           </TabItem>
           <TabItem x:Name="AskTab">

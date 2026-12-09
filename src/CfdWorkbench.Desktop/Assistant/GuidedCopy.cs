@@ -92,6 +92,27 @@ public static class GuidedCopy
 
     public const string TrendHeading = "Trend across applied edits";
 
+    public const string LoopHeading = "Design goal";
+    public const string GoalWatermark = "Describe the rider, the discipline and the limits";
+    public const string SetGoal = "Set goal";
+    public const string ProposeCandidate = "Propose a candidate";
+    public const string SeedOptimize = "Seed an optimization";
+    public const string ContinueInNotebook = "Continue in Notebook";
+
+    public static string Goal(string summary) => "Goal: " + summary;
+
+    public static string CandidatePrompt(string goalSummary) => "Propose a first candidate wing for this brief: " + goalSummary;
+
+    public const string OptimizePrompt = "Seed an optimization of this wing for takeoff and cruise.";
+
+    public static string Candidate(CfdWorkbench.Core.Notebook.CandidateIntentDelta delta)
+    {
+        ArgumentNullException.ThrowIfNull(delta);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"Candidate: span {delta.SpanMeters * 1e3:0.0} mm, area {delta.AreaSquareMeters * 1e4:0.0} cm², taper {delta.Taper:0.00}, " +
+            $"quarter-chord sweep {delta.SweepQuarterChordDeg:0.0}°, root thickness {delta.RootThicknessRatio:0.000}");
+    }
+
     public static string TrendRow(int iteration, double spanMeters, double areaSquareMeters, double aspectRatio, double? takeoffKn) =>
         string.Create(CultureInfo.InvariantCulture,
             $"Edit {iteration}: span {spanMeters * 1e3:0.0} mm, area {areaSquareMeters * 1e4:0.0} cm², AR {aspectRatio:0.00}, takeoff {(takeoffKn is { } kn ? kn.ToString("0.0", CultureInfo.InvariantCulture) + " kn" : "not evaluated")}");

@@ -74,6 +74,15 @@ public partial class ModelArea : UserControl
             NavCadAssistantButton.Focus();
     }
 
+    // FR-038 optimize seed (Ruling 311 Q9): Area 4 opens and its optimize draft takes the validated fields; nothing is queued or run.
+    private void SeedOptimizeFromGuided(CfdWorkbench.Core.Assistant.ExperimentConfigProposal proposal)
+    {
+        if (controller is null) return;
+        controller.EnterSweeps();
+        SweepsWorkspace.Bind(controller.Sweeps);
+        SweepsWorkspace.ExperimentSetup.ApplyExperimentConfigProposal(proposal);
+    }
+
     public void RefreshAssistantStatus()
     {
         GuidedSidebar.Refresh();
@@ -86,6 +95,10 @@ public partial class ModelArea : UserControl
         InitializeComponent();
         GuidedSidebar.ConfigureKeyRequested += () => ConfigureKeyRequested?.Invoke();
         GuidedSidebar.GuidedPreviewChanged += bytes => PlanCanvas.GuidedPreview = bytes is null ? null : CfdWorkbench.Core.Planform.View(bytes, "guided-preview", 0);
+        GuidedSidebar.OptimizeSeedAccepted += SeedOptimizeFromGuided;
+        // simplify: re-entry returns to the Notebook with the applied revision; the notebook does not adopt it as a candidate iteration.
+        // Ceiling: the notebook shows its last candidate. Upgrade trigger: a notebook API to adopt an accepted revision.
+        GuidedSidebar.ContinueInNotebookRequested += () => controller?.EnterNotebook();
         AnalysisConditionsBand.EvaluateRequested += (op, water) =>
         {
             if (controller is not null) _ = controller.EvaluateAnalysisAsync(op, water);

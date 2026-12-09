@@ -38,6 +38,14 @@ public partial class GuidedAssistantSidebar : UserControl
     /// <summary>The proposed wing of the open guided preview (null when none): the plan view draws it over the accepted one.</summary>
     public event Action<byte[]?>? GuidedPreviewChanged;
 
+    /// <summary>FR-038's optimize seed, shown and validated: the host seeds Area 4's optimize draft with it (Ruling 311 Q9).</summary>
+    public event Action<ExperimentConfigProposal>? OptimizeSeedAccepted;
+
+    /// <summary>FR-038 re-entry: the user goes back to the Notebook with the wing as applied in CAD.</summary>
+    public event Action? ContinueInNotebookRequested;
+
+    private string? goalSummary;
+
     public GuidedAssistantSidebar()
     {
         InitializeComponent();
@@ -78,6 +86,28 @@ public partial class GuidedAssistantSidebar : UserControl
         TooltipOpenControlButton.Content = GuidedCopy.OpenControl;
         TooltipDismissButton.Content = GuidedCopy.Dismiss;
         TrendHeadingText.Text = GuidedCopy.TrendHeading;
+        LoopHeadingText.Text = GuidedCopy.LoopHeading;
+        GoalBox.Watermark = GuidedCopy.GoalWatermark;
+        AutomationProperties.SetName(GoalBox, GuidedCopy.LoopHeading);
+        SetGoalButton.Content = GuidedCopy.SetGoal;
+        ProposeCandidateButton.Content = GuidedCopy.ProposeCandidate;
+        SeedOptimizeButton.Content = GuidedCopy.SeedOptimize;
+        ContinueInNotebookButton.Content = GuidedCopy.ContinueInNotebook;
+
+        SetGoalButton.Click += (_, _) =>
+        {
+            string brief = (GoalBox.Text ?? "").Trim();
+            if (brief.Length > 0) StartLoopStep(() => GuidedAssistantService.Goal(brief), ShowGoal);
+        };
+        ProposeCandidateButton.Click += (_, _) =>
+        {
+            if (goalSummary is { } goal) StartLoopStep(() => GuidedAssistantService.Candidate(GuidedCopy.CandidatePrompt(goal)), ShowCandidate);
+        };
+        SeedOptimizeButton.Click += (_, _) => StartLoopStep(() => GuidedAssistantService.OptimizeSeed(GuidedCopy.OptimizePrompt), validation =>
+        {
+            if (validation.ExperimentConfig is { } config) OptimizeSeedAccepted?.Invoke(config);
+        });
+        ContinueInNotebookButton.Click += (_, _) => ContinueInNotebookRequested?.Invoke();
 
         ConfigureKeyButton.Click += (_, _) => ConfigureKeyRequested?.Invoke();
         OpenSettingsButton.Click += (_, _) => ConfigureKeyRequested?.Invoke();
@@ -204,6 +234,11 @@ public partial class GuidedAssistantSidebar : UserControl
         GuidedLockedText.IsVisible = ready && !guided;
         AskBox.IsEnabled = guided && !busy;
         AskButton.IsEnabled = guided && !busy;
+        GoalBox.IsEnabled = guided && !busy;
+        SetGoalButton.IsEnabled = guided && !busy;
+        ProposeCandidateButton.IsEnabled = guided && !busy && goalSummary is not null;
+        SeedOptimizeButton.IsEnabled = guided && !busy;
+        ContinueInNotebookButton.IsVisible = trend.Count > 0;
 
         UsageChipBorder.IsVisible = hub is not null;
         if (hub is not null)
@@ -506,6 +541,56 @@ public partial class GuidedAssistantSidebar : UserControl
         {
             SetBusy(false);
         }
+    }
+
+    // ---- FR-038: goal, candidate, optimize seed ------------------------------------------------------------------------------
+
+    private void StartLoopStep(Func<GuidedRequest> build, Action<AssistantResponseValidation> shown)
+    {
+        if (busy || component is null) return;
+        retry = () => StartLoopStep(build, shown);
+        PendingGuided = LoopStepAsync(component, build(), shown);
+    }
+
+    private async Task LoopStepAsync(AssistantComponent assistant, GuidedRequest request, Action<AssistantResponseValidation> shown)
+    {
+        SetBusy(true);
+        try
+        {
+            if (await PrepareAndConsentAsync(assistant, request) is not { } consented) return;
+            ShowState(GuidedCopy.Waiting, canRetry: false);
+            var outcome = await assistant.Guided.SendAsync(consented.Prepared, consented.Sha256);
+            if (outcome is { State: GuidedCallState.Shown, Validation: { } validation })
+            {
+                HideState();
+                shown(validation);
+            }
+            else ShowOutcome(outcome);
+        }
+        catch (ContractError error)
+        {
+            ShowState(GuidedCopy.Refusal(error.Message, error.Code), canRetry: true);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private void ShowGoal(AssistantResponseValidation validation)
+    {
+        if (validation.RequirementDecomp is not { } brief) return;
+        goalSummary = brief.Summary;
+        GoalSummaryText.Text = brief.Summary;
+        GoalSummaryText.IsVisible = true;
+        AutomationProperties.SetName(GoalSummaryText, GuidedCopy.Goal(brief.Summary));
+    }
+
+    private void ShowCandidate(AssistantResponseValidation validation)
+    {
+        if (validation.CandidateIntent is not { } candidate) return;
+        CandidateSummaryText.Text = GuidedCopy.Candidate(candidate);
+        CandidateSummaryText.IsVisible = true;
     }
 
     // ---- consent and outcomes ------------------------------------------------------------------------------------------------
