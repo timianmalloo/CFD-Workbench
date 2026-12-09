@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T03:44:04Z",
+  "generated": "2026-12-09T04:51:08Z",
   "audit": [
     {
       "actor": null,
@@ -54740,6 +54740,24 @@ window.AUDIT_DATA = {
       "to": "track-c-openfoam",
       "kind": "ruling",
       "ref": "req-01M9CDRATACFW5RXE9S364ZAEM",
+      "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9CG6TR65YSGSGAZ3H9GFSQY",
+      "ts": "2026-12-09T04:15:25Z",
+      "from": "track-e-guided-desktop",
+      "to": "claude-nextwaves-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9CG6TQMJ1GAQGGJ5TPSNKYG",
+      "session": "track-e-guided-desktop"
+    },
+    {
+      "id": "mail-01M9CJ46ZYZAA594H8PNMPA38T",
+      "ts": "2026-12-09T04:48:57Z",
+      "from": "claude-nextwaves-owner",
+      "to": "track-e-guided-desktop",
+      "kind": "ruling",
+      "ref": "req-01M9CG6TQMJ1GAQGGJ5TPSNKYG",
       "session": "claude-nextwaves-owner"
     }
   ]
