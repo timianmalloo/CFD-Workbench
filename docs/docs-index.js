@@ -667,7 +667,7 @@ window.DOCS_INDEX = {
       "path": "docs/adr/0012-openfoam-backend-macos.md",
       "title": "ADR-0012: the OpenFOAM backend on macOS arm64 — substrate pin, product launcher, A4 convergence oracle and SA numerics (what rounds 1 and 2 proved)",
       "type": "adr",
-      "status": "proposed",
+      "status": "superseded",
       "owner": "@fluids-f1",
       "phase": "spike — fluids rounds 1 and 2 (Rulings 60, 65), round 3 planned",
       "reviewBy": "2026-11-03",
@@ -727,7 +727,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "fd0143551ea6ffa5f28284037ee2f5b522bf49e5d21c2038a9181ff53f993fe3"
+      "sourceSha256": "16574e17c0e309ad61546395e916df33bbbb788a38c66c47317e75f4b0e886d6"
     },
     {
       "id": "adr-0013-cad-export-kernel",
@@ -794,6 +794,55 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "f9ebb5ba4dd7780f60c7e9c73c22ecb19b7d2cd28f72fa68db907dd422859e89"
+    },
+    {
+      "id": "adr-0014-openfoam-wsl2-windows-nvidia",
+      "path": "docs/adr/0014-openfoam-wsl2-windows-nvidia.md",
+      "title": "ADR-0014: OpenFOAM ESI v2512 in WSL2 on Windows, NVIDIA GPU through petsc4Foam",
+      "type": "adr",
+      "status": "accepted",
+      "owner": "@w6-openfoam",
+      "phase": "W6 groundwork (Ruling 309 D2, Ruling 310 D1 and D6)",
+      "reviewBy": "2027-03-08",
+      "reviewSuggested": [],
+      "summary": "The CFD backend is OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) in a dedicated WSL2 distro (cfdw-openfoam2512-arm64 on this ARM64 laptop), launched argv-only through wsl.exe with an app-owned HOME controlDict (Disallowing). The pressure solve can run on the NVIDIA GPU through petsc4Foam (PETSc 3.26 + CUDA); native CPU GAMG stays selectable and the default is chosen by measurement. SU2 is unsupported and refused with a typed code. macOS is removed as a target (Ruling 310 D1), so ADR-0012 is superseded.",
+      "tags": [
+        "adr",
+        "backend",
+        "openfoam",
+        "v2512",
+        "wsl2",
+        "windows",
+        "arm64",
+        "nvidia",
+        "petsc4foam",
+        "su2",
+        "security"
+      ],
+      "links": [
+        {
+          "to": "adr-0012-openfoam-backend-macos",
+          "rel": "supersedes"
+        },
+        {
+          "to": "proof-wsl-area5-build",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w6a-valid-case",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "364084a65d031221a626df074478e27974e3b02460873426fdb1d6cc1a4d0005"
     },
     {
       "id": "adr-application-project-contract",
@@ -23349,6 +23398,42 @@ window.DOCS_INDEX = {
       "sourceSha256": "542e8cec70353c39f012d4ec1f8c35859ea845f695c1debf5e389e808fde975a"
     },
     {
+      "id": "proof-w6a-valid-case",
+      "path": "docs/proof/w6a-valid-case/HANDOFF.md",
+      "title": "W6a track C handoff: OpenFOAM in WSL2 on NVIDIA, substrate honesty, valid case (in progress)",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w6-openfoam",
+      "phase": "W6a groundwork (Ruling 309 D2, Ruling 310 D1 and D6)",
+      "reviewBy": "2027-01-08",
+      "reviewSuggested": [],
+      "summary": "Handoff for track C and C2 (session track-c-openfoam). Ruling 315's gate rules R1-R5 are in MeshGateEvaluator, red first, with the CFD lens's review findings F1, F2 and F4 fixed. Route (e) cfMesh ran three configurations through the pipeline; none passes the amended gate (inverted cells, then a stopped mesher, then missing trailing-edge layers). Route (b) Gmsh is next and not started: the session budget ran out. No valid case, so the GPU arms are not measured.",
+      "tags": [
+        "w6a",
+        "openfoam",
+        "wsl2",
+        "snappyhexmesh",
+        "mesh-gate",
+        "handoff"
+      ],
+      "links": [
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-wsl-area5-build",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "f28f368e5b3e268dea94c12cfc7838760646aef7686f85ff7cda60812630bdc5"
+    },
+    {
       "id": "proof-wdf-red-first",
       "path": "docs/proof/wdf/red-first.md",
       "title": "WDF: red-first record for the Windows fractional-scale fixes",
@@ -28965,5 +29050,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "ed105f231925ab4fcaa44b17b5813a3d99206dff090951fd4b088c11ca9ec279"
+  "graphSha256": "eb37cd7281fbe0ec79b9147e09fbd2dac1cf227b17b7d1d0d8dad8f1e5ec1a52"
 };
