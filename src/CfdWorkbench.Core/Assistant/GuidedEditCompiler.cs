@@ -20,7 +20,18 @@ internal static class GuidedEditCompiler
     private const double AspectTolerance = 1e-4, AreaTolerance = 1e-8;
     private const int SolveSteps = 12;
 
-    internal static (byte[] Bytes, string Detail) Apply(byte[] bytes, GeometryEditOp op) => throw new NotImplementedException();
+    internal static (byte[] Bytes, string Detail) Apply(byte[] bytes, GeometryEditOp op) => op.Kind switch
+    {
+        GeometryEditOpKind.SetTipCornerRadius => (AuthoringSession.PlanCornerBytes(bytes, op.Rail, Required(op.RadiusMm) / 1000.0, null),
+            $"{op.Rail} tip corner radius {Mm(Required(op.RadiusMm) / 1000.0)}"),
+        GeometryEditOpKind.SetTipCornerShape => (AuthoringSession.PlanCornerBytes(bytes, null, 0, op.CornerShape ?? ""), $"tip corners {op.CornerShape}"),
+        GeometryEditOpKind.SetTipCap => (FoilSource.PatchTipCap(bytes, op.TipMode ?? "", op.CapRatio), $"tip cap {op.TipMode}"),
+        GeometryEditOpKind.SetDrivingDimension => (SetDimension(bytes, op), DimensionDetail(op)),
+        GeometryEditOpKind.AdjustRailSweep => (AdmitRailEdit(SweepBytes(bytes, op)),
+            $"{op.Rail} edge swept by {Required(op.SweepDeltaDeg).ToString("0.##", CultureInfo.InvariantCulture)} deg"),
+        GeometryEditOpKind.TuneSectionProfile => (ProfileBytes(bytes, op), $"section {op.ProfileId} from {Pct(op.EtaStart)} to {Pct(op.EtaEnd)}"),
+        _ => throw new ContractError("AI-OP-UNSUPPORTED", $"Unsupported edit '{op.Kind}'. Nothing changed.")
+    };
 
     /// <summary>The flat tip edge the tip-chord minimum reads (Ruling 93): the corner chord less both corner blends.</summary>
     internal static double TipFlatEdgeMeters(byte[] bytes) => AuthoringSession.TipChordMeters(Definition(bytes));
