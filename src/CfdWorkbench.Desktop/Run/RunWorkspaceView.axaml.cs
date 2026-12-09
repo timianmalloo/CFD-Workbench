@@ -44,6 +44,9 @@ public partial class RunWorkspaceView : UserControl
     /// <summary>Optional injectable substrate for live Run/Retry execution in tests or host adapters.</summary>
     public ICfdRunSubstrate? SubstrateOverride { get; set; }
 
+    /// <summary>Builds the substrate each Run uses (FR-009).</summary>
+    public ICfdRunSubstrateFactory SubstrateFactory { get; set; } = new LocalCfdRunSubstrateFactory();
+
     public int DisplayedStateCount => ElevenStatePanel.Children.Count;
     public string? SelectedRunId => selectedRunId;
 

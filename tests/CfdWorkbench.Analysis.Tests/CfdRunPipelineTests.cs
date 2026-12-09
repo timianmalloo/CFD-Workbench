@@ -25,6 +25,7 @@ internal static class CfdRunPipelineTests
         Check("Pipeline_MissingMeshMetrics_FailsClosedBeforeSolving", MissingMeshMetrics_FailsClosedBeforeSolving);
         Check("Projection_ExplainFailure_And_CaseDiffImmutableGuard", Projection_ExplainAndCaseDiff);
         CfdSubstrateHonestyTests.Run();
+        CfdSubstrateFactoryTests.Run();
     }
 
     private static void RealFoamDictLint_CleanAndHostile()

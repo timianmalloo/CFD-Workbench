@@ -268,6 +268,7 @@ internal static class DesktopHarness
             AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
             CfdWorkbench.Desktop.Tests.DesktopChecks.PrintScaleContext("wave10-ui");
             CfdWorkbench.Desktop.Tests.Wave10UiTests.Run();
+            CfdWorkbench.Desktop.Tests.RunFromProductTests.Run();
             Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.ExitCode);
         }
 
