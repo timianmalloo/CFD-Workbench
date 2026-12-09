@@ -27,7 +27,7 @@ public static class OpenFoamMeshLog
 {
     private const string Num = @"([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)";
     private static readonly Regex Cells = new(@"^\s*cells:\s+(\d+)", RegexOptions.Multiline | RegexOptions.CultureInvariant);
-    private static readonly Regex MinVolume = new(@"Min volume = " + Num, RegexOptions.CultureInvariant);
+    private static readonly Regex MinVolume = new(@"(?:Min volume = |Minimum negative volume: )" + Num, RegexOptions.CultureInvariant);
     private static readonly Regex NonOrtho = new(@"non-orthogonality Max: " + Num, RegexOptions.CultureInvariant);
     private static readonly Regex Skew = new(@"Max skewness = " + Num, RegexOptions.CultureInvariant);
     private static readonly Regex Determinant = new(@"Cell determinant \(wellposedness\) : minimum: " + Num, RegexOptions.CultureInvariant);

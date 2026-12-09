@@ -293,6 +293,11 @@ internal static class MeshRouteRuling315Tests
         // normal 1e-7 off the average. A cfMesh case uses the generic symmetry constraint in the mesh and every field;
         // a snappy case keeps symmetryPlane and its bytes.
         Equal(true, b["system/meshDict"].Contains("type symmetry;", StringComparison.Ordinal), "cfMesh: symmetry patch type");
+        // Configuration 2 (run b3698f67 inverted 1497 cells while refining the layers): untangle and optimise the layers
+        // and keep the cells on the surface geometry; every keyword is in v2512's libmeshLibrary.so.
+        foreach (string key in (string[])["enforceGeometryConstraints 1;", "untangleLayers 1;", "optimiseLayer 1;", "nSmoothNormals 5;",
+                     "maxNumIterations 10;", "featureSizeFactor 0.3;", "reCalculateNormals 1;", "relThicknessTol 0.1;"])
+            Equal(true, b["system/meshDict"].Contains(key, StringComparison.Ordinal), "configuration 2: " + key);
         string[] fields = [.. b.Keys.Where(k => k.StartsWith("0/", StringComparison.Ordinal))];
         Equal(true, fields.Length > 0 && fields.All(k => !b[k].Contains("symmetryPlane", StringComparison.Ordinal)
             && b[k].Contains("type            symmetry;", StringComparison.Ordinal)), "cfMesh: every field uses symmetry");
