@@ -22,6 +22,12 @@
           <Button x:Name="RetrySampleButton" Content="Retry sample" MinHeight="{StaticResource ControlHeight}" IsEnabled="False" />
           <Button x:Name="SetUpSolverButton" Content="Set up a solver" MinHeight="{StaticResource ControlHeight}" />
         </WrapPanel>
+        <Border x:Name="RunRefusalBanner" IsVisible="False" Background="{DynamicResource SurfaceSoftBrush}"
+                BorderBrush="{DynamicResource WarningBrush}" BorderThickness="{StaticResource PropRailThickness}"
+                Padding="{StaticResource Space1}">
+          <TextBlock x:Name="RunRefusalText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+                     Foreground="{DynamicResource InkBrush}" />
+        </Border>
       </StackPanel>
     </Border>
 
@@ -62,6 +68,8 @@
                   <TextBlock x:Name="TerminalStatusBadgeText" />
                 </Border>
               </WrapPanel>
+              <TextBlock x:Name="CaseLabelText" IsVisible="False" TextWrapping="Wrap" FontWeight="SemiBold"
+                         FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource InkBrush}" />
               <WrapPanel x:Name="ElevenStatePanel" Orientation="Horizontal" />
               <Border x:Name="IntegrityWarningBanner" IsVisible="False" Background="{DynamicResource SurfaceSoftBrush}"
                       BorderBrush="{DynamicResource DangerBrush}" BorderThickness="{StaticResource PropRailThickness}"
@@ -130,6 +138,8 @@
                 <TextBlock Grid.Row="1" Grid.Column="1" x:Name="WindowUiText" Classes="pnl-cell" Text="Half-bands U_I: Not recorded" />
                 <TextBlock Grid.Row="1" Grid.Column="2" x:Name="TurbulenceBoundingText" Classes="pnl-cell" Text="Turbulence bounding: Not recorded" />
               </Grid>
+              <TextBlock x:Name="ReferenceClText" IsVisible="False" TextWrapping="Wrap" Classes="pnl-cell" />
+              <TextBlock x:Name="ReferenceCdText" IsVisible="False" TextWrapping="Wrap" Classes="pnl-cell" />
               <TextBlock x:Name="ResourcesText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}"
                          Text="Resources: Not recorded" />
             </StackPanel>

@@ -786,7 +786,7 @@ public static class Wave10UiTests
             // 1. R2-13 (Run): clicking Run with no substrate configured must report immediately and NEVER stick RunButton disabled!
             StatusReport? lastReport = null;
             runView.StatusReported += r => lastReport = r;
-            runView.SubstrateOverride = null;
+            runView.SubstrateFactory = new StubSubstrateFactory(CfdWorkbench.Analysis.CfdRun.CfdSubstrateRefusal.DistroMissing);
             Click(runBtn);   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)
             Settle(window);
             Require(runBtn.IsEnabled && !cancelBtn.IsEnabled,
@@ -794,9 +794,9 @@ public static class Wave10UiTests
             Require(lastReport is not null && lastReport.Kind == ReportKind.Warning,
                 "R2-13: clicking Run without substrate must report warning status immediately");
 
-            // 2. R2-13 (Run): with SubstrateOverride configured, clicking Run actually executes pipeline, records run in queue, and resets buttons in finally!
+            // 2. R2-13 (Run): with a qualified substrate factory, clicking Run actually executes pipeline, records run in queue, and resets buttons in finally!
             var substrate = new RecordingCfdRunSubstrate();
-            runView.SubstrateOverride = substrate;
+            runView.SubstrateFactory = new StubSubstrateFactory(substrate);
             int beforeCount = controller.ReadCfdLedger().Runs.Count;
             Click(runBtn);   // settle-only: waits in a bounded loop on the result; the assertion re-reads it
             var deadline = DateTime.UtcNow.AddSeconds(10);
@@ -807,7 +807,7 @@ public static class Wave10UiTests
             }
             Settle(window);
             Require(substrate.StageCalled && substrate.MeshCalled,
-                "R2-13: HandleRunAction must execute CfdCasePipelineService against SubstrateOverride");
+                "R2-13: HandleRunAction must execute CfdCasePipelineService against the factory's substrate");
             Require(runBtn.IsEnabled && !cancelBtn.IsEnabled,
                 "R2-13: RunButton must re-enable and CancelButton disable in finally after pipeline completes/fails");
             Require(controller.ReadCfdLedger().Runs.Count == beforeCount + 1,

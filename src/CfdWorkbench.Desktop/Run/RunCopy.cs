@@ -26,4 +26,39 @@ public static class RunCopy
     public const string SolverNotReadyBadge = "Solver: Not ready";                                          // COPY-830
     public const string ScreenOnlyNotice = "Mesh screen only — not the y+ gate (awaiting stationary field)."; // COPY-831
     public const string NoRunSelectedNote = "Select a CFD run from the queue to inspect its state, mesh gate, and residuals."; // COPY-832
+
+    // FR-009 (track R): Run runs the 2D-section case of the root station through the solver Solver setup found.
+    public const string SolverFoundBadge = "Solver: found by Solver setup · its build is checked when a run starts"; // COPY-1023
+
+    /// <summary>The lens label of a 2D-section run (Ruling 317; CFD lens): never the wing.</summary>
+    /// <param name="station">The record's station name: "Root", "Tip" or "Station n" (StationNames.Of).</param>
+    public const string NotComparedWithReference =
+        "Not compared with the reference: the run did not converge or did not pass the mesh gate.";       // COPY-1032
+
+    public static string SectionCaseLabel(string station, double twistDegrees = 0.0) =>
+        $"2D section case - {(station.StartsWith("Station ", StringComparison.Ordinal) ? station.ToLowerInvariant() : station.ToLowerInvariant() + " station")}, one cell deep, one mesh. Not the wing." // COPY-1024
+        + (twistDegrees == 0.0 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $" Flow angle is the case alpha; the station's {twistDegrees:0.#}° twist is not applied."));                 // COPY-1033
+
+    /// <summary>One coefficient against its independent reference, with the signed deviation and the band fixed before the run.</summary>
+    public static string ReferenceLine(string coefficient, string value, string reference, string source, double deviation, double band, bool inBand) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{coefficient} {value} · reference {reference} ({source}) · {deviation * 100:+0.00;-0.00;0.00} % · {(inBand ? "inside" : "outside")} the ±{band * 100:0.#} % band"); // COPY-1025
+
+    public const string NoSectionReference = "No independent reference for this case, so no deviation is shown."; // COPY-1026
+
+    /// <summary>Why Run cannot start the solver, and what to do, in plain words.</summary>
+    public static string Refusal(CfdWorkbench.Analysis.CfdRun.CfdSubstrateRefusal refusal) => refusal switch
+    {
+        CfdWorkbench.Analysis.CfdRun.CfdSubstrateRefusal.NotWindows =>
+            "CFD runs need Windows: the solver runs in WSL, which only Windows has.",                                          // COPY-1027
+        CfdWorkbench.Analysis.CfdRun.CfdSubstrateRefusal.NotSurveyed =>
+            "This computer has not been checked for a solver yet. Open Solver setup to check it, then press Run again.",      // COPY-1028
+        CfdWorkbench.Analysis.CfdRun.CfdSubstrateRefusal.WslUnavailable =>
+            "WSL is not working on this computer, so the solver cannot start. Open Solver setup to turn it on.",              // COPY-1029
+        CfdWorkbench.Analysis.CfdRun.CfdSubstrateRefusal.DistroMissing =>
+            "The OpenFOAM solver for WSL is not on this computer. Open Solver setup to set it up, then press Run again.",     // COPY-1030
+        _ =>
+            "The OpenFOAM solver is in WSL 1, and it needs WSL 2. Open Solver setup to move it to WSL 2."                    // COPY-1031
+    };
 }

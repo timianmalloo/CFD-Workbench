@@ -41,8 +41,12 @@ public partial class RunWorkspaceView : UserControl
     public event Action? OpenRepairedDraftRequested;
     public event Action<StatusReport>? StatusReported;
 
-    /// <summary>Optional injectable substrate for live Run/Retry execution in tests or host adapters.</summary>
-    public ICfdRunSubstrate? SubstrateOverride { get; set; }
+    /// <summary>
+    /// Builds the substrate each Run and Retry uses (FR-009). The product default reads Solver setup's facts and builds the
+    /// production <see cref="LocalCfdRunSubstrate"/> in the qualified distro; checks inject a stub factory here. It replaces the
+    /// former SubstrateOverride test hook.
+    /// </summary>
+    public ICfdRunSubstrateFactory SubstrateFactory { get; set; } = new LocalCfdRunSubstrateFactory();
 
     public int DisplayedStateCount => ElevenStatePanel.Children.Count;
     public string? SelectedRunId => selectedRunId;
@@ -185,7 +189,9 @@ public partial class RunWorkspaceView : UserControl
     {
         if (controller is null) return;
 
-        SolverReadinessText.Text = solverReady ? RunCopy.SolverReadyBadge : RunCopy.SolverNotReadyBadge;
+        SolverReadinessText.Text = solverReady
+            ? RunCopy.SolverReadyBadge
+            : SubstrateFactory.Qualify() is null ? RunCopy.SolverFoundBadge : RunCopy.SolverNotReadyBadge;
         bool hasFoil = controller.Inspection is not null;
         RunButton.IsEnabled = hasFoil && activeRunCts is null;
         CancelButton.IsEnabled = activeRunCts is not null;
@@ -265,6 +271,7 @@ public partial class RunWorkspaceView : UserControl
             UpdatePipelineStepper(active: null, events: null);
             RenderMeshGate(null, "Not evaluated");
             RenderResiduals(null, null);
+            RenderSectionCase(null);
             RefreshAssistantStatus();
             return;
         }
@@ -290,8 +297,33 @@ public partial class RunWorkspaceView : UserControl
         PreviewCaseDiffButton.IsEnabled = true;
 
         RenderMeshGate(run.MeshGate, summary.MeshGateLabel);
-        RenderResiduals(summary.ResidualSummary, run.Resources);
+        RenderResiduals(summary.ResidualSummary, run.Resources, isSection: run.Section is not null);
+        RenderSectionCase(run);
         RefreshAssistantStatus();
+    }
+
+    /// <summary>The 2D-section run's lens label (Ruling 317) and its Cl and Cd against the independent reference, when one matches.</summary>
+    private void RenderSectionCase(CfdRunRecord? run)
+    {
+        bool isSection = run?.Section is not null;
+        CaseLabelText.IsVisible = isSection;
+        CaseLabelText.Text = run?.Section is { } section ? RunCopy.SectionCaseLabel(section.Station, section.TwistDegrees) : "";
+        var comparison = isSection && run!.ResidualSummary is not null ? CfdSectionReferences.Compare(run) : null;
+        ReferenceClText.IsVisible = isSection && run!.ResidualSummary is not null;
+        ReferenceCdText.IsVisible = comparison is not null;
+        if (comparison is null)
+        {
+            ReferenceClText.Text = !ReferenceClText.IsVisible ? ""
+                : CfdSectionReferences.IsComparable(run!) ? RunCopy.NoSectionReference : RunCopy.NotComparedWithReference;
+            ReferenceCdText.Text = "";
+            return;
+        }
+        // Enough digits that the shown value reproduces the shown deviation (CFD lens F6).
+        var reference = comparison.Reference;
+        ReferenceClText.Text = RunCopy.ReferenceLine("Cl", comparison.Cl.ToString("0.00000", CultureInfo.InvariantCulture),
+            reference.Cl.ToString("G4", CultureInfo.InvariantCulture), reference.Source, comparison.ClDeviation, reference.ClBandFraction, comparison.ClInBand);
+        ReferenceCdText.Text = RunCopy.ReferenceLine("Cd", comparison.Cd.ToString("0.0000000", CultureInfo.InvariantCulture),
+            reference.Cd.ToString("G4", CultureInfo.InvariantCulture), reference.Source, comparison.CdDeviation, reference.CdBandFraction, comparison.CdInBand);
     }
 
     private readonly Dictionary<CfdRunState, Border> statePills = new();
@@ -410,14 +442,19 @@ public partial class RunWorkspaceView : UserControl
         }
     }
 
-    private void RenderResiduals(ResidualSummary? summary, CfdRunResources? resources)
+    private void RenderResiduals(ResidualSummary? summary, CfdRunResources? resources, bool isSection = false)
     {
+        // A 2D-section run's coefficients are section coefficients (Aref = chord x depth), and its moment is about the leading
+        // edge, the section's origin (CFD lens F4); a wing run keeps CL, CD and CM.
+        var (cl, cd, cm) = isSection
+            ? ("Cl (window mean)", "Cd (window mean)", "Cm about the leading edge (window mean)")
+            : ("CL (window)", "CD (window)", "CM (window)");
         if (summary is null)
         {
             ResidualsDropText.Text = "Residual drop: Not recorded";
-            ForcesClText.Text = "CL (window): Not recorded";
-            ForcesCdText.Text = "CD (window): Not recorded";
-            ForcesCmText.Text = "CM (window): Not recorded";
+            ForcesClText.Text = $"{cl}: Not recorded";
+            ForcesCdText.Text = $"{cd}: Not recorded";
+            ForcesCmText.Text = $"{cm}: Not recorded";
             WindowUiText.Text = "Half-bands U_I: Not recorded";
             TurbulenceBoundingText.Text = "Turbulence bounding: Not recorded";
         }
@@ -425,11 +462,11 @@ public partial class RunWorkspaceView : UserControl
         {
             ResidualsDropText.Text = string.Create(CultureInfo.InvariantCulture,
                 $"Residual drop: {summary.MaxInitialResidualRatio:0.0e+00} (target <= 1.0e-03)");
-            ForcesClText.Text = string.Create(CultureInfo.InvariantCulture, $"CL (window): {summary.ClWindowMean:0.000}");
-            ForcesCdText.Text = string.Create(CultureInfo.InvariantCulture, $"CD (window): {summary.CdWindowMean:0.0000}");
-            ForcesCmText.Text = string.Create(CultureInfo.InvariantCulture, $"CM (window): {summary.CmWindowMean:0.000}");
+            ForcesClText.Text = string.Create(CultureInfo.InvariantCulture, $"{cl}: {summary.ClWindowMean:0.000}");
+            ForcesCdText.Text = string.Create(CultureInfo.InvariantCulture, $"{cd}: {summary.CdWindowMean:0.0000}");
+            ForcesCmText.Text = string.Create(CultureInfo.InvariantCulture, $"{cm}: {summary.CmWindowMean:0.000}");
             WindowUiText.Text = string.Create(CultureInfo.InvariantCulture,
-                $"Half-bands U_I: CL {summary.ClHalfBandUi:0.0e+00} / CD {summary.CdHalfBandUi:0.0e+00} (W={summary.AveragingWindowIterations})");
+                $"Half-bands U_I: {(isSection ? "Cl" : "CL")} {summary.ClHalfBandUi:0.0e+00} / {(isSection ? "Cd" : "CD")} {summary.CdHalfBandUi:0.0e+00} (W={summary.AveragingWindowIterations})");
             TurbulenceBoundingText.Text = string.Create(CultureInfo.InvariantCulture,
                 $"Turbulence bounding: {summary.TurbulenceBoundingCountInWindow} event(s)");
         }
@@ -437,7 +474,7 @@ public partial class RunWorkspaceView : UserControl
         ResourcesText.Text = resources is null
             ? "Resources: Not recorded"
             : string.Create(CultureInfo.InvariantCulture,
-                $"Resources: {(resources.Cells is { } cells ? cells.ToString("N0", CultureInfo.InvariantCulture) : "not recorded")} cells · {resources.Ranks} rank(s) · {resources.WallMs / 1000.0:0.1} s wall · {(resources.CpuSeconds is { } cpu ? cpu.ToString("0.1", CultureInfo.InvariantCulture) : "not recorded")} cpu-s");
+                $"Resources: {(resources.Cells is { } cells ? cells.ToString("N0", CultureInfo.InvariantCulture) : "not recorded")} cells · {resources.Ranks} rank(s) · {resources.WallMs / 1000.0:0.0} s wall · {(resources.CpuSeconds is { } cpu ? cpu.ToString("0.0", CultureInfo.InvariantCulture) : "not recorded")} cpu-s");
     }
 
     private async Task HandleRunActionAsync(bool isRetry)
@@ -451,20 +488,16 @@ public partial class RunWorkspaceView : UserControl
         {
             return;
         }
-        if (SubstrateOverride is null)
+        var choice = SubstrateFactory.Create();
+        RunRefusalBanner.IsVisible = !choice.Qualified;
+        RunRefusalText.Text = choice.Refusal is { } refusal ? RunCopy.Refusal(refusal) : "";
+        if (!choice.Qualified)
         {
-            string msg = !solverReady
-                ? "Solver is not ready. Open Solver setup to verify an installation."
-                : isRetry
-                    ? "Retry sample requires a configured solver substrate."
-                    : "CFD run requires a configured solver substrate.";
-            StatusReported?.Invoke(new StatusReport(msg, ReportKind.Warning));
+            StatusReported?.Invoke(new StatusReport(RunRefusalText.Text, ReportKind.Warning));
             return;
         }
 
         var priorRun = isRetry ? SelectedStoredRun()?.Run : null;
-        var (model, capability) = BuildTypedCaseModel(controller, priorRun, solverReady);
-
         var cts = new CancellationTokenSource();
         activeRunCts = cts;
         RunButton.IsEnabled = false;
@@ -474,10 +507,11 @@ public partial class RunWorkspaceView : UserControl
 
         try
         {
-            var pipeline = new CfdCasePipelineService(controller.ActiveSession, SubstrateOverride);
+            var model = BuildSectionCaseModel(controller, priorRun);
+            var pipeline = new CfdCasePipelineService(controller.ActiveSession, choice.Substrate!);
             var outcome = await pipeline.ExecuteAsync(
                 model,
-                capability,
+                BackendCapability.OpenFoamEsiV2512,
                 experimentId: priorRun?.ExperimentId,
                 caseIndex: priorRun?.CaseIndex ?? 0,
                 priorRunId: priorRun?.RunId,
@@ -498,6 +532,10 @@ public partial class RunWorkspaceView : UserControl
         {
             StatusReported?.Invoke(new StatusReport("CFD run cancelled.", ReportKind.Warning));
         }
+        catch (ContractError err)
+        {
+            StatusReported?.Invoke(new StatusReport($"CFD run failed: {err.Reason ?? err.Code}", ReportKind.Error));
+        }
         catch (Exception ex)
         {
             StatusReported?.Invoke(new StatusReport($"CFD run failed: {ex.Message}", ReportKind.Error));
@@ -513,38 +551,19 @@ public partial class RunWorkspaceView : UserControl
         }
     }
 
-    private static (TypedCaseModel Model, BackendCapability Capability) BuildTypedCaseModel(
-        WorkbenchController wbController,
-        CfdRunRecord? priorRun,
-        bool isSolverReady)
+    /// <summary>
+    /// The case Run runs: the 2D-section valid case (Ruling 317) of the accepted revision, built by the same builder as
+    /// <c>cfd-run run --section</c>. A Retry keeps the prior run's station, operating point and water; a new Run takes the root
+    /// station and the Analysis conditions. The 3D wing case does not pass the mesh gate yet (Ruling 317), so Run does not offer it.
+    /// </summary>
+    private static TypedCaseModel BuildSectionCaseModel(WorkbenchController wbController, CfdRunRecord? priorRun)
     {
-        var snap = wbController.ActiveSession.Snapshot();
-        var authored = FoilSource.Parse(snap.Source).Authored();
-        string[] profiles = authored.Assignments.Select(a => a.ProfileIdentity).ToArray();
-        if (profiles.Length == 0) profiles = [new string('0', 64)];
-
-        double halfSpan = wbController.Inspection?.Authored.HalfSpanMeters is { } hs && double.IsFinite(hs) && hs > 0.01 ? hs : 0.45;
-        double span = halfSpan * 2.0;
-        double chord = 0.12;
-        double area = Math.Max(0.01, span * chord);
-
-        var inputs = new RunInputs(snap.AcceptedId, snap.SurfaceHash, profiles, authored.Binding.Evaluator ?? Evaluator.IdFor(snap.Source), "rule-a/1");
-        var reference = priorRun?.Reference ?? new RunReference(area, span, chord, "frame origin", "body");
-        var bounds = new WingBounds(0.0, chord, 0.0, halfSpan, -0.02, 0.02);
-        var water = priorRun?.Water ?? wbController.AnalysisWater;
-        var op = priorRun?.Op ?? wbController.AnalysisOperatingPoint;
-        var pin = priorRun?.BackendPin ?? new CfdBackendPin(
-            "openfoam-esi",
-            "v2512",
-            OperatingSystem.IsWindows() ? "wsl2" : "local",
-            "local-substrate",
-            new string('0', 64),
-            isSolverReady);
-        var capability = string.Equals(pin.Backend, "su2", StringComparison.OrdinalIgnoreCase)
-            ? BackendCapability.Su2V850
-            : BackendCapability.OpenFoamEsiV2512;
-
-        return (new TypedCaseModel(inputs, reference, bounds, water, op, pin), capability);
+        var session = wbController.ActiveSession;
+        var etas = session.InspectAccepted().Authored.Assignments.Select(a => a.Eta).ToArray();
+        int station = priorRun?.Section is { } prior ? StationNames.Resolve(prior.Station, etas) ?? 0 : 0;
+        return CfdCaseModels.Section(session, station,
+            priorRun?.Op ?? wbController.AnalysisOperatingPoint,
+            priorRun?.Water ?? wbController.AnalysisWater);
     }
 
     private void HandleCancelAction()

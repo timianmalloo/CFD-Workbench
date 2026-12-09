@@ -242,28 +242,18 @@ internal static class CfdRunVerb
         return 0;
     }
 
+    /// <summary>The CLI's operating point and water: sea water at the product default temperature, h_ref 0.5 m.</summary>
+    private static (OperatingPoint Op, WaterRecord Water) Conditions(double alphaDeg, double speedMs) =>
+        (OperatingPoints.Custom(speedMs, alphaDeg, hRef: 0.5), WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg));
+
     private static TypedCaseModel BuildModelFromSession(
         AuthoringSession session,
         CfdBackendKind backend,
         double alphaDeg,
         double speedMs)
     {
-        var snapshot = session.Snapshot();
-        var parsed = FoilSource.Parse(snapshot.Source);
-        var profiles = parsed.Authored().Assignments.Select(a => a.ProfileIdentity).ToArray();
-        string evaluator = Evaluator.IdFor(snapshot.Source);
-        var inputs = new RunInputs(snapshot.AcceptedId, snapshot.SurfaceHash, profiles, evaluator, "rule-a/1");
-        var reference = new ProductWingMethod().Reference(snapshot.Source);
-        double halfSpan = reference.BRef * 0.5;
-        double rootChord = reference.CRef;
-        var bounds = new WingBounds(0.0, rootChord, 0.0, halfSpan, -0.05 * rootChord, 0.05 * rootChord);
-        var water = WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg);
-        var op = OperatingPoints.Custom(speedMs, alphaDeg, hRef: 0.5);
-        var pin = backend == CfdBackendKind.OpenFoamEsi
-            ? new CfdBackendPin("openfoam-esi", "v2512", "wsl2", "_bd2b6720-20260127", new string('0', 64), true)
-            : new CfdBackendPin("su2", "v8.5.0", "win-native", "su2-8.5.0", new string('0', 64), true);
-
-        return new TypedCaseModel(inputs, reference, bounds, water, op, pin);
+        var (op, water) = Conditions(alphaDeg, speedMs);
+        return CfdCaseModels.Wing(session, backend, op, water);
     }
 
     /// <summary>
@@ -284,43 +274,15 @@ internal static class CfdRunVerb
         return (model, stl);
     }
 
-    /// <summary>
-    /// The 2D-section case (Ruling 317): the station's .dat section (CfdCasePipelineService.BuildSection), its own reference
-    /// (Aref = chord x depth, lRef = chord), bounds from the section, the valid-case layers (first cell centre 2.5 um) on the
-    /// C-grid, and up to <see cref="SectionMaxIterations"/> SIMPLE iterations (residualControl 1e-5 stops it earlier).
-    /// </summary>
+    /// <summary>The 2D-section case (Ruling 317) of the named station, built by <see cref="CfdCaseModels.Section"/>.</summary>
     private static TypedCaseModel BuildSectionModel(AuthoringSession session, string stationName, double alphaDeg, double speedMs)
     {
         var etas = session.InspectAccepted().Authored.Assignments.Select(a => a.Eta).ToArray();
         int station = StationNames.Resolve(stationName, etas)
             ?? throw new ContractError("CFD-CASE-SECTION", $"--section {stationName} is not a station of this foil; the stations are {string.Join(", ", StationNames.Choices(etas))}.");
-        var (section, _) = CfdCasePipelineService.BuildSection(session, station);
-        var wing = BuildModelFromSession(session, CfdBackendKind.OpenFoamEsi, alphaDeg, speedMs);
-        double c = section.ChordMeters, d = section.DepthMeters;
-        return wing with
-        {
-            Section = section,
-            Reference = new RunReference(c * d, d, c, wing.Reference.MomentDatum, wing.Reference.Axes),
-            Bounds = new WingBounds(0.0, c, 0.0, d, section.Lower.Min(p => p.Y) * c, section.Upper.Max(p => p.Y) * c),
-            Mesh = SectionMesh,
-            Domain = SectionDomain,
-            MaxIterations = SectionMaxIterations
-        };
+        var (op, water) = Conditions(alphaDeg, speedMs);
+        return CfdCaseModels.Section(session, station, op, water);
     }
-
-    /// <summary>The 2D case's iteration cap: endTime. 'Converged' needs SIMPLE's residualControl to stop it before this.</summary>
-    internal const int SectionMaxIterations = 6000;
-
-    /// <summary>
-    /// The 2D case's mesh as built (CFD lens, pre-run review): the C-grid's wall-normal growth (SectionCase.NormalGrowth), and a
-    /// first-cell centre of 1.4 um (first layer 2.8 um) so y+ max stays below 1 (run ee51b577 at 1.75 um measured 1.155; the harvester
-    /// takes p95 from the max when yPlus.dat has no p95 column). 20 layers is the R3 count the gate measures.
-    /// </summary>
-    internal static readonly MeshSettings SectionMesh = new(SurfaceLayers: 20, ExpansionRatio: SectionCase.NormalGrowth,
-        FirstLayerHeightMeters: 1.4e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 0, Mesher: MeshGenerator.SectionCGrid);
-
-    /// <summary>The 2D far field (CFD lens M1): a C of 50 chords, so the freestream far-field lift bias (about c / 2R) is near 1 %, not 4 % at 12 c.</summary>
-    internal static readonly DomainExtents SectionDomain = new(UpstreamChords: 50.0, DownstreamChords: 24.0, VerticalChords: 50.0);
 
     private static async Task<int> RunPipelineAsync(
         string input,
