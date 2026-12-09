@@ -28,8 +28,8 @@ Each row is a check, the commit where it was red, the red line, and the commit w
 | `GuidedE_ConsentPreview_MarksOpsTheApplyWillRefuse_AcceptDisabled_BytesKept` | `0063d2ea` | `FAIL ... the consent preview lists 0 ops (card visible: False), not 3` | the item 7 green commit (see git log) |
 | `GuidedE_SidebarPrompt_ConsentMarksApply_Accept_AppliesOneUndoStep` | `0063d2ea` | `FAIL ... the one admitted op is not marked 'will apply': ` | the item 7 green commit (see git log) |
 | `tools/check-copy-ids.py` (FR-020: internal ids and jargon in user copy; duplicate COPY ids) | `ea71f899` | `copy ids: 12 internal id or jargon hit(s) in user copy, 0 duplicate COPY id(s)` (exit 1; the 12 lines are in the commit message) | the item 6 green commit (see git log): `copy ids: 0 ... hit(s)`, 1 PENDING (F) |
-| `GuidedE_Fr003_OptimizeProposal_SeedsArea4Optimize_NoSweepDraft` | (red 4 commit) | `FAIL ... max evaluations not seeded: 12` | pending |
-| `GuidedE_Fr003_CaseDiff_RendersStructuredChangeList` | (red 4 commit) | `FAIL ... the run view has no CaseDiffChangesList` | pending |
+| `GuidedE_Fr003_OptimizeProposal_SeedsArea4Optimize_NoSweepDraft` | `15cdac35` | `FAIL ... max evaluations not seeded: 12` | the item 5 green commit (see git log) |
+| `GuidedE_Fr003_CaseDiff_RendersStructuredChangeList` | `15cdac35` | `FAIL ... the run view has no CaseDiffChangesList` | the item 5 green commit (see git log) |
 
 ## Item 1: the assistant leaves the controller (H7)
 
@@ -79,3 +79,9 @@ Both checks drive the real sidebar and the real dialog through `tests/Shared/Loo
 One hit stays PENDING by name: `AssistantSettingsDialog.axaml:128` (AI-06) is F's file; seam request `req-01M9CFR6K3Y9JGS0AAYA2JBTPE` asks F to reword it, and the owner deletes the `OWNER_PENDING` entry at F's join. COPY-961..965 are marked approved (Ruling 311 Q1). The COPY id range is the seam request `req-01M9CFR6S2ZNVC7MRV4JVQJESB` to D.
 
 `--notebook` (main 8, branch 8) and `--optimize` (main 2, branch 2): no missing PASS name.
+
+## Item 5: FR-003 consumers (Ruling 311 Q9) - partial
+
+- An accepted optimize proposal seeds Area 4's optimize draft (max evaluations, wall budget, seed, thickness freedom, the structural proxy row, two-point mode) and opens the Optimize tab; it no longer creates a sweep draft.
+- The case diff's `changes[]` render as a structured list (`CaseDiffChangesList`, one row per field) instead of being folded into the summary string.
+- **Open:** the proposal's operating point ids and objective weights are not consumed. The optimize draft builds its points and objectives from the session, and `SweepController` (not in E's row) has no setter for them. Marked `simplify:` in `ExperimentSetupView.SeedOptimization`; it needs a SweepController objectives API or a typed refusal in D's FR-003 inventory.

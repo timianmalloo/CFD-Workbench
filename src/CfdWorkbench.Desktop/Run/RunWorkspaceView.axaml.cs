@@ -122,9 +122,11 @@ public partial class RunWorkspaceView : UserControl
             else
                 controller.Sweeps.NewSweep();
         }
-        string changeSummary = string.Join(", ", proposal.Changes.Select(c => $"{c.Field}={c.ValueDisplay}"));
-        CaseDiffResultText.Text = $"New Draft experiment version created for run {proposal.FailedRunId} ({changeSummary}). Queued experiments unchanged.";
+        CaseDiffResultText.Text = $"New Draft experiment version created for run {proposal.FailedRunId}. Queued experiments unchanged.";
         CaseDiffResultText.IsVisible = true;
+        // FR-003 (Ruling 311 Q9): changes[] is consumed as a structured diff, one row per field, not folded into the summary.
+        CaseDiffChangesList.ItemsSource = proposal.Changes.Select(change => $"{change.Field} → {change.ValueDisplay}").ToArray();
+        CaseDiffChangesList.IsVisible = proposal.Changes.Count > 0;
         OpenRepairedDraftButton.IsVisible = true;
     }
 

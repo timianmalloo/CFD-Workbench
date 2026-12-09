@@ -70,6 +70,11 @@ public partial class ExperimentSetupView : UserControl
     {
         ArgumentNullException.ThrowIfNull(proposal);
         if (controller is null) return;
+        if (string.Equals(proposal.Mode, "optimize", StringComparison.Ordinal))
+        {
+            SeedOptimization(controller, proposal);
+            return;
+        }
 
         if (!controller.HasDraft) controller.NewSweep();
         if (proposal.Speeds is { Count: > 0 })
@@ -96,6 +101,26 @@ public partial class ExperimentSetupView : UserControl
 
         controller.RefreshPreview();
         Refresh();
+    }
+
+    /// <summary>
+    /// Seeds Area 4's optimize draft from an optimize proposal (FR-003, Ruling 311 Q9; FR-038's optimize-seed step). The budget,
+    /// seed, thickness freedom and structural proxy row are consumed; it opens the Optimize tab and never queues or runs.
+    /// simplify: the proposal's operating point ids and objective weights are not consumed: the optimize draft builds its points
+    /// and objectives from the session (OptimizationValidator), and SweepController has no setter for them (ceiling: two-point
+    /// default objectives; upgrade trigger: an Area 4 objective editor or a SweepController objectives API).
+    /// </summary>
+    private static void SeedOptimization(SweepController sweeps, CfdWorkbench.Core.Assistant.ExperimentConfigProposal proposal)
+    {
+        sweeps.NewOptimizationDraft();
+        if (proposal.MaxEvaluations is { } evaluations) sweeps.OptMaxEvaluations = evaluations;
+        if (proposal.MaxWallMinutes is { } minutes) sweeps.OptWallBudgetSeconds = minutes * 60.0;
+        if (proposal.Seed is { } seed) sweeps.OptSeed = seed;
+        sweeps.OptIncludeRootBendingProxy = proposal.HasStructuralProxyRow;
+        sweeps.OptUnfreezeThickness = proposal.UnfreezeThickness && proposal.HasStructuralProxyRow;
+        sweeps.OptSinglePointMode = proposal.OperatingPointIds is { Count: < 2 };
+        sweeps.RefreshOptimizationPreview();
+        sweeps.SetSubTab(SweepSubTab.Optimize);
     }
 
     private async Task HandleExperimentAssistantSubmitAsync(string prompt)
