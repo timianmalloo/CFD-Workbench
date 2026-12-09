@@ -41,7 +41,7 @@ ANNOUNCER = "LiveRegionAnnouncer"
 PENDING = frozenset({
     "HeadlineText", "BusyStatusText", "VerdictBannerText", "OpOutcomeSummaryText", "EvalBusyStatusText", "LiveText",
     "FrontElevation", "BlockedText", "ClosureText", "WritingText", "ReadOnlyNotice", "SaveBlockedMessage",
-    "AddPointError", "PlanTracingStrip", "PlanCanvas", "ErrorText", "SavedRegion", "OptRunStatusText",
+    "AddPointError", "SavedRegion", "OptRunStatusText",
 })
 
 

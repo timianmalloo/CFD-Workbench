@@ -141,6 +141,33 @@ public static class LiveRegionUiaTests
             Settle((Window)TopLevel.GetTopLevel(host)!);
         }, before: EnterSection);
 
+        // Ruling 319, the plan view. A locked nudge makes the canvas Assertive and puts the lock words on the status line, so the
+        // row reads the status line's words (the canvas itself holds focus and has no text of its own).
+        Shell("PlanCanvas", host =>
+        {
+            var canvas = (PlanCanvas)Named((Window)TopLevel.GetTopLevel(host)!, "PlanCanvas");
+            var point = host.Controller.Planform!.Leading.Points[0];
+            canvas.FocusPoint(new PointRef(point.Curve, point.Id));
+            Key(canvas, Avalonia.Input.Key.Down);
+            Settle((Window)TopLevel.GetTopLevel(host)!);
+            Require(host.Controller.Status.Contains("fixed", StringComparison.OrdinalIgnoreCase), "the nudge was not refused as locked: " + host.Controller.Status);
+        }, name: "StatusText", check: "PlanCanvas");
+        Shell("PlanTracingStrip", host =>
+        {
+            var canvas = (PlanCanvas)Named((Window)TopLevel.GetTopLevel(host)!, "PlanCanvas");
+            canvas.FocusPoint(new PointRef("leading", host.Controller.Planform!.Leading.Points[3].Id));
+            Key(canvas, Avalonia.Input.Key.OemCloseBrackets);
+            Settle((Window)TopLevel.GetTopLevel(host)!);
+        });
+        Shell("ErrorText", host =>
+        {
+            var canvas = (PlanCanvas)Named((Window)TopLevel.GetTopLevel(host)!, "PlanCanvas");
+            host.ModelView.BeginRebuild("trailing", canvas);
+            Settle((Window)TopLevel.GetTopLevel(host)!);
+            host.ModelView.RebuildPanel.SetCount(99);
+            Settle((Window)TopLevel.GetTopLevel(host)!);
+        });
+
         // Ruling 319, the analysis area: a failed evaluation after a completed one, and a bad typed speed.
         Analysis("PanelErrorText", (host, method) =>
         {
