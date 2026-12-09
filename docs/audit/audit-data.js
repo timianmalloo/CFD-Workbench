@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T06:12:02Z",
+  "generated": "2026-12-09T06:40:11Z",
   "audit": [
     {
       "actor": null,
@@ -50098,6 +50098,36 @@ window.AUDIT_DATA = {
       "tier": "T2",
       "started_at": "2026-12-09T05:29:11Z",
       "duration_seconds": 2571.0
+    },
+    {
+      "id": "al-01M9CRFX0AB3H2ZQ0BRM52813N",
+      "shortname": "join-track-d2-guided-engine",
+      "datetime": "2026-12-09T06:40:11Z",
+      "session": "claude-nextwaves-owner",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Track D2 joined at TRACK-READY ok 87b9a4d0: GuidedNextActions with freshness, GuidedReceiptGate on Unlocks, GuidedAssistantService over the shared loopback (FR-038 loop, ASSISTANT-TIMEOUT, RetryAfterSeconds), M3/M5/m1 fixed. Step 4 stopped on check-event-subscribers (ActionRecorded unsubscribed until E2); allowed with reason in bd3255c5 and track-ready.sh extended to step 4's lints recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/next-waves-windows-guided-openfoam.md",
+        "docs/proof/w4-guided-engine/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "W4 guided core complete so E can certify every story",
+      "done_when": "D2 done-when 1-6 met; ring, readiness and verify gates green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-09T06:29:35Z",
+      "duration_seconds": 636.0
     }
   ],
   "changes": [
@@ -54889,6 +54919,15 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01M9CG6TQMJ1GAQGGJ5TPSNKYG",
       "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9CPZB5EYD6H4RA9HCF2HT6H",
+      "ts": "2026-12-09T06:13:40Z",
+      "from": "track-d2-guided-engine",
+      "to": "claude-nextwaves-owner",
+      "kind": "done",
+      "ref": null,
+      "session": "track-d2-guided-engine"
     }
   ]
 };
