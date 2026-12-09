@@ -6968,7 +6968,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7b8dffbb395447c890478ee8c8563f5209470badfcc75fd25bc88b1edde70952"
+      "sourceSha256": "e9fdf2c4541f3fa497420e1702488407f54defc88d4edba71fcea866468f2be8"
     },
     {
       "id": "domain-experts",
@@ -28823,14 +28823,6 @@ window.DOCS_INDEX = {
       "artifactId": "spec-foildsl"
     },
     {
-      "id": "surface-backlog-forensic-review-rev1",
-      "path": "docs/backlog/forensic-review-rev1.html",
-      "title": "Forensic Review Rev1",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "forensic-review-rev1-backlog"
-    },
-    {
       "id": "surface-reviews-forensic-review-rev2",
       "path": "docs/reviews/forensic-review-rev2.html",
       "title": "Forensic Review Rev2",
@@ -29222,5 +29214,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "f2d6ea536992422a8282248d7b138d5baf1aea012a1d0162d254b89f20f3b22a"
+  "graphSha256": "5b3c2f24e3ba2e94b2315c94ce56497e5a6e48527e536ed51b4a9a90c305edf1"
 };
