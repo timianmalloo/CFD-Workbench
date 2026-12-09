@@ -3619,3 +3619,12 @@ not added to every-push checks. This register remains an always-loaded control.
     it fixed, check-docs exits 0 (`windows-only scan: 0 unlisted`).
   - **Second half (process):** the push step of the loop reads the push's CI conclusion before the next join. A red
     main is a stop for the next join. This is recorded in the plan's join mechanics.
+- **Instance (class "a count read after the event", round 1 class 2): `Controller_Promote_SelectedEverywhereAndRenumbered`.**
+  The E3 join's ring failed it once with "Undo left a view on four stations". It passed 5 of 5 alone and in 2 of 2
+  full `--plan-canvas` runs.
+  - **Cause:** `PlanCanvasStationTests.cs:406` waited for the controller's station count. The next line read the
+    browser list and the side chips, which project after the model. Under ring co-load, the views had not landed yet.
+  - **Fix:** a second wait on the views themselves, the same rule as the round 1 fix (729f98cf).
+  - **Sweep:** no other model-count wait in the Desktop tests is followed directly by a view read.
+  - The same join also hit `View3d_CubeFaceClick_*` once (FR-034, a known flake): 3 of 3 alone, and the full
+    `--views` suite was green.
