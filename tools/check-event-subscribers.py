@@ -28,7 +28,6 @@ ALLOWED = {
     "VertexSelected": "SectionCanvas: the section editor's canvas is not wired to a commit path until M1.2c",
     "VertexMoved": "SectionCanvas: the section editor's canvas is not wired to a commit path until M1.2c",
     "FocusedTargetChanged": "SectionCanvas and Viewport: focus-into-view is not wired in the shell until app-shell D4 (M1.2e)",
-    "ActionRecorded": "GuidedAssistantService (track D2): the Desktop's guided telemetry subscriber is track E2's (W4 E row item 3); E2 removes this entry",
 }
 
 

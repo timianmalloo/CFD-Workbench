@@ -54,14 +54,20 @@ public sealed class PlanCanvas : Control
         set
         {
             guidedPreview = value;
-            if (value is null) GuidedGhostProbe = null;
             Redraw();
         }
     }
 
     /// <summary>A point on the proposed starboard leading edge at mid half-span (this control's coordinates), or null with no
     /// preview: where a check samples the token colour.</summary>
-    internal Point? GuidedGhostProbe { get; private set; }
+    internal Point? GuidedGhostProbe =>
+        guidedPreview is { } proposed && Controller?.Planform is { } plan && Bounds.Width > 0 && Bounds.Height > 0
+            ? Layer(plan).ToScreen(GhostProbeSample(proposed).SpanMeters, GhostProbeSample(proposed).Ordinate)
+            : null;
+
+    private static PlanSample GhostProbeSample(PlanformView proposed) =>
+        proposed.Leading.Samples.MinBy(sample => Math.Abs(sample.SpanMeters - proposed.HalfSpanMeters / 2))!;
+
     public IBrush? BackgroundBrush { get => GetValue(BackgroundBrushProperty); set => SetValue(BackgroundBrushProperty, value); }
     public IBrush? FoilBrush { get => GetValue(FoilBrushProperty); set => SetValue(FoilBrushProperty, value); }
     public IBrush? SelectionBrush { get => GetValue(SelectionBrushProperty); set => SetValue(SelectionBrushProperty, value); }
@@ -1151,7 +1157,6 @@ public sealed class PlanCanvas : Control
     // The proposed outline, both halves, solid in the guided token over the dimmed accepted wing (dimmed = the ghost baseline).
     private void DrawGuidedPreview(DrawingContext context, CurvePointLayer map)
     {
-        GuidedGhostProbe = null;
         if (guidedPreview is not { } proposed) return;
         var pen = new Pen(GuidedPreviewBrush ?? SelectionBrush ?? Brushes.White, 3);
         foreach (double side in new[] { -1d, 1d })
@@ -1159,8 +1164,6 @@ public sealed class PlanCanvas : Control
                 for (int i = 1; i < rail.Samples.Count; i++)
                     context.DrawLine(pen, map.ToScreen(rail.Samples[i - 1].SpanMeters * side, rail.Samples[i - 1].Ordinate),
                         map.ToScreen(rail.Samples[i].SpanMeters * side, rail.Samples[i].Ordinate));
-        var mid = proposed.Leading.Samples.MinBy(sample => Math.Abs(sample.SpanMeters - proposed.HalfSpanMeters / 2))!;
-        GuidedGhostProbe = map.ToScreen(mid.SpanMeters, mid.Ordinate);
     }
 
     public void RetryRender()

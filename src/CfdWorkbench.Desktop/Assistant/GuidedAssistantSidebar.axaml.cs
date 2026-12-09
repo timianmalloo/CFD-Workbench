@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -609,7 +610,8 @@ public partial class GuidedAssistantSidebar : UserControl
     // plan view, and moves focus into the card. Without a key no card opens (GAI-01a); with Tooltips Off none either (GAI-02b).
     private void Spotlight(NextActionHint hint, Control opener)
     {
-        component?.RevealControl(hint);
+        // Spotlight points at a CAD control where it is (the foil's Properties rows); only Open manually changes area.
+        if (hint.TargetArea == "Cad") component?.RevealControl(hint);
         if (!HasKey || !TooltipsOn) return;
         var card = GuidedNextActions.Tooltips([hint])[0];
         // The reveal lays the target out first; the card opens once it is there.
@@ -627,11 +629,26 @@ public partial class GuidedAssistantSidebar : UserControl
         TooltipDoWithAiButton.IsEnabled = GuidedReady && card.StarterAiPrompt is not null;
         TooltipAskWhyButton.IsEnabled = GuidedReady;
         TooltipCardPopup.PlacementTarget = anchor;
+        PlaceTooltipClearOfPlan(anchor);
         TooltipCardPopup.IsOpen = true;
         Dispatcher.UIThread.Post(() =>
         {
             if (TooltipCardPopup.IsOpen) TooltipOpenControlButton.Focus(NavigationMethod.Tab);
         }, DispatcherPriority.Loaded);
+    }
+
+    // The card opens below its control and never reaches into the plan view where the handles are (GAI-02a, DESIGN.md §12): left of
+    // the plan it grows leftward from the control's right edge, no wider than the room there; elsewhere it grows rightward.
+    private void PlaceTooltipClearOfPlan(Control anchor)
+    {
+        const double Preferred = 300, Floor = 160;
+        TooltipCardPopup.Placement = PlacementMode.BottomEdgeAlignedLeft;
+        ContextualTooltipCard.MaxWidth = Preferred;
+        if (TopLevel.GetTopLevel(this) is not { } top || FindControl("PlanCanvas") is not { } plan) return;
+        if (anchor.TranslatePoint(default, top) is not { } anchorAt || plan.TranslatePoint(default, top) is not { } planAt) return;
+        if (anchorAt.X >= planAt.X + plan.Bounds.Width) return;
+        TooltipCardPopup.Placement = PlacementMode.BottomEdgeAlignedRight;
+        ContextualTooltipCard.MaxWidth = Math.Clamp(anchorAt.X + anchor.Bounds.Width, Floor, Preferred);
     }
 
     private void CloseTooltip(bool restoreFocus = true)

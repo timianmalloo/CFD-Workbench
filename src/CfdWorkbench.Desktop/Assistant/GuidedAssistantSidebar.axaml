@@ -182,7 +182,7 @@
           </StackPanel>
         </Border>
 
-        <Popup x:Name="TooltipCardPopup" Placement="Bottom" IsLightDismissEnabled="False">
+        <Popup x:Name="TooltipCardPopup" Placement="BottomEdgeAlignedLeft" IsLightDismissEnabled="False">
           <Border x:Name="ContextualTooltipCard"
                   MaxWidth="300"
                   Background="{DynamicResource SurfaceBrush}"
