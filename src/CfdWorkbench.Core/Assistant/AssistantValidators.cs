@@ -182,7 +182,9 @@ public sealed record AssistantValidationInput(
     AssistantValidationContext? SetupContext = null,
     string? FallbackText = null,
     IReadOnlyDictionary<string, string>? MySectionDatSnapshots = null,
-    double? HardMaxSpanMeters = null);
+    double? HardMaxSpanMeters = null,
+    // FR-038's CFD step (Ruling 311 Q9 lifted for it): the reply proposes the guided loop's one-point 2D-section check.
+    bool GuidedSectionCfdCheck = false);
 
 public sealed record AssistantResponseValidation(
     AssistantVerdict Verdict,
@@ -707,8 +709,13 @@ public static class AssistantValidators
 
                 if (!TryGetRequiredString(root, "tier", out string tier) || tier is not ("vlm-strip" or "estimator" or "cfd"))
                     return Refused("invalid-tier", "Proposal refused: tier must be 'vlm-strip', 'estimator', or 'cfd'.", input.FallbackText);
-                if (tier == "cfd")
-                    return Refused(GuidedRefusalCodes.CfdTierUntilW6, "Proposal refused: CFD runs from the assistant arrive with the local OpenFOAM path (W6). Choose vlm-strip or estimator.", input.FallbackText);
+                // Ruling 311 Q9, lifted for FR-038's CFD step only (W6 round 3): the guided loop's 2D-section check is one case, so a cfd
+                // tier is admitted there for one speed by one angle. Every other cfd request keeps the typed refusal.
+                bool guidedSectionCheck = input.GuidedSectionCfdCheck && speeds.Count == 1 && angles.Count == 1;
+                if (tier == "cfd" && !guidedSectionCheck)
+                    return Refused(GuidedRefusalCodes.CfdTierUntilW6, input.GuidedSectionCfdCheck
+                        ? "Proposal refused: the guided CFD check runs one 2D section case, so it takes one speed and one angle."
+                        : "Proposal refused: CFD runs from the assistant arrive with the local OpenFOAM path (W6). Choose vlm-strip or estimator.", input.FallbackText);
 
                 var proposal = new ExperimentConfigProposal(
                     Mode: "sweep",
@@ -736,7 +743,10 @@ public static class AssistantValidators
                     Disposition: ProposalDisposition.Pending,
                     Reason: "ok",
                     Message: "Sweep experiment preview validated.",
-                    DisplayText: $"Sweep preview: {speeds.Count} speeds x {angles.Count} angles ({speeds.Count * angles.Count} cases, {tier}).",
+                    DisplayText: tier == "cfd"
+                        ? string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                            $"CFD check preview: one 2D section case at {speeds[0]} {speedUnit} and {angles[0]} deg (root station, one mesh; not the wing).")
+                        : $"Sweep preview: {speeds.Count} speeds x {angles.Count} angles ({speeds.Count * angles.Count} cases, {tier}).",
                     Citations: [],
                     ExperimentConfig: proposal,
                     TriggersRun: false);

@@ -42,11 +42,17 @@ public partial class RunWorkspaceView : UserControl
     public event Action<StatusReport>? StatusReported;
 
     /// <summary>
-    /// Builds the substrate each Run and Retry uses (FR-009). The product default reads Solver setup's facts and builds the
-    /// production <see cref="LocalCfdRunSubstrate"/> in the qualified distro; checks inject a stub factory here. It replaces the
-    /// former SubstrateOverride test hook.
+    /// Builds the substrate each Run and Retry uses (FR-009): the workbench's one factory (<see cref="WorkbenchController.CfdSubstrateFactory"/>),
+    /// which the guided CFD check uses too. The product default reads Solver setup's facts and builds the production
+    /// <see cref="LocalCfdRunSubstrate"/> in the qualified distro; checks inject a stub factory here. Needs a bound workbench.
     /// </summary>
-    public ICfdRunSubstrateFactory SubstrateFactory { get; set; } = new LocalCfdRunSubstrateFactory();
+    public ICfdRunSubstrateFactory SubstrateFactory
+    {
+        get => Bound.CfdSubstrateFactory;
+        set => Bound.CfdSubstrateFactory = value;
+    }
+
+    private WorkbenchController Bound => controller ?? throw new InvalidOperationException("The Run area is not bound to a workbench.");
 
     public int DisplayedStateCount => ElevenStatePanel.Children.Count;
     public string? SelectedRunId => selectedRunId;
@@ -271,7 +277,7 @@ public partial class RunWorkspaceView : UserControl
             UpdatePipelineStepper(active: null, events: null);
             RenderMeshGate(null, "Not evaluated");
             RenderResiduals(null, null);
-            RenderSectionCase(null);
+            RenderSectionCase(null, intact: false);
             RefreshAssistantStatus();
             return;
         }
@@ -298,32 +304,20 @@ public partial class RunWorkspaceView : UserControl
 
         RenderMeshGate(run.MeshGate, summary.MeshGateLabel);
         RenderResiduals(summary.ResidualSummary, run.Resources, isSection: run.Section is not null);
-        RenderSectionCase(run);
+        RenderSectionCase(run, stored.Integrity == CfdRecordIntegrity.Intact);
         RefreshAssistantStatus();
     }
 
     /// <summary>The 2D-section run's lens label (Ruling 317) and its Cl and Cd against the independent reference, when one matches.</summary>
-    private void RenderSectionCase(CfdRunRecord? run)
+    private void RenderSectionCase(CfdRunRecord? run, bool intact)
     {
-        bool isSection = run?.Section is not null;
-        CaseLabelText.IsVisible = isSection;
-        CaseLabelText.Text = run?.Section is { } section ? RunCopy.SectionCaseLabel(section.Station, section.TwistDegrees) : "";
-        var comparison = isSection && run!.ResidualSummary is not null ? CfdSectionReferences.Compare(run) : null;
-        ReferenceClText.IsVisible = isSection && run!.ResidualSummary is not null;
-        ReferenceCdText.IsVisible = comparison is not null;
-        if (comparison is null)
-        {
-            ReferenceClText.Text = !ReferenceClText.IsVisible ? ""
-                : CfdSectionReferences.IsComparable(run!) ? RunCopy.NoSectionReference : RunCopy.NotComparedWithReference;
-            ReferenceCdText.Text = "";
-            return;
-        }
-        // Enough digits that the shown value reproduces the shown deviation (CFD lens F6).
-        var reference = comparison.Reference;
-        ReferenceClText.Text = RunCopy.ReferenceLine("Cl", comparison.Cl.ToString("0.00000", CultureInfo.InvariantCulture),
-            reference.Cl.ToString("G4", CultureInfo.InvariantCulture), reference.Source, comparison.ClDeviation, reference.ClBandFraction, comparison.ClInBand);
-        ReferenceCdText.Text = RunCopy.ReferenceLine("Cd", comparison.Cd.ToString("0.0000000", CultureInfo.InvariantCulture),
-            reference.Cd.ToString("G4", CultureInfo.InvariantCulture), reference.Source, comparison.CdDeviation, reference.CdBandFraction, comparison.CdInBand);
+        var readout = run is null ? null : RunCopy.SectionReadout(run, intact);
+        CaseLabelText.IsVisible = readout is not null;
+        CaseLabelText.Text = readout?.CaseLabel ?? "";
+        ReferenceClText.IsVisible = readout?.ClLine is not null;
+        ReferenceClText.Text = readout?.ClLine ?? "";
+        ReferenceCdText.IsVisible = readout?.CdLine is not null;
+        ReferenceCdText.Text = readout?.CdLine ?? "";
     }
 
     private readonly Dictionary<CfdRunState, Border> statePills = new();
@@ -507,15 +501,9 @@ public partial class RunWorkspaceView : UserControl
 
         try
         {
-            var model = BuildSectionCaseModel(controller, priorRun);
-            var pipeline = new CfdCasePipelineService(controller.ActiveSession, choice.Substrate!);
-            var outcome = await pipeline.ExecuteAsync(
-                model,
-                BackendCapability.OpenFoamEsiV2512,
-                experimentId: priorRun?.ExperimentId,
-                caseIndex: priorRun?.CaseIndex ?? 0,
-                priorRunId: priorRun?.RunId,
-                ct: cts.Token);
+            var session = controller.ActiveSession;
+            var model = CfdSectionCaseRun.Model(session, controller.AnalysisOperatingPoint, controller.AnalysisWater, priorRun);
+            var outcome = await CfdSectionCaseRun.ExecuteAsync(session, choice.Substrate!, model, priorRun, cts.Token);
 
             selectedRunId = outcome.Run.RunId;
             var lastEvent = outcome.Run.Events[^1];
@@ -549,21 +537,6 @@ public partial class RunWorkspaceView : UserControl
             RunButton.IsEnabled = controller?.Inspection is not null;
             RefreshFromController();
         }
-    }
-
-    /// <summary>
-    /// The case Run runs: the 2D-section valid case (Ruling 317) of the accepted revision, built by the same builder as
-    /// <c>cfd-run run --section</c>. A Retry keeps the prior run's station, operating point and water; a new Run takes the root
-    /// station and the Analysis conditions. The 3D wing case does not pass the mesh gate yet (Ruling 317), so Run does not offer it.
-    /// </summary>
-    private static TypedCaseModel BuildSectionCaseModel(WorkbenchController wbController, CfdRunRecord? priorRun)
-    {
-        var session = wbController.ActiveSession;
-        var etas = session.InspectAccepted().Authored.Assignments.Select(a => a.Eta).ToArray();
-        int station = priorRun?.Section is { } prior ? StationNames.Resolve(prior.Station, etas) ?? 0 : 0;
-        return CfdCaseModels.Section(session, station,
-            priorRun?.Op ?? wbController.AnalysisOperatingPoint,
-            priorRun?.Water ?? wbController.AnalysisWater);
     }
 
     private void HandleCancelAction()

@@ -415,6 +415,10 @@ public sealed class WorkbenchController : IDisposable
     /// <summary>The point freshness compares: the pending point, or one no run can hold while a band input is unreadable.</summary>
     private OperatingPoint ComparedOp => pendingUnreadable ? analysisOp with { Datum = UnreadableDatum } : analysisOp;
     public WaterRecord AnalysisWater => analysisWater;
+
+    /// <summary>The one factory every Desktop CFD run builds its substrate with: the Run area (FR-009) and the guided CFD check (FR-038).
+    /// The product default reads Solver setup's facts; checks inject a stub through the Run area.</summary>
+    public CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrateFactory CfdSubstrateFactory { get; set; } = new CfdWorkbench.Analysis.CfdRun.LocalCfdRunSubstrateFactory();
     public bool AnalysisRunning => analysisCancellation is not null;
     public RunState AnalysisState => AnalysisRunning ? RunState.Running : AnalysisView.State;
 
@@ -5504,6 +5508,14 @@ public sealed class WorkbenchController : IDisposable
             if (!string.Equals(CurrentAcceptedId, committedAcceptedId, StringComparison.Ordinal) || !owner.CanUndo) return false;
             owner.Undo();
             return true;
+        }
+
+        public CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrateFactory CfdSubstrateFactory => owner.CfdSubstrateFactory;
+
+        public async Task<CfdWorkbench.Core.CfdRun.CfdRunRecord> RunSectionCaseAsync(CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrate substrate, CancellationToken ct)
+        {
+            var model = CfdWorkbench.Analysis.CfdRun.CfdSectionCaseRun.Model(owner.session, owner.AnalysisOperatingPoint, owner.AnalysisWater);
+            return (await CfdWorkbench.Analysis.CfdRun.CfdSectionCaseRun.ExecuteAsync(owner.session, substrate, model, ct: ct)).Run;
         }
     }
 }

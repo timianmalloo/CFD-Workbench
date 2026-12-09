@@ -15,6 +15,36 @@ internal static class GuidedInventoryTests
     {
         Check("GuidedInventory_EveryResponseFieldHasConsumerOrRefusal_PlantedUnreadFieldFails", Inventory);
         Check("GuidedInventory_TierCfd_RefusedWithCodeNamingW6", TierCfd);
+        Check("GuidedInventory_TierCfd_GuidedSectionCheckOnePointAccepted_OtherCfdRefused", TierCfdGuidedSectionCheck);
+    }
+
+    /// <summary>A one-point cfd sweep: the guided loop's 2D-section CFD check at 7 m/s and 3 degrees (the receipt case).</summary>
+    internal const string OnePointCfdSweep =
+        """{"kind":"experiment-config","mode":"sweep","speeds":[7],"speedUnit":"m/s","anglesDeg":[3],"waterTemperatureC":15,"isSaltWater":true,"tier":"cfd","provenance":[{"fieldName":"speeds","tag":"Stated","valueDisplay":"7 m/s","reason":"User prompt"}]}""";
+
+    // Ruling 311 Q9, lifted for FR-038's CFD step only (W6 round 3, track R2): tier: cfd is accepted when the input marks the guided
+    // 2D-section check and the sweep is one speed by one angle; every other cfd reply keeps AI-TIER-CFD-W6.
+    private static void TierCfdGuidedSectionCheck()
+    {
+        var plain = new AssistantValidationInput(AssistantArea.Experiment, AssistantProposalKind.ExperimentConfig);
+        var check = plain with { GuidedSectionCfdCheck = true };
+
+        var accepted = AssistantValidators.ValidateResponse(OnePointCfdSweep, check);
+        Equal(AssistantVerdict.Shown, accepted.Verdict);
+        Equal("cfd", accepted.ExperimentConfig?.Tier);
+        Equal(1, accepted.ExperimentConfig?.Speeds?.Count ?? -1);
+        Equal(1, accepted.ExperimentConfig?.AnglesDeg?.Count ?? -1);
+        Equal(false, accepted.TriggersRun);   // the sidebar's button runs the case; a reply never starts a run
+
+        var outsideTheStep = AssistantValidators.ValidateResponse(OnePointCfdSweep, plain);
+        Equal(AssistantVerdict.Refused, outsideTheStep.Verdict);
+        Equal(GuidedRefusalCodes.CfdTierUntilW6, outsideTheStep.Reason);
+
+        string example = AssistantResponseContracts.For(AssistantProposalKind.ExperimentConfig).Variants.Single(v => v.Label == "sweep").Example;
+        var grid = AssistantValidators.ValidateResponse(example.Replace("\"tier\":\"vlm-strip\"", "\"tier\":\"cfd\"", StringComparison.Ordinal), check);
+        Equal(AssistantVerdict.Refused, grid.Verdict);
+        Equal(GuidedRefusalCodes.CfdTierUntilW6, grid.Reason);
+        Equal(null, grid.ExperimentConfig);
     }
 
     private static void Inventory()

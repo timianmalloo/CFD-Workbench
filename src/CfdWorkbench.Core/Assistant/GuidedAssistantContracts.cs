@@ -36,7 +36,8 @@ public static class GuidedRefusalCodes
     /// corner verbs (Ruling 311 Q2).</summary>
     public const string LegacyTipOp = "AI-OP-LEGACY-TIP";
 
-    /// <summary>A reply asked for <c>tier: cfd</c>, which waits on the W6 product path (Ruling 311 Q9).</summary>
+    /// <summary>A reply asked for <c>tier: cfd</c> outside FR-038's one-point 2D-section check, the one CFD request W6 round 3 admits
+    /// (Ruling 311 Q9).</summary>
     public const string CfdTierUntilW6 = "AI-TIER-CFD-W6";
 
     /// <summary>A guided request on a model whose deciding eval receipt is not v3 (Ruling 311 Q8; <see cref="GuidedReceiptGate"/>).</summary>

@@ -9,7 +9,8 @@ public sealed record ContractFieldDisposition(string Path, string? Consumer, str
 /// <summary>
 /// FR-003 (Ruling 311 Q9): the inventory of every root field of every response contract. A field is consumed when the validated
 /// record of its kind has a member for it (the field name in PascalCase, or the named member below); a field nothing reads is a
-/// defect (the reply carries data the product drops). <c>tier: cfd</c> is the one typed refusal until W6 lifts it.
+/// defect (the reply carries data the product drops). <c>tier: cfd</c> is the one typed refusal; W6 round 3 admits it only for
+/// FR-038's one-point 2D-section check.
 /// </summary>
 public static class AssistantContractInventory
 {
