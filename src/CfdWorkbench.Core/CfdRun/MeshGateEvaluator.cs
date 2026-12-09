@@ -26,7 +26,11 @@ public sealed record MeshMetrics(
     double? YPlusMin,
     double? YPlusP95,
     double? YPlusMax,
-    int? WallFunctionLayerPoints);
+    int? WallFunctionLayerPoints,
+    double MinFaceWeight = double.NaN,
+    IReadOnlyList<string>? FailedCheckNames = null,
+    bool DeterminantSplitComputed = false,
+    WingGeometryDeviation? Geometry = null);
 
 public sealed record MeshGateOptions(
     WallTreatmentKind WallTreatment = WallTreatmentKind.WallResolved,
@@ -57,6 +61,9 @@ public static class MeshGateEvaluator
     public const double WallFunctionYPlusMinLimit = 30.0;
     public const double WallFunctionYPlusMaxLimit = 100.0;
     public const int WallFunctionMinLayerPoints = 15;
+    public const double MinFaceWeightLimit = 0.05;
+    public const double MaxWingAreaDeviationFraction = 0.01;
+    public const double MaxWingBoxAxisDeviationMeters = 0.0003;
 
     public const string ScreenOnlyLabel = "mesh screen — not the y+ gate (awaiting stationary field)";
 

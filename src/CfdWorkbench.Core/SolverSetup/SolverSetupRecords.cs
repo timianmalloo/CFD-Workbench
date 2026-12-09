@@ -38,7 +38,9 @@ public enum OpenFoamApp
     PimpleFoam,
     DecomposePar,
     ReconstructPar,
-    SnappyHexMesh
+    SnappyHexMesh,
+    SurfaceFeatureEdges,
+    CartesianMesh
 }
 
 public enum AssistantVerdict { Shown, Withheld, Refused }

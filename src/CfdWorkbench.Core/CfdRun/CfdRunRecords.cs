@@ -28,7 +28,18 @@ public sealed record RegionLayerCoverage(
     string Region,
     int MinLayers,
     double FractionAtLeast20,
-    double FractionAtLeast10);
+    double FractionAtLeast10,
+    int Faces = 0);
+
+/// <summary>
+/// R5 (Ruling 315): the meshed wing patch against the staged STL. Area deviation is (patch - STL half wetted) / STL;
+/// the box deviation is the largest per-axis gap between the patch and STL bounding boxes, in metres.
+/// </summary>
+public sealed record WingGeometryDeviation(
+    double PatchAreaSquareMeters,
+    double ExpectedAreaSquareMeters,
+    double AreaDeviationFraction,
+    double MaxAxisDeviationMeters);
 
 public sealed record MeshGateFailure(
     string Measure,
@@ -51,7 +62,11 @@ public sealed record MeshGateResult(
     double? YPlusP95,
     double? YPlusMax,
     bool IsScreenOnly,
-    IReadOnlyList<MeshGateFailure> Failures);
+    IReadOnlyList<MeshGateFailure> Failures,
+    double MinFaceWeight = double.NaN,
+    bool DeterminantSplitComputed = false,
+    IReadOnlyList<string>? FailedCheckNames = null,
+    WingGeometryDeviation? Geometry = null);
 
 public sealed record ResidualSummary(
     double MaxInitialResidualRatio,

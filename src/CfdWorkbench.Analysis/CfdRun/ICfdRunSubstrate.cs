@@ -47,7 +47,7 @@ public sealed record SubstrateProcessResult(
     long? PeakRssBytes = null,
     MeshMetrics? ObservedMeshMetrics = null,
     CheckMeshSummary? CheckMesh = null,
-    LayerCoverage? WingLayers = null,
+    WallLayerReport? WingLayers = null,
     double? WingPatchAreaSquareMeters = null);
 
 /// <summary>Processes still alive for a run key. <paramref name="ScanFailed"/>: the scan could not look, so it is never Clean.</summary>
@@ -107,7 +107,6 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     /// <summary>The qualified distro (Ruling 310 D6, docs/proof/wsl-area5-build).</summary>
     public const string DefaultDistro = RouteCatalogue.DefaultWslDistroName;
 
-    private static readonly Regex ExpansionRatioRe = new(@"expansionRatio\s+([-+0-9.eE]+);", RegexOptions.CultureInvariant);
     private readonly SolverLauncher launcher;
     private readonly IProcessRunner processRunner;
     private readonly SetupOs hostOs;
@@ -182,11 +181,24 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         }
     }
 
-    /// <summary>blockMesh, then snappyHexMesh -overwrite with the staged STL, then checkMesh; stops at the first failure.</summary>
+    /// <summary>
+    /// The mesh step. A case with system/meshDict is meshed by cfMesh (Ruling 315): surfaceFeatureEdges writes the .fms
+    /// surface with its feature edges, then cartesianMesh. Otherwise blockMesh, then snappyHexMesh -overwrite. Both end in
+    /// checkMesh; the step stops at the first failure.
+    /// </summary>
     private async Task<SubstrateProcessResult> MeshAsync(SubstrateStepRequest request, CancellationToken ct)
     {
+        bool cfMesh = File.Exists(Path.Combine(request.CaseDirectory, "system", "meshDict"));
+        (OpenFoamApp, IReadOnlyList<string>?)[] apps = cfMesh
+            ?
+            [
+                (OpenFoamApp.SurfaceFeatureEdges,
+                    ["-angle", "30", OpenFoamCaseEmitter.CfMeshSurfacePath, OpenFoamCaseEmitter.CfMeshFeatureSurfacePath]),
+                (OpenFoamApp.CartesianMesh, null)
+            ]
+            : [(OpenFoamApp.BlockMesh, null), (OpenFoamApp.SnappyHexMesh, ["-overwrite"])];
         var done = new List<SubstrateProcessResult>();
-        foreach (var (app, args) in new (OpenFoamApp, IReadOnlyList<string>?)[] { (OpenFoamApp.BlockMesh, null), (OpenFoamApp.SnappyHexMesh, ["-overwrite"]) })
+        foreach (var (app, args) in apps)
         {
             var step = await RunAppAsync(request, app, args, ct).ConfigureAwait(false);
             done.Add(step);
@@ -198,7 +210,9 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
 
     private async Task<SubstrateProcessResult> CheckMeshAsync(SubstrateStepRequest request, List<SubstrateProcessResult> before, CancellationToken ct)
     {
-        var step = await RunAppAsync(request, OpenFoamApp.CheckMesh, ["-allGeometry", "-allTopology"], ct).ConfigureAwait(false);
+        // -writeFields (cellDeterminant) writes 0/cellDeterminant, which splits the determinant by layer and core cells (R2).
+        var step = await RunAppAsync(request, OpenFoamApp.CheckMesh,
+            ["-allGeometry", "-allTopology", "-writeFields", "(cellDeterminant)"], ct).ConfigureAwait(false);
         before.Add(step);
         var combined = Combine(before, step);
         if (step.ExitCode != 0 || step.Cancelled || step.TimedOut) return combined;
@@ -207,35 +221,51 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         try { summary = OpenFoamMeshLog.ParseCheckMesh(step.StandardOutput); }
         catch (ContractError) { return combined; }   // no parse -> no metrics -> the pipeline fails closed (MESH-GATE-FAIL)
 
-        LayerCoverage? layers = ReadIfExists(request.CaseDirectory, "0", "nSurfaceLayers") is { } field
-            ? OpenFoamMeshLog.ParseLayerField(field)
+        string dir = request.CaseDirectory;
+        PolyMeshText? poly = ReadIfExists(dir, "constant", "polyMesh", "points") is { } points &&
+                             ReadIfExists(dir, "constant", "polyMesh", "faces") is { } faces &&
+                             ReadIfExists(dir, "constant", "polyMesh", "owner") is { } owner &&
+                             ReadIfExists(dir, "constant", "polyMesh", "neighbour") is { } neighbour &&
+                             ReadIfExists(dir, "constant", "polyMesh", "boundary") is { } boundary
+            ? new PolyMeshText(points, faces, owner, neighbour, boundary)
             : null;
-        double? area = ReadIfExists(request.CaseDirectory, "constant", "polyMesh", "boundary") is { } boundary &&
-                       ReadIfExists(request.CaseDirectory, "constant", "polyMesh", "faces") is { } faces &&
-                       ReadIfExists(request.CaseDirectory, "constant", "polyMesh", "points") is { } points
-            ? OpenFoamMeshLog.PatchArea(boundary, faces, points)
+        WallLayerReport? layers = poly is null ? null : PolyMeshProbe.MeasureWallLayers(poly, ReadIfExists(dir, "0", "cellDeterminant"));
+        double? area = poly is null ? null : OpenFoamMeshLog.PatchArea(poly.Boundary, poly.Faces, poly.Points);
+        string stlPath = Path.Combine(dir, "constant", "triSurface", "wing.stl");
+        WingGeometryDeviation? geometry = File.Exists(stlPath) && area is { } a && summary.WingBounds is { } w
+            ? Deviation(CfMeshSurface.Geometry(ReadAllBytesShared(stlPath)), a, w)
             : null;
-        double expansion = ReadIfExists(request.CaseDirectory, "system", "snappyHexMeshDict") is { } shm &&
-                           ExpansionRatioRe.Match(shm) is { Success: true } er
-            ? double.Parse(er.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture)
-            : double.NaN;
         return combined with
         {
-            ObservedMeshMetrics = BuildMetrics(summary, layers, expansion),
+            ObservedMeshMetrics = BuildMetrics(summary, layers, geometry),
             CheckMesh = summary,
             WingLayers = layers,
             WingPatchAreaSquareMeters = area
         };
     }
 
+    /// <summary>R5: the meshed wing patch (area, checkMesh bounding box) against the staged STL.</summary>
+    internal static WingGeometryDeviation Deviation(WingStlGeometry stl,
+        double patchArea, (double MinX, double MinY, double MinZ, double MaxX, double MaxY, double MaxZ) box)
+    {
+        double[] gaps =
+        [
+            Math.Abs(box.MinX - stl.MinX), Math.Abs(box.MinY - stl.MinY), Math.Abs(box.MinZ - stl.MinZ),
+            Math.Abs(box.MaxX - stl.MaxX), Math.Abs(box.MaxY - stl.MaxY), Math.Abs(box.MaxZ - stl.MaxZ)
+        ];
+        return new WingGeometryDeviation(patchArea, stl.HalfWettedAreaSquareMeters,
+            (patchArea - stl.HalfWettedAreaSquareMeters) / stl.HalfWettedAreaSquareMeters, gaps.Max());
+    }
+
     /// <summary>
-    /// The gate's view of the mesh. Where checkMesh reports one value for two gate measures, both get the reported value,
-    /// which bounds each from the safe side: max skewness over all faces for internal and boundary skewness, and the
-    /// minimum cell determinant over all cells for the layer and core determinants. Domain extents are measured from the
-    /// mesh (domain box vs the wing patch box, in wing-patch chords). The layer expansion ratio is the configured one.
-    /// A missing measure is NaN, which the gate refuses.
+    /// The gate's view of the mesh (Ruling 315). checkMesh gives validity, non-orthogonality, skewness (one value bounds
+    /// internal and boundary from the safe side), face weight and the failed checks by name. The mesh itself gives the
+    /// layers, the measured expansion ratio (p95 over the wing's columns), the regions and the determinant split by layer
+    /// and core cells (PolyMeshProbe); without the per-cell field the split is "not computed" and both stay NaN, never
+    /// the same global minimum. Domain extents are the domain box vs the wing patch box, in wing-patch chords. A missing
+    /// measure is NaN or null, which the gate refuses.
     /// </summary>
-    internal static MeshMetrics BuildMetrics(CheckMeshSummary s, LayerCoverage? layers, double configuredExpansionRatio)
+    internal static MeshMetrics BuildMetrics(CheckMeshSummary s, WallLayerReport? layers, WingGeometryDeviation? geometry)
     {
         double upstream = double.NaN, downstream = double.NaN;
         if (s.WingBounds is { } w && w.MaxX - w.MinX > 0)
@@ -253,20 +283,24 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             MaxNonOrthogonalityDeg: s.MaxNonOrthogonalityDeg,
             MaxInternalSkewness: s.MaxSkewness,
             MaxBoundarySkewness: s.MaxSkewness,
-            MinCellDeterminantLayer: s.MinCellDeterminant,
-            MinCellDeterminantCore: s.MinCellDeterminant,
+            MinCellDeterminantLayer: layers is { DeterminantSplitComputed: true } ? layers.MinDeterminantLayer : double.NaN,
+            MinCellDeterminantCore: layers is { DeterminantSplitComputed: true } ? layers.MinDeterminantCore : double.NaN,
             MinStructuredDeterminant: null,
             MeanStructuredDeterminant: null,
             UpstreamChords: upstream,
             DownstreamChords: downstream,
-            LayerExpansionRatio: configuredExpansionRatio,
+            LayerExpansionRatio: layers?.ExpansionRatioP95 ?? double.NaN,
             LayerCoverage20PlusFraction: layers?.AtLeast20Fraction ?? double.NaN,
             LayerCoverage10PlusFraction: layers?.AtLeast10Fraction ?? double.NaN,
-            RegionCoverage: [],
+            RegionCoverage: layers?.Regions ?? [],
             YPlusMin: null,
             YPlusP95: null,
             YPlusMax: null,
-            WallFunctionLayerPoints: null);
+            WallFunctionLayerPoints: null,
+            MinFaceWeight: s.MinFaceWeight,
+            FailedCheckNames: s.FailedCheckNames,
+            DeterminantSplitComputed: layers?.DeterminantSplitComputed ?? false,
+            Geometry: geometry);
     }
 
     private async Task<SubstrateProcessResult> RunAppAsync(SubstrateStepRequest request, OpenFoamApp app, IReadOnlyList<string>? typedArgs, CancellationToken ct)
@@ -384,6 +418,14 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         if (relPath.Contains("..", StringComparison.Ordinal) || Path.IsPathRooted(relPath))
             throw new ContractError("CFD-STAGE-PATH", $"Unsafe relative case path '{relPath}'.");
         return Path.Combine(caseDirectory, relPath.Replace('/', Path.DirectorySeparatorChar));
+    }
+
+    private static byte[] ReadAllBytesShared(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        return copy.ToArray();
     }
 
     private static string? ReadIfExists(string caseDirectory, params string[] parts)

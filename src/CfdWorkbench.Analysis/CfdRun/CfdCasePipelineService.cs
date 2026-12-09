@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.SolverSetup;
@@ -100,7 +101,14 @@ public sealed class CfdCasePipelineService
         events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Readiness, clock.GetUtcNow());
         var files = OpenFoamCaseEmitter.EmitCaseFiles(model);
         OpenFoamCaseEmitter.ValidateNoUnsafeTokens(files);
-        var geometry = new Dictionary<string, byte[]>(StringComparer.Ordinal) { [WingStlPath] = BuildWingStl(session).Bytes };
+        byte[] wingStl = BuildWingStl(session).Bytes;
+        var geometry = new Dictionary<string, byte[]>(StringComparer.Ordinal) { [WingStlPath] = wingStl };
+        if (model.EffectiveMesh.Mesher == MeshGenerator.CfMesh)
+        {
+            // cfMesh meshes one closed surface: the wing, the symmetry plane with the root cut out, and the far field (Ruling 315).
+            var (xMin, xMax, yMax, zMin, zMax) = OpenFoamCaseEmitter.DomainBox(model);
+            geometry[OpenFoamCaseEmitter.CfMeshSurfacePath] = Encoding.UTF8.GetBytes(CfMeshSurface.Build(wingStl, xMin, xMax, yMax, zMin, zMax));
+        }
 
         var stage = await substrate.StageCaseAsync(model, files, geometry, ct);
         if (!stage.Succeeded)

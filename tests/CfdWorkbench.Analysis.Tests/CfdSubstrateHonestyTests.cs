@@ -19,12 +19,15 @@ namespace CfdWorkbench.Analysis.Tests;
 /// </summary>
 internal static class CfdSubstrateHonestyTests
 {
+    // "Face interpolation weight : minimum: 0.036274011" in checkMesh-wing-snappy-v2512.log.
+    private const double FixtureFaceWeight = 0.036274011;
     private const string Distro = "cfdw-openfoam2512-arm64";
 
     internal static void Run()
     {
         Check("CfdSubstrate_Pipeline_StagesWingStlFromProductTessellation", StagesWingStl);
         Check("CfdSubstrate_MeshStep_RunsSnappyAndParsesCheckMeshMetrics", MeshStepParsesMetrics);
+        Check("CfdSubstrate_MeshStep_CfMesh_FeatureEdgesThenCartesianMeshThenCheckMesh", MeshStepCfMesh);
         Check("CfdSubstrate_PeakRss_ReadInsideDistro_NotRecordedWhenAbsent", PeakRssInsideDistro);
         Check("CfdSubstrate_RefusesNonOpenFoamBackend_TypedCode", RefusesNonOpenFoamBackend);
         Check("CfdSubstrate_DefaultDistro_IsQualifiedArm64", DefaultDistroIsQualified);
@@ -85,7 +88,6 @@ internal static class CfdSubstrateHonestyTests
             });
             var substrate = new LocalCfdRunSubstrate(root, runner, SetupOs.Windows, Distro);
             var stage = substrate.StageCaseAsync(model, OpenFoamCaseEmitter.EmitCaseFiles(model), CancellationToken.None).GetAwaiter().GetResult();
-            WriteLayerField(stage.CaseDirectory, wingLayers: [.. Enumerable.Repeat(20, 19), 12]);
 
             var res = substrate.ExecuteStepAsync(new SubstrateStepRequest(model.ComputeCaseKey(), stage.CaseDirectory, stage.HomeDirectory,
                 CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Mesh), CancellationToken.None).GetAwaiter().GetResult();
@@ -107,9 +109,19 @@ internal static class CfdSubstrateHonestyTests
             Equal(2.5234226, m.MaxInternalSkewness);
             Equal(2.5479143e-11, m.MinCellVolume);
             Equal(3, m.FailedCheckMeshCount);
-            Equal(4.9816041e-06, m.MinCellDeterminantLayer);
-            Equal(0.95, m.LayerCoverage20PlusFraction);
-            Equal(1.0, m.LayerCoverage10PlusFraction);
+            Equal(true, Math.Abs(m.MinFaceWeight - FixtureFaceWeight) < 1e-12, $"face weight parsed: {m.MinFaceWeight}");
+            // Ruling 315: no polyMesh in this scripted case, so layers, ratio, regions and the determinant split are
+            // unmeasured and fail closed; the determinant fields are never the one checkMesh minimum.
+            Equal(true, double.IsNaN(m.MinCellDeterminantLayer) && double.IsNaN(m.MinCellDeterminantCore), "determinant split not computed");
+            Equal(false, m.DeterminantSplitComputed);
+            Equal(true, double.IsNaN(m.LayerCoverage20PlusFraction) && double.IsNaN(m.LayerExpansionRatio), "layers unmeasured");
+            Equal(0, m.RegionCoverage.Count, "no region measured");
+            Equal(true, m.Geometry is null, "no STL in the scripted case: geometry unmeasured");
+            Equal(3, m.FailedCheckNames?.Count ?? -1, "failed checks by name");
+            Equal("Cells with small determinant (< 0.001)", m.FailedCheckNames![0]);
+            Equal(false, MeshGateEvaluator.EvaluateMeshGate(m, new MeshGateOptions()).Passed, "unmeasured layers fail the gate");
+            string[] checkArgs = [.. seen.Single(r => r.Arguments.Contains("checkMesh")).Arguments];
+            Equal(true, checkArgs.Contains("-writeFields") && checkArgs.Contains("(cellDeterminant)"), "checkMesh writes the determinant field");
             // The fixture's boxes: domain x -1.44..3, wing patch x -2.44e-19..0.11877258 (chord 0.11877258 m), so
             // upstream = 1.44 / c = 12.124 and downstream = (3 - 0.11877258) / c = 24.258 wing-patch chords.
             Equal(true, Math.Abs(m.UpstreamChords - 12.124) < 0.005, $"upstream chords measured from the mesh: {m.UpstreamChords}");
@@ -293,17 +305,33 @@ internal static class CfdSubstrateHonestyTests
         return condition();
     }
 
-    private static void WriteLayerField(string caseDir, int[] wingLayers)
+    private static void MeshStepCfMesh()
     {
-        var sb = new StringBuilder("FoamFile\n{\n    version 2.0;\n    format ascii;\n    class volScalarField;\n    object nSurfaceLayers;\n}\n\n");
-        sb.Append("dimensions [0 0 0 0 0 0 0];\n\ninternalField uniform 0;\n\nboundaryField\n{\n");
-        sb.Append("    farfield\n    {\n        type calculated;\n        value uniform 0;\n    }\n");
-        sb.Append("    wing\n    {\n        type fixedValue;\n        value nonuniform List<scalar> \n")
-          .Append(wingLayers.Length.ToString(CultureInfo.InvariantCulture)).Append("\n(\n");
-        foreach (int n in wingLayers) sb.Append(n.ToString(CultureInfo.InvariantCulture)).Append('\n');
-        sb.Append(")\n;\n    }\n}\n");
-        Directory.CreateDirectory(Path.Combine(caseDir, "0"));
-        File.WriteAllText(Path.Combine(caseDir, "0", "nSurfaceLayers"), sb.ToString());
+        string root = NewRoot("cfmesh");
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var sample = CfdRunPipelineTests.BuildSampleModel(session);
+            var model = sample with { Mesh = sample.EffectiveMesh with { Mesher = MeshGenerator.CfMesh } };
+            var seen = new List<ProcessRunRequest>();
+            var runner = new ScriptedRunner(req =>
+            {
+                seen.Add(req);
+                return new ProcessRunResult(0, "Disallowing\nEnd\n", "\tMaximum resident set size (kbytes): 1000\n", false, false, 5);
+            });
+            var substrate = new LocalCfdRunSubstrate(root, runner, SetupOs.Windows, Distro);
+            var stage = substrate.StageCaseAsync(model, OpenFoamCaseEmitter.EmitCaseFiles(model), CancellationToken.None).GetAwaiter().GetResult();
+            substrate.ExecuteStepAsync(new SubstrateStepRequest(model.ComputeCaseKey(), stage.CaseDirectory, stage.HomeDirectory,
+                CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Mesh), CancellationToken.None).GetAwaiter().GetResult();
+            string[] names = ["surfaceFeatureEdges", "cartesianMesh", "checkMesh", "blockMesh", "snappyHexMesh"];
+            string[] apps = [.. seen.Select(r => names.FirstOrDefault(a => r.Arguments.Contains(a)) ?? "?")];
+            Equal("surfaceFeatureEdges,cartesianMesh,checkMesh", string.Join(",", apps), "cfMesh step apps in order");
+            string[] fe = [.. seen[0].Arguments];
+            int at = Array.IndexOf(fe, "surfaceFeatureEdges");
+            Equal("-angle,30,constant/triSurface/domain.stl,constant/triSurface/domain.fms", string.Join(",", fe.Skip(at + 1).Take(4)),
+                "feature edges kept from the domain surface");
+        }
+        finally { DeleteRoot(root); }
     }
 
     private static string NewRoot(string tag) =>

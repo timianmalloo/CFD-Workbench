@@ -1,0 +1,323 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace CfdWorkbench.Core.CfdRun;
+
+/// <summary>The ASCII polyMesh files the probe reads (constant/polyMesh/points, faces, owner, neighbour, boundary).</summary>
+public sealed record PolyMeshText(string Points, string Faces, string Owner, string Neighbour, string Boundary);
+
+/// <summary>
+/// The wall-layer measurement of one patch, taken from the mesh itself (Ruling 315 R2-R4), so it is the same for every
+/// mesher: snappyHexMesh, cfMesh or an imported mesh. One column starts at each patch face and walks into the domain
+/// through prism-like cells (n side quads and two n-gon caps); a cell is a layer cell while its height is below
+/// <see cref="PolyMeshProbe.LayerAspectLimit"/> times the square root of its wall-side cap area.
+/// </summary>
+public sealed record WallLayerReport(
+    int Faces,
+    double AtLeast20Fraction,
+    double AtLeast10Fraction,
+    double MeanLayers,
+    int MinLayers,
+    double ExpansionRatioP95,
+    double ExpansionRatioMax,
+    double FirstLayerHeightMedian,
+    double FirstLayerHeightMax,
+    IReadOnlyList<RegionLayerCoverage> Regions,
+    bool DeterminantSplitComputed,
+    double MinDeterminantLayer,
+    double MinDeterminantCore,
+    double LayerFractionBelowDeterminantLimit,
+    double CoreFractionBelowDeterminantLimit);
+
+/// <summary>Pure polyMesh readers and the wall-layer probe. Every reader fails closed (null, never a default).</summary>
+public static class PolyMeshProbe
+{
+    /// <summary>Height / sqrt(cap area) below which a prism-like cell counts as a layer cell (Flagged: an engineering choice).</summary>
+    public const double LayerAspectLimit = 0.5;
+
+    /// <summary>Chordwise fraction of each spanwise strip that counts as the leading or trailing edge region (Flagged).</summary>
+    public const double EdgeRegionFraction = 0.05;
+
+    /// <summary>Spanwise fraction at each end that counts as the root or tip region (Flagged).</summary>
+    public const double EndRegionFraction = 0.02;
+
+    private const int SpanStrips = 50;
+    private const int MaxColumnCells = 400;
+
+    /// <summary>Measures the wall layers on <paramref name="patch"/>. Null when the mesh or the patch cannot be read.</summary>
+    public static WallLayerReport? MeasureWallLayers(PolyMeshText mesh, string? cellDeterminantField = null, string patch = "wing")
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        var points = ParsePoints(mesh.Points);
+        var faces = ParseFaces(mesh.Faces);
+        var owner = ParseLabelList(mesh.Owner);
+        var neighbour = ParseLabelList(mesh.Neighbour);
+        var range = PatchRange(mesh.Boundary, patch);
+        if (points is null || faces is null || owner is null || neighbour is null || range is null) return null;
+        if (owner.Length != faces.Length || neighbour.Length > faces.Length) return null;
+        var (start, count) = range.Value;
+        if (count == 0 || start + count > faces.Length) return null;
+
+        int nCells = 0;
+        foreach (int c in owner) nCells = Math.Max(nCells, c + 1);
+        foreach (int c in neighbour) nCells = Math.Max(nCells, c + 1);
+        var cellStart = new int[nCells + 1];
+        foreach (int c in owner) cellStart[c + 1]++;
+        foreach (int c in neighbour) cellStart[c + 1]++;
+        for (int i = 0; i < nCells; i++) cellStart[i + 1] += cellStart[i];
+        var cellFaces = new int[cellStart[nCells]];
+        var fill = (int[])cellStart.Clone();
+        for (int f = 0; f < owner.Length; f++) cellFaces[fill[owner[f]]++] = f;
+        for (int f = 0; f < neighbour.Length; f++) cellFaces[fill[neighbour[f]]++] = f;
+
+        var isLayerCell = new bool[nCells];
+        var layers = new int[count];
+        var firstHeights = new List<double>(count);
+        var ratios = new List<double>(count);
+        var centres = new (double X, double Y, double Z)[count];
+        for (int i = 0; i < count; i++)
+        {
+            int wall = start + i;
+            centres[i] = Centroid(faces[wall], points);
+            var heights = Column(wall, faces, points, owner, neighbour, cellStart, cellFaces, isLayerCell);
+            layers[i] = heights.Count;
+            if (heights.Count > 0) firstHeights.Add(heights[0]);
+            if (heights.Count > 1) ratios.Add(Math.Pow(heights[^1] / heights[0], 1.0 / (heights.Count - 1)));
+        }
+
+        var regions = Regions(centres, layers);
+        var (split, minLayer, minCore, fracLayer, fracCore) = DeterminantSplit(cellDeterminantField, isLayerCell);
+        firstHeights.Sort();
+        ratios.Sort();
+        return new WallLayerReport(
+            Faces: count,
+            AtLeast20Fraction: layers.Count(l => l >= 20) / (double)count,
+            AtLeast10Fraction: layers.Count(l => l >= 10) / (double)count,
+            MeanLayers: layers.Average(),
+            MinLayers: layers.Min(),
+            ExpansionRatioP95: ratios.Count > 0 ? Percentile(ratios, 0.95) : double.NaN,
+            ExpansionRatioMax: ratios.Count > 0 ? ratios[^1] : double.NaN,
+            FirstLayerHeightMedian: firstHeights.Count > 0 ? Percentile(firstHeights, 0.5) : double.NaN,
+            FirstLayerHeightMax: firstHeights.Count > 0 ? firstHeights[^1] : double.NaN,
+            Regions: regions,
+            DeterminantSplitComputed: split,
+            MinDeterminantLayer: minLayer,
+            MinDeterminantCore: minCore,
+            LayerFractionBelowDeterminantLimit: fracLayer,
+            CoreFractionBelowDeterminantLimit: fracCore);
+    }
+
+    /// <summary>The heights of the layer cells above one wall face, nearest the wall first.</summary>
+    private static List<double> Column(int wall, int[][] faces, (double X, double Y, double Z)[] points, int[] owner, int[] neighbour,
+        int[] cellStart, int[] cellFaces, bool[] isLayerCell)
+    {
+        var heights = new List<double>();
+        int current = wall;
+        int cell = owner[wall];
+        for (int step = 0; step < MaxColumnCells; step++)
+        {
+            int[] cap = faces[current];
+            int n = cap.Length;
+            int from = cellStart[cell], to = cellStart[cell + 1];
+            if (to - from != n + 2) break;
+            int opposite = -1;
+            bool prism = true;
+            for (int k = from; k < to; k++)
+            {
+                int f = cellFaces[k];
+                if (f == current) continue;
+                if (faces[f].Length == n && Disjoint(faces[f], cap)) { if (opposite >= 0) { prism = false; break; } opposite = f; }
+                else if (faces[f].Length != 4) { prism = false; break; }
+            }
+            if (!prism || opposite < 0) break;
+            var a = Centroid(cap, points);
+            var b = Centroid(faces[opposite], points);
+            double h = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y) + (b.Z - a.Z) * (b.Z - a.Z));
+            if (!(h < LayerAspectLimit * Math.Sqrt(Area(cap, points)))) break;
+            heights.Add(h);
+            isLayerCell[cell] = true;
+            if (opposite >= neighbour.Length) break;
+            cell = owner[opposite] == cell ? neighbour[opposite] : owner[opposite];
+            current = opposite;
+        }
+        return heights;
+    }
+
+    /// <summary>Leading edge, trailing edge, tip and root regions from the patch's own face centres (spanwise strips).</summary>
+    private static IReadOnlyList<RegionLayerCoverage> Regions((double X, double Y, double Z)[] centres, int[] layers)
+    {
+        double minY = centres.Min(c => c.Y), maxY = centres.Max(c => c.Y);
+        double span = maxY - minY;
+        var stripMin = Enumerable.Repeat(double.PositiveInfinity, SpanStrips).ToArray();
+        var stripMax = Enumerable.Repeat(double.NegativeInfinity, SpanStrips).ToArray();
+        int Strip(double y) => span > 0 ? Math.Clamp((int)((y - minY) / span * SpanStrips), 0, SpanStrips - 1) : 0;
+        foreach (var c in centres)
+        {
+            int s = Strip(c.Y);
+            stripMin[s] = Math.Min(stripMin[s], c.X);
+            stripMax[s] = Math.Max(stripMax[s], c.X);
+        }
+        var members = new Dictionary<string, List<int>>(StringComparer.Ordinal)
+        {
+            ["leading-edge"] = [], ["trailing-edge"] = [], ["tip"] = [], ["root"] = []
+        };
+        for (int i = 0; i < centres.Length; i++)
+        {
+            var c = centres[i];
+            int s = Strip(c.Y);
+            double chord = stripMax[s] - stripMin[s];
+            double xi = chord > 0 ? (c.X - stripMin[s]) / chord : 0.5;
+            if (xi <= EdgeRegionFraction) members["leading-edge"].Add(layers[i]);
+            if (xi >= 1.0 - EdgeRegionFraction) members["trailing-edge"].Add(layers[i]);
+            if (c.Y >= maxY - EndRegionFraction * span) members["tip"].Add(layers[i]);
+            if (c.Y <= minY + EndRegionFraction * span) members["root"].Add(layers[i]);
+        }
+        return [.. members.Select(m => m.Value.Count == 0
+            ? new RegionLayerCoverage(m.Key, 0, 0.0, 0.0, 0)
+            : new RegionLayerCoverage(m.Key, m.Value.Min(), m.Value.Count(l => l >= 20) / (double)m.Value.Count,
+                m.Value.Count(l => l >= 10) / (double)m.Value.Count, m.Value.Count))];
+    }
+
+    private static (bool, double, double, double, double) DeterminantSplit(string? field, bool[] isLayerCell)
+    {
+        double[]? det = field is null ? null : ParseScalarInternalField(field);
+        if (det is null || det.Length != isLayerCell.Length) return (false, double.NaN, double.NaN, double.NaN, double.NaN);
+        double minLayer = double.PositiveInfinity, minCore = double.PositiveInfinity;
+        int nLayer = 0, nCore = 0, lowLayer = 0, lowCore = 0;
+        for (int c = 0; c < det.Length; c++)
+        {
+            bool low = det[c] < MeshGateEvaluator.MinOpenFoamDeterminantLimit;
+            if (isLayerCell[c]) { nLayer++; minLayer = Math.Min(minLayer, det[c]); if (low) lowLayer++; }
+            else { nCore++; minCore = Math.Min(minCore, det[c]); if (low) lowCore++; }
+        }
+        return (true,
+            nLayer > 0 ? minLayer : double.NaN, nCore > 0 ? minCore : double.NaN,
+            nLayer > 0 ? lowLayer / (double)nLayer : double.NaN, nCore > 0 ? lowCore / (double)nCore : double.NaN);
+    }
+
+    /// <summary>The internalField of an ASCII volScalarField (nonuniform List or uniform needs the cell count, so null).</summary>
+    public static double[]? ParseScalarInternalField(string text)
+    {
+        int at = text.IndexOf("internalField", StringComparison.Ordinal);
+        if (at < 0) return null;
+        var m = InternalList.Match(text, at);
+        if (!m.Success || m.Index > at + 200) return null;
+        return ReadNumbers(text, m.Index + m.Length, int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>An ASCII labelList (owner, neighbour): the first "N (" after the FoamFile header.</summary>
+    public static int[]? ParseLabelList(string text)
+    {
+        int body = AfterHeader(text);
+        var m = ListStart.Match(text, body);
+        if (!m.Success) return null;
+        var values = ReadNumbers(text, m.Index + m.Length, int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture));
+        return values?.Select(v => (int)v).ToArray();
+    }
+
+    /// <summary>An ASCII faceList: "N (" then one "k(v1 ... vk)" per face.</summary>
+    public static int[][]? ParseFaces(string text)
+    {
+        int body = AfterHeader(text);
+        var m = ListStart.Match(text, body);
+        if (!m.Success) return null;
+        int n = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+        var result = new int[n][];
+        int i = m.Index + m.Length;
+        for (int f = 0; f < n; f++)
+        {
+            int open = text.IndexOf('(', i);
+            int close = open < 0 ? -1 : text.IndexOf(')', open);
+            if (close < 0) return null;
+            var parts = text.AsSpan(open + 1, close - open - 1).ToString().Split((char[])[' ', '\t', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries);
+            result[f] = [.. parts.Select(p => int.Parse(p, CultureInfo.InvariantCulture))];
+            i = close + 1;
+        }
+        return result;
+    }
+
+    /// <summary>An ASCII pointField: "N (" then one "(x y z)" per point.</summary>
+    public static (double X, double Y, double Z)[]? ParsePoints(string text)
+    {
+        int body = AfterHeader(text);
+        var m = ListStart.Match(text, body);
+        if (!m.Success) return null;
+        int n = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+        var flat = ReadNumbers(text, m.Index + m.Length, 3 * n);
+        if (flat is null) return null;
+        var result = new (double, double, double)[n];
+        for (int p = 0; p < n; p++) result[p] = (flat[3 * p], flat[3 * p + 1], flat[3 * p + 2]);
+        return result;
+    }
+
+    /// <summary>startFace and nFaces of <paramref name="patch"/> in an ASCII boundary file.</summary>
+    public static (int Start, int Count)? PatchRange(string boundaryText, string patch)
+    {
+        var head = new Regex(@"\n\s*" + Regex.Escape(patch) + @"\s*\n\s*\{([^}]*)\}", RegexOptions.CultureInvariant).Match(boundaryText);
+        if (!head.Success) return null;
+        var nFaces = Regex.Match(head.Groups[1].Value, @"nFaces\s+(\d+)");
+        var startFace = Regex.Match(head.Groups[1].Value, @"startFace\s+(\d+)");
+        if (!nFaces.Success || !startFace.Success) return null;
+        return (int.Parse(startFace.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(nFaces.Groups[1].Value, CultureInfo.InvariantCulture));
+    }
+
+    private static readonly Regex ListStart = new(@"(?m)^\s*(\d+)\s*\(", RegexOptions.CultureInvariant);
+    private static readonly Regex InternalList = new(@"nonuniform\s+List<scalar>\s*(\d+)\s*\(", RegexOptions.CultureInvariant);
+
+    private static int AfterHeader(string text)
+    {
+        int foam = text.IndexOf("FoamFile", StringComparison.Ordinal);
+        if (foam < 0) return 0;
+        int close = text.IndexOf('}', foam);
+        return close < 0 ? 0 : close + 1;
+    }
+
+    /// <summary>Reads <paramref name="count"/> numbers from <paramref name="start"/>, skipping parentheses and whitespace.</summary>
+    private static double[]? ReadNumbers(string text, int start, int count)
+    {
+        var values = new double[count];
+        int i = start, k = 0;
+        while (k < count && i < text.Length)
+        {
+            char ch = text[i];
+            if (ch == '(' || ch == ')' || char.IsWhiteSpace(ch)) { i++; continue; }
+            int j = i;
+            while (j < text.Length && !char.IsWhiteSpace(text[j]) && text[j] != '(' && text[j] != ')') j++;
+            if (!double.TryParse(text.AsSpan(i, j - i), NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) return null;
+            values[k++] = v;
+            i = j;
+        }
+        return k == count ? values : null;
+    }
+
+    private static bool Disjoint(int[] a, int[] b)
+    {
+        foreach (int x in a) foreach (int y in b) if (x == y) return false;
+        return true;
+    }
+
+    private static (double X, double Y, double Z) Centroid(int[] face, (double X, double Y, double Z)[] points)
+    {
+        double x = 0, y = 0, z = 0;
+        foreach (int v in face) { x += points[v].X; y += points[v].Y; z += points[v].Z; }
+        return (x / face.Length, y / face.Length, z / face.Length);
+    }
+
+    private static double Area(int[] face, (double X, double Y, double Z)[] points)
+    {
+        var c = Centroid(face, points);
+        double ax = 0, ay = 0, az = 0;
+        for (int k = 0; k < face.Length; k++)
+        {
+            var p = points[face[k]];
+            var q = points[face[(k + 1) % face.Length]];
+            double ux = p.X - c.X, uy = p.Y - c.Y, uz = p.Z - c.Z;
+            double wx = q.X - c.X, wy = q.Y - c.Y, wz = q.Z - c.Z;
+            ax += uy * wz - uz * wy; ay += uz * wx - ux * wz; az += ux * wy - uy * wx;
+        }
+        return 0.5 * Math.Sqrt(ax * ax + ay * ay + az * az);
+    }
+
+    private static double Percentile(List<double> sorted, double q) =>
+        sorted[Math.Clamp((int)Math.Ceiling(q * sorted.Count) - 1, 0, sorted.Count - 1)];
+}

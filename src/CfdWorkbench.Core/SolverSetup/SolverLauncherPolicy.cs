@@ -36,6 +36,8 @@ public static class SolverLauncherPolicy
         OpenFoamApp.DecomposePar => "decomposePar",
         OpenFoamApp.ReconstructPar => "reconstructPar",
         OpenFoamApp.SnappyHexMesh => "snappyHexMesh",
+        OpenFoamApp.SurfaceFeatureEdges => "surfaceFeatureEdges",
+        OpenFoamApp.CartesianMesh => "cartesianMesh",
         _ => throw new ArgumentOutOfRangeException(nameof(app))
     };
 

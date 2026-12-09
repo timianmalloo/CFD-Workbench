@@ -11268,7 +11268,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9118d3cb529088e294c3dd1bbfec4bce3c9b0e3c4803084764c4aed607f1d8d2"
+      "sourceSha256": "dc6dd78bc41326d8de58e4d5d3b3927113b1f1a6ebfa909db8983810d0a7f4f1"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -13651,7 +13651,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1a2894bd2cb7fa05764a36532cc1655a21cd6ee5db0a95b166dac5fd46d0f84c"
+      "sourceSha256": "9ec03e0e36545d41dc502fab00affd6805a97bbd3fe520af0ef056347a8d2d3b"
     },
     {
       "id": "coordination-pc-kickoff",
@@ -23347,6 +23347,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "1569ddaacd9bac48b1fc276573a97ff3375015006a8fd71607ccda2e1aa3094f"
     },
     {
+      "id": "proof-w4-guided-core",
+      "path": "docs/proof/w4-guided-core/README.md",
+      "title": "W4 track D: the guided assistant core on FoilDSL 4.3",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-d-guided-core",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Red-first ledger for track D: the step-0 contracts and shared loopback provider, then the 4.3 compiler, validators, next-action engine and guided service.",
+      "tags": [
+        "w4",
+        "guided-assistant",
+        "foildsl-4-3",
+        "red-first"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "28e4a511c5b9f6d56eeae7d93e43e880140714089f82787d7768782abe0a4e91"
+    },
+    {
       "id": "proof-w6a-valid-case",
       "path": "docs/proof/w6a-valid-case/HANDOFF.md",
       "title": "W6a track C handoff: OpenFOAM in WSL2 on NVIDIA, substrate honesty, valid case (in progress)",
@@ -28999,5 +29025,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "d43830bcd86e4fa12d94701cfd25d63110aefdc0b6960502fc9471a7f56c0a4a"
+  "graphSha256": "05ab19e7dbb0af1f9bb34eddf01f263aea37ad67122ab712248d484a286dae44"
 };

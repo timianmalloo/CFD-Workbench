@@ -15,10 +15,9 @@ public sealed record CheckMeshSummary(
     int OpenCells,
     int InvalidFaces,
     (double MinX, double MinY, double MinZ, double MaxX, double MaxY, double MaxZ) DomainBounds,
-    (double MinX, double MinY, double MinZ, double MaxX, double MaxY, double MaxZ)? WingBounds);
-
-/// <summary>Per-face prism layer counts on the wing patch, from snappyHexMesh's <c>nSurfaceLayers</c> field.</summary>
-public sealed record LayerCoverage(int Faces, double AtLeast20Fraction, double AtLeast10Fraction, double MeanLayers);
+    (double MinX, double MinY, double MinZ, double MaxX, double MaxY, double MaxZ)? WingBounds,
+    double MinFaceWeight = double.NaN,
+    IReadOnlyList<string>? FailedCheckNames = null);
 
 /// <summary>
 /// Pure parsers for the OpenFOAM logs and fields the mesh step reads (plan next-waves C row item 2, G1). Every parser
@@ -38,6 +37,8 @@ public static class OpenFoamMeshLog
     private static readonly Regex OpenCellsRe = new(@"\*\*\*Open cells found, (?:max cell openness: [^,]*, )?number of cells: (\d+)", RegexOptions.CultureInvariant);
     private static readonly Regex ErrorFaces = new(@"\*\*\*Error in face pyramids: (\d+) faces", RegexOptions.CultureInvariant);
     private static readonly Regex Box = new(@"\(" + Num + " " + Num + " " + Num + @"\) \(" + Num + " " + Num + " " + Num + @"\)", RegexOptions.CultureInvariant);
+    private static readonly Regex FaceWeight = new(@"Face interpolation weight : minimum: " + Num, RegexOptions.CultureInvariant);
+    private static readonly Regex FailedCheck = new(@"^\s*\*\*\*([^,\n]*?)(?: found| detected|,)[^\n]*$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     private static readonly Regex Rss = new(@"Maximum resident set size \(kbytes\):\s*(\d+)", RegexOptions.CultureInvariant);
 
     /// <summary>Parses a checkMesh log. Refuses (CFD-CHECKMESH-UNREADABLE) a log without its geometry block or verdict.</summary>
@@ -63,31 +64,10 @@ public static class OpenFoamMeshLog
         var domain = BoxAfter(log, "Overall domain bounding box")
             ?? throw new ContractError("CFD-CHECKMESH-UNREADABLE", "checkMesh log has no domain bounding box.");
         var wing = PatchBox(log, "wing");
-        return new CheckMeshSummary(cells, minVol, nonOrtho, skew, det, failed, zero, open, invalid, domain, wing);
-    }
-
-    /// <summary>
-    /// Layer coverage on <paramref name="patch"/> from an ASCII <c>nSurfaceLayers</c> volScalarField written by
-    /// snappyHexMesh (<c>writeFlags (layerFields)</c>). Null when the patch carries no per-face list.
-    /// </summary>
-    public static LayerCoverage? ParseLayerField(string fieldText, string patch = "wing")
-    {
-        ArgumentNullException.ThrowIfNull(fieldText);
-        int bf = fieldText.IndexOf("boundaryField", StringComparison.Ordinal);
-        if (bf < 0) return null;
-        var head = new Regex(@"\n\s*" + Regex.Escape(patch) + @"\s*\n\s*\{", RegexOptions.CultureInvariant).Match(fieldText, bf);
-        if (!head.Success) return null;
-        int close = fieldText.IndexOf('}', head.Index + head.Length);
-        string block = fieldText[head.Index..(close < 0 ? fieldText.Length : close)];
-        var uniform = Regex.Match(block, @"value\s+uniform\s+" + Num, RegexOptions.CultureInvariant);
-        if (uniform.Success) return null;
-        var list = Regex.Match(block, @"List<scalar>\s*(\d+)\s*\(([^)]*)\)", RegexOptions.CultureInvariant | RegexOptions.Singleline);
-        if (!list.Success) return null;
-        int n = int.Parse(list.Groups[1].Value, CultureInfo.InvariantCulture);
-        var values = list.Groups[2].Value.Split((char[])[' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries)
-            .Select(v => double.Parse(v, NumberStyles.Float, CultureInfo.InvariantCulture)).ToArray();
-        if (n == 0 || values.Length != n) return null;
-        return new LayerCoverage(n, values.Count(v => v >= 20.0) / (double)n, values.Count(v => v >= 10.0) / (double)n, values.Average());
+        double weight = FaceWeight.Match(log) is { Success: true } fw ? D(fw.Groups[1].Value) : double.NaN;
+        // The failed checks by name ("***Concave cells (using face planes) found, ..." -> "Concave cells (using face planes)").
+        string[] names = [.. FailedCheck.Matches(log).Select(m => m.Groups[1].Value.Trim()).Distinct(StringComparer.Ordinal)];
+        return new CheckMeshSummary(cells, minVol, nonOrtho, skew, det, failed, zero, open, invalid, domain, wing, weight, names);
     }
 
     /// <summary>GNU time's <c>Maximum resident set size</c> in bytes, or null when the line is absent (never 0).</summary>

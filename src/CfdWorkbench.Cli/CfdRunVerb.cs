@@ -254,12 +254,12 @@ internal static class CfdRunVerb
     }
 
     /// <summary>
-    /// The valid-case mesh (CFD lens band review, 2026-12-09): a first cell centre of 2.5 um for wall-resolved y+ below 1
-    /// (the emitter writes a first layer of twice that), surface level 6-7 (3.1-1.6 mm, about 75 cells per chord at
-    /// c = 0.12 m), 20 layers at 1.18.
+    /// The valid-case mesh (Ruling 315 route e): cfMesh cartesianMesh, far-field cells 0.05 m halved 5 times on the wing
+    /// (1.56 mm, about 77 cells per chord at c = 0.12 m), 20 boundary layers at 1.18 with a first-cell centre of 2.5 um
+    /// (the first layer is capped at twice that) for wall-resolved y+ below 1.
     /// </summary>
     internal static readonly MeshSettings ValidCaseMesh = new(SurfaceLayers: 20, ExpansionRatio: 1.18,
-        FirstLayerHeightMeters: 2.5e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 6);
+        FirstLayerHeightMeters: 2.5e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 5, Mesher: MeshGenerator.CfMesh);
 
     /// <summary>The run's case: the emit model with the wing bounds read from the STL the pipeline stages, and the valid-case mesh.</summary>
     private static (TypedCaseModel Model, StlExportResult Stl) BuildRunModel(AuthoringSession session, double alphaDeg, double speedMs)
@@ -269,24 +269,6 @@ internal static class CfdRunVerb
         var bounds = new WingBounds(c.MinXMm / 1000.0, c.MaxXMm / 1000.0, c.MinYMm / 1000.0, c.MaxYMm / 1000.0, c.MinZMm / 1000.0, c.MaxZMm / 1000.0);
         var model = BuildModelFromSession(session, CfdBackendKind.OpenFoamEsi, alphaDeg, speedMs) with { Bounds = bounds, Mesh = ValidCaseMesh };
         return (model, stl);
-    }
-
-    /// <summary>The half model's wetted area from the STL: every triangle except the root cap (all three vertices on y = 0), m^2.</summary>
-    internal static double HalfWettedAreaSquareMeters(byte[] stl)
-    {
-        int n = BitConverter.ToInt32(stl, 80);
-        double area = 0;
-        for (int t = 0; t < n; t++)
-        {
-            int o = 84 + t * 50 + 12;
-            float V(int k) => BitConverter.ToSingle(stl, o + 4 * k);
-            if (V(1) == 0f && V(4) == 0f && V(7) == 0f) continue;
-            double ux = V(3) - V(0), uy = V(4) - V(1), uz = V(5) - V(2);
-            double wx = V(6) - V(0), wy = V(7) - V(1), wz = V(8) - V(2);
-            double cx = uy * wz - uz * wy, cy = uz * wx - ux * wz, cz = ux * wy - uy * wx;
-            area += 0.5 * Math.Sqrt(cx * cx + cy * cy + cz * cz);
-        }
-        return area * 1e-6;
     }
 
     private static async Task<int> RunPipelineAsync(
@@ -333,7 +315,7 @@ internal static class CfdRunVerb
                 pipelineBlake3 = Identity.Blake3(stl.Bytes),
                 stagedBlake3 = File.Exists(stagedStl) ? Identity.Blake3(await UserFile.ReadAllBytesAsync(stagedStl, cancellation)) : null,
                 stl.Triangles,
-                halfWettedAreaM2 = HalfWettedAreaSquareMeters(stl.Bytes)
+                halfWettedAreaM2 = CfMeshSurface.Geometry(stl.Bytes).HalfWettedAreaSquareMeters
             },
             reference = new { aref = model.Reference.SRef * 0.5, lref = model.Reference.CRef, sref = model.Reference.SRef },
             meshGate = run.MeshGate is { } g ? new
@@ -344,7 +326,13 @@ internal static class CfdRunVerb
                 maxNonOrthogonalityDeg = g.MaxNonOrthogonalityDeg,
                 maxSkewness = g.MaxInternalSkewness,
                 minCellVolume = g.MinCellVolume,
-                minCellDeterminant = g.MinCellDeterminantLayer,
+                minFaceWeight = g.MinFaceWeight,
+                failedCheckNames = g.FailedCheckNames,
+                determinantSplit = g.DeterminantSplitComputed ? "computed" : "not computed",
+                minCellDeterminantLayer = g.MinCellDeterminantLayer,
+                minCellDeterminantCore = g.MinCellDeterminantCore,
+                regions = g.RegionCoverage,
+                geometry = g.Geometry,
                 layerCoverage20Plus = g.LayerCoverage20PlusFraction,
                 layerCoverage10Plus = g.LayerCoverage10PlusFraction,
                 failures = g.Failures.Select(f => new { f.Measure, f.Observed, f.Threshold, f.Message }).ToArray()
@@ -356,6 +344,13 @@ internal static class CfdRunVerb
                 wingPatchAreaM2 = ms.WingPatchAreaSquareMeters,
                 wingLayerFaces = ms.WingLayers?.Faces,
                 wingMeanLayers = ms.WingLayers?.MeanLayers,
+                wingMinLayers = ms.WingLayers?.MinLayers,
+                expansionRatioP95 = ms.WingLayers?.ExpansionRatioP95,
+                expansionRatioMax = ms.WingLayers?.ExpansionRatioMax,
+                firstLayerHeightMedianM = ms.WingLayers?.FirstLayerHeightMedian,
+                firstLayerHeightMaxM = ms.WingLayers?.FirstLayerHeightMax,
+                layerFractionBelowDet = ms.WingLayers?.LayerFractionBelowDeterminantLimit,
+                coreFractionBelowDet = ms.WingLayers?.CoreFractionBelowDeterminantLimit,
                 meshPeakRssBytes = ms.PeakRssBytes,
                 meshWallMs = ms.DurationMs
             } : null,

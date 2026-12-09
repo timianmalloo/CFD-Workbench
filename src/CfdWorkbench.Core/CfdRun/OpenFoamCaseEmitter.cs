@@ -51,12 +51,8 @@ public static class OpenFoamCaseEmitter
 
         double cRef = model.Reference.CRef;
         double bRef = model.Reference.BRef;
-        double xMin = model.Bounds.MinX - dom.UpstreamChords * cRef;
-        double xMax = model.Bounds.MaxX + dom.DownstreamChords * cRef;
+        var (xMin, xMax, yMax, zMin, zMax) = DomainBox(model);
         double yMin = 0.0; // Symmetry plane at root y = 0
-        double yMax = Math.Max(model.Bounds.MaxY, bRef * 0.5) + dom.LateralHalfSpans * (bRef * 0.5);
-        double zMin = model.Bounds.MinZ - dom.VerticalChords * cRef;
-        double zMax = model.Bounds.MaxZ + dom.VerticalChords * cRef;
 
         double refBoxMinX = model.Bounds.MinX - 1.5 * cRef;
         double refBoxMaxX = model.Bounds.MaxX + 4.0 * cRef;
@@ -81,14 +77,23 @@ public static class OpenFoamCaseEmitter
             ["system/controlDict"] = BuildControlDict(model, startFrom, liftDir, dragDir, turbSolverFields),
             ["system/fvSchemes"] = BuildFvSchemes(model.TurbulenceModel),
             ["system/fvSolution"] = BuildFvSolution(model.TurbulenceModel),
-            ["system/blockMeshDict"] = BuildBlockMeshDict(xMin, xMax, yMin, yMax, zMin, zMax, nx, ny, nz),
-            ["system/snappyHexMeshDict"] = BuildSnappyHexMeshDict(mesh, xMin, refBoxMinX, refBoxMaxX, refBoxMaxY, refBoxMinZ, refBoxMaxZ),
             ["constant/transportProperties"] = BuildTransportProperties(model.Water.Nu),
             ["constant/turbulenceProperties"] = BuildTurbulenceProperties(rasModel),
             ["0/U"] = BuildVelocityField(uInf),
             ["0/p"] = BuildPressureField(),
             ["0/nut"] = BuildNutField()
         };
+
+        if (mesh.Mesher == MeshGenerator.CfMesh)
+        {
+            // cfMesh meshes the closed domain surface the pipeline stages (CfMeshSurface); no background block mesh.
+            files[CfMeshDictPath] = BuildCfMeshDict(mesh, refBoxMinX, refBoxMaxX, refBoxMaxY, refBoxMinZ, refBoxMaxZ);
+        }
+        else
+        {
+            files["system/blockMeshDict"] = BuildBlockMeshDict(xMin, xMax, yMin, yMax, zMin, zMax, nx, ny, nz);
+            files["system/snappyHexMeshDict"] = BuildSnappyHexMeshDict(mesh, xMin, refBoxMinX, refBoxMaxX, refBoxMaxY, refBoxMinZ, refBoxMaxZ);
+        }
 
         if (model.TurbulenceModel == TurbulenceModelKind.KOmegaSst)
         {
@@ -114,6 +119,69 @@ public static class OpenFoamCaseEmitter
 
         ValidateNoUnsafeTokens(files);
         return files;
+    }
+
+    /// <summary>Where the cfMesh dictionary goes, and the closed domain surface it meshes (staged by the pipeline).</summary>
+    public const string CfMeshDictPath = "system/meshDict";
+    public const string CfMeshSurfacePath = "constant/triSurface/domain.stl";
+    public const string CfMeshFeatureSurfacePath = "constant/triSurface/domain.fms";
+
+    /// <summary>The fluid domain box (the symmetry plane is y = 0): extents from the wing bounds and the domain in chords.</summary>
+    public static (double XMin, double XMax, double YMax, double ZMin, double ZMax) DomainBox(TypedCaseModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var dom = model.EffectiveDomain;
+        double cRef = model.Reference.CRef;
+        double bRef = model.Reference.BRef;
+        return (
+            model.Bounds.MinX - dom.UpstreamChords * cRef,
+            model.Bounds.MaxX + dom.DownstreamChords * cRef,
+            Math.Max(model.Bounds.MaxY, bRef * 0.5) + dom.LateralHalfSpans * (bRef * 0.5),
+            model.Bounds.MinZ - dom.VerticalChords * cRef,
+            model.Bounds.MaxZ + dom.VerticalChords * cRef);
+    }
+
+    /// <summary>
+    /// cfMesh cartesianMesh (Ruling 315 route e): far-field cells of BaseCellSizeMeters, wing cells halved RefinementLevel
+    /// times, a refinement box around the wing and wake three levels coarser, and SurfaceLayers boundary layers on the wing
+    /// whose first layer is capped at twice the first-cell-centre height. Feature edges come from the .fms surface that
+    /// surfaceFeatureEdges writes, so the sharp trailing edge is kept.
+    /// </summary>
+    private static string BuildCfMeshDict(MeshSettings mesh, double minX, double maxX, double maxY, double minZ, double maxZ)
+    {
+        int lvl = Math.Max(1, mesh.RefinementLevel);
+        double wingCell = mesh.BaseCellSizeMeters / Math.Pow(2, lvl);
+        double boxCell = mesh.BaseCellSizeMeters / Math.Pow(2, Math.Max(1, lvl - 3));
+        string I(int v) => v.ToString(CultureInfo.InvariantCulture);
+        return
+            Header("dictionary", "meshDict") +
+            $"surfaceFile \"{CfMeshFeatureSurfacePath}\";\n\n" +
+            $"maxCellSize {F(mesh.BaseCellSizeMeters)};\n\n" +
+            "localRefinement\n{\n" +
+            $"    wing\n    {{\n        cellSize {F(wingCell)};\n    }}\n" +
+            "}\n\n" +
+            "objectRefinements\n{\n" +
+            "    wake\n    {\n        type box;\n" +
+            $"        cellSize {F(boxCell)};\n" +
+            $"        centre ({F(0.5 * (minX + maxX))} {F(0.5 * maxY)} {F(0.5 * (minZ + maxZ))});\n" +
+            $"        lengthX {F(maxX - minX)};\n        lengthY {F(maxY)};\n        lengthZ {F(maxZ - minZ)};\n" +
+            "    }\n}\n\n" +
+            "boundaryLayers\n{\n" +
+            "    patchBoundaryLayers\n    {\n" +
+            "        wing\n        {\n" +
+            $"            nLayers {I(mesh.SurfaceLayers)};\n" +
+            $"            thicknessRatio {F(mesh.ExpansionRatio)};\n" +
+            $"            maxFirstLayerThickness {F(mesh.FirstLayerHeightMeters * 2.0)};\n" +
+            "            allowDiscontinuity 0;\n" +
+            "        }\n    }\n" +
+            "    optimiseLayer 1;\n" +
+            "}\n\n" +
+            "renameBoundary\n{\n" +
+            "    newPatchNames\n    {\n" +
+            "        wing\n        {\n            newName wing;\n            type wall;\n        }\n" +
+            "        symmetry\n        {\n            newName symmetry;\n            type symmetryPlane;\n        }\n" +
+            "        farfield\n        {\n            newName farfield;\n            type patch;\n        }\n" +
+            "    }\n}\n";
     }
 
     /// <summary>Pure in-process pre-flight mirror of cases/tools/foam-dict-lint.py (M4).</summary>
@@ -437,7 +505,7 @@ public static class OpenFoamCaseEmitter
             "    errorReduction      0.75;\n" +
             "    relaxed\n    {\n        maxNonOrtho     75;\n    }\n" +
             "}\n\n" +
-            // Per-face layer counts (0/nSurfaceLayers) are what the mesh gate's layer coverage is measured from.
+            // Per-face layer fields for inspection; the gate measures layers from the mesh itself (PolyMeshProbe, Ruling 315).
             "writeFlags (layerFields);\n\n" +
             "mergeTolerance 1e-06;\n";
     }
