@@ -32,7 +32,7 @@ public sealed record SubstrateStepRequest(
     TimeSpan? Timeout = null);
 
 /// <summary>
-/// One substrate step. <paramref name="PeakRssBytes"/> is read inside the distro (GNU time's ru_maxrss) and is null when
+/// One substrate step. <paramref name="PeakRssBytes"/> is read inside the distro (GNU time's ru_maxrss) and, like <paramref name="CpuSeconds"/>, is null when
 /// it was not recorded, never 0. The mesh fields come from the checkMesh log, the layer field and the polyMesh.
 /// </summary>
 public sealed record SubstrateProcessResult(
@@ -43,7 +43,7 @@ public sealed record SubstrateProcessResult(
     bool TimedOut,
     long DurationMs,
     int Ranks = 1,
-    double CpuSeconds = 0.0,
+    double? CpuSeconds = null,
     long? PeakRssBytes = null,
     MeshMetrics? ObservedMeshMetrics = null,
     CheckMeshSummary? CheckMesh = null,

@@ -105,7 +105,7 @@ public sealed class CfdCasePipelineService
         {
             events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Unsupported, clock.GetUtcNow(), "CFD-UNSUPPORTED-PHYSICS", cap.Reason);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                null, null, new CfdRunResources(0, 0, 0, 0, 0), null, events, [], null);
+                null, null, new CfdRunResources(null, 0, 0, null, null), null, events, [], null);
         }
 
         // 1b. The only backend is OpenFOAM ESI in WSL2 (ADR-0014): any other backend is refused with a typed code.
@@ -114,7 +114,7 @@ public sealed class CfdCasePipelineService
             events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Unsupported, clock.GetUtcNow(), "CFD-BACKEND-UNSUPPORTED",
                 $"Backend {capability.Backend} is not supported; the only backend is OpenFOAM ESI v2512 in WSL2 (ADR-0014).");
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                null, null, new CfdRunResources(0, 0, 0, 0, null), null, events, [], null);
+                null, null, new CfdRunResources(null, 0, 0, null, null), null, events, [], null);
         }
 
         // 2. Readiness: emit deterministic files, run pure M4 pre-flight lint, stage into runs/<runKey>/ with the
@@ -135,7 +135,7 @@ public sealed class CfdCasePipelineService
                 events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-SECTION-MISMATCH",
                     "The 2D section is not the accepted revision's section at its station.");
                 return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                    null, null, new CfdRunResources(0, 0, 0, 0, null), null, events, [], null);
+                    null, null, new CfdRunResources(null, 0, 0, null, null), null, events, [], null);
             }
             geometry[WingStlPath] = SectionCase.BuildRibbonStl(section);
             geometry[SectionCase.DatPath] = built.Dat;
@@ -162,7 +162,7 @@ public sealed class CfdCasePipelineService
         {
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), stage.ErrorCode ?? "CFD-STAGE-FAILED", stage.ErrorReason ?? "Case staging failed.");
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                null, null, new CfdRunResources(0, 0, 0, 0, 0), null, events, [], null);
+                null, null, new CfdRunResources(null, 0, 0, null, null), null, events, [], null);
         }
 
         // 3. Meshing
@@ -179,7 +179,7 @@ public sealed class CfdCasePipelineService
             var cancelRes = await ExecuteCancelEscalationAsync(runKey, waitCap);
             events = CfdRunStateMachine.TransitionToCancelled(events, clock.GetUtcNow(), "Cancelled during meshing.");
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                null, null, new CfdRunResources(0, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
+                null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], cancelRes);
         }
         if (meshStep.ExitCode != 0 || meshStep.FailureReason is not null)
@@ -187,7 +187,7 @@ public sealed class CfdCasePipelineService
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-MESH-FAILED",
                 meshStep.FailureReason ?? $"Meshing exited with code {meshStep.ExitCode}.");
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                null, null, new CfdRunResources(0, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
+                null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], null);
         }
 
@@ -208,7 +208,7 @@ public sealed class CfdCasePipelineService
                 "MESH-GATE-FAIL",
                 "Mesh quality metrics were not observed; cannot proceed to Solving.");
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                null, null, new CfdRunResources(0, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
+                null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], null);
         }
 
@@ -230,14 +230,14 @@ public sealed class CfdCasePipelineService
             string summaryMsg = string.Join("; ", meshGate.Failures.Select(f => f.Message));
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "MESH-GATE-FAIL", summaryMsg);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                meshGate, null, new CfdRunResources(0, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
+                meshGate, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], null);
         }
 
         // 5. Solving -> Harvesting -> Terminal
         return await ExecuteSolveAndHarvestAsync(
             model, capability, runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash,
-            stage.CaseDirectory, stage.HomeDirectory, stage.ManifestHash, meshGate, meshStep.ObservedMeshMetrics,
+            stage.CaseDirectory, stage.HomeDirectory, stage.ManifestHash, meshGate, meshStep.ObservedMeshMetrics, meshStep.CheckMesh?.Cells,
             meshGateOptions, events, startFromLatestTime: false, waitCap, ct);
     }
 
@@ -290,7 +290,7 @@ public sealed class CfdCasePipelineService
         return await ExecuteSolveAndHarvestAsync(
             model, capability, runId, priorRun.RunId, priorRun.ExperimentId, priorRun.CaseIndex,
             runKey, model.ComputeCaseModelHash(), model.ComputeMeshHash(),
-            caseDirectory, homeDir, validation.ManifestHash!, priorRun.MeshGate, null, null,
+            caseDirectory, homeDir, validation.ManifestHash!, priorRun.MeshGate, null, priorRun.Resources.Cells, null,
             events, startFromLatestTime: true, TimeSpan.FromSeconds(5), ct);
     }
 
@@ -329,6 +329,7 @@ public sealed class CfdCasePipelineService
         string manifestHash,
         MeshGateResult? preSolveMeshGate,
         MeshMetrics? observedMetrics,
+        long? cells,
         MeshGateOptions? meshGateOptions,
         IReadOnlyList<CfdRunStateEvent> events,
         bool startFromLatestTime,
@@ -342,7 +343,7 @@ public sealed class CfdCasePipelineService
             ct);
         solveWatch.Stop();
 
-        var resources = new CfdRunResources(0, solveStep.Ranks, solveWatch.Elapsed.TotalMilliseconds, solveStep.CpuSeconds, solveStep.PeakRssBytes);
+        var resources = new CfdRunResources(cells, solveStep.Ranks, solveWatch.Elapsed.TotalMilliseconds, solveStep.CpuSeconds, solveStep.PeakRssBytes);
 
         if (solveStep.Cancelled || ct.IsCancellationRequested)
         {

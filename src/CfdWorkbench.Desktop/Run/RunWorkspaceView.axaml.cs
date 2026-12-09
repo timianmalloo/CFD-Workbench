@@ -437,7 +437,7 @@ public partial class RunWorkspaceView : UserControl
         ResourcesText.Text = resources is null
             ? "Resources: Not recorded"
             : string.Create(CultureInfo.InvariantCulture,
-                $"Resources: {resources.Cells:N0} cells · {resources.Ranks} rank(s) · {resources.WallMs / 1000.0:0.1} s wall · {resources.CpuSeconds:0.1} cpu-s");
+                $"Resources: {(resources.Cells is { } cells ? cells.ToString("N0", CultureInfo.InvariantCulture) : "not recorded")} cells · {resources.Ranks} rank(s) · {resources.WallMs / 1000.0:0.1} s wall · {(resources.CpuSeconds is { } cpu ? cpu.ToString("0.1", CultureInfo.InvariantCulture) : "not recorded")} cpu-s");
     }
 
     private async Task HandleRunActionAsync(bool isRetry)

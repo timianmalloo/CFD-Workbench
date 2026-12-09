@@ -388,7 +388,7 @@ internal static class CfdRunPipelineTests
                 return Task.FromResult(new SubstrateProcessResult(0,
                     "Build  : _bd2b6720-20260127\nDisallowing user-supplied system call operations\n", "",
                     false, false, 40, Ranks: 2, PeakRssBytes: 128_000_000L, ObservedMeshMetrics: meshMetrics, CheckMesh: CheckMesh)
-                    { CpuSeconds = StepsRecordCpu ? 0.08 : default });
+                    { CpuSeconds = StepsRecordCpu ? 0.08 : null });
             }
             if (request.Step == SubstrateStepKind.Solve)
             {
@@ -407,7 +407,7 @@ internal static class CfdRunPipelineTests
                 }
                 return Task.FromResult(new SubstrateProcessResult(0,
                     "Build  : _bd2b6720-20260127\nDisallowing user-supplied system call operations\nEnd\n", "",
-                    false, false, 120, Ranks: 4, PeakRssBytes: 512_000_000L) { CpuSeconds = StepsRecordCpu ? 0.45 : default });
+                    false, false, 120, Ranks: 4, PeakRssBytes: 512_000_000L) { CpuSeconds = StepsRecordCpu ? 0.45 : null });
             }
             return Task.FromResult(new SubstrateProcessResult(0, "Disallowing\n", "", false, false, 10, ObservedMeshMetrics: meshMetrics));
         }
