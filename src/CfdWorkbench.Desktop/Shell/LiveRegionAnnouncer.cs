@@ -148,8 +148,11 @@ public static class LiveRegionAnnouncer
         var nodeHeard = NodeHeard.ToHashSet();
         Pending.Clear();
         NodeHeard.Clear();
-        var shown = due.Where(Shown).ToList();   // one still hidden stays unheard until it is shown
+        var shown = due.Where(Shown).ToList();
         foreach (var control in shown) Unheard.Remove(control);
+        // One hidden since it was scheduled (its card hid in the same turn) stays unheard until it is shown
+        // (UiaOutOfProcess_LiveRegion_GuidedStateText_HiddenBeforePass).
+        foreach (var control in due.Except(shown)) Unheard.AddOrUpdate(control, true);
         // One announcement per window per pass: a reader reads a live region's text when it handles the event, so two quick
         // changes would read the second twice. A focused text is read by focus; one Avalonia raised is read from its own node.
         var echo = shown.Where(c => !c.IsFocused && !(nodeHeard.Contains(c) && AvaloniaRaised(c)));
