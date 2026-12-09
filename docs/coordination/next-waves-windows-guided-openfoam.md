@@ -305,3 +305,17 @@ Readiness was 104/0, and 10 of 10 verify gates passed.
 - **Main was red in CI for three pushes** (a guard that only CI ran, DC-TBD-CI-ONLY-GUARD), fixed at 254ccf75.
 - **Join mechanics, added:** the join script refuses to start while the latest main CI run is red or still running (FR-050). The owner reads each push's CI conclusion before the next join.
 - **Worktrees:** 8 removed and 20 orphaned skeletons deleted. Left: E3 and C5.
+
+## Round 3 - W6 product path (planned 2026-12-09, after E3 joined at 8f1d4ddd)
+
+**Inputs:**
+- Ruling 310 D6 and D7: the valid case must run "from the product", and the product-path wiring follows W4.
+- Ruling 317: the valid case is the 2D-section case.
+- Track C's branch: the 2D emitter (`cfd-run emit --section`), the v2512 harvester, and run f2ced503 inside the lens band.
+- FR-009: `RunWorkspaceView.axaml.cs:454` refuses to run unless a test sets `SubstrateOverride`; no product path builds `LocalCfdRunSubstrate`.
+
+**Serial spine:** C6 joins first, then R dispatches from that main. E4 runs beside R; their files are disjoint except two. `DESIGN.md` copy rows go to separate id ranges, R from COPY-1010. `Desktop/Assistant` stays E4's until E4 joins, so R does item 3 only after merging main after the E4 join.
+
+| track | owns | depends on | tier | exit evidence |
+|---|---|---|---|---|
+| **R. Run from the product** (`feat/w6d-run-from-product`) | `Desktop/Run/**`, the substrate factory in Analysis, `Desktop/Assistant` for the FR-038 CFD step only, the Run-area Desktop checks | C joined | T2 | **1. FR-009:**<ul><li>On a host where the solver setup qualifies the distro, Run builds the production `LocalCfdRunSubstrate` (no test hook). Run produces a sealed run record end to end on the product path for the 2D-section case.</li><li>Otherwise the area says, in plain words, why it cannot run. A Desktop check covers each branch, red first, with a stub substrate.</li></ul>**2. A live run from the Desktop:** one run launched through the real Run button in this distro. The record passes R1-R5, converges, and shows Cl and Cd with the deviation from the reference and the lens label ("2D section case ... Not the wing"). The check is a named SKIP without `CFDW_LIVE_WSL_SMOKE=1` (FR-056). The proof quotes the run id.<br>**3. FR-038's CFD step** (Ruling 311 Q10): after re-analysis, the guided loop offers "Run a CFD check" on the current candidate, and its result returns to the loop with its label. A Desktop check plus an eval case, red first.<br>**4. Gates:** `TRACK-READY ok`; a PASS-name diff with nothing lost; the CFD lens reviews the Desktop labels. |
