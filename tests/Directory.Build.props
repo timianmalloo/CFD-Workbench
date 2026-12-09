@@ -8,5 +8,7 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" Version="4.0.2" />
     <Compile Include="$(MSBuildThisFileDirectory)HarnessTests.cs" Link="HarnessTests.cs" />
+    <!-- The shared provider stand-in for every assistant test (H9). -->
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/LoopbackServer.cs" Link="Shared/LoopbackServer.cs" />
   </ItemGroup>
 </Project>
