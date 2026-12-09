@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T22:38:55Z",
+  "generated": "2026-12-09T22:51:27Z",
   "audit": [
     {
       "actor": null,
@@ -50231,177 +50231,248 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01M9DRZ8WQTJVMSKHT8YK1JE1Q",
-      "shortname": "join-track-e3-guided-desktop",
-      "datetime": "2026-12-09T16:07:49Z",
-      "session": "claude-nextwaves-owner",
-      "prompt": "the join of the resolved merge into main",
-      "summary": "Track E/E2/E3 joined at TRACK-READY ok 997e3124: AssistantComponent out of the controller; the guided sidebar is the CAD entry; 14 Given clauses each with a Desktop check driving the real sidebar over the loopback with authored replies (red 267cd69c/38b9a9a1, green 41633e69/6f119644); v3 receipt minted through the settings eval; v2 lockout; plan ghost token pixel; Open control focus and the toggle read out of process; FR-038 goal-candidate-edit-reanalysis-optimize seed into Area 4, re-entry, trend, timeout and rate-limit; ActionRecorded subscribed and its allowlist entry removed; ux-accessibility Blocker and 9 of 10 Majors fixed. Open for E4: section overlay (H7), the screen-reader announcement Major, COPY rows from COPY-993 recount_seconds=0 (docs_only=False).",
-      "kind": "skill",
-      "skill": "execute-with-coordination",
-      "tool": null,
       "actor": null,
       "artifacts": [
         "docs/coordination/next-waves-windows-guided-openfoam.md",
         "docs/proof/w4-guided-desktop/README.md"
       ],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "W4: the guided AI experience complete and functional on the Desktop",
+      "datetime": "2026-12-09T16:07:49Z",
       "done_when": "E row items 1-8 met except H7 section overlay and one a11y Major (E4); ring, readiness and verify gates green",
-      "tier": "T1",
+      "duration_seconds": 654.0,
       "fan_out": 0,
+      "goal": "W4: the guided AI experience complete and functional on the Desktop",
+      "id": "al-01M9DRZ8WQTJVMSKHT8YK1JE1Q",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of the resolved merge into main",
+      "session": "claude-nextwaves-owner",
+      "shortname": "join-track-e3-guided-desktop",
       "signals": {
-        "verification_path": true,
+        "acceptance_met": true,
         "verification_executed": true,
-        "acceptance_met": true
+        "verification_path": true
       },
+      "skill": "execute-with-coordination",
       "started_at": "2026-12-09T15:56:55Z",
-      "duration_seconds": 654.0
+      "summary": "Track E/E2/E3 joined at TRACK-READY ok 997e3124: AssistantComponent out of the controller; the guided sidebar is the CAD entry; 14 Given clauses each with a Desktop check driving the real sidebar over the loopback with authored replies (red 267cd69c/38b9a9a1, green 41633e69/6f119644); v3 receipt minted through the settings eval; v2 lockout; plan ghost token pixel; Open control focus and the toggle read out of process; FR-038 goal-candidate-edit-reanalysis-optimize seed into Area 4, re-entry, trend, timeout and rate-limit; ActionRecorded subscribed and its allowlist entry removed; ux-accessibility Blocker and 9 of 10 Majors fixed. Open for E4: section overlay (H7), the screen-reader announcement Major, COPY rows from COPY-993 recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
     },
     {
-      "id": "al-01M9DV86GSC6VDGV47AWFSBG8P",
-      "shortname": "w6c-c6-join-ready",
-      "datetime": "2026-12-09T16:47:39Z",
-      "session": "track-c4-valid-case",
-      "prompt": "You are track C6 (W6) of the coordination plan D:\\Projects\\CFD-Workbench\\docs\\coordination\\next-waves-windows-guided-openfoam.md (leader `claude-nextwaves-owner`). You finish track C5, which stopped at its budget with the valid case achieved but the branch not join-ready. Your session id is `track-c4-valid-case` (a resumed run). Your worktree is D:\\Projects\\CFD-Workbench-feat-w6c-valid-case on branch `feat/w6c-valid-case`. Work ONLY there, with absolute paths. Never call EnterWorktree or ExitWorktree. Never write to D:\\Projects\\CFD-Workbench (the primary) or other track worktrees.\n\n**First command:**\n`cd /d/Projects/CFD-Workbench-feat-w6c-valid-case && python docs/ai-forward-pack/scripts/audit-log.py start --session track-c4-valid-case --skill implement`\n\n**What C5 achieved (verified by the owner from its report; do not redo):**\n- Run `f2ced503` (record in `.tmp-cfd/c5-receipt/run.json`) is the 2D section case at the root station, Re_c 706,357. It passed R1-R5 (75,078 cells, non-orthogonality 53.5 deg, skewness 1.57), converged at iteration 1614 of 6000, and gave Cl 0.32091 (-0.06 % against XFOIL 6.99) and Cd 0.012319 (+1.31 %), inside the lens bands.\n- The lens verdict is PASS-WITH-CONDITIONS. The allowed label is \"2D section case - root station ... Not the wing\".\n- The receipts are in `docs/proof/w6a-valid-case/README.md` (5e6a6500).\n\n**What is left (your goal: make the branch join-ready):**\n1. **Commit the uncommitted work.** `README.md` and `README.html` hold lens condition F1 (quote Re_c 706,357). Then `git merge main`. Main retires one superseded HTML surface, so check-docs' surface limit of 100 holds with your `README.html`. Run `python docs/ai-forward-pack/scripts/docs-graph.py derive`, then gate on check-docs.\n2. **Lens Major F2, red first:** the \"Converged\" label must not be given when the solver stopped at its iteration limit. A run that hits the limit gets a non-converged label. Write the red check against a stub log that ends at the limit, commit it, then fix it.\n3. **Minors F3, F4:**\n   - F3: the record writes \"not recorded\" for cells and CPU seconds, never 0.\n   - F4: the surface evidence reads the wall shear stress file as well as pressure.\n\n   Red first each.\n4. **The GPU arm (exit item 5):** C5's petsc4Foam arms aborted at the first pressure solve because its script wrote a `caching` block this module does not read.\n   - Read the petsc4Foam module's tutorial dictionaries in distro `cfdw-openfoam2512-arm64` to get the accepted form.\n   - Run three GPU runs and three CPU GAMG runs of 300 iterations on the passing 2D case. Report the medians.\n   - CPU GAMG stays the default unless the GPU earns otherwise.\n   - If the module cannot run after two honest attempts, record the evidence and a named \"GPU arm not available\" result. Do not loop.\n5. **Docs:** update HANDOFF.md with C5's and C6's results, and write the closing audit entry: `python docs/ai-forward-pack/scripts/audit-log.py append ...` (`--help` first; there is no `add`).\n6. **Ready:**\n   - Run the full Core harness in Release: `tests/CfdWorkbench.Core.Tests/bin/Release/net10.0/CfdWorkbench.Core.Tests.exe --harness` after a Release build. Quote the counts. It is not `run-tests.sh`.\n   - `bash tools/track-ready.sh %USERPROFILE%/AppData/Local/Temp/claude/s/133124534063/scratchpad/c6`; quote `TRACK-READY ok <sha>`.\n   - Show the PASS-name diff for Core, Analysis and Cli against main's ring logs under `D:\\Projects\\CFD-Workbench\\.tmp-tests\\` (copy them first): nothing lost.\n\n**Never:**\n- widen the CFD band;\n- change R1-R5;\n- drop layer coverage;\n- label the run as the wing;\n- give a \"validated\", \"verified\" or \"mesh-converged\" label.\n\n**The machine:**\n- Track E4 runs Desktop checks beside you. Keep solves to ≤ 8 ranks.\n- Never run the full `bash tools/run-tests.sh`.\n- Kill only PIDs you started; never reboot.\n- Use WSL only with `--cd` into your worktree. Solver output goes under `.tmp-cfd/` or the scratchpad, never committed. Never commit the hostname.\n- If the coordinator asks for a quiet window, let a running solve finish. Then `wsl --terminate cfdw-openfoam2512-arm64`, reply, and wait for \"released\".\n\n**Rules:**\n- Red first, with the line and SHA quoted. Run `--help` before each CLI.\n- A multi-line program is a file, then a run; never a heredoc. A gate's status is never behind a pipe. Use `python`, not `python3`.\n- Commit messages via `git commit -F`, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Gate each commit on `python tools/check-docs.py` with `&&`.\n- Commit early: a reboot already cost one session.\n- Logs go to %USERPROFILE%\\AppData\\Local\\Temp\\claude\\s\\133124534063\\scratchpad\\c6.\n\n**Budget:** ≤120 tool calls, ≤300k tokens. At the ceiling, update HANDOFF.md, commit, and stop.\n\n**Return:**\n- the SHAs, and the red then green lines;\n- the GPU and CPU medians or the named unavailable result;\n- the Core counts and PASS-name diffs;\n- the TRACK-READY line;\n- the budget used.",
-      "summary": "Track C6 (W6) finished C5's branch feat/w6c-valid-case to join-ready. F1 committed (4a71e3f6), main 7e4cd91a merged (b99c29a4). CFD lens conditions fixed red first: F2 a solve stopped at its iteration limit is residual-not-met, never Converged (red d20fb27d, green 37f243e1); F3 the record writes the checkMesh cell count and null CPU seconds, never 0 (red 6046549f, green bfedfc13); F4 the surface evidence reads every v2512 raw file, p and wall shear stress (red 0d9fa46e, green 0919a206). GPU arm (exit item 5): with caching { matrix always; } (the module tutorials' form) petsc4Foam cg+jacobi aijcusparse ran; medians over three 300-iteration runs: CPU GAMG 87.8 s, GPU 273.6 s; CPU GAMG stays the default. Core harness Release 1148 PASS 0 FAIL 3 SKIP; Analysis 406 PASS, Cli 54 PASS; nothing lost against main's ring. Handoff and receipts b2692614.",
-      "kind": "skill",
-      "skill": "implement",
-      "tool": null,
       "actor": null,
       "artifacts": [
         "docs/proof/w6a-valid-case/HANDOFF.md",
         "docs/proof/w6a-valid-case/README.md"
       ],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "Make feat/w6c-valid-case join-ready: F1 commit, main merge, lens F2-F4 red first, the GPU arm, handoff, ready checks",
+      "datetime": "2026-12-09T16:47:39Z",
       "done_when": "TRACK-READY ok on the final SHA; Core/Analysis/Cli PASS names lose nothing against main's ring",
-      "tier": "T2",
-      "signals": {
-        "verification_path": true,
-        "verification_executed": true,
-        "acceptance_met": true,
-        "regression": false
-      },
       "git": {
-        "sha": "b269261447d7aee4c3c5439158b2c917eb620939",
-        "short": "b26926144",
         "branch": "feat/w6c-valid-case",
-        "pushed": null
-      }
+        "pushed": null,
+        "sha": "b269261447d7aee4c3c5439158b2c917eb620939",
+        "short": "b26926144"
+      },
+      "goal": "Make feat/w6c-valid-case join-ready: F1 commit, main merge, lens F2-F4 red first, the GPU arm, handoff, ready checks",
+      "id": "al-01M9DV86GSC6VDGV47AWFSBG8P",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "You are track C6 (W6) of the coordination plan D:\\Projects\\CFD-Workbench\\docs\\coordination\\next-waves-windows-guided-openfoam.md (leader `claude-nextwaves-owner`). You finish track C5, which stopped at its budget with the valid case achieved but the branch not join-ready. Your session id is `track-c4-valid-case` (a resumed run). Your worktree is D:\\Projects\\CFD-Workbench-feat-w6c-valid-case on branch `feat/w6c-valid-case`. Work ONLY there, with absolute paths. Never call EnterWorktree or ExitWorktree. Never write to D:\\Projects\\CFD-Workbench (the primary) or other track worktrees.\n\n**First command:**\n`cd /d/Projects/CFD-Workbench-feat-w6c-valid-case && python docs/ai-forward-pack/scripts/audit-log.py start --session track-c4-valid-case --skill implement`\n\n**What C5 achieved (verified by the owner from its report; do not redo):**\n- Run `f2ced503` (record in `.tmp-cfd/c5-receipt/run.json`) is the 2D section case at the root station, Re_c 706,357. It passed R1-R5 (75,078 cells, non-orthogonality 53.5 deg, skewness 1.57), converged at iteration 1614 of 6000, and gave Cl 0.32091 (-0.06 % against XFOIL 6.99) and Cd 0.012319 (+1.31 %), inside the lens bands.\n- The lens verdict is PASS-WITH-CONDITIONS. The allowed label is \"2D section case - root station ... Not the wing\".\n- The receipts are in `docs/proof/w6a-valid-case/README.md` (5e6a6500).\n\n**What is left (your goal: make the branch join-ready):**\n1. **Commit the uncommitted work.** `README.md` and `README.html` hold lens condition F1 (quote Re_c 706,357). Then `git merge main`. Main retires one superseded HTML surface, so check-docs' surface limit of 100 holds with your `README.html`. Run `python docs/ai-forward-pack/scripts/docs-graph.py derive`, then gate on check-docs.\n2. **Lens Major F2, red first:** the \"Converged\" label must not be given when the solver stopped at its iteration limit. A run that hits the limit gets a non-converged label. Write the red check against a stub log that ends at the limit, commit it, then fix it.\n3. **Minors F3, F4:**\n   - F3: the record writes \"not recorded\" for cells and CPU seconds, never 0.\n   - F4: the surface evidence reads the wall shear stress file as well as pressure.\n\n   Red first each.\n4. **The GPU arm (exit item 5):** C5's petsc4Foam arms aborted at the first pressure solve because its script wrote a `caching` block this module does not read.\n   - Read the petsc4Foam module's tutorial dictionaries in distro `cfdw-openfoam2512-arm64` to get the accepted form.\n   - Run three GPU runs and three CPU GAMG runs of 300 iterations on the passing 2D case. Report the medians.\n   - CPU GAMG stays the default unless the GPU earns otherwise.\n   - If the module cannot run after two honest attempts, record the evidence and a named \"GPU arm not available\" result. Do not loop.\n5. **Docs:** update HANDOFF.md with C5's and C6's results, and write the closing audit entry: `python docs/ai-forward-pack/scripts/audit-log.py append ...` (`--help` first; there is no `add`).\n6. **Ready:**\n   - Run the full Core harness in Release: `tests/CfdWorkbench.Core.Tests/bin/Release/net10.0/CfdWorkbench.Core.Tests.exe --harness` after a Release build. Quote the counts. It is not `run-tests.sh`.\n   - `bash tools/track-ready.sh %USERPROFILE%/AppData/Local/Temp/claude/s/133124534063/scratchpad/c6`; quote `TRACK-READY ok <sha>`.\n   - Show the PASS-name diff for Core, Analysis and Cli against main's ring logs under `D:\\Projects\\CFD-Workbench\\.tmp-tests\\` (copy them first): nothing lost.\n\n**Never:**\n- widen the CFD band;\n- change R1-R5;\n- drop layer coverage;\n- label the run as the wing;\n- give a \"validated\", \"verified\" or \"mesh-converged\" label.\n\n**The machine:**\n- Track E4 runs Desktop checks beside you. Keep solves to ≤ 8 ranks.\n- Never run the full `bash tools/run-tests.sh`.\n- Kill only PIDs you started; never reboot.\n- Use WSL only with `--cd` into your worktree. Solver output goes under `.tmp-cfd/` or the scratchpad, never committed. Never commit the hostname.\n- If the coordinator asks for a quiet window, let a running solve finish. Then `wsl --terminate cfdw-openfoam2512-arm64`, reply, and wait for \"released\".\n\n**Rules:**\n- Red first, with the line and SHA quoted. Run `--help` before each CLI.\n- A multi-line program is a file, then a run; never a heredoc. A gate's status is never behind a pipe. Use `python`, not `python3`.\n- Commit messages via `git commit -F`, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Gate each commit on `python tools/check-docs.py` with `&&`.\n- Commit early: a reboot already cost one session.\n- Logs go to %USERPROFILE%\\AppData\\Local\\Temp\\claude\\s\\133124534063\\scratchpad\\c6.\n\n**Budget:** ≤120 tool calls, ≤300k tokens. At the ceiling, update HANDOFF.md, commit, and stop.\n\n**Return:**\n- the SHAs, and the red then green lines;\n- the GPU and CPU medians or the named unavailable result;\n- the Core counts and PASS-name diffs;\n- the TRACK-READY line;\n- the budget used.",
+      "session": "track-c4-valid-case",
+      "shortname": "w6c-c6-join-ready",
+      "signals": {
+        "acceptance_met": true,
+        "regression": false,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "implement",
+      "summary": "Track C6 (W6) finished C5's branch feat/w6c-valid-case to join-ready. F1 committed (4a71e3f6), main 7e4cd91a merged (b99c29a4). CFD lens conditions fixed red first: F2 a solve stopped at its iteration limit is residual-not-met, never Converged (red d20fb27d, green 37f243e1); F3 the record writes the checkMesh cell count and null CPU seconds, never 0 (red 6046549f, green bfedfc13); F4 the surface evidence reads every v2512 raw file, p and wall shear stress (red 0d9fa46e, green 0919a206). GPU arm (exit item 5): with caching { matrix always; } (the module tutorials' form) petsc4Foam cg+jacobi aijcusparse ran; medians over three 300-iteration runs: CPU GAMG 87.8 s, GPU 273.6 s; CPU GAMG stays the default. Core harness Release 1148 PASS 0 FAIL 3 SKIP; Analysis 406 PASS, Cli 54 PASS; nothing lost against main's ring. Handoff and receipts b2692614.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
     },
     {
-      "id": "al-01M9DXH9CND51SD4EKCZZF193A",
-      "shortname": "join-track-c6-valid-case",
-      "datetime": "2026-12-09T17:27:34Z",
-      "session": "claude-nextwaves-owner",
-      "prompt": "the join of the resolved merge into main",
-      "summary": "Track C (C3-C6) joined at TRACK-READY ok eeb27ea3: Gmsh route b (3 configurations, all fail R1-R5 at the sharp TE and tip: runs b0663fa1, 8c3ac28e, 70a6b913); Ruling 317 fallback d: the pipeline emits a 2D section case from the open design (cfd-run emit --section); run f2ced503 passes R1-R5 (75,078 cells, non-ortho 53.5, skew 1.57), converges at 1614 of 6000, Cl 0.32091 (-0.06 %) and Cd 0.012319 (+1.31 %) against XFOIL 6.99 at Re 706k, inside the lens bands; lens PASS-WITH-CONDITIONS, F1-F4 fixed red first (iteration-limit never Converged; null not 0; wall shear stress read); GPU petsc4Foam median 273.6 s vs CPU GAMG 87.8 s, CPU stays default recount_seconds=0 (docs_only=False).",
-      "kind": "skill",
-      "skill": "execute-with-coordination",
-      "tool": null,
       "actor": null,
       "artifacts": [
         "docs/coordination/next-waves-windows-guided-openfoam.md",
         "docs/proof/w6a-valid-case/README.md"
       ],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "W6: a valid case runs through local OpenFOAM from the product pipeline",
+      "datetime": "2026-12-09T17:27:34Z",
       "done_when": "C row exit items 4-7 met for the 2D section case; ring, readiness and verify gates green",
-      "tier": "T1",
+      "duration_seconds": 673.0,
       "fan_out": 0,
+      "goal": "W6: a valid case runs through local OpenFOAM from the product pipeline",
+      "id": "al-01M9DXH9CND51SD4EKCZZF193A",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of the resolved merge into main",
+      "session": "claude-nextwaves-owner",
+      "shortname": "join-track-c6-valid-case",
       "signals": {
-        "verification_path": true,
+        "acceptance_met": true,
         "verification_executed": true,
-        "acceptance_met": true
+        "verification_path": true
       },
+      "skill": "execute-with-coordination",
       "started_at": "2026-12-09T17:16:21Z",
-      "duration_seconds": 673.0
+      "summary": "Track C (C3-C6) joined at TRACK-READY ok eeb27ea3: Gmsh route b (3 configurations, all fail R1-R5 at the sharp TE and tip: runs b0663fa1, 8c3ac28e, 70a6b913); Ruling 317 fallback d: the pipeline emits a 2D section case from the open design (cfd-run emit --section); run f2ced503 passes R1-R5 (75,078 cells, non-ortho 53.5, skew 1.57), converges at 1614 of 6000, Cl 0.32091 (-0.06 %) and Cd 0.012319 (+1.31 %) against XFOIL 6.99 at Re 706k, inside the lens bands; lens PASS-WITH-CONDITIONS, F1-F4 fixed red first (iteration-limit never Converged; null not 0; wall shear stress read); GPU petsc4Foam median 273.6 s vs CPU GAMG 87.8 s, CPU stays default recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
     },
     {
-      "id": "al-01M9DY94K02KD7F829T2DPW3QT",
-      "shortname": "join-track-e4-guided-finish",
-      "datetime": "2026-12-09T17:40:36Z",
-      "session": "claude-nextwaves-owner",
-      "prompt": "the join of feat/w4-guided-finish into main",
-      "summary": "Track E4 joined at TRACK-READY ok 1c28b561: GAI06a section overlay from candidate bytes (token pixel, gone after Discard; read-only and named to UIA); UIA listener measured zero LiveRegionChanged/Notification/Name events for live-region texts under Avalonia 11.3.14, so the Ask answer and withheld notice take focus, read out of process; guided copy COPY-994..1022 approved; trend mutant red f3dfbb96 then revert; FR-038 table Desktop column; ux re-review PASS-WITH-CONDITIONS, the live-region class goes to E5 (Ruling 318) recount_seconds=0 (docs_only=False).",
-      "kind": "skill",
-      "skill": "execute-with-coordination",
-      "tool": null,
       "actor": null,
       "artifacts": [
         "docs/coordination/next-waves-windows-guided-openfoam.md",
         "docs/proof/w4-guided-finish/README.md"
       ],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "W4: the guided AI experience complete on the Desktop",
+      "datetime": "2026-12-09T17:40:36Z",
       "done_when": "E4 items 1-7 met; ring, readiness and verify gates green; live-region class ruled to E5",
-      "tier": "T1",
+      "duration_seconds": 658.0,
       "fan_out": 0,
+      "goal": "W4: the guided AI experience complete on the Desktop",
+      "id": "al-01M9DY94K02KD7F829T2DPW3QT",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of feat/w4-guided-finish into main",
+      "session": "claude-nextwaves-owner",
+      "shortname": "join-track-e4-guided-finish",
       "signals": {
-        "verification_path": true,
+        "acceptance_met": true,
         "verification_executed": true,
-        "acceptance_met": true
+        "verification_path": true
       },
+      "skill": "execute-with-coordination",
       "started_at": "2026-12-09T17:29:38Z",
-      "duration_seconds": 658.0
+      "summary": "Track E4 joined at TRACK-READY ok 1c28b561: GAI06a section overlay from candidate bytes (token pixel, gone after Discard; read-only and named to UIA); UIA listener measured zero LiveRegionChanged/Notification/Name events for live-region texts under Avalonia 11.3.14, so the Ask answer and withheld notice take focus, read out of process; guided copy COPY-994..1022 approved; trend mutant red f3dfbb96 then revert; FR-038 table Desktop column; ux re-review PASS-WITH-CONDITIONS, the live-region class goes to E5 (Ruling 318) recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
     },
     {
-      "id": "al-01M9E3Q18CXQQWMHJG8RZY003E",
-      "shortname": "join-track-r-run-from-product",
-      "datetime": "2026-12-09T19:15:34Z",
-      "session": "claude-nextwaves-owner",
-      "prompt": "the join of the resolved merge into main",
-      "summary": "Track R joined at TRACK-READY ok 61c3d72d (items 1, 2, 4, 5; item 3, the FR-038 CFD step in the guided Assistant, is a follow-up): FR-009 closed - SubstrateOverride replaced by SubstrateFactory (default LocalCfdRunSubstrateFactory; Ruling 320 qualifies the distro from the latest Solver setup survey, the solve banner proves the build); Run builds the root 2D-section case with CfdCaseModels.Section, the CLI's builder; a refusal says why and what to do (COPY-1027..1031). Live run of record 694fec06 from the real Run button: R1-R5 pass, converged at 1614 iterations, sealed; window mean Cl 0.320809 (-0.09 %) and Cd 0.01232117 (+1.33 %) against XFOIL 6.99, inside the lens band; the screen shows 'Not the wing'. CFD lens PASS-WITH-CONDITIONS, C1/C2 closed red first; findings 3 (y+ p95 heading) and 9 ('fully turbulent' label) open. Live check SKIPs by name without CFDW_LIVE_WSL_SMOKE=1. recount_seconds=0 (docs_only=False).",
-      "kind": "skill",
-      "skill": "execute-with-coordination",
-      "tool": null,
       "actor": null,
       "artifacts": [
         "docs/proof/w6d-run-from-product/README.md"
       ],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "W6: a valid case runs through local OpenFOAM from the product",
+      "datetime": "2026-12-09T19:15:34Z",
       "done_when": "R items 1, 2, 4, 5 met with a live Desktop run of record; ring, readiness and verify gates green",
-      "tier": "T1",
+      "duration_seconds": 636.0,
       "fan_out": 0,
+      "goal": "W6: a valid case runs through local OpenFOAM from the product",
+      "id": "al-01M9E3Q18CXQQWMHJG8RZY003E",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of the resolved merge into main",
+      "session": "claude-nextwaves-owner",
+      "shortname": "join-track-r-run-from-product",
       "signals": {
-        "verification_path": true,
+        "acceptance_met": true,
         "verification_executed": true,
-        "acceptance_met": true
+        "verification_path": true
       },
+      "skill": "execute-with-coordination",
       "started_at": "2026-12-09T19:04:58Z",
-      "duration_seconds": 636.0
+      "summary": "Track R joined at TRACK-READY ok 61c3d72d (items 1, 2, 4, 5; item 3, the FR-038 CFD step in the guided Assistant, is a follow-up): FR-009 closed - SubstrateOverride replaced by SubstrateFactory (default LocalCfdRunSubstrateFactory; Ruling 320 qualifies the distro from the latest Solver setup survey, the solve banner proves the build); Run builds the root 2D-section case with CfdCaseModels.Section, the CLI's builder; a refusal says why and what to do (COPY-1027..1031). Live run of record 694fec06 from the real Run button: R1-R5 pass, converged at 1614 iterations, sealed; window mean Cl 0.320809 (-0.09 %) and Cd 0.01232117 (+1.33 %) against XFOIL 6.99, inside the lens band; the screen shows 'Not the wing'. CFD lens PASS-WITH-CONDITIONS, C1/C2 closed red first; findings 3 (y+ p95 heading) and 9 ('fully turbulent' label) open. Live check SKIPs by name without CFDW_LIVE_WSL_SMOKE=1. recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
     },
     {
-      "id": "al-01M9EANZ78VP633S4EEAQ9Y5BG",
-      "shortname": "join-track-r2-guided-cfd-step",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2026-12-09T19:56:44Z",
+      "duration_seconds": 2426.0,
+      "goal": "every live-region text reaches a screen reader on every run, proven out of process; PENDING empty",
+      "id": "al-01M9E62DRCEAH7HEKTR8APC3NM",
+      "kind": "skill",
+      "outcome": "partial",
+      "prompt": "You are track E6 (W4) of the coordination plan D:\\Projects\\CFD-Workbench\\docs\\coordination\\next-waves-windows-guided-openfoam.md (leader `claude-nextwaves-owner`). Your session id is `track-e6-live-region-finish`. You continue E5's branch `feat/w4-live-region-sweep` in its worktree D:\\Projects\\CFD-Workbench-feat-w4-live-region-sweep (head b83f92ee, clean). Work ONLY there, with absolute paths. Never call EnterWorktree or ExitWorktree. Never write to D:\\Projects\\CFD-Workbench (the primary) or other worktrees.\n\n**First commands:**\n`cd /d/Projects/CFD-Workbench-feat-w4-live-region-sweep && git merge --no-edit main && python docs/ai-forward-pack/scripts/audit-log.py start --session track-e6-live-region-finish --skill implement`\nMain has moved since b83f92ee: Rulings 319 and 320, and possibly track R's join. If the merge conflicts, resolve it, keeping both sides' copy ids and checks, and quote the resolution.\n\n**Read first:**\n- `### Ruling 319` and `### Ruling 318` in docs/notes/rulings.md. They are your mandate.\n- `docs/proof/w4-live-region-sweep/README.md` and `HANDOFF.md`: E5's inventory, the two open Majors, and the trigger for each of the 31 `PENDING` elements.\n- `src/CfdWorkbench.Desktop/Shell/LiveRegionAnnouncer.cs`, `tests/CfdWorkbench.Desktop.Tests/LiveRegionUiaTests.cs`, and `tools/check-live-regions.py`.\n\n**Why you exist (measured by the owner, 2026-12-09):** E5's join ring went red on `UiaOutOfProcess_LiveRegion_AskAnswerText_FocusMovedAway`: `AskAnswerText reached the reader by silent, not by announcer`. Run alone on a quiet machine (`--uia-probe`, Release) it failed 1 run in 3. In the failing run the out-of-process listener saw only `LiveRegionAnnouncer 'Waiting for the model.'` and `LiveRegionChanged=0` for AskAnswerText. The announcer never carried the answer, and Avalonia raised nothing of its own. The owner's reading, not yet verified: `LiveRegionAnnouncer.cs:48` schedules a shown live TextBlock only when `ControlAutomationPeer.FromElement(text) is null`, assuming Avalonia raises LiveRegionChanged when a peer exists. When the reader's walk created a peer, Avalonia raised nothing, so the answer was dropped. This regresses E4's behaviour, where the answer took focus and always reached the reader. The owner backed the E5 merge out of main. E5's branch joins only with this fixed.\n\n**Goal:** every live-region text reaches a screen reader on every run, proven out of process. `PENDING` is empty. W4 is complete (Ruling 319).\n\n**Done when, in this order:**\n1. **The race, red first:**\n   - Make the failure deterministic. For example, force the peer to exist before the trigger, which a reader that has walked the window does. Commit the red with the FAIL line.\n   - Fix the announcer's decision so a dropped text cannot happen. Measure; do not assume when Avalonia raises. A text read twice is a Minor; a text never read is a Blocker.\n   - Prove it with `--uia-probe` run alone 10 times in Release, 10 of 10 green. Quote the counts.\n   - Record the class in `docs/lessons/defect-classes.md` (an instance under the \"count read after the event\" / live-region classes; the owner's join measured it). Name the control.\n2. **E5's two Majors,** each red first:\n   - a text scheduled while its parent was hidden can be dropped;\n   - no check covers a reader that has not walked the window first.\n3. **The 31 `PENDING` elements:** for each, one out-of-process row through its real trigger (HANDOFF.md lists them), and remove it from `PENDING`. Group the rows by area so one rig serves many. If the budget ends before the set is empty, stop at a clean commit. Name what is left in HANDOFF.md, and W4 stays open.\n4. **Ready:**\n   - `bash tools/track-ready.sh %USERPROFILE%/AppData/Local/Temp/claude/s/133124534063/scratchpad/e6`; quote `TRACK-READY ok <sha>`.\n   - Every Desktop suite flag touching a changed file runs green in Release.\n   - ONE `ux-accessibility` sub-agent reviews in Adversary Mode at the end (no edits). Fix its Blockers, or quote them.\n\n**Paths:** you own the `LiveSetting` call sites anywhere in Desktop, `src/CfdWorkbench.Desktop/Shell/LiveRegionAnnouncer.cs`, `src/CfdWorkbench.Desktop/Assistant/**`, the UIA reader, your checks, and `tools/check-live-regions.py`. Never touch `src/CfdWorkbench.Desktop/Run/**` or `src/CfdWorkbench.Analysis/CfdRun/**`.\n\n**Rules:**\n- Red first, with the line and SHA quoted.\n- A multi-line program is a file, then a run; never a heredoc. A gate's status is never behind a pipe. Use `python`, not `python3`. Use bash, never PowerShell.\n- Commit messages via `git commit -F`, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Gate each commit on `python tools/check-docs.py` with `&&`. Commit early.\n- Run Desktop checks in Release with `CFD_TEST_ONLY=` or one suite flag. Never run the full `bash tools/run-tests.sh`.\n- Kill only PIDs you started; never reboot.\n- `View3d_CubeFaceClick_*`, `T_TC_PaneRefresh_*` and `T_TC_Perf_PlanHeldDragFrameMeasured` fail only under ring co-load (FR-034, FR-060); rerun one alone before believing it.\n- The HTML budget is full: add no `.html` file. New copy takes the next free COPY id; coordinate through `check-copy-ids.py`.\n- Logs go to %USERPROFILE%\\AppData\\Local\\Temp\\claude\\s\\133124534063\\scratchpad\\e6.\n- Decisions outside your row: `coord-decide.py request --to claude-nextwaves-owner` (`--help` first).\n\n**Budget:** ≤200 tool calls, ≤400k tokens. At the ceiling, update HANDOFF.md, commit, and stop.\n\n**Return:**\n- the race's red and green SHAs and the 10-run count;\n- the Majors' red and green SHAs;\n- rows added, and what `PENDING` holds now;\n- the ux-accessibility verdict;\n- the SKIP counts;\n- the TRACK-READY line;\n- the budget used.",
+      "session": "track-e6-live-region-finish",
+      "shortname": "track-e6-live-region-finish",
+      "skill": "implement",
+      "started_at": "2026-12-09T19:16:18Z",
+      "summary": "Track E6 (W4, Ruling 319) on feat/w4-live-region-sweep. The E5 join race has two measured causes, both fixed: the check's final-state focus oracle (the listener now hears focus changes; FocusMovedAway holds the reply 2.5 s) and the announcer's peer-not-node decision (it now reads the UIA node subscription). Red 4ab6d29a, green 17e7c232; the race rows alone 10 times: 40 of 40. E5 Major 1: red 71d37390, green edbe56c9. Major 2: cold-reader rows pass (71d37390); with Register() off the AlertBand row fails. 17 of 31 pending elements measured out of process, red first (dafc76c4, 98d1b3f2, 65fb1ba7, 675e2804); PENDING 31 -> 14. TRACK-READY ok b7bc240a. ux-accessibility verdict: BLOCK (14 rows missing; 4 new Majors recorded for the next track). W4 stays open.",
+      "tags": [],
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/w6e-guided-cfd-step/README.md"
+      ],
+      "compiled": false,
       "datetime": "2026-12-09T21:17:19Z",
-      "session": "claude-nextwaves-owner",
+      "done_when": "R2 items 1-6 met with a live sidebar run of record; ring, readiness and verify gates green",
+      "duration_seconds": 640.0,
+      "fan_out": 0,
+      "goal": "W6: FR-038's guided loop runs a CFD check of the candidate through local OpenFOAM",
+      "id": "al-01M9EANZ78VP633S4EEAQ9Y5BG",
+      "kind": "skill",
+      "outcome": "success",
       "prompt": "the join of the resolved merge into main",
+      "session": "claude-nextwaves-owner",
+      "shortname": "join-track-r2-guided-cfd-step",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-09T21:06:39Z",
       "summary": "Track R2 joined at TRACK-READY ok dbe75f44 (Ruling 321): the guided sidebar's 'Run a CFD check' is a local step with no model request, running the open revision's root 2D-section case at the Analysis conditions through CfdSectionCaseRun, the runner the Run area's Run and Retry now share (one substrate factory per workbench). Q9 lifted only for a one-speed one-angle tier: cfd reply under GuidedSectionCfdCheck; every other cfd reply keeps AI-TIER-CFD-W6; eval case c15-loop-cfd-check scores form only (no product path sets the flag yet). Red 5591708e (5 FAIL), green 934c0631, lens fixes dbe75f44 (4 checks plus an out-of-process focus check, red first). Live run 1fae71cd from the sidebar's real button: sealed, R1-R5 pass (75,078 cells), converged (max initial-residual ratio 9.941e-06), run key equal to Run-area run 694fec06, Cl 0.320809 (-0.09 %) and Cd 0.01232117 (+1.33 %) against XFOIL, 307.4 s. CFD lens PASS-WITH-CONDITIONS; ux-accessibility BLOCK cleared by the out-of-process focus check (not re-run after the fixes); open: silent when focus is elsewhere until E7's announcer joins, refusal copy says 'press Run again', five focusable result lines, no elapsed time. COPY-1050..1057. recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "id": "al-01M9EF2T8YTXYC5G5PT4RM51AC",
+      "shortname": "e8-live-region-verify",
+      "datetime": "2026-12-09T22:34:14Z",
+      "session": "track-e8-live-region-verify",
+      "prompt": "You are track E8 (W4) of the coordination plan D:\\Projects\\CFD-Workbench\\docs\\coordination\\next-waves-windows-guided-openfoam.md (leader `claude-nextwaves-owner`). Your session id is `track-e8-live-region-verify`. You continue E5/E6/E7's branch `feat/w4-live-region-sweep` in its worktree D:\\Projects\\CFD-Workbench-feat-w4-live-region-sweep (head cdfefd94, clean). Work ONLY there, with absolute paths. Never call EnterWorktree or ExitWorktree. Never write to D:\\Projects\\CFD-Workbench (the primary) or other worktrees. No other track is running; the machine is yours until the owner joins you.\n\n**First commands:**\n`cd /d/Projects/CFD-Workbench-feat-w4-live-region-sweep && git merge --no-edit main && AGENT_SESSION=track-e8-live-region-verify python docs/ai-forward-pack/scripts/coord-core.py session start && python docs/ai-forward-pack/scripts/audit-log.py start --session track-e8-live-region-verify --skill implement`\nMain is d9cb6b3c. Since your branch last merged it has gained track R2's join (the guided CFD step, which reaches a reader by focus), Rulings 321 and 322, and one rename (`RunCopy.SectionCaseReadoutOf`). Resolve any conflict keeping both sides, and quote the resolution.\n\n**Read first:** `docs/proof/w4-live-region-sweep/HANDOFF.md` (E7's ordered list of runs), the README beside it, and `### Ruling 322` and `### Ruling 319` in docs/notes/rulings.md.\n\n**Your job is mostly to run and verify, not to build.** E7 wrote the code and ran out of budget before running it. Fix only what a run shows broken, red first.\n\n**Done when, in this order:**\n1. **The eight-part probe:** `--uia-probe --part=k/8` for k = 1..8, Release, all at once as the harness runs them, then each part alone. Quote each part's PASS/FAIL/SKIP counts and its SUITE-TIME. Every part must finish with margin under the 120 s child limit **while the other parts run**. If not, re-split, and do not raise the limit.\n2. **The five red-without-announcer rows E7 did not run:** VerdictBannerText, OpOutcomeSummaryText, ClosureText, WritingText, ReadOnlyNotice. Show each one red with the announcer disabled (not committed), then green. Quote the lines.\n3. **E7's two named risks:**\n   - (a) the Export dialog now focuses its reason when it opens blocked: run the ExportTests and ExportStlTests suites (find their flags);\n   - (b) the announcer now checks the live descendants of every control that becomes visible: run `--perf-ceilings` alone 3 times and quote the held and free p95 each time.\n4. **R2's step on the announcer:** after the merge, check whether the guided CFD step's silent case (focus elsewhere when the check ends) is now carried by the announcer. Add one out-of-process row if it is cheap; otherwise note it in HANDOFF.md.\n5. **The partial real-reader measurement (Ruling 322's gap):** follow E7's HANDOFF steps. Run the opt-in cold rows (`CFD_LIVE_REGION_COLD=1`) once with Windows Narrator off and once with it on (start it with `narrator.exe`, and stop only the PID you started), and compare `announcerNode=`. Record what it shows. Do not claim a reader *spoke* anything; only a person can hear that. State the exact remaining gap in the proof.\n6. **Ready:**\n   - The full ring once: `bash tools/run-tests.sh`. Quote the four `passed` lines.\n   - `bash tools/track-ready.sh %USERPROFILE%/AppData/Local/Temp/claude/s/133124534063/scratchpad/e8`; quote `TRACK-READY ok <sha>`.\n   - `--uia-probe` (all parts) alone 5 times, all green.\n   - ONE `ux-accessibility` sub-agent reviews in Adversary Mode at the end (no edits).\n\n**Rules:**\n- Red first, with the line and SHA quoted, for any fix.\n- A multi-line program is a file, then a run; never a heredoc. A gate's status is never behind a pipe. Use `python`, not `python3`. Use bash; PowerShell only to start or stop Narrator if bash cannot.\n- Commit messages via `git commit -F`, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Gate each commit on `python tools/check-docs.py` with `&&`. Commit early.\n- Kill only PIDs you started; never reboot.\n- The HTML budget is full: add no `.html` file. Copy ids: COPY-1034..1049 are this branch's.\n- Logs go to %USERPROFILE%\\AppData\\Local\\Temp\\claude\\s\\133124534063\\scratchpad\\e8.\n- Decisions: `coord-decide.py request --to claude-nextwaves-owner` (`--help` first).\n\n**Budget:** ≤160 tool calls, ≤350k tokens. Spend calls on runs, not exploration. At the ceiling, update HANDOFF.md, commit, and stop.\n\n**Return:**\n- the eight parts' counts and times;\n- the five red and green lines;\n- the Export and perf results;\n- R2's step finding;\n- the Narrator on/off comparison and the stated gap;\n- the ring's four lines;\n- the TRACK-READY line;\n- the ux-accessibility verdict;\n- the budget used.",
+      "summary": "uia-probe parts in the serial tail; CfdCheckStatusText live; cold rows print announcerNode; duplicate SKIP fixed; ring green caa9ada6; TRACK-READY ok caa9ada6; uia-probe x5 64/0/1; Narrator on/off announcerNode=False; ux-accessibility BLOCK; req-01M9ECPS78BR0AT7AQ7TQKPN4Y",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/w4-live-region-sweep/README.md",
+        "docs/proof/w4-live-region-sweep/HANDOFF.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Track E8: run and verify E7's live-region sweep",
+      "done_when": "eight parts timed, five rows red then green, Export and perf quoted, R2 step finding, Narrator comparison and gap stated, ring green, TRACK-READY, uia-probe x5 green, one ux-accessibility review",
+      "tier": "T1"
+    },
+    {
+      "id": "al-01M9EG2B8C37VPWX5QXX20VPXD",
+      "shortname": "join-track-e8-live-region",
+      "datetime": "2026-12-09T22:51:27Z",
+      "session": "claude-nextwaves-owner",
+      "prompt": "the join of feat/w4-live-region-sweep into main",
+      "summary": "Tracks E5-E8 joined as partial at TRACK-READY ok 1c986c15 (ring green at caa9ada6: Core 1149, Desktop 1192, Analysis 411, Cli 55; 0 failed). E5: shell announcer (one transparent live TextBlock per window), focus for the Ask texts, LIVE-SETTING-UNHEARD lint with a shrink-only PENDING set. Two join attempts were backed out by the owner: E5 (AskAnswerText_FocusMovedAway silent 1 in 3 alone) and E6 (a settle-only lint hit, rows silent under load, the probe past 120 s). E6 fixed the peer-without-node race (4ab6d29a -> 17e7c232) and Major 1; E7 fixed the ring failures (the test reader quit 250 ms after STOP; barrier token now), split the probe, emptied PENDING (14 rows, 4 Majors), SavedRegion per Ruling 322; E8 ran it all: the eight probe parts run alone in the serial tail (~240 s more Desktop wall), five announcer-off reds, Export and perf (held p95 8.89/7.76/6.04 ms) green, the guided CFD check's status line made a polite live region, --uia-probe alone 5x 64/0/1. Real reader: with Narrator off and on, announcerNode=False - the announcer raised nothing a reader could hear; ux-accessibility BLOCK held (hard veto) on that. Ruling 323: no announcer row counts as heard by a real reader; track E9 spikes a UIA Notification event raised from a provider a reader holds; an operator Narrator listen is the other route. W4 is not complete. recount_seconds=0 (docs_only=False).",
       "kind": "skill",
       "skill": "execute-with-coordination",
       "tool": null,
       "actor": null,
       "artifacts": [
-        "docs/proof/w6e-guided-cfd-step/README.md"
+        "docs/proof/w4-live-region-sweep/README.md",
+        "docs/proof/w4-live-region-sweep/HANDOFF.md"
       ],
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "W6: FR-038's guided loop runs a CFD check of the candidate through local OpenFOAM",
-      "done_when": "R2 items 1-6 met with a live sidebar run of record; ring, readiness and verify gates green",
+      "goal": "W4: the live-region class reaches a screen reader on every guided surface",
+      "done_when": "Ruling 323: the branch joins regression-free with PENDING empty; ring, readiness and verify gates green; W4 stays open on the real-reader proof",
       "tier": "T1",
       "fan_out": 0,
       "signals": {
@@ -50409,8 +50480,8 @@ window.AUDIT_DATA = {
         "verification_executed": true,
         "acceptance_met": true
       },
-      "started_at": "2026-12-09T21:06:39Z",
-      "duration_seconds": 640.0
+      "started_at": "2026-12-09T22:38:59Z",
+      "duration_seconds": 748.0
     }
   ],
   "changes": [

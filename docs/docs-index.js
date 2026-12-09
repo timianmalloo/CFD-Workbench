@@ -6968,7 +6968,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e9fdf2c4541f3fa497420e1702488407f54defc88d4edba71fcea866468f2be8"
+      "sourceSha256": "56cf9efe62e5a1feced8d01be54b380c3f6a9234f5977d3f05892873ef285b4a"
     },
     {
       "id": "domain-experts",
@@ -15305,6 +15305,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "5597f7610b7c88e4c04811699447ec2fbd2a6bdd3a4aefbea81e62db9bfabaa0"
     },
     {
+      "id": "handoff-w4-live-region-sweep",
+      "path": "docs/proof/w4-live-region-sweep/HANDOFF.md",
+      "title": "W4 handoff after track E8: the runs done; the real-reader gap keeps W4 open",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-e8-live-region-verify",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Track E8 ran E7's list: the --uia-probe parts moved to the serial tail (they timed out in the ring and lost focus at once), the five rows shown red, Export and perf green, the CFD check status line made live. Narrator on and off: no client reached the announcer (announcerNode=False). W4 stays open on that gap (decision request to the owner).",
+      "tags": [
+        "w4",
+        "accessibility",
+        "desktop",
+        "handoff"
+      ],
+      "links": [
+        {
+          "to": "proof-w4-live-region-sweep",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "d7a408cd718e64ee7e847be00d9d4561b19fd8d5ad75d90c2091d0af18e8bb79"
+    },
+    {
       "id": "proof-a3a-cor-red-first",
       "path": "docs/proof/a3a-cor/red-first.md",
       "title": "A3a COR red-first receipt",
@@ -23589,6 +23615,33 @@ window.DOCS_INDEX = {
       "sourceSha256": "bf028313613af31b7f9a0abd9fcd89c912c4d039d76542d79c22726d800aa494"
     },
     {
+      "id": "proof-w4-live-region-sweep",
+      "path": "docs/proof/w4-live-region-sweep/README.md",
+      "title": "W4 track E5: every LiveSetting text reaches a screen reader, read out of process",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-e5-live-region",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Ruling 318: Avalonia 11.3 raises LiveRegionChanged only for a shown live TextBlock whose node a client reached. A shell-wide announcer echoes the texts it cannot raise; 18 out-of-process rows, red first; the LIVE-SETTING-UNHEARD lint. Track E6 (Ruling 319): the join race fixed (node, not peer; focus events), E5 Majors closed, 17 of 31 pending rows added; 14 remain.",
+      "tags": [
+        "w4",
+        "accessibility",
+        "desktop",
+        "red-first",
+        "uia"
+      ],
+      "links": [
+        {
+          "to": "proof-w4-guided-finish",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "9eb21e12f8684a79ec45aec28ac4f762efbb5083bb94fbb2689f3f49adbb74b3"
+    },
+    {
       "id": "proof-w6a-valid-case",
       "path": "docs/proof/w6a-valid-case/HANDOFF.md",
       "title": "W6a track C handoff: OpenFOAM in WSL2 on NVIDIA, substrate honesty, valid case (in progress)",
@@ -29389,5 +29442,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "e3ad7205d68c985f3bc7205d57126fb5058d62439718d652b76a282d2cff7dcd"
+  "graphSha256": "5ecb90ef53d4a90e3159f496bee0778921477bdd84ecad8e66ac5b346685ed67"
 };
