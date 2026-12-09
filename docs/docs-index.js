@@ -11219,7 +11219,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9118d3cb529088e294c3dd1bbfec4bce3c9b0e3c4803084764c4aed607f1d8d2"
+      "sourceSha256": "dc6dd78bc41326d8de58e4d5d3b3927113b1f1a6ebfa909db8983810d0a7f4f1"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -23321,7 +23321,37 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "fa6581df429f7cfc0bd1d7a0ee896d6c9504090b064747755673605f2cef523e"
+      "sourceSha256": "28e4a511c5b9f6d56eeae7d93e43e880140714089f82787d7768782abe0a4e91"
+    },
+    {
+      "id": "proof-w4-guided-desktop",
+      "path": "docs/proof/w4-guided-desktop/README.md",
+      "title": "W4 track E: the guided assistant on the Desktop product path",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-e-guided-desktop",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Red-first ledger for track E: the AssistantComponent out of the controller, the guided sidebar as the single CAD entry point, the consent preview's refusal marks, the FR-020 copy scan, and the story checks.",
+      "tags": [
+        "w4",
+        "guided-assistant",
+        "desktop",
+        "red-first"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w4-guided-core",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4f72ab76e7cfe0bb2eb2420095537b98eec2cbf024b7ef955fd92717608b2fe6"
     },
     {
       "id": "proof-wdf-red-first",
@@ -28940,5 +28970,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "83c9693908ba96b2a67c33d5b3b5cbf7b3203d509261a396b22c51e46810ca81"
+  "graphSha256": "4841bbe2a06e8b160a3d086888f9be877003bfc395a099525eb46988b5839da0"
 };

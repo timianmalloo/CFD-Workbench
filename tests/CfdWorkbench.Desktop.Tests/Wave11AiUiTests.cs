@@ -52,6 +52,7 @@ public static class Wave11AiUiTests
     public static void Run()
     {
         AssistantApplyHonestTests.Run();
+        GuidedSidebarDesktopTests.Run();
         TextFieldContrastTests.Run();
         NotebookTakeoffCellTests.Run();
         DesktopChecks.Check("AssistantSettingsDialog_KeySaveRemoveNoRestart_Ai06EvalLockout_DialogChrome200Pct", CheckSettingsDialogAndAi06);
