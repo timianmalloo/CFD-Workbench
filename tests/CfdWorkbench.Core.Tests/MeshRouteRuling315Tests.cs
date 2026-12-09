@@ -102,6 +102,20 @@ internal static class MeshRouteRuling315Tests
     /// </summary>
     private static void ProbeColumn()
     {
+        // Configuration 3 (cfMesh): polyMesh/neighbour padded to nFaces with -1 for boundary faces measures like the plain list.
+        var plainZ = new List<double> { 0.0 };
+        for (int k = 0; k < 22; k++) plainZ.Add(plainZ[^1] + 0.001 * Math.Pow(1.15, k));
+        plainZ.Add(plainZ[^1] + 1.0);
+        var plain = Column(plainZ);
+        int nFaces = PolyMeshProbe.ParseFaces(plain.Faces)!.Length;
+        var inner = PolyMeshProbe.ParseLabelList(plain.Neighbour)!;
+        int[] padList = [.. inner, .. Enumerable.Repeat(-1, nFaces - inner.Length)];
+        var padded = plain with { Neighbour = $"{padList.Length}\n(\n{string.Join("\n", padList)}\n)\n" };
+        var pr = PolyMeshProbe.MeasureWallLayers(padded, null, "wing");
+        var qr = PolyMeshProbe.MeasureWallLayers(plain, null, "wing")!;
+        Equal(true, pr is not null && pr.MinLayers == qr.MinLayers && pr.ExpansionRatioMax == qr.ExpansionRatioMax,
+            $"padded neighbour list: {pr?.MinLayers} layers vs {qr.MinLayers}");
+
         // Lens F2: 19 equal layers and then one 3x jump. The per-column maximum adjacent ratio is 3, never the 1.06 average.
         var jump = new List<double> { 0.0 };
         for (int k = 0; k < 19; k++) jump.Add(jump[^1] + 0.001);
