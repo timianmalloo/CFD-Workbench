@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T07:09:07Z",
+  "generated": "2026-12-09T15:00:09Z",
   "audit": [
     {
       "actor": null,
@@ -50158,6 +50158,40 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-09T06:58:29Z",
       "duration_seconds": 637.0
+    },
+    {
+      "id": "al-01M9DN3BTJQTSDSDMHG63MHHZV",
+      "shortname": "w4-e3-guided-desktop",
+      "datetime": "2026-12-09T15:00:09Z",
+      "session": "track-e-guided-desktop",
+      "prompt": "Track E3 (W4) of next-waves-windows-guided-openfoam: finish E2's guided Desktop implementation; certify every story id on the product path; FR-038 except CFD; out-of-process toggle read; ux-accessibility review; ready checks.",
+      "summary": "Track E3 (W4): the guided AI experience on the Desktop product path. E2's uncommitted host members and sidebar layout were recovered (03d11be2), then the presenter was written. The 19 reds of 267cd69c went green in 41633e69: every story id GAI-01a..08c plus receipts, freshness, telemetry, and the timeout and rate-limit states. The spec has no (pending E) cell, and ActionRecorded left the event-subscriber allow-list. FR-038 loop to Area 4 and CAD-to-notebook re-entry: red 38b9a9a1, green 6f119644. The trend check went green at its first run. Out of process through --uia-read-probe: the Assistant toggle reads Off, On, Off, and Open manually focuses TipCornerShapeControl. The ux-accessibility review returned BLOCK on focus and announcements: red 6e9b2a3f, green d36a3279. One Major stays open: a Narrator trace for LiveRegionChanged. The section overlay (H7) is not done. TRACK-READY ok a7c5c3b8. No main PASS name is lost (1085 vs 1122). SKIP is 1, the same as main.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": "claude",
+      "artifacts": [],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "The guided AI experience is complete and functional on the Desktop; every story id certified on the product path.",
+      "done_when": "E row items 3 and 4 green red-first; toggle read out of process; TRACK-READY ok; Desktop suites green in Release; no PASS name lost against main.",
+      "tier": "T2",
+      "fan_out": 1,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": false,
+        "regression": false
+      },
+      "started_at": "2026-12-09T14:07:57Z",
+      "duration_seconds": 3132.0,
+      "git": {
+        "sha": "a7c5c3b8cf2e7e978569f2a70d698279a1aabf03",
+        "short": "a7c5c3b8c",
+        "branch": "feat/w4-guided-desktop",
+        "pushed": null
+      }
     }
   ],
   "changes": [

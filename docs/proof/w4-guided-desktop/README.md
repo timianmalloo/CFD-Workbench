@@ -147,7 +147,49 @@ revision as a new candidate iteration (`ModelArea.axaml.cs`, upgrade trigger: a 
 - `run-verify-gates.py --skip verify-application-core.py verify-application-adapters.py`: OK, 10 gates.
 - ux-accessibility (Adversary): first pass BLOCK (toggle state not exposed); Blocker and Majors fixed red-first 08a89c5b to 7450b1ef; re-review PASS-WITH-CONDITIONS. Condition before the join: one out-of-process read of the Assistant toggle state (Inspect, Accessibility Insights, Narrator or the `--uia-read-probe` rail). Re-review Minors: no focus check on close or after submit; auto-collapse drops focus held inside the sidebar; disabled Accept has no HelpText on base drift; the consent dialog sets no focus after the step change; no busy line during apply; sidebar landmark name unchecked. Earlier open Minors: no catch in the sidebar submit, status badge wrap and copy register, case diff shows no old value, no Narrator pass, toggle state read in process (not through `--uia-read-probe`).
 
+## E3 ux-accessibility review and gates
+
+ux-accessibility (Adversary, T2, one review, fan-out cap 1): **BLOCK**. The Blocker: a preview appeared with focus left on the hidden
+Send button and no announcement (WCAG 2.4.3, 4.1.3). Red `6e9b2a3f`, green `d36a3279`:
+
+| finding | severity | fix | check |
+|---|---|---|---|
+| preview appears silently, focus lost | Blocker | focus to Apply Change (help text "Proposed change ready: N rows to review.") or Discard | `GuidedDesktop_A11y_FocusFollowsTheFlow_PreviewDiscardCancelFailure` |
+| focus lost on Cancel, Apply, Discard, Use max, Retry | Major | focus returns to the step's box, Undo, Apply or Retry; consent opens on Send | same check |
+| card actions named by verb only | Major | "<action>: <step title>"; Open control carries the why | `GuidedDesktop_A11y_TooltipCardButtonsNameTheStep_SpotlightNeverSilent` |
+| pinned card can cover the next focused control | Major | the card closes when focus leaves it | none (focus-leave path not driven) |
+| hint rebuild drops focus; Escape target removed | Major | refocus by the stable hint name | none (rebuild under focus not driven) |
+| Spotlight silent no-op | Major | Guide tab status line; the CAD control is focused | `..._SpotlightNeverSilent` |
+| empty goal, candidate or seed payload shows nothing | Major | a Retry state; the seed confirms in the Guide tab | none |
+| baseline dimmed, not dashed (spec floor) | Major | accepted outline dashed under a preview | `GuidedDesktop_A11y_GhostBaselineDashed_AcceptedNotDimmed` |
+| dimming takes handles below 3:1 | Major | the accepted wing stays at full strength | same check |
+| disabled Apply without a visible reason | Major | the refusal line always shows beside a disabled Apply | none |
+| LiveSetting may be silent on Windows (no LiveRegionChanged raised) | Major (Inferred) | **open**: previews and failures now announce by focus; the Ask answer and withheld notice still rely on LiveSetting. Needs a Narrator or Accessibility Insights trace | none |
+
+Minors fixed: Escape cancels the consent card; the consent card is named; Open Settings shows while guided is locked; the preview line draws
+under the focus rings. Minors open: per-step fallback copy for a failure without a message; hold-policy radios not labelled by their
+heading; "Use <max> mm" does not name the dimension; heading semantics; "Ready · model" is not in a copy class; the Do with AI
+disabled reason is help text only; 24 px targets against the spec's 32 px.
+
+The ring also found that `ThemeBrushes_LightDarkHighContrast_Wave10AndWave11Surfaces` fails when a 31st theme brush is added (spec C2:
+no new theme brush). `GuidedPreviewBrush` is now one global brush, so the closed set of 30 is unchanged. The settle-wait source scan
+flagged the story checks' clicks; they now go through a pumping `Click(rig, ...)`.
+
+Gates, Release, one flag at a time (logs outside the repo):
+
+- Every Desktop ring suite (35 flags plus `--theme-evidence` and `--perf-ceilings`): exit 0, FAIL 0 on the final source (the
+  suites touched after the first pass were rerun: `--wave11-ai` 49 PASS, `--controller-shell` 162 PASS, `--uia-probe` 5 PASS,
+  `--plan-canvas` 1..3, `--views` 1..2, `--ui-w7-cad`, `--shell-window` 1..2, `--theme-evidence` 19 PASS, `--perf-ceilings`
+  `T_TC_Perf_PlanHeldDragFrameMeasured` PASS, held p95 7.51 ms).
+- SKIP: 1, `Measure_DocumentAtCap_OpenSavePeak` (measurement-only), the same as main's ring log (1).
+- PASS-name diff against main's ring log (`.tmp-tests/Desktop-harness.log`, copied): main 1085, branch 1122, 37 new, 0 missing.
+- `bash tools/track-ready.sh <scratch>`: `TRACK-READY ok a7c5c3b8` (build, desktop-startup, check-docs, xaml-token-lint,
+  event-subscribers, verify-gates).
+
 ## Remaining for track E (after E3)
+
+- **A Narrator or Accessibility Insights trace** of Send → preview → Apply, a timeout → Retry, and an Ask answer. This settles
+  whether Avalonia raises LiveRegionChanged on Windows (the open Major above).
 
 - **Section overlay (H7), not done.** The plan ghost is drawn and pixel-checked (GAI-07a). A section overlay for the profile preview
   (GAI-06a) needs a `ProfileView` of the candidate bytes, which only the controller's session builds (`AuthoringSession.ProfileAt`
