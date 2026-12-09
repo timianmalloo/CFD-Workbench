@@ -48,7 +48,7 @@ iteration count and the same coefficients to the printed digits.
 | Same bytes as the export | `cmp` of the staged `constant/section.dat` and `cfd-workbench export example --format dat --station root --points 201`: identical |
 | R5 reference surface | the .dat polyline extruded across the depth, BLAKE3 `ffd18cf6...3cf784` (record = staged) |
 | Chord, depth, perimeter | 0.12 m, 0.012 m (0.1 c), 0.24419 m |
-| Flow | U 7 m/s, alpha 3 deg, sea water from the product table, Re_c 706,886 |
+| Flow | U 7 m/s, alpha 3 deg, sea water from the product table (nu 1.1892e-6), Re_c 706,357 (XFOIL ran at 706,886: 0.075 % higher; lens: Cd effect about 0.015 %) |
 | Physics | simpleFoam, Spalart-Allmaras fully turbulent (nuTilda inflow 3 nu), wall-resolved: no wall function |
 | Schemes | linearUpwind U, upwind nuTilda (first order), limited corrected 0.5 |
 | Pressure solver | GAMG, CPU, one rank |
@@ -84,7 +84,7 @@ lens judged it exact for a one-cell-deep extrusion and stricter than the 3D rule
 | Cl | 0.32091 | 0.32081 | 0.3211 | -0.06 % | +-5 % (0.3050-0.3372) |
 | Cd | 0.012319 | 0.012321 | 0.01216 | +1.31 % | +-10 % (0.01094-0.01338) |
 
-- **Reference.** XFOIL 6.99 on the same .dat, PANE 280 panels, Re 706,886, M 0, XTR 0.01 both sides, viscous solution
+- **Reference.** XFOIL 6.99 on the same .dat, PANE 280 panels, Re 706,886 (the case is 706,357), M 0, XTR 0.01 both sides, viscous solution
   converged. Alpha 0 from the same run: CL 0, CD 0.01169. XTR 0.0 diverged (NaN) and is not used. Context only:
   free transition Ncrit 9 gives CL 0.3139, CD 0.00641 (transition 0.51 c top, 0.88 c bottom), so the fully turbulent
   drag is about twice the free-transition drag at this Re. A code-to-code comparison: U_D is not stated by the source.
