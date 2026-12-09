@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T01:08:30Z",
+  "generated": "2026-12-09T01:49:29Z",
   "audit": [
     {
       "actor": null,
@@ -49850,6 +49850,35 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false
+    },
+    {
+      "id": "al-01M9C7VKEMYPJ7K013CY13YWXV",
+      "shortname": "join-track-b-w0-honest-accessible",
+      "datetime": "2026-12-09T01:49:29Z",
+      "session": "claude-nextwaves-owner",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Track B joined: FR-002 planner commits preview bytes (mutant killed), FR-004 out-of-process UIA rail and pill, FR-005 ControlLineBrush 3.43/4.27, FR-021 no takeoff point, FR-013 reason refreshed, FR-028 check-adr-status and C4 view, two defect classes. First ring: T_TC_09 registered flake once; --rounded-tips 3/3 alone green recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/next-waves-windows-guided-openfoam.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "W0: what the user approves is what the app commits; no accessibility blocker on rail, pill, fields; ADR status true",
+      "done_when": "plan row B exit items 1-7 met; integrated ring and readiness green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-09T01:39:21Z",
+      "duration_seconds": 608.0
     }
   ],
   "changes": [
@@ -54533,6 +54562,78 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01M9C20W72QM0RGZV458WZW4JP",
       "session": "operator"
+    },
+    {
+      "id": "mail-01M9C3DE9JPPPD7MNK7H0DCQAV",
+      "ts": "2026-12-09T00:31:51Z",
+      "from": "w4-planning",
+      "to": "claude-nextwaves-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9C3DE93F9VEP5F7KRJZ6YDQ",
+      "session": "w4-planning"
+    },
+    {
+      "id": "mail-01M9C3DEP32S5XKSNN9ECNWQ4R",
+      "ts": "2026-12-09T00:31:51Z",
+      "from": "claude-nextwaves-owner",
+      "to": "w4-planning",
+      "kind": "ruling",
+      "ref": "req-01M9C3DE93F9VEP5F7KRJZ6YDQ",
+      "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9C43DY6TY7DFZ91FDSVAR67",
+      "ts": "2026-12-09T00:43:51Z",
+      "from": "track-a-windows-only",
+      "to": "claude-nextwaves-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9C43DXMPC7A4XEA034QRWD0",
+      "session": "track-a-windows-only"
+    },
+    {
+      "id": "mail-01M9C43K6BDM91CFV7SQ6X6005",
+      "ts": "2026-12-09T00:43:57Z",
+      "from": "track-a-windows-only",
+      "to": "claude-nextwaves-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9C43K5TWHRRG597CP7KVA96",
+      "session": "track-a-windows-only"
+    },
+    {
+      "id": "mail-01M9C452REDMJWVJFYM1TBCCDC",
+      "ts": "2026-12-09T00:44:45Z",
+      "from": "claude-nextwaves-owner",
+      "to": "track-a-windows-only",
+      "kind": "ruling",
+      "ref": "req-01M9C43DXMPC7A4XEA034QRWD0",
+      "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9C4532NSVZ9DM98W19Q1BT6",
+      "ts": "2026-12-09T00:44:46Z",
+      "from": "claude-nextwaves-owner",
+      "to": "track-a-windows-only",
+      "kind": "ruling",
+      "ref": "req-01M9C43K5TWHRRG597CP7KVA96",
+      "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9C4MMS46CVFYWPMVVDN46A2",
+      "ts": "2026-12-09T00:53:15Z",
+      "from": "track-b-honest-accessible",
+      "to": "claude-nextwaves-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9C4MMRSK6XYAMY2ZB4Y4YK4",
+      "session": "track-b-honest-accessible"
+    },
+    {
+      "id": "mail-01M9C4QHJJ4S7D29RJAGD18YD5",
+      "ts": "2026-12-09T00:54:50Z",
+      "from": "claude-nextwaves-owner",
+      "to": "track-b-honest-accessible",
+      "kind": "ruling",
+      "ref": "req-01M9C4MMRSK6XYAMY2ZB4Y4YK4",
+      "session": "claude-nextwaves-owner"
     }
   ]
 };
