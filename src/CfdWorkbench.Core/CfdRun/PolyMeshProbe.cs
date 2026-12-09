@@ -60,15 +60,16 @@ public static class PolyMeshProbe
 
         int nCells = 0;
         foreach (int c in owner) nCells = Math.Max(nCells, c + 1);
+        // cfMesh pads neighbour to nFaces with -1 for boundary faces (configuration 3); -1 is "no neighbour".
         foreach (int c in neighbour) nCells = Math.Max(nCells, c + 1);
         var cellStart = new int[nCells + 1];
         foreach (int c in owner) cellStart[c + 1]++;
-        foreach (int c in neighbour) cellStart[c + 1]++;
+        foreach (int c in neighbour) if (c >= 0) cellStart[c + 1]++;
         for (int i = 0; i < nCells; i++) cellStart[i + 1] += cellStart[i];
         var cellFaces = new int[cellStart[nCells]];
         var fill = (int[])cellStart.Clone();
         for (int f = 0; f < owner.Length; f++) cellFaces[fill[owner[f]]++] = f;
-        for (int f = 0; f < neighbour.Length; f++) cellFaces[fill[neighbour[f]]++] = f;
+        for (int f = 0; f < neighbour.Length; f++) if (neighbour[f] >= 0) cellFaces[fill[neighbour[f]]++] = f;
 
         var isLayerCell = new bool[nCells];
         var layers = new int[count];
@@ -148,7 +149,7 @@ public static class PolyMeshProbe
             if (!(h < LayerAspectLimit * Math.Sqrt(Area(cap, points)))) break;
             heights.Add(h);
             isLayerCell[cell] = true;
-            if (opposite >= neighbour.Length) break;
+            if (opposite >= neighbour.Length || neighbour[opposite] < 0) break;
             cell = owner[opposite] == cell ? neighbour[opposite] : owner[opposite];
             current = opposite;
         }
