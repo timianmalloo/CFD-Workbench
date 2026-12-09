@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T01:49:29Z",
+  "generated": "2026-12-09T02:28:01Z",
   "audit": [
     {
       "actor": null,
@@ -49879,6 +49879,35 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-09T01:39:21Z",
       "duration_seconds": 608.0
+    },
+    {
+      "id": "al-01M9CA2562NM5NP2RG8SZD7387",
+      "shortname": "join-track-b-w0-fixes",
+      "datetime": "2026-12-09T02:28:01Z",
+      "session": "claude-nextwaves-owner",
+      "prompt": "the join of fix/w0-honest-accessible into main",
+      "summary": "Track B fixes joined: check-adr-status.py portable I/O (10 verify gates), SectionStep_CheckingBroadcast waits on the re-check's assessment instead of a count read after the event (20/20 alone, 3/3 part runs), class DC-TBD-COUNT-READ-AFTER-THE-EVENT recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/next-waves-windows-guided-openfoam.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "complete track B's join through the ring and every verify gate",
+      "done_when": "ring, readiness and verify gates green at the join",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-09T02:17:54Z",
+      "duration_seconds": 607.0
     }
   ],
   "changes": [
