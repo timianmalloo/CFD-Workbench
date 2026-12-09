@@ -71,6 +71,10 @@ for index in "${!projects[@]}"; do
   fi
   [ "$project" = Desktop ] && desktop=$index
   (
+    # FR-060 (2026-12-09): uncapped, Core's harness took 13-19 of 20 cores (sampled every 10 s) beside Desktop's wall-clock
+    # checks, and the held-drag p95 read 23-29 ms in the ring against 7.9 ms alone. Core gets the other half while Desktop
+    # runs: .NET reads DOTNET_PROCESSOR_COUNT as Environment.ProcessorCount, which the Core code splits its work by.
+    if [ "$project" = Core ] && [ "$no_desktop" -eq 0 ]; then export DOTNET_PROCESSOR_COUNT=$(( cpus - CFD_DESKTOP_SLOTS_BASELINE )); fi
     dotnet test "tests/CfdWorkbench.$project.Tests/CfdWorkbench.$project.Tests.csproj" -c "$configuration" --no-build \
       > "$scratch/$project.log" 2>&1
   ) &
