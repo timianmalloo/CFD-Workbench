@@ -40,8 +40,13 @@ internal static class MeshRouteRuling315Tests
     {
         var good = CfdRunModelTests.GoodMetrics();
         Equal(true, Gate(good).Passed, "the good fixture passes");
-        var counted = Gate(good with { FailedCheckMeshCount = 3, FailedCheckNames = ["Concave cells (using face planes)", "Cells with small determinant (< 0.001)"] });
-        Equal(true, counted.Passed, "R1: the failed-check count is recorded, not gated");
+        string[] reportOnly = ["Concave cells (using face planes)", "Cells with small determinant (< 0.001)"];
+        var counted = Gate(good with { FailedCheckMeshCount = 2, FailedCheckNames = reportOnly });
+        Equal(true, counted.Passed, "R1: the report-only failures are recorded, not gated");
+        Equal(false, Gate(good with { FailedCheckMeshCount = 3, FailedCheckNames = reportOnly }).Passed,
+            "R1 (lens F1): a failed check that is not report-only fails, named or not");
+        Equal(false, Gate(good with { FailedCheckMeshCount = 1, FailedCheckNames = ["Error in face tets"] }).Passed,
+            "R1 (lens F1): a named failure outside the report-only set fails");
         Equal(2, counted.FailedCheckNames?.Count ?? -1, "R1: the failed checks are recorded by name");
         Equal(false, Gate(good with { MinFaceWeight = 0.049 }).Passed, "R1: face weight below 0.05 fails");
         Equal(true, Gate(good with { MinFaceWeight = 0.05 }).Passed, "R1: face weight 0.05 passes");
@@ -59,8 +64,12 @@ internal static class MeshRouteRuling315Tests
         Equal(2.8e-4, r.MinCellDeterminantLayer, "R2: the layer minimum is reported");
         Equal(0.0009, r.MinCellDeterminantCore, "R2: the core minimum is reported");
         Equal(true, r.DeterminantSplitComputed, "R2: the split is marked computed");
-        Equal(false, Gate(good with { DeterminantSplitComputed = false, MinCellDeterminantLayer = double.NaN, MinCellDeterminantCore = double.NaN })
-            .DeterminantSplitComputed, "R2: a missing split reads 'not computed'");
+        var unsplit = Gate(good with { DeterminantSplitComputed = false, MinCellDeterminantLayer = double.NaN, MinCellDeterminantCore = double.NaN,
+            MinFaceWeight = double.NaN, LayerCoverage20PlusFraction = double.NaN, LayerCoverage10PlusFraction = double.NaN });
+        Equal(false, unsplit.DeterminantSplitComputed, "R2: a missing split reads 'not computed'");
+        // Lens F4: an unmeasured value is written as null, never NaN (NaN cannot be written as JSON or persisted).
+        string json = System.Text.Json.JsonSerializer.Serialize(unsplit);
+        Equal(false, json.Contains("NaN", StringComparison.Ordinal), "F4: no NaN in the serialised gate result");
     }
 
     private static void R3()
@@ -92,6 +101,16 @@ internal static class MeshRouteRuling315Tests
     /// </summary>
     private static void ProbeColumn()
     {
+        // Lens F2: 19 equal layers and then one 3x jump. The per-column maximum adjacent ratio is 3, never the 1.06 average.
+        var jump = new List<double> { 0.0 };
+        for (int k = 0; k < 19; k++) jump.Add(jump[^1] + 0.001);
+        jump.Add(jump[^1] + 0.003);
+        jump.Add(jump[^1] + 1.0);
+        var j = PolyMeshProbe.MeasureWallLayers(Column(jump), null, "wing")!;
+        Equal(20, j.MinLayers, "F2: the jump column has 20 layers");
+        Equal(true, Math.Abs(j.ExpansionRatioMax - 3.0) < 1e-9, $"F2: the largest adjacent ratio is measured: {j.ExpansionRatioMax}");
+        Equal(true, j.ExpansionRatioP95 > MeshGateEvaluator.MaxLayerExpansionRatioLimit, "F2: the jump fails the 1.2 expansion limit");
+
         const int nLayers = 22;
         var z = new List<double> { 0.0 };
         for (int k = 0; k < nLayers; k++) z.Add(z[^1] + 0.001 * Math.Pow(1.15, k));
