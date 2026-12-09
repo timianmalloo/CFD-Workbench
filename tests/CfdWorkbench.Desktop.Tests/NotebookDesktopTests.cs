@@ -67,7 +67,7 @@ public static class NotebookDesktopTests
         string c932 = NotebookCopy.CadHandoffConfirmBody("v2", 3);
         Require(c932 == "Opens candidate v2 as Design revision r3 in Area 2 CAD. Your notebook transcript and FoilReq stay saved in project history.", "COPY-932 mismatch: " + c932);
         Require(NotebookCopy.NoKeyBanner == "No API key configured — AI-guided design needs a BYOK key. Manual Setup, CAD, and local Analysis work offline without one.", "COPY-933 mismatch");
-        Require(NotebookCopy.ResponseWithheldBanner == "Response withheld — cited a numeral not present in local solver output or breached LAB-01 copy policy.", "COPY-934 mismatch");
+        Require(NotebookCopy.ResponseWithheldBanner == "Response withheld — cited a number that is not in the local solver output, or made a claim the app cannot support.", "COPY-934 mismatch");
 
         string combined = string.Join(" ", [
             NotebookCopy.EntryTitle, NotebookCopy.StartCardSubtitle, NotebookCopy.EmptyPromptGuide, c926,

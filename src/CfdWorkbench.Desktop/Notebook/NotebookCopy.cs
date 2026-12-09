@@ -27,7 +27,7 @@ public static class NotebookCopy
     public const string EntryTitle = "New AI-guided design";
 
     public const string StartCardSubtitle =
-        "Describe your foil, resolve tradeoffs via grill-me, and iterate with local physics.";
+        "Describe your foil, answer a few questions about the tradeoffs, and iterate with local physics.";
 
     // COPY-925 (NB-COPY-02)
     public const string EmptyPromptGuide =
@@ -66,12 +66,12 @@ public static class NotebookCopy
 
     // COPY-934 (NB-COPY-11)
     public const string ResponseWithheldBanner =
-        "Response withheld — cited a numeral not present in local solver output or breached LAB-01 copy policy.";
+        "Response withheld — cited a number that is not in the local solver output, or made a claim the app cannot support.";
 
     // Supporting UI chrome labels (LAB-01 clean)
     public const string BackToWorkbenchButton = "← Workbench";
     public const string ComposerHint = "Local C# solvers own geometry & physics · AI proposes typed deltas only";
-    public const string PreviewPayloadButton = "Preview redacted payload (AI-04)";
+    public const string PreviewPayloadButton = "Preview redacted payload";
     public const string SendButton = "Send";
     public const string StopButton = "Stop";
     public const string ConfigureKeyButton = "Configure key";

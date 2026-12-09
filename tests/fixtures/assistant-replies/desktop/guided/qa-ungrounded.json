@@ -1,0 +1,12 @@
+{
+  "origin": "authored",
+  "story": "GAI-03b",
+  "note": "An invented numeral (19.4) that is not in the live context: the validator withholds it.",
+  "reply": {
+    "kind": "contextual-qa",
+    "text": "The stall angle is 19.4 degrees.",
+    "citations": [
+      "kb:analysis-cavitation-screen"
+    ]
+  }
+}

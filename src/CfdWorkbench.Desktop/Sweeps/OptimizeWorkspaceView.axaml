@@ -59,7 +59,7 @@
                 <TextBlock Text="Optimization name" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
                 <TextBox x:Name="OptNameBox" AutomationProperties.Name="Optimization name" />
 
-                <TextBlock Text="Operating points (ANA-05 load-solved)" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock Text="Operating points (load-solved)" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
                 <StackPanel Spacing="{StaticResource StackGap1}">
                   <RadioButton x:Name="OptMultipointRadio" Content="Multipoint default (Goal state / 2+ pts)" />
                   <RadioButton x:Name="OptSinglePointRadio" Content="Single-point (refused by A5.9)" />
@@ -175,7 +175,7 @@
                   MinWidth="{StaticResource SweepInspectorWidth}" MaxWidth="{StaticResource SweepInspectorWidth}">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
               <StackPanel Spacing="{StaticResource StackGap2}">
-                <TextBlock Text="Candidate provenance (COMMIT-01)" FontSize="{StaticResource PropTitleSize}" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
+                <TextBlock Text="Candidate provenance" FontSize="{StaticResource PropTitleSize}" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
                 <ComboBox x:Name="CandidatePicker" AutomationProperties.Name="Select Pareto candidate" />
                 <TextBlock x:Name="CandidateRungText" FontSize="{StaticResource CaptionSize}" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryBrush}" TextWrapping="Wrap" />
                 <TextBlock x:Name="CandidateSummaryText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource InkBrush}" TextWrapping="Wrap" />

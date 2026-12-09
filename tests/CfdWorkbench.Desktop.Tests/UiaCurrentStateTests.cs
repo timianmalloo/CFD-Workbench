@@ -19,7 +19,8 @@ public static unsafe class UiaCurrentStateTests
     private const string Current = "current";
     private const int MaxDepth = 256, MaxElements = 20_000;
 
-    public sealed record ReadNode(string AutomationId, string Name, string ItemStatus, int ProcessId);
+    /// <summary>One element as the reader saw it. <see cref="ToggleState"/> is Off, On, Indeterminate or empty (no toggle pattern).</summary>
+    public sealed record ReadNode(string AutomationId, string Name, string ItemStatus, int ProcessId, string ToggleState = "", bool HasKeyboardFocus = false);
 
     public static void Run()
     {
@@ -30,6 +31,7 @@ public static unsafe class UiaCurrentStateTests
         }
         DesktopChecks.Check("UiaOutOfProcess_RailActiveItem_ReportsCurrent_EveryItemNamed", RailActiveItem);
         DesktopChecks.Check("UiaOutOfProcess_NotebookPhasePill_ReportsCurrent", NotebookPhasePill);
+        GuidedUiaTests.Run();
     }
 
     private static void RailActiveItem() => WithWindow((hwnd, controller) =>
@@ -98,7 +100,7 @@ public static unsafe class UiaCurrentStateTests
         Require(rail.Count >= 9 && unnamed.Count == 0, $"rail items without a name: {string.Join(", ", unnamed.Select(n => $"{n.AutomationId}='{n.Name}'"))}");
     }
 
-    private static (IReadOnlyList<ReadNode> Nodes, int ReaderPid) ReadOutOfProcess(IntPtr hwnd)
+    internal static (IReadOnlyList<ReadNode> Nodes, int ReaderPid) ReadOutOfProcess(IntPtr hwnd)
     {
         var start = SelfLaunch.StartInfo(ReaderMode);
         start.ArgumentList.Add(hwnd.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -132,7 +134,8 @@ public static unsafe class UiaCurrentStateTests
         var nodes = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(line => line.StartsWith("UIA\t", StringComparison.Ordinal))
             .Select(line => line.Split('\t'))
-            .Select(f => new ReadNode(f[1], f[2], f[3], int.Parse(f[4], System.Globalization.CultureInfo.InvariantCulture)))
+            .Select(f => new ReadNode(f[1], f[2], f[3], int.Parse(f[4], System.Globalization.CultureInfo.InvariantCulture),
+                f.Length > 5 ? f[5] : "", f.Length > 6 && f[6] == "1"))
             .ToList();
         foreach (string line in output.Split('\n').Where(l => l.StartsWith("UIAERR", StringComparison.Ordinal)))
             Console.WriteLine("INFO uia-reader " + line.Trim());
@@ -171,7 +174,9 @@ public static unsafe class UiaCurrentStateTests
                 int processId = 0;
                 ((delegate* unmanaged[Stdcall]<void*, int*, int>)vt[20])(elem, &processId);   // get_CurrentProcessId
                 string name = ReadBstr(elem, vt[23]), automationId = ReadBstr(elem, vt[29]), itemStatus = ReadBstr(elem, vt[42]);
-                Console.WriteLine($"UIA\t{Clean(automationId)}\t{Clean(name)}\t{Clean(itemStatus)}\t{processId}");
+                int focus = 0;
+                ((delegate* unmanaged[Stdcall]<void*, int*, int>)vt[26])(elem, &focus);   // get_CurrentHasKeyboardFocus
+                Console.WriteLine($"UIA\t{Clean(automationId)}\t{Clean(name)}\t{Clean(itemStatus)}\t{processId}\t{ToggleStateOf(elem, vt)}\t{(focus != 0 ? 1 : 0)}");
                 void* child = null;
                 // IUIAutomationTreeWalker::GetFirstChildElement (slot 4), GetNextSiblingElement (slot 6)
                 int childHr = ((delegate* unmanaged[Stdcall]<void*, void*, void**, int>)VTable(walker)[4])(walker, elem, &child);
@@ -193,6 +198,23 @@ public static unsafe class UiaCurrentStateTests
             if (init is 0 or 1) CoUninitialize();
         }
     }
+
+    // IUIAutomationElement::GetCurrentPropertyValue (slot 10) for UIA_ToggleToggleStatePropertyId: a VT_I4 0/1/2 when the element
+    // supports the toggle pattern, else the "not supported" sentinel (printed empty). The VARIANT is 24 bytes on 64-bit Windows.
+    private static string ToggleStateOf(void* elem, void** vt)
+    {
+        const int ToggleStatePropertyId = 30086;
+        const ushort VtI4 = 3;
+        byte* variant = stackalloc byte[24];
+        new Span<byte>(variant, 24).Clear();
+        if (((delegate* unmanaged[Stdcall]<void*, int, byte*, int>)vt[10])(elem, ToggleStatePropertyId, variant) < 0) return "";
+        string state = *(ushort*)variant == VtI4 ? *(int*)(variant + 8) switch { 0 => "Off", 1 => "On", 2 => "Indeterminate", _ => "" } : "";
+        VariantClear(variant);
+        return state;
+    }
+
+    [System.Runtime.InteropServices.DllImport("oleaut32.dll")]
+    private static extern int VariantClear(byte* variant);
 
     private static string Clean(string text) => text.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
 

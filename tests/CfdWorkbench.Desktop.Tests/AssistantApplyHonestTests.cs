@@ -1,6 +1,7 @@
 using System.Text;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Desktop.Assistant;
 
 namespace CfdWorkbench.Desktop.Tests;
 
@@ -24,7 +25,7 @@ public static class AssistantApplyHonestTests
     {
         using var controller = Open(out string baseId);
         var (ops, before) = ThreeOps(controller);
-        var outcome = Pump(controller.ApplyAssistantGeometryEditAsync(Draft(baseId, ops)));
+        var outcome = Pump(controller.AssistantComponent.ApplyGeometryEditAsync(Draft(baseId, ops)));
         Require(outcome is CommitOutcome.Committed, $"a three-op proposal did not commit: {outcome}");
         foreach (var (curve, id, ordinate) in before)
         {
@@ -39,10 +40,10 @@ public static class AssistantApplyHonestTests
         string baseSource = controller.AcceptedSource;
         var (ops, _) = ThreeOps(controller);
         var draft = Draft(baseId, ops);
-        var preview = controller.PreviewAssistantGeometryEdit(draft) ?? throw new Exception("no preview for the open revision");
+        var preview = controller.AssistantComponent.PreviewGeometryEdit(draft) ?? throw new Exception("no preview for the open revision");
         Require(preview.Admitted && preview.Ops.Count == 3, $"the preview refused: {preview.Refused}");
         Require(controller.AcceptedSource == baseSource, "the preview committed something");
-        var outcome = Pump(controller.ApplyAssistantGeometryEditAsync(draft));
+        var outcome = Pump(controller.AssistantComponent.ApplyGeometryEditAsync(draft));
         Require(outcome is CommitOutcome.Committed, $"did not commit: {outcome}");
         Require(controller.AcceptedSource == Encoding.UTF8.GetString(preview.Bytes), "the committed bytes differ from the preview bytes");
         controller.Undo();
@@ -55,10 +56,10 @@ public static class AssistantApplyHonestTests
         string baseSource = controller.AcceptedSource;
         var (ops, _) = ThreeOps(controller);
         ops.Insert(1, new GeometryEditOp(GeometryEditOpKind.LockChange, "leading", null, null, null, null, 1, true, "assistant-proposal prop-lock"));
-        var outcome = Pump(controller.ApplyAssistantGeometryEditAsync(Draft(baseId, ops)));
+        var outcome = Pump(controller.AssistantComponent.ApplyGeometryEditAsync(Draft(baseId, ops)));
         Require(outcome is CommitOutcome.Refused { Code: "AI-OP-UNSUPPORTED" }, $"a proposal with a refused op was not refused: {outcome}");
         Require(controller.AcceptedSource == baseSource, "a refused proposal changed the bytes");
-        string feedback = ModelArea.AssistantApplyFeedback(outcome);
+        string feedback = AssistantComponent.ApplyFeedback(outcome);
         Require(feedback.Contains("(AI-OP-UNSUPPORTED)", StringComparison.Ordinal) && feedback.Contains("Edit 2 of 4", StringComparison.Ordinal),
             $"the CAD bar line does not name the refused edit and its code: {feedback}");
     }
@@ -72,7 +73,7 @@ public static class AssistantApplyHonestTests
         var next = points[near.Index + 1];
         double between = near.Eta + (next.Eta - near.Eta) * 0.25;   // nearest to `near`, which the old apply moved
         var op = new GeometryEditOp(GeometryEditOpKind.ChannelDelta, "leading", between, 0.002, "m", null, null, null, null);
-        var outcome = Pump(controller.ApplyAssistantGeometryEditAsync(Draft(baseId, [op])));
+        var outcome = Pump(controller.AssistantComponent.ApplyGeometryEditAsync(Draft(baseId, [op])));
         Require(outcome is CommitOutcome.Refused { Code: "AI-NO-POINT-AT-ETA" }, $"a delta at an eta with no point was not refused: {outcome}");
         Require(controller.AcceptedSource == baseSource, "the nearest point moved");
     }
@@ -91,11 +92,11 @@ public static class AssistantApplyHonestTests
         };
         foreach (var (op, code) in cases)
         {
-            var outcome = Pump(controller.ApplyAssistantGeometryEditAsync(Draft(baseId, [op])));
+            var outcome = Pump(controller.AssistantComponent.ApplyGeometryEditAsync(Draft(baseId, [op])));
             Require(outcome is CommitOutcome.Refused refused && refused.Code == code, $"{op.Kind}: expected {code}, got {outcome}");
             Require(controller.AcceptedSource == baseSource, $"{op.Kind}: a refusal changed the bytes");
         }
-        var delta = Pump(controller.ApplyAssistantGeometryEditAsync(Draft(baseId,
+        var delta = Pump(controller.AssistantComponent.ApplyGeometryEditAsync(Draft(baseId,
             [new(GeometryEditOpKind.ChannelDelta, "twist", MovablePoint(controller.CurveFor("twist")!).Eta, 0.5, "deg", null, null, null, null)])));
         Require(delta is CommitOutcome.Committed, $"ChannelDelta: {delta}");
     }

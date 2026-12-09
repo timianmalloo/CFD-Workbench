@@ -1759,12 +1759,12 @@ public sealed class ShellHost : Grid
                 if (Controller.ActiveArea != WorkbenchArea.Cad)
                 {
                     Controller.EnterCad();
-                    if (!ModelView.CadAssistantBar.IsVisible)
-                        ModelView.ToggleCadAssistantBar();
+                    if (!ModelView.GuidedSidebar.IsVisible)
+                        ModelView.ToggleGuidedSidebar();
                 }
                 else
                 {
-                    ModelView.ToggleCadAssistantBar();
+                    ModelView.ToggleGuidedSidebar();
                 }
                 return;
             case "view.analysis":

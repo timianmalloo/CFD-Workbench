@@ -166,6 +166,14 @@
               <TextBlock x:Name="FailureCitedLinesText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                          Foreground="{DynamicResource MutedBrush}" IsVisible="False" />
               <TextBlock x:Name="CaseDiffResultText" TextWrapping="Wrap" Classes="pnl-cell" IsVisible="False" />
+              <!-- The case diff as a structured list, one row per changed field (FR-003, Ruling 311 Q9). -->
+              <ItemsControl x:Name="CaseDiffChangesList" IsVisible="False" AutomationProperties.Name="Proposed case changes">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:Object">
+                    <TextBlock Text="{Binding}" Classes="pnl-cell" TextWrapping="Wrap" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </StackPanel>
           </Border>
         </StackPanel>

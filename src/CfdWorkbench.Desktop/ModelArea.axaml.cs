@@ -59,18 +59,33 @@ public partial class ModelArea : UserControl
 
     public event Action? ConfigureKeyRequested;
 
-    public Assistant.AssistantPromptBar CadAssistantBarView => CadAssistantBar;
-
-    public void ToggleCadAssistantBar()
+    /// <summary>Opens or closes the guided sidebar, the single CAD assistant entry (Ruling 311 Q6).</summary>
+    public void ToggleGuidedSidebar()
     {
-        CadAssistantBar.IsVisible = !CadAssistantBar.IsVisible;
-        NavCadAssistantButton.Classes.Set("active", CadAssistantBar.IsVisible);
+        bool opening = !GuidedSidebar.IsVisible;
+        bool focusWasInside = !opening && GuidedSidebar.IsKeyboardFocusWithin;
+        GuidedSidebar.IsVisible = opening;
+        NavCadAssistantButton.IsOn = opening;
         RefreshAssistantStatus();
+        // WCAG 2.4.3: opening moves focus into the sidebar; closing from inside it returns focus to its button.
+        if (opening)
+            Avalonia.Threading.Dispatcher.UIThread.Post(GuidedSidebar.FocusEntry, Avalonia.Threading.DispatcherPriority.Loaded);
+        else if (focusWasInside)
+            NavCadAssistantButton.Focus();
+    }
+
+    // FR-038 optimize seed (Ruling 311 Q9): Area 4 opens and its optimize draft takes the validated fields; nothing is queued or run.
+    private void SeedOptimizeFromGuided(CfdWorkbench.Core.Assistant.ExperimentConfigProposal proposal)
+    {
+        if (controller is null) return;
+        controller.EnterSweeps();
+        SweepsWorkspace.Bind(controller.Sweeps);
+        SweepsWorkspace.ExperimentSetup.ApplyExperimentConfigProposal(proposal);
     }
 
     public void RefreshAssistantStatus()
     {
-        CadAssistantBar.RefreshStatus(controller?.Assistant);
+        GuidedSidebar.Refresh();
         if (controller?.IsNotebook == true)
             NotebookWorkspace.RefreshAssistantStatus();
     }
@@ -78,13 +93,12 @@ public partial class ModelArea : UserControl
     public ModelArea()
     {
         InitializeComponent();
-        CadAssistantBar.Configure(
-            Assistant.AssistantCopy.CadEntryTitle,
-            "Preview change",
-            "Describe a shape change (e.g., narrow tip chord by 2 mm)…",
-            "Preview CAD geometry change");
-        CadAssistantBar.ConfigureKeyRequested += () => ConfigureKeyRequested?.Invoke();
-        CadAssistantBar.PromptSubmitted += prompt => _ = HandleCadAssistantSubmitAsync(prompt);
+        GuidedSidebar.ConfigureKeyRequested += () => ConfigureKeyRequested?.Invoke();
+        GuidedSidebar.GuidedPreviewChanged += bytes => PlanCanvas.GuidedPreview = bytes is null ? null : CfdWorkbench.Core.Planform.View(bytes, "guided-preview", 0);
+        GuidedSidebar.OptimizeSeedAccepted += SeedOptimizeFromGuided;
+        // simplify: re-entry returns to the Notebook with the applied revision; the notebook does not adopt it as a candidate iteration.
+        // Ceiling: the notebook shows its last candidate. Upgrade trigger: a notebook API to adopt an accepted revision.
+        GuidedSidebar.ContinueInNotebookRequested += () => controller?.EnterNotebook();
         AnalysisConditionsBand.EvaluateRequested += (op, water) =>
         {
             if (controller is not null) _ = controller.EvaluateAnalysisAsync(op, water);
@@ -460,6 +474,7 @@ public partial class ModelArea : UserControl
             controller.SurfaceWanted = false;
         }
         controller = next;
+        GuidedSidebar.Bind(controller?.AssistantComponent);
         ThreeDView.Controller = controller;
         if (controller is not null && this.IsAttachedToVisualTree()) SubscribeController(controller);
         SideElevation.Controller = controller;
@@ -648,10 +663,10 @@ public partial class ModelArea : UserControl
         ViewArrangementGrid.IsVisible = foilOpen && !controller.IsSweeps && !controller.IsSetup && !controller.IsRun && !controller.IsResults && !controller.IsNotebook;
         Navbar.IsVisible = ViewArrangementGrid.IsVisible && Mode == ModelAreaMode.Views;
         bool inCadViews = ViewArrangementGrid.IsVisible && !controller.IsAnalysis && Mode == ModelAreaMode.Views;
-        if (!inCadViews && CadAssistantBar.IsVisible)
+        if (!inCadViews && GuidedSidebar.IsVisible)
         {
-            CadAssistantBar.IsVisible = false;
-            NavCadAssistantButton.Classes.Set("active", false);
+            GuidedSidebar.IsVisible = false;
+            NavCadAssistantButton.IsOn = false;
         }
         SweepsWorkspace.IsVisible = foilOpen && controller.IsSweeps;
         SetupWorkspace.IsVisible = controller.IsSetup;
@@ -810,7 +825,7 @@ public partial class ModelArea : UserControl
         }
         NavFitButton.Click += (_, _) => RunViewCommand(FitId);
         NavFitSelectionButton.Click += (_, _) => RunViewCommand(FitSelectionId);
-        NavCadAssistantButton.Click += (_, _) => ToggleCadAssistantBar();
+        NavCadAssistantButton.Click += (_, _) => ToggleGuidedSidebar();
     }
 
     // The menu bar's call: the shell runs the row, or reports why it cannot in the strip.
@@ -841,7 +856,7 @@ public partial class ModelArea : UserControl
         NavCadAssistantButton.IsVisible = showCadAssistant;
         NavCadAssistantSeparator.IsVisible = showCadAssistant;
         NavCadAssistantButton.IsEnabled = showCadAssistant;
-        NavCadAssistantButton.Classes.Set("active", CadAssistantBar.IsVisible);
+        NavCadAssistantButton.IsOn = GuidedSidebar.IsVisible;
         ToolTip.SetTip(NavCadAssistantButton, Assistant.AssistantCopy.CadEntryTitle);
 
         // A control that cannot run is disabled and says why (UI-DEAD-CONTROL); the style shows the tip while disabled.
@@ -1029,90 +1044,6 @@ public partial class ModelArea : UserControl
 
     private static double Token(string key, double fallback) =>
         Application.Current?.TryFindResource(key, out var value) == true && value is double number ? number : fallback;
-
-    private async Task HandleCadAssistantSubmitAsync(string prompt)
-    {
-        if (controller is null || controller.Inspection is null) return;
-
-        async Task<(CfdWorkbench.Analysis.Assistant.AssistantPreviewResult Preview, CfdWorkbench.Core.Assistant.AssistantValidationInput? ValidationInput)> PrepareForCurrentRevisionAsync()
-        {
-            if (controller is null || controller.Inspection is null)
-            {
-                return (new CfdWorkbench.Analysis.Assistant.AssistantPreviewResult(
-                    Allowed: false,
-                    BlockKind: CfdWorkbench.Analysis.Assistant.AssistantGateBlockKind.SettingsError,
-                    BlockCode: "DOC-CLOSED",
-                    Message: "Open or seed a foil first.",
-                    Prepared: null,
-                    Eligibility: null,
-                    DailyUsedUtc: 0,
-                    DailyCap: 0), null);
-            }
-            string? currentAcceptedId = controller.Inspection.Authored.Binding.AcceptedId;
-            var context = new CfdWorkbench.Core.Assistant.AssistantValidationInput(
-                CfdWorkbench.Core.Assistant.AssistantArea.Cad,
-                CfdWorkbench.Core.Assistant.AssistantProposalKind.GeometryEdit,
-                CurrentAcceptedId: currentAcceptedId);
-            var prep = await controller.Assistant.PreparePreviewAsync(
-                new CfdWorkbench.Analysis.Assistant.AssistantPreviewRequest(
-                    CfdWorkbench.Core.Assistant.AssistantArea.Cad,
-                    CfdWorkbench.Core.Assistant.AssistantProposalKind.GeometryEdit,
-                    "Propose typed geometry edits on the current accepted revision. Never emit raw coordinates or meshes.",
-                    prompt,
-                    ValidationContext: context));
-            if (!prep.Allowed || prep.Prepared is null)
-                return (prep, null);
-            return (prep, context with { ProposalId = prep.Prepared.RequestId });
-        }
-
-        var (preview, valInput) = await PrepareForCurrentRevisionAsync();
-        if (!preview.Allowed || preview.Prepared is null || valInput is null)
-        {
-            CadAssistantBar.ShowFeedback(preview.Message ?? Assistant.AssistantCopy.NoKeyNotice);
-            return;
-        }
-
-        if (TopLevel.GetTopLevel(this) is Window owner)
-        {
-            var dlg = new Assistant.AssistantConsentPreviewDialog(
-                controller.Assistant,
-                preview.Prepared,
-                valInput,
-                currentAcceptedIdProvider: () => controller.Inspection?.Authored.Binding.AcceptedId,
-                onRefreshOverCurrentRevision: async () =>
-                {
-                    var (nextPreview, nextValInput) = await PrepareForCurrentRevisionAsync();
-                    if (!nextPreview.Allowed || nextPreview.Prepared is null || nextValInput is null)
-                    {
-                        CadAssistantBar.ShowFeedback(nextPreview.Message ?? Assistant.AssistantCopy.NoKeyNotice);
-                        return null;
-                    }
-                    return (nextPreview.Prepared, nextValInput);
-                })
-            {
-                RequestedThemeVariant = owner.ActualThemeVariant
-            };
-            await dlg.ShowDialog(owner);
-            if (dlg.EditPromptRequested)
-            {
-                CadAssistantBar.FocusPrompt();
-                return;
-            }
-            if (dlg.Accepted && dlg.ExecutionResult?.Validation?.GeometryEdit is { } edit)
-            {
-                var commit = await controller.ApplyAssistantGeometryEditAsync(edit);
-                CadAssistantBar.ShowFeedback(AssistantApplyFeedback(commit));
-            }
-        }
-    }
-
-    /// <summary>The CAD assistant bar's line after Accept (FR-002): the report, or the refusal's copy with its typed code.</summary>
-    internal static string AssistantApplyFeedback(CommitOutcome commit) => commit switch
-    {
-        CommitOutcome.Committed committed => committed.Report,
-        CommitOutcome.Refused refused => $"{refused.Copy} ({refused.Code})",
-        _ => "Geometry edit not applied."
-    };
 
     public void HideAlertBand()
     {

@@ -38,6 +38,43 @@ public sealed class PlanCanvas : Control
 
     /// <summary>The viewport ink tone: the selected rail's teeth, the envelope steps and the station rings.</summary>
     public IBrush? InkBrush { get => GetValue(InkBrushProperty); set => SetValue(InkBrushProperty, value); }
+
+    public static readonly StyledProperty<IBrush?> GuidedPreviewBrushProperty =
+        AvaloniaProperty.Register<PlanCanvas, IBrush?>(nameof(GuidedPreviewBrush));
+
+    /// <summary>The proposed outline of an open guided CAD preview (UX-GAI-2), solid over the dimmed accepted wing.</summary>
+    public IBrush? GuidedPreviewBrush { get => GetValue(GuidedPreviewBrushProperty); set => SetValue(GuidedPreviewBrushProperty, value); }
+
+    private PlanformView? guidedPreview;
+
+    /// <summary>The proposed wing of the open guided preview, or null. Drawn until Apply or Discard; never committed from here.</summary>
+    public PlanformView? GuidedPreview
+    {
+        get => guidedPreview;
+        set
+        {
+            guidedPreview = value;
+            Redraw();
+        }
+    }
+
+    /// <summary>A point on the proposed starboard leading edge at mid half-span (this control's coordinates), or null with no
+    /// preview: where a check samples the token colour.</summary>
+    internal Point? GuidedGhostProbe =>
+        guidedPreview is { } proposed && Controller?.Planform is { } plan && Bounds.Width > 0 && Bounds.Height > 0
+            ? Layer(plan).ToScreen(GhostProbeSample(proposed).SpanMeters, GhostProbeSample(proposed).Ordinate)
+            : null;
+
+    /// <summary>The accepted outline is dashed while a guided preview is open (the spec's non-colour encoding: dashed baseline, solid
+    /// proposed).</summary>
+    internal bool GuidedBaselineDashed => guidedPreview is not null;
+
+    /// <summary>The accepted wing is drawn at full strength under a preview, so its handles keep their 3:1 contrast (WCAG 1.4.11).</summary>
+    internal double AcceptedOpacity => 1.0;
+
+    private static PlanSample GhostProbeSample(PlanformView proposed) =>
+        proposed.Leading.Samples.MinBy(sample => Math.Abs(sample.SpanMeters - proposed.HalfSpanMeters / 2))!;
+
     public IBrush? BackgroundBrush { get => GetValue(BackgroundBrushProperty); set => SetValue(BackgroundBrushProperty, value); }
     public IBrush? FoilBrush { get => GetValue(FoilBrushProperty); set => SetValue(FoilBrushProperty, value); }
     public IBrush? SelectionBrush { get => GetValue(SelectionBrushProperty); set => SetValue(SelectionBrushProperty, value); }
@@ -241,7 +278,8 @@ public sealed class PlanCanvas : Control
             if (args.Property == BackgroundBrushProperty || args.Property == FoilBrushProperty ||
                 args.Property == SelectionBrushProperty || args.Property == FocusBrushProperty ||
                 args.Property == MuteBrushProperty || args.Property == DangerBrushProperty ||
-                args.Property == WarningBrushProperty || args.Property == SoftBrushProperty || args.Property == InkBrushProperty)
+                args.Property == WarningBrushProperty || args.Property == SoftBrushProperty || args.Property == InkBrushProperty ||
+                args.Property == GuidedPreviewBrushProperty)
                 Redraw();
         };
     }
@@ -1123,6 +1161,37 @@ public sealed class PlanCanvas : Control
         }
     }
 
+    // The dashed baseline: gaps in the viewport colour punched along the accepted rails, both halves, before the point glyphs.
+    private void DrawBaselineGaps(DrawingContext context, CurvePointLayer map, PlanformView accepted)
+    {
+        var gaps = new Pen(BackgroundBrush ?? Brushes.Black, 3, new DashStyle([3, 3], 3));
+        foreach (double side in new[] { -1d, 1d })
+            foreach (var rail in new[] { accepted.Leading, accepted.Trailing })
+            {
+                // One polyline per rail and side, so the dash pattern runs on along the rail instead of restarting per segment.
+                var line = new StreamGeometry();
+                using (var path = line.Open())
+                {
+                    path.BeginFigure(map.ToScreen(rail.Samples[0].SpanMeters * side, rail.Samples[0].Ordinate), false);
+                    foreach (var sample in rail.Samples.Skip(1)) path.LineTo(map.ToScreen(sample.SpanMeters * side, sample.Ordinate));
+                    path.EndFigure(false);
+                }
+                context.DrawGeometry(null, gaps, line);
+            }
+    }
+
+    // The proposed outline, both halves, solid in the guided token over the dashed accepted outline.
+    private void DrawGuidedPreview(DrawingContext context, CurvePointLayer map)
+    {
+        if (guidedPreview is not { } proposed) return;
+        var pen = new Pen(GuidedPreviewBrush ?? SelectionBrush ?? Brushes.White, 3);
+        foreach (double side in new[] { -1d, 1d })
+            foreach (var rail in new[] { proposed.Leading, proposed.Trailing })
+                for (int i = 1; i < rail.Samples.Count; i++)
+                    context.DrawLine(pen, map.ToScreen(rail.Samples[i - 1].SpanMeters * side, rail.Samples[i - 1].Ordinate),
+                        map.ToScreen(rail.Samples[i].SpanMeters * side, rail.Samples[i].Ordinate));
+    }
+
     public void RetryRender()
     {
         RenderBanner = null;
@@ -1139,7 +1208,8 @@ public sealed class PlanCanvas : Control
         bool certified = Controller!.Inspection?.Geometry.Status == GeometryStatus.Certified;
         RenderBanner = certified ? null : "Foil geometry invalid. Point editing unavailable.";
         if (certified)
-            DrawPlan(context, map, DisplayedPlan ?? plan, Controller.Selection);
+            using (context.PushOpacity(AcceptedOpacity))
+                DrawPlan(context, map, DisplayedPlan ?? plan, Controller.Selection);
         else
         {
             using (context.PushOpacity(.35))
@@ -1244,6 +1314,7 @@ public sealed class PlanCanvas : Control
             context.DrawLine(barPen, new Point(16 + barLength, y - 4), new Point(16 + barLength, y + 4));
             DrawLabel(context, "50 mm · Plan · top", new Point(16, y - 20));
         }
+        DrawGuidedPreview(context, map);   // under the hover, refusal and focus rings
         if (hoveredPoint is { } hovered)
             map.DrawHoverRing(context, hovered, MuteBrush ?? Brushes.White);
         if (Controller.RefusedPoint is { } refused && Controller.Selection is Selection.Points { Items: [var only] } && only == refused &&
@@ -1701,6 +1772,7 @@ public sealed class PlanCanvas : Control
             planScene = (under, over);
         }
         under.Draw(context);
+        if (GuidedBaselineDashed) DrawBaselineGaps(context, map, plan);   // under the glyphs, so the handles stay whole
         DrawRings(context, map);
         over.Draw(context);
     }

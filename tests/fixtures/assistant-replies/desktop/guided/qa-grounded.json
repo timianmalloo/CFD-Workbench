@@ -1,0 +1,12 @@
+{
+  "origin": "authored",
+  "story": "GAI-03a",
+  "note": "A grounded answer: every numeral is in the live analysis context the sidebar quotes.",
+  "reply": {
+    "kind": "contextual-qa",
+    "text": "The planform area S is 1079.1 cm2 and the aspect ratio is 7.51.",
+    "citations": [
+      "kb:analysis-cavitation-screen"
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "origin": "authored",
+  "story": "FR-038 rate limit",
+  "note": "HTTP 429 with retry-after 12.",
+  "status": 429,
+  "headers": {
+    "retry-after": "12"
+  },
+  "body": {
+    "type": "error",
+    "error": {
+      "type": "rate_limit_error",
+      "message": "Number of requests has exceeded your rate limit."
+    }
+  }
+}
