@@ -114,7 +114,8 @@ internal static class MeshRouteRuling315Tests
         Equal(0.9, r.MinDeterminantCore, "the core cell's minimum is not the layer minimum");
         Equal(1.0, r.LayerFractionBelowDeterminantLimit);
         Equal(4, r.Regions.Count, "leading edge, trailing edge, tip and root");
-        Equal(true, r.Regions.All(g => g.Faces == 1), "the one face sits in every region of a one-face patch");
+        Equal("leading-edge:0,trailing-edge:0,tip:1,root:1", string.Join(",", r.Regions.Select(g => g.Region + ":" + g.Faces)),
+            "a one-face patch has no chord, so no edge region; it is both span ends");
 
         var noField = PolyMeshProbe.MeasureWallLayers(mesh, null, "wing")!;
         Equal(false, noField.DeterminantSplitComputed, "no field: split not computed");
