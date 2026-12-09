@@ -330,3 +330,17 @@ person must listen with Narrator, or the owner must rule (decision request in HA
 
 Narrator has UIAccess, so `taskkill` of the PID this track started was denied. It was stopped with its own shortcut
 (Ctrl+Win+Enter by SendInput), and no Narrator was running before or after.
+
+### Item 6: ready
+
+- Ring at 82d5d721: the eight tail parts took 27.3-34.9 s each, and the parallel wave ended at about 165 s. One failure,
+  E7's: `a check name printed more than once: UiaOutOfProcess_LiveRegion_Cold_` (every part printed the cold SKIP). Fixed
+  red first in caa9ada6: the SKIP prints only in part 1 or a whole run.
+- Ring at caa9ada6 (`bash tools/run-tests.sh`, exit 0; Analysis and Cli start at 431 s):
+  - `== CfdWorkbench.Core.Tests: 1149 passed, 3 skipped, 0 failed, exit 0`
+  - `== CfdWorkbench.Desktop.Tests: 1192 passed, 4 skipped, 0 failed, exit 0`
+  - `== CfdWorkbench.Analysis.Tests: 411 passed, 3 skipped, 0 failed, exit 0`
+  - `== CfdWorkbench.Cli.Tests: 55 passed, 2 skipped, 0 failed, exit 0`
+- `bash tools/track-ready.sh`: `TRACK-READY ok caa9ada6`.
+- `--uia-probe` (all rows, one process) alone five times: see HANDOFF.md.
+- The ux-accessibility review: BLOCK (HANDOFF.md).

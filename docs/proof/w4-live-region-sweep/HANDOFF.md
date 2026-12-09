@@ -41,3 +41,19 @@ guided CFD check's status line is a live region), then the proof commit.
 4. Still open from the E6 review: the announcer keeps its last message; a moved-away answer is read without its
    citations; joined messages have no sentence break; the lint credits `PlanCanvas`, `FrontElevation` and `SavedRegion` for
    rows that read StatusText.
+
+**The E8 ux-accessibility review (Adversary, one agent, no edits): BLOCK.** E8's four changes are sound as a step. The veto
+is held. To clear it, the cold rows (no walk, and Narrator confirmed running) must hear every LiveSetting element, the
+native rows included. Or a person must record a Narrator listening pass over all 14 rows and CfdCheckStatusText. A ruling
+under option (c) only records the exception.
+- Blocker (Verified): the announcer path does not reach a real reader. The eight "announcer" rows fail SC 4.1.3 under a
+  reader that did not walk to the overlay layer.
+- Major (Inferred): the gap is wider than "rows passed by announcer". The five "announces" rows also need a node that a
+  client made, and every passing row walked the window first. Add cold rows for the native rows, or state the gap as every
+  row that relies on a node.
+- Minor: a possible double read when focus stays on the CFD step, not measured. Fix: the focus row should fail when the line
+  both raised its own event and ended with focus.
+- Minor: the "Narrator on" run prints no proof that Narrator was attached. Fix: print the Narrator process and a UIA client
+  check in the cold row.
+- Minor: the quoted logs are in the session scratchpad, not in git. They reproduce with the README's commands.
+- Nit: GuidedAssistantSidebar.axaml's comment says the announcer reads the line. E8 measured it as heard by its own event.
