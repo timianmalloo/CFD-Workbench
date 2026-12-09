@@ -23356,7 +23356,7 @@ window.DOCS_INDEX = {
       "phase": "W6a groundwork (Ruling 309 D2, Ruling 310 D1 and D6)",
       "reviewBy": "2027-01-08",
       "reviewSuggested": [],
-      "summary": "Handoff for track C (session track-c-openfoam) at the context ceiling, during a quiet window. Red evidence on main 9f2dfbbe is recorded; the code for G1/G4, macOS removal, ADR-0014 and the CLI run verb is written but NOT yet built or tested (the quiet window forbade builds). The valid case has not run through the pipeline. Hand-run snappyHexMesh measurements predict the mesh gate fails on layer coverage and the layer determinant; a decision request is drafted.",
+      "summary": "Handoff for track C and C2 (session track-c-openfoam). C2 built the branch, made Core, Analysis and Cli green with the live WSL checks, and ran the valid case once through the pipeline (run c0e1bcb6): it failed the mesh gate as predicted (snappyHexMesh, mean 1.01 of 20 layers). The CFD lens recommends the Gmsh route with gate rules R1-R5; decision request req-01M9CDRATACFW5RXE9S364ZAEM waits on the owner.",
       "tags": [
         "w6a",
         "openfoam",
@@ -23380,7 +23380,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "040eb99298305168d70ca0806b4f1928ca3ec6433dec10b34f63625bc64b6f12"
+      "sourceSha256": "2d59cbf52948f09ddce1339d274641f3de8e260f6e8515466f9266ad0ebf1bdc"
     },
     {
       "id": "proof-wdf-red-first",
@@ -28999,5 +28999,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "573a4a4d2961929ba9aae54e141c27b22f8cd5632cc656cbb99846f437ca8488"
+  "graphSha256": "d43830bcd86e4fa12d94701cfd25d63110aefdc0b6960502fc9471a7f56c0a4a"
 };

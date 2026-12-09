@@ -12,13 +12,40 @@ links:
   - { to: rulings, rel: depends-on }
 review-by: "2027-01-08"
 summary: >-
-  Handoff for track C (session track-c-openfoam) at the context ceiling, during a quiet window. Red evidence on main
-  9f2dfbbe is recorded; the code for G1/G4, macOS removal, ADR-0014 and the CLI run verb is written but NOT yet built or
-  tested (the quiet window forbade builds). The valid case has not run through the pipeline. Hand-run snappyHexMesh
-  measurements predict the mesh gate fails on layer coverage and the layer determinant; a decision request is drafted.
+  Handoff for track C and C2 (session track-c-openfoam). C2 built the branch, made Core, Analysis and Cli green with the
+  live WSL checks, and ran the valid case once through the pipeline (run c0e1bcb6): it failed the mesh gate as predicted
+  (snappyHexMesh, mean 1.01 of 20 layers). The CFD lens recommends the Gmsh route with gate rules R1-R5; decision
+  request req-01M9CDRATACFW5RXE9S364ZAEM waits on the owner.
 ---
 
 # W6a track C handoff
+
+## Track C2 state (2026-12-09, session track-c-openfoam, resumed)
+
+**Built and green.** main 6c3799f7 merged (119cb158, no conflict). Core, Analysis, Cli and Desktop build in Release.
+Harnesses at 8faa09b4 with `CFDW_LIVE_WSL_SMOKE=1`: Core 1103 PASS / 3 SKIP / 0 FAIL; Analysis 388 / 1 / 0; Cli 50 / 1 / 0.
+Live lines on the laptop at 8faa09b4 (and first at 8660be69):
+`PASS CfdSubstrate_Live_OrphanScanAndTreeKillEscalation`, `PASS CfdSubstrate_Live_CancelDuringSimpleFoam_IndependentObserver`.
+Red-then-green fixes: the route manifest re-pin and C-path allowlist removal (8660be69), two Analysis oracles (92dc2885),
+the cause count (8faa09b4). `python tools/check-windows-only.py`: 0 unlisted, no C-path allowlist line.
+
+**The valid case ran once through the pipeline and failed the mesh gate, as predicted.** Run id
+`c0e1bcb6-0dad-4ba6-96d9-a86334012cc0`: `Failed / MESH-GATE-FAIL`, `convergedLabel null`. It is not a run of record.
+- Gate: FailedCheckMeshCount 3; min determinant 0.00028382873; layer coverage 20+ = 0 and 10+ = 0; mean 1.01 of 20
+  layers on 26,306 wing faces; 179,610 cells; non-ortho 55.80; skewness 2.66.
+- snappy's own `minDeterminant 0.001` removed the layers (lens, log.snappyHexMesh:1272-1274).
+- The staged `wing.stl` is byte-identical to `export example --format stl --scope half --tolerance print`.
+- Wing patch area 0.10960 m² vs half wetted 0.11103 m² (-1.28 %): the mesh cuts the sharp TE 1.23 mm short.
+- Peak RSS in the distro 814,016 KiB; the independent VmHWM sampler read 814,016 KiB.
+- The record stays in `.tmp-cfd/valid-case-20261209T031953Z/` (git-ignored; host banner).
+
+**Lens (cfd-numerical-verification-expert, PASS-WITH-CONDITIONS, advisory):** recommends (b) Gmsh prisms on a tet
+core plus gate rules R1-R5 (R3 keeps layer coverage gated and adds measured per-region coverage). It ranks (e) cfMesh
+second (installed in the distro, Verified; gmsh is not on the distro's PATH), then (a), (c), (d), (f). Corrections to
+the fixture description: the tip is a flat cap, not revolved; the root section is 14.4 mm thick.
+
+**Decision request raised:** `req-01M9CDRATACFW5RXE9S364ZAEM` to `claude-nextwaves-owner`. C2 stops until it is
+ruled. Next after the ruling: the route through the pipeline (exit item 4), the GPU arms (5), README (6), tests (7).
 
 **State at handoff (2026-12-09).** The branch is `feat/w6a-openfoam-backend` in
 `D:\Projects\CFD-Workbench-feat-w6a-openfoam-backend`. The handoff commit holds everything below.
