@@ -4017,7 +4017,7 @@ public sealed class WorkbenchController : IDisposable
             else if (command is PointCommand.RemovePoint)
                 report = $"Removed {name} point {removedNumber}. Now {result.PointsAfter} points. Largest change {change} at {where}.";
             else if (command is PointCommand.RebuildCurve)
-                report = $"Rebuilt the {name} with {result.PointsAfter} points. Largest change {change} at {where}. ⌘Z undoes it.";
+                report = $"Rebuilt the {name} with {result.PointsAfter} points. Largest change {change} at {where}. Ctrl+Z undoes it.";
             else
                 report = $"Point change applied. Max deviation {change}.";
             if (!string.IsNullOrWhiteSpace(result.Notice)) report += " " + result.Notice;

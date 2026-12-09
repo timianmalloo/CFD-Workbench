@@ -62,7 +62,7 @@ public static class ControllerShellTests
                 .GetAwaiter().GetResult() as CommitOutcome.Committed ?? throw new Exception("Twist Rebuild refused");
             if (!rebuilt.Report.StartsWith("Rebuilt the twist with 4 points.", StringComparison.Ordinal) ||
                 !rebuilt.Report.Contains(" ° at ", StringComparison.Ordinal) ||
-                !rebuilt.Report.EndsWith(" mm from root. ⌘Z undoes it.", StringComparison.Ordinal))
+                !rebuilt.Report.EndsWith(" mm from root. Ctrl+Z undoes it.", StringComparison.Ordinal))
                 throw new Exception("Rebuild report lacks the outcome, unit, or location: " + rebuilt.Report);
             if (controller.Selection is Selection.Points)
                 throw new Exception("Rebuild retained the prior point selection");
