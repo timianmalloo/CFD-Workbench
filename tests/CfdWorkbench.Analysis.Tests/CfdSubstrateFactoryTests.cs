@@ -20,6 +20,38 @@ internal static class CfdSubstrateFactoryTests
         Check("CfdSubstrateFactory_Qualify_EachRefusal_AndTheQualifiedSurvey", QualifyRule);
         Check("CfdSubstrateFactory_Production_ReadsSetupStore_BuildsLocalSubstratePerRun", ProductionFactory);
         Check("CfdSectionReferences_MatchesOnlySameDatAlphaAndReynolds", ReferenceMatch);
+        Check("CfdSectionRecipe_FingerprintPinnedPerRecipeId_ReferenceRecipeIsLiteral", RecipeFingerprint);
+    }
+
+    /// <summary>
+    /// CFD lens C2: the recipe id is a control, not a comment. Each id pins one fingerprint of what the reference depends on (the
+    /// section mesh and domain, the turbulence model, wall treatment, transition mode, inflow turbulence, iteration cap and window,
+    /// and the emitted fvSchemes and fvSolution). A change to any of them without a new id fails here; a new id needs its own
+    /// reference, because the committed reference names section-case/1 as a literal.
+    /// </summary>
+    private static readonly Dictionary<string, string> PinnedRecipeFingerprints = new(StringComparer.Ordinal)
+    {
+        ["section-case/1"] = "unpinned",
+    };
+
+    private static void RecipeFingerprint()
+    {
+        Equal("section-case/1", CfdSectionReferences.ExampleRootXfoil.Recipe, "the reference's recipe is the literal it was computed for");
+        using var session = CfdRunPipelineTests.OpenDefault();
+        var model = CfdCaseModels.Section(session, 0, OperatingPoints.Custom(7.0, 3.0, 0.5),
+            WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg));
+        var files = OpenFoamCaseEmitter.EmitCaseFiles(model);
+        string text = string.Join("\n",
+            model.EffectiveMesh.ToString(), model.EffectiveDomain.ToString(), model.TurbulenceModel.ToString(), model.WallTreatment.ToString(),
+            model.TransitionMode.ToString(), model.TurbulenceIntensity.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            model.ViscosityRatio.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            model.MaxIterations.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            model.AveragingWindowIterations.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            files["system/fvSchemes"], files["system/fvSolution"]);
+        string fingerprint = Identity.Blake3(System.Text.Encoding.UTF8.GetBytes(text));
+        Assert(PinnedRecipeFingerprints.TryGetValue(CfdCaseModels.SectionRecipe, out var pinned),
+            $"recipe {CfdCaseModels.SectionRecipe} has no pinned fingerprint (computed {fingerprint})");
+        Equal(pinned, fingerprint, $"recipe {CfdCaseModels.SectionRecipe} changed: bump CfdCaseModels.SectionRecipe and pin the new fingerprint");
     }
 
     private static HostSurveyFact Survey(bool? wsl, params WslDistroInfo[] distros) =>
