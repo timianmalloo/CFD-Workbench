@@ -27,7 +27,7 @@ public sealed record MeshSettings(
     MeshGenerator Mesher = MeshGenerator.SnappyHexMesh);
 
 /// <summary>The mesher of a case (Ruling 315): Gmsh prisms on a tetrahedral core is the valid-case route after cfMesh failed the gate; snappyHexMesh and cfMesh stay selectable.</summary>
-public enum MeshGenerator { SnappyHexMesh, CfMesh, Gmsh }
+public enum MeshGenerator { SnappyHexMesh, CfMesh, Gmsh, SectionCGrid }
 
 public sealed record PhysicsFlags(
     bool RequiresFreeSurface = false,
@@ -86,11 +86,15 @@ public sealed record TypedCaseModel(
     double CdHalfBandCap = 2e-4,
     double ResidualDropTarget = 1e-3,
     double TeFloorMm = 0.3,
-    PhysicsFlags? Physics = null)
+    PhysicsFlags? Physics = null,
+    SectionCase? Section = null)
 {
     public DomainExtents EffectiveDomain => Domain ?? new DomainExtents();
     public MeshSettings EffectiveMesh => Mesh ?? new MeshSettings();
     public PhysicsFlags EffectivePhysics => Physics ?? new PhysicsFlags();
+
+    /// <summary>The forceCoeffs Aref. Red stub.</summary>
+    public double ForceReferenceArea => Reference.SRef * 0.5;
 
     /// <summary>Validates all numeric parameters are finite and physically positive before emission (M4).</summary>
     public void ValidateInputs()

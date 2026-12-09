@@ -30,6 +30,8 @@ internal static class CfdSubstrateHonestyTests
         Check("CfdSubstrate_MeshStep_CfMesh_FeatureEdgesThenCartesianMeshThenCheckMesh", MeshStepCfMesh);
         Check("CfdSubstrate_MeshStep_CfMesh_TerminatedAtExitZero_IsAFailedMesh", MeshStepCfMeshTerminated);
         Check("CfdSubstrate_MeshStep_Gmsh_GmshThenGmshToFoamThenPatchTypesThenCheckMesh", MeshStepGmsh);
+        Check("CfdSubstrate_Pipeline_Section2D_StagesProductDatAndSectionSurface", StagesSection);
+        Check("CfdSubstrate_MeshStep_Section2D_BlockMeshOnlyThenCheckMesh", MeshStepSection);
         Check("CfdSubstrate_PeakRss_ReadInsideDistro_NotRecordedWhenAbsent", PeakRssInsideDistro);
         Check("CfdSubstrate_RefusesNonOpenFoamBackend_TypedCode", RefusesNonOpenFoamBackend);
         Check("CfdSubstrate_DefaultDistro_IsQualifiedArm64", DefaultDistroIsQualified);
@@ -373,6 +375,77 @@ internal static class CfdSubstrateHonestyTests
             string written = File.ReadAllText(Path.Combine(stage.CaseDirectory, "constant", "polyMesh", "boundary"));
             Equal(true, written.Contains("type            wall;", StringComparison.Ordinal) && written.Contains("type            symmetry;", StringComparison.Ordinal),
                 "the patch types are set before checkMesh");
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    /// <summary>The 2D-section model of the open design's root station (Ruling 317), built the way the CLI builds it.</summary>
+    internal static TypedCaseModel SectionModel(AuthoringSession session)
+    {
+        var (section, _) = CfdCasePipelineService.BuildSection(session, 0);
+        var sample = CfdRunPipelineTests.BuildSampleModel(session);
+        return sample with
+        {
+            Section = section,
+            Reference = new RunReference(section.ChordMeters * section.DepthMeters, section.DepthMeters, section.ChordMeters, "frame origin", "body"),
+            Bounds = new WingBounds(0.0, section.ChordMeters, 0.0, section.DepthMeters, -0.02, 0.02),
+            Mesh = sample.EffectiveMesh with { Mesher = MeshGenerator.SectionCGrid, FirstLayerHeightMeters = 2.5e-6 }
+        };
+    }
+
+    private static void StagesSection()
+    {
+        string root = NewRoot("section");
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = SectionModel(session);
+            var substrate = new CfdRunPipelineTests.FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+            new CfdCasePipelineService(session, substrate).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+
+            // The independent oracle: the product's own .dat of the accepted revision at the root, as Export writes it.
+            var snapshot = session.Snapshot();
+            var inspection = session.InspectAccepted();
+            double eta = inspection.Authored.Assignments[0].Eta;
+            byte[] expected = DatExport.Build(snapshot.Source, inspection.Authored.Name ?? "foil", 0, StationNames.Of(0, eta),
+                DatShape.AtStation, DatOrder.Selig, 201, session.RevisionOf(snapshot.AcceptedId).Ordinal).Bytes;
+            string dat = Path.Combine(substrate.LastCaseDirectory!, "constant", "section.dat");
+            Equal(true, File.Exists(dat), "constant/section.dat staged by the pipeline");
+            Equal(Identity.Blake3(expected), Identity.Blake3(File.ReadAllBytes(dat)), "section.dat BLAKE3 = the Export .dat");
+            Equal(Identity.Blake3(expected), model.Section!.DatBlake3, "the model names the same .dat");
+
+            // The R5 reference is the section's ribbon, not the 3D half wing.
+            byte[] wing = File.ReadAllBytes(Path.Combine(substrate.LastCaseDirectory!, "constant", "triSurface", "wing.stl"));
+            Equal(Identity.Blake3(SectionCase.BuildRibbonStl(model.Section)), Identity.Blake3(wing), "wing.stl is the section ribbon");
+
+            // A section from another revision is refused before staging.
+            var stale = model with { Section = model.Section with { DatBlake3 = new string('0', 64) } };
+            var outcome = new CfdCasePipelineService(session, substrate).ExecuteAsync(stale, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+            Equal("CFD-SECTION-MISMATCH", outcome.Run.Events[^1].Code, "a stale section is refused, typed");
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    private static void MeshStepSection()
+    {
+        string root = NewRoot("section-mesh");
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = SectionModel(session);
+            var seen = new List<ProcessRunRequest>();
+            var runner = new ScriptedRunner(req =>
+            {
+                seen.Add(req);
+                return new ProcessRunResult(0, "End\n", "\tMaximum resident set size (kbytes): 1000\n", false, false, 5);
+            });
+            var substrate = new LocalCfdRunSubstrate(root, runner, SetupOs.Windows, Distro);
+            var stage = substrate.StageCaseAsync(model, OpenFoamCaseEmitter.EmitCaseFiles(model), CancellationToken.None).GetAwaiter().GetResult();
+            substrate.ExecuteStepAsync(new SubstrateStepRequest(model.ComputeCaseKey(), stage.CaseDirectory, stage.HomeDirectory,
+                CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Mesh), CancellationToken.None).GetAwaiter().GetResult();
+            string[] names = ["gmshToFoam", "/usr/bin/gmsh", "checkMesh", "blockMesh", "snappyHexMesh", "cartesianMesh"];
+            string[] apps = [.. seen.Select(r => names.FirstOrDefault(a => r.Arguments.Contains(a)) ?? "?")];
+            Equal("blockMesh,checkMesh", string.Join(",", apps), "2D section mesh step apps in order");
         }
         finally { DeleteRoot(root); }
     }

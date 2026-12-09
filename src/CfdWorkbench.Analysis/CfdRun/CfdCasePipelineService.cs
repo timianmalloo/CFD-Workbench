@@ -56,6 +56,10 @@ public sealed class CfdCasePipelineService
         return StlExport.Build(snapshot.Source, name, revision, StlScope.Half, StlExport.PrintMm);
     }
 
+    /// <summary>The 2D section of the accepted revision at <paramref name="station"/>. Red stub.</summary>
+    public static (SectionCase Section, byte[] Dat) BuildSection(AuthoringSession session, int station) =>
+        throw new NotImplementedException("section not built");
+
     public async Task<CfdPipelineOutcome> ExecuteAsync(
         TypedCaseModel model,
         BackendCapability capability,
