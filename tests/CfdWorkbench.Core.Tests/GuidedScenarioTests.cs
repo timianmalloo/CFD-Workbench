@@ -53,7 +53,21 @@ internal static class GuidedScenarioTests
 
     private static GeometryEditDraftSpec Draft(params GeometryEditOp[] ops) => new("guided-test", "rev-base", ops, [], false, true, null);
 
-    private static CadEditPreview Preview(byte[] bytes, params GeometryEditOp[] ops) => GuidedAssistantCompiler.Preview(bytes, "rev-base", Draft(ops));
+    private static CadEditPreview Preview(byte[] bytes, params GeometryEditOp[] ops)
+    {
+        var preview = GuidedAssistantCompiler.Preview(bytes, "rev-base", Draft(ops));
+        if (preview.Succeeded) Commits(bytes, preview.CandidateSourceBytes!);
+        return preview;
+    }
+
+    // Review B3: what the preview admits, the commit admits; the committed bytes are the previewed bytes.
+    private static void Commits(byte[] basis, byte[] candidate)
+    {
+        using var session = new AuthoringSession { StationGrid = FastGrid };
+        session.Open(basis, Guid.NewGuid().ToString("D"), true);
+        session.CommitAssistantEdit(Guid.NewGuid().ToString("D"), session.Snapshot().AcceptedId, candidate);
+        Must(session.Snapshot().Source.AsSpan().SequenceEqual(candidate), "committed bytes are the previewed bytes");
+    }
 
     // A literal shown to the given decimals; prints the observed value so a reviewer can see it in the log.
     private static void Lit(string name, double expected, double actual, int decimals)
