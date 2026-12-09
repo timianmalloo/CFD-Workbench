@@ -25,11 +25,15 @@ public static class GuidedAssistantCompiler
             double? limitMm = refused.LimitMeters is { } limit ? Math.Floor(limit * 1e4) / 10.0 : null;
             string? rail = refused.LimitRail ?? (refused.Kind == GeometryEditOpKind.SetTipCornerRadius ? draft.Operations[refused.Index].Rail : null);
             GeometryEditDraftSpec? repair = limitMm is { } mm && rail is not null ? Repair(draft, refused, rail, mm) : null;
+            if (repair is not null && !AssistantEditPlanner.Plan(baseBytes, repair).Admitted) (limitMm, repair) = (null, null);
             return Refused(draft, refused.RefusalCode!, refused.Detail, before, drift: false, limitMm, repair, options);
         }
 
-        var after = GuidedEditCompiler.Estimates(plan.Bytes);
         var parsed = FoilSource.Parse(plan.Bytes);
+        var assessment = Geometry.Assess(parsed);
+        if (assessment.Status != GeometryStatus.Certified)
+            return Refused(draft, assessment.Code, assessment.Reason + " Nothing changed.", before, drift: false, null, null, options);
+        var after = GuidedEditCompiler.Estimates(plan.Bytes);
         return new CadEditPreview(draft.ProposalId, draft.BaseAcceptedId, Succeeded: true, BaseDriftDetected: false, AcceptAllowed: true,
             ErrorCode: null, ErrorMessage: null, MaxFeasibleLimitMm: null, RepairDraft: null,
             CandidateSourceBytes: plan.Bytes, CandidateSurfaceHash: parsed.SourceHash, CandidateFoilDslVersion: parsed.Definition?.Version,

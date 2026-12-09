@@ -28,7 +28,7 @@ internal static class GuidedEditCompiler
         GeometryEditOpKind.SetTipCap => (FoilSource.PatchTipCap(bytes, op.TipMode ?? "", op.CapRatio), $"tip cap {op.TipMode}"),
         GeometryEditOpKind.SetDrivingDimension => (SetDimension(bytes, op), DimensionDetail(op)),
         GeometryEditOpKind.AdjustRailSweep => (AdmitRailEdit(SweepBytes(bytes, op)),
-            $"{op.Rail} edge swept by {Required(op.SweepDeltaDeg).ToString("0.##", CultureInfo.InvariantCulture)} deg"),
+            $"{op.Rail} edge tip moved {(Required(op.SweepDeltaDeg) >= 0 ? "aft" : "forward")} by tan({Required(op.SweepDeltaDeg).ToString("0.##", CultureInfo.InvariantCulture)} deg) of the half span"),
         GeometryEditOpKind.TuneSectionProfile => (ProfileBytes(bytes, op), $"section {op.ProfileId} from {Pct(op.EtaStart)} to {Pct(op.EtaEnd)}"),
         _ => throw new ContractError("AI-OP-UNSUPPORTED", $"Unsupported edit '{op.Kind}'. Nothing changed.")
     };
@@ -98,7 +98,8 @@ internal static class GuidedEditCompiler
         var leading = Channels.View(bytes, "leading", "Accepted", 0).Points;
         var trailing = Channels.View(bytes, "trailing", "Accepted", 0).Points;
         double leRoot = leading.MinBy(p => p.Eta)!.Ordinate, teRoot = trailing.MinBy(p => p.Eta)!.Ordinate;
-        double reference = leRoot + 0.25 * (teRoot - leRoot);
+        // About the root leading edge: it is the outline's datum and Geometry.Assess requires it at zero (Ruling 311 Q3 review B1).
+        double reference = leRoot;
         var edits = leading.Select(p => ("leading", p.Id, reference + k * (p.Ordinate - reference)))
             .Concat(trailing.Select(p => ("trailing", p.Id, reference + k * (p.Ordinate - reference)))).ToList();
         return FoilSource.PatchControlValues(bytes, edits);
@@ -115,6 +116,9 @@ internal static class GuidedEditCompiler
         var root = sheared.MinBy(p => p.Eta);
         var tip = sheared.MaxBy(p => p.Eta);
         var edits = sheared.Select(p => (rail, p.Id, p.Value + straighten * (root.Value + (tip.Value - root.Value) * (p.Eta - root.Eta) / (tip.Eta - root.Eta) - p.Value))).ToList();
+        // The root_mirror lock (Geometry.Assess: Points[0] == Points[1]) holds the root tangent; the second control value follows the root.
+        if (Definition(bytes).Locks.Any(item => item.Kind == "root_mirror" && item.Channel.Text == rail))
+            edits[1] = (rail, edits[1].Id, edits[0].Item3);
         return FoilSource.PatchControlValues(bytes, edits);
     }
 
@@ -154,7 +158,10 @@ internal static class GuidedEditCompiler
             try { TipCornerMath.Effective(definition); }
             catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode)
             {
-                string rail = corners.Leading > TipCornerMath.MaxRadiusMeters(definition, "leading") ? "leading" : "trailing";
+                string? rail = new[] { "leading", "trailing" }.FirstOrDefault(r =>
+                    TipCornerMath.MaxRadiusMeters(definition, r) is var max && max > 0 && corners.For(r) > max);
+                if (rail is null)
+                    throw new ContractError(TipCornerMath.BoundsCode, "The tip corners would no longer fit. Keep the outline. Nothing changed.");
                 double limit = TipCornerMath.MaxRadiusMeters(definition, rail);
                 var refusal = new ContractError(TipCornerMath.BoundsCode,
                     $"The {rail} tip corner ({Mm(corners.For(rail))}) would no longer fit. Use {Mm(Math.Floor(limit * 1e4) / 1e4)}, or keep the outline. Nothing changed.");

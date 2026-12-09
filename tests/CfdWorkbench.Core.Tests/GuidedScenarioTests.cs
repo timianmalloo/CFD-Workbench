@@ -194,8 +194,8 @@ internal static class GuidedScenarioTests
         Equal(before.SpanMeters, after.SpanMeters);
         Equal(CornersClause(baseline), CornersClause(preview.CandidateSourceBytes!));
         Invariants(after, preview.CandidateSourceBytes!);
-        Lit("gai07.area_cm2", 1151.0, after.AreaSquareMeters * 1e4, 1);
-        Lit("gai07.ar", 7.04, after.AspectRatio, 2);
+        Lit("gai07.area_cm2", 1149.0, after.AreaSquareMeters * 1e4, 1);
+        Lit("gai07.ar", 7.05, after.AspectRatio, 2);
         Lit("gai07.flat_mm", 114.63, GuidedEditCompiler.TipFlatEdgeMeters(preview.CandidateSourceBytes!) * 1000, 2);
     }
 
