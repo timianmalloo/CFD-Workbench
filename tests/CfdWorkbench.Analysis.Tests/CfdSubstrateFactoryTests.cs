@@ -74,12 +74,17 @@ internal static class CfdSubstrateFactoryTests
     {
         var reference = CfdSectionReferences.ExampleRootXfoil;
         var water = WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg);
-        CfdRunRecord Run(string dat, double alpha, double speed) => new(
+        var t = DateTimeOffset.UnixEpoch;
+        IReadOnlyList<CfdRunStateEvent> completed = [CfdRunStateMachine.CreatePending("0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e", t)];
+        foreach (var state in new[] { CfdRunState.Readiness, CfdRunState.Meshing, CfdRunState.MeshGate, CfdRunState.Solving, CfdRunState.Harvesting, CfdRunState.Completed })
+            completed = CfdRunStateMachine.AppendEvent(completed, state, t);
+        var gate = new MeshGateResult(true, "wall-resolved", 53.5, 1.57, 1.57, 6.8e-12, 1.1e-4, 2.2e-5, 1.0, 1.0, [], 0.92, 0.92, false, []);
+        CfdRunRecord Run(string dat, double alpha, double speed, double cd = 0.012321, string? recipe = CfdCaseModels.SectionRecipe) => new(
             "r", null, null, 0, "k", "", "h", null, CfdCaseModels.OpenFoamPin,
             new RunInputs("a", "s", [], "e", "rule-a/1"), water, OperatingPoints.Custom(speed, alpha, 0.5),
-            new RunReference(0.00144, 0.012, 0.12, "o", "x"), null,
-            new ResidualSummary(1e-5, 0.32081, 0.012321, 0, 1e-4, 1e-6, 1e-3, 2e-4, 200, 0, false, true),
-            new CfdRunResources(null, 1, 0, null, null), null, [], new CfdSectionSummary("root", 0, 0.12, 0.012, 0, dat));
+            new RunReference(0.00144, 0.012, 0.12, "o", "x"), gate,
+            new ResidualSummary(1e-5, 0.32081, cd, 0, 1e-4, 1e-6, 1e-3, 2e-4, 200, 0, false, true),
+            new CfdRunResources(null, 1, 0, null, null), null, completed, new CfdSectionSummary("root", 0, 0.12, 0.012, 0, dat, recipe));
 
         var match = CfdSectionReferences.Compare(Run(reference.DatBlake3, 3.0, 7.0));
         Assert(match is not null, $"the receipt case matches (Re {CfdSectionReferences.Reynolds(Run(reference.DatBlake3, 3.0, 7.0)):0})");
@@ -90,6 +95,24 @@ internal static class CfdSubstrateFactoryTests
         Assert(CfdSectionReferences.Compare(Run(reference.DatBlake3, 2.0, 7.0)) is null, "other angle: no reference");
         Assert(CfdSectionReferences.Compare(Run(reference.DatBlake3, 3.0, 5.14)) is null, "other Reynolds number: no reference");
         Assert(CfdSectionReferences.Compare(Run(reference.DatBlake3, 3.0, 7.0) with { Section = null }) is null, "a wing run: no reference");
+
+        // CFD lens C2: the case recipe must match; a record with no recipe fails closed (never a guessed backfill).
+        Assert(CfdSectionReferences.Compare(Run(reference.DatBlake3, 3.0, 7.0, recipe: null)) is null, "no recipe: no reference");
+        Assert(CfdSectionReferences.Compare(Run(reference.DatBlake3, 3.0, 7.0, recipe: "section-case/0")) is null, "other recipe: no reference");
+
+        // CFD lens C1: compared only when the run completed, met its criterion before the limit, and passed the mesh gate.
+        var good = Run(reference.DatBlake3, 3.0, 7.0);
+        Assert(CfdSectionReferences.IsComparable(good), "the receipt case is comparable");
+        var notMet = good with { Events = CfdRunStateMachine.AppendEvent(completed.Take(completed.Count - 1).ToList(), CfdRunState.CompletedResidualNotMet, t),
+            ResidualSummary = good.ResidualSummary! with { CriterionMet = false } };
+        Assert(!CfdSectionReferences.IsComparable(notMet) && CfdSectionReferences.Compare(notMet) is null, "residual not met: not compared");
+        Assert(CfdSectionReferences.Compare(good with { ResidualSummary = good.ResidualSummary! with { RanToIterationLimit = true } }) is null, "ran to the limit: not compared");
+        Assert(CfdSectionReferences.Compare(good with { MeshGate = gate with { Passed = false } }) is null, "gate failed: not compared");
+        Assert(CfdSectionReferences.Compare(good with { MeshGate = null }) is null, "no gate: not compared");
+
+        // Lens F8: the outside-the-band branch.
+        var outside = CfdSectionReferences.Compare(Run(reference.DatBlake3, 3.0, 7.0, cd: 0.0140));
+        Assert(outside is { ClInBand: true, CdInBand: false }, "Cd 0.0140 is outside the ±10 % band");
     }
 
     private static void Equal<T>(T expected, T actual, string what)

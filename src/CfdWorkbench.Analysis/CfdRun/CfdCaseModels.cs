@@ -14,6 +14,12 @@ public static class CfdCaseModels
 
     private static readonly CfdBackendPin Su2Pin = new("su2", "v8.5.0", "win-native", "su2-8.5.0", new string('0', 64), true);
 
+    /// <summary>
+    /// The 2D-section case recipe (CFD lens C2): <see cref="SectionMesh"/>, <see cref="SectionDomain"/>, Spalart-Allmaras fully
+    /// turbulent, wall-resolved, the emitter's schemes. Bump it on any change to those, so a reference keyed to it stops matching.
+    /// </summary>
+    public const string SectionRecipe = "section-case/1";
+
     /// <summary>The 2D case's iteration cap: endTime. 'Converged' needs SIMPLE's residualControl to stop it before this.</summary>
     public const int SectionMaxIterations = 6000;
 

@@ -134,10 +134,31 @@ public static class RunFromProductTests
             Require(Text(view, "CaseLabelText") == "2D section case - root station, one cell deep, one mesh. Not the wing.",
                 $"lens label words: '{Text(view, "CaseLabelText")}'");
             string cl = Text(view, "ReferenceClText"), cd = Text(view, "ReferenceCdText");
-            Require(cl == "Cl 0.3208 · reference 0.3211 (XFOIL 6.99, transition fixed at 1 % chord) · -0.09 % · inside the ±5 % band",
+            Require(cl == "Cl 0.32081 · reference 0.3211 (XFOIL 6.99, transition fixed at 1 % chord; code-to-code) · -0.09 % · inside the ±5 % band",
                 $"Cl line: '{cl}'");
-            Require(cd == "Cd 0.01232 · reference 0.01216 (XFOIL 6.99, transition fixed at 1 % chord) · +1.32 % · inside the ±10 % band",
+            Require(cd == "Cd 0.0123210 · reference 0.01216 (XFOIL 6.99, transition fixed at 1 % chord; code-to-code) · +1.32 % · inside the ±10 % band",
                 $"Cd line: '{cd}'");
+            // CFD lens F4: a section run's coefficients are lower-case section coefficients; the moment is about the leading edge.
+            Require(Text(view, "ForcesClText").StartsWith("Cl (window mean): ", StringComparison.Ordinal), $"Cl cell: '{Text(view, "ForcesClText")}'");
+            Require(Text(view, "ForcesCmText").StartsWith("Cm about the leading edge (window mean): ", StringComparison.Ordinal), $"Cm cell: '{Text(view, "ForcesCmText")}'");
+
+            // CFD lens C1: a run that did not converge is never compared with the reference.
+            var notMet = SectionRecord(controller, reference.DatBlake3, cl: 0.32081, cd: 0.012321, wallMs: 1000, converged: false);
+            controller.RecordCfdRun(notMet);
+            view.RefreshFromController();
+            view.SelectRun(notMet.RunId);
+            Settle(window);
+            Require(Text(view, "ReferenceClText") == RunCopy.NotComparedWithReference, $"not-compared line: '{Text(view, "ReferenceClText")}'");
+            Require(!Need<TextBlock>(view, "ReferenceCdText").IsVisible, "no Cd deviation line on a run that did not converge");
+
+            // CFD lens F5: a twisted station says the twist is not applied.
+            var twisted = SectionRecord(controller, reference.DatBlake3, cl: 0.32081, cd: 0.012321, wallMs: 1000, twistDeg: 2.0);
+            controller.RecordCfdRun(twisted);
+            view.RefreshFromController();
+            view.SelectRun(twisted.RunId);
+            Settle(window);
+            Require(Text(view, "CaseLabelText") == "2D section case - root station, one cell deep, one mesh. Not the wing. Flow angle is the case alpha; the station's 2° twist is not applied.",
+                $"twisted label: '{Text(view, "CaseLabelText")}'");
 
             var other = SectionRecord(controller, new string('9', 64), cl: 0.3, cd: 0.012, wallMs: 1000);
             controller.RecordCfdRun(other);
@@ -231,15 +252,18 @@ public static class RunFromProductTests
     }
 
     /// <summary>A sealed, completed root 2D-section run at the receipt case's conditions with the given section bytes and coefficients.</summary>
-    private static CfdRunRecord SectionRecord(WorkbenchController controller, string datBlake3, double cl, double cd, double wallMs, double? cpuSeconds = null)
+    private static CfdRunRecord SectionRecord(WorkbenchController controller, string datBlake3, double cl, double cd, double wallMs,
+        double? cpuSeconds = null, bool converged = true, double twistDeg = 0.0)
     {
         var snap = controller.ActiveSession.Snapshot();
         string runId = Guid.NewGuid().ToString("D");
         var t = DateTimeOffset.UtcNow;
         IReadOnlyList<CfdRunStateEvent> events = [CfdRunStateMachine.CreatePending(runId, t)];
-        foreach (var state in new[] { CfdRunState.Readiness, CfdRunState.Meshing, CfdRunState.MeshGate, CfdRunState.Solving, CfdRunState.Harvesting, CfdRunState.Completed })
+        foreach (var state in new[] { CfdRunState.Readiness, CfdRunState.Meshing, CfdRunState.MeshGate, CfdRunState.Solving, CfdRunState.Harvesting,
+                     converged ? CfdRunState.Completed : CfdRunState.CompletedResidualNotMet })
             events = CfdRunStateMachine.AppendEvent(events, state, t);
-        var residuals = new ResidualSummary(9.94e-6, cl, cd, 0.0, 1.21e-4, 2.77e-6, 1e-3, 2e-4, 200, 0, RanToIterationLimit: false, CriterionMet: true);
+        var residuals = new ResidualSummary(9.94e-6, cl, cd, 0.0, 1.21e-4, 2.77e-6, 1e-3, 2e-4, 200, 0, RanToIterationLimit: false, CriterionMet: converged);
+        var gate = new MeshGateResult(true, "wall-resolved", 53.5, 1.57, 1.57, 6.8e-12, 1.1e-4, 2.2e-5, 1.0, 1.0, [], 0.92, 0.92, false, []);
         var inputs = new RunInputs(snap.AcceptedId, snap.SurfaceHash, [new string('a', 64)], "cfdw-cv/2", "rule-a/1");
         var water = WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg);
         var op = OperatingPoints.Custom(7.0, 3.0, 0.5);
@@ -249,8 +273,8 @@ public static class RunFromProductTests
             runId, null, null, 0, key, "", caseModelHash, new string('c', 64),
             CfdCaseModels.OpenFoamPin, inputs, water, op,
             new RunReference(0.12 * 0.012, 0.012, 0.12, "root-le", "x-aft,y-stbd,z-up"),
-            null, residuals, new CfdRunResources(75_078, 1, wallMs, cpuSeconds, null), null, events,
-            new CfdSectionSummary("Root", 0.0, 0.12, 0.012, 0.0, datBlake3)));
+            gate, residuals, new CfdRunResources(75_078, 1, wallMs, cpuSeconds, null), null, events,
+            new CfdSectionSummary("Root", 0.0, 0.12, 0.012, twistDeg, datBlake3, CfdCaseModels.SectionRecipe)));
     }
 
     private static void Click(Button button) =>

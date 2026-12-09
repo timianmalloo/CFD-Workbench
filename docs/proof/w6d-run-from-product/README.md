@@ -13,9 +13,10 @@ links:
 review-by: "2027-01-08"
 summary: >-
   The Desktop Run area builds the production LocalCfdRunSubstrate through a factory (no test hook) and runs the Ruling 317
-  2D section case. Live run 4b49dbe1, launched by the real Run button, passed R1-R5, converged at iteration 1614, and
-  matched run f2ced503 to the printed digits: Cl 0.32081 (-0.09 % against XFOIL 6.99), Cd 0.012321 (+1.33 %), inside the
-  band the CFD lens fixed before the run. A 2D section case, single mesh; never the wing.
+  2D section case. Live run 4b49dbe1, launched by the real Run button, passed R1-R5 and converged at iteration 1614.
+  Final iteration: Cl 0.320913, Cd 0.0123188 (f2ced503: 0.32091, 0.012319). 200-iteration window mean, which the record
+  holds and the Run area shows: Cl 0.320809 (-0.09 % against XFOIL 6.99), Cd 0.01232117 (+1.33 %) (f2ced503: 0.32081,
+  0.012321). Inside the band the CFD lens fixed before the run. A 2D section case, single mesh; never the wing.
 ---
 
 # W6 track R: the valid case runs from the product
@@ -23,7 +24,8 @@ summary: >-
 **Result first.** Run `4b49dbe1-da66-433f-b222-76e0c7006121` was launched through the Desktop Run area's real Run button,
 on the product path: `RunWorkspaceView.SubstrateFactory` is the production `LocalCfdRunSubstrateFactory`, which built a
 `LocalCfdRunSubstrate` in the distro `cfdw-openfoam2512-arm64`. No test hook was set. The run passed the unchanged R1-R5
-gate, converged, and gave the same coefficients as the CLI receipt run `f2ced503`. **It is a 2D section case at the root
+gate and converged. Its coefficients equal the CLI receipt run `f2ced503`'s to the digits the receipts print, when the
+same quantity is compared: final iteration with final iteration, window mean with window mean (table below). **It is a 2D section case at the root
 station, on one mesh. It is not the wing.**
 
 ## Reproduce
@@ -48,8 +50,18 @@ factory stages under `%LOCALAPPDATA%\CFD Workbench\cfd-runs`, as the product doe
 | Solver build | `_bd2b6720-20260127 OPENFOAM=2512` | same |
 | SIMPLE | converged in 1614 iterations | converged in 1614 iterations |
 | Max initial-residual ratio (window) | 9.941e-06 | 9.94e-6 |
-| Cl, window mean | 0.320809 | 0.32081 |
-| Cd, window mean | 0.01232117 | 0.012321 |
+| Cl, final iteration (`postProcessing/forceCoeffs/0/coefficient.dat`, time 1614) | 0.320912968 | 0.32091 |
+| Cd, final iteration (same file) | 0.0123188172 | 0.012319 |
+| Cl, window mean (200 iterations; the record and the Run area) | 0.320809 | 0.32081 |
+| Cd, window mean (same window) | 0.01232117 | 0.012321 |
+
+The final value and the window mean differ by about 0.0001 in Cl (0.03 %) in both runs. That is the averaging window, not
+a difference between the runs: the receipts' Cl 0.32091 is the final iteration, and 0.32081 is the window mean. The
+receipts print five significant figures, so the two runs agree to that resolution and no further; this run's extra digits
+are not compared. Inferred cause of the agreement: the same section bytes, mesh, schemes and build, and a deterministic
+single-rank solve (the receipts record the same determinism between `f8d4f98d` and `f2ced503`). Code changed since
+`a44d1cfe` (lens F2-F4 harvester fixes, this track's builder move) touches the record's labels and resources, not the
+coefficients.
 | Solve wall time | 277.5 s (one rank, track E5's Desktop checks on the machine) | 260.9 s |
 
 ## What the Run area shows for this run (read from the screen's text blocks)
@@ -59,8 +71,8 @@ factory stages under `%LOCALAPPDATA%\CFD Workbench\cfd-runs`, as the product doe
 - `Cl 0.3208 · reference 0.3211 (XFOIL 6.99, transition fixed at 1 % chord) · -0.09 % · inside the ±5 % band`
 - `Cd 0.01232 · reference 0.01216 (XFOIL 6.99, transition fixed at 1 % chord) · +1.33 % · inside the ±10 % band`
 
-The deviation uses the window mean (the value the record holds). The receipts quote the final iteration: -0.06 % and
-+1.31 %. The reference applies only to the same section bytes, the same angle, and a Reynolds number within 0.1 %
+The deviation uses the window mean (the value the record holds): -0.09 % and +1.33 %. On the final iteration this run
+gives -0.06 % and +1.31 %, the same as the receipts, which quote the final iteration. The reference applies only to the same section bytes, the same angle, and a Reynolds number within 0.1 %
 (`CfdSectionReferences`); any other 2D section run reads "No independent reference for this case, so no deviation is shown."
 
 ## FR-009: what changed

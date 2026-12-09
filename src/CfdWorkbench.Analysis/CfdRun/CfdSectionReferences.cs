@@ -46,6 +46,9 @@ public static class CfdSectionReferences
         return run.Section is { } s && run.Water.Nu > 0 ? run.Op.Speed * s.ChordMeters / run.Water.Nu : null;
     }
 
+    /// <summary>Whether a run may be compared with a reference at all.</summary>
+    public static bool IsComparable(CfdRunRecord run) => run?.Section is not null;
+
     /// <summary>The comparison for a 2D-section run with window-mean coefficients and a matching reference, else null.</summary>
     public static SectionReferenceComparison? Compare(CfdRunRecord run)
     {

@@ -3,8 +3,13 @@ using System.Text;
 
 namespace CfdWorkbench.Core.CfdRun;
 
-/// <summary>What a run record says about a 2D-section case (Ruling 317): the station, its chord and depth, the .dat it came from.</summary>
-public sealed record CfdSectionSummary(string Station, double Eta, double ChordMeters, double DepthMeters, double TwistDegrees, string DatBlake3);
+/// <summary>
+/// What a run record says about a 2D-section case (Ruling 317): the station, its chord and depth, the .dat it came from, and the
+/// case recipe id (mesh, domain, turbulence model, wall treatment, schemes) a reference must match. Older records have no recipe;
+/// it is omitted when null, so their seals still verify.
+/// </summary>
+public sealed record CfdSectionSummary(string Station, double Eta, double ChordMeters, double DepthMeters, double TwistDegrees, string DatBlake3,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Recipe = null);
 
 /// <summary>
 /// The 2D-section valid case (Ruling 317; Ruling 315 fallback d). The section is the product's own .dat of one station of
@@ -44,7 +49,10 @@ public sealed record SectionCase(string Station, double Eta, double ChordMeters,
     /// <summary>The far-field cell over and under the trailing edge, in chords (Flagged).</summary>
     public const double FarTrailingEdgeCellChords = 0.02;
 
-    public CfdSectionSummary Summary => new(Station, Eta, ChordMeters, DepthMeters, TwistDegrees, DatBlake3);
+    /// <summary>The case recipe id the run record carries (the builder sets it); not part of the case hash.</summary>
+    public string? Recipe { get; init; }
+
+    public CfdSectionSummary Summary => new(Station, Eta, ChordMeters, DepthMeters, TwistDegrees, DatBlake3, Recipe);
 
     /// <summary>The closed polyline in metres (x, z): the trailing edge, over the top to the nose, back under to the trailing edge.</summary>
     public IReadOnlyList<(double X, double Z)> Loop()

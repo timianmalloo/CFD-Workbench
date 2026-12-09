@@ -23671,7 +23671,7 @@ window.DOCS_INDEX = {
       "phase": "W6 round 3 (Ruling 310 D6 and D7, Ruling 317)",
       "reviewBy": "2027-01-08",
       "reviewSuggested": [],
-      "summary": "The Desktop Run area builds the production LocalCfdRunSubstrate through a factory (no test hook) and runs the Ruling 317 2D section case. Live run 4b49dbe1, launched by the real Run button, passed R1-R5, converged at iteration 1614, and matched run f2ced503 to the printed digits: Cl 0.32081 (-0.09 % against XFOIL 6.99), Cd 0.012321 (+1.33 %), inside the band the CFD lens fixed before the run. A 2D section case, single mesh; never the wing.",
+      "summary": "The Desktop Run area builds the production LocalCfdRunSubstrate through a factory (no test hook) and runs the Ruling 317 2D section case. Live run 4b49dbe1, launched by the real Run button, passed R1-R5 and converged at iteration 1614. Final iteration: Cl 0.320913, Cd 0.0123188 (f2ced503: 0.32091, 0.012319). 200-iteration window mean, which the record holds and the Run area shows: Cl 0.320809 (-0.09 % against XFOIL 6.99), Cd 0.01232117 (+1.33 %) (f2ced503: 0.32081, 0.012321). Inside the band the CFD lens fixed before the run. A 2D section case, single mesh; never the wing.",
       "tags": [
         "w6",
         "openfoam",
@@ -23696,7 +23696,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3a363d9be4658c9e0bfc7f8a5364f2dd573bb26820db000f87253ecad520b11e"
+      "sourceSha256": "f221f073b61660ba8a76e0b1e9e67ec4a4d37f277f7998bbb6f2eefeca27df4c"
     },
     {
       "id": "proof-wdf-red-first",
@@ -29323,5 +29323,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "a7192b5d810ac9c6df6754a95d679ed05e46d775ec9629a267aa4d60cf28ae18"
+  "graphSha256": "4a857f3d98c1d247cfed83ab86d29edcea12d4fa59134b0edfc8b44395ff05ed"
 };
