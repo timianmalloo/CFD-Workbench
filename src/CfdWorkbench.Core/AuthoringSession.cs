@@ -445,6 +445,46 @@ public sealed class AuthoringSession : IDisposable
         Run("apply", () => ApplyGroupValueCore(operationId, command), editKind: command?.Mode == GroupValueMode.SetTo ? "group-set" : "group-move");
     public PointOutcome ApplyPointCommand(string operationId, PointCommand command) =>
         Run("apply", () => ApplyPointCommandCore(operationId, command), editKind: PointEditKind(command));
+    /// <summary>
+    /// Commits exactly <paramref name="candidate"/>, the bytes <see cref="Assistant.AssistantEditPlanner"/> computed from the accepted
+    /// revision <paramref name="baseAcceptedId"/> (FR-002, G7), as one accepted row: one undo step restores the base bytes. Every refusal
+    /// keeps the accepted bytes: <c>AI-BASE-DRIFT</c> when the accepted revision is no longer the base, <c>AI-NO-OP</c> for the base
+    /// bytes themselves, and the admission and tip-chord codes every edit meets.
+    /// </summary>
+    public string CommitAssistantEdit(string operationId, string baseAcceptedId, byte[] candidate) =>
+        Run("apply", () => CommitAssistantEditCore(operationId, baseAcceptedId, candidate), candidate?.Length, editKind: "assistant-edit");
+
+    private string CommitAssistantEditCore(string operationId, string baseAcceptedId, byte[] candidate)
+    {
+        lock (sync)
+        {
+            Guard.Require(!closed, "DOC-CLOSED");
+            NativeProject.Uuid(operationId);
+            ArgumentNullException.ThrowIfNull(candidate);
+            Guard.Require(current is not null && draft is null && recovery is null, "DSL-DRAFT-OWNED");
+            Guard.Require(!retiredDraftIds.Contains(operationId) && !operations.ContainsKey(operationId), "DSL-DRAFT-REUSED");
+            if (!string.Equals(current, baseAcceptedId, StringComparison.Ordinal))
+                throw new ContractError("AI-BASE-DRIFT", "The foil changed after this proposal was made. Nothing changed.");
+            byte[] basis = CurrentBytes;
+            if (candidate.AsSpan().SequenceEqual(basis))
+                throw new ContractError("AI-NO-OP", "The proposal changes nothing. Nothing changed.");
+            var next = ParseOwned(candidate);
+            retiredDraftIds.Add(operationId);
+            draft = new(operationId, current!, 0, "assistant-edit", "", candidate);
+            try
+            {
+                RequireAdmission(next, Key(next, draft));
+                string id = Commit(next, operationId, "apply");
+                operations.Add(operationId, ("assistant-edit:" + next.SourceHash, id));
+                draft = null; recovery = null; InvalidateEnvelopeSize();
+                return id;
+            }
+            catch
+            {
+                draft = null; retiredDraftIds.Remove(operationId); throw;
+            }
+        }
+    }
 
     /// <summary>Enables or disables a FoilDSL 4.2 G1 vertical tip tangent on <paramref name="rail"/> (<c>leading</c> or <c>trailing</c>).</summary>
     public TipEditOutcome SetTipTangent(string operationId, string rail, bool vertical) =>
@@ -1556,104 +1596,7 @@ public sealed class AuthoringSession : IDisposable
             if (command.Mode == GroupValueMode.SetTo && command.Axis == GroupValueAxis.Span)
                 throw new ContractError("DSL-GROUP-SPAN-SET", "Points can't share a position along the span. Move them by an amount instead.");
             byte[] basis = CurrentBytes;
-            var parsed = ParseOwned(basis);
-            var rail = Channels.View(basis, command.Curve, "Accepted", 0);
-            var pointList = rail.Points.ToList();
-            var ids = command.VertexIds.Distinct().ToList();
-            var members = ids.Select(id => pointList.FindIndex(point => point.Id == id)).ToList();
-            Guard.Require(members.All(index => index >= 0), "DSL-TARGET");
-            bool group = members.Count > 1;
-            foreach (int member in members)
-            {
-                var point = rail.Points[member];
-                if (group && point.Role == PointRole.AnchorHandle && !members.Contains(pointList.FindIndex(p => p.Id == point.AnchorId)))
-                    throw new ContractError("DSL-GROUP-HANDLE", $"{point.Id} is a handle without its anchor.");
-            }
-            bool verticalTip = rail.Points.Count >= 4 && rail.Points[^1].Kind == TangentKind.Vertical;
-            if (group && members.Contains(1) && !members.Contains(0) && rail.Points[1].Locks.Contains("root_mirror")) members.Insert(0, 0);
-            bool Rides(int index) =>
-                (group && index == 1 && rail.Points[1].Locks.Contains("root_mirror") && members.Contains(0))
-                || (group && verticalTip && index == rail.Points.Count - 2 && members.Contains(rail.Points.Count - 1));
-            bool span = command.Axis == GroupValueAxis.Span;
-            foreach (int member in members)
-            {
-                if (Rides(member)) continue;
-                var point = rail.Points[member];
-                if (point.Freedom == PointFreedom.Fixed || (span && point.Freedom == PointFreedom.ValueOnly) || (!span && point.Freedom == PointFreedom.SpanOnly))
-                    throw new ContractError("DSL-LOCK", $"{point.Id} is locked.");
-            }
-            double halfSpan = rail.Points[^1].SpanMeters / rail.Points[^1].Eta;
-            var moved = new Dictionary<int, (double Eta, double Aft)>();
-            void Add(int index, double eta, double aft) => moved[index] = (eta, aft);
-            double firstDelta = 0;
-            foreach (int member in members)
-            {
-                var point = rail.Points[member];
-                if (group && point.Role == PointRole.AnchorHandle && members.Contains(pointList.FindIndex(p => p.Id == point.AnchorId))) continue;
-                if (Rides(member)) continue;
-                double dEta = span ? Math.Round(command.Amount / halfSpan, 7, MidpointRounding.ToEven) : 0;
-                double dOrd = span ? 0 : QuantizedOrdinate(command.Curve, command.Mode == GroupValueMode.SetTo ? command.Amount - point.Ordinate : command.Amount);
-                if (member == members[0]) firstDelta = span ? dEta * halfSpan : dOrd;
-                Add(member, point.Eta + dEta, point.Ordinate + dOrd);
-                if (point.Role == PointRole.Anchor)
-                {
-                    foreach (int index in new[] { member - 1, member + 1 })
-                        Add(index, rail.Points[index].Eta + dEta, rail.Points[index].Ordinate + dOrd);
-                }
-                else if (point.Role == PointRole.RootEnd && point.Locks.Contains("root_mirror"))
-                    Add(1, rail.Points[1].Eta, rail.Points[1].Ordinate + dOrd);
-                else if (point.Role == PointRole.TipEnd && verticalTip)
-                    Add(rail.Points.Count - 2, rail.Points[^2].Eta, rail.Points[^2].Ordinate + dOrd);
-            }
-            // An amount carries its unit at the typed precision (Ruling 116 (3), finding 11): a span amount is a length whatever the
-            // curve; a value amount is in the channel's own unit (mm, ° or %).
-            // A "most they can move" amount is cut, never rounded up, so the figure named is always admitted.
-            string Typed(double amount, bool most = false)
-            {
-                var (shown, unitText) = span || command.Curve is "leading" or "trailing" or "dihedral" ? (amount * 1e3, " mm")
-                    : command.Curve == "twist" ? (amount, "°") : (amount * 100, " %");
-                if (most) shown = Math.Truncate(shown * 100 + 1e-6) / 100;
-                return shown.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture).Replace('-', '−') + unitText;   // U+2212, as every read-only number
-            }
-            if (span)
-            {
-                var (shiftMin, shiftMax) = SpacingShift(rail, moved, halfSpan);
-                double shift = Math.Clamp(0, shiftMin, shiftMax);
-                if (shift != 0)
-                {
-                    double wanted = command.Amount / halfSpan, allowed = Math.Round(wanted, 7, MidpointRounding.ToEven) + shift;
-                    int near = wanted > 0
-                        ? moved.Keys.Where(index => index + 1 < rail.Points.Count && !moved.ContainsKey(index + 1)).Max() + 1
-                        : moved.Keys.Where(index => index > 0 && !moved.ContainsKey(index - 1)).Min() - 1;
-                    throw new ContractError("DSL-GROUP-NEIGHBOUR",
-                        $"Moving these points by {Typed(command.Amount)} would pass point {near + 1}. The most they can move that way is {Typed(Math.Max(0, Math.Abs(allowed * halfSpan) - 2 * halfSpan * 1e-7), most: true)}.");   // less the eta rounding, so the named amount is admitted
-                }
-            }
-            var unit = Channels.Unit(command.Curve);
-            if (unit.DomainLower is double lower && unit.DomainUpper is double upper &&
-                moved.Where(pair => ClampGrowing(rail.Points[pair.Key].Ordinate, pair.Value.Aft, lower, upper) != pair.Value.Aft)
-                    .Select(pair => (int?)pair.Key).Min() is int outside)
-            {
-                // Data, not prose: the Desktop words it (GroupCopy G13, Ruling 119). The range is in the channel's display unit.
-                double shownScale = command.Curve == "thickness" ? 100 : 1;
-                throw new ContractError("DSL-GROUP-RANGE", string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"point={outside + 1};min={lower * shownScale};max={upper * shownScale};unit={unit.DisplayUnit}"));
-            }
-            int tipIndex = rail.Points.Count - 1;
-            if (!span && command.Mode == GroupValueMode.MoveBy && (moved.ContainsKey(0) || moved.ContainsKey(tipIndex) || parsed.Definition is { Corners.IsSharp: false }) &&
-                HoldAtChordLimit(parsed, command.Curve, rail, moved.Keys.ToArray(), firstDelta) is var (held, hold))
-            {
-                string most = Typed(Math.Abs(held), most: true);
-                // RTIP2-COPY-15 (proposed, Ruling 288) for the blend start.
-                string reason = hold.Kind switch
-                {
-                    GestureLimitKind.RootMaximum => $"Moving these points by {Typed(command.Amount)} would take the root chord above {TipChord.FormatMm(hold.LimitMeters)}. The most they can move that way is {most}.",
-                    GestureLimitKind.BlendStart => $"Moving these points by {Typed(command.Amount)} would take the {TipChord.EdgeName(hold.Rail)} blend past its last control point. The most they can move that way is {most}.",
-                    _ => $"Moving these points by {Typed(command.Amount)} would take {(hold.FlatTipEdge ? "the flat tip edge" : "the tip chord")} below {TipChord.FormatMm(hold.LimitMeters)}. The most they can move that way is {most}."
-                };
-                throw new ContractError(TipChord.RefusalCode, reason);
-            }
-            byte[] bytes = PatchGesture(parsed, command.Curve, moved);
+            var (bytes, firstDelta, ids) = PlanGroupValue(ParseOwned(basis), command);
             var next = ParseOwned(bytes);
             string first = ids[0];
             string payload = Fingerprint(new EditReceipt(operationId, 0, command.Curve, first), current, next.SourceHash);
@@ -1679,6 +1622,113 @@ public sealed class AuthoringSession : IDisposable
                 draft = null; retiredDraftIds.Remove(operationId); pendingCurveFamily = null; pendingMembers = null; throw;
             }
         }
+    }
+
+    /// <summary>
+    /// The bytes a typed group value would produce from <paramref name="parsed"/>, with no session state read or written: the same
+    /// locks, neighbour, range and chord-limit refusals (as <see cref="ContractError"/>) the session applies. The caller has
+    /// already refused a span set-to. The assistant's edit planner composes it (FR-002); the session commits through it.
+    /// </summary>
+    internal static (byte[] Bytes, double FirstDelta, List<string> Ids) PlanGroupValue(SourceParse parsed, GroupValueCommand command)
+    {
+        byte[] basis = parsed.Source;
+        var rail = Channels.View(basis, command.Curve, "Accepted", 0);
+        var pointList = rail.Points.ToList();
+        var ids = command.VertexIds.Distinct().ToList();
+        var members = ids.Select(id => pointList.FindIndex(point => point.Id == id)).ToList();
+        Guard.Require(members.All(index => index >= 0), "DSL-TARGET");
+        bool group = members.Count > 1;
+        foreach (int member in members)
+        {
+            var point = rail.Points[member];
+            if (group && point.Role == PointRole.AnchorHandle && !members.Contains(pointList.FindIndex(p => p.Id == point.AnchorId)))
+                throw new ContractError("DSL-GROUP-HANDLE", $"{point.Id} is a handle without its anchor.");
+        }
+        bool verticalTip = rail.Points.Count >= 4 && rail.Points[^1].Kind == TangentKind.Vertical;
+        if (group && members.Contains(1) && !members.Contains(0) && rail.Points[1].Locks.Contains("root_mirror")) members.Insert(0, 0);
+        bool Rides(int index) =>
+            (group && index == 1 && rail.Points[1].Locks.Contains("root_mirror") && members.Contains(0))
+            || (group && verticalTip && index == rail.Points.Count - 2 && members.Contains(rail.Points.Count - 1));
+        bool span = command.Axis == GroupValueAxis.Span;
+        foreach (int member in members)
+        {
+            if (Rides(member)) continue;
+            var point = rail.Points[member];
+            if (point.Freedom == PointFreedom.Fixed || (span && point.Freedom == PointFreedom.ValueOnly) || (!span && point.Freedom == PointFreedom.SpanOnly))
+                throw new ContractError("DSL-LOCK", $"{point.Id} is locked.");
+        }
+        double halfSpan = rail.Points[^1].SpanMeters / rail.Points[^1].Eta;
+        var moved = new Dictionary<int, (double Eta, double Aft)>();
+        void Add(int index, double eta, double aft) => moved[index] = (eta, aft);
+        double firstDelta = 0;
+        foreach (int member in members)
+        {
+            var point = rail.Points[member];
+            if (group && point.Role == PointRole.AnchorHandle && members.Contains(pointList.FindIndex(p => p.Id == point.AnchorId))) continue;
+            if (Rides(member)) continue;
+            double dEta = span ? Math.Round(command.Amount / halfSpan, 7, MidpointRounding.ToEven) : 0;
+            double dOrd = span ? 0 : QuantizedOrdinate(command.Curve, command.Mode == GroupValueMode.SetTo ? command.Amount - point.Ordinate : command.Amount);
+            if (member == members[0]) firstDelta = span ? dEta * halfSpan : dOrd;
+            Add(member, point.Eta + dEta, point.Ordinate + dOrd);
+            if (point.Role == PointRole.Anchor)
+            {
+                foreach (int index in new[] { member - 1, member + 1 })
+                    Add(index, rail.Points[index].Eta + dEta, rail.Points[index].Ordinate + dOrd);
+            }
+            else if (point.Role == PointRole.RootEnd && point.Locks.Contains("root_mirror"))
+                Add(1, rail.Points[1].Eta, rail.Points[1].Ordinate + dOrd);
+            else if (point.Role == PointRole.TipEnd && verticalTip)
+                Add(rail.Points.Count - 2, rail.Points[^2].Eta, rail.Points[^2].Ordinate + dOrd);
+        }
+        // An amount carries its unit at the typed precision (Ruling 116 (3), finding 11): a span amount is a length whatever the
+        // curve; a value amount is in the channel's own unit (mm, ° or %).
+        // A "most they can move" amount is cut, never rounded up, so the figure named is always admitted.
+        string Typed(double amount, bool most = false)
+        {
+            var (shown, unitText) = span || command.Curve is "leading" or "trailing" or "dihedral" ? (amount * 1e3, " mm")
+                : command.Curve == "twist" ? (amount, "°") : (amount * 100, " %");
+            if (most) shown = Math.Truncate(shown * 100 + 1e-6) / 100;
+            return shown.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture).Replace('-', '−') + unitText;   // U+2212, as every read-only number
+        }
+        if (span)
+        {
+            var (shiftMin, shiftMax) = SpacingShift(rail, moved, halfSpan);
+            double shift = Math.Clamp(0, shiftMin, shiftMax);
+            if (shift != 0)
+            {
+                double wanted = command.Amount / halfSpan, allowed = Math.Round(wanted, 7, MidpointRounding.ToEven) + shift;
+                int near = wanted > 0
+                    ? moved.Keys.Where(index => index + 1 < rail.Points.Count && !moved.ContainsKey(index + 1)).Max() + 1
+                    : moved.Keys.Where(index => index > 0 && !moved.ContainsKey(index - 1)).Min() - 1;
+                throw new ContractError("DSL-GROUP-NEIGHBOUR",
+                    $"Moving these points by {Typed(command.Amount)} would pass point {near + 1}. The most they can move that way is {Typed(Math.Max(0, Math.Abs(allowed * halfSpan) - 2 * halfSpan * 1e-7), most: true)}.");   // less the eta rounding, so the named amount is admitted
+            }
+        }
+        var unit = Channels.Unit(command.Curve);
+        if (unit.DomainLower is double lower && unit.DomainUpper is double upper &&
+            moved.Where(pair => ClampGrowing(rail.Points[pair.Key].Ordinate, pair.Value.Aft, lower, upper) != pair.Value.Aft)
+                .Select(pair => (int?)pair.Key).Min() is int outside)
+        {
+            // Data, not prose: the Desktop words it (GroupCopy G13, Ruling 119). The range is in the channel's display unit.
+            double shownScale = command.Curve == "thickness" ? 100 : 1;
+            throw new ContractError("DSL-GROUP-RANGE", string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"point={outside + 1};min={lower * shownScale};max={upper * shownScale};unit={unit.DisplayUnit}"));
+        }
+        int tipIndex = rail.Points.Count - 1;
+        if (!span && command.Mode == GroupValueMode.MoveBy && (moved.ContainsKey(0) || moved.ContainsKey(tipIndex) || parsed.Definition is { Corners.IsSharp: false }) &&
+            HoldAtChordLimit(parsed, command.Curve, rail, moved.Keys.ToArray(), firstDelta) is var (held, hold))
+        {
+            string most = Typed(Math.Abs(held), most: true);
+            // RTIP2-COPY-15 (proposed, Ruling 288) for the blend start.
+            string reason = hold.Kind switch
+            {
+                GestureLimitKind.RootMaximum => $"Moving these points by {Typed(command.Amount)} would take the root chord above {TipChord.FormatMm(hold.LimitMeters)}. The most they can move that way is {most}.",
+                GestureLimitKind.BlendStart => $"Moving these points by {Typed(command.Amount)} would take the {TipChord.EdgeName(hold.Rail)} blend past its last control point. The most they can move that way is {most}.",
+                _ => $"Moving these points by {Typed(command.Amount)} would take {(hold.FlatTipEdge ? "the flat tip edge" : "the tip chord")} below {TipChord.FormatMm(hold.LimitMeters)}. The most they can move that way is {most}."
+            };
+            throw new ContractError(TipChord.RefusalCode, reason);
+        }
+        return (PatchGesture(parsed, command.Curve, moved), firstDelta, ids);
     }
 
     private PointOutcome ApplyPointCommandCore(string operationId, PointCommand command)
