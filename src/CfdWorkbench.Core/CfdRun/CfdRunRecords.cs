@@ -120,7 +120,8 @@ public sealed record CfdRunRecord(
     ResidualSummary? ResidualSummary,
     CfdRunResources Resources,
     CfdCheckpointRecord? Checkpoint,
-    IReadOnlyList<CfdRunStateEvent> Events)
+    IReadOnlyList<CfdRunStateEvent> Events,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdSectionSummary? Section = null)
 {
     /// <summary>Derived current state (DM7): always the last event in the append-only transition log.</summary>
     [JsonIgnore]

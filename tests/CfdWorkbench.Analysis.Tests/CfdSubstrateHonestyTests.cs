@@ -32,6 +32,7 @@ internal static class CfdSubstrateHonestyTests
         Check("CfdSubstrate_MeshStep_Gmsh_GmshThenGmshToFoamThenPatchTypesThenCheckMesh", MeshStepGmsh);
         Check("CfdSubstrate_Pipeline_Section2D_StagesProductDatAndSectionSurface", StagesSection);
         Check("CfdSubstrate_MeshStep_Section2D_BlockMeshOnlyThenCheckMesh", MeshStepSection);
+        Check("CfdRunRecord_Section2D_NamesTheSection_3DRecordHasNoSectionKey", RecordNamesSection);
         Check("CfdSubstrate_PeakRss_ReadInsideDistro_NotRecordedWhenAbsent", PeakRssInsideDistro);
         Check("CfdSubstrate_RefusesNonOpenFoamBackend_TypedCode", RefusesNonOpenFoamBackend);
         Check("CfdSubstrate_DefaultDistro_IsQualifiedArm64", DefaultDistroIsQualified);
@@ -422,6 +423,29 @@ internal static class CfdSubstrateHonestyTests
             var stale = model with { Section = model.Section with { DatBlake3 = new string('0', 64) } };
             var outcome = new CfdCasePipelineService(session, substrate).ExecuteAsync(stale, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
             Equal("CFD-SECTION-MISMATCH", outcome.Run.Events[^1].Code, "a stale section is refused, typed");
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    /// <summary>Ruling 317: the run record says it is a 2D section case (station, chord, depth, .dat); a 3D record is unchanged.</summary>
+    private static void RecordNamesSection()
+    {
+        string root = NewRoot("section-record");
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = SectionModel(session);
+            var substrate = new CfdRunPipelineTests.FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+            var run = new CfdCasePipelineService(session, substrate).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            Equal(model.Section!.Summary, run.Section, "the record names the 2D section");
+            Equal(true, CfdRunRecords.VerifyRun(run), "the sealed record verifies with the section");
+            Equal(true, session.ReadCfdLedger().Runs.Any(r => r.Run.Section == model.Section.Summary), "the persisted record keeps the section");
+
+            var wing = CfdRunPipelineTests.BuildSampleModel(session);
+            var wingRun = new CfdCasePipelineService(session, substrate).ExecuteAsync(wing, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            Equal<CfdSectionSummary?>(null, wingRun.Section, "a 3D record has no section");
+            string json = System.Text.Json.JsonSerializer.Serialize(wingRun, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
+            Equal(false, json.Contains("\"section\"", StringComparison.Ordinal), "a 3D record writes no section key (older content hashes hold)");
         }
         finally { DeleteRoot(root); }
     }
