@@ -812,14 +812,15 @@ public partial class GuidedAssistantSidebar : UserControl
     // the plan it grows leftward from the control's right edge, no wider than the room there; elsewhere it grows rightward.
     private void PlaceTooltipClearOfPlan(Control anchor)
     {
-        const double Preferred = 300, Floor = 160;
+        const double Floor = 160;
+        double widest = this.TryFindResource("GuidedTipCardMaxWidth", out var token) && token is double d ? d : 300;
         TooltipCardPopup.Placement = PlacementMode.BottomEdgeAlignedLeft;
-        ContextualTooltipCard.MaxWidth = Preferred;
+        ContextualTooltipCard.MaxWidth = widest;
         if (TopLevel.GetTopLevel(this) is not { } top || FindControl("PlanCanvas") is not { } plan) return;
         if (anchor.TranslatePoint(default, top) is not { } anchorAt || plan.TranslatePoint(default, top) is not { } planAt) return;
         if (anchorAt.X >= planAt.X + plan.Bounds.Width) return;
         TooltipCardPopup.Placement = PlacementMode.BottomEdgeAlignedRight;
-        ContextualTooltipCard.MaxWidth = Math.Clamp(anchorAt.X + anchor.Bounds.Width, Floor, Preferred);
+        ContextualTooltipCard.MaxWidth = Math.Clamp(anchorAt.X + anchor.Bounds.Width, Floor, widest);
     }
 
     private void CloseTooltip(bool restoreFocus = true)

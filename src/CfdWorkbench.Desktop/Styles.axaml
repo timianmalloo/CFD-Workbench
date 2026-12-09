@@ -247,6 +247,8 @@
     <x:Double x:Key="HairlineHeight">1</x:Double>
     <x:Double x:Key="GlyphStroke">1.5</x:Double>
     <x:Double x:Key="StationListHeight">120</x:Double>
+    <x:Double x:Key="GuidedPayloadMaxHeight">240</x:Double>   <!-- the guided consent card's payload box -->
+    <x:Double x:Key="GuidedTipCardMaxWidth">300</x:Double>    <!-- the contextual tip card at its widest -->
     <x:Double x:Key="NavigatorListHeight">180</x:Double>
     <x:Double x:Key="CatalogListMinHeight">160</x:Double>
     <x:Double x:Key="CatalogListMaxHeight">320</x:Double>

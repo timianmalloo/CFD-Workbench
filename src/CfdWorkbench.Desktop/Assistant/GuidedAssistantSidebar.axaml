@@ -59,7 +59,7 @@
                   AutomationProperties.Name="Open assistant settings" />
         </StackPanel>
 
-        <TabControl x:Name="GuidedTabs" Padding="0">
+        <TabControl x:Name="GuidedTabs" Padding="{StaticResource NoInset}">
           <TabItem x:Name="EditTab">
             <StackPanel Spacing="{StaticResource StackGap2}">
               <TextBox x:Name="PromptBox"
@@ -173,7 +173,7 @@
             <TextBlock x:Name="PayloadHashText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
             <TextBlock x:Name="RedactionCountersText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
             <Button x:Name="InspectPayloadButton" MinHeight="{StaticResource CompactTargetSize}" />
-            <TextBox x:Name="PayloadPreviewBox" IsVisible="False" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="240"
+            <TextBox x:Name="PayloadPreviewBox" IsVisible="False" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="{StaticResource GuidedPayloadMaxHeight}"
                      AutomationProperties.Name="Redacted payload" />
             <WrapPanel Orientation="Horizontal">
               <Button x:Name="GuidedSendButton" Classes="primary" MinHeight="{StaticResource ControlHeight}" Margin="{StaticResource UnitGap}" />
@@ -197,7 +197,7 @@
 
         <Popup x:Name="TooltipCardPopup" Placement="BottomEdgeAlignedLeft" IsLightDismissEnabled="False">
           <Border x:Name="ContextualTooltipCard"
-                  MaxWidth="300"
+                  MaxWidth="{StaticResource GuidedTipCardMaxWidth}"
                   Background="{DynamicResource SurfaceBrush}"
                   BorderBrush="{DynamicResource LineBrush}"
                   BorderThickness="1"
