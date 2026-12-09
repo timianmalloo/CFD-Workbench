@@ -15340,7 +15340,7 @@ window.DOCS_INDEX = {
       "phase": "implementation",
       "reviewBy": "",
       "reviewSuggested": [],
-      "summary": "Track E9 (Ruling 323 option a): UiaRaiseNotificationEvent from the window root is received by a listener that holds only the window (3 of 3, ARM64), the announcer now raises it (red 0baaf44b, green 648b5b77), four cold rows pass with Narrator off and on, 58 of 59 rows pass with every row cold. Open: what Narrator speaks (no speech log) and PlanTracingStrip under a resting mouse.",
+      "summary": "Track E9 (Ruling 323 option a): UiaRaiseNotificationEvent from the window root is received by a listener that holds only the window (3 of 3, ARM64); the announcer raises it (red 0baaf44b, green 648b5b77); four cold rows pass with Narrator off and on; 58 of 59 rows heard with every row cold. ux-accessibility BLOCKs: PlanTracingStrip (product), one activityId for all regions, cold gated on 4 rows, speech unrecorded. Decision request to the owner.",
       "tags": [
         "w4",
         "accessibility",
@@ -15359,7 +15359,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d9f2d93672f3f77fede95f76577ea62d76918c38944da32622da2792e781b5b8"
+      "sourceSha256": "f7cf17c8ca2850edcb6bc241587b97bfcdfa6f81a17542ab2963caa752905095"
     },
     {
       "id": "proof-a3a-cor-red-first",
@@ -29501,5 +29501,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "16f69e284a943d1ab686fcb122c7f9d992a2d1283f656612479c01e647188210"
+  "graphSha256": "a75e9327202ae5732354aca744717d5c60adeccfea4134bfeb3f832f1749a5d5"
 };
