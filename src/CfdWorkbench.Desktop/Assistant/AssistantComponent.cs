@@ -27,7 +27,23 @@ public interface IAssistantHost
 
     /// <summary>The document changed outside a command's own notification.</summary>
     void NotifyChanged();
+
+    /// <summary>The Analysis area's freshness for the open revision (GAI-01b): read from its projection, never inferred.</summary>
+    GuidedAnalysisFreshness AnalysisFreshness { get; }
+
+    /// <summary>The Analysis area's live readouts as text ("Group: Label = Value unit; ..."), or empty without a result.</summary>
+    string AnalysisReadoutsText { get; }
+
+    /// <summary>Shows the area that holds <paramref name="controlId"/> (CAD: the foil's Properties rows; Analysis: the Analysis
+    /// view). The caller focuses the control once it is laid out.</summary>
+    void RevealControl(string targetArea, string controlId);
+
+    /// <summary>Undoes the last command when it committed <paramref name="committedAcceptedId"/>; false when another change came after.</summary>
+    bool UndoAssistantEdit(string committedAcceptedId);
 }
+
+/// <summary>The Analysis area's state for the Tier-0 next-action engine: fresh means its latest run is of the open revision.</summary>
+public sealed record GuidedAnalysisFreshness(bool HasFreshAnalysis, bool HasTakeoffEvaluation, string? LatestRunKey);
 
 /// <summary>The CAD preview a prompt produced: the gate's result, and the validation input to send with consent (null when blocked).</summary>
 public sealed record CadPreviewPreparation(AssistantPreviewResult Preview, AssistantValidationInput? ValidationInput)
@@ -45,17 +61,136 @@ public sealed class AssistantComponent : IDisposable
     private const string CadSystemPrompt =
         "Propose typed geometry edits on the current accepted revision. Never emit raw coordinates or meshes.";
 
+    /// <summary>The guided actions the Desktop keeps for its telemetry readout (bounded; zero PII, Ruling 311).</summary>
+    public const int GuidedActionCapacity = 64;
+
     private readonly IAssistantHost host;
+    private readonly Queue<GuidedActionTelemetry> guidedActions = new();
+    private readonly Lock guidedActionsLock = new();
 
     public AssistantComponent(IAssistantHost host, ICredentialStore? credentialStore = null, IAssistantSettingsStore? settingsStore = null)
     {
         this.host = host ?? throw new ArgumentNullException(nameof(host));
         Hub = new AssistantRuntimeHub(credentialStore, settingsStore);
         Hub.StateChanged += OnHubStateChanged;
+        // simplify: the Desktop passes no physics probe, so a guided preview reads "Not evaluated" and points at Analysis. Ceiling: no
+        // takeoff delta in the preview. Upgrade trigger: a synchronous local physics tier the host can run on candidate bytes.
+        Guided = new GuidedAssistantService(Hub.Service);
+        Guided.ActionRecorded += OnGuidedAction;
         host.AssistantAvailabilityChanged(Hub.HasApiKey);
     }
 
     public AssistantRuntimeHub Hub { get; }
+
+    /// <summary>The guided assistant (W4, Ruling 311): the v3 receipt gate, one request per consented call, the compiled CAD preview.</summary>
+    public GuidedAssistantService Guided { get; }
+
+    /// <summary>The most recent guided actions, oldest first, as <see cref="GuidedAssistantService.ActionRecorded"/> raised them.</summary>
+    public IReadOnlyList<GuidedActionTelemetry> RecentGuidedActions
+    {
+        get
+        {
+            lock (guidedActionsLock) return guidedActions.ToArray();
+        }
+    }
+
+    /// <summary>The Tier-0 snapshot of the open revision with the host's analysis freshness, or null when no foil is open.</summary>
+    public GuideContextSnapshot? GuideSnapshot()
+    {
+        if (host.CurrentAcceptedId is not { } id || host.AcceptedSourceOf(id) is not { } bytes) return null;
+        var freshness = host.AnalysisFreshness;
+        try
+        {
+            return GuidedNextActions.Snapshot(bytes, id, freshness.HasFreshAnalysis, freshness.HasTakeoffEvaluation, freshness.LatestRunKey);
+        }
+        catch (ContractError)
+        {
+            return null;   // a revision the engine cannot read ranks no step; the CAD views show its own error
+        }
+    }
+
+    /// <summary>The live context the Ask tab quotes to the model (GAI-03): the wing's planform numbers and the Analysis readouts.</summary>
+    public static string LiveContext(GuideContextSnapshot snapshot, string analysisReadouts)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        string wing = string.Create(invariant,
+            $"Wing: S = {snapshot.AreaSquareMeters * 1e4:0.0} cm2, span b = {snapshot.SpanMeters * 1e3:0.0} mm, AR = {snapshot.AspectRatio:0.00}, " +
+            $"root chord = {snapshot.RootChordMeters * 1e3:0.0} mm, flat tip edge = {snapshot.TipFlatEdgeMeters * 1e3:0.0} mm.");
+        return string.IsNullOrWhiteSpace(analysisReadouts) ? wing + " Analysis: no current result." : wing + " Analysis: " + analysisReadouts;
+    }
+
+    /// <summary>The Analysis readouts of the open revision (for <see cref="LiveContext"/>).</summary>
+    public string AnalysisReadouts => host.AnalysisReadoutsText;
+
+    /// <summary>The bytes of an accepted revision in this session.</summary>
+    public byte[]? AcceptedSourceOf(string acceptedId) => host.AcceptedSourceOf(acceptedId);
+
+    /// <summary>Recompiles <paramref name="draft"/> over the open revision (hold policy, repair, refresh after drift). No request.</summary>
+    public CadEditPreview? RecompileOverCurrent(GeometryEditDraftSpec draft)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        if (host.CurrentAcceptedId is not { } id || host.AcceptedSourceOf(id) is not { } bytes) return null;
+        return Guided.Preview(bytes, id, draft with { BaseAcceptedId = id, BaseDriftDetected = false, AcceptAllowed = true, DriftReason = null });
+    }
+
+    /// <summary>
+    /// Applies a compiled guided preview (GAI-04a..07a): commits exactly <see cref="CadEditPreview.CandidateSourceBytes"/> over its base as
+    /// one undo step, after checking the open revision is still that base (GAI-08a). Then re-reads the committed wing (FR-038 re-analysis).
+    /// </summary>
+    public async Task<CommitOutcome> ApplyCadPreviewAsync(CadEditPreview preview)
+    {
+        ArgumentNullException.ThrowIfNull(preview);
+        if (!preview.Succeeded || !preview.AcceptAllowed || preview.CandidateSourceBytes is not { } candidate)
+            return new CommitOutcome.Refused(preview.ErrorCode ?? "AI-PREVIEW-REFUSED", preview.ErrorMessage ?? GuidedCopy.GuidedPreviewNotAdmitted);
+        if (!string.Equals(host.CurrentAcceptedId, preview.BaseAcceptedId, StringComparison.Ordinal))
+            return new CommitOutcome.Refused("AI-BASE-DRIFT", AssistantCopy.BaseRevisionDriftNotice);
+        var outcome = await host.RunCommandAsync(() =>
+        {
+            string id = host.CommitAssistantEdit(Guid.NewGuid().ToString("D"), preview.BaseAcceptedId, candidate);
+            return new CommitOutcome.Committed(id, GuidedCopy.Applied(preview.Operations.Count));
+        });
+        if (outcome is CommitOutcome.Committed committed)
+        {
+            LastGuidedCommitId = committed.AcceptedId;
+            host.NotifyChanged();
+        }
+        return outcome;
+    }
+
+    /// <summary>The accepted id the last guided apply committed, for Undo Last AI Edit (GAI-08c).</summary>
+    public string? LastGuidedCommitId { get; private set; }
+
+    /// <summary>Undo Last AI Edit: one undo step when the last change is still the guided apply.</summary>
+    public bool UndoLastGuidedEdit()
+    {
+        if (LastGuidedCommitId is not { } id || !host.UndoAssistantEdit(id)) return false;
+        LastGuidedCommitId = null;
+        return true;
+    }
+
+    /// <summary>FR-038 re-analysis of the open revision (no request): the next steps for the wing as committed.</summary>
+    public GuidedReanalysis? Reanalyze()
+    {
+        if (host.CurrentAcceptedId is not { } id || host.AcceptedSourceOf(id) is not { } bytes) return null;
+        return Guided.Reanalyze(bytes, id, host.AnalysisFreshness.LatestRunKey);
+    }
+
+    /// <summary>Shows the area that holds a hint's control (Open manually, Spotlight, Open control).</summary>
+    public void RevealControl(NextActionHint hint)
+    {
+        ArgumentNullException.ThrowIfNull(hint);
+        host.RevealControl(hint.TargetArea, hint.TargetControlId);
+    }
+
+    private void OnGuidedAction(GuidedActionTelemetry action)
+    {
+        lock (guidedActionsLock)
+        {
+            guidedActions.Enqueue(action);
+            while (guidedActions.Count > GuidedActionCapacity) guidedActions.Dequeue();
+        }
+    }
 
     /// <summary>The last geometry edit that committed, for the one-step undo story (GAI-08c).</summary>
     public GeometryEditDraftSpec? LastGeometryEdit { get; private set; }
@@ -163,6 +298,7 @@ public sealed class AssistantComponent : IDisposable
         if (IsDisposed) return;
         IsDisposed = true;
         Hub.StateChanged -= OnHubStateChanged;
+        Guided.ActionRecorded -= OnGuidedAction;
         Hub.Dispose();
     }
 }

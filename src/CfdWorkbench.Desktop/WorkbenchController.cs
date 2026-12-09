@@ -5460,5 +5460,50 @@ public sealed class WorkbenchController : IDisposable
             if (!owner.disposed) owner.Setup.SetApiKeyAvailable(hasApiKey);
         }
         public void NotifyChanged() => owner.Notify();
+
+        public Assistant.GuidedAnalysisFreshness AnalysisFreshness
+        {
+            get
+            {
+                if (owner.Inspection is null) return new(false, false, null);
+                var view = owner.AnalysisView;
+                bool takeoff = view.Groups.SelectMany(group => group.Rows)
+                    .Any(row => row.Label.Contains("takeoff", StringComparison.OrdinalIgnoreCase));
+                return new(view.State == RunState.Current, view.State == RunState.Current && takeoff, view.RunKey);
+            }
+        }
+
+        public string AnalysisReadoutsText
+        {
+            get
+            {
+                if (owner.Inspection is null) return "";
+                var view = owner.AnalysisView;
+                if (view.State is not (RunState.Current or RunState.Historical)) return "";
+                var rows = view.Groups.SelectMany(group => group.Rows.Select(row =>
+                    $"{group.Title}: {row.Label} = {row.Value}{(string.IsNullOrEmpty(row.Unit) ? "" : " " + row.Unit)}"));
+                string state = view.State == RunState.Current ? "current" : "of an earlier revision";
+                return $"({state}) " + string.Join("; ", rows) + ".";
+            }
+        }
+
+        public void RevealControl(string targetArea, string controlId)
+        {
+            if (string.Equals(targetArea, "Analysis", StringComparison.Ordinal))
+            {
+                if (!owner.IsAnalysis) owner.ToggleAnalysis();
+                return;
+            }
+            if (owner.IsAnalysis) owner.ToggleAnalysis();
+            owner.EnterCad();
+            owner.Select(new Selection.Foil());
+        }
+
+        public bool UndoAssistantEdit(string committedAcceptedId)
+        {
+            if (!string.Equals(CurrentAcceptedId, committedAcceptedId, StringComparison.Ordinal) || !owner.CanUndo) return false;
+            owner.Undo();
+            return true;
+        }
     }
 }
