@@ -23696,7 +23696,37 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "db4f83f891c70d2747541a7954bf4725e70ecce4cc02586cf68f4b1c9ff2d362"
+      "sourceSha256": "4cae0f0b8a62670ad3d7e75615b3bf72d01f392649143f94c353b36feec4bd0d"
+    },
+    {
+      "id": "proof-w6d-run-from-product-handoff",
+      "path": "docs/proof/w6d-run-from-product/HANDOFF.md",
+      "title": "W6 track R handoff: FR-038's CFD step (item 3) waits for the Assistant paths",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w6-openfoam",
+      "phase": "W6 round 3 (Ruling 311 Q10)",
+      "reviewBy": "2027-01-08",
+      "reviewSuggested": [],
+      "summary": "Track R finished items 1, 2, 4 and 5 (TRACK-READY ok). Item 3, FR-038's \"Run a CFD check\" step in the guided loop, is not started: src/CfdWorkbench.Desktop/Assistant/** belongs to track E5 until the owner sends \"E5 joined\" or \"Assistant free\". This note is where the next session starts.",
+      "tags": [
+        "w6",
+        "fr-038",
+        "guided-assistant",
+        "handoff"
+      ],
+      "links": [
+        {
+          "to": "proof-w6d-run-from-product",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8a1be6c407619845b982a4cc0b77803673e26647c65710981d32c6fa09e478d7"
     },
     {
       "id": "proof-wdf-red-first",
@@ -29323,5 +29353,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "defe7460d91793c40f17e1bb9fb11546e64b3b4d8783989189575d2f4418976c"
+  "graphSha256": "5165a34db7d1949105eec58ae8e95a8fb8004c6d56c14e92c14958b2c8cf917d"
 };

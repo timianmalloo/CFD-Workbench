@@ -26,7 +26,7 @@ public static class CfdSectionReferences
     /// <summary>XFOIL 6.99 on the root station of the example design (PANE 280, M 0, transition fixed at 1 % chord on both sides).</summary>
     public static readonly SectionReference ExampleRootXfoil = new(
         Source: "XFOIL 6.99, transition fixed at 1 % chord; code-to-code",
-        Recipe: CfdCaseModels.SectionRecipe,
+        Recipe: "section-case/1",   // a literal: a bumped CfdCaseModels.SectionRecipe must stop matching this reference (CFD lens C2)
         DatBlake3: "a2dfc739d5da025575fe4e42e1ef881b871f3cfd3b1f44ac57e3a5094cf6a7b3",
         AlphaDeg: 3.0,
         Reynolds: 706_886,

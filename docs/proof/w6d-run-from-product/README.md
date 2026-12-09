@@ -67,26 +67,33 @@ factory stages under `%LOCALAPPDATA%\CFD Workbench\cfd-runs`, as the product doe
 | Cd, final iteration (same file) | 0.0123188172 | 0.012319 |
 | Cl, window mean (200 iterations; the record and the Run area) | 0.320809 | 0.32081 |
 | Cd, window mean (same window) | 0.01232117 | 0.012321 |
+| Solve wall time | 277.5 s (one rank, track E5's Desktop checks on the machine) | 260.9 s |
 
 The final value and the window mean differ by about 0.0001 in Cl (0.03 %) in both runs. That is the averaging window, not
 a difference between the runs: the receipts' Cl 0.32091 is the final iteration, and 0.32081 is the window mean. The
 receipts print five significant figures, so the two runs agree to that resolution and no further; this run's extra digits
-are not compared. Inferred cause of the agreement: the same section bytes, mesh, schemes and build, and a deterministic
-single-rank solve (the receipts record the same determinism between `f8d4f98d` and `f2ced503`). Code changed since
-`a44d1cfe` (lens F2-F4 harvester fixes, this track's builder move) touches the record's labels and resources, not the
-coefficients.
-| Solve wall time | 277.5 s (one rank, track E5's Desktop checks on the machine) | 260.9 s |
+are not compared. Inferred cause of the agreement (not checked by a diff): the same section bytes, mesh, schemes and
+build, and a deterministic single-rank solve (the receipts record the same determinism between `f8d4f98d` and
+`f2ced503`). Inferred, not checked: the code changed since `a44d1cfe` (lens F2-F4 harvester fixes, this track's builder
+move) touches the record's labels and resources, not the coefficients.
 
-## What the Run area shows for this run (read from the screen's text blocks)
+## What the Run area showed for run 4b49dbe1, as read at e2b6e535 (superseded)
 
 - Lens label: `2D section case - root station, one cell deep, one mesh. Not the wing.` (COPY-1024)
 - Converged label: `Converged: residuals <= 9.9e-06 · outputs complete · grid uncertainty not quantified (single mesh)`
 - `Cl 0.3208 · reference 0.3211 (XFOIL 6.99, transition fixed at 1 % chord) · -0.09 % · inside the ±5 % band`
 - `Cd 0.01232 · reference 0.01216 (XFOIL 6.99, transition fixed at 1 % chord) · +1.33 % · inside the ±10 % band`
 
+Since 71e746f9 run 4b49dbe1 has no recipe, so it reads "No independent reference for this case, so no deviation is
+shown." The screen text of the run of record, 694fec06, is in the rerun section above.
+
 The deviation uses the window mean (the value the record holds): -0.09 % and +1.33 %. On the final iteration this run
-gives -0.06 % and +1.31 %, the same as the receipts, which quote the final iteration. The reference applies only to the same section bytes, the same angle, and a Reynolds number within 0.1 %
-(`CfdSectionReferences`); any other 2D section run reads "No independent reference for this case, so no deviation is shown."
+gives -0.06 % and +1.31 %, the same as the receipts, which quote the final iteration. A run is compared only when it
+completed, met its residual criterion before the iteration limit and passed the mesh gate; otherwise the area reads "Not
+compared with the reference: the run did not converge or did not pass the mesh gate." The reference then applies only to
+the same case recipe (`section-case/1`, whose fingerprint a check pins), the same section bytes, the same angle, and a
+Reynolds number within 0.1 % (`CfdSectionReferences`). Any other 2D section run reads "No independent reference for this
+case, so no deviation is shown."
 
 ## FR-009: what changed
 

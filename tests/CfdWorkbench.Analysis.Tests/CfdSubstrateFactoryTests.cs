@@ -31,7 +31,7 @@ internal static class CfdSubstrateFactoryTests
     /// </summary>
     private static readonly Dictionary<string, string> PinnedRecipeFingerprints = new(StringComparer.Ordinal)
     {
-        ["section-case/1"] = "unpinned",
+        ["section-case/1"] = "71d4388edd113bcdd8cfef94f0dae8405e7cf503df38e2ea88b71a1c09c5335b",
     };
 
     private static void RecipeFingerprint()
