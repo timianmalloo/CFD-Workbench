@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T03:04:30Z",
+  "generated": "2026-12-09T03:33:42Z",
   "audit": [
     {
       "actor": null,
@@ -49938,6 +49938,30 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-09T02:54:24Z",
       "duration_seconds": 606.0
+    },
+    {
+      "id": "al-01M9CDTE4GS2W8EW2JSE01VF65",
+      "shortname": "track-c2-mesh-gate-decision",
+      "datetime": "2026-12-09T03:33:42Z",
+      "session": "track-c-openfoam",
+      "prompt": "Track C2: merge main, build and run Core/Analysis/Cli with live WSL checks, run the valid case through the product pipeline, convene the CFD lens on the mesh route, raise one decision request, stop.",
+      "summary": "Merged main (119cb158). Fixed manifest re-pin, two Analysis oracles, cause count (8660be69, 92dc2885, 8faa09b4). Core 1103/3/0, Analysis 388/1/0, Cli 50/1/0 at 8faa09b4 with live checks. Pipeline run c0e1bcb6 Failed MESH-GATE-FAIL (mean 1.01 of 20 layers). Lens recommends Gmsh + gate rules R1-R5. Decision request req-01M9CDRATACFW5RXE9S364ZAEM raised; blocked on the owner.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": "claude",
+      "artifacts": [
+        "docs/proof/w6a-valid-case/HANDOFF.md"
+      ],
+      "tags": [],
+      "outcome": "blocked",
+      "compiled": false,
+      "goal": "Branch built and green; valid case run once through the pipeline; mesh-route decision request raised with the lens recommendation.",
+      "done_when": "Decision request id exists with run id, measurements and lens verdict; harnesses green at the head SHA.",
+      "tier": "T2",
+      "fan_out": 1,
+      "started_at": "2026-12-09T03:06:15Z",
+      "duration_seconds": 1647.0
     }
   ],
   "changes": [
