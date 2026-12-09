@@ -631,9 +631,9 @@ public sealed class PlanCanvas : Control
         }
         var reference = new PointRef(hit.Curve, hit.Id);
         var buttons = e.GetCurrentPoint(this).Properties;
-        // §11.3 / spec B7: on macOS Control-click is a secondary click and ⌘-click toggles; on Windows Ctrl-click toggles.
+        // §11.3 / spec B7: Ctrl-click toggles.
         bool control = e.KeyModifiers.HasFlag(KeyModifiers.Control);
-        if (buttons.IsRightButtonPressed || OperatingSystem.IsMacOS() && control && buttons.IsLeftButtonPressed)
+        if (buttons.IsRightButtonPressed)
         {
             if (Controller.IsAnalysis) { SelectPoint(reference, false, false); Controller.ReportPointWarning(WorkbenchController.AnalysisPointRefusal); e.Handled = true; return; }
             OpenPointMenu(reference);
@@ -641,7 +641,7 @@ public sealed class PlanCanvas : Control
             return;
         }
         bool extend = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-        bool toggle = e.KeyModifiers.HasFlag(KeyModifiers.Meta) || !OperatingSystem.IsMacOS() && control;
+        bool toggle = e.KeyModifiers.HasFlag(KeyModifiers.Meta) || control;
         // Design §3.2 (DR-GM-4 A): a plain press on a member of several selected points keeps the selection; a click that never
         // drags collapses it on release. The second press of a double-click puts the group back (Ruling 111 (10)).
         bool plain = !extend && !toggle && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed;

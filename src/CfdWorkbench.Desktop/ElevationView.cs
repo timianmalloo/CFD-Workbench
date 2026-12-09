@@ -975,7 +975,7 @@ public sealed class ElevationView : Control
         }
         var reference = new PointRef(hit.Curve, hit.Id);
         bool control = e.KeyModifiers.HasFlag(KeyModifiers.Control);
-        if (pressed.IsRightButtonPressed || OperatingSystem.IsMacOS() && control && pressed.IsLeftButtonPressed)
+        if (pressed.IsRightButtonPressed)
         {
             if (controller.IsAnalysis) { SelectPoint(reference, false, false); controller.ReportPointWarning(WorkbenchController.AnalysisPointRefusal); e.Handled = true; return; }
             OpenPointMenu(reference);
@@ -983,7 +983,7 @@ public sealed class ElevationView : Control
             return;
         }
         bool extend = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-        bool toggle = e.KeyModifiers.HasFlag(KeyModifiers.Meta) || !OperatingSystem.IsMacOS() && control;
+        bool toggle = e.KeyModifiers.HasFlag(KeyModifiers.Meta) || control;
         // Design §3.2 (DR-GM-4 A) in an elevation too (Ruling 111 (6)): a plain press on a member keeps the group.
         bool plain = !extend && !toggle && pressed.IsLeftButtonPressed;
         bool keepGroup = plain && !controller.IsAnalysis && (e.ClickCount >= 2 && controller.RestoreCollapsedGroup(reference) || controller.IsGroupMember(reference));

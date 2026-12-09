@@ -11,7 +11,7 @@ using CfdWorkbench.Core;
 namespace CfdWorkbench.Desktop.Shell;
 
 /// <summary>
-/// The in-window menu bar's keyboard contract off macOS (PR #6, Windows): F10 enters the menu bar, and Escape (or F10 again)
+/// The in-window menu bar's keyboard contract (PR #6, Windows): F10 enters the menu bar, and Escape (or F10 again)
 /// from the menu leaves it and returns focus to the control that had it before. On Windows Alt already reached the bar, but
 /// F10 did nothing and Escape closed the drop-down while focus stayed on the menu item. The menu is found on each key, because
 /// the bar's template builds it after the window is constructed.
@@ -90,14 +90,12 @@ public static class NativeMenuBuilder
         }
     }
 
-    public static KeyGesture? ParseGesture(string? gestureString, bool? macOS = null)
+    public static KeyGesture? ParseGesture(string? gestureString)
     {
         if (string.IsNullOrWhiteSpace(gestureString)) return null;
 
-        bool isMac = macOS ?? OperatingSystem.IsMacOS();
-        // F-20: ⌃⌘F is macOS Fullscreen/Zoom; on Windows both ⌃ and ⌘ map to Control which would hijack Ctrl+F (Find).
-        // Use standard Windows F11 instead of Ctrl+F.
-        if (gestureString == "⌃⌘F" && !isMac)
+        // F-20: both ⌃ and ⌘ map to Control, which would hijack Ctrl+F (Find) for ⌃⌘F. Use standard Windows F11 instead.
+        if (gestureString == "⌃⌘F")
             return new KeyGesture(Key.F11, KeyModifiers.None);
 
         var modifiers = KeyModifiers.None;
@@ -108,7 +106,7 @@ public static class NativeMenuBuilder
         if (s.Contains('⌃')) { modifiers |= KeyModifiers.Control; s = s.Replace("⌃", ""); }
         if (s.Contains('⌘'))
         {
-            modifiers |= isMac ? KeyModifiers.Meta : KeyModifiers.Control;
+            modifiers |= KeyModifiers.Control;
             s = s.Replace("⌘", "");
         }
 
@@ -164,9 +162,9 @@ public static class NativeMenuBuilder
     public static NativeMenu BuildForWindow(Window window) => BuildMenu(window);
 
     /// <summary>
-    /// Off macOS: the menu built from the table shows in the window (ADR-0009 S1). The bar is a <see cref="Menu"/>, so Alt and
+    /// The menu built from the table shows in the window (ADR-0009 S1). The bar is a <see cref="Menu"/>, so Alt and
     /// F10 reach it. Its gestures are also bound on the window, each to the menu item's own command object, so a key and a
-    /// click run one command. Without this a gesture lives only on the macOS system menu (W-1 defects b and c: Ctrl+Z and
+    /// click run one command. Without this a gesture lives only on the native menu (W-1 defects b and c: Ctrl+Z and
     /// Ctrl+S did nothing on Windows). A key handled by a text box (its own undo, copy, paste) never reaches the window.
     /// </summary>
     public static void ShowInWindow(Window window, ShellHost host, NativeMenu menu)
@@ -174,7 +172,7 @@ public static class NativeMenuBuilder
         var bar = host.ShowMenuBar();
         host.MenuKeys = new MenuBarKeys(window, () => bar.GetVisualDescendants().OfType<Menu>().FirstOrDefault());
         // F-20: Windows top-level menu bar mnemonics (_File, _Edit, _View, _Section, _Window) applied to the realized
-        // in-window Menu items while keeping NativeMenu headers clean for macOS / lookup stability.
+        // in-window Menu items while keeping NativeMenu headers clean for lookup stability.
         bool mnemonicsApplied = false;
         void ApplyWindowsMnemonics()
         {
@@ -216,8 +214,7 @@ public static class NativeMenuBuilder
         Action<string>? onOpenRecent = null,
         Action? onClearRecent = null,
         Action<string>? onSelectPane = null,
-        Func<string, bool>? canExecute = null,
-        bool? macOS = null)
+        Func<string, bool>? canExecute = null)
     {
         var rootMenu = new NativeMenu();
 
@@ -338,7 +335,7 @@ public static class NativeMenuBuilder
             var item = new NativeMenuItem(row.Title);
             if (row.Gesture is not null)
             {
-                item.Gesture = ParseGesture(row.Gesture, macOS);
+                item.Gesture = ParseGesture(row.Gesture);
             }
             if (CommandTable.TextSizeOf(row.Id) is not null || row.Menu is ViewCommands.ViewsMenu or ViewCommands.DisplayMenu or CommandTable.UnitsMenu)
                 item.ToggleType = NativeMenuItemToggleType.Radio;

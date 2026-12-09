@@ -627,21 +627,14 @@ public static class UiW7CadTests
         if (!browserAxaml.Contains("+tnum,+lnum", StringComparison.Ordinal))
             throw new InvalidOperationException("BrowserPane.axaml missing +tnum,+lnum");
 
-        // (2) F-39: OS-branched View3d help text & smooth-scroll wheel zoom; PropertiesFieldNudge gate invariant.
-        var helpFor = typeof(View3d).GetMethod("HelpTextFor", BindingFlags.Public | BindingFlags.Static)
-            ?? throw new InvalidOperationException("View3d.HelpTextFor(bool) missing");
-        string winHelp = (string)helpFor.Invoke(null, [false])!;
-        string macHelp = (string)helpFor.Invoke(null, [true])!;
+        // (2) F-39: View3d help text & smooth-scroll wheel zoom; PropertiesFieldNudge gate invariant.
+        string winHelp = View3d.HelpText;
         if (!winHelp.Contains("Alt", StringComparison.Ordinal) || !winHelp.Contains("Ctrl", StringComparison.Ordinal) ||
             winHelp.Contains("Option", StringComparison.Ordinal) || winHelp.Contains("Command", StringComparison.Ordinal))
-            throw new InvalidOperationException("Windows View3d help text has macOS keys: " + winHelp);
-        if (!macHelp.Contains("Option", StringComparison.Ordinal) || !macHelp.Contains("Command", StringComparison.Ordinal))
-            throw new InvalidOperationException("macOS View3d help text missing Option/Command: " + macHelp);
-        var isTrackpad = typeof(View3d).GetMethod("IsTrackpadPan", BindingFlags.Public | BindingFlags.Static)
-            ?? throw new InvalidOperationException("View3d.IsTrackpadPan(Vector, bool) missing");
-        if ((bool)isTrackpad.Invoke(null, [new Vector(0, 0.25), false])!)
+            throw new InvalidOperationException("View3d help text names the wrong keys: " + winHelp);
+        if (View3d.IsTrackpadPan(new Vector(0, 0.25)))
             throw new InvalidOperationException("Windows smooth-scroll vertical wheel (0, 0.25) misclassified as trackpad pan");
-        if (!(bool)isTrackpad.Invoke(null, [new Vector(0.5, -1.25), false])!)
+        if (!View3d.IsTrackpadPan(new Vector(0.5, -1.25)))
             throw new InvalidOperationException("Two-finger scroll (0.5, -1.25) not classified as pan");
         // PropertiesFieldNudge gate invariant (B7/B8): disabled by default and always off on Windows.
         if (PropertiesFieldNudge.Active)

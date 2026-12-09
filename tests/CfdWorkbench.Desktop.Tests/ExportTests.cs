@@ -101,10 +101,8 @@ public static class ExportTests
         var section = CommandTable.Rows.Single(row => row.Id == "section.export-dat");
         Equal("Export .dat…", section.Title);
         Equal(CommandTable.SectionMenu, section.Menu);
-        var gesture = NativeMenuBuilder.ParseGesture(file.Gesture, macOS: false);
+        var gesture = NativeMenuBuilder.ParseGesture(file.Gesture);
         True(gesture is { Key: Key.E } && gesture.KeyModifiers == (KeyModifiers.Shift | KeyModifiers.Control), "Ctrl+Shift+E on Windows");
-        var mac = NativeMenuBuilder.ParseGesture(file.Gesture, macOS: true);
-        True(mac is { Key: Key.E } && mac.KeyModifiers == (KeyModifiers.Shift | KeyModifiers.Meta), "Shift+Command+E on macOS");
         var palette = CommandTable.PaletteEntries();
         True(palette.Any(entry => entry.Id == "file.export") && palette.Any(entry => entry.Id == "section.export-dat"), "both rows are palette entries");
         var others = CommandTable.Rows.Where(row => row.Id != "file.export" && row.Gesture == file.Gesture).ToArray();

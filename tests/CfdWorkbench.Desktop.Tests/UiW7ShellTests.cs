@@ -45,7 +45,7 @@ public static class UiW7ShellTests
 
     private static void CheckF23Modals200Percent()
     {
-        var window = new MainWindow(null, macOS: false) { Width = 1024, Height = 700 };
+        var window = new MainWindow(null) { Width = 1024, Height = 700 };
         try
         {
             window.Show();
@@ -145,7 +145,7 @@ public static class UiW7ShellTests
         if (CommandTable.Rows.Any(r => r.Id == "window.maximize-pane"))
             throw new InvalidOperationException("Dead command row window.maximize-pane is still in CommandTable");
 
-        // (2) macOS About CFD Workbench menu item must have a wired Command that opens an About dialog.
+        // (2) The About CFD Workbench menu item must have a wired Command that opens an About dialog.
         var appMenu = NativeMenu.GetMenu(Application.Current!)
             ?? throw new InvalidOperationException("Application NativeMenu missing");
         var aboutItem = appMenu.Items.OfType<NativeMenuItem>().FirstOrDefault(i => Equals(i.Header, "About CFD Workbench"))
@@ -153,7 +153,7 @@ public static class UiW7ShellTests
         if (aboutItem.Command is null)
             throw new InvalidOperationException("About CFD Workbench NativeMenuItem has no Command handler");
 
-        var window = new MainWindow(null, macOS: false) { Width = 1280, Height = 800 };
+        var window = new MainWindow(null) { Width = 1280, Height = 800 };
         try
         {
             window.Show();
@@ -214,7 +214,7 @@ public static class UiW7ShellTests
         if (closeWin.Title != "Close window" || closeWin.Gesture != "⇧⌘W")
             throw new InvalidOperationException($"file.close-window expected 'Close window' / '⇧⌘W', got '{closeWin.Title}' / '{closeWin.Gesture}'");
 
-        var window = new MainWindow(null, macOS: false) { Width = 1280, Height = 800 };
+        var window = new MainWindow(null) { Width = 1280, Height = 800 };
         try
         {
             window.Show();
@@ -275,15 +275,12 @@ public static class UiW7ShellTests
 
     private static void CheckF20WindowsHig()
     {
-        // (1) ⌃⌘F must map to F11 on Windows (NEVER Ctrl+F), and Ctrl+Meta+F on macOS.
-        var winZoom = NativeMenuBuilder.ParseGesture("⌃⌘F", macOS: false);
+        // (1) ⌃⌘F must map to F11 on Windows (NEVER Ctrl+F).
+        var winZoom = NativeMenuBuilder.ParseGesture("⌃⌘F");
         if (winZoom is null || winZoom.Key != Key.F11 || winZoom.KeyModifiers != KeyModifiers.None)
             throw new InvalidOperationException($"Windows window.zoom gesture expected F11, got {winZoom}");
-        var macZoom = NativeMenuBuilder.ParseGesture("⌃⌘F", macOS: true);
-        if (macZoom is null || macZoom.Key != Key.F || macZoom.KeyModifiers != (KeyModifiers.Control | KeyModifiers.Meta))
-            throw new InvalidOperationException($"macOS window.zoom gesture expected Ctrl+Meta+F, got {macZoom}");
 
-        var window = new MainWindow(null, macOS: false) { Width = 1280, Height = 800 };
+        var window = new MainWindow(null) { Width = 1280, Height = 800 };
         try
         {
             window.Show();
@@ -350,7 +347,7 @@ public static class UiW7ShellTests
     {
         string dir = TestTemp.NewDirectory("w7-f22-");
         string savePath = Path.Combine(dir, "mywing.cfdw.json");
-        var window = new MainWindow(null, macOS: false) { Width = 1280, Height = 800 };
+        var window = new MainWindow(null) { Width = 1280, Height = 800 };
         try
         {
             window.Show();
@@ -390,7 +387,7 @@ public static class UiW7ShellTests
 
     private static void CheckF32DockSizePreset()
     {
-        var window = new MainWindow(null, macOS: false) { Width = 1280, Height = 800 };
+        var window = new MainWindow(null) { Width = 1280, Height = 800 };
         try
         {
             window.Show();
@@ -418,7 +415,7 @@ public static class UiW7ShellTests
 
     private static void CheckF34StartAndStatusStrip()
     {
-        var window = new MainWindow(null, macOS: false) { Width = 1024, Height = 700 };
+        var window = new MainWindow(null) { Width = 1024, Height = 700 };
         try
         {
             window.Show();
@@ -491,7 +488,7 @@ public static class UiW7ShellTests
         if (!AssetLoader.Exists(iconUri))
             throw new InvalidOperationException("Assets/app-icon.ico is not embedded as an AvaloniaResource");
 
-        var window = new MainWindow(null, macOS: false) { Width = 1280, Height = 800 };
+        var window = new MainWindow(null) { Width = 1280, Height = 800 };
         try
         {
             window.Show();
@@ -506,18 +503,15 @@ public static class UiW7ShellTests
                 if (export.WindowStartupLocation != WindowStartupLocation.CenterOwner)
                     throw new InvalidOperationException($"ExportDialog.WindowStartupLocation expected CenterOwner, got {export.WindowStartupLocation}");
 
-                // (2) Consistent button order: on Windows Primary is left of Cancel; on macOS Cancel is left of Primary.
+                // (2) Consistent button order: Primary is left of Cancel.
                 export.Show(window);
                 Settle(export);
                 var exportCancel = export.FindControl<Button>("CancelButton")!;
                 var exportPrimary = export.FindControl<Button>("ExportButton")!;
                 double cancelX = exportCancel.TranslatePoint(default, export)!.Value.X;
                 double primaryX = exportPrimary.TranslatePoint(default, export)!.Value.X;
-                bool expectPrimaryLeft = !OperatingSystem.IsMacOS();
-                if (expectPrimaryLeft && primaryX >= cancelX)
+                if (primaryX >= cancelX)
                     throw new InvalidOperationException($"Windows ExportDialog must put primary left of Cancel (primaryX={primaryX:F1}, cancelX={cancelX:F1})");
-                if (!expectPrimaryLeft && cancelX >= primaryX)
-                    throw new InvalidOperationException($"macOS ExportDialog must put Cancel left of primary (cancelX={cancelX:F1}, primaryX={primaryX:F1})");
             }
             finally { export.Close(); Settle(window); }
 
@@ -569,7 +563,7 @@ public static class UiW7ShellTests
         // (4) F-44: DockHost.LayoutUpdated scan gated (no redundant scans on layout churn).
         var prop = typeof(ShellHost).GetProperty("DockLayoutFixupPasses", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
             ?? throw new InvalidOperationException("ShellHost.DockLayoutFixupPasses telemetry property missing (F-44 gate)");
-        var window = new MainWindow(null, macOS: false) { Width = 1280, Height = 800 };
+        var window = new MainWindow(null) { Width = 1280, Height = 800 };
         try
         {
             window.Show();

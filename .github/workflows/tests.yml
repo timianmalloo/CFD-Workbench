@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -29,7 +29,7 @@ jobs:
           python-version: '3.12'
       - name: Build once and run the Core, Analysis and Cli harnesses
         shell: bash
-        run: bash tools/run-tests.sh --no-desktop   # the Desktop harness needs a display; it runs on the developer machines
+        run: bash tools/run-tests.sh --no-desktop   # the Desktop harness needs a display; it runs on the developer machines (W1)
       - name: Keep the harness logs of a red run
         if: failure()
         uses: actions/upload-artifact@v4
@@ -54,3 +54,5 @@ jobs:
         run: python3 tools/check-docs.py
       - name: Readiness-ring step self-test (Ruling 297)
         run: bash tools/readiness-ring.sh --self-test
+      - name: Windows is the only target (Ruling 310 D1)
+        run: python3 tools/check-windows-only.py

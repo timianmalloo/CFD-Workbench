@@ -3,7 +3,7 @@ using System.Diagnostics;
 /// <summary>The one place a Cli test makes a link. <c>File.CreateSymbolicLink</c> and <c>Directory.CreateSymbolicLink</c> need a
 /// privilege on Windows (IOException "A required privilege is not held"). A directory link there is a junction, which needs none; a
 /// file link has no junction equivalent, so when the host refuses it the case is NOT ASSESSED, said out loud, never a silent pass.
-/// macOS always makes the real symbolic link, and a failure there is a failure. The same helper sits in each test project
+/// The same helper sits in each test project
 /// (TEST-FOREIGN-OS-BRANCH, docs/lessons/defect-classes.md); <c>SelfLaunchTests.NoBareSymbolicLinkOutsideTestLinks</c> keeps it the only caller.</summary>
 internal static class TestLinks
 {

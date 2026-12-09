@@ -1006,7 +1006,7 @@ public static class PropertiesCellsTests
 
     // ---------------- helpers ----------------
 
-    /// <summary>A fresh preference root under the run TMPDIR, with the macOS /tmp link resolved (the store refuses links).</summary>
+    /// <summary>A fresh preference root under the run TMPDIR, with any link resolved (the store refuses links).</summary>
     private static string TempRoot()
     {
         return TestTemp.NewDirectory("tsp-");

@@ -121,7 +121,7 @@ public static class ControllerShellOneDriveTests
         Need(OpenFailure.ClassifyCode("DOC-CONFLICT", "") is not OpenFailure.Missing, "no path is a conflict, not a missing file");
     }
 
-    // Item 5: File Explorer on Windows, Finder on macOS (COPY-126 keeps its row).
+    // Item 5: File Explorer on Windows (COPY-126 keeps its row).
     private static void RefusalAccessDenied()
     {
         string windows = Message("DOC-ACCESS", "x.cfdw.json", windows: ForWindows), mac = Message("DOC-ACCESS", "x.cfdw.json", windows: ForOtherSystem);
@@ -141,7 +141,7 @@ public static class ControllerShellOneDriveTests
         Need(!Labels.OpenChanged.Contains("hasn't been changed", StringComparison.Ordinal), "COPY-643 says the file hasn't been changed, but its cause is that the file changed");
         Need(Message("DOC-CONFLICT", absent, true) == Labels.OpenGone + "\nCode: DOC-CONFLICT", "COPY-644 is not the absent-file sentence");
         Need(Message("DOC-ACCESS", path, true) == Labels.OpenAccessDeniedWindows + "\nCode: DOC-ACCESS", "COPY-645 is not the Windows permission sentence");
-        Need(Message("DOC-ACCESS", path, false) == Labels.OpenAccessDeniedMac + "\nCode: DOC-ACCESS", "COPY-126 changed on macOS");
+        Need(Message("DOC-ACCESS", path, false) == Labels.OpenAccessDeniedMac + "\nCode: DOC-ACCESS", "COPY-126 changed");
     }
 
     // Item 8: a read-only OneDrive document must not start the export panel in the folder where its save would be refused.
@@ -193,10 +193,10 @@ public static class ControllerShellOneDriveTests
         finally { Environment.SetEnvironmentVariable("OneDrive", old); }
     }
 
-    private static (MainWindow Window, ShellHost Host, WorkbenchController Controller) Show(StoreHooks hooks, bool? macOS = null)
+    private static (MainWindow Window, ShellHost Host, WorkbenchController Controller) Show(StoreHooks hooks)
     {
         var controller = new WorkbenchController(_ => new ProjectStore(hooks));
-        var window = new MainWindow(new PreferenceStore(TestTemp.NewDirectory("onedrive-open-prefs-"), () => new ProjectStore()), macOS, controller);
+        var window = new MainWindow(new PreferenceStore(TestTemp.NewDirectory("onedrive-open-prefs-"), () => new ProjectStore()), controller);
         window.Show();
         return (window, (ShellHost)window.Content!, controller);
     }
@@ -289,7 +289,7 @@ public static class ControllerShellOneDriveTests
     {
         foreach (bool lateBar in new[] { false, true })
         {
-            var (window, host, _) = Show(Hooks(), lateBar ? true : null);
+            var (window, host, _) = Show(Hooks());
             try
             {
                 if (lateBar) host.ShowMenuBar();

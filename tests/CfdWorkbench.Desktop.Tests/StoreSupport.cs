@@ -15,9 +15,6 @@ internal static class StoreSupport
             new SaveRequest([1], null, Guid.NewGuid().ToString("D"))).GetAwaiter().GetResult().Code;
         if (code == "OK") return true;
         if (code != "DOC-UNSUPPORTED-PERSISTENCE") throw new InvalidOperationException("store support probe: " + code);
-        // A macOS arm64 host that reports unsupported is a broken probe; throw rather than quietly take the Windows branch.
-        if (OperatingSystem.IsMacOS() && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64)
-            throw new InvalidOperationException("the store reported unsupported on macOS arm64; the probe is wrong, not the host");
         Console.WriteLine("NOT ASSESSED view-settings persistence: this host has no project store (Ruling 206 O2); the session-only behaviour is asserted instead");
         return false;
     });

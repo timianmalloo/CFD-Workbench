@@ -879,7 +879,7 @@ window.DOCS_INDEX = {
           "reason": "Ruling 15 clarifies diagnostic phase when numeric range depends on a trusted unit and role binding; review citations without changing accepted syntax."
         }
       ],
-      "summary": "Selects C#/.NET with Avalonia for the conditional offline native milestone after actual candidate spikes. Retains lossless source snapshots and append-only project facts without a database or editable AST shadow; Owner Ruling 13 accepts the direction; named cross-platform/numerical/persistence product gates remain required.",
+      "summary": "Selects C#/.NET with Avalonia for the conditional offline native milestone after actual candidate spikes. Retains lossless source snapshots and append-only project facts without a database or editable AST shadow; Owner Ruling 13 accepts the direction; named Windows x64 and ARM64, numerical and persistence product gates remain required.",
       "tags": [
         "adr",
         "native",
@@ -905,7 +905,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "57e116b45799a3978fab1fe1499b2458fddfe130ca532ebaf31b33b39f457cc5"
+      "sourceSha256": "786d473b0462a68f1ffa31096d016854527370d6dfe73661d07bb7fdf0ba7197"
     },
     {
       "id": "adr-foildsl-authority",
@@ -28763,14 +28763,6 @@ window.DOCS_INDEX = {
       "artifactId": "spec-rounded-wing-tips"
     },
     {
-      "id": "surface-notes-rulings",
-      "path": "docs/notes/rulings.html",
-      "title": "Rulings",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "rulings"
-    },
-    {
       "id": "surface-mockups-section-force-vectors",
       "path": "docs/mockups/section-force-vectors.html",
       "title": "Section force vectors",
@@ -28891,5 +28883,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "6ca844ecc7cd0792f0c2dbb9e6bad03d4ea3f0b2b23c35f443633ecc11a257d1"
+  "graphSha256": "15ef333bf56ff6544b8b4e93506d8277a0b946adb9e08ed1dcfe59e47f342fd2"
 };

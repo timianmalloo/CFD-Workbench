@@ -28,7 +28,7 @@ public static class AssistantCopy
 
     // COPY-870
     public const string KeySavedNotice =
-        "Key saved in OS credential store (Windows Credential Manager DPAPI / macOS Keychain). Never written to files, logs, exports, or environment variables.";
+        "Key saved in OS credential store (Windows Credential Manager DPAPI). Never written to files, logs, exports, or environment variables.";
 
     // COPY-871
     public const string NoKeyNotice =

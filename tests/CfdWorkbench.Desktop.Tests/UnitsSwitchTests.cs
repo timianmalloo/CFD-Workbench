@@ -264,11 +264,11 @@ public static class UnitsSwitchTests
         bitmap.Save(Path.Combine(dir, name + ".png"));
     }
 
-    // The store refuses a symlinked root and macOS /var is a symlink, so the root is spelled through /private there.
+    // The store refuses a symlinked root so the root is used as given.
     private static string Root()
     {
         string path = Directory.CreateTempSubdirectory("units-").FullName;
-        return OperatingSystem.IsMacOS() && path.StartsWith("/var/", StringComparison.Ordinal) ? "/private" + path : path;
+        return path;
     }
 
     private static void WriteDisplay(string root, string json)

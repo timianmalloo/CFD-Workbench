@@ -15,7 +15,7 @@ review-by: 2026-12-23
 summary: >-
   Selects C#/.NET with Avalonia for the conditional offline native milestone after actual candidate spikes.
   Retains lossless source snapshots and append-only project facts without a database or editable AST shadow;
-  Owner Ruling 13 accepts the direction; named cross-platform/numerical/persistence product gates remain required.
+  Owner Ruling 13 accepts the direction; named Windows x64 and ARM64, numerical and persistence product gates remain required.
 review-suggested:
   - { by: architecture-application, on: 2026-09-23, reason: "Owner Ruling 13 accepts conditional native M1 architecture and serial core implementation; product proof gates remain open." }
   - { by: spec-foildsl, on: 2026-09-23, reason: "Ruling 15 clarifies diagnostic phase when numeric range depends on a trusted unit and role binding; review citations without changing accepted syntax." }
@@ -24,6 +24,7 @@ review-suggested:
 # ADR 0003: native offline composition
 
 **Accepted for the conditional first offline milestone, 2026-09-23.**
+**Amended by [Ruling 310](../notes/rulings.md) D1:** the targets are Windows x64 and Windows ARM64 (runtime identifiers `win-x64` and `win-arm64`). macOS is not a target; the macOS evidence below is history. The decision (C#/.NET 10, Avalonia) and this ADR's status are unchanged.
 [Owner Ruling 13](../notes/rulings.md#ruling-13--g3-serial-first-core-implementation-freeze)
 authorizes the serial core implementation after worker preflight. Independent review
 and the named product gates remain required; acceptance does not claim a delivered application.

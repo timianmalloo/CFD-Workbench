@@ -2,7 +2,7 @@ namespace CfdWorkbench.Core;
 
 /// <summary>
 /// Pure managed IEEE-754 transcendental kernels (+ - * / and bit ops only, zero C-runtime calls).
-/// Ruling 156: bit-identical across Windows ARM64, Windows x64, macOS ARM64, and Linux.
+/// Ruling 156: bit-identical across Windows ARM64 and Windows x64.
 /// </summary>
 internal static class PureMath
 {

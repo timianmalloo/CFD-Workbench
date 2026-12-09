@@ -545,8 +545,8 @@ public sealed class ExportSession
             Refused("EXPORT-TARGET-LINK");
             return new(ExportOutcomeKind.Failed, ExportCopy.WriteFailed("", earlierFile: File.Exists(path)), path, "EXPORT-TARGET-LINK");
         }
-        // DTG: a folder can never be replaced by a file. The rename fails as an IOException on macOS and as an access-denied error on Windows,
-        // which the writer words as a permission cause that is false. Refused here before any write: one code, COPY-507 with no cause, both platforms.
+        // DTG: a folder can never be replaced by a file. The rename fails as an access-denied error on Windows,
+        // which the writer words as a permission cause that is false. Refused here before any write: one code, COPY-507 with no cause.
         if (Directory.Exists(path))
         {
             Refused("EXPORT-TARGET-DIRECTORY");

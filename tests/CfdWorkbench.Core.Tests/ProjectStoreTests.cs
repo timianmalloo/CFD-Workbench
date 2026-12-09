@@ -9,10 +9,9 @@ internal static class ProjectStoreTests
 {
     internal static void Run()
     {
-        // Windows runs its own cases first, then every portable case below; the cases guarded by IsMacOS assert Darwin primitives or POSIX
-        // semantics (mode bits, symlink spelling, in-place rename of a held file) and have a Windows form in WindowsProjectStoreTests.
+        // Windows runs its own cases first, then every portable case below.
         if (OperatingSystem.IsWindows()) WindowsProjectStoreTests.Run();
-        else if (!OperatingSystem.IsMacOS()) { Console.WriteLine("NOT ASSESSED native persistence primitives on this platform"); return; }
+        else { Console.WriteLine("NOT ASSESSED native persistence primitives on this platform"); return; }
         foreach (var (name, action) in new[] { ("Open", "store.read"), ("Save", "store.save"),
             ("Clear", "store.clear"), ("ReadOrigin", "store.read-origin") })
             Check("Store_Operation_" + name, () =>
@@ -40,69 +39,6 @@ internal static class ProjectStoreTests
                 }
                 finally { Directory.Delete(root, true); }
             });
-        // Windows store recovery, node A: the macOS half of Clear is compiled (ProjectStore.Clear, OwnedEntry.Create's O_EXLOCK) and runs on the Mac only.
-        MacOrSkip("MacStore_Clear_RemovesCrashLeftovers_ClaimLast", MacClearRemovesLeftovers);
-        MacOrSkip("MacStore_Clear_LiveWriterLockHeld_RefusedInUse", MacClearLiveWriter);
-        MacOrSkip("MacStore_Clear_ForeignOwnerOrMode_Kept", MacClearForeignMode);
-        MacOrSkip("MacStore_Save_ClaimAndTempLockedFromCreate", MacLockedFromCreate);
-        if (Environment.GetEnvironmentVariable("CFD_OWNER_STRIPPING_MASK") is not null)
-        {
-            Check("Store_OwnerStrippingUmask_FailsClosedWithoutRepair", () =>
-            {
-                string root = Environment.GetEnvironmentVariable("CFD_OWNER_STRIPPING_ROOT") ?? throw new InvalidOperationException("Missing isolated parent");
-                string path = Path.Combine(root, "project"); bool wrote = false;
-                using var store = new ProjectStore(new StoreHooks { OnStage = stage => { if (stage == StoreStage.Writing) wrote = true; } });
-                var result = Save(store, path, new([1, 2, 3], null, Id()));
-                Equal("DOC-UNSUPPORTED-PERSISTENCE", result.Code); Equal(false, wrote);
-                Equal(false, result.PublicationKnown); Equal(0, Directory.GetFiles(root).Length);
-            });
-            return;
-        }
-        if (Environment.GetEnvironmentVariable("CFD_NATIVE_CAPABILITY_PROBE") is not null)
-        {
-            Check("Store_MissingOrUnloadableHelper_FailsClosed", () =>
-            {
-                string root = Root(), path = Path.Combine(root, "project"); using var store = new ProjectStore();
-                var result = Save(store, path, new([1, 2, 3], null, Id()));
-                Equal("DOC-UNSUPPORTED-PLATFORM", result.Code); Equal(false, result.PublicationKnown);
-                Refuses("DOC-UNSUPPORTED-PLATFORM", () => store.ReadAsync(path).GetAwaiter().GetResult());
-                Equal(0, Directory.GetFiles(root).Length);
-            });
-            return;
-        }
-        if (OperatingSystem.IsMacOS()) Check("Store_CreationPermissions_BeforeWriteAndAfterPublication", PermissionBoundary);
-        if (OperatingSystem.IsMacOS()) Check("Store_UnsafeCreatedMode_RefusedBeforeBytesWithOwnedCleanup", () =>
-        {
-            foreach (bool overwrite in new[] { false, true })
-            {
-                string root = Root(), path = Path.Combine(root, "project");
-                if (overwrite) File.WriteAllBytes(path, [7]);
-                bool wrote = false;
-                using var store = new ProjectStore(new StoreHooks { CreationMode = 0x1ff,
-                    OnStage = stage => { if (stage == StoreStage.Writing) wrote = true; } });
-                var result = Save(store, path, new([1, 2, 3], overwrite ? Identity.Sha256([7]) : null, Id()));
-                Equal("DOC-UNSUPPORTED-PERSISTENCE", result.Code); Equal(false, wrote); Equal(false, result.PublicationKnown);
-                Equal(overwrite ? 1 : 0, Directory.GetFiles(root).Length);
-                if (overwrite) Equal((byte)7, File.ReadAllBytes(path)[0]);
-            }
-        });
-        if (OperatingSystem.IsMacOS()) Check("Store_MissingOwnerPermissions_RefusedBeforeBytes", () =>
-        {
-            foreach (uint mode in new uint[] { 0, 0x80, 0x100 })
-            foreach (bool overwrite in new[] { false, true })
-            {
-                string root = Root(), path = Path.Combine(root, "project"); bool wrote = false;
-                if (overwrite) File.WriteAllBytes(path, [7]);
-                using var store = new ProjectStore(new StoreHooks { CreationMode = mode,
-                    OnStage = stage => { if (stage == StoreStage.Writing) wrote = true; } });
-                var result = Save(store, path, new([1, 2, 3], overwrite ? Identity.Sha256([7]) : null, Id()));
-                Equal("DOC-UNSUPPORTED-PERSISTENCE", result.Code); Equal(false, wrote);
-                Equal(false, result.PublicationKnown); Equal(overwrite ? 1 : 0, Directory.GetFiles(root).Length);
-                if (overwrite) Equal((byte)7, File.ReadAllBytes(path)[0]);
-            }
-        });
-        if (OperatingSystem.IsMacOS()) Check("NativePrimitive_MacHandleRelativeNoReplaceAndFlush", Probe);
-        if (OperatingSystem.IsMacOS()) Check("NativePrimitive_MacReadWriteUnlink", ReadWriteProbe);
         Check("Store_CreateReadAndDefensiveImage", () =>
         {
             string path = Path.Combine(Root(), "project.cfdw"); byte[] image = [1, 2, 3];
@@ -127,15 +63,6 @@ internal static class ProjectStoreTests
             Equal("DOC-CONFLICT", Save(store, path, new([1, 2], Identity.Sha256([0]), Id())).Code);
             var result = Save(store, path, new([1, 2], hash, Id())); Equal("OK", result.Code);
             Equal(7, old.ReadByte()); Equal(true, File.ReadAllBytes(path).AsSpan().SequenceEqual(new byte[] { 1, 2 }));
-        });
-        if (OperatingSystem.IsMacOS()) Check("Store_SymlinkAncestorAndTarget_Refused", () =>
-        {
-            string root = Root(), real = Path.Combine(root, "real"); Directory.CreateDirectory(real);
-            Directory.CreateSymbolicLink(Path.Combine(root, "alias"), real);
-            Equal("DOC-UNSUPPORTED-PERSISTENCE", Save(new(), Path.Combine(root, "alias", "project"), new([1], null, Id())).Code);
-            string path = Path.Combine(real, "project"); File.CreateSymbolicLink(path, Path.Combine(real, "missing"));
-            Equal("DOC-UNSUPPORTED-PERSISTENCE", Save(new(), path, new([1], null, Id())).Code);
-            Equal(false, File.Exists(Path.Combine(real, "missing")));
         });
         Check("Store_CancelBeforePublication_PreservesOriginal", () =>
         {
@@ -176,15 +103,6 @@ internal static class ProjectStoreTests
             byte[] image = File.ReadAllBytes(path); Equal(2, image.Length); Equal(image[0], image[1]);
             Equal(1, Directory.GetFiles(Path.GetDirectoryName(path)!).Length);
         });
-        if (OperatingSystem.IsMacOS()) Check("Store_AncestorReplacement_PreservesBothTrees", () =>
-        {
-            string root = Root(), selected = Path.Combine(root, "selected"), moved = Path.Combine(root, "moved"); Directory.CreateDirectory(selected);
-            string path = Path.Combine(selected, "project"); File.WriteAllBytes(path, [7]);
-            var store = new ProjectStore(new StoreHooks { OnStage = stage => { if (stage == StoreStage.BeforePublish) { Directory.Move(selected, moved); Directory.CreateDirectory(selected); File.WriteAllBytes(path, [9]); } } });
-            Equal("DOC-CONFLICT", Save(store, path, new([1], Identity.Sha256([7]), Id())).Code);
-            Equal((byte)9, File.ReadAllBytes(path)[0]); Equal((byte)7, File.ReadAllBytes(Path.Combine(moved, "project"))[0]);
-            Equal(1, Directory.GetFiles(moved).Length);
-        });
         Check("Store_CollidedTempAndClaim_AreNeverDeleted", () =>
         {
             string root = Root(), path = Path.Combine(root, "project"), operation = Id();
@@ -193,13 +111,6 @@ internal static class ProjectStoreTests
             File.WriteAllBytes(path, [7]); string claim = Path.Combine(root, ProjectStore.ClaimName()); File.WriteAllBytes(claim, [8]);
             Equal("DOC-CONFLICT", Save(new(), path, new([1], Identity.Sha256([7]), Id())).Code);
             Equal((byte)8, File.ReadAllBytes(claim)[0]); Equal((byte)7, File.ReadAllBytes(path)[0]);
-        });
-        if (OperatingSystem.IsMacOS()) Check("Store_ReplacedOwnedTemp_IsPreservedAndRefused", () =>
-        {
-            string root = Root(), path = Path.Combine(root, "project"), operation = Id(); string temp = Path.Combine(root, ProjectStore.TempName(operation));
-            var store = new ProjectStore(new StoreHooks { OnStage = stage => { if (stage == StoreStage.BeforePublish) { File.Move(temp, temp + ".moved"); File.WriteAllBytes(temp, [9]); } } });
-            Equal("DOC-CONFLICT", Save(store, path, new([1], null, operation)).Code);
-            Equal(false, File.Exists(path)); Equal((byte)9, File.ReadAllBytes(temp)[0]); Equal((byte)1, File.ReadAllBytes(temp + ".moved")[0]);
         });
         Check("Store_PartialWriteAndInjectedDiskFull_KeepOriginal", () =>
         {
@@ -301,19 +212,6 @@ internal static class ProjectStoreTests
             var result = pending.GetAwaiter().GetResult(); Equal("OK", result.Code); Equal(true, result.PublicationKnown); Equal(true, result.DurabilityConfirmed);
             Equal(0, store.ReadLocalEvents().Count); Equal(true, File.ReadAllBytes(path).AsSpan().SequenceEqual(new byte[] { 1, 2 }));
         });
-        if (OperatingSystem.IsMacOS()) Check("Store_IoEvents_CorrelateAndRetainFailureFacts", () =>
-        {
-            string root = Root(), path = Path.Combine(root, "project"); using var store = new ProjectStore();
-            Equal("OK", Save(store, path, new([1, 2], null, Id())).Code);
-            var successful = store.ReadLocalEvents(); Equal(4, successful.Count); Equal(1, successful.Select(e => e.TraceId).Distinct().Count());
-            Equal(true, successful.Last().PublicationKnown); Equal(true, successful.Last().DurabilityConfirmed);
-            Equal("DOC-CONFLICT", Save(store, path, new([9], null, Id())).Code);
-            Equal("DOC-CONFLICT", store.ReadLocalEvents().Last().Outcome); Equal(false, store.ReadLocalEvents().Last().PublicationKnown);
-            Equal(false, successful.Last().TraceId == store.ReadLocalEvents().Last().TraceId);
-            Refuses("DOC-CANCELLED", () => store.ReadAsync(path, new(true)).GetAwaiter().GetResult());
-            Equal("DOC-CANCELLED", store.ReadLocalEvents().Last().Outcome); Equal(null, store.ReadLocalEvents().Last().OutputBytes);
-            Equal(false, System.Text.Json.JsonSerializer.Serialize(store.ReadLocalEvents()).Contains(root, StringComparison.Ordinal));
-        });
         Check("Store_PublicationIoFailure_IsUncertainNotFalselyUnsaved", () =>
         {
             string path = Path.Combine(Root(), "project"); File.WriteAllBytes(path, [7]);
@@ -321,15 +219,6 @@ internal static class ProjectStoreTests
             var result = Save(store, path, new([1, 2], Identity.Sha256([7]), Id()));
             Equal("DOC-SAVE-UNCERTAIN", result.Code); Equal(false, result.PublicationKnown); Equal(false, result.DurabilityConfirmed);
             Equal((byte)7, File.ReadAllBytes(path)[0]);
-        });
-        if (OperatingSystem.IsMacOS()) Check("NativePrimitive_NonblockingFifo_AndStoreRegularOnly", () =>
-        {
-            string path = Path.Combine(Root(), "fifo"); Equal(0, MacProbe.MkFifo(path, 0x180));
-            int fd = MacProbe.Open(path, MacProbe.NoFollow | 4, 0); Equal(true, fd >= 0);
-            try { Equal(0, MacProbe.Fstat(fd, out var stat)); Equal((ushort)0x1000, (ushort)(stat.Mode & 0xf000)); }
-            finally { Equal(0, MacProbe.Close(fd)); }
-            using var store = new ProjectStore(); Refuses("DOC-UNSUPPORTED-PERSISTENCE", () => store.ReadAsync(path).GetAwaiter().GetResult());
-            Equal("DOC-UNSUPPORTED-PERSISTENCE", Save(store, path, new([1], null, Id())).Code);
         });
         Check("Store_ReadBack_DocumentBetweenOldAndNewCap_Opens", () =>
         {
@@ -345,13 +234,6 @@ internal static class ProjectStoreTests
             using var store = new ProjectStore(); Refuses("DOC-SIZE", () => store.ReadAsync(path).GetAwaiter().GetResult());
             Equal("DOC-UNSUPPORTED-PERSISTENCE", Save(store, "relative", new([1], null, Id())).Code);
             Equal("DOC-UNSUPPORTED-PERSISTENCE", Save(store, root + "/../project", new([1], null, Id())).Code);
-        });
-        if (OperatingSystem.IsMacOS()) Check("Store_ReadSymlink_UsesMacStableCapabilityRefusal", () =>
-        {
-            string root = Root(), target = Path.Combine(root, "original"), link = Path.Combine(root, "link");
-            File.WriteAllBytes(target, [7]); File.CreateSymbolicLink(link, target);
-            using var store = new ProjectStore(); Refuses("DOC-UNSUPPORTED-PERSISTENCE", () => store.ReadAsync(link).GetAwaiter().GetResult());
-            Equal((byte)7, File.ReadAllBytes(target)[0]);
         });
         // A3a STO (ADR-0011 §6): the first -1 → -2 save keeps the -1 bytes as <name>.v1.bak, flushed before the publish.
         Check("Backup_V1Bak_TodayReaderByteEqual", () =>
@@ -417,7 +299,6 @@ internal static class ProjectStoreTests
         // Ruling 258: a document of exactly NativeProject.MaxBytes saves and reopens byte for byte; one byte over is refused
         // with DOC-SIZE on save and on open and the file on disk keeps its bytes. The body reads the constant only.
         if (OperatingSystem.IsWindows()) Check("Store_DocumentAtCap_OpensAndSaves_OneByteOverRefusedIntact", DocumentAtCap);
-        else if (OperatingSystem.IsMacOS()) Console.WriteLine("SKIP Store_DocumentAtCap_OpensAndSaves_OneByteOverRefusedIntact macos-not-run-here");
         Check("Store_OldBuildFixtures_TodaysReaderOutcomesPinned", OldBuildFixturesThroughTodaysReader);
     }
 
@@ -543,7 +424,7 @@ internal static class ProjectStoreTests
             Console.WriteLine("STORE-SIZE 100000 strips " + image.Length + " bytes");
             Refuses("DOC-SIZE", () => NativeProject.Read(image));
             Refuses("DOC-RUN-STRIPS", () => session.RecordRun(run));
-            if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsWindows()) return;
+            if (!OperatingSystem.IsWindows()) return;
             string path = Path.Combine(Root(), "huge.cfdw"); File.WriteAllBytes(path, image);
             using var store = new ProjectStore(); Refuses("DOC-SIZE", () => store.ReadAsync(path).GetAwaiter().GetResult());
         });
@@ -585,232 +466,4 @@ internal static class ProjectStoreTests
         return TestTemp.NewDirectory("store-");
     }
     private static SaveResult Save(ProjectStore store, string path, SaveRequest request) => store.SaveAsync(path, request).GetAwaiter().GetResult();
-
-    private static void ReadWriteProbe()
-    {
-        string root = Root(); int parent = MacProbe.Open(root, MacProbe.DirectoryFlags, 0); Equal(true, parent >= 0);
-        try
-        {
-            int fd = MacProbe.OpenAt(parent, "temp", MacProbe.NoFollow | 0x200 | 0x800 | 2, 0x180); Equal(true, fd >= 0);
-            try
-            {
-                AssertPrivateMode(Path.Combine(root, "temp"), "primitive-before-write");
-                Equal(0L, new FileInfo(Path.Combine(root, "temp")).Length);
-                Equal((nint)3, MacProbe.Write(fd, [1, 2, 3], 3)); Equal(0, MacProbe.Fsync(fd));
-            }
-            finally { Equal(0, MacProbe.Close(fd)); }
-            fd = MacProbe.OpenAt(parent, "temp", MacProbe.NoFollow, 0); Equal(true, fd >= 0);
-            try { byte[] bytes = new byte[4]; Equal((nint)3, MacProbe.Read(fd, bytes, 4)); Equal((byte)3, bytes[2]); Equal((nint)0, MacProbe.Read(fd, bytes, 4)); }
-            finally { Equal(0, MacProbe.Close(fd)); }
-            Equal(0, MacProbe.UnlinkAt(parent, "temp", 0)); Equal(false, File.Exists(Path.Combine(root, "temp")));
-        }
-        finally { Equal(0, MacProbe.Close(parent)); }
-    }
-
-    /// <summary>Runs <paramref name="body"/> on macOS; elsewhere prints SKIP with the reason, never PASS.</summary>
-    private static void MacOrSkip(string name, Action body)
-    {
-        if (OperatingSystem.IsMacOS()) { Action<string, Action> run = Check; run(name, body); } // a delegate, not a literal call: STORE-SUBSET (tools/store_subset.py) counts the literal ones
-        else Console.WriteLine("SKIP " + name + " macos-not-run-here");
-    }
-
-    private static void MacLeftover(string root, string name, byte[] bytes, UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite)
-    {
-        string file = Path.Combine(root, name); File.WriteAllBytes(file, bytes);
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(file, mode);
-    }
-
-    private static void MacClearRemovesLeftovers()
-    {
-        string root = Root(), path = Path.Combine(root, "project");
-        using var seed = new ProjectStore(); Equal("OK", Save(seed, path, new([1, 2, 3], null, Id())).Code);
-        MacLeftover(root, ProjectStore.ClaimName(), []); MacLeftover(root, ProjectStore.TempName(Id()), [1, 2]);
-        string atTempsDisposed = "";
-        using var store = new ProjectStore(new StoreHooks { OnStage = stage =>
-        {
-            if (stage == StoreStage.ClearTempsDisposed) atTempsDisposed = string.Join(",", Directory.GetFiles(root).Select(Path.GetFileName).Order(StringComparer.Ordinal));
-        } });
-        Equal(new ClearResult(ClearOutcome.Cleared, "OK", 2), store.ClearUnfinishedSaveAsync(path).GetAwaiter().GetResult());
-        Equal(".cfd-writer.claim,project", atTempsDisposed);
-        Equal(1, Directory.GetFiles(root).Length);
-    }
-
-    private static void MacClearLiveWriter()
-    {
-        string root = Root(), path = Path.Combine(root, "project");
-        using var seed = new ProjectStore(); var created = Save(seed, path, new([1, 2, 3], null, Id())); Equal("OK", created.Code);
-        using var reached = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
-        using var writer = new ProjectStore(new StoreHooks { OnStage = stage => { if (stage == StoreStage.ClaimCreated) { reached.Set(); release.Wait(60_000); } } });
-        var saving = writer.SaveAsync(path, new SaveRequest([9], created.PublishedSha256, Id()));
-        try
-        {
-            Equal(true, reached.Wait(30_000));
-            using var store = new ProjectStore();
-            Equal(new ClearResult(ClearOutcome.InUse, "DOC-CONFLICT", 0), store.ClearUnfinishedSaveAsync(path).GetAwaiter().GetResult());
-            Equal(true, File.Exists(Path.Combine(root, ProjectStore.ClaimName())));
-        }
-        finally { release.Set(); }
-        Equal("OK", saving.GetAwaiter().GetResult().Code);
-    }
-
-    private static void MacClearForeignMode()
-    {
-        string root = Root(), path = Path.Combine(root, "project");
-        using var seed = new ProjectStore(); Equal("OK", Save(seed, path, new([1, 2, 3], null, Id())).Code);
-        MacLeftover(root, ProjectStore.ClaimName(), [], UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead); // mode 0640, not the store's 0600
-        using var store = new ProjectStore();
-        Equal(new ClearResult(ClearOutcome.Failed, "DOC-CONFLICT", 0), store.ClearUnfinishedSaveAsync(path).GetAwaiter().GetResult());
-        Equal(true, File.Exists(Path.Combine(root, ProjectStore.ClaimName())));
-    }
-
-    [DllImport("libSystem.B.dylib", EntryPoint = "open", SetLastError = true)]
-    private static extern int OpenForLock(string path, int flags);
-
-    private static void MacLockedFromCreate()
-    {
-        // Darwin <sys/fcntl.h>: O_RDONLY 0, O_NONBLOCK 0x4, O_EXLOCK 0x20; <sys/errno.h> EAGAIN = EWOULDBLOCK = 35.
-        string root = Root(), path = Path.Combine(root, "project"), operation = Id(); var seen = new List<string>();
-        using var seed = new ProjectStore(); var created = Save(seed, path, new([1, 2, 3], null, Id())); Equal("OK", created.Code);
-        using var store = new ProjectStore(new StoreHooks { OnStage = stage =>
-        {
-            if (stage is not (StoreStage.ClaimCreated or StoreStage.TempCreated)) return;
-            string entry = Path.Combine(root, stage == StoreStage.ClaimCreated ? ProjectStore.ClaimName() : ProjectStore.TempName(operation));
-            int fd = OpenForLock(entry, 0x20 | 0x4);
-            Equal(-1, fd); Equal(35, Marshal.GetLastPInvokeError()); seen.Add(stage.ToString());
-        } });
-        Equal("OK", Save(store, path, new([9], created.PublishedSha256, operation)).Code);
-        Equal(2, seen.Count);
-    }
-
-    private static void PermissionBoundary()
-    {
-        string root = Root(), path = Path.Combine(root, "project-Δ.cfdw");
-        using var session = new AuthoringSession(); session.Open(FoilSourceTests.Example, Id(), true);
-        string originalAccepted = session.Snapshot().AcceptedId;
-        byte[] image = session.SaveImage(); string? previousHash = null;
-        foreach (bool overwrite in new[] { false, true })
-        {
-            if (overwrite)
-            {
-                string draft = Id(); session.BeginGestureDraft(draft, "leading", "cv-2");
-                session.GestureToAft(draft, 0, .001); session.Apply(Id(), session.Validate(draft, 1));
-                image = session.SaveImage();
-            }
-            string operation = Id(); var observations = new List<string>();
-            using var store = new ProjectStore(new StoreHooks { OnStage = stage =>
-            {
-                if (stage is not (StoreStage.TempCreated or StoreStage.ClaimCreated)) return;
-                string entry = Path.Combine(root, stage == StoreStage.TempCreated ? ProjectStore.TempName(operation) : ProjectStore.ClaimName());
-                Equal(0L, new FileInfo(entry).Length);
-                AssertPrivateMode(entry, stage.ToString()); observations.Add(stage.ToString());
-            } });
-            var result = Save(store, path, new(image, previousHash, operation));
-            Equal("OK", result.Code); Equal(true, result.DurabilityConfirmed);
-            Equal(overwrite ? 2 : 1, observations.Count); AssertPrivateMode(path, overwrite ? "overwritten" : "created");
-            var read = store.ReadAsync(path).GetAwaiter().GetResult(); Equal(true, image.AsSpan().SequenceEqual(read.Image));
-            previousHash = read.DiskSha256;
-            using var reopened = new AuthoringSession(); reopened.Reopen(read.Image);
-            Equal(session.Snapshot().AcceptedId, reopened.Snapshot().AcceptedId);
-            Equal(true, session.Snapshot().Source.AsSpan().SequenceEqual(reopened.Snapshot().Source));
-            if (overwrite)
-            {
-                reopened.Undo(Id()); Equal(originalAccepted, reopened.Snapshot().AcceptedId);
-                reopened.Redo(Id()); Equal(session.Snapshot().AcceptedId, reopened.Snapshot().AcceptedId);
-            }
-        }
-    }
-    private static void AssertPrivateMode(string path, string stage)
-    {
-        // Independent OS tool, not the production managed Stat layout decoder.
-        var info = new System.Diagnostics.ProcessStartInfo("/usr/bin/stat")
-        { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (string argument in new[] { "-f", "%Lp:%z:%i", path }) info.ArgumentList.Add(argument);
-        using var process = System.Diagnostics.Process.Start(info)!;
-        int pid = process.Id; string start = StartTimeOrNotRecorded(process);
-        try
-        {
-            if (!process.WaitForExit(5000)) throw new TimeoutException("Independent stat timed out");
-            string output = process.StandardOutput.ReadToEnd().Trim();
-            Console.WriteLine("PERMISSION RECEIPT " + System.Text.Json.JsonSerializer.Serialize(new
-                { stage, path, stat = output, pid, start, exit = process.ExitCode, umask = Environment.GetEnvironmentVariable("CFD_TEST_UMASK") ?? "Not recorded" }));
-            Equal(0, process.ExitCode); Equal("600", output.Split(':')[0]);
-        }
-        finally { if (!process.HasExited) { process.Kill(); process.WaitForExit(5000); } }
-    }
-    // Receipt metadata only, never asserted. A short-lived `stat` can exit and be reaped before
-    // StartTime is read, which throws Win32Exception (observed once under CPU load, 2026-09-27).
-    private static string StartTimeOrNotRecorded(System.Diagnostics.Process process)
-    {
-        try { return process.StartTime.ToUniversalTime().ToString("O"); }
-        catch (System.ComponentModel.Win32Exception) { return "Not recorded"; }
-        catch (InvalidOperationException) { return "Not recorded"; }
-    }
-
-    private static void Probe()
-    {
-        string root = TestTemp.NewDirectory("native-primitives-");
-        File.WriteAllBytes(Path.Combine(root, "original"), [1, 2, 3]);
-        File.WriteAllBytes(Path.Combine(root, "replacement"), [4, 5, 6]);
-        int parent = MacProbe.Open(root, MacProbe.DirectoryFlags, 0);
-        Equal(true, parent >= 0);
-        try
-        {
-            Equal(144, Marshal.SizeOf<MacProbe.Stat>());
-            Equal(0, MacProbe.Fstat(parent, out var directory)); Equal((ushort)0x4000, (ushort)(directory.Mode & 0xf000));
-            int original = MacProbe.OpenAt(parent, "original", MacProbe.NoFollow, 0);
-            Equal(true, original >= 0);
-            try
-            {
-                Equal(0, MacProbe.Fstat(original, out var stat)); Equal(3L, stat.Size); Equal((ushort)0x8000, (ushort)(stat.Mode & 0xf000));
-                Equal(true, stat.Inode != 0);
-                Equal(0, MacProbe.LinkAt(parent, "original", parent, "new", 0));
-                Equal(-1, MacProbe.LinkAt(parent, "replacement", parent, "new", 0)); Equal(17, Marshal.GetLastPInvokeError());
-                Equal(true, File.ReadAllBytes(Path.Combine(root, "new")).AsSpan().SequenceEqual(new byte[] { 1, 2, 3 }));
-                Equal(0, MacProbe.SymlinkAt("original", parent, "link"));
-                Equal(-1, MacProbe.OpenAt(parent, "link", MacProbe.NoFollow, 0));
-                Equal(0, MacProbe.RenameAt(parent, "replacement", parent, "original"));
-                Equal(0, MacProbe.Fstat(original, out var held)); Equal(stat.Inode, held.Inode);
-                Equal(0, MacProbe.FstatAt(parent, "original", out var published, 0x20)); Equal(false, stat.Inode == published.Inode);
-                Equal(0, MacProbe.Fsync(original)); Equal(0, MacProbe.Fsync(parent));
-                Console.WriteLine("NATIVE PRIMITIVE RECEIPT " + System.Text.Json.JsonSerializer.Serialize(new
-                { root, directory.Device, directory.Inode, originalInode = stat.Inode, newInode = published.Inode,
-                    noReplaceCollision = true, symlinkRefused = true, heldReaderOldIdentity = true, fileFlush = true, directoryFlush = true }));
-            }
-            finally { Equal(0, MacProbe.Close(original)); }
-        }
-        finally { Equal(0, MacProbe.Close(parent)); }
-    }
-}
-
-// Native signatures/flags grounded in the installed MacOSX.sdk sys/fcntl.h,
-// sys/stat.h and sys/unistd.h before any production adapter implementation.
-internal static class MacProbe
-{
-    internal const int NoFollow = 0x01000100;
-    internal const int DirectoryFlags = NoFollow | 0x00100000;
-    [StructLayout(LayoutKind.Sequential)]
-    internal struct Stat
-    {
-        internal int Device; internal ushort Mode, Links; internal ulong Inode;
-        internal uint User, Group; internal int RDevice;
-        internal long AccessSeconds, AccessNanoseconds, ModifySeconds, ModifyNanoseconds;
-        internal long ChangeSeconds, ChangeNanoseconds, BirthSeconds, BirthNanoseconds;
-        internal long Size, Blocks; internal int BlockSize; internal uint Flags, Generation;
-        internal int Spare; internal long Spare0, Spare1;
-    }
-    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
-    [DllImport("libcfd_store.dylib", EntryPoint = "cfd_store_open", SetLastError = true)] internal static extern int Open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags, uint mode);
-    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
-    [DllImport("libcfd_store.dylib", EntryPoint = "cfd_store_openat", SetLastError = true)] internal static extern int OpenAt(int parent, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int flags, uint mode);
-    [DllImport("libSystem.B.dylib", EntryPoint = "fstat64", SetLastError = true)] internal static extern int Fstat(int fd, out Stat stat);
-    [DllImport("libSystem.B.dylib", EntryPoint = "fstatat64", SetLastError = true)] internal static extern int FstatAt(int parent, string name, out Stat stat, int flags);
-    [DllImport("libSystem.B.dylib", EntryPoint = "linkat", SetLastError = true)] internal static extern int LinkAt(int oldParent, string oldName, int newParent, string newName, int flags);
-    [DllImport("libSystem.B.dylib", EntryPoint = "symlinkat", SetLastError = true)] internal static extern int SymlinkAt(string target, int parent, string name);
-    [DllImport("libSystem.B.dylib", EntryPoint = "renameat", SetLastError = true)] internal static extern int RenameAt(int oldParent, string oldName, int newParent, string newName);
-    [DllImport("libSystem.B.dylib", EntryPoint = "fsync", SetLastError = true)] internal static extern int Fsync(int fd);
-    [DllImport("libSystem.B.dylib", EntryPoint = "close", SetLastError = true)] internal static extern int Close(int fd);
-    [DllImport("libSystem.B.dylib", EntryPoint = "read", SetLastError = true)] internal static extern nint Read(int fd, byte[] bytes, nuint count);
-    [DllImport("libSystem.B.dylib", EntryPoint = "write", SetLastError = true)] internal static extern nint Write(int fd, byte[] bytes, nuint count);
-    [DllImport("libSystem.B.dylib", EntryPoint = "unlinkat", SetLastError = true)] internal static extern int UnlinkAt(int parent, string name, int flags);
-    [DllImport("libSystem.B.dylib", EntryPoint = "mkfifo", SetLastError = true)] internal static extern int MkFifo(string path, uint mode);
 }

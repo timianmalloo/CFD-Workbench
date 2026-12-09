@@ -373,11 +373,6 @@ public static class AssistantVerb
 
     private static string DefaultStoreDirectory()
     {
-        if (OperatingSystem.IsMacOS())
-        {
-            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            return Path.Combine(home, "Library", "Application Support", "CfdWorkbench");
-        }
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return Path.Combine(local, "CfdWorkbench");
     }

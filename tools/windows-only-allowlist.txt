@@ -1,0 +1,16 @@
+# One `path-prefix | reason` per line (tools/check-no-macos.py). Every hit under a prefix is allowed for the reason given.
+src/CfdWorkbench.Desktop/Styles.axaml | owned by B (Ruling 310 plan, G6): the OnPlatform macOS= lines at :174,184 keep only their Windows value
+src/CfdWorkbench.Core/SolverSetup/ | owned by C (SetupOs.MacOs and its routes leave with C's join)
+src/CfdWorkbench.Analysis/SolverSetup/ | owned by C (MacSetupAdapters, HostSurvey, projection leave with C's join)
+src/CfdWorkbench.Analysis/CfdRun/ | owned by C (the substrate's macOS notes)
+src/CfdWorkbench.Analysis/Results/ParaViewHandoff.cs | owned by C
+src/CfdWorkbench.Cli/CfdRunVerb.cs | owned by C
+tests/CfdWorkbench.Analysis.Tests/SolverSetupAdapterTests.cs | owned by C (SolverSetup tests)
+tests/CfdWorkbench.Analysis.Tests/SolverLauncherSecurityTests.cs | owned by C (launcher tests)
+tests/CfdWorkbench.Core.Tests/SolverSetupSelectorTests.cs | owned by C (SolverSetup tests)
+tests/CfdWorkbench.Analysis.Tests/NeuralFoilTests.cs | provenance: the platform a recorded measurement came from; the golden does not change (Ruling 300)
+tests/CfdWorkbench.Analysis.Tests/StripFixtureTests.cs | provenance: the platform a recorded measurement came from; the golden does not change (Ruling 300)
+tests/CfdWorkbench.Analysis.Tests/TeFloorLabelTests.cs | provenance: the platform a recorded hash came from; the hash does not change (Ruling 300)
+tests/CfdWorkbench.Analysis.Tests/Fixtures/ | provenance: header of a recorded golden; a golden may not change (Ruling 300)
+tests/CfdWorkbench.Core.Tests/Fixtures/ | provenance: header of a recorded golden; a golden may not change (Ruling 300)
+src/CfdWorkbench.Desktop/packages.lock.json | transitive NuGet package names (SkiaSharp and HarfBuzzSharp NativeAssets.macOS, pulled in by Avalonia.Skia); no osx RID or target remains

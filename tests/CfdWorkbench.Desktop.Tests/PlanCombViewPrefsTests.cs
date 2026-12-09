@@ -16,7 +16,7 @@ public static partial class PlanCanvasTests
     private static string PrefRoot()
     {
         string path = Directory.CreateTempSubdirectory("comb-prefs-").FullName;
-        return OperatingSystem.IsMacOS() && path.StartsWith("/var/", StringComparison.Ordinal) ? "/private" + path : path;
+        return path;
     }
 
     private static PreferenceStore PrefsAt(string root, Func<IProjectStore>? store = null) => new(root, store ?? (() => StoreSupport.Real()));
