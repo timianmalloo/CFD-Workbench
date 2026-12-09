@@ -156,7 +156,8 @@ internal static class CfdHarvesterTests
         string ypDir = Path.Combine(caseDir, "postProcessing", "yPlus", "0");
         Directory.CreateDirectory(ypDir);
         File.WriteAllText(Path.Combine(ypDir, "yPlus.dat"),
-            "# yPlus\n# Time\tpatch\tmin\tmax\taverage\tp95\n500\twing\t0.12\t1.38\t0.45\t0.62\n",
+            // The header as OpenFOAM v2512 writes it (run ee51b577, the 2D-section valid case): no p95 column.
+            "# y+ ()         \n# Time          \tpatch           \tmin             \tmax             \taverage         \n500\twing\t0.12\t1.38\t0.45\n",
             Encoding.UTF8);
 
         // wallShearStress
@@ -165,7 +166,8 @@ internal static class CfdHarvesterTests
             string wssDir = Path.Combine(caseDir, "postProcessing", "wallShearStress", "0");
             Directory.CreateDirectory(wssDir);
             File.WriteAllText(Path.Combine(wssDir, "wallShearStress.dat"),
-                "# wallShearStress\n# Time\tpatch\tmin\tmax\tintegral\n500\twing\t(-5 0 0)\t(20 0 0)\t(1.2 0 0)\n",
+                // The header as OpenFOAM v2512 writes it (run ee51b577): min and max only, no integral column.
+                "# Wall shear stress\n# Time          \tpatch           \tmin             \tmax             \n500\twing\t(-5 0 0)\t(20 0 0)\n",
                 Encoding.UTF8);
         }
 
