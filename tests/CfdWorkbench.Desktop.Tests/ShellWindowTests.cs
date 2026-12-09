@@ -3913,7 +3913,7 @@ public static class ShellWindowTests
         return backing ?? throw new InvalidOperationException("No proven opaque backing for rendered text");
     }
 
-    // Ruling 221 diagnostic, off unless CFD_DIAG_SCROLL=1 (prints) or CFD_DIAG_FORCE_SCALE=<factor> (Mac emulation of a
+    // Ruling 221 diagnostic, off unless CFD_DIAG_SCROLL=1 (prints) or CFD_DIAG_FORCE_SCALE=<factor> (emulation of a
     // Windows display scale). With both unset the matrix behaves and prints exactly as before. No paths or host names.
     private static bool DiagScroll => Environment.GetEnvironmentVariable("CFD_DIAG_SCROLL") == "1";
 

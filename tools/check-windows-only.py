@@ -6,10 +6,10 @@
 
 Roots: src, tests, tools (every file) and .github/workflows, recursive. tools/spikes is history and is skipped; build output
 (bin, obj) and this script's own files are skipped. Tokens (case-insensitive): IsMacOS, OSPlatform.OSX, osx-, macos, darwin,
-OnPlatform ... macOS. `KeyModifiers.Meta` is not a token: it is also the Windows key.
+OnPlatform ... macOS; the whole words Mac and Cmd, case-sensitive; and the command-key glyph. `KeyModifiers.Meta` is not a token: it is also the Windows key.
 
 The allowlist (tools/windows-only-allowlist.txt) is one `path-prefix | reason` per line. A hit is allowed when its path starts with
-a listed prefix. A line whose reason is "owned by <track>" names another track's path; the owner removes the hit at its own join.
+a listed prefix (`prefix@token` allows only lines that contain that literal token). A line whose reason is "owned by <track>" names another track's path; the owner removes the hit at its own join.
 """
 import re
 import sys
@@ -18,7 +18,7 @@ from pathlib import Path
 ROOTS = ("src", "tests", "tools", ".github/workflows")
 SKIP_DIRS = {"bin", "obj", "spikes", ".tmp-tests", "node_modules", "packages"}
 SKIP_FILES = {"check-windows-only.py", "windows-only-allowlist.txt"}
-TOKENS = re.compile(r"IsMacOS|OSPlatform\.OSX|osx-|macos|darwin|OnPlatform.*macOS", re.IGNORECASE)
+TOKENS = re.compile(r"(?i:IsMacOS|OSPlatform\.OSX|osx-|macos|darwin|OnPlatform.*macOS)|(?-i:\bMac\b|\bCmd\b)|⌘")
 
 
 def allowlist(root: Path):
@@ -27,9 +27,10 @@ def allowlist(root: Path):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         prefix, _, reason = line.partition("|")
+        prefix, _, only = prefix.strip().partition("@")  # `path@token`: allowed only for lines holding that literal token
         if not reason.strip():
             sys.exit("allowlist line without a reason: " + line)
-        entries.append((prefix.strip(), reason.strip()))
+        entries.append((prefix.strip(), reason.strip(), only.strip()))
     return entries
 
 
@@ -56,7 +57,7 @@ def main() -> int:
             continue
         for number, line in enumerate(text.splitlines(), 1):
             if TOKENS.search(line):
-                reason = next((why for prefix, why in entries if rel.startswith(prefix)), None)
+                reason = next((why for prefix, why, only in entries if rel.startswith(prefix) and (not only or only in line)), None)
                 (listed if reason else unlisted).append((rel, number, line.strip()[:160], reason))
     for rel, number, line, _ in unlisted:
         print(f"MACOS {rel}:{number}: {line}")

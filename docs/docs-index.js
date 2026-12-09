@@ -23267,6 +23267,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "198c132184542d7a2145a5400e32cdd1929c9d8c6636340649ec4f2235ba3b0b"
     },
     {
+      "id": "proof-w0-windows-only",
+      "path": "docs/proof/w0-windows-only/README.md",
+      "title": "W0 track A: Windows x64 and ARM64 only, FR-008 publish, FR-019 wheel rule",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-a-windows-only",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "The macOS scan and its allowlist, the win-x64 and win-arm64 publish smoke, and the FR-019 trackpad-versus-wheel rule with its residual risk.",
+      "tags": [
+        "windows",
+        "arm64",
+        "fr-008",
+        "fr-019"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "1569ddaacd9bac48b1fc276573a97ff3375015006a8fd71607ccda2e1aa3094f"
+    },
+    {
       "id": "proof-wdf-red-first",
       "path": "docs/proof/wdf/red-first.md",
       "title": "WDF: red-first record for the Windows fractional-scale fixes",
@@ -28883,5 +28909,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "15ef333bf56ff6544b8b4e93506d8277a0b946adb9e08ed1dcfe59e47f342fd2"
+  "graphSha256": "9489ac30fdc89c2cba7fac442c2c6adcb2c6120542e1eb35c045a453f99ca6ea"
 };

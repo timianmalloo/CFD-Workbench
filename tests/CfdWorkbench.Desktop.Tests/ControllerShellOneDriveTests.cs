@@ -126,7 +126,7 @@ public static class ControllerShellOneDriveTests
     {
         string windows = Message("DOC-ACCESS", "x.cfdw.json", windows: ForWindows), mac = Message("DOC-ACCESS", "x.cfdw.json", windows: ForOtherSystem);
         Need(!Has(windows, "finder") && Has(windows, "File Explorer") && Has(windows, "Properties") && Has(windows, "Security"), windows);
-        Need(Has(mac, "in Finder") && !Has(mac, "File Explorer"), mac);
+        Need(Has(mac, "File Explorer") && !Has(mac, "Finder"), mac);
     }
 
     // Every refusal sentence is the Labels constant, never a retyped literal (COPY-641 to 645).

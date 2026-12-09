@@ -450,7 +450,7 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-123 | ⚠ Upper and lower surfaces cross. Move the point back to finish. |
 | COPY-124 | Surfaces no longer cross. Finish is available. |
 | COPY-125 | “<file>” didn't open. It isn't where it was — it may have been moved, renamed or deleted. The file hasn't been changed. · Locate… · Open another file… · Remove from Recent |
-| COPY-126 | “<file>” didn't open. CFD Workbench isn't allowed to read it. The file hasn't been changed. Check its permissions in Finder, or open another file. · Open another file… |
+| COPY-126 | “<file>” didn't open. CFD Workbench isn't allowed to read it. The file hasn't been changed. In File Explorer, right-click the file, choose Properties, then Security to check its permissions, or open another file. · Open another file… |
 | COPY-127 | “<file>” didn't open. It couldn't be read from the disk. The file hasn't been changed. · Try again · Open another file… |
 | COPY-128 | “<file>” didn't open. It isn't a foil or project file that CFD Workbench can read, or it is damaged. The file hasn't been changed. · Open another file… |
 | COPY-129 | “<file>” didn't open. It is larger than CFD Workbench can open (<limit>). The file hasn't been changed. · Open another file… |
@@ -924,7 +924,7 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-631 | Match <name> to the blend — approved — Ruling 274; SF2 (wave 2) (added at build: the Match flyout's title, design §13.5 prose) |
 | COPY-632 | Measured — approved — Ruling 274; SF2 (wave 2) (added at build, no design row: the Match flyout's result row, which has no limit to be within or above; `MeasuredLabel`) |
 | COPY-641 | CFD Workbench can't open this file from here. It may be in a folder or on a drive that CFD Workbench can't use safely, such as a network, removable, linked or cloud-synced folder, or its name or path may be one CFD Workbench can't use. The file hasn't been changed. Copy the project to a local folder, give it a short plain name, and open it from there. — approved — Rulings 265, 266 (the Open failure sentence on Windows for DOC-UNSUPPORTED-PERSISTENCE, second line "Code: DOC-UNSUPPORTED-PERSISTENCE" stays; supersedes COPY-590 in the code, COPY-590 is left unchanged; carries DR-DS-5 ("cloud-synced") and DS-COPY-4; the store reports a location, a name or path, a linked file and an unsupported system under that one code, so the sentence names them all; text per Ruling 266; `Labels.OpenUnavailableWindows`) |
-| COPY-642 | CFD Workbench can't open this file safely from here on this system. The file hasn't been changed. Copy the project to a local folder and open it from there. — approved — operator 2026-10-22 (WF, wave 2) (the same code off Windows, which fell through to the "or it is damaged" sentence of COPY-128; `Labels.OpenUnavailableOther`) |
+| COPY-642 | CFD Workbench can't open this file safely from this location. The file hasn't been changed. Copy the project to a local folder and open it from there. — approved — operator 2026-10-22 (WF, wave 2) (the same code off Windows, which fell through to the "or it is damaged" sentence of COPY-128; `Labels.OpenUnavailableOther`) |
 | COPY-677 | CFD Workbench can't open projects on this system. The file hasn't been changed. — approved — Ruling 268; ST wave 3, DOC-UNSUPPORTED-PLATFORM; `Labels.OpenUnsupportedPlatform`. Save keeps approved COPY-31W. |
 | COPY-678 | This path is a folder. Choose a project file inside it. The folder hasn't been changed. — approved — Ruling 268; ST wave 3, DOC-NOT-A-FILE on Open; `Labels.OpenNotAFile`. |
 | COPY-679 | This path is a folder (DOC-NOT-A-FILE). Your changes are kept in this session. Use Save As to choose a project file name. — approved — Ruling 268; ST wave 3, DOC-NOT-A-FILE on Save; `Labels.SaveNotAFile`. |
@@ -1300,6 +1300,15 @@ license posture are in [workbench-direction.md](docs/design/workbench-direction.
 No generated or copied assets. Native platform proof, real geometry continuity,
 solver validity, performance at project scale, and assistive technology testing on
 Windows/macOS are **Flagged** future implementation obligations.
+
+### Input: wheel, two-finger scroll and pinch in the 2D views (FR-019, Ruling 312, provisional)
+
+In the plan, elevation and section views a Windows precision touchpad and a mouse both arrive as wheel events, so one rule
+(`WheelIntent.IsPan`) reads the event. Ctrl held (a touchpad pinch, or Ctrl + wheel) zooms. A horizontal delta pans. A whole
+vertical delta (a wheel notch) zooms. A fractional vertical delta (a two-finger scroll) pans, 20 px per unit of delta.
+**Residual risk:** a free-spinning high-resolution mouse wheel also reports fractional steps, so on it a plain vertical scroll
+pans and Ctrl + wheel zooms. The 3D view keeps its own rule (only a horizontal delta pans). No manual record on a precision
+touchpad exists yet; the three Desktop checks (`Trackpad_*`) raise synthetic events.
 
 ## 12. Prototype interaction boundary and verification
 

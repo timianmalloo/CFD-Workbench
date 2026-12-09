@@ -80,7 +80,7 @@ public static class WindowsShellTests
         });
 
         // WFX2 item 5 (PR #6): on Windows F10 left focus where it was, and Escape from a menu left focus on the menu item. The menu of
-        // a Mac window is hidden (the system bar draws it), so the keys are proved on a visible Menu in a plain window, plus
+        // a window with no in-window bar is hidden, so the keys are proved on a visible Menu in a plain window, plus
         // the wiring on a MainWindow built for the other platform.
         DesktopChecks.Check("WindowsShell_F10_FocusesMenu_EscapeReturnsFocusToOrigin", () =>
         {
@@ -213,7 +213,7 @@ public static class WindowsShellTests
                 Settle(window);
                 var host = (ShellHost)window.Content!;
                 // Avalonia's access-key handler opens the window's main Menu on Alt and F10, and the bar draws one (a Menu). That
-                // the Menu is in the window is all a Mac can show: the key press is raw input a test cannot inject, and the bar
+                // the Menu is in the window is all a test can show: the key press is raw input a test cannot inject, and the bar
                 // draws nothing where the platform exports the menu. The PC presses Alt and F10 (docs/proof/wfx/pc-reverify.md).
                 var menu = host.MenuBar!.GetVisualDescendants().OfType<Menu>().FirstOrDefault()
                     ?? throw new InvalidOperationException("The bar holds no Menu");
