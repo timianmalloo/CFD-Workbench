@@ -35,9 +35,6 @@ public sealed record SectionCase(string Station, double Eta, double ChordMeters,
     /// <summary>Where the C block meets the aft blocks (x/c): the nose only, so the C's grid lines leave the nose near its normals.</summary>
     public const double SplitChord = 0.05;
 
-    /// <summary>Where the far-field arc meets the aft blocks (degrees from +x about the split station): ahead of the split, so the split line leaves the wall near its normal.</summary>
-    public const double FarSplitDegrees = 120;
-
     /// <summary>The cell growth along the wall normal and along the wake (Flagged: below the 1.2 gate limit, and coarse enough far out that checkMesh's aspect ratio stays below 1000).</summary>
     public const double NormalGrowth = 1.1;
 
@@ -151,14 +148,18 @@ public sealed record SectionCase(string Station, double Eta, double ChordMeters,
         double xs = U(k).X;
         double radius = Math.Max(dom.UpstreamChords * c + xs, dom.VerticalChords * c);
         double xw = te.X + dom.DownstreamChords * c;
-        (double X, double Z) Far(double degrees) => (xs + radius * Math.Cos(degrees * Math.PI / 180), radius * Math.Sin(degrees * Math.PI / 180));
+        // A far-field point by the cosine and sine of its angle about the split station (no degree conversion: the placement
+        // rule keeps that in one site). The arc meets the aft blocks at 120 deg, ahead of the split, so the split line leaves
+        // the wall near its normal; the arc midpoints are at +-150 deg.
+        (double X, double Z) Far(double cos, double sin) => (xs + radius * cos, radius * sin);
+        double h3 = Math.Sqrt(3) / 2;
         // Vertices in the y = 0 plane (the y = depth plane repeats them at +PlanePoints): 0 TE, 1 and 2 the upper and lower
         // split, 3 and 4 the far field above and below the split, 5 and 6 above and below the TE, 7-9 the outlet (on the cut,
         // top, bottom), 10 the nose, 11 the far field upstream of it. The C front is two blocks split on the line 10-11, so
         // no block has its four vertices on one line (one block from split to split did: blockMesh refused it inward).
         (double X, double Z)[] v =
         [
-            te, U(k), L(k), Far(FarSplitDegrees), Far(-FarSplitDegrees), (te.X, radius), (te.X, -radius), (xw, te.Z), (xw, radius), (xw, -radius),
+            te, U(k), L(k), Far(-0.5, h3), Far(-0.5, -h3), (te.X, radius), (te.X, -radius), (xw, te.Z), (xw, radius), (xw, -radius),
             U(0), (xs - radius, U(0).Z)
         ];
 
@@ -211,8 +212,8 @@ public sealed record SectionCase(string Station, double Eta, double ChordMeters,
             PolyLine(sb, 1 + o, 10 + o, Enumerable.Range(1, k - 1).Reverse().Select(U), y);
             PolyLine(sb, 10 + o, 2 + o, Enumerable.Range(1, k - 1).Select(L), y);
             PolyLine(sb, 2 + o, 0 + o, Enumerable.Range(k + 1, n - k - 2).Select(L), y);
-            Arc(sb, 3 + o, 11 + o, Far(90 + FarSplitDegrees / 2), y);
-            Arc(sb, 11 + o, 4 + o, Far(-90 - FarSplitDegrees / 2), y);
+            Arc(sb, 3 + o, 11 + o, Far(-h3, 0.5), y);
+            Arc(sb, 11 + o, 4 + o, Far(-h3, -0.5), y);
         }
         sb.Append(");\n\nboundary\n(\n");
         static int[] Side(int a, int b) => [a, b, b + PlanePoints, a + PlanePoints];
