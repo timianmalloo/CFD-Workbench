@@ -186,6 +186,9 @@ public static class RunFromProductTests
         try
         {
             Require(view.SubstrateFactory is LocalCfdRunSubstrateFactory, "the product default factory must be the production factory");
+            // The same production factory, staged under CFDW_LIVE_RUNS_ROOT when set, so solver output stays out of the user's app data.
+            if (Environment.GetEnvironmentVariable("CFDW_LIVE_RUNS_ROOT") is { Length: > 0 } runsRoot)
+                view.SubstrateFactory = new LocalCfdRunSubstrateFactory(runsRoot: runsRoot);
             controller.SetAnalysisConditions(OperatingPoints.Custom(7.0, 3.0, 0.5),
                 WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg));
             view.RefreshFromController();

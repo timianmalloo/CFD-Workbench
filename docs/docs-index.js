@@ -23662,6 +23662,43 @@ window.DOCS_INDEX = {
       "sourceSha256": "7d99271e925ae8c0902977108c7788986c6320609ba3203b2845004afad6f65b"
     },
     {
+      "id": "proof-w6d-run-from-product",
+      "path": "docs/proof/w6d-run-from-product/README.md",
+      "title": "W6 track R: the 2D section valid case runs from the Desktop Run area (FR-009)",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w6-openfoam",
+      "phase": "W6 round 3 (Ruling 310 D6 and D7, Ruling 317)",
+      "reviewBy": "2027-01-08",
+      "reviewSuggested": [],
+      "summary": "The Desktop Run area builds the production LocalCfdRunSubstrate through a factory (no test hook) and runs the Ruling 317 2D section case. Live run 4b49dbe1, launched by the real Run button, passed R1-R5, converged at iteration 1614, and matched run f2ced503 to the printed digits: Cl 0.32081 (-0.09 % against XFOIL 6.99), Cd 0.012321 (+1.33 %), inside the band the CFD lens fixed before the run. A 2D section case, single mesh; never the wing.",
+      "tags": [
+        "w6",
+        "openfoam",
+        "wsl2",
+        "fr-009",
+        "run-area",
+        "2d-section",
+        "desktop"
+      ],
+      "links": [
+        {
+          "to": "proof-w6a-valid-case-receipts",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "implements"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "3a363d9be4658c9e0bfc7f8a5364f2dd573bb26820db000f87253ecad520b11e"
+    },
+    {
       "id": "proof-wdf-red-first",
       "path": "docs/proof/wdf/red-first.md",
       "title": "WDF: red-first record for the Windows fractional-scale fixes",
@@ -29286,5 +29323,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "0b9ea1a6ff49817d64c35a741c9c74531a4db2f4642cd0ad3d16abac4b8ad0a9"
+  "graphSha256": "a7192b5d810ac9c6df6754a95d679ed05e46d775ec9629a267aa4d60cf28ae18"
 };
