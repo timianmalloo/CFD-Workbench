@@ -72,7 +72,7 @@ public sealed record CfdRunResources(
     int Ranks,
     double WallMs,
     double CpuSeconds,
-    long PeakRssBytes);
+    long? PeakRssBytes);
 
 public sealed record CfdCheckpointRecord(
     string TimeDirectory,
@@ -359,7 +359,7 @@ public static class CfdRunRecords
             run.Op.Speed, run.Op.PAtm, run.Op.AlphaDeg, run.Reference.SRef, run.Reference.BRef, run.Reference.CRef,
             run.Resources.WallMs, run.Resources.CpuSeconds);
         RequireFinite(run.Op.HRef, run.Op.Load);
-        Guard.Require(run.Resources.Cells >= 0 && run.Resources.Ranks >= 0 && run.Resources.PeakRssBytes >= 0, "DOC-SCHEMA");
+        Guard.Require(run.Resources.Cells >= 0 && run.Resources.Ranks >= 0 && run.Resources.PeakRssBytes is null or >= 0, "DOC-SCHEMA");
 
         if (run.MeshGate is { } mg)
         {

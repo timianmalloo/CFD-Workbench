@@ -164,7 +164,7 @@ internal static class SolverLauncherSecurityTests
                 stderr: "");
             var launcherAllowing = new SolverLauncher(root, allowingRunner);
             var reqAllow = new SolverLaunchRequest(
-                "m2-allowing", SetupOs.MacOs, "/Applications/OpenFOAM-v2512.app/Contents/Resources/etc/openfoam",
+                "m2-allowing", SetupOs.Windows, "cfdw-openfoam2512-arm64",
                 OpenFoamApp.IcoFoam, "_87ed40d256-20251219", AllowUnverifiedBuild: false);
             var resAllow = launcherAllowing.LaunchAsync(reqAllow, CancellationToken.None).GetAwaiter().GetResult();
             Equal(false, resAllow.Succeeded);
@@ -208,10 +208,8 @@ internal static class SolverLauncherSecurityTests
         try
         {
             // 1. Deterministic RunOpenFoamSmokeAsync contract + ALL 4 failure branches (runs on Windows AND macOS CI!).
-            SetupOs hostOs = OperatingSystem.IsWindows() ? SetupOs.Windows : SetupOs.MacOs;
-            string activation = OperatingSystem.IsWindows()
-                ? "cfdw-openfoam2512-arm64"
-                : "/Applications/OpenFOAM-v2512.app/Contents/Resources/etc/openfoam";
+            SetupOs hostOs = SetupOs.Windows;
+            string activation = "cfdw-openfoam2512-arm64";
             const string buildId = "_bd2b6720-20260127";
 
             var recorded = new List<ProcessRunRequest>();
@@ -370,12 +368,10 @@ internal static class SolverLauncherSecurityTests
 
     private static void M8_InstallIdentityCheck()
     {
-        var route = RouteCatalogue.GetRoute(RouteCatalogue.MacOpenFoamId);
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinSu2Id);
         var matchingHashes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["openfoam-app-dmg"] = "5eb2ab10af3e90b7e284276b7046632b9c9bc14885c67d6664bd2628eb393439",
-            ["etc-openfoam"] = "fa900c4e2cf4c57b0e7c0df4fa167a607435e83aa1675101cf0bffc87502572a",
-            ["volume"] = "a1d4e57b2931a32501a39cff6fc7ab509f4306c12a8c5f6dd09f7f051196da28"
+            ["su2-win64-omp"] = "4466fe21aedb5e0bad57afd45f829acbdec6ec79fe8c3f8954ddea06a4b4bc11"
         };
         var verified = SolverLauncher.VerifyInstallIdentity(route, matchingHashes);
         Equal(true, verified.Verified);
@@ -383,7 +379,7 @@ internal static class SolverLauncherSecurityTests
 
         var mismatched = new Dictionary<string, string>(matchingHashes)
         {
-            ["openfoam-app-dmg"] = "0000000000000000000000000000000000000000000000000000000000000000"
+            ["su2-win64-omp"] = "0000000000000000000000000000000000000000000000000000000000000000"
         };
         var unverified = SolverLauncher.VerifyInstallIdentity(route, mismatched);
         Equal(false, unverified.Verified);

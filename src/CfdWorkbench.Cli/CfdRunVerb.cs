@@ -4,6 +4,7 @@ using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Persistence;
 
 namespace CfdWorkbench.Cli;
 
@@ -16,7 +17,9 @@ internal static class CfdRunVerb
     internal const string Usage =
         "Usage: cfd-workbench cfd-run emit <example|path.foil|path.cfdw.json> --backend openfoam|su2 --out <dir> [--alpha <deg>] [--speed <m/s>] [--json]\n" +
         "       cfd-workbench cfd-run status <path.cfdw.json> [--json]\n" +
-        "       cfd-workbench cfd-run harvest <path.cfdw.json> --case <dir> --run-id <uuid> [--backend openfoam|su2] [--alpha <deg>] [--speed <m/s>] [--json]";
+        "       cfd-workbench cfd-run harvest <path.cfdw.json> --case <dir> --run-id <uuid> [--backend openfoam|su2] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
+        "       cfd-workbench cfd-run run <example|path.foil|path.cfdw.json> --out <path.cfdw.json> --runs <dir> [--distro <name>] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
+        "         run: the product pipeline (CfdCasePipelineService + LocalCfdRunSubstrate) in the WSL2 distro (default " + LocalCfdRunSubstrate.DefaultDistro + "); the run record is saved in --out";
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken cancellation)
     {
@@ -28,7 +31,7 @@ internal static class CfdRunVerb
 
         string sub = args[1];
         string input = args[2];
-        if (sub is not ("emit" or "status" or "harvest"))
+        if (sub is not ("emit" or "status" or "harvest" or "run"))
         {
             await output.WriteLineAsync(Usage);
             return 2;
@@ -38,6 +41,8 @@ internal static class CfdRunVerb
         string? outDir = null;
         string? caseDir = null;
         string? runId = null;
+        string? runsRoot = null;
+        string? distro = null;
         double alphaDeg = 3.0;
         double speedMs = 7.0;
 
@@ -51,6 +56,8 @@ internal static class CfdRunVerb
                 case "--out": outDir = args[++i]; break;
                 case "--case": caseDir = args[++i]; break;
                 case "--run-id": runId = args[++i]; break;
+                case "--runs": runsRoot = args[++i]; break;
+                case "--distro": distro = args[++i]; break;
                 case "--alpha":
                     if (!double.TryParse(args[++i], NumberStyles.Float, CultureInfo.InvariantCulture, out alphaDeg))
                     { await output.WriteLineAsync("{\"code\":\"CFD-CASE-NONFINITE\"}"); return 2; }
@@ -78,6 +85,11 @@ internal static class CfdRunVerb
                 return await StatusAsync(input, output, cancellation);
 
             var backend = backendName == "su2" ? CfdBackendKind.Su2 : CfdBackendKind.OpenFoamEsi;
+            if (sub == "run")
+            {
+                if (string.IsNullOrWhiteSpace(outDir) || string.IsNullOrWhiteSpace(runsRoot)) { await output.WriteLineAsync(Usage); return 2; }
+                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, alphaDeg, speedMs, output, cancellation);
+            }
             if (sub == "emit")
             {
                 if (string.IsNullOrWhiteSpace(outDir)) { await output.WriteLineAsync(Usage); return 2; }
@@ -235,9 +247,123 @@ internal static class CfdRunVerb
         var water = WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg);
         var op = OperatingPoints.Custom(speedMs, alphaDeg, hRef: 0.5);
         var pin = backend == CfdBackendKind.OpenFoamEsi
-            ? new CfdBackendPin("openfoam-esi", "v2512", OperatingSystem.IsMacOS() ? "macos-app" : "wsl2", "_bd2b6720-20260127", new string('0', 64), true)
-            : new CfdBackendPin("su2", "v8.5.0", OperatingSystem.IsMacOS() ? "macos-app" : "win-native", "su2-8.5.0", new string('0', 64), true);
+            ? new CfdBackendPin("openfoam-esi", "v2512", "wsl2", "_bd2b6720-20260127", new string('0', 64), true)
+            : new CfdBackendPin("su2", "v8.5.0", "win-native", "su2-8.5.0", new string('0', 64), true);
 
         return new TypedCaseModel(inputs, reference, bounds, water, op, pin);
+    }
+
+    /// <summary>
+    /// The valid-case mesh (CFD lens band review, 2026-12-09): a first cell centre of 2.5 um for wall-resolved y+ below 1
+    /// (the emitter writes a first layer of twice that), surface level 6-7 (3.1-1.6 mm, about 75 cells per chord at
+    /// c = 0.12 m), 20 layers at 1.18.
+    /// </summary>
+    internal static readonly MeshSettings ValidCaseMesh = new(SurfaceLayers: 20, ExpansionRatio: 1.18,
+        FirstLayerHeightMeters: 2.5e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 6);
+
+    /// <summary>The run's case: the emit model with the wing bounds read from the STL the pipeline stages, and the valid-case mesh.</summary>
+    private static (TypedCaseModel Model, StlExportResult Stl) BuildRunModel(AuthoringSession session, double alphaDeg, double speedMs)
+    {
+        var stl = CfdCasePipelineService.BuildWingStl(session);
+        var c = StlExport.Check(stl.Bytes);
+        var bounds = new WingBounds(c.MinXMm / 1000.0, c.MaxXMm / 1000.0, c.MinYMm / 1000.0, c.MaxYMm / 1000.0, c.MinZMm / 1000.0, c.MaxZMm / 1000.0);
+        var model = BuildModelFromSession(session, CfdBackendKind.OpenFoamEsi, alphaDeg, speedMs) with { Bounds = bounds, Mesh = ValidCaseMesh };
+        return (model, stl);
+    }
+
+    /// <summary>The half model's wetted area from the STL: every triangle except the root cap (all three vertices on y = 0), m^2.</summary>
+    internal static double HalfWettedAreaSquareMeters(byte[] stl)
+    {
+        int n = BitConverter.ToInt32(stl, 80);
+        double area = 0;
+        for (int t = 0; t < n; t++)
+        {
+            int o = 84 + t * 50 + 12;
+            float V(int k) => BitConverter.ToSingle(stl, o + 4 * k);
+            if (V(1) == 0f && V(4) == 0f && V(7) == 0f) continue;
+            double ux = V(3) - V(0), uy = V(4) - V(1), uz = V(5) - V(2);
+            double wx = V(6) - V(0), wy = V(7) - V(1), wz = V(8) - V(2);
+            double cx = uy * wz - uz * wy, cy = uz * wx - ux * wz, cz = ux * wy - uy * wx;
+            area += 0.5 * Math.Sqrt(cx * cx + cy * cy + cz * cz);
+        }
+        return area * 1e-6;
+    }
+
+    private static async Task<int> RunPipelineAsync(
+        string input,
+        CfdBackendKind backend,
+        string outPath,
+        string runsRoot,
+        string? distro,
+        double alphaDeg,
+        double speedMs,
+        TextWriter output,
+        CancellationToken cancellation)
+    {
+        using var session = await Cli.OpenAsync(input, cancellation);
+        var (model, stl) = BuildRunModel(session, alphaDeg, speedMs);
+        var capability = backend == CfdBackendKind.OpenFoamEsi ? BackendCapability.OpenFoamEsiV2512 : BackendCapability.Su2V850;
+        var substrate = new LocalCfdRunSubstrate(Path.GetFullPath(runsRoot), activationPathOrDistro: distro ?? LocalCfdRunSubstrate.DefaultDistro);
+        var outcome = await new CfdCasePipelineService(session, substrate).ExecuteAsync(model, capability, ct: cancellation);
+
+        string fullOut = Path.GetFullPath(outPath);
+        byte[] image = session.SaveImage();
+        using (var store = new ProjectStore(session))
+        {
+            string? expectedSha = File.Exists(fullOut) ? (await store.ReadAsync(fullOut, cancellation)).DiskSha256 : null;
+            var save = await store.SaveAsync(fullOut, new SaveRequest(image, expectedSha, Guid.NewGuid().ToString("D")), cancellation);
+            if (save.Code != "OK") throw new ContractError(save.Code, "could not write output project");
+            session.AcknowledgeSaved(image);
+        }
+
+        var run = outcome.Run;
+        var last = run.Events[^1];
+        string caseDir = Path.Combine(Path.GetFullPath(runsRoot), "runs", run.RunKey);
+        string stagedStl = Path.Combine(caseDir, "constant", "triSurface", "wing.stl");
+        await Cli.WriteAsync(output, new
+        {
+            schemaVersion = 1,
+            runId = run.RunId,
+            runKey = run.RunKey,
+            distro = distro ?? LocalCfdRunSubstrate.DefaultDistro,
+            state = run.CurrentState.ToString(),
+            lastEvent = new { state = last.State.ToString(), code = last.Code, reason = last.Reason },
+            stl = new
+            {
+                pipelineBlake3 = Identity.Blake3(stl.Bytes),
+                stagedBlake3 = File.Exists(stagedStl) ? Identity.Blake3(await UserFile.ReadAllBytesAsync(stagedStl, cancellation)) : null,
+                stl.Triangles,
+                halfWettedAreaM2 = HalfWettedAreaSquareMeters(stl.Bytes)
+            },
+            reference = new { aref = model.Reference.SRef * 0.5, lref = model.Reference.CRef, sref = model.Reference.SRef },
+            meshGate = run.MeshGate is { } g ? new
+            {
+                passed = g.Passed,
+                branch = g.Branch,
+                isScreenOnly = g.IsScreenOnly,
+                maxNonOrthogonalityDeg = g.MaxNonOrthogonalityDeg,
+                maxSkewness = g.MaxInternalSkewness,
+                minCellVolume = g.MinCellVolume,
+                minCellDeterminant = g.MinCellDeterminantLayer,
+                layerCoverage20Plus = g.LayerCoverage20PlusFraction,
+                layerCoverage10Plus = g.LayerCoverage10PlusFraction,
+                failures = g.Failures.Select(f => new { f.Measure, f.Observed, f.Threshold, f.Message }).ToArray()
+            } : null,
+            meshObserved = outcome.MeshStep is { } ms ? new
+            {
+                cells = ms.CheckMesh?.Cells,
+                failedChecks = ms.CheckMesh?.FailedChecks,
+                wingPatchAreaM2 = ms.WingPatchAreaSquareMeters,
+                wingLayerFaces = ms.WingLayers?.Faces,
+                wingMeanLayers = ms.WingLayers?.MeanLayers,
+                meshPeakRssBytes = ms.PeakRssBytes,
+                meshWallMs = ms.DurationMs
+            } : null,
+            resources = run.Resources,
+            residualSummary = run.ResidualSummary,
+            convergedLabel = outcome.ConvergedLabel,
+            savedTo = fullOut
+        });
+        return run.CurrentState == CfdRunState.Completed ? 0 : 6;
     }
 }

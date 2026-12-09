@@ -91,29 +91,6 @@ public static class HostSurveyParsers
 
         return result;
     }
-
-    public static int ParseMacMajorVersion(string swVersOutput)
-    {
-        foreach (string rawLine in swVersOutput.Split('\n'))
-        {
-            string line = rawLine.Trim();
-            if (!line.StartsWith("ProductVersion:", StringComparison.OrdinalIgnoreCase)) continue;
-            string ver = line["ProductVersion:".Length..].Trim();
-            string major = ver.Split('.')[0];
-            if (int.TryParse(major, NumberStyles.None, CultureInfo.InvariantCulture, out int m))
-                return m;
-        }
-        return 0;
-    }
-
-    public static SetupArch ParseMacArch(string sysctlOutput)
-    {
-        if (sysctlOutput.Contains(": 1", StringComparison.Ordinal) || sysctlOutput.Trim() == "1")
-            return SetupArch.Arm64;
-        if (sysctlOutput.Contains(": 0", StringComparison.Ordinal) || sysctlOutput.Trim() == "0")
-            return SetupArch.X64;
-        return SetupArch.Other;
-    }
 }
 
 /// <summary>
@@ -343,106 +320,6 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
             using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\hvboot", false);
             if (key?.GetValue("Start") is int start && start <= 2) return true;
             return null;
-        }
-        catch
-        {
-            return null;
-        }
-    }
-}
-
-/// <summary>macOS host survey probe supporting both live execution on macOS and deterministic fixture testing on Windows.</summary>
-public sealed class MacHostSurveyProbe : IHostSurveyProbe
-{
-    private readonly Func<string> runSwVers;
-    private readonly Func<string> runSysctlArm64;
-    private readonly Func<long?> freeDiskProvider;
-    private readonly IReadOnlyList<string> appSearchRoots;
-
-    public MacHostSurveyProbe(
-        Func<string>? runSwVers = null,
-        Func<string>? runSysctlArm64 = null,
-        Func<long?>? freeDiskProvider = null,
-        IReadOnlyList<string>? appSearchRoots = null)
-    {
-        this.runSwVers = runSwVers ?? (() => RunQuickMacCommand("/usr/bin/sw_vers", []));
-        this.runSysctlArm64 = runSysctlArm64 ?? (() => RunQuickMacCommand("/usr/sbin/sysctl", ["hw.optional.arm64"]));
-        this.freeDiskProvider = freeDiskProvider ?? ReadRootFreeDisk;
-        this.appSearchRoots = appSearchRoots ??
-        [
-            "/Applications/OpenFOAM-v2512.app",
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Applications", "OpenFOAM-v2512.app")
-        ];
-    }
-
-    public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken)
-    {
-        var sw = Stopwatch.StartNew();
-        string swVers = runSwVers();
-        string sysctl = runSysctlArm64();
-        int major = HostSurveyParsers.ParseMacMajorVersion(swVers);
-        SetupArch arch = HostSurveyParsers.ParseMacArch(sysctl);
-
-        var existing = new List<ExistingInstallInfo>();
-        foreach (string appRoot in appSearchRoots)
-        {
-            if (MacSetupAdapters.InspectExistingBundle(appRoot) is { } found)
-                existing.Add(found);
-        }
-
-        sw.Stop();
-        var fact = new HostSurveyFact(
-            FactId: "survey-" + Guid.NewGuid().ToString("N")[..12],
-            AtUtc: DateTimeOffset.UtcNow,
-            Os: SetupOs.MacOs,
-            OsName: major > 0 ? $"macOS {major}" : "macOS",
-            OsBuild: major,
-            Arch: arch,
-            FreeDiskBytes: freeDiskProvider(),
-            RebootPending: false,
-            VirtualizationFirmwareEnabled: null,
-            HypervisorPresent: null,
-            WslAvailable: null,
-            WslDefaultVersion: null,
-            WslDistros: [],
-            ExistingInstalls: existing,
-            DeviceMaker: "Apple",
-            ManagedDeviceHint: null,
-            ProxyDetected: null,
-            DurationMs: sw.ElapsedMilliseconds);
-        return Task.FromResult(fact);
-    }
-
-    private static string RunQuickMacCommand(string exe, string[] args)
-    {
-        try
-        {
-            var psi = new ProcessStartInfo(exe)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
-            foreach (string a in args) psi.ArgumentList.Add(a);
-            using var proc = Process.Start(psi);
-            if (proc is null) return "";
-            string output = proc.StandardOutput.ReadToEnd();
-            proc.WaitForExit(2000);
-            return output;
-        }
-        catch
-        {
-            return "";
-        }
-    }
-
-    private static long? ReadRootFreeDisk()
-    {
-        try
-        {
-            var drive = new DriveInfo("/");
-            return drive.IsReady ? drive.AvailableFreeSpace : null;
         }
         catch
         {

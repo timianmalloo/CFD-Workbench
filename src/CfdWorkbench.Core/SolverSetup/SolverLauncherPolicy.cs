@@ -35,6 +35,7 @@ public static class SolverLauncherPolicy
         OpenFoamApp.PimpleFoam => "pimpleFoam",
         OpenFoamApp.DecomposePar => "decomposePar",
         OpenFoamApp.ReconstructPar => "reconstructPar",
+        OpenFoamApp.SnappyHexMesh => "snappyHexMesh",
         _ => throw new ArgumentOutOfRangeException(nameof(app))
     };
 
@@ -259,20 +260,14 @@ public static class SolverLauncherPolicy
         string activationPathOrDistro,
         OpenFoamApp app,
         IReadOnlyList<string>? typedArgs = null,
-        string? wslHomePath = null)
+        string? wslHomePath = null,
+        bool measurePeakRss = false)
     {
         if (string.IsNullOrWhiteSpace(activationPathOrDistro))
             throw new ContractError("SETUP-LAUNCHER-ARG", "Activation path or WSL distro name is required.");
 
         string appName = BinaryName(app);
         var extra = ValidateTypedArgs(typedArgs);
-
-        if (os == SetupOs.MacOs)
-        {
-            var args = new List<string> { "-f", "-e", activationPathOrDistro, "--", appName };
-            args.AddRange(extra);
-            return new LauncherCommand("/bin/zsh", args);
-        }
 
         if (os == SetupOs.Windows)
         {
@@ -297,10 +292,17 @@ public static class SolverLauncherPolicy
                 "LOGNAME=cfdw",
                 "LANG=C",
                 "OMP_NUM_THREADS=1",
-                "OPENBLAS_NUM_THREADS=1",
-                "/usr/bin/openfoam2512",
-                appName
+                "OPENBLAS_NUM_THREADS=1"
             };
+            // Peak RSS is read inside the distro: GNU time's ru_maxrss of the solver tree, written to stderr
+            // ("Maximum resident set size (kbytes)"). A fixed argv element; the wsl.exe working set is never the source.
+            if (measurePeakRss)
+            {
+                args.Add("/usr/bin/time");
+                args.Add("-v");
+            }
+            args.Add("/usr/bin/openfoam2512");
+            args.Add(appName);
             args.AddRange(extra);
             return new LauncherCommand("wsl.exe", args);
         }

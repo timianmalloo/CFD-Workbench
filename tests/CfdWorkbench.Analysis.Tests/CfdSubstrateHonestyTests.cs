@@ -1,0 +1,321 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using CfdWorkbench.Analysis.CfdRun;
+using CfdWorkbench.Analysis.SolverSetup;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Core.SolverSetup;
+using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
+
+namespace CfdWorkbench.Analysis.Tests;
+
+/// <summary>
+/// W6a substrate honesty (plan next-waves-windows-guided-openfoam, C row exit item 2; Test Architect G1, G4):
+/// the pipeline stages the product's own wing STL, the mesh step runs snappyHexMesh and parses checkMesh into
+/// <see cref="MeshMetrics"/>, peak RSS is read inside the distro, a non-OpenFOAM backend is refused, and the live
+/// checks (CFDW_LIVE_WSL_SMOKE=1, Windows) observe cancel, tree-kill escalation and orphans with their own
+/// <c>ps -eo pid,args</c>, independent of <see cref="LocalCfdRunSubstrate.ScanOrphansAsync"/>.
+/// </summary>
+internal static class CfdSubstrateHonestyTests
+{
+    private const string Distro = "cfdw-openfoam2512-arm64";
+
+    internal static void Run()
+    {
+        Check("CfdSubstrate_Pipeline_StagesWingStlFromProductTessellation", StagesWingStl);
+        Check("CfdSubstrate_MeshStep_RunsSnappyAndParsesCheckMeshMetrics", MeshStepParsesMetrics);
+        Check("CfdSubstrate_PeakRss_ReadInsideDistro_NotRecordedWhenAbsent", PeakRssInsideDistro);
+        Check("CfdSubstrate_RefusesNonOpenFoamBackend_TypedCode", RefusesNonOpenFoamBackend);
+        Check("CfdSubstrate_DefaultDistro_IsQualifiedArm64", DefaultDistroIsQualified);
+
+        bool live = OperatingSystem.IsWindows() &&
+            string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_SMOKE"), "1", StringComparison.Ordinal);
+        if (live)
+        {
+            Check("CfdSubstrate_Live_OrphanScanAndTreeKillEscalation", LiveOrphanScanAndTreeKill);
+            Check("CfdSubstrate_Live_CancelDuringSimpleFoam_IndependentObserver", LiveCancelDuringSimpleFoam);
+        }
+        else
+        {
+            Console.WriteLine("SKIP CfdSubstrate_Live_OrphanScanAndTreeKillEscalation live-wsl-only (set CFDW_LIVE_WSL_SMOKE=1)");
+            Console.WriteLine("SKIP CfdSubstrate_Live_CancelDuringSimpleFoam_IndependentObserver live-wsl-only (set CFDW_LIVE_WSL_SMOKE=1)");
+        }
+    }
+
+    private static void StagesWingStl()
+    {
+        string root = NewRoot("stl");
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = CfdRunPipelineTests.BuildSampleModel(session);
+            var substrate = new CfdRunPipelineTests.FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+            new CfdCasePipelineService(session, substrate).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+
+            string staged = Path.Combine(substrate.LastCaseDirectory!, "constant", "triSurface", "wing.stl");
+            Equal(true, File.Exists(staged), "constant/triSurface/wing.stl staged by the pipeline");
+
+            // The independent oracle: the product's own half-wing tessellation of the accepted revision.
+            var snapshot = session.Snapshot();
+            string name = session.InspectAccepted().Authored.Name ?? "foil";
+            int revision = session.RevisionOf(snapshot.AcceptedId).Ordinal;
+            byte[] expected = StlExport.Build(snapshot.Source, name, revision, StlScope.Half, StlExport.PrintMm).Bytes;
+            Equal(Identity.Blake3(expected), Identity.Blake3(File.ReadAllBytes(staged)), "wing.stl BLAKE3");
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    private static void MeshStepParsesMetrics()
+    {
+        string root = NewRoot("mesh");
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = CfdRunPipelineTests.BuildSampleModel(session);
+            string checkMeshLog = File.ReadAllText(Path.Combine(StripFixtureTests.RepoRoot(), "tests", "CfdWorkbench.Analysis.Tests",
+                "Fixtures", "cfd", "checkMesh-wing-snappy-v2512.log"));
+            var seen = new List<ProcessRunRequest>();
+            var runner = new ScriptedRunner(req =>
+            {
+                seen.Add(req);
+                bool isCheckMesh = req.Arguments.Contains("checkMesh");
+                return new ProcessRunResult(0, isCheckMesh ? checkMeshLog : "Disallowing\nEnd\n",
+                    "\tMaximum resident set size (kbytes): 1000\n", false, false, 5);
+            });
+            var substrate = new LocalCfdRunSubstrate(root, runner, SetupOs.Windows, Distro);
+            var stage = substrate.StageCaseAsync(model, OpenFoamCaseEmitter.EmitCaseFiles(model), CancellationToken.None).GetAwaiter().GetResult();
+            WriteLayerField(stage.CaseDirectory, wingLayers: [.. Enumerable.Repeat(20, 19), 12]);
+
+            var res = substrate.ExecuteStepAsync(new SubstrateStepRequest(model.ComputeCaseKey(), stage.CaseDirectory, stage.HomeDirectory,
+                CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Mesh), CancellationToken.None).GetAwaiter().GetResult();
+
+            string[] apps = [.. seen.Select(r => new[] { "blockMesh", "snappyHexMesh", "checkMesh" }.FirstOrDefault(a => r.Arguments.Contains(a)) ?? "?")];
+            Equal("blockMesh,snappyHexMesh,checkMesh", string.Join(",", apps), "mesh step apps in order");
+            // Every child runs in the run directory with an absolute -case (never the caller's working directory).
+            string wslCase = SolverLauncherPolicy.ToWslPath(stage.CaseDirectory);
+            foreach (var r in seen)
+            {
+                Equal(stage.CaseDirectory, r.WorkingDirectory, "child working directory");
+                int at = r.Arguments.ToList().IndexOf("-case");
+                Equal(true, at >= 0 && r.Arguments[at + 1] == wslCase, "absolute -case");
+            }
+
+            var m = res.ObservedMeshMetrics;
+            Equal(true, m is not null, "ObservedMeshMetrics parsed from the checkMesh log");
+            Equal(55.951698, m!.MaxNonOrthogonalityDeg);
+            Equal(2.5234226, m.MaxInternalSkewness);
+            Equal(2.5479143e-11, m.MinCellVolume);
+            Equal(3, m.FailedCheckMeshCount);
+            Equal(4.9816041e-06, m.MinCellDeterminantLayer);
+            Equal(0.95, m.LayerCoverage20PlusFraction);
+            Equal(1.0, m.LayerCoverage10PlusFraction);
+            Equal(true, Math.Abs(m.UpstreamChords - 12.04) < 0.05, $"upstream chords measured from the mesh: {m.UpstreamChords}");
+            Equal(true, Math.Abs(m.DownstreamChords - 24.07) < 0.05, $"downstream chords measured from the mesh: {m.DownstreamChords}");
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    private static void PeakRssInsideDistro()
+    {
+        string root = NewRoot("rss");
+        try
+        {
+            string stderr = "";
+            var seen = new List<ProcessRunRequest>();
+            var runner = new ScriptedRunner(req => { seen.Add(req); return new ProcessRunResult(0, "Disallowing\nEnd\n", stderr, false, false, 5); });
+            var substrate = new LocalCfdRunSubstrate(root, runner, SetupOs.Windows, Distro);
+            string caseDir = Path.Combine(root, "case");
+            Directory.CreateDirectory(caseDir);
+            var req = new SubstrateStepRequest("k-rss", caseDir, Path.Combine(caseDir, ".home"), CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Solve);
+
+            stderr = "\tCommand being timed: \"simpleFoam\"\n\tMaximum resident set size (kbytes): 2048\n";
+            var measured = substrate.ExecuteStepAsync(req, CancellationToken.None).GetAwaiter().GetResult();
+            Equal(true, seen[^1].Arguments.Contains("/usr/bin/time"), "GNU time runs inside the distro");
+            Equal(true, measured.PeakRssBytes == 2_097_152L, "peak RSS from the distro's ru_maxrss");
+
+            stderr = "";
+            var missing = substrate.ExecuteStepAsync(req, CancellationToken.None).GetAwaiter().GetResult();
+            object? boxed = missing.PeakRssBytes;
+            Equal(true, boxed is null, "a failed measurement is not recorded, never 0");
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    private static void RefusesNonOpenFoamBackend()
+    {
+        string root = NewRoot("su2");
+        try
+        {
+            bool ran = false;
+            var runner = new ScriptedRunner(_ => { ran = true; return new ProcessRunResult(0, "", "", false, false, 1); });
+            var substrate = new LocalCfdRunSubstrate(root, runner, SetupOs.Windows, Distro);
+            string caseDir = Path.Combine(root, "case");
+            Directory.CreateDirectory(caseDir);
+            string? code = null;
+            try
+            {
+                substrate.ExecuteStepAsync(new SubstrateStepRequest("k-su2", caseDir, Path.Combine(caseDir, ".home"), CfdBackendKind.Su2,
+                    SubstrateStepKind.Solve), CancellationToken.None).GetAwaiter().GetResult();
+            }
+            catch (ContractError e) { code = e.Code; }
+            Equal("CFD-BACKEND-UNSUPPORTED", code);
+            Equal(false, ran, "no process starts for a refused backend");
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    private static void DefaultDistroIsQualified()
+    {
+        string root = NewRoot("distro");
+        try
+        {
+            var seen = new List<ProcessRunRequest>();
+            var runner = new ScriptedRunner(req => { seen.Add(req); return new ProcessRunResult(0, "Disallowing\nEnd\n", "", false, false, 1); });
+            var substrate = new LocalCfdRunSubstrate(root, runner, SetupOs.Windows);
+            string caseDir = Path.Combine(root, "case");
+            Directory.CreateDirectory(caseDir);
+            substrate.ExecuteStepAsync(new SubstrateStepRequest("k-d", caseDir, Path.Combine(caseDir, ".home"), CfdBackendKind.OpenFoamEsi,
+                SubstrateStepKind.Solve), CancellationToken.None).GetAwaiter().GetResult();
+            var args = seen[^1].Arguments.ToList();
+            Equal(Distro, args[args.IndexOf("-d") + 1], "default distro");
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    private static void LiveOrphanScanAndTreeKill()
+    {
+        string root = NewRoot("live-kill");
+        var planted = new List<Process>();
+        try
+        {
+            var substrate = new LocalCfdRunSubstrate(root, hostOs: SetupOs.Windows, activationPathOrDistro: Distro);
+
+            // 1. A process that ignores SIGTERM: the orphan scan finds it, and cancel must escalate to SIGKILL.
+            string stubborn = "cfdwlive" + Guid.NewGuid().ToString("N")[..12];
+            planted.Add(Plant(stubborn, ignoreTerm: true));
+            Equal(true, WaitFor(() => ObservePids(stubborn).Count >= 1, 20), "positive control: the observer sees the planted process");
+            var scan = substrate.ScanOrphansAsync(stubborn, CancellationToken.None).GetAwaiter().GetResult();
+            Equal(true, scan.SurvivingPids.Count >= 1, "ScanOrphansAsync finds the planted orphan");
+            var stubbornCancel = substrate.CancelRunAsync(stubborn, TimeSpan.FromSeconds(2), CancellationToken.None).GetAwaiter().GetResult();
+            Equal(true, stubbornCancel.SubstrateKillSent, "SIGTERM sent");
+            Equal(true, stubbornCancel.TreeKillEscalated, "SIGTERM ignored -> escalated to SIGKILL");
+            Equal(true, WaitFor(() => ObservePids(stubborn).Count == 0, 10), "observer sees 0 after cancel");
+            Equal(true, stubbornCancel.OrphanScan.Clean, "the substrate's own scan agrees");
+
+            // 2. A process that exits on SIGTERM: no escalation.
+            string polite = "cfdwlive" + Guid.NewGuid().ToString("N")[..12];
+            planted.Add(Plant(polite, ignoreTerm: false));
+            Equal(true, WaitFor(() => ObservePids(polite).Count >= 1, 20), "positive control: polite process seen");
+            var politeCancel = substrate.CancelRunAsync(polite, TimeSpan.FromSeconds(2), CancellationToken.None).GetAwaiter().GetResult();
+            Equal(true, politeCancel.SubstrateKillSent, "SIGTERM sent");
+            Equal(false, politeCancel.TreeKillEscalated, "SIGTERM honoured -> no escalation");
+            Equal(true, WaitFor(() => ObservePids(polite).Count == 0, 10), "observer sees 0 after cancel");
+            Console.WriteLine($"LIVE_TREEKILL_PASS stubborn_escalated={stubbornCancel.TreeKillEscalated} polite_escalated={politeCancel.TreeKillEscalated}");
+        }
+        finally
+        {
+            foreach (var p in planted) { try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } p.Dispose(); }
+            DeleteRoot(root);
+        }
+    }
+
+    private static void LiveCancelDuringSimpleFoam()
+    {
+        string root = NewRoot("live-cancel");
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            // A coarse mesh: the point is a real simpleFoam process to cancel, not a good mesh.
+            var model = CfdRunPipelineTests.BuildSampleModel(session) with { Mesh = new MeshSettings(SurfaceLayers: 1, RefinementLevel: 2), MaxIterations = 5000 };
+            var substrate = new LocalCfdRunSubstrate(root, hostOs: SetupOs.Windows, activationPathOrDistro: Distro);
+            var stage = substrate.StageCaseAsync(model, OpenFoamCaseEmitter.EmitCaseFiles(model), CancellationToken.None).GetAwaiter().GetResult();
+            var snapshot = session.Snapshot();
+            byte[] stl = StlExport.Build(snapshot.Source, "foil", 1, StlScope.Half, StlExport.DraftMm).Bytes;
+            string tri = Path.Combine(stage.CaseDirectory, "constant", "triSurface");
+            if (!File.Exists(Path.Combine(tri, "wing.stl")))
+            {
+                Directory.CreateDirectory(tri);
+                File.WriteAllBytes(Path.Combine(tri, "wing.stl"), stl);
+            }
+            string runKey = model.ComputeCaseKey();
+            var mesh = substrate.ExecuteStepAsync(new SubstrateStepRequest(runKey, stage.CaseDirectory, stage.HomeDirectory, CfdBackendKind.OpenFoamEsi,
+                SubstrateStepKind.Mesh, Timeout: TimeSpan.FromMinutes(10)), CancellationToken.None).GetAwaiter().GetResult();
+            Equal(0, mesh.ExitCode, "coarse mesh step");
+
+            using var cts = new CancellationTokenSource();
+            var solve = substrate.ExecuteStepAsync(new SubstrateStepRequest(runKey, stage.CaseDirectory, stage.HomeDirectory, CfdBackendKind.OpenFoamEsi,
+                SubstrateStepKind.Solve, Timeout: TimeSpan.FromMinutes(10)), cts.Token);
+            bool sawSolver = WaitFor(() => ObservePids(runKey).Any(l => l.Contains("simpleFoam", StringComparison.Ordinal)), 120);
+            int before = ObservePids(runKey).Count(l => l.Contains("simpleFoam", StringComparison.Ordinal));
+            cts.Cancel();
+            var solveResult = solve.GetAwaiter().GetResult();
+            var cancel = substrate.CancelRunAsync(runKey, TimeSpan.FromSeconds(5), CancellationToken.None).GetAwaiter().GetResult();
+            bool none = WaitFor(() => !ObservePids(runKey).Any(l => l.Contains("simpleFoam", StringComparison.Ordinal)), 15);
+            Equal(true, sawSolver && before >= 1, "positive control: >= 1 simpleFoam pid before cancel");
+            Equal(true, solveResult.Cancelled, "the solve step reports Cancelled");
+            Equal(true, none, "observer sees 0 simpleFoam pids after cancel");
+            Equal(true, cancel.OrphanScan.Clean, "the substrate's own scan agrees");
+            Console.WriteLine($"LIVE_CANCEL_PASS simpleFoam_before={before} escalated={cancel.TreeKillEscalated} wait_ms={cancel.WaitDurationMs}");
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    /// <summary>The independent observer: <c>ps -eo pid,args</c> in the distro, filtered here by the run key.</summary>
+    internal static List<string> ObservePids(string runKey)
+    {
+        var psi = new ProcessStartInfo("wsl.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (string a in new[] { "-d", Distro, "-u", "root", "-e", "ps", "-eo", "pid,args" }) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        string text = p.StandardOutput.ReadToEnd();
+        p.WaitForExit(15_000);
+        return [.. text.Split('\n').Where(l => l.Contains(runKey, StringComparison.Ordinal) && !l.Contains(" ps -eo", StringComparison.Ordinal))];
+    }
+
+    private static Process Plant(string runKey, bool ignoreTerm)
+    {
+        string body = ignoreTerm ? "trap '' TERM; while :; do sleep 1; done" : "while :; do sleep 1; done";
+        var psi = new ProcessStartInfo("wsl.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (string a in new[] { "-d", Distro, "-u", "root", "-e", "/bin/sh", "-c", body, runKey }) psi.ArgumentList.Add(a);
+        return Process.Start(psi)!;
+    }
+
+    private static bool WaitFor(Func<bool> condition, int seconds)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.Elapsed < TimeSpan.FromSeconds(seconds))
+        {
+            if (condition()) return true;
+            Thread.Sleep(500);
+        }
+        return condition();
+    }
+
+    private static void WriteLayerField(string caseDir, int[] wingLayers)
+    {
+        var sb = new StringBuilder("FoamFile\n{\n    version 2.0;\n    format ascii;\n    class volScalarField;\n    object nSurfaceLayers;\n}\n\n");
+        sb.Append("dimensions [0 0 0 0 0 0 0];\n\ninternalField uniform 0;\n\nboundaryField\n{\n");
+        sb.Append("    farfield\n    {\n        type calculated;\n        value uniform 0;\n    }\n");
+        sb.Append("    wing\n    {\n        type fixedValue;\n        value nonuniform List<scalar> \n")
+          .Append(wingLayers.Length.ToString(CultureInfo.InvariantCulture)).Append("\n(\n");
+        foreach (int n in wingLayers) sb.Append(n.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        sb.Append(")\n;\n    }\n}\n");
+        Directory.CreateDirectory(Path.Combine(caseDir, "0"));
+        File.WriteAllText(Path.Combine(caseDir, "0", "nSurfaceLayers"), sb.ToString());
+    }
+
+    private static string NewRoot(string tag) =>
+        Path.Combine(StripFixtureTests.RepoRoot(), ".tmp-cfd", "tests", tag + "-" + Guid.NewGuid().ToString("N")[..8]);
+
+    private static void DeleteRoot(string root)
+    {
+        try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private sealed class ScriptedRunner(Func<ProcessRunRequest, ProcessRunResult> handler) : IProcessRunner
+    {
+        public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken) => Task.FromResult(handler(request));
+    }
+}

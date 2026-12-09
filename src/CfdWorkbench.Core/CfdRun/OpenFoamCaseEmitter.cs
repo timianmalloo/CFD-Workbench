@@ -82,7 +82,7 @@ public static class OpenFoamCaseEmitter
             ["system/fvSchemes"] = BuildFvSchemes(model.TurbulenceModel),
             ["system/fvSolution"] = BuildFvSolution(model.TurbulenceModel),
             ["system/blockMeshDict"] = BuildBlockMeshDict(xMin, xMax, yMin, yMax, zMin, zMax, nx, ny, nz),
-            ["system/snappyHexMeshDict"] = BuildSnappyHexMeshDict(mesh, refBoxMinX, refBoxMaxX, refBoxMaxY, refBoxMinZ, refBoxMaxZ),
+            ["system/snappyHexMeshDict"] = BuildSnappyHexMeshDict(mesh, xMin, refBoxMinX, refBoxMaxX, refBoxMaxY, refBoxMinZ, refBoxMaxZ),
             ["constant/transportProperties"] = BuildTransportProperties(model.Water.Nu),
             ["constant/turbulenceProperties"] = BuildTurbulenceProperties(rasModel),
             ["0/U"] = BuildVelocityField(uInf),
@@ -354,17 +354,24 @@ public static class OpenFoamCaseEmitter
         ");\n";
 
     private static string BuildSnappyHexMeshDict(
-        MeshSettings mesh, double minX, double maxX, double maxY, double minZ, double maxZ)
+        MeshSettings mesh, double domainMinX, double minX, double maxX, double maxY, double minZ, double maxZ)
     {
         int lvl = Math.Max(1, mesh.RefinementLevel);
         int lvlMax = lvl + 1;
+        // The refinement box stays three levels coarser than the wing surface (a box at the surface level is ~10^6-10^7 cells).
+        int boxLevel = Math.Max(1, lvl - 3);
+        // locationInMesh: upstream of the refinement box, off the block-mesh faces by irrational-looking offsets (never on a face).
+        double seedX = 0.5 * (domainMinX + minX) + 0.01371;
+        double seedY = 0.53 * maxY + 0.01113;
+        double seedZ = 0.01193;
         return
             Header("dictionary", "snappyHexMeshDict") +
             "castellatedMesh true;\n" +
             "snap            true;\n" +
             "addLayers       true;\n\n" +
             "geometry\n{\n" +
-            "    wing.stl\n    {\n        type triSurfaceMesh;\n        name wing;\n    }\n" +
+            // The STL is the product's own tessellation in millimetres (StlExport); the case is in metres.
+            "    wing.stl\n    {\n        type triSurfaceMesh;\n        scale 0.001;\n        name wing;\n    }\n" +
             "    refinementBox\n    {\n        type box;\n" +
             $"        min ({F(minX)} 0 {F(minZ)});\n" +
             $"        max ({F(maxX)} {F(maxY)} {F(maxZ)});\n" +
@@ -380,9 +387,9 @@ public static class OpenFoamCaseEmitter
             "    }\n" +
             "    resolveFeatureAngle 30;\n" +
             "    refinementRegions\n    {\n" +
-            $"        refinementBox\n        {{\n            mode inside;\n            levels ((1e15 {lvl.ToString(CultureInfo.InvariantCulture)}));\n        }}\n" +
+            $"        refinementBox\n        {{\n            mode inside;\n            levels ((1e15 {boxLevel.ToString(CultureInfo.InvariantCulture)}));\n        }}\n" +
             "    }\n" +
-            $"    locationInMesh ({F(maxX)} {F(maxY)} {F(maxZ)});\n" +
+            $"    locationInMesh ({F(seedX)} {F(seedY)} {F(seedZ)});\n" +
             "    allowFreeStandingZoneFaces true;\n" +
             "}\n\n" +
             "snapControls\n{\n" +
@@ -400,8 +407,10 @@ public static class OpenFoamCaseEmitter
             $"    firstLayerThickness {F(mesh.FirstLayerHeightMeters * 2.0)};\n" +
             $"    minThickness    {F(mesh.FirstLayerHeightMeters * 0.2)};\n" +
             "    nGrow           0;\n" +
-            "    featureAngle    60;\n" +
+            // 130 deg lets layers wrap the sharp trailing edge and the tip (60 deg collapsed them, .tmp-cfd hand runs).
+            "    featureAngle    130;\n" +
             "    nRelaxIter      5;\n" +
+            "    nRelaxedIter    20;\n" +
             "    nSmoothSurfaceNormals 1;\n" +
             "    nSmoothNormals  3;\n" +
             "    nSmoothThickness 10;\n" +
@@ -426,7 +435,10 @@ public static class OpenFoamCaseEmitter
             "    minTriangleTwist    -1;\n" +
             "    nSmoothScale        4;\n" +
             "    errorReduction      0.75;\n" +
+            "    relaxed\n    {\n        maxNonOrtho     75;\n    }\n" +
             "}\n\n" +
+            // Per-face layer counts (0/nSurfaceLayers) are what the mesh gate's layer coverage is measured from.
+            "writeFlags (layerFields);\n\n" +
             "mergeTolerance 1e-06;\n";
     }
 

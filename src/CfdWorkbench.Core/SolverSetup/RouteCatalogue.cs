@@ -9,12 +9,11 @@ namespace CfdWorkbench.Core.SolverSetup;
 /// </summary>
 public static class RouteCatalogue
 {
-    public const string MacOpenFoamId = "mac-ofapp-2512";
     public const string WinWslOpenFoamId = "win-wsl-of2512";
     public const string WinSu2Id = "win-su2-850";
 
     public const string OpenFoamGpgFingerprint = "DC93C096174122E256DA24063386DD74948D208F";
-    public const string DefaultWslDistroName = "cfdw-openfoam2512";
+    public const string DefaultWslDistroName = "cfdw-openfoam2512-arm64";
 
     public const string Gpl3SummaryText =
         "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007. Copyright (C) 2007 Free Software Foundation, Inc. " +
@@ -43,11 +42,6 @@ public static class RouteCatalogue
         new("apt.unreachable", "The private Linux could not reach OpenFOAM's package server.", "Check your internet connection and try again.", null, "Inferred"),
         new("apt.version-gone", "The tested OpenFOAM build is no longer offered by its publisher.", "Copy a report so a new tested build can be pinned.", null, "Inferred"),
         new("av.quarantined", "Your security software removed SU2 after unpacking.", "Copy a report so we can help; do not turn off your security software.", null, "Flagged"),
-        new("mac.intel", "OpenFOAM.app needs an Apple-silicon Mac.", "CAD and local analyses still work on this Mac.", null, "Verified"),
-        new("mac.os-too-old", "macOS 14 or later is needed.", "Open System Settings, go to General, choose Software Update, and update macOS.", null, "Verified"),
-        new("mac.blocked", "macOS blocked OpenFOAM because Apple has not notarised it.", "Open System Settings, go to Privacy and Security, choose Open Anyway next to OpenFOAM-v2512, then click Check again.", "ofapp.identify", "Flagged"),
-        new("mac.volume-busy", "Another OpenFOAM window or disk image is already open.", "Close the other OpenFOAM window, then click Check again.", "ofapp.identify", "Flagged"),
-        new("mac.quarantine-removal-refused", "CFD Workbench never removes Apple's quarantine flag.", "Use System Settings, Privacy and Security, Open Anyway, or install the tested build.", null, "Verified"),
         new("smoke.banner", "CFD Workbench could not switch off case code; this is an app fault.", "Copy a report so this app fault can be fixed.", null, "Verified"),
         new("smoke.build-mismatch", "This is a different OpenFOAM build than the tested one.", "Install the tested build.", null, "Verified"),
         new("smoke.scalar", "The test result did not match the tested build.", "Install the tested build, or copy a report.", null, "Verified"),
@@ -185,77 +179,6 @@ public static class RouteCatalogue
 
     private static IReadOnlyList<RouteDefinition> BuildRoutes()
     {
-        var macRoute = new RouteDefinition(
-            Id: MacOpenFoamId,
-            Version: "2512.1.0",
-            DisplayName: "OpenFOAM v2512 on this Mac",
-            Reason: "The OpenFOAM you know, built for Apple silicon. About 5 minutes. No password, no restart.",
-            Os: SetupOs.MacOs,
-            SupportedArches: [SetupArch.Arm64],
-            MinOsBuild: 14,
-            BackendName: "OpenFOAM",
-            BackendVersion: "v2512",
-            RequiredDiskBytes: 1_610_612_736L,
-            ExpectedBuildId: "_87ed40d256-20251219",
-            SmokeScalarName: "courant_mean",
-            SmokeScalarReference: 0.222158,
-            SmokeRelativeTolerance: 1e-3,
-            Pins:
-            [
-                new("openfoam-app-zip", "openfoam2512-app-arm64.zip",
-                    "https://github.com/gerlero/openfoam-app/releases/download/v2.1.3/openfoam2512-app-arm64.zip",
-                    253_440_212L, "22ffc888ba49fc6ab3c2207ad33e8044ebc0783edba638f31ecdefd434093d00",
-                    "GPL-3.0", Gpl3SummaryText),
-                new("openfoam-app-dmg", "OpenFOAM-v2512.dmg",
-                    "OpenFOAM-v2512.app/Contents/Resources/OpenFOAM-v2512.dmg",
-                    1_100_175_546L, "5eb2ab10af3e90b7e284276b7046632b9c9bc14885c67d6664bd2628eb393439"),
-                new("etc-openfoam", "etc/openfoam",
-                    "OpenFOAM-v2512.app/Contents/Resources/etc/openfoam",
-                    0L, "fa900c4e2cf4c57b0e7c0df4fa167a607435e83aa1675101cf0bffc87502572a"),
-                new("volume", "volume",
-                    "OpenFOAM-v2512.app/Contents/Resources/volume",
-                    0L, "a1d4e57b2931a32501a39cff6fc7ab509f4306c12a8c5f6dd09f7f051196da28")
-            ],
-            Steps:
-            [
-                new("survey.mac", StepKind.Survey, "Look at this Mac",
-                    "Checks chip type, macOS version, free space, and any OpenFOAM already installed.",
-                    "Reads basic machine information without changing anything.",
-                    "a few seconds", "none", false, false, false, null, "survey.recorded",
-                    "sw_vers; sysctl hw.optional.arm64; statfs", null, ["mac.intel", "mac.os-too-old", "disk.low"]),
-                new("ofapp.check-existing", StepKind.Verify, "Check for OpenFOAM already here",
-                    "Reuses a tested OpenFOAM installation if you already have one.",
-                    "Checks Applications for OpenFOAM-v2512.app and verifies its pinned files.",
-                    "a few seconds", "none", false, false, false, null, "ofapp.existing-checked",
-                    "sha256 OpenFOAM-v2512.dmg (pin 5eb2ab10af3e90b7...393439) + etc/openfoam + volume", null, ["unknown"]),
-                new("ofapp.download", StepKind.Download, "Download OpenFOAM.app",
-                    "Fetches the tested OpenFOAM v2512 release for Apple silicon.",
-                    "Downloads OpenFOAM.app from its author's GitHub release and checks its SHA-256 hash.",
-                    "about 2 min", "253 MB", false, false, true, "cache.clear", "ofapp.zip-verified",
-                    "GET https://github.com/gerlero/openfoam-app/releases/download/v2.1.3/openfoam2512-app-arm64.zip (sha256 22ffc888ba49fc6ab3c2207ad33e8044ebc0783edba638f31ecdefd434093d00)",
-                    "GPL-3.0", ["net.offline", "net.proxy-tls", "download.hash-mismatch", "disk.low"]),
-                new("ofapp.place", StepKind.Place, "Put it in Applications",
-                    "Places OpenFOAM-v2512.app where CFD Workbench can start it cleanly.",
-                    "Unpacks OpenFOAM-v2512.app into Applications and verifies all three pinned files.",
-                    "about 30 s", "none", false, false, true, "ofapp.remove", "ofapp.placed-verified",
-                    "unzip openfoam2512-app-arm64.zip -> Applications/OpenFOAM-v2512.app (quarantine flag untouched)",
-                    null, ["disk.low", "route.parent-missing", "download.hash-mismatch"]),
-                new("ofapp.identify", StepKind.Run, "Start OpenFOAM once",
-                    "Confirms OpenFOAM starts and reports the tested build identifier.",
-                    "Starts OpenFOAM through CFD Workbench's clean launcher to read its build banner.",
-                    "a few seconds", "none", false, false, false, null, "ofapp.identified",
-                    "/bin/zsh -f -e .../OpenFOAM-v2512.app/Contents/Resources/etc/openfoam -- foamVersion",
-                    null, ["mac.blocked", "mac.volume-busy", "smoke.build-mismatch", "smoke.banner"]),
-                new("smoke.openfoam", StepKind.Smoke, "Test run",
-                    "Proves OpenFOAM solves accurately on this Mac with case code switched off.",
-                    "Runs the bundled cavity test case in a fresh app-owned folder and checks outputs, banner, and Courant number.",
-                    "about 4 s", "none", false, false, false, null, "smoke.openfoam-passed",
-                    "/bin/zsh -f -e .../etc/openfoam -- blockMesh && icoFoam (allowSystemOperations 0, Disallowing banner, Courant mean 0.222158)",
-                    null, ["smoke.banner", "smoke.build-mismatch", "smoke.scalar", "smoke.no-outputs", "smoke.timeout", "disk.low"])
-            ],
-            UndoStepIds: ["ofapp.remove", "cache.clear"],
-            Causes: AllCauses);
-
         var winWslRoute = new RouteDefinition(
             Id: WinWslOpenFoamId,
             Version: "2512.1.0",
@@ -395,6 +318,6 @@ public static class RouteCatalogue
             UndoStepIds: ["su2.remove", "cache.clear"],
             Causes: AllCauses);
 
-        return [macRoute, winWslRoute, winSu2Route];
+        return [winWslRoute, winSu2Route];
     }
 }

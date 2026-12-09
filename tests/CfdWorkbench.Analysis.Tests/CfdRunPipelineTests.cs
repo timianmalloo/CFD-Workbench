@@ -23,6 +23,7 @@ internal static class CfdRunPipelineTests
         Check("Pipeline_MeshGateFail_StopsBeforeSolving", MeshGateFail_StopsBeforeSolving);
         Check("Pipeline_MissingMeshMetrics_FailsClosedBeforeSolving", MissingMeshMetrics_FailsClosedBeforeSolving);
         Check("Projection_ExplainFailure_And_CaseDiffImmutableGuard", Projection_ExplainAndCaseDiff);
+        CfdSubstrateHonestyTests.Run();
     }
 
     private static void RealFoamDictLint_CleanAndHostile()
@@ -333,6 +334,14 @@ internal static class CfdRunPipelineTests
         public async Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct)
         {
             var res = await stager.StageCaseAsync(model, files, ct);
+            LastCaseDirectory = res.CaseDirectory;
+            return res;
+        }
+
+        public async Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files,
+            IReadOnlyDictionary<string, byte[]> binaryFiles, CancellationToken ct)
+        {
+            var res = await stager.StageCaseAsync(model, files, binaryFiles, ct);
             LastCaseDirectory = res.CaseDirectory;
             return res;
         }

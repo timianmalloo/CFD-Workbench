@@ -45,24 +45,6 @@ public sealed class DefaultParaViewLocator : IParaViewLocator
             return FindOnPath("paraview.exe");
         }
 
-        if (OperatingSystem.IsMacOS())
-        {
-            const string apps = "/Applications";
-            if (Directory.Exists(apps))
-            {
-                foreach (string pattern in new[] { "ParaView-5.13*.app", "ParaView-5.12*.app" })
-                {
-                    foreach (string app in Directory.EnumerateDirectories(apps, pattern).OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase))
-                    {
-                        string candidate = Path.Combine(app, "Contents", "MacOS", "paraview");
-                        if (File.Exists(candidate)) return candidate;
-                    }
-                }
-            }
-
-            return FindOnPath("paraview");
-        }
-
         return FindOnPath("paraview");
     }
 
