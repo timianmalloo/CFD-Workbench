@@ -82,6 +82,9 @@ def main():
     run(ROOT / "tools" / "check-merge-bindings.py")
     run(ROOT / "tools" / "check-pack-hooks.py")
     run(ROOT / "tools" / "check-rollup-links.py")
+    # FR-028: an ADR's status matches the ruling that accepted it (superseded passes when a successor names it).
+    run(ROOT / "tools" / "check-adr-status.py", "--self-test")
+    run(ROOT / "tools" / "check-adr-status.py")
     run(ROOT / "tools" / "coordination" / "check-process-match.py")
     run(ROOT / "tools" / "coordination" / "check-test-paths.py")
     run_lesson_controls()

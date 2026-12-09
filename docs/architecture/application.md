@@ -155,6 +155,34 @@ Run owns queued execution and consent; Results reads pinned artifacts; Export re
 geometry and reports conversion residual. Optional assistance proposes typed intents through the same
 validation/Apply boundary. Future solver/assistant/export adapters are absent in M1 and cannot be invoked.
 
+### 4.1 Container view (C4 level 2): the five projects
+
+FR-028 (forensic review rev1). The containers are the five projects under `src/`. The arrows are their
+`ProjectReference` edges, read from each `.csproj` on 2026-12-08. The Desktop references Core and Persistence
+through the Cli and Analysis references.
+
+```mermaid
+flowchart TB
+  User([Foil designer]) --> Desktop
+  User -.-> Cli
+  Desktop["CfdWorkbench.Desktop<br/>WinExe · Avalonia shell, views, controller"] --> Cli
+  Desktop --> Analysis
+  Cli["CfdWorkbench.Cli<br/>Exe · command-line verbs, the embedded example"] --> Core
+  Cli --> Persistence
+  Cli --> Analysis
+  Analysis["CfdWorkbench.Analysis<br/>library · analysis methods, results, notebook runner, CFD case pipeline"] --> Core
+  Persistence["CfdWorkbench.Persistence<br/>library · the native project store on disk"] --> Core
+  Core["CfdWorkbench.Core<br/>library · FoilDSL, authoring session, geometry, records, assistant contracts"]
+```
+
+| container | kind | references | holds |
+|---|---|---|---|
+| `CfdWorkbench.Desktop` | WinExe | Cli, Analysis | the Avalonia shell, its views and `WorkbenchController` |
+| `CfdWorkbench.Cli` | Exe | Core, Persistence, Analysis | the command-line verbs and the embedded example foil |
+| `CfdWorkbench.Analysis` | library | Core | the analysis methods, results, the notebook runner and the CFD case pipeline |
+| `CfdWorkbench.Persistence` | library | Core | the native project store |
+| `CfdWorkbench.Core` | library | none | FoilDSL, `AuthoringSession`, geometry, the records and the assistant contracts |
+
 ## 5. Determinism and admitted geometry
 
 Source SHA-256 hashes exact bytes. Definition identity is BLAKE3 of the exact FoilDSL §8 object serialized

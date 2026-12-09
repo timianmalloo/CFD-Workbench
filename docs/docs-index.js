@@ -342,7 +342,7 @@ window.DOCS_INDEX = {
       "path": "docs/adr/0006-driving-dimensions-and-wing-estimates.md",
       "title": "ADR-0006: driving dimensions are commands that refit the rails of record; Wing estimates are derived in Core",
       "type": "adr",
-      "status": "proposed",
+      "status": "accepted",
       "owner": "@timianmalloo",
       "phase": "architecture — spec 1.6 (CAD-first)",
       "reviewBy": "none while accepted",
@@ -396,14 +396,14 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "6ae9eb2359808a1afda7195ae8d538121e77cacfa1345c49d1235856464ccabb"
+      "sourceSha256": "e9783cdabab26f69b56f619d80a4be8bb48b7fe36a6b838f887d5483814b667d"
     },
     {
       "id": "adr-0007-edit-transactions",
       "path": "docs/adr/0007-edit-transactions-section-draft-and-gesture-commit.md",
       "title": "ADR-0007: one multi-step section draft per section-editor visit; a workspace gesture commits at its end; catalog Replace is a draft step",
       "type": "adr",
-      "status": "proposed",
+      "status": "accepted",
       "owner": "@timianmalloo",
       "phase": "architecture — spec 1.6 (CAD-first)",
       "reviewBy": "none while accepted",
@@ -454,7 +454,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "6d8f7605ceb1d329654e97d053d8592f4c8faeded2a76e07cfa42910352a248b"
+      "sourceSha256": "44a3028007a313c176afceaa854664804b0f86546d29edf19c791860ceaf8ef0"
     },
     {
       "id": "adr-0008-section-library",
@@ -517,7 +517,7 @@ window.DOCS_INDEX = {
       "path": "docs/adr/0009-cad-first-shell-docking-and-menus.md",
       "title": "ADR-0009: the CAD-first shell uses Dock for Avalonia 11.3.12.1 with OS-window floats, Avalonia NativeMenu, one command table and our own layout file",
       "type": "adr",
-      "status": "proposed",
+      "status": "accepted",
       "owner": "@timianmalloo",
       "phase": "architecture — spec 1.6 (CAD-first)",
       "reviewBy": "none while accepted",
@@ -568,7 +568,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a211a52f861b431d72f7d2959a65b593d6d106599fe972f2fa76c16f5592093e"
+      "sourceSha256": "8363494e658b1557b47a76487470a21d8988e8c2952d9bda978a5b9ac1071828"
     },
     {
       "id": "adr-0010-one-placement-rule",
@@ -1059,11 +1059,16 @@ window.DOCS_INDEX = {
         },
         {
           "kind": "flowchart",
+          "title": "4.1 Container view (C4 level 2): the five projects",
+          "mermaid": "flowchart TB\n  User([Foil designer]) --> Desktop\n  User -.-> Cli\n  Desktop[\"CfdWorkbench.Desktop<br/>WinExe · Avalonia shell, views, controller\"] --> Cli\n  Desktop --> Analysis\n  Cli[\"CfdWorkbench.Cli<br/>Exe · command-line verbs, the embedded example\"] --> Core\n  Cli --> Persistence\n  Cli --> Analysis\n  Analysis[\"CfdWorkbench.Analysis<br/>library · analysis methods, results, notebook runner, CFD case pipeline\"] --> Core\n  Persistence[\"CfdWorkbench.Persistence<br/>library · the native project store on disk\"] --> Core\n  Core[\"CfdWorkbench.Core<br/>library · FoilDSL, authoring session, geometry, records, assistant contracts\"]"
+        },
+        {
+          "kind": "flowchart",
           "title": "10.3 Components and layers (additions to §4)",
           "mermaid": "flowchart LR\n  subgraph Desktop\n    Shell[Shell: Dock host, workspaces, NativeMenu] --> Cmd[Command table]\n    Cmd --> Ctl[WorkbenchController: selection, modes, gestures]\n    Ctl --> Props[Properties / Points / Messages / Browser panes]\n    Ctl --> Views[Plan · 3D · Side · Front · Section canvas]\n  end\n  subgraph Core\n    Session[Authoring session: drafts, section steps, ApplyDimension] --> Parser[FoilDSL 4.0/4.1 parser and patcher]\n    Session --> Fit[ConstrainedFit and import fit]\n    Session --> Kernel[Rational certificate: Geometry.Assess]\n    Basis[SplineBasis, binary64] --> Est[WingEstimates]\n    Points[Point model: derived type, tangent rows] --> Session\n    Catalog[Profile catalog, read-only]\n  end\n  subgraph Persistence\n    Store[Native project store]\n    Lib[Section library folder store]\n    Prefs[Layout preference store]\n  end\n  Ctl --> Session\n  Ctl --> Est\n  Ctl --> Catalog\n  Ctl --> Lib\n  Shell --> Prefs\n  Session --> Store"
         }
       ],
-      "sourceSha256": "5bc6bfb33205d8e5445dd24359839d42d64729ad41ea07729bd2667435c2c19a"
+      "sourceSha256": "19a2505d18c6a856306d6b78cd8a0ad699220f2722aea5ca6d80e5d08efe1c92"
     },
     {
       "id": "architecture-cad-export-kernel",
@@ -4404,7 +4409,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "916081f37e656c4a648c82485078b1e2701192007e02aea2ccb2e8f993159dc8"
+      "sourceSha256": "b1096c1d8eb37c088f639512d8bd15b384c442c8d791f75988767a697f9740fa"
     },
     {
       "id": "design-rail-comb",
@@ -6914,7 +6919,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c6f1f34e71bde8d57c44866b75eb8aa45781ee4e65fb9e51a18611a8cdcddf6f"
+      "sourceSha256": "831655620a081b33b3ad0ff0f49d654d2e7ef694dcaaa353f466d1adc51b74cf"
     },
     {
       "id": "domain-experts",
@@ -28763,14 +28768,6 @@ window.DOCS_INDEX = {
       "artifactId": "spec-rounded-wing-tips"
     },
     {
-      "id": "surface-notes-rulings",
-      "path": "docs/notes/rulings.html",
-      "title": "Rulings",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "rulings"
-    },
-    {
       "id": "surface-mockups-section-force-vectors",
       "path": "docs/mockups/section-force-vectors.html",
       "title": "Section force vectors",
@@ -28891,5 +28888,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "6ca844ecc7cd0792f0c2dbb9e6bad03d4ea3f0b2b23c35f443633ecc11a257d1"
+  "graphSha256": "9ecdde97b999684cb7ea00c3ccdf97c424972c20085f5fa35fec130b4f961cbd"
 };

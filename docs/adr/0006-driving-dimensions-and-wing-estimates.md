@@ -2,7 +2,7 @@
 id: adr-0006-driving-dimensions
 title: "ADR-0006: driving dimensions are commands that refit the rails of record; Wing estimates are derived in Core"
 type: adr
-status: proposed
+status: accepted
 owner: "@timianmalloo"
 phase: architecture — spec 1.6 (CAD-first)
 tags: [geometry, planform, driving-dimension, wing-estimates, mac, adr, dr-2, dr-9]
@@ -28,7 +28,7 @@ review-suggested:
 
 # ADR-0006: driving dimensions refit the rails of record; Wing estimates are derived in Core
 
-- **Status:** Proposed — architect council 2026-09-26, repair cycle 1
+- **Status:** Accepted by Ruling 52 (`docs/notes/rulings.md`). Proposed by the architect council 2026-09-26, repair cycle 1
 - **Date:** 2026-09-26
 - **Deciders:** the operator (behaviour, decided 2026-09-26), Computational Geometry lens (mapping), Data & Persistence
 - **Context:** spec 1.6 A4.15 (driving dimensions, Wing estimates), CAD-16, CAD-17, A3.3, A4.5–A4.7, A4.14; DR-2;
