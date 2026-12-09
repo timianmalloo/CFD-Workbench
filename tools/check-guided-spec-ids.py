@@ -39,8 +39,10 @@ def problems(text, core, desktop):
             found.append(f"{gid}: no story->check row")
             continue
         unit, ui = rows[gid]
-        if unit not in ("—", "") and unit not in core:
-            found.append(f"{gid}: Core/Analysis check '{unit}' does not exist")
+        # A cell names one check or several, comma-separated (track D2 adds the engine and service checks beside D's).
+        for name in [n.strip() for n in unit.split(",")] if unit not in ("—", "") else []:
+            if name not in core:
+                found.append(f"{gid}: Core/Analysis check '{name}' does not exist")
         name = ui.replace(PENDING, "").strip()
         if not name:
             found.append(f"{gid}: no Desktop check named")
@@ -60,6 +62,7 @@ def self_test():
         "no row": "- **`GAI-01a` Given** x\n",
         "no desktop": "- **`GAI-01a` Given** x\n| GAI-01a | F1 | CoreA |  |\n",
         "missing core": "- **`GAI-01a` Given** x\n| GAI-01a | F1 | CoreB | DeskA |\n",
+        "missing second core": "- **`GAI-01a` Given** x\n| GAI-01a | F1 | CoreA, CoreB | DeskA |\n",
         "missing desktop": "- **`GAI-01a` Given** x\n| GAI-01a | F1 | CoreA | DeskB |\n",
         "orphan row": "- **`GAI-01a` Given** x\n| GAI-01a | F1 | CoreA | DeskA |\n| GAI-02a | F1 | CoreA | DeskA |\n",
     }
@@ -67,7 +70,7 @@ def self_test():
         if not problems(text, core, desk):
             raise SystemExit(f"GUIDED-SPEC-IDS self-test: planted '{label}' was not caught")
     assert problems("- **`GAI-01a` Given** x\n| GAI-01a | F1 | CoreA | DeskB (pending E) |\n", core, desk) == []
-    print("guided spec ids self-test ok: 5 planted shapes caught")
+    print("guided spec ids self-test ok: 6 planted shapes caught")
 
 
 def main():

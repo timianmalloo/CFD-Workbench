@@ -615,7 +615,7 @@ internal static partial class AssistantServiceTests
         }
     }
 
-    private sealed class InMemoryCredentialStore : ICredentialStore
+    internal sealed class InMemoryCredentialStore : ICredentialStore
     {
         private readonly Dictionary<AssistantProviderKind, string> secrets = new();
         public bool IsSupported => true;
@@ -636,7 +636,7 @@ internal static partial class AssistantServiceTests
         }
     }
 
-    private sealed class InMemorySettingsStore(AssistantSettings initial) : IAssistantSettingsStore
+    internal sealed class InMemorySettingsStore(AssistantSettings initial) : IAssistantSettingsStore
     {
         public AssistantSettings Current { get; private set; } = initial;
         public List<AssistantAuditEntry> AuditEntries { get; } = [];

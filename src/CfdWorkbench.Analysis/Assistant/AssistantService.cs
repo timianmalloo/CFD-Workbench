@@ -35,7 +35,8 @@ public sealed record AssistantPreviewRequest(
     IReadOnlyList<UntrustedExcerpt>? Excerpts = null,
     string? KnowledgeQuery = null,
     string? ModelIdOverride = null,
-    AssistantValidationInput? ValidationContext = null);
+    AssistantValidationInput? ValidationContext = null,
+    AssistantFeatureSet Features = AssistantFeatureSet.Proposals);
 
 public sealed record PreparedAssistantCall(
     string RequestId,
@@ -47,7 +48,8 @@ public sealed record PreparedAssistantCall(
     IReadOnlyList<string> KnowledgeIds,
     bool KnowledgeAvailable,
     string? KnowledgeUnavailableReason,
-    string? EffectiveModelId = null)
+    string? EffectiveModelId = null,
+    AssistantFeatureSet Features = AssistantFeatureSet.Proposals)
 {
     public string ResolvedModelId =>
         string.IsNullOrWhiteSpace(EffectiveModelId) ? SettingsSnapshot.ModelId : EffectiveModelId.Trim();
@@ -212,13 +214,13 @@ public sealed class AssistantService
                 DailyCap: settings.DailyRequestCap);
         }
 
-        if (!eligibility.ProposalsEnabled)
+        if (Locked(settings, eligibility, effectiveModelId, request.Features) is { } locked)
         {
             return new AssistantPreviewResult(
                 Allowed: false,
                 BlockKind: AssistantGateBlockKind.UnevaluatedModel,
-                BlockCode: "ASSISTANT-UNEVALUATED",
-                Message: eligibility.StatusLabel,
+                BlockCode: locked.Code,
+                Message: locked.Message,
                 Prepared: null,
                 Eligibility: eligibility,
                 DailyUsedUtc: dailyUsed,
@@ -313,7 +315,8 @@ public sealed class AssistantService
             KnowledgeIds: knowledgeIds,
             KnowledgeAvailable: knowledge.Available,
             KnowledgeUnavailableReason: knowledge.UnavailableReason,
-            EffectiveModelId: effectiveModelId);
+            EffectiveModelId: effectiveModelId,
+            Features: request.Features);
     }
 
     public async Task<AssistantExecutionResult> ExecuteConsentedAsync(
@@ -372,13 +375,13 @@ public sealed class AssistantService
         // AI-06 defense in depth: verify model eligibility for EffectiveModelId on settings snapshot.
         string effectiveModelId = prepared.ResolvedModelId;
         var eligibility = AssistantEvalSuite.CheckModelEligibility(prepared.SettingsSnapshot, prepared.SettingsSnapshot.EvalReceipts, effectiveModelId);
-        if (!eligibility.ProposalsEnabled)
+        if (Locked(prepared.SettingsSnapshot, eligibility, effectiveModelId, prepared.Features) is { } locked)
         {
             return await RecordBlockedAsync(
                 prepared,
                 consentAction: "blocked-unevaluated",
-                errorCode: "ASSISTANT-UNEVALUATED",
-                errorMessage: eligibility.StatusLabel,
+                errorCode: locked.Code,
+                errorMessage: locked.Message,
                 fallbackText: validationInput.FallbackText,
                 ct: ct).ConfigureAwait(false);
         }
@@ -473,6 +476,16 @@ public sealed class AssistantService
                 : ByokLlmTransport.ScrubSecrets(validation.Message, keyResult.Secret),
             FallbackText: validationInput.FallbackText);
     }
+
+    // The receipt gate per feature set (Ruling 311 Q8): guided requests need a v3 receipt (GuidedReceiptGate); the v2 proposal
+    // features keep the eval suite's eligibility. Null when the request may go.
+    private static (string Code, string Message)? Locked(AssistantSettings settings, ModelEligibilityStatus eligibility, string modelId,
+        AssistantFeatureSet features) => features switch
+    {
+        AssistantFeatureSet.Guided => GuidedReceiptGate.Unlocks(settings, AssistantFeatureSet.Guided, modelId)
+            ? null : (GuidedRefusalCodes.GuidedLocked, GuidedReceiptGate.LockedMessage),
+        _ => eligibility.ProposalsEnabled ? null : ("ASSISTANT-UNEVALUATED", eligibility.StatusLabel)
+    };
 
     public async Task<AssistantAuditEntry> RecordDeclinedAsync(
         PreparedAssistantCall prepared,

@@ -211,7 +211,7 @@ internal static class GuidedScenarioTests
         byte[] tight = TightCorner();
         (string Name, GeometryEditOp Op, double UseMm)[] edits =
         [
-            ("ar", Dimension(DrivingDimension.AspectRatio, 5, "ratio", ArHoldPolicy.HoldRootChord), 28.0),
+            ("ar", Dimension(DrivingDimension.AspectRatio, 5, "ratio", ArHoldPolicy.HoldRootChord), 28.1),
             ("span", Dimension(DrivingDimension.Span, 0.6, "m", ArHoldPolicy.HoldRootChord), 28.2),
             ("sweep", Sweep("leading", 10), 30.4),
         ];

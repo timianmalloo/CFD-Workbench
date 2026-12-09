@@ -9,6 +9,13 @@ namespace CfdWorkbench.Tests.Shared;
 /// optional headers (for example <c>retry-after</c> on a 429).</summary>
 internal sealed record LoopbackReply(int StatusCode, string Body, TimeSpan Delay = default, IReadOnlyDictionary<string, string>? Headers = null)
 {
+    /// <summary>The origin of a hand-written reply (H6). A recorded reply names its provider, model, date and raw hash instead.</summary>
+    public const string AuthoredOrigin = "authored";
+
+    /// <summary>Where the reply came from (H6): <see cref="AuthoredOrigin"/> unless a recorded reply says otherwise. An authored reply
+    /// never mints an eval receipt.</summary>
+    public string Origin { get; init; } = AuthoredOrigin;
+
     /// <summary>An Anthropic Messages reply whose single text block is <paramref name="text"/> (the model's JSON answer).</summary>
     public static LoopbackReply AnthropicText(string text, int inputTokens = 100, int outputTokens = 50) =>
         new(200, "{\"id\":\"msg_loopback\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":" +

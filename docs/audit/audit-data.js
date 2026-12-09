@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T05:24:48Z",
+  "generated": "2026-12-09T06:12:02Z",
   "audit": [
     {
       "actor": null,
@@ -50075,6 +50075,29 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-09T05:14:41Z",
       "duration_seconds": 607.0
+    },
+    {
+      "id": "al-01M9CPWBNR7ND5V262C41SG9AB",
+      "shortname": "w4-guided-engine",
+      "datetime": "2026-12-09T06:12:02Z",
+      "session": "track-d2-guided-engine",
+      "prompt": "Track D2 (W4) of docs/coordination/next-waves-windows-guided-openfoam.md: next-action engine, GuidedAssistantService, geometry review M3/M5/m1",
+      "summary": "GuidedNextActions + GuidedAssistantService green (1cbe6a72, red 8b337858); M3/M5 (8ef9c9bc) and re-review findings 1/2/4 (9b86ae49); m1 kills the Chord(def,1) mutant; freshness mutants killed; Core 1133/0/3, Analysis 394/0/3, Cli 50/0/1; TRACK-READY ok 92a2f1ad; seam req-01M9CNMKPKXYJF2375XD1PXFHX to F",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": "claude",
+      "artifacts": [
+        "docs/proof/w4-guided-engine/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "W4 track D2: the guided core is complete so track E can certify every story on the Desktop",
+      "done_when": "next-action engine with freshness, GuidedAssistantService (CAD edit preview, Q&A, explanation, FR-038 loop, timeout and 429 states), M3/M5/m1 fixed red first, story table names the checks, TRACK-READY ok",
+      "tier": "T2",
+      "started_at": "2026-12-09T05:29:11Z",
+      "duration_seconds": 2571.0
     }
   ],
   "changes": [
