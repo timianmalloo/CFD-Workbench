@@ -208,7 +208,7 @@ public static class GuidedSidebarDesktopTests
         }
     }
 
-    private static string PinnedReply(string fixture, string baseAcceptedId, string trailingEta)
+    internal static string PinnedReply(string fixture, string baseAcceptedId, string trailingEta)
     {
         string path = Path.Combine(RepoRootFromSource(), "tests", "fixtures", "assistant-replies", "desktop", fixture);
         using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));

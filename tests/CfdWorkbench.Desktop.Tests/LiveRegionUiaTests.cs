@@ -1,4 +1,6 @@
 using CfdWorkbench.Analysis;
+using CfdWorkbench.Analysis.Export;
+using CfdWorkbench.Persistence;
 using CfdWorkbench.Core;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -25,6 +27,7 @@ public static class LiveRegionUiaTests
 
     public static void Run()
     {
+        DesktopChecks.Check("LiveRegionVerdict_OwnWordsAndLastFocus", VerdictRules);
         Guided("FeedbackText", rig => rig.ApplyEdit("Make the tip rounder", "edit-rounder-tip.json"));
         Guided("GuidedRefusalText", rig => rig.PreviewEdit("Make the leading tip corner 95 mm", "edit-corner-95.json", mint: false));
         Guided("BaseDriftText", rig =>
@@ -72,6 +75,28 @@ public static class LiveRegionUiaTests
             card.IsVisible = true;
             rig.Settle();
         }, before: rig => rig.SelectTab("AskTab"), check: "GuidedStateText_HiddenBeforePass");
+        // E6 review Major 5: words set while the text was out of the tree, put back with no visibility change.
+        Guided("GuidedStateText", rig =>
+        {
+            var (text, parent, index) = Detachable(rig);
+            parent.Children.RemoveAt(index);
+            text.Text = "Live region check: words set while detached.";
+            rig.Settle();
+            parent.Children.Insert(index, text);
+            rig.Settle();
+        }, before: ShownState, check: "GuidedStateText_Reattached");
+        // E6 review Major 4: a text the reader reached, taken out of the tree and put back, then changed (Avalonia's node may stay
+        // subscribed to the old peer, so the echo could be skipped while the stale node raises nothing a reader can use).
+        Guided("GuidedStateText", rig =>
+        {
+            var (text, parent, index) = Detachable(rig);
+            parent.Children.RemoveAt(index);
+            rig.Settle();
+            parent.Children.Insert(index, text);
+            rig.Settle();
+            text.Text = "Live region check: words after a reattach.";
+            rig.Settle();
+        }, before: ShownState, check: "GuidedStateText_ReattachedNode");
         Guided("AskAnswerText", rig =>
         {
             rig.Ask("Why is my takeoff speed what it is?", "qa-grounded.json");
@@ -248,6 +273,189 @@ public static class LiveRegionUiaTests
             DesktopChecks.PumpToCompletion(((ExportDialog)dialog).ExportAsync((_, _) => Task.FromResult<string?>(gone)), "an export", TimeSpan.FromSeconds(20));
         });
 
+        // Track E7 (Ruling 319): the last 14 elements, grouped by rig.
+        // The main window: the comb plate's limit, the front elevation's lock (its words go to the status line, as PlanCanvas), and
+        // SavedRegion, whose dialog closes as it speaks, so its words are read from the status line (the E7 fallback, decision request).
+        Shell("LiveText", host =>
+        {
+            var window = (Window)TopLevel.GetTopLevel(host)!;
+            var larger = Need<Button>(host.ModelView.CombPlate, "LargerButton");
+            for (int step = 0; step < 12 && host.Controller.CanStepScale(larger: true); step++)
+            {
+                larger.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                WaitIdle(host.Controller, window);
+            }
+            larger.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            WaitIdle(host.Controller, window);
+        }, before: host => host.Controller.CombVisible = true);
+        Shell("FrontElevation", host =>
+        {
+            var window = (Window)TopLevel.GetTopLevel(host)!;
+            var root = host.Controller.CurveFor("dihedral")!.Points[0];
+            host.Controller.Select(new Selection.Foil());
+            var front = (ElevationView)Named(window, "FrontElevation");
+            front.FocusPoint(new PointRef(root.Curve, root.Id));
+            Key(front, Avalonia.Input.Key.Up);
+            Settle(window);
+            Require(host.Controller.Status == WorkbenchController.DihedralRootLocked, "the root nudge was not refused as locked: " + host.Controller.Status);
+        }, name: "StatusText", check: "FrontElevation");
+        Shell("SavedRegion", host =>
+        {
+            var window = (Window)TopLevel.GetTopLevel(host)!;
+            host.ShowSaveDialog = async () =>
+            {
+                var dialog = new SaveSectionDialog(host.Controller, _ => Task.CompletedTask);
+                dialog.Show(window);
+                Need<TextBox>(dialog, "NameBox").Text = "Live region check";
+                await dialog.SaveAsync();
+                return dialog.SavedName;
+            };
+            DesktopChecks.PumpToCompletion(host.RunCommand("section.save-mine"), "save to My sections", TimeSpan.FromSeconds(20));
+            Settle(window);
+        }, before: EnterSection, name: "StatusText", check: "SavedRegion");
+
+        // The analysis rig: the compare headline (the estimator as the second run) and an optimize run's status.
+        Analysis("HeadlineText", (host, _) =>
+        {
+            DesktopChecks.PumpToCompletion(host.Controller.CompareWithEstimatorAsync(), "compare with the estimator", TimeSpan.FromSeconds(60));
+            host.RefreshPanes();
+            Settle((Window)TopLevel.GetTopLevel(host)!);
+        }, before: host =>
+        {
+            host.AnalysisPanel.PanelTabs.SelectedItem = host.AnalysisPanel.CompareTab;
+            host.AnalysisPanel.ComparePaneView.Bind(host.Controller);
+        });
+        Analysis("OptRunStatusText", (host, _) =>
+        {
+            var window = (Window)TopLevel.GetTopLevel(host)!;
+            DesktopChecks.PumpToCompletion(host.Controller.Sweeps.RunSelectedOptimizationAsync(), "the optimize run", TimeSpan.FromSeconds(90));
+            window.GetVisualDescendants().OfType<Sweeps.OptimizeWorkspaceView>().First().Refresh();
+            Settle(window);
+        }, before: host =>
+        {
+            var sweeps = host.Controller.Sweeps;
+            host.Controller.EnterSweeps();
+            sweeps.SetSubTab(Sweeps.SweepSubTab.Optimize);
+            sweeps.NewOptimizationDraft();
+            sweeps.OptMaxEvaluations = 4;
+            sweeps.OptSeed = 42;
+            sweeps.RefreshOptimizationPreview();
+            Require(sweeps.QueueOptimization(), "QueueOptimization failed");
+            var window = (Window)TopLevel.GetTopLevel(host)!;
+            Settle(window);
+            var view = window.GetVisualDescendants().OfType<Sweeps.OptimizeWorkspaceView>().First();
+            view.SetPanelMode(Sweeps.OptimizePanelMode.Run);
+            view.Refresh();
+        });
+
+        // The consent preview and the settings dialog over a loopback provider that holds its reply, so the busy state lasts.
+        Loopback("BusyStatusText", TimeSpan.FromSeconds(4), Consent, (dialog, server) =>
+        {
+            _ = ((Assistant.AssistantConsentPreviewDialog)dialog).SendAsync();
+            SpinUntilRequest(dialog, server);
+        });
+        Loopback("VerdictBannerText", TimeSpan.FromSeconds(4), Consent, (dialog, server) =>
+        {
+            var sending = ((Assistant.AssistantConsentPreviewDialog)dialog).SendAsync();
+            SpinUntilRequest(dialog, server);
+            Need<Button>(dialog, "CancelButton").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            DesktopChecks.PumpToCompletion(sending, "the cancelled send", TimeSpan.FromSeconds(20));
+            Settle(dialog);
+        });
+        Loopback("OpOutcomeSummaryText", TimeSpan.Zero, Consent, (dialog, _) =>
+        {
+            DesktopChecks.PumpToCompletion(((Assistant.AssistantConsentPreviewDialog)dialog).SendAsync(), "the send", TimeSpan.FromSeconds(20));
+            Settle(dialog);
+        }, fixture: "cad-edit-one-op-refused.json");
+        Loopback("EvalBusyStatusText", TimeSpan.FromSeconds(4), (controller, _) => new Assistant.AssistantSettingsDialog(controller.Assistant), (dialog, server) =>
+        {
+            _ = ((Assistant.AssistantSettingsDialog)dialog).RunEvaluationNowAsync();
+            SpinUntilRequest(dialog, server);
+        });
+
+        // The export dialog: a mesh that does not close, a large mesh's write (the dialog closes when it is written, so the reader
+        // listens on the desktop), and a foil that is not accepted (the dialog opens blocked: the reader hears it open).
+        Window("ClosureText", rig => new ExportDialog(new ExportSession(rig.Controller.ExportSnapshot()!, (_, _, _, _, _, _) => throw new ContractError("EXPORT-NOT-CLOSED"))), dialog =>
+        {
+            Need<ListBoxItem>(dialog, "StlFormatItem").IsSelected = true;
+            DesktopChecks.PumpToCompletion(((ExportDialog)dialog).Preparation ?? Task.CompletedTask, "the mesh build", TimeSpan.FromSeconds(30));
+            Settle(dialog);
+        });
+        Row("WritingText", () => GuidedDesktopStoryTests.WithRig(GuidedDesktopStoryTests.Baseline(), key: true, rig =>
+        {
+            var session = ExportTests.Session(rig.Controller);
+            session.Set(format: ExportFormat.Stl, preset: StlPreset.Fine);
+            DesktopChecks.PumpToCompletion(session.PrepareAsync(), "the fine mesh", TimeSpan.FromSeconds(60));
+            Require(session.Stl!.Triangles > ExportSession.ProgressTriangles, $"the mesh has {session.Stl.Triangles} triangles, too few for the progress band");
+            var dialog = new ExportDialog(session);
+            dialog.Show(rig.Window);
+            string target = Path.Combine(TestTemp.NewDirectory("cfdw-e7-export"), "wing.stl");
+            try
+            {
+                Settle(dialog);
+                RequireReaches(rig.Window, "WritingText", () => Need<Control>(dialog, "WritingText"), () =>
+                {
+                    DesktopChecks.PumpToCompletion(dialog.ExportAsync((_, _) => Task.FromResult<string?>(target)), "the write", TimeSpan.FromSeconds(30));
+                    Settle(rig.Window);
+                }, onDesktop: true);
+            }
+            finally { dialog.Close(); }
+        }));
+        Row("BlockedText", () => GuidedDesktopStoryTests.WithRig(GuidedDesktopStoryTests.Baseline(), key: true, rig =>
+        {
+            ExportDialog? dialog = null;
+            try
+            {
+                RequireReaches(rig.Window, "BlockedText", () => Need<Control>(dialog!, "BlockedText"), () =>
+                {
+                    dialog = new ExportDialog(new ExportSession(rig.Controller.ExportSnapshot()! with { Geometry = GeometryStatus.NotAssessed }));
+                    dialog.Show(rig.Window);
+                    Settle(dialog);
+                }, onDesktop: true);
+            }
+            finally { dialog?.Close(); }
+        }));
+
+        // The main window over a OneDrive project (opened read-only), and the save-blocked dialog's refusal after Clear.
+        Row("ReadOnlyNotice", () =>
+        {
+            var (folder, path) = ControllerShellOneDriveTests.Fixture();
+            ControllerShellOneDriveTests.WithOneDrive(folder, () =>
+            {
+                var (window, host, _) = ControllerShellOneDriveTests.Show(ControllerShellOneDriveTests.Hooks());
+                try
+                {
+                    Settle(window);
+                    RequireReaches(window, "ReadOnlyNotice", () => Named(window, "ReadOnlyNotice"), () =>
+                    {
+                        DesktopChecks.PumpToCompletion(host.OpenFileAsync(path), "open the OneDrive project", TimeSpan.FromSeconds(30));
+                        Settle(window);
+                    });
+                }
+                finally { window.Close(); }
+            });
+        });
+        Row("SaveBlockedMessage", () =>
+        {
+            Task<ClearResult>? clearing = null;
+            var dialog = new SaveBlockedDialog(() => clearing = Task.FromResult(new ClearResult(ClearOutcome.InUse, "DOC-CONFLICT", 0)));
+            try
+            {
+                dialog.Show();
+                Settle(dialog);
+                Button Labeled(string label) => dialog.GetVisualDescendants().OfType<Button>().Single(b => (string?)b.Content == label);
+                RequireReaches(dialog, "SaveBlockedMessage", () => Named(dialog, "SaveBlockedMessage"), () =>
+                {
+                    Labeled("Clear unfinished save…").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    Settle(dialog);
+                    Labeled("Clear unfinished save").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    DesktopChecks.PumpToCompletion(clearing ?? Task.CompletedTask, "the clear", TimeSpan.FromSeconds(10));
+                    Settle(dialog);
+                });
+            }
+            finally { dialog.Close(); }
+        });
+
         Window("EndpointErrorText", rig => new Assistant.AssistantSettingsDialog(rig.Controller.Assistant),
             dialog => Need<TextBox>(dialog, "EndpointUrlBox").Text = "http://localhost.evil.com");
         Window("KeyFeedbackText", rig => new Assistant.AssistantSettingsDialog(rig.Controller.Assistant),
@@ -352,6 +560,75 @@ public static class LiveRegionUiaTests
             }
         }));
 
+    // A row with its own rig; tools/check-live-regions.py reads the element from the first argument.
+    private static void Row(string element, Action body) => DesktopChecks.Check(Prefix + element, body);
+
+    // A dialog over the example foil whose assistant talks to a loopback provider that holds its reply for `delay` (a pinned CAD
+    // edit reply, as the sidebar's consent flow uses), with a key and a prior v2 receipt, so proposals are enabled.
+    private static void Loopback(string element, TimeSpan delay, Func<WorkbenchController, Window, Window> open,
+        Action<Window, CfdWorkbench.Tests.Shared.LoopbackServer> trigger, string fixture = "cad-edit-all-ops-apply.json") =>
+        DesktopChecks.Check(Prefix + element, () =>
+        {
+            using var controller = new WorkbenchController();
+            var host = new Shell.ShellHost(controller);
+            var window = new Window { Content = host, Width = 1280, Height = 800, RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light };
+            try
+            {
+                window.Show();
+                Settle(window);
+                DesktopChecks.PumpToCompletion(controller.OpenExampleAsync(), "open the example", TimeSpan.FromSeconds(30));
+                string baseId = controller.Inspection!.Authored.Binding.AcceptedId!;
+                string eta = AssistantApplyHonestTests.MovablePoint(controller.CurveFor("trailing")!).Eta.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+                using var server = CfdWorkbench.Tests.Shared.LoopbackServer.Pinned(CfdWorkbench.Tests.Shared.LoopbackReply.AnthropicText(
+                    GuidedSidebarDesktopTests.PinnedReply(fixture, baseId, eta), inputTokens: 110, outputTokens: 90) with { Delay = delay });
+                DesktopChecks.PumpToCompletion(controller.Assistant.SaveSettingsAsync(CfdWorkbench.Core.Assistant.AssistantSettings.CreateDefault() with
+                {
+                    ProviderKind = CfdWorkbench.Core.Assistant.AssistantProviderKind.Anthropic,
+                    EndpointUrl = server.BaseUrl,
+                    ModelId = "claude-loopback-test"
+                }), "save the settings", TimeSpan.FromSeconds(10));
+                Require(controller.Assistant.SaveKey(CfdWorkbench.Core.Assistant.AssistantProviderKind.Anthropic, "sk-ant-track-e7-loopback").Succeeded, "saving the key failed");
+                Require(GuidedDesktopStoryTests.SeedPriorV2Receipt(controller.Assistant).ProposalsEnabled, "the prior v2 receipt did not enable proposals");
+                var dialog = open(controller, window);
+                try
+                {
+                    dialog.Show(window);
+                    Settle(dialog);
+                    RequireReaches(dialog, element, () => Named(dialog, element), () => trigger(dialog, server));
+                }
+                finally
+                {
+                    dialog.Close();
+                    Settle(window);
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+    // The consent preview the sidebar opens for a CAD prompt: the component prepares it and plans its edit, as the sidebar does.
+    private static Window Consent(WorkbenchController controller, Window owner)
+    {
+        var component = controller.AssistantComponent;
+        var preparation = component.PrepareCadPreviewAsync("Make the tip rounder");
+        DesktopChecks.PumpToCompletion(preparation, "prepare the preview", TimeSpan.FromSeconds(20));
+        var prepared = preparation.Result;
+        Require(prepared.Preview.Allowed, "the preview was not allowed: " + prepared.Preview.Message);
+        return new Assistant.AssistantConsentPreviewDialog(component.Hub, prepared.Preview.Prepared!, prepared.ValidationInput!,
+            currentAcceptedIdProvider: () => component.CurrentAcceptedId, planGeometryEdit: component.PreviewGeometryEdit);
+    }
+
+    // The request is in flight: the loopback holds its reply, so the busy state is on screen.
+    private static void SpinUntilRequest(Window dialog, CfdWorkbench.Tests.Shared.LoopbackServer server)
+    {
+        var start = DateTime.UtcNow;
+        while (server.RequestCount < 1 && DateTime.UtcNow - start < TimeSpan.FromSeconds(10)) Settle(dialog);
+        Require(server.RequestCount >= 1, "the loopback provider received no request");
+        Settle(dialog);
+    }
+
     // The live element with this name (a name can repeat: ComparePane has a StatusText that is not live).
     private static Control Named(Window window, string name)
     {
@@ -376,15 +653,31 @@ public static class LiveRegionUiaTests
                 GuidedDesktopStoryTests.Click(rig, Need<Button>(rig.Sidebar, "GuidedSendButton"));
                 if (answerFirst) rig.PumpGuided();
                 Require(answer.IsVisible == answerFirst, answerFirst ? "the answer did not arrive" : "the answer arrived before the user moved");
-                rail.Focus();
+                if (!answerFirst) rail.Focus();   // the user leaves during the wait
                 rig.PumpGuided();
             }, mustBe: mustBe);
+            if (answerFirst) rail.Focus();   // the user moves on after the reader read the answer (E6 review Major 3)
+            rig.PumpGuided();
             Require(rail.IsFocused, $"focus is not on {rail.Name}, where the user moved it");
             string help = AutomationProperties.GetHelpText(answer) ?? "";
             string citations = Need<TextBlock>(rig.Sidebar, "AskCitationsText").Text ?? "";
             Require(citations.Length > 0 && help.Contains(citations, StringComparison.Ordinal),
                 $"the answer's help text '{help}' leaves out its citations '{citations}'");
         }));
+
+    private static void ShownState(GuidedDesktopStoryTests.Rig rig)
+    {
+        rig.SelectTab("AskTab");
+        Need<Control>(rig.Sidebar, "GuidedStateCard").IsVisible = true;
+        Need<TextBlock>(rig.Sidebar, "GuidedStateText").Text = "Live region check: the state before.";
+    }
+
+    private static (TextBlock Text, Panel Parent, int Index) Detachable(GuidedDesktopStoryTests.Rig rig)
+    {
+        var text = Need<TextBlock>(rig.Sidebar, "GuidedStateText");
+        var parent = text.Parent as Panel ?? throw new InvalidOperationException("GuidedStateText is not in a panel");
+        return (text, parent, parent.Children.IndexOf(text));
+    }
 
     private static void GoalTyped(GuidedDesktopStoryTests.Rig rig)
     {
@@ -409,7 +702,7 @@ public static class LiveRegionUiaTests
     /// print the inventory row, and fail unless the element's words reached the other process.
     /// </summary>
     internal static void RequireReaches(Window window, string element, Func<Control> target, Action trigger, string? mustBe = null,
-        bool walkFirst = true)
+        bool walkFirst = true, bool onDesktop = false)
     {
         Settle(window);
         IntPtr hwnd = window.TryGetPlatformHandle()?.Handle ?? throw new InvalidOperationException("the window has no HWND");
@@ -427,7 +720,7 @@ public static class LiveRegionUiaTests
             Require(walker != Environment.ProcessId, "the UIA reader ran in the app's own process");
         }
         string held = "";
-        var (events, subscriptions, readerPid) = UiaCurrentStateTests.ListenOutOfProcess(hwnd, trigger, () =>
+        var (events, subscriptions, readerPid) = UiaCurrentStateTests.ListenOutOfProcess(onDesktop ? IntPtr.Zero : hwnd, trigger, () =>
         {
             Settle(window);
             held = CfdWorkbench.Desktop.Shell.LiveRegionAnnouncer.AnnouncerFor(window)?.Text ?? "";
@@ -443,13 +736,9 @@ public static class LiveRegionUiaTests
         Require(readerPid != Environment.ProcessId, "the UIA listener ran in the app's own process");
         Require(subscriptions.All(s => s.EndsWith("0x00000000", StringComparison.Ordinal)), "a UIA subscription failed: " + string.Join("; ", subscriptions));
         string message = MessageOf(target());
-        var (nodes, _) = UiaCurrentStateTests.ReadOutOfProcess(hwnd);
-        bool focused = nodes.Any(n => n.AutomationId == element && n.HasKeyboardFocus)
-            || events.Any(e => e.EventId == UiaCurrentStateTests.FocusChangedEventId && e.AutomationId == element);
-        int own = events.Count(e => e.EventId == UiaCurrentStateTests.LiveRegionChangedEventId && e.AutomationId == element);
-        int carried = events.Count(e => e.EventId == UiaCurrentStateTests.LiveRegionChangedEventId && e.AutomationId == Announcer && Fold(e.Name).Contains(Fold(message), StringComparison.Ordinal));
+        var nodes = window.IsVisible ? UiaCurrentStateTests.ReadOutOfProcess(hwnd).Item1 : [];   // a dialog the flow closed has no tree
+        var (verdict, own, carried, focused) = Verdict(events, element, message, nodes.Any(n => n.AutomationId == element && n.HasKeyboardFocus));
         int names = events.Count(e => e.EventId == UiaCurrentStateTests.NamePropertyId && e.AutomationId == element);
-        string verdict = own > 0 ? "announces" : carried > 0 ? "announcer" : focused ? "focus" : "silent";
         Console.WriteLine($"INFO live-region\t{element}\tLiveRegionChanged={own}\tannouncer={carried}\tName={names}\tfocus={focused}\t{verdict}\t'{message}'\t" +
             $"late={events.Count(e => e.Late)}\theld='{held}'\t" +
             $"events [{string.Join("; ", events.Select(e => (e.AutomationId == Announcer ? $"{e.EventId} {Announcer} '{e.Name}'" : $"{e.EventId} {e.AutomationId}") + $" @{e.Milliseconds}{(e.Late ? " late" : "")}"))}]");
@@ -459,6 +748,36 @@ public static class LiveRegionUiaTests
         Require(own == 0 || carried == 0, $"{element} was read twice: {own} LiveRegionChanged of its own and {carried} from the announcer");
         Require(verdict != "silent",
             $"out of process, {element} raised no LiveRegionChanged, no announcer carried '{message}', and it does not hold keyboard focus");
+    }
+
+    /// <summary>
+    /// How the reader heard <paramref name="element"/>'s <paramref name="message"/>: "announces" (its own LiveRegionChanged),
+    /// "announcer" (the window's announcer carried the words), "focus", or "silent". Pure, so the rules have their own check.
+    /// </summary>
+    internal static (string Verdict, int Own, int Carried, bool Focused) Verdict(IReadOnlyList<UiaCurrentStateTests.ReadEvent> events,
+        string element, string message, bool focusedAtEnd)
+    {
+        bool focused = focusedAtEnd || events.Any(e => e.EventId == UiaCurrentStateTests.FocusChangedEventId && e.AutomationId == element);
+        int own = events.Count(e => e.EventId == UiaCurrentStateTests.LiveRegionChangedEventId && e.AutomationId == element);
+        int carried = events.Count(e => e.EventId == UiaCurrentStateTests.LiveRegionChangedEventId && e.AutomationId == Announcer && Fold(e.Name).Contains(Fold(message), StringComparison.Ordinal));
+        return (own > 0 ? "announces" : carried > 0 ? "announcer" : focused ? "focus" : "silent", own, carried, focused);
+    }
+
+    // E6 review Majors 2 and 3 (track E7): the rules a verdict must keep, on events the reader could receive.
+    private static void VerdictRules()
+    {
+        const int Live = UiaCurrentStateTests.LiveRegionChangedEventId, Focus = UiaCurrentStateTests.FocusChangedEventId;
+        UiaCurrentStateTests.ReadEvent E(int id, string automationId, string name = "") => new(id, automationId, name);
+        // Major 2: the element's own event says other words (an earlier text), so the reader did not hear this message.
+        var stale = Verdict([E(Live, "StatusText", "Opening the file.")], "StatusText", "The open failed.", focusedAtEnd: false);
+        Require(stale.Verdict == "silent", $"an own LiveRegionChanged with other words counts as heard ({stale.Verdict})");
+        var said = Verdict([E(Live, "StatusText", "The open failed.")], "StatusText", "The open failed.", focusedAtEnd: false);
+        Require(said.Verdict == "announces", $"an own LiveRegionChanged with the words is not heard ({said.Verdict})");
+        // Major 3: focus that moved on at once; the reader stops reading the text at the next focus change.
+        var passed = Verdict([E(Focus, "AskAnswerText"), E(Focus, "RailCadButton")], "AskAnswerText", "The answer.", focusedAtEnd: false);
+        Require(passed.Verdict == "silent", $"focus that moved on at once counts as heard ({passed.Verdict})");
+        var stayed = Verdict([E(Focus, "GuidedSendButton"), E(Focus, "AskAnswerText")], "AskAnswerText", "The answer.", focusedAtEnd: false);
+        Require(stayed.Verdict == "focus", $"focus that stayed on the text is not heard ({stayed.Verdict})");
     }
 
     // The element's words as a screen reader should hear them: its text, else its shown texts outside buttons, else its name.

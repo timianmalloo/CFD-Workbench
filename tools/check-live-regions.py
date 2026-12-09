@@ -35,14 +35,9 @@ CS_NAME = re.compile(r"//.*?live-region:\s*(?P<name>\w+)")
 ROW = re.compile(r'^\s*\w+\("(?P<name>\w+)"', re.MULTILINE)
 # The announcer is what the announcer rows read, so any row covers it.
 ANNOUNCER = "LiveRegionAnnouncer"
-# simplify: elements the shell-wide announcer (Shell/LiveRegionAnnouncer.cs) covers by class, whose own out-of-process row
-# track E5 did not reach within its budget (docs/proof/w4-live-region-sweep/HANDOFF.md). Ceiling: this set only shrinks; a
-# name leaves it when its row lands. A new LiveSetting use can never join it.
-PENDING = frozenset({
-    "HeadlineText", "BusyStatusText", "VerdictBannerText", "OpOutcomeSummaryText", "EvalBusyStatusText", "LiveText",
-    "FrontElevation", "BlockedText", "ClosureText", "WritingText", "ReadOnlyNotice", "SaveBlockedMessage",
-    "SavedRegion", "OptRunStatusText",
-})
+# Elements without their own out-of-process row. Ruling 319: track E7 emptied it; it only shrinks, so it stays empty and a new
+# LiveSetting use can never join it (docs/proof/w4-live-region-sweep).
+PENDING = frozenset()
 
 
 def xaml_uses(path, text):

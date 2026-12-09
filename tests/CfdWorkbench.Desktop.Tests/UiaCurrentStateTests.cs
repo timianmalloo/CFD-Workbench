@@ -163,9 +163,13 @@ public static unsafe class UiaCurrentStateTests
             void* walker = null, root = null;
             // IUIAutomation::get_RawViewWalker (slot 16), ElementFromHandle (slot 6)
             if (((delegate* unmanaged[Stdcall]<void*, void**, int>)VTable(uia)[16])(uia, &walker) < 0 || walker is null) return 3;
-            if (((delegate* unmanaged[Stdcall]<void*, IntPtr, void**, int>)VTable(uia)[6])(uia, hwnd, &root) < 0 || root is null) return 4;
+            // HWND 0 is the desktop (IUIAutomation::GetRootElement, slot 5): a listener for a window that opens during the flow. The
+            // desktop is not walked.
+            if (hwnd == IntPtr.Zero
+                    ? ((delegate* unmanaged[Stdcall]<void*, void**, int>)VTable(uia)[5])(uia, &root) < 0 || root is null
+                    : ((delegate* unmanaged[Stdcall]<void*, IntPtr, void**, int>)VTable(uia)[6])(uia, hwnd, &root) < 0 || root is null) return 4;
             int count = 0;
-            Visit(walker, root, 0, ref count);
+            if (hwnd != IntPtr.Zero) Visit(walker, root, 0, ref count);
             if (listen) Listen(uia, root);
             static void Visit(void* walker, void* elem, int depth, ref int count)
             {
