@@ -7211,7 +7211,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "fcb068ad3520dafd8fa2b85775feedd8432add827c0f7b0682c24959621d29f8"
+      "sourceSha256": "cd9b9129593c60f37a752a1ea26d16299aa20e92bde3943b9286ee5c2bb06329"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -11346,7 +11346,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "64baf9aba68140fff529b12d59844c318a3e7a4881d1e21d68fb6680c1213af7"
+      "sourceSha256": "f34b2eacc9b53397491fa5056389705aabef46a40cc8df148fb8ad56e9b3c268"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -23639,7 +23639,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a5978d624f758304b3049ed572cfb49e95874a5ac620a4b4c26c62019b6b8ffa"
+      "sourceSha256": "0607862d3b51616330beb53559a27c91b110cc22029c699a405a08f07ad2f749"
     },
     {
       "id": "proof-w6a-valid-case",
@@ -23713,6 +23713,73 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "7d99271e925ae8c0902977108c7788986c6320609ba3203b2845004afad6f65b"
+    },
+    {
+      "id": "proof-w6d-run-from-product",
+      "path": "docs/proof/w6d-run-from-product/README.md",
+      "title": "W6 track R: the 2D section valid case runs from the Desktop Run area (FR-009)",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w6-openfoam",
+      "phase": "W6 round 3 (Ruling 310 D6 and D7, Ruling 317)",
+      "reviewBy": "2027-01-08",
+      "reviewSuggested": [],
+      "summary": "The Desktop Run area builds the production LocalCfdRunSubstrate through a factory (no test hook) and runs the Ruling 317 2D section case. Live run 4b49dbe1, launched by the real Run button, passed R1-R5 and converged at iteration 1614. Final iteration: Cl 0.320913, Cd 0.0123188 (f2ced503: 0.32091, 0.012319). 200-iteration window mean, which the record holds and the Run area shows: Cl 0.320809 (-0.09 % against XFOIL 6.99), Cd 0.01232117 (+1.33 %) (f2ced503: 0.32081, 0.012321). Inside the band the CFD lens fixed before the run. A 2D section case, single mesh; never the wing.",
+      "tags": [
+        "w6",
+        "openfoam",
+        "wsl2",
+        "fr-009",
+        "run-area",
+        "2d-section",
+        "desktop"
+      ],
+      "links": [
+        {
+          "to": "proof-w6a-valid-case-receipts",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "implements"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4cae0f0b8a62670ad3d7e75615b3bf72d01f392649143f94c353b36feec4bd0d"
+    },
+    {
+      "id": "proof-w6d-run-from-product-handoff",
+      "path": "docs/proof/w6d-run-from-product/HANDOFF.md",
+      "title": "W6 track R handoff: FR-038's CFD step (item 3) waits for the Assistant paths",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w6-openfoam",
+      "phase": "W6 round 3 (Ruling 311 Q10)",
+      "reviewBy": "2027-01-08",
+      "reviewSuggested": [],
+      "summary": "Track R finished items 1, 2, 4 and 5 (TRACK-READY ok). Item 3, FR-038's \"Run a CFD check\" step in the guided loop, is not started: src/CfdWorkbench.Desktop/Assistant/** belongs to track E5 until the owner sends \"E5 joined\" or \"Assistant free\". This note is where the next session starts.",
+      "tags": [
+        "w6",
+        "fr-038",
+        "guided-assistant",
+        "handoff"
+      ],
+      "links": [
+        {
+          "to": "proof-w6d-run-from-product",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8a1be6c407619845b982a4cc0b77803673e26647c65710981d32c6fa09e478d7"
     },
     {
       "id": "proof-wdf-red-first",
@@ -29339,5 +29406,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "30a008bec9aa2f33e9ea5f4196728029af1c04c5e8e167607f1a7b1491eba250"
+  "graphSha256": "63839921d4860ddddac85c364328ab147d82c582857f96cd0573172620aad4ab"
 };

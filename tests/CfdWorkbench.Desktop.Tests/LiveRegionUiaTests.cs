@@ -43,6 +43,17 @@ public static class LiveRegionUiaTests
             rig.Ask("What is my wing area?", "state-rate-limit.json");
             rig.Send(TimeSpan.FromSeconds(20));
         }, before: rig => rig.SelectTab("AskTab"));
+        // The race the owner's join measured, made deterministic: a reader's walk can leave a peer without a UIA node (a parent's
+        // children are listed as peers, a node is made per element reached). The second text, set while shown, has a peer.
+        Guided("GuidedStateText", rig =>
+        {
+            rig.Ask("What is my wing area?", "state-rate-limit.json");
+            rig.Send(TimeSpan.FromSeconds(20));
+        }, before: rig =>
+        {
+            rig.SelectTab("AskTab");
+            Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(Need<Control>(rig.Sidebar, "GuidedStateText"));
+        }, check: "GuidedStateText_PeerWithoutNode");
         Guided("AskAnswerText", rig =>
         {
             rig.Ask("Why is my takeoff speed what it is?", "qa-grounded.json");
@@ -53,27 +64,11 @@ public static class LiveRegionUiaTests
             rig.Ask("Why is my takeoff speed what it is?", "qa-ungrounded.json");
             rig.Send();
         }, before: rig => rig.SelectTab("AskTab"));
-        // The Ask answer when the user left the sidebar during the wait: focus stays put, the announcer reads the answer.
-        DesktopChecks.Check(Prefix + "AskAnswerText_FocusMovedAway", () => GuidedDesktopStoryTests.WithRig(GuidedDesktopStoryTests.Baseline(), key: true, rig =>
-        {
-            rig.MintV3ThroughSettings();
-            rig.OpenSidebar();
-            rig.SelectTab("AskTab");
-            rig.Settle();
-            var rail = (Button)Named(rig.Window, "RailCadButton");
-            RequireReaches(rig.Window, "AskAnswerText", () => Need<Control>(rig.Sidebar, "AskAnswerText"), () =>
-            {
-                rig.Ask("Why is my takeoff speed what it is?", "qa-grounded.json");
-                GuidedDesktopStoryTests.Click(rig, Need<Button>(rig.Sidebar, "GuidedSendButton"));
-                rail.Focus();   // the user moves on while the answer is on its way
-                rig.PumpGuided();
-            }, mustBe: "announcer");
-            Require(rail.IsFocused, $"the answer took focus from {rail.Name}, where the user had moved it");
-            string help = AutomationProperties.GetHelpText(Need<Control>(rig.Sidebar, "AskAnswerText")) ?? "";
-            string citations = Need<TextBlock>(rig.Sidebar, "AskCitationsText").Text ?? "";
-            Require(citations.Length > 0 && help.Contains(citations, StringComparison.Ordinal),
-                $"the answer's help text '{help}' leaves out its citations '{citations}'");
-        }));
+        // The Ask answer when the user left the sidebar during the wait: focus stays put, the announcer reads the answer. The reply
+        // is held 2.5 s so the move is inside the wait on every run (the owner's join measured the race when it was not).
+        AskThenRail("AskAnswerText_FocusMovedAway", "qa-grounded-slow.json", answerFirst: false, mustBe: "announcer");
+        // The answer arrives while the user is still in the sidebar: it takes focus, so focus reads it, and the user moves on after.
+        AskThenRail("AskAnswerText_AnswerThenMove", "qa-grounded.json", answerFirst: true, mustBe: "focus");
 
         Shell("StatusText", host => host.Report(new StatusReport("Live region check: the strip reports.")));
         Shell("AlertBand", host => host.ModelView.ShowAlertBand("Live region check: the open failed."));
@@ -151,6 +146,32 @@ public static class LiveRegionUiaTests
             ?? throw new InvalidOperationException($"no element named {name}");
     }
 
+    // An Ask, then the user focuses the CAD rail: during the wait (answerFirst false) or after the answer arrived (true).
+    private static void AskThenRail(string check, string fixture, bool answerFirst, string mustBe) =>
+        DesktopChecks.Check(Prefix + check, () => GuidedDesktopStoryTests.WithRig(GuidedDesktopStoryTests.Baseline(), key: true, rig =>
+        {
+            rig.MintV3ThroughSettings();
+            rig.OpenSidebar();
+            rig.SelectTab("AskTab");
+            rig.Settle();
+            var rail = (Button)Named(rig.Window, "RailCadButton");
+            var answer = Need<Control>(rig.Sidebar, "AskAnswerText");
+            RequireReaches(rig.Window, "AskAnswerText", () => answer, () =>
+            {
+                rig.Ask("Why is my takeoff speed what it is?", fixture);
+                GuidedDesktopStoryTests.Click(rig, Need<Button>(rig.Sidebar, "GuidedSendButton"));
+                if (answerFirst) rig.PumpGuided();
+                Require(answer.IsVisible == answerFirst, answerFirst ? "the answer did not arrive" : "the answer arrived before the user moved");
+                rail.Focus();
+                rig.PumpGuided();
+            }, mustBe: mustBe);
+            Require(rail.IsFocused, $"focus is not on {rail.Name}, where the user moved it");
+            string help = AutomationProperties.GetHelpText(answer) ?? "";
+            string citations = Need<TextBlock>(rig.Sidebar, "AskCitationsText").Text ?? "";
+            Require(citations.Length > 0 && help.Contains(citations, StringComparison.Ordinal),
+                $"the answer's help text '{help}' leaves out its citations '{citations}'");
+        }));
+
     private static void GoalTyped(GuidedDesktopStoryTests.Rig rig)
     {
         rig.SelectTab("GuideTab");
@@ -159,8 +180,8 @@ public static class LiveRegionUiaTests
 
     // A guided-sidebar element: the rig mints the receipt through the settings dialog and opens the sidebar first.
     private static void Guided(string element, Action<GuidedDesktopStoryTests.Rig> trigger, Action<GuidedDesktopStoryTests.Rig>? before = null,
-        byte[]? foil = null) =>
-        DesktopChecks.Check(Prefix + element, () => GuidedDesktopStoryTests.WithRig(foil ?? GuidedDesktopStoryTests.Baseline(), key: true, rig =>
+        byte[]? foil = null, string? check = null) =>
+        DesktopChecks.Check(Prefix + (check ?? element), () => GuidedDesktopStoryTests.WithRig(foil ?? GuidedDesktopStoryTests.Baseline(), key: true, rig =>
         {
             rig.MintV3ThroughSettings();
             rig.OpenSidebar();
