@@ -295,7 +295,8 @@ internal static class MeshRouteRuling315Tests
         Equal(true, b["system/meshDict"].Contains("type symmetry;", StringComparison.Ordinal), "cfMesh: symmetry patch type");
         // Configuration 2 (run b3698f67 inverted 1497 cells while refining the layers): untangle and optimise the layers
         // and keep the cells on the surface geometry; every keyword is in v2512's libmeshLibrary.so.
-        foreach (string key in (string[])["enforceGeometryConstraints 1;", "untangleLayers 1;", "optimiseLayer 1;", "nSmoothNormals 5;",
+        Equal(false, b["system/meshDict"].Contains("enforceGeometryConstraints", StringComparison.Ordinal), "configuration 3: run 43f3fa05 stopped meshing under it");
+        foreach (string key in (string[])["untangleLayers 1;", "optimiseLayer 1;", "nSmoothNormals 5;",
                      "maxNumIterations 10;", "featureSizeFactor 0.3;", "reCalculateNormals 1;", "relThicknessTol 0.1;"])
             Equal(true, b["system/meshDict"].Contains(key, StringComparison.Ordinal), "configuration 2: " + key);
         string[] fields = [.. b.Keys.Where(k => k.StartsWith("0/", StringComparison.Ordinal))];

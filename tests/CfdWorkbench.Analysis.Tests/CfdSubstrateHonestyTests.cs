@@ -28,6 +28,7 @@ internal static class CfdSubstrateHonestyTests
         Check("CfdSubstrate_Pipeline_StagesWingStlFromProductTessellation", StagesWingStl);
         Check("CfdSubstrate_MeshStep_RunsSnappyAndParsesCheckMeshMetrics", MeshStepParsesMetrics);
         Check("CfdSubstrate_MeshStep_CfMesh_FeatureEdgesThenCartesianMeshThenCheckMesh", MeshStepCfMesh);
+        Check("CfdSubstrate_MeshStep_CfMesh_TerminatedAtExitZero_IsAFailedMesh", MeshStepCfMeshTerminated);
         Check("CfdSubstrate_PeakRss_ReadInsideDistro_NotRecordedWhenAbsent", PeakRssInsideDistro);
         Check("CfdSubstrate_RefusesNonOpenFoamBackend_TypedCode", RefusesNonOpenFoamBackend);
         Check("CfdSubstrate_DefaultDistro_IsQualifiedArm64", DefaultDistroIsQualified);
@@ -303,6 +304,34 @@ internal static class CfdSubstrateHonestyTests
             Thread.Sleep(500);
         }
         return condition();
+    }
+
+    private static void MeshStepCfMeshTerminated()
+    {
+        // Run 43f3fa05: cartesianMesh printed "Meshing process terminated!", wrote an intermediate mesh and exited 0.
+        string root = NewRoot("cfterm");
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var sample = CfdRunPipelineTests.BuildSampleModel(session);
+            var model = sample with { Mesh = sample.EffectiveMesh with { Mesher = MeshGenerator.CfMesh } };
+            var seen = new List<ProcessRunRequest>();
+            var runner = new ScriptedRunner(req =>
+            {
+                seen.Add(req);
+                string stdout = req.Arguments.Contains("cartesianMesh")
+                    ? "Disallowing\n--> FOAM Warning : \n    Meshing process terminated!\nEnd\n"
+                    : "Disallowing\nEnd\n";
+                return new ProcessRunResult(0, stdout, "\tMaximum resident set size (kbytes): 1000\n", false, false, 5);
+            });
+            var substrate = new LocalCfdRunSubstrate(root, runner, SetupOs.Windows, Distro);
+            var stage = substrate.StageCaseAsync(model, OpenFoamCaseEmitter.EmitCaseFiles(model), CancellationToken.None).GetAwaiter().GetResult();
+            var r = substrate.ExecuteStepAsync(new SubstrateStepRequest(model.ComputeCaseKey(), stage.CaseDirectory, stage.HomeDirectory,
+                CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Mesh), CancellationToken.None).GetAwaiter().GetResult();
+            Equal(true, r.FailureReason?.Contains("terminated", StringComparison.Ordinal) == true, $"terminated meshing is a failure: {r.FailureReason}");
+            Equal(false, seen.Any(q => q.Arguments.Contains("checkMesh")), "no checkMesh on an intermediate mesh");
+        }
+        finally { DeleteRoot(root); }
     }
 
     private static void MeshStepCfMesh()
