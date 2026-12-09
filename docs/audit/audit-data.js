@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T06:40:11Z",
+  "generated": "2026-12-09T07:09:07Z",
   "audit": [
     {
       "actor": null,
@@ -50128,6 +50128,36 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-09T06:29:35Z",
       "duration_seconds": 636.0
+    },
+    {
+      "id": "al-01M9CT4VH6MG4DS71KX1NY09S3",
+      "shortname": "join-track-f-eval-v3",
+      "datetime": "2026-12-09T07:09:06Z",
+      "session": "claude-nextwaves-owner",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Track F joined at TRACK-READY ok fbe4fa89: AssistantEvalSuite on AssistantEvalThresholds.V3, decomposition answer keys and FoilReq hard bounds, 5 samples with 4-of-5 (3-of-5 fails, 5 distinct requests counted), pinned replay with origin and a weak set below threshold under LoopbackOnlyHandler, live eval only with an OS-store key and CFD_ASSISTANT_LIVE_EVAL=1 else a named SKIP, cost per task in CLI and settings, tooltip preference persisted; seam requests AI-06 copy and v3 eligibility resolved recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/next-waves-windows-guided-openfoam.md",
+        "docs/proof/w4-eval-v3/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "W4: guided features gated by an honest v3 receipt",
+      "done_when": "F row items 1-8 met; ring, readiness and verify gates green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-09T06:58:29Z",
+      "duration_seconds": 637.0
     }
   ],
   "changes": [
