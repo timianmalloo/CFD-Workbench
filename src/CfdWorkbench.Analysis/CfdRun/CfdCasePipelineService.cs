@@ -478,7 +478,7 @@ public sealed class CfdCasePipelineService
         var record = CfdRunRecords.Seal(new CfdRunRecord(
             runId, priorRunId, experimentId, caseIndex, runKey, "", caseModelHash, meshHash,
             model.BackendPin, model.Inputs, model.Water, model.Op, model.Reference,
-            meshGate, residualSummary, resources, checkpoint, events));
+            meshGate, residualSummary, resources, checkpoint, events, model.Section?.Summary));
 
         session.RecordCfdRun(record);
         foreach (var ev in evidence)
