@@ -53,7 +53,70 @@ public static class GuidedDesktopStoryTests
         DesktopChecks.Check("GuidedDesktop_Fr038_Trend_TwoAppliedEdits_TwoRowsInOrder", Fr038Trend);
         DesktopChecks.Check("GuidedDesktop_Fr038_CadToNotebookReentry_KeepsAppliedRevision", Fr038Reentry);
         DesktopChecks.Check("GuidedDesktop_GAI02a_OpenControl_FocusesNamedPropertiesControl", OpenControlFocus);
+        DesktopChecks.Check("GuidedDesktop_A11y_FocusFollowsTheFlow_PreviewDiscardCancelFailure", FocusFollowsFlow);
+        DesktopChecks.Check("GuidedDesktop_A11y_TooltipCardButtonsNameTheStep_SpotlightNeverSilent", TooltipNamesAndSpotlightFeedback);
+        DesktopChecks.Check("GuidedDesktop_A11y_GhostBaselineDashed_AcceptedNotDimmed", GhostBaselineDashed);
     }
+
+    // ---- ux-accessibility Adversary findings (WCAG 2.4.3, 4.1.2, 1.4.1, 1.4.11) -----------------------------------------------
+
+    private static Control? Focused(Rig rig) => rig.Window.FocusManager?.GetFocusedElement() as Control;
+
+    private static void RequireFocus(Rig rig, string name, string when) =>
+        Require(Focused(rig)?.Name == name, $"{when}: focus is on {Focused(rig)?.Name ?? Focused(rig)?.GetType().Name ?? "nothing"}, not {name}");
+
+    private static void FocusFollowsFlow() => WithRig(Baseline(), key: true, rig =>
+    {
+        // A proposed change is announced by moving focus to it (the Blocker: focus stayed on the hidden Send button).
+        rig.PreviewEdit("Make the tip rounder", "edit-rounder-tip.json");
+        RequireFocus(rig, "ApplyChangeButton", "the preview is ready");
+        Require((Avalonia.Automation.AutomationProperties.GetHelpText(Need<Button>(rig.Sidebar, "ApplyChangeButton")) ?? "").Contains("ready", StringComparison.Ordinal),
+            "Apply Change does not say the proposed change is ready");
+        Click(rig, Need<Button>(rig.Sidebar, "DiscardPreviewButton"));
+        rig.Settle();
+        RequireFocus(rig, "PromptBox", "after Discard");
+        // Cancel at the consent step returns focus to where the flow started.
+        rig.SelectTab("AskTab");
+        rig.Ask("What is my wing area?", "qa-grounded.json");
+        RequireFocus(rig, "GuidedSendButton", "the consent step opened");
+        Click(rig, Need<Button>(rig.Sidebar, "GuidedCancelButton"));
+        rig.PumpGuided();
+        RequireFocus(rig, "AskBox", "after Cancel");
+        // A failure state takes focus to Retry.
+        rig.Ask("What is my wing area?", "state-rate-limit.json");
+        rig.Send();
+        RequireFocus(rig, "GuidedRetryButton", "the rate-limit state");
+    });
+
+    private static void TooltipNamesAndSpotlightFeedback() => WithRig(SharpTip(), key: true, rig =>
+    {
+        rig.MintV3ThroughSettings();
+        rig.OpenSidebar();
+        rig.SelectTab("GuideTab");
+        Click(rig, Need<Button>(rig.Sidebar, "Spotlight_tip-round-flat"));
+        rig.Settle();
+        foreach (string name in new[] { "TooltipDoWithAiButton", "TooltipAskWhyButton", "TooltipOpenControlButton", "TooltipDismissButton" })
+        {
+            string spoken = Avalonia.Automation.AutomationProperties.GetName(Need<Button>(rig.Sidebar, name)) ?? "";
+            Require(spoken.EndsWith("Round the tip corners", StringComparison.Ordinal), $"{name} is announced as '{spoken}', without the step");
+        }
+        Click(rig, Need<Button>(rig.Sidebar, "TooltipDismissButton"));
+        rig.Settle();
+        // Spotlight on a step whose control is not in CAD says so instead of doing nothing.
+        Click(rig, Need<Button>(rig.Sidebar, "Spotlight_run-vlm-sweep"));
+        rig.Settle();
+        var status = Need<TextBlock>(rig.Sidebar, "GuideStatusText");
+        Require(status.IsEffectivelyVisible && (status.Text ?? "").Length > 0, "Spotlight on an Analysis step did nothing and said nothing");
+    });
+
+    private static void GhostBaselineDashed() => WithRig(Baseline(), key: true, rig =>
+    {
+        var plan = Need<Control>(rig.Host.ModelView, "PlanCanvas");
+        rig.PreviewEdit("Make the outline more swept in leading edge and more straight in trailing edge", "edit-sweep.json");
+        rig.Settle();
+        Require(Reflect(plan, "GuidedBaselineDashed") is true, "the accepted outline is not dashed under a guided preview (non-colour encoding)");
+        Require(Reflect(plan, "AcceptedOpacity") is 1.0, $"the accepted wing and its handles are dimmed to {Reflect(plan, "AcceptedOpacity")}");
+    });
 
     // ---- FR-038: the loop, the trend, re-entry -------------------------------------------------------------------------------
 
@@ -106,7 +169,7 @@ public static class GuidedDesktopStoryTests
         string applied = rig.Controller.AcceptedSource;
         var reentry = Need<Button>(rig.Sidebar, "ContinueInNotebookButton");
         Require(reentry.IsEffectivelyVisible && reentry.IsEnabled, "no way back to the notebook after a CAD edit");
-        Click(reentry);
+        Click(rig, reentry);
         rig.Settle();
         Require(rig.Controller.IsNotebook && Need<Control>(rig.Host.ModelView, "NotebookWorkspace").IsEffectivelyVisible, "the notebook did not open");
         Require(rig.Controller.AcceptedSource == applied, "re-entry changed the applied revision");
@@ -117,10 +180,10 @@ public static class GuidedDesktopStoryTests
         rig.MintV3ThroughSettings();
         rig.OpenSidebar();
         rig.SelectTab("GuideTab");
-        Click(Need<Button>(rig.Sidebar, "Spotlight_tip-round-flat"));
+        Click(rig, Need<Button>(rig.Sidebar, "Spotlight_tip-round-flat"));
         rig.Settle();
         Require(rig.TooltipOpen, "Spotlight did not open the card");
-        Click(Need<Button>(rig.Sidebar, "TooltipOpenControlButton"));
+        Click(rig, Need<Button>(rig.Sidebar, "TooltipOpenControlButton"));
         rig.Settle();
         var focused = rig.Window.FocusManager?.GetFocusedElement() as Control;
         Require(focused?.Name == "TipCornerShapeControl", $"Open control focused {focused?.Name ?? focused?.GetType().Name ?? "nothing"}, not TipCornerShapeControl");
@@ -176,7 +239,7 @@ public static class GuidedDesktopStoryTests
             $"a sharp tip ranks no 'Round the tip corners' step: [{string.Join(" | ", rig.HintTitles())}]");
         var spotlight = Need<Button>(rig.Sidebar, "Spotlight_tip-round-flat");
         spotlight.Focus();
-        Click(spotlight);
+        Click(rig, spotlight);
         rig.Settle();
         Require(rig.TooltipOpen, "Spotlight control did not open the contextual tooltip card (Tooltips: On is the default)");
         var popup = Need<Popup>(rig.Sidebar, "TooltipCardPopup");
@@ -199,14 +262,14 @@ public static class GuidedDesktopStoryTests
         var focused = rig.Window.FocusManager?.GetFocusedElement();
         Require(ReferenceEquals(focused, spotlight), $"Escape left focus on {(focused as Control)?.Name ?? focused?.GetType().Name ?? "nothing"}, not on Spotlight");
         // Do with AI from the card: the Edit tab with the step's starter prompt, at the consent step (nothing sent).
-        Click(spotlight);
+        Click(rig, spotlight);
         rig.Settle();
-        Click(Need<Button>(rig.Sidebar, "TooltipDoWithAiButton"));
+        Click(rig, Need<Button>(rig.Sidebar, "TooltipDoWithAiButton"));
         rig.WaitFor(() => Need<Control>(rig.Sidebar, "GuidedConsentCard").IsEffectivelyVisible, "the consent card after Do with AI");
         Require(Need<TabControl>(rig.Sidebar, "GuidedTabs").SelectedItem == Need<TabItem>(rig.Sidebar, "EditTab"), "Do with AI did not open the Edit tab");
         Require(Need<TextBox>(rig.Sidebar, "PromptBox").Text == "Make the tip rounder", "Do with AI did not carry the step's starter prompt");
         Require(rig.GuidedRequests == 0, "Do with AI sent a request before consent");
-        Click(Need<Button>(rig.Sidebar, "GuidedCancelButton"));
+        Click(rig, Need<Button>(rig.Sidebar, "GuidedCancelButton"));
         rig.PumpGuided();
     });
 
@@ -217,13 +280,13 @@ public static class GuidedDesktopStoryTests
         rig.SelectTab("GuideTab");
         var toggle = Need<ToggleButton>(rig.Sidebar, "TooltipsToggle");
         Require(toggle.IsChecked == true, "Tooltips: On is not the default");
-        Click(toggle);
+        Click(rig, toggle);
         rig.Settle();
         DesktopChecks.PumpToCompletion(Task.Run(async () => { while (rig.Controller.Assistant.CurrentSettings.ShowContextualTooltips) await Task.Delay(10); }),
             "the toggle saves", TimeSpan.FromSeconds(5));
         var stored = Await(rig.Controller.Assistant.SettingsStore.LoadSettingsAsync());
         Require(!stored.Settings.ShowContextualTooltips, "Tooltips: Off was not persisted through ShowContextualTooltips");
-        Click(Need<Button>(rig.Sidebar, "Spotlight_tip-round-flat"));
+        Click(rig, Need<Button>(rig.Sidebar, "Spotlight_tip-round-flat"));
         rig.Settle();
         Require(!rig.TooltipOpen, "Tooltips: Off, yet Spotlight opened a tooltip card");
         rig.SelectTab("EditTab");
@@ -287,7 +350,7 @@ public static class GuidedDesktopStoryTests
         var repair = Need<Button>(rig.Sidebar, "UseMaxRepairButton");
         Require(repair.IsEffectivelyVisible && repair.Content as string == "Use 42.4 mm", $"the repair button reads '{repair.Content}', not 'Use 42.4 mm'");
         Require(rig.Controller.AcceptedSource == baseSource, "a refused plan changed the bytes");
-        Click(repair);
+        Click(rig, repair);
         rig.Settle();
         rig.RequireRows("Leading tip corner: 12.0 → 42.4 mm (Stated)");
         Require(Need<Button>(rig.Sidebar, "ApplyChangeButton").IsEnabled, "the repaired plan does not enable Apply Change");
@@ -301,7 +364,7 @@ public static class GuidedDesktopStoryTests
         Require(Need<Control>(rig.Sidebar, "HoldPolicyPanel").IsEffectivelyVisible, "the hold policy toggle is not shown");
         Require(Need<RadioButton>(rig.Sidebar, "HoldSpanOption").IsChecked == true, "Hold Span is not the default policy");
         rig.RequireRows("Span: 900.0 → 900.0 mm (Preserved)", "Area: 1079.1 → 810.0 cm² (Derived)", "Aspect ratio: 7.51 → 10.00 (Stated)");
-        Click(Need<RadioButton>(rig.Sidebar, "HoldAreaOption"));
+        Click(rig, Need<RadioButton>(rig.Sidebar, "HoldAreaOption"));
         rig.Settle();
         rig.RequireRows("Span: 900.0 → 1038.8 mm (Derived)", "Area: 1079.1 → 1079.1 cm² (Preserved)");
         Require(rig.GuidedRequests == 1, $"switching the hold policy sent a request ({rig.GuidedRequests} in all)");
@@ -327,7 +390,7 @@ public static class GuidedDesktopStoryTests
         var at = Probe(plan) ?? throw new InvalidOperationException("the preview drew no proposed outline on the plan view");
         var token = TokenColor(plan, "GuidedPreviewBrush");
         Require(Near(PixelAt(rig.Window, plan, at), token), $"the proposed outline at {at} is {PixelAt(rig.Window, plan, at)}, not the token {token}");
-        Click(Need<Button>(rig.Sidebar, "DiscardPreviewButton"));
+        Click(rig, Need<Button>(rig.Sidebar, "DiscardPreviewButton"));
         rig.Settle();
         Require(Probe(plan) is null, "Discard left the proposed outline on the plan view");
         Require(!Near(PixelAt(rig.Window, plan, at), token), "after Discard the plan pixel still has the preview token colour");
@@ -344,7 +407,7 @@ public static class GuidedDesktopStoryTests
         rig.Settle();
         Require(Need<Control>(rig.Sidebar, "BaseDriftText").IsEffectivelyVisible, "a manual edit under the preview shows no base drift");
         Require(!Need<Button>(rig.Sidebar, "ApplyChangeButton").IsEnabled, "Apply Change stays enabled over a drifted base");
-        Click(Need<Button>(rig.Sidebar, "RefreshOverCurrentButton"));
+        Click(rig, Need<Button>(rig.Sidebar, "RefreshOverCurrentButton"));
         rig.Settle();
         rig.RequireRows("Trailing tip corner: 9.0 → 10.0 mm (Stated)");
         Require(Need<Button>(rig.Sidebar, "ApplyChangeButton").IsEnabled, "the refreshed plan does not enable Apply Change");
@@ -362,11 +425,11 @@ public static class GuidedDesktopStoryTests
         Require(System.Text.RegularExpressions.Regex.IsMatch(hash, "[0-9a-f]{64}"), $"no SHA-256 hash: '{hash}'");
         Require(Text(rig.Sidebar, "RedactionCountersText").Length > 0, "no redaction counters");
         var box = Need<TextBox>(rig.Sidebar, "PayloadPreviewBox");
-        Click(Need<Button>(rig.Sidebar, "InspectPayloadButton"));
+        Click(rig, Need<Button>(rig.Sidebar, "InspectPayloadButton"));
         rig.Settle();
         Require(box.IsEffectivelyVisible && (box.Text ?? "").Contains("<<<CFDW_QUOTED_DATA", StringComparison.Ordinal), "Inspect does not show the fenced payload");
         Require(rig.GuidedRequests == 0, "the payload left the machine before consent");
-        Click(Need<Button>(rig.Sidebar, "GuidedCancelButton"));
+        Click(rig, Need<Button>(rig.Sidebar, "GuidedCancelButton"));
         rig.PumpGuided();
         Require(!Need<Control>(rig.Sidebar, "GuidedConsentCard").IsVisible && rig.GuidedRequests == 0, "Cancel sent the request or left the card");
     });
@@ -374,12 +437,12 @@ public static class GuidedDesktopStoryTests
     private static void UndoLastAiEdit() => WithRig(Baseline(), key: true, rig =>
     {
         string baseSource = rig.PreviewEdit("Make the tip rounder", "edit-rounder-tip.json");
-        Click(Need<Button>(rig.Sidebar, "ApplyChangeButton"));
+        Click(rig, Need<Button>(rig.Sidebar, "ApplyChangeButton"));
         rig.PumpGuided();
         Require(rig.Controller.AcceptedSource != baseSource, "Apply Change did not commit");
         var undo = Need<Button>(rig.Sidebar, "UndoLastAiEditButton");
         Require(undo.IsEffectivelyVisible && undo.IsEnabled, "Undo Last AI Edit is not offered after the apply");
-        Click(undo);
+        Click(rig, undo);
         rig.Settle();
         Require(rig.Controller.AcceptedSource == baseSource, "Undo Last AI Edit did not restore the base bytes, header included");
     });
@@ -458,7 +521,7 @@ public static class GuidedDesktopStoryTests
         var retry = Need<Button>(rig.Sidebar, "GuidedRetryButton");
         Require(retry.IsEffectivelyVisible && retry.IsEnabled, "the failure state offers no Retry");
         rig.Enqueue("qa-grounded.json");
-        Click(retry);
+        Click(rig, retry);
         rig.WaitFor(() => Need<Control>(rig.Sidebar, "GuidedConsentCard").IsEffectivelyVisible, "the consent card on Retry");
         rig.Send();
         Require(Text(rig.Sidebar, "AskAnswerText").StartsWith("The planform area", StringComparison.Ordinal), "Retry did not reach an answer");
@@ -581,7 +644,7 @@ public static class GuidedDesktopStoryTests
 
         public void OpenSidebar()
         {
-            if (!Sidebar.IsVisible) Click(Need<Button>(Host.ModelView, "NavCadAssistantButton"));
+            if (!Sidebar.IsVisible) GuidedDesktopStoryTests.Click(this, Need<Button>(Host.ModelView, "NavCadAssistantButton"));
             Settle();
             Require(Sidebar.IsEffectivelyVisible, "the guided sidebar did not open");
         }
@@ -602,7 +665,7 @@ public static class GuidedDesktopStoryTests
         {
             Enqueue(fixture);
             Need<TextBox>(Sidebar, "AskBox").Text = question;
-            Click(Need<Button>(Sidebar, "AskButton"));
+            GuidedDesktopStoryTests.Click(this, Need<Button>(Sidebar, "AskButton"));
             WaitFor(() => Need<Control>(Sidebar, "GuidedConsentCard").IsEffectivelyVisible, "the consent card");
         }
 
@@ -619,7 +682,7 @@ public static class GuidedDesktopStoryTests
             BaseId = Controller.Inspection!.Authored.Binding.AcceptedId;
             Enqueue(fixture);
             Need<TextBox>(Sidebar, "PromptBox").Text = prompt;
-            Click(Need<Button>(Sidebar, "SubmitButton"));
+            GuidedDesktopStoryTests.Click(this, Need<Button>(Sidebar, "SubmitButton"));
             WaitFor(() => Need<Control>(Sidebar, "GuidedConsentCard").IsEffectivelyVisible, "the consent card");
             Send();
             Require(Need<Control>(Sidebar, "GuidedPreviewCard").IsEffectivelyVisible, $"no preview card after the edit ('{Text(Sidebar, "GuidedStateText")}')");
@@ -632,7 +695,7 @@ public static class GuidedDesktopStoryTests
         public void Step(string button, string fixture)
         {
             Enqueue(fixture);
-            Click(Need<Button>(Sidebar, button));
+            GuidedDesktopStoryTests.Click(this, Need<Button>(Sidebar, button));
             WaitFor(() => Need<Control>(Sidebar, "GuidedConsentCard").IsEffectivelyVisible, $"the consent card for {button}");
             Send();
         }
@@ -645,7 +708,7 @@ public static class GuidedDesktopStoryTests
             Need<TextBox>(Sidebar, "PromptBox").Text = prompt;
             Step("SubmitButton", fixture);
             Require(Need<Control>(Sidebar, "GuidedPreviewCard").IsEffectivelyVisible, $"no preview for '{prompt}' ('{Text(Sidebar, "GuidedStateText")}')");
-            Click(Need<Button>(Sidebar, "ApplyChangeButton"));
+            GuidedDesktopStoryTests.Click(this, Need<Button>(Sidebar, "ApplyChangeButton"));
             PumpGuided();
         }
 
@@ -653,7 +716,7 @@ public static class GuidedDesktopStoryTests
 
         public void Send(TimeSpan? limit = null)
         {
-            Click(Need<Button>(Sidebar, "GuidedSendButton"));
+            GuidedDesktopStoryTests.Click(this, Need<Button>(Sidebar, "GuidedSendButton"));
             PumpGuided(limit);
         }
 
@@ -675,7 +738,7 @@ public static class GuidedDesktopStoryTests
         {
             var apply = Need<Button>(Sidebar, "ApplyChangeButton");
             Require(apply.IsEnabled, "Apply Change is disabled on an admitted plan");
-            Click(apply);
+            GuidedDesktopStoryTests.Click(this, apply);
             PumpGuided();
             Require(Controller.AcceptedSource != baseSource, "Apply Change did not commit");
             Controller.Undo();
@@ -819,6 +882,14 @@ public static class GuidedDesktopStoryTests
     {
         DesktopChecks.PumpToCompletion(task, "await", TimeSpan.FromSeconds(10));
         return task.GetAwaiter().GetResult();
+    }
+
+    /// <summary>Clicks, then waits until the controller is idle, so a commit the click starts has landed before the next assertion
+    /// (SETTLE-BEFORE-OFF-THREAD-COMMIT).</summary>
+    internal static void Click(Rig rig, Button button)
+    {
+        Click(button);
+        PropertiesViewTests.WaitIdle(rig.Controller, rig.Window);
     }
 
     private static void Click(Button button)

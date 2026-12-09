@@ -40,7 +40,7 @@ public static class GuidedUiaTests
         Need<TabControl>(sidebar, "GuidedTabs").SelectedItem = Need<TabItem>(sidebar, "GuideTab");
         Settle(window);
         Need<Button>(sidebar, "OpenManually_tip-round-flat").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Settle(window);
+        PropertiesViewTests.WaitIdle(host.Controller, window);
         var nodes = Read(window, hwnd);
         var focused = nodes.Where(n => n.HasKeyboardFocus).Select(n => n.AutomationId).ToArray();
         Require(focused.Contains("TipCornerShapeControl"),
