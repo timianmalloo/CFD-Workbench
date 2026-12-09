@@ -1319,7 +1319,8 @@ public class SectionCanvas : Control
 
         protected override List<AutomationPeer>? GetChildrenCore()
         {
-            if (owner.Profile is null) return [];
+            // The guided overlay is read-only: it lists no vertices (its name says what it shows; the diff rows carry the values).
+            if (owner.Profile is null || (owner.PreviewProfile is not null && owner.GuidedPreviewBrush is not null)) return [];
             var peers = new List<AutomationPeer>();
             if (owner.Controller?.Section is not null &&
                 owner.Controller.SectionCurve(SurfaceSide.Upper) is { } upper &&

@@ -1252,6 +1252,7 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-1019 | Applied `<n>` edit(s) as one undo step. · Next: `<title>`. — approved — Ruling 311 Q1, W4 track E4 2026-12-09 (apply outcome and the next step; `GuidedCopy.Applied`, `NextAfterApply`) |
 | COPY-1020 | Sources: `<citations>` — approved — Ruling 311 Q1, W4 track E4 2026-12-09 (Ask answer citations; `GuidedCopy.Citations`) |
 | COPY-1021 | Ready · `<model>` — approved — Ruling 311 Q1, W4 track E4 2026-12-09 (guided status badge; was an inline string in the sidebar, an E3 ux-accessibility Minor; `GuidedCopy.Ready`) |
+| COPY-1022 | Section preview: proposed solid, current dashed, thickness shown twice its scale. The values are in the rows above. — approved — Ruling 311 Q1, W4 track E4 2026-12-09 (accessible name of the guided preview card's read-only section overlay; E4 ux-accessibility Major; `GuidedCopy.SectionOverlayName`) |
 
 <!-- COPY-440 to COPY-457 are the ids Ruling 160 reserved for the Windows save-picker dialogs (`docs/mockups/w2-save-picker.md`). W-2 B2 built S2 (440, 442, 445), S3 (441, 443, 445; Ruling 253), the fail-closed dialog (454, 457) and the silent default folder `%USERPROFILE%\CFD Workbench`; 444, 446 to 449 and 455 stay reserved for the Clear unfinished save flow (Ruling 253); 450 to 453 and 456 are the picker-status lines, which are not built. Ruling 253 W2-Q2 adds a Windows save-refusal sentence later, on the next free id after the A3 build; COPY-31W is known to be false on Windows until then. -->
 

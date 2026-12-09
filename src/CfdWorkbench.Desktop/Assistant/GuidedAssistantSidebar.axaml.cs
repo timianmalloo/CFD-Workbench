@@ -121,6 +121,7 @@ public partial class GuidedAssistantSidebar : UserControl
             consent?.TrySetResult(false);
         };
         AutomationProperties.SetName(GuidedConsentCard, GuidedCopy.ConsentHeading);
+        AutomationProperties.SetName(GuidedSectionCanvas, GuidedCopy.SectionOverlayName);
         ContextualTooltipCard.LostFocus += (_, _) => Dispatcher.UIThread.Post(() =>
         {
             // A pinned card never covers the control the user tabbed on to (WCAG 2.4.11): it closes when focus leaves it.

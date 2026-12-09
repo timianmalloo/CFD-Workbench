@@ -46,6 +46,10 @@ public static class GuidedCopy
     public const string Retry = "Retry";
 
     public const string PreviewHeading = "Proposed change";
+
+    /// <summary>The section overlay's accessible name (COPY-1022): what the lines mean, the thickness scale, where the values are.</summary>
+    public const string SectionOverlayName =
+        "Section preview: proposed solid, current dashed, thickness shown twice its scale. The values are in the rows above.";
     public const string ApplyChange = "Apply Change";
     public const string Discard = "Discard";
     public const string UndoLastAiEdit = "Undo Last AI Edit";
