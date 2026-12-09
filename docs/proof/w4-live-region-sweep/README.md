@@ -93,6 +93,22 @@ Positive control: the same runs record native LiveRegionChanged from `StatusText
 must name an element with a row in `LiveRegionUiaTests.cs`. XAML takes the x:Name. C# takes a `// live-region: <name>`
 comment. E4 left no LiveSetting allowlist (searched `tools/`, `docs/lessons/`, `.github/`), so none was removed.
 
+## ux-accessibility review (Adversary, one agent, no edits) and Ruling 319
+
+Verdict **BLOCK**: one Blocker, two Majors. Ruling 319 (owner, request req-01M9E03XXDHBB454Z40WKGWAHR) chose option A: E5 joins
+as partial with the 31 names in `PENDING`, W4 is not complete, and track E6 adds those rows. All findings below go to E6.
+
+| finding | severity | status |
+|---|---|---|
+| 31 elements have no out-of-process row (Ruling 318 b) | Blocker (Verified) | open; Ruling 319 A, track E6 |
+| `Flush` drops a control scheduled while an ancestor is hidden (it is not put back into `Unheard`), so that text is never read | Major (Verified, code reading) | open, E6: `foreach (var c in due.Except(shown)) Unheard.AddOrUpdate(c, true);`, red first |
+| the remedy needs a reader that has reached the announcer; every row walks the window first; no Narrator or NVDA run | Major (Inferred) | open, E6: a cold-listener row (subscribe with no walk) and one real reader pass. "A reader reaches it like any other element" above is Inferred |
+| no check for double or repeated announcements; any IsVisible change re-schedules unheard texts app-wide | Minor | open |
+| the announcer keeps its last message (scan mode can read it out of context) | Minor | open |
+| with focus moved away, the announcer reads the answer without its citations and disclosures (they are in help text only) | Minor | open |
+| `FocusResultLater` treats focus in a sidebar popup as "elsewhere"; the moved-away row failed once in a full run | Minor | open |
+| joined messages have no sentence break; one Assertive source makes the joined message Assertive; the check takes its expected words from `MessageOf` | Nit | open |
+
 ## Residual risk (Inferred)
 
 The checks walk the window before listening, as E4's did: a reader that never navigated to the announcer would not get its
