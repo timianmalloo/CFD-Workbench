@@ -46,6 +46,8 @@ def run_lesson_controls():
         ("check-artifact-bindings.py", ()),
         ("check-foildsl-spec-sync.py", ("--self-test",)),
         ("check-foildsl-spec-sync.py", ()),
+        ("check-guided-spec-ids.py", ("--self-test",)),  # GUIDED-SPEC-IDS (W4 item 7)
+        ("check-guided-spec-ids.py", ()),
         ("trace-brief.py", ("--self-test",)),
         ("hooks/no-heredoc.py", ("--self-test",)),
         ("check-text-mode-hash.py", ("--self-test",)),
