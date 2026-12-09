@@ -3,4 +3,6 @@
   <ItemGroup><ProjectReference Include="../../src/CfdWorkbench.Analysis/CfdWorkbench.Analysis.csproj" /></ItemGroup>
   <!-- Read beside the binary (AppContext.BaseDirectory), never by walking to the repository (TEST-REPO-LAYOUT). -->
   <ItemGroup><Content Include="..\..\DESIGN.md" Link="DESIGN.md" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <!-- The pinned eval v3 reply sets (track F, H6), replayed under LoopbackOnlyHandler. -->
+  <ItemGroup><Content Include="..\fixtures\assistant-replies\eval-v3\*.json" LinkBase="fixtures\assistant-replies\eval-v3" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>

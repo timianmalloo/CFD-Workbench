@@ -74,7 +74,7 @@ internal static class AnalysisChecks
             ("ResultsService", 120, ResultsServiceTests.Run),
             ("AssistantService", 250, AssistantServiceTests.Run),
             ("Guided", 300, GuidedLoopbackTests.Run),
-            ("EvalGateHardening", 400, EvalGateHardeningServiceTests.Run),
+            ("EvalGateHardening", 400, EvalGateHardeningServiceTests.Run), ("EvalV3", 400, EvalV3ReplayTests.Run),
             ("NotebookOrchestrator", 400, NotebookOrchestratorTests.Run),
             ("RoundedTipAnalysis", 200, RoundedTipAnalysisTests.Run),
             ("OptimizationEngine", 300, OptimizationEngineTests.Run),

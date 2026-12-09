@@ -469,7 +469,7 @@ public static class NotebookDesktopTests
                 // Verify dynamic 11 active + 1 reserved = 12 total eval rows from AssistantEvalSuite.GetSuiteDefinition().
                 int expectedTotal = AssistantEvalSuite.GetSuiteDefinition().Count;
                 int expectedActive = AssistantEvalSuite.GetSuiteDefinition().Count(i => !i.Reserved);
-                Require(expectedActive == 11 && expectedTotal == 12, $"Expected 11 active / 12 total eval items, got {expectedActive}/{expectedTotal}");
+                Require(expectedActive == 14 && expectedTotal == 15, $"Expected 14 active / 15 total eval items, got {expectedActive}/{expectedTotal}");
                 var evalRows = Need<ItemsControl>(dlg, "EvalItemsList").ItemsSource?.Cast<object>().ToArray() ?? [];
                 Require(evalRows.Length == expectedTotal, $"Expected {expectedTotal} eval rows in Settings dialog, got {evalRows.Length}");
                 Require((Need<Button>(dlg, "RunEvalButton").Content as string ?? "").Contains($"{expectedActive}-item", StringComparison.Ordinal),

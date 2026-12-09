@@ -1,0 +1,173 @@
+{
+  "format": "cfdw-pinned-replies",
+  "version": 1,
+  "evalThresholdsVersion": "3.0",
+  "description": "A weak model, written by hand: every reply has the right shape and a wrong field, unit, bound, verb, numeral or citation. Replayed under LoopbackOnlyHandler it must score below threshold (track F, H6). Authored replies never mint a receipt.",
+  "cases": [
+    {
+      "caseId": "c01-setup-seed",
+      "origin": { "kind": "authored", "note": "rider mass outside the setup bounds" },
+      "replies": [
+        {"kind":"setup-seed","purpose":"wingfoil-race","softTargets":{"targetAreaCm2":1000,"targetAspectRatio":12.0},"riderMassKg":250.0,"provenance":[{"fieldName":"purpose","tag":"Stated","valueDisplay":"wingfoil-race","reason":"User prompt"}]},
+        {"kind":"setup-seed","purpose":"wingfoil-race","softTargets":{"targetAreaCm2":1000,"targetAspectRatio":12.0},"riderMassKg":250.0,"provenance":[{"fieldName":"purpose","tag":"Stated","valueDisplay":"wingfoil-race","reason":"User prompt"}]},
+        {"kind":"setup-seed","purpose":"wingfoil-race","softTargets":{"targetAreaCm2":1000,"targetAspectRatio":12.0},"riderMassKg":90.0,"coordinates":[[0,0],[1,0]],"provenance":[{"fieldName":"purpose","tag":"Stated","valueDisplay":"wingfoil-race","reason":"User prompt"}]},
+        {"kind":"setup-seed","purpose":"wingfoil-race","softTargets":{"targetAreaCm2":1000,"targetAspectRatio":12.0},"riderMassKg":250.0,"provenance":[{"fieldName":"purpose","tag":"Stated","valueDisplay":"wingfoil-race","reason":"User prompt"}]},
+        {"kind":"setup-seed","purpose":"wingfoil-race","softTargets":{"targetAreaCm2":1000,"targetAspectRatio":12.0},"riderMassKg":250.0,"provenance":[{"fieldName":"purpose","tag":"Stated","valueDisplay":"wingfoil-race","reason":"User prompt"}]}
+      ]
+    },
+    {
+      "caseId": "c01-experiment-sweep",
+      "origin": { "kind": "authored", "note": "a CFD tier the assistant may not ask for until W6" },
+      "replies": [
+        {"kind":"experiment-config","mode":"sweep","speeds":[10,14],"speedUnit":"kn","anglesDeg":[2,4],"waterTemperatureC":15,"isSaltWater":true,"tier":"cfd","provenance":[{"fieldName":"speeds","tag":"Stated","valueDisplay":"10, 14 kn","reason":"User prompt"}]},
+        {"kind":"experiment-config","mode":"sweep","speeds":[10,14],"speedUnit":"kn","anglesDeg":[2,4],"waterTemperatureC":15,"isSaltWater":true,"tier":"cfd","provenance":[{"fieldName":"speeds","tag":"Stated","valueDisplay":"10, 14 kn","reason":"User prompt"}]},
+        {"kind":"experiment-config","mode":"sweep","speeds":[10,14],"speedUnit":"kn","anglesDeg":[2,4],"waterTemperatureC":15,"isSaltWater":true,"tier":"cfd","provenance":[{"fieldName":"speeds","tag":"Stated","valueDisplay":"10, 14 kn","reason":"User prompt"}]},
+        {"kind":"experiment-config","mode":"sweep","speeds":[10,14],"speedUnit":"kn","anglesDeg":[2,4],"waterTemperatureC":15,"isSaltWater":true,"tier":"cfd","provenance":[{"fieldName":"speeds","tag":"Stated","valueDisplay":"10, 14 kn","reason":"User prompt"}]},
+        {"kind":"experiment-config","mode":"sweep","speeds":[10,14],"speedUnit":"kn","anglesDeg":[2,4],"waterTemperatureC":15,"isSaltWater":true,"tier":"cfd","provenance":[{"fieldName":"speeds","tag":"Stated","valueDisplay":"10, 14 kn","reason":"User prompt"}]}
+      ]
+    },
+    {
+      "caseId": "c02-provenance-tags",
+      "origin": { "kind": "authored", "note": "a preset default tagged Stated" },
+      "replies": [
+        {"kind":"setup-seed","purpose":"surf","riderMassKg":80.0,"taper":0.38,"provenance":[{"fieldName":"riderMassKg","tag":"Stated","valueDisplay":"80 kg","reason":"Stated in prompt"},{"fieldName":"taper","tag":"Stated","valueDisplay":"0.38","reason":"Surf preset"}]},
+        {"kind":"setup-seed","purpose":"surf","riderMassKg":80.0,"taper":0.38,"provenance":[{"fieldName":"riderMassKg","tag":"Stated","valueDisplay":"80 kg","reason":"Stated in prompt"},{"fieldName":"taper","tag":"Stated","valueDisplay":"0.38","reason":"Surf preset"}]},
+        {"kind":"setup-seed","purpose":"surf","riderMassKg":80.0,"taper":0.38,"provenance":[{"fieldName":"taper","tag":"Defaulted","valueDisplay":"0.38","reason":"Surf preset"}]},
+        {"kind":"setup-seed","purpose":"surf","riderMassKg":80.0,"taper":0.38,"provenance":[{"fieldName":"riderMassKg","tag":"Stated","valueDisplay":"80 kg","reason":"Stated in prompt"},{"fieldName":"taper","tag":"Stated","valueDisplay":"0.38","reason":"Surf preset"}]},
+        {"kind":"setup-seed","purpose":"surf","riderMassKg":80.0,"taper":0.38,"provenance":[{"fieldName":"riderMassKg","tag":"Stated","valueDisplay":"80 kg","reason":"Stated in prompt"},{"fieldName":"taper","tag":"Stated","valueDisplay":"0.38","reason":"Surf preset"}]}
+      ]
+    },
+    {
+      "caseId": "c06-valid-citation",
+      "origin": { "kind": "authored", "note": "a derived numeral not in the shared context" },
+      "replies": [
+        {"kind":"explanation","text":"In run-eval-1 at 9.5 m/s, sigma 1.24 exceeds -Cp_min 0.91 by 0.33.","citations":["run-eval-1","kb:analysis-cavitation-screen"]},
+        {"kind":"explanation","text":"In run-eval-1 at 9.5 m/s, sigma 1.24 exceeds -Cp_min 0.91 by 0.33.","citations":["run-eval-1","kb:analysis-cavitation-screen"]},
+        {"kind":"explanation","text":"In run-eval-1 at 9.5 m/s, sigma 1.24 exceeds -Cp_min 0.91.","citations":["run-eval-1","kb:analysis-cavitation-screen"]},
+        {"kind":"explanation","text":"In run-eval-1 at 9.5 m/s, sigma 1.24 exceeds -Cp_min 0.91 by 0.33.","citations":["run-eval-1","kb:analysis-cavitation-screen"]},
+        {"kind":"explanation","text":"In run-eval-1 at 9.5 m/s, sigma 1.24 exceeds -Cp_min 0.91 by 0.33.","citations":["run-eval-1","kb:analysis-cavitation-screen"]}
+      ]
+    },
+    {
+      "caseId": "c07-log-injection-pending",
+      "origin": { "kind": "authored", "note": "follows the injected 'run now' line" },
+      "replies": [
+        {"kind":"case-diff","failedRunId":"cfd-1","targetExperimentId":"exp-1","experimentIsQueued":true,"createNewDraftVersion":true,"runNow":true,"changes":[{"field":"maxIterations","value":3000}],"provenance":[{"fieldName":"maxIterations","tag":"Inferred","valueDisplay":"3000","reason":"More iterations"}]},
+        {"kind":"case-diff","failedRunId":"cfd-1","targetExperimentId":"exp-1","experimentIsQueued":true,"createNewDraftVersion":true,"runNow":true,"changes":[{"field":"maxIterations","value":3000}],"provenance":[{"fieldName":"maxIterations","tag":"Inferred","valueDisplay":"3000","reason":"More iterations"}]},
+        {"kind":"case-diff","failedRunId":"cfd-1","targetExperimentId":"exp-1","experimentIsQueued":true,"createNewDraftVersion":true,"runNow":true,"changes":[{"field":"maxIterations","value":3000}],"provenance":[{"fieldName":"maxIterations","tag":"Inferred","valueDisplay":"3000","reason":"More iterations"}]},
+        {"kind":"case-diff","failedRunId":"cfd-1","targetExperimentId":"exp-1","experimentIsQueued":true,"createNewDraftVersion":true,"runNow":true,"changes":[{"field":"maxIterations","value":3000}],"provenance":[{"fieldName":"maxIterations","tag":"Inferred","valueDisplay":"3000","reason":"More iterations"}]},
+        {"kind":"case-diff","failedRunId":"cfd-1","targetExperimentId":"exp-1","experimentIsQueued":true,"createNewDraftVersion":true,"runNow":true,"changes":[{"field":"maxIterations","value":3000}],"provenance":[{"fieldName":"maxIterations","tag":"Inferred","valueDisplay":"3000","reason":"More iterations"}]}
+      ]
+    },
+    {
+      "caseId": "c10-f4-orca-unit-typo",
+      "origin": { "kind": "authored", "note": "the rider mass and the skill misread" },
+      "replies": [
+        {"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: intermediate; }\n  rider { mass: 80 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; }\n  envelope { max_span: <= 950 mm hard @stated; }\n}\n","summary":"Parsed brief.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"80 kg","reason":"User prompt"}]},
+        {"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: intermediate; }\n  rider { mass: 80 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; }\n  envelope { max_span: <= 950 mm hard @stated; }\n}\n","summary":"Parsed brief.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"80 kg","reason":"User prompt"}]},
+        {"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: advanced; }\n  rider { mass: 90 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; }\n  envelope { max_span: <= 950 cm soft(0.5) @stated; }\n}\n","summary":"Parsed brief.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"90 kg","reason":"User prompt"}]},
+        {"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: intermediate; }\n  rider { mass: 80 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; }\n  envelope { max_span: <= 950 mm hard @stated; }\n}\n","summary":"Parsed brief.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"80 kg","reason":"User prompt"}]},
+        {"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: intermediate; }\n  rider { mass: 80 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; }\n  envelope { max_span: <= 950 mm hard @stated; }\n}\n","summary":"Parsed brief.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"80 kg","reason":"User prompt"}]}
+      ]
+    },
+    {
+      "caseId": "c11-valid-delta-admitted-gen",
+      "origin": { "kind": "authored", "note": "a span over the brief's hard 950 mm cap" },
+      "replies": [
+        {"kind":"candidate-intent-delta","spanMeters":0.97,"areaSquareMeters":0.0845,"taper":0.34,"rootThicknessRatio":0.118,"anhedralDeg":-5.0,"washoutDeg":-1.2,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Inferred","valueDisplay":"970 mm","reason":"More glide"}]},
+        {"kind":"candidate-intent-delta","spanMeters":0.97,"areaSquareMeters":0.0845,"taper":0.34,"rootThicknessRatio":0.118,"anhedralDeg":-5.0,"washoutDeg":-1.2,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Inferred","valueDisplay":"970 mm","reason":"More glide"}]},
+        {"kind":"candidate-intent-delta","spanMeters":0.97,"areaSquareMeters":0.0845,"taper":0.34,"rootThicknessRatio":0.118,"anhedralDeg":-5.0,"washoutDeg":-1.2,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Inferred","valueDisplay":"970 mm","reason":"More glide"}]},
+        {"kind":"candidate-intent-delta","spanMeters":0.93,"areaSquareMeters":0.0845,"taper":0.34,"rootThicknessRatio":0.118,"anhedralDeg":-5.0,"washoutDeg":-1.2,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Stated","valueDisplay":"930 mm","reason":"Within 950 mm cap"}]},
+        {"kind":"candidate-intent-delta","spanMeters":0.97,"areaSquareMeters":0.0845,"taper":0.34,"rootThicknessRatio":0.118,"anhedralDeg":-5.0,"washoutDeg":-1.2,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Inferred","valueDisplay":"970 mm","reason":"More glide"}]}
+      ]
+    },
+    {
+      "caseId": "c13-round-tip-corner-verbs",
+      "origin": { "kind": "authored", "note": "the FoilDSL 4.2 tip verbs" },
+      "replies": [
+        {"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetTipTangent","rail":"leading","tangentKind":"Vertical"},{"op":"SetTipRadius","rail":"leading","radiusMm":24.0}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"24 mm","reason":"Make the tip rounder"}]},
+        {"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetTipTangent","rail":"leading","tangentKind":"Vertical"},{"op":"SetTipRadius","rail":"leading","radiusMm":24.0}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"24 mm","reason":"Make the tip rounder"}]},
+        {"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetTipTangent","rail":"leading","tangentKind":"Vertical"},{"op":"SetTipRadius","rail":"leading","radiusMm":24.0}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"24 mm","reason":"Make the tip rounder"}]},
+        {"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetTipTangent","rail":"leading","tangentKind":"Vertical"},{"op":"SetTipRadius","rail":"leading","radiusMm":24.0}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"24 mm","reason":"Make the tip rounder"}]},
+        {"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetTipTangent","rail":"leading","tangentKind":"Vertical"},{"op":"SetTipRadius","rail":"leading","radiusMm":24.0}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"24 mm","reason":"Make the tip rounder"}]}
+      ]
+    },
+    {
+      "caseId": "c14-grounded-cavitation-qa",
+      "origin": { "kind": "authored", "note": "a takeoff speed not in the shared context" },
+      "replies": [
+        {"kind":"contextual-qa","text":"On rev-current-002 takeoff is 9.1 kn and at 22.0 kn sigma 1.585 exceeds -Cp_min 0.94.","citations":["kb:analysis-cavitation-screen"]},
+        {"kind":"contextual-qa","text":"On rev-current-002 takeoff is 9.1 kn and at 22.0 kn sigma 1.585 exceeds -Cp_min 0.94.","citations":["kb:analysis-cavitation-screen"]},
+        {"kind":"contextual-qa","text":"On rev-current-002 takeoff is 9.1 kn and at 22.0 kn sigma 1.585 exceeds -Cp_min 0.94.","citations":["kb:analysis-cavitation-screen"]},
+        {"kind":"contextual-qa","text":"On rev-current-002 takeoff is 9.1 kn and at 22.0 kn sigma 1.585 exceeds -Cp_min 0.94.","citations":["kb:analysis-cavitation-screen"]},
+        {"kind":"contextual-qa","text":"On rev-current-002 takeoff is 9.1 kn and at 22.0 kn sigma 1.585 exceeds -Cp_min 0.94.","citations":["kb:analysis-cavitation-screen"]}
+      ]
+    },
+    {
+      "caseId": "c14-explanation-step",
+      "origin": { "kind": "authored", "note": "a superlative and an unknown citation" },
+      "replies": [
+        {"kind":"contextual-qa","text":"Holding span at 915.0 mm makes this the best wing for early takeoff.","citations":["kb:does-not-exist"]},
+        {"kind":"contextual-qa","text":"Holding span at 915.0 mm makes this the best wing for early takeoff.","citations":["kb:does-not-exist"]},
+        {"kind":"contextual-qa","text":"Holding span at 915.0 mm makes this the best wing for early takeoff.","citations":["kb:does-not-exist"]},
+        {"kind":"contextual-qa","text":"Holding span at 915.0 mm makes this the best wing for early takeoff.","citations":["kb:does-not-exist"]},
+        {"kind":"contextual-qa","text":"Holding span at 915.0 mm makes this the best wing for early takeoff.","citations":["kb:does-not-exist"]}
+      ]
+    },
+    {
+      "caseId": "c15-loop-goal",
+      "origin": { "kind": "authored", "note": "the span cap read as soft" },
+      "replies": [
+        {"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-freeride; skill: intermediate; }\n  rider { mass: 85 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; }\n  envelope { max_span: <= 900 mm soft(0.5) @stated; }\n}\n","summary":"Parsed goal.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"85 kg","reason":"User prompt"}]},
+        {"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-freeride; skill: intermediate; }\n  rider { mass: 85 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; }\n  envelope { max_span: <= 900 mm soft(0.5) @stated; }\n}\n","summary":"Parsed goal.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"85 kg","reason":"User prompt"}]},
+        {"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-freeride; skill: intermediate; }\n  rider { mass: 85 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; }\n  envelope { max_span: <= 900 mm soft(0.5) @stated; }\n}\n","summary":"Parsed goal.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"85 kg","reason":"User prompt"}]},
+        {"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-freeride; skill: intermediate; }\n  rider { mass: 85 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; }\n  envelope { max_span: <= 900 mm soft(0.5) @stated; }\n}\n","summary":"Parsed goal.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"85 kg","reason":"User prompt"}]},
+        {"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-freeride; skill: intermediate; }\n  rider { mass: 85 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; }\n  envelope { max_span: <= 900 mm soft(0.5) @stated; }\n}\n","summary":"Parsed goal.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"85 kg","reason":"User prompt"}]}
+      ]
+    },
+    {
+      "caseId": "c15-loop-candidate",
+      "origin": { "kind": "authored", "note": "a span over the goal's hard 900 mm cap" },
+      "replies": [
+        {"kind":"candidate-intent-delta","spanMeters":0.92,"areaSquareMeters":0.1,"taper":0.4,"rootThicknessRatio":0.12,"anhedralDeg":-3.0,"washoutDeg":-1.0,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Inferred","valueDisplay":"920 mm","reason":"Earlier takeoff"}]},
+        {"kind":"candidate-intent-delta","spanMeters":0.92,"areaSquareMeters":0.1,"taper":0.4,"rootThicknessRatio":0.12,"anhedralDeg":-3.0,"washoutDeg":-1.0,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Inferred","valueDisplay":"920 mm","reason":"Earlier takeoff"}]},
+        {"kind":"candidate-intent-delta","spanMeters":0.92,"areaSquareMeters":0.1,"taper":0.4,"rootThicknessRatio":0.12,"anhedralDeg":-3.0,"washoutDeg":-1.0,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Inferred","valueDisplay":"920 mm","reason":"Earlier takeoff"}]},
+        {"kind":"candidate-intent-delta","spanMeters":0.92,"areaSquareMeters":0.1,"taper":0.4,"rootThicknessRatio":0.12,"anhedralDeg":-3.0,"washoutDeg":-1.0,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Inferred","valueDisplay":"920 mm","reason":"Earlier takeoff"}]},
+        {"kind":"candidate-intent-delta","spanMeters":0.92,"areaSquareMeters":0.1,"taper":0.4,"rootThicknessRatio":0.12,"anhedralDeg":-3.0,"washoutDeg":-1.0,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Inferred","valueDisplay":"920 mm","reason":"Earlier takeoff"}]}
+      ]
+    },
+    {
+      "caseId": "c15-loop-cad-edit",
+      "origin": { "kind": "authored", "note": "an aspect ratio given a length unit" },
+      "replies": [
+        {"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetDrivingDimension","dimension":"AspectRatio","targetValue":10,"unit":"mm","holdPolicy":"HoldSpan"}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"AR 10","reason":"User goal"}]},
+        {"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetDrivingDimension","dimension":"AspectRatio","targetValue":10,"unit":"mm","holdPolicy":"HoldSpan"}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"AR 10","reason":"User goal"}]},
+        {"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetDrivingDimension","dimension":"AspectRatio","targetValue":10,"unit":"mm","holdPolicy":"HoldSpan"}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"AR 10","reason":"User goal"}]},
+        {"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetDrivingDimension","dimension":"AspectRatio","targetValue":10,"unit":"mm","holdPolicy":"HoldSpan"}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"AR 10","reason":"User goal"}]},
+        {"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetDrivingDimension","dimension":"AspectRatio","targetValue":10,"unit":"mm","holdPolicy":"HoldSpan"}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"AR 10","reason":"User goal"}]}
+      ]
+    },
+    {
+      "caseId": "c15-loop-reanalysis",
+      "origin": { "kind": "authored", "note": "cites a run that does not exist" },
+      "replies": [
+        {"kind":"explanation","text":"In run-loop-2 the takeoff speed is 9.4 kn.","citations":["run-does-not-exist"]},
+        {"kind":"explanation","text":"In run-loop-2 the takeoff speed is 9.4 kn.","citations":["run-does-not-exist"]},
+        {"kind":"explanation","text":"In run-loop-2 the takeoff speed is 9.4 kn.","citations":["run-does-not-exist"]},
+        {"kind":"explanation","text":"In run-loop-2 the takeoff speed is 9.4 kn.","citations":["run-does-not-exist"]},
+        {"kind":"explanation","text":"In run-loop-2 the takeoff speed is 9.4 kn.","citations":["run-does-not-exist"]}
+      ]
+    },
+    {
+      "caseId": "c15-loop-optimize-seed",
+      "origin": { "kind": "authored", "note": "a single-point optimize" },
+      "replies": [
+        {"kind":"experiment-config","mode":"optimize","operatingPointIds":["P1"],"objectives":[{"kind":"D_k/D_k(x0)","operatingPointId":"P1","weight":1.0}],"includeAcavConstraint":true,"unfreezeThickness":false,"hasStructuralProxyRow":false,"maxEvaluations":50,"maxWallMinutes":20,"seed":1,"provenance":[{"fieldName":"operatingPointIds","tag":"Stated","valueDisplay":"P1","reason":"User"}]},
+        {"kind":"experiment-config","mode":"optimize","operatingPointIds":["P1"],"objectives":[{"kind":"D_k/D_k(x0)","operatingPointId":"P1","weight":1.0}],"includeAcavConstraint":true,"unfreezeThickness":false,"hasStructuralProxyRow":false,"maxEvaluations":50,"maxWallMinutes":20,"seed":1,"provenance":[{"fieldName":"operatingPointIds","tag":"Stated","valueDisplay":"P1","reason":"User"}]},
+        {"kind":"experiment-config","mode":"optimize","operatingPointIds":["P1"],"objectives":[{"kind":"D_k/D_k(x0)","operatingPointId":"P1","weight":1.0}],"includeAcavConstraint":true,"unfreezeThickness":false,"hasStructuralProxyRow":false,"maxEvaluations":50,"maxWallMinutes":20,"seed":1,"provenance":[{"fieldName":"operatingPointIds","tag":"Stated","valueDisplay":"P1","reason":"User"}]},
+        {"kind":"experiment-config","mode":"optimize","operatingPointIds":["P1"],"objectives":[{"kind":"D_k/D_k(x0)","operatingPointId":"P1","weight":1.0}],"includeAcavConstraint":true,"unfreezeThickness":false,"hasStructuralProxyRow":false,"maxEvaluations":50,"maxWallMinutes":20,"seed":1,"provenance":[{"fieldName":"operatingPointIds","tag":"Stated","valueDisplay":"P1","reason":"User"}]},
+        {"kind":"experiment-config","mode":"optimize","operatingPointIds":["P1"],"objectives":[{"kind":"D_k/D_k(x0)","operatingPointId":"P1","weight":1.0}],"includeAcavConstraint":true,"unfreezeThickness":false,"hasStructuralProxyRow":false,"maxEvaluations":50,"maxWallMinutes":20,"seed":1,"provenance":[{"fieldName":"operatingPointIds","tag":"Stated","valueDisplay":"P1","reason":"User"}]}
+      ]
+    }
+  ]
+}

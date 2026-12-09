@@ -37,7 +37,9 @@ public sealed record ModelEligibilityStatus(
     IReadOnlyList<string> FailingItemIds,
     bool HasTransportError = false,
     IReadOnlyList<string>? TransportErrorCodes = null,
-    IReadOnlyList<AssistantEvalCaseResult>? FailingCases = null);
+    IReadOnlyList<AssistantEvalCaseResult>? FailingCases = null,
+    bool GuidedEnabled = false,
+    AssistantReceiptKind ReceiptKind = AssistantReceiptKind.Unknown);
 
 /// <summary>
 /// Deterministic 12-item A8.6 / Wave 13B evaluation suite (11 active in v2.0, 12th physical-fidelity reserved)
@@ -79,6 +81,14 @@ public static class AssistantEvalSuite
                 new HashSet<string>(StringComparer.Ordinal) { "riderMassKg" },
                 new HashSet<string>(StringComparer.Ordinal) { "riderMassKg", "purpose" }),
         };
+
+    // RED STUB (track F): main's single-sample behaviour behind the v3 signatures.
+    public const int SamplesPerCase = 1;
+    public const int RequiredPassingSamples = 1;
+    public static IReadOnlySet<string> V2ItemIds { get; } = new HashSet<string>(SuiteDefinition.Select(i => i.ItemId), StringComparer.Ordinal);
+    public static int LiveCaseCount { get; } =
+        SuiteDefinition.Where(i => !i.Reserved).SelectMany(i => i.Cases).Count(SentToModelWhenLive);
+    public static AssistantEvalCaseResult ScoreSampledCase(AssistantEvalCase evalCase, IReadOnlyList<AssistantEvalCaseResult> samples) => samples[0];
 
     /// <summary>Requests one live evaluation sends to the model: the cost shown before the run.</summary>
     public static int LiveRequestCount { get; } =

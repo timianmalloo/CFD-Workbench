@@ -87,6 +87,18 @@ public sealed record AssistantStatusSnapshot(
     string KnowledgeSha256,
     string EvalThresholdsVersion);
 
+/// <summary>A scored evaluation that mints no receipt: the pinned-reply replay (H6).</summary>
+public sealed record AssistantEvalScore(
+    IReadOnlyList<AssistantEvalItemResult> Items,
+    IReadOnlyList<AssistantEvalCaseResult> CaseResults,
+    bool AllActiveItemsMetThreshold);
+
+/// <summary>The measured cost of one assistant request on a model: mean token usage from the audit log (FR-043 part 1).</summary>
+public sealed record AssistantCostPerTask(string ModelId, int MeasuredRequests, double? MeanInputTokens, double? MeanOutputTokens)
+{
+    public string Describe() => "";
+}
+
 public sealed record AssistantEvalRunResult(
     AssistantModelEvalReceipt Receipt,
     ModelEligibilityStatus Eligibility,
@@ -666,6 +678,13 @@ public sealed class AssistantService
 
         return new AssistantEvalRunResult(receipt, eligibility, saveResult, liveWire);
     }
+
+    // RED STUBS (track F): the v3 signatures with no behaviour yet.
+    public Task<AssistantEvalScore> ScoreEvaluationAsync(string? targetModelId = null, CancellationToken ct = default) =>
+        throw new NotSupportedException("red stub: replay scoring is not implemented");
+
+    public static AssistantCostPerTask CostPerTask(IReadOnlyList<AssistantAuditEntry> entries, AssistantSettings settings) =>
+        new(settings.ModelId, 0, null, null);
 
     private static string? ResponseSchemaFor(AssistantProposalKind kind) =>
         AssistantResponseContracts.TryGet(kind, out var contract) ? contract!.RenderJsonSchema() : null;

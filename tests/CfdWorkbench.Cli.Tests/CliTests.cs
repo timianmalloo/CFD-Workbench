@@ -439,6 +439,7 @@ internal static class CliHarness
         cliFailures += await CfdRunCliTests.RunAsync();
         cliFailures += await ResultsCliTests.RunAsync();
         cliFailures += await AssistantPersistenceAndCliTests.RunAsync();
+        cliFailures += await AssistantEvalV3CliTests.RunAsync();
         cliFailures += await NotebookCliTests.RunAsync();
         cliFailures += await OptimizeCliTests.RunAsync();
 

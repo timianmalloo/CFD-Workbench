@@ -371,7 +371,7 @@ public static class AssistantVerb
         }
     }
 
-    private static string DefaultStoreDirectory()
+    public static string DefaultStoreDirectory()
     {
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return Path.Combine(local, "CfdWorkbench");
