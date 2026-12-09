@@ -58,7 +58,7 @@ internal static class GmshRouteTests
         Equal(4, counts["upper"], "upper: the two quads facing +z");
         Equal(4, counts["lower"], "lower: the two quads facing -z");
         Equal(2, counts["tip"], "tip cap kept");
-        Equal(true, ys.Values.SelectMany(v => v).Count(y => y == 0.0) == 8 && ys["tip"].All(y => y == 300.0),
+        Equal(true, ys.Values.SelectMany(v => v).Count(y => y == 0.0) == 12 && ys["tip"].All(y => y == 300.0),
             "root cap dropped: only the side quads touch y = 0, in millimetres");
         Throws("CFD-SURFACE-ROOT", () => GmshCase.BuildSurface(Binary(tris.Take(8).ToList())));
     }
@@ -93,6 +93,12 @@ internal static class GmshRouteTests
         Equal(false, geo.Contains("In BoundingBox", StringComparison.Ordinal), "the root side faces are chosen by topology, not by a box");
         Equal(true, geo.Contains("rootc[] = CombinedBoundary{ Surface{wing[]}; };", StringComparison.Ordinal), "the root curves are the wing's free edges");
         OpenFoamCaseEmitter.ValidateNoUnsafeTokens(files);
+        // The Gmsh lint (ADR-0014): the .geo language can run programs and read or write files.
+        Throws("CFD-LINT-REFUSED", () => GmshCase.ValidateGeo(geo + "SystemCall \"id\";\n"));
+        Throws("CFD-LINT-REFUSED", () => GmshCase.ValidateGeo(geo.Replace("wing-gmsh.stl", "/etc/passwd", StringComparison.Ordinal)));
+        Throws("CFD-LINT-REFUSED", () => GmshCase.ValidateGeo(geo + "Include \"other.geo\";\n"));
+        Throws("CFD-LINT-REFUSED", () => OpenFoamCaseEmitter.ValidateNoUnsafeTokens(
+            new Dictionary<string, string>(files) { [GmshCase.GeoPath] = geo + "OnelabRun \"x\";\n" }));
         Equal(false, gm.ComputeMeshHash() == cf.ComputeMeshHash() || gm.ComputeMeshHash() == snappy.ComputeMeshHash(), "Gmsh is a different mesh");
         string[] fields = [.. files.Keys.Where(k => k.StartsWith("0/", StringComparison.Ordinal))];
         Equal(true, fields.Length > 0 && fields.All(k => !files[k].Contains("symmetryPlane", StringComparison.Ordinal)), "Gmsh: every field uses symmetry");

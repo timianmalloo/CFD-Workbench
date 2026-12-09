@@ -103,7 +103,12 @@ public sealed class CfdCasePipelineService
         OpenFoamCaseEmitter.ValidateNoUnsafeTokens(files);
         byte[] wingStl = BuildWingStl(session).Bytes;
         var geometry = new Dictionary<string, byte[]>(StringComparer.Ordinal) { [WingStlPath] = wingStl };
-        if (model.EffectiveMesh.Mesher == MeshGenerator.CfMesh)
+        if (model.EffectiveMesh.Mesher == MeshGenerator.Gmsh)
+        {
+            // Gmsh meshes the wing as three named solids without the root cap (Ruling 315 route b).
+            geometry[GmshCase.SurfacePath] = Encoding.UTF8.GetBytes(GmshCase.BuildSurface(wingStl));
+        }
+        else if (model.EffectiveMesh.Mesher == MeshGenerator.CfMesh)
         {
             // cfMesh meshes one closed surface: the wing, the symmetry plane with the root cut out, and the far field (Ruling 315).
             var (xMin, xMax, yMax, zMin, zMax) = OpenFoamCaseEmitter.DomainBox(model);

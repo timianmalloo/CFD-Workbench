@@ -84,7 +84,12 @@ public static class OpenFoamCaseEmitter
             ["0/nut"] = BuildNutField()
         };
 
-        if (mesh.Mesher == MeshGenerator.CfMesh)
+        if (mesh.Mesher == MeshGenerator.Gmsh)
+        {
+            // Gmsh meshes the staged three-solid wing surface (GmshCase); gmshToFoam writes the polyMesh. No background block mesh.
+            files[GmshCase.GeoPath] = GmshCase.BuildGeo(model);
+        }
+        else if (mesh.Mesher == MeshGenerator.CfMesh)
         {
             // cfMesh meshes the closed domain surface the pipeline stages (CfMeshSurface); no background block mesh.
             files[CfMeshDictPath] = BuildCfMeshDict(mesh, refBoxMinX, refBoxMaxX, refBoxMaxY, refBoxMinZ, refBoxMaxZ);
@@ -118,7 +123,7 @@ public static class OpenFoamCaseEmitter
         files["cfdw-manifest.json"] = sb.ToString();
 
         ValidateNoUnsafeTokens(files);
-        if (mesh.Mesher == MeshGenerator.CfMesh)
+        if (mesh.Mesher is MeshGenerator.CfMesh or MeshGenerator.Gmsh)
         {
             // cfMesh leaves the y = 0 plane flat to about 1e-11 m, but symmetryPlane demands one normal to SMALL (run
             // ba021284 refused it); the generic symmetry constraint applies the same mirror condition per face.
@@ -204,6 +209,8 @@ public static class OpenFoamCaseEmitter
         foreach (var (rel, text) in files)
         {
             if (rel == "cfdw-manifest.json") continue;
+            // The .geo is read by Gmsh, not OpenFOAM: it has its own allow-list lint (ADR-0014 security note).
+            if (rel == GmshCase.GeoPath) { GmshCase.ValidateGeo(text); continue; }
             var toks = new List<string>();
             foreach (Match m in TokenRegex.Matches(text))
             {
