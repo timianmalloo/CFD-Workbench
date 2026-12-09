@@ -18,7 +18,47 @@ public static class GuidedUiaTests
     {
         DesktopChecks.Check("UiaOutOfProcess_GuidedAssistantToggle_ReportsOffThenOn", AssistantToggle);
         DesktopChecks.Check("UiaOutOfProcess_GuidedOpenManually_FocusesNamedPropertiesControl", OpenManuallyFocus);
+        DesktopChecks.Check("UiaOutOfProcess_GuidedAskAnswer_ReachesScreenReader", () => AskReachesScreenReader("qa-grounded.json", "AskAnswerText"));
+        DesktopChecks.Check("UiaOutOfProcess_GuidedWithheldNotice_ReachesScreenReader", () => AskReachesScreenReader("qa-ungrounded.json", "AskWithheldText"));
     }
+
+    // The ux-accessibility Major left open by E3: the Ask answer and the withheld notice carry LiveSetting="Polite", but nothing
+    // showed that Avalonia raises a UIA event for them on Windows. Another process subscribes to LiveRegionChanged and Notification
+    // on the window, the real Ask flow runs (consent, Send, the loopback reply), and the check prints what that process received.
+    // It passes when the text reaches a screen reader out of process: a LiveRegionChanged from the element, or keyboard focus on it.
+    private static void AskReachesScreenReader(string fixture, string target) => GuidedDesktopStoryTests.WithRig(GuidedDesktopStoryTests.Baseline(), key: true, rig =>
+    {
+        rig.MintV3ThroughSettings();
+        rig.OpenSidebar();
+        rig.SelectTab("AskTab");
+        IntPtr hwnd = rig.Window.TryGetPlatformHandle()?.Handle ?? throw new InvalidOperationException("the rig window has no HWND");
+        Read(rig.Window, hwnd);   // the peers exist before the listener subscribes, as they do for a running screen reader
+        var (events, subscriptions, readerPid) = UiaCurrentStateTests.ListenOutOfProcess(hwnd, () =>
+        {
+            // The positive control's source: the Assistant toggle goes Off and On (ToggleState, read out of process above).
+            rig.Host.ModelView.ToggleGuidedSidebar();
+            rig.Settle();
+            rig.Host.ModelView.ToggleGuidedSidebar();
+            rig.Settle();
+            rig.SelectTab("AskTab");
+            rig.Ask("Why is my takeoff speed what it is?", fixture);
+            rig.Send();
+        }, rig.Settle);
+        Require(readerPid != Environment.ProcessId, "the UIA listener ran in the app's own process");
+        Console.WriteLine($"INFO uia-listen {target}: subscriptions [{string.Join("; ", subscriptions.Select(s => s.Replace('\t', ' ')))}], " +
+            $"events [{string.Join("; ", events.Select(e => $"{e.EventId} {e.AutomationId} '{e.Name}'"))}]");
+        Require(subscriptions.All(s => s.EndsWith("0x00000000", StringComparison.Ordinal)), "a UIA subscription failed");
+        Require(events.Any(e => e.EventId is UiaCurrentStateTests.NamePropertyId or UiaCurrentStateTests.ToggleStatePropertyId),
+            "the listener heard no Name or ToggleState change at all (the positive control), so it cannot judge the live region");
+        var nodes = Read(rig.Window, hwnd);
+        var focused = nodes.Where(n => n.HasKeyboardFocus).Select(n => n.AutomationId).ToArray();
+        Console.WriteLine($"INFO uia-listen {target}: keyboard focus on [{string.Join(", ", focused)}]");
+        bool announced = events.Any(e => e.EventId == UiaCurrentStateTests.LiveRegionChangedEventId && e.AutomationId == target);
+        Require(announced || focused.Contains(target),
+            $"out of process, {target} raised no LiveRegionChanged and does not hold keyboard focus (focus on [{string.Join(", ", focused)}])");
+        var node = nodes.FirstOrDefault(n => n.AutomationId == target) ?? throw new InvalidOperationException($"{target} is not in the UIA tree");
+        Require(node.Name.Length > 0, $"out of process, {target} has no name for a screen reader to read");
+    });
 
     private static void AssistantToggle() => WithWindow(null, (hwnd, window, host) =>
     {

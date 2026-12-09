@@ -40,6 +40,7 @@ public static class GuidedDesktopStoryTests
         DesktopChecks.Check("GuidedDesktop_GAI04b_Refused_UseMaxRepair", RefusedUseMax);
         DesktopChecks.Check("GuidedDesktop_GAI05a_HoldPolicyToggle_Replans", HoldPolicy);
         DesktopChecks.Check("GuidedDesktop_GAI06a_ProfilePreview_Preserved", ProfilePreview);
+        DesktopChecks.Check("GuidedDesktop_GAI06a_SectionOverlay_ProposedTokenPixel_GoneAfterDiscard", SectionOverlay);
         DesktopChecks.Check("GuidedDesktop_GAI07a_SweepPreview_Overlay", SweepOverlay);
         DesktopChecks.Check("GuidedDesktop_GAI08a_BaseDrift_RefreshOverCurrent", BaseDrift);
         DesktopChecks.Check("GuidedDesktop_GAI08b_InspectPayload_ByteCountHash", InspectPayload);
@@ -379,6 +380,29 @@ public static class GuidedDesktopStoryTests
         rig.ApplyOneUndoStep(baseSource);
     });
 
+    // H7's section overlay: the profile edit's proposed section is drawn from the candidate bytes on the preview card's section
+    // canvas, over the accepted section, in the guided token; nothing is drawn before the preview or after Discard.
+    private static void SectionOverlay() => WithRig(Baseline(), key: true, rig =>
+    {
+        rig.MintV3ThroughSettings();
+        rig.OpenSidebar();
+        var section = Need<Control>(rig.Sidebar, "GuidedSectionCanvas");
+        Require(!section.IsEffectivelyVisible && SectionProbe(section) is null, "the section canvas shows a proposed section with no preview");
+        rig.PreviewEdit("More lift at lower speeds for earlier takeoff; keep the span and AR", "edit-profile.json", mint: false);
+        rig.Settle();
+        Require(section.IsEffectivelyVisible, "the profile preview shows no section canvas");
+        var at = SectionProbe(section) ?? throw new InvalidOperationException("the profile preview drew no proposed section");
+        var token = TokenColor(section, "GuidedPreviewBrush");
+        var pixel = PixelAt(rig.Window, section, at);
+        Require(Near(pixel, token), $"the proposed section at {at} is {pixel}, not the token {token}");
+        var inWindow = section.TranslatePoint(at, rig.Window) ?? throw new InvalidOperationException("the section canvas is not in the window");
+        Click(rig, Need<Button>(rig.Sidebar, "DiscardPreviewButton"));
+        rig.Settle();
+        Require(SectionProbe(section) is null, "Discard left the proposed section on the section canvas");
+        var after = PixelAt(rig.Window, rig.Window, inWindow);
+        Require(!Near(after, token), $"after Discard the pixel at {inWindow} is {after}, still the preview token colour");
+    });
+
     private static void SweepOverlay() => WithRig(Baseline(), key: true, rig =>
     {
         rig.MintV3ThroughSettings();
@@ -390,6 +414,7 @@ public static class GuidedDesktopStoryTests
         var at = Probe(plan) ?? throw new InvalidOperationException("the preview drew no proposed outline on the plan view");
         var token = TokenColor(plan, "GuidedPreviewBrush");
         Require(Near(PixelAt(rig.Window, plan, at), token), $"the proposed outline at {at} is {PixelAt(rig.Window, plan, at)}, not the token {token}");
+        Require(!Need<Control>(rig.Sidebar, "GuidedSectionCanvas").IsEffectivelyVisible, "an outline-only edit shows a section overlay");
         Click(rig, Need<Button>(rig.Sidebar, "DiscardPreviewButton"));
         rig.Settle();
         Require(Probe(plan) is null, "Discard left the proposed outline on the plan view");
@@ -778,7 +803,7 @@ public static class GuidedDesktopStoryTests
         }
     }
 
-    private static void WithRig(byte[] foil, bool key, Action<Rig> body)
+    internal static void WithRig(byte[] foil, bool key, Action<Rig> body)
     {
         var controller = new WorkbenchController();
         var host = new ShellHost(controller);
@@ -813,7 +838,7 @@ public static class GuidedDesktopStoryTests
         return hub.Eligibility;
     }
 
-    private static byte[] Baseline() => File.ReadAllBytes(Path.Combine(RepoRoot(), "tests", "fixtures", "foil", "guided-baseline-4.3.foil"));
+    internal static byte[] Baseline() => File.ReadAllBytes(Path.Combine(RepoRoot(), "tests", "fixtures", "foil", "guided-baseline-4.3.foil"));
 
     /// <summary>The baseline with its corners line removed: a sharp tip, which ranks the 'Round the tip corners' step.</summary>
     internal static byte[] SharpTip()
@@ -835,6 +860,9 @@ public static class GuidedDesktopStoryTests
 
     /// <summary>The plan view's sample point on the proposed outline (window DIPs), or null when no guided preview is drawn.</summary>
     private static Point? Probe(Control plan) => Reflect(plan, "GuidedGhostProbe") as Point?;
+
+    /// <summary>The section canvas's sample point on the proposed section (its own DIPs), or null when none is drawn.</summary>
+    private static Point? SectionProbe(Control section) => Reflect(section, "GuidedPreviewProbe") as Point?;
 
     private static Color TokenColor(Control control, string key) =>
         control.TryFindResource(key, control.ActualThemeVariant, out var value) && value is ISolidColorBrush brush
