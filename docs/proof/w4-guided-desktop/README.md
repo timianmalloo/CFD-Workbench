@@ -88,24 +88,57 @@ One hit stays PENDING by name: `AssistantSettingsDialog.axaml:128` (AI-06) is F'
 - The case diff's `changes[]` render as a structured list (`CaseDiffChangesList`, one row per field) instead of being folded into the summary string.
 - **Open:** the proposal's operating point ids and objective weights are not consumed. The optimize draft builds its points and objectives from the session, and `SweepController` (not in E's row) has no setter for them. Marked `simplify:` in `ExperimentSetupView.SeedOptimization`; it needs a SweepController objectives API or a typed refusal in D's FR-003 inventory.
 
-## Item 3: story to check (draft)
+## Item 3: story to check (track E3, on the product path)
 
-D's story table (D item 7) has not landed on main, so this draft follows the spec's Given clauses in A7 order (`docs/specs/guided-ai-assistant.md:169-196`) and names them provisionally. It is re-keyed to D's ids when they land; a missing id becomes a seam request.
+Every story id has a Desktop check that drives the real sidebar through `GuidedAssistantService` and `tests/Shared/LoopbackServer.cs`,
+with authored replies under `tests/fixtures/assistant-replies/desktop/guided/` (origin `authored`). Story checks mint their v3 receipt
+through the settings dialog's live eval against the same loopback (`Rig.MintV3ThroughSettings`; never `BuildReceipt` or
+`SeedPassingLiveReceiptAsync`, H6). The spec's story→check table holds no `(pending E)` cell; `tools/check-guided-spec-ids.py` passes.
+Run: `CFD_TEST_ONLY=GuidedDesktop_ <Desktop.Tests.exe> --harness --wave11-ai` (Release).
 
-| provisional id | Given clause (spec line) | Desktop check | state |
+| id | Desktop check | red | green | line |
+|---|---|---|---|---|
+| GAI-01a | `GuidedDesktop_GAI01a_NoKey_NoTooltips_NoRequests` | `267cd69c` | `41633e69` | PASS |
+| GAI-01b | `GuidedDesktop_GAI01b_GuideTab_RankedNextSteps` | `267cd69c` | `41633e69` | PASS |
+| GAI-02a | `GuidedDesktop_GAI02a_TooltipCard_ClearOfHandle_EscapeRestoresFocus` | `267cd69c` | `41633e69` | PASS |
+| GAI-02a | `GuidedDesktop_GAI02a_OpenControl_FocusesNamedPropertiesControl` | none (green at first run: Open control landed in `41633e69`) | `41633e69` | PASS |
+| GAI-02b | `GuidedDesktop_GAI02b_TooltipsOff_NoPins` (persisted through `ShowContextualTooltips`) | `267cd69c` | `41633e69` | PASS |
+| GAI-03a | `GuidedDesktop_GAI03a_AskTab_GroundedAnswerCited` (live wing and Analysis readouts in the consented payload) | `267cd69c` | `41633e69` | PASS |
+| GAI-03b | `GuidedDesktop_GAI03b_AskTab_WithheldNotice` | `267cd69c` | `41633e69` | PASS |
+| GAI-04a | `GuidedDesktop_GAI04a_RounderTip_DiffRows_ApplyOneUndo` | `267cd69c` | `41633e69` | PASS |
+| GAI-04b | `GuidedDesktop_GAI04b_Refused_UseMaxRepair` | `267cd69c` | `41633e69` | PASS |
+| GAI-05a | `GuidedDesktop_GAI05a_HoldPolicyToggle_Replans` | `267cd69c` | `41633e69` | PASS |
+| GAI-06a | `GuidedDesktop_GAI06a_ProfilePreview_Preserved` | `267cd69c` | `41633e69` | PASS |
+| GAI-07a | `GuidedDesktop_GAI07a_SweepPreview_Overlay` (plan ghost: token pixel with a preview, not after Discard) | `267cd69c` | `41633e69` | PASS |
+| GAI-08a | `GuidedDesktop_GAI08a_BaseDrift_RefreshOverCurrent` | `267cd69c` | `41633e69` | PASS |
+| GAI-08b | `GuidedDesktop_GAI08b_InspectPayload_ByteCountHash` | `267cd69c` | `41633e69` | PASS |
+| GAI-08c | `GuidedDesktop_GAI08c_UndoLastAiEdit_ByteIdentical` | `267cd69c` | `41633e69` | PASS |
+| F1 / H6 | `GuidedDesktop_Receipt_V2LocksGuided_KeepsProposals_V3MintedThroughSettingsUnlocks` | `267cd69c` | `41633e69` | PASS |
+| freshness | `GuidedDesktop_Freshness_RunAndEdit_ReachGuideTab` | `267cd69c` | `41633e69` | PASS |
+| telemetry | `GuidedDesktop_Telemetry_ActionRecorded_ReachesDesktop` (`ActionRecorded` left the subscriber allow-list) | `267cd69c` | `41633e69` | PASS |
+
+Out of process, through the `--uia-read-probe` rail (`CFD_TEST_ONLY=UiaOutOfProcess_Guided --uia-probe`). The reader now also prints
+each element's toggle state and `HasKeyboardFocus` as two trailing columns; the rail's own checks read the first four as before.
+
+| check | what the other process reads | line |
+|---|---|---|
+| `UiaOutOfProcess_GuidedAssistantToggle_ReportsOffThenOn` | `NavCadAssistantButton` ToggleState Off, On after opening, Off after closing (the ux-accessibility condition before the join) | PASS |
+| `UiaOutOfProcess_GuidedOpenManually_FocusesNamedPropertiesControl` | keyboard focus on `TipCornerShapeControl` after "Open manually" (the card's "Open control" takes the same path) | PASS |
+
+## Item 4: FR-038 except the CFD step
+
+| check | red | green | line |
 |---|---|---|---|
-| GAI-01a | no key: no tooltips, no-key card (:169) | `GuidedE_SingleCadEntryPoint_SidebarNotPromptBar_NoKeyCard` | PASS for the card; the tooltip half waits on D's tooltip engine |
-| GAI-01b | evaluated key, stale analysis: Tier-0 steps (:170) | none | blocked: D's next-action engine |
-| GAI-02a/b | tooltips On / Off (:173-174) | none | blocked: D's tooltip cards, F's persisted toggle |
-| GAI-03a/b | grounded Q&A, ungrounded numeral withheld (:177-178) | none | blocked: D's GuidedAssistantService |
-| GAI-04a/b | rounder tip; infeasible radius refused (:181-182) | none | blocked: D's 4.3 compiler and parser ("parser ready") |
-| GAI-05 | AR 10 with a hold policy (:185) | none | blocked: D's compiler |
-| GAI-06 | profile change (:188) | none | blocked: D's compiler |
-| GAI-07 | sweep LE, straighten TE (:191) | none | blocked: D's compiler |
-| GAI-08a | base drift (:194) | `W12B_BaseRevisionDriftRefresh_RebasesViaStep1ConsentPreviewNeverForges` (dialog-level, main) | needs a sidebar-driven successor on a guided preview |
-| GAI-08b | inspect redacted payload (:195) | `AllSevenAreas_LoopbackByokRoundTrip_ConsentPreview_ExportNoAction_ExperimentZeroRun` (dialog-level, main) | needs a sidebar-driven successor |
-| GAI-08c | one-step undo (:196) | `GuidedE_SidebarPrompt_ConsentMarksApply_Accept_AppliesOneUndoStep` | PASS for a FR-002 edit via the sidebar; the guided compiled edit waits on D |
-| F1..Fn | B2 flows (:253-296) | none | blocked: D's flow ids; F1's receipt needs F's v3 replay set (H6) |
+| `GuidedDesktop_Fr038_Loop_GoalCandidateCadEditReanalysisOptimizeSeed_SeedsArea4` (4 requests; Area 4 Optimize tab, 60 evaluations, seed 7) | `38b9a9a1` (`missing GoalBox`) | `6f119644` | PASS |
+| `GuidedDesktop_Fr038_CadToNotebookReentry_KeepsAppliedRevision` | `38b9a9a1` (`missing ContinueInNotebookButton`) | `6f119644` | PASS |
+| `GuidedDesktop_Fr038_Trend_TwoAppliedEdits_TwoRowsInOrder` | none (green at first run: the trend landed in `41633e69`) | `41633e69` | PASS |
+| `GuidedDesktop_Fr038_Timeout_CopyAndRetry` | `267cd69c` | `41633e69` | PASS |
+| `GuidedDesktop_Fr038_RateLimit_RetryAfterCopyAndRetry` | `267cd69c` | `41633e69` | PASS |
+
+The spec's FR-038 table has no Desktop column, so these names live here; adding the column is D's table.
+
+`simplify:` re-entry returns to the Notebook with the session and the applied revision intact; the notebook does not adopt the CAD
+revision as a new candidate iteration (`ModelArea.axaml.cs`, upgrade trigger: a notebook API to adopt an accepted revision).
 
 ## Item 8: gates on 7450b1ef
 
@@ -114,8 +147,14 @@ D's story table (D item 7) has not landed on main, so this draft follows the spe
 - `run-verify-gates.py --skip verify-application-core.py verify-application-adapters.py`: OK, 10 gates.
 - ux-accessibility (Adversary): first pass BLOCK (toggle state not exposed); Blocker and Majors fixed red-first 08a89c5b to 7450b1ef; re-review PASS-WITH-CONDITIONS. Condition before the join: one out-of-process read of the Assistant toggle state (Inspect, Accessibility Insights, Narrator or the `--uia-read-probe` rail). Re-review Minors: no focus check on close or after submit; auto-collapse drops focus held inside the sidebar; disabled Accept has no HelpText on base drift; the consent dialog sets no focus after the step change; no busy line during apply; sidebar landmark name unchecked. Earlier open Minors: no catch in the sidebar submit, status badge wrap and copy register, case diff shows no old value, no Narrator pass, toggle state read in process (not through `--uia-read-probe`).
 
-## Remaining for track E (blocked on D's join)
+## Remaining for track E (after E3)
 
-- Merge main when the coordinator names the "parser ready" SHA; then item 3 (one sidebar-driven check per story id, red first, receipts through the settings eval path for F1) and item 4 (FR-038 loop, timeout and rate-limit states, trend, CAD-to-notebook re-entry).
-- The overlays (plan ghost, section) with token-colour pixel checks (H7), Open control focus read out of process, anchored tooltips, analysis freshness and live analysis context: each needs D's engine or service types.
+- **Section overlay (H7), not done.** The plan ghost is drawn and pixel-checked (GAI-07a). A section overlay for the profile preview
+  (GAI-06a) needs a `ProfileView` of the candidate bytes, which only the controller's session builds (`AuthoringSession.ProfileAt`
+  through `WorkbenchController.SectionView`); the guided preview card has no section view. Next step: a controller method that builds a
+  section view from candidate bytes, a section canvas in the preview card with `PreviewProfile` in `GuidedPreviewBrush`, and a pixel
+  check like GAI-07a's.
+- The guided copy (`GuidedCopy.cs`) is not yet registered as COPY rows in DESIGN.md; the COPY id range is D's seam request
+  `req-01M9CFR6S2ZNVC7MRV4JVQJESB`.
 - Item 5's open half: objective weights and operating point ids (see above).
+- FR-038 re-entry adopts nothing into the notebook (the `simplify:` above).
