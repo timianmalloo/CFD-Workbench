@@ -57,3 +57,60 @@ subscription, or the shell) had sent WM_GETOBJECT for the window before the rais
 
 What it shows: a client that holds only the window, or only the desktop, receives the words, the kind and the processing.
 What it does not show: that a screen reader speaks them. Narrator writes no speech log (see HANDOFF.md for the listen script).
+
+Since 9aecfc0d the notification line also carries the sender's own HWND (`get_CurrentNativeWindowHandle`, slot 36), and the
+spike rows require it to be the window's: `senderIsWindowRoot=True` in every run since.
+
+## The product change, red first
+
+- Red at **0baaf44b**: four cold rows (listener = the window element, no walk) must hear the element's words by a notification.
+  `FAIL UiaOutOfProcess_LiveRegion_Cold_AlertBand InvalidOperationException: AlertBand reached the cold reader by silent, not by
+  notification`, and the same for `Cold_AskAnswerText_FocusMovedAway`, `Cold_GuidedStateText`, `Cold_CfdCheckStatusText`. The
+  overlay announcer raised nothing cold (E8's finding, now a failing row rather than a measurement).
+- Green at **648b5b77**: `LiveRegionAnnouncer` raises its echo with `UiaNotification.Raise` from the window's root provider and
+  no longer has an overlay TextBlock. A reader that had walked to that TextBlock would have heard every echo twice, so keeping
+  it was not free. Mapping: Assertive to `ImportantMostRecent` ("presented to the user as soon as possible"), Polite to
+  `MostRecent` ("when possible"); both keep the newest message of the source, and one pass already joins a window's texts into
+  one message. Kind `Other` (4): the words are a state, not an item added or removed or an action completed. activityId
+  `CfdWorkbench.LiveRegion`. The cold barrier is a notification with its own activityId and `All`, so it never supersedes.
+- A walk-first row's verdict now prints `walk-first:<how>` (`walk-first:notification`, `walk-first:announces`,
+  `walk-first:focus`). Only a cold row prints a bare verdict. Ruling 323: a walk-first row is never proof of a real reader.
+
+### The cold rows (Release, ARM64)
+
+| row | Narrator off (green run) | Narrator on (PID 5564, this track's) | words received | processing |
+|---|---|---|---|---|
+| Cold_AlertBand | notification | notification | `Live region check: the open failed.` | 1 ImportantMostRecent (Assertive) |
+| Cold_AskAnswerText_FocusMovedAway | notification | notification | `The planform area S is 1079.1 cm2 and the aspect ratio is 7.51.` | 3 MostRecent |
+| Cold_GuidedStateText | notification | notification | `The provider is limiting requests. Nothing changed. Retry in 12 s.` | 1 ImportantMostRecent |
+| Cold_CfdCheckStatusText | notification | notification | `CFD check 74fc6847a933 finished: Failed (Meshing exited with code 1.)` | 3 MostRecent |
+
+Every notification carried `kind=4`, `activity=CfdWorkbench.LiveRegion` and `root=True` (its sender is the window's HWND).
+
+### Every `--uia-probe` part, alone (648b5b77 build)
+
+| part | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| s | 34 | 27 | 32 | 31 | 33 | 37 | 34 | 29 |
+| pass / fail | 9/0 | 9/0 | 9/0 | 9/0 | 9/0 | 9/0 | 8/0 | 8/0 |
+
+Verdicts of the 59 `INFO live-region` rows: 4 cold `notification`; walk-first 39 `notification`, 12 `announces`, 4 `focus`.
+
+### Measurement: every row cold (`CFD_LIVE_REGION_ALL_COLD=1`, not a gate)
+
+All eight parts, each row with a cold listener (the window element; the desktop root for the two rows heard there, which a
+cold listener does not walk either): 53 `notification`, 3 `focus`, 1 desktop `notification`, 1 desktop `focus`, and
+**1 silent: PlanTracingStrip**, 3 of 3 runs (58 of 59 rows heard cold). Its words at the end were `At pointer: ...`: the strip showed the real mouse
+pointer's tracing text, which is quiet by design, so no notification was due. Walk-first it passes (`walk-first:announces`,
+the key's `Point 5: ...` text). Inferred cause: without the walk's delay, the window's first pointer move under the stationary
+cursor lands after the key and replaces the key's text (E8 saw the same text once, walk-first). Not shown: what a reader hears
+for that key when the mouse rests over the plan view. Open item in HANDOFF.md.
+
+### Narrator (best effort; no speech log exists)
+
+Started with `narrator.exe` (PID 5564, 8 s before), the app's window in the foreground (`foreground=True`), the spike rows and
+the four cold rows all pass, each notification's sender is the window's root (`senderIsWindowRoot=True`, `root=True`).
+Narrator holds that same provider: there is one root provider per HWND (WM_GETOBJECT returns Avalonia's node for the window
+peer, `rootNodeBefore=True`), and a reader always has the foreground window (Inferred from how UIA clients track focus, not
+read from Narrator). Narrator was stopped with Ctrl+Win+Enter (`taskkill` is refused: it has UIAccess); none ran before or after.
+What Narrator spoke is not recorded: HANDOFF.md has the five-minute listen script.

@@ -15331,6 +15331,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "d7a408cd718e64ee7e847be00d9d4561b19fd8d5ad75d90c2091d0af18e8bb79"
     },
     {
+      "id": "handoff-w4-reader-notification",
+      "path": "docs/proof/w4-reader-notification/HANDOFF.md",
+      "title": "W4 handoff after track E9: the notification works cold; a person's Narrator listen is what is left",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-e9-reader-notification",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Track E9 (Ruling 323 option a): UiaRaiseNotificationEvent from the window root is received by a listener that holds only the window (3 of 3, ARM64), the announcer now raises it (red 0baaf44b, green 648b5b77), four cold rows pass with Narrator off and on, 58 of 59 rows pass with every row cold. Open: what Narrator speaks (no speech log) and PlanTracingStrip under a resting mouse.",
+      "tags": [
+        "w4",
+        "accessibility",
+        "desktop",
+        "handoff",
+        "uia"
+      ],
+      "links": [
+        {
+          "to": "proof-w4-reader-notification",
+          "rel": "depends-on"
+        },
+        {
+          "to": "handoff-w4-live-region-sweep",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "d9f2d93672f3f77fede95f76577ea62d76918c38944da32622da2792e781b5b8"
+    },
+    {
       "id": "proof-a3a-cor-red-first",
       "path": "docs/proof/a3a-cor/red-first.md",
       "title": "A3a COR red-first receipt",
@@ -23667,7 +23698,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f5e14f0109963e9f016b386e1934ab5b89352d84d6f77864efc6fa24279ea46c"
+      "sourceSha256": "917b837b37370eea17faa6010f18c2e5e20cf1dd4c97910faff4495d243698c5"
     },
     {
       "id": "proof-w6a-valid-case",
@@ -29470,5 +29501,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "773e178475c7730c41b7114737d35462ff3d6f14cf7a0b38087e4c5376d2890c"
+  "graphSha256": "16f69e284a943d1ab686fcb122c7f9d992a2d1283f656612479c01e647188210"
 };
