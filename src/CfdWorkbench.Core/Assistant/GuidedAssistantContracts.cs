@@ -185,8 +185,23 @@ public static class AssistantEvalThresholds
     public const string V3 = "3.0";
 
     /// <summary>Reads a receipt's thresholds version: the major number decides, so <c>2.1</c> is v2 and <c>3.0</c> is v3.</summary>
-    public static AssistantReceiptKind KindOf(string? evalThresholdsVersion) => throw new NotImplementedException();
+    public static AssistantReceiptKind KindOf(string? evalThresholdsVersion)
+    {
+        string[] parts = (evalThresholdsVersion ?? "").Trim().Split('.');
+        if (parts.Length != 2 || !parts.All(part => part.Length > 0 && part.All(char.IsAsciiDigit))) return AssistantReceiptKind.Unknown;
+        return parts[0] switch
+        {
+            "2" => AssistantReceiptKind.V2,
+            "3" => AssistantReceiptKind.V3,
+            _ => AssistantReceiptKind.Unknown
+        };
+    }
 
     /// <summary>Whether a receipt of <paramref name="kind"/> unlocks <paramref name="features"/>.</summary>
-    public static bool Unlocks(AssistantReceiptKind kind, AssistantFeatureSet features) => throw new NotImplementedException();
+    public static bool Unlocks(AssistantReceiptKind kind, AssistantFeatureSet features) => (kind, features) switch
+    {
+        (AssistantReceiptKind.V3, _) => true,
+        (AssistantReceiptKind.V2, AssistantFeatureSet.Proposals) => true,
+        _ => false
+    };
 }

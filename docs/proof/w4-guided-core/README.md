@@ -22,8 +22,8 @@ Each row is a check, the commit where it was red, the red line, and the commit w
 
 | check | red commit | red line | green commit |
 |---|---|---|---|
-| `Guided_ReceiptKind_MajorVersionDecides_V3UnlocksGuided_V2KeepsProposals` (Core) | step-0 red | `FAIL ... NotImplementedException` (stub `KindOf`) | step-0 green |
-| `Guided_ContextualQa_GroundedShown_UngroundedNumeralWithheld_ForbiddenFieldRefused` (Core) | step-0 red | `FAIL ... NotImplementedException` (stub validator) | step-0 green |
-| `GuidedLoopback_PinnedRepliesInOrder_CountsAndRecordsRequests_PastEndIs500` (Analysis) | step-0 red | `FAIL ... NotImplementedException` (stub `Pinned`) | step-0 green |
-| `GuidedLoopback_DelayedReply_TimesOutClient_ReplayHandlerRefusesNonLoopbackHost` (Analysis) | step-0 red | `FAIL ... NotImplementedException` (stub `Pinned`) | step-0 green |
-| `Guided_ContractUnion_HasCornerVerbs_NoLegacyTipVerbs_TooltipDefaultOn` (Core) | main `8f6ec365` | does not compile on main (no corner verbs, no tooltip field) | step-0 red (contract shape only) |
+| `Guided_ReceiptKind_MajorVersionDecides_V3UnlocksGuided_V2KeepsProposals` (Core) | `c1660f8b` | `FAIL ... NotImplementedException` (stub `KindOf`) | step-0 green |
+| `Guided_ContextualQa_GroundedShown_UngroundedNumeralWithheld_ForbiddenFieldRefused` (Core) | `c1660f8b` | `FAIL ... NotImplementedException` (stub validator) | step-0 green |
+| `GuidedLoopback_PinnedRepliesInOrder_CountsAndRecordsRequests_PastEndIs500` (Analysis) | `c1660f8b` | `FAIL ... NotImplementedException` (stub `Pinned`) | step-0 green |
+| `GuidedLoopback_DelayedReply_TimesOutClient_ReplayHandlerRefusesNonLoopbackHost` (Analysis) | `c1660f8b` | `FAIL ... NotImplementedException` (stub `Pinned`) | step-0 green |
+| `Guided_ContractUnion_HasCornerVerbs_NoLegacyTipVerbs_TooltipDefaultOn` (Core) | main `8f6ec365` | does not compile on main (no corner verbs, no tooltip field) | `c1660f8b` (contract shape only) |

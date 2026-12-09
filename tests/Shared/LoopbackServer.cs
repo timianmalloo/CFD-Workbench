@@ -32,7 +32,7 @@ internal sealed class LoopbackServer : IDisposable
     private readonly Task loopTask;
     private int count;
 
-    private LoopbackServer(Func<HttpListenerContext, int, Task> handler)
+    private LoopbackServer(Func<LoopbackServer, HttpListenerContext, int, Task> handler)
     {
         int port;
         using (var probe = new TcpListener(IPAddress.Loopback, 0))
@@ -53,7 +53,7 @@ internal sealed class LoopbackServer : IDisposable
                 int index = Interlocked.Increment(ref count) - 1;
                 _ = Task.Run(async () =>
                 {
-                    try { await handler(ctx, index).ConfigureAwait(false); }
+                    try { await handler(this, ctx, index).ConfigureAwait(false); }
                     catch (Exception error) when (error is HttpListenerException or IOException or ObjectDisposedException or InvalidOperationException)
                     {
                         // The client went away (a timeout test cancels mid-delay); there is no one left to answer.
@@ -74,10 +74,27 @@ internal sealed class LoopbackServer : IDisposable
     public IReadOnlyList<LoopbackRequest> Requests => requests.OrderBy(r => r.Index).ToArray();
 
     /// <summary>Serves <paramref name="replies"/> in order, one per request, and records every request body.</summary>
-    public static LoopbackServer Pinned(params LoopbackReply[] replies) => throw new NotImplementedException();
+    public static LoopbackServer Pinned(params LoopbackReply[] replies)
+    {
+        return new LoopbackServer(async (server, ctx, index) =>
+        {
+            string body;
+            using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                body = await reader.ReadToEndAsync().ConfigureAwait(false);
+            server.requests.Enqueue(new LoopbackRequest(index, ctx.Request.HttpMethod, ctx.Request.Url?.AbsolutePath ?? "", body));
+            if (index >= replies.Length)
+            {
+                await WriteJsonAsync(ctx.Response, 500, "{\"error\":\"loopback: no pinned reply left\"}").ConfigureAwait(false);
+                return;
+            }
+            var reply = replies[index];
+            if (reply.Delay > TimeSpan.Zero) await Task.Delay(reply.Delay).ConfigureAwait(false);
+            await WriteJsonAsync(ctx.Response, reply.StatusCode, reply.Body, reply.Headers).ConfigureAwait(false);
+        });
+    }
 
     /// <summary>Runs <paramref name="handler"/> for every request; the handler reads the request and writes the response itself.</summary>
-    public static LoopbackServer Start(Func<HttpListenerContext, Task> handler) => new((ctx, _) => handler(ctx));
+    public static LoopbackServer Start(Func<HttpListenerContext, Task> handler) => new((_, ctx, _) => handler(ctx));
 
     /// <summary>Writes a JSON body with <paramref name="statusCode"/> and closes the response.</summary>
     public static async Task WriteJsonAsync(HttpListenerResponse response, int statusCode, string jsonBody,
