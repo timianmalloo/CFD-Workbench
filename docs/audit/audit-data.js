@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T21:17:19Z",
+  "generated": "2026-12-09T22:38:55Z",
   "audit": [
     {
       "actor": null,
@@ -55318,6 +55318,33 @@ window.AUDIT_DATA = {
       "to": "track-r2-guided-cfd-step",
       "kind": "ruling",
       "ref": "req-01M9E749J0TBKMH2EQWKH7JSEG",
+      "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9EAQ0QHS0MFNX4XJSEM5DG6",
+      "ts": "2026-12-09T21:17:53Z",
+      "from": "claude-nextwaves-owner",
+      "to": "track-e7-live-region-close",
+      "kind": "ruling",
+      "ref": "req-01M9E8CKJ6TBXFWEQ70P7CYB2A",
+      "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9ECPS7MS3H625JT4P7N46P9",
+      "ts": "2026-12-09T21:52:43Z",
+      "from": "track-e8-live-region-verify",
+      "to": "claude-nextwaves-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9ECPS78BR0AT7AQ7TQKPN4Y",
+      "session": "track-e8-live-region-verify"
+    },
+    {
+      "id": "mail-01M9EF4W6CZN3MDKH9CGPMSTF0",
+      "ts": "2026-12-09T22:35:22Z",
+      "from": "claude-nextwaves-owner",
+      "to": "track-e8-live-region-verify",
+      "kind": "ruling",
+      "ref": "req-01M9ECPS78BR0AT7AQ7TQKPN4Y",
       "session": "claude-nextwaves-owner"
     }
   ]
