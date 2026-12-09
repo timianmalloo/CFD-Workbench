@@ -14,7 +14,7 @@ namespace CfdWorkbench.Desktop.Tests;
 /// Ruling 318 (W4 track E5): every Desktop element that sets <c>AutomationProperties.LiveSetting</c> reaches a screen reader, read
 /// OUT of process. For each element the reader walks the window (as a running screen reader has), subscribes to LiveRegionChanged,
 /// Notification and Name on the window, and the real flow that changes the element's text runs. The check passes when the reader
-/// received a LiveRegionChanged from the element, or from the window's announcer carrying the element's words, or when the element
+/// received a LiveRegionChanged from the element, or a Notification carrying the element's words, or when the element
 /// holds keyboard focus. Each check prints one <c>INFO live-region</c> row: the inventory in <c>docs/proof/w4-live-region-sweep</c>.
 /// <c>tools/check-live-regions.py</c> fails a LiveSetting use whose element has no <c>UiaOutOfProcess_LiveRegion_&lt;name&gt;</c>
 /// check here. Registered from <c>--uia-probe</c>; select with <c>CFD_TEST_ONLY=UiaOutOfProcess_LiveRegion_</c>.
@@ -22,8 +22,8 @@ namespace CfdWorkbench.Desktop.Tests;
 public static class LiveRegionUiaTests
 {
     private const string Prefix = "UiaOutOfProcess_LiveRegion_";
-    private const string Announcer = "LiveRegionAnnouncer";
     private const string BarrierName = "UiaListenBarrier";
+    private const string AllColdVariable = "CFD_LIVE_REGION_ALL_COLD";
 
     public static void Run()
     {
@@ -63,7 +63,7 @@ public static class LiveRegionUiaTests
             rig.SelectTab("AskTab");
             Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(Need<Control>(rig.Sidebar, "GuidedStateText"));
         }, check: "GuidedStateText_PeerWithoutNode");
-        // E5 Major 1: a text that changed while shown, whose card hid before the announcer's pass (ShowState then HideState in
+        // E5 Major 1: a text that changed while shown, whose card hid before LiveRegionAnnouncer's pass (ShowState then HideState in
         // one turn), is read when the card is shown again.
         Guided("GuidedStateText", rig =>
         {
@@ -110,9 +110,9 @@ public static class LiveRegionUiaTests
             rig.Ask("Why is my takeoff speed what it is?", "qa-ungrounded.json");
             rig.Send();
         }, before: rig => rig.SelectTab("AskTab"));
-        // The Ask answer when the user left the sidebar during the wait: focus stays put, the announcer reads the answer. The reply
+        // The Ask answer when the user left the sidebar during the wait: focus stays put, a notification reads the answer. The reply
         // is held 2.5 s so the move is inside the wait on every run (the owner's join measured the race when it was not).
-        AskThenRail("AskAnswerText_FocusMovedAway", "qa-grounded-slow.json", answerFirst: false, mustBe: "announcer");
+        AskThenRail("AskAnswerText_FocusMovedAway", "qa-grounded-slow.json", answerFirst: false, mustBe: "notification");
         // The answer arrives while the user is still in the sidebar: it takes focus, so focus reads it, and the user moves on after.
         AskThenRail("AskAnswerText_AnswerThenMove", "qa-grounded.json", answerFirst: true, mustBe: "focus");
 
@@ -736,7 +736,9 @@ public static class LiveRegionUiaTests
     internal static void RequireReaches(Window window, string element, Func<Control> target, Action trigger, string? mustBe = null,
         bool onDesktop = false, bool cold = false)
     {
-        Require(!(onDesktop && cold), "a cold row listens on the window element, not on the desktop");
+        // Measurement (track E9): every row with a cold listener, the window element or, for a row heard on the desktop, the
+        // desktop root; neither walks. The default run keeps the walk-first rows that prove Avalonia's own events and no double read.
+        cold |= Environment.GetEnvironmentVariable(AllColdVariable) == "1";
         Settle(window);
         IntPtr hwnd = window.TryGetPlatformHandle()?.Handle ?? throw new InvalidOperationException("the window has no HWND");
         // The barrier: words the reader must receive after the flow, so it stops only when every earlier event is in. Walk-first: a
@@ -748,8 +750,8 @@ public static class LiveRegionUiaTests
         if (!cold) layer.Children.Add(barrier);
         Settle(window);
         // A dialog that opens or closes during the flow is heard on the desktop; the reader was using this window, so it walks it
-        // first (its barrier needs a node).
-        if (onDesktop) UiaCurrentStateTests.ReadOutOfProcess(hwnd);
+        // first (its barrier needs a node). A cold one does not.
+        if (onDesktop && !cold) UiaCurrentStateTests.ReadOutOfProcess(hwnd);
         var (events, subscriptions, readerPid) = UiaCurrentStateTests.ListenOutOfProcess(onDesktop ? IntPtr.Zero : hwnd, trigger, () => Settle(window), () =>
         {
             string token = "Barrier" + Guid.NewGuid().ToString("N");
@@ -764,28 +766,27 @@ public static class LiveRegionUiaTests
         Require(subscriptions.All(s => s.EndsWith("0x00000000", StringComparison.Ordinal)), "a UIA subscription failed: " + string.Join("; ", subscriptions));
         string message = MessageOf(target());
         bool focusedAtEnd = events.Any(e => e.EventId == UiaCurrentStateTests.FocusAtStopId && e.AutomationId == element);
-        var (verdict, own, notified, carried, focused) = Verdict(events, element, message, focusedAtEnd);
+        var (verdict, own, notified, focused) = Verdict(events, element, message, focusedAtEnd);
         string reading = cold || verdict == "silent" ? verdict : "walk-first:" + verdict;
         int names = events.Count(e => e.EventId == UiaCurrentStateTests.NamePropertyId && e.AutomationId == element);
         var notes = events.Where(e => e.EventId == UiaCurrentStateTests.NotificationEventId).ToList();
-        Console.WriteLine($"INFO live-region\t{element}\tlistener={(cold ? "cold" : "walk-first")}\tLiveRegionChanged={own}\tnotification={notified}\tannouncer={carried}\t" +
+        Console.WriteLine($"INFO live-region\t{element}\tlistener={(cold ? onDesktop ? "cold-desktop" : "cold" : "walk-first")}\tLiveRegionChanged={own}\tnotification={notified}\t" +
             $"Name={names}\tfocus={focused}\t{reading}\t'{message}'\tlate={events.Count(e => e.Late)}\t" +
             $"notifications [{string.Join("; ", notes.Select(e => $"'{e.Name}' kind={e.Kind} processing={e.Processing} activity={e.Activity}"))}]\t" +
-            $"events [{string.Join("; ", events.Select(e => (e.AutomationId == Announcer ? $"{e.EventId} {Announcer} '{e.Name}'" : $"{e.EventId} {e.AutomationId}") + $" @{e.Milliseconds}{(e.Late ? " late" : "")}"))}]");
+            $"events [{string.Join("; ", events.Select(e => $"{e.EventId} {e.AutomationId}" + $" @{e.Milliseconds}{(e.Late ? " late" : "")}"))}]");
         Require(message.Length > 0, $"the flow left {element} without words, so it proves nothing");
         Require(mustBe is null || verdict == mustBe, $"{element} reached the {(cold ? "cold" : "walk-first")} reader by {verdict}, not by {mustBe}");
         // A text Avalonia raised and the announcer echoed is read twice (a Minor, and the sign that the node probe went blind).
-        Require(own == 0 || notified + carried == 0, $"{element} was read twice: {own} LiveRegionChanged of its own and {notified + carried} echoes");
+        Require(own == 0 || notified == 0, $"{element} was read twice: {own} LiveRegionChanged of its own and {notified} notifications");
         Require(verdict != "silent",
             $"out of process, {element} raised no LiveRegionChanged, no notification carried '{message}', and it does not hold keyboard focus");
     }
 
     /// <summary>
     /// How the reader heard <paramref name="element"/>'s <paramref name="message"/>: "announces" (its own LiveRegionChanged),
-    /// "notification" (a Notification event carried the words), "announcer" (the overlay announcer carried them), "focus", or
-    /// "silent". Pure, so the rules have their own check.
+    /// "notification" (a Notification event carried the words), "focus", or "silent". Pure, so the rules have their own check.
     /// </summary>
-    internal static (string Verdict, int Own, int Notified, int Carried, bool Focused) Verdict(IReadOnlyList<UiaCurrentStateTests.ReadEvent> events,
+    internal static (string Verdict, int Own, int Notified, bool Focused) Verdict(IReadOnlyList<UiaCurrentStateTests.ReadEvent> events,
         string element, string message, bool focusedAtEnd)
     {
         // Focus reads the text only while it stays: the last focus move the reader saw is to the text, or the text holds focus at the
@@ -795,9 +796,8 @@ public static class LiveRegionUiaTests
         bool Says(UiaCurrentStateTests.ReadEvent e) => Fold(e.Name).Contains(Fold(message), StringComparison.Ordinal);
         int own = events.Count(e => e.EventId == UiaCurrentStateTests.LiveRegionChangedEventId && e.AutomationId == element && Says(e));
         int notified = events.Count(e => e.EventId == UiaCurrentStateTests.NotificationEventId && Says(e));
-        int carried = events.Count(e => e.EventId == UiaCurrentStateTests.LiveRegionChangedEventId && e.AutomationId == Announcer && Says(e));
-        string verdict = own > 0 ? "announces" : notified > 0 ? "notification" : carried > 0 ? "announcer" : focused ? "focus" : "silent";
-        return (verdict, own, notified, carried, focused);
+        string verdict = own > 0 ? "announces" : notified > 0 ? "notification" : focused ? "focus" : "silent";
+        return (verdict, own, notified, focused);
     }
 
     // E6 review Majors 2 and 3 (track E7): the rules a verdict must keep, on events the reader could receive.

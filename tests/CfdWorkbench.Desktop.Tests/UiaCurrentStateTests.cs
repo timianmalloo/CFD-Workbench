@@ -240,7 +240,7 @@ public static unsafe class UiaCurrentStateTests
     /// With <paramref name="barrier"/>, the reader stops only when it has received an event whose Name holds the token the barrier
     /// raised after the settle. The reader's handler reads each sender's Name and AutomationId by calling back into this
     /// process's UI thread, which serves those calls only once the trigger's callback returns; under load that took longer than
-    /// the old fixed 250 ms after STOP, and rows read "silent" while the announcer held the words (track E7, measured:
+    /// the old fixed 250 ms after STOP, and rows read "silent" while the overlay announcer of that time held the words (track E7, measured:
     /// every event of the row arrived after STOP). UIA delivers one client's events in order (Inferred), so the token's arrival
     /// means every earlier event arrived. A barrier not heard in <see cref="BarrierLimit"/> fails the row as a deaf listener.
     /// </para>
