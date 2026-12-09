@@ -94,7 +94,7 @@ public static class GuidedSidebarDesktopTests
     }
 
     /// <summary>What the consent dialog showed when the sidebar opened it (read inside the dialog seam, before it closes).</summary>
-    private sealed record ConsentSeen(string[] OpRows, bool OpCardVisible, string Summary, bool AcceptEnabled, bool Sent);
+    private sealed record ConsentSeen(string[] OpRows, bool OpCardVisible, string Summary, bool AcceptEnabled, bool Sent, string AcceptHelp, bool EditPromptVisible);
 
     // E row item 7 (W0 follow-up): the consent preview marks the ops the apply will refuse, before the user accepts.
     private static void ConsentMarksRefusedOps()
@@ -110,6 +110,9 @@ public static class GuidedSidebarDesktopTests
             Require(seen.OpRows[2].Contains(AssistantCopy.ConsentOpNotChecked, StringComparison.Ordinal), $"op 3 is not marked 'not checked': {seen.OpRows[2]}");
             Require(seen.Summary.Contains("2 of 3", StringComparison.Ordinal), $"the summary does not name edit 2 of 3: '{seen.Summary}'");
             Require(!seen.AcceptEnabled, "Accept is enabled although the apply would refuse the proposal");
+            // ux-accessibility review: a disabled Accept carries its reason, and the summary's recovery control is shown.
+            Require(seen.AcceptHelp.Contains("2 of 3", StringComparison.Ordinal), $"the disabled Accept has no reason a screen reader can read: '{seen.AcceptHelp}'");
+            Require(seen.EditPromptVisible, "the summary offers 'Edit the prompt' but the Edit prompt button is hidden");
             Require(controller.AcceptedSource == baseSource, "a refused proposal changed the bytes");
             Require(server.RequestCount == 1, $"the loopback saw {server.RequestCount} requests, not 1");
         });
@@ -137,7 +140,9 @@ public static class GuidedSidebarDesktopTests
         dialog.FindControl<Control>("OpOutcomeCard")?.IsVisible == true,
         dialog.FindControl<TextBlock>("OpOutcomeSummaryText")?.Text ?? "",
         Need<Button>(dialog, "AcceptButton").IsEnabled,
-        dialog.ExecutionResult is not null);
+        dialog.ExecutionResult is not null,
+        Avalonia.Automation.AutomationProperties.GetHelpText(Need<Button>(dialog, "AcceptButton")) ?? "",
+        Need<Button>(dialog, "EditPromptButton").IsVisible);
 
     /// <summary>
     /// Opens the example, points the assistant at a pinned loopback reply (a committed authored fixture), opens the sidebar, types a
@@ -272,9 +277,18 @@ public static class GuidedSidebarDesktopTests
 
             var navButton = Need<Button>(model, "NavCadAssistantButton");
             Require(navButton.IsEffectivelyVisible && navButton.IsEnabled, "the CAD assistant button is not available in CAD");
-            Click(navButton);
+            // ux-accessibility review (WCAG 4.1.2): the toggle exposes its on/off state to UIA, not only a style class.
+            Require(ToggleStateOf(navButton) == Avalonia.Automation.Provider.ToggleState.Off,
+                $"the closed sidebar's button reports toggle state {ToggleStateOf(navButton)?.ToString() ?? "none"}, not Off");
+            Click(navButton);   // settle-only: the navbar button only toggles the sidebar's visibility on the UI thread (ModelArea.ToggleGuidedSidebar); no command commits
             Settle(window);
             Require(sidebar.IsEffectivelyVisible, "clicking the CAD assistant button did not open the sidebar");
+            Require(ToggleStateOf(navButton) == Avalonia.Automation.Provider.ToggleState.On,
+                $"the open sidebar's button reports toggle state {ToggleStateOf(navButton)?.ToString() ?? "none"}, not On");
+            // WCAG 2.4.3: opening the sidebar moves focus into it.
+            var focused = window.FocusManager?.GetFocusedElement() as Avalonia.Visual;
+            Require(focused is not null && (ReferenceEquals(focused, sidebar) || Avalonia.VisualTree.VisualExtensions.IsVisualAncestorOf(sidebar, focused)),
+                $"opening the sidebar left focus on {focused?.GetType().Name ?? "nothing"}");
             Require(Text(sidebar, "EntryTitleText") == AssistantCopy.CadEntryTitle, "the sidebar title is not COPY-907");
 
             // GAI-01a: no key -> the no-key card, Configure key offered, the prompt disabled.
@@ -298,6 +312,10 @@ public static class GuidedSidebarDesktopTests
         PropertiesViewTests.Pump(task);
         return task.GetAwaiter().GetResult();
     }
+
+    private static Avalonia.Automation.Provider.ToggleState? ToggleStateOf(Control control) =>
+        Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(control)
+            .GetProvider<Avalonia.Automation.Provider.IToggleProvider>()?.ToggleState;
 
     private static void Click(Button button)
     {

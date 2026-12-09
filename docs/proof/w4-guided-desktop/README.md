@@ -30,6 +30,8 @@ Each row is a check, the commit where it was red, the red line, and the commit w
 | `tools/check-copy-ids.py` (FR-020: internal ids and jargon in user copy; duplicate COPY ids) | `ea71f899` | `copy ids: 12 internal id or jargon hit(s) in user copy, 0 duplicate COPY id(s)` (exit 1; the 12 lines are in the commit message) | the item 6 green commit (see git log): `copy ids: 0 ... hit(s)`, 1 PENDING (F) |
 | `GuidedE_Fr003_OptimizeProposal_SeedsArea4Optimize_NoSweepDraft` | `15cdac35` | `FAIL ... max evaluations not seeded: 12` | the item 5 green commit (see git log) |
 | `GuidedE_Fr003_CaseDiff_RendersStructuredChangeList` | `15cdac35` | `FAIL ... the run view has no CaseDiffChangesList` | the item 5 green commit (see git log) |
+| `GuidedE_SingleCadEntryPoint_SidebarNotPromptBar_NoKeyCard` (ux-accessibility Blocker: toggle state, focus on open) | (red 5 commit) | `FAIL ... the closed sidebar's button reports toggle state none, not Off` | pending |
+| `GuidedE_ConsentPreview_MarksOpsTheApplyWillRefuse_AcceptDisabled_BytesKept` (Majors: Accept reason, Edit prompt shown) | (red 5 commit) | `FAIL ... the disabled Accept has no reason a screen reader can read: ''` | pending |
 
 ## Item 1: the assistant leaves the controller (H7)
 
