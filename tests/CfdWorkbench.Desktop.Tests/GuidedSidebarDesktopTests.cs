@@ -21,6 +21,76 @@ public static class GuidedSidebarDesktopTests
         DesktopChecks.Check("GuidedE_SingleCadEntryPoint_SidebarNotPromptBar_NoKeyCard", SingleCadEntryPoint);
         DesktopChecks.Check("GuidedE_ConsentPreview_MarksOpsTheApplyWillRefuse_AcceptDisabled_BytesKept", ConsentMarksRefusedOps);
         DesktopChecks.Check("GuidedE_SidebarPrompt_ConsentMarksApply_Accept_AppliesOneUndoStep", SidebarPromptAppliesOneUndoStep);
+        DesktopChecks.Check("GuidedE_Fr003_OptimizeProposal_SeedsArea4Optimize_NoSweepDraft", OptimizeProposalSeedsArea4);
+        DesktopChecks.Check("GuidedE_Fr003_CaseDiff_RendersStructuredChangeList", CaseDiffRendersStructuredList);
+    }
+
+    // E row item 5 (Ruling 311 Q9): an accepted optimize proposal seeds Area 4's optimize draft, not a sweep draft.
+    private static void OptimizeProposalSeedsArea4()
+    {
+        WithShell((controller, host, window) =>
+        {
+            var sweeps = controller.Sweeps;
+            bool hadDraft = sweeps.HasDraft;
+            var proposal = new CfdWorkbench.Core.Assistant.ExperimentConfigProposal(
+                Mode: "optimize", Speeds: null, SpeedUnit: null, AnglesDeg: null, WaterTemperatureC: null, IsSaltWater: null,
+                HRefMeters: null, Tier: null, OperatingPointIds: ["op-takeoff", "op-cruise"],
+                Objectives: [new("D_k/D_k(x0)", "op-takeoff", 1), new("L/D", "op-cruise", 0.5)],
+                IncludeAcavConstraint: true, UnfreezeThickness: true, HasStructuralProxyRow: true,
+                MaxEvaluations: 40, MaxWallMinutes: 10, Seed: 7, Provenance: [], PreviewOnly: true, Queued: false);
+            host.ModelView.SweepsView.ExperimentSetup.Bind(sweeps);
+            host.ModelView.SweepsView.ExperimentSetup.ApplyExperimentConfigProposal(proposal);
+            Settle(window);
+            Require(sweeps.OptMaxEvaluations == 40, $"max evaluations not seeded: {sweeps.OptMaxEvaluations}");
+            Require(Math.Abs(sweeps.OptWallBudgetSeconds - 600) < 1e-9, $"wall budget not seeded: {sweeps.OptWallBudgetSeconds} s");
+            Require(sweeps.OptSeed == 7, $"seed not seeded: {sweeps.OptSeed}");
+            Require(sweeps.OptUnfreezeThickness && sweeps.OptIncludeRootBendingProxy, "thickness and the structural proxy row not seeded");
+            Require(!sweeps.OptSinglePointMode, "a two-point proposal left single-point mode on");
+            Require(sweeps.ActiveSubTab == CfdWorkbench.Desktop.Sweeps.SweepSubTab.Optimize, $"Area 4 did not open the optimize tab: {sweeps.ActiveSubTab}");
+            Require(sweeps.HasDraft == hadDraft, "an optimize proposal created a sweep draft");
+        });
+    }
+
+    // E row item 5 (Q9): the case diff's changes[] render as a structured list, one row per field.
+    private static void CaseDiffRendersStructuredList()
+    {
+        WithShell((controller, host, window) =>
+        {
+            controller.EnterRun();
+            Settle(window);
+            var proposal = new CfdWorkbench.Core.Assistant.CaseDiffProposal("cfd-1", "exp-1", true,
+                [new("maxIterations", "3000", 3000, null), new("relaxationU", "0.5", 0.5, null)],
+                [], CfdWorkbench.Core.Assistant.ProposalDisposition.Pending, false);
+            var run = host.ModelView.RunView;
+            run.ApplyCaseDiffProposal(proposal);
+            Settle(window);
+            var list = run.FindControl<ItemsControl>("CaseDiffChangesList")
+                ?? throw new InvalidOperationException("the run view has no CaseDiffChangesList");
+            string[] rows = (list.ItemsSource?.Cast<object>() ?? []).Select(row => row.ToString() ?? "").ToArray();
+            Require(list.IsEffectivelyVisible && rows.Length == 2, $"the change list shows {rows.Length} rows, not 2");
+            Require(rows[0].Contains("maxIterations", StringComparison.Ordinal) && rows[0].Contains("3000", StringComparison.Ordinal) &&
+                    rows[1].Contains("relaxationU", StringComparison.Ordinal) && rows[1].Contains("0.5", StringComparison.Ordinal),
+                $"the rows do not carry field and value: {string.Join(" | ", rows)}");
+        });
+    }
+
+    private static void WithShell(Action<WorkbenchController, ShellHost, Window> body)
+    {
+        using var controller = new WorkbenchController();
+        var host = new ShellHost(controller);
+        var window = new Window { Content = host, Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            Settle(window);
+            Pump(controller.OpenExampleAsync());
+            Settle(window);
+            body(controller, host, window);
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     /// <summary>What the consent dialog showed when the sidebar opened it (read inside the dialog seam, before it closes).</summary>

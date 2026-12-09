@@ -28,6 +28,8 @@ Each row is a check, the commit where it was red, the red line, and the commit w
 | `GuidedE_ConsentPreview_MarksOpsTheApplyWillRefuse_AcceptDisabled_BytesKept` | `0063d2ea` | `FAIL ... the consent preview lists 0 ops (card visible: False), not 3` | the item 7 green commit (see git log) |
 | `GuidedE_SidebarPrompt_ConsentMarksApply_Accept_AppliesOneUndoStep` | `0063d2ea` | `FAIL ... the one admitted op is not marked 'will apply': ` | the item 7 green commit (see git log) |
 | `tools/check-copy-ids.py` (FR-020: internal ids and jargon in user copy; duplicate COPY ids) | `ea71f899` | `copy ids: 12 internal id or jargon hit(s) in user copy, 0 duplicate COPY id(s)` (exit 1; the 12 lines are in the commit message) | the item 6 green commit (see git log): `copy ids: 0 ... hit(s)`, 1 PENDING (F) |
+| `GuidedE_Fr003_OptimizeProposal_SeedsArea4Optimize_NoSweepDraft` | (red 4 commit) | `FAIL ... max evaluations not seeded: 12` | pending |
+| `GuidedE_Fr003_CaseDiff_RendersStructuredChangeList` | (red 4 commit) | `FAIL ... the run view has no CaseDiffChangesList` | pending |
 
 ## Item 1: the assistant leaves the controller (H7)
 
