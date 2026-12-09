@@ -153,6 +153,10 @@
     <Color x:Key="ViewportInkColor">#edf4f2</Color>
     <Color x:Key="FoilColor">#85c9c4</Color>
     <Color x:Key="StationColor">#66ddc8</Color>
+    <Color x:Key="GuidedPreviewColor">#d9a6ff</Color>
+    <!-- The guided CAD preview outline (W4): one brush for every theme, outside the closed set of 30 theme brushes (spec C2);
+         #d9a6ff is 7.96:1 on the viewport and 10.9:1 on high-contrast black. -->
+    <SolidColorBrush x:Key="GuidedPreviewBrush" Color="{StaticResource GuidedPreviewColor}" />
     <Color x:Key="FocusRingViewportColor">#66ddc8</Color>
     <Color x:Key="ViewportMuteColor">#afc6c7</Color>
     <Color x:Key="DangerViewportColor">#ffaeb5</Color>
@@ -243,6 +247,8 @@
     <x:Double x:Key="HairlineHeight">1</x:Double>
     <x:Double x:Key="GlyphStroke">1.5</x:Double>
     <x:Double x:Key="StationListHeight">120</x:Double>
+    <x:Double x:Key="GuidedPayloadMaxHeight">240</x:Double>   <!-- the guided consent card's payload box -->
+    <x:Double x:Key="GuidedTipCardMaxWidth">300</x:Double>    <!-- the contextual tip card at its widest -->
     <x:Double x:Key="NavigatorListHeight">180</x:Double>
     <x:Double x:Key="CatalogListMinHeight">160</x:Double>
     <x:Double x:Key="CatalogListMaxHeight">320</x:Double>

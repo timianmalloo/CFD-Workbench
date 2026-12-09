@@ -181,20 +181,20 @@ Each Given clause has an id (`GAI-NNx`); the story→check table below names the
 
 | Id | Flow | Core / Analysis check | Desktop check |
 |---|---|---|---|
-| GAI-01a | F1 | GuidedLoopback_PinnedRepliesInOrder_CountsAndRecordsRequests_PastEndIs500 | GuidedDesktop_GAI01a_NoKey_NoTooltips_NoRequests (pending E) |
-| GAI-01b | F2, F3 | Guided_ReceiptKind_MajorVersionDecides_V3UnlocksGuided_V2KeepsProposals, GuidedNextActions_StaleAnalysisNearMinTip_RanksCheckTipChordFirst_SameSnapshotSameHints, GuidedNextActions_Freshness_StaleRefresh_FreshTakeoff_NoRunFirstAnalysis_SharpTipDoWithAi, GuidedService_ReceiptGate_V2LockedZeroRequests_V3OneRequest_CadEditPreviewDiffRowsAndPhysics | GuidedDesktop_GAI01b_GuideTab_RankedNextSteps (pending E) |
-| GAI-02a | F4 | Guided_ContractUnion_HasCornerVerbs_NoLegacyTipVerbs_TooltipDefaultOn, GuidedNextActions_SnapshotOfBaseline_SpecLiterals_Lab01Clean_OneTooltipPerHint | GuidedDesktop_GAI02a_TooltipCard_ClearOfHandle_EscapeRestoresFocus (pending E) |
-| GAI-02b | F4 | Guided_ContractUnion_HasCornerVerbs_NoLegacyTipVerbs_TooltipDefaultOn | GuidedDesktop_GAI02b_TooltipsOff_NoPins (pending E) |
-| GAI-03a | F5 | Guided_ContextualQa_GroundedShown_UngroundedNumeralWithheld_ForbiddenFieldRefused, GuidedService_AskWithLiveContext_ContextInPayload_GroundedShown_UngroundedWithheld | GuidedDesktop_GAI03a_AskTab_GroundedAnswerCited (pending E) |
-| GAI-03b | F5 | Guided_ContextualQa_GroundedShown_UngroundedNumeralWithheld_ForbiddenFieldRefused, GuidedService_AskWithLiveContext_ContextInPayload_GroundedShown_UngroundedWithheld | GuidedDesktop_GAI03b_AskTab_WithheldNotice (pending E) |
-| GAI-04a | F6 | GuidedScenario_GAI04_RounderTip_CornerVerbs_95mmRefusedUseMax, GuidedService_ReceiptGate_V2LockedZeroRequests_V3OneRequest_CadEditPreviewDiffRowsAndPhysics | GuidedDesktop_GAI04a_RounderTip_DiffRows_ApplyOneUndo (pending E) |
-| GAI-04b | F7 | GuidedScenario_GAI04_RounderTip_CornerVerbs_95mmRefusedUseMax, GuidedReview_M3_SecantStepPastBound_Damped_ReachesRoot_InfeasibleTargetOffersRepair | GuidedDesktop_GAI04b_Refused_UseMaxRepair (pending E) |
-| GAI-05a | F6 | GuidedScenario_GAI05_Ar10_EachHoldPolicy_ArIsBSquaredOverS_HeldQuantityExact, GuidedReview_M3_SecantStepPastBound_Damped_ReachesRoot_InfeasibleTargetOffersRepair, GuidedReview_M5_ChordScaleOnSweptFoil_QuarterChordSweepDiffRow_TanScalesWithChord | GuidedDesktop_GAI05a_HoldPolicyToggle_Replans (pending E) |
-| GAI-06a | F6 | GuidedScenario_GAI06_ProfileOverRange_SpanAreaArUnchanged | GuidedDesktop_GAI06a_ProfilePreview_Preserved (pending E) |
-| GAI-07a | F6 | GuidedScenario_GAI07_SweepLeadingStraightenTrailing_SpanHeld_FlatEdgeAboveMin, GuidedReview_M5_ChordScaleOnSweptFoil_QuarterChordSweepDiffRow_TanScalesWithChord, GuidedReview_m1_RoundTipCornerChordUnderMinimum_TypedReasonNotBareCode | GuidedDesktop_GAI07a_SweepPreview_Overlay (pending E) |
-| GAI-08a | F8 | AiPlanner_SessionCommitsPlannedBytes_OneUndoRestoresBase_StaleBaseRefused | GuidedDesktop_GAI08a_BaseDrift_RefreshOverCurrent (pending E) |
-| GAI-08b | F2 | — | GuidedDesktop_GAI08b_InspectPayload_ByteCountHash (pending E) |
-| GAI-08c | F10 | GuidedBytes_PlannerEqualsManualVerb_CornerShapeSpan_UndoRestores40And41Bases | GuidedDesktop_GAI08c_UndoLastAiEdit_ByteIdentical (pending E) |
+| GAI-01a | F1 | GuidedLoopback_PinnedRepliesInOrder_CountsAndRecordsRequests_PastEndIs500 | GuidedDesktop_GAI01a_NoKey_NoTooltips_NoRequests |
+| GAI-01b | F2, F3 | Guided_ReceiptKind_MajorVersionDecides_V3UnlocksGuided_V2KeepsProposals, GuidedNextActions_StaleAnalysisNearMinTip_RanksCheckTipChordFirst_SameSnapshotSameHints, GuidedNextActions_Freshness_StaleRefresh_FreshTakeoff_NoRunFirstAnalysis_SharpTipDoWithAi, GuidedService_ReceiptGate_V2LockedZeroRequests_V3OneRequest_CadEditPreviewDiffRowsAndPhysics | GuidedDesktop_GAI01b_GuideTab_RankedNextSteps |
+| GAI-02a | F4 | Guided_ContractUnion_HasCornerVerbs_NoLegacyTipVerbs_TooltipDefaultOn, GuidedNextActions_SnapshotOfBaseline_SpecLiterals_Lab01Clean_OneTooltipPerHint | GuidedDesktop_GAI02a_TooltipCard_ClearOfHandle_EscapeRestoresFocus |
+| GAI-02b | F4 | Guided_ContractUnion_HasCornerVerbs_NoLegacyTipVerbs_TooltipDefaultOn | GuidedDesktop_GAI02b_TooltipsOff_NoPins |
+| GAI-03a | F5 | Guided_ContextualQa_GroundedShown_UngroundedNumeralWithheld_ForbiddenFieldRefused, GuidedService_AskWithLiveContext_ContextInPayload_GroundedShown_UngroundedWithheld | GuidedDesktop_GAI03a_AskTab_GroundedAnswerCited |
+| GAI-03b | F5 | Guided_ContextualQa_GroundedShown_UngroundedNumeralWithheld_ForbiddenFieldRefused, GuidedService_AskWithLiveContext_ContextInPayload_GroundedShown_UngroundedWithheld | GuidedDesktop_GAI03b_AskTab_WithheldNotice |
+| GAI-04a | F6 | GuidedScenario_GAI04_RounderTip_CornerVerbs_95mmRefusedUseMax, GuidedService_ReceiptGate_V2LockedZeroRequests_V3OneRequest_CadEditPreviewDiffRowsAndPhysics | GuidedDesktop_GAI04a_RounderTip_DiffRows_ApplyOneUndo |
+| GAI-04b | F7 | GuidedScenario_GAI04_RounderTip_CornerVerbs_95mmRefusedUseMax, GuidedReview_M3_SecantStepPastBound_Damped_ReachesRoot_InfeasibleTargetOffersRepair | GuidedDesktop_GAI04b_Refused_UseMaxRepair |
+| GAI-05a | F6 | GuidedScenario_GAI05_Ar10_EachHoldPolicy_ArIsBSquaredOverS_HeldQuantityExact, GuidedReview_M3_SecantStepPastBound_Damped_ReachesRoot_InfeasibleTargetOffersRepair, GuidedReview_M5_ChordScaleOnSweptFoil_QuarterChordSweepDiffRow_TanScalesWithChord | GuidedDesktop_GAI05a_HoldPolicyToggle_Replans |
+| GAI-06a | F6 | GuidedScenario_GAI06_ProfileOverRange_SpanAreaArUnchanged | GuidedDesktop_GAI06a_ProfilePreview_Preserved |
+| GAI-07a | F6 | GuidedScenario_GAI07_SweepLeadingStraightenTrailing_SpanHeld_FlatEdgeAboveMin, GuidedReview_M5_ChordScaleOnSweptFoil_QuarterChordSweepDiffRow_TanScalesWithChord, GuidedReview_m1_RoundTipCornerChordUnderMinimum_TypedReasonNotBareCode | GuidedDesktop_GAI07a_SweepPreview_Overlay |
+| GAI-08a | F8 | AiPlanner_SessionCommitsPlannedBytes_OneUndoRestoresBase_StaleBaseRefused | GuidedDesktop_GAI08a_BaseDrift_RefreshOverCurrent |
+| GAI-08b | F2 | — | GuidedDesktop_GAI08b_InspectPayload_ByteCountHash |
+| GAI-08c | F10 | GuidedBytes_PlannerEqualsManualVerb_CornerShapeSpan_UndoRestores40And41Bases | GuidedDesktop_GAI08c_UndoLastAiEdit_ByteIdentical |
 
 **FR-038 loop and failure states** (track D2; the Desktop checks are track E's, the eval cases track F's):
 

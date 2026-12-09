@@ -1,0 +1,11 @@
+{
+  "origin": "authored",
+  "story": "FR-038 timeout",
+  "note": "The provider answers after the 5 s timeout floor, so the call times out.",
+  "delayMs": 7000,
+  "reply": {
+    "kind": "contextual-qa",
+    "text": "Too late.",
+    "citations": []
+  }
+}

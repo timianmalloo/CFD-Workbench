@@ -54,7 +54,7 @@ public sealed class NotebookOrchestrator
     public const string EmptyPromptCode = "NB-EMPTY-PROMPT";
     public const string RepairCapCode = "NB-REPAIR-CAP-REACHED";
     public const string WithheldBannerCopy934 =
-        "Response withheld — cited a numeral not present in local solver output or breached LAB-01 copy policy.";
+        "Response withheld — cited a number that is not in the local solver output, or made a claim the app cannot support.";
 
     // simplify: Multi-turn UntrustedExcerpt window keeps pinned FoilReq + latest active candidate summary + last 6 turns within 32,768 UTF-8 B cap; upgrade trigger: when sessions routinely exceed 25 iterations.
 

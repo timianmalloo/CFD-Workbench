@@ -1,0 +1,21 @@
+{
+  "origin": "authored",
+  "story": "FR-038 candidate",
+  "note": "A first candidate for the brief, inside its span cap.",
+  "reply": {
+    "kind": "candidate-intent-delta",
+    "spanMeters": 0.93,
+    "areaSquareMeters": 0.0845,
+    "taper": 0.34,
+    "rootThicknessRatio": 0.118,
+    "anhedralDeg": -5,
+    "washoutDeg": -1.2,
+    "sweepQuarterChordDeg": 2,
+    "rootProfileId": "cfdw-surf-118",
+    "tipProfileId": "cfdw-surf-105",
+    "provenance": [
+      { "fieldName": "spanMeters", "tag": "Stated", "valueDisplay": "930 mm", "reason": "User prompt" },
+      { "fieldName": "rootProfileId", "tag": "Inferred", "valueDisplay": "cfdw-surf-118", "reason": "Admitted section" }
+    ]
+  }
+}

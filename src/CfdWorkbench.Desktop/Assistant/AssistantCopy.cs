@@ -75,7 +75,7 @@ public static class AssistantCopy
     public const string ModelIdLabel = "Model identifier";
     public const string OptionalFastModelIdLabel = "Fast model";
     public const string OptionalFastModelHelperText =
-        "Optional same-endpoint fast model pin for translation/condensation; requires its own AI-06 evaluation receipt. Leave blank to use primary model.";
+        "Optional same-endpoint fast model pin for translation/condensation; requires its own evaluation receipt. Leave blank to use primary model.";
     public const string FastModelSecretError =
         "Model identifier appears to contain an API key or secret. Store API keys only in the OS credential store above.";
 
@@ -237,6 +237,12 @@ public static class AssistantCopy
     // COPY-907
     public const string CadEntryTitle = "Describe a change to the shape";
 
+    // The CAD sidebar's submit label, its accessible name and the prompt's watermark (moved verbatim from ModelArea's retired
+    // prompt bar, Ruling 311 Q6; no new copy).
+    public const string CadSubmitLabel = "Preview change";
+    public const string CadSubmitAutomationName = "Preview CAD geometry change";
+    public const string CadPromptWatermark = "Describe a shape change (e.g., narrow tip chord by 2 mm)…";
+
     // COPY-908
     public const string AnalysisEntryTitle = "Ask about this calculation";
 
@@ -263,6 +269,21 @@ public static class AssistantCopy
     public const string KnowledgeUnavailableNotice =
         "Bundled knowledge corpus unavailable (integrity check failed).";
 
+    // The consent preview's per-edit marks (W4 track E item 7): what the apply will do with each edit, before Accept.
+    // COPY-988 (provisional id: track D renumbers the spec's COPY-943..964 to COPY-966..987, so track E starts at 988).
+    public const string ConsentOpsHeading = "What Accept will do";
+    // COPY-989
+    public const string ConsentOpWillApply = "Will apply";
+    // COPY-990
+    public const string ConsentOpWillBeRefused = "Will be refused";
+    // COPY-991
+    public const string ConsentOpNotChecked = "Not checked";
+    // COPY-992
+    public static string ConsentOpsRefusedSummary(int editNumber, int editCount) =>
+        $"Edit {editNumber} of {editCount} will be refused, so Accept would change nothing. Edit the prompt or discard it.";
+    // COPY-993 (the CAD sidebar's busy line while the redacted request is prepared; ux-accessibility review, U9)
+    public const string CadPreparingPreviewStatus = "Preparing preview…";
+
     // Wave 12B operational status & error-recovery copy (R2-03, R2-11; LAB-01 & SETUP-04 clean).
     public const string SendingToModelStatus = "Sending to model…";
     public const string RunningEvaluationStatus = "Running evaluation…";
@@ -282,6 +303,32 @@ public static class AssistantCopy
 }
 
 /// <summary>Structured wrapped provenance row for <see cref="AssistantConsentPreviewDialog"/> (R2-11, C6).</summary>
+/// <summary>
+/// One edit in the consent preview, marked with what Apply will do with it (W4 item 7). <see cref="From"/> reads the planner's
+/// outcomes: it stops at the first refusal, so the edits after it are "not checked", never "will apply".
+/// </summary>
+public sealed record ConsentOpRowItem(string Mark, string Edit, string Detail)
+{
+    public static IReadOnlyList<ConsentOpRowItem> From(GeometryEditDraftSpec edit, AssistantEditPlan plan)
+    {
+        var rows = new List<ConsentOpRowItem>(edit.Operations.Count);
+        for (int index = 0; index < edit.Operations.Count; index++)
+        {
+            string label = $"Edit {index + 1} of {edit.Operations.Count} ({edit.Operations[index].Kind})";
+            var outcome = plan.Ops.FirstOrDefault(op => op.Index == index);
+            rows.Add(outcome switch
+            {
+                null => new(AssistantCopy.ConsentOpNotChecked, label, ""),
+                { Applied: true } => new(AssistantCopy.ConsentOpWillApply, label, outcome.Detail),
+                _ => new(AssistantCopy.ConsentOpWillBeRefused, label, $"{outcome.Detail} ({outcome.RefusalCode})")
+            });
+        }
+        return rows;
+    }
+
+    public override string ToString() => Detail.Length == 0 ? $"[{Mark}] {Edit}" : $"[{Mark}] {Edit}: {Detail}";
+}
+
 public sealed record ProvenanceRowItem(
     string Tag,
     string FieldName,

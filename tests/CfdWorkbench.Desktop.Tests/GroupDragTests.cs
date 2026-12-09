@@ -90,7 +90,7 @@ public static class GroupDragTests
     }
 
     /// <summary>The allowlist size reviewed at the track K3 join, raised at track N2 by the notes on the sites its widened scan flagged. A note added without review changes the count and fails the scan check.</summary>
-    private const int ReviewedSettleOnlyNotes = 164;
+    private const int ReviewedSettleOnlyNotes = 165;   // +1 W4 track E: GuidedSidebarDesktopTests nav-button toggle (no commit)
 
     /// <summary>Counts the settle-only notes in every Desktop test file, skipping doc comments and the scan's own regex.</summary>
     internal static int SettleOnlyNoteCount(string directory)

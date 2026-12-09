@@ -54,7 +54,7 @@
                   AutomationProperties.Name="New AI-guided design">
             <StackPanel Spacing="{StaticResource StackGap1}" Margin="{StaticResource Space2}">
               <TextBlock Text="New AI-guided design" FontWeight="SemiBold" TextWrapping="Wrap" />
-              <TextBlock Text="Describe your foil, resolve tradeoffs via grill-me, and iterate with local physics." Classes="caption" TextWrapping="Wrap" />
+              <TextBlock Text="Describe your foil, answer a few questions about the tradeoffs, and iterate with local physics." Classes="caption" TextWrapping="Wrap" />
             </StackPanel>
           </Button>
 

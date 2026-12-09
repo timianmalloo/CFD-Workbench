@@ -1,0 +1,19 @@
+{
+  "origin": "authored",
+  "author": "track-e-guided-desktop",
+  "date": "2026-12-09",
+  "purpose": "E row item 7: a three-op geometry edit whose second op (a lock change) the apply refuses with AI-OP-UNSUPPORTED. The consent preview must mark op 1 'will apply', op 2 'will be refused' and op 3 'not checked', and keep Accept disabled. An authored reply never mints a receipt (H6).",
+  "placeholders": ["{{baseAcceptedId}}", "{{trailingEta}}"],
+  "reply": {
+    "kind": "geometry-edit",
+    "baseAcceptedId": "{{baseAcceptedId}}",
+    "edits": [
+      { "op": "ChannelDelta", "channel": "trailing", "eta": "{{trailingEta}}", "deltaValue": -0.002, "unit": "m" },
+      { "op": "LockChange", "channel": "leading", "vertexIndex": 1, "locked": true },
+      { "op": "ChannelDelta", "channel": "trailing", "eta": "{{trailingEta}}", "deltaValue": -0.001, "unit": "m" }
+    ],
+    "provenance": [
+      { "fieldName": "trailing@mid", "tag": "Stated", "valueDisplay": "-2 mm", "reason": "User asked to narrow the mid-span chord" }
+    ]
+  }
+}

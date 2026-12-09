@@ -5,5 +5,6 @@
     <Content Include="..\..\DESIGN.md" Link="DESIGN.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\CfdWorkbench.Core.Tests\Fixtures\planform-verbs\**\*" Link="Fixtures\planform-verbs\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\src\CfdWorkbench.Desktop\Assets\example.foil" Link="Assets\example.foil" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="..\Shared\LoopbackServer.cs" Link="Shared\LoopbackServer.cs" />
   </ItemGroup>
 </Project>

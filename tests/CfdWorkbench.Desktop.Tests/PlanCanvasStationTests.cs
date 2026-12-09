@@ -404,6 +404,8 @@ public static partial class PlanCanvasTests
             // One Undo takes all of it back.
             controller.Undo();
             StationWait(fixture, () => StationDesktopTests.StationCount(controller) == 3, "the undo");
+            // The views project after the model (a count read after the event, 2026-12-09 E3 join): wait on them too.
+            StationWait(fixture, () => list.ItemCount == 3 && !side.Chips().Any(chip => chip.Name == "Station 3"), "the views after the undo");
             if (list.ItemCount != 3 || side.Chips().Any(chip => chip.Name == "Station 3")) throw new Exception("Undo left a view on four stations");
         });
 

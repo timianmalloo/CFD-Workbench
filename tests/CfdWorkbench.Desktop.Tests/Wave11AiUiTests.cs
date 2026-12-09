@@ -52,6 +52,7 @@ public static class Wave11AiUiTests
     public static void Run()
     {
         AssistantApplyHonestTests.Run();
+        GuidedSidebarDesktopTests.Run();
         TextFieldContrastTests.Run();
         NotebookTakeoffCellTests.Run();
         DesktopChecks.Check("AssistantSettingsDialog_KeySaveRemoveNoRestart_Ai06EvalLockout_DialogChrome200Pct", CheckSettingsDialogAndAi06);
@@ -308,11 +309,11 @@ public static class Wave11AiUiTests
             // ---- Area 2: CAD (AI-07 Accept = Apply = 1 undo step + base-revision drift guard) ----
             controller.EnterCad();
             Settle(window);
-            Require(!host.ModelView.CadAssistantBar.IsVisible, "CadAssistantBar must be collapsed by default (C5 layout invariant)");
-            host.ModelView.ToggleCadAssistantBar();
+            Require(!host.ModelView.GuidedSidebar.IsVisible, "the guided sidebar must be collapsed by default (C5 layout invariant)");
+            host.ModelView.ToggleGuidedSidebar();
             Settle(window);
-            Require(host.ModelView.CadAssistantBar.IsVisible, "ToggleCadAssistantBar must show CadAssistantBar");
-            Require(NeedText(host.ModelView.CadAssistantBar, "EntryTitleText") == AssistantCopy.CadEntryTitle,
+            Require(host.ModelView.GuidedSidebar.IsVisible, "ToggleGuidedSidebar must show the guided sidebar");
+            Require(NeedText(host.ModelView.GuidedSidebar, "EntryTitleText") == AssistantCopy.CadEntryTitle,
                 "CAD prompt bar title must match COPY-907");
 
             string acceptedBeforeCad = controller.AcceptedSource;
@@ -332,7 +333,7 @@ public static class Wave11AiUiTests
                 new AssistantValidationInput(AssistantArea.Cad, AssistantProposalKind.GeometryEdit, ProposalId: "prop-cad-1", CurrentAcceptedId: baseId)));
             Require(cadExec.Succeeded && cadExec.Validation?.GeometryEdit is not null, $"CAD GeometryEdit validation failed: {cadExec.ErrorMessage}");
 
-            var cadCommit = Pump(controller.ApplyAssistantGeometryEditAsync(cadExec.Validation!.GeometryEdit!));
+            var cadCommit = Pump(controller.AssistantComponent.ApplyGeometryEditAsync(cadExec.Validation!.GeometryEdit!));
             Require(cadCommit is CommitOutcome.Committed, $"CAD Accept/Apply failed: {cadCommit}");
             Require(controller.AcceptedSource != acceptedBeforeCad, "CAD Accept/Apply must update accepted geometry");
 
@@ -344,10 +345,10 @@ public static class Wave11AiUiTests
             // Base-revision drift guard: re-applying stale baseAcceptedId after revision moved must be refused.
             controller.Redo();
             Settle(window);
-            var staleCommit = Pump(controller.ApplyAssistantGeometryEditAsync(cadExec.Validation!.GeometryEdit!));
+            var staleCommit = Pump(controller.AssistantComponent.ApplyGeometryEditAsync(cadExec.Validation!.GeometryEdit!));
             Require(staleCommit is CommitOutcome.Refused, "AI-07 base drift: accepting GeometryEdit with stale baseAcceptedId must be refused");
             controller.Undo();
-            host.ModelView.ToggleCadAssistantBar();
+            host.ModelView.ToggleGuidedSidebar();
             Settle(window);
 
             // ---- Area 3: Analysis (AI-08 + AI-03 unsupported numeral withhold, 5 exact tabs preserved) ----
@@ -588,9 +589,9 @@ public static class Wave11AiUiTests
                 AssertBrushesResolve(host.ModelView.ResultsView, variant, requiredBrushKeys, "ResultsWorkspaceView");
 
                 controller.EnterCad();
-                if (!host.ModelView.CadAssistantBar.IsVisible) host.ModelView.ToggleCadAssistantBar();
+                if (!host.ModelView.GuidedSidebar.IsVisible) host.ModelView.ToggleGuidedSidebar();
                 Settle(window);
-                AssertBrushesResolve(host.ModelView.CadAssistantBar, variant, requiredBrushKeys, "AssistantPromptBar");
+                AssertBrushesResolve(host.ModelView.GuidedSidebar, variant, requiredBrushKeys, "GuidedAssistantSidebar");
 
                 var settingsDlg = new AssistantSettingsDialog(controller.Assistant) { RequestedThemeVariant = variant };
                 try
@@ -700,35 +701,35 @@ public static class Wave11AiUiTests
             Settle(window);
 
             // Collapsed by default (C6).
-            Require(!host.ModelView.CadAssistantBar.IsVisible, "CadAssistantBar must default collapsed (IsVisible == false)");
+            Require(!host.ModelView.GuidedSidebar.IsVisible, "the guided sidebar must default collapsed (IsVisible == false)");
 
-            // Discoverable toolbar button in ModelArea.Navbar wired to ToggleCadAssistantBar.
+            // Discoverable toolbar button in ModelArea.Navbar wired to ToggleGuidedSidebar.
             var navBtn = host.ModelView.FindControl<Button>("NavCadAssistantButton")
                 ?? throw new InvalidOperationException("R2-01: ModelArea.Navbar missing NavCadAssistantButton");
             Require(navBtn.IsEffectivelyVisible && navBtn.IsEnabled,
                 "R2-01: NavCadAssistantButton must be visible and enabled in CAD views");
-            Click(navBtn);   // settle-only: the button only toggles CadAssistantBar visibility on the UI thread (ModelArea.ToggleCadAssistantBar); no direct command
+            Click(navBtn);   // settle-only: the button only toggles the guided sidebar on the UI thread (ModelArea.ToggleGuidedSidebar); no direct command
             Settle(window);
-            Require(host.ModelView.CadAssistantBar.IsVisible,
-                "R2-01: clicking NavCadAssistantButton must reveal CadAssistantBar");
+            Require(host.ModelView.GuidedSidebar.IsVisible,
+                "R2-01: clicking NavCadAssistantButton must reveal the guided sidebar");
 
             // Auto-collapse when leaving CAD (e.g., entering Setup or Analysis).
             controller.EnterSetup();
             Settle(window);
-            Require(!host.ModelView.CadAssistantBar.IsVisible,
-                "R2-01: CadAssistantBar must auto-collapse when leaving CAD");
+            Require(!host.ModelView.GuidedSidebar.IsVisible,
+                "R2-01: the guided sidebar must auto-collapse when leaving CAD");
 
-            // CommandTable assistant.cad switches back to CAD and opens CadAssistantBar.
+            // CommandTable assistant.cad switches back to CAD and opens the guided sidebar.
             Pump(host.RunCommand("assistant.cad"));
             Settle(window);
-            Require(controller.ActiveArea == WorkbenchArea.Cad && host.ModelView.CadAssistantBar.IsVisible,
-                "R2-01: RunCommand('assistant.cad') must switch to CAD and reveal CadAssistantBar");
+            Require(controller.ActiveArea == WorkbenchArea.Cad && host.ModelView.GuidedSidebar.IsVisible,
+                "R2-01: RunCommand('assistant.cad') must switch to CAD and reveal the guided sidebar");
 
             // Toggle off via assistant.cad in CAD.
             Pump(host.RunCommand("assistant.cad"));
             Settle(window);
-            Require(!host.ModelView.CadAssistantBar.IsVisible,
-                "R2-01: second RunCommand('assistant.cad') in CAD must collapse CadAssistantBar");
+            Require(!host.ModelView.GuidedSidebar.IsVisible,
+                "R2-01: second RunCommand('assistant.cad') in CAD must collapse the guided sidebar");
         }
         finally
         {
@@ -853,7 +854,7 @@ public static class Wave11AiUiTests
                     "R2-03: AcceptButton must re-enable after refreshing over current revision");
                 dlg.Accept();
                 Require(dlg.Accepted, "R2-03: Accept() must succeed after refreshing over current revision");
-                var commit = Pump(controller.ApplyAssistantGeometryEditAsync(freshExec.Validation!.GeometryEdit!));
+                var commit = Pump(controller.AssistantComponent.ApplyGeometryEditAsync(freshExec.Validation!.GeometryEdit!));
                 Require(commit is CommitOutcome.Committed, $"R2-03: Applying refreshed edit failed: {commit}");
             }
             finally
@@ -1123,13 +1124,13 @@ public static class Wave11AiUiTests
             Require(Need<TextBox>(setupView, "LanguagePromptBox").IsEnabled && Need<Button>(setupView, "LanguageSubmitButton").IsEnabled,
                 "R2-08: ShellHost.OnAssistantStateChanged must refresh SetupView immediately when key/eval changes without leaving Setup");
 
-            // Metered daily cap chip on AssistantPromptBar (CAD & Experiment) and Run.
+            // Metered daily cap chip on the guided sidebar (CAD), the Experiment bar and Run.
             controller.EnterCad();
-            host.ModelView.ToggleCadAssistantBar();
+            host.ModelView.ToggleGuidedSidebar();
             Settle(window);
-            var cadUsageChip = host.ModelView.CadAssistantBar.FindControl<TextBlock>("UsageChipText");
+            var cadUsageChip = host.ModelView.GuidedSidebar.FindControl<TextBlock>("UsageChipText");
             Require(cadUsageChip is not null && cadUsageChip.Text == "Used 0/50 today",
-                $"R2-08: AssistantPromptBar must show metered daily cap chip 'Used 0/50 today', got '{cadUsageChip?.Text}'");
+                $"R2-08: the guided sidebar must show metered daily cap chip 'Used 0/50 today', got '{cadUsageChip?.Text}'");
 
             controller.EnterRun();
             Settle(window);
