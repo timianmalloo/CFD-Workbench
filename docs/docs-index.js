@@ -6968,7 +6968,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1fab2adfe5857b64c6290761a687d6b9a1eeb836b6680b123921e31ac9934525"
+      "sourceSha256": "e9fdf2c4541f3fa497420e1702488407f54defc88d4edba71fcea866468f2be8"
     },
     {
       "id": "domain-experts",
@@ -7044,7 +7044,7 @@ window.DOCS_INDEX = {
       "path": "docs/reviews/forensic-review-rev1.md",
       "title": "Forensic review rev1 - architecture, feature coverage, AI-guided experience and UX at main 6dbc35bb",
       "type": "doc",
-      "status": "in-review",
+      "status": "superseded",
       "owner": "@timianmalloo",
       "phase": "review",
       "reviewBy": "2027-01-08",
@@ -7092,14 +7092,14 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e0b130e51fdf6e1089782d2de9696fc5fc05b5dc49ac7b073663d8f8af950a8d"
+      "sourceSha256": "19c9d6aee6c92f475155d87d5c35f887a5fe242b6e05583b08a552738909545e"
     },
     {
       "id": "forensic-review-rev1-backlog",
       "path": "docs/backlog/forensic-review-rev1.md",
       "title": "Backlog - forensic review rev1 (FR-001..FR-048) and proposed waves",
       "type": "doc",
-      "status": "proposed",
+      "status": "superseded",
       "owner": "@timianmalloo",
       "phase": "review",
       "reviewBy": "2027-01-08",
@@ -7133,7 +7133,85 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "be8e83b55b4628cb705a91c9681f9e7f95f8d3346c5a3f4684fc22da14cfbd29"
+      "sourceSha256": "0294a97a975c045a3f60cbea892b9ed05b83493bcd167162dbcf0977aec52dd9"
+    },
+    {
+      "id": "forensic-review-rev2",
+      "path": "docs/reviews/forensic-review-rev2.md",
+      "title": "Forensic review rev2 - where the Ruling 310 loop stood after the host reboot (main ebc1d036 to 254ccf75)",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "review",
+      "reviewBy": "2027-01-08",
+      "reviewSuggested": [],
+      "summary": "A delta forensic review taken on 2026-12-09, after a host reboot killed the owner session of the Ruling 310 loop and its two live tracks. It reconstructs where every track stopped and gives the status of rev1's 48 items at main ebc1d036: 6 closed or struck, 13 partial, 4 in flight, 12 deferred, 13 open. It finds main's CI red for three pushes (a guard that only CI ran; fixed at 254ccf75) and records 11 new items, FR-049..FR-059. Verdict: the loop can resume. The W6 3D wing case is the largest open risk: every meshing route so far fails at the sharp trailing edge.",
+      "tags": [
+        "forensic-review",
+        "coordination",
+        "reboot",
+        "baseline",
+        "ci",
+        "w4",
+        "w6",
+        "worktrees"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev1",
+          "rel": "supersedes"
+        },
+        {
+          "to": "forensic-review-rev2-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-guided-ai-assistant",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "cf75be43575e56f8dc20d6c055d4523daa15db7c625e3d688bcd61200e5176f6"
+    },
+    {
+      "id": "forensic-review-rev2-backlog",
+      "path": "docs/backlog/forensic-review-rev2.md",
+      "title": "Backlog - forensic review rev2 (status of FR-001..FR-048; new FR-049..FR-059)",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "review",
+      "reviewBy": "2027-01-08",
+      "reviewSuggested": [],
+      "summary": "The rev2 backlog, taken on 2026-12-09 after the host reboot. It holds the per-item status of rev1's FR-001..FR-048 at main ebc1d036 (6 closed or struck, 13 partial, 4 in flight, 12 deferred, 13 open) and 11 new items, FR-049..FR-059 (1 fixed, 3 P1, 5 P2, 2 P3). The largest new risk is FR-057: no 3D meshing route passes the gate at the wing's sharp trailing edge. New items are proposed until triage, except FR-049, which the loop fixed at 254ccf75.",
+      "tags": [
+        "backlog",
+        "forensic-review",
+        "coordination",
+        "ci",
+        "w4",
+        "w6"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev2",
+          "rel": "refines"
+        },
+        {
+          "to": "forensic-review-rev1-backlog",
+          "rel": "supersedes"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "fcb068ad3520dafd8fa2b85775feedd8432add827c0f7b0682c24959621d29f8"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -11268,7 +11346,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c90ef79dedc17d227781ce7e33b3128d0cb2e84b2d34c7aad79af453fdc438ad"
+      "sourceSha256": "01a7512931f980c30a828c37f9dccc1df62d9964eb5fd3ec922b7424f24903c3"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -13651,7 +13729,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9ec03e0e36545d41dc502fab00affd6805a97bbd3fe520af0ef056347a8d2d3b"
+      "sourceSha256": "b46a696076acedc793e59e583b608c9564c73b37889bd518ccc729039c6a3108"
     },
     {
       "id": "coordination-pc-kickoff",
@@ -23428,6 +23506,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "542e8cec70353c39f012d4ec1f8c35859ea845f695c1debf5e389e808fde975a"
     },
     {
+      "id": "proof-w4-guided-desktop",
+      "path": "docs/proof/w4-guided-desktop/README.md",
+      "title": "W4 track E: the guided assistant on the Desktop product path",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-e-guided-desktop",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Red-first ledger for track E: the AssistantComponent out of the controller, the guided sidebar as the single CAD entry point, the consent preview's refusal marks, the FR-020 copy scan, and the story checks.",
+      "tags": [
+        "w4",
+        "guided-assistant",
+        "desktop",
+        "red-first"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w4-guided-core",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "0be7e9df0f4bcec97cea2a42b509f007c5e330f0b9f6298d4a81fb25a89fea14"
+    },
+    {
       "id": "proof-w4-guided-engine",
       "path": "docs/proof/w4-guided-engine/README.md",
       "title": "W4 track D2: the next-action engine, the guided service, and the geometry review's open findings",
@@ -23524,7 +23632,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c950d32a9fa1e9d27002e71dabc19ed10ea6a69e7a9f85767a76baa65146744d"
+      "sourceSha256": "58f6dc228877bd5965d61703c494ea174321febb16264cc0f7848d62cf44a809"
     },
     {
       "id": "proof-wdf-red-first",
@@ -28203,7 +28311,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    openCad([Area 2 CAD Open<br/>Accepted Revision r4]) --> keyGate{BYOK Key Set &<br/>AI-06 v3 Eval Receipt?}\n\n    keyGate -->|No Key| noKey[Sidebar: Honest AI-01 Card<br/>Zero Canvas Tooltips<br/>Manual CAD 100% Active]\n    noKey -->|Configure key| settings[Assistant Settings + AI-06 Eval] --> keyGate\n\n    keyGate -->|Unevaluated Model| evalLock[AI-06 Lockout Banner<br/>Run Eval Suite v3] --> settings\n\n    keyGate -->|Ready| hydrate[Hydrate Tier-0 GuideContextSnapshot<br/>Rank Priority Next Steps 0 tokens<br/>Optional Contextual Tooltips Ready]\n\n    hydrate --> userPath{User Action}\n\n    userPath -->|Click Next Action or<br/>Tooltip Coachmark| tipChoice{Action on Hint}\n    tipChoice -->|Open manually| manualFocus[Focus Exact Property Grid Row<br/>or Switch Area via Rail]\n    tipChoice -->|Ask AI why| qaConsent\n    tipChoice -->|Do with AI| prefillEdit[Prefill Edit Wing Dialog] --> editConsent\n\n    userPath -->|Ask Question in Ask Tab| qaConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    qaConsent -->|Declined / Cap / Error| netErr[Inline Actionable Error<br/>Manual CAD Untouched]\n    qaConsent -->|Approved| qaEval[BYOK Answer + AI-03 Numeral Check<br/>+ LAB-01 Lint + KB Citations]\n    qaEval -->|Ungrounded Numeral or LAB-01 Hit| qaWithheld[Withheld Banner COPY-906<br/>Local Readouts Remain Visible]\n    qaEval -->|Passed| qaShown[Render Grounded Answer<br/>with Cited Metric & KB Chips]\n\n    userPath -->|Submit CAD Edit Prompt<br/>e.g. Round tip / AR 10 / Lift / Sweep| editConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    editConsent -->|Declined / Cap / Error| netErr\n    editConsent -->|Approved| compile[BYOK -> CadEditIntentPlan<br/>Tier-0 Core Compile + Geometry.Assess<br/>+ TipChord + Local Physics Check]\n\n    compile -->|Refused: DSL-TIP-CORNER-BOUNDS /<br/>DSL-TIP-CHORD-MIN / DSL-EDGES-CROSS| refused[Refusal Banner + Exact Bound<br/>+ 1-Click Feasible Repair Link<br/>r4 Byte-Identical · Apply Disabled]\n    refused -->|Click Use Max Feasible| compile\n    refused -->|Discard| hydrate\n\n    compile -->|Geometry Checked| preview[Live Canvas Ghost vs Proposed Morph<br/>+ Before->After Property Diff<br/>+ Hold Policy / Trade-off Disclosures]\n    preview --> driftCheck{Did Base Revision<br/>Move Manually?}\n    driftCheck -->|Yes: Base Drift| driftBanner[Apply Disabled COPY-904<br/>Offer Refresh Over Current rN]\n    driftBanner -->|Refresh| compile\n    driftCheck -->|No| decision{User Decision}\n    decision -->|Discard| discard[Clear Preview Overlay<br/>r4 Unchanged · 0 Undo Added]\n    decision -->|Apply Change| commit[Commit r5 Atomically 1 Undo Step<br/>Update Properties & Recompute Guide Hints]\n    commit --> undoCheck{User Clicks Undo / Ctrl+Z?}\n    undoCheck -->|Yes| revert[Restore Byte-Identical r4<br/>incl. the Base FoilDSL Header]\n    undoCheck -->|No| hydrate"
         }
       ],
-      "sourceSha256": "48cecf29f88fc6867bd47d58d6d0c4bef78a572a31c89081d4c5b7eeafd21d0b"
+      "sourceSha256": "8c333d64836df7a9b3f906e95c5b0eadaf04ec67dad522da5591bd5911784d99"
     },
     {
       "id": "spec-rounded-wing-tips",
@@ -28752,12 +28860,12 @@ window.DOCS_INDEX = {
       "artifactId": "spec-foildsl"
     },
     {
-      "id": "surface-backlog-forensic-review-rev1",
-      "path": "docs/backlog/forensic-review-rev1.html",
-      "title": "Forensic Review Rev1",
+      "id": "surface-reviews-forensic-review-rev2",
+      "path": "docs/reviews/forensic-review-rev2.html",
+      "title": "Forensic Review Rev2",
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
-      "artifactId": "forensic-review-rev1-backlog"
+      "artifactId": "forensic-review-rev2"
     },
     {
       "id": "surface-mockups-group-move-node-m",
@@ -29151,5 +29259,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "c3fd90dcfbe3a885148fb3776c6674f649badc3793fe88dfe66daa2db65ba7b0"
+  "graphSha256": "65a0df4727bf06a4948ce0b21890ed82c5a9570d07a0d2ebea106623811b2e57"
 };
