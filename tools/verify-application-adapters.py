@@ -290,10 +290,10 @@ def asset_roots() -> dict[str, dict[str, object]]:
 
 def binary_hashes(receipt: dict) -> dict[str, str]:
     result = {}
-    for runtime in ("osx-arm64", "win-x64"):
+    for runtime in ("win-x64", "win-arm64"):
         for project in ("CfdWorkbench.Desktop", "CfdWorkbench.Cli"):
             output = pathlib.Path(receipt["publish"][f"{project}-{runtime}"])
-            for name in (project + ".dll", project + (".exe" if runtime == "win-x64" else ""),
+            for name in (project + ".dll", project + ".exe",
                          "CfdWorkbench.Core.dll", "CfdWorkbench.Persistence.dll"):
                 path = output / name
                 if path.is_file():
@@ -506,21 +506,20 @@ def main() -> int:
             for key in smoke_selectors:
                 ENV.pop(key, None)
                 RECORDED_ENV.pop(key, None)
-        for runtime in ("osx-arm64", "win-x64"):
+        for runtime in ("win-x64", "win-arm64"):
             for project in ("CfdWorkbench.Desktop", "CfdWorkbench.Cli"):
                 require_step(receipt, f"publish-{project}-{runtime}", ["dotnet", "publish",
                     f"src/{project}/{project}.csproj", "-c", "Release", "-r", runtime,
                     "--self-contained", "true", *COMMON], timeout=900)
                 output = publish_dir(project, runtime)
                 receipt["publish"][f"{project}-{runtime}"] = str(output)
-                runtime_file = output / ("libcoreclr.dylib" if runtime == "osx-arm64" else "coreclr.dll")
+                runtime_file = output / "coreclr.dll"
                 if not runtime_file.is_file():
                     raise RuntimeError(f"self-contained runtime missing: {runtime_file}")
             output = publish_dir("CfdWorkbench.Desktop", runtime)
             target = SCRATCH / "packages" / runtime
             require_step(receipt, f"package-{runtime}", [sys.executable, "tools/package-application.py",
-                "--build-dir", str(output), "--output-dir", str(target),
-                "--platform", "macos" if runtime == "osx-arm64" else "windows"])
+                "--build-dir", str(output), "--output-dir", str(target)])
             receipt["packages"][runtime] = str(target)
         receipt["assetRootsFinal"] = asset_roots()
         receipt["binarySha256"] = binary_hashes(receipt)

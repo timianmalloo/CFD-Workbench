@@ -338,7 +338,7 @@ public static class SectionStrip
                     return new($"Section changed. {largest}", null);
                 string stations = ReplaceStations(controller, import.Stations);
                 string source = string.IsNullOrWhiteSpace(controller.LastReplaceName) ? "the section" : controller.LastReplaceName;
-                string undo = OperatingSystem.IsMacOS() ? "⌘Z" : "Ctrl+Z";
+                const string undo = "Ctrl+Z";
                 return new(
                     $"Replaced {stations} with {source}. Fit {ReplaceMicrons(controller, import)} µm (limit 10 µm). {undo} puts the old section back.",
                     null);

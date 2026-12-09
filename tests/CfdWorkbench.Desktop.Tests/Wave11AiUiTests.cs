@@ -489,7 +489,7 @@ public static class Wave11AiUiTests
                 Require(!bodyScroller.IsVisualAncestorOf(noAssistNote),
                     "R2-31 (C9.1): NoAssistantNoteText must sit in footer-left slot outside BodyScrollViewer");
                 Require(!footerButtons.IsVisualAncestorOf(noAssistNote),
-                    "C9.1: NoAssistantNoteText must be a sibling of FooterButtons (never inside FooterButtons, which clears children on macOS)");
+                    "C9.1: NoAssistantNoteText must be a sibling of FooterButtons (never inside FooterButtons)");
                 Require(ReferenceEquals(noAssistNote.Parent, footerButtons.Parent) &&
                         Grid.GetColumn(noAssistNote) == 0 && Grid.GetColumn(footerButtons) == 1,
                     "C9.1: NoAssistantNoteText must sit in Grid Col 0 beside FooterButtons in Grid Col 1");

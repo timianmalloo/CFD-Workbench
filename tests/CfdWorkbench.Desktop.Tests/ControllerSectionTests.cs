@@ -647,7 +647,7 @@ public static class ControllerSectionTests
             if (microns > 10)
                 throw new InvalidOperationException($"fit {microns.ToString("0.00", Inv)} µm was over the 10 µm limit");
             string fit = microns.ToString("0.00", Inv);
-            string undo = OperatingSystem.IsMacOS() ? "⌘Z" : "Ctrl+Z";
+            string undo = "Ctrl+Z";
             string text = host.StatusStrip.Text ?? "";
             string expected = $"Replaced Root and Tip with NACA 0012. Fit {fit} µm (limit 10 µm). {undo} puts the old section back.";
             if (text != expected)

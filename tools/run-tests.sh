@@ -9,7 +9,7 @@
 # A project that passes without one succeeded test fails: an exit code is not a result. Python suites under tests/test_*.py
 # run afterwards when any exist. Exit 0 when everything passed, 1 otherwise.
 #
-# TMPDIR is set to a directory under the repository because the store tests refuse symlinked paths and macOS /tmp is one.
+# TMPDIR is set to a directory under the repository because the store tests refuse symlinked paths and a temp root can be one.
 set -uo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 cd "$root"
@@ -80,7 +80,7 @@ done
 # The run summary dotnet test prints: "  total: N", "  failed: N", "  succeeded: N", "  skipped: N" on their own lines here, or
 # on one "Test summary: total: N, failed: N, …" line; the key may follow a colour code, so the codes and CRs are dropped first.
 # On CI the failed-test lines are colour-coded too, so the failure printout reads the plain text as well (2026-12-03: a
-# macOS failure printed no test name because "^failed " never matched "\033[31mfailed ").
+# CI failure printed no test name because "^failed " never matched "\033[31mfailed ").
 plain() { tr -d '\r' < "$1" | sed "s/$(printf '\033')\[[0-9;]*[A-Za-z]//g"; }
 count() { plain "$1" | sed -n "s/^\(.*[^A-Za-z]\)\{0,1\}$2: *\([0-9][0-9]*\).*/\2/p" | tail -1; }
 failures_of() { plain "$1" | grep -E -A3 '^[[:space:]]*(failed|error) [A-Za-z]' || true; }

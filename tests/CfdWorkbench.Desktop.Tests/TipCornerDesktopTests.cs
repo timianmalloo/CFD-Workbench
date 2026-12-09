@@ -585,7 +585,7 @@ public static class TipCornerDesktopTests
     {
         var controller = new WorkbenchController();
         Pump(controller.OpenExampleAsync());
-        var window = new MainWindow(new PreferenceStore(TestTemp.NewDirectory("held-drag-prefs-"), () => new ProjectStore()), null, controller);
+        var window = new MainWindow(new PreferenceStore(TestTemp.NewDirectory("held-drag-prefs-"), () => new ProjectStore()), controller);
         try
         {
             window.Show();
@@ -734,7 +734,7 @@ public static class TipCornerDesktopTests
     {
         var controller = new WorkbenchController();
         Pump(controller.OpenExampleAsync());
-        var window = new MainWindow(new PreferenceStore(TestTemp.NewDirectory("pane-writes-prefs-"), () => new ProjectStore()), null, controller);
+        var window = new MainWindow(new PreferenceStore(TestTemp.NewDirectory("pane-writes-prefs-"), () => new ProjectStore()), controller);
         var recorder = new WriteRecorder();
         string? capturePath = Environment.GetEnvironmentVariable("CFD_PANE_CAPTURE");
         var capture = capturePath is null ? null : new StringBuilder();
@@ -838,7 +838,7 @@ public static class TipCornerDesktopTests
     {
         var controller = new WorkbenchController();
         Pump(controller.OpenExampleAsync());
-        var window = new MainWindow(new PreferenceStore(TestTemp.NewDirectory("frame-reads-prefs-"), () => new ProjectStore()), null, controller);
+        var window = new MainWindow(new PreferenceStore(TestTemp.NewDirectory("frame-reads-prefs-"), () => new ProjectStore()), controller);
         var rows = new List<string>();
         var failures = new List<string>();
         int inFrame = 0;

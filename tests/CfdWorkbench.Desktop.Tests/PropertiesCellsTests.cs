@@ -782,7 +782,7 @@ public static class PropertiesCellsTests
         {
             // DPI-A: a content-sized input sums border, padding and line, each rounded to a device pixel, and lands under 24 DIP
             // at a fractional scale (35 px = 23.33 DIP at 150 %). Declaring the 24 DIP floor keeps rounding from shaving it.
-            // No forced-scale hook exists on the Mac, so this asserts the declaration; the PC run proves the rendered height.
+            // No forced-scale hook exists here, so this asserts the declaration; the PC run proves the rendered height.
             var anchor = MakeAnchor(controller);
             var handle = controller.Planform!.Trailing.Points.First(point => point.AnchorId == anchor.Id);
             var low = new List<string>();
@@ -1006,7 +1006,7 @@ public static class PropertiesCellsTests
 
     // ---------------- helpers ----------------
 
-    /// <summary>A fresh preference root under the run TMPDIR, with the macOS /tmp link resolved (the store refuses links).</summary>
+    /// <summary>A fresh preference root under the run TMPDIR, with any link resolved (the store refuses links).</summary>
     private static string TempRoot()
     {
         return TestTemp.NewDirectory("tsp-");

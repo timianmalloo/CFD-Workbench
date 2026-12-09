@@ -304,7 +304,7 @@
         }
       }
     },
-    "net10.0/osx-arm64": {
+    "net10.0/win-arm64": {
       "Avalonia.Angle.Windows.Natives": {
         "type": "Transitive",
         "resolved": "2.1.25547.20250602",

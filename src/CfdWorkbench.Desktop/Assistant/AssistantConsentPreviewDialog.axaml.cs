@@ -31,7 +31,6 @@ public partial class AssistantConsentPreviewDialog : Window
     {
         InitializeComponent();
         Icon = App.AppIcon;
-        OrderFooterButtons();
         CancelButton.Click += (_, _) => Close();
         RetryButton.Click += (_, _) => { };
         EditPromptButton.Click += (_, _) => RequestEditPrompt();
@@ -69,7 +68,6 @@ public partial class AssistantConsentPreviewDialog : Window
         BaseDriftText.Text = AssistantCopy.BaseRevisionDriftNotice;
         BusyStatusText.Text = AssistantCopy.SendingToModelStatus;
 
-        OrderFooterButtons();
         BindConsentStep(this.prepared);
 
         SendButton.Click += async (_, _) => await SendAsync();
@@ -465,14 +463,4 @@ public partial class AssistantConsentPreviewDialog : Window
         return [];
     }
 
-    private void OrderFooterButtons()
-    {
-        if (OperatingSystem.IsMacOS())
-        {
-            FooterButtons.Children.Clear();
-            FooterButtons.Children.Add(CancelButton);
-            FooterButtons.Children.Add(SendButton);
-            FooterButtons.Children.Add(AcceptButton);
-        }
-    }
 }

@@ -14,7 +14,7 @@ for _stream in (sys.stdout, sys.stderr):  # cp1252 Windows consoles (verify-port
 
 ROOT = Path(__file__).resolve().parents[1]
 # The umask- and native-sensitive checks: every check in the four store test files. They are the only Core
-# checks that create files, read CFD_TEST_UMASK, load libcfd_store, or depend on owner-only file modes.
+# checks that create files, read CFD_TEST_UMASK, or depend on owner-only file modes.
 STORE_TESTS = ROOT / "tests/CfdWorkbench.Core.Tests/ProjectStoreTests.cs"
 STORE_TEST_FILES = (
     STORE_TESTS,
@@ -33,7 +33,7 @@ STORE_PREFIXES = ("Store_", "NativePrimitive_",
 SENSITIVE = re.compile(r"\bFile\.(?!ReadAll(?:Bytes|Text)\b)|\bDirectory\.(?!(?:EnumerateFiles|GetFiles)\b)|\bFileStream\b|\bFileInfo\b|GetTempPath"
                        r"|GetEnvironmentVariable|DllImport|LibraryImport|\bProjectStore\b"
                        r'|(?<!InternalsVisibleTo\(")CfdWorkbench\.Persistence')
-# WindowsProjectStoreTests.cs runs only on Windows (ProjectStoreTests.cs:12), never under the macOS umask runs
+# WindowsProjectStoreTests.cs runs only on Windows (ProjectStoreTests.cs:12), never under the umask runs
 # (Rulings 137, 145); its checks are the PC's Windows store qualification.
 PARTITION_EXEMPT = {path.name for path in STORE_TEST_FILES} | {"IdentityTests.cs", "WindowsProjectStoreTests.cs"}
 

@@ -435,7 +435,7 @@ public static partial class PlanCanvasTests
         DesktopChecks.Check("Plan_BracketKeys_MoveBetweenPoints_InTargetOrder", () =>
         {
             // DR-NAV-1: ] and [ walk the target order (LE root to tip, TE root to tip, then the station chips) and stop at the
-            // ends. They are the OEM bracket keys, which are the same keys on macOS and Windows layouts.
+            // ends. They are the OEM bracket keys, which are the same keys on every layout.
             using var fixture = new PlanFixture();
             var plan = fixture.Controller.Planform!;
             var order = plan.Leading.Points.Concat(plan.Trailing.Points).Select(point => point.Id).ToList();
@@ -998,7 +998,7 @@ public static partial class PlanCanvasTests
     /// <summary>
     /// Review captures of the built app (CFDW_PVU_CAPTURE=&lt;dir&gt;): the approved mockup's six screens
     /// (docs/mockups/planform-point-verbs.html) in a 1280 × 800 window, light and dark. A context menu is a separate
-    /// popup window, so it is drawn over the window capture at its own position. The macOS Edit menu is native and
+    /// popup window, so it is drawn over the window capture at its own position. The native Edit menu
     /// cannot be rendered here: its rows as built are written to edit-menu.txt. Off by default; never part of the gate.
     /// </summary>
     private static void Capture()
@@ -1344,8 +1344,8 @@ public static partial class PlanCanvasTests
 
         DesktopChecks.Check("PlanCanvas_SecondaryClickPoint_SelectsAndOpensPointMenu", () =>
         {
-            // D-3 (docs/reviews/m12b-native.md §3.1, design §11.3 Point type row): Control-click is a secondary click on
-            // macOS; it and right-click select the point and open its menu. Shift+F10 and the menu key do the same.
+            // D-3 (docs/reviews/m12b-native.md §3.1, design §11.3 Point type row): right-click selects the point and opens
+            // its menu. Shift+F10 and the menu key do the same.
             using var fixture = new PlanFixture();
             var controls = fixture.Controller.Planform!.Trailing.Points.Where(p => p.Role == PointRole.Control).ToArray();
             var point = controls[0];
@@ -1367,8 +1367,7 @@ public static partial class PlanCanvasTests
             void Close(ContextMenu menu) { menu.Close(); fixture.Settle(); }
             fixture.Press(other);
             fixture.Press(point, KeyModifiers.Control);
-            if (OperatingSystem.IsMacOS()) Close(Open("Control-click"));
-            else if (fixture.Controller.Selection is not Selection.Points { Items.Count: 2 })
+            if (fixture.Controller.Selection is not Selection.Points { Items.Count: 2 })
                 throw new Exception("Ctrl-click no longer toggles on Windows");
             fixture.Press(other);
             fixture.DragAt(fixture.Canvas.ScreenPoint(point), default, MouseButton.Right, KeyModifiers.None);

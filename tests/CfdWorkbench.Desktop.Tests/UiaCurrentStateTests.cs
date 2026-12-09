@@ -60,7 +60,7 @@ public static unsafe class UiaCurrentStateTests
 
     private static void WithWindow(Action<IntPtr, WorkbenchController> body)
     {
-        var window = new MainWindow(null, macOS: false) { Width = 1280, Height = 800, RequestedThemeVariant = ThemeVariant.Light };
+        var window = new MainWindow(null) { Width = 1280, Height = 800, RequestedThemeVariant = ThemeVariant.Light };
         current = window;
         try
         {

@@ -23,7 +23,6 @@ public partial class CadHandoffDialog : Window
         TitleText.Text = NotebookCopy.CadHandoffDialogTitle;
         ConfirmButton.Content = NotebookCopy.ConfirmOpenInCadButton;
         StayButton.Content = NotebookCopy.StayInNotebookButton;
-        OrderFooterButtons();
 
         StayButton.Click += (_, _) =>
         {
@@ -92,13 +91,4 @@ public partial class CadHandoffDialog : Window
         ConfirmButton.Classes.Set("disabled", !certified);
     }
 
-    private void OrderFooterButtons()
-    {
-        if (OperatingSystem.IsMacOS())
-        {
-            FooterButtons.Children.Clear();
-            FooterButtons.Children.Add(StayButton);
-            FooterButtons.Children.Add(ConfirmButton);
-        }
-    }
 }

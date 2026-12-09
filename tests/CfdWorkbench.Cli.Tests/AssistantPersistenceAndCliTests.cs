@@ -55,10 +55,10 @@ internal static class AssistantPersistenceAndCliTests
             if (envRead.Succeeded || !string.IsNullOrEmpty(envRead.Secret))
                 throw new Exception("ReadKey fell back to environment variable!");
 
-            if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+            if (OperatingSystem.IsWindows())
             {
                 if (!store.IsSupported)
-                    throw new Exception("Expected OsCredentialStore.IsSupported == true on Windows/macOS.");
+                    throw new Exception("Expected OsCredentialStore.IsSupported == true on Windows.");
 
                 // Reject empty, whitespace, control characters, and > 2560-byte blobs (C1, M-RUN-1).
                 if (store.WriteKey(AssistantProviderKind.Anthropic, "").Succeeded)

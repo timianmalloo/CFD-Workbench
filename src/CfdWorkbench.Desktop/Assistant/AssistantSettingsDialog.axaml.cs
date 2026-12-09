@@ -53,13 +53,6 @@ public partial class AssistantSettingsDialog : Window
         AuditSectionHeadingText.Text = AssistantCopy.AuditSectionHeading;
         AuditEmptyText.Text = AssistantCopy.AuditEmptyNotice;
 
-        if (OperatingSystem.IsMacOS())
-        {
-            FooterButtons.Children.Clear();
-            FooterButtons.Children.Add(CloseButton);
-            FooterButtons.Children.Add(SaveSettingsButton);
-        }
-
         ProviderPicker.ItemsSource = new[]
         {
             AssistantCopy.ProviderAnthropic,

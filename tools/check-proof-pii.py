@@ -12,7 +12,7 @@ Fails any tracked text file that carries
     this machine's own name (socket.gethostname, its short form, platform.node, COMPUTERNAME on Windows),
     always checked with no setting, case-insensitively (rule hostname:own-host; Ruling 213).
     Write <host>, <machine> or %COMPUTERNAME% instead. Hits print the name masked (first two characters).
-The macOS home (/Users/<name> with no drive prefix) is out of scope and never fires.
+A home with no drive prefix (/Users/<name>) is out of scope and never fires.
 
 Ring: fast (every push), run from tools/check-docs.py. Reads tracked plus untracked, non-ignored files (GATE-BEFORE-ADD). Cost: one pass over `git ls-files`
 (measured and recorded in docs/proof/pii/red-first.md). Git history is not rewritten
@@ -36,7 +36,7 @@ from pathlib import Path
 
 from gate_files import worktree_files
 
-# A drive-letter or /mnt/<x> prefix is what separates a Windows home from the macOS one.
+# A drive-letter or /mnt/<x> prefix is what separates a Windows home from a POSIX one.
 WIN_USER = re.compile(
     r"(?:\b[A-Za-z]:|/mnt/[a-z])(?:\\\\|\\|/)+Users(?:\\\\|\\|/)+([^\\/\s\"'`<>|*?:;,)\]}]+|<[^>\s]*>)",
     re.IGNORECASE,

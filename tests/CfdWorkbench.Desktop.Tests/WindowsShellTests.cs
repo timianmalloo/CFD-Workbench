@@ -13,8 +13,8 @@ using CfdWorkbench.Persistence;
 namespace CfdWorkbench.Desktop.Tests;
 
 /// <summary>
-/// The four Windows defects of W-1 (docs/reviews/pr-3.md), proved on the Mac by forcing the non-macOS branch:
-/// <c>new MainWindow(null, macOS: false)</c> builds the shell a Windows user gets (ADR-0009 S1: the one menu table drawn
+/// The four Windows defects of W-1 (docs/reviews/pr-3.md), proved on Windows:
+/// <c>new MainWindow(null)</c> builds the shell a Windows user gets (ADR-0009 S1: the one menu table drawn
 /// in the window, Ctrl for the command key). Ring: the Desktop fast ring through the <c>--shell-window</c> mode.
 /// Cost: about 8 windows.
 /// </summary>
@@ -29,45 +29,35 @@ public static class WindowsShellTests
     {
         DesktopChecks.Check("WindowsShell_Gesture_CommandKeyMapsToControlOffMac", () =>
         {
-            var windows = NativeMenuBuilder.ParseGesture("⌘Z", macOS: false);
-            var mac = NativeMenuBuilder.ParseGesture("⌘Z", macOS: true);
+            var windows = NativeMenuBuilder.ParseGesture("⌘Z");
             if (windows?.Key != Key.Z || windows.KeyModifiers != KeyModifiers.Control)
-                throw new InvalidOperationException($"⌘Z off macOS parsed as {windows}");
-            if (mac?.Key != Key.Z || mac.KeyModifiers != KeyModifiers.Meta)
-                throw new InvalidOperationException($"⌘Z on macOS parsed as {mac}");
+                throw new InvalidOperationException($"⌘Z parsed as {windows}");
         });
 
         DesktopChecks.Check("WindowsShell_MenuBar_InWindowOffMac_AbsentOnMac", () =>
         {
-            var windows = new MainWindow(null, macOS: false);
-            var mac = new MainWindow(null, macOS: true);
+            var windows = new MainWindow(null);
             try
             {
-                windows.Show(); mac.Show();
-                Settle(windows); Settle(mac);
+                windows.Show();
+                Settle(windows);
                 var winHost = (ShellHost)windows.Content!;
-                var macHost = (ShellHost)mac.Content!;
                 if (winHost.MenuBar is null || !winHost.GetVisualDescendants().Contains(winHost.MenuBar))
                     throw new InvalidOperationException("The Windows shell has no in-window menu bar");
                 // The bar sits in the top row, above the dock. Its items are drawn only where the platform does not export the
-                // menu, so on this Mac the bar has no height and its rows are the PC's to see (docs/proof/wfx/pc-reverify.md).
+                // menu, so its rows are drawn in the window (docs/proof/wfx/pc-reverify.md).
                 if (Grid.GetRow(winHost.MenuBar) != 0 || Grid.GetRow(winHost.DockHost) < 1)
                     throw new InvalidOperationException($"Menu bar row {Grid.GetRow(winHost.MenuBar)}, dock row {Grid.GetRow(winHost.DockHost)}");
                 if (NativeMenu.GetMenu(windows)?.Items.OfType<NativeMenuItem>().Select(item => item.Header?.ToString()).SequenceEqual(
                         ["File", "Edit", "View", CommandTable.SectionMenu, "Window"]) != true)
                     throw new InvalidOperationException("The bar has no table menu to draw");
-                if (macHost.MenuBar is not null || macHost.GetVisualDescendants().OfType<NativeMenuBar>().Any())
-                    throw new InvalidOperationException("macOS has an in-window menu bar beside the system menu");
-                if (mac.KeyBindings.Count != 2 || mac.KeyBindings.Any(binding => binding.Gesture?.Key != Key.F6))
-                    throw new InvalidOperationException("macOS window carries key bindings beyond F6: " +
-                        string.Join(", ", mac.KeyBindings.Select(binding => binding.Gesture)));
             }
-            finally { windows.Close(); mac.Close(); }
+            finally { windows.Close(); }
         });
 
         DesktopChecks.Check("WindowsShell_CtrlZ_UndoesExactlyOneStep", () =>
         {
-            var window = new MainWindow(null, macOS: false);
+            var window = new MainWindow(null);
             try
             {
                 window.Show();
@@ -90,7 +80,7 @@ public static class WindowsShellTests
         });
 
         // WFX2 item 5 (PR #6): on Windows F10 left focus where it was, and Escape from a menu left focus on the menu item. The menu of
-        // a Mac window is hidden (the system bar draws it), so the keys are proved on a visible Menu in a plain window, plus
+        // a window with no in-window bar is hidden, so the keys are proved on a visible Menu in a plain window, plus
         // the wiring on a MainWindow built for the other platform.
         DesktopChecks.Check("WindowsShell_F10_FocusesMenu_EscapeReturnsFocusToOrigin", () =>
         {
@@ -129,23 +119,21 @@ public static class WindowsShellTests
 
         DesktopChecks.Check("WindowsShell_MenuBarKeys_WiredOffMacOnly", () =>
         {
-            var windows = new MainWindow(null, macOS: false);
-            var mac = new MainWindow(null, macOS: true);
+            var windows = new MainWindow(null);
             try
             {
-                windows.Show(); mac.Show();
-                Settle(windows); Settle(mac);
-                // Avalonia itself handles F10 in a window with no main Menu (a Mac window, a bare window), so Handled cannot tell the
+                windows.Show();
+                Settle(windows);
+                // Avalonia itself handles F10 in a window with no main Menu (a bare window), so Handled cannot tell the
                 // two apart; the wiring is the oracle.
                 if (((ShellHost)windows.Content!).MenuKeys is null) throw new InvalidOperationException("The Windows shell has no menu-bar key handler");
-                if (((ShellHost)mac.Content!).MenuKeys is not null) throw new InvalidOperationException("macOS has a menu-bar key handler beside the system menu");
             }
-            finally { windows.Close(); mac.Close(); }
+            finally { windows.Close(); }
         });
 
         DesktopChecks.Check("WindowsShell_Undo_StripKeepsTheUndoText_AfterSampling", () =>
         {
-            var window = new MainWindow(null, macOS: false);
+            var window = new MainWindow(null);
             try
             {
                 window.Show();
@@ -183,7 +171,7 @@ public static class WindowsShellTests
             try
             {
                 // The shell wiring MainWindow does, with a probe on each item's command before the keys are bound.
-                var menu = NativeMenuBuilder.BuildMenu(window, onAction: _ => { }, macOS: false);
+                var menu = NativeMenuBuilder.BuildMenu(window, onAction: _ => { });
                 var fired = new List<string>();
                 // A Modal row's real dialog would take every later key (CommandRow.Modal, the one flag): its keys are not pressed here.
                 var modalTitles = CommandTable.Rows.Where(row => row.Modal).Select(row => row.Title).ToHashSet(StringComparer.Ordinal);
@@ -218,14 +206,14 @@ public static class WindowsShellTests
 
         DesktopChecks.Check("WindowsShell_MenuReachableFromKeyboard_AltAndF10", () =>
         {
-            var window = new MainWindow(null, macOS: false);
+            var window = new MainWindow(null);
             try
             {
                 window.Show();
                 Settle(window);
                 var host = (ShellHost)window.Content!;
                 // Avalonia's access-key handler opens the window's main Menu on Alt and F10, and the bar draws one (a Menu). That
-                // the Menu is in the window is all a Mac can show: the key press is raw input a test cannot inject, and the bar
+                // the Menu is in the window is all a test can show: the key press is raw input a test cannot inject, and the bar
                 // draws nothing where the platform exports the menu. The PC presses Alt and F10 (docs/proof/wfx/pc-reverify.md).
                 var menu = host.MenuBar!.GetVisualDescendants().OfType<Menu>().FirstOrDefault()
                     ?? throw new InvalidOperationException("The bar holds no Menu");
@@ -237,7 +225,7 @@ public static class WindowsShellTests
 
         DesktopChecks.Check("WindowsShell_SaveRefused_ShowsMessageInStatusStrip", () =>
         {
-            var window = new MainWindow(null, macOS: false);
+            var window = new MainWindow(null);
             try
             {
                 window.Show();
@@ -252,8 +240,7 @@ public static class WindowsShellTests
                 string shown = StatusStripTests.Text(host).Text ?? "";
                 if (thrown?.Code != "DOC-TYPE" || shown != "Save failed: the file name must end in .cfdw.json (DOC-TYPE) — the previous file is intact and your changes are kept. Choose another name." || StatusStripTests.Kind(host) != "error")
                     throw new InvalidOperationException($"A thrown save showed '{shown}' (kind {StatusStripTests.Kind(host)}); threw {thrown?.Code}");
-                // A relative path is what Windows hands the POSIX-only store (a drive path does not start with '/'; Supported()
-                // also needs macOS): the store returns DOC-UNSUPPORTED-PERSISTENCE and the controller's own status reaches the strip.
+                // A relative path is what Windows hands the POSIX-only store (a drive path does not start with '/'): the store returns DOC-UNSUPPORTED-PERSISTENCE and the controller's own status reaches the strip.
                 var returned = Save(window, "foil.cfdw.json");
                 Settle(window);
                 shown = StatusStripTests.Text(host).Text ?? "";

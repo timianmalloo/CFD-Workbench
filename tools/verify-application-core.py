@@ -294,27 +294,6 @@ def main() -> None:
     # Test data belongs to this test package, not to production native-library resolution.
     shutil.copytree(ROOT / "docs/examples/foildsl", published / "docs/examples/foildsl")
     store_masks(published / "CfdWorkbench.Core.Tests.dll", "published", published)
-    environment["CFD_OWNER_STRIPPING_MASK"] = "0600"
-    owner_stripping_root = scratch / "owner-stripping-parent"
-    owner_stripping_root.mkdir(mode=0o700)
-    environment["CFD_OWNER_STRIPPING_ROOT"] = str(owner_stripping_root.resolve())
-    check = "Store_OwnerStrippingUmask_FailsClosedWithoutRepair"
-    require_passes("owner-stripping", {check},
-                   tests(published / "CfdWorkbench.Core.Tests.dll", 0o600, "owner-stripping", published, only=check))
-    del environment["CFD_OWNER_STRIPPING_MASK"]
-    del environment["CFD_OWNER_STRIPPING_ROOT"]
-    check = "Store_MissingOrUnloadableHelper_FailsClosed"
-    for variant in ("missing", "unloadable"):
-        isolated = scratch / variant
-        shutil.copytree(published, isolated)
-        helper = isolated / "libcfd_store.dylib"
-        if variant == "missing":
-            helper.unlink()
-        else:
-            helper.write_bytes(b"deliberately invalid native helper")
-        environment["CFD_NATIVE_CAPABILITY_PROBE"] = variant
-        require_passes(variant, {check},
-                       tests(isolated / "CfdWorkbench.Core.Tests.dll", 0o77, variant, isolated, only=check))
     prune_scratch(scratch)
 
 

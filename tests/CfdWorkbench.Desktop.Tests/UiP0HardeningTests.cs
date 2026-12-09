@@ -56,7 +56,7 @@ public static class UiP0HardeningTests
 
             foreach (var (theme, variant) in new[] { ("light", ThemeVariant.Light), ("dark", ThemeVariant.Dark), ("high-contrast", NativeReviewThemes.HighContrast) })
             {
-                var window = new MainWindow(null, macOS: false) { RequestedThemeVariant = variant, Width = 1280, Height = 800 };
+                var window = new MainWindow(null) { RequestedThemeVariant = variant, Width = 1280, Height = 800 };
                 try
                 {
                     window.Show();
@@ -148,7 +148,7 @@ public static class UiP0HardeningTests
             Directory.CreateDirectory(dir);
             string pathA = Path.Combine(dir, "first.cfdw.json");
             string pathB = Path.Combine(dir, "second.cfdw.json");
-            var window = new MainWindow(null, macOS: false);
+            var window = new MainWindow(null);
             try
             {
                 window.Show();
@@ -211,7 +211,7 @@ public static class UiP0HardeningTests
             string otherPath = Path.Combine(dir, "other.foil");
             File.Copy("src/CfdWorkbench.Desktop/Assets/example.foil", otherPath, overwrite: true);
 
-            var window = new MainWindow(null, macOS: false);
+            var window = new MainWindow(null);
             try
             {
                 window.Show();
@@ -280,7 +280,7 @@ public static class UiP0HardeningTests
 
         DesktopChecks.Check("UiP0_F03_CommandPalette_RoutesAllCommands_NoWindowsRow0Shift_SelectsAndDismisses", () =>
         {
-            var window = new MainWindow(null, macOS: false) { Width = 1280, Height = 800 };
+            var window = new MainWindow(null) { Width = 1280, Height = 800 };
             try
             {
                 window.Show();
@@ -369,7 +369,7 @@ public static class UiP0HardeningTests
         {
             var small = Settings.Default with { NSpanPerHalf = 4, NChord = 1, SectionEtas = null, SectionXs = null };
             var controller = new WorkbenchController(analysisMethod: new ProductWingMethod(small));
-            var window = new MainWindow(null, macOS: false, controller: controller) { Width = 1280, Height = 800 };
+            var window = new MainWindow(null, controller: controller) { Width = 1280, Height = 800 };
             try
             {
                 window.Show();
@@ -414,7 +414,7 @@ public static class UiP0HardeningTests
 
             foreach (var (name, variant) in new[] { ("light", ThemeVariant.Light), ("dark", ThemeVariant.Dark), ("high-contrast", NativeReviewThemes.HighContrast) })
             {
-                var window = new MainWindow(null, macOS: false) { RequestedThemeVariant = variant, Width = 1024, Height = 700 };
+                var window = new MainWindow(null) { RequestedThemeVariant = variant, Width = 1024, Height = 700 };
                 try
                 {
                     window.Show();
@@ -505,7 +505,7 @@ public static class UiP0HardeningTests
         {
             foreach (var (name, variant) in new[] { ("light", ThemeVariant.Light), ("dark", ThemeVariant.Dark), ("high-contrast", NativeReviewThemes.HighContrast) })
             {
-                var window = new MainWindow(null, macOS: false) { RequestedThemeVariant = variant, Width = 1280, Height = 800 };
+                var window = new MainWindow(null) { RequestedThemeVariant = variant, Width = 1280, Height = 800 };
                 try
                 {
                     window.Show();
@@ -587,7 +587,7 @@ public static class UiP0HardeningTests
 
         DesktopChecks.Check("UiP0_F17_LiveThemeSwitch_UpdatesDynamicBrushesAndCustomCanvases", () =>
         {
-            var window = new MainWindow(null, macOS: false) { RequestedThemeVariant = ThemeVariant.Light, Width = 1280, Height = 800 };
+            var window = new MainWindow(null) { RequestedThemeVariant = ThemeVariant.Light, Width = 1280, Height = 800 };
             try
             {
                 window.Show();
@@ -658,7 +658,7 @@ public static class UiP0HardeningTests
     {
         DesktopChecks.Check("UiP0_F05_SectionEditor_ModePlateAndSourceChip_DoNotOverlap", () =>
         {
-            var window = new MainWindow(null, macOS: false) { Width = 1280, Height = 800 };
+            var window = new MainWindow(null) { Width = 1280, Height = 800 };
             try
             {
                 window.Show();
@@ -890,7 +890,7 @@ public static class UiP0HardeningTests
 
         DesktopChecks.Check("UiP0_F08_F31_DeadDuplicateSectionEditorAndLegacyEditor_Deleted_PreviewAndFocusLive", () =>
         {
-            var window = new MainWindow(null, macOS: false) { Width = 1280, Height = 800 };
+            var window = new MainWindow(null) { Width = 1280, Height = 800 };
             try
             {
                 window.Show();
@@ -990,7 +990,7 @@ public static class UiP0HardeningTests
     {
         DesktopChecks.Check("UiP0_F12_F6CyclesAllLiveRegions_AndStationKeyboardWalk", () =>
         {
-            var window = new MainWindow(null, macOS: false) { Width = 1280, Height = 800 };
+            var window = new MainWindow(null) { Width = 1280, Height = 800 };
             try
             {
                 window.Show();
@@ -1074,7 +1074,7 @@ public static class UiP0HardeningTests
         DesktopChecks.Check("UiP0_F13_OsAccessibility_ModalThemePropagation_StaticExportProgress_FindAlpha", () =>
         {
             // (1) High Contrast Dock hover brush must not be identical to the #000000 background.
-            var hcWindow = new MainWindow(null, macOS: false) { RequestedThemeVariant = NativeReviewThemes.HighContrast, Width = 1024, Height = 700 };
+            var hcWindow = new MainWindow(null) { RequestedThemeVariant = NativeReviewThemes.HighContrast, Width = 1024, Height = 700 };
             try
             {
                 hcWindow.Show();
@@ -1130,7 +1130,7 @@ public static class UiP0HardeningTests
                 OsAccessibility.HighContrastOverride = () => true;
                 try
                 {
-                    var autoHc = new MainWindow(null, macOS: false);
+                    var autoHc = new MainWindow(null);
                     try
                     {
                         if (autoHc.RequestedThemeVariant != NativeReviewThemes.HighContrast)
@@ -1145,7 +1145,7 @@ public static class UiP0HardeningTests
 
         DesktopChecks.Check("UiP0_F14_AtSemantics_DockCloseNames_LiveRegions_ExportLabeledBy_SectionPeers_PointsSpeech", () =>
         {
-            var window = new MainWindow(null, macOS: false) { Width = 1280, Height = 800 };
+            var window = new MainWindow(null) { Width = 1280, Height = 800 };
             try
             {
                 window.Show();

@@ -108,9 +108,7 @@ public static class FolderRefusalDialogTests
                 "3. Use Save As to keep your current work in a different folder, or choose Clear unfinished save, then Save."]), "steps: " + string.Join(" | ", steps));
             Need(allTexts[4] == "This folder stays blocked until the unfinished save is cleared.", $"blocked sentence '{allTexts[4]}'");
             var buttonLabels = allButtons.Select(button => (string?)button.Content).ToArray();
-            string[] expectedOrder = OperatingSystem.IsMacOS()
-                ? ["Cancel", "Clear unfinished save…", "Save As…"]
-                : ["Save As…", "Clear unfinished save…", "Cancel"];
+            string[] expectedOrder = ["Save As…", "Clear unfinished save…", "Cancel"];
             Need(buttonLabels.SequenceEqual(expectedOrder), "buttons: " + string.Join(" | ", buttonLabels));
             allButtons.Single(b => (string?)b.Content == "Cancel").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             Await(pending);

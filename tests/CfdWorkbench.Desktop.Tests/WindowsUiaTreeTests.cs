@@ -63,7 +63,7 @@ public static unsafe class WindowsUiaTreeTests
 
     private static void ProbeAllSurfaces()
     {
-        var window = new MainWindow(null, macOS: false) { Width = 1280, Height = 800, RequestedThemeVariant = ThemeVariant.Light };
+        var window = new MainWindow(null) { Width = 1280, Height = 800, RequestedThemeVariant = ThemeVariant.Light };
         try
         {
             window.Show();

@@ -5,7 +5,7 @@ namespace CfdWorkbench.Desktop.Tests;
 
 /// <summary>
 /// DPI-A: layout places edges on whole device pixels, so a DIP comparison cannot be tighter than one device pixel at a
-/// fractional render scale (1 / 1.5 = 0.667 DIP). The Mac runs at 1 and 2, where the old tolerance holds exactly.
+/// fractional render scale (1 / 1.5 = 0.667 DIP). The reference run is at 1 and 2, where the old tolerance holds exactly.
 /// </summary>
 public static class DevicePixel
 {

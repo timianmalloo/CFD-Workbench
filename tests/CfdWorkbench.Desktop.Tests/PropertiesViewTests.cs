@@ -590,7 +590,7 @@ public static class PropertiesViewTests
             Select(controller, window, point);
             var copied = new List<string>();
             host.Properties.ClipboardWriter = text => { copied.Add(text); return Task.CompletedTask; };
-            var command = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+            var command = KeyModifiers.Control;
             var aft = Need<TextBox>(host.Properties, "PointAftInput");
             aft.Focus(NavigationMethod.Tab);
             Key(aft, Avalonia.Input.Key.C, command | KeyModifiers.Shift);

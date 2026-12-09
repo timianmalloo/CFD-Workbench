@@ -1,0 +1,29 @@
+# One `path-prefix | reason` per line (tools/check-no-macos.py). Every hit under a prefix is allowed for the reason given.
+src/CfdWorkbench.Desktop/Styles.axaml | owned by B (Ruling 310 plan, G6): the OnPlatform macOS= lines at :174,184 keep only their Windows value
+src/CfdWorkbench.Core/SolverSetup/ | owned by C (SetupOs.MacOs and its routes leave with C's join)
+src/CfdWorkbench.Analysis/SolverSetup/ | owned by C (MacSetupAdapters, HostSurvey, projection leave with C's join)
+src/CfdWorkbench.Analysis/CfdRun/ | owned by C (the substrate's macOS notes)
+src/CfdWorkbench.Analysis/Results/ParaViewHandoff.cs | owned by C
+src/CfdWorkbench.Cli/CfdRunVerb.cs | owned by C
+tests/CfdWorkbench.Analysis.Tests/SolverSetupAdapterTests.cs | owned by C (SolverSetup tests)
+tests/CfdWorkbench.Analysis.Tests/SolverLauncherSecurityTests.cs | owned by C (launcher tests)
+tests/CfdWorkbench.Core.Tests/SolverSetupSelectorTests.cs | owned by C (SolverSetup tests)
+tests/CfdWorkbench.Analysis.Tests/NeuralFoilTests.cs | provenance: the platform a recorded measurement came from; the golden does not change (Ruling 300)
+tests/CfdWorkbench.Analysis.Tests/StripFixtureTests.cs | provenance: the platform a recorded measurement came from; the golden does not change (Ruling 300)
+tests/CfdWorkbench.Analysis.Tests/TeFloorLabelTests.cs | provenance: the platform a recorded hash came from; the hash does not change (Ruling 300)
+tests/CfdWorkbench.Analysis.Tests/Fixtures/ | provenance: header of a recorded golden; a golden may not change (Ruling 300)
+tests/CfdWorkbench.Core.Tests/Fixtures/ | provenance: header of a recorded golden; a golden may not change (Ruling 300)
+src/CfdWorkbench.Desktop/packages.lock.json | transitive NuGet package names (SkiaSharp and HarfBuzzSharp NativeAssets.macOS, pulled in by Avalonia.Skia); no osx RID or target remains
+src/CfdWorkbench.Desktop/Shell/CommandTable.cs@⌘ | the command table's gesture notation; NativeMenuBuilder.ParseGesture maps the command-key glyph to Control
+src/CfdWorkbench.Desktop/Shell/NativeMenuBuilder.cs@⌘ | the parser of that notation (maps the glyph to Control)
+src/CfdWorkbench.Desktop/Shell/ShellHost.cs@⌘ | comment shorthand for the Control chord of the same table row
+src/CfdWorkbench.Desktop/Shell/WorkspacePresets.cs@⌘ | comment shorthand for the Control chord of the same table row
+src/CfdWorkbench.Desktop/ElevationView.cs@⌘ | comment shorthand for the Control chord of the same table row
+src/CfdWorkbench.Desktop/Panes/PropertiesPane.axaml.cs@⌘ | comment shorthand for the Control chord (the text itself says Ctrl on Windows)
+src/CfdWorkbench.Desktop/WorkbenchController.cs@⌘ | owned by B: the rebuild status line prints the glyph to a Windows user where Ctrl+Z is meant (a user-visible defect, reported to the owner)
+tests/CfdWorkbench.Desktop.Tests/@⌘ | gesture-notation inputs to NativeMenuBuilder.ParseGesture and comments naming the same table rows
+src/CfdWorkbench.Core/RecipeSeeder.cs@Mac | MAC is the mean aerodynamic chord, not an operating system
+src/CfdWorkbench.Core/Notebook/CandidateIntentValidator.cs@Mac | MAC is the mean aerodynamic chord, not an operating system
+tests/CfdWorkbench.Core.Tests/TipCornerTests.cs@Mac | MAC is the mean aerodynamic chord, not an operating system
+tests/CfdWorkbench.Core.Tests/RecordPathTests.cs@Mac | provenance: the committed project bytes were written on a Mac; the bytes do not change (Ruling 300)
+tools/check-proof-pii.py@Mac | a fixture banner string the PII self-test must keep recognising
