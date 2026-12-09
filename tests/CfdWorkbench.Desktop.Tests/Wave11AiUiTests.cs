@@ -53,6 +53,7 @@ public static class Wave11AiUiTests
     {
         AssistantApplyHonestTests.Run();
         TextFieldContrastTests.Run();
+        NotebookTakeoffCellTests.Run();
         DesktopChecks.Check("AssistantSettingsDialog_KeySaveRemoveNoRestart_Ai06EvalLockout_DialogChrome200Pct", CheckSettingsDialogAndAi06);
         DesktopChecks.Check("AllSevenAreas_LoopbackByokRoundTrip_ConsentPreview_ExportNoAction_ExperimentZeroRun", CheckAllSevenAreasLoopback);
         DesktopChecks.Check("ThemeBrushes_LightDarkHighContrast_Wave10AndWave11Surfaces", CheckThemeBrushesWave10AndWave11);

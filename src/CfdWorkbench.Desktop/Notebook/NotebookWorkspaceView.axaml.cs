@@ -1367,17 +1367,30 @@ public partial class NotebookWorkspaceView : UserControl
         MetricAreaText.Text = string.Create(Inv, $"{scorecard.AreaCm2:0} cm²");
         MetricArText.Text = string.Create(Inv, $"{scorecard.AspectRatio:0.00}");
 
-        var toOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "takeoff") ?? cand.OperatingPoints.FirstOrDefault();
-        MetricTakeoffText.Text = toOp is not null ? string.Create(Inv, $"{toOp.SpeedKn:0.0} kn") : "—";
+        var units = controller?.AnalysisUnits ?? Units.Imperial;
+        var toOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "takeoff");
+        MetricTakeoffText.Text = TakeoffCell(cand.OperatingPoints, units);
 
         var glOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "glide") ?? cand.OperatingPoints.ElementAtOrDefault(1) ?? toOp;
         MetricLdText.Text = glOp?.WingOnlyLd is { } ld ? string.Create(Inv, $"{ld:0.0}") : "Unavailable";
 
         var drOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "steep_drop") ?? cand.OperatingPoints.LastOrDefault();
         MetricVCritText.Text = drOp is { DepthUnset: false, VCritKn: { } vc }
-            ? string.Create(Inv, $"{vc:0.0} kn")
+            ? SpeedCell(vc, units)
             : "Depth unset";
     }
+
+    /// <summary>
+    /// FR-021: the Takeoff cell is the takeoff operating point's speed in the Analysis units, or "No takeoff point" — never another
+    /// point's speed standing in for it.
+    /// </summary>
+    internal static string TakeoffCell(IReadOnlyList<CandidateOperatingPointSummary> points, Units units) =>
+        points.FirstOrDefault(o => o.OpId == "takeoff") is { } takeoff ? SpeedCell(takeoff.SpeedKn, units) : "No takeoff point";
+
+    /// <summary>A speed held in knots, shown in the Analysis units (kn imperial, m/s metric; Ruling 101 3d).</summary>
+    internal static string SpeedCell(double knots, Units units) => units == Units.Imperial
+        ? string.Create(Inv, $"{knots:0.0} kn")
+        : string.Create(Inv, $"{knots * 1852.0 / 3600.0:0.0} m/s");
 
     private void UpdateProvenanceStrip(CandidateIterationRecord? cand, FoilReqDocument? doc)
     {
