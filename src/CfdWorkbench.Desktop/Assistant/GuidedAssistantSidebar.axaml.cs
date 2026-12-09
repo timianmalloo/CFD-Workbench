@@ -558,7 +558,7 @@ public partial class GuidedAssistantSidebar : UserControl
     // FR-038: each applied iteration's re-analysis, newest last, so the trend across iterations reads top-down.
     private void RecordTrend(GuidedReanalysis reanalysis)
     {
-        _ = (GuidedCopy.TrendRow(trend.Count + 1, reanalysis.Estimates.SpanMeters, reanalysis.Estimates.AreaSquareMeters,
+        trend.Add(GuidedCopy.TrendRow(trend.Count + 1, reanalysis.Estimates.SpanMeters, reanalysis.Estimates.AreaSquareMeters,
             reanalysis.Estimates.AspectRatio, reanalysis.Physics?.TakeoffSpeedKn));
         TrendList.ItemsSource = trend.ToArray();
         TrendPanel.IsVisible = true;
