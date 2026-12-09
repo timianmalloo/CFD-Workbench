@@ -54,6 +54,21 @@ public static class LiveRegionUiaTests
             rig.SelectTab("AskTab");
             Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(Need<Control>(rig.Sidebar, "GuidedStateText"));
         }, check: "GuidedStateText_PeerWithoutNode");
+        // E5 Major 1: a text that changed while shown, whose card hid before the announcer's pass (ShowState then HideState in
+        // one turn), is read when the card is shown again.
+        Guided("GuidedStateText", rig =>
+        {
+            var card = Need<Control>(rig.Sidebar, "GuidedStateCard");
+            var text = Need<TextBlock>(rig.Sidebar, "GuidedStateText");
+            card.IsVisible = true;
+            text.Text = "Live region check: the first state.";
+            rig.Settle();
+            text.Text = "Live region check: the state the card hid.";
+            card.IsVisible = false;
+            rig.Settle();
+            card.IsVisible = true;
+            rig.Settle();
+        }, before: rig => rig.SelectTab("AskTab"), check: "GuidedStateText_HiddenBeforePass");
         Guided("AskAnswerText", rig =>
         {
             rig.Ask("Why is my takeoff speed what it is?", "qa-grounded.json");
@@ -72,6 +87,9 @@ public static class LiveRegionUiaTests
 
         Shell("StatusText", host => host.Report(new StatusReport("Live region check: the strip reports.")));
         Shell("AlertBand", host => host.ModelView.ShowAlertBand("Live region check: the open failed."));
+        // E5 Major 2: a reader that subscribed and has walked nothing (no node below the window) still hears both remedies.
+        Shell("AlertBand", host => host.ModelView.ShowAlertBand("Live region check: the open failed."), check: "AlertBand_ColdReader", walkFirst: false);
+        Shell("StatusText", host => host.Report(new StatusReport("Live region check: the strip reports.")), check: "StatusText_ColdReader", walkFirst: false);
         Shell("ValidationBannerText", host =>
         {
             host.Controller.Sweeps.SpeedsText = "10, 14, 14";
@@ -100,8 +118,8 @@ public static class LiveRegionUiaTests
 
     // An element of the main window, over the example foil in CAD.
     private static void Shell(string element, Action<Shell.ShellHost> trigger, Action<Shell.ShellHost>? before = null, string? name = null,
-        bool open = true) =>
-        DesktopChecks.Check(Prefix + element, () =>
+        bool open = true, string? check = null, bool walkFirst = true) =>
+        DesktopChecks.Check(Prefix + (check ?? element), () =>
         {
             var window = new MainWindow(null) { Width = 1280, Height = 800, RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light };
             try
@@ -113,7 +131,7 @@ public static class LiveRegionUiaTests
                 if (open) host.Controller.EnterCad();
                 before?.Invoke(host);
                 Settle(window);
-                RequireReaches(window, name ?? element, () => Named(window, name ?? element), () => trigger(host));
+                RequireReaches(window, name ?? element, () => Named(window, name ?? element), () => trigger(host), walkFirst: walkFirst);
             }
             finally
             {
@@ -194,12 +212,17 @@ public static class LiveRegionUiaTests
     /// The out-of-process reading for one element of <paramref name="window"/>: walk, listen while <paramref name="trigger"/> runs,
     /// print the inventory row, and fail unless the element's words reached the other process.
     /// </summary>
-    internal static void RequireReaches(Window window, string element, Func<Control> target, Action trigger, string? mustBe = null)
+    internal static void RequireReaches(Window window, string element, Func<Control> target, Action trigger, string? mustBe = null,
+        bool walkFirst = true)
     {
         Settle(window);
         IntPtr hwnd = window.TryGetPlatformHandle()?.Handle ?? throw new InvalidOperationException("the window has no HWND");
-        var (_, walker) = UiaCurrentStateTests.ReadOutOfProcess(hwnd);   // the peers a screen reader has reached exist before it listens
-        Require(walker != Environment.ProcessId, "the UIA reader ran in the app's own process");
+        if (walkFirst)
+        {
+            // The nodes a screen reader has reached exist before it listens. walkFirst false is a reader that has walked nothing.
+            var (_, walker) = UiaCurrentStateTests.ReadOutOfProcess(hwnd);
+            Require(walker != Environment.ProcessId, "the UIA reader ran in the app's own process");
+        }
         var (events, subscriptions, readerPid) = UiaCurrentStateTests.ListenOutOfProcess(hwnd, trigger, () => Settle(window));
         Require(readerPid != Environment.ProcessId, "the UIA listener ran in the app's own process");
         Require(subscriptions.All(s => s.EndsWith("0x00000000", StringComparison.Ordinal)), "a UIA subscription failed: " + string.Join("; ", subscriptions));
