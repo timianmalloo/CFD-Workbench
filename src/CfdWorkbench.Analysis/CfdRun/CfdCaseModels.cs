@@ -63,7 +63,7 @@ public static class CfdCaseModels
         double c = section.ChordMeters, d = section.DepthMeters;
         return wing with
         {
-            Section = section,
+            Section = section with { Recipe = SectionRecipe },
             Reference = new RunReference(c * d, d, c, wing.Reference.MomentDatum, wing.Reference.Axes),
             Bounds = new WingBounds(0.0, c, 0.0, d, section.Lower.Min(p => p.Y) * c, section.Upper.Max(p => p.Y) * c),
             Mesh = SectionMesh,

@@ -297,7 +297,7 @@ public partial class RunWorkspaceView : UserControl
         PreviewCaseDiffButton.IsEnabled = true;
 
         RenderMeshGate(run.MeshGate, summary.MeshGateLabel);
-        RenderResiduals(summary.ResidualSummary, run.Resources);
+        RenderResiduals(summary.ResidualSummary, run.Resources, isSection: run.Section is not null);
         RenderSectionCase(run);
         RefreshAssistantStatus();
     }
@@ -307,20 +307,22 @@ public partial class RunWorkspaceView : UserControl
     {
         bool isSection = run?.Section is not null;
         CaseLabelText.IsVisible = isSection;
-        CaseLabelText.Text = run?.Section is { } section ? RunCopy.SectionCaseLabel(section.Station) : "";
+        CaseLabelText.Text = run?.Section is { } section ? RunCopy.SectionCaseLabel(section.Station, section.TwistDegrees) : "";
         var comparison = isSection && run!.ResidualSummary is not null ? CfdSectionReferences.Compare(run) : null;
         ReferenceClText.IsVisible = isSection && run!.ResidualSummary is not null;
         ReferenceCdText.IsVisible = comparison is not null;
         if (comparison is null)
         {
-            ReferenceClText.Text = ReferenceClText.IsVisible ? RunCopy.NoSectionReference : "";
+            ReferenceClText.Text = !ReferenceClText.IsVisible ? ""
+                : CfdSectionReferences.IsComparable(run!) ? RunCopy.NoSectionReference : RunCopy.NotComparedWithReference;
             ReferenceCdText.Text = "";
             return;
         }
+        // Enough digits that the shown value reproduces the shown deviation (CFD lens F6).
         var reference = comparison.Reference;
-        ReferenceClText.Text = RunCopy.ReferenceLine("Cl", comparison.Cl.ToString("0.0000", CultureInfo.InvariantCulture),
+        ReferenceClText.Text = RunCopy.ReferenceLine("Cl", comparison.Cl.ToString("0.00000", CultureInfo.InvariantCulture),
             reference.Cl.ToString("G4", CultureInfo.InvariantCulture), reference.Source, comparison.ClDeviation, reference.ClBandFraction, comparison.ClInBand);
-        ReferenceCdText.Text = RunCopy.ReferenceLine("Cd", comparison.Cd.ToString("0.00000", CultureInfo.InvariantCulture),
+        ReferenceCdText.Text = RunCopy.ReferenceLine("Cd", comparison.Cd.ToString("0.0000000", CultureInfo.InvariantCulture),
             reference.Cd.ToString("G4", CultureInfo.InvariantCulture), reference.Source, comparison.CdDeviation, reference.CdBandFraction, comparison.CdInBand);
     }
 
@@ -440,14 +442,19 @@ public partial class RunWorkspaceView : UserControl
         }
     }
 
-    private void RenderResiduals(ResidualSummary? summary, CfdRunResources? resources)
+    private void RenderResiduals(ResidualSummary? summary, CfdRunResources? resources, bool isSection = false)
     {
+        // A 2D-section run's coefficients are section coefficients (Aref = chord x depth), and its moment is about the leading
+        // edge, the section's origin (CFD lens F4); a wing run keeps CL, CD and CM.
+        var (cl, cd, cm) = isSection
+            ? ("Cl (window mean)", "Cd (window mean)", "Cm about the leading edge (window mean)")
+            : ("CL (window)", "CD (window)", "CM (window)");
         if (summary is null)
         {
             ResidualsDropText.Text = "Residual drop: Not recorded";
-            ForcesClText.Text = "CL (window): Not recorded";
-            ForcesCdText.Text = "CD (window): Not recorded";
-            ForcesCmText.Text = "CM (window): Not recorded";
+            ForcesClText.Text = $"{cl}: Not recorded";
+            ForcesCdText.Text = $"{cd}: Not recorded";
+            ForcesCmText.Text = $"{cm}: Not recorded";
             WindowUiText.Text = "Half-bands U_I: Not recorded";
             TurbulenceBoundingText.Text = "Turbulence bounding: Not recorded";
         }
@@ -455,11 +462,11 @@ public partial class RunWorkspaceView : UserControl
         {
             ResidualsDropText.Text = string.Create(CultureInfo.InvariantCulture,
                 $"Residual drop: {summary.MaxInitialResidualRatio:0.0e+00} (target <= 1.0e-03)");
-            ForcesClText.Text = string.Create(CultureInfo.InvariantCulture, $"CL (window): {summary.ClWindowMean:0.000}");
-            ForcesCdText.Text = string.Create(CultureInfo.InvariantCulture, $"CD (window): {summary.CdWindowMean:0.0000}");
-            ForcesCmText.Text = string.Create(CultureInfo.InvariantCulture, $"CM (window): {summary.CmWindowMean:0.000}");
+            ForcesClText.Text = string.Create(CultureInfo.InvariantCulture, $"{cl}: {summary.ClWindowMean:0.000}");
+            ForcesCdText.Text = string.Create(CultureInfo.InvariantCulture, $"{cd}: {summary.CdWindowMean:0.0000}");
+            ForcesCmText.Text = string.Create(CultureInfo.InvariantCulture, $"{cm}: {summary.CmWindowMean:0.000}");
             WindowUiText.Text = string.Create(CultureInfo.InvariantCulture,
-                $"Half-bands U_I: CL {summary.ClHalfBandUi:0.0e+00} / CD {summary.CdHalfBandUi:0.0e+00} (W={summary.AveragingWindowIterations})");
+                $"Half-bands U_I: {(isSection ? "Cl" : "CL")} {summary.ClHalfBandUi:0.0e+00} / {(isSection ? "Cd" : "CD")} {summary.CdHalfBandUi:0.0e+00} (W={summary.AveragingWindowIterations})");
             TurbulenceBoundingText.Text = string.Create(CultureInfo.InvariantCulture,
                 $"Turbulence bounding: {summary.TurbulenceBoundingCountInWindow} event(s)");
         }

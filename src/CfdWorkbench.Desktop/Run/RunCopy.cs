@@ -36,7 +36,9 @@ public static class RunCopy
         "Not compared with the reference: the run did not converge or did not pass the mesh gate.";       // COPY-1032
 
     public static string SectionCaseLabel(string station, double twistDegrees = 0.0) =>
-        $"2D section case - {(station.StartsWith("Station ", StringComparison.Ordinal) ? station.ToLowerInvariant() : station.ToLowerInvariant() + " station")}, one cell deep, one mesh. Not the wing."; // COPY-1024
+        $"2D section case - {(station.StartsWith("Station ", StringComparison.Ordinal) ? station.ToLowerInvariant() : station.ToLowerInvariant() + " station")}, one cell deep, one mesh. Not the wing." // COPY-1024
+        + (twistDegrees == 0.0 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $" Flow angle is the case alpha; the station's {twistDegrees:0.#}° twist is not applied."));                 // COPY-1033
 
     /// <summary>One coefficient against its independent reference, with the signed deviation and the band fixed before the run.</summary>
     public static string ReferenceLine(string coefficient, string value, string reference, string source, double deviation, double band, bool inBand) =>
