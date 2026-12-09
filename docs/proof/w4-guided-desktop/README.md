@@ -85,3 +85,28 @@ One hit stays PENDING by name: `AssistantSettingsDialog.axaml:128` (AI-06) is F'
 - An accepted optimize proposal seeds Area 4's optimize draft (max evaluations, wall budget, seed, thickness freedom, the structural proxy row, two-point mode) and opens the Optimize tab; it no longer creates a sweep draft.
 - The case diff's `changes[]` render as a structured list (`CaseDiffChangesList`, one row per field) instead of being folded into the summary string.
 - **Open:** the proposal's operating point ids and objective weights are not consumed. The optimize draft builds its points and objectives from the session, and `SweepController` (not in E's row) has no setter for them. Marked `simplify:` in `ExperimentSetupView.SeedOptimization`; it needs a SweepController objectives API or a typed refusal in D's FR-003 inventory.
+
+## Item 3: story to check (draft)
+
+D's story table (D item 7) has not landed on main, so this draft follows the spec's Given clauses in A7 order (`docs/specs/guided-ai-assistant.md:169-196`) and names them provisionally. It is re-keyed to D's ids when they land; a missing id becomes a seam request.
+
+| provisional id | Given clause (spec line) | Desktop check | state |
+|---|---|---|---|
+| GAI-01a | no key: no tooltips, no-key card (:169) | `GuidedE_SingleCadEntryPoint_SidebarNotPromptBar_NoKeyCard` | PASS for the card; the tooltip half waits on D's tooltip engine |
+| GAI-01b | evaluated key, stale analysis: Tier-0 steps (:170) | none | blocked: D's next-action engine |
+| GAI-02a/b | tooltips On / Off (:173-174) | none | blocked: D's tooltip cards, F's persisted toggle |
+| GAI-03a/b | grounded Q&A, ungrounded numeral withheld (:177-178) | none | blocked: D's GuidedAssistantService |
+| GAI-04a/b | rounder tip; infeasible radius refused (:181-182) | none | blocked: D's 4.3 compiler and parser ("parser ready") |
+| GAI-05 | AR 10 with a hold policy (:185) | none | blocked: D's compiler |
+| GAI-06 | profile change (:188) | none | blocked: D's compiler |
+| GAI-07 | sweep LE, straighten TE (:191) | none | blocked: D's compiler |
+| GAI-08a | base drift (:194) | `W12B_BaseRevisionDriftRefresh_RebasesViaStep1ConsentPreviewNeverForges` (dialog-level, main) | needs a sidebar-driven successor on a guided preview |
+| GAI-08b | inspect redacted payload (:195) | `AllSevenAreas_LoopbackByokRoundTrip_ConsentPreview_ExportNoAction_ExperimentZeroRun` (dialog-level, main) | needs a sidebar-driven successor |
+| GAI-08c | one-step undo (:196) | `GuidedE_SidebarPrompt_ConsentMarksApply_Accept_AppliesOneUndoStep` | PASS for a FR-002 edit via the sidebar; the guided compiled edit waits on D |
+| F1..Fn | B2 flows (:253-296) | none | blocked: D's flow ids; F1's receipt needs F's v3 replay set (H6) |
+
+## Remaining for track E (blocked on D's join)
+
+- Merge main when the coordinator names the "parser ready" SHA; then item 3 (one sidebar-driven check per story id, red first, receipts through the settings eval path for F1) and item 4 (FR-038 loop, timeout and rate-limit states, trend, CAD-to-notebook re-entry).
+- The overlays (plan ghost, section) with token-colour pixel checks (H7), Open control focus read out of process, anchored tooltips, analysis freshness and live analysis context: each needs D's engine or service types.
+- Item 5's open half: objective weights and operating point ids (see above).

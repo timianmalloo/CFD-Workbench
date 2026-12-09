@@ -103,12 +103,12 @@ def self_test():
             '// COPY-001 a comment id is not copy\n'
             'public const string A = "Preview redacted payload (AI-04)";\n'
             'public const string B = "Payload: 12 bytes (UTF-8)";\n'
-            'public const string C = "Run the Grill-Me pass";\n', encoding="utf-8")
+            'public const string C = "Run the Grill-Me pass";\n', encoding="utf-8", newline="\n")
         planted_axaml = Path(tmp) / "Planted.axaml"
         planted_axaml.write_text(
             '<TextBlock x:Name="AI-07Name" Text="Candidate provenance (COMMIT-01)" />\n'
             '<TextBlock Text="Accepted source bytes" />\n'
-            '<TextBlock Text="Plain words" />\n', encoding="utf-8")
+            '<TextBlock Text="Plain words" />\n', encoding="utf-8", newline="\n")
         hits = scan_copy([planted_cs, planted_axaml])
         lines = sorted((p.name, n) for p, n, _, _ in hits)
         expected = [("Planted.axaml", 1), ("Planted.axaml", 2), ("PlantedCopy.cs", 2), ("PlantedCopy.cs", 4)]
