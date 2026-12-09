@@ -314,7 +314,7 @@ Readiness was 104/0, and 10 of 10 verify gates passed.
 - Track C's branch: the 2D emitter (`cfd-run emit --section`), the v2512 harvester, and run f2ced503 inside the lens band.
 - FR-009: `RunWorkspaceView.axaml.cs:454` refuses to run unless a test sets `SubstrateOverride`; no product path builds `LocalCfdRunSubstrate`.
 
-**Serial spine:** C6 joins first, then R dispatches from that main. E4 runs beside R; their files are disjoint except two. `DESIGN.md` copy rows go to separate id ranges, R from COPY-1010. `Desktop/Assistant` stays E4's until E4 joins, so R does item 3 only after merging main after the E4 join.
+**Serial spine:** C6 joins first, then R dispatches from that main. E4 runs beside R; their files are disjoint except two. `DESIGN.md` copy rows go to separate id ranges: E4 holds COPY-994..1021, and R takes the next free id after the E4 join (`check-copy-ids.py` refuses a duplicate). `Desktop/Assistant` stays E4's until E4 joins, so R does item 3 only after merging main after the E4 join.
 
 | track | owns | depends on | tier | exit evidence |
 |---|---|---|---|---|
