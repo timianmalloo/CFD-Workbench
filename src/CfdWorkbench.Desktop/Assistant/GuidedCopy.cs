@@ -114,9 +114,20 @@ public static class GuidedCopy
     public const string SeedOptimize = "Seed an optimization";
     public const string ContinueInNotebook = "Continue in Notebook";
 
-    public const string CfdCheckButton = "Run a CFD check";
+    // FR-038's CFD step (W6 round 3, track R2): the 2D-section case of the open revision through the Run area's path; no model request.
+    public const string CfdCheckButton = "Run a CFD check";                                                                      // COPY-1050
+    public const string CfdCheckHelp =
+        "Runs the 2D section case of the root station at the Analysis conditions, with the solver the Run area uses. Sends nothing to the model."; // COPY-1051
+    public const string CfdCheckRunning =
+        "Running the CFD check: the 2D section case of the root station. It can take several minutes. Cancel stops it.";       // COPY-1052
+    public const string CfdCheckCancelName = "Cancel the CFD check";                                                            // COPY-1053
+    public const string CfdCheckCancelled = "CFD check cancelled.";                                                             // COPY-1054
 
-    public static string CfdCheckFinished(string runKey12, string stateDisplay) => "";
+    /// <summary>The CFD check's outcome line: the run's key and its state, as the Run area reports a finished run.</summary>
+    public static string CfdCheckFinished(string runKey12, string stateDisplay) => $"CFD check {runKey12} finished: {stateDisplay}"; // COPY-1055
+
+    /// <summary>The CFD check stopped before it recorded a run: the reason, in the pipeline's words.</summary>
+    public static string CfdCheckFailed(string reason) => "CFD check failed: " + reason;                                        // COPY-1056
 
     public static string Goal(string summary) => "Goal: " + summary;
 

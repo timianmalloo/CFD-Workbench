@@ -91,7 +91,9 @@ public static class RunFromProductTests
             Require(controller.ReadCfdLedger().Runs.Count == before, "a refused CFD check records no run");
             Require(!Need<TextBlock>(sidebar, "CfdCheckCaseLabelText").IsVisible, "no result lines on a refusal");
             Require(button.IsEnabled, "the step stays offered after a refusal");
-            Require(controller.AssistantComponent.RecentGuidedActions.Count == guidedBefore, "the CFD step makes no guided call");
+            var actions = controller.AssistantComponent.RecentGuidedActions;
+            Require(actions.Count == guidedBefore + 1 && actions[^1] is { ActionKind: "cfd-check", Outcome: "refused", ErrorCode: "DistroMissing" },
+                $"the step records one cfd-check action and no model call (last: {(actions.Count > 0 ? actions[^1] : null)})");
             RequireHonestWords(CfdCheckTexts(sidebar));
         }
         finally

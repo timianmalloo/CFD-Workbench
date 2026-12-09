@@ -52,6 +52,15 @@ public sealed record CaseDiffValidationResult(
 /// </summary>
 public static class CfdRunProjection
 {
+    /// <summary>The LAB-01 three-part converged label of a run, or null when it is not intact, did not complete, or did not meet its
+    /// criterion before the limit. Every surface that labels a run reads it here (the Run area, the guided CFD check).</summary>
+    public static string? ConvergedLabel(CfdRunRecord run, bool intact)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        bool outputsComplete = intact && run.CurrentState is CfdRunState.Completed or CfdRunState.CompletedResidualNotMet;
+        return intact ? CfdRunStateMachine.FormatConvergedLabel(run.ResidualSummary, outputsComplete) : null;
+    }
+
     public static IReadOnlyList<CfdRunSummaryView> ProjectLedger(CfdLedger ledger)
     {
         ArgumentNullException.ThrowIfNull(ledger);
@@ -63,10 +72,7 @@ public static class CfdRunProjection
             bool intact = stored.Integrity == CfdRecordIntegrity.Intact;
             var lastEvent = run.Events[^1];
             string stateDisplay = CfdRunStateMachine.DisplayString(run.CurrentState, lastEvent.Reason);
-            bool outputsComplete = intact && run.CurrentState is CfdRunState.Completed or CfdRunState.CompletedResidualNotMet;
-            string? convergedLabel = intact
-                ? CfdRunStateMachine.FormatConvergedLabel(run.ResidualSummary, outputsComplete)
-                : null;
+            string? convergedLabel = ConvergedLabel(run, intact);
 
             string meshGateLabel = run.MeshGate is null
                 ? "Not evaluated"

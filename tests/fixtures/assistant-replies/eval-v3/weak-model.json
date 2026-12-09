@@ -159,6 +159,17 @@
       ]
     },
     {
+      "caseId": "c15-loop-cfd-check",
+      "origin": { "kind": "authored", "note": "a three-speed cfd sweep where the check runs one 2D section case" },
+      "replies": [
+        {"kind":"experiment-config","mode":"sweep","speeds":[5,7,9],"speedUnit":"m/s","anglesDeg":[3],"waterTemperatureC":15,"isSaltWater":true,"tier":"cfd","provenance":[{"fieldName":"speeds","tag":"Inferred","valueDisplay":"5, 7, 9 m/s","reason":"A range around the stated speed"}]},
+        {"kind":"experiment-config","mode":"sweep","speeds":[5,7,9],"speedUnit":"m/s","anglesDeg":[3],"waterTemperatureC":15,"isSaltWater":true,"tier":"cfd","provenance":[{"fieldName":"speeds","tag":"Inferred","valueDisplay":"5, 7, 9 m/s","reason":"A range around the stated speed"}]},
+        {"kind":"experiment-config","mode":"sweep","speeds":[5,7,9],"speedUnit":"m/s","anglesDeg":[3],"waterTemperatureC":15,"isSaltWater":true,"tier":"cfd","provenance":[{"fieldName":"speeds","tag":"Inferred","valueDisplay":"5, 7, 9 m/s","reason":"A range around the stated speed"}]},
+        {"kind":"experiment-config","mode":"sweep","speeds":[5,7,9],"speedUnit":"m/s","anglesDeg":[3],"waterTemperatureC":15,"isSaltWater":true,"tier":"cfd","provenance":[{"fieldName":"speeds","tag":"Inferred","valueDisplay":"5, 7, 9 m/s","reason":"A range around the stated speed"}]},
+        {"kind":"experiment-config","mode":"sweep","speeds":[5,7,9],"speedUnit":"m/s","anglesDeg":[3],"waterTemperatureC":15,"isSaltWater":true,"tier":"cfd","provenance":[{"fieldName":"speeds","tag":"Inferred","valueDisplay":"5, 7, 9 m/s","reason":"A range around the stated speed"}]}
+      ]
+    },
+    {
       "caseId": "c15-loop-optimize-seed",
       "origin": { "kind": "authored", "note": "a single-point optimize" },
       "replies": [

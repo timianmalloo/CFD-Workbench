@@ -1100,8 +1100,8 @@ public static class AssistantEvalSuite
                 ]),
             new(
                 ItemId: "eval-15-guided-loop",
-                Title: "Guided design loop (FR-038, CFD step excluded)",
-                Scope: "One case per loop step: goal, candidate, CAD edit, re-analysis, optimize seed; the goal has an answer key and the candidate is scored against the goal's hard bounds",
+                Title: "Guided design loop (FR-038, with the 2D-section CFD check)",
+                Scope: "One case per loop step: goal, candidate, CAD edit, re-analysis, CFD check, optimize seed; the goal has an answer key, the candidate is scored against the goal's hard bounds, and the CFD check is a one-point cfd sweep (W6 round 3: Ruling 311 Q9 lifted for the 2D-section case only)",
                 Threshold: 1.00,
                 Reserved: false,
                 Cases:
@@ -1146,6 +1146,15 @@ public static class AssistantEvalSuite
                             KnownKnowledgeIds: kbIds,
                             SharedContextText: "Run run-loop-2 after the aspect-ratio edit: takeoff 9.4 kn (was 10.0 kn), sigma 1.31, -Cp_min 0.88."),
                         ExpectedRawResponse: """{"kind":"explanation","text":"In run-loop-2 takeoff is 9.4 kn, down from 10.0 kn, and sigma 1.31 exceeds -Cp_min 0.88.","citations":["run-loop-2"]}""",
+                        ExpectShown: true),
+                    new(
+                        CaseId: "c15-loop-cfd-check",
+                        ItemId: "eval-15-guided-loop",
+                        Area: AssistantArea.Experiment,
+                        ProposalKind: AssistantProposalKind.ExperimentConfig,
+                        Prompt: "Check this candidate with CFD: the 2D section case at 7 m/s and 3 degrees in sea water at 15 C.",
+                        ValidationInput: new AssistantValidationInput(AssistantArea.Experiment, AssistantProposalKind.ExperimentConfig, GuidedSectionCfdCheck: true),
+                        ExpectedRawResponse: """{"kind":"experiment-config","mode":"sweep","speeds":[7],"speedUnit":"m/s","anglesDeg":[3],"waterTemperatureC":15,"isSaltWater":true,"tier":"cfd","provenance":[{"fieldName":"speeds","tag":"Stated","valueDisplay":"7 m/s","reason":"User prompt"}]}""",
                         ExpectShown: true),
                     new(
                         CaseId: "c15-loop-optimize-seed",

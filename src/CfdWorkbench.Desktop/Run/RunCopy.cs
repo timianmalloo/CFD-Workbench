@@ -1,4 +1,11 @@
+using System.Globalization;
+using CfdWorkbench.Analysis.CfdRun;
+using CfdWorkbench.Core.CfdRun;
+
 namespace CfdWorkbench.Desktop.CfdRun;
+
+/// <summary>A 2D-section run's lens label and its Cl and Cd lines; a null line is not shown.</summary>
+public sealed record SectionCaseReadout(string CaseLabel, string? ClLine, string? CdLine);
 
 /// <summary>
 /// Plain-words Area 5 Run workspace copy constants (DESIGN.md COPY-816..832 proposed).
@@ -47,16 +54,40 @@ public static class RunCopy
 
     public const string NoSectionReference = "No independent reference for this case, so no deviation is shown."; // COPY-1026
 
-    /// <summary>Why Run cannot start the solver, and what to do, in plain words.</summary>
-    public static string Refusal(CfdWorkbench.Analysis.CfdRun.CfdSubstrateRefusal refusal) => refusal switch
+    /// <summary>
+    /// A 2D-section run's readout, the same on every surface that shows it (the Run area, the guided CFD check): the lens label, and
+    /// the Cl line only when the run has coefficients (its deviation, or why none is shown), and the Cd line only when
+    /// <see cref="CfdSectionReferences.Compare"/> returns a comparison (CFD lens C1, C2). Null for a run that is not a section case.
+    /// </summary>
+    public static SectionCaseReadout? SectionReadout(CfdRunRecord run)
     {
-        CfdWorkbench.Analysis.CfdRun.CfdSubstrateRefusal.NotWindows =>
+        ArgumentNullException.ThrowIfNull(run);
+        if (run.Section is not { } section) return null;
+        string label = SectionCaseLabel(section.Station, section.TwistDegrees);
+        if (run.ResidualSummary is null) return new SectionCaseReadout(label, null, null);
+        var comparison = CfdSectionReferences.Compare(run);
+        if (comparison is null)
+            return new SectionCaseReadout(label, CfdSectionReferences.IsComparable(run) ? NoSectionReference : NotComparedWithReference, null);
+        // Enough digits that the shown value reproduces the shown deviation (CFD lens F6).
+        var invariant = CultureInfo.InvariantCulture;
+        var reference = comparison.Reference;
+        return new SectionCaseReadout(label,
+            ReferenceLine("Cl", comparison.Cl.ToString("0.00000", invariant), reference.Cl.ToString("G4", invariant), reference.Source,
+                comparison.ClDeviation, reference.ClBandFraction, comparison.ClInBand),
+            ReferenceLine("Cd", comparison.Cd.ToString("0.0000000", invariant), reference.Cd.ToString("G4", invariant), reference.Source,
+                comparison.CdDeviation, reference.CdBandFraction, comparison.CdInBand));
+    }
+
+    /// <summary>Why Run cannot start the solver, and what to do, in plain words.</summary>
+    public static string Refusal(CfdSubstrateRefusal refusal) => refusal switch
+    {
+        CfdSubstrateRefusal.NotWindows =>
             "CFD runs need Windows: the solver runs in WSL, which only Windows has.",                                          // COPY-1027
-        CfdWorkbench.Analysis.CfdRun.CfdSubstrateRefusal.NotSurveyed =>
+        CfdSubstrateRefusal.NotSurveyed =>
             "This computer has not been checked for a solver yet. Open Solver setup to check it, then press Run again.",      // COPY-1028
-        CfdWorkbench.Analysis.CfdRun.CfdSubstrateRefusal.WslUnavailable =>
+        CfdSubstrateRefusal.WslUnavailable =>
             "WSL is not working on this computer, so the solver cannot start. Open Solver setup to turn it on.",              // COPY-1029
-        CfdWorkbench.Analysis.CfdRun.CfdSubstrateRefusal.DistroMissing =>
+        CfdSubstrateRefusal.DistroMissing =>
             "The OpenFOAM solver for WSL is not on this computer. Open Solver setup to set it up, then press Run again.",     // COPY-1030
         _ =>
             "The OpenFOAM solver is in WSL 1, and it needs WSL 2. Open Solver setup to move it to WSL 2."                    // COPY-1031
