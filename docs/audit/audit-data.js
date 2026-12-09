@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-08T16:59:04Z",
+  "generated": "2026-12-09T00:07:36Z",
   "audit": [
     {
       "actor": null,
@@ -49789,6 +49789,21 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01M9C211TN7EVGXNC9CDC1J610",
+      "shortname": "for the next waves 1: W0 remove macos as a target completely then focus …",
+      "datetime": "2026-12-09T00:07:36Z",
+      "session": "prompt-log",
+      "prompt": "for the next waves 1: W0 remove macos as a target completely then focus on green and honest for Windows (x86 and ARM) 2: W4 - lets get this complete and functional 3: W1 - yes 4: W3 - yes to the remaining controller seams (should we be refactoring so its not a god class) 5: W5 - not a priority ... yet 6: W6 - local openfoam on nvidia ... after the guided AI this is my highest priority to see us have valid cases that we can run --- consider the input then plan the next round of autonomous execution /prepare-for-coordination then execute do the same loop as yesterday best next wave(s) then push then repeat for best next done when we get through the guided AI experiences AND a valid case can run through openfoam locally",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
@@ -54453,6 +54468,24 @@ window.AUDIT_DATA = {
       "to": "claude-followups3-owner",
       "kind": "ruling",
       "ref": "req-01M9B9EK05RTZM808202D011MH",
+      "session": "operator"
+    },
+    {
+      "id": "mail-01M9C20X5RSVGS9T2PSV01XG80",
+      "ts": "2026-12-09T00:07:31Z",
+      "from": "claude-nextwaves-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M9C20W72QM0RGZV458WZW4JP",
+      "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9C20XJ23C5Y7AW1E0Q2MB3F",
+      "ts": "2026-12-09T00:07:32Z",
+      "from": "operator",
+      "to": "claude-nextwaves-owner",
+      "kind": "ruling",
+      "ref": "req-01M9C20W72QM0RGZV458WZW4JP",
       "session": "operator"
     }
   ]

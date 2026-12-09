@@ -11214,7 +11214,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d25663b5f30e8e9cf79410889bfbf85554edca089f51c253d7baf89c041c083e"
+      "sourceSha256": "18482a8b1acdda1de9f9827bc575638bd38fd21b92e9f316f7767117fb12045f"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -13553,6 +13553,51 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "5f215cb8df67d59b001da2d744c982503da9a339aa039f433c433dc631264e8b"
+    },
+    {
+      "id": "coordination-next-waves-windows-guided-openfoam",
+      "path": "docs/coordination/next-waves-windows-guided-openfoam.md",
+      "title": "Coordination plan - next waves: Windows only (W0), guided assistant (W4), local OpenFOAM on NVIDIA (W6)",
+      "type": "plan",
+      "status": "active",
+      "owner": "@claude-nextwaves-owner",
+      "phase": "",
+      "reviewBy": "2026-12-22",
+      "reviewSuggested": [],
+      "summary": "The autonomous loop Ruling 310 asks for: best next wave(s), join, push, repeat, until the guided AI experience is complete and a valid case runs through local OpenFOAM from the product. Round 1 runs three tracks: W0 Windows-only removal of macOS plus RIDs and 2D trackpad input (A), W0 honest AI apply and accessibility (B), and W6 backend groundwork in the qualified WSL distro (C). Rounds 2 and 3 (W4, W6 product path) are re-planned at their start.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "windows",
+        "guided-ai",
+        "openfoam",
+        "wsl",
+        "gpu"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev1-backlog",
+          "rel": "implements"
+        },
+        {
+          "to": "forensic-review-rev1",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-guided-ai-assistant",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-wsl-area5-build",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "1a7388c021615e80e05030b3a2feb68aeb47a2c8fe98e0db14bc7afbb2d915a4"
     },
     {
       "id": "coordination-pc-kickoff",
@@ -28534,6 +28579,14 @@ window.DOCS_INDEX = {
       "description": "Open an interactive knowledge artifact."
     },
     {
+      "id": "surface-coordination-next-waves-windows-guided-openfoam",
+      "path": "docs/coordination/next-waves-windows-guided-openfoam.html",
+      "title": "Next Waves Windows Guided Openfoam",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-next-waves-windows-guided-openfoam"
+    },
+    {
       "id": "surface-investigations-notebook-schema-refusal",
       "path": "docs/investigations/notebook-schema-refusal.html",
       "title": "Notebook Schema Refusal",
@@ -28710,6 +28763,14 @@ window.DOCS_INDEX = {
       "artifactId": "spec-rounded-wing-tips"
     },
     {
+      "id": "surface-notes-rulings",
+      "path": "docs/notes/rulings.html",
+      "title": "Rulings",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "rulings"
+    },
+    {
       "id": "surface-mockups-section-force-vectors",
       "path": "docs/mockups/section-force-vectors.html",
       "title": "Section force vectors",
@@ -28830,5 +28891,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "014aa6360171502a0216edaf6cee18e290f37a91bfdb04424f0b8be0465d7661"
+  "graphSha256": "6ca844ecc7cd0792f0c2dbb9e6bad03d4ea3f0b2b23c35f443633ecc11a257d1"
 };
