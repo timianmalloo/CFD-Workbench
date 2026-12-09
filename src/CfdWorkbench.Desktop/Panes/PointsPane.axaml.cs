@@ -189,7 +189,7 @@ public partial class PointsPane : UserControl
         grid.Children.Add(Cell(row.Kind ?? "", 4, false, false));
         var error = new TextBlock { Name = "PointError_" + key, IsVisible = false };
         error.Classes.Add("pts-error");
-        AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Assertive);
+        AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Assertive);   // live-region: PointError_
         Grid.SetRow(error, 1);
         Grid.SetColumnSpan(error, 5);
         if (errors.TryGetValue(key, out var held))

@@ -51,38 +51,47 @@ public static class TipCornerDesktopTests
         DesktopChecks.Check("T_TC_Perf_PlanHeldDragFrameMeasured", () => CheckHeldDragFrames(0.05));
 
     /// <summary>In the harness parent, before the spawn: where the wall-clock ceiling check runs.</summary>
-    public static void RunHarnessOrder() =>
-        DesktopChecks.Check("Spawn_CeilingCheckRunsAloneAfterEveryParallelSuite", CheckCeilingRunsAlone);
+    public static void RunHarnessOrder()
+    {
+        DesktopChecks.Check("Spawn_CeilingCheckRunsAloneAfterEveryParallelSuite",
+            () => CheckRunsAlone(mode => mode == DesktopHarness.CeilingMode, DesktopHarness.CeilingMode, 1));
+        // Track E8: a --uia-probe part reads keyboard focus and listens on the desktop from another process, so it needs the
+        // machine alone too. Beside the other suites all eight parts hit the 120 s child limit in the ring (b766e1b3), and eight
+        // at once without them failed the focus rows (GuidedCfdCheck, GuidedOpenManually) in 3 of 3 runs; each part alone passed.
+        DesktopChecks.Check("Spawn_UiaProbePartsRunAloneAfterEveryParallelSuite",
+            () => CheckRunsAlone(mode => mode.StartsWith("--uia-probe ", StringComparison.Ordinal), "--uia-probe", 8));
+    }
 
     // Ruling 291's ceilings are wall-clock, so their mode must run with no other Desktop child (TIME-LIMIT-CALIBRATED-ELSEWHERE:
     // inside the 10-slot wave the held p95 read 43.30 ms against 23-27 ms alone). The real mode lists run through the
     // injected runner: the ceiling mode starts only after every parallel suite has exited, alone, and once.
-    private static void CheckCeilingRunsAlone()
+    private static void CheckRunsAlone(Func<string, bool> alone, string label, int expected)
     {
-        int running = 0, finished = 0, ceilingRuns = 0;
+        int running = 0, finished = 0, aloneRuns = 0;
         string? violation = null;
         string[] suites = DesktopHarness.SuiteModes;
-        int others = suites.Count(mode => mode != DesktopHarness.CeilingMode);
-        if (suites.Concat(DesktopHarness.TailModes).Count(mode => mode == DesktopHarness.CeilingMode) != 1)
-            throw new InvalidOperationException($"{DesktopHarness.CeilingMode} is listed more than once or not at all");
+        int others = suites.Count(mode => !alone(mode));
+        int listed = suites.Concat(DesktopHarness.TailModes).Count(alone);
+        if (listed != expected || suites.Concat(DesktopHarness.TailModes).Where(alone).Distinct().Count() != expected)
+            throw new InvalidOperationException($"{label} is listed {listed} times, expected {expected} distinct modes");
         (List<(bool Error, string Text)> Lines, int ExitCode, double Seconds) Run(string mode)
         {
             int now = Interlocked.Increment(ref running);
             try
             {
-                if (mode != DesktopHarness.CeilingMode) Thread.Sleep(5);
+                if (!alone(mode)) Thread.Sleep(5);
                 else
                 {
-                    Interlocked.Increment(ref ceilingRuns);
+                    Interlocked.Increment(ref aloneRuns);
                     int done = Volatile.Read(ref finished);
-                    if (now != 1 || done != others)
+                    if (now != 1 || done < others)   // an earlier tail mode counts as finished too
                         violation ??= $"{mode} started with {now - 1} other children running and {done} of {others} parallel suites exited";
                 }
                 return ([], 0, 0.0);
             }
             finally
             {
-                if (mode != DesktopHarness.CeilingMode) Interlocked.Increment(ref finished);
+                if (!alone(mode)) Interlocked.Increment(ref finished);
                 Interlocked.Decrement(ref running);
             }
         }
@@ -90,7 +99,7 @@ public static class TipCornerDesktopTests
         DesktopChecks.SpawnWith(TextWriter.Null, TextWriter.Null, Run, suites, key => key == "CFD_DESKTOP_SLOTS" ? "10" : null,
             tail: DesktopHarness.TailModes);
         if (violation is not null) throw new InvalidOperationException(violation);
-        if (ceilingRuns != 1) throw new InvalidOperationException($"the ceiling mode ran {ceilingRuns} times, expected once");
+        if (aloneRuns != expected) throw new InvalidOperationException($"{label} ran {aloneRuns} times, expected {expected}");
     }
 
     private static void CheckTypedRadiusRounds()

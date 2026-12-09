@@ -37,7 +37,7 @@ public sealed partial class MainWindow : Window
         var text = new TextBlock { Text = Labels.ReadOnlyNotice, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         var notice = new Border { Name = "ReadOnlyNotice", IsVisible = false, Padding = new Thickness(12, 6), Child = text };
         notice.Bind(Border.BackgroundProperty, notice.GetResourceObservable("SurfaceSoftBrush"));
-        AutomationProperties.SetLiveSetting(notice, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(notice, AutomationLiveSetting.Polite);   // live-region: ReadOnlyNotice
         AutomationProperties.SetName(notice, "Read-only project notice");
         return notice;
     }
@@ -666,8 +666,10 @@ public sealed class SaveBlockedDialog : Window
     {
         var heading = new TextBlock { Text = ConfirmTitle, Focusable = true, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         AutomationProperties.SetName(heading, ConfirmTitle);
-        var text = Wrapped(message);
-        if (message != ConfirmBody) AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Assertive); // an alert, not a silent swap
+        var text = Wrapped("");
+        text.Name = "SaveBlockedMessage";
+        if (message != ConfirmBody) AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Assertive); // an alert, not a silent swap; live-region: SaveBlockedMessage
+        text.Text = message;   // after the live setting: a live text whose words arrive while detached is read when it attaches (track E7)
         Control focus = isBusy ? heading : cancel;
         busy = isBusy;
         var body = new StackPanel { Spacing = DialogChrome.DialogSpacing(), Children = { heading, text } };

@@ -1,0 +1,13 @@
+{
+  "origin": "authored",
+  "story": "GAI-03a, Ruling 318",
+  "note": "The grounded answer, held 2.5 s (under the 5 s timeout floor) so the user can move focus during the wait.",
+  "delayMs": 2500,
+  "reply": {
+    "kind": "contextual-qa",
+    "text": "The planform area S is 1079.1 cm2 and the aspect ratio is 7.51.",
+    "citations": [
+      "kb:analysis-cavitation-screen"
+    ]
+  }
+}

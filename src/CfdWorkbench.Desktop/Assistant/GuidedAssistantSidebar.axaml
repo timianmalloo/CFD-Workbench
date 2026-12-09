@@ -151,12 +151,14 @@
               <TextBlock x:Name="CandidateSummaryText" IsVisible="False" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}"
                          AutomationProperties.LiveSetting="Polite" />
               <!-- FR-038's CFD step (W6 round 3): no model request, so it needs no key. The outcome is announced by focus on its
-                   status line, not by LiveSetting (Ruling 318: Avalonia raises no UIA live-region event on Windows). -->
+                   status line while focus is on the step; when focus left the step, the shell announcer reads the polite status
+                   line (Ruling 321; UiaOutOfProcess_LiveRegion_CfdCheckStatusText). -->
               <WrapPanel>
                 <Button x:Name="CfdCheckButton" IsEnabled="False" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}" />
                 <Button x:Name="CfdCheckCancelButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}" />
               </WrapPanel>
-              <TextBlock x:Name="CfdCheckStatusText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" />
+              <TextBlock x:Name="CfdCheckStatusText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}"
+                         AutomationProperties.LiveSetting="Polite" />
               <TextBlock x:Name="CfdCheckCaseLabelText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" />
               <TextBlock x:Name="CfdCheckConvergedText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
               <TextBlock x:Name="CfdCheckMeshGateText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />

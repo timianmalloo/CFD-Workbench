@@ -31,7 +31,7 @@ internal static class DesktopHarness
         "--section-editor --part=1/3", "--section-editor --part=2/3", "--section-editor --part=3/3",
         "--views --part=2/2", "--views --part=1/2", "--rounded-tips", "--ui-p0", "--ui-w7-analysis",
         "--properties-cells --part=2/2", "--ui-w7-cad", "--wave11-ai", "--wave10-ui", "--sweeps", "--properties-cells --part=1/2",
-        "--optimize", "--status-strip --part=1/3", "--status-strip --part=2/3", "--setup", "--ui-w7-shell", "--uia-probe",
+        "--optimize", "--status-strip --part=1/3", "--status-strip --part=2/3", "--setup", "--ui-w7-shell",
         "--status-strip --part=3/3", "--solver-setup", "--export-cad", "--shell-model",
     ];
 
@@ -39,8 +39,15 @@ internal static class DesktopHarness
     internal const string CeilingMode = "--perf-ceilings";
 
     /// <summary>The serial tail: run one at a time after every parallel suite has exited, so a wall-clock ceiling measures a
-    /// machine with no other Desktop child on it (TIME-LIMIT-CALIBRATED-ELSEWHERE).</summary>
-    internal static readonly string[] TailModes = [CeilingMode];
+    /// machine with no other Desktop child on it (TIME-LIMIT-CALIBRATED-ELSEWHERE). The --uia-probe parts run here too (track
+    /// E8): they read keyboard focus and listen on the desktop from another process, which needs the machine alone. In the
+    /// 10-slot wave all eight hit the 120 s child limit; eight at once without the wave took 63-87 s but lost focus rows in 3 of
+    /// 3 runs; each alone took 27-33 s.</summary>
+    internal static readonly string[] TailModes =
+    [
+        CeilingMode, "--uia-probe --part=1/8", "--uia-probe --part=2/8", "--uia-probe --part=3/8", "--uia-probe --part=4/8",
+        "--uia-probe --part=5/8", "--uia-probe --part=6/8", "--uia-probe --part=7/8", "--uia-probe --part=8/8",
+    ];
     public static async Task<int> Run(string[] args)
     {
         // A full run also writes its log to the file tools/run-tests.sh names: dotnet test shows harness output only when a
@@ -1018,6 +1025,10 @@ namespace CfdWorkbench.Desktop.Tests
         // same registrations, so the parts together run each check exactly once; Spawn proves that from PARTITION lines.
         private static readonly (int Index, int Count)? part = ParsePart(Environment.GetCommandLineArgs());
         private static int registered, ran;
+
+        /// <summary>True in a whole suite or its part 1: a line printed outside Check (a SKIP) is printed once across the parts
+        /// (track E8: eight --uia-probe parts printed the cold rows' SKIP eight times, and HarnessTests failed a name printed twice).</summary>
+        public static bool FirstPartOrWhole => part is not { Index: > 1 };
 
         public static (int Index, int Count)? ParsePart(string[] args)
         {

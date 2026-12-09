@@ -1044,7 +1044,7 @@ public sealed class PlanCanvas : Control
         var (span, aft) = Layer(Controller.Planform).KeyboardDirection(e.Key);
         if (Controller.Gesture == GestureState.Idle && !Controller.BeginGesture(focus, GestureInput.Keyboard))
         {
-            AutomationProperties.SetLiveSetting(this, AutomationLiveSetting.Assertive);
+            AutomationProperties.SetLiveSetting(this, AutomationLiveSetting.Assertive);   // live-region: PlanCanvas
             e.Handled = true;
             return;
         }

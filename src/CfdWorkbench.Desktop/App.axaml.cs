@@ -40,6 +40,7 @@ public sealed class App : Application
         Console.Error.WriteLine("NATIVE-STARTUP app-initialize");
         AvaloniaXamlLoader.Load(this);
         ShellHost.InstallTheme(this);
+        LiveRegionAnnouncer.Register();
         var applicationMenu = new NativeMenu();
         applicationMenu.Add(new NativeMenuItem("About CFD Workbench")
         {

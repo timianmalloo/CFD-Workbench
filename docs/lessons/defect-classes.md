@@ -3628,3 +3628,36 @@ not added to every-push checks. This register remains an always-loaded control.
   - **Sweep:** no other model-count wait in the Desktop tests is followed directly by a view read.
   - The same join also hit `View3d_CubeFaceClick_*` once (FR-034, a known flake): 3 of 3 alone, and the full
     `--views` suite was green.
+
+## 2026-12-09 round - track E6, the live-region race the E5 join measured (track-e6-live-region-finish, Ruling 319)
+
+- **Instance (class "a count read after the event", and the live-region class of Ruling 318):
+  `UiaOutOfProcess_LiveRegion_AskAnswerText_FocusMovedAway`.** The E5 join's ring failed it ("AskAnswerText reached the
+  reader by silent, not by announcer"), and the owner measured 1 failure in 3 runs alone. The listener heard only
+  `LiveRegionAnnouncer 'Waiting for the model.'`. Two causes, each made deterministic and committed red (4ab6d29a):
+  - **Cause 1 (the check, a count read after the event):** the loopback answer could arrive inside the Send click's
+    idle wait, before the check moved focus to the rail. The answer then took focus (measured: `focused=AskAnswerText`),
+    so focus read it, and the user moved after. The check read focus only at the end and heard no focus events, so it
+    said "silent". Fix: the out-of-process listener now also subscribes to focus changes (`AddFocusChangedEventHandler`),
+    and a focus event on the element counts as "focus". `FocusMovedAway` holds its reply 2.5 s
+    (`qa-grounded-slow.json`) and requires that the answer has not arrived when the user moves. `AnswerThenMove` is the
+    other order, and it must read "focus".
+  - **Cause 2 (the product, the owner's reading, Verified):** the announcer skipped a shown live text when it had an
+    automation peer, on the belief that Avalonia raises LiveRegionChanged when a peer exists. Avalonia raises it only
+    from a UIA node, which exists only for an element a client reached; a peer can exist without one.
+    `GuidedStateText_PeerWithoutNode` makes the peer before the trigger, and the second text was never read. Fix: the
+    decision reads the node, not the peer (the peer's `PropertyChanged` holds `AutomationNode.OnPeerPropertyChanged`,
+    measured), when the text changes. The flush then checks that the peer's name is the text (the status strip sets its
+    name after its text). When the node cannot be read, every text is echoed.
+  - **Signature:** a check that takes its verdict from the final state, when the event under test can happen and be
+    undone inside the flow. Or a product rule that infers "the framework raised it" from a proxy (a peer) for the real
+    condition (a node).
+  - **Sweep:** every row in `LiveRegionUiaTests.cs` now hears focus events. `AskWithheldText` has the same focus remedy,
+    and it has no move after the answer, so its final-state focus is the event. The only other `FromElement` in Desktop
+    (`NavToggleButton.cs:23`) raises a toggle change through an existing peer; it does not decide whether a text is read.
+  - **Control (rung: automated check, in the `--uia-probe` suite):** the three rows above, plus a read-twice guard in
+    `RequireReaches`: a text that raised its own LiveRegionChanged and was also echoed fails. So if a later Avalonia
+    hides the node from the probe, `StatusText` and `FindSentence` turn red instead of being read twice in silence.
+    **Observed:** red 4ab6d29a (`FAIL ... GuidedStateText_PeerWithoutNode ... no announcer carried 'The provider is
+    limiting requests. ...'` and `FAIL ... AnswerThenMove ... reached the reader by silent, not by focus`); green
+    in the commit that adds this entry, with the four race rows run alone 10 times in Release: 40 of 40 (FocusMovedAway 10 of 10).

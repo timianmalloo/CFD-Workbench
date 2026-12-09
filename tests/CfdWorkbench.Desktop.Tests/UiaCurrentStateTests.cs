@@ -33,6 +33,7 @@ public static unsafe class UiaCurrentStateTests
         DesktopChecks.Check("UiaOutOfProcess_RailActiveItem_ReportsCurrent_EveryItemNamed", RailActiveItem);
         DesktopChecks.Check("UiaOutOfProcess_NotebookPhasePill_ReportsCurrent", NotebookPhasePill);
         GuidedUiaTests.Run();
+        LiveRegionUiaTests.Run();
     }
 
     private static void RailActiveItem() => WithWindow((hwnd, controller) =>
@@ -162,9 +163,13 @@ public static unsafe class UiaCurrentStateTests
             void* walker = null, root = null;
             // IUIAutomation::get_RawViewWalker (slot 16), ElementFromHandle (slot 6)
             if (((delegate* unmanaged[Stdcall]<void*, void**, int>)VTable(uia)[16])(uia, &walker) < 0 || walker is null) return 3;
-            if (((delegate* unmanaged[Stdcall]<void*, IntPtr, void**, int>)VTable(uia)[6])(uia, hwnd, &root) < 0 || root is null) return 4;
+            // HWND 0 is the desktop (IUIAutomation::GetRootElement, slot 5): a listener for a window that opens during the flow. The
+            // desktop is not walked.
+            if (hwnd == IntPtr.Zero
+                    ? ((delegate* unmanaged[Stdcall]<void*, void**, int>)VTable(uia)[5])(uia, &root) < 0 || root is null
+                    : ((delegate* unmanaged[Stdcall]<void*, IntPtr, void**, int>)VTable(uia)[6])(uia, hwnd, &root) < 0 || root is null) return 4;
             int count = 0;
-            Visit(walker, root, 0, ref count);
+            if (hwnd != IntPtr.Zero) Visit(walker, root, 0, ref count);
             if (listen) Listen(uia, root);
             static void Visit(void* walker, void* elem, int depth, ref int count)
             {
@@ -202,19 +207,35 @@ public static unsafe class UiaCurrentStateTests
     }
 
     /// <summary>One UIA event the listening reader received: its event id and the sender's AutomationId and Name.</summary>
-    public sealed record ReadEvent(int EventId, string AutomationId, string Name);
+    /// <c>Late</c>: it arrived after the parent's STOP; <c>Milliseconds</c>: when, counted from UIAREADY.
+    public sealed record ReadEvent(int EventId, string AutomationId, string Name, bool Late = false, long Milliseconds = -1);
 
     public const string ListenFlag = "--listen";
-    public const int LiveRegionChangedEventId = 20024, NotificationEventId = 20035, NamePropertyId = 30005, ToggleStatePropertyId = 30086;
+
+    /// <summary>How long the reader may take to hear the barrier: a circuit breaker; its firing fails the row.</summary>
+    internal static readonly TimeSpan BarrierLimit = TimeSpan.FromSeconds(20);
+    public const int LiveRegionChangedEventId = 20024, NotificationEventId = 20035, NamePropertyId = 30005, ToggleStatePropertyId = 30086,
+        FocusChangedEventId = 20005;
+
+    /// <summary>Not a UIA event: the element that holds keyboard focus when the listener stops.</summary>
+    public const int FocusAtStopId = 0;
 
     /// <summary>
     /// Reads the tree out of process, then keeps the reader subscribed to LiveRegionChanged and Notification events on the whole
     /// window while <paramref name="trigger"/> runs on the UI thread. The trigger runs only after the reader prints UIAREADY (its
     /// handlers are registered); the reader stops when the trigger has returned and the window has settled. Returns the events
     /// the other process received, the tree it read after the trigger and each subscription's HRESULT.
+    /// <para>
+    /// With <paramref name="barrier"/>, the reader stops only when it has received an event whose Name holds the token the barrier
+    /// raised after the settle. The reader's handler reads each sender's Name and AutomationId by calling back into this
+    /// process's UI thread, which serves those calls only once the trigger's callback returns; under load that took longer than
+    /// the old fixed 250 ms after STOP, and rows read "silent" while the announcer held the words (track E7, measured:
+    /// every event of the row arrived after STOP). UIA delivers one client's events in order (Inferred), so the token's arrival
+    /// means every earlier event arrived. A barrier not heard in <see cref="BarrierLimit"/> fails the row as a deaf listener.
+    /// </para>
     /// </summary>
     internal static (IReadOnlyList<ReadEvent> Events, IReadOnlyList<string> Subscriptions, int ReaderPid) ListenOutOfProcess(
-        IntPtr hwnd, Action trigger, Action settle)
+        IntPtr hwnd, Action trigger, Action settle, Func<string>? barrier = null)
     {
         var start = SelfLaunch.StartInfo(ReaderMode);
         start.ArgumentList.Add(hwnd.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -227,6 +248,7 @@ public static unsafe class UiaCurrentStateTests
         string error = "";
         int exit = -1, pid = 0;
         Exception? failure = null;
+        bool barrierMissed = false;
         var frame = new DispatcherFrame();
         var reader = new Thread(() =>
         {
@@ -235,15 +257,36 @@ public static unsafe class UiaCurrentStateTests
                 using var child = Process.Start(start)!;
                 pid = child.Id;
                 var stderr = child.StandardError.ReadToEndAsync();
+                int stopped = 0;
+                string? token = null;
+                void Stop()
+                {
+                    if (Interlocked.Exchange(ref stopped, 1) != 0) return;
+                    child.StandardInput.WriteLine("STOP");
+                    child.StandardInput.Flush();
+                }
+                using var limit = new Timer(_ => { barrierMissed = token is not null; Stop(); });
                 while (child.StandardOutput.ReadLine() is { } line)
                 {
                     lock (lines) lines.Add(line);
+                    if (Volatile.Read(ref token) is { } t && line.StartsWith("UIAEVENT\t", StringComparison.Ordinal) && line.Contains(t, StringComparison.Ordinal))
+                        Stop();
                     if (line != "UIAREADY") continue;
                     Dispatcher.UIThread.Post(() =>
                     {
-                        try { trigger(); settle(); }
+                        try
+                        {
+                            trigger();
+                            settle();
+                            if (barrier is not null)
+                            {
+                                Volatile.Write(ref token, barrier());
+                                limit.Change(BarrierLimit, Timeout.InfiniteTimeSpan);
+                                return;   // the reader stops when the token arrives; this thread now serves its calls
+                            }
+                        }
                         catch (Exception ex) { failure = ex; }
-                        finally { child.StandardInput.WriteLine("STOP"); child.StandardInput.Flush(); }
+                        Stop();
                     });
                 }
                 if (!child.WaitForExit(30_000)) child.Kill();
@@ -258,12 +301,16 @@ public static unsafe class UiaCurrentStateTests
         reader.Start();
         Dispatcher.UIThread.PushFrame(frame);
         if (failure is not null) throw new InvalidOperationException("the trigger failed while the reader listened", failure);
+        Require(!barrierMissed, $"the reader did not hear the barrier in {BarrierLimit.TotalSeconds:F0} s: its events are not all in");
         Require(exit == 0, $"the UIA listener exited {exit}: {error.Trim()}");
         string[] output;
         lock (lines) output = lines.ToArray();
         Require(output.Contains("UIAREADY"), "the UIA listener never registered its handlers");
-        var events = output.Where(l => l.StartsWith("UIAEVENT\t", StringComparison.Ordinal)).Select(l => l.Split('\t'))
-            .Select(f => new ReadEvent(int.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture), f[2], f[3])).ToList();
+        int stopAt = Array.FindIndex(output, l => l.StartsWith("UIASTOP", StringComparison.Ordinal));
+        var events = output.Select((l, i) => (Fields: l.Split('\t'), Late: stopAt >= 0 && i > stopAt))
+            .Where(x => x.Fields[0] == "UIAEVENT")
+            .Select(x => new ReadEvent(int.Parse(x.Fields[1], System.Globalization.CultureInfo.InvariantCulture), x.Fields[2], x.Fields[3], x.Late,
+                x.Fields.Length > 4 ? long.Parse(x.Fields[4], System.Globalization.CultureInfo.InvariantCulture) : -1)).ToList();
         var subscriptions = output.Where(l => l.StartsWith("UIASUB\t", StringComparison.Ordinal)).ToList();
         return (events, subscriptions, pid);
     }
@@ -302,10 +349,30 @@ public static unsafe class UiaCurrentStateTests
         int propertyHr = ((delegate* unmanaged[Stdcall]<void*, void*, int, void*, void*, int*, int, int>)VTable(uia)[34])(
             uia, root, TreeScopeSubtree, null, propertyHandler, properties, 2);
         Console.WriteLine($"UIASUB\t{NamePropertyId}\t0x{propertyHr:X8}");
+        // Focus moves during the flow: a text that took focus was read then, even if the user moved on before the flow ended.
+        var focusVtable = (void**)NativeMemory.Alloc(4, (nuint)sizeof(void*));
+        focusVtable[0] = (delegate* unmanaged[Stdcall]<void*, Guid*, void**, int>)&FocusHandlerQueryInterface;
+        focusVtable[1] = (delegate* unmanaged[Stdcall]<void*, uint>)&HandlerAddRef;
+        focusVtable[2] = (delegate* unmanaged[Stdcall]<void*, uint>)&HandlerRelease;
+        focusVtable[3] = (delegate* unmanaged[Stdcall]<void*, void*, int>)&HandleFocusChangedEvent;
+        var focusHandler = (void**)NativeMemory.Alloc(1, (nuint)sizeof(void*));
+        focusHandler[0] = focusVtable;
+        // IUIAutomation::AddFocusChangedEventHandler (slot 39): cacheRequest, handler.
+        int focusHr = ((delegate* unmanaged[Stdcall]<void*, void*, void*, int>)VTable(uia)[39])(uia, null, focusHandler);
+        Console.WriteLine($"UIASUB\t{FocusChangedEventId}\t0x{focusHr:X8}");
         Console.WriteLine("UIAREADY");
         Console.Out.Flush();
+        Since.Start();
         Console.In.ReadLine();
-        Thread.Sleep(250);   // an event raised just before the parent's STOP is still in flight on UIA's thread
+        Console.WriteLine($"UIASTOP\t{Since.ElapsedMilliseconds}");
+        // Where keyboard focus is when the flow ends (IUIAutomation::GetFocusedElement, slot 8), without a second walk.
+        void* focused = null;
+        if (((delegate* unmanaged[Stdcall]<void*, void**, int>)VTable(uia)[8])(uia, &focused) >= 0 && focused is not null)
+        {
+            Console.WriteLine($"UIAEVENT\t{FocusAtStopId}\t{Clean(ReadBstr(focused, VTable(focused)[29]))}\t\t{Since.ElapsedMilliseconds}");
+            Release(focused);
+        }
+        Thread.Sleep(250);   // without a barrier, an event raised just before the parent's STOP is still in flight on UIA's thread
         Console.WriteLine("UIAEND");
     }
 
@@ -333,7 +400,7 @@ public static unsafe class UiaCurrentStateTests
         try
         {
             void** vt = VTable(sender);
-            Console.WriteLine($"UIAEVENT\t{propertyId}\t{Clean(ReadBstr(sender, vt[29]))}\t{Clean(ReadBstr(sender, vt[23]))}");
+            Console.WriteLine($"UIAEVENT\t{propertyId}\t{Clean(ReadBstr(sender, vt[29]))}\t{Clean(ReadBstr(sender, vt[23]))}\t{Since.ElapsedMilliseconds}");
         }
         catch (Exception ex)
         {
@@ -362,19 +429,40 @@ public static unsafe class UiaCurrentStateTests
     private static uint HandlerRelease(void* self) => 1;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
-    private static int HandleAutomationEvent(void* self, void* sender, int eventId)
+    private static int HandleAutomationEvent(void* self, void* sender, int eventId) => PrintEvent(sender, eventId);
+
+    private static readonly Guid IidFocusChangedEventHandler = new("C270F6B5-5C69-4290-9745-7A7F97169468");
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+    private static int FocusHandlerQueryInterface(void* self, Guid* iid, void** result)
+    {
+        if (*iid == IidUnknown || *iid == IidFocusChangedEventHandler || *iid == IidAgileObject)
+        {
+            *result = self;
+            return 0;
+        }
+        *result = null;
+        return unchecked((int)0x80004002);   // E_NOINTERFACE
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+    private static int HandleFocusChangedEvent(void* self, void* sender) => PrintEvent(sender, FocusChangedEventId);
+
+    private static int PrintEvent(void* sender, int eventId)
     {
         try
         {
             void** vt = VTable(sender);
-            Console.WriteLine($"UIAEVENT\t{eventId}\t{Clean(ReadBstr(sender, vt[29]))}\t{Clean(ReadBstr(sender, vt[23]))}");
+            Console.WriteLine($"UIAEVENT\t{eventId}\t{Clean(ReadBstr(sender, vt[29]))}\t{Clean(ReadBstr(sender, vt[23]))}\t{Since.ElapsedMilliseconds}");
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"UIAEVENT\t{eventId}\t?\t{Clean(ex.GetType().Name)}");
+            Console.WriteLine($"UIAEVENT\t{eventId}\t?\t{Clean(ex.GetType().Name)}\t{Since.ElapsedMilliseconds}");
         }
         return 0;
     }
+
+    private static readonly Stopwatch Since = new();
 
     // IUIAutomationElement::GetCurrentPropertyValue (slot 10) for UIA_ToggleToggleStatePropertyId: a VT_I4 0/1/2 when the element
     // supports the toggle pattern, else the "not supported" sentinel (printed empty). The VARIANT is 24 bytes on 64-bit Windows.

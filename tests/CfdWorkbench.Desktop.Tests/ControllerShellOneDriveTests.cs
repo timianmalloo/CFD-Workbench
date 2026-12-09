@@ -161,7 +161,7 @@ public static class ControllerShellOneDriveTests
         Need(string.Equals(controller2.ExportSnapshot()!.ProjectFolder, Path.GetDirectoryName(local), StringComparison.OrdinalIgnoreCase), "a local project lost its own folder");
     }
 
-    private static StoreHooks Hooks(Func<string, (uint, uint)?>? leaf = null, List<string>? stages = null) => new()
+    internal static StoreHooks Hooks(Func<string, (uint, uint)?>? leaf = null, List<string>? stages = null) => new()
     {
         OnStage = stage => { if (stages is not null) lock (stages) stages.Add("stage " + stage); },
         AttributeOverride = (site, name, real) =>
@@ -174,7 +174,7 @@ public static class ControllerShellOneDriveTests
     };
 
     /// <summary>A project file in a folder named OneDrive, made before the environment names that folder.</summary>
-    private static (string Folder, string Path) Fixture()
+    internal static (string Folder, string Path) Fixture()
     {
         string folder = Path.Combine(TestTemp.NewDirectory("onedrive-open-"), "OneDrive"); Directory.CreateDirectory(folder);
         string path = Path.Combine(folder, "wing.cfdw.json");
@@ -186,14 +186,14 @@ public static class ControllerShellOneDriveTests
     private static string Snapshot(string folder) => string.Join(";", Directory.GetFileSystemEntries(folder).Order(StringComparer.Ordinal)
         .Select(entry => Path.GetFileName(entry) + ":" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(entry)))));
 
-    private static void WithOneDrive(string folder, Action action)
+    internal static void WithOneDrive(string folder, Action action)
     {
         string? old = Environment.GetEnvironmentVariable("OneDrive");
         try { Environment.SetEnvironmentVariable("OneDrive", folder); action(); }
         finally { Environment.SetEnvironmentVariable("OneDrive", old); }
     }
 
-    private static (MainWindow Window, ShellHost Host, WorkbenchController Controller) Show(StoreHooks hooks)
+    internal static (MainWindow Window, ShellHost Host, WorkbenchController Controller) Show(StoreHooks hooks)
     {
         var controller = new WorkbenchController(_ => new ProjectStore(hooks));
         var window = new MainWindow(new PreferenceStore(TestTemp.NewDirectory("onedrive-open-prefs-"), () => new ProjectStore()), controller);

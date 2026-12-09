@@ -619,7 +619,7 @@ public partial class PropertiesPane : UserControl
         RuleRows(WingEstimates);
         // PG-27: the first Wing note stays attached (hidden while empty) so a change is only a text change.
         var notes = Notes("wing", wing.Notes.Count > 0 ? wing.Notes : [new RowMessage("", MessageKind.Info)], hideEmpty: true);
-        foreach (var note in notes) AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);
+        foreach (var note in notes) AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);   // live-region: Note_
         Sync(WingNotes, [.. notes]);
         WingHeader.ContextMenu ??= new ContextMenu { Name = "WingMenu" };
         FillCopyMenu(WingHeader.ContextMenu, [wing]);
@@ -823,8 +823,8 @@ public partial class PropertiesPane : UserControl
             icon.Classes.Set("warning", message.Kind == MessageKind.Warning);
         }
         var live = message?.Kind == MessageKind.Error ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite;
-        AutomationProperties.SetLiveSetting(view.MessageBox, live);
-        AutomationProperties.SetLiveSetting(view.Message, live);
+        AutomationProperties.SetLiveSetting(view.MessageBox, live);   // live-region: Message_
+        AutomationProperties.SetLiveSetting(view.Message, live);   // live-region: Message_
     }
 
     /// <summary>B: help shows under a row while it has keyboard focus, or always for a ruled authority line (COPY-159).</summary>
