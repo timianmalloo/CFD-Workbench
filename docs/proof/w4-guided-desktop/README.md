@@ -107,6 +107,13 @@ D's story table (D item 7) has not landed on main, so this draft follows the spe
 | GAI-08c | one-step undo (:196) | `GuidedE_SidebarPrompt_ConsentMarksApply_Accept_AppliesOneUndoStep` | PASS for a FR-002 edit via the sidebar; the guided compiled edit waits on D |
 | F1..Fn | B2 flows (:253-296) | none | blocked: D's flow ids; F1's receipt needs F's v3 replay set (H6) |
 
+## Item 8: gates on 7450b1ef
+
+- Every Desktop ring suite, Release, one flag at a time (`run-guided-desktop-checks.sh` shape): 35 of 35 exit 0, FAIL 0; 34 suites SKIP 0, `--controller-shell` SKIP 1 (`Measure_DocumentAtCap_OpenSavePeak`, measurement-only, the same SKIP as main). PASS-name diff against main's ring log: no main PASS name is missing on this branch (`--controller-shell` main 162, branch 162; `--wave11-ai` main 17, branch 23).
+- `--theme-evidence`: exit 0, 19 PASS, no FAIL or SKIP.
+- `run-verify-gates.py --skip verify-application-core.py verify-application-adapters.py`: OK, 10 gates.
+- ux-accessibility (Adversary): first pass BLOCK (toggle state not exposed); Blocker and Majors fixed red-first 08a89c5b to 7450b1ef. Open Minors: no catch in the sidebar submit, status badge wrap and copy register, case diff shows no old value, no Narrator pass, toggle state read in process (not through `--uia-read-probe`).
+
 ## Remaining for track E (blocked on D's join)
 
 - Merge main when the coordinator names the "parser ready" SHA; then item 3 (one sidebar-driven check per story id, red first, receipts through the settings eval path for F1) and item 4 (FR-038 loop, timeout and rate-limit states, trend, CAD-to-notebook re-entry).
