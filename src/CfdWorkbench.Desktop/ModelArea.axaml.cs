@@ -62,9 +62,16 @@ public partial class ModelArea : UserControl
     /// <summary>Opens or closes the guided sidebar, the single CAD assistant entry (Ruling 311 Q6).</summary>
     public void ToggleGuidedSidebar()
     {
-        GuidedSidebar.IsVisible = !GuidedSidebar.IsVisible;
-        NavCadAssistantButton.Classes.Set("active", GuidedSidebar.IsVisible);
+        bool opening = !GuidedSidebar.IsVisible;
+        bool focusWasInside = !opening && GuidedSidebar.IsKeyboardFocusWithin;
+        GuidedSidebar.IsVisible = opening;
+        NavCadAssistantButton.IsOn = opening;
         RefreshAssistantStatus();
+        // WCAG 2.4.3: opening moves focus into the sidebar; closing from inside it returns focus to its button.
+        if (opening)
+            Avalonia.Threading.Dispatcher.UIThread.Post(GuidedSidebar.FocusEntry, Avalonia.Threading.DispatcherPriority.Loaded);
+        else if (focusWasInside)
+            NavCadAssistantButton.Focus();
     }
 
     public void RefreshAssistantStatus()
@@ -645,7 +652,7 @@ public partial class ModelArea : UserControl
         if (!inCadViews && GuidedSidebar.IsVisible)
         {
             GuidedSidebar.IsVisible = false;
-            NavCadAssistantButton.Classes.Set("active", false);
+            NavCadAssistantButton.IsOn = false;
         }
         SweepsWorkspace.IsVisible = foilOpen && controller.IsSweeps;
         SetupWorkspace.IsVisible = controller.IsSetup;
@@ -835,7 +842,7 @@ public partial class ModelArea : UserControl
         NavCadAssistantButton.IsVisible = showCadAssistant;
         NavCadAssistantSeparator.IsVisible = showCadAssistant;
         NavCadAssistantButton.IsEnabled = showCadAssistant;
-        NavCadAssistantButton.Classes.Set("active", GuidedSidebar.IsVisible);
+        NavCadAssistantButton.IsOn = GuidedSidebar.IsVisible;
         ToolTip.SetTip(NavCadAssistantButton, Assistant.AssistantCopy.CadEntryTitle);
 
         // A control that cannot run is disabled and says why (UI-DEAD-CONTROL); the style shows the tip while disabled.

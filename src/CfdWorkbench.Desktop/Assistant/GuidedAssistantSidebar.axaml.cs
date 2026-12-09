@@ -95,6 +95,15 @@ public partial class GuidedAssistantSidebar : UserControl
         PromptBox.SelectAll();
     }
 
+    /// <summary>Puts keyboard focus on the sidebar's first usable control: the prompt, else Configure key, else Open Settings (WCAG 2.4.3).</summary>
+    public void FocusEntry()
+    {
+        if (!IsEffectivelyVisible) return;
+        if (PromptBox.IsEnabled) FocusPrompt();
+        else if (ConfigureKeyButton.IsVisible) ConfigureKeyButton.Focus();
+        else if (OpenSettingsButton.IsVisible) OpenSettingsButton.Focus();
+    }
+
     public void ShowFeedback(string message)
     {
         FeedbackText.Text = message;
@@ -112,6 +121,7 @@ public partial class GuidedAssistantSidebar : UserControl
     {
         busy = true;
         Refresh();
+        ShowFeedback(AssistantCopy.CadPreparingPreviewStatus);
         try
         {
             var preparation = await assistant.PrepareCadPreviewAsync(prompt);
@@ -140,6 +150,7 @@ public partial class GuidedAssistantSidebar : UserControl
             };
             await ShowConsent(dialog, owner);
 
+            ShowFeedback("");
             if (dialog.EditPromptRequested)
             {
                 busy = false;
@@ -154,6 +165,7 @@ public partial class GuidedAssistantSidebar : UserControl
         {
             busy = false;
             Refresh();
+            FocusEntry();
         }
     }
 }

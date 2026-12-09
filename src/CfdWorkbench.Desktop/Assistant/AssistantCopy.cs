@@ -280,7 +280,9 @@ public static class AssistantCopy
     public const string ConsentOpNotChecked = "Not checked";
     // COPY-992
     public static string ConsentOpsRefusedSummary(int editNumber, int editCount) =>
-        $"Edit {editNumber} of {editCount} will be refused, so Accept would change nothing. Edit the prompt or cancel.";
+        $"Edit {editNumber} of {editCount} will be refused, so Accept would change nothing. Edit the prompt or discard it.";
+    // COPY-993 (the CAD sidebar's busy line while the redacted request is prepared; ux-accessibility review, U9)
+    public const string CadPreparingPreviewStatus = "Preparing preview…";
 
     // Wave 12B operational status & error-recovery copy (R2-03, R2-11; LAB-01 & SETUP-04 clean).
     public const string SendingToModelStatus = "Sending to model…";

@@ -262,7 +262,7 @@
             <Button x:Name="NavFitButton" Classes="navbar" Content="Fit" />
             <Button x:Name="NavFitSelectionButton" Classes="navbar" Content="Fit Selection" />
             <Border x:Name="NavCadAssistantSeparator" Classes="navbar-separator" />
-            <Button x:Name="NavCadAssistantButton" Classes="navbar" Content="Assistant"
+            <assistant:NavToggleButton x:Name="NavCadAssistantButton" Classes="navbar" Content="Assistant"
                     AutomationProperties.Name="CAD assistant" />
           </StackPanel>
         </Border>

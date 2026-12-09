@@ -374,6 +374,10 @@ public partial class AssistantConsentPreviewDialog : Window
             ShowBaseDrift(drifted);
             bool applyWouldRefuse = !drifted && RenderOpOutcomes(val.GeometryEdit);
             SetAcceptEnabled(!drifted && !applyWouldRefuse);
+            // ux-accessibility review: the summary's recovery control is shown, and a disabled Accept carries its reason (WCAG 4.1.2).
+            EditPromptButton.IsVisible = applyWouldRefuse;
+            EditPromptButton.IsEnabled = applyWouldRefuse;
+            AutomationProperties.SetHelpText(AcceptButton, applyWouldRefuse ? OpOutcomeSummaryText.Text : null);
         }
 
         if (val.Citations.Count > 0)
@@ -448,7 +452,7 @@ public partial class AssistantConsentPreviewDialog : Window
         OpOutcomeList.ItemsSource = ConsentOpRowItem.From(edit, plan);
         OpOutcomeSummaryText.Text = plan.Refused is { Index: >= 0 } refused
             ? AssistantCopy.ConsentOpsRefusedSummary(refused.Index + 1, edit.Operations.Count)
-            : "";
+            : plan.Refused is { } whole ? whole.Detail : "";
         OpOutcomeSummaryText.IsVisible = !plan.Admitted;
         OpOutcomeCard.IsVisible = true;
         return !plan.Admitted;
