@@ -23729,6 +23729,42 @@ window.DOCS_INDEX = {
       "sourceSha256": "8a1be6c407619845b982a4cc0b77803673e26647c65710981d32c6fa09e478d7"
     },
     {
+      "id": "proof-w6e-guided-cfd-step",
+      "path": "docs/proof/w6e-guided-cfd-step/README.md",
+      "title": "W6 track R2: FR-038's guided loop runs a CFD check through the Run area's path",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w6-openfoam",
+      "phase": "W6 round 3 (Ruling 311 Q9 and Q10, Ruling 317)",
+      "reviewBy": "2027-01-08",
+      "reviewSuggested": [],
+      "summary": "The guided sidebar's \"Run a CFD check\" ran the root 2D-section case of the open revision through the Run area's factory, builder and pipeline. Live run 1fae71cd, launched by the sidebar's real button, passed R1-R5 and converged; window mean Cl 0.320809 (-0.09 % against XFOIL 6.99) and Cd 0.01232117 (+1.33 %), inside the bands. A 2D section case, one mesh; never the wing. Ruling 311 Q9 is lifted for this step only.",
+      "tags": [
+        "w6",
+        "fr-038",
+        "guided-assistant",
+        "openfoam",
+        "2d-section",
+        "desktop"
+      ],
+      "links": [
+        {
+          "to": "proof-w6d-run-from-product",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w6d-run-from-product-handoff",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b1d88ce24c75d358c02ac58f7600ca79ae78eab790742eac5cf6809fc32107f2"
+    },
+    {
       "id": "proof-wdf-red-first",
       "path": "docs/proof/wdf/red-first.md",
       "title": "WDF: red-first record for the Windows fractional-scale fixes",
@@ -29353,5 +29389,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "8b6be49757e076b1a55cd14dcc2a8b5ca1a8023bb5ce44d77cb3e62df719a255"
+  "graphSha256": "3a61ea9f2975551d481b5d1f15aa144be1a40d5713d04baa3088674be7021321"
 };
