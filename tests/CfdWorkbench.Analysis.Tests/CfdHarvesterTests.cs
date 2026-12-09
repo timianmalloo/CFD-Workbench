@@ -20,6 +20,39 @@ internal static class CfdHarvesterTests
         Check("Harvester_OpenFoamAndSu2_FailClosedOnUnknownColumns", Harvester_OpenFoamAndSu2_FailClosed);
         Check("Harvester_DrF21_BoundingAndWallShearStressAbsence", Harvester_BoundingAndWssAbsence);
         Check("Harvester_IterationLimit_NeverConverged", Harvester_IterationLimit_NeverConverged);
+        Check("Harvester_V2512SurfaceFiles_PressureAndWallShearStress", Harvester_V2512SurfaceFiles);
+    }
+
+    // CFD lens F4 (run f2ced503 review): v2512 writes one raw file per field (p_wing.raw, wallShearStress_wing.raw with
+    // vector columns). The surface evidence read only the first file, so it said "no wall shear stress".
+    private static void Harvester_V2512SurfaceFiles()
+    {
+        string ofDir = Path.Combine(Path.GetTempPath(), "cfdw-harv-raw-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.OpenFoamEsi);
+            WriteValidOpenFoamOutputs(ofDir, "500");
+            string surfDir = Path.Combine(ofDir, "postProcessing", "wingSurface", "500");
+            File.Delete(Path.Combine(surfDir, "wing.raw"));
+            // The headers as v2512 writes them (run f2ced503, wingSurface/1614).
+            File.WriteAllText(Path.Combine(surfDir, "p_wing.raw"),
+                "# p  POINT_DATA 2\n# x y z  p\n0.0061 0 0.0038 -19.6\n0.05 0 0.002 12.0\n", Encoding.UTF8);
+            File.WriteAllText(Path.Combine(surfDir, "wallShearStress_wing.raw"),
+                "# wallShearStress  POINT_DATA 2\n# x y z  wallShearStress_x wallShearStress_y wallShearStress_z\n" +
+                "0.0061 0 0.0038 -0.206 -1.8e-18 -0.058\n0.05 0 0.002 -0.031 0 0.004\n", Encoding.UTF8);
+
+            var res = CfdOutputHarvester.HarvestOpenFoam(ofDir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model, "End\n");
+
+            var surface = res.FieldEvidence.Where(e => e.Kind == "surface").ToArray();
+            Equal(true, surface.Any(e => e.Fields.Contains("p")), "the pressure file is read");
+            Equal(true, surface.Any(e => e.Fields.Contains("wallShearStress_x") && e.HasWallShearStress), "the wall shear stress file is read");
+            Equal(true, surface.Any(e => e.SeparationCriterion == "skin-friction-line convergence"));
+        }
+        finally
+        {
+            if (Directory.Exists(ofDir)) Directory.Delete(ofDir, recursive: true);
+        }
     }
 
     // CFD lens F2 (run f2ced503 review): a solve that stops at its iteration limit ran out of iterations; it did not
