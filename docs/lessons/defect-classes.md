@@ -3619,6 +3619,15 @@ not added to every-push checks. This register remains an always-loaded control.
     it fixed, check-docs exits 0 (`windows-only scan: 0 unlisted`).
   - **Second half (process):** the push step of the loop reads the push's CI conclusion before the next join. A red
     main is a stop for the next join. This is recorded in the plan's join mechanics.
+  - **Second instance (same class, a different axis: the interpreter, 2026-12-09 ~15:00).**
+    - **What happened:** `tools/check-live-regions.py:79` (track E5) called `Path.read_text(newline=...)`, which exists
+      only from Python 3.13. Local gates run Python 3.14, so check-docs, `TRACK-READY` and two join rings all passed.
+      CI's `docs` job runs Python 3.12 (`tests.yml`), and main went red there (runs 48424659698, 48424803682).
+    - **How it was caught:** the join script's CI gate caught it before the next join.
+    - **Fix:** `open(..., newline="\n")`. Observed under WSL Ubuntu's Python 3.12.3: the old line exits 1
+      (`TypeError: Path.read_text() got an unexpected keyword argument 'newline'`), the fix exits 0.
+    - **Sweep:** no other `read_text(... newline` in the repository's Python.
+    - **Residual:** no local gate runs CI's interpreter. Backlog item FR-061 asks for one.
 - **Instance (class "a count read after the event", round 1 class 2): `Controller_Promote_SelectedEverywhereAndRenumbered`.**
   The E3 join's ring failed it once with "Undo left a view on four stations". It passed 5 of 5 alone and in 2 of 2
   full `--plan-canvas` runs.

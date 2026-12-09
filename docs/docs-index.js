@@ -6968,7 +6968,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "56cf9efe62e5a1feced8d01be54b380c3f6a9234f5977d3f05892873ef285b4a"
+      "sourceSha256": "a04d27df99c99ff23f6d47d61b05a7a5f5375f09a97b9eff2647b901eb78c031"
     },
     {
       "id": "domain-experts",
@@ -7211,7 +7211,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "689fc2481c6f982ac3ab8292a79ebbcf1a6b4cefa27940d783e120f03184e0b0"
+      "sourceSha256": "5d459564c5e101d0c3a2f86f61d749845b574f7b22ba6e79c9421d72af02915b"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -11346,7 +11346,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3e6eda1b48d71a12c6e88d055c92b2e6869e1b4ae7f4f404f465c8d6a3d4b984"
+      "sourceSha256": "540fdeca6fc09a67254dbd822d1b55e54990aa3fa561d3611c8cb026d963bf63"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -29442,5 +29442,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "3302deaacab3f77f5589a4e76651e96d7651f6af2d0722139d9795c14dc80a33"
+  "graphSha256": "589239acab39140bc9ba01a0f5fd8e6983a0ad5ce7aeaba96ffbbd5f2eea7d2a"
 };
