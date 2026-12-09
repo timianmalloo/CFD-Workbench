@@ -478,7 +478,21 @@ public partial class GuidedAssistantSidebar : UserControl
         GuidedDisclosuresText.Text = string.Join(" ", disclosures);
         GuidedDisclosuresText.IsVisible = disclosures.Length > 0;
         RefreshPreviewState();
+        ShowSectionOverlay(compiled);
         GuidedPreviewChanged?.Invoke(compiled.Succeeded ? compiled.CandidateSourceBytes : null);
+    }
+
+    // H7: the proposed section of the first station the edit changes, over its accepted section, from the candidate bytes.
+    private void ShowSectionOverlay(CadEditPreview compiled)
+    {
+        var sections = compiled is { Succeeded: true, CandidateSourceBytes: { } candidate }
+            && component?.AcceptedSourceOf(compiled.BaseAcceptedId) is { } baseBytes
+                ? GuidedSectionPreview.FirstChangedSection(baseBytes, candidate)
+                : null;
+        GuidedSectionCanvas.Profile = sections?.Accepted;
+        GuidedSectionCanvas.PreviewProfile = sections?.Proposed;
+        GuidedSectionCanvas.IsVisible = sections is not null;
+        GuidedSectionCanvas.InvalidateVisual();
     }
 
     // Apply Change is enabled only for an admitted plan over the open revision (GAI-04b, GAI-08a).
@@ -524,6 +538,9 @@ public partial class GuidedAssistantSidebar : UserControl
         previewDraft = null;
         GuidedPreviewCard.IsVisible = false;
         GuidedDiffList.ItemsSource = null;
+        GuidedSectionCanvas.IsVisible = false;
+        GuidedSectionCanvas.PreviewProfile = null;
+        GuidedSectionCanvas.Profile = null;
         if (had) GuidedPreviewChanged?.Invoke(null);
     }
 
@@ -707,6 +724,9 @@ public partial class GuidedAssistantSidebar : UserControl
                 AskDisclosuresText.Text = string.Join(" ", answer.Disclosures);
                 AskDisclosuresText.IsVisible = answer.Disclosures.Count > 0;
                 AskWithheldText.IsVisible = false;
+                // Avalonia 11.3 raises no UIA LiveRegionChanged for this text on Windows (measured out of process,
+                // UiaOutOfProcess_GuidedAskAnswer_ReachesScreenReader), so the answer is announced by focus.
+                FocusLater(() => AskAnswerText);
                 break;
             case GuidedCallState.Withheld when outcome.Step == GuidedStep.Ask:
                 HideState();
@@ -716,6 +736,7 @@ public partial class GuidedAssistantSidebar : UserControl
                 AskDisclosuresText.IsVisible = false;
                 AskWithheldText.Text = GuidedCopy.AskWithheld;
                 AskWithheldText.IsVisible = true;
+                FocusLater(() => AskWithheldText);   // announced by focus, as the answer is
                 break;
             case GuidedCallState.Timeout or GuidedCallState.RateLimited or GuidedCallState.Failed:
                 ShowState(outcome.Message ?? GuidedCopy.GuidedPreviewNotAdmitted, canRetry: true);
