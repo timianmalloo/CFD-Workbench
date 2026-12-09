@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T16:07:49Z",
+  "generated": "2026-12-09T16:47:39Z",
   "audit": [
     {
       "actor": null,
@@ -50259,6 +50259,40 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-09T15:56:55Z",
       "duration_seconds": 654.0
+    },
+    {
+      "id": "al-01M9DV86GSC6VDGV47AWFSBG8P",
+      "shortname": "w6c-c6-join-ready",
+      "datetime": "2026-12-09T16:47:39Z",
+      "session": "track-c4-valid-case",
+      "prompt": "You are track C6 (W6) of the coordination plan D:\\Projects\\CFD-Workbench\\docs\\coordination\\next-waves-windows-guided-openfoam.md (leader `claude-nextwaves-owner`). You finish track C5, which stopped at its budget with the valid case achieved but the branch not join-ready. Your session id is `track-c4-valid-case` (a resumed run). Your worktree is D:\\Projects\\CFD-Workbench-feat-w6c-valid-case on branch `feat/w6c-valid-case`. Work ONLY there, with absolute paths. Never call EnterWorktree or ExitWorktree. Never write to D:\\Projects\\CFD-Workbench (the primary) or other track worktrees.\n\n**First command:**\n`cd /d/Projects/CFD-Workbench-feat-w6c-valid-case && python docs/ai-forward-pack/scripts/audit-log.py start --session track-c4-valid-case --skill implement`\n\n**What C5 achieved (verified by the owner from its report; do not redo):**\n- Run `f2ced503` (record in `.tmp-cfd/c5-receipt/run.json`) is the 2D section case at the root station, Re_c 706,357. It passed R1-R5 (75,078 cells, non-orthogonality 53.5 deg, skewness 1.57), converged at iteration 1614 of 6000, and gave Cl 0.32091 (-0.06 % against XFOIL 6.99) and Cd 0.012319 (+1.31 %), inside the lens bands.\n- The lens verdict is PASS-WITH-CONDITIONS. The allowed label is \"2D section case - root station ... Not the wing\".\n- The receipts are in `docs/proof/w6a-valid-case/README.md` (5e6a6500).\n\n**What is left (your goal: make the branch join-ready):**\n1. **Commit the uncommitted work.** `README.md` and `README.html` hold lens condition F1 (quote Re_c 706,357). Then `git merge main`. Main retires one superseded HTML surface, so check-docs' surface limit of 100 holds with your `README.html`. Run `python docs/ai-forward-pack/scripts/docs-graph.py derive`, then gate on check-docs.\n2. **Lens Major F2, red first:** the \"Converged\" label must not be given when the solver stopped at its iteration limit. A run that hits the limit gets a non-converged label. Write the red check against a stub log that ends at the limit, commit it, then fix it.\n3. **Minors F3, F4:**\n   - F3: the record writes \"not recorded\" for cells and CPU seconds, never 0.\n   - F4: the surface evidence reads the wall shear stress file as well as pressure.\n\n   Red first each.\n4. **The GPU arm (exit item 5):** C5's petsc4Foam arms aborted at the first pressure solve because its script wrote a `caching` block this module does not read.\n   - Read the petsc4Foam module's tutorial dictionaries in distro `cfdw-openfoam2512-arm64` to get the accepted form.\n   - Run three GPU runs and three CPU GAMG runs of 300 iterations on the passing 2D case. Report the medians.\n   - CPU GAMG stays the default unless the GPU earns otherwise.\n   - If the module cannot run after two honest attempts, record the evidence and a named \"GPU arm not available\" result. Do not loop.\n5. **Docs:** update HANDOFF.md with C5's and C6's results, and write the closing audit entry: `python docs/ai-forward-pack/scripts/audit-log.py append ...` (`--help` first; there is no `add`).\n6. **Ready:**\n   - Run the full Core harness in Release: `tests/CfdWorkbench.Core.Tests/bin/Release/net10.0/CfdWorkbench.Core.Tests.exe --harness` after a Release build. Quote the counts. It is not `run-tests.sh`.\n   - `bash tools/track-ready.sh %USERPROFILE%/AppData/Local/Temp/claude/s/133124534063/scratchpad/c6`; quote `TRACK-READY ok <sha>`.\n   - Show the PASS-name diff for Core, Analysis and Cli against main's ring logs under `D:\\Projects\\CFD-Workbench\\.tmp-tests\\` (copy them first): nothing lost.\n\n**Never:**\n- widen the CFD band;\n- change R1-R5;\n- drop layer coverage;\n- label the run as the wing;\n- give a \"validated\", \"verified\" or \"mesh-converged\" label.\n\n**The machine:**\n- Track E4 runs Desktop checks beside you. Keep solves to ≤ 8 ranks.\n- Never run the full `bash tools/run-tests.sh`.\n- Kill only PIDs you started; never reboot.\n- Use WSL only with `--cd` into your worktree. Solver output goes under `.tmp-cfd/` or the scratchpad, never committed. Never commit the hostname.\n- If the coordinator asks for a quiet window, let a running solve finish. Then `wsl --terminate cfdw-openfoam2512-arm64`, reply, and wait for \"released\".\n\n**Rules:**\n- Red first, with the line and SHA quoted. Run `--help` before each CLI.\n- A multi-line program is a file, then a run; never a heredoc. A gate's status is never behind a pipe. Use `python`, not `python3`.\n- Commit messages via `git commit -F`, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Gate each commit on `python tools/check-docs.py` with `&&`.\n- Commit early: a reboot already cost one session.\n- Logs go to %USERPROFILE%\\AppData\\Local\\Temp\\claude\\s\\133124534063\\scratchpad\\c6.\n\n**Budget:** ≤120 tool calls, ≤300k tokens. At the ceiling, update HANDOFF.md, commit, and stop.\n\n**Return:**\n- the SHAs, and the red then green lines;\n- the GPU and CPU medians or the named unavailable result;\n- the Core counts and PASS-name diffs;\n- the TRACK-READY line;\n- the budget used.",
+      "summary": "Track C6 (W6) finished C5's branch feat/w6c-valid-case to join-ready. F1 committed (4a71e3f6), main 7e4cd91a merged (b99c29a4). CFD lens conditions fixed red first: F2 a solve stopped at its iteration limit is residual-not-met, never Converged (red d20fb27d, green 37f243e1); F3 the record writes the checkMesh cell count and null CPU seconds, never 0 (red 6046549f, green bfedfc13); F4 the surface evidence reads every v2512 raw file, p and wall shear stress (red 0d9fa46e, green 0919a206). GPU arm (exit item 5): with caching { matrix always; } (the module tutorials' form) petsc4Foam cg+jacobi aijcusparse ran; medians over three 300-iteration runs: CPU GAMG 87.8 s, GPU 273.6 s; CPU GAMG stays the default. Core harness Release 1148 PASS 0 FAIL 3 SKIP; Analysis 406 PASS, Cli 54 PASS; nothing lost against main's ring. Handoff and receipts b2692614.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/w6a-valid-case/HANDOFF.md",
+        "docs/proof/w6a-valid-case/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Make feat/w6c-valid-case join-ready: F1 commit, main merge, lens F2-F4 red first, the GPU arm, handoff, ready checks",
+      "done_when": "TRACK-READY ok on the final SHA; Core/Analysis/Cli PASS names lose nothing against main's ring",
+      "tier": "T2",
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "git": {
+        "sha": "b269261447d7aee4c3c5439158b2c917eb620939",
+        "short": "b26926144",
+        "branch": "feat/w6c-valid-case",
+        "pushed": null
+      }
     }
   ],
   "changes": [
