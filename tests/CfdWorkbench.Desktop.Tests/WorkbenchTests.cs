@@ -27,9 +27,7 @@ internal static class DesktopHarness
     [
         "--shell-window --part=2/2", "--shell-window --part=1/2", "--controller-shell",
         "--plan-canvas --part=1/3", "--plan-canvas --part=2/3", "--plan-canvas --part=3/3",
-        "--properties-view --part=2/2", "--properties-view --part=1/2", "--uia-probe --part=1/8", "--uia-probe --part=2/8",
-        "--uia-probe --part=3/8", "--uia-probe --part=4/8", "--uia-probe --part=5/8", "--uia-probe --part=6/8",
-        "--uia-probe --part=7/8", "--uia-probe --part=8/8", "--analysis", "--notebook",
+        "--properties-view --part=2/2", "--properties-view --part=1/2", "--analysis", "--notebook",
         "--section-editor --part=1/3", "--section-editor --part=2/3", "--section-editor --part=3/3",
         "--views --part=2/2", "--views --part=1/2", "--rounded-tips", "--ui-p0", "--ui-w7-analysis",
         "--properties-cells --part=2/2", "--ui-w7-cad", "--wave11-ai", "--wave10-ui", "--sweeps", "--properties-cells --part=1/2",
@@ -41,8 +39,15 @@ internal static class DesktopHarness
     internal const string CeilingMode = "--perf-ceilings";
 
     /// <summary>The serial tail: run one at a time after every parallel suite has exited, so a wall-clock ceiling measures a
-    /// machine with no other Desktop child on it (TIME-LIMIT-CALIBRATED-ELSEWHERE).</summary>
-    internal static readonly string[] TailModes = [CeilingMode];
+    /// machine with no other Desktop child on it (TIME-LIMIT-CALIBRATED-ELSEWHERE). The --uia-probe parts run here too (track
+    /// E8): they read keyboard focus and listen on the desktop from another process, which needs the machine alone. In the
+    /// 10-slot wave all eight hit the 120 s child limit; eight at once without the wave took 63-87 s but lost focus rows in 3 of
+    /// 3 runs; each alone took 27-33 s.</summary>
+    internal static readonly string[] TailModes =
+    [
+        CeilingMode, "--uia-probe --part=1/8", "--uia-probe --part=2/8", "--uia-probe --part=3/8", "--uia-probe --part=4/8",
+        "--uia-probe --part=5/8", "--uia-probe --part=6/8", "--uia-probe --part=7/8", "--uia-probe --part=8/8",
+    ];
     public static async Task<int> Run(string[] args)
     {
         // A full run also writes its log to the file tools/run-tests.sh names: dotnet test shows harness output only when a
