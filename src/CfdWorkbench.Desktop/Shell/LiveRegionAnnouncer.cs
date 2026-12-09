@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Reflection;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -25,6 +26,7 @@ public static class LiveRegionAnnouncer
 
     private static readonly ConditionalWeakTable<TopLevel, TextBlock> Announcers = new();
     private static readonly List<Control> Pending = [];
+    private static readonly HashSet<Control> NodeHeard = [];
     private static bool registered, flushQueued;
 
     /// <summary>Installs the class handlers once per process. <see cref="App.Initialize"/> calls it.</summary>
@@ -40,12 +42,14 @@ public static class LiveRegionAnnouncer
         });
         TextBlock.TextProperty.Changed.AddClassHandler<TextBlock>((text, _) =>
         {
-            // A live TextBlock's own Text change, while shown, is raised by Avalonia from its peer's node, if a client has reached
-            // it (no peer: nobody has, for example a card shown after the reader last walked); a live container's child never is.
+            // A live TextBlock's own Text change, while shown, is raised by Avalonia only from a UIA node a client has reached; a
+            // live container's child never is. A peer is not a node: a reader that lists a parent's children makes their peers
+            // (UiaOutOfProcess_LiveRegion_GuidedStateText_PeerWithoutNode), so the test is the node; when it cannot be read
+            // the text is echoed (read twice is a Minor; never read is a Blocker).
             if (IsLive(text))
             {
                 if (!Shown(text)) Unheard.AddOrUpdate(text, true);
-                else if (ControlAutomationPeer.FromElement(text) is null) Schedule(text);
+                else Schedule(text, nodeListened: NodeListens(text));
             }
             else if (LiveContainerOf(text) is { } container)
             {
@@ -82,6 +86,28 @@ public static class LiveRegionAnnouncer
     // A live text whose words changed while it was hidden (its own Text, or a live container's child): read when it is shown.
     private static readonly ConditionalWeakTable<Control, object> Unheard = new();
 
+    // Avalonia.Win32's AutomationNode subscribes to its peer's PropertyChanged when a client first reaches the element, and turns a
+    // Name change into LiveRegionChanged (decompiled 11.3.14; measured: the field holds AutomationNode.OnPeerPropertyChanged after
+    // a walk; docs/proof/w4-live-region-sweep). The event's backing field is the only place that subscription can be read. If a
+    // later Avalonia renames it, the field is null, no node is ever seen, and every text is echoed:
+    // UiaOutOfProcess_LiveRegion_StatusText and _FindSentence then fail as read twice.
+    private static readonly FieldInfo? PeerPropertyChanged =
+        typeof(AutomationPeer).GetField(nameof(AutomationPeer.PropertyChanged), BindingFlags.Instance | BindingFlags.NonPublic);
+
+    /// <summary>True when the field that shows whether a UIA node listens to a peer can be read on this Avalonia.</summary>
+    internal static bool CanSeeNodes => PeerPropertyChanged is not null;
+
+    /// <summary>True only when a UIA node listens to <paramref name="control"/>'s peer, so Avalonia raises its Name changes.</summary>
+    internal static bool NodeListens(Control control) =>
+        ControlAutomationPeer.FromElement(control) is { } peer
+        && PeerPropertyChanged?.GetValue(peer) is Delegate handlers
+        && handlers.GetInvocationList().Any(h => h.Target?.GetType().Namespace == "Avalonia.Win32.Automation");
+
+    // Avalonia raised the text's change itself when a node listened at the change and the peer's name is the text now: a name
+    // set to the text after it (the status strip) is a Name change too; a fixed explicit name is not.
+    private static bool AvaloniaRaised(Control control) =>
+        control is TextBlock text && ControlAutomationPeer.FromElement(text)?.GetName() == (text.Text ?? "");
+
     private static bool Shown(Control control) => control.IsEffectivelyVisible && control.IsAttachedToVisualTree();
 
     private static bool IsLive(Control control) =>
@@ -101,9 +127,14 @@ public static class LiveRegionAnnouncer
         return null;
     }
 
-    private static void Schedule(Control control)
+    // nodeListened: the text's own change, seen while a UIA node listened to its peer. Any other reason to read it (shown, a
+    // child changed, a change with no node) overrides that, so the text is echoed.
+    private static void Schedule(Control control, bool nodeListened = false)
     {
-        if (!Pending.Contains(control)) Pending.Add(control);
+        bool fresh = !Pending.Contains(control);
+        if (fresh) Pending.Add(control);
+        if (!nodeListened) NodeHeard.Remove(control);
+        else if (fresh) NodeHeard.Add(control);
         if (flushQueued) return;
         flushQueued = true;
         // Background runs after layout and after any Loaded-priority focus move, so a text that took focus is not read twice.
@@ -114,12 +145,15 @@ public static class LiveRegionAnnouncer
     {
         flushQueued = false;
         var due = Pending.ToArray();
+        var nodeHeard = NodeHeard.ToHashSet();
         Pending.Clear();
+        NodeHeard.Clear();
         var shown = due.Where(Shown).ToList();   // one still hidden stays unheard until it is shown
         foreach (var control in shown) Unheard.Remove(control);
         // One announcement per window per pass: a reader reads a live region's text when it handles the event, so two quick
-        // changes would read the second twice.
-        foreach (var window in shown.Where(c => !c.IsFocused).GroupBy(TopLevel.GetTopLevel))   // a focused text is read by focus
+        // changes would read the second twice. A focused text is read by focus; one Avalonia raised is read from its own node.
+        var echo = shown.Where(c => !c.IsFocused && !(nodeHeard.Contains(c) && AvaloniaRaised(c)));
+        foreach (var window in echo.GroupBy(TopLevel.GetTopLevel))
         {
             string message = string.Join(" ", window.Select(MessageOf).Where(m => m.Length > 0).Distinct());
             if (message.Length == 0 || window.Key is not { } top || AnnouncerFor(top) is not { } announcer) continue;
@@ -129,6 +163,7 @@ public static class LiveRegionAnnouncer
             announcer.Text = message;
         }
     }
+
 
     /// <summary>The words a screen reader should hear for <paramref name="control"/>: its own text, else its visible texts.</summary>
     internal static string MessageOf(Control control)

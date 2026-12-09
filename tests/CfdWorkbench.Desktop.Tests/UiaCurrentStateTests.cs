@@ -206,7 +206,8 @@ public static unsafe class UiaCurrentStateTests
     public sealed record ReadEvent(int EventId, string AutomationId, string Name);
 
     public const string ListenFlag = "--listen";
-    public const int LiveRegionChangedEventId = 20024, NotificationEventId = 20035, NamePropertyId = 30005, ToggleStatePropertyId = 30086;
+    public const int LiveRegionChangedEventId = 20024, NotificationEventId = 20035, NamePropertyId = 30005, ToggleStatePropertyId = 30086,
+        FocusChangedEventId = 20005;
 
     /// <summary>
     /// Reads the tree out of process, then keeps the reader subscribed to LiveRegionChanged and Notification events on the whole
@@ -303,6 +304,17 @@ public static unsafe class UiaCurrentStateTests
         int propertyHr = ((delegate* unmanaged[Stdcall]<void*, void*, int, void*, void*, int*, int, int>)VTable(uia)[34])(
             uia, root, TreeScopeSubtree, null, propertyHandler, properties, 2);
         Console.WriteLine($"UIASUB\t{NamePropertyId}\t0x{propertyHr:X8}");
+        // Focus moves during the flow: a text that took focus was read then, even if the user moved on before the flow ended.
+        var focusVtable = (void**)NativeMemory.Alloc(4, (nuint)sizeof(void*));
+        focusVtable[0] = (delegate* unmanaged[Stdcall]<void*, Guid*, void**, int>)&FocusHandlerQueryInterface;
+        focusVtable[1] = (delegate* unmanaged[Stdcall]<void*, uint>)&HandlerAddRef;
+        focusVtable[2] = (delegate* unmanaged[Stdcall]<void*, uint>)&HandlerRelease;
+        focusVtable[3] = (delegate* unmanaged[Stdcall]<void*, void*, int>)&HandleFocusChangedEvent;
+        var focusHandler = (void**)NativeMemory.Alloc(1, (nuint)sizeof(void*));
+        focusHandler[0] = focusVtable;
+        // IUIAutomation::AddFocusChangedEventHandler (slot 39): cacheRequest, handler.
+        int focusHr = ((delegate* unmanaged[Stdcall]<void*, void*, void*, int>)VTable(uia)[39])(uia, null, focusHandler);
+        Console.WriteLine($"UIASUB\t{FocusChangedEventId}\t0x{focusHr:X8}");
         Console.WriteLine("UIAREADY");
         Console.Out.Flush();
         Console.In.ReadLine();
@@ -363,7 +375,26 @@ public static unsafe class UiaCurrentStateTests
     private static uint HandlerRelease(void* self) => 1;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
-    private static int HandleAutomationEvent(void* self, void* sender, int eventId)
+    private static int HandleAutomationEvent(void* self, void* sender, int eventId) => PrintEvent(sender, eventId);
+
+    private static readonly Guid IidFocusChangedEventHandler = new("C270F6B5-5C69-4290-9745-7A7F97169468");
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+    private static int FocusHandlerQueryInterface(void* self, Guid* iid, void** result)
+    {
+        if (*iid == IidUnknown || *iid == IidFocusChangedEventHandler || *iid == IidAgileObject)
+        {
+            *result = self;
+            return 0;
+        }
+        *result = null;
+        return unchecked((int)0x80004002);   // E_NOINTERFACE
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+    private static int HandleFocusChangedEvent(void* self, void* sender) => PrintEvent(sender, FocusChangedEventId);
+
+    private static int PrintEvent(void* sender, int eventId)
     {
         try
         {

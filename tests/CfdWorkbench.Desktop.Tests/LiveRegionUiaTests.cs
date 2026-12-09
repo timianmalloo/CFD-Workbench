@@ -205,7 +205,8 @@ public static class LiveRegionUiaTests
         Require(subscriptions.All(s => s.EndsWith("0x00000000", StringComparison.Ordinal)), "a UIA subscription failed: " + string.Join("; ", subscriptions));
         string message = MessageOf(target());
         var (nodes, _) = UiaCurrentStateTests.ReadOutOfProcess(hwnd);
-        bool focused = nodes.Any(n => n.AutomationId == element && n.HasKeyboardFocus);
+        bool focused = nodes.Any(n => n.AutomationId == element && n.HasKeyboardFocus)
+            || events.Any(e => e.EventId == UiaCurrentStateTests.FocusChangedEventId && e.AutomationId == element);
         int own = events.Count(e => e.EventId == UiaCurrentStateTests.LiveRegionChangedEventId && e.AutomationId == element);
         int carried = events.Count(e => e.EventId == UiaCurrentStateTests.LiveRegionChangedEventId && e.AutomationId == Announcer && Fold(e.Name).Contains(Fold(message), StringComparison.Ordinal));
         int names = events.Count(e => e.EventId == UiaCurrentStateTests.NamePropertyId && e.AutomationId == element);
@@ -214,6 +215,8 @@ public static class LiveRegionUiaTests
             $"events [{string.Join("; ", events.Select(e => e.AutomationId == Announcer ? $"{e.EventId} {Announcer} '{e.Name}'" : $"{e.EventId} {e.AutomationId}"))}]");
         Require(message.Length > 0, $"the flow left {element} without words, so it proves nothing");
         Require(mustBe is null || verdict == mustBe, $"{element} reached the reader by {verdict}, not by {mustBe}");
+        // A text Avalonia raised and the announcer echoed is read twice (a Minor, and the sign that the node probe went blind).
+        Require(own == 0 || carried == 0, $"{element} was read twice: {own} LiveRegionChanged of its own and {carried} from the announcer");
         Require(verdict != "silent",
             $"out of process, {element} raised no LiveRegionChanged, no announcer carried '{message}', and it does not hold keyboard focus");
     }
