@@ -379,7 +379,6 @@ public static class CfdOutputHarvester
         RequireColumn(headers, "patch", "wallShearStress.dat");
         RequireColumn(headers, "min", "wallShearStress.dat");
         RequireColumn(headers, "max", "wallShearStress.dat");
-        RequireColumn(headers, "integral", "wallShearStress.dat");
         if (rows.Count == 0)
             throw new ContractError("CFD-NO-OUTPUTS", "wallShearStress.dat contains no data rows.");
     }

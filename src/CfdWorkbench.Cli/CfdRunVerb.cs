@@ -313,11 +313,11 @@ internal static class CfdRunVerb
 
     /// <summary>
     /// The 2D case's mesh as built (CFD lens, pre-run review): the C-grid's wall-normal growth (SectionCase.NormalGrowth), and a
-    /// first-cell centre of 1.75 um (first layer 3.5 um) so y+ max stays below 1 at the nose suction peak (F3: the harvester
+    /// first-cell centre of 1.4 um (first layer 2.8 um) so y+ max stays below 1 (run ee51b577 at 1.75 um measured 1.155; the harvester
     /// takes p95 from the max when yPlus.dat has no p95 column). 20 layers is the R3 count the gate measures.
     /// </summary>
     internal static readonly MeshSettings SectionMesh = new(SurfaceLayers: 20, ExpansionRatio: SectionCase.NormalGrowth,
-        FirstLayerHeightMeters: 1.75e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 0, Mesher: MeshGenerator.SectionCGrid);
+        FirstLayerHeightMeters: 1.4e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 0, Mesher: MeshGenerator.SectionCGrid);
 
     /// <summary>The 2D far field (CFD lens M1): a C of 50 chords, so the freestream far-field lift bias (about c / 2R) is near 1 %, not 4 % at 12 c.</summary>
     internal static readonly DomainExtents SectionDomain = new(UpstreamChords: 50.0, DownstreamChords: 24.0, VerticalChords: 50.0);

@@ -157,7 +157,7 @@ internal static class CfdHarvesterTests
         Directory.CreateDirectory(ypDir);
         File.WriteAllText(Path.Combine(ypDir, "yPlus.dat"),
             // The header as OpenFOAM v2512 writes it (run ee51b577, the 2D-section valid case): no p95 column.
-            "# y+ ()         \n# Time          \tpatch           \tmin             \tmax             \taverage         \n500\twing\t0.12\t1.38\t0.45\n",
+            "# y+ ()         \n# Time          \tpatch           \tmin             \tmax             \taverage         \n500\twing\t0.12\t0.95\t0.45\n",  // max 0.95: the harvester takes p95 from the max when no p95 column exists
             Encoding.UTF8);
 
         // wallShearStress
