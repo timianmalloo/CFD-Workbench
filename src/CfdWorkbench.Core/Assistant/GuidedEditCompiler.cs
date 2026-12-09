@@ -49,12 +49,12 @@ internal static class GuidedEditCompiler
         try { return AdmitRailEdit(DrivingDimensionBytes(bytes, op, Solve)); }
         catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode && !error.Data.Contains(LimitKey))
         {
-            AdmitRailEdit(DrivingDimensionBytes(bytes, op, (_, x0, _) => x0));
+            AdmitRailEdit(DrivingDimensionBytes(bytes, op, (_, x0, _, _) => x0));
             throw;
         }
     }
 
-    private static byte[] DrivingDimensionBytes(byte[] bytes, GeometryEditOp op, Func<Func<double, double>, double, double, double> Solve)
+    private static byte[] DrivingDimensionBytes(byte[] bytes, GeometryEditOp op, Solver Solve)
     {
         double target = Required(op.TargetValue);
         var before = Estimates(bytes);
@@ -81,7 +81,7 @@ internal static class GuidedEditCompiler
     }
 
     // Span b with the area held: the span patch, then the chord scale that brings the area back.
-    private static byte[] HoldArea(byte[] bytes, double area, double spanMeters, Func<Func<double, double>, double, double, double> Solve)
+    private static byte[] HoldArea(byte[] bytes, double area, double spanMeters, Solver Solve)
     {
         byte[] spanned = Span(bytes, spanMeters);
         // The span patch alone can put a stored corner out of bounds before the chords come back (review M3, HoldArea); the first guess
@@ -189,7 +189,7 @@ internal static class GuidedEditCompiler
     // A secant solve. The first guess's own corner refusal escapes (SetDimension names its limit). A later step that crosses a stored
     // corner's bound is damped, halved toward the last point that fits, so an overshoot never abandons a reachable target (review
     // M3); a target the halving cannot reach is refused as a corner bound, not as an unreachable solve.
-    internal static double Solve(Func<double, double> residual, double x0, double tolerance)
+    internal static double Solve(Func<double, double> residual, double x0, double tolerance, double? anchor = null)
     {
         double f0 = residual(x0);
         if (Math.Abs(f0) < tolerance) return x0;
@@ -260,3 +260,6 @@ internal static class GuidedEditCompiler
 
     private static string Pct(double? eta) => ((eta ?? 0) * 100).ToString("0.##", CultureInfo.InvariantCulture) + " %";
 }
+
+/// <summary>A one-variable solve: the residual, the first guess, the tolerance, and a point known to fit (the current geometry), if any.</summary>
+internal delegate double Solver(Func<double, double> residual, double x0, double tolerance, double? anchor = null);

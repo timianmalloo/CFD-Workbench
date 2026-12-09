@@ -48,6 +48,15 @@ internal static class GuidedReviewTests
             ? throw new ContractError(TipCornerMath.BoundsCode, "planted bound")
             : Math.Pow(x, 4) - Math.Pow(1.4, 4);
         Equal("1.400000", F(GuidedEditCompiler.Solve(Residual, 1.0, 1e-9), "F6"));
+        // Re-review finding 1: the first guess itself can lie past the bound while the root fits (the planform law ignores the corner
+        // area, so it overshoots toward the failing side). It is damped toward the anchor, the current geometry, which fits.
+        double Linear(double x) => x > 1.45 ? throw new ContractError(TipCornerMath.BoundsCode, "planted bound") : x - 1.4;
+        Equal("1.400000", F(GuidedEditCompiler.Solve(Linear, 1.5, 1e-9, anchor: 1.0), "F6"));
+        // A root past the bound stays a corner refusal (no anchor can reach it).
+        string? code = null;
+        try { GuidedEditCompiler.Solve(x => x > 1.45 ? throw new ContractError(TipCornerMath.BoundsCode, "planted bound") : x - 1.6, 1.5, 1e-9, anchor: 1.0); }
+        catch (ContractError error) { code = error.Code; }
+        Equal(TipCornerMath.BoundsCode, code);
 
         // An infeasible target on the tight corner offers the repair under every hold policy, and the repair plans.
         var refused = Preview(Baseline(), Corner("leading", 400));
