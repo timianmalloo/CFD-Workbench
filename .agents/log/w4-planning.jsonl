@@ -1,0 +1,2 @@
+{"action": "add", "agent": "w4-planning", "at": 1796776311.0749927, "deadline_at": 1796777211.0749927, "id": "req-01M9C3DE93F9VEP5F7KRJZ6YDQ", "kind": "request", "path": "-", "seq": 1, "session": "w4-planning", "to": "claude-nextwaves-owner", "type": "request", "wi": "WI-0"}
+{"at": 1796776311.0908754, "from": "w4-planning", "kind": "decision-request", "mail_id": "mail-01M9C3DE9JPPPD7MNK7H0DCQAV", "ref": "req-01M9C3DE93F9VEP5F7KRJZ6YDQ", "session": "w4-planning", "to": "claude-nextwaves-owner", "type": "mail"}

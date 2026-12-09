@@ -11214,7 +11214,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "18482a8b1acdda1de9f9827bc575638bd38fd21b92e9f316f7767117fb12045f"
+      "sourceSha256": "67889075c5eeb8f490853e8d69516f963ed864c68e7f81078c6f8237dc154cf1"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -28763,14 +28763,6 @@ window.DOCS_INDEX = {
       "artifactId": "spec-rounded-wing-tips"
     },
     {
-      "id": "surface-notes-rulings",
-      "path": "docs/notes/rulings.html",
-      "title": "Rulings",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "rulings"
-    },
-    {
       "id": "surface-mockups-section-force-vectors",
       "path": "docs/mockups/section-force-vectors.html",
       "title": "Section force vectors",
@@ -28891,5 +28883,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "6ca844ecc7cd0792f0c2dbb9e6bad03d4ea3f0b2b23c35f443633ecc11a257d1"
+  "graphSha256": "8425b8d629f7b071cc8d9f3045793acae02851ad53756038110e18dc4564f403"
 };
