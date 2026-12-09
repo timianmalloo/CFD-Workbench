@@ -177,7 +177,7 @@ internal static class GuidedEditCompiler
         return next;
     }
 
-    private static double Solve(Func<double, double> residual, double x0, double tolerance)
+    internal static double Solve(Func<double, double> residual, double x0, double tolerance)
     {
         double x1 = x0 * 1.01, f0 = residual(x0);
         if (Math.Abs(f0) < tolerance) return x0;
