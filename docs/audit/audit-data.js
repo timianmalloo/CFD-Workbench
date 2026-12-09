@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T15:16:50Z",
+  "generated": "2026-12-09T16:07:49Z",
   "audit": [
     {
       "actor": null,
@@ -50229,6 +50229,36 @@ window.AUDIT_DATA = {
       "tags": [],
       "tier": "T2",
       "tool": null
+    },
+    {
+      "id": "al-01M9DRZ8WQTJVMSKHT8YK1JE1Q",
+      "shortname": "join-track-e3-guided-desktop",
+      "datetime": "2026-12-09T16:07:49Z",
+      "session": "claude-nextwaves-owner",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Track E/E2/E3 joined at TRACK-READY ok 997e3124: AssistantComponent out of the controller; the guided sidebar is the CAD entry; 14 Given clauses each with a Desktop check driving the real sidebar over the loopback with authored replies (red 267cd69c/38b9a9a1, green 41633e69/6f119644); v3 receipt minted through the settings eval; v2 lockout; plan ghost token pixel; Open control focus and the toggle read out of process; FR-038 goal-candidate-edit-reanalysis-optimize seed into Area 4, re-entry, trend, timeout and rate-limit; ActionRecorded subscribed and its allowlist entry removed; ux-accessibility Blocker and 9 of 10 Majors fixed. Open for E4: section overlay (H7), the screen-reader announcement Major, COPY rows from COPY-993 recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/next-waves-windows-guided-openfoam.md",
+        "docs/proof/w4-guided-desktop/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "W4: the guided AI experience complete and functional on the Desktop",
+      "done_when": "E row items 1-8 met except H7 section overlay and one a11y Major (E4); ring, readiness and verify gates green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-09T15:56:55Z",
+      "duration_seconds": 654.0
     }
   ],
   "changes": [
