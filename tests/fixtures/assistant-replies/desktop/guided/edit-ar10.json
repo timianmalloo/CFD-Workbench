@@ -1,0 +1,26 @@
+{
+  "origin": "authored",
+  "story": "GAI-05a",
+  "note": "Make the AR 10 with the default hold policy (span).",
+  "reply": {
+    "kind": "geometry-edit",
+    "baseAcceptedId": "{{baseAcceptedId}}",
+    "edits": [
+      {
+        "op": "SetDrivingDimension",
+        "dimension": "AspectRatio",
+        "targetValue": 10,
+        "unit": "ratio",
+        "holdPolicy": "HoldSpan"
+      }
+    ],
+    "provenance": [
+      {
+        "fieldName": "edits[0]",
+        "tag": "Stated",
+        "valueDisplay": "the user's request",
+        "reason": "User asked for it"
+      }
+    ]
+  }
+}

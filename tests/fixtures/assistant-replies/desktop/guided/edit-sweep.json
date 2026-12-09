@@ -1,0 +1,30 @@
+{
+  "origin": "authored",
+  "story": "GAI-07a",
+  "note": "More sweep on the leading edge, a straighter trailing edge.",
+  "reply": {
+    "kind": "geometry-edit",
+    "baseAcceptedId": "{{baseAcceptedId}}",
+    "edits": [
+      {
+        "op": "AdjustRailSweep",
+        "rail": "leading",
+        "sweepDeltaDeg": 6.5
+      },
+      {
+        "op": "AdjustRailSweep",
+        "rail": "trailing",
+        "sweepDeltaDeg": 8.5,
+        "straightenFactor": 0.72
+      }
+    ],
+    "provenance": [
+      {
+        "fieldName": "edits[0]",
+        "tag": "Stated",
+        "valueDisplay": "the user's request",
+        "reason": "User asked for it"
+      }
+    ]
+  }
+}

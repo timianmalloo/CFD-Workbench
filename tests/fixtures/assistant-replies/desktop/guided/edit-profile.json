@@ -1,0 +1,26 @@
+{
+  "origin": "authored",
+  "story": "GAI-06a",
+  "note": "Earlier takeoff: tune the section profile over the whole span, holding span and AR.",
+  "reply": {
+    "kind": "geometry-edit",
+    "baseAcceptedId": "{{baseAcceptedId}}",
+    "edits": [
+      {
+        "op": "TuneSectionProfile",
+        "profileId": "cfdw-dw-105",
+        "etaStart": 0.0,
+        "etaEnd": 1.0,
+        "holdSpanAndAr": true
+      }
+    ],
+    "provenance": [
+      {
+        "fieldName": "edits[0]",
+        "tag": "Stated",
+        "valueDisplay": "the user's request",
+        "reason": "User asked for it"
+      }
+    ]
+  }
+}

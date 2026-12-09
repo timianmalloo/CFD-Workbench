@@ -23,6 +23,7 @@ public static class GuidedSidebarDesktopTests
         DesktopChecks.Check("GuidedE_SidebarPrompt_ConsentMarksApply_Accept_AppliesOneUndoStep", SidebarPromptAppliesOneUndoStep);
         DesktopChecks.Check("GuidedE_Fr003_OptimizeProposal_SeedsArea4Optimize_NoSweepDraft", OptimizeProposalSeedsArea4);
         DesktopChecks.Check("GuidedE_Fr003_CaseDiff_RendersStructuredChangeList", CaseDiffRendersStructuredList);
+        GuidedDesktopStoryTests.Run();
     }
 
     // E row item 5 (Ruling 311 Q9): an accepted optimize proposal seeds Area 4's optimize draft, not a sweep draft.
@@ -174,9 +175,9 @@ public static class GuidedSidebarDesktopTests
             };
             Pump(controller.Assistant.SaveSettingsAsync(settings));
             Require(controller.Assistant.SaveKey(CfdWorkbench.Core.Assistant.AssistantProviderKind.Anthropic, "sk-ant-track-e-loopback").Succeeded, "saving the key failed");
-            // Not a story certificate: the receipt is seeded as main's AI checks seed it. Story checks mint theirs through the
-            // settings eval path (H6) once track F's v3 replay set lands.
-            Require(Await(Wave11AiUiTests.SeedPassingLiveReceiptAsync(controller.Assistant)).ProposalsEnabled, "the seeded receipt did not enable proposals");
+            // Not a story certificate: a prior v2 receipt keeps this check on the FR-002 proposals path (Ruling 311 Q8); the guided
+            // story checks mint a v3 receipt through the settings eval path (H6, GuidedDesktopStoryTests).
+            Require(GuidedDesktopStoryTests.SeedPriorV2Receipt(controller.Assistant).ProposalsEnabled, "the prior v2 receipt did not enable proposals");
             Settle(window);
 
             var model = host.ModelView;

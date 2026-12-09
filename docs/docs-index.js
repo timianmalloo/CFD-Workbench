@@ -667,7 +667,7 @@ window.DOCS_INDEX = {
       "path": "docs/adr/0012-openfoam-backend-macos.md",
       "title": "ADR-0012: the OpenFOAM backend on macOS arm64 — substrate pin, product launcher, A4 convergence oracle and SA numerics (what rounds 1 and 2 proved)",
       "type": "adr",
-      "status": "proposed",
+      "status": "superseded",
       "owner": "@fluids-f1",
       "phase": "spike — fluids rounds 1 and 2 (Rulings 60, 65), round 3 planned",
       "reviewBy": "2026-11-03",
@@ -727,7 +727,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "fd0143551ea6ffa5f28284037ee2f5b522bf49e5d21c2038a9181ff53f993fe3"
+      "sourceSha256": "16574e17c0e309ad61546395e916df33bbbb788a38c66c47317e75f4b0e886d6"
     },
     {
       "id": "adr-0013-cad-export-kernel",
@@ -794,6 +794,55 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "f9ebb5ba4dd7780f60c7e9c73c22ecb19b7d2cd28f72fa68db907dd422859e89"
+    },
+    {
+      "id": "adr-0014-openfoam-wsl2-windows-nvidia",
+      "path": "docs/adr/0014-openfoam-wsl2-windows-nvidia.md",
+      "title": "ADR-0014: OpenFOAM ESI v2512 in WSL2 on Windows, NVIDIA GPU through petsc4Foam",
+      "type": "adr",
+      "status": "accepted",
+      "owner": "@w6-openfoam",
+      "phase": "W6 groundwork (Ruling 309 D2, Ruling 310 D1 and D6)",
+      "reviewBy": "2027-03-08",
+      "reviewSuggested": [],
+      "summary": "The CFD backend is OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) in a dedicated WSL2 distro (cfdw-openfoam2512-arm64 on this ARM64 laptop), launched argv-only through wsl.exe with an app-owned HOME controlDict (Disallowing). The pressure solve can run on the NVIDIA GPU through petsc4Foam (PETSc 3.26 + CUDA); native CPU GAMG stays selectable and the default is chosen by measurement. SU2 is unsupported and refused with a typed code. macOS is removed as a target (Ruling 310 D1), so ADR-0012 is superseded.",
+      "tags": [
+        "adr",
+        "backend",
+        "openfoam",
+        "v2512",
+        "wsl2",
+        "windows",
+        "arm64",
+        "nvidia",
+        "petsc4foam",
+        "su2",
+        "security"
+      ],
+      "links": [
+        {
+          "to": "adr-0012-openfoam-backend-macos",
+          "rel": "supersedes"
+        },
+        {
+          "to": "proof-wsl-area5-build",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w6a-valid-case",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "364084a65d031221a626df074478e27974e3b02460873426fdb1d6cc1a4d0005"
     },
     {
       "id": "adr-application-project-contract",
@@ -6919,7 +6968,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2b8da26eacaa535c30cc987f6fe28f8be72700cab6ba0ab594c68d551bc767a5"
+      "sourceSha256": "1fab2adfe5857b64c6290761a687d6b9a1eeb836b6680b123921e31ac9934525"
     },
     {
       "id": "domain-experts",
@@ -11219,7 +11268,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "dc6dd78bc41326d8de58e4d5d3b3927113b1f1a6ebfa909db8983810d0a7f4f1"
+      "sourceSha256": "c90ef79dedc17d227781ce7e33b3128d0cb2e84b2d34c7aad79af453fdc438ad"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -23298,6 +23347,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "1569ddaacd9bac48b1fc276573a97ff3375015006a8fd71607ccda2e1aa3094f"
     },
     {
+      "id": "proof-w4-eval-v3",
+      "path": "docs/proof/w4-eval-v3/README.md",
+      "title": "W4 track F: eval v3.0 and the CLI",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-f-eval-v3",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Red-first ledger for track F: eval v3.0 answer keys and hard bounds, 4-of-5 sampling, the guided cases on FoilDSL 4.3, pinned replay under LoopbackOnlyHandler, receipt kinds, live-run cost and SKIP, cost per task, the tooltip preference.",
+      "tags": [
+        "w4",
+        "guided-assistant",
+        "eval-v3",
+        "red-first"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w4-guided-core",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "dda6756a701fd589f6c197b88f3adda7350001247aba584031710c2bc45a43d9"
+    },
+    {
       "id": "proof-w4-guided-core",
       "path": "docs/proof/w4-guided-core/README.md",
       "title": "W4 track D: the guided assistant core on FoilDSL 4.3",
@@ -23321,7 +23400,32 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "28e4a511c5b9f6d56eeae7d93e43e880140714089f82787d7768782abe0a4e91"
+      "sourceSha256": "8901ac8aede6783fca935d33acd01be4eb2de049524bee7d6c2581aa3201396a"
+    },
+    {
+      "id": "proof-w4-guided-core-handoff",
+      "path": "docs/proof/w4-guided-core/HANDOFF.md",
+      "title": "W4 track D handoff: what is left after items 1-7",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-d-guided-core",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Track D stopped at its call budget with items 1-7 committed; the next-action engine, the guided service and the open geometry-review findings are left, each with its first red check.",
+      "tags": [
+        "w4",
+        "guided-assistant",
+        "handoff"
+      ],
+      "links": [
+        {
+          "to": "proof-w4-guided-core",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "542e8cec70353c39f012d4ec1f8c35859ea845f695c1debf5e389e808fde975a"
     },
     {
       "id": "proof-w4-guided-desktop",
@@ -23351,7 +23455,69 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4f72ab76e7cfe0bb2eb2420095537b98eec2cbf024b7ef955fd92717608b2fe6"
+      "sourceSha256": "9b0355a09360b0c4e7ec332dde2f66de6b0523d3eca9317a200e05f8152ae209"
+    },
+    {
+      "id": "proof-w4-guided-engine",
+      "path": "docs/proof/w4-guided-engine/README.md",
+      "title": "W4 track D2: the next-action engine, the guided service, and the geometry review's open findings",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-d2-guided-engine",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Red-first ledger for track D2: GuidedNextActions (freshness-aware Tier-0 hints), GuidedAssistantService on the shared loopback (receipt gate, CAD edit preview, Q&A, explanation, FR-038 loop, timeout and rate-limit states), and the M3/M5/m1 fixes.",
+      "tags": [
+        "w4",
+        "guided-assistant",
+        "foildsl-4-3",
+        "red-first"
+      ],
+      "links": [
+        {
+          "to": "proof-w4-guided-core",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e103090603012445aa026e26995aa8d23b13377d4f2f80f1b00a0d4c64ff8ec7"
+    },
+    {
+      "id": "proof-w6a-valid-case",
+      "path": "docs/proof/w6a-valid-case/HANDOFF.md",
+      "title": "W6a track C handoff: OpenFOAM in WSL2 on NVIDIA, substrate honesty, valid case (in progress)",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w6-openfoam",
+      "phase": "W6a groundwork (Ruling 309 D2, Ruling 310 D1 and D6)",
+      "reviewBy": "2027-01-08",
+      "reviewSuggested": [],
+      "summary": "Handoff for track C and C2 (session track-c-openfoam). Ruling 315's gate rules R1-R5 are in MeshGateEvaluator, red first, with the CFD lens's review findings F1, F2 and F4 fixed. Route (e) cfMesh ran three configurations through the pipeline; none passes the amended gate (inverted cells, then a stopped mesher, then missing trailing-edge layers). Route (b) Gmsh is next and not started: the session budget ran out. No valid case, so the GPU arms are not measured.",
+      "tags": [
+        "w6a",
+        "openfoam",
+        "wsl2",
+        "snappyhexmesh",
+        "mesh-gate",
+        "handoff"
+      ],
+      "links": [
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-wsl-area5-build",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "f28f368e5b3e268dea94c12cfc7838760646aef7686f85ff7cda60812630bdc5"
     },
     {
       "id": "proof-wdf-red-first",
@@ -28027,10 +28193,10 @@ window.DOCS_INDEX = {
         {
           "kind": "flowchart",
           "title": "B2. User flows (happy, alternate, error, and recovery paths)",
-          "mermaid": "flowchart TD\n    openCad([Area 2 CAD Open<br/>Accepted Revision r4]) --> keyGate{BYOK Key Set &<br/>AI-06 Eval v2.1 Passed?}\n\n    keyGate -->|No Key| noKey[Sidebar: Honest AI-01 Card<br/>Zero Canvas Tooltips<br/>Manual CAD 100% Active]\n    noKey -->|Configure key| settings[Assistant Settings + AI-06 Eval] --> keyGate\n\n    keyGate -->|Unevaluated Model| evalLock[AI-06 Lockout Banner<br/>Run Eval Suite v2.1] --> settings\n\n    keyGate -->|Ready| hydrate[Hydrate Tier-0 GuideContextSnapshot<br/>Rank Priority Next Steps 0 tokens<br/>Optional Contextual Tooltips Ready]\n\n    hydrate --> userPath{User Action}\n\n    userPath -->|Click Next Action or<br/>Tooltip Coachmark| tipChoice{Action on Hint}\n    tipChoice -->|Open manually| manualFocus[Focus Exact Property Grid Row<br/>or Switch Area via Rail]\n    tipChoice -->|Ask AI why| qaConsent\n    tipChoice -->|Do with AI| prefillEdit[Prefill Edit Wing Dialog] --> editConsent\n\n    userPath -->|Ask Question in Ask Tab| qaConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    qaConsent -->|Declined / Cap / Error| netErr[Inline Actionable Error<br/>Manual CAD Untouched]\n    qaConsent -->|Approved| qaEval[BYOK Answer + AI-03 Numeral Check<br/>+ LAB-01 Lint + KB Citations]\n    qaEval -->|Ungrounded Numeral or LAB-01 Hit| qaWithheld[Withheld Banner COPY-906<br/>Local Readouts Remain Visible]\n    qaEval -->|Passed| qaShown[Render Grounded Answer<br/>with Cited Metric & KB Chips]\n\n    userPath -->|Submit CAD Edit Prompt<br/>e.g. Round tip / AR 10 / Lift / Sweep| editConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    editConsent -->|Declined / Cap / Error| netErr\n    editConsent -->|Approved| compile[BYOK -> CadEditIntentPlan<br/>Tier-0 Core Compile + Geometry.Assess<br/>+ TipChord + Local Physics Check]\n\n    compile -->|Refused: DSL-TIP-RADIUS-BOUNDS /<br/>DSL-TIP-CHORD-MIN / DSL-EDGES-CROSS| refused[Refusal Banner + Exact Bound<br/>+ 1-Click Feasible Repair Link<br/>r4 Byte-Identical · Apply Disabled]\n    refused -->|Click Use Max Feasible| compile\n    refused -->|Discard| hydrate\n\n    compile -->|Geometry Checked| preview[Live Canvas Ghost vs Proposed Morph<br/>+ Before->After Property Diff<br/>+ Hold Policy / Trade-off Disclosures]\n    preview --> driftCheck{Did Base Revision<br/>Move Manually?}\n    driftCheck -->|Yes: Base Drift| driftBanner[Apply Disabled COPY-904<br/>Offer Refresh Over Current rN]\n    driftBanner -->|Refresh| compile\n    driftCheck -->|No| decision{User Decision}\n    decision -->|Discard| discard[Clear Preview Overlay<br/>r4 Unchanged · 0 Undo Added]\n    decision -->|Apply Change| commit[Commit r5 Atomically 1 Undo Step<br/>Update Properties & Recompute Guide Hints]\n    commit --> undoCheck{User Clicks Undo / Ctrl+Z?}\n    undoCheck -->|Yes| revert[Restore Byte-Identical r4<br/>incl. FoilDSL 4.1 Header]\n    undoCheck -->|No| hydrate"
+          "mermaid": "flowchart TD\n    openCad([Area 2 CAD Open<br/>Accepted Revision r4]) --> keyGate{BYOK Key Set &<br/>AI-06 v3 Eval Receipt?}\n\n    keyGate -->|No Key| noKey[Sidebar: Honest AI-01 Card<br/>Zero Canvas Tooltips<br/>Manual CAD 100% Active]\n    noKey -->|Configure key| settings[Assistant Settings + AI-06 Eval] --> keyGate\n\n    keyGate -->|Unevaluated Model| evalLock[AI-06 Lockout Banner<br/>Run Eval Suite v3] --> settings\n\n    keyGate -->|Ready| hydrate[Hydrate Tier-0 GuideContextSnapshot<br/>Rank Priority Next Steps 0 tokens<br/>Optional Contextual Tooltips Ready]\n\n    hydrate --> userPath{User Action}\n\n    userPath -->|Click Next Action or<br/>Tooltip Coachmark| tipChoice{Action on Hint}\n    tipChoice -->|Open manually| manualFocus[Focus Exact Property Grid Row<br/>or Switch Area via Rail]\n    tipChoice -->|Ask AI why| qaConsent\n    tipChoice -->|Do with AI| prefillEdit[Prefill Edit Wing Dialog] --> editConsent\n\n    userPath -->|Ask Question in Ask Tab| qaConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    qaConsent -->|Declined / Cap / Error| netErr[Inline Actionable Error<br/>Manual CAD Untouched]\n    qaConsent -->|Approved| qaEval[BYOK Answer + AI-03 Numeral Check<br/>+ LAB-01 Lint + KB Citations]\n    qaEval -->|Ungrounded Numeral or LAB-01 Hit| qaWithheld[Withheld Banner COPY-906<br/>Local Readouts Remain Visible]\n    qaEval -->|Passed| qaShown[Render Grounded Answer<br/>with Cited Metric & KB Chips]\n\n    userPath -->|Submit CAD Edit Prompt<br/>e.g. Round tip / AR 10 / Lift / Sweep| editConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    editConsent -->|Declined / Cap / Error| netErr\n    editConsent -->|Approved| compile[BYOK -> CadEditIntentPlan<br/>Tier-0 Core Compile + Geometry.Assess<br/>+ TipChord + Local Physics Check]\n\n    compile -->|Refused: DSL-TIP-CORNER-BOUNDS /<br/>DSL-TIP-CHORD-MIN / DSL-EDGES-CROSS| refused[Refusal Banner + Exact Bound<br/>+ 1-Click Feasible Repair Link<br/>r4 Byte-Identical · Apply Disabled]\n    refused -->|Click Use Max Feasible| compile\n    refused -->|Discard| hydrate\n\n    compile -->|Geometry Checked| preview[Live Canvas Ghost vs Proposed Morph<br/>+ Before->After Property Diff<br/>+ Hold Policy / Trade-off Disclosures]\n    preview --> driftCheck{Did Base Revision<br/>Move Manually?}\n    driftCheck -->|Yes: Base Drift| driftBanner[Apply Disabled COPY-904<br/>Offer Refresh Over Current rN]\n    driftBanner -->|Refresh| compile\n    driftCheck -->|No| decision{User Decision}\n    decision -->|Discard| discard[Clear Preview Overlay<br/>r4 Unchanged · 0 Undo Added]\n    decision -->|Apply Change| commit[Commit r5 Atomically 1 Undo Step<br/>Update Properties & Recompute Guide Hints]\n    commit --> undoCheck{User Clicks Undo / Ctrl+Z?}\n    undoCheck -->|Yes| revert[Restore Byte-Identical r4<br/>incl. the Base FoilDSL Header]\n    undoCheck -->|No| hydrate"
         }
       ],
-      "sourceSha256": "ca5915f102c917cb0751276a48d259541c633548b5e335ec69eda39113d30324"
+      "sourceSha256": "48cecf29f88fc6867bd47d58d6d0c4bef78a572a31c89081d4c5b7eeafd21d0b"
     },
     {
       "id": "spec-rounded-wing-tips",
@@ -28970,5 +29136,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "4841bbe2a06e8b160a3d086888f9be877003bfc395a099525eb46988b5839da0"
+  "graphSha256": "efbee2ea16207aaf0bd730ae2f229295e17dca7dfb23c501638e48895f98d095"
 };

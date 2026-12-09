@@ -1,0 +1,24 @@
+{
+  "origin": "authored",
+  "story": "GAI-04b",
+  "note": "A 95 mm leading corner, which does not fit the tip.",
+  "reply": {
+    "kind": "geometry-edit",
+    "baseAcceptedId": "{{baseAcceptedId}}",
+    "edits": [
+      {
+        "op": "SetTipCornerRadius",
+        "rail": "leading",
+        "radiusMm": 95.0
+      }
+    ],
+    "provenance": [
+      {
+        "fieldName": "edits[0]",
+        "tag": "Stated",
+        "valueDisplay": "the user's request",
+        "reason": "User asked for it"
+      }
+    ]
+  }
+}

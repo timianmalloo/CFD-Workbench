@@ -29,10 +29,7 @@ ALLOWED_TOKENS = {
 }
 # A hit in a file another track owns, reported as PENDING (not failing) while its seam request is open. Each entry names the
 # owner and the request; the owner deletes the entry at that track's join, when the line is reworded.
-OWNER_PENDING = {
-    ("src/CfdWorkbench.Desktop/Assistant/AssistantSettingsDialog.axaml", "AI-06"):
-        "track F owns the settings dialog; seam request req-01M9CFR6K3Y9JGS0AAYA2JBTPE",
-}
+OWNER_PENDING: dict[tuple[str, str], str] = {}
 STRING_LITERAL = re.compile(r'\$?@?"(?:[^"\\\n]|\\.)*"')
 XAML_COPY_ATTRIBUTE = re.compile(r'(?<![\w.])(Text|Content|Watermark|ToolTip\.Tip|Header|Title)="([^"]*)"')
 COPY_ROW = re.compile(r"^\| (COPY-\d+) \|", re.MULTILINE)
