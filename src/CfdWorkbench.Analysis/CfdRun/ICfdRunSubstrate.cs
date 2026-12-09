@@ -245,7 +245,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     }
 
     /// <summary>R5: the meshed wing patch (area, checkMesh bounding box) against the staged STL.</summary>
-    internal static WingGeometryDeviation Deviation(WingStlGeometry stl,
+    internal static WingGeometryDeviation? Deviation(WingStlGeometry stl,
         double patchArea, (double MinX, double MinY, double MinZ, double MaxX, double MaxY, double MaxZ) box)
     {
         double[] gaps =
@@ -253,6 +253,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             Math.Abs(box.MinX - stl.MinX), Math.Abs(box.MinY - stl.MinY), Math.Abs(box.MinZ - stl.MinZ),
             Math.Abs(box.MaxX - stl.MaxX), Math.Abs(box.MaxY - stl.MaxY), Math.Abs(box.MaxZ - stl.MaxZ)
         ];
+        if (!double.IsFinite(patchArea) || !gaps.All(double.IsFinite)) return null;
         return new WingGeometryDeviation(patchArea, stl.HalfWettedAreaSquareMeters,
             (patchArea - stl.HalfWettedAreaSquareMeters) / stl.HalfWettedAreaSquareMeters, gaps.Max());
     }

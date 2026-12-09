@@ -118,6 +118,13 @@ public static class OpenFoamCaseEmitter
         files["cfdw-manifest.json"] = sb.ToString();
 
         ValidateNoUnsafeTokens(files);
+        if (mesh.Mesher == MeshGenerator.CfMesh)
+        {
+            // cfMesh leaves the y = 0 plane flat to about 1e-11 m, but symmetryPlane demands one normal to SMALL (run
+            // ba021284 refused it); the generic symmetry constraint applies the same mirror condition per face.
+            foreach (string key in files.Keys.Where(k => k.StartsWith("0/", StringComparison.Ordinal)).ToArray())
+                files[key] = files[key].Replace("type            symmetryPlane;", "type            symmetry;", StringComparison.Ordinal);
+        }
         return files;
     }
 
@@ -179,7 +186,7 @@ public static class OpenFoamCaseEmitter
             "renameBoundary\n{\n" +
             "    newPatchNames\n    {\n" +
             "        wing\n        {\n            newName wing;\n            type wall;\n        }\n" +
-            "        symmetry\n        {\n            newName symmetry;\n            type symmetryPlane;\n        }\n" +
+            "        symmetry\n        {\n            newName symmetry;\n            type symmetry;\n        }\n" +
             "        farfield\n        {\n            newName farfield;\n            type patch;\n        }\n" +
             "    }\n}\n";
     }

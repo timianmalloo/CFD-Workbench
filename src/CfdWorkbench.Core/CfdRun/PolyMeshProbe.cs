@@ -82,7 +82,7 @@ public static class PolyMeshProbe
             var heights = Column(wall, faces, points, owner, neighbour, cellStart, cellFaces, isLayerCell);
             layers[i] = heights.Count;
             if (heights.Count > 0) firstHeights.Add(heights[0]);
-            if (heights.Count > 1) ratios.Add(Math.Pow(heights[^1] / heights[0], 1.0 / (heights.Count - 1)));
+            if (heights.Count > 1) ratios.Add(MaxAdjacentRatio(heights));
         }
 
         var regions = Regions(centres, layers);
@@ -108,6 +108,18 @@ public static class PolyMeshProbe
     }
 
     /// <summary>The heights of the layer cells above one wall face, nearest the wall first.</summary>
+    /// <summary>The largest ratio of adjacent layer heights in one column, growth or shrink (lens F2).</summary>
+    private static double MaxAdjacentRatio(List<double> heights)
+    {
+        double max = 1.0;
+        for (int k = 1; k < heights.Count; k++)
+        {
+            double r = heights[k] / heights[k - 1];
+            max = Math.Max(max, Math.Max(r, 1.0 / r));
+        }
+        return max;
+    }
+
     private static List<double> Column(int wall, int[][] faces, (double X, double Y, double Z)[] points, int[] owner, int[] neighbour,
         int[] cellStart, int[] cellFaces, bool[] isLayerCell)
     {

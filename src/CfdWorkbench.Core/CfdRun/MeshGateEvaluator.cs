@@ -84,7 +84,12 @@ public static class MeshGateEvaluator
             failures.Add(Fail("ZeroAreaFaces", metrics.ZeroAreaFaces, 0.0, "Mesh contains zero-area faces."));
         if (metrics.OpenCells != 0)
             failures.Add(Fail("OpenCells", metrics.OpenCells, 0.0, "Mesh contains open cells."));
-        // R1 (Ruling 315, DR-F3-1 A): the failed-check count is recorded by name, not gated; face weight is gated.
+        // R1 (Ruling 315, DR-F3-1 A; lens F1): the failed checks are recorded by name. Only the small-determinant and
+        // concave-cell checks are report-only on a layered mesh; any other failed check fails, named or not.
+        int reportOnly = (metrics.FailedCheckNames ?? []).Count(IsReportOnlyCheck);
+        if (metrics.FailedCheckMeshCount - reportOnly != 0)
+            failures.Add(Fail("FailedCheckMeshCount", metrics.FailedCheckMeshCount - reportOnly, 0.0,
+                string.Create(CultureInfo.InvariantCulture, $"checkMesh reported {metrics.FailedCheckMeshCount - reportOnly} failed check(s) that are not report-only.")));
         if (!double.IsFinite(metrics.MinFaceWeight) || metrics.MinFaceWeight < MinFaceWeightLimit)
             failures.Add(Fail("MinFaceWeight", metrics.MinFaceWeight, MinFaceWeightLimit,
                 string.Create(CultureInfo.InvariantCulture, $"Minimum face interpolation weight {metrics.MinFaceWeight:G6} is below {MinFaceWeightLimit:G6}.")));
@@ -210,21 +215,30 @@ public static class MeshGateEvaluator
             MaxInternalSkewness: metrics.MaxInternalSkewness,
             MaxBoundarySkewness: metrics.MaxBoundarySkewness,
             MinCellVolume: metrics.MinCellVolume,
-            MinCellDeterminantLayer: metrics.MinCellDeterminantLayer,
-            MinCellDeterminantCore: metrics.MinCellDeterminantCore,
-            LayerCoverage20PlusFraction: metrics.LayerCoverage20PlusFraction,
-            LayerCoverage10PlusFraction: metrics.LayerCoverage10PlusFraction,
+            MinCellDeterminantLayer: Measured(metrics.MinCellDeterminantLayer),
+            MinCellDeterminantCore: Measured(metrics.MinCellDeterminantCore),
+            LayerCoverage20PlusFraction: Measured(metrics.LayerCoverage20PlusFraction),
+            LayerCoverage10PlusFraction: Measured(metrics.LayerCoverage10PlusFraction),
             RegionCoverage: metrics.RegionCoverage ?? [],
             YPlusP95: metrics.YPlusP95,
             YPlusMax: metrics.YPlusMax,
             IsScreenOnly: isScreenOnly,
             Failures: failures,
-            MinFaceWeight: metrics.MinFaceWeight,
+            MinFaceWeight: Measured(metrics.MinFaceWeight),
             DeterminantSplitComputed: metrics.DeterminantSplitComputed,
             FailedCheckNames: metrics.FailedCheckNames,
             Geometry: metrics.Geometry);
     }
 
+    private static bool IsReportOnlyCheck(string name) =>
+        name.StartsWith("Cells with small determinant", StringComparison.Ordinal)
+        || name.StartsWith("Concave cells", StringComparison.Ordinal);
+
+    /// <summary>An unmeasured value (NaN) is recorded as null, never as a number (lens F4: NaN is not JSON).</summary>
+    private static double? Measured(double value) => double.IsFinite(value) ? value : null;
+
     private static MeshGateFailure Fail(string measure, double observed, double threshold, string message) =>
-        new(measure, double.IsFinite(observed) ? observed : -1.0, threshold, message);
+        double.IsFinite(observed)
+            ? new(measure, observed, threshold, message)
+            : new(measure, -1.0, threshold, message.Contains("NaN", StringComparison.Ordinal) ? $"{measure} was not measured." : message);
 }
