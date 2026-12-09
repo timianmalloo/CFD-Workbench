@@ -2,7 +2,7 @@
 id: forensic-review-rev1
 title: "Forensic review rev1 - architecture, feature coverage, AI-guided experience and UX at main 6dbc35bb"
 type: doc
-status: in-review
+status: superseded
 owner: "@timianmalloo"
 phase: review
 tags: [forensic-review, architecture, coverage, ai-guided, ux, ergonomics, ci, inventory, waves]

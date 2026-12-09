@@ -6968,7 +6968,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1fab2adfe5857b64c6290761a687d6b9a1eeb836b6680b123921e31ac9934525"
+      "sourceSha256": "7b8dffbb395447c890478ee8c8563f5209470badfcc75fd25bc88b1edde70952"
     },
     {
       "id": "domain-experts",
@@ -7044,7 +7044,7 @@ window.DOCS_INDEX = {
       "path": "docs/reviews/forensic-review-rev1.md",
       "title": "Forensic review rev1 - architecture, feature coverage, AI-guided experience and UX at main 6dbc35bb",
       "type": "doc",
-      "status": "in-review",
+      "status": "superseded",
       "owner": "@timianmalloo",
       "phase": "review",
       "reviewBy": "2027-01-08",
@@ -7092,14 +7092,14 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e0b130e51fdf6e1089782d2de9696fc5fc05b5dc49ac7b073663d8f8af950a8d"
+      "sourceSha256": "19c9d6aee6c92f475155d87d5c35f887a5fe242b6e05583b08a552738909545e"
     },
     {
       "id": "forensic-review-rev1-backlog",
       "path": "docs/backlog/forensic-review-rev1.md",
       "title": "Backlog - forensic review rev1 (FR-001..FR-048) and proposed waves",
       "type": "doc",
-      "status": "proposed",
+      "status": "superseded",
       "owner": "@timianmalloo",
       "phase": "review",
       "reviewBy": "2027-01-08",
@@ -7133,7 +7133,85 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "be8e83b55b4628cb705a91c9681f9e7f95f8d3346c5a3f4684fc22da14cfbd29"
+      "sourceSha256": "0294a97a975c045a3f60cbea892b9ed05b83493bcd167162dbcf0977aec52dd9"
+    },
+    {
+      "id": "forensic-review-rev2",
+      "path": "docs/reviews/forensic-review-rev2.md",
+      "title": "Forensic review rev2 - where the Ruling 310 loop stood after the host reboot (main ebc1d036 to 254ccf75)",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "review",
+      "reviewBy": "2027-01-08",
+      "reviewSuggested": [],
+      "summary": "A delta forensic review taken on 2026-12-09, after a host reboot killed the owner session of the Ruling 310 loop and its two live tracks. It reconstructs where every track stopped and gives the status of rev1's 48 items at main ebc1d036: 6 closed or struck, 13 partial, 4 in flight, 12 deferred, 13 open. It finds main's CI red for three pushes (a guard that only CI ran; fixed at 254ccf75) and records 11 new items, FR-049..FR-059. Verdict: the loop can resume. The W6 3D wing case is the largest open risk: every meshing route so far fails at the sharp trailing edge.",
+      "tags": [
+        "forensic-review",
+        "coordination",
+        "reboot",
+        "baseline",
+        "ci",
+        "w4",
+        "w6",
+        "worktrees"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev1",
+          "rel": "supersedes"
+        },
+        {
+          "to": "forensic-review-rev2-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-guided-ai-assistant",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "cf75be43575e56f8dc20d6c055d4523daa15db7c625e3d688bcd61200e5176f6"
+    },
+    {
+      "id": "forensic-review-rev2-backlog",
+      "path": "docs/backlog/forensic-review-rev2.md",
+      "title": "Backlog - forensic review rev2 (status of FR-001..FR-048; new FR-049..FR-059)",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "review",
+      "reviewBy": "2027-01-08",
+      "reviewSuggested": [],
+      "summary": "The rev2 backlog, taken on 2026-12-09 after the host reboot. It holds the per-item status of rev1's FR-001..FR-048 at main ebc1d036 (6 closed or struck, 13 partial, 4 in flight, 12 deferred, 13 open) and 11 new items, FR-049..FR-059 (1 fixed, 3 P1, 5 P2, 2 P3). The largest new risk is FR-057: no 3D meshing route passes the gate at the wing's sharp trailing edge. New items are proposed until triage, except FR-049, which the loop fixed at 254ccf75.",
+      "tags": [
+        "backlog",
+        "forensic-review",
+        "coordination",
+        "ci",
+        "w4",
+        "w6"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev2",
+          "rel": "refines"
+        },
+        {
+          "to": "forensic-review-rev1-backlog",
+          "rel": "supersedes"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "fcb068ad3520dafd8fa2b85775feedd8432add827c0f7b0682c24959621d29f8"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -11268,7 +11346,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c90ef79dedc17d227781ce7e33b3128d0cb2e84b2d34c7aad79af453fdc438ad"
+      "sourceSha256": "01a7512931f980c30a828c37f9dccc1df62d9964eb5fd3ec922b7424f24903c3"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -13651,7 +13729,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9ec03e0e36545d41dc502fab00affd6805a97bbd3fe520af0ef056347a8d2d3b"
+      "sourceSha256": "b46a696076acedc793e59e583b608c9564c73b37889bd518ccc729039c6a3108"
     },
     {
       "id": "coordination-pc-kickoff",
@@ -28723,6 +28801,14 @@ window.DOCS_INDEX = {
       "artifactId": "forensic-review-rev1-backlog"
     },
     {
+      "id": "surface-reviews-forensic-review-rev2",
+      "path": "docs/reviews/forensic-review-rev2.html",
+      "title": "Forensic Review Rev2",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "forensic-review-rev2"
+    },
+    {
       "id": "surface-mockups-group-move-node-m",
       "path": "docs/mockups/group-move-node-m.html",
       "title": "Group move and typed value",
@@ -29106,5 +29192,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "9577f7f68103158b386d9268fad1a642c4d3fb4871f71dacf2722ad10ca0ea75"
+  "graphSha256": "244dacc5e339c5c000fc3808cdd49704e65fd4352580876f2de750ad0463c649"
 };

@@ -2,7 +2,7 @@
 id: forensic-review-rev1-backlog
 title: "Backlog - forensic review rev1 (FR-001..FR-048) and proposed waves"
 type: doc
-status: proposed
+status: superseded
 owner: "@timianmalloo"
 phase: review
 tags: [backlog, forensic-review, waves, ai-guided, ux, ci, architecture]
