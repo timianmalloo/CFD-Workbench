@@ -266,6 +266,15 @@ internal static class MeshRouteRuling315Tests
             "the default mesher keeps the mesh hash");
         Equal(false, snappy.ComputeMeshHash() == cf.ComputeMeshHash(), "cfMesh is a different mesh");
         OpenFoamCaseEmitter.ValidateNoUnsafeTokens(b);
+        // Run ba021284 (cfMesh configuration 1): checkMesh refused "Symmetry plane 'symmetry' is not planar" for a face
+        // normal 1e-7 off the average. A cfMesh case uses the generic symmetry constraint in the mesh and every field;
+        // a snappy case keeps symmetryPlane and its bytes.
+        Equal(true, b["system/meshDict"].Contains("type symmetry;", StringComparison.Ordinal), "cfMesh: symmetry patch type");
+        string[] fields = [.. b.Keys.Where(k => k.StartsWith("0/", StringComparison.Ordinal))];
+        Equal(true, fields.Length > 0 && fields.All(k => !b[k].Contains("symmetryPlane", StringComparison.Ordinal)
+            && b[k].Contains("type            symmetry;", StringComparison.Ordinal)), "cfMesh: every field uses symmetry");
+        Equal(true, a.Keys.Where(k => k.StartsWith("0/", StringComparison.Ordinal)).All(k => a[k].Contains("symmetryPlane", StringComparison.Ordinal)),
+            "snappy keeps symmetryPlane");
     }
 
     private static byte[] Binary(List<((double X, double Y, double Z) A, (double X, double Y, double Z) B, (double X, double Y, double Z) C)> tris)
