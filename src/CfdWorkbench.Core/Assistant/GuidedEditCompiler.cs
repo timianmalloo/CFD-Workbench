@@ -1,0 +1,199 @@
+using System.Globalization;
+
+namespace CfdWorkbench.Core.Assistant;
+
+/// <summary>
+/// The guided ops of <see cref="AssistantEditPlanner"/> on FoilDSL 4.3 (Ruling 311): each is a pure function from bytes to bytes, or a
+/// <see cref="ContractError"/> that leaves the base. Corner ops take the manual verbs' own plan and patch
+/// (<see cref="AuthoringSession.PlanCornerBytes"/>), and a span edit is the manual span verb's patch, so the planner's bytes are the
+/// verb's bytes (ADR-0002). Rail edits (driving dimensions, sweep) never touch the <c>corners</c> clause: stored radii are held in
+/// metres (Q3); a radius that no longer fits is refused <c>DSL-TIP-CORNER-BOUNDS</c> with the largest that fits, and the tip-chord
+/// minimum reads the flat tip edge (Ruling 93, <see cref="AuthoringSession.TipChordMeters"/>), never the corner chord.
+/// </summary>
+internal static class GuidedEditCompiler
+{
+    internal const string HoldPolicyInvalidCode = "AI-HOLD-POLICY-INVALID";
+    internal const string LimitKey = "LimitMeters";
+    internal const string RailKey = "Rail";
+
+    // Secant solves stop when the residual is under these (AR is shown to 0.01, area to 0.1 cm²) or after this many steps.
+    private const double AspectTolerance = 1e-4, AreaTolerance = 1e-8;
+    private const int SolveSteps = 12;
+
+    internal static (byte[] Bytes, string Detail) Apply(byte[] bytes, GeometryEditOp op) => throw new NotImplementedException();
+
+    /// <summary>The flat tip edge the tip-chord minimum reads (Ruling 93): the corner chord less both corner blends.</summary>
+    internal static double TipFlatEdgeMeters(byte[] bytes) => AuthoringSession.TipChordMeters(Definition(bytes));
+
+    /// <summary>The ops a hold policy changes; the default is <see cref="ArHoldPolicy.HoldSpan"/> for aspect ratio and area, and the
+    /// manual span verb's rule (<see cref="ArHoldPolicy.HoldRootChord"/>) for span.</summary>
+    internal static ArHoldPolicy EffectivePolicy(GeometryEditOp op) => op.HoldPolicy ?? (op.Dimension == DrivingDimension.Span ? ArHoldPolicy.HoldRootChord : ArHoldPolicy.HoldSpan);
+
+    // A solve step that puts a stored corner out of bounds fails inside the estimate, before the admission can name the largest
+    // radius that fits; the first guess (no solve) is then admitted on its own so the refusal carries "Use <max> mm".
+    private static byte[] SetDimension(byte[] bytes, GeometryEditOp op)
+    {
+        try { return AdmitRailEdit(DrivingDimensionBytes(bytes, op, Solve)); }
+        catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode && !error.Data.Contains(LimitKey))
+        {
+            AdmitRailEdit(DrivingDimensionBytes(bytes, op, (_, x0, _) => x0));
+            throw;
+        }
+    }
+
+    private static byte[] DrivingDimensionBytes(byte[] bytes, GeometryEditOp op, Func<Func<double, double>, double, double, double> Solve)
+    {
+        double target = Required(op.TargetValue);
+        var before = Estimates(bytes);
+        var policy = EffectivePolicy(op);
+        return (op.Dimension, policy) switch
+        {
+            (DrivingDimension.AspectRatio, ArHoldPolicy.HoldSpan) =>
+                ScaleChords(bytes, Solve(k => Estimates(ScaleChords(bytes, k)).AspectRatio - target, before.AspectRatio / target, AspectTolerance)),
+            (DrivingDimension.AspectRatio, ArHoldPolicy.HoldRootChord) =>
+                Span(bytes, Solve(b => Estimates(Span(bytes, b)).AspectRatio - target, before.SpanMeters * target / before.AspectRatio, AspectTolerance)),
+            (DrivingDimension.AspectRatio, ArHoldPolicy.HoldArea) =>
+                HoldArea(bytes, before.AreaSquareMeters,
+                    Solve(b => Estimates(HoldArea(bytes, before.AreaSquareMeters, b, Solve)).AspectRatio - target,
+                        Math.Sqrt(target * before.AreaSquareMeters), AspectTolerance), Solve),
+            (DrivingDimension.Span, ArHoldPolicy.HoldRootChord) => Span(bytes, target),
+            (DrivingDimension.Span, ArHoldPolicy.HoldArea) => HoldArea(bytes, before.AreaSquareMeters, target, Solve),
+            (DrivingDimension.Area, ArHoldPolicy.HoldSpan) =>
+                ScaleChords(bytes, Solve(k => Estimates(ScaleChords(bytes, k)).AreaSquareMeters - target, target / before.AreaSquareMeters, AreaTolerance)),
+            (DrivingDimension.Area, ArHoldPolicy.HoldRootChord) =>
+                Span(bytes, Solve(b => Estimates(Span(bytes, b)).AreaSquareMeters - target, before.SpanMeters * target / before.AreaSquareMeters, AreaTolerance)),
+            _ => throw new ContractError(HoldPolicyInvalidCode,
+                $"{op.Dimension} can't be set while holding {Describe(policy)}. Choose another hold. Nothing changed.")
+        };
+    }
+
+    // Span b with the area held: the span patch, then the chord scale that brings the area back.
+    private static byte[] HoldArea(byte[] bytes, double area, double spanMeters, Func<Func<double, double>, double, double, double> Solve)
+    {
+        byte[] spanned = Span(bytes, spanMeters);
+        double current = Estimates(spanned).AreaSquareMeters;
+        return ScaleChords(spanned, Solve(k => Estimates(ScaleChords(spanned, k)).AreaSquareMeters - area, area / current, AreaTolerance));
+    }
+
+    // The manual span verb's patch (AuthoringSession.ApplyDimension "span"): the text is millimetres to 0.001 mm.
+    private static byte[] Span(byte[] bytes, double spanMeters) =>
+        FoilSource.PatchSpan(bytes, (spanMeters * 1000.0).ToString("0.###", CultureInfo.InvariantCulture));
+
+    // Every leading and trailing control value scaled by k about the root quarter chord: every chord scales by k, the span and the
+    // corners clause do not change.
+    private static byte[] ScaleChords(byte[] bytes, double k)
+    {
+        if (!double.IsFinite(k) || k <= 0) throw new ContractError(TipChord.RefusalCode, "The edit would close the chord. Nothing changed.");
+        var leading = Channels.View(bytes, "leading", "Accepted", 0).Points;
+        var trailing = Channels.View(bytes, "trailing", "Accepted", 0).Points;
+        double leRoot = leading.MinBy(p => p.Eta)!.Ordinate, teRoot = trailing.MinBy(p => p.Eta)!.Ordinate;
+        double reference = leRoot + 0.25 * (teRoot - leRoot);
+        var edits = leading.Select(p => ("leading", p.Id, reference + k * (p.Ordinate - reference)))
+            .Concat(trailing.Select(p => ("trailing", p.Id, reference + k * (p.Ordinate - reference)))).ToList();
+        return FoilSource.PatchControlValues(bytes, edits);
+    }
+
+    // A shear proportional to the span station moves the tip by halfSpan·tan(Δ) (positive is aft); then the edge relaxes toward the
+    // straight line from its root value to its tip value by the straighten factor.
+    private static byte[] SweepBytes(byte[] bytes, GeometryEditOp op)
+    {
+        string rail = op.Rail ?? throw new ContractError("DSL-TARGET", "The sweep edit has no edge. Nothing changed.");
+        double shear = Math.Tan(Required(op.SweepDeltaDeg) * Math.PI / 180.0), straighten = op.StraightenFactor ?? 0;
+        var points = Channels.View(bytes, rail, "Accepted", 0).Points;
+        var sheared = points.Select(p => (p.Id, p.Eta, Value: p.Ordinate + p.SpanMeters * shear)).ToList();
+        var root = sheared.MinBy(p => p.Eta);
+        var tip = sheared.MaxBy(p => p.Eta);
+        var edits = sheared.Select(p => (rail, p.Id, p.Value + straighten * (root.Value + (tip.Value - root.Value) * (p.Eta - root.Eta) / (tip.Eta - root.Eta) - p.Value))).ToList();
+        return FoilSource.PatchControlValues(bytes, edits);
+    }
+
+    private static byte[] ProfileBytes(byte[] bytes, GeometryEditOp op)
+    {
+        string id = op.ProfileId ?? "";
+        var entry = Catalog.Load().FirstOrDefault(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase) && e.DisabledReason is null && e.Coordinates is not null)
+            ?? throw new ContractError("AI-OP-UNSUPPORTED", $"Section '{id}' is not in the catalog the assistant can place. Use the section editor. Nothing changed.");
+        double start = Required(op.EtaStart), end = Required(op.EtaEnd);
+        var definition = Definition(bytes);
+        int[] stations = Enumerable.Range(0, definition.Assignments.Length)
+            .Where(i => definition.Assignments[i].Eta >= start - AssistantEditPlanner.EtaTolerance && definition.Assignments[i].Eta <= end + AssistantEditPlanner.EtaTolerance).ToArray();
+        if (stations.Length == 0)
+            throw new ContractError("AI-NO-STATION-AT-ETA", $"There is no station from {Pct(start)} to {Pct(end)} of the span. Add one first. Nothing changed.");
+        var step = new SectionStep.Replace(new ReplaceSource.Coordinates(entry.Designation, new Provenance("gen:" + entry.Id, false), entry.Coordinates!), ReplaceScope.Draft);
+        // One replace per profile the range uses, at the shared scope: every station that profile serves must be in the range,
+        // otherwise the change would reach a station outside it.
+        foreach (var group in stations.GroupBy(i => definition.Assignments[i].Profile))
+        {
+            int serving = definition.Assignments.Count(a => a.Profile == group.Key);
+            if (serving != group.Count())
+                throw new ContractError("AI-PROFILE-SHARED", $"The section at {Pct(definition.Assignments[group.First()].Eta)} is shared with a station outside " +
+                    $"{Pct(start)} to {Pct(end)}. Separate it in the section editor first. Nothing changed.");
+            bytes = SectionReplace.Patch(bytes, group.First(), SectionScope.Shared, step).Bytes;
+        }
+        return bytes;
+    }
+
+    /// <summary>A rail edit's admission: every stored corner still fits (else <c>DSL-TIP-CORNER-BOUNDS</c> with the largest radius that
+    /// does), and the flat tip edge meets the minimum tip chord (else <c>DSL-TIP-CHORD-MIN</c>).</summary>
+    private static byte[] AdmitRailEdit(byte[] next)
+    {
+        var definition = Definition(next);
+        var corners = definition.Corners;
+        if (!corners.IsSharp && !corners.Round)
+        {
+            try { TipCornerMath.Effective(definition); }
+            catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode)
+            {
+                string rail = corners.Leading > TipCornerMath.MaxRadiusMeters(definition, "leading") ? "leading" : "trailing";
+                double limit = TipCornerMath.MaxRadiusMeters(definition, rail);
+                var refusal = new ContractError(TipCornerMath.BoundsCode,
+                    $"The {rail} tip corner ({Mm(corners.For(rail))}) would no longer fit. Use {Mm(Math.Floor(limit * 1e4) / 1e4)}, or keep the outline. Nothing changed.");
+                refusal.Data[LimitKey] = limit;
+                refusal.Data[RailKey] = rail;
+                throw refusal;
+            }
+        }
+        double root = TipCornerMath.RootChordMeters(definition);
+        double flat = AuthoringSession.TipChordMeters(definition);
+        if (flat < TipChord.MinimumMeters(root) - 1e-9)
+            throw new ContractError(TipChord.RefusalCode, TipChord.RefusalReason(root));
+        return next;
+    }
+
+    private static double Solve(Func<double, double> residual, double x0, double tolerance)
+    {
+        double x1 = x0 * 1.01, f0 = residual(x0);
+        if (Math.Abs(f0) < tolerance) return x0;
+        double f1 = residual(x1);
+        for (int step = 0; step < SolveSteps; step++)
+        {
+            if (Math.Abs(f1) < tolerance) return x1;
+            if (f1 == f0) break;
+            double x2 = x1 - f1 * (x1 - x0) / (f1 - f0);
+            (x0, f0, x1) = (x1, f1, x2);
+            f1 = residual(x1);
+        }
+        if (Math.Abs(f1) < tolerance) return x1;
+        throw new ContractError("AI-SOLVE", "The target could not be reached with this hold. Nothing changed.");
+    }
+
+    internal static WingEstimates Estimates(byte[] bytes) => WingEstimates.From(bytes, "guided", 0);
+
+    private static Definition Definition(byte[] bytes) => FoilSource.Parse(bytes).Definition ?? throw new ContractError("DSL-PATCH");
+
+    private static double Required(double? value) =>
+        value is { } v && double.IsFinite(v) ? v : throw new ContractError("DSL-UNIT", "The edit has no value. Nothing changed.");
+
+    private static string DimensionDetail(GeometryEditOp op) =>
+        $"{op.Dimension} set to {Required(op.TargetValue).ToString("G6", CultureInfo.InvariantCulture)} {op.Unit}, holding {Describe(EffectivePolicy(op))}";
+
+    private static string Describe(ArHoldPolicy policy) => policy switch
+    {
+        ArHoldPolicy.HoldSpan => "the span",
+        ArHoldPolicy.HoldArea => "the area",
+        _ => "the root chord"
+    };
+
+    internal static string Mm(double meters) => (meters * 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " mm";
+
+    private static string Pct(double? eta) => ((eta ?? 0) * 100).ToString("0.##", CultureInfo.InvariantCulture) + " %";
+}
