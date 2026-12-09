@@ -60,7 +60,7 @@ public static class RunCopy
     /// <see cref="CfdSectionReferences.Compare"/> returns a comparison (CFD lens C1, C2). A record that fails its hash
     /// (<paramref name="intact"/> false) shows no coefficient line: its numbers are not the run's. Null for a run that is not a section case.
     /// </summary>
-    public static SectionCaseReadout? SectionReadout(CfdRunRecord run, bool intact)
+    public static SectionCaseReadout? SectionCaseReadoutOf(CfdRunRecord run, bool intact)
     {
         ArgumentNullException.ThrowIfNull(run);
         if (run.Section is not { } section) return null;

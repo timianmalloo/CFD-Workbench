@@ -689,7 +689,7 @@ public partial class GuidedAssistantSidebar : UserControl
     {
         shownCfdRun = run;
         bool intact = run is not null && CfdRunRecords.VerifyRun(run);
-        var readout = run is null ? null : RunCopy.SectionReadout(run, intact);
+        var readout = run is null ? null : RunCopy.SectionCaseReadoutOf(run, intact);
         SetCfdCheckLine(CfdCheckCaseLabelText, readout?.CaseLabel);
         SetCfdCheckLine(CfdCheckConvergedText, run is null ? null : CfdRunProjection.ConvergedLabel(run, intact));
         // The gate's verdict beside the converged label, as the Run area shows it (CFD lens M1: a post-solve gate can fail).

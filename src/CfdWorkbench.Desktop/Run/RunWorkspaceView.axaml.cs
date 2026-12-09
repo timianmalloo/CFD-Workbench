@@ -311,7 +311,7 @@ public partial class RunWorkspaceView : UserControl
     /// <summary>The 2D-section run's lens label (Ruling 317) and its Cl and Cd against the independent reference, when one matches.</summary>
     private void RenderSectionCase(CfdRunRecord? run, bool intact)
     {
-        var readout = run is null ? null : RunCopy.SectionReadout(run, intact);
+        var readout = run is null ? null : RunCopy.SectionCaseReadoutOf(run, intact);
         CaseLabelText.IsVisible = readout is not null;
         CaseLabelText.Text = readout?.CaseLabel ?? "";
         ReferenceClText.IsVisible = readout?.ClLine is not null;
