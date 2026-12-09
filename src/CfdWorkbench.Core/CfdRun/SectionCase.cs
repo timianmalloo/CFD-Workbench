@@ -1,28 +1,265 @@
+using System.Globalization;
+using System.Text;
+
 namespace CfdWorkbench.Core.CfdRun;
 
 /// <summary>What a run record says about a 2D-section case (Ruling 317): the station, its chord and depth, the .dat it came from.</summary>
 public sealed record CfdSectionSummary(string Station, double Eta, double ChordMeters, double DepthMeters, double TwistDegrees, string DatBlake3);
 
-/// <summary>The 2D-section valid case (Ruling 317, Ruling 315 fallback d). Red stub.</summary>
+/// <summary>
+/// The 2D-section valid case (Ruling 317; Ruling 315 fallback d). The section is the product's own .dat of one station of
+/// the accepted revision (DatExport, at station, Selig, 201 points per surface): chord fractions in the section's own chord
+/// frame, nose at the origin. The station's twist is recorded, not applied: the flow angle is the case's alpha. The case
+/// extrudes the section one cell deep in y (front and back patches <c>empty</c>) and meshes it as a structured C-grid with
+/// blockMesh: five blocks (the C around the nose, the upper and lower aft blocks, two wake blocks on the cut from the sharp
+/// trailing edge). The wall-normal columns are the prism layers: first layer twice the first-cell-centre height, growth at
+/// most <see cref="NormalGrowth"/> per cell to the far field. Mesh points lie on the .dat polyline. Pure; no I/O.
+/// </summary>
 public sealed record SectionCase(string Station, double Eta, double ChordMeters, double TwistDegrees, double DepthMeters,
     IReadOnlyList<ProfilePoint> Upper, IReadOnlyList<ProfilePoint> Lower, string DatBlake3)
 {
     public const string DatPath = "constant/section.dat";
     public const string Label = "2D section case";
+
+    /// <summary>The extrusion depth in chords. Any depth gives the same 2D solution; Aref is chord x depth.</summary>
     public const double DepthChords = 0.1;
+
+    /// <summary>
+    /// Wall spacings in chords (Flagged: engineering choices). The nose spacing keeps the in-plane layer count of all but a few
+    /// nose faces at 20 or more (a layer cell is below half its wall edge, PolyMeshProbe; 20 layers from 5 um at 1.1 need an
+    /// edge above about 0.07 mm, at 1.18 about 0.23 mm), the trailing-edge spacing the same at the TE, the largest spacing
+    /// about 120 cells per surface.
+    /// </summary>
+    public const double NoseSpacingChords = 0.0017, SplitSpacingChords = 0.0034, TrailingEdgeSpacingChords = 0.0025, MaxSpacingChords = 0.008;
+
+    /// <summary>Where the C block meets the aft blocks (x/c): the nose only, so the C's grid lines leave the nose near its normals.</summary>
+    public const double SplitChord = 0.05;
+
+    /// <summary>The cell growth along the wall normal and along the wake (Flagged: below the 1.2 gate limit, and coarse enough far out that checkMesh's aspect ratio stays below 1000).</summary>
+    public const double NormalGrowth = 1.1;
+
+    /// <summary>The first cell across the wake cut at the outlet, in chords (the cut's first cell grows from the wall's at the TE).</summary>
+    public const double WakeEndFirstCellChords = 0.02;
 
     public CfdSectionSummary Summary => new(Station, Eta, ChordMeters, DepthMeters, TwistDegrees, DatBlake3);
 
-    public double PerimeterMeters => throw new NotImplementedException("section perimeter not built");
+    /// <summary>The closed polyline in metres (x, z): the trailing edge, over the top to the nose, back under to the trailing edge.</summary>
+    public IReadOnlyList<(double X, double Z)> Loop()
+    {
+        var loop = new List<(double X, double Z)>(Upper.Count + Lower.Count - 1);
+        for (int i = Upper.Count - 1; i >= 0; i--) loop.Add((Upper[i].X * ChordMeters, Upper[i].Y * ChordMeters));
+        for (int i = 1; i < Lower.Count; i++) loop.Add((Lower[i].X * ChordMeters, Lower[i].Y * ChordMeters));
+        return loop;
+    }
 
-    public static SectionCase FromDat(DatExportResult dat, string station, double eta, double twistDegrees) =>
-        throw new NotImplementedException("section case not built");
+    /// <summary>The section's perimeter (the R5 reference with the bounding box).</summary>
+    public double PerimeterMeters
+    {
+        get
+        {
+            var loop = Loop();
+            double p = 0;
+            for (int i = 1; i < loop.Count; i++) p += Math.Sqrt(Sq(loop[i].X - loop[i - 1].X) + Sq(loop[i].Z - loop[i - 1].Z));
+            return p;
+        }
+    }
 
-    public static byte[] BuildRibbonStl(SectionCase section) => throw new NotImplementedException("section surface not built");
+    /// <summary>The case's section from the product's .dat. Refuses (CFD-SECTION-TE) a section whose trailing edge is not one point.</summary>
+    public static SectionCase FromDat(DatExportResult dat, string station, double eta, double twistDegrees)
+    {
+        ArgumentNullException.ThrowIfNull(dat);
+        ArgumentException.ThrowIfNullOrWhiteSpace(station);
+        Guard.Require(dat.Upper.Count >= 3 && dat.Upper.Count == dat.Lower.Count && double.IsFinite(dat.ChordMeters) && dat.ChordMeters > 0,
+            "CFD-CASE-SECTION");
+        var (u, l) = (dat.Upper[^1], dat.Lower[^1]);
+        double gapMm = Math.Sqrt(Sq(u.X - l.X) + Sq(u.Y - l.Y)) * dat.ChordMeters * 1000;
+        if (gapMm > 1e-9)
+            throw new ContractError("CFD-SECTION-TE",
+                string.Create(CultureInfo.InvariantCulture, $"The 2D C-grid needs a sharp trailing edge (one point); this section's is {gapMm:0.###} mm open."));
+        return new SectionCase(station, eta, dat.ChordMeters, twistDegrees, DepthChords * dat.ChordMeters, dat.Upper, dat.Lower,
+            Identity.Blake3(dat.Bytes));
+    }
 
-    public static string BuildBlockMeshDict(TypedCaseModel model) => throw new NotImplementedException("C-grid not built");
+    /// <summary>
+    /// The R5 reference surface: the section polyline extruded from y = 0 to the depth, two triangles per segment, no caps, as a
+    /// binary STL in millimetres (the 3D route's wing.stl convention), so the same reader gives perimeter x depth and the box.
+    /// </summary>
+    public static byte[] BuildRibbonStl(SectionCase section)
+    {
+        ArgumentNullException.ThrowIfNull(section);
+        var loop = section.Loop();
+        float d = (float)(section.DepthMeters * 1000);
+        int count = 2 * (loop.Count - 1);
+        using var stream = new MemoryStream(84 + 50 * count);
+        using var w = new BinaryWriter(stream);
+        w.Write(new byte[80]);
+        w.Write((uint)count);
+        for (int i = 1; i < loop.Count; i++)
+        {
+            float ax = (float)(loop[i - 1].X * 1000), az = (float)(loop[i - 1].Z * 1000);
+            float bx = (float)(loop[i].X * 1000), bz = (float)(loop[i].Z * 1000);
+            Triangle(w, (ax, 0, az), (bx, 0, bz), (bx, d, bz));
+            Triangle(w, (ax, 0, az), (bx, d, bz), (ax, d, az));
+        }
+        w.Flush();
+        return stream.ToArray();
+    }
 
-    public static int NormalCells(double length, double firstCell, double maxRatio) => throw new NotImplementedException("normal cells not built");
+    /// <summary>The fewest cells that fill <paramref name="length"/> from <paramref name="firstCell"/> with growth at most <paramref name="maxRatio"/>.</summary>
+    public static int NormalCells(double length, double firstCell, double maxRatio)
+    {
+        Guard.Require(length > firstCell && firstCell > 0 && maxRatio > 1, "CFD-CASE-NONFINITE");
+        return (int)Math.Ceiling(Math.Log(1 + length * (maxRatio - 1) / firstCell) / Math.Log(maxRatio));
+    }
 
-    public static double GradingRatio(double length, double firstCell, int cells) => throw new NotImplementedException("grading not built");
+    /// <summary>blockMesh's expansion (last cell / first cell) for <paramref name="cells"/> geometric cells from <paramref name="firstCell"/> filling <paramref name="length"/>.</summary>
+    public static double GradingRatio(double length, double firstCell, int cells)
+    {
+        Guard.Require(length > 0 && firstCell > 0 && cells >= 1, "CFD-CASE-NONFINITE");
+        if (cells == 1) return 1.0;
+        if (length <= cells * firstCell) return 1.0;
+        double lo = 1.0 + 1e-15, hi = 2.0;
+        while (Sum(hi, firstCell, cells) < length) hi *= 2;
+        for (int i = 0; i < 200; i++)
+        {
+            double mid = 0.5 * (lo + hi);
+            if (Sum(mid, firstCell, cells) < length) lo = mid; else hi = mid;
+        }
+        return Math.Pow(0.5 * (lo + hi), cells - 1);
+    }
+
+    /// <summary>The C-grid blockMeshDict for <paramref name="model"/> (its Section, MeshSettings and DomainExtents).</summary>
+    public static string BuildBlockMeshDict(TypedCaseModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var s = model.Section ?? throw new ContractError("CFD-CASE-SECTION", "The C-grid needs a 2D section case.");
+        var mesh = model.EffectiveMesh;
+        var dom = model.EffectiveDomain;
+        double c = s.ChordMeters, depth = s.DepthMeters;
+        double h1 = 2.0 * mesh.FirstLayerHeightMeters;
+        int n = s.Upper.Count;
+        int k = Enumerable.Range(1, n - 2).MinBy(i => Math.Abs(s.Upper[i].X - SplitChord));
+        (double X, double Z) U(int i) => (s.Upper[i].X * c, s.Upper[i].Y * c);
+        (double X, double Z) L(int i) => (s.Lower[i].X * c, s.Lower[i].Y * c);
+        var te = U(n - 1);
+        double xs = U(k).X;
+        double radius = Math.Max(dom.UpstreamChords * c + xs, dom.VerticalChords * c);
+        double xw = te.X + dom.DownstreamChords * c;
+        (double X, double Z)[] v =
+        [
+            te, U(k), L(k), (xs, radius), (xs, -radius), (te.X, radius), (te.X, -radius), (xw, te.Z), (xw, radius), (xw, -radius)
+        ];
+
+        // Tangential cells (x1). A: split (upper) -> nose -> split (lower). B: TE -> split along the upper surface. C: split -> TE
+        // along the lower surface. Wake: TE -> outlet.
+        double dsNose = NoseSpacingChords * c, dsSplit = SplitSpacingChords * c, dsTe = TrailingEdgeSpacingChords * c, dsMax = MaxSpacingChords * c;
+        double aUpper = Length(Enumerable.Range(0, k + 1).Select(U)), aLower = Length(Enumerable.Range(0, k + 1).Select(L));
+        double bLength = Length(Enumerable.Range(k, n - k).Select(U)), cLength = Length(Enumerable.Range(k, n - k).Select(L));
+        var (na1, ga1) = Segment(aUpper, dsSplit, dsNose);
+        var (na2, ga2) = Segment(aLower, dsNose, dsSplit);
+        var (nb1, gb1) = Segment(0.6 * bLength, dsTe, dsMax);
+        var (nb2, gb2) = Segment(0.4 * bLength, dsMax, dsSplit);
+        var (nc1, gc1) = Segment(0.4 * cLength, dsSplit, dsMax);
+        var (nc2, gc2) = Segment(0.6 * cLength, dsMax, dsTe);
+        double wake = xw - te.X;
+        int nw = NormalCells(wake, dsTe, NormalGrowth);
+        double gw = GradingRatio(wake, dsTe, nw);
+        string gA = Multi((aUpper, na1, ga1), (aLower, na2, ga2));
+        string gB = Multi((0.6 * bLength, nb1, gb1), (0.4 * bLength, nb2, gb2));
+        string gC = Multi((0.4 * cLength, nc1, gc1), (0.6 * cLength, nc2, gc2));
+
+        // Normal cells (x2): one count for every block, each edge graded from its own first cell over its own length.
+        double Dist(int a, int b) => Math.Sqrt(Sq(v[b].X - v[a].X) + Sq(v[b].Z - v[a].Z));
+        double hWake = WakeEndFirstCellChords * c;
+        int nn = NormalCells(new[] { Dist(1, 3), Dist(2, 4), Dist(0, 5), Dist(0, 6) }.Max(), h1, NormalGrowth);
+        string N(int a, int b, double first) => F(GradingRatio(Dist(a, b), first, nn));
+
+        var sb = new StringBuilder();
+        sb.Append("FoamFile\n{\n    version     2.0;\n    format      ascii;\n    class       dictionary;\n    object      blockMeshDict;\n}\n\n");
+        sb.Append("// CFD Workbench 2D-section case (Ruling 317): a C-grid around the product's .dat section, one cell deep in y.\n");
+        sb.Append("scale   1;\n\nvertices\n(\n");
+        foreach (double y in new[] { 0.0, depth })
+            foreach (var p in v) sb.Append("    (").Append(F(p.X)).Append(' ').Append(F(y)).Append(' ').Append(F(p.Z)).Append(")\n");
+        sb.Append(");\n\nblocks\n(\n");
+        Hex(sb, [1, 2, 4, 3], na1 + na2, nn, gA, gA, N(1, 3, h1), N(2, 4, h1));
+        Hex(sb, [0, 1, 3, 5], nb1 + nb2, nn, gB, gB, N(0, 5, h1), N(1, 3, h1));
+        Hex(sb, [2, 0, 6, 4], nc1 + nc2, nn, gC, gC, N(2, 4, h1), N(0, 6, h1));
+        Hex(sb, [7, 0, 5, 8], nw, nn, F(1 / gw), F(1 / gw), N(7, 8, hWake), N(0, 5, h1));
+        Hex(sb, [0, 7, 9, 6], nw, nn, F(gw), F(gw), N(0, 6, h1), N(7, 9, hWake));
+        sb.Append(");\n\nedges\n(\n");
+        foreach (int o in new[] { 0, 10 })
+        {
+            double y = o == 0 ? 0 : depth;
+            PolyLine(sb, 0 + o, 1 + o, Enumerable.Range(k + 1, n - k - 2).Reverse().Select(U), y);
+            PolyLine(sb, 1 + o, 2 + o, Enumerable.Range(1, k - 1).Reverse().Select(U).Append(U(0)).Concat(Enumerable.Range(1, k - 1).Select(L)), y);
+            PolyLine(sb, 2 + o, 0 + o, Enumerable.Range(k + 1, n - k - 2).Select(L), y);
+            sb.Append("    arc ").Append(3 + o).Append(' ').Append(4 + o).Append(" (").Append(F(xs - radius)).Append(' ').Append(F(y)).Append(" 0)\n");
+        }
+        sb.Append(");\n\nboundary\n(\n");
+        Patch(sb, "wing", "wall", [[1, 2, 12, 11], [0, 1, 11, 10], [2, 0, 10, 12]]);
+        Patch(sb, "farfield", "patch", [[3, 4, 14, 13], [5, 3, 13, 15], [4, 6, 16, 14], [5, 8, 18, 15], [7, 8, 18, 17], [9, 6, 16, 19], [7, 9, 19, 17]]);
+        int[][] blocks = [[1, 2, 4, 3], [0, 1, 3, 5], [2, 0, 6, 4], [7, 0, 5, 8], [0, 7, 9, 6]];
+        Patch(sb, "frontAndBack", "empty", [.. blocks, .. blocks.Select(b => b.Select(i => i + 10).ToArray())]);
+        sb.Append(");\n");
+        return sb.ToString();
+    }
+
+    private static void Hex(StringBuilder sb, int[] q, int n1, int n2, string g1Inner, string g1Outer, string g2A, string g2B)
+    {
+        // Edge order: x1 (v0v1, v3v2, v7v6, v4v5), x2 (v0v3, v1v2, v5v6, v4v7), x3 (one cell deep).
+        sb.Append("    hex (").Append(string.Join(' ', q)).Append(' ').Append(string.Join(' ', q.Select(i => i + 10)))
+          .Append(") (").Append(n1).Append(' ').Append(n2).Append(" 1) edgeGrading (")
+          .Append(g1Inner).Append(' ').Append(g1Outer).Append(' ').Append(g1Outer).Append(' ').Append(g1Inner).Append(' ')
+          .Append(g2A).Append(' ').Append(g2B).Append(' ').Append(g2B).Append(' ').Append(g2A).Append(" 1 1 1 1)\n");
+    }
+
+    private static void PolyLine(StringBuilder sb, int a, int b, IEnumerable<(double X, double Z)> points, double y)
+    {
+        sb.Append("    polyLine ").Append(a).Append(' ').Append(b).Append("\n    (\n");
+        foreach (var p in points) sb.Append("        (").Append(F(p.X)).Append(' ').Append(F(y)).Append(' ').Append(F(p.Z)).Append(")\n");
+        sb.Append("    )\n");
+    }
+
+    private static void Patch(StringBuilder sb, string name, string type, int[][] faces)
+    {
+        sb.Append("    ").Append(name).Append("\n    {\n        type ").Append(type).Append(";\n        faces\n        (\n");
+        foreach (var f in faces) sb.Append("            (").Append(string.Join(' ', f)).Append(")\n");
+        sb.Append("        );\n    }\n");
+    }
+
+    /// <summary>Cells and expansion (last / first) of a geometric run from <paramref name="first"/> to about <paramref name="last"/> over <paramref name="length"/>.</summary>
+    private static (int Cells, double Expansion) Segment(double length, double first, double last)
+    {
+        double r = (length - first) / (length - last);
+        int cells = Math.Abs(r - 1) < 1e-9 ? (int)Math.Round(length / first) : (int)Math.Round(1 + Math.Log(last / first) / Math.Log(r));
+        return (Math.Max(1, cells), last / first);
+    }
+
+    private static string Multi(params (double Length, int Cells, double Expansion)[] parts) =>
+        "(" + string.Concat(parts.Select(p => "(" + F(p.Length) + " " + p.Cells.ToString(CultureInfo.InvariantCulture) + " " + F(p.Expansion) + ")")) + ")";
+
+    private static double Length(IEnumerable<(double X, double Z)> points)
+    {
+        double total = 0;
+        (double X, double Z)? last = null;
+        foreach (var p in points)
+        {
+            if (last is { } q) total += Math.Sqrt(Sq(p.X - q.X) + Sq(p.Z - q.Z));
+            last = p;
+        }
+        return total;
+    }
+
+    private static double Sum(double r, double first, int cells) => first * (Math.Pow(r, cells) - 1) / (r - 1);
+
+    private static void Triangle(BinaryWriter w, (float X, float Y, float Z) a, (float X, float Y, float Z) b, (float X, float Y, float Z) c)
+    {
+        w.Write(0f); w.Write(0f); w.Write(0f);
+        foreach (var p in new[] { a, b, c }) { w.Write(p.X); w.Write(p.Y); w.Write(p.Z); }
+        w.Write((ushort)0);
+    }
+
+    private static double Sq(double x) => x * x;
+
+    private static string F(double value) => value.ToString("G17", CultureInfo.InvariantCulture);
 }

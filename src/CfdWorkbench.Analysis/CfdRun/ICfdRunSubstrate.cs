@@ -201,7 +201,10 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
                     ["-angle", "30", OpenFoamCaseEmitter.CfMeshSurfacePath, OpenFoamCaseEmitter.CfMeshFeatureSurfacePath]),
                 (OpenFoamApp.CartesianMesh, null)
             ]
-            : [(OpenFoamApp.BlockMesh, null), (OpenFoamApp.SnappyHexMesh, ["-overwrite"])];
+            : File.Exists(Path.Combine(request.CaseDirectory, "system", "snappyHexMeshDict"))
+                ? [(OpenFoamApp.BlockMesh, null), (OpenFoamApp.SnappyHexMesh, ["-overwrite"])]
+                // The 2D-section case (Ruling 317): the C-grid is the whole mesh.
+                : [(OpenFoamApp.BlockMesh, null)];
         var done = new List<SubstrateProcessResult>();
         foreach (var (app, args) in apps)
         {

@@ -84,7 +84,12 @@ public static class OpenFoamCaseEmitter
             ["0/nut"] = BuildNutField()
         };
 
-        if (mesh.Mesher == MeshGenerator.Gmsh)
+        if (model.Section is not null)
+        {
+            // The 2D-section case (Ruling 317): a C-grid around the .dat section, one cell deep, front and back empty.
+            files["system/blockMeshDict"] = SectionCase.BuildBlockMeshDict(model);
+        }
+        else if (mesh.Mesher == MeshGenerator.Gmsh)
         {
             // Gmsh meshes the staged three-solid wing surface (GmshCase); gmshToFoam writes the polyMesh. No background block mesh.
             files[GmshCase.GeoPath] = GmshCase.BuildGeo(model);
@@ -123,7 +128,13 @@ public static class OpenFoamCaseEmitter
         files["cfdw-manifest.json"] = sb.ToString();
 
         ValidateNoUnsafeTokens(files);
-        if (mesh.Mesher is MeshGenerator.CfMesh or MeshGenerator.Gmsh)
+        if (model.Section is not null)
+        {
+            // 2D: the front and back faces are empty; there is no symmetry plane.
+            foreach (string key in files.Keys.Where(k => k.StartsWith("0/", StringComparison.Ordinal)).ToArray())
+                files[key] = files[key].Replace(SymmetryPlaneField, EmptyFrontAndBackField, StringComparison.Ordinal);
+        }
+        else if (mesh.Mesher is MeshGenerator.CfMesh or MeshGenerator.Gmsh)
         {
             // cfMesh leaves the y = 0 plane flat to about 1e-11 m, but symmetryPlane demands one normal to SMALL (run
             // ba021284 refused it); the generic symmetry constraint applies the same mirror condition per face.
@@ -132,6 +143,9 @@ public static class OpenFoamCaseEmitter
         }
         return files;
     }
+
+    private const string SymmetryPlaneField = "    symmetry\n    {\n        type            symmetryPlane;\n    }\n";
+    private const string EmptyFrontAndBackField = "    frontAndBack\n    {\n        type            empty;\n    }\n";
 
     /// <summary>Where the cfMesh dictionary goes, and the closed domain surface it meshes (staged by the pipeline).</summary>
     public const string CfMeshDictPath = "system/meshDict";
@@ -320,7 +334,7 @@ public static class OpenFoamCaseEmitter
             "        pitchAxis       (0 1 0);\n" +
             $"        magUInf         {F(model.Op.Speed)};\n" +
             $"        lRef            {F(model.Reference.CRef)};\n" +
-            $"        Aref            {F(model.Reference.SRef * 0.5)};\n" +
+            $"        Aref            {F(model.ForceReferenceArea)};\n" +
             "    }\n\n" +
             "    solverInfo\n    {\n" +
             "        type            solverInfo;\n" +

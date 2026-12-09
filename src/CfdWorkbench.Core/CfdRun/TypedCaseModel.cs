@@ -93,8 +93,8 @@ public sealed record TypedCaseModel(
     public MeshSettings EffectiveMesh => Mesh ?? new MeshSettings();
     public PhysicsFlags EffectivePhysics => Physics ?? new PhysicsFlags();
 
-    /// <summary>The forceCoeffs Aref. Red stub.</summary>
-    public double ForceReferenceArea => Reference.SRef * 0.5;
+    /// <summary>The forceCoeffs Aref: the half-model area of the wing, or chord x depth for a 2D section (its Reference.SRef).</summary>
+    public double ForceReferenceArea => Section is null ? Reference.SRef * 0.5 : Reference.SRef;
 
     /// <summary>Validates all numeric parameters are finite and physically positive before emission (M4).</summary>
     public void ValidateInputs()
@@ -119,6 +119,9 @@ public sealed record TypedCaseModel(
         Guard.Require(mesh.SurfaceLayers >= 1 && mesh.ExpansionRatio >= 1.0 && mesh.FirstLayerHeightMeters > 0 && mesh.BaseCellSizeMeters > 0 && mesh.RefinementLevel >= 0, "CFD-CASE-NONFINITE");
         Guard.Require(MaxIterations >= 1 && AveragingWindowIterations >= 1, "CFD-CASE-NONFINITE");
         Guard.Require(ClHalfBandCap > 0 && CdHalfBandCap > 0 && ResidualDropTarget > 0 && TeFloorMm >= 0, "CFD-CASE-NONFINITE");
+        Guard.Require((Section is null) == (mesh.Mesher != MeshGenerator.SectionCGrid), "CFD-CASE-SECTION");
+        if (Section is { } section)
+            Guard.Require(section.ChordMeters > 0 && section.DepthMeters > 0 && double.IsFinite(section.ChordMeters) && double.IsFinite(section.DepthMeters), "CFD-CASE-SECTION");
     }
 
     /// <summary>Inflow velocity vector U_inf = (V cos α, 0, V sin α) in body axes (+x aft, +y starboard, +z up).</summary>
@@ -182,6 +185,7 @@ public sealed record TypedCaseModel(
             },
             ["mesh"] = MeshManifest(mesh)
         };
+        if (Section is { } s) manifest["section"] = SectionManifest(s);
         return CfdRunRecords.Blake3Jcs(manifest);
     }
 
@@ -234,10 +238,17 @@ public sealed record TypedCaseModel(
                 ["transient"] = phys.Transient
             }
         };
+        if (Section is { } s) manifest["section"] = SectionManifest(s);
         return CfdRunRecords.Blake3Jcs(manifest);
     }
 
     /// <summary>The mesh settings in a hash manifest. Only a non-default mesher adds a key, so every snappy case keeps its hashes.</summary>
+    private static Dictionary<string, object?> SectionManifest(SectionCase s) => new()
+    {
+        ["station"] = s.Station, ["eta"] = s.Eta, ["chordMeters"] = s.ChordMeters, ["depthMeters"] = s.DepthMeters,
+        ["twistDegrees"] = s.TwistDegrees, ["datBlake3"] = s.DatBlake3
+    };
+
     private static Dictionary<string, object?> MeshManifest(MeshSettings mesh)
     {
         var m = new Dictionary<string, object?>
@@ -248,7 +259,8 @@ public sealed record TypedCaseModel(
             ["baseCellSizeMeters"] = mesh.BaseCellSizeMeters,
             ["refinementLevel"] = mesh.RefinementLevel
         };
-        if (mesh.Mesher != MeshGenerator.SnappyHexMesh) m["mesher"] = mesh.Mesher == MeshGenerator.CfMesh ? "cfMesh" : "gmsh";
+        if (mesh.Mesher != MeshGenerator.SnappyHexMesh)
+            m["mesher"] = mesh.Mesher switch { MeshGenerator.CfMesh => "cfMesh", MeshGenerator.Gmsh => "gmsh", _ => "section-cgrid" };
         return m;
     }
 
