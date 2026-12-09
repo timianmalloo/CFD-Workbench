@@ -550,8 +550,9 @@ public static class SectionEditorTests
                 throw new Exception($"(b) the step was not refused: {refused.Status} {refused.Exception?.InnerException?.GetType().Name}");
             if (c.CheckingPosted != posted || c.Section!.FinishReason == "Checking…" || reason.Text == "Checking…" || c.Section.Draft.Cursor != before.Draft.Cursor)
                 throw new Exception($"(b) after the refusal: posted {c.CheckingPosted - posted}, reason '{c.Section!.FinishReason}', mode bar '{reason.Text}'");
-            int refusedBroadcasts = published.Broadcasts;
-            WaitUntil(() => published.Broadcasts > refusedBroadcasts);   // the re-check's landing
+            // The re-check's landing is a new assessment object (the refusal restored the old one). Wait on that, not on a
+            // broadcast count read here: the re-check can land inside LandAboveInput, and a count read after it never moves.
+            WaitUntil(() => !ReferenceEquals(c.Section!.Assessment, before.Assessment));
             shell.Settle();
             if (seen.Contains("Checking…") || reason.Text == "Checking…")
                 throw new Exception($"(b) Checking was shown after the refusal: {string.Join(" | ", seen)}");
