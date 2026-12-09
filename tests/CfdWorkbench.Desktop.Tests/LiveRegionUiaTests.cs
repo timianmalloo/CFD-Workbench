@@ -21,6 +21,7 @@ public static class LiveRegionUiaTests
 {
     private const string Prefix = "UiaOutOfProcess_LiveRegion_";
     private const string Announcer = "LiveRegionAnnouncer";
+    private const string BarrierName = "UiaListenBarrier";
 
     public static void Run()
     {
@@ -138,7 +139,7 @@ public static class LiveRegionUiaTests
                 new SectionStep.Move(SurfaceSide.Upper, point.Id, point.SpanMeters + .001, point.Ordinate)), "a section step", TimeSpan.FromSeconds(10));
             var strip = (StackPanel)Named((Window)TopLevel.GetTopLevel(host)!, "StationStrip");
             ((Button)strip.Children[1]).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-            Settle((Window)TopLevel.GetTopLevel(host)!);
+            WaitIdle(host.Controller, (Window)TopLevel.GetTopLevel(host)!);   // the station switch may commit off the UI thread
         }, before: EnterSection);
 
         // Ruling 319, the plan view. A locked nudge makes the canvas Assertive and puts the lock words on the status line, so the
@@ -412,13 +413,33 @@ public static class LiveRegionUiaTests
     {
         Settle(window);
         IntPtr hwnd = window.TryGetPlatformHandle()?.Handle ?? throw new InvalidOperationException("the window has no HWND");
+        // The barrier: a live text the reader must hear after the flow, so it stops only when every earlier event is in (by its own
+        // node after a walk, by the announcer for a cold reader). Track E7: the ring's silent FeedbackText was a reader stopped early.
+        var barrier = new TextBlock { Name = BarrierName, Width = 1, Height = 1, Opacity = 0, IsHitTestVisible = false };
+        AutomationProperties.SetLiveSetting(barrier, AutomationLiveSetting.Polite);
+        var layer = Avalonia.Controls.Primitives.OverlayLayer.GetOverlayLayer(window) ?? throw new InvalidOperationException("the window has no overlay layer");
+        layer.Children.Add(barrier);
+        Settle(window);
         if (walkFirst)
         {
             // The nodes a screen reader has reached exist before it listens. walkFirst false is a reader that has walked nothing.
             var (_, walker) = UiaCurrentStateTests.ReadOutOfProcess(hwnd);
             Require(walker != Environment.ProcessId, "the UIA reader ran in the app's own process");
         }
-        var (events, subscriptions, readerPid) = UiaCurrentStateTests.ListenOutOfProcess(hwnd, trigger, () => Settle(window));
+        string held = "";
+        var (events, subscriptions, readerPid) = UiaCurrentStateTests.ListenOutOfProcess(hwnd, trigger, () =>
+        {
+            Settle(window);
+            held = CfdWorkbench.Desktop.Shell.LiveRegionAnnouncer.AnnouncerFor(window)?.Text ?? "";
+        }, () =>
+        {
+            string token = "Barrier" + Guid.NewGuid().ToString("N");
+            barrier.Text = token;
+            Settle(window);
+            return token;
+        });
+        layer.Children.Remove(barrier);
+        events = events.Where(e => !e.Name.Contains("Barrier", StringComparison.Ordinal) && e.AutomationId != BarrierName).ToList();
         Require(readerPid != Environment.ProcessId, "the UIA listener ran in the app's own process");
         Require(subscriptions.All(s => s.EndsWith("0x00000000", StringComparison.Ordinal)), "a UIA subscription failed: " + string.Join("; ", subscriptions));
         string message = MessageOf(target());
@@ -430,7 +451,8 @@ public static class LiveRegionUiaTests
         int names = events.Count(e => e.EventId == UiaCurrentStateTests.NamePropertyId && e.AutomationId == element);
         string verdict = own > 0 ? "announces" : carried > 0 ? "announcer" : focused ? "focus" : "silent";
         Console.WriteLine($"INFO live-region\t{element}\tLiveRegionChanged={own}\tannouncer={carried}\tName={names}\tfocus={focused}\t{verdict}\t'{message}'\t" +
-            $"events [{string.Join("; ", events.Select(e => e.AutomationId == Announcer ? $"{e.EventId} {Announcer} '{e.Name}'" : $"{e.EventId} {e.AutomationId}"))}]");
+            $"late={events.Count(e => e.Late)}\theld='{held}'\t" +
+            $"events [{string.Join("; ", events.Select(e => (e.AutomationId == Announcer ? $"{e.EventId} {Announcer} '{e.Name}'" : $"{e.EventId} {e.AutomationId}") + $" @{e.Milliseconds}{(e.Late ? " late" : "")}"))}]");
         Require(message.Length > 0, $"the flow left {element} without words, so it proves nothing");
         Require(mustBe is null || verdict == mustBe, $"{element} reached the reader by {verdict}, not by {mustBe}");
         // A text Avalonia raised and the announcer echoed is read twice (a Minor, and the sign that the node probe went blind).

@@ -203,9 +203,13 @@ public static unsafe class UiaCurrentStateTests
     }
 
     /// <summary>One UIA event the listening reader received: its event id and the sender's AutomationId and Name.</summary>
-    public sealed record ReadEvent(int EventId, string AutomationId, string Name);
+    /// <c>Late</c>: it arrived after the parent's STOP; <c>Milliseconds</c>: when, counted from UIAREADY.
+    public sealed record ReadEvent(int EventId, string AutomationId, string Name, bool Late = false, long Milliseconds = -1);
 
     public const string ListenFlag = "--listen";
+
+    /// <summary>How long the reader may take to hear the barrier: a circuit breaker; its firing fails the row.</summary>
+    internal static readonly TimeSpan BarrierLimit = TimeSpan.FromSeconds(20);
     public const int LiveRegionChangedEventId = 20024, NotificationEventId = 20035, NamePropertyId = 30005, ToggleStatePropertyId = 30086,
         FocusChangedEventId = 20005;
 
@@ -214,9 +218,17 @@ public static unsafe class UiaCurrentStateTests
     /// window while <paramref name="trigger"/> runs on the UI thread. The trigger runs only after the reader prints UIAREADY (its
     /// handlers are registered); the reader stops when the trigger has returned and the window has settled. Returns the events
     /// the other process received, the tree it read after the trigger and each subscription's HRESULT.
+    /// <para>
+    /// With <paramref name="barrier"/>, the reader stops only when it has received an event whose Name holds the token the barrier
+    /// raised after the settle. The reader's handler reads each sender's Name and AutomationId by calling back into this
+    /// process's UI thread, which serves those calls only once the trigger's callback returns; under load that took longer than
+    /// the old fixed 250 ms after STOP, and rows read "silent" while the announcer held the words (track E7, measured:
+    /// every event of the row arrived after STOP). UIA delivers one client's events in order (Inferred), so the token's arrival
+    /// means every earlier event arrived. A barrier not heard in <see cref="BarrierLimit"/> fails the row as a deaf listener.
+    /// </para>
     /// </summary>
     internal static (IReadOnlyList<ReadEvent> Events, IReadOnlyList<string> Subscriptions, int ReaderPid) ListenOutOfProcess(
-        IntPtr hwnd, Action trigger, Action settle)
+        IntPtr hwnd, Action trigger, Action settle, Func<string>? barrier = null)
     {
         var start = SelfLaunch.StartInfo(ReaderMode);
         start.ArgumentList.Add(hwnd.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -229,6 +241,7 @@ public static unsafe class UiaCurrentStateTests
         string error = "";
         int exit = -1, pid = 0;
         Exception? failure = null;
+        bool barrierMissed = false;
         var frame = new DispatcherFrame();
         var reader = new Thread(() =>
         {
@@ -237,15 +250,36 @@ public static unsafe class UiaCurrentStateTests
                 using var child = Process.Start(start)!;
                 pid = child.Id;
                 var stderr = child.StandardError.ReadToEndAsync();
+                int stopped = 0;
+                string? token = null;
+                void Stop()
+                {
+                    if (Interlocked.Exchange(ref stopped, 1) != 0) return;
+                    child.StandardInput.WriteLine("STOP");
+                    child.StandardInput.Flush();
+                }
+                using var limit = new Timer(_ => { barrierMissed = token is not null; Stop(); });
                 while (child.StandardOutput.ReadLine() is { } line)
                 {
                     lock (lines) lines.Add(line);
+                    if (Volatile.Read(ref token) is { } t && line.StartsWith("UIAEVENT\t", StringComparison.Ordinal) && line.Contains(t, StringComparison.Ordinal))
+                        Stop();
                     if (line != "UIAREADY") continue;
                     Dispatcher.UIThread.Post(() =>
                     {
-                        try { trigger(); settle(); }
+                        try
+                        {
+                            trigger();
+                            settle();
+                            if (barrier is not null)
+                            {
+                                Volatile.Write(ref token, barrier());
+                                limit.Change(BarrierLimit, Timeout.InfiniteTimeSpan);
+                                return;   // the reader stops when the token arrives; this thread now serves its calls
+                            }
+                        }
                         catch (Exception ex) { failure = ex; }
-                        finally { child.StandardInput.WriteLine("STOP"); child.StandardInput.Flush(); }
+                        Stop();
                     });
                 }
                 if (!child.WaitForExit(30_000)) child.Kill();
@@ -260,12 +294,16 @@ public static unsafe class UiaCurrentStateTests
         reader.Start();
         Dispatcher.UIThread.PushFrame(frame);
         if (failure is not null) throw new InvalidOperationException("the trigger failed while the reader listened", failure);
+        Require(!barrierMissed, $"the reader did not hear the barrier in {BarrierLimit.TotalSeconds:F0} s: its events are not all in");
         Require(exit == 0, $"the UIA listener exited {exit}: {error.Trim()}");
         string[] output;
         lock (lines) output = lines.ToArray();
         Require(output.Contains("UIAREADY"), "the UIA listener never registered its handlers");
-        var events = output.Where(l => l.StartsWith("UIAEVENT\t", StringComparison.Ordinal)).Select(l => l.Split('\t'))
-            .Select(f => new ReadEvent(int.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture), f[2], f[3])).ToList();
+        int stopAt = Array.FindIndex(output, l => l.StartsWith("UIASTOP", StringComparison.Ordinal));
+        var events = output.Select((l, i) => (Fields: l.Split('\t'), Late: stopAt >= 0 && i > stopAt))
+            .Where(x => x.Fields[0] == "UIAEVENT")
+            .Select(x => new ReadEvent(int.Parse(x.Fields[1], System.Globalization.CultureInfo.InvariantCulture), x.Fields[2], x.Fields[3], x.Late,
+                x.Fields.Length > 4 ? long.Parse(x.Fields[4], System.Globalization.CultureInfo.InvariantCulture) : -1)).ToList();
         var subscriptions = output.Where(l => l.StartsWith("UIASUB\t", StringComparison.Ordinal)).ToList();
         return (events, subscriptions, pid);
     }
@@ -317,8 +355,10 @@ public static unsafe class UiaCurrentStateTests
         Console.WriteLine($"UIASUB\t{FocusChangedEventId}\t0x{focusHr:X8}");
         Console.WriteLine("UIAREADY");
         Console.Out.Flush();
+        Since.Start();
         Console.In.ReadLine();
-        Thread.Sleep(250);   // an event raised just before the parent's STOP is still in flight on UIA's thread
+        Console.WriteLine($"UIASTOP\t{Since.ElapsedMilliseconds}");
+        Thread.Sleep(250);   // without a barrier, an event raised just before the parent's STOP is still in flight on UIA's thread
         Console.WriteLine("UIAEND");
     }
 
@@ -346,7 +386,7 @@ public static unsafe class UiaCurrentStateTests
         try
         {
             void** vt = VTable(sender);
-            Console.WriteLine($"UIAEVENT\t{propertyId}\t{Clean(ReadBstr(sender, vt[29]))}\t{Clean(ReadBstr(sender, vt[23]))}");
+            Console.WriteLine($"UIAEVENT\t{propertyId}\t{Clean(ReadBstr(sender, vt[29]))}\t{Clean(ReadBstr(sender, vt[23]))}\t{Since.ElapsedMilliseconds}");
         }
         catch (Exception ex)
         {
@@ -399,14 +439,16 @@ public static unsafe class UiaCurrentStateTests
         try
         {
             void** vt = VTable(sender);
-            Console.WriteLine($"UIAEVENT\t{eventId}\t{Clean(ReadBstr(sender, vt[29]))}\t{Clean(ReadBstr(sender, vt[23]))}");
+            Console.WriteLine($"UIAEVENT\t{eventId}\t{Clean(ReadBstr(sender, vt[29]))}\t{Clean(ReadBstr(sender, vt[23]))}\t{Since.ElapsedMilliseconds}");
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"UIAEVENT\t{eventId}\t?\t{Clean(ex.GetType().Name)}");
+            Console.WriteLine($"UIAEVENT\t{eventId}\t?\t{Clean(ex.GetType().Name)}\t{Since.ElapsedMilliseconds}");
         }
         return 0;
     }
+
+    private static readonly Stopwatch Since = new();
 
     // IUIAutomationElement::GetCurrentPropertyValue (slot 10) for UIA_ToggleToggleStatePropertyId: a VT_I4 0/1/2 when the element
     // supports the toggle pattern, else the "not supported" sentinel (printed empty). The VARIANT is 24 bytes on 64-bit Windows.
