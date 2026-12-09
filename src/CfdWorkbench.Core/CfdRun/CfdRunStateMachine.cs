@@ -198,16 +198,17 @@ public static class CfdRunStateMachine
             AveragingWindowIterations: input.ClWindow!.Count,
             TurbulenceBoundingCountInWindow: input.TurbulenceBoundingCountInWindow,
             RanToIterationLimit: input.RanToIterationLimit,
-            CriterionMet: part1Drop && part2Stationary && part3CleanTurbulence);
+            // A solve stopped by its iteration limit ran out of iterations; it did not converge (CFD lens F2, run f2ced503).
+            CriterionMet: part1Drop && part2Stationary && part3CleanTurbulence && !input.RanToIterationLimit);
     }
 
     /// <summary>
     /// Pure LAB-01 three-part Converged label formatter (spec A7:1295, docs/design/cfd-run-pipeline.md §6.3).
-    /// Returns null unless both outputsComplete and summary.CriterionMet hold.
+    /// Returns null unless outputsComplete and summary.CriterionMet hold and the solve did not stop at its iteration limit.
     /// </summary>
     public static string? FormatConvergedLabel(ResidualSummary? summary, bool outputsComplete)
     {
-        if (!outputsComplete || summary is null || !summary.CriterionMet) return null;
+        if (!outputsComplete || summary is null || !summary.CriterionMet || summary.RanToIterationLimit) return null;
         if (!double.IsFinite(summary.MaxInitialResidualRatio)) return null;
         return string.Create(
             CultureInfo.InvariantCulture,

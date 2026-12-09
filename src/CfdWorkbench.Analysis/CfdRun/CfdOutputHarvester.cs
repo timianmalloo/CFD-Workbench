@@ -100,7 +100,9 @@ public static class CfdOutputHarvester
             ClHalfBandCap: model.ClHalfBandCap,
             CdHalfBandCap: model.CdHalfBandCap,
             TurbulenceBoundingCountInWindow: boundingCount,
-            RanToIterationLimit: clSeries.Count >= model.MaxIterations));
+            // Steady SIMPLE: time is the iteration. The last time, not the row count, says whether the solve hit endTime (lens F2).
+            RanToIterationLimit: clSeries.Count >= model.MaxIterations ||
+                                 double.Parse(finalTimeDir, NumberStyles.Float, CultureInfo.InvariantCulture) >= model.MaxIterations));
 
         // 6. Harvest wingSurface .raw evidence if present
         var evidence = new List<FieldEvidenceRecord>();
