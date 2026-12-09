@@ -19,6 +19,8 @@ internal static class GuidedEditCompiler
     // Secant solves stop when the residual is under these (AR is shown to 0.01, area to 0.1 cm²) or after this many steps.
     private const double AspectTolerance = 1e-4, AreaTolerance = 1e-8;
     private const int SolveSteps = 12;
+    // Halvings of one secant step toward the last point that fits (review M3): 2^-30 of a step is below any shown digit.
+    private const int DampSteps = 30;
 
     internal static (byte[] Bytes, string Detail) Apply(byte[] bytes, GeometryEditOp op) => op.Kind switch
     {
@@ -82,8 +84,15 @@ internal static class GuidedEditCompiler
     private static byte[] HoldArea(byte[] bytes, double area, double spanMeters, Func<Func<double, double>, double, double, double> Solve)
     {
         byte[] spanned = Span(bytes, spanMeters);
-        double current = Estimates(spanned).AreaSquareMeters;
-        return ScaleChords(spanned, Solve(k => Estimates(ScaleChords(spanned, k)).AreaSquareMeters - area, area / current, AreaTolerance));
+        // The span patch alone can put a stored corner out of bounds before the chords come back (review M3, HoldArea); the first guess
+        // is then the planform law S ∝ b·c, k = b0 / b, so the refusal still reaches the admission that names "Use <max> mm".
+        double guess;
+        try { guess = area / Estimates(spanned).AreaSquareMeters; }
+        catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode && !error.Data.Contains(LimitKey))
+        {
+            guess = Estimates(bytes).SpanMeters / spanMeters;
+        }
+        return ScaleChords(spanned, Solve(k => Estimates(ScaleChords(spanned, k)).AreaSquareMeters - area, guess, AreaTolerance));
     }
 
     // The manual span verb's patch (AuthoringSession.ApplyDimension "span"): the text is millimetres to 0.001 mm.
@@ -177,21 +186,57 @@ internal static class GuidedEditCompiler
         return next;
     }
 
+    // A secant solve. The first guess's own corner refusal escapes (SetDimension names its limit). A later step that crosses a stored
+    // corner's bound is damped, halved toward the last point that fits, so an overshoot never abandons a reachable target (review
+    // M3); a target the halving cannot reach is refused as a corner bound, not as an unreachable solve.
     internal static double Solve(Func<double, double> residual, double x0, double tolerance)
     {
-        double x1 = x0 * 1.01, f0 = residual(x0);
+        double f0 = residual(x0);
         if (Math.Abs(f0) < tolerance) return x0;
-        double f1 = residual(x1);
+        bool bounded = false;
+        double x1 = x0 * 1.01;
+        double? f1 = Fits(residual, x1) ?? Fits(residual, x1 = x0 * 0.99);
+        if (f1 is not { } first) throw CornerBound();
+        double fx1 = first;
         for (int step = 0; step < SolveSteps; step++)
         {
-            if (Math.Abs(f1) < tolerance) return x1;
-            if (f1 == f0) break;
-            double x2 = x1 - f1 * (x1 - x0) / (f1 - f0);
-            (x0, f0, x1) = (x1, f1, x2);
-            f1 = residual(x1);
+            if (Math.Abs(fx1) < tolerance) return x1;
+            if (fx1 == f0) break;
+            double x2 = x1 - fx1 * (x1 - x0) / (fx1 - f0);
+            double? f2 = Fits(residual, x2);
+            for (int half = 0; f2 is null && half < DampSteps; half++)
+            {
+                bounded = true;
+                x2 = x1 + (x2 - x1) / 2;
+                f2 = Fits(residual, x2);
+            }
+            if (f2 is not { } next) throw CornerBound();
+            (x0, f0, x1, fx1) = (x1, fx1, x2, next);
         }
-        if (Math.Abs(f1) < tolerance) return x1;
-        throw new ContractError("AI-SOLVE", "The target could not be reached with this hold. Nothing changed.");
+        if (Math.Abs(fx1) < tolerance) return x1;
+        throw bounded ? CornerBound() : new ContractError("AI-SOLVE", "The target could not be reached with this hold. Nothing changed.");
+    }
+
+    // The residual at x, or null when a stored corner no longer fits there (the estimate refuses before any limit is named).
+    private static double? Fits(Func<double, double> residual, double x)
+    {
+        try { return residual(x); }
+        catch (ContractError error) when (error.Code == TipCornerMath.BoundsCode && !error.Data.Contains(LimitKey)) { return null; }
+    }
+
+    private static ContractError CornerBound() =>
+        new(TipCornerMath.BoundsCode, "The tip corners would no longer fit at this target. Keep the outline. Nothing changed.");
+
+    /// <summary>The quarter-chord sweep in degrees, root to tip, from the rails' end control values (clamped, so the curve's ends):
+    /// x_qc = LE + (TE - LE) / 4 at the root and at the tip, over the tip's span station (review M5).</summary>
+    internal static double QuarterChordSweepDeg(byte[] bytes)
+    {
+        var leading = Channels.View(bytes, "leading", "Accepted", 0).Points;
+        var trailing = Channels.View(bytes, "trailing", "Accepted", 0).Points;
+        var (leRoot, leTip) = (leading.MinBy(p => p.Eta)!, leading.MaxBy(p => p.Eta)!);
+        var (teRoot, teTip) = (trailing.MinBy(p => p.Eta)!, trailing.MaxBy(p => p.Eta)!);
+        double root = leRoot.Ordinate + (teRoot.Ordinate - leRoot.Ordinate) / 4, tip = leTip.Ordinate + (teTip.Ordinate - leTip.Ordinate) / 4;
+        return Math.Atan2(tip - root, leTip.SpanMeters - leRoot.SpanMeters) / PlacementRule.RadiansPerDegree;
     }
 
     internal static WingEstimates Estimates(byte[] bytes) => WingEstimates.From(bytes, "guided", 0);

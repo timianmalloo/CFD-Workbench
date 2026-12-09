@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace CfdWorkbench.Core.Assistant;
 
@@ -10,6 +11,10 @@ namespace CfdWorkbench.Core.Assistant;
 /// </summary>
 public static class GuidedAssistantCompiler
 {
+    // Rounds of the repair fixed point (review M3); each round only tightens the radius, so it ends.
+    private const int RepairRounds = 4;
+    private static readonly Regex UseRepair = new(@"Use \d+(?:\.\d+)? mm, or keep", RegexOptions.CultureInvariant);
+
     public static CadEditPreview Preview(byte[] baseBytes, string currentAcceptedId, GeometryEditDraftSpec draft)
     {
         ArgumentNullException.ThrowIfNull(baseBytes);
@@ -25,8 +30,20 @@ public static class GuidedAssistantCompiler
             double? limitMm = refused.LimitMeters is { } limit ? Math.Floor(limit * 1e4) / 10.0 : null;
             string? rail = refused.LimitRail ?? (refused.Kind == GeometryEditOpKind.SetTipCornerRadius ? draft.Operations[refused.Index].Rail : null);
             GeometryEditDraftSpec? repair = limitMm is { } mm && rail is not null ? Repair(draft, refused, rail, mm) : null;
+            // Review M3: a rail solve's limit is read where the solve stopped, so the repair can still miss the target; its own refusal
+            // names a tighter limit on the same rail, tried in turn (a bounded fixed point). Only a repair that plans is offered.
+            for (int round = 0; repair is not null && limitMm is { } current && round < RepairRounds; round++)
+            {
+                var check = AssistantEditPlanner.Plan(baseBytes, repair);
+                if (check.Admitted) break;
+                double? tighter = check.Refused is { RefusalCode: TipCornerMath.BoundsCode, LimitMeters: { } next } again && (again.LimitRail ?? rail) == rail
+                    ? Math.Floor(next * 1e4) / 10.0 : null;
+                (limitMm, repair) = tighter is { } t && t < current ? (t, Repair(draft, refused, rail!, t)) : ((double?)null, (GeometryEditDraftSpec?)null);
+            }
             if (repair is not null && !AssistantEditPlanner.Plan(baseBytes, repair).Admitted) (limitMm, repair) = (null, null);
-            return Refused(draft, refused.RefusalCode!, refused.Detail, before, drift: false, limitMm, repair, options);
+            // The message names the repair the card offers, or none.
+            string message = UseRepair.Replace(refused.Detail, limitMm is { } use ? $"Use {F(use, "0.0")} mm, or keep" : "Keep", 1);
+            return Refused(draft, refused.RefusalCode!, message, before, drift: false, limitMm, repair, options);
         }
 
         var parsed = FoilSource.Parse(plan.Bytes);
@@ -99,6 +116,8 @@ public static class GuidedAssistantCompiler
         Row("Tip chord (flat edge)", F(GuidedEditCompiler.TipFlatEdgeMeters(baseBytes) * 1000, "0.0"), F(GuidedEditCompiler.TipFlatEdgeMeters(candidate) * 1000, "0.0"), "mm");
         Row("Leading tip corner", F(oldDefinition.Corners.Leading * 1000, "0.0"), F(newDefinition.Corners.Leading * 1000, "0.0"), "mm");
         Row("Trailing tip corner", F(oldDefinition.Corners.Trailing * 1000, "0.0"), F(newDefinition.Corners.Trailing * 1000, "0.0"), "mm");
+        // Review M5: a chord scale about the root leading edge changes the quarter-chord sweep of a swept foil; the row shows it.
+        Row("Quarter-chord sweep", F(GuidedEditCompiler.QuarterChordSweepDeg(baseBytes), "0.00"), F(GuidedEditCompiler.QuarterChordSweepDeg(candidate), "0.00"), "deg");
         return rows;
     }
 

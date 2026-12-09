@@ -52,13 +52,17 @@ internal static class GuidedReviewTests
         // An infeasible target on the tight corner offers the repair under every hold policy, and the repair plans.
         var refused = Preview(Baseline(), Corner("leading", 400));
         byte[] tight = Preview(Baseline(), refused.RepairDraft!.Operations.ToArray()).CandidateSourceBytes!;
+        var offered = new List<string>();
         foreach (var policy in Enum.GetValues<ArHoldPolicy>())
         {
-            var preview = Preview(tight, Dimension(DrivingDimension.AspectRatio, policy == ArHoldPolicy.HoldSpan ? 14 : 5, policy));
+            var preview = Preview(tight, Dimension(DrivingDimension.AspectRatio, policy == ArHoldPolicy.HoldSpan ? 18 : 5, policy));
             Equal(TipCornerMath.BoundsCode, preview.ErrorCode);
-            Must(preview.MaxFeasibleLimitMm is not null, policy + ": the refusal names the largest radius that fits");
+            Must(preview.MaxFeasibleLimitMm is { } use && preview.ErrorMessage!.Contains($"Use {use.ToString("0.0", CultureInfo.InvariantCulture)} mm", StringComparison.Ordinal),
+                $"{policy}: the refusal offers the repair it names: {preview.MaxFeasibleLimitMm} / {preview.ErrorMessage}");
             Must(Preview(tight, preview.RepairDraft!.Operations.ToArray()).Succeeded, policy + ": the repair plans");
+            offered.Add($"{policy}:{F(preview.MaxFeasibleLimitMm!.Value, "0.0")}");
         }
+        Equal("HoldSpan:34.6|HoldArea:34.5|HoldRootChord:28.0", string.Join("|", offered));
     }
 
     private static void QuarterChordSweep()
@@ -67,14 +71,14 @@ internal static class GuidedReviewTests
         var preview = Preview(swept, Dimension(DrivingDimension.AspectRatio, 9, ArHoldPolicy.HoldSpan));
         Must(preview.Succeeded, "AR 9 on the swept foil: " + preview.ErrorCode);
         var row = preview.DiffRows.Single(r => r.Field == "Quarter-chord sweep");
-        Equal("8.01->6.72 deg Derived", $"{row.BeforeValue}->{row.AfterValue} {row.Unit} {row.Badge}");
+        Equal("7.00->5.50 deg Derived", $"{row.BeforeValue}->{row.AfterValue} {row.Unit} {row.Badge}");
         // Invariant that does not use the row: an x-only chord scale by k about the root leading edge scales tan(sweep) by k.
         double k = preview.AfterEstimates!.RootChordMeters / preview.BeforeEstimates!.RootChordMeters;
         double tanBefore = Math.Tan(double.Parse(row.BeforeValue, CultureInfo.InvariantCulture) * Math.PI / 180);
         double tanAfter = Math.Tan(double.Parse(row.AfterValue, CultureInfo.InvariantCulture) * Math.PI / 180);
         Must(Math.Abs(tanAfter - k * tanBefore) < 5e-4, $"tan(after) {tanAfter} = k {k} x tan(before) {tanBefore}");
         // A sweep edit shows the row too; a section change keeps it.
-        Equal("0.00->8.01 deg Derived", Describe(Preview(Baseline(), Sweep("leading", 6.5), Sweep("trailing", 8.5, 0.72))));
+        Equal("0.00->7.00 deg Derived", Describe(Preview(Baseline(), Sweep("leading", 6.5), Sweep("trailing", 8.5, 0.72))));
     }
 
     private static string Describe(CadEditPreview preview)
