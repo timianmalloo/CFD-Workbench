@@ -281,7 +281,7 @@ public partial class GuidedAssistantSidebar : UserControl
         }
         else
         {
-            StatusBadgeText.Text = $"Ready · {hub!.CurrentSettings.ModelId}";
+            StatusBadgeText.Text = GuidedCopy.Ready(hub!.CurrentSettings.ModelId);
             StatusDetailText.IsVisible = false;
         }
 

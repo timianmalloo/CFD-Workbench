@@ -198,11 +198,11 @@ Each Given clause has an id (`GAI-NNx`); the story→check table below names the
 
 **FR-038 loop and failure states** (track D2; the Desktop checks are track E's, the eval cases track F's):
 
-| Step | Core / Analysis check |
-|---|---|
-| Goal → candidate → CAD edit → re-analysis → explanation → optimize seed | GuidedService_Fr038Loop_GoalCandidateCadEditReanalysisExplainOptimizeSeed_FiveRequestsInOrder |
-| Timeout and rate limit (429 with retry-after), typed states | GuidedService_TimeoutAndRateLimit_TypedStates_RetryAfter_NoReceiptMinted |
-| Next steps read analysis freshness | GuidedNextActions_Freshness_StaleRefresh_FreshTakeoff_NoRunFirstAnalysis_SharpTipDoWithAi |
+| Step | Core / Analysis check | Desktop check |
+|---|---|---|
+| Goal → candidate → CAD edit → re-analysis → explanation → optimize seed | GuidedService_Fr038Loop_GoalCandidateCadEditReanalysisExplainOptimizeSeed_FiveRequestsInOrder | GuidedDesktop_Fr038_Loop_GoalCandidateCadEditReanalysisOptimizeSeed_SeedsArea4; GuidedDesktop_Fr038_CadToNotebookReentry_KeepsAppliedRevision; GuidedDesktop_Fr038_Trend_TwoAppliedEdits_TwoRowsInOrder |
+| Timeout and rate limit (429 with retry-after), typed states | GuidedService_TimeoutAndRateLimit_TypedStates_RetryAfter_NoReceiptMinted | GuidedDesktop_Fr038_Timeout_CopyAndRetry; GuidedDesktop_Fr038_RateLimit_RetryAfterCopyAndRetry |
+| Next steps read analysis freshness | GuidedNextActions_Freshness_StaleRefresh_FreshTakeoff_NoRunFirstAnalysis_SharpTipDoWithAi | GuidedDesktop_Freshness_RunAndEdit_ReachGuideTab |
 
 ### A8. Non-functional requirements (ISO/IEC 25010)
 
