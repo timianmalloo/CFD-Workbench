@@ -22,8 +22,12 @@ public static class GmshCase
     /// <summary>The far-field cell size as a multiple of MeshSettings.BaseCellSizeMeters.</summary>
     public const double FarFieldCellFactor = 4.0;
 
-    /// <summary>The cell size along the wing's model curves (TE, LE, tip edges, root) as a fraction of the wing cell size.</summary>
-    public const double EdgeCellFraction = 1.0 / 3.0;
+    /// <summary>
+    /// The cell size along the wing's model curves (TE, LE, tip edges, root) as a fraction of the wing cell size. Configuration 3:
+    /// 1, no curve refinement. At a sharp edge a prism touching the edge is sheared by about atan(H / s) (stack height H,
+    /// base size s); configuration 1 used 1/3 (s / H = 0.71) and its skew faces sat at the TE (13,226 of 13,262, hand5).
+    /// </summary>
+    public const double EdgeCellFraction = 1.0;
 
     private const double MmPerM = 1000.0;
 
