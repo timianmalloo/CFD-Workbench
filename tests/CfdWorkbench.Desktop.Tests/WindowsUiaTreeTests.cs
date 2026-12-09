@@ -51,6 +51,7 @@ public static unsafe class WindowsUiaTreeTests
 
     public static void Run()
     {
+        UiaCurrentStateTests.Run();
         if (!OperatingSystem.IsWindows())
         {
             Console.WriteLine("SKIP WindowsUiaTree_OsComProbe skipped on non-Windows host");
@@ -351,7 +352,7 @@ public static unsafe class WindowsUiaTreeTests
         return false;
     }
 
-    private static string ReadBstr(void* elem, void* fnPtr)
+    internal static string ReadBstr(void* elem, void* fnPtr)
     {
         IntPtr bstr = IntPtr.Zero;
         int hr = ((delegate* unmanaged[Stdcall]<void*, IntPtr*, int>)fnPtr)(elem, &bstr);
@@ -360,9 +361,9 @@ public static unsafe class WindowsUiaTreeTests
         finally { Marshal.FreeBSTR(bstr); }
     }
 
-    private static void** VTable(void* comObj) => *(void***)comObj;
+    internal static void** VTable(void* comObj) => *(void***)comObj;
 
-    private static void Release(void* comObj) =>
+    internal static void Release(void* comObj) =>
         ((delegate* unmanaged[Stdcall]<void*, uint>)VTable(comObj)[2])(comObj);
 
     private static void Settle(Window window)
@@ -374,10 +375,10 @@ public static unsafe class WindowsUiaTreeTests
         }
     }
 
-    private static readonly Guid CLSID_CUIAutomation = new("FF48DBA4-60EF-4201-AA87-54103EEF594E");
-    private static readonly Guid IID_IUIAutomation = new("30CBE57D-D9D0-452A-AB13-7AC5AC4825EE");
-    private const uint CLSCTX_INPROC_SERVER = 1;
-    private const uint COINIT_MULTITHREADED = 0;
+    internal static readonly Guid CLSID_CUIAutomation = new("FF48DBA4-60EF-4201-AA87-54103EEF594E");
+    internal static readonly Guid IID_IUIAutomation = new("30CBE57D-D9D0-452A-AB13-7AC5AC4825EE");
+    internal const uint CLSCTX_INPROC_SERVER = 1;
+    internal const uint COINIT_MULTITHREADED = 0;
 
     private const int UIA_WindowControlTypeId = 50032;
     private const int UIA_InvokePatternId = 10000;
@@ -391,11 +392,11 @@ public static unsafe class WindowsUiaTreeTests
     }
 
     [DllImport("ole32.dll")]
-    private static extern int CoInitializeEx(IntPtr pvReserved, uint dwCoInit);
+    internal static extern int CoInitializeEx(IntPtr pvReserved, uint dwCoInit);
 
     [DllImport("ole32.dll")]
-    private static extern void CoUninitialize();
+    internal static extern void CoUninitialize();
 
     [DllImport("ole32.dll")]
-    private static extern int CoCreateInstance(ref Guid rclsid, IntPtr pUnkOuter, uint dwClsContext, ref Guid riid, out void* ppv);
+    internal static extern int CoCreateInstance(ref Guid rclsid, IntPtr pUnkOuter, uint dwClsContext, ref Guid riid, out void* ppv);
 }

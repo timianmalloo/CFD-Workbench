@@ -1904,6 +1904,8 @@ public partial class NotebookWorkspaceView : UserControl
     {
         pill.Classes.Set("active", active);
         pill.Classes.Set("reached", !active && reached);
+        // FR-004: the pill's text says which phase is current to assistive technology, not only its colour.
+        if (pill.Child is TextBlock label) AutomationProperties.SetItemStatus(label, active ? "current" : reached ? "done" : null);
     }
 
     private void SeedWorkedGrillHistory(string reqVersionId)
