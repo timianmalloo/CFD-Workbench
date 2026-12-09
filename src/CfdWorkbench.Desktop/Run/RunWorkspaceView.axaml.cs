@@ -277,7 +277,7 @@ public partial class RunWorkspaceView : UserControl
             UpdatePipelineStepper(active: null, events: null);
             RenderMeshGate(null, "Not evaluated");
             RenderResiduals(null, null);
-            RenderSectionCase(null);
+            RenderSectionCase(null, intact: false);
             RefreshAssistantStatus();
             return;
         }
@@ -304,14 +304,14 @@ public partial class RunWorkspaceView : UserControl
 
         RenderMeshGate(run.MeshGate, summary.MeshGateLabel);
         RenderResiduals(summary.ResidualSummary, run.Resources, isSection: run.Section is not null);
-        RenderSectionCase(run);
+        RenderSectionCase(run, stored.Integrity == CfdRecordIntegrity.Intact);
         RefreshAssistantStatus();
     }
 
     /// <summary>The 2D-section run's lens label (Ruling 317) and its Cl and Cd against the independent reference, when one matches.</summary>
-    private void RenderSectionCase(CfdRunRecord? run)
+    private void RenderSectionCase(CfdRunRecord? run, bool intact)
     {
-        var readout = run is null ? null : RunCopy.SectionReadout(run);
+        var readout = run is null ? null : RunCopy.SectionReadout(run, intact);
         CaseLabelText.IsVisible = readout is not null;
         CaseLabelText.Text = readout?.CaseLabel ?? "";
         ReferenceClText.IsVisible = readout?.ClLine is not null;

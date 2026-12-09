@@ -28,6 +28,10 @@ public static class RunFromProductTests
         DesktopChecks.Check("GuidedCfdCheck_Refused_ShowsRunRefusal_NoRunRecorded", CheckGuidedRefused);
         DesktopChecks.Check("GuidedCfdCheck_Qualified_RunAreaFactoryBuilderPipeline_SealedSectionRecord", CheckGuidedQualified);
         DesktopChecks.Check("GuidedCfdCheck_Result_LensLabelConvergedState_ReferenceOnlyWhenCompared", CheckGuidedResult);
+        DesktopChecks.Check("GuidedCfdCheck_Running_CancelFocused_CancelEndsIdle", CheckGuidedCancel);
+        DesktopChecks.Check("GuidedCfdCheck_FactoryThrows_ShowsFailed_StepIdle", CheckGuidedFailed);
+        DesktopChecks.Check("GuidedCfdCheck_FocusMovedAway_KeptOnFinish", CheckGuidedFocusKept);
+        DesktopChecks.Check("GuidedCfdCheck_OtherRevisionOpened_ResultWithdrawnAsStale", CheckGuidedStale);
         if (!string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_SMOKE"), "1", StringComparison.Ordinal) || !OperatingSystem.IsWindows())
         {
             Console.WriteLine("SKIP RunFromProduct_LiveWsl_RunButton_SectionCaseConverges live-wsl-only (set CFDW_LIVE_WSL_SMOKE=1)");
@@ -63,7 +67,7 @@ public static class RunFromProductTests
     }
 
     private static string CfdCheckTexts(GuidedAssistantSidebar sidebar) => string.Join(" | ",
-        new[] { "CfdCheckStatusText", "CfdCheckCaseLabelText", "CfdCheckConvergedText", "CfdCheckClText", "CfdCheckCdText" }.Select(name => Text(sidebar, name)));
+        new[] { "CfdCheckStatusText", "CfdCheckCaseLabelText", "CfdCheckConvergedText", "CfdCheckMeshGateText", "CfdCheckClText", "CfdCheckCdText" }.Select(name => Text(sidebar, name)));
 
     private static void CheckGuidedRefused()
     {
@@ -115,6 +119,7 @@ public static class RunFromProductTests
             Settle(window);
             int before = controller.ReadCfdLedger().Runs.Count;
             var button = Need<Button>(sidebar, "CfdCheckButton");
+            button.Focus();   // a pointer press focuses the button it presses
 
             Click(button);
             Pump(sidebar.PendingCfdCheck ?? Task.CompletedTask);
@@ -194,6 +199,129 @@ public static class RunFromProductTests
             Settle(window);
             Require(Text(sidebar, "CfdCheckClText") == RunCopy.NoSectionReference, $"no-reference line: '{Text(sidebar, "CfdCheckClText")}'");
             Require(!Need<TextBlock>(sidebar, "CfdCheckCdText").IsVisible, "no Cd deviation line without a reference");
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+        }
+    }
+
+    private static void CheckGuidedCancel()
+    {
+        var (controller, _, window, view, sidebar) = OpenGuided();
+        try
+        {
+            var substrate = new GatedStagingSubstrate();
+            view.SubstrateFactory = new StubSubstrateFactory(substrate);
+            sidebar.Refresh();
+            Settle(window);
+            var button = Need<Button>(sidebar, "CfdCheckButton");
+            button.Focus();
+            Click(button);
+            Pump(substrate.Entered.Task);
+            Settle(window);
+            var cancel = Need<Button>(sidebar, "CfdCheckCancelButton");
+            Require(Text(sidebar, "CfdCheckStatusText") == GuidedCopy.CfdCheckRunning, $"running line: '{Text(sidebar, "CfdCheckStatusText")}'");
+            Require(cancel.IsVisible && !button.IsEnabled, "while it runs, Cancel shows and the step is not offered again");
+            Require(ReferenceEquals(window.FocusManager?.GetFocusedElement(), cancel), "the running state is announced by focus on Cancel");
+            Require(Avalonia.Automation.AutomationProperties.GetName(cancel) == GuidedCopy.CfdCheckCancelName, "Cancel names what it cancels");
+
+            Click(cancel);
+            Pump(sidebar.PendingCfdCheck ?? Task.CompletedTask);
+            Settle(window);
+            string status = Text(sidebar, "CfdCheckStatusText");
+            Console.WriteLine("INFO guided-cfd-cancel status: " + status);
+            Require(status == GuidedCopy.CfdCheckCancelled || status.EndsWith(": Cancelled", StringComparison.Ordinal), $"cancelled line: '{status}'");
+            Require(button.IsEnabled && !cancel.IsVisible, "after Cancel the step is idle again");
+            Require(ReferenceEquals(window.FocusManager?.GetFocusedElement(), Need<TextBlock>(sidebar, "CfdCheckStatusText")),
+                "the cancelled state is announced by focus on its status line");
+            RequireHonestWords(CfdCheckTexts(sidebar));
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+        }
+    }
+
+    private static void CheckGuidedFailed()
+    {
+        var (controller, _, window, view, sidebar) = OpenGuided();
+        try
+        {
+            view.SubstrateFactory = new ThrowingSubstrateFactory();
+            sidebar.Refresh();
+            Settle(window);
+            int before = controller.ReadCfdLedger().Runs.Count;
+            var button = Need<Button>(sidebar, "CfdCheckButton");
+            button.Focus();
+            Click(button);
+            Pump(sidebar.PendingCfdCheck ?? Task.CompletedTask);
+            Settle(window);
+            Require(Text(sidebar, "CfdCheckStatusText") == GuidedCopy.CfdCheckFailed(ThrowingSubstrateFactory.Message),
+                $"failed line: '{Text(sidebar, "CfdCheckStatusText")}'");
+            Require(!Need<TextBlock>(sidebar, "CfdCheckCaseLabelText").IsVisible, "no result lines on a failure");
+            Require(button.IsEnabled && !Need<Button>(sidebar, "CfdCheckCancelButton").IsVisible, "after a failure the step is idle again");
+            Require(controller.ReadCfdLedger().Runs.Count == before, "a check that failed before the pipeline records no run");
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+        }
+    }
+
+    // ux-accessibility F2: a check that ends while the user works elsewhere does not take their focus.
+    private static void CheckGuidedFocusKept()
+    {
+        var (controller, _, window, view, sidebar) = OpenGuided();
+        try
+        {
+            var substrate = new GatedStagingSubstrate();
+            view.SubstrateFactory = new StubSubstrateFactory(substrate);
+            sidebar.Refresh();
+            Settle(window);
+            Click(Need<Button>(sidebar, "CfdCheckButton"));
+            Pump(substrate.Entered.Task);
+            Settle(window);
+            var elsewhere = Need<CheckBox>(sidebar, "TooltipsToggle");
+            elsewhere.Focus();
+            Settle(window);
+            substrate.Release.SetResult();
+            Pump(sidebar.PendingCfdCheck ?? Task.CompletedTask);
+            Settle(window);
+            Require(Text(sidebar, "CfdCheckStatusText").StartsWith("CFD check ", StringComparison.Ordinal), $"finished line: '{Text(sidebar, "CfdCheckStatusText")}'");
+            Require(ReferenceEquals(window.FocusManager?.GetFocusedElement(), elsewhere), "the finished check took focus from where the user was");
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+        }
+    }
+
+    // CFD lens M3, ux-accessibility F4: a result is of the revision it ran on; another revision withdraws it and says so.
+    private static void CheckGuidedStale()
+    {
+        var (controller, _, window, _, sidebar) = OpenGuided();
+        try
+        {
+            var record = SectionRecord(controller, CfdSectionReferences.ExampleRootXfoil.DatBlake3, cl: 0.32081, cd: 0.012321, wallMs: 1000);
+            controller.RecordCfdRun(record);
+            sidebar.ShowCfdCheck(new GuidedCfdCheck(null, record));
+            sidebar.Refresh();
+            Settle(window);
+            Require(Need<TextBlock>(sidebar, "CfdCheckClText").IsVisible, "the result shows on its own revision");
+            Require(Text(sidebar, "CfdCheckMeshGateText") == RunCopy.MeshGateHeading + ": Passed (wall-resolved)",
+                $"mesh gate line: '{Text(sidebar, "CfdCheckMeshGateText")}'");
+
+            Pump(controller.OpenFoilAsync(GuidedDesktopStoryTests.SharpTip(), "Guided sharp tip"));
+            sidebar.Refresh();
+            Settle(window);
+            Require(Text(sidebar, "CfdCheckStatusText") == GuidedCopy.CfdCheckStale, $"stale line: '{Text(sidebar, "CfdCheckStatusText")}'");
+            foreach (string name in new[] { "CfdCheckCaseLabelText", "CfdCheckConvergedText", "CfdCheckMeshGateText", "CfdCheckClText", "CfdCheckCdText" })
+                Require(!Need<TextBlock>(sidebar, name).IsVisible, $"{name} still shows another revision's result");
         }
         finally
         {
@@ -526,6 +654,40 @@ internal sealed class StubSubstrateFactory : ICfdRunSubstrateFactory
         CreateCalls++;
         return new CfdSubstrateChoice(substrate, "stub-distro", refusal);
     }
+}
+
+/// <summary>A factory whose Create throws, as a substrate that cannot be built for a reason no refusal names.</summary>
+internal sealed class ThrowingSubstrateFactory : ICfdRunSubstrateFactory
+{
+    public const string Message = "stub: the runs folder cannot be created";
+    public CfdSubstrateRefusal? Qualify() => null;
+    public CfdSubstrateChoice Create() => throw new IOException(Message);
+}
+
+/// <summary>The staging stub, held at its first solver step until <see cref="Release"/> completes or the run is cancelled.</summary>
+internal sealed class GatedStagingSubstrate : ICfdRunSubstrate
+{
+    private readonly StagingStubSubstrate inner = new();
+    public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct) =>
+        inner.StageCaseAsync(model, files, ct);
+
+    public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files,
+        IReadOnlyDictionary<string, byte[]> binaryFiles, CancellationToken ct) => inner.StageCaseAsync(model, files, binaryFiles, ct);
+
+    public async Task<SubstrateProcessResult> ExecuteStepAsync(SubstrateStepRequest request, CancellationToken ct)
+    {
+        Entered.TrySetResult();
+        await Release.Task.WaitAsync(ct);
+        return await inner.ExecuteStepAsync(request, ct);
+    }
+
+    public Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct) =>
+        inner.CancelRunAsync(runKey, boundedWait, ct);
+
+    public Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct) => inner.ScanOrphansAsync(runKey, ct);
 }
 
 /// <summary>Records what the pipeline stages, then fails the mesh step: the run ends sealed and Failed without a solver.</summary>

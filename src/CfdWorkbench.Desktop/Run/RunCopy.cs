@@ -57,14 +57,15 @@ public static class RunCopy
     /// <summary>
     /// A 2D-section run's readout, the same on every surface that shows it (the Run area, the guided CFD check): the lens label, and
     /// the Cl line only when the run has coefficients (its deviation, or why none is shown), and the Cd line only when
-    /// <see cref="CfdSectionReferences.Compare"/> returns a comparison (CFD lens C1, C2). Null for a run that is not a section case.
+    /// <see cref="CfdSectionReferences.Compare"/> returns a comparison (CFD lens C1, C2). A record that fails its hash
+    /// (<paramref name="intact"/> false) shows no coefficient line: its numbers are not the run's. Null for a run that is not a section case.
     /// </summary>
-    public static SectionCaseReadout? SectionReadout(CfdRunRecord run)
+    public static SectionCaseReadout? SectionReadout(CfdRunRecord run, bool intact)
     {
         ArgumentNullException.ThrowIfNull(run);
         if (run.Section is not { } section) return null;
         string label = SectionCaseLabel(section.Station, section.TwistDegrees);
-        if (run.ResidualSummary is null) return new SectionCaseReadout(label, null, null);
+        if (!intact || run.ResidualSummary is null) return new SectionCaseReadout(label, null, null);
         var comparison = CfdSectionReferences.Compare(run);
         if (comparison is null)
             return new SectionCaseReadout(label, CfdSectionReferences.IsComparable(run) ? NoSectionReference : NotComparedWithReference, null);

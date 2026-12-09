@@ -61,6 +61,16 @@ public static class CfdRunProjection
         return intact ? CfdRunStateMachine.FormatConvergedLabel(run.ResidualSummary, outputsComplete) : null;
     }
 
+    /// <summary>The mesh gate's verdict as every surface shows it: not evaluated, screen only, passed with its branch, or failed with
+    /// its count of failed checks.</summary>
+    public static string MeshGateLabel(MeshGateResult? gate) => gate is null
+        ? "Not evaluated"
+        : gate.IsScreenOnly
+            ? MeshGateEvaluator.ScreenOnlyLabel
+            : gate.Passed
+                ? $"Passed ({gate.Branch})"
+                : $"Failed ({gate.Failures.Count} check(s))";
+
     public static IReadOnlyList<CfdRunSummaryView> ProjectLedger(CfdLedger ledger)
     {
         ArgumentNullException.ThrowIfNull(ledger);
@@ -74,13 +84,7 @@ public static class CfdRunProjection
             string stateDisplay = CfdRunStateMachine.DisplayString(run.CurrentState, lastEvent.Reason);
             string? convergedLabel = ConvergedLabel(run, intact);
 
-            string meshGateLabel = run.MeshGate is null
-                ? "Not evaluated"
-                : run.MeshGate.IsScreenOnly
-                    ? MeshGateEvaluator.ScreenOnlyLabel
-                    : run.MeshGate.Passed
-                        ? $"Passed ({run.MeshGate.Branch})"
-                        : $"Failed ({run.MeshGate.Failures.Count} check(s))";
+            string meshGateLabel = MeshGateLabel(run.MeshGate);
 
             string backendLabel = $"{run.BackendPin.Backend} {run.BackendPin.Version} ({run.BackendPin.Substrate})"
                 + (run.BackendPin.VerifiedInstall ? "" : " · unverified install");

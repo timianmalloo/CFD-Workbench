@@ -159,6 +159,7 @@
               <TextBlock x:Name="CfdCheckStatusText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" />
               <TextBlock x:Name="CfdCheckCaseLabelText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" />
               <TextBlock x:Name="CfdCheckConvergedText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
+              <TextBlock x:Name="CfdCheckMeshGateText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
               <TextBlock x:Name="CfdCheckClText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
               <TextBlock x:Name="CfdCheckCdText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
               <Button x:Name="SeedOptimizeButton" IsEnabled="False" MinHeight="{StaticResource CompactTargetSize}" />

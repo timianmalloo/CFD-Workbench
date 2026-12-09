@@ -117,11 +117,13 @@ public static class GuidedCopy
     // FR-038's CFD step (W6 round 3, track R2): the 2D-section case of the open revision through the Run area's path; no model request.
     public const string CfdCheckButton = "Run a CFD check";                                                                      // COPY-1050
     public const string CfdCheckHelp =
-        "Runs the 2D section case of the root station at the Analysis conditions, with the solver the Run area uses. Sends nothing to the model."; // COPY-1051
+        "Runs the 2D section case of the root station at the Analysis conditions, with the solver the Run area uses. Sends nothing to the model. Needs an open foil."; // COPY-1051
     public const string CfdCheckRunning =
         "Running the CFD check: the 2D section case of the root station. It can take several minutes. Cancel stops it.";       // COPY-1052
     public const string CfdCheckCancelName = "Cancel the CFD check";                                                            // COPY-1053
     public const string CfdCheckCancelled = "CFD check cancelled.";                                                             // COPY-1054
+    public const string CfdCheckStale =
+        "This CFD check was of an earlier version of the foil. Run it again to check this version; the Run area keeps the earlier run."; // COPY-1057
 
     /// <summary>The CFD check's outcome line: the run's key and its state, as the Run area reports a finished run.</summary>
     public static string CfdCheckFinished(string runKey12, string stateDisplay) => $"CFD check {runKey12} finished: {stateDisplay}"; // COPY-1055

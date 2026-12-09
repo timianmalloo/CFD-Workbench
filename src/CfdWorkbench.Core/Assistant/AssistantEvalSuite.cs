@@ -1101,7 +1101,7 @@ public static class AssistantEvalSuite
             new(
                 ItemId: "eval-15-guided-loop",
                 Title: "Guided design loop (FR-038, with the 2D-section CFD check)",
-                Scope: "One case per loop step: goal, candidate, CAD edit, re-analysis, CFD check, optimize seed; the goal has an answer key, the candidate is scored against the goal's hard bounds, and the CFD check is a one-point cfd sweep (W6 round 3: Ruling 311 Q9 lifted for the 2D-section case only)",
+                Scope: "One case per loop step: goal, candidate, CAD edit, re-analysis, CFD check, optimize seed; the goal has an answer key, the candidate is scored against the goal's hard bounds, and the CFD check case scores the form of a one-point cfd sweep (W6 round 3: Ruling 311 Q9 lifted for the 2D-section case only; the sidebar runs the check at the Analysis conditions and does not read the reply's point yet)",
                 Threshold: 1.00,
                 Reserved: false,
                 Cases:

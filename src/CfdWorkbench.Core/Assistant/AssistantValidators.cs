@@ -743,7 +743,10 @@ public static class AssistantValidators
                     Disposition: ProposalDisposition.Pending,
                     Reason: "ok",
                     Message: "Sweep experiment preview validated.",
-                    DisplayText: $"Sweep preview: {speeds.Count} speeds x {angles.Count} angles ({speeds.Count * angles.Count} cases, {tier}).",
+                    DisplayText: tier == "cfd"
+                        ? string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                            $"CFD check preview: one 2D section case at {speeds[0]} {speedUnit} and {angles[0]} deg (root station, one mesh; not the wing).")
+                        : $"Sweep preview: {speeds.Count} speeds x {angles.Count} angles ({speeds.Count * angles.Count} cases, {tier}).",
                     Citations: [],
                     ExperimentConfig: proposal,
                     TriggersRun: false);
