@@ -33,6 +33,7 @@ public static unsafe class UiaCurrentStateTests
         DesktopChecks.Check("UiaOutOfProcess_RailActiveItem_ReportsCurrent_EveryItemNamed", RailActiveItem);
         DesktopChecks.Check("UiaOutOfProcess_NotebookPhasePill_ReportsCurrent", NotebookPhasePill);
         GuidedUiaTests.Run();
+        LiveRegionUiaTests.Run();
     }
 
     private static void RailActiveItem() => WithWindow((hwnd, controller) =>
