@@ -172,7 +172,9 @@ internal static class SolverLauncherSecurityTests
 
             // 2. Clean environment + argv-only verified on captured ProcessRequest (M3, M6).
             Equal(false, allowingRunner.LastRequest!.Arguments.Contains("-c"));
-            Equal(5, allowingRunner.LastRequest!.Environment.Count);
+            // A Windows host adds SystemRoot, which wsl.exe needs (WSL-CLEAN-ENV-M1); nothing else passes.
+            Equal("HOME,LANG,LOGNAME,PATH,SystemRoot,USER",
+                string.Join(",", allowingRunner.LastRequest!.Environment.Keys.Order(StringComparer.Ordinal)));
             Equal("C", allowingRunner.LastRequest!.Environment["LANG"]);
             Equal(false, allowingRunner.LastRequest!.Environment.ContainsKey("FOAM_CONTROLDICT"));
             Equal(false, allowingRunner.LastRequest!.Environment.ContainsKey("WM_PROJECT_SITE"));

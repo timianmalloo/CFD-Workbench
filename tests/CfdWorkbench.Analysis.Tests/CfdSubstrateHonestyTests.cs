@@ -110,8 +110,10 @@ internal static class CfdSubstrateHonestyTests
             Equal(4.9816041e-06, m.MinCellDeterminantLayer);
             Equal(0.95, m.LayerCoverage20PlusFraction);
             Equal(1.0, m.LayerCoverage10PlusFraction);
-            Equal(true, Math.Abs(m.UpstreamChords - 12.04) < 0.05, $"upstream chords measured from the mesh: {m.UpstreamChords}");
-            Equal(true, Math.Abs(m.DownstreamChords - 24.07) < 0.05, $"downstream chords measured from the mesh: {m.DownstreamChords}");
+            // The fixture's boxes: domain x -1.44..3, wing patch x -2.44e-19..0.11877258 (chord 0.11877258 m), so
+            // upstream = 1.44 / c = 12.124 and downstream = (3 - 0.11877258) / c = 24.258 wing-patch chords.
+            Equal(true, Math.Abs(m.UpstreamChords - 12.124) < 0.005, $"upstream chords measured from the mesh: {m.UpstreamChords}");
+            Equal(true, Math.Abs(m.DownstreamChords - 24.258) < 0.005, $"downstream chords measured from the mesh: {m.DownstreamChords}");
         }
         finally { DeleteRoot(root); }
     }
