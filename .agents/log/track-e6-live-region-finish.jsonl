@@ -1,0 +1,2 @@
+{"agent": "track-e6-live-region-finish", "at": 1796843781.5059018, "kind": "session-start", "path": "-", "seq": 1, "session": "track-e6-live-region-finish", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-feat-w4-live-region-sweep"}
+{"agent": "track-e6-live-region-finish", "at": 1796846223.266145, "kind": "session-end", "path": "-", "seq": 2, "session": "track-e6-live-region-finish", "wi": "WI-0", "worktree": "CFD-Workbench-feat-w4-live-region-sweep"}
