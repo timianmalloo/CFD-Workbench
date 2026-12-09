@@ -25,6 +25,8 @@ Each row is a check, the commit where it was red, the red line, and the commit w
 |---|---|---|---|
 | `GuidedE_AssistantComponent_OwnsHubApplyPathAndDisposal_NoPartialController` | `1612f961` | `FAIL ... the controller still owns assistant members: get_LastAssistantGeometryEdit, ..., OnAssistantStateChanged, PreviewAssistantGeometryEdit, ApplyAssistantGeometryEditAsync` | the items 1-2 green commit (see git log) |
 | `GuidedE_SingleCadEntryPoint_SidebarNotPromptBar_NoKeyCard` | `1612f961` | `FAIL ... the model area still hosts a CAD prompt bar: CadAssistantBar` | the items 1-2 green commit (see git log) |
+| `GuidedE_ConsentPreview_MarksOpsTheApplyWillRefuse_AcceptDisabled_BytesKept` | (red 2 commit) | `FAIL ... the consent preview lists 0 ops (card visible: False), not 3` | pending |
+| `GuidedE_SidebarPrompt_ConsentMarksApply_Accept_AppliesOneUndoStep` | (red 2 commit) | `FAIL ... the one admitted op is not marked 'will apply': ` | pending |
 
 ## Item 1: the assistant leaves the controller (H7)
 

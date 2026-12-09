@@ -269,6 +269,19 @@ public static class AssistantCopy
     public const string KnowledgeUnavailableNotice =
         "Bundled knowledge corpus unavailable (integrity check failed).";
 
+    // The consent preview's per-edit marks (W4 track E item 7): what the apply will do with each edit, before Accept.
+    // COPY-988 (provisional id: track D renumbers the spec's COPY-943..964 to COPY-966..987, so track E starts at 988).
+    public const string ConsentOpsHeading = "What Accept will do";
+    // COPY-989
+    public const string ConsentOpWillApply = "Will apply";
+    // COPY-990
+    public const string ConsentOpWillBeRefused = "Will be refused";
+    // COPY-991
+    public const string ConsentOpNotChecked = "Not checked";
+    // COPY-992
+    public static string ConsentOpsRefusedSummary(int editNumber, int editCount) =>
+        $"Edit {editNumber} of {editCount} will be refused, so Accept would change nothing. Edit the prompt or cancel.";
+
     // Wave 12B operational status & error-recovery copy (R2-03, R2-11; LAB-01 & SETUP-04 clean).
     public const string SendingToModelStatus = "Sending to model…";
     public const string RunningEvaluationStatus = "Running evaluation…";

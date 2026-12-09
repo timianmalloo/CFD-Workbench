@@ -1,0 +1,17 @@
+{
+  "origin": "authored",
+  "author": "track-e-guided-desktop",
+  "date": "2026-12-09",
+  "purpose": "Sidebar flow (prompt -> consent -> accept -> apply, one undo step): a one-op geometry edit the apply admits. The consent preview must mark it 'will apply' and keep Accept enabled. An authored reply never mints a receipt (H6).",
+  "placeholders": ["{{baseAcceptedId}}", "{{trailingEta}}"],
+  "reply": {
+    "kind": "geometry-edit",
+    "baseAcceptedId": "{{baseAcceptedId}}",
+    "edits": [
+      { "op": "ChannelDelta", "channel": "trailing", "eta": "{{trailingEta}}", "deltaValue": -0.002, "unit": "m" }
+    ],
+    "provenance": [
+      { "fieldName": "trailing@mid", "tag": "Stated", "valueDisplay": "-2 mm", "reason": "User asked to narrow the mid-span chord" }
+    ]
+  }
+}
