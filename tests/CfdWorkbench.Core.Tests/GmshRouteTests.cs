@@ -91,6 +91,7 @@ internal static class GmshRouteTests
         // no bounding box, so a box query for the root side faces returned all nine lateral faces.
         Equal(true, geo.Contains("Field[2].StopAtDistMax = 1;", StringComparison.Ordinal), "the edge refinement stops at its outer distance");
         Equal(false, geo.Contains("In BoundingBox", StringComparison.Ordinal), "the root side faces are chosen by topology, not by a box");
+        Equal(true, geo.Contains("Mesh.Algorithm3D = 10;", StringComparison.Ordinal), "configuration 2: HXT for the tet core");
         Equal(true, geo.Contains("rootc[] = CombinedBoundary{ Surface{wing[]}; };", StringComparison.Ordinal), "the root curves are the wing's free edges");
         OpenFoamCaseEmitter.ValidateNoUnsafeTokens(files);
         // The Gmsh lint (ADR-0014): the .geo language can run programs and read or write files.

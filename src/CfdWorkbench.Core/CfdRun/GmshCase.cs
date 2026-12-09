@@ -107,7 +107,9 @@ public static class GmshCase
         g.Append($"Field[4] = Threshold; Field[4].InField = 3; Field[4].SizeMin = {F(wing)}; Field[4].SizeMax = lc; Field[4].DistMin = {F(2 * t)}; Field[4].DistMax = {F(10 * far)};\n");
         g.Append("Field[5] = Min; Field[5].FieldsList = {2, 4};\nBackground Field = 5;\n");
         g.Append("Mesh.MeshSizeExtendFromBoundary = 0; Mesh.MeshSizeFromPoints = 0; Mesh.MeshSizeFromCurvature = 0;\n");
-        g.Append("Mesh.Algorithm = 6; Mesh.Algorithm3D = 1; Mesh.Optimize = 1;\n");
+        // Configuration 2: HXT recovers the stack top without Steiner points; Delaunay (configuration 1) left non-conforming
+        // faces at the prism/tet interface (open cells, negative volumes).
+        g.Append("Mesh.Algorithm = 6; Mesh.Algorithm3D = 10; Mesh.Optimize = 1;\n");
         g.Append("Physical Surface(\"wing\") = {wing[]};\n");
         g.Append("Physical Surface(\"symmetry\") = {sym, side[]};\n");
         g.Append("Physical Surface(\"farfield\") = {f1, f2, f3, f4, f5};\n");

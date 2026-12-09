@@ -27,7 +27,7 @@ printf '%s\n' '#!/bin/bash' \
   '  for p in /proc/[0-9]*; do' \
   '    args=$(tr "\0" " " < "$p/cmdline" 2>/dev/null) || continue' \
   '    case "$args" in *"$pattern"*) ;; *) continue ;; esac' \
-  '    case "$args" in *simpleFoam*|*snappyHexMesh*|*blockMesh*|*checkMesh*|*cartesianMesh*|*surfaceFeatureEdges*) ;; *) continue ;; esac' \
+  '    case "$args" in *simpleFoam*|*snappyHexMesh*|*blockMesh*|*checkMesh*|*cartesianMesh*|*surfaceFeatureEdges*|*gmsh*|*gmshToFoam*) ;; *) continue ;; esac' \
   '    case "$args" in */usr/bin/time*|*openfoam2512*) continue ;; esac' \
   '    hwm=$(awk "/VmHWM/{print \$2}" "$p/status" 2>/dev/null) || continue' \
   '    [ -n "$hwm" ] && echo "${p#/proc/} $hwm $(echo "$args" | awk "{print \$1}")" >> "$out"' \
@@ -42,7 +42,7 @@ trap 'kill "$sampler_pid" 2>/dev/null || true; wsl.exe -d "$distro" -u root -e /
 
 "$cli" cfd-run --help >/dev/null 2>&1 || true
 set +e
-"$cli" cfd-run run example --out "$(win "$out/valid-case.cfdw.json")" --runs "$(win "$out/runs")" --distro "$distro" --json > "$out/run.json"
+"$cli" cfd-run run example --out "$(win "$out/valid-case.cfdw.json")" --runs "$(win "$out/runs")" --distro "$distro" --mesher "${CFDW_MESHER:-gmsh}" --json > "$out/run.json"
 status=$?
 set -e
 echo "cli exit=$status out=$out"
