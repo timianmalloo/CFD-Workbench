@@ -219,13 +219,13 @@ Red with the announcer: c3f21f81. Red without it: `Register()` disabled (E6's me
 | HeadlineText | analysis | Compare with the estimator as the second run | announces | announces | native |
 | OptRunStatusText | analysis | an optimize run of 4 evaluations | announces | announces | native |
 | BusyStatusText | consent preview, loopback holds its reply 4 s | Send | silent (c3f21f81) | announcer | c, now also for a text shown by an ancestor |
-| VerdictBannerText | same | Send, Cancel | not run yet (see HANDOFF) | announcer | c |
-| OpOutcomeSummaryText | same, one op refused | Send | not run yet (see HANDOFF) | announcer | c |
+| VerdictBannerText | same | Send, Cancel | silent (E8, announcer off, a2842fbb) | announcer | c |
+| OpOutcomeSummaryText | same, one op refused | Send | silent (E8, announcer off, a2842fbb) | announcer | c |
 | EvalBusyStatusText | settings dialog, loopback holds its reply | Run evaluation | silent (c3f21f81) | announcer | c, ancestor shown |
-| ClosureText | export dialog | STL whose mesh does not close | not run yet (see HANDOFF) | announcer | c |
-| WritingText | export dialog, heard on the desktop | write a 513,596-triangle mesh; the dialog closes when written | not run yet (see HANDOFF) | announcer | c |
+| ClosureText | export dialog | STL whose mesh does not close | silent (E8, announcer off, a2842fbb) | announcer | c |
+| WritingText | export dialog, heard on the desktop | write a 513,596-triangle mesh; the dialog closes when written | silent (E8, announcer off, a2842fbb) | announcer | c |
 | BlockedText | export dialog, heard on the desktop | open the dialog on a foil that is not accepted | silent (c3f21f81) | focus | b: the dialog focuses its reason on open |
-| ReadOnlyNotice | main window over OneDrive | open the OneDrive project | not run yet (see HANDOFF) | announcer | c |
+| ReadOnlyNotice | main window over OneDrive | open the OneDrive project | silent (E8, announcer off, a2842fbb) | announcer | c |
 | SaveBlockedMessage | save-blocked dialog | Clear, Clear: the project is in use | silent (c3f21f81) | announcer | c: the text gets its live setting before its words, and a text whose words came while detached is read on attach |
 
 SavedRegion: decision request `req-01M9E8CKJ6TBXFWEQ70P7CYB2A` to the owner; E7 proceeded on the fallback, option (a).
@@ -251,3 +251,82 @@ Not done: the full ring, `track-ready.sh`, the five `--uia-probe` runs and the u
 
 The checks walk the window before listening, as E4's did: a reader that never navigated to the announcer would not get its
 event. Narrator and NVDA were not run. The announcer sits in the window's overlay layer, near the root of the tree.
+
+## Track E8: the runs E7 left (Release, ARM64 laptop, 2026-12-09)
+
+Logs: the session scratchpad `e8/` (not committed). Branch head before E8: b766e1b3 (cdfefd94 + main d9cb6b3c, a clean merge).
+
+### Item 1: the eight `--uia-probe` parts, and where they run now (a2842fbb)
+
+| run | part 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| eight at once, no other suite (run 1), s | 82.7 | 77.3 | 66.5 | 77.8 | 81.2 | 81.7 | 63.3 | 65.3 |
+| pass / fail / skip | 8/0/1 | 8/0/1 | 8/0/1 | 7/1/1 | 8/0/1 | 8/0/1 | 6/2/1 | 7/0/1 |
+| each part alone, s | 30.0 | 29.8 | 28.8 | 28.4 | 29.8 | 33.1 | 31.4 | 26.6 |
+| pass / fail / skip | 8/0/1 | 7/1/1 | 8/0/1 | 8/0/1 | 8/0/1 | 8/0/1 | 8/0/1 | 7/0/1 |
+
+- Eight at once, three runs: 47-87 s, under the 120 s limit, but focus rows failed in every run: GuidedOpenManually
+  (`keyboard focus is on [], not TipCornerShapeControl`) and GuidedCfdCheck (`... not CfdCheckCancelButton`) 3 of 3,
+  AskAnswerText_AnswerThenMove 2 of 3, and once each AskAnswerText, BlockedText (its desktop listener heard the other
+  parts' windows: `late=84`) and GuidedWithheldNotice. The parts take each other's foreground.
+- In the ring (10 slots beside the other suites) all eight hit the limit: `FAIL TIMEOUT --uia-probe --part=k/8 after 120 s`,
+  k = 1..8 (Desktop.Tests: 1152 passed, 4 skipped, 5 failed).
+- Alone, part 2 failed once: PlanTracingStrip read `At pointer: ...`. A pointer event, probably the real cursor over the
+  window, replaced the walk text and set the strip quiet. Not reproduced; see the HANDOFF's open items.
+- Fix (red first): the eight parts move to the serial tail (`TailModes`, Ruling 291), after `--perf-ceilings`, one at a time
+  with no other Desktop child. `Spawn_UiaProbePartsRunAloneAfterEveryParallelSuite` was red at b766e1b3
+  (`--uia-probe --part=1/8 started with 8 other children running and 0 of 33 parallel suites exited`) and is green. The
+  limit stays 120 s. Cost: the tail adds about 8 x 30 s to the Desktop wall.
+
+### Item 2: the five rows E7 did not run red
+
+`LiveRegionAnnouncer.Register();` commented out (not committed), Release, `--uia-probe`:
+
+| row | announcer off | announcer on |
+|---|---|---|
+| VerdictBannerText | `silent 'Request cancelled. You can retry or edit your prompt.' announcerNode=False` | `announcer=4 ... announcer`, PASS |
+| OpOutcomeSummaryText | `silent 'Edit 2 of 3 will be refused, so Accept would change nothing. ...'` | `announcer=4`, PASS |
+| ClosureText | `silent 'The mesh did not close, so nothing was written.'` | `announcer=2`, PASS |
+| WritingText | `silent 'Writing 513,596 triangles (25.68 MB).'` | `announcer=2`, PASS |
+| ReadOnlyNotice | `silent 'This project was opened from OneDrive, so it can't be saved there. ...'` | `announcer=2`, PASS |
+
+### Item 3: E7's two named risks
+
+- (a) The Export dialog focuses its reason when it opens blocked. `--section-editor` (ExportTests, ExportStlTests,
+  SaveBlockedDialogTests, ControllerShellOneDriveTests) alone: 222 PASS, 1 FAIL. The failure,
+  `Section_EachLanding_RefreshesModelAreaOnce` (a ModeFinishButton enabled-state broadcast order), passed alone twice and
+  passed in the ring; it is not an export check. All 50 Export rows pass.
+- (b) The announcer looks at the live descendants of every control that becomes visible. `--perf-ceilings` alone, 3 runs:
+  held p95 8.89 / 7.76 / 6.04 ms, free p95 111.36 / 115.74 / 106.36 ms. All PASS.
+
+### Item 4: R2's guided CFD step (de7bf29b)
+
+After the merge the announcer did not carry the step's silent case. `CfdCheckStatusText` had no LiveSetting, and the
+announcer echoes only live elements. Red row `UiaOutOfProcess_LiveRegion_CfdCheckStatusText` (focus moved to the plan view
+while the check ran): `silent 'CFD check 74fc6847a933 finished: Failed (Meshing exited with code 1.)'`. Green: the line is
+polite. It is now heard by its own event (`LiveRegionChanged=1 ... announces`). The focus row still passes.
+
+### Item 5: Narrator, measured without a person (Ruling 322's gap)
+
+The cold rows (`CFD_LIVE_REGION_COLD=1`) listen on the desktop and walk nothing. A cold row that misses its barrier now
+prints `INFO live-region-cold` with the announcer's node state before it fails (measurement only).
+
+| run | Cold_AlertBand | Cold_AskAnswerText_FocusMovedAway |
+|---|---|---|
+| Narrator off | `barrier=unheard announcerNode=False held='Barrier...'` | `barrier=unheard announcerNode=False held='Barrier...'` |
+| Narrator on (started with `narrator.exe`, 8 s before) | `barrier=unheard announcerNode=False held='Barrier...'` | `barrier=unheard announcerNode=False held='Barrier...'` |
+
+What it shows: the announcer did echo (it held the barrier's words). With Narrator running beside the app, no UIA client
+had made a node for the announcer, so Avalonia raised no LiveRegionChanged for it. Narrator was not told through the
+announcer during these rows. It cannot have spoken those echoes from that event.
+
+What it does not show: what Narrator spoke. Narrator writes no speech log. It may still read a text by focus, or after a
+user navigates to it.
+
+The exact gap: every row passed "by announcer" is proven against the project's listener, which walks the window first.
+Under a reader that has not walked to the overlay layer, the announcer raises nothing. Closing it needs a product change
+that gives the announcer a node without a walk, or a raise that does not need one, measured with these rows. Otherwise a
+person must listen with Narrator, or the owner must rule (decision request in HANDOFF.md).
+
+Narrator has UIAccess, so `taskkill` of the PID this track started was denied. It was stopped with its own shortcut
+(Ctrl+Win+Enter by SendInput), and no Narrator was running before or after.

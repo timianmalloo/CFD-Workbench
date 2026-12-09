@@ -15307,14 +15307,14 @@ window.DOCS_INDEX = {
     {
       "id": "handoff-w4-live-region-sweep",
       "path": "docs/proof/w4-live-region-sweep/HANDOFF.md",
-      "title": "W4 handoff after track E7: PENDING is empty; the proof runs that remain",
+      "title": "W4 handoff after track E8: the runs done; the real-reader gap keeps W4 open",
       "type": "proof-pack",
       "status": "active",
-      "owner": "@track-e7-live-region-close",
+      "owner": "@track-e8-live-region-verify",
       "phase": "implementation",
       "reviewBy": "",
       "reviewSuggested": [],
-      "summary": "Track E7 fixed the E6 join ring's three failures, added the last 14 out-of-process rows (PENDING is empty) and closed the E6 review's four Majors (three fixed red-first, one measured harmless). The owner held the machine for the R2 join and E7's tool-call budget ended before the final runs. This file lists them in order. W4 stays open until they pass and the ux-accessibility lens clears its BLOCK.",
+      "summary": "Track E8 ran E7's list: the --uia-probe parts moved to the serial tail (they timed out in the ring and lost focus at once), the five rows shown red, Export and perf green, the CFD check status line made live. Narrator on and off: no client reached the announcer (announcerNode=False). W4 stays open on that gap (decision request to the owner).",
       "tags": [
         "w4",
         "accessibility",
@@ -15328,7 +15328,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "63946903db13387a1f9150206ce95d5f33e647b6ec3b0ab949f6b246d1e7247c"
+      "sourceSha256": "ca515823eaad18653dbcbead796af37a0840b311698c3e14330e438fb7b7fe99"
     },
     {
       "id": "proof-a3a-cor-red-first",
@@ -23639,7 +23639,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "579a581425edff1a0fed33246da126b577aa2f74edf7ad5919139e6eb66b33ac"
+      "sourceSha256": "f495cabb91b23ca388b20301b924d1faa27c575ad4de9cb4d2ef1c51f54ee7e0"
     },
     {
       "id": "proof-w6a-valid-case",
@@ -29442,5 +29442,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "d5c7a45eb56db5cf5d4ee86027f5f09593342edc329edaed7c67cac11df65641"
+  "graphSha256": "3151c01f1f2d53e4885ee7bb78bdc34a20839925d2727d4daaeb9b078452f874"
 };

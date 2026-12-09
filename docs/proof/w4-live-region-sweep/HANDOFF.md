@@ -1,52 +1,43 @@
 ---
 id: handoff-w4-live-region-sweep
-title: "W4 handoff after track E7: PENDING is empty; the proof runs that remain"
+title: "W4 handoff after track E8: the runs done; the real-reader gap keeps W4 open"
 type: proof-pack
-summary: "Track E7 fixed the E6 join ring's three failures, added the last 14 out-of-process rows (PENDING is empty) and closed the E6 review's four Majors (three fixed red-first, one measured harmless). The owner held the machine for the R2 join and E7's tool-call budget ended before the final runs. This file lists them in order. W4 stays open until they pass and the ux-accessibility lens clears its BLOCK."
+summary: "Track E8 ran E7's list: the --uia-probe parts moved to the serial tail (they timed out in the ring and lost focus at once), the five rows shown red, Export and perf green, the CFD check status line made live. Narrator on and off: no client reached the announcer (announcerNode=False). W4 stays open on that gap (decision request to the owner)."
 status: active
-owner: "@track-e7-live-region-close"
+owner: "@track-e8-live-region-verify"
 phase: implementation
 tags: [w4, accessibility, desktop, handoff]
 links:
   - { to: proof-w4-live-region-sweep, rel: depends-on }
 ---
 
-# Handoff after track E7: the runs that remain
+# Handoff after track E8: what is proven, and what keeps W4 open
 
-State at E7's last commit, on `feat/w4-live-region-sweep`: e5ee4fbb (ring items a and b), c3f21f81 (red rows), 97c6deff
-(green, eight probe parts), then the proof commit. `PENDING` in `tools/check-live-regions.py` is empty and the lint passes.
-The README's "Track E7" section has the evidence.
+Track E8 ran the list E7 left. The evidence is in the README's "Track E8" section. Commits on `feat/w4-live-region-sweep`:
+b766e1b3 (main d9cb6b3c merged, no conflict), a2842fbb (the `--uia-probe` parts run in the serial tail), de7bf29b (the
+guided CFD check's status line is a live region), then the proof commit.
 
-**Not yet run at 97c6deff.** Its last change came after the owner held the machine for the R2 join: one reader process
-per row (the listener walks the window and reports focus when it stops) and eight `--uia-probe` parts. The run before it
-(four parts, three reader processes per row) passed 64 of 64 checks, but each part took 145-160 s when the four ran at
-once.
+**Done.**
+1. The eight parts: each alone 27-33 s. Eight at once lost focus rows in every run; in the 10-slot ring all eight timed
+   out at 120 s. They now run in the serial tail, one at a time (red first: `Spawn_UiaProbePartsRunAloneAfterEveryParallelSuite`).
+2. VerdictBannerText, OpOutcomeSummaryText, ClosureText, WritingText and ReadOnlyNotice are `silent` without the announcer
+   and pass with it.
+3. Export (`--section-editor`): all Export rows pass. `--perf-ceilings` x3: held p95 8.89 / 7.76 / 6.04 ms, free p95
+   111.36 / 115.74 / 106.36 ms.
+4. R2's step: its silent case (focus left the step) was not carried; `CfdCheckStatusText` is now polite and its row is green.
+5. Narrator: with Narrator off and on, the cold rows read `announcerNode=False`, barrier unheard.
 
-Do these in order (Release; build once with `dotnet build tests/CfdWorkbench.Desktop.Tests/CfdWorkbench.Desktop.Tests.csproj -c Release`):
-
-1. **The eight parts at once.** Start `CfdWorkbench.Desktop.Tests.exe --harness --uia-probe --part=k/8` for k = 1..8 together.
-   Every part passes, and each is well under 120 s. If a part is near the limit, raise the part count in
-   `DesktopHarness.SuiteModes` (`WorkbenchTests.cs`). Never raise the limit.
-2. **Red without the announcer** for VerdictBannerText, OpOutcomeSummaryText, ClosureText, WritingText and ReadOnlyNotice
-   (E6's method): comment out `LiveRegionAnnouncer.Register();` in `App.axaml.cs`, build, run those five rows with
-   `CFD_TEST_ONLY=UiaOutOfProcess_LiveRegion_<name>,...`, restore the line, rebuild. Each should read `silent`. Fill the five
-   "not run yet" cells in the README. The other rows are red at c3f21f81 or are native ("announces" either way).
-3. **Narrator (item 4).** NVDA is not installed. Narrator writes no speech log, so what it speaks is a named gap without a
-   person listening. What can be measured: with `CFD_LIVE_REGION_COLD=1 CFD_TEST_ONLY=UiaOutOfProcess_LiveRegion_Cold_`, run
-   `--uia-probe` once without Narrator and once beside it (start `C:\Windows\System32\Narrator.exe`, wait about 8 s, run,
-   then stop the Narrator you started). The two rows (`Cold_AlertBand`, `Cold_AskAnswerText_FocusMovedAway`) listen on the
-   desktop and walk nothing. Each row prints `announcerNode=`: whether any UIA client reached the window's announcer. If no
-   reader reaches it, the announcer's echo raises nothing: that is the open risk under every "announcer" row.
-4. **The full ring once:** `bash tools/run-tests.sh`; quote the four `passed` lines. Watch the perf ceilings: the announcer
-   now looks at the live descendants of every control that becomes visible.
-5. **Ready:** `bash tools/track-ready.sh <scratch>`; the Desktop suite flags that touch the changed files, green in Release
-   (`--uia-probe` parts, `--controller-shell`, and the flags that run `ExportTests`, `ExportStlTests`, `SaveBlockedDialogTests`,
-   `ControllerShellOneDriveTests` and `GuidedSidebarDesktopTests`: the export dialog now focuses its reason when it opens
-   blocked); `--uia-probe` alone five times; then one ux-accessibility review in Adversary Mode.
-
-Open from the E6 review, not addressed by E7: the announcer keeps its last message; a moved-away answer is read without its
-citations; joined messages have no sentence break; the lint credits `PlanCanvas`, `FrontElevation` and `SavedRegion` for rows
-that read StatusText.
-
-SavedRegion: decision request `req-01M9E8CKJ6TBXFWEQ70P7CYB2A` (owner), fallback (a) taken: its row reads the owner's
-status line after a real Save to My sections.
+**Open, in order.**
+1. **The real-reader gap (blocks W4).** No UIA client, Narrator included, made a node for the announcer, so its echoes
+   raised nothing for a reader that did not walk the overlay layer. Decision request `req-01M9ECPS78BR0AT7AQ7TQKPN4Y`
+   (owner): (a) a product change so that the announcer raises without a client node, proven by the cold rows; (b) a person
+   listens; (c) rule it. E8 took the fallback: no product change, W4 stays open.
+2. **The serial tail's cost.** About 8 x 30 s is added to the Desktop wall. The owner may prefer a lease that lets a part
+   run beside non-UIA suites. Measure the ring's `SUITE-TIME` for the tail parts first.
+3. **Minors not measured.** (i) When focus stays on the CFD step, `CfdCheckStatusText` raises its own event and also takes
+   focus, so it may be read twice. (ii) `PlanCanvas.TracingChanged` sets the strip's Text before its LiveSetting, so the
+   first key walk after a pointer hover is set while the strip is quiet. In one alone run the strip read `At pointer: ...`
+   (the real cursor). (iii) `Section_EachLanding_RefreshesModelAreaOnce` failed once in a whole `--section-editor` run.
+4. Still open from the E6 review: the announcer keeps its last message; a moved-away answer is read without its
+   citations; joined messages have no sentence break; the lint credits `PlanCanvas`, `FrontElevation` and `SavedRegion` for
+   rows that read StatusText.

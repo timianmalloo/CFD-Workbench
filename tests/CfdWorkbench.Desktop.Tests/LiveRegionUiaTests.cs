@@ -746,7 +746,7 @@ public static class LiveRegionUiaTests
         // has reached exist; on the desktop (onDesktop) it walks nothing. Track E7 measured that the E6 "ColdReader" rows were not
         // cold for that reason, and dropped the separate walk and the read after the flow (two reader processes per row).
         string held = "";
-        var (events, subscriptions, readerPid) = UiaCurrentStateTests.ListenOutOfProcess(onDesktop ? IntPtr.Zero : hwnd, trigger, () =>
+        var (events, subscriptions, readerPid) = ReportingCold(cold, window, element, () => UiaCurrentStateTests.ListenOutOfProcess(onDesktop ? IntPtr.Zero : hwnd, trigger, () =>
         {
             Settle(window);
             held = CfdWorkbench.Desktop.Shell.LiveRegionAnnouncer.AnnouncerFor(window)?.Text ?? "";
@@ -756,7 +756,7 @@ public static class LiveRegionUiaTests
             barrier.Text = token;
             Settle(window);
             return token;
-        });
+        }));
         layer.Children.Remove(barrier);
         events = events.Where(e => !e.Name.Contains("Barrier", StringComparison.Ordinal) && e.AutomationId != BarrierName).ToList();
         Require(readerPid != Environment.ProcessId, "the UIA listener ran in the app's own process");
@@ -774,6 +774,24 @@ public static class LiveRegionUiaTests
         Require(own == 0 || carried == 0, $"{element} was read twice: {own} LiveRegionChanged of its own and {carried} from the announcer");
         Require(verdict != "silent",
             $"out of process, {element} raised no LiveRegionChanged, no announcer carried '{message}', and it does not hold keyboard focus");
+    }
+
+    // Track E8 (Ruling 322's gap): a cold reader (Narrator beside the app, or none) hears the barrier only through the announcer,
+    // and Avalonia raises the announcer's event only from a node some UIA client made. So a missed barrier is the measurement:
+    // print whether any client reached the announcer, then fail as before.
+    private static T ReportingCold<T>(bool cold, Window window, string element, Func<T> listen)
+    {
+        try
+        {
+            return listen();
+        }
+        catch (Exception exception) when (cold)
+        {
+            Console.WriteLine($"INFO live-region-cold\t{element}\tbarrier=unheard\tannouncerNode=" +
+                $"{CfdWorkbench.Desktop.Shell.LiveRegionAnnouncer.AnnouncerFor(window) is { } a && CfdWorkbench.Desktop.Shell.LiveRegionAnnouncer.NodeListens(a)}" +
+                $"\theld='{CfdWorkbench.Desktop.Shell.LiveRegionAnnouncer.AnnouncerFor(window)?.Text}'\t{exception.Message}");
+            throw;
+        }
     }
 
     /// <summary>
