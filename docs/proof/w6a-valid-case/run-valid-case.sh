@@ -27,7 +27,7 @@ printf '%s\n' '#!/bin/bash' \
   '  for p in /proc/[0-9]*; do' \
   '    args=$(tr "\0" " " < "$p/cmdline" 2>/dev/null) || continue' \
   '    case "$args" in *"$pattern"*) ;; *) continue ;; esac' \
-  '    case "$args" in *simpleFoam*|*snappyHexMesh*|*blockMesh*|*checkMesh*) ;; *) continue ;; esac' \
+  '    case "$args" in *simpleFoam*|*snappyHexMesh*|*blockMesh*|*checkMesh*|*cartesianMesh*|*surfaceFeatureEdges*) ;; *) continue ;; esac' \
   '    case "$args" in */usr/bin/time*|*openfoam2512*) continue ;; esac' \
   '    hwm=$(awk "/VmHWM/{print \$2}" "$p/status" 2>/dev/null) || continue' \
   '    [ -n "$hwm" ] && echo "${p#/proc/} $hwm $(echo "$args" | awk "{print \$1}")" >> "$out"' \

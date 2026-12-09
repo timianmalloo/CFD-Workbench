@@ -164,6 +164,8 @@ public static class OpenFoamCaseEmitter
             Header("dictionary", "meshDict") +
             $"surfaceFile \"{CfMeshFeatureSurfacePath}\";\n\n" +
             $"maxCellSize {F(mesh.BaseCellSizeMeters)};\n\n" +
+            // Configuration 2 (Ruling 315 route e): keep the cells on the surface geometry while optimising.
+            "enforceGeometryConstraints 1;\n\n" +
             "localRefinement\n{\n" +
             $"    wing\n    {{\n        cellSize {F(wingCell)};\n    }}\n" +
             "}\n\n" +
@@ -181,7 +183,11 @@ public static class OpenFoamCaseEmitter
             $"            maxFirstLayerThickness {F(mesh.FirstLayerHeightMeters * 2.0)};\n" +
             "            allowDiscontinuity 0;\n" +
             "        }\n    }\n" +
+            "    untangleLayers 1;\n" +
             "    optimiseLayer 1;\n" +
+            "    optimisationParameters\n    {\n" +
+            "        nSmoothNormals 5;\n        maxNumIterations 10;\n        featureSizeFactor 0.3;\n" +
+            "        reCalculateNormals 1;\n        relThicknessTol 0.1;\n    }\n" +
             "}\n\n" +
             "renameBoundary\n{\n" +
             "    newPatchNames\n    {\n" +
