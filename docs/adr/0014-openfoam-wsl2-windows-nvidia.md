@@ -70,6 +70,14 @@ It supersedes ADR-0012 (OpenFOAM on macOS), which Ruling 310 D1 retires with the
   own `system/snappyHexMeshDict` and `constant/triSurface/wing.stl`; the dict is emitted from typed values and linted
   (M4) like every other case file, and the STL bytes come from the product's own tessellation, never from user text.
   `/usr/bin/time -v` is inserted as a fixed argv element (no arguments of its own from the case) to read peak RSS.
+- **cfMesh (Ruling 315, route e):** `OpenFoamApp.SurfaceFeatureEdges` and `OpenFoamApp.CartesianMesh` join the typed
+  app list; both ship in the same signed `openfoam2512` package, so no new package or binary enters the distro.
+  `surfaceFeatureEdges` gets fixed argv only (`-angle 30 constant/triSurface/domain.stl constant/triSurface/domain.fms`,
+  constants in `OpenFoamCaseEmitter`, relative to the case). `cartesianMesh` gets no case-supplied argument and reads
+  the case's own `system/meshDict` (emitted from typed values and linted, M4) and the `.fms` above. `domain.stl` is
+  built by `CfMeshSurface.Build` from the product's own tessellation and typed domain extents, never from user text.
+  The run key, clean `env -i` list, app-owned HOME and `Disallowing` controlDict are unchanged. `checkMesh` gains the
+  fixed `-writeFields (cellDeterminant)` pair; it writes one field file inside the case directory.
 - **GPU arm (not wired in W6a):** when the GPU arm is wired it adds fixed constants only to the `env -i` list
   (`LD_LIBRARY_PATH` to the PETSc, CUDA and petscFoam library directories, `PETSC_OPTIONS=-use_gpu_aware_mpi 0`) and
   `petscFoam` to foam-dict-lint `LIBS_ALLOWED`; that change carries its own security note. W6a changes neither list.
@@ -80,8 +88,10 @@ It supersedes ADR-0012 (OpenFOAM on macOS), which Ruling 310 D1 retires with the
 
 - The Run area (round 3) can wire `LocalCfdRunSubstrate` with the default distro and a pressure-solver arm.
 - Cancel, orphan scan, tree-kill escalation and peak RSS are measured inside the distro, not inferred from `wsl.exe`.
-- The mesh gate (`MeshGateEvaluator`) is unchanged. Whether a snappyHexMesh mesh of the AR 8 wing can pass it is a
-  measurement recorded in `docs/proof/w6a-valid-case/README.md`.
+- The mesh gate (`MeshGateEvaluator`) carries Ruling 315's R1-R5 for the unstructured mesh: layers, expansion ratio,
+  regions and the determinant split are measured from the polyMesh (`PolyMeshProbe`), and the wing patch is compared
+  with the staged STL. Whether a mesh of the AR 8 wing passes it is a measurement recorded in
+  `docs/proof/w6a-valid-case/README.md`. snappyHexMesh stays selectable; cfMesh is the route of record.
 
 ## Rollback
 
