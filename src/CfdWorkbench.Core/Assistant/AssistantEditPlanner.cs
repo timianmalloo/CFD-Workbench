@@ -3,7 +3,7 @@ using System.Globalization;
 namespace CfdWorkbench.Core.Assistant;
 
 /// <summary>What one operation of a geometry-edit proposal did: applied (<see cref="RefusalCode"/> null) or refused with a typed code.</summary>
-public sealed record AssistantOpOutcome(int Index, GeometryEditOpKind Kind, string? RefusalCode, string Detail)
+public sealed record AssistantOpOutcome(int Index, GeometryEditOpKind Kind, string? RefusalCode, string Detail, double? LimitMeters = null, string? LimitRail = null)
 {
     public bool Applied => RefusalCode is null;
 }
@@ -50,7 +50,7 @@ public static class AssistantEditPlanner
             }
             catch (ContractError error)
             {
-                outcomes.Add(new(index, op.Kind, error.Code, error.Message));
+                outcomes.Add(new(index, op.Kind, error.Code, error.Message, error.Data[GuidedEditCompiler.LimitKey] as double?, error.Data[GuidedEditCompiler.RailKey] as string));
                 return new(baseSource, baseSource, outcomes);
             }
         }
@@ -66,7 +66,7 @@ public static class AssistantEditPlanner
             "Assigning a section from the assistant isn't available yet. Use the section editor. Nothing changed."),
         GeometryEditOpKind.LockChange => throw new ContractError("AI-OP-UNSUPPORTED",
             "Locking a point from the assistant isn't available yet. Nothing changed."),
-        _ => throw new ContractError("AI-OP-UNSUPPORTED", $"Unsupported edit '{op.Kind}'. Nothing changed.")
+        _ => GuidedEditCompiler.Apply(bytes, op)
     };
 
     private static double Eta(GeometryEditOp op) =>

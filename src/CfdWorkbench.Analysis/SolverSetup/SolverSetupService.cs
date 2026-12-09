@@ -38,7 +38,7 @@ public sealed class SolverSetupService
     public SolverLauncher Launcher => launcher;
 
     public static IHostSurveyProbe CreateDefaultSurveyProbe() =>
-        OperatingSystem.IsMacOS() ? new MacHostSurveyProbe() : new WindowsHostSurveyProbe();
+        new WindowsHostSurveyProbe();
 
     /// <summary>Closes any interrupted attempts from a prior crash/restart and clears any one-time RunOnce resume entry.</summary>
     public IReadOnlyList<SetupFactEnvelope> RecoverOnLaunch(DateTimeOffset? nowUtc = null)

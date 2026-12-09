@@ -812,7 +812,7 @@ public sealed class AuthoringSession : IDisposable
     // the corner chord itself when both corners are sharp. A stored radius that no longer fits its edge is refused with
     // the largest that fits (RTIP2-COPY-05); a round tip whose corner chord is under the minimum reads as its corner chord,
     // so the edit gets the tip-chord refusal.
-    private static double TipChordMeters(Definition definition)
+    internal static double TipChordMeters(Definition definition)
     {
         if (definition.Kind != "foil" || definition.Corners.IsSharp) return WingEstimates.Chord(definition, 1);
         double rLe = definition.Corners.Leading, rTe = definition.Corners.Trailing;
@@ -2376,6 +2376,28 @@ public sealed class AuthoringSession : IDisposable
         return RefuseUnlessFits(definition, next, rail) ?? new(next, null);
     }
 
+    /// <summary>
+    /// The bytes <see cref="SetTipCornerRadius"/> (<paramref name="shape"/> null) or <see cref="SetTipCornerShape"/> would commit
+    /// on <paramref name="basis"/>, for the guided planner (FR-002, ADR-0002): the same plan and the same patch. A refusal throws
+    /// its code; <c>DSL-TIP-CORNER-BOUNDS</c> carries the largest radius that fits in <c>Data["LimitMeters"]</c>. With no history
+    /// a shape of <c>radius</c> from Sharp seeds 12 / 8 mm.
+    /// </summary>
+    internal static byte[] PlanCornerBytes(byte[] basis, string? rail, double radiusMeters, string? shape)
+    {
+        var definition = FoilSource.Parse(basis).Definition ?? throw new ContractError("DSL-PATCH");
+        if (definition.Kind != "foil") throw new ContractError("DSL-TARGET", "Tip corners apply only to a foil.");
+        var (next, refusal) = shape is null
+            ? PlanCornerRadius(definition, rail!, radiusMeters)
+            : PlanCornerShape(definition, shape, () => (SeedLeadingMeters, SeedTrailingMeters));
+        if (refusal is { } r)
+        {
+            var error = new ContractError(r.Code!, r.Reason ?? r.Code!);
+            if (r.LimitMeters is { } limit) error.Data["LimitMeters"] = limit;
+            throw error;
+        }
+        return FoilSource.PatchCorners(basis, next!);
+    }
+
     /// <summary>RTIP2-COPY-04/05 with the largest radius on <paramref name="rail"/> that fits beside the other corner, or null when <paramref name="next"/> fits.</summary>
     private static CornerPlan? RefuseUnlessFits(Definition definition, TipCorners next, string rail)
     {
@@ -2387,7 +2409,12 @@ public sealed class AuthoringSession : IDisposable
         return CornerPlan.Refuse(TipCornerMath.BoundsCode, CornerRefusalReason(radius, largest, offEdge, definition), largest > 0 ? largest : null);
     }
 
-    private CornerPlan PlanCornerShape(Definition definition, string shape, string? historyFrom)
+    private CornerPlan PlanCornerShape(Definition definition, string shape, string? historyFrom) =>
+        PlanCornerShape(definition, shape, () => LastCornerRadii(historyFrom));
+
+    // The seed for Rounded corners from Sharp comes from the revision history in the session; the guided planner has no
+    // history and passes the spec B1 defaults (12 / 8 mm).
+    private static CornerPlan PlanCornerShape(Definition definition, string shape, Func<(double Leading, double Trailing)> historySeed)
     {
         var corners = definition.Corners;
         bool LegacyEdge(string rail) => TipCapMath.IsVerticalTip(definition.Curves[rail]);
@@ -2406,7 +2433,7 @@ public sealed class AuthoringSession : IDisposable
             case "radius":
                 if (!corners.Round && !corners.IsSharp) return new(corners, null);
                 if (Rails.All(LegacyEdge)) return CornerPlan.Refuse("DSL-LOCK", LegacyTangentCopy);
-                (double seedLe, double seedTe) = corners.Round ? RoundRadiiTruncated(definition) : LastCornerRadii(historyFrom);
+                (double seedLe, double seedTe) = corners.Round ? RoundRadiiTruncated(definition) : historySeed();
                 if (LegacyEdge("leading")) seedLe = 0;
                 if (LegacyEdge("trailing")) seedTe = 0;
                 var seeded = new TipCorners(seedLe, seedTe, false);

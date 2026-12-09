@@ -88,7 +88,7 @@ internal static class NotebookOrchestratorTests
         // 1. Evaluate primary model on v2.0 (12 items: 11 active + 1 reserved). Fast model stays unevaluated!
         var primaryReceipt = await AssistantServiceTests.SeedPassingLiveReceiptAsync(settingsStore);
         Equal(true, AssistantEvalSuite.CheckModelEligibility((await settingsStore.LoadSettingsAsync()).Settings).ProposalsEnabled, "Primary v2.0 live receipt must pass");
-        Equal(12, primaryReceipt.Items.Count, "v2.0 suite must have 12 total items");
+        Equal(AssistantEvalSuite.GetSuiteDefinition().Count, primaryReceipt.Items.Count, "the v3.0 receipt carries every suite item");
 
         // 2. Empty prompt blocked locally with NB-EMPTY-PROMPT and 0 HTTP calls.
         var emptyPrev = await orchestrator.PrepareDecompPreviewAsync("   ");

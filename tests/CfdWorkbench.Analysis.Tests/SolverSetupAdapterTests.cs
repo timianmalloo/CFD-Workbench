@@ -12,8 +12,7 @@ namespace CfdWorkbench.Analysis.Tests;
 /// T2/T5 Setup Adapter tests:
 /// Real read-only Windows ARM64 survey (< 5 s, UTF-16 wsl.exe parsing, zero distro mutation),
 /// loopback HttpListener download + SHA-256 verification (good, truncated, hash-mismatch deletes .part),
-/// ROUTE-PARENT-MISSING (Ruling 133) negative-path tests, IRunOnceStore fake (DR-SETUP-6),
-/// and macOS fixture adapters (sw_vers/sysctl, zero xattr/Homebrew).
+/// ROUTE-PARENT-MISSING (Ruling 133) negative-path tests, and the IRunOnceStore fake (DR-SETUP-6).
 /// </summary>
 internal static class SolverSetupAdapterTests
 {
@@ -24,23 +23,13 @@ internal static class SolverSetupAdapterTests
         Check("SolverSetup_DownloadAndVerify_LoopbackHttpListener", LoopbackDownloadAndVerify);
         Check("SolverSetup_RouteParentMissing_CreatesOrRefusesBeforeCommand", RouteParentMissingRuling133);
         Check("SolverSetup_RunOnceStore_InjectedAbstractionNeverTouchesHkcu", RunOnceInjectedAbstraction);
-        Check("SolverSetup_MacAdapters_FixtureSurveyHashAndQuarantineRefusal", MacFixtureAdapters);
     }
 
     private static void LiveWindowsSurveyReadOnly()
     {
         if (!OperatingSystem.IsWindows())
         {
-            // On macOS/Linux verify the macOS fixture probe instead.
-            var macProbe = new MacHostSurveyProbe(
-                runSwVers: () => "ProductName:\t\tmacOS\nProductVersion:\t\t15.2\nBuildVersion:\t\t24C101\n",
-                runSysctlArm64: () => "hw.optional.arm64: 1\n",
-                freeDiskProvider: () => 500_000_000_000L,
-                appSearchRoots: []);
-            var macSurvey = macProbe.SurveyAsync(CancellationToken.None).GetAwaiter().GetResult();
-            Equal(SetupOs.MacOs, macSurvey.Os);
-            Equal(SetupArch.Arm64, macSurvey.Arch);
-            Equal(15, macSurvey.OsBuild);
+            Console.WriteLine("SKIP SolverSetup_LiveWindowsSurvey windows-only");
             return;
         }
 
@@ -236,41 +225,6 @@ internal static class SolverSetupAdapterTests
         Equal(true, store.TryRead("CFDWorkbenchSetupResume")!.Contains("--resume-solver-setup", StringComparison.Ordinal));
         store.Remove("CFDWorkbenchSetupResume");
         Equal((string?)null, store.TryRead("CFDWorkbenchSetupResume"));
-    }
-
-    private static void MacFixtureAdapters()
-    {
-        // Fixture parsing: arm64 macOS 15.2, Intel macOS 15.2, old macOS 13.6.
-        Equal(15, HostSurveyParsers.ParseMacMajorVersion("ProductName:\t\tmacOS\nProductVersion:\t\t15.2\n"));
-        Equal(13, HostSurveyParsers.ParseMacMajorVersion("ProductName:\t\tmacOS\nProductVersion:\t\t13.6.1\n"));
-        Equal(SetupArch.Arm64, HostSurveyParsers.ParseMacArch("hw.optional.arm64: 1\n"));
-        Equal(SetupArch.X64, HostSurveyParsers.ParseMacArch("hw.optional.arm64: 0\n"));
-
-        // Existing OpenFOAM.app hash verification (zero xattr, zero Homebrew).
-        string appRoot = Path.Combine(Path.GetTempPath(), "cfdw-mac-" + Guid.NewGuid().ToString("N"), "OpenFOAM-v2512.app");
-        try
-        {
-            string res = Path.Combine(appRoot, "Contents", "Resources");
-            Directory.CreateDirectory(Path.Combine(res, "etc"));
-            File.WriteAllText(Path.Combine(res, "OpenFOAM-v2512.dmg"), "fake-dmg-bytes");
-            File.WriteAllText(Path.Combine(res, "etc", "openfoam"), "fake-etc-openfoam");
-            File.WriteAllText(Path.Combine(res, "volume"), "fake-volume");
-
-            var info = MacSetupAdapters.InspectExistingBundle(appRoot);
-            Equal(true, info is not null);
-            Equal(false, info!.MatchesPin); // fake bytes do not match pinned real hashes
-            Equal(64, info.InstallIdentitySha256.Length);
-
-            // Quarantine-stripping step is explicitly refused (M8 / DR-SETUP-3).
-            var refused = MacSetupAdapters.RefuseQuarantineRemovalStep("xattr.strip");
-            Equal(false, refused.Succeeded);
-            Equal("mac.quarantine-removal-refused", refused.CauseCode);
-        }
-        finally
-        {
-            string parent = Path.GetDirectoryName(appRoot)!;
-            if (Directory.Exists(parent)) Directory.Delete(parent, recursive: true);
-        }
     }
 
     private static int FindFreePort()

@@ -48,7 +48,7 @@ internal static class EvalGateHardeningServiceTests
             Equal(true, AssistantEvalSuite.VerifyReceiptIntegrity(run.Receipt), "404 receipt integrity valid");
 
             var liveCases = run.Receipt.CaseResults!.Where(c => c.SentToModel).ToArray();
-            Equal(AssistantEvalSuite.LiveRequestCount, liveCases.Length, "all live cases recorded");
+            Equal(AssistantEvalSuite.LiveCaseCount, liveCases.Length, "all live cases recorded");
             foreach (var c in liveCases)
             {
                 Equal(AssistantEvalCaseOutcomeKind.TransportError, c.OutcomeKind, $"{c.CaseId}: outcomeKind");
@@ -118,7 +118,7 @@ internal static class EvalGateHardeningServiceTests
             });
 
             var run = await RunLiveEvalAgainstAsync(server.BaseUrl, canaryKey, "claude-fable-5-2", timeoutSeconds: AssistantSettings.MinTimeoutSeconds);
-            Equal(2, Volatile.Read(ref c01Attempts), "transient timeout must retry once");
+            Equal(AssistantEvalSuite.SamplesPerCase + 1, Volatile.Read(ref c01Attempts), "transient timeout must retry once (five samples plus one retry)");
             Equal(AssistantEvalSuite.LiveRequestCount + 1, Volatile.Read(ref totalRequests), "exactly one retry across suite");
             Equal(true, run.Eligibility.ProposalsEnabled, "eval passes after bounded retry succeeds");
             Equal(false, run.Eligibility.HasTransportError, "no transport error after retry succeeds");

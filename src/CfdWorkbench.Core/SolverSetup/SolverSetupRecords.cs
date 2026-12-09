@@ -1,6 +1,6 @@
 namespace CfdWorkbench.Core.SolverSetup;
 
-public enum SetupOs { Windows, MacOs, Other }
+public enum SetupOs { Windows, Other }
 
 public enum SetupArch { X64, Arm64, Other }
 
@@ -37,7 +37,10 @@ public enum OpenFoamApp
     PotentialFoam,
     PimpleFoam,
     DecomposePar,
-    ReconstructPar
+    ReconstructPar,
+    SnappyHexMesh,
+    SurfaceFeatureEdges,
+    CartesianMesh
 }
 
 public enum AssistantVerdict { Shown, Withheld, Refused }

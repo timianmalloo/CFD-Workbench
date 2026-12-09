@@ -50,7 +50,8 @@ public sealed record LlmTransportResponse(
     int? HttpStatusCode,
     AssistantTransportErrorKind ErrorKind,
     string? ErrorCode,
-    string? ErrorMessage);
+    string? ErrorMessage,
+    int? RetryAfterSeconds = null);
 
 /// <summary>
 /// Zero-new-NuGet <c>.NET 10</c> BCL <see cref="HttpClient"/> BYOK LLM wire transport
@@ -308,7 +309,7 @@ public sealed class ByokLlmTransport : IDisposable
                     statusCode,
                     AssistantTransportErrorKind.RateLimitedOrQuota,
                     "ASSISTANT-RATE-LIMITED",
-                    $"Rate limit or quota exceeded (HTTP 429): {snippet}");
+                    $"Rate limit or quota exceeded (HTTP 429): {snippet}") with { RetryAfterSeconds = RetryAfterSeconds(response, DateTimeOffset.UtcNow) };
             }
 
             if (statusCode < 200 || statusCode >= 300)
@@ -597,6 +598,14 @@ public sealed class ByokLlmTransport : IDisposable
                 ScrubSecrets(ex.Message, activeApiKey));
         }
     }
+
+    /// <summary>The provider's <c>retry-after</c> in whole seconds (a delta, or a date less <paramref name="now"/>), or null when absent.</summary>
+    internal static int? RetryAfterSeconds(HttpResponseMessage response, DateTimeOffset now) => response.Headers.RetryAfter switch
+    {
+        { Delta: { } delta } => (int)Math.Ceiling(Math.Max(0, delta.TotalSeconds)),
+        { Date: { } date } => (int)Math.Ceiling(Math.Max(0, (date - now).TotalSeconds)),
+        _ => null
+    };
 
     private static string ScrubAndBoundSnippet(string responseText, string activeApiKey)
     {

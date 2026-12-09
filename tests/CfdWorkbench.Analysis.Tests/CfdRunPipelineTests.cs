@@ -23,6 +23,7 @@ internal static class CfdRunPipelineTests
         Check("Pipeline_MeshGateFail_StopsBeforeSolving", MeshGateFail_StopsBeforeSolving);
         Check("Pipeline_MissingMeshMetrics_FailsClosedBeforeSolving", MissingMeshMetrics_FailsClosedBeforeSolving);
         Check("Projection_ExplainFailure_And_CaseDiffImmutableGuard", Projection_ExplainAndCaseDiff);
+        CfdSubstrateHonestyTests.Run();
     }
 
     private static void RealFoamDictLint_CleanAndHostile()
@@ -271,12 +272,14 @@ internal static class CfdRunPipelineTests
         LayerCoverage20PlusFraction: 0.985, LayerCoverage10PlusFraction: 1.0,
         RegionCoverage:
         [
-            new RegionLayerCoverage("leading-edge", 20, 0.99, 1.0),
-            new RegionLayerCoverage("main-surface", 20, 0.99, 1.0),
-            new RegionLayerCoverage("trailing-edge-3pct", 16, 0.95, 1.0),
-            new RegionLayerCoverage("tip", 15, 0.96, 1.0)
+            new RegionLayerCoverage("leading-edge", 20, 0.99, 1.0, 1200),
+            new RegionLayerCoverage("trailing-edge", 16, 0.95, 1.0, 1100),
+            new RegionLayerCoverage("tip", 15, 0.96, 1.0, 600),
+            new RegionLayerCoverage("root", 20, 0.99, 1.0, 500)
         ],
-        YPlusMin: null, YPlusP95: null, YPlusMax: null, WallFunctionLayerPoints: null);
+        YPlusMin: null, YPlusP95: null, YPlusMax: null, WallFunctionLayerPoints: null,
+        MinFaceWeight: 0.2, DeterminantSplitComputed: true,
+        Geometry: new WingGeometryDeviation(0.1109, 0.1110, -0.0009, 0.0001));
 
     private static void AssertContractError(string expectedCode, Action action)
     {
@@ -333,6 +336,14 @@ internal static class CfdRunPipelineTests
         public async Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct)
         {
             var res = await stager.StageCaseAsync(model, files, ct);
+            LastCaseDirectory = res.CaseDirectory;
+            return res;
+        }
+
+        public async Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files,
+            IReadOnlyDictionary<string, byte[]> binaryFiles, CancellationToken ct)
+        {
+            var res = await stager.StageCaseAsync(model, files, binaryFiles, ct);
             LastCaseDirectory = res.CaseDirectory;
             return res;
         }

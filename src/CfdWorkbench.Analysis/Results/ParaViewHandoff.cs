@@ -17,7 +17,7 @@ public interface IParaViewProcessStarter
 }
 
 /// <summary>
-/// Default ParaView 5.12+ locator checking well-known Windows/macOS install locations and PATH without executing a shell.
+/// Default ParaView 5.12+ locator checking well-known Windows install locations and PATH without executing a shell.
 /// Zero VTK or ParaView native libraries are linked into the application (COMMIT-02, spec A5.11).
 /// </summary>
 public sealed class DefaultParaViewLocator : IParaViewLocator
@@ -43,24 +43,6 @@ public sealed class DefaultParaViewLocator : IParaViewLocator
             }
 
             return FindOnPath("paraview.exe");
-        }
-
-        if (OperatingSystem.IsMacOS())
-        {
-            const string apps = "/Applications";
-            if (Directory.Exists(apps))
-            {
-                foreach (string pattern in new[] { "ParaView-5.13*.app", "ParaView-5.12*.app" })
-                {
-                    foreach (string app in Directory.EnumerateDirectories(apps, pattern).OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase))
-                    {
-                        string candidate = Path.Combine(app, "Contents", "MacOS", "paraview");
-                        if (File.Exists(candidate)) return candidate;
-                    }
-                }
-            }
-
-            return FindOnPath("paraview");
         }
 
         return FindOnPath("paraview");
