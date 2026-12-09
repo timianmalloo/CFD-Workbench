@@ -24,6 +24,8 @@ command -v python > /dev/null 2>&1 || py=python3
 step build dotnet build CFDWorkbench.slnx -c Release -v q -nologo
 step desktop-startup tests/CfdWorkbench.Desktop.Tests/bin/Release/net10.0/CfdWorkbench.Desktop.Tests.exe --harness --theme-evidence
 step check-docs "$py" tools/check-docs.py
+step xaml-token-lint "$py" docs/ai-forward-pack/scripts/xaml-token-lint.py --root . src/CfdWorkbench.Desktop
+step event-subscribers "$py" tools/check-event-subscribers.py
 step verify-gates "$py" docs/ai-forward-pack/scripts/run-verify-gates.py --skip verify-application-core.py verify-application-adapters.py
 if [ "$fail" -eq 0 ]; then
   echo "TRACK-READY ok $(git rev-parse --short HEAD)"
