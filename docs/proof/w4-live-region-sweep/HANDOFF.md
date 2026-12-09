@@ -57,3 +57,6 @@ under option (c) only records the exception.
   check in the cold row.
 - Minor: the quoted logs are in the session scratchpad, not in git. They reproduce with the README's commands.
 - Nit: GuidedAssistantSidebar.axaml's comment says the announcer reads the line. E8 measured it as heard by its own event.
+
+**`--uia-probe` alone, five times (caa9ada6, Release, one process, all rows):** 64 PASS, 0 FAIL, 1 SKIP each; 220, 218,
+219, 219 and 218 s.
