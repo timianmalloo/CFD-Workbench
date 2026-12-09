@@ -23321,7 +23321,32 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "28e4a511c5b9f6d56eeae7d93e43e880140714089f82787d7768782abe0a4e91"
+      "sourceSha256": "8901ac8aede6783fca935d33acd01be4eb2de049524bee7d6c2581aa3201396a"
+    },
+    {
+      "id": "proof-w4-guided-core-handoff",
+      "path": "docs/proof/w4-guided-core/HANDOFF.md",
+      "title": "W4 track D handoff: what is left after items 1-7",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-d-guided-core",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Track D stopped at its call budget with items 1-7 committed; the next-action engine, the guided service and the open geometry-review findings are left, each with its first red check.",
+      "tags": [
+        "w4",
+        "guided-assistant",
+        "handoff"
+      ],
+      "links": [
+        {
+          "to": "proof-w4-guided-core",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "542e8cec70353c39f012d4ec1f8c35859ea845f695c1debf5e389e808fde975a"
     },
     {
       "id": "proof-wdf-red-first",
@@ -27997,10 +28022,10 @@ window.DOCS_INDEX = {
         {
           "kind": "flowchart",
           "title": "B2. User flows (happy, alternate, error, and recovery paths)",
-          "mermaid": "flowchart TD\n    openCad([Area 2 CAD Open<br/>Accepted Revision r4]) --> keyGate{BYOK Key Set &<br/>AI-06 Eval v2.1 Passed?}\n\n    keyGate -->|No Key| noKey[Sidebar: Honest AI-01 Card<br/>Zero Canvas Tooltips<br/>Manual CAD 100% Active]\n    noKey -->|Configure key| settings[Assistant Settings + AI-06 Eval] --> keyGate\n\n    keyGate -->|Unevaluated Model| evalLock[AI-06 Lockout Banner<br/>Run Eval Suite v2.1] --> settings\n\n    keyGate -->|Ready| hydrate[Hydrate Tier-0 GuideContextSnapshot<br/>Rank Priority Next Steps 0 tokens<br/>Optional Contextual Tooltips Ready]\n\n    hydrate --> userPath{User Action}\n\n    userPath -->|Click Next Action or<br/>Tooltip Coachmark| tipChoice{Action on Hint}\n    tipChoice -->|Open manually| manualFocus[Focus Exact Property Grid Row<br/>or Switch Area via Rail]\n    tipChoice -->|Ask AI why| qaConsent\n    tipChoice -->|Do with AI| prefillEdit[Prefill Edit Wing Dialog] --> editConsent\n\n    userPath -->|Ask Question in Ask Tab| qaConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    qaConsent -->|Declined / Cap / Error| netErr[Inline Actionable Error<br/>Manual CAD Untouched]\n    qaConsent -->|Approved| qaEval[BYOK Answer + AI-03 Numeral Check<br/>+ LAB-01 Lint + KB Citations]\n    qaEval -->|Ungrounded Numeral or LAB-01 Hit| qaWithheld[Withheld Banner COPY-906<br/>Local Readouts Remain Visible]\n    qaEval -->|Passed| qaShown[Render Grounded Answer<br/>with Cited Metric & KB Chips]\n\n    userPath -->|Submit CAD Edit Prompt<br/>e.g. Round tip / AR 10 / Lift / Sweep| editConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    editConsent -->|Declined / Cap / Error| netErr\n    editConsent -->|Approved| compile[BYOK -> CadEditIntentPlan<br/>Tier-0 Core Compile + Geometry.Assess<br/>+ TipChord + Local Physics Check]\n\n    compile -->|Refused: DSL-TIP-RADIUS-BOUNDS /<br/>DSL-TIP-CHORD-MIN / DSL-EDGES-CROSS| refused[Refusal Banner + Exact Bound<br/>+ 1-Click Feasible Repair Link<br/>r4 Byte-Identical · Apply Disabled]\n    refused -->|Click Use Max Feasible| compile\n    refused -->|Discard| hydrate\n\n    compile -->|Geometry Checked| preview[Live Canvas Ghost vs Proposed Morph<br/>+ Before->After Property Diff<br/>+ Hold Policy / Trade-off Disclosures]\n    preview --> driftCheck{Did Base Revision<br/>Move Manually?}\n    driftCheck -->|Yes: Base Drift| driftBanner[Apply Disabled COPY-904<br/>Offer Refresh Over Current rN]\n    driftBanner -->|Refresh| compile\n    driftCheck -->|No| decision{User Decision}\n    decision -->|Discard| discard[Clear Preview Overlay<br/>r4 Unchanged · 0 Undo Added]\n    decision -->|Apply Change| commit[Commit r5 Atomically 1 Undo Step<br/>Update Properties & Recompute Guide Hints]\n    commit --> undoCheck{User Clicks Undo / Ctrl+Z?}\n    undoCheck -->|Yes| revert[Restore Byte-Identical r4<br/>incl. FoilDSL 4.1 Header]\n    undoCheck -->|No| hydrate"
+          "mermaid": "flowchart TD\n    openCad([Area 2 CAD Open<br/>Accepted Revision r4]) --> keyGate{BYOK Key Set &<br/>AI-06 v3 Eval Receipt?}\n\n    keyGate -->|No Key| noKey[Sidebar: Honest AI-01 Card<br/>Zero Canvas Tooltips<br/>Manual CAD 100% Active]\n    noKey -->|Configure key| settings[Assistant Settings + AI-06 Eval] --> keyGate\n\n    keyGate -->|Unevaluated Model| evalLock[AI-06 Lockout Banner<br/>Run Eval Suite v3] --> settings\n\n    keyGate -->|Ready| hydrate[Hydrate Tier-0 GuideContextSnapshot<br/>Rank Priority Next Steps 0 tokens<br/>Optional Contextual Tooltips Ready]\n\n    hydrate --> userPath{User Action}\n\n    userPath -->|Click Next Action or<br/>Tooltip Coachmark| tipChoice{Action on Hint}\n    tipChoice -->|Open manually| manualFocus[Focus Exact Property Grid Row<br/>or Switch Area via Rail]\n    tipChoice -->|Ask AI why| qaConsent\n    tipChoice -->|Do with AI| prefillEdit[Prefill Edit Wing Dialog] --> editConsent\n\n    userPath -->|Ask Question in Ask Tab| qaConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    qaConsent -->|Declined / Cap / Error| netErr[Inline Actionable Error<br/>Manual CAD Untouched]\n    qaConsent -->|Approved| qaEval[BYOK Answer + AI-03 Numeral Check<br/>+ LAB-01 Lint + KB Citations]\n    qaEval -->|Ungrounded Numeral or LAB-01 Hit| qaWithheld[Withheld Banner COPY-906<br/>Local Readouts Remain Visible]\n    qaEval -->|Passed| qaShown[Render Grounded Answer<br/>with Cited Metric & KB Chips]\n\n    userPath -->|Submit CAD Edit Prompt<br/>e.g. Round tip / AR 10 / Lift / Sweep| editConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    editConsent -->|Declined / Cap / Error| netErr\n    editConsent -->|Approved| compile[BYOK -> CadEditIntentPlan<br/>Tier-0 Core Compile + Geometry.Assess<br/>+ TipChord + Local Physics Check]\n\n    compile -->|Refused: DSL-TIP-CORNER-BOUNDS /<br/>DSL-TIP-CHORD-MIN / DSL-EDGES-CROSS| refused[Refusal Banner + Exact Bound<br/>+ 1-Click Feasible Repair Link<br/>r4 Byte-Identical · Apply Disabled]\n    refused -->|Click Use Max Feasible| compile\n    refused -->|Discard| hydrate\n\n    compile -->|Geometry Checked| preview[Live Canvas Ghost vs Proposed Morph<br/>+ Before->After Property Diff<br/>+ Hold Policy / Trade-off Disclosures]\n    preview --> driftCheck{Did Base Revision<br/>Move Manually?}\n    driftCheck -->|Yes: Base Drift| driftBanner[Apply Disabled COPY-904<br/>Offer Refresh Over Current rN]\n    driftBanner -->|Refresh| compile\n    driftCheck -->|No| decision{User Decision}\n    decision -->|Discard| discard[Clear Preview Overlay<br/>r4 Unchanged · 0 Undo Added]\n    decision -->|Apply Change| commit[Commit r5 Atomically 1 Undo Step<br/>Update Properties & Recompute Guide Hints]\n    commit --> undoCheck{User Clicks Undo / Ctrl+Z?}\n    undoCheck -->|Yes| revert[Restore Byte-Identical r4<br/>incl. the Base FoilDSL Header]\n    undoCheck -->|No| hydrate"
         }
       ],
-      "sourceSha256": "ca5915f102c917cb0751276a48d259541c633548b5e335ec69eda39113d30324"
+      "sourceSha256": "5b273eecf63a3fcc5c0c2931a2a698ccc19e5d10516817444c09bc5a57fa3d27"
     },
     {
       "id": "spec-rounded-wing-tips",
@@ -28940,5 +28965,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "83113fe55d1ee3e33c4360c5dc6ed0713c71ddfd61c0c112ecbfa8f766490527"
+  "graphSha256": "ed105f231925ab4fcaa44b17b5813a3d99206dff090951fd4b088c11ca9ec279"
 };
