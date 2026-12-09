@@ -39,10 +39,9 @@ ANNOUNCER = "LiveRegionAnnouncer"
 # track E5 did not reach within its budget (docs/proof/w4-live-region-sweep/HANDOFF.md). Ceiling: this set only shrinks; a
 # name leaves it when its row lands. A new LiveSetting use can never join it.
 PENDING = frozenset({
-    "HeadlineText", "BusyStatusText", "VerdictBannerText", "OpOutcomeSummaryText", "EvalBusyStatusText", "MatchCount",
-    "LiveText", "FrontElevation", "BlockedText", "ClosureText", "FailureText", "WritingText", "ReadOnlyNotice",
-    "SaveBlockedMessage", "AddPointError", "PlanTracingStrip", "PlanCanvas", "ErrorText", "SaveError", "SavedRegion",
-    "RunStatusBanner", "OptRefusalText", "OptRunStatusText",
+    "HeadlineText", "BusyStatusText", "VerdictBannerText", "OpOutcomeSummaryText", "EvalBusyStatusText", "LiveText",
+    "FrontElevation", "BlockedText", "ClosureText", "WritingText", "ReadOnlyNotice", "SaveBlockedMessage",
+    "AddPointError", "PlanTracingStrip", "PlanCanvas", "ErrorText", "SavedRegion", "OptRunStatusText",
 })
 
 

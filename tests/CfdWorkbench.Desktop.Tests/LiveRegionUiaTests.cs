@@ -157,10 +157,59 @@ public static class LiveRegionUiaTests
             method.Fail = true;
             EvaluateAt(host, 3);
         });
+        // The Sweeps area (on the analysis rig: the shell's default method leaves the optimize refusal empty, E5's note).
+        Analysis("RunStatusBanner", (host, _) =>
+        {
+            var sweeps = host.Controller.Sweeps;
+            sweeps.NewSweep();
+            sweeps.SpeedsText = "10, 14";
+            sweeps.AnglesText = "0, 2";
+            sweeps.RefreshPreview();
+            if (sweeps.Queue() is null) throw new InvalidOperationException("Queue failed");
+            sweeps.SetSubTab(Sweeps.SweepSubTab.LocalRun);
+            Settle((Window)TopLevel.GetTopLevel(host)!);
+            DesktopChecks.PumpToCompletion(sweeps.RunSelectedAsync(), "the local run", TimeSpan.FromSeconds(60));
+            Settle((Window)TopLevel.GetTopLevel(host)!);
+        }, before: host => host.Controller.EnterSweeps());
+        Analysis("OptRefusalText", (host, _) =>
+        {
+            var sweeps = host.Controller.Sweeps;
+            sweeps.NewOptimizationDraft();
+            sweeps.OptSinglePointMode = true;
+            sweeps.RefreshOptimizationPreview();
+            var window = (Window)TopLevel.GetTopLevel(host)!;
+            window.GetVisualDescendants().OfType<Sweeps.OptimizeWorkspaceView>().First().Refresh();
+            Settle(window);
+        }, before: host =>
+        {
+            host.Controller.EnterSweeps();
+            host.Controller.Sweeps.SetSubTab(Sweeps.SweepSubTab.Optimize);
+        });
         Analysis("InputError", (host, _) =>
         {
             Need<TextBox>(host.ModelView, "SpeedInput").Text = "-5";
             Settle((Window)TopLevel.GetTopLevel(host)!);
+        });
+
+        // Ruling 319, dialogs over the section: the catalog's match count (a fixed explicit name, so Avalonia never raises it),
+        // a library failure on Save, and an export into a folder that is gone.
+        Window("MatchCount", rig => new CatalogDialog(InSection(rig).Controller, rig.Controller.OpenCatalog()), dialog =>
+        {
+            var count = Need<TextBlock>(dialog, "MatchCount");
+            string before = count.Text ?? "";
+            Need<TextBox>(dialog, "SearchBox").Text = "E817";
+            var start = DateTime.UtcNow;
+            while (count.Text == before && DateTime.UtcNow - start < TimeSpan.FromSeconds(5)) Settle(dialog);   // the count waits 300 ms
+        });
+        Window("SaveError", rig => new SaveSectionDialog(InSection(rig).Controller, _ => Task.FromException(new ContractError("LIB-IO"))), dialog =>
+        {
+            Need<TextBox>(dialog, "NameBox").Text = "Kept";
+            DesktopChecks.PumpToCompletion(((SaveSectionDialog)dialog).SaveAsync(), "a failing save", TimeSpan.FromSeconds(10));
+        });
+        Window("FailureText", rig => new ExportDialog(ExportTests.Session(rig.Controller)), dialog =>
+        {
+            string gone = Path.Combine(Path.GetTempPath(), $"cfdw-e6-gone-{Environment.ProcessId}", "missing", "x.dat");
+            DesktopChecks.PumpToCompletion(((ExportDialog)dialog).ExportAsync((_, _) => Task.FromResult<string?>(gone)), "an export", TimeSpan.FromSeconds(20));
         });
 
         Window("EndpointErrorText", rig => new Assistant.AssistantSettingsDialog(rig.Controller.Assistant),
@@ -172,7 +221,8 @@ public static class LiveRegionUiaTests
     }
 
     // An element of the shell in Analysis, over the example evaluated once by a method a row can make fail (the analysis area).
-    private static void Analysis(string element, Action<Shell.ShellHost, AnalysisPanelTests.FlakyMethod> trigger, string? check = null) =>
+    private static void Analysis(string element, Action<Shell.ShellHost, AnalysisPanelTests.FlakyMethod> trigger, string? check = null,
+        Action<Shell.ShellHost>? before = null) =>
         DesktopChecks.Check(Prefix + (check ?? element), () =>
         {
             var method = new AnalysisPanelTests.FlakyMethod(new ProductWingMethod(
@@ -186,6 +236,8 @@ public static class LiveRegionUiaTests
             {
                 window.Show();
                 EvaluateAt(host, 2);
+                before?.Invoke(host);
+                Settle(window);
                 RequireReaches(window, element, () => Named(window, element), () => trigger(host, method));
             }
             finally
@@ -204,6 +256,13 @@ public static class LiveRegionUiaTests
         while (host.Controller.Section is { } mode && mode.Draft.StepCount > 0 && mode.Assessment is null && DateTime.UtcNow - start < TimeSpan.FromSeconds(8))
             Dispatcher.UIThread.RunJobs();
         Settle(window);
+    }
+
+    private static GuidedDesktopStoryTests.Rig InSection(GuidedDesktopStoryTests.Rig rig)
+    {
+        DesktopChecks.PumpToCompletion(rig.Controller.EnterSectionAsync(0, EntryOrigin.Palette), "enter the section", TimeSpan.FromSeconds(20));
+        rig.Settle();
+        return rig;
     }
 
     private static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string self = "") =>
