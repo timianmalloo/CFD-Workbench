@@ -163,6 +163,7 @@ internal static class IdentityTests
         GuidedParserTests.Run();
         GuidedScenarioTests.Run();
         GuidedInventoryTests.Run();
+        GuidedNextActionTests.Run();
         AssistantEvalTests.Run();
         EvalGateHardeningTests.Run();
         NotebookTests.Run();

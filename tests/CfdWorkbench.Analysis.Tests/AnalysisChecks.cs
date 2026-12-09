@@ -73,7 +73,7 @@ internal static class AnalysisChecks
             ("CfdHarvester", 80, CfdHarvesterTests.Run),
             ("ResultsService", 120, ResultsServiceTests.Run),
             ("AssistantService", 250, AssistantServiceTests.Run),
-            ("Guided", 300, GuidedLoopbackTests.Run),
+            ("Guided", 300, () => { GuidedLoopbackTests.Run(); GuidedServiceTests.Run(); }),
             ("EvalGateHardening", 400, EvalGateHardeningServiceTests.Run),
             ("NotebookOrchestrator", 400, NotebookOrchestratorTests.Run),
             ("RoundedTipAnalysis", 200, RoundedTipAnalysisTests.Run),
