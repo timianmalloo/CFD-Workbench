@@ -62,6 +62,8 @@ def run_lesson_controls():
         ("dispatch-gate.py", ("--self-test",)),
         ("check-copy-ids.py", ("--self-test",)),  # FR-020 (W4 track E): internal ids and jargon in user copy, duplicate COPY ids
         ("check-copy-ids.py", ()),
+        ("check-live-regions.py", ("--self-test",)),  # LIVE-SETTING-UNHEARD (Ruling 318, W4 track E5)
+        ("check-live-regions.py", ()),
         ("../cases/tools/validate-cases.py", ("--self-test",)),
         ("../cases/tools/validate-cases.py", ()),
     ):

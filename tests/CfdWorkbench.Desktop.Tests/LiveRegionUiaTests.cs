@@ -53,6 +53,102 @@ public static class LiveRegionUiaTests
             rig.Ask("Why is my takeoff speed what it is?", "qa-ungrounded.json");
             rig.Send();
         }, before: rig => rig.SelectTab("AskTab"));
+        // The Ask answer when the user left the sidebar during the wait: focus stays put, the announcer reads the answer.
+        DesktopChecks.Check(Prefix + "AskAnswerText_FocusMovedAway", () => GuidedDesktopStoryTests.WithRig(GuidedDesktopStoryTests.Baseline(), key: true, rig =>
+        {
+            rig.MintV3ThroughSettings();
+            rig.OpenSidebar();
+            rig.SelectTab("AskTab");
+            rig.Settle();
+            var rail = (Button)Named(rig.Window, "RailCadButton");
+            RequireReaches(rig.Window, "AskAnswerText", () => Need<Control>(rig.Sidebar, "AskAnswerText"), () =>
+            {
+                rig.Ask("Why is my takeoff speed what it is?", "qa-grounded.json");
+                GuidedDesktopStoryTests.Click(rig, Need<Button>(rig.Sidebar, "GuidedSendButton"));
+                rail.Focus();   // the user moves on while the answer is on its way
+                rig.PumpGuided();
+            }, mustBe: "announcer");
+            Require(rail.IsFocused, $"the answer took focus from {rail.Name}, where the user had moved it");
+            string help = AutomationProperties.GetHelpText(Need<Control>(rig.Sidebar, "AskAnswerText")) ?? "";
+            string citations = Need<TextBlock>(rig.Sidebar, "AskCitationsText").Text ?? "";
+            Require(citations.Length > 0 && help.Contains(citations, StringComparison.Ordinal),
+                $"the answer's help text '{help}' leaves out its citations '{citations}'");
+        }));
+
+        Shell("StatusText", host => host.Report(new StatusReport("Live region check: the strip reports.")));
+        Shell("AlertBand", host => host.ModelView.ShowAlertBand("Live region check: the open failed."));
+        Shell("ValidationBannerText", host =>
+        {
+            host.Controller.Sweeps.SpeedsText = "10, 14, 14";
+            host.Controller.Sweeps.RefreshPreview();
+        }, before: host =>
+        {
+            host.Controller.EnterSweeps();
+            host.Controller.Sweeps.NewSweep();
+        });
+        Shell("AlertPanel", host => host.ModelView.StartCardView.ShowAlert("bad.foil", new OpenFailure.Unreadable("DOC-IO", "bad.foil")), open: false);
+        Shell("Message_", host =>
+        {
+            var tip = (TextBox)Named((Window)TopLevel.GetTopLevel(host)!, "TipChordInput");
+            tip.Text = "3";
+            Key(tip, Avalonia.Input.Key.Enter);
+            WaitIdle(host.Controller, (Window)TopLevel.GetTopLevel(host)!);
+        }, before: host => host.Controller.Select(new Selection.Foil()), name: "Message_w_tip");
+
+        Window("EndpointErrorText", rig => new Assistant.AssistantSettingsDialog(rig.Controller.Assistant),
+            dialog => Need<TextBox>(dialog, "EndpointUrlBox").Text = "http://localhost.evil.com");
+        Window("KeyFeedbackText", rig => new Assistant.AssistantSettingsDialog(rig.Controller.Assistant),
+            dialog => Need<Button>(dialog, "RemoveKeyButton").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)));
+        Window("FindSentence", rig => new Analysis.FindAlphaDialog(rig.Controller, 5.14, _ => { }),
+            dialog => DesktopChecks.PumpToCompletion(((Analysis.FindAlphaDialog)dialog).FindAsync(), "an empty Find", TimeSpan.FromSeconds(10)));
+    }
+
+    // An element of the main window, over the example foil in CAD.
+    private static void Shell(string element, Action<Shell.ShellHost> trigger, Action<Shell.ShellHost>? before = null, string? name = null,
+        bool open = true) =>
+        DesktopChecks.Check(Prefix + element, () =>
+        {
+            var window = new MainWindow(null) { Width = 1280, Height = 800, RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light };
+            try
+            {
+                window.Show();
+                Settle(window);
+                var host = (Shell.ShellHost)window.Content!;
+                if (open) DesktopChecks.PumpToCompletion(host.Controller.OpenExampleAsync(), "open the example", TimeSpan.FromSeconds(30));
+                if (open) host.Controller.EnterCad();
+                before?.Invoke(host);
+                Settle(window);
+                RequireReaches(window, name ?? element, () => Named(window, name ?? element), () => trigger(host));
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+    // An element of a dialog the rig's window owns (the rig keeps the assistant's settings and key out of the user's profile).
+    private static void Window(string element, Func<GuidedDesktopStoryTests.Rig, Window> open, Action<Window> trigger) =>
+        DesktopChecks.Check(Prefix + element, () => GuidedDesktopStoryTests.WithRig(GuidedDesktopStoryTests.Baseline(), key: true, rig =>
+        {
+            var dialog = open(rig);
+            try
+            {
+                dialog.Show(rig.Window);
+                Settle(dialog);
+                RequireReaches(dialog, element, () => Named(dialog, element), () => trigger(dialog));
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        }));
+
+    // The live element with this name (a name can repeat: ComparePane has a StatusText that is not live).
+    private static Control Named(Window window, string name)
+    {
+        var named = window.GetVisualDescendants().OfType<Control>().Where(c => c.Name == name).ToList();
+        return named.FirstOrDefault(c => AutomationProperties.GetLiveSetting(c) != AutomationLiveSetting.Off) ?? named.FirstOrDefault()
+            ?? throw new InvalidOperationException($"no element named {name}");
     }
 
     private static void GoalTyped(GuidedDesktopStoryTests.Rig rig)
@@ -77,7 +173,7 @@ public static class LiveRegionUiaTests
     /// The out-of-process reading for one element of <paramref name="window"/>: walk, listen while <paramref name="trigger"/> runs,
     /// print the inventory row, and fail unless the element's words reached the other process.
     /// </summary>
-    internal static void RequireReaches(Window window, string element, Func<Control> target, Action trigger)
+    internal static void RequireReaches(Window window, string element, Func<Control> target, Action trigger, string? mustBe = null)
     {
         Settle(window);
         IntPtr hwnd = window.TryGetPlatformHandle()?.Handle ?? throw new InvalidOperationException("the window has no HWND");
@@ -90,18 +186,22 @@ public static class LiveRegionUiaTests
         var (nodes, _) = UiaCurrentStateTests.ReadOutOfProcess(hwnd);
         bool focused = nodes.Any(n => n.AutomationId == element && n.HasKeyboardFocus);
         int own = events.Count(e => e.EventId == UiaCurrentStateTests.LiveRegionChangedEventId && e.AutomationId == element);
-        int carried = events.Count(e => e.EventId == UiaCurrentStateTests.LiveRegionChangedEventId && e.AutomationId == Announcer && e.Name == message);
+        int carried = events.Count(e => e.EventId == UiaCurrentStateTests.LiveRegionChangedEventId && e.AutomationId == Announcer && Fold(e.Name).Contains(Fold(message), StringComparison.Ordinal));
         int names = events.Count(e => e.EventId == UiaCurrentStateTests.NamePropertyId && e.AutomationId == element);
         string verdict = own > 0 ? "announces" : carried > 0 ? "announcer" : focused ? "focus" : "silent";
         Console.WriteLine($"INFO live-region\t{element}\tLiveRegionChanged={own}\tannouncer={carried}\tName={names}\tfocus={focused}\t{verdict}\t'{message}'\t" +
-            $"events [{string.Join("; ", events.Select(e => $"{e.EventId} {e.AutomationId}"))}]");
+            $"events [{string.Join("; ", events.Select(e => e.AutomationId == Announcer ? $"{e.EventId} {Announcer} '{e.Name}'" : $"{e.EventId} {e.AutomationId}"))}]");
         Require(message.Length > 0, $"the flow left {element} without words, so it proves nothing");
+        Require(mustBe is null || verdict == mustBe, $"{element} reached the reader by {verdict}, not by {mustBe}");
         Require(verdict != "silent",
             $"out of process, {element} raised no LiveRegionChanged, no announcer carried '{message}', and it does not hold keyboard focus");
     }
 
     // The element's words as a screen reader should hear them: its text, else its shown texts outside buttons, else its name.
     private static string MessageOf(Control control) => CfdWorkbench.Desktop.Shell.LiveRegionAnnouncer.MessageOf(control);
+
+    // The reader prints through a console code page, so a dash or a superscript can come back changed: compare letters and digits.
+    private static string Fold(string text) => new(text.Where(char.IsAsciiLetterOrDigit).ToArray());
 
     internal static void Settle(Window window)
     {

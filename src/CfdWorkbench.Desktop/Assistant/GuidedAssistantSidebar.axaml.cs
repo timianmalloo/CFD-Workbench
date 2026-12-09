@@ -364,6 +364,16 @@ public partial class GuidedAssistantSidebar : UserControl
             if (target() is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } control) control.Focus(NavigationMethod.Tab);
         }, DispatcherPriority.Loaded);
 
+    // A result that arrives after a wait takes focus only if the user is still in the sidebar: focus they moved elsewhere during
+    // the wait stays there, and the shell's live-region announcer reads the result instead (Ruling 318).
+    private void FocusResultLater(Control result) =>
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Control { IsEffectivelyVisible: true } elsewhere &&
+                !this.IsVisualAncestorOf(elsewhere)) return;
+            if (result is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true }) result.Focus(NavigationMethod.Tab);
+        }, DispatcherPriority.Loaded);
+
     private static Button HintButton(string prefix, NextActionHint hint, string label, Action onClick)
     {
         var button = new Button { Name = prefix + hint.HintId, Content = label, Margin = new Avalonia.Thickness(0, 0, 4, 4) };
@@ -725,9 +735,12 @@ public partial class GuidedAssistantSidebar : UserControl
                 AskDisclosuresText.Text = string.Join(" ", answer.Disclosures);
                 AskDisclosuresText.IsVisible = answer.Disclosures.Count > 0;
                 AskWithheldText.IsVisible = false;
-                // Avalonia 11.3 raises no UIA LiveRegionChanged for this text on Windows (measured out of process,
-                // UiaOutOfProcess_GuidedAskAnswer_ReachesScreenReader), so the answer is announced by focus.
-                FocusLater(() => AskAnswerText);
+                // Avalonia 11.3 raises no UIA LiveRegionChanged for a text shown by IsVisible (measured out of process,
+                // UiaOutOfProcess_LiveRegion_AskAnswerText), so the answer is announced by focus, or by the announcer when
+                // the user left the sidebar during the wait. Its help text carries the citations and disclosures.
+                AutomationProperties.SetHelpText(AskAnswerText, string.Join(" ",
+                    new[] { AskCitationsText.IsVisible ? AskCitationsText.Text : null, AskDisclosuresText.Text }.Where(t => !string.IsNullOrEmpty(t))));
+                FocusResultLater(AskAnswerText);
                 break;
             case GuidedCallState.Withheld when outcome.Step == GuidedStep.Ask:
                 HideState();
@@ -737,7 +750,7 @@ public partial class GuidedAssistantSidebar : UserControl
                 AskDisclosuresText.IsVisible = false;
                 AskWithheldText.Text = GuidedCopy.AskWithheld;
                 AskWithheldText.IsVisible = true;
-                FocusLater(() => AskWithheldText);   // announced by focus, as the answer is
+                FocusResultLater(AskWithheldText);   // announced by focus, as the answer is
                 break;
             case GuidedCallState.Timeout or GuidedCallState.RateLimited or GuidedCallState.Failed:
                 ShowState(outcome.Message ?? GuidedCopy.GuidedPreviewNotAdmitted, canRetry: true);

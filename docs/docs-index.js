@@ -15305,6 +15305,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "5597f7610b7c88e4c04811699447ec2fbd2a6bdd3a4aefbea81e62db9bfabaa0"
     },
     {
+      "id": "handoff-w4-live-region-sweep",
+      "path": "docs/proof/w4-live-region-sweep/HANDOFF.md",
+      "title": "W4 track E5 handoff: the live-region rows not yet measured",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-e5-live-region",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "31 LiveSetting elements are covered by the shell announcer by class but have no out-of-process row yet; each with its shortest known trigger. The lint's PENDING set lists the same names and may only shrink.",
+      "tags": [
+        "w4",
+        "accessibility",
+        "desktop",
+        "handoff"
+      ],
+      "links": [
+        {
+          "to": "proof-w4-live-region-sweep",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ca73c4f9bf5211a8a6f4e946a2865713aa6494f34964a41cce6fcd86ff799156"
+    },
+    {
       "id": "proof-a3a-cor-red-first",
       "path": "docs/proof/a3a-cor/red-first.md",
       "title": "A3a COR red-first receipt",
@@ -23589,6 +23615,33 @@ window.DOCS_INDEX = {
       "sourceSha256": "bf028313613af31b7f9a0abd9fcd89c912c4d039d76542d79c22726d800aa494"
     },
     {
+      "id": "proof-w4-live-region-sweep",
+      "path": "docs/proof/w4-live-region-sweep/README.md",
+      "title": "W4 track E5: every LiveSetting text reaches a screen reader, read out of process",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-e5-live-region",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Ruling 318: Avalonia 11.3 raises LiveRegionChanged only for a shown live TextBlock whose node a client reached. A shell-wide announcer echoes the texts it cannot raise; 18 out-of-process rows, red first; the LIVE-SETTING-UNHEARD lint.",
+      "tags": [
+        "w4",
+        "accessibility",
+        "desktop",
+        "red-first",
+        "uia"
+      ],
+      "links": [
+        {
+          "to": "proof-w4-guided-finish",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "53f647042c803bb820c696ef6c8402e3f786e86a9555bd61b82f0d6fda213dcf"
+    },
+    {
       "id": "proof-w6a-valid-case",
       "path": "docs/proof/w6a-valid-case/HANDOFF.md",
       "title": "W6a track C handoff: OpenFOAM in WSL2 on NVIDIA, substrate honesty, valid case (in progress)",
@@ -29286,5 +29339,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "0b9ea1a6ff49817d64c35a741c9c74531a4db2f4642cd0ad3d16abac4b8ad0a9"
+  "graphSha256": "68f531c8f89a2c507b6b6c0bc5c3d568df558f77b666dba308f972ecf62e69a1"
 };

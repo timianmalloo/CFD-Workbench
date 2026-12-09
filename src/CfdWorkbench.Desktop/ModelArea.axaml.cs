@@ -158,7 +158,7 @@ public partial class ModelArea : UserControl
         PlanCanvas.TracingChanged += (text, announce) =>
         {
             if (PlanTracingStrip.Text != text) PlanTracingStrip.Text = text;
-            Avalonia.Automation.AutomationProperties.SetLiveSetting(PlanTracingStrip,
+            Avalonia.Automation.AutomationProperties.SetLiveSetting(PlanTracingStrip,   // live-region: PlanTracingStrip
                 announce ? Avalonia.Automation.AutomationLiveSetting.Polite : Avalonia.Automation.AutomationLiveSetting.Off);
         };
         CombPlateControl.Refreshed += PlaceCombPlate;

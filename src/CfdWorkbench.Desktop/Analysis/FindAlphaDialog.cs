@@ -50,7 +50,7 @@ public sealed class FindAlphaDialog : Window
         AutomationProperties.SetName(TargetInput, "Target CL");
         AutomationProperties.SetName(LowerInput, "Bracket lower α in degrees");
         AutomationProperties.SetName(UpperInput, "Bracket upper α in degrees");
-        AutomationProperties.SetLiveSetting(Sentence, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(Sentence, AutomationLiveSetting.Polite);   // live-region: FindSentence
         Opened += (_, _) => TargetInput.Focus();
 
         Thickness padding = ResolveThickness("DialogPadding", new Thickness(16));

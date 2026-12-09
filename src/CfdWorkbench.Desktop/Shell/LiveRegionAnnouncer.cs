@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Threading;
@@ -34,15 +35,17 @@ public static class LiveRegionAnnouncer
         Visual.IsVisibleProperty.Changed.AddClassHandler<Control>((control, e) =>
         {
             if (e.NewValue is not true) return;
-            if (IsLive(control)) Schedule(control);
+            if (IsLive(control) && !HoldsLiveText(control)) Schedule(control);
             foreach (var (hidden, _) in Unheard) Schedule(hidden);   // a card or panel that holds one was shown
         });
         TextBlock.TextProperty.Changed.AddClassHandler<TextBlock>((text, _) =>
         {
-            // A live TextBlock's own Text change, while shown, is raised by Avalonia; a live container's child is not.
+            // A live TextBlock's own Text change, while shown, is raised by Avalonia from its peer's node, if a client has reached
+            // it (no peer: nobody has, for example a card shown after the reader last walked); a live container's child never is.
             if (IsLive(text))
             {
                 if (!Shown(text)) Unheard.AddOrUpdate(text, true);
+                else if (ControlAutomationPeer.FromElement(text) is null) Schedule(text);
             }
             else if (LiveContainerOf(text) is { } container)
             {
@@ -70,7 +73,7 @@ public static class LiveRegionAnnouncer
             IsHitTestVisible = false,
             Focusable = false,
         };
-        AutomationProperties.SetLiveSetting(announcer, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(announcer, AutomationLiveSetting.Polite);   // live-region: LiveRegionAnnouncer
         layer.Children.Add(announcer);
         Announcers.Add(top, announcer);
         return announcer;
@@ -84,12 +87,16 @@ public static class LiveRegionAnnouncer
     private static bool IsLive(Control control) =>
         AutomationProperties.GetLiveSetting(control) != AutomationLiveSetting.Off && control.Name != AnnouncerName;
 
+    private static bool HoldsLiveText(Control control) => control.GetVisualDescendants().OfType<Control>().Any(IsLive);
+
     private static Control? LiveContainerOf(TextBlock text)
     {
         foreach (var ancestor in text.GetVisualAncestors())
         {
             if (ancestor is Button) return null;   // a button's label is not the region's message
-            if (ancestor is Control control && IsLive(control)) return control;
+            // A live container that holds a live text (a message box and its message) is spoken by that text, not twice.
+            if (ancestor is Control control && IsLive(control))
+                return HoldsLiveText(control) ? null : control;
         }
         return null;
     }
@@ -108,14 +115,16 @@ public static class LiveRegionAnnouncer
         flushQueued = false;
         var due = Pending.ToArray();
         Pending.Clear();
-        foreach (var control in due)
+        var shown = due.Where(Shown).ToList();   // one still hidden stays unheard until it is shown
+        foreach (var control in shown) Unheard.Remove(control);
+        // One announcement per window per pass: a reader reads a live region's text when it handles the event, so two quick
+        // changes would read the second twice.
+        foreach (var window in shown.Where(c => !c.IsFocused).GroupBy(TopLevel.GetTopLevel))   // a focused text is read by focus
         {
-            if (!Shown(control)) continue;   // still hidden: it stays unheard until shown
-            Unheard.Remove(control);
-            if (control.IsKeyboardFocusWithin) continue;   // announced by focus
-            string message = MessageOf(control);
-            if (message.Length == 0 || TopLevel.GetTopLevel(control) is not { } top || AnnouncerFor(top) is not { } announcer) continue;
-            AutomationProperties.SetLiveSetting(announcer, AutomationProperties.GetLiveSetting(control));
+            string message = string.Join(" ", window.Select(MessageOf).Where(m => m.Length > 0).Distinct());
+            if (message.Length == 0 || window.Key is not { } top || AnnouncerFor(top) is not { } announcer) continue;
+            bool assertive = window.Any(c => AutomationProperties.GetLiveSetting(c) == AutomationLiveSetting.Assertive);
+            AutomationProperties.SetLiveSetting(announcer, assertive ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);   // live-region: LiveRegionAnnouncer
             announcer.Text = "";   // the same message twice is still a change
             announcer.Text = message;
         }

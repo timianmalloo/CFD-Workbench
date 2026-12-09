@@ -871,7 +871,7 @@ public sealed class ElevationView : Control
         var reference = new PointRef(focus.Curve, focus.Id);
         if (controller.Gesture == GestureState.Idle && !controller.BeginGesture(reference, GestureInput.Keyboard))
         {
-            AutomationProperties.SetLiveSetting(this, AutomationLiveSetting.Assertive);
+            AutomationProperties.SetLiveSetting(this, AutomationLiveSetting.Assertive);   // live-region: FrontElevation
             e.Handled = true;
             return;
         }
@@ -1002,7 +1002,7 @@ public sealed class ElevationView : Control
                 e.Pointer.Capture(this);
                 AutomationProperties.SetLiveSetting(this, AutomationLiveSetting.Off);
             }
-            else AutomationProperties.SetLiveSetting(this, AutomationLiveSetting.Assertive);
+            else AutomationProperties.SetLiveSetting(this, AutomationLiveSetting.Assertive);   // live-region: FrontElevation
         }
         e.Handled = true;
     }
