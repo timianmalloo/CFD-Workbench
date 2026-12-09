@@ -190,7 +190,7 @@ internal static class NotebookCliTests
             if (plainValExit != 3 || !plainValOut.ToString().Contains("NB-ABSENT", StringComparison.Ordinal))
                 throw new Exception($"Expected exit 3 / NB-ABSENT on plain project, got {plainValExit}: {plainValOut}");
 
-            // 4. assistant eval --model <fastModel> produces dynamic 11/11 active met text & 12-item v2.0 JSON receipt.
+            // 4. assistant eval --model <fastModel> produces dynamic 14/14 active met text & 12-item v2.0 JSON receipt.
             var settingsStore = new AssistantSettingsStore(storeDir);
             await settingsStore.SaveSettingsAsync(AssistantSettings.CreateDefault() with { OptionalFastModelId = "claude-haiku-4-5" });
             var creds = new DummyCreds();
@@ -199,8 +199,8 @@ internal static class NotebookCliTests
             int evalTextExit = await AssistantVerb.RunAsync(["assistant", "eval", "--model", "claude-haiku-4-5", "--store", storeDir], evalTextOut, creds);
             if (evalTextExit != 0) throw new Exception($"assistant eval --model failed ({evalTextExit}): {evalTextOut}");
             string evalLine = evalTextOut.ToString();
-            if (!evalLine.Contains("claude-haiku-4-5", StringComparison.Ordinal) || !evalLine.Contains("11/11 active met", StringComparison.Ordinal))
-                throw new Exception($"Expected dynamic '11/11 active met' for claude-haiku-4-5, got: {evalLine}");
+            if (!evalLine.Contains("claude-haiku-4-5", StringComparison.Ordinal) || !evalLine.Contains("14/14 active met", StringComparison.Ordinal))
+                throw new Exception($"Expected dynamic '14/14 active met' for claude-haiku-4-5, got: {evalLine}");
 
             var evalJsonOut = new StringWriter();
             int evalJsonExit = await AssistantVerb.RunAsync(["assistant", "eval", "--model", "claude-haiku-4-5", "--store", storeDir, "--json"], evalJsonOut, creds);
@@ -210,10 +210,10 @@ internal static class NotebookCliTests
                 var r = doc.RootElement.GetProperty("receipt");
                 if (r.GetProperty("modelId").GetString() != "claude-haiku-4-5")
                     throw new Exception("receipt.modelId != claude-haiku-4-5");
-                if (r.GetProperty("evalThresholdsVersion").GetString() != "2.0")
-                    throw new Exception("receipt.evalThresholdsVersion != 2.0");
-                if (r.GetProperty("items").GetArrayLength() != 12)
-                    throw new Exception($"Expected 12 items in v2.0 receipt, got {r.GetProperty("items").GetArrayLength()}");
+                if (r.GetProperty("evalThresholdsVersion").GetString() != "3.0")
+                    throw new Exception("receipt.evalThresholdsVersion != 3.0");
+                if (r.GetProperty("items").GetArrayLength() != 15)
+                    throw new Exception($"Expected 15 items in v3.0 receipt, got {r.GetProperty("items").GetArrayLength()}");
             }
         }
         finally

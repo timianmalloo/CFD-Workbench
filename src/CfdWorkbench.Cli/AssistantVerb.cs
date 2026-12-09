@@ -95,6 +95,8 @@ public static class AssistantVerb
             if (sub == "status")
             {
                 var status = await service.GetStatusAsync(cancellation).ConfigureAwait(false);
+                var cost = AssistantService.CostPerTask(
+                    await settingsStore.ReadAuditEntriesAsync(200, cancellation).ConfigureAwait(false), status.Settings);
                 var payload = new
                 {
                     schemaVersion = 1,
@@ -112,9 +114,17 @@ public static class AssistantVerb
                     dailyRequestsUsedUtc = status.DailyRequestsUsedUtc,
                     timeoutSeconds = status.Settings.TimeoutSeconds,
                     evalThresholdsVersion = status.EvalThresholdsVersion,
+                    costPerTask = new
+                    {
+                        measuredRequests = cost.MeasuredRequests,
+                        meanInputTokens = cost.MeanInputTokens,
+                        meanOutputTokens = cost.MeanOutputTokens
+                    },
                     eligibility = new
                     {
                         proposalsEnabled = status.Eligibility.ProposalsEnabled,
+                        guidedEnabled = status.Eligibility.GuidedEnabled,
+                        receiptKind = status.Eligibility.ReceiptKind.ToString(),
                         statusLabel = status.Eligibility.StatusLabel,
                         hasTransportError = status.Eligibility.HasTransportError,
                         transportErrorCodes = status.Eligibility.TransportErrorCodes ?? [],
@@ -140,7 +150,11 @@ public static class AssistantVerb
                 };
 
                 if (json) await Cli.WriteAsync(output, payload).ConfigureAwait(false);
-                else await output.WriteLineAsync($"Assistant: key={(status.HasApiKey ? "set" : "none")} · model={status.Settings.ModelId} · {status.Eligibility.StatusLabel} · today={status.DailyRequestsUsedUtc}/{status.Settings.DailyRequestCap}").ConfigureAwait(false);
+                else
+                {
+                    await output.WriteLineAsync($"Assistant: key={(status.HasApiKey ? "set" : "none")} · model={status.Settings.ModelId} · {status.Eligibility.StatusLabel} · today={status.DailyRequestsUsedUtc}/{status.Settings.DailyRequestCap}").ConfigureAwait(false);
+                    await output.WriteLineAsync(cost.Describe()).ConfigureAwait(false);
+                }
                 return status.NeverWrite ? 3 : 0;
             }
 
@@ -154,16 +168,21 @@ public static class AssistantVerb
                     return 3;
                 }
 
+                if (live && !json)
+                    await output.WriteLineAsync($"Live evaluation: {AssistantEvalSuite.LiveRequestCount} requests ({AssistantEvalSuite.LiveCaseCount} cases x {AssistantEvalSuite.SamplesPerCase} samples), billed to your API key.").ConfigureAwait(false);
                 var evalRes = await service.RunEvaluationAsync(liveWire: live, targetModelId: modelArg, ct: cancellation).ConfigureAwait(false);
                 var payload = new
                 {
                     schemaVersion = 1,
                     liveWire = evalRes.LiveWire,
+                    liveRequestCount = evalRes.LiveWire ? AssistantEvalSuite.LiveRequestCount : 0,
                     saveOutcome = evalRes.SaveResult.Outcome,
                     saveSucceeded = evalRes.SaveResult.Succeeded,
                     eligibility = new
                     {
                         proposalsEnabled = evalRes.Eligibility.ProposalsEnabled,
+                        guidedEnabled = evalRes.Eligibility.GuidedEnabled,
+                        receiptKind = evalRes.Eligibility.ReceiptKind.ToString(),
                         statusLabel = evalRes.Eligibility.StatusLabel,
                         hasTransportError = evalRes.Eligibility.HasTransportError,
                         transportErrorCodes = evalRes.Eligibility.TransportErrorCodes ?? [],
@@ -371,7 +390,7 @@ public static class AssistantVerb
         }
     }
 
-    private static string DefaultStoreDirectory()
+    public static string DefaultStoreDirectory()
     {
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return Path.Combine(local, "CfdWorkbench");

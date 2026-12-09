@@ -139,6 +139,9 @@ public static class Wave11AiUiTests
                 Require(settingsDlg.UseLiveWireEval, "The settings dialog runs the live evaluation by default");
                 Require(NeedText(settingsDlg, "EvalCostText") == AssistantCopy.LiveEvaluationCostNote && AssistantCopy.LiveEvaluationCostNote.Contains($" {AssistantEvalSuite.LiveRequestCount} requests", StringComparison.Ordinal),
                     $"The request count a live run costs must be shown before the run, got '{NeedText(settingsDlg, "EvalCostText")}'");
+                // FR-043 part 1: the cost per task is shown, measured from the audit rows or "not recorded" (track F item 7).
+                Require(NeedText(settingsDlg, "CostPerTaskText").StartsWith("Cost per task: ", StringComparison.Ordinal),
+                    $"The settings dialog shows the cost per task, got '{NeedText(settingsDlg, "CostPerTaskText")}'");
                 settingsDlg.UseLiveWireEval = false;
                 Pump(settingsDlg.RunEvaluationNowAsync());
                 Settle(settingsDlg);

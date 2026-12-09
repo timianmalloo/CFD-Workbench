@@ -20,14 +20,14 @@ internal static class AssistantEvalTests
 
     private static void EvalSuiteAndAi06Lockout()
     {
-        Equal("2.0", AssistantEvalSuite.EvalThresholdsVersion);
+        Equal(AssistantEvalThresholds.V3, AssistantEvalSuite.EvalThresholdsVersion);
 
         var suite = AssistantEvalSuite.GetSuiteDefinition();
-        Equal(12, suite.Count);
+        Equal(15, suite.Count);
 
         var active = suite.Where(i => !i.Reserved).ToArray();
         var reserved = suite.Where(i => i.Reserved).ToArray();
-        Equal(11, active.Length);
+        Equal(14, active.Length);
         Equal(1, reserved.Length);
         Equal("eval-12-physical-fidelity", reserved[0].ItemId);
         Equal(0, reserved[0].Cases.Count);

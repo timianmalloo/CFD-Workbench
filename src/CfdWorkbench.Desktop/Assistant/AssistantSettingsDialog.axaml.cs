@@ -407,6 +407,8 @@ public partial class AssistantSettingsDialog : Window
 
     private void RenderAudit(IReadOnlyList<AssistantAuditEntry> entries)
     {
+        // FR-043 part 1: the measured tokens per request on the selected model, from the same audit rows (never a modelled number).
+        CostPerTaskText.Text = AssistantService.CostPerTask(entries, hub.CurrentSettings).Describe();
         AuditEmptyText.IsVisible = entries.Count == 0;
         AuditEntriesList.ItemsSource = entries
             .Reverse()

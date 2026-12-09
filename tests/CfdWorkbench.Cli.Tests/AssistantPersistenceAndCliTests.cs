@@ -560,7 +560,7 @@ internal static class AssistantPersistenceAndCliTests
                         if (!codes.Contains("ASSISTANT-HTTP-404"))
                             throw new Exception("CLI 404 eval missing ASSISTANT-HTTP-404 in transportErrorCodes");
                         var casesEl = doc.RootElement.GetProperty("receipt").GetProperty("caseResults");
-                        if (casesEl.GetArrayLength() < AssistantEvalSuite.LiveRequestCount)
+                        if (casesEl.GetArrayLength() < AssistantEvalSuite.LiveCaseCount)
                             throw new Exception("CLI 404 eval missing receipt.caseResults");
                         bool hasTransportCase = casesEl.EnumerateArray().Any(c =>
                             c.GetProperty("outcomeKind").GetString() == "TransportError" &&

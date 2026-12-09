@@ -167,6 +167,7 @@ internal static class IdentityTests
         GuidedReviewTests.Run();
         AssistantEvalTests.Run();
         EvalGateHardeningTests.Run();
+        EvalV3Tests.Run();
         NotebookTests.Run();
         RoundedTipTests.Run();
         TipCornerTests.Run();

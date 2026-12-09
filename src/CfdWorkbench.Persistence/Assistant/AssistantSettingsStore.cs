@@ -55,6 +55,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         "perRequestMaxTokens",
         "dailyRequestCap",
         "timeoutSeconds",
+        "showContextualTooltips",
         "evalReceipts"
     };
 
@@ -482,6 +483,16 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                 timeoutSeconds < AssistantSettings.MinTimeoutSeconds || timeoutSeconds > AssistantSettings.MaxTimeoutSeconds)
                 return Rejected("ASSISTANT-SCHEMA");
 
+            // The contextual tooltip preference (Ruling 311 Q5). A file from before the field shows tooltips (the default); a value that
+            // is not a boolean is refused, never guessed.
+            bool showTooltips = true;
+            if (root.TryGetProperty("showContextualTooltips", out var tooltipsEl))
+            {
+                if (tooltipsEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    return Rejected("ASSISTANT-SCHEMA");
+                showTooltips = tooltipsEl.GetBoolean();
+            }
+
             if (!root.TryGetProperty("evalReceipts", out var receiptsEl) || receiptsEl.ValueKind != JsonValueKind.Array)
                 return Rejected("ASSISTANT-SCHEMA");
 
@@ -503,7 +514,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                 DailyRequestCap: dailyCap,
                 TimeoutSeconds: timeoutSeconds,
                 EvalReceipts: receipts,
-                OptionalFastModelId: optionalFastModelId);
+                OptionalFastModelId: optionalFastModelId,
+                ShowContextualTooltips: showTooltips);
 
             return new AssistantSettingsLoadResult(settings, "restored", [], NeverWrite: false, SessionOnly: false);
         }
@@ -631,6 +643,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             writer.WriteNumber("perRequestMaxTokens", settings.PerRequestMaxTokens);
             writer.WriteNumber("dailyRequestCap", settings.DailyRequestCap);
             writer.WriteNumber("timeoutSeconds", settings.TimeoutSeconds);
+            writer.WriteBoolean("showContextualTooltips", settings.ShowContextualTooltips);
             writer.WriteStartArray("evalReceipts");
             if (settings.EvalReceipts is not null)
             {
