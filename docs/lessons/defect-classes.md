@@ -3538,3 +3538,28 @@ not added to every-push checks. This register remains an always-loaded control.
     `UiaOutOfProcess_NotebookPhasePill_ReportsCurrent` (`tests/CfdWorkbench.Desktop.Tests/UiaCurrentStateTests.cs`,
     `--uia-probe`) read the tree with UIAutomationClient from a second process. Red at `56f8581a` (rail) and
     `2b6b3094` (pill); a mutant that removes the pill label's ItemStatus is killed.
+
+- **Class (placeholder id DC-TBD-COUNT-READ-AFTER-THE-EVENT, sibling of VIEW-READ-AFTER-A-FIXED-PUMP-WHILE-A-LANDING-HOPS-THE-POOL).**
+  A check snapshots an event counter, then waits for the counter to pass the snapshot as the sign that the event
+  happened. When the event lands before the snapshot, the wait never ends. The fixed-pump sibling reads too early;
+  this one reads too late. Signature: `int n = counter; WaitUntil(() => counter > n)` after a pump that can run the
+  event (`LandAboveInput`, `Settle`, `PumpToCompletion`).
+  - **Instance:** `SectionStep_CheckingBroadcast_RefusedUndoRedoNoOp` (b) (`SectionEditorTests.cs`, track AC, Ruling
+    307) read `published.Broadcasts` after the refused step's `LandAboveInput`. The refused step starts a re-check,
+    which can land inside that pump. The coordinator measured it on main with B's merge: 5 of 5 FAIL filtered alone,
+    1 of 2 FAIL as `--part=3/3`. On track A's tree it was 1 of 3 FAIL, so it predates track B. B's diff does not touch
+    the section-step path.
+  - **Probe (uncommitted, 3 runs):** on the passing runs, line 553 saw `broadcasts=6 sameAssessment=True status='Checking
+    section geometry.'`. On the failing run it saw `broadcasts=7 sameAssessment=False status='Surfaces no longer
+    cross...'`: the re-check had already landed.
+  - **Red:** forcing the order (wait for the landing, then take the count) failed 3 of 3 with "Section editor state
+    did not settle".
+  - **Fix:** the check waits on the landing itself, `!ReferenceEquals(c.Section!.Assessment, before.Assessment)`. The
+    refusal restores the old assessment object and the re-check writes a new one, so the condition holds whatever the
+    order. Green: 20 of 20 filtered alone; 3 of 3 `--section-editor --part=3/3` (74 PASS, 0 FAIL each).
+  - **Sweep:** `grep -nE "\(\) => [^;]*\.[A-Za-z]+ (>|!=) [a-z][A-Za-z]*\)" tests/CfdWorkbench.Desktop.Tests/*.cs` finds
+    one other wait on a counter passing a local snapshot: `ControllerSectionTests.cs:622` (`PreviewLandings > landed`).
+    It is safe, because it takes the snapshot at :619, before the `PreviewReplace` that causes the landing. The sweep
+    covers the `x.Count > local` shape only; a snapshot compared through a helper is not covered.
+  - **Control (rung: convention; next rung: a check-docs rule):** wait on the state the event writes, or take the
+    snapshot before the action that can cause the event, never after a pump.
