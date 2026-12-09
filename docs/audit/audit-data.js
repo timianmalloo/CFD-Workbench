@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T04:51:08Z",
+  "generated": "2026-12-09T05:11:53Z",
   "audit": [
     {
       "actor": null,
@@ -49968,6 +49968,36 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-09T03:33:50Z",
       "duration_seconds": 614.0
+    },
+    {
+      "id": "al-01M9CKE6PHQ539E6Y0WB6WK9ED",
+      "shortname": "join-track-d-items1-7",
+      "datetime": "2026-12-09T05:11:53Z",
+      "session": "claude-nextwaves-owner",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Track D items 1-7: GuidedEditCompiler on 4.3 with literal-expected scenarios (GAI-04 42.4 mm; GAI-05 per hold policy; GAI-07), held-corner refusals with Use <max> mm, tip minimum on the flat edge, planner bytes equal manual verbs, 88-field contract inventory, AI-TIER-CFD-W6, AI-OP-LEGACY-TIP, spec ids GAI-01a..08c and F1..F10 with check-guided-spec-ids.py. Geometry review blockers B1-B3 fixed red first. Next-action engine and GuidedAssistantService not built (D2) recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/next-waves-windows-guided-openfoam.md",
+        "docs/proof/w4-guided-core/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "W4 guided core on FoilDSL 4.3",
+      "done_when": "D row items 1-7 met; ring, readiness and verify gates green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-09T05:01:47Z",
+      "duration_seconds": 606.0
     }
   ],
   "changes": [
