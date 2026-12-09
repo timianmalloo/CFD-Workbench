@@ -19,6 +19,33 @@ internal static class CfdHarvesterTests
     {
         Check("Harvester_OpenFoamAndSu2_FailClosedOnUnknownColumns", Harvester_OpenFoamAndSu2_FailClosed);
         Check("Harvester_DrF21_BoundingAndWallShearStressAbsence", Harvester_BoundingAndWssAbsence);
+        Check("Harvester_IterationLimit_NeverConverged", Harvester_IterationLimit_NeverConverged);
+    }
+
+    // CFD lens F2 (run f2ced503 review): a solve that stops at its iteration limit ran out of iterations; it did not
+    // converge, so it never gets the Converged label, even when the DR-F2-1 window looks clean.
+    private static void Harvester_IterationLimit_NeverConverged()
+    {
+        string ofDir = Path.Combine(Path.GetTempPath(), "cfdw-harv-limit-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            // The stub's last time is 500 (40 force rows at 12.5 apart) and the model's limit is 500: the log ends at the limit.
+            var model = CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.OpenFoamEsi) with { MaxIterations = 500 };
+            WriteValidOpenFoamOutputs(ofDir, "500");
+            var res = CfdOutputHarvester.HarvestOpenFoam(ofDir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model,
+                solverLog: "Time = 499\nTime = 500\n\nEnd\n");
+
+            Equal(true, res.ResidualSummary.RanToIterationLimit);
+            Equal(false, res.ResidualSummary.CriterionMet);
+            Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(res.ResidualSummary, outputsComplete: true));
+            // A record sealed before this rule (criterion met at the limit) still gets no Converged label.
+            Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(res.ResidualSummary with { CriterionMet = true }, outputsComplete: true));
+        }
+        finally
+        {
+            if (Directory.Exists(ofDir)) Directory.Delete(ofDir, recursive: true);
+        }
     }
 
     private static void Harvester_OpenFoamAndSu2_FailClosed()
