@@ -26,8 +26,8 @@ public sealed record MeshSettings(
     int RefinementLevel = 3,
     MeshGenerator Mesher = MeshGenerator.SnappyHexMesh);
 
-/// <summary>The mesher of a case. cfMesh cartesianMesh is the valid-case route of record (Ruling 315); snappyHexMesh stays selectable.</summary>
-public enum MeshGenerator { SnappyHexMesh, CfMesh }
+/// <summary>The mesher of a case (Ruling 315): Gmsh prisms on a tetrahedral core is the valid-case route after cfMesh failed the gate; snappyHexMesh and cfMesh stay selectable.</summary>
+public enum MeshGenerator { SnappyHexMesh, CfMesh, Gmsh }
 
 public sealed record PhysicsFlags(
     bool RequiresFreeSurface = false,
@@ -244,7 +244,7 @@ public sealed record TypedCaseModel(
             ["baseCellSizeMeters"] = mesh.BaseCellSizeMeters,
             ["refinementLevel"] = mesh.RefinementLevel
         };
-        if (mesh.Mesher != MeshGenerator.SnappyHexMesh) m["mesher"] = "cfMesh";
+        if (mesh.Mesher != MeshGenerator.SnappyHexMesh) m["mesher"] = mesh.Mesher == MeshGenerator.CfMesh ? "cfMesh" : "gmsh";
         return m;
     }
 

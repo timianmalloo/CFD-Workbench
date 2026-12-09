@@ -1,0 +1,68 @@
+== os-release
+VERSION="24.04 LTS (Noble Numbat)"
+VERSION_CODENAME=noble
+ID=ubuntu
+== arch
+arm64
+== sources
+deb [arch=arm64 signed-by=/etc/apt/keyrings/ubuntu-archive-keyring.gpg] http://ports.ubuntu.com/ubuntu-ports noble main universe
+deb [arch=arm64 signed-by=/etc/apt/keyrings/ubuntu-archive-keyring.gpg] http://ports.ubuntu.com/ubuntu-ports noble-updates main universe
+deb [arch=arm64 signed-by=/etc/apt/keyrings/ubuntu-archive-keyring.gpg] http://ports.ubuntu.com/ubuntu-ports noble-security main universe
+Fetched 16.9 MB in 4s (4537 kB/s)
+Reading package lists...
+update-exit=0
+== InRelease signature (gpgv against the archive keyring)
+-- /var/lib/apt/lists/dl.openfoam.com_repos_deb_dists_noble_InRelease
+gpgv: Signature made Mon Jun 22 07:14:01 2026 PDT
+gpgv:                using RSA key DC93C096174122E256DA24063386DD74948D208F
+gpgv-exit=2
+-- /var/lib/apt/lists/ports.ubuntu.com_ubuntu-ports_dists_noble_InRelease
+gpgv: Signature made Thu Apr 25 08:11:21 2024 PDT
+gpgv:                using RSA key F6ECB3762474EDA9D21B7022871920D1991BC93C
+gpgv: Good signature from "Ubuntu Archive Automatic Signing Key (2018) <ftpmaster@ubuntu.com>"
+gpgv-exit=0
+-- /var/lib/apt/lists/ports.ubuntu.com_ubuntu-ports_dists_noble-updates_InRelease
+gpgv: Signature made Tue Dec  8 18:27:55 2026 PST
+gpgv:                using RSA key F6ECB3762474EDA9D21B7022871920D1991BC93C
+gpgv: Good signature from "Ubuntu Archive Automatic Signing Key (2018) <ftpmaster@ubuntu.com>"
+gpgv-exit=0
+-- /var/lib/apt/lists/ports.ubuntu.com_ubuntu-ports_dists_noble-security_InRelease
+gpgv: Signature made Tue Dec  8 18:27:05 2026 PST
+gpgv:                using RSA key F6ECB3762474EDA9D21B7022871920D1991BC93C
+gpgv: Good signature from "Ubuntu Archive Automatic Signing Key (2018) <ftpmaster@ubuntu.com>"
+gpgv-exit=0
+== apt-cache policy gmsh (before)
+gmsh:
+  Installed: (none)
+  Candidate: 4.12.1+ds1-1.1build2
+  Version table:
+     4.12.1+ds1-1.1build2 500
+        500 http://ports.ubuntu.com/ubuntu-ports noble/universe arm64 Packages
+== apt-get install
+install-exit=0
+Setting up gmsh (4.12.1+ds1-1.1build2) ...
+Processing triggers for install-info (7.1-3build2) ...
+Processing triggers for hicolor-icon-theme (0.17-2) ...
+Processing triggers for libc-bin (2.39-0ubuntu8.12) ...
+Processing triggers for man-db (2.12.0-4build2) ...
+Get:32 http://ports.ubuntu.com/ubuntu-ports noble/universe arm64 libgmsh4.12t64 arm64 4.12.1+ds1-1.1build2 [5327 kB]
+Get:33 http://ports.ubuntu.com/ubuntu-ports noble/universe arm64 gmsh arm64 4.12.1+ds1-1.1build2 [13.6 kB]
+Get:34 http://ports.ubuntu.com/ubuntu-ports noble/universe arm64 gmsh-doc all 4.12.1+ds1-1.1build2 [13.3 MB]
+== apt-cache policy gmsh (after)
+gmsh:
+  Installed: 4.12.1+ds1-1.1build2
+  Candidate: 4.12.1+ds1-1.1build2
+  Version table:
+ *** 4.12.1+ds1-1.1build2 500
+        500 http://ports.ubuntu.com/ubuntu-ports noble/universe arm64 Packages
+        100 /var/lib/dpkg/status
+== dpkg
+gmsh 4.12.1+ds1-1.1build2 arm64
+libgmsh4.12  
+== deb sha256 vs Packages index
+1a58f5155ba8baa7806709c35e6db40bae6775c5fac581e6fcde44d5d8b71a28  /var/cache/apt/archives/gmsh_4.12.1+ds1-1.1build2_arm64.deb
+Filename: pool/universe/g/gmsh/gmsh_4.12.1+ds1-1.1build2_arm64.deb
+SHA256: 1a58f5155ba8baa7806709c35e6db40bae6775c5fac581e6fcde44d5d8b71a28
+== binary
+/usr/bin/gmsh
+4.12.1

@@ -138,8 +138,8 @@ public static class CfMeshSurface
         return loop;
     }
 
-    private readonly record struct V(float X, float Y, float Z);
-    private readonly record struct Tri(V A, V B, V C);
+    internal readonly record struct V(float X, float Y, float Z);
+    internal readonly record struct Tri(V A, V B, V C);
 
     private static (V, V) Key(V p, V q) => Compare(p, q) <= 0 ? (p, q) : (q, p);
 
@@ -148,7 +148,7 @@ public static class CfMeshSurface
 
     private static bool IsRootCap(Tri t) => t.A.Y == 0f && t.B.Y == 0f && t.C.Y == 0f;
 
-    private static List<Tri> ReadBinary(byte[] stl)
+    internal static List<Tri> ReadBinary(byte[] stl)
     {
         ArgumentNullException.ThrowIfNull(stl);
         if (stl.Length < 84) throw new ContractError("CFD-SURFACE-STL", "The wing STL is not a binary STL.");

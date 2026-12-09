@@ -43,6 +43,7 @@ internal static class CfdRunVerb
         string? runId = null;
         string? runsRoot = null;
         string? distro = null;
+        string mesherName = "gmsh";
         double alphaDeg = 3.0;
         double speedMs = 7.0;
 
@@ -58,6 +59,7 @@ internal static class CfdRunVerb
                 case "--run-id": runId = args[++i]; break;
                 case "--runs": runsRoot = args[++i]; break;
                 case "--distro": distro = args[++i]; break;
+                case "--mesher": mesherName = args[++i].ToLowerInvariant(); break;
                 case "--alpha":
                     if (!double.TryParse(args[++i], NumberStyles.Float, CultureInfo.InvariantCulture, out alphaDeg))
                     { await output.WriteLineAsync("{\"code\":\"CFD-CASE-NONFINITE\"}"); return 2; }
@@ -70,6 +72,13 @@ internal static class CfdRunVerb
                     await output.WriteLineAsync(Usage);
                     return 2;
             }
+        }
+
+        MeshGenerator? mesher = mesherName switch { "gmsh" => MeshGenerator.Gmsh, "cfmesh" => MeshGenerator.CfMesh, "snappy" => MeshGenerator.SnappyHexMesh, _ => null };
+        if (mesher is null)
+        {
+            await output.WriteLineAsync("{\"code\":\"CFD-MESHER-UNKNOWN\"}");
+            return 2;
         }
 
         if (backendName is not ("openfoam" or "su2"))
@@ -88,7 +97,7 @@ internal static class CfdRunVerb
             if (sub == "run")
             {
                 if (string.IsNullOrWhiteSpace(outDir) || string.IsNullOrWhiteSpace(runsRoot)) { await output.WriteLineAsync(Usage); return 2; }
-                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, alphaDeg, speedMs, output, cancellation);
+                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, alphaDeg, speedMs, output, cancellation);
             }
             if (sub == "emit")
             {
@@ -259,15 +268,15 @@ internal static class CfdRunVerb
     /// (the first layer is capped at twice that) for wall-resolved y+ below 1.
     /// </summary>
     internal static readonly MeshSettings ValidCaseMesh = new(SurfaceLayers: 20, ExpansionRatio: 1.18,
-        FirstLayerHeightMeters: 2.5e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 5, Mesher: MeshGenerator.CfMesh);
+        FirstLayerHeightMeters: 2.5e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 5, Mesher: MeshGenerator.Gmsh);
 
     /// <summary>The run's case: the emit model with the wing bounds read from the STL the pipeline stages, and the valid-case mesh.</summary>
-    private static (TypedCaseModel Model, StlExportResult Stl) BuildRunModel(AuthoringSession session, double alphaDeg, double speedMs)
+    private static (TypedCaseModel Model, StlExportResult Stl) BuildRunModel(AuthoringSession session, double alphaDeg, double speedMs, MeshGenerator mesher)
     {
         var stl = CfdCasePipelineService.BuildWingStl(session);
         var c = StlExport.Check(stl.Bytes);
         var bounds = new WingBounds(c.MinXMm / 1000.0, c.MaxXMm / 1000.0, c.MinYMm / 1000.0, c.MaxYMm / 1000.0, c.MinZMm / 1000.0, c.MaxZMm / 1000.0);
-        var model = BuildModelFromSession(session, CfdBackendKind.OpenFoamEsi, alphaDeg, speedMs) with { Bounds = bounds, Mesh = ValidCaseMesh };
+        var model = BuildModelFromSession(session, CfdBackendKind.OpenFoamEsi, alphaDeg, speedMs) with { Bounds = bounds, Mesh = ValidCaseMesh with { Mesher = mesher } };
         return (model, stl);
     }
 
@@ -277,13 +286,14 @@ internal static class CfdRunVerb
         string outPath,
         string runsRoot,
         string? distro,
+        MeshGenerator mesher,
         double alphaDeg,
         double speedMs,
         TextWriter output,
         CancellationToken cancellation)
     {
         using var session = await Cli.OpenAsync(input, cancellation);
-        var (model, stl) = BuildRunModel(session, alphaDeg, speedMs);
+        var (model, stl) = BuildRunModel(session, alphaDeg, speedMs, mesher);
         var capability = backend == CfdBackendKind.OpenFoamEsi ? BackendCapability.OpenFoamEsiV2512 : BackendCapability.Su2V850;
         var substrate = new LocalCfdRunSubstrate(Path.GetFullPath(runsRoot), activationPathOrDistro: distro ?? LocalCfdRunSubstrate.DefaultDistro);
         var outcome = await new CfdCasePipelineService(session, substrate).ExecuteAsync(model, capability, ct: cancellation);
