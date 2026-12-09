@@ -6,7 +6,15 @@ import pathlib
 import re
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+# cp1252 console guard (pack-doctor.py): print never raises on a non-ASCII spec line.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
+ROOT =pathlib.Path(__file__).resolve().parents[1]
 SPEC = ROOT / "docs" / "specs" / "guided-ai-assistant.md"
 ID = re.compile(r"\*\*`(GAI-\d\d[a-z])` Given\*\*")
 ROW = re.compile(r"^\| (GAI-\d\d[a-z]) \| ([^|]*) \| ([^|]*) \| ([^|]*) \|$", re.M)
