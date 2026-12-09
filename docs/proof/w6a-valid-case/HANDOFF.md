@@ -15,10 +15,35 @@ summary: >-
   Handoff for track C and C2 (session track-c-openfoam). Ruling 315's gate rules R1-R5 are in MeshGateEvaluator, red
   first, with the CFD lens's review findings F1, F2 and F4 fixed. Route (e) cfMesh ran three configurations through the
   pipeline; none passes the amended gate (inverted cells, then a stopped mesher, then missing trailing-edge layers).
-  Route (b) Gmsh is next and not started: the session budget ran out. No valid case, so the GPU arms are not measured.
+  Route (b) Gmsh then ran three configurations through the pipeline (track C4); all three fail the unchanged gate
+  (negative volumes, non-orthogonality 85-135 deg, skewness 22 at the sharp edges). Ruling 317 sends W6 to the
+  2D-section valid case (d).
 ---
 
 # W6a track C handoff
+
+## Track C4/C5: the Gmsh reruns, gate records (2026-12-09, session track-c4-valid-case, branch feat/w6c-valid-case)
+
+**Result first.** All three Gmsh configurations ran through the product pipeline (`cfd-workbench cfd-run run example
+--mesher gmsh`, `LocalCfdRunSubstrate`, distro `cfdw-openfoam2512-arm64`) against the unchanged R1-R5 gate. **All three
+fail.** Route (b) is exhausted under Ruling 315. Ruling 317 (req-01M9CT7PVHH7H7NXYJ1F28M4A4) sends W6 to fallback (d),
+the 2D-section valid case. The records are `.tmp-cfd/c4-config1..3/run.json` in the C4/C5 worktree (git-ignored; host
+banner). Every value below was read from those records (Verified).
+
+| Config | Run id | Cells | R1 validity | Non-ortho max (deg) | Skewness max | Min face weight | Min cell volume (m³) | R3 cov20 / cov10 | R4 ratio p95 | R5 area / box |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1: Delaunay core, curve cells wing/3 | b0663fa1-9f75-4970-beb8-0cba734e0916 | 6,868,216 | 7 invalid faces; 5 failed checks that are not report-only | **85.14** | **22.21** | **0.0052** | 3.5e-14 | 0.9995 / 1.0 | 1.180 | -0.006 % / 0.0004 mm |
+| 2: + HXT core | 8c3ac28e-2d34-425a-9b84-2e9988b5f040 | 6,310,972 | **negative volume**; 34 invalid faces; 8 failed checks | **135.22** | **22.21** | **0.0025** | **-1.40e-12** | 0.9995 / 1.0 | 1.180 | -0.006 % / 0.0004 mm |
+| 3: + no curve refinement | 70a6b913-e194-47aa-8d98-645b985c27a8 | 3,462,780 | **negative volume**; 20 invalid faces; 8 failed checks | **104.47** | **22.85** | **0.044** | **-6.99e-12** | 1.0 / 1.0 | 1.180 | -0.030 % / 0.0018 mm |
+
+- The failed checks by name in all three include open cells, skewness and small face weight. Configs 2 and 3 add
+  zero or negative cell volume and small volume ratio.
+- In all three, every region (LE, TE, tip, root) had at least 10 layers on every face. Layer coverage, the growth
+  ratio and the geometry check pass. Validity, non-orthogonality, skewness and face weight fail.
+- Mesh-step peak RSS in the distro: 6.15 GB, 5.74 GB, 3.20 GB. Mesh wall time: 804 s, 602 s, 303 s.
+- The failures sit at the sharp trailing edge and the tip edges, as hand5 predicted: normal extrusion shears the
+  prisms there.
+- In all three, the staged STL's BLAKE3 equals the pipeline's tessellation. `convergedLabel` is null: no solve ran.
 
 ## Track C3: route (b) Gmsh (2026-12-09, session track-c3-gmsh, branch feat/w6b-gmsh-route)
 

@@ -842,7 +842,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "364084a65d031221a626df074478e27974e3b02460873426fdb1d6cc1a4d0005"
+      "sourceSha256": "c7b735be9a15e1f7024a8bf4909008a7eb5207f16773b174e40859f18fd2dd1f"
     },
     {
       "id": "adr-application-project-contract",
@@ -23463,7 +23463,7 @@ window.DOCS_INDEX = {
       "phase": "W6a groundwork (Ruling 309 D2, Ruling 310 D1 and D6)",
       "reviewBy": "2027-01-08",
       "reviewSuggested": [],
-      "summary": "Handoff for track C and C2 (session track-c-openfoam). Ruling 315's gate rules R1-R5 are in MeshGateEvaluator, red first, with the CFD lens's review findings F1, F2 and F4 fixed. Route (e) cfMesh ran three configurations through the pipeline; none passes the amended gate (inverted cells, then a stopped mesher, then missing trailing-edge layers). Route (b) Gmsh is next and not started: the session budget ran out. No valid case, so the GPU arms are not measured.",
+      "summary": "Handoff for track C and C2 (session track-c-openfoam). Ruling 315's gate rules R1-R5 are in MeshGateEvaluator, red first, with the CFD lens's review findings F1, F2 and F4 fixed. Route (e) cfMesh ran three configurations through the pipeline; none passes the amended gate (inverted cells, then a stopped mesher, then missing trailing-edge layers). Route (b) Gmsh then ran three configurations through the pipeline (track C4); all three fail the unchanged gate (negative volumes, non-orthogonality 85-135 deg, skewness 22 at the sharp edges). Ruling 317 sends W6 to the 2D-section valid case (d).",
       "tags": [
         "w6a",
         "openfoam",
@@ -23487,7 +23487,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f28f368e5b3e268dea94c12cfc7838760646aef7686f85ff7cda60812630bdc5"
+      "sourceSha256": "ff044b0b6e3bca6b5b01a7e9568a1c55e588071a216b23eb626039a9185a0592"
     },
     {
       "id": "proof-wdf-red-first",
@@ -29106,5 +29106,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "9577f7f68103158b386d9268fad1a642c4d3fb4871f71dacf2722ad10ca0ea75"
+  "graphSha256": "8ee1b763124613692097d73c0f2ed8bdcd4ed860b02628f2361a14328b8313f3"
 };
