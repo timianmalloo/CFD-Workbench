@@ -23,6 +23,7 @@ internal static class MeshRouteRuling315Tests
         Check("PolyMeshProbe_ColumnWalk_CountsLayersRatioFirstHeightAndDeterminantSplit", ProbeColumn);
         Check("CfMeshSurface_ClosedOrientedDomain_RootSectionCutFromSymmetryPlane", SurfaceClosed);
         Check("OpenFoamEmitter_CfMesh_MeshDictReplacesBlockAndSnappy_SnappyBytesUnchanged", EmitterCfMesh);
+        Check("CheckMeshLog_NegativeVolume_IsMeasuredNotUnreadable", NegativeVolumeLog);
     }
 
     // The Core harness's Equal has no message; these keep the rule named in the FAIL line.
@@ -250,6 +251,28 @@ internal static class MeshRouteRuling315Tests
         double symArea = solids["symmetry"].Sum(tri => 0.5 * Math.Abs((tri[1][0] - tri[0][0]) * (tri[2][2] - tri[0][2]) - (tri[1][2] - tri[0][2]) * (tri[2][0] - tri[0][0])));
         Equal(true, Math.Abs(symArea - (3.7 * 2.0 - capArea)) < 1e-9, $"symmetry plane = rectangle - root section: {symArea}");
         Equal(true, solids["symmetry"].All(tri => tri.All(p => p[1] == 0.0)), "the symmetry plane is y = 0");
+    }
+
+    private static void NegativeVolumeLog()
+    {
+        // The lines of run b3698f67's log.checkMesh (cfMesh configuration 1) that carry the gate's inputs. checkMesh
+        // prints "Minimum negative volume" instead of "Min volume" when a cell is inverted; that is the mesh to report.
+        const string log = """
+                cells:            2327908
+            Checking geometry...
+                Overall domain bounding box (-1.44 -4.5887455e-11 -1.4472) (3 3.15 1.44874)
+             ***Zero or negative cell volume detected.  Minimum negative volume: -2.2952864e-10, Number of negative volume cells: 1497
+                Mesh non-orthogonality Max: 175.09131 average: 9.3674444
+             ***Error in face pyramids: 11414 faces are incorrectly oriented.
+             ***Max skewness = 5726.7758, 3724 highly skew faces detected which may impair the quality of the results
+                Cell determinant (wellposedness) : minimum: 1.1814176e-11 average: 0.63172513
+                Face interpolation weight : minimum: 1.0058194e-05 average: 0.48170712
+            Failed 10 mesh checks.
+            """;
+        var s = OpenFoamMeshLog.ParseCheckMesh(log);
+        Equal(-2.2952864e-10, s.MinCellVolume, "the negative minimum volume is the measured minimum");
+        Equal(11414, s.InvalidFaces, "inverted face pyramids");
+        Equal(10, s.FailedChecks, "failed checks");
     }
 
     private static void EmitterCfMesh()
