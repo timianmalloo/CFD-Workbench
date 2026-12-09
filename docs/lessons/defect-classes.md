@@ -3498,3 +3498,68 @@ not added to every-push checks. This register remains an always-loaded control.
   - **Signature:** a commit whose message names an artifact the commit's stat does not contain. Or a chain `<producer>; ...; git commit` with no `&&` and no `set -e` between the producer and the commit.
   - **Why it survives:** the standing rule gates commits on `check-docs` with `&&`, but nothing gates a commit on the step that produced its subject. The docs gate passed, because the audit entry was valid.
   - **Control (rung: always-loaded practice, not yet automated):** a commit that depends on a producer goes in a script with `set -euo pipefail`, and the producer's output is checked (here `grep` for the ruling heading) before `git add`. `scratchpad/ruling-307.sh` is the shape. **Next control (a lead):** a commit-msg hook that refuses `docs(rulings): NNN` unless `docs/notes/rulings.md` is staged with a `### Ruling NNN` heading.
+
+## 2026-12-08 round - track B, W0 honest and accessible (Rulings 310 D2 and 314, FR-002, FR-004)
+
+- **Class (placeholder id DC-TBD-AI-APPLY-DROPS-OPS): AI apply silently drops approved ops.** The assistant's geometry
+  apply took a draft the user approved, applied what its own path could reach, and reported success. A dihedral
+  (elevation) op, an op on an eta with no point, and the LockChange op were skipped with no refusal. The commit held
+  fewer changes than the approval. Red at `9f2dfbbe`: `AiApply_ThreeOpsOnThreeCurves_EveryOpApplied` "the dihedral op
+  was not applied: point cv-2 stayed at 0".
+  - **Signature:** an apply loop with `continue` or a silent `default:` over a list of approved operations; a success
+    report that does not count the operations it applied against the operations it was given.
+  - **Instance fixed:** `AssistantEditPlanner.Plan` (`src/CfdWorkbench.Core/Assistant/AssistantEditPlanner.cs`) is a
+    pure function from the base bytes and the draft to the candidate bytes. It is all or nothing: the first op it
+    cannot apply refuses the whole edit with a code. `AuthoringSession.CommitAssistantEdit` commits once, on the base
+    the user saw. The report says "n of n changes".
+  - **Sweep:** `grep -rnE "\.(Operations|Ops)\b" src` at `8a9d224e` finds two readers of an approved op list: the
+    planner (`AssistantEditPlanner.cs:45`) and the consent dialog's lock lookup
+    (`AssistantConsentPreviewDialog.axaml.cs:419`), which only displays. No other loop applies a list of approved ops.
+    The dialog still shows a LockChange op that the planner now refuses (`AI-OP-UNSUPPORTED`): honest, but the user
+    learns it at apply, not at consent. That is a W4 follow-up.
+  - **Control (rung: automated check):** the `AiPlanner_*` checks (Core) and the `AiApply_*` checks
+    (`tests/CfdWorkbench.Desktop.Tests/AssistantApplyHonestTests.cs`, `--wave11-ai`). A mutant that stops after the
+    first op (`if (outcomes.Count > 0) break;`) is killed by 3 checks.
+
+- **Class (placeholder id DC-TBD-UIA-NO-NAME-OR-CHILDREN): controls with no UIA name or children.** A screen reader
+  saw the activity-rail buttons as "Avalonia.Controls.StackPanel", with no current item, and the notebook phase pill
+  with no current phase. In-process automation peers looked right, so in-process checks passed. Only an
+  out-of-process UIA client sees what assistive technology sees. A second instance was in the check itself: the
+  out-of-process reader stopped at depth 40, and the notebook's pill sits about 41 raw-view levels deep under the dock
+  host, so the read was silently short.
+  - **Signature:** a `Button` whose content is a panel and that has no `AutomationProperties.Name`; selection or phase
+    state shown only by a style class; a tree walk with a silent depth or count cap.
+  - **Instance fixed:** the 8 rail buttons carry `AutomationProperties.Name`; the active button and the current phase
+    label carry `AutomationProperties.ItemStatus` "current". The reader's caps are 256 levels and 20,000 elements,
+    and hitting one prints `UIACAP`, which fails the read.
+  - **Sweep:** the rail and the notebook phase strip. Other Desktop controls whose state is only a style class are not
+    swept here; the next step is a rule that lists `Classes.Set("active"` call sites without a matching ItemStatus.
+  - **Control (rung: automated check):** `UiaOutOfProcess_RailActiveItem_ReportsCurrent_EveryItemNamed` and
+    `UiaOutOfProcess_NotebookPhasePill_ReportsCurrent` (`tests/CfdWorkbench.Desktop.Tests/UiaCurrentStateTests.cs`,
+    `--uia-probe`) read the tree with UIAutomationClient from a second process. Red at `56f8581a` (rail) and
+    `2b6b3094` (pill); a mutant that removes the pill label's ItemStatus is killed.
+
+- **Class (placeholder id DC-TBD-COUNT-READ-AFTER-THE-EVENT, sibling of VIEW-READ-AFTER-A-FIXED-PUMP-WHILE-A-LANDING-HOPS-THE-POOL).**
+  A check snapshots an event counter, then waits for the counter to pass the snapshot as the sign that the event
+  happened. When the event lands before the snapshot, the wait never ends. The fixed-pump sibling reads too early;
+  this one reads too late. Signature: `int n = counter; WaitUntil(() => counter > n)` after a pump that can run the
+  event (`LandAboveInput`, `Settle`, `PumpToCompletion`).
+  - **Instance:** `SectionStep_CheckingBroadcast_RefusedUndoRedoNoOp` (b) (`SectionEditorTests.cs`, track AC, Ruling
+    307) read `published.Broadcasts` after the refused step's `LandAboveInput`. The refused step starts a re-check,
+    which can land inside that pump. The coordinator measured it on main with B's merge: 5 of 5 FAIL filtered alone,
+    1 of 2 FAIL as `--part=3/3`. On track A's tree it was 1 of 3 FAIL, so it predates track B. B's diff does not touch
+    the section-step path.
+  - **Probe (uncommitted, 3 runs):** on the passing runs, line 553 saw `broadcasts=6 sameAssessment=True status='Checking
+    section geometry.'`. On the failing run it saw `broadcasts=7 sameAssessment=False status='Surfaces no longer
+    cross...'`: the re-check had already landed.
+  - **Red:** forcing the order (wait for the landing, then take the count) failed 3 of 3 with "Section editor state
+    did not settle".
+  - **Fix:** the check waits on the landing itself, `!ReferenceEquals(c.Section!.Assessment, before.Assessment)`. The
+    refusal restores the old assessment object and the re-check writes a new one, so the condition holds whatever the
+    order. Green: 20 of 20 filtered alone; 3 of 3 `--section-editor --part=3/3` (74 PASS, 0 FAIL each).
+  - **Sweep:** `grep -nE "\(\) => [^;]*\.[A-Za-z]+ (>|!=) [a-z][A-Za-z]*\)" tests/CfdWorkbench.Desktop.Tests/*.cs` finds
+    one other wait on a counter passing a local snapshot: `ControllerSectionTests.cs:622` (`PreviewLandings > landed`).
+    It is safe, because it takes the snapshot at :619, before the `PreviewReplace` that causes the landing. The sweep
+    covers the `x.Count > local` shape only; a snapshot compared through a helper is not covered.
+  - **Control (rung: convention; next rung: a check-docs rule):** wait on the state the event writes, or take the
+    snapshot before the action that can cause the event, never after a pump.

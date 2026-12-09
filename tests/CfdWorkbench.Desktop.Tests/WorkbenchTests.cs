@@ -65,6 +65,10 @@ internal static class DesktopHarness
         if (args is [var probeMode] && probeMode.StartsWith(CfdWorkbench.Desktop.Tests.VerticesLifetimeProbe.Mode + "=", StringComparison.Ordinal))
             Environment.Exit(CfdWorkbench.Desktop.Tests.VerticesLifetimeProbe.RunArm(probeMode[(probeMode.IndexOf('=') + 1)..]));
 
+        // FR-004 (G10): the out-of-process UIA reader a --uia-probe check launches; no Avalonia, no check, no suite.
+        if (args is [CfdWorkbench.Desktop.Tests.UiaCurrentStateTests.ReaderMode, var readHwnd])
+            Environment.Exit(CfdWorkbench.Desktop.Tests.UiaCurrentStateTests.ReaderMain(readHwnd));
+
         // Ruling 184: report the scale and nothing else (no check, no suite). Listed in no Spawn call and no ring.
         if (args is ["--scale-diagnostic"])
         {
@@ -795,7 +799,7 @@ namespace CfdWorkbench.Desktop.Tests
 
         /// <summary>
         /// Ruling 177 (2) / 182: the in-process scale a window check ran at, printed once per mode before its first check, on pass as
-        /// well as fail. A probe window gives the scale the checks' own windows get; the line reads the same on the Mac and the PC.
+        /// well as fail. A probe window gives the scale the checks' own windows get; the line reads the same on every machine.
         /// </summary>
         public static void PrintScaleContext(string mode)
         {
@@ -1105,7 +1109,7 @@ namespace CfdWorkbench.Desktop.Tests
         /// <summary>
         /// The child-slot count and where it came from. CFD_DESKTOP_SLOTS (1..modes, else ArgumentException, never clamped) beats
         /// CFD_DESKTOP_SLOTS_BASELINE (a host's limit.desktop_slots value; tools/run-tests.sh clears it; capped at the mode count),
-        /// which beats the Mac-tuned ProcessorCount * 5 / 8.
+        /// which beats the laptop-tuned ProcessorCount * 5 / 8.
         /// </summary>
         public static (int Slots, string Source) ResolveSlots(Func<string, string?> env, int cpus, int modeCount)
         {

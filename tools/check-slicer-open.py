@@ -29,7 +29,7 @@ What it does:
 
 Exit 0: every installed slicer passed, or none is installed (NOT ASSESSED). Exit 1: a file failed, the negative control was
 clean, or the fixtures could not be written. The tolerances are fixed here and are not options: a failure is reported, not tuned.
-`assume:` the slicers' `--info` output is the one PrusaSlicer 2.9.4 and OrcaSlicer 2.3.2 print on macOS (confirmed there); the
+`assume:` the slicers' `--info` output is the one PrusaSlicer 2.9.4 and OrcaSlicer 2.3.2 print (confirmed on another host); the
 Windows paths below are the installers' defaults and are unverified. Breaks if false: a slicer is reported NOT ASSESSED or a
 broken file is read as clean (the negative control catches the second).
 """
@@ -63,10 +63,8 @@ INFO_TIMEOUT_SECONDS = 180
 CLEAN_KEYS = {"size_x", "size_y", "size_z", "min_x", "min_y", "min_z", "max_x", "max_y", "max_z",
               "number_of_facets", "manifold", "number_of_parts", "volume"}
 SLICERS = {
-    "PrusaSlicer": ("CFDW_PRUSASLICER", ["/Applications/PrusaSlicer.app/Contents/MacOS/PrusaSlicer",
-                                         r"C:\Program Files\Prusa3D\PrusaSlicer\prusa-slicer-console.exe"]),
-    "OrcaSlicer": ("CFDW_ORCASLICER", ["/Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer",
-                                       r"C:\Program Files\OrcaSlicer\orca-slicer.exe"]),
+    "PrusaSlicer": ("CFDW_PRUSASLICER", [r"C:\Program Files\Prusa3D\PrusaSlicer\prusa-slicer-console.exe"]),
+    "OrcaSlicer": ("CFDW_ORCASLICER", [r"C:\Program Files\OrcaSlicer\orca-slicer.exe"]),
 }
 
 

@@ -62,7 +62,7 @@ public static class SaveBlockedDialogTests
     private static Button[] Buttons(Window dialog) => dialog.GetLogicalDescendants().OfType<Button>().ToArray();
     private static string[] Labels(Window dialog) => Buttons(dialog).Select(button => (string)button.Content!).ToArray();
     private static string[] Ordered(params string[] windowsOrder) =>
-        OperatingSystem.IsMacOS() ? [windowsOrder[^1], ..windowsOrder[..^1].Reverse()] : windowsOrder;
+        windowsOrder;
     private static string[] Texts(Window dialog) => dialog.GetLogicalDescendants().OfType<TextBlock>()
         .Where(tb => tb.FindLogicalAncestorOfType<Button>() is null)
         .Select(text => text.Text ?? "").ToArray();
@@ -256,7 +256,7 @@ public static class SaveBlockedDialogTests
         var saves = new List<(string Path, string? Hash)>();
         var controller = new WorkbenchController(session => new RecordingStore(new ProjectStore(session), (target, request) => saves.Add((target, request.ExpectedDiskSha256)),
             () => { File.AppendAllText(path, "\n"); CrashLeft(folder); })); // another writer changes the file during the Clear, and the leftover is created again, so the retry is blocked again
-        var window = new MainWindow(new PreferenceStore(TestTemp.NewDirectory("retry-once-prefs-"), () => new ProjectStore()), null, controller);
+        var window = new MainWindow(new PreferenceStore(TestTemp.NewDirectory("retry-once-prefs-"), () => new ProjectStore()), controller);
         try
         {
             window.Show();

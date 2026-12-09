@@ -3,7 +3,7 @@
 On-demand tool (Ruling 157). It is in no ring and no gate. It measures; it does not assert.
 
 `.NET` forwards `Math.Sin/Cos/Tan/Atan2/Exp/Log/Pow` to the platform C runtime, which may differ in the last bit between
-macOS, Windows and Linux. The probe simulates that on one machine: it wraps chosen `Math.*` calls so each returns the next
+Windows ARM64 and x64. The probe simulates that on one machine: it wraps chosen `Math.*` calls so each returns the next
 double up (+1 ulp), then you run the tests and read what moved.
 
 ## Files

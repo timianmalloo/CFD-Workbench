@@ -51,6 +51,9 @@ public static class Wave11AiUiTests
 
     public static void Run()
     {
+        AssistantApplyHonestTests.Run();
+        TextFieldContrastTests.Run();
+        NotebookTakeoffCellTests.Run();
         DesktopChecks.Check("AssistantSettingsDialog_KeySaveRemoveNoRestart_Ai06EvalLockout_DialogChrome200Pct", CheckSettingsDialogAndAi06);
         DesktopChecks.Check("AllSevenAreas_LoopbackByokRoundTrip_ConsentPreview_ExportNoAction_ExperimentZeroRun", CheckAllSevenAreasLoopback);
         DesktopChecks.Check("ThemeBrushes_LightDarkHighContrast_Wave10AndWave11Surfaces", CheckThemeBrushesWave10AndWave11);
@@ -311,8 +314,10 @@ public static class Wave11AiUiTests
 
             string acceptedBeforeCad = controller.AcceptedSource;
             string baseId = controller.Inspection!.Authored.Binding.AcceptedId ?? "";
+            // FR-002: a delta names the point at its eta (it never snaps), and a lock is refused until the DSL carries it.
+            string trailingEta = AssistantApplyHonestTests.MovablePoint(controller.CurveFor("trailing")!).Eta.ToString("R", CultureInfo.InvariantCulture);
             server.EnqueueJson(
-                $$"""{"kind":"geometry-edit","baseAcceptedId":"{{baseId}}","edits":[{"op":"ChannelDelta","channel":"trailing","eta":0.5,"deltaValue":-0.002,"unit":"m"},{"op":"LockChange","channel":"trailing","vertexIndex":1,"locked":true}],"provenance":[{"fieldName":"trailing@0.5","tag":"Stated","valueDisplay":"-2 mm","reason":"User asked to narrow mid-span chord"}]}""",
+                $$"""{"kind":"geometry-edit","baseAcceptedId":"{{baseId}}","edits":[{"op":"ChannelDelta","channel":"trailing","eta":{{trailingEta}},"deltaValue":-0.002,"unit":"m"}],"provenance":[{"fieldName":"trailing@0.5","tag":"Stated","valueDisplay":"-2 mm","reason":"User asked to narrow mid-span chord"}]}""",
                 inputTokens: 110, outputTokens: 90);
 
             var cadPrepared = Pump(controller.Assistant.PreparePreviewAsync(
@@ -327,8 +332,6 @@ public static class Wave11AiUiTests
             var cadCommit = Pump(controller.ApplyAssistantGeometryEditAsync(cadExec.Validation!.GeometryEdit!));
             Require(cadCommit is CommitOutcome.Committed, $"CAD Accept/Apply failed: {cadCommit}");
             Require(controller.AcceptedSource != acceptedBeforeCad, "CAD Accept/Apply must update accepted geometry");
-            Require(controller.LastAssistantLockSources.Any(s => s.Contains("assistant-proposal prop-cad-1", StringComparison.Ordinal)),
-                "CAD Accept/Apply must record assistant-proposal <id> lock source");
 
             // Undo in exactly 1 step restores pre-edit AcceptedSource!
             controller.Undo();
@@ -486,7 +489,7 @@ public static class Wave11AiUiTests
                 Require(!bodyScroller.IsVisualAncestorOf(noAssistNote),
                     "R2-31 (C9.1): NoAssistantNoteText must sit in footer-left slot outside BodyScrollViewer");
                 Require(!footerButtons.IsVisualAncestorOf(noAssistNote),
-                    "C9.1: NoAssistantNoteText must be a sibling of FooterButtons (never inside FooterButtons, which clears children on macOS)");
+                    "C9.1: NoAssistantNoteText must be a sibling of FooterButtons (never inside FooterButtons)");
                 Require(ReferenceEquals(noAssistNote.Parent, footerButtons.Parent) &&
                         Grid.GetColumn(noAssistNote) == 0 && Grid.GetColumn(footerButtons) == 1,
                     "C9.1: NoAssistantNoteText must sit in Grid Col 0 beside FooterButtons in Grid Col 1");

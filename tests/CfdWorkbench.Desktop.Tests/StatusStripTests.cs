@@ -230,7 +230,7 @@ public static class StatusStripTests
             double chord = import.Stations.Max(index =>
                 Placement.Frame(controller.Section.Draft.Bytes, controller.Inspection!.Authored.Assignments[index].Eta).ChordMeters);
             string fit = (import.MaxResidual * chord * 1e6).ToString("0.00", CultureInfo.InvariantCulture);
-            string undo = OperatingSystem.IsMacOS() ? "⌘Z" : "Ctrl+Z";
+            string undo = "Ctrl+Z";
             string expected = $"Replaced Root and Tip with NACA 0012. Fit {fit} µm (limit 10 µm). {undo} puts the old section back.";
             if (text != expected)
                 throw new InvalidOperationException("replace report: " + text);

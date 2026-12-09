@@ -1101,12 +1101,18 @@ public partial class ModelArea : UserControl
             if (dlg.Accepted && dlg.ExecutionResult?.Validation?.GeometryEdit is { } edit)
             {
                 var commit = await controller.ApplyAssistantGeometryEditAsync(edit);
-                CadAssistantBar.ShowFeedback(commit is CommitOutcome.Committed c
-                    ? c.Report
-                    : (commit as CommitOutcome.Refused)?.Copy ?? "Geometry edit not applied.");
+                CadAssistantBar.ShowFeedback(AssistantApplyFeedback(commit));
             }
         }
     }
+
+    /// <summary>The CAD assistant bar's line after Accept (FR-002): the report, or the refusal's copy with its typed code.</summary>
+    internal static string AssistantApplyFeedback(CommitOutcome commit) => commit switch
+    {
+        CommitOutcome.Committed committed => committed.Report,
+        CommitOutcome.Refused refused => $"{refused.Copy} ({refused.Code})",
+        _ => "Geometry edit not applied."
+    };
 
     public void HideAlertBand()
     {

@@ -140,10 +140,10 @@ public sealed class ShellHost : Grid
     public Func<Task<string?>>? ShowSaveDialog { get; set; }
     private string? failedPath;
 
-    /// <summary>The in-window menu bar (ADR-0009 S1): null on macOS, where the system menu bar shows the same table.</summary>
+    /// <summary>The in-window menu bar (ADR-0009 S1): set when the shell builds it.</summary>
     public NativeMenuBar? MenuBar { get; private set; }
 
-    /// <summary>The bar's F10 / Escape handler (WFX2): set with the bar, null on macOS.</summary>
+    /// <summary>The bar's F10 / Escape handler (WFX2): set with the bar.</summary>
     public MenuBarKeys? MenuKeys { get; internal set; }
 
     /// <summary>
@@ -2264,10 +2264,7 @@ public sealed class ShellHost : Grid
         }
         try
         {
-            var start = OperatingSystem.IsWindows()
-                ? new System.Diagnostics.ProcessStartInfo("explorer.exe") { ArgumentList = { "/select," + path } }
-                : new System.Diagnostics.ProcessStartInfo(OperatingSystem.IsMacOS() ? "open" : "xdg-open") { ArgumentList = { "-R", path } };
-            if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsWindows()) { start.ArgumentList.Clear(); start.ArgumentList.Add(Path.GetDirectoryName(path) ?? "."); }
+            var start = new System.Diagnostics.ProcessStartInfo("explorer.exe") { ArgumentList = { "/select," + path } };
             using var process = System.Diagnostics.Process.Start(start);
         }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)

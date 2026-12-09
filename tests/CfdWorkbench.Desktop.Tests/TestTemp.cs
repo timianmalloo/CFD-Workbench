@@ -1,7 +1,7 @@
 namespace CfdWorkbench.Desktop.Tests;
 
 /// <summary>The one scratch root every Desktop test uses. The project store refuses a path with a symlinked
-/// component by design, and macOS's default TMPDIR (/var/folders/...) sits under the /var link, so a raw
+/// component by design, and a temp root can sit under a link, so a raw
 /// <c>Path.GetTempPath()</c> passes only inside tools/run-tests.sh's exported TMPDIR. This resolves every link in
 /// the root, so a harness gives the same result alone as in the ring; production still refuses linked paths.
 /// Same alias fix as <c>LayoutFileTests.Root()</c> (EVID-TARGET-IDENTITY, docs/lessons/defect-classes.md).</summary>

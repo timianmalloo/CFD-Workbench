@@ -108,7 +108,7 @@ internal static class SectionLibraryTests
         Check("Library_UnprovedPlatform_RefusedNothingSaved", () =>
         {
             string root = NewRoot();
-            var library = new SectionLibrary(root, () => new ProjectStore(new StoreHooks { PublicationError = OperatingSystem.IsWindows() ? 50 : 45 }));   // ERROR_NOT_SUPPORTED / Darwin ENOTSUP
+            var library = new SectionLibrary(root, () => new ProjectStore(new StoreHooks { PublicationError = 50 }));   // ERROR_NOT_SUPPORTED
             Refuses("DOC-UNSUPPORTED-PERSISTENCE", () => library.Save("No file", Block(), Origin));
             Equal(0, Directory.GetFiles(root).Length);
         });
@@ -121,10 +121,9 @@ internal static class SectionLibraryTests
         });
         Check("Library_UserFileHeldReader_SurvivesReplaceByRename", () =>
         {
-            // POSIX ignores share modes, so this passes on macOS even with FileShare.Read; on Windows the replace
-            // fails (Win32 32) unless the reader shares Delete (Ruling 145 (1)). The replace is the host's rename: POSIX
-            // rename on macOS, and on Windows the product primitive (handle-relative POSIX-semantics rename), because
-            // File.Move there is MoveFileEx, which is not the product's replace (Ruling 167 (a)).
+            // The replace fails (Win32 32) unless the reader shares Delete (Ruling 145 (1)). The replace is the product
+            // primitive (handle-relative POSIX-semantics rename), because File.Move is MoveFileEx, which is not the
+            // product's replace (Ruling 167 (a)).
             string root = NewRoot(), path = Path.Combine(root, "held.foil"), next = Path.Combine(root, "next.tmp");
             File.WriteAllBytes(path, [1, 2, 3]);
             using (var held = UserFile.OpenRead(path))

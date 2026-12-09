@@ -93,13 +93,6 @@ internal static class PreferenceStoreTests
             Equal(false, Directory.Exists(link));
         }
         else Console.WriteLine("NOT ASSESSED directory-link: the junction command is checked on a Windows host only");
-        if (!OperatingSystem.IsWindows())
-        {
-            string real = LayoutFileTests.Root(), made = Path.Combine(LayoutFileTests.Root(), "alias");
-            Equal(true, TestLinks.TryDirectoryLink(made, real, windows: false, _ => throw new InvalidOperationException("macOS must not shell out")));
-            Equal(true, new DirectoryInfo(made).LinkTarget is not null);
-        }
-        else Console.WriteLine("NOT ASSESSED directory-link: the symbolic-link branch is checked on a non-Windows host only");
     }
 
     private static void Absent()
@@ -965,8 +958,8 @@ internal static class PreferenceStoreTests
 
     // Ruling 206 O2 / 207: where ProjectStore.Supported() is false (a platform with no store, for example Linux) the view
     // settings last the session only. A check that expects a restart to restore them asserts that designed behaviour instead.
-    // The host decides by asking the real store, never by an OS flag (TEST-FOREIGN-OS-BRANCH); a macOS arm64 host that reports
-    // unsupported is a broken probe, so it throws rather than quietly taking the Windows branch.
+    // The host decides by asking the real store, never by an OS flag (TEST-FOREIGN-OS-BRANCH); a host that reports
+    // unsupported takes the session-only branch.
     private static readonly Lazy<bool> storeSupported = new(() =>
     {
         using var store = new ProjectStore();
@@ -974,8 +967,6 @@ internal static class PreferenceStoreTests
             new SaveRequest([1], null, Guid.NewGuid().ToString("D"))).GetAwaiter().GetResult().Code;
         if (code == "OK") return true;
         if (code != "DOC-UNSUPPORTED-PERSISTENCE") throw new InvalidOperationException("store support probe: " + code);
-        if (OperatingSystem.IsMacOS() && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64)
-            throw new InvalidOperationException("the store reported unsupported on macOS arm64; the probe is wrong, not the host");
         Console.WriteLine("NOT ASSESSED view-settings persistence: this host has no project store (Ruling 206 O2); the session-only behaviour is asserted instead");
         return false;
     });

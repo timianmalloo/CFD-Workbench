@@ -1277,30 +1277,29 @@ public static class ShellWindowTests
                 throw new InvalidOperationException("New foil is disabled after the controller seam joined");
             var edit = menu.Items.OfType<NativeMenuItem>().Single(item => Equals(item.Header, "Edit"));
             var undo = edit.Menu!.Items.OfType<NativeMenuItem>().Single(item => Equals(item.Header, "Undo"));
-            var expectedModifier = OperatingSystem.IsMacOS() ? Avalonia.Input.KeyModifiers.Meta : Avalonia.Input.KeyModifiers.Control;
+            var expectedModifier = Avalonia.Input.KeyModifiers.Control;
             if (undo.Gesture?.Key != Avalonia.Input.Key.Z || undo.Gesture.KeyModifiers != expectedModifier)
                 throw new InvalidOperationException("Native undo shortcut does not match the platform");
         });
 
         DesktopChecks.Check("KeyBindings_MenuGesture_NotBound", () =>
         {
-            // macOS: the system menu owns the gesture, so a window binding would fire twice. Elsewhere (W-1) the in-window menu's
-            // gestures are bound on the window, each once (WindowsShell_EveryTableGesture_FiresItsCommandOnce presses them).
+            // The in-window menu's gestures are bound on the window, each once (WindowsShell_EveryTableGesture_FiresItsCommandOnce presses them).
             var window = new MainWindow();
-            try { AssertMenuGestureBinding(window, OperatingSystem.IsMacOS()); }
+            try { AssertMenuGestureBinding(window); }
             finally { window.Close(); }
         });
 
         DesktopChecks.Check("KeyBindings_MenuGesture_BoundOnceWhenBuiltTheWindowsWay", () =>
         {
-            // The off-macOS branch of the check above, run here on any host: a window wired as MainWindow wires it off macOS.
+            // A window wired the way MainWindow wires it.
             using var controller = new WorkbenchController();
             var host = new ShellHost(controller);
             var window = new Window { Content = host, Width = 1280, Height = 800 };
             try
             {
-                NativeMenuBuilder.ShowInWindow(window, host, NativeMenuBuilder.BuildMenu(window, onAction: _ => { }, macOS: false));
-                AssertMenuGestureBinding(window, macOS: false);
+                NativeMenuBuilder.ShowInWindow(window, host, NativeMenuBuilder.BuildMenu(window, onAction: _ => { }));
+                AssertMenuGestureBinding(window);
             }
             finally { window.Close(); }
         });
@@ -3738,17 +3737,15 @@ public static class ShellWindowTests
             throw new InvalidOperationException(label + " " + actual.ToString("G6") + " vs " + expected.ToString("G6"));
     }
 
-    private static void AssertMenuGestureBinding(Window window, bool macOS)
+    private static void AssertMenuGestureBinding(Window window)
     {
-        var exported = CommandTable.Rows.Select(row => NativeMenuBuilder.ParseGesture(row.Gesture, macOS))
+        var exported = CommandTable.Rows.Select(row => NativeMenuBuilder.ParseGesture(row.Gesture))
             .Where(gesture => gesture is not null).Select(gesture => gesture!).DistinctBy(gesture => (gesture.Key, gesture.KeyModifiers)).ToArray();
         if (exported.Length == 0)
             throw new InvalidOperationException("Command table exported no menu gestures");
         var counts = exported.ToDictionary(gesture => gesture, gesture => window.KeyBindings.Count(binding =>
             binding.Gesture is { } bound && bound.Key == gesture.Key && bound.KeyModifiers == gesture.KeyModifiers));
-        if (macOS && counts.Any(pair => pair.Value > 0))
-            throw new InvalidOperationException("A native menu gesture was also bound on the window");
-        var wrong = counts.Where(pair => !macOS && pair.Value != 1).Select(pair => $"{pair.Key} x{pair.Value}").ToArray();
+        var wrong = counts.Where(pair => pair.Value != 1).Select(pair => $"{pair.Key} x{pair.Value}").ToArray();
         if (wrong.Length > 0)
             throw new InvalidOperationException("Menu gestures not bound exactly once on the window: " + string.Join(", ", wrong));
     }
@@ -3770,8 +3767,8 @@ public static class ShellWindowTests
 
     /// <summary>A non-symlinked scratch path under the harness's temp root — TMPDIR under
     /// <c>tools/run-tests.sh</c> and under the readiness gate, the OS default otherwise — never
-    /// a repo-relative path, so a scratch fixture does not depend on where the binary runs. macOS
-    /// aliases /tmp to /private/tmp; the store refuses symlinked paths, so resolve the alias the
+    /// a repo-relative path, so a scratch fixture does not depend on where the binary runs. The
+    /// store refuses symlinked paths, so resolve any alias the
     /// same way <c>tools/run-tests.sh</c> and <c>LayoutFileTests.Root()</c> do.</summary>
     private static string ScratchPath(string name)
     {
@@ -3781,7 +3778,7 @@ public static class ShellWindowTests
     /// <summary>The Desktop example fixture, linked into the test output by the .csproj Content
     /// item — read from AppContext.BaseDirectory so it does not depend on where the binary runs.</summary>
     // Intent of the Telemetry_MarkerInjection case: a marker that sits in a file name, and in a second shape whose path text carries a
-    // backslash, must reach neither telemetry nor stderr. On macOS a backslash is a legal file-name character, so the second shape is
+    // backslash, must reach neither telemetry nor stderr. On a POSIX host a backslash is a legal file-name character, so the second shape is
     // one name with a backslash in it. On Windows a backslash is a separator, so the second shape is the marker inside a real "win"
     // subfolder (the folder is created). Pure of the host OS: the flag selects the shape, so both shapes run on any host.
     private static string[] CopyMarkerFiles(string root, string marker, string source, bool backslashIsSeparator)
@@ -3916,7 +3913,7 @@ public static class ShellWindowTests
         return backing ?? throw new InvalidOperationException("No proven opaque backing for rendered text");
     }
 
-    // Ruling 221 diagnostic, off unless CFD_DIAG_SCROLL=1 (prints) or CFD_DIAG_FORCE_SCALE=<factor> (Mac emulation of a
+    // Ruling 221 diagnostic, off unless CFD_DIAG_SCROLL=1 (prints) or CFD_DIAG_FORCE_SCALE=<factor> (emulation of a
     // Windows display scale). With both unset the matrix behaves and prints exactly as before. No paths or host names.
     private static bool DiagScroll => Environment.GetEnvironmentVariable("CFD_DIAG_SCROLL") == "1";
 

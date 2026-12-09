@@ -1,6 +1,6 @@
 """tools/run-tests.sh names the failed tests even when dotnet test colour-codes its output (CI does).
 
-2026-12-03: a macOS CI run failed one Core check and printed no test name, because the failure printout matched
+2026-12-03: a CI run failed one Core check and printed no test name, because the failure printout matched
 "^failed " against lines that begin with an ANSI colour code. This runs the script's own helper functions, cut from the
 script by name, against a colour-coded fixture.
 """

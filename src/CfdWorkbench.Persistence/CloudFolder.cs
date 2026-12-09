@@ -61,7 +61,7 @@ public static class CloudFolder
 
     public static FolderLocation Classify(string folder)
     {
-        if (!OperatingSystem.IsWindows()) return FolderLocation.Local; // the rule is a Windows rule: macOS uses its own save panel
+        if (!OperatingSystem.IsWindows()) return FolderLocation.Local; // the rule is a Windows rule
         return Classify(folder, Environment.GetEnvironmentVariable, ReadAttributes);
     }
 

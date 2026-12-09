@@ -70,12 +70,8 @@ public sealed partial class View3d : Panel
     private const double TriadLeft = 10, TriadRise = 92, TriadWidth = 62, TriadHeight = 56, TriadAxis = 20;
     private const double OverlayFontSize = 11;
 
-    /// <summary>The 3D view's OS-branched help text (§11.4, F-39): the instructions are its help, never its name.</summary>
-    public static string HelpTextFor(bool macOS) => macOS
-        ? "Option arrows orbit. Shift arrows pan here; in the elevations they move a point 1 mm. Command equals zooms. F fits the selection. Home returns to Iso."
-        : "Alt arrows orbit. Shift arrows pan here; in the elevations they move a point 1 mm. Ctrl equals zooms. F fits the selection. Home returns to Iso.";
-
-    public static string HelpText => HelpTextFor(OperatingSystem.IsMacOS());
+    /// <summary>The 3D view's help text (§11.4, F-39): the instructions are its help, never its name.</summary>
+    public const string HelpText = "Alt arrows orbit. Shift arrows pan here; in the elevations they move a point 1 mm. Ctrl equals zooms. F fits the selection. Home returns to Iso.";
 
     /// <summary>The caption plate starts right of the triad plate, as the mockup draws it.</summary>
     public static readonly Thickness CaptionMargin = new(TriadLeft + TriadWidth + 6, 0, 8, 6);
@@ -621,23 +617,22 @@ public sealed partial class View3d : Panel
 
     /// <summary>
     /// Classifies wheel events as trackpad pan vs mouse-wheel zoom (F-39): horizontal scroll always pans;
-    /// fractional vertical-only deltas pan only on macOS trackpads so Windows smooth-scroll mice zoom reliably.
+    /// a vertical-only delta zooms, so Windows smooth-scroll mice zoom reliably.
     /// </summary>
-    public static bool IsTrackpadPan(Vector delta, bool macOS) =>
-        delta.X != 0 || (macOS && delta.Y != Math.Round(delta.Y));
+    public static bool IsTrackpadPan(Vector delta) => delta.X != 0;
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
         if (Camera is not { } camera) return;
-        bool trackpad = IsTrackpadPan(e.Delta, OperatingSystem.IsMacOS());
+        bool trackpad = IsTrackpadPan(e.Delta);
         Navigate(trackpad
             ? camera.Pan(e.Delta.X * TrackpadPanPixels, e.Delta.Y * TrackpadPanPixels, Bounds.Size)
             : camera.ZoomAbout(e.GetPosition(this), Math.Pow(WheelZoomBase, e.Delta.Y), Bounds.Size), announce: false);
         e.Handled = true;
     }
 
-    /// <summary>Trackpad pinch (macOS magnify) zooms about the pointer.</summary>
+    /// <summary>Trackpad pinch (the touchpad magnify gesture) zooms about the pointer.</summary>
     private void OnMagnify(object? sender, PointerDeltaEventArgs e)
     {
         if (Camera is not { } camera) return;

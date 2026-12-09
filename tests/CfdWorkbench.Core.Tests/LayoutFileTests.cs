@@ -23,7 +23,7 @@ internal static class LayoutFileTests
     }
 
     // Class JSON-NEWLINE-PLATFORM (docs/lessons/defect-classes.md): an indented JSON writer takes Environment.NewLine, which is
-    // "\r\n" on Windows, so its bytes (hashed, compared, saved) differ from macOS. Environment.NewLine cannot be forced here, so
+    // "\r\n" on Windows, so its bytes (hashed, compared, saved) differ from a "\n" host. Environment.NewLine cannot be forced here, so
     // the control is structural: every source file that indents JSON must pin NewLine to "\n", and the pinned options say so.
     private static void IndentedWritersPinLf([System.Runtime.CompilerServices.CallerFilePath] string here = "")
     {
@@ -360,7 +360,7 @@ internal static class LayoutFileTests
 }
 
 /// <summary>The one scratch root every Core test uses. The project store refuses a path with a symlinked
-/// component by design, and macOS's default TMPDIR (/var/folders/...) sits under the /var link, so a raw
+/// component by design, and a temp root can sit under a link, so a raw
 /// <c>Path.GetTempPath()</c> passes only inside tools/run-tests.sh's exported TMPDIR. This resolves every link in
 /// the root, so a harness gives the same result alone as in the ring; production still refuses linked paths.
 /// The same helper sits in each test project (TEST-TMP-ALIAS, docs/lessons/defect-classes.md). It lives in this file because the
@@ -398,7 +398,7 @@ internal static class TestTemp
 /// <summary>The one place a Core test makes a link. <c>File.CreateSymbolicLink</c> and <c>Directory.CreateSymbolicLink</c> need a
 /// privilege on Windows (IOException "A required privilege is not held"). A directory link there is a junction, which needs none; a
 /// file link has no junction equivalent, so when the host refuses it the case is NOT ASSESSED, said out loud, never a silent pass.
-/// macOS always makes the real symbolic link, and a failure there is a failure. The same helper sits in each test project
+/// The same helper sits in each test project
 /// (TEST-FOREIGN-OS-BRANCH, docs/lessons/defect-classes.md); <c>SelfLaunchTests.NoBareSymbolicLinkOutsideTestLinks</c> keeps it the only caller.</summary>
 internal static class TestLinks
 {

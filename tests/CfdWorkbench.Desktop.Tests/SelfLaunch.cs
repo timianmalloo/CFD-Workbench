@@ -197,8 +197,8 @@ public static class SelfLaunchTests
         if (offenders.Count > 0) throw new Exception("use SelfLaunch.StartInfo in " + string.Join(", ", offenders));
     }
 
-    // Defect class TEST-TMP-ALIAS (docs/lessons/defect-classes.md): the store refuses a symlinked path and macOS's default TMPDIR is
-    // under the /var link, so a test that takes the raw system temp directory or temp-file name fails outside
+    // Defect class TEST-TMP-ALIAS (docs/lessons/defect-classes.md): the store refuses a symlinked path and a temp root can be
+    // under a link, so a test that takes the raw system temp directory or temp-file name fails outside
     // tools/run-tests.sh's exported TMPDIR. The file that defines a project's `static class TestTemp` is the one place that may call them (Core keeps it in LayoutFileTests.cs, a store test file: tools/store_subset.py). Scans the Desktop, Core
     // and Cli test projects (Analysis tests have no raw temp site). Ring: fast (every join), ~15 ms.
     private static void NoRawTempPath([CallerFilePath] string self = "")
@@ -250,7 +250,7 @@ public static class SelfLaunchTests
     // needs a link goes through `TestLinks` (one per test project, like `TestTemp`): a junction for a directory, NOT ASSESSED for a
     // file link the host may not make. The file that defines `static class TestLinks` is the one place that may call it.
     // ProjectStoreTests.cs is exempt: its Run() hands off to WindowsProjectStoreTests on Windows before any check registers
-    // (ProjectStoreTests.cs:12), so its link checks run on macOS only. Ring: fast (every join), ~15 ms.
+    // (ProjectStoreTests.cs:12), so its link checks never run. Ring: fast (every join), ~15 ms.
     private static void NoBareSymbolicLinkOutsideTestLinks([CallerFilePath] string self = "")
     {
         var tests = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(self)!, ".."));

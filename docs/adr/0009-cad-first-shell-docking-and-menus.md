@@ -2,7 +2,7 @@
 id: adr-0009-cad-first-shell
 title: "ADR-0009: the CAD-first shell uses Dock for Avalonia 11.3.12.1 with OS-window floats, Avalonia NativeMenu, one command table and our own layout file"
 type: adr
-status: proposed
+status: accepted
 owner: "@timianmalloo"
 phase: architecture — spec 1.6 (CAD-first)
 tags: [desktop, avalonia, docking, dock, nativemenu, layout, preferences, adr, ux-31, ux-32]
@@ -26,7 +26,7 @@ review-suggested:
 
 # ADR-0009: CAD-first shell — docking, menus, commands and layout
 
-- **Status:** Proposed (architect council 2026-09-26)
+- **Status:** Accepted by Ruling 52 (`docs/notes/rulings.md`), with its two recorded deviations; proposed by the architect council 2026-09-26
 - **Date:** 2026-09-26
 - **Deciders:** the operator (UX-31/32, float option (a)), Native Desktop lens, Data & Persistence (layout file),
   Security (dependency)

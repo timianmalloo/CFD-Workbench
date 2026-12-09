@@ -2,7 +2,7 @@
 id: adr-0007-edit-transactions
 title: "ADR-0007: one multi-step section draft per section-editor visit; a workspace gesture commits at its end; catalog Replace is a draft step"
 type: adr
-status: proposed
+status: accepted
 owner: "@timianmalloo"
 phase: architecture — spec 1.6 (CAD-first)
 tags: [authoring-session, draft, undo, section-editor, gesture, catalog, adr, dr-4, dr-6]
@@ -25,7 +25,7 @@ review-suggested:
 
 # ADR-0007: section draft, gesture commit and catalog Replace
 
-- **Status:** Proposed (architect council 2026-09-26). **Amendment 1 accepted by the Owner on 2026-10-03** (no step count in the section receipt; see the end of this ADR). The Coordinator records the Ruling in `docs/notes/rulings.md`.
+- **Status:** Accepted by Ruling 52 (`docs/notes/rulings.md`); proposed by the architect council 2026-09-26. **Amendment 1 accepted by the Owner on 2026-10-03** (no step count in the section receipt; see the end of this ADR). The Coordinator records the Ruling in `docs/notes/rulings.md`.
 - **Date:** 2026-09-26
 - **Deciders:** the operator (DR-6 is theirs; this ADR designs to the default), Computational Geometry (DR-4), Data &
   Persistence (history grain)

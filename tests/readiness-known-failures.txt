@@ -2,4 +2,4 @@
 # One line per check: exact check name | reason | clearing track | Ruling NN (the ruling that admitted the line).
 # The file only shrinks, except by an owner ruling. Adding or removing a line changes READINESS_KNOWN_PIN in
 # tools/readiness-ring.sh in the same reviewed diff; its --self-test checks the count and that each ruling exists.
-Readiness_SectionReleaseFreeze_Under50Ms | worst release block over 50 ms at quiet load (82.91 ms, track N2; 92.6-96.6 ms, track R2) | controller track per Ruling 302 | Ruling 298
+Readiness_SectionReleaseFreeze_Under50Ms | worst release block over 50 ms at quiet load (56.13, 59.85, 61.41 ms in 3 quiet alone runs at load 0.28-0.45; longest drain turn 52.75-53.05 ms; track AC, docs/proof/track-ac-defer-checking §2.3-2.4 at 9b26abf9) | controller track per Ruling 302 | Ruling 298

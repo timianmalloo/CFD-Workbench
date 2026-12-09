@@ -20,7 +20,7 @@ using CfdWorkbench.Desktop.Shell;
 namespace CfdWorkbench.Desktop.Panes;
 
 /// <summary>
-/// The field nudge (DR-UID-2) ships disabled until its VoiceOver trace passes and the macOS caret chords are ruled (B7).
+/// The field nudge (DR-UID-2) ships disabled until its VoiceOver trace passes and its caret chords are ruled (B7).
 /// It stays off on Windows until a Narrator/UIA pass exists (B8), whatever <see cref="Enabled"/> says.
 /// </summary>
 public static class PropertiesFieldNudge

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
@@ -15,10 +14,6 @@ namespace CfdWorkbench.Persistence.Assistant;
 /// <c>CredFree</c> in <c>finally</c>, and <see cref="CryptographicOperations.ZeroMemory"/> on secret buffers.
 /// </para>
 /// <para>
-/// macOS: Keychain via <c>/usr/bin/security -i</c> fed strictly over UTF-8 <c>stdin</c> (the API key is NEVER
-/// passed on process <c>argv</c>), wiping the stdin buffer in <c>finally</c>.
-/// </para>
-/// <para>
 /// Unsupported OS: fails closed with <c>CRED-UNSUPPORTED-OS</c>. Zero plaintext file fallback and zero
 /// environment-variable reads anywhere.
 /// </para>
@@ -29,7 +24,6 @@ public sealed partial class OsCredentialStore : ICredentialStore
     public const int MaxCredentialBlobBytes = 2_560;
     private const string CredentialUserName = "cfd-workbench";
     private const string CredentialComment = "CFD-Workbench BYOK API key";
-    private const int MacSecurityTimeoutMs = 5_000;
 
     private readonly string targetPrefix;
 
@@ -46,14 +40,12 @@ public sealed partial class OsCredentialStore : ICredentialStore
         this.targetPrefix = trimmed;
     }
 
-    public bool IsSupported => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+    public bool IsSupported => OperatingSystem.IsWindows();
 
     public bool HasKey(AssistantProviderKind providerKind)
     {
         if (OperatingSystem.IsWindows())
             return WindowsHasKey(TargetName(providerKind));
-        if (OperatingSystem.IsMacOS())
-            return MacHasKey(TargetName(providerKind));
         return false;
     }
 
@@ -61,8 +53,6 @@ public sealed partial class OsCredentialStore : ICredentialStore
     {
         if (OperatingSystem.IsWindows())
             return WindowsReadKey(TargetName(providerKind));
-        if (OperatingSystem.IsMacOS())
-            return MacReadKey(TargetName(providerKind));
         return UnsupportedOs();
     }
 
@@ -95,8 +85,6 @@ public sealed partial class OsCredentialStore : ICredentialStore
             string target = TargetName(providerKind);
             if (OperatingSystem.IsWindows())
                 return WindowsWriteKey(target, secretBytes);
-            if (OperatingSystem.IsMacOS())
-                return MacWriteKey(target, apiKey);
             return UnsupportedOs();
         }
         finally
@@ -109,8 +97,6 @@ public sealed partial class OsCredentialStore : ICredentialStore
     {
         if (OperatingSystem.IsWindows())
             return WindowsDeleteKey(TargetName(providerKind));
-        if (OperatingSystem.IsMacOS())
-            return MacDeleteKey(TargetName(providerKind));
         return UnsupportedOs();
     }
 
@@ -235,117 +221,6 @@ public sealed partial class OsCredentialStore : ICredentialStore
 
         return new CredentialStoreResult(false, null, "CRED-DELETE-FAILED", $"OS credential delete failed (Win32 {err}).");
     }
-
-    // ---- macOS Keychain (/usr/bin/security -i via UTF-8 stdin ONLY — zero secrets on argv!) ----
-
-    [SupportedOSPlatform("macos")]
-    private static bool MacHasKey(string serviceName)
-    {
-        string cmd = $"find-generic-password -s \"{EscapeSecurityInteractive(serviceName)}\" -a \"{CredentialUserName}\"\n";
-        var (ok, _, _) = RunMacSecurityInteractive(cmd, activeSecret: null);
-        return ok;
-    }
-
-    [SupportedOSPlatform("macos")]
-    private static CredentialStoreResult MacReadKey(string serviceName)
-    {
-        string cmd = $"find-generic-password -w -s \"{EscapeSecurityInteractive(serviceName)}\" -a \"{CredentialUserName}\"\n";
-        var (ok, stdout, stderr) = RunMacSecurityInteractive(cmd, activeSecret: null);
-        if (!ok)
-        {
-            if (stderr.Contains("could not be found", StringComparison.OrdinalIgnoreCase) ||
-                stderr.Contains("SecKeychainSearchCopyNext", StringComparison.OrdinalIgnoreCase))
-                return new CredentialStoreResult(false, null, "CRED-NOT-FOUND", "No API key configured.");
-            return new CredentialStoreResult(false, null, "CRED-READ-FAILED", "macOS Keychain read failed.");
-        }
-
-        string secret = stdout.TrimEnd('\r', '\n');
-        if (string.IsNullOrEmpty(secret))
-            return new CredentialStoreResult(false, null, "CRED-NOT-FOUND", "No API key configured.");
-        if (Encoding.UTF8.GetByteCount(secret) > MaxCredentialBlobBytes)
-            return new CredentialStoreResult(false, null, "CRED-TOO-LARGE", "Stored credential exceeds the 2560-byte limit.");
-
-        return new CredentialStoreResult(true, secret, null, null);
-    }
-
-    [SupportedOSPlatform("macos")]
-    private static CredentialStoreResult MacWriteKey(string serviceName, string apiKey)
-    {
-        string cmd = $"add-generic-password -U -s \"{EscapeSecurityInteractive(serviceName)}\" -a \"{CredentialUserName}\" -w \"{EscapeSecurityInteractive(apiKey)}\"\n";
-        var (ok, _, _) = RunMacSecurityInteractive(cmd, activeSecret: apiKey);
-        return ok
-            ? new CredentialStoreResult(true, null, null, null)
-            : new CredentialStoreResult(false, null, "CRED-WRITE-FAILED", "macOS Keychain write failed.");
-    }
-
-    [SupportedOSPlatform("macos")]
-    private static CredentialStoreResult MacDeleteKey(string serviceName)
-    {
-        string cmd = $"delete-generic-password -s \"{EscapeSecurityInteractive(serviceName)}\" -a \"{CredentialUserName}\"\n";
-        var (ok, _, stderr) = RunMacSecurityInteractive(cmd, activeSecret: null);
-        if (ok || stderr.Contains("could not be found", StringComparison.OrdinalIgnoreCase))
-            return new CredentialStoreResult(true, null, null, null);
-        return new CredentialStoreResult(false, null, "CRED-DELETE-FAILED", "macOS Keychain delete failed.");
-    }
-
-    [SupportedOSPlatform("macos")]
-    private static (bool Succeeded, string Stdout, string Stderr) RunMacSecurityInteractive(string stdinCommand, string? activeSecret)
-    {
-        byte[] commandBytes = Encoding.UTF8.GetBytes(stdinCommand);
-        try
-        {
-            var psi = new ProcessStartInfo
-            {
-                FileName = "/usr/bin/security",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardOutputEncoding = new UTF8Encoding(false),
-                StandardErrorEncoding = new UTF8Encoding(false)
-            };
-            psi.ArgumentList.Add("-i");
-
-            using var process = Process.Start(psi);
-            if (process is null)
-                return (false, "", "Failed to start /usr/bin/security.");
-
-            Task<string> outTask = process.StandardOutput.ReadToEndAsync();
-            Task<string> errTask = process.StandardError.ReadToEndAsync();
-
-            process.StandardInput.BaseStream.Write(commandBytes, 0, commandBytes.Length);
-            process.StandardInput.BaseStream.Flush();
-            process.StandardInput.Close();
-
-            if (!process.WaitForExit(MacSecurityTimeoutMs))
-            {
-                try { process.Kill(entireProcessTree: true); } catch { }
-                return (false, "", "Keychain command timed out.");
-            }
-
-            string stdout = outTask.GetAwaiter().GetResult();
-            string stderr = errTask.GetAwaiter().GetResult();
-            if (!string.IsNullOrEmpty(activeSecret))
-            {
-                stderr = stderr.Replace(activeSecret, "[REDACTED_SECRET]", StringComparison.Ordinal);
-            }
-
-            return (process.ExitCode == 0, stdout, stderr);
-        }
-        catch (Exception)
-        {
-            return (false, "", "macOS Keychain invocation error.");
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(commandBytes);
-        }
-    }
-
-    private static string EscapeSecurityInteractive(string value) =>
-        value.Replace("\\", "\\\\", StringComparison.Ordinal)
-             .Replace("\"", "\\\"", StringComparison.Ordinal);
 
     [SupportedOSPlatform("windows")]
     private static unsafe partial class WindowsCredNative

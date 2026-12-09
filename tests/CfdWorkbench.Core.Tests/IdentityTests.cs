@@ -5,7 +5,7 @@ namespace CfdWorkbench.Core.Tests;
 internal static class IdentityTests
 {
     private static int failures;
-    // Subset selector owned by tools/verify-application-core.py: comma-separated check-name prefixes.
+    // Subset selector read by tools/verify-application-core.py: comma-separated check-name prefixes.
     // Unset runs every check. Set, only matching checks run and print; a prefix that selects no check
     // fails the run, so a subset can never pass empty (HARNESS-SILENT-EXIT).
     private static readonly string[]? only = Environment.GetEnvironmentVariable("CFD_TEST_ONLY")?
@@ -155,6 +155,7 @@ internal static class IdentityTests
         ResultsDomainTests.Run();
         CandidateLadderTests.Run();
         AssistantDomainTests.Run();
+        AssistantEditPlannerTests.Run();
         AssistantEvalTests.Run();
         EvalGateHardeningTests.Run();
         NotebookTests.Run();

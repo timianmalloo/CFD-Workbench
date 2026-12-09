@@ -30,6 +30,8 @@ obj/
 .tmp-tests/
 # The join's readiness-ring log (tools/readiness-ring.sh, Ruling 297): outside .tmp-tests, which run-tests.sh deletes
 .tmp-readiness/
+# Hand-run and live OpenFOAM cases (track C, W6): solver logs carry the host banner, so they never enter git
+.tmp-cfd/
 
 # CFD run artifacts (operator rule, Ruling 60): runs/<timestamp>/ is never committed and never overwritten
 /runs/

@@ -36,13 +36,6 @@ public partial class ExportDialog : Window
         Func<string, string?, Task<string?>> panel = pick ?? ((name, folder) => PickWithPanelAsync(this, name, folder));
         InitializeComponent();
         Icon = App.AppIcon;
-        // F-35: consistent OS dialog button order (Windows: primary left, Cancel right; macOS: Cancel left, primary right).
-        if (OperatingSystem.IsMacOS())
-        {
-            FooterButtons.Children.Clear();
-            FooterButtons.Children.Add(CancelButton);
-            FooterButtons.Children.Add(ExportButton);
-        }
         DatFormatItem.Content = ExportCopy.FormatDat;
         AutomationProperties.SetName(DatFormatItem, ExportCopy.FormatDat);
         StlFormatItem.IsSelected = session.Format == ExportFormat.Stl;

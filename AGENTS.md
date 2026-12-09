@@ -1,10 +1,10 @@
 # CFD-Workbench
 
 CFD-Workbench is a client application for hydrofoil design and simulation, targeting
-Windows and macOS. The first offline milestone uses C#/.NET 10 and Avalonia,
+Windows x64 and Windows ARM64 only (macOS was removed as a target by Ruling 310 D1). The first offline milestone uses C#/.NET 10 and Avalonia,
 as accepted in `docs/adr/0003-application-stack.md`. The simulation backend remains
 unselected. Platform and product acceptance gates remain open until verified.
-Keep future implementation and developer tooling compatible with both target platforms.
+Keep future implementation and developer tooling compatible with both target architectures.
 Run repository checks with `python3 tools/check-docs.py` (Windows: `py -3`).
 
 Pack examples mentioning other products or technology stacks are reference examples,
@@ -15,7 +15,7 @@ the managed block below.
   `tests/test_*.py`); run it when src/, tests/ or a build file changed. Each project is an xunit v3 assembly around a
   console harness: `tests/HarnessTests.cs` runs the harness once (`<assembly> --harness`, from the repo root) and reports
   every `PASS`/`FAIL`/`SKIP` line as one test, so `dotnet test CFDWorkbench.slnx` and an IDE test explorer work too. CI
-  (`.github/workflows/tests.yml`) runs the Core, Analysis and Cli projects on Windows and macOS runners (`--no-desktop`:
+  (`.github/workflows/tests.yml`) runs the Core, Analysis and Cli projects on `windows-latest` (x64) and `windows-11-arm` (ARM64) runners (`--no-desktop`:
   the Desktop harness samples pixels and focus and needs a real display, so it runs on the developer machines) and
   `tools/check-docs.py` on Ubuntu for every push to main. There is no local readiness ring and no test budget.
 - A full Desktop harness run is Release, as `run-tests.sh` builds it (Ruling 287):

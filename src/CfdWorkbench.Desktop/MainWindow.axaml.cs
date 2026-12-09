@@ -85,11 +85,7 @@ public sealed partial class MainWindow : Window
     {
     }
 
-    /// <summary>
-    /// <paramref name="macOS"/> null reads the running system. A test passes false to build the Windows and Linux shell on a Mac:
-    /// ADR-0009 S1 renders the one menu table in the window there, and the table's gestures bind with Ctrl for ⌘.
-    /// </summary>
-    public MainWindow(PreferenceStore? preferences, bool? macOS = null, WorkbenchController? controller = null)
+    public MainWindow(PreferenceStore? preferences, WorkbenchController? controller = null)
     {
         bool liveDesktopApp = Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime;
         if (controller is not null)
@@ -108,7 +104,6 @@ public sealed partial class MainWindow : Window
         {
             workbench = new WorkbenchController();
         }
-        bool mac = macOS ?? OperatingSystem.IsMacOS();
         AvaloniaXamlLoader.Load(this);
         Icon = App.AppIcon;
         if (review is not null)
@@ -152,9 +147,8 @@ public sealed partial class MainWindow : Window
             onOpenRecent: path => _ = shellHost.OpenFileAsync(path),
             onClearRecent: () => _ = shellHost.ClearRecentAsync(),
             onSelectPane: shellHost.ShowPane,
-            canExecute: CanExecuteShellEdit,
-            macOS: mac);
-        if (!mac) NativeMenuBuilder.ShowInWindow(this, shellHost, menu);
+            canExecute: CanExecuteShellEdit);
+        NativeMenuBuilder.ShowInWindow(this, shellHost, menu);
         readOnlyNotice = BuildReadOnlyNotice();
         PlaceAboveStatusStrip(readOnlyNotice);
         AddHandler(InputElement.GotFocusEvent, (_, _) => RefreshShellEditMenu(), RoutingStrategies.Bubble);
@@ -406,7 +400,7 @@ public sealed partial class MainWindow : Window
             AutomationProperties.SetName(button, choice + " unsaved changes");
             button.Click += (_, _) => { result = choice; dialog.Close(); };
         }
-        var footer = DialogChrome.ButtonRow(OperatingSystem.IsMacOS(), cancel, save, discard);
+        var footer = DialogChrome.ButtonRow(cancel, save, discard);
         var body = new TextBlock { Text = "Save this foil before closing or opening another file?", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         dialog.Content = DialogChrome.BuildScrollableLayout(body, footer);
         dialog.Opened += (_, _) =>
@@ -484,7 +478,7 @@ public sealed class FolderRefusalDialog : Window
         AutomationProperties.SetName(cancel, CancelLabel);
         choose.Click += (_, _) => { ChooseAnotherFolder = true; Close(); };
         cancel.Click += (_, _) => Close();
-        var footer = DialogChrome.ButtonRow(OperatingSystem.IsMacOS(), cancel, choose);
+        var footer = DialogChrome.ButtonRow(cancel, choose);
         var body = new TextBlock { Text = cloud ? CloudBody : CheckFailedBody(code), TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         Content = DialogChrome.BuildScrollableLayout(body, footer);
         Opened += (_, _) =>
@@ -510,7 +504,7 @@ internal static class DialogChrome
     public static double DialogSpacing() =>
         Application.Current?.TryFindResource("DialogSpacing", out var value) == true && value is double d ? d : 12;
 
-    public static StackPanel ButtonRow(bool macOS, Button cancel, params Button[] actions)
+    public static StackPanel ButtonRow(Button cancel, params Button[] actions)
     {
         var row = new StackPanel
         {
@@ -518,16 +512,8 @@ internal static class DialogChrome
             Spacing = 8,
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right
         };
-        if (macOS)
-        {
-            row.Children.Add(cancel);
-            for (int i = actions.Length - 1; i >= 0; i--) row.Children.Add(actions[i]);
-        }
-        else
-        {
-            foreach (var action in actions) row.Children.Add(action);
-            row.Children.Add(cancel);
-        }
+        foreach (var action in actions) row.Children.Add(action);
+        row.Children.Add(cancel);
         return row;
     }
 
@@ -638,7 +624,7 @@ public sealed class SaveBlockedDialog : Window
     }
 
     private static StackPanel Row(Button cancel, params Button[] actions) =>
-        DialogChrome.ButtonRow(OperatingSystem.IsMacOS(), cancel, actions);
+        DialogChrome.ButtonRow(cancel, actions);
 
     private static TextBlock Wrapped(string text) => new() { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
 
