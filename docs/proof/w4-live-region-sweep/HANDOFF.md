@@ -37,3 +37,5 @@ section mode), `Guided`. Status of every row below: **not measured**.
 
 Also open (see the README's review table): no Narrator or NVDA pass; the announcer keeps its last message; a moved-away
 answer is read without its citations; joined messages have no sentence break.
+
+The E6 ux-accessibility review (README, "Track E6 ux-accessibility review") adds four Majors to fix with these rows: own-event words, transient focus credit, stale nodes after a reattach, and texts reattached with no IsVisible change.

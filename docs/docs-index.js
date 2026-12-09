@@ -15328,7 +15328,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c6e318836f4748c1d8ee2bff64180ec144579b0b33b692c8f86269861302c7c2"
+      "sourceSha256": "d8d493d9a938bbcfe00929b1166f6d160b72f93605b5195a9ef9dae5a68a1d81"
     },
     {
       "id": "proof-a3a-cor-red-first",
@@ -23639,7 +23639,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "337736ae4c6c0f3af8d1271dbfdef7cbf74ef0684864ed0309fdc828118e2bc6"
+      "sourceSha256": "cc83af665348896db452b232bcef0249a33ace03f8c0b03fd13b3958b62b98d5"
     },
     {
       "id": "proof-w6a-valid-case",
@@ -29406,5 +29406,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "5e16c79dbd232d9aac060ff72a875c0f9f4a62cfa44181bd6858b1be4d8c56d6"
+  "graphSha256": "46d6265b37597e29e2576c68f8009a840a823d629a1f54c1d2f07d322f384ed6"
 };

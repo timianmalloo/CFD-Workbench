@@ -172,6 +172,25 @@ chose option A: E5 joins as partial with the 31 names in `PENDING`, W4 is not co
 | `FocusResultLater` treats focus in a sidebar popup as "elsewhere"; the moved-away row failed once in a full run | Minor | E6: the failure was the check (answer before the move), fixed; the popup part is open |
 | joined messages have no sentence break; one Assertive source makes the joined message Assertive; the check takes its expected words from `MessageOf` | Nit | open |
 
+
+## Track E6 ux-accessibility review (Adversary, one agent, no edits)
+
+Verdict **BLOCK**. The Blocker is E5's, and it is still open: 14 elements have no row. The reviewer rates E6's own change as
+pass-with-conditions on Majors 2 to 5. It found no regression to E4 or E5. None of these findings is fixed in E6; the tool-call
+budget ended. They go to the next track with the 14 rows (`HANDOFF.md`).
+
+| # | finding | severity | status |
+|---|---|---|---|
+| 1 | 14 elements in `PENDING` have no out-of-process row | Blocker (Verified) | open |
+| 2 | the "announces" verdict counts the element's own LiveRegionChanged by AutomationId only; it does not check the words the reader would speak (`carried` does) | Major (Verified) | open; fix: apply `Fold(e.Name).Contains(Fold(message))` to `own` |
+| 3 | a FocusChanged on the element counts as "focus" even if focus moves on at once; a reader stops speaking on the next focus change | Major (Inferred) | open; fix: credit focus only if no other focus change follows it, or if focus is still there at the end |
+| 4 | Avalonia 11.3.14's `AutomationNode` never unsubscribes from its peer, so a text that was detached and attached again keeps a stale handler; `NodeListens` says true and the echo is skipped | Major (Inferred effect) | open; fix: force the echo after DetachedFromVisualTree, plus a detach-reattach row |
+| 5 | unheard texts are re-read only when some IsVisible turns true; a host attached again with no IsVisible change stays unheard | Major (Inferred) | open; fix: run the Unheard loop from the Loaded handler too |
+| 6 | `TextBlockAutomationPeer.GetNameCore` is `Inlines?.Text ?? Text` and ignores an explicit Name, so `AvaloniaRaised` is nearly always true; the README's status-strip reasoning and the MatchCount comment give the wrong reason (the outcomes are right) | Minor (Verified) | open; correct both texts |
+| 7 | SavedRegion can never speak itself (its dialog closes in the same turn); its words go to the owner's StatusText (`ShellHost.cs:2406`), unmeasured | Minor (Verified) | open; listed in `HANDOFF.md` |
+| 8 | the read-twice guard does not cover focus + announcer; the lint credits `PlanCanvas` for a row that measures StatusText | Minor (Verified) | open |
+| 9 | the cold-reader rows prove that a cold listener hears, not why; no Narrator or NVDA pass | Major, carried (Inferred) | open; fix: one manual Narrator pass on AlertBand and AskAnswerText |
+
 ## Residual risk (Inferred)
 
 The checks walk the window before listening, as E4's did: a reader that never navigated to the announcer would not get its
