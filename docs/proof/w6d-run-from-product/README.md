@@ -28,6 +28,19 @@ gate and converged. Its coefficients equal the CLI receipt run `f2ced503`'s to t
 same quantity is compared: final iteration with final iteration, window mean with window mean (table below). **It is a 2D section case at the root
 station, on one mesh. It is not the wing.**
 
+## Rerun after the CFD lens conditions (run of record)
+
+The CFD lens (Adversary, PASS-WITH-CONDITIONS) set C1 (compare only a Completed run that met its criterion before the
+limit and passed the mesh gate) and C2 (key the reference on a case recipe id; a record without one fails closed). Run
+4b49dbe1 predates C2 and carries no recipe, so it now reads "No independent reference". After 71e746f9 the live check ran
+again through the Run button: run `694fec06-83d4-4952-916b-89f5d56fd840`, same run key `25eaa1da...1f20`, Completed,
+R1-R5 passed, 75,078 cells, max initial-residual ratio 9.941e-06, not at the iteration limit, sealed, recipe
+`section-case/1`, window mean Cl 0.320809 and Cd 0.01232117 (the same as 4b49dbe1), solve 265.7 s. The screen read:
+
+- `2D section case - root station, one cell deep, one mesh. Not the wing.`
+- `Cl 0.32081 · reference 0.3211 (XFOIL 6.99, transition fixed at 1 % chord; code-to-code) · -0.09 % · inside the ±5 % band`
+- `Cd 0.0123212 · reference 0.01216 (XFOIL 6.99, transition fixed at 1 % chord; code-to-code) · +1.33 % · inside the ±10 % band`
+
 ## Reproduce
 
 ```

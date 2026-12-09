@@ -23696,7 +23696,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f221f073b61660ba8a76e0b1e9e67ec4a4d37f277f7998bbb6f2eefeca27df4c"
+      "sourceSha256": "db4f83f891c70d2747541a7954bf4725e70ecce4cc02586cf68f4b1c9ff2d362"
     },
     {
       "id": "proof-wdf-red-first",
@@ -29323,5 +29323,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "4a857f3d98c1d247cfed83ab86d29edcea12d4fa59134b0edfc8b44395ff05ed"
+  "graphSha256": "defe7460d91793c40f17e1bb9fb11546e64b3b4d8783989189575d2f4418976c"
 };
