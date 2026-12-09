@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T19:15:34Z",
+  "generated": "2026-12-09T21:17:19Z",
   "audit": [
     {
       "actor": null,
@@ -50382,6 +50382,35 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-09T19:04:58Z",
       "duration_seconds": 636.0
+    },
+    {
+      "id": "al-01M9EANZ78VP633S4EEAQ9Y5BG",
+      "shortname": "join-track-r2-guided-cfd-step",
+      "datetime": "2026-12-09T21:17:19Z",
+      "session": "claude-nextwaves-owner",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Track R2 joined at TRACK-READY ok dbe75f44 (Ruling 321): the guided sidebar's 'Run a CFD check' is a local step with no model request, running the open revision's root 2D-section case at the Analysis conditions through CfdSectionCaseRun, the runner the Run area's Run and Retry now share (one substrate factory per workbench). Q9 lifted only for a one-speed one-angle tier: cfd reply under GuidedSectionCfdCheck; every other cfd reply keeps AI-TIER-CFD-W6; eval case c15-loop-cfd-check scores form only (no product path sets the flag yet). Red 5591708e (5 FAIL), green 934c0631, lens fixes dbe75f44 (4 checks plus an out-of-process focus check, red first). Live run 1fae71cd from the sidebar's real button: sealed, R1-R5 pass (75,078 cells), converged (max initial-residual ratio 9.941e-06), run key equal to Run-area run 694fec06, Cl 0.320809 (-0.09 %) and Cd 0.01232117 (+1.33 %) against XFOIL, 307.4 s. CFD lens PASS-WITH-CONDITIONS; ux-accessibility BLOCK cleared by the out-of-process focus check (not re-run after the fixes); open: silent when focus is elsewhere until E7's announcer joins, refusal copy says 'press Run again', five focusable result lines, no elapsed time. COPY-1050..1057. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/w6e-guided-cfd-step/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "W6: FR-038's guided loop runs a CFD check of the candidate through local OpenFOAM",
+      "done_when": "R2 items 1-6 met with a live sidebar run of record; ring, readiness and verify gates green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-09T21:06:39Z",
+      "duration_seconds": 640.0
     }
   ],
   "changes": [
@@ -55262,6 +55291,33 @@ window.AUDIT_DATA = {
       "to": "track-r-run-from-product",
       "kind": "ruling",
       "ref": "req-01M9DYG47VC1VSVH5P00RXZ8GW",
+      "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9E749K4ZT3MF421C1KP3AXC",
+      "ts": "2026-12-09T20:15:14Z",
+      "from": "track-r2-guided-cfd-step",
+      "to": "claude-nextwaves-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9E749J0TBKMH2EQWKH7JSEG",
+      "session": "track-r2-guided-cfd-step"
+    },
+    {
+      "id": "mail-01M9E8CKJM58G1QF3CDQEFAESH",
+      "ts": "2026-12-09T20:37:15Z",
+      "from": "track-e7-live-region-close",
+      "to": "claude-nextwaves-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9E8CKJ6TBXFWEQ70P7CYB2A",
+      "session": "track-e7-live-region-close"
+    },
+    {
+      "id": "mail-01M9E98JBSA5SVJG1NQH7DENHZ",
+      "ts": "2026-12-09T20:52:31Z",
+      "from": "claude-nextwaves-owner",
+      "to": "track-r2-guided-cfd-step",
+      "kind": "ruling",
+      "ref": "req-01M9E749J0TBKMH2EQWKH7JSEG",
       "session": "claude-nextwaves-owner"
     }
   ]
