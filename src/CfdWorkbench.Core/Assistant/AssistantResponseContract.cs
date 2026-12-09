@@ -496,7 +496,7 @@ public static class AssistantResponseContracts
                         "non-empty list of typed edits"),
                     Provenance
                 ],
-                """{"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"ChannelDelta","channel":"twist","eta":0.8,"deltaValue":-1.5,"unit":"deg"}],"provenance":[{"fieldName":"edits[0]","tag":"Inferred","valueDisplay":"-1.5 deg twist at eta 0.8","reason":"More washout near the tip"}]}""")
+                """{"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetTipCornerRadius","rail":"leading","radiusMm":24.0},{"op":"SetTipCornerRadius","rail":"trailing","radiusMm":10.0}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"24 mm leading tip corner","reason":"User asked for a rounder tip"}]}""")
             ],
             ["Never send coordinates, points, control vertices, meshes, forces or lift/drag values.",
              "Round a tip only with SetTipCornerRadius or SetTipCornerShape; SetTipTangent and SetTipRadius are refused."]),
@@ -544,7 +544,7 @@ public static class AssistantResponseContracts
                     Req("waterTemperatureC", Num(), "0 to 50 C"),
                     Req("isSaltWater", Bool(), "true for sea water"),
                     Opt("hRefMeters", Num(), "0.05 to 5 m"),
-                    Req("tier", Enum("vlm-strip", "estimator", "cfd"), "analysis tier"),
+                    Req("tier", Enum("vlm-strip", "estimator", "cfd"), "analysis tier; cfd is refused AI-TIER-CFD-W6 until the local OpenFOAM path (W6)"),
                     Provenance
                 ],
                 """{"kind":"experiment-config","mode":"sweep","speeds":[10,14],"speedUnit":"kn","anglesDeg":[2,4],"waterTemperatureC":15,"isSaltWater":true,"tier":"vlm-strip","provenance":[{"fieldName":"speeds","tag":"Stated","valueDisplay":"10, 14 kn","reason":"User prompt"}]}"""),

@@ -48,6 +48,9 @@ internal static class IdentityTests
             File.WriteAllText(Path.Combine(directory, "expected.json"), "[\n" + string.Join(",\n", rows) + "\n]\n");
             return 0;
         }
+        // Writes the W4 guided baseline fixture through the product path (tests/fixtures/foil/guided-baseline-4.3.foil).
+        int guided = Array.IndexOf(args, "--write-guided-fixture");
+        if (guided >= 0 && guided + 1 < args.Length) { File.WriteAllBytes(args[guided + 1], GuidedScenarioTests.BaselineThroughSavePath()); return 0; }
         // Readiness tier (docs/design/m12b-points.md §12.3): never spawned by run-tests.sh, which
         // calls this harness with no arguments. PRE adds the switch; B0 fills PointModelTests.RunReadiness.
         if (args.Contains("--readiness"))
@@ -157,6 +160,9 @@ internal static class IdentityTests
         AssistantDomainTests.Run();
         AssistantEditPlannerTests.Run();
         GuidedContractTests.Run();
+        GuidedParserTests.Run();
+        GuidedScenarioTests.Run();
+        GuidedInventoryTests.Run();
         AssistantEvalTests.Run();
         EvalGateHardeningTests.Run();
         NotebookTests.Run();

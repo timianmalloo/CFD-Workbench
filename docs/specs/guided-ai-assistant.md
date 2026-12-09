@@ -43,7 +43,7 @@ This specification extends CFD-Workbench's assistant layer without duplicating W
 |---|---|
 | **Wave 11 BYOK Assistants (`docs/design/byok-assistants.md`, `AssistantContracts.cs`)** | Reuses `AssistantService`, `OsCredentialStore` (DPAPI / Keychain), `AssistantSettingsStore`, `PromptRedactor` (`4,096 B` excerpt / `32,768 UTF-8 B` prompt caps, `<<<CFDW_QUOTED_DATA` fencing, zero paths/users/hosts/DRC attributions), single-endpoint `AI-04` Consent Preview, `KnowledgeRetriever` (SHA-256 tamper-evident BM25 `KnowledgeCorpus.json`), and `AI-06` `AssistantEvalSuite` lockout. Upgrades the Area 2 CAD inline `AssistantPromptBar` into the collapsible **Guided AI Sidebar** (Guide · Ask · Edit Wing) without touching Areas 1, 3, 4, 5, 6, or Area 7 (`"No assistant action here."`). |
 | **Wave 13B AI-Guided Design Notebook (`spec-ai-guided-design-notebook`)** | **Zero duplication — clean lifecycle split:** The *AI-Guided Design Notebook* is the **greenfield concept-to-3D mode** (`New AI-guided design`: prose riding brief → `FoilReq 1.0` → serial `grill-me` Q&A → local physics candidates `v1..vn` → handoff into Area 2 CAD). The *Integrated Guided AI Assistant* (this spec) is the **in-workbench CAD co-pilot** operating directly on an **already-open `FoilDSL 4.1`/`4.2` wing** inside Area 2 CAD — providing contextual next-step guidance, anchored control tooltips, grounded engineering Q&A, and conversational CAD edits with live canvas morph overlays and Before→After property diffs. |
-| **Rounded & Radiused Wing Tips (`spec-rounded-wing-tips`, `FoilDSL 4.2`)** | Conversational tip-rounding commands (*"make the tip/top rounder"*) emit typed `FoilDSL 4.2` operations (`SetTipTangent`, `SetTipRadius`, `SetTipCap`) executed strictly by deterministic C# Core commands (`EnsureHeader42`, `Planform.TipRadiusMeters`, `TipChord.MinimumMeters` Ruling 93 floor, `COPY-938` feasible-envelope repair link, `COPY-941` VLM/strip cap disclosure, `COPY-942` dual projected/overall span disclosure). |
+| **Rounded & Radiused Wing Tips (`spec-rounded-wing-tips`, `FoilDSL 4.3` corners, Ruling 311)** | Conversational tip-rounding commands (*"make the tip/top rounder"*) emit typed `FoilDSL 4.3` operations (`SetTipCornerRadius`, `SetTipCornerShape`, `SetTipCap`; the legacy `SetTipTangent` / `SetTipRadius` are refused `AI-OP-LEGACY-TIP`) executed strictly by deterministic C# Core commands (the manual corner verbs' plan, `AuthoringSession.PlanCornerBytes`, `Planform.TipRadiusMeters`, `TipChord.MinimumMeters` Ruling 93 floor, `COPY-938` feasible-envelope repair link, `COPY-941` VLM/strip cap disclosure, `COPY-942` dual projected/overall span disclosure). |
 | **`COMMIT-04` (typed proposals only; zero LLM coordinates)** | Conversational CAD edits use the existing **`geometry-edit`** proposal kind (`AssistantProposalKind.GeometryEdit`), extending its closed `GeometryEditOpKind` union with deterministic CAD Core command verbs (`SetTipTangent`, `SetTipRadius`, `SetTipCap`, `SetDrivingDimension`, `TuneSectionProfile`, `AdjustRailSweep`) alongside existing `ChannelDelta`, `AddStation`, `RemoveStation`, `AssignProfile`, `LockChange`. The LLM **never** emits raw coordinates, B-spline knot vectors, meshes, forces, or scores (`AssistantValidators.ForbiddenGeometryOrPhysicsFields`). Every proposal is compiled, checked by `Geometry.Assess` + `TipChord` + `Bernstein.CertifyPositiveChord`, previewed live, and committed only on explicit user **Apply** (`Accept = Apply`, 1 Undo step). |
 | **`LAB-01` (forbidden superlatives in product copy)** | The user request informally asks for *"best next actions"*. Per `LAB-01` (`src/CfdWorkbench.Core/Assistant/AssistantValidators.cs:23`), product UI copy and accepted assistant text **never** contain `"best"`, `"recommended"`, `"optimized"`, `"certified"`, `"cavitation-free"`, `"ventilation-safe"`, unqualified `"validated"`, or unqualified `"converged"`. The sidebar uses **`Suggested next actions`** / **`Priority next steps`**, geometry readiness displays **`Geometry checked`**, and profile lift/takeoff trade-offs state computed local metrics with method provenance and explicit caveats. |
 | **`AI-01` (100% offline capability) & `AI-06` (eval gate)** | When no BYOK key is set, every manual CAD, Property Grid, Analysis, Experiment, Run, Results, and Export workflow remains 100% unchanged; contextual AI tooltips stay off (zero nagging) and opening the AI Sidebar shows the honest `AI-01` disabled state with **Configure key**. Once a key is stored and passes `AI-06` (`EvalThresholdsVersion 2.1`, adding `CadEditIntentPlan` and `ContextualQa` cases), the Guided Sidebar and opt-in/toggleable Contextual Tooltips hydrate immediately without restarting. |
@@ -73,56 +73,36 @@ Once a designer has an open hydrofoil wing in Area 2 CAD (seeded from Setup, ope
 
 All worked quantities below use pinned **ITTC 7.5-02-01-03 Rev 03** 15 °C seawater (`ρ = 1026.02 kg/m³`, `ν = 1.1892 × 10⁻⁶ m²/s`, `p_v = 1.671 kPa`, `p_atm = 101.325 kPa`, `g = 9.80665 m/s²`, `1 kn = 0.514444 m/s`, system load `W = 1,050 N` for a `90 kg` rider + kit, reference depth `h_ref = 0.45 m`, `Δp = p_atm + ρ g h_ref − p_v = 104,182 Pa`).
 
-**Baseline accepted wing (`r4` in Area 2 CAD, `foildsl "4.1"`, `tip open`):**
-- Projected span `b = 915.0 mm` (`half_span = 457.5 mm`) · Projected area `S = 905.0 cm²` (`0.0905 m²`) · Aspect ratio `AR = b²/S = 9.25` · Mean chord `c̄ = 98.9 mm`
-- Root chord `c_root = 122.0 mm` → Ruling 93 `TipChord.MinimumMeters = max(5.0 mm, 2% · 122.0 mm) = 5.0 mm` · Terminal tip chord `c_tip = 28.0 mm`
-- Planform tips: `LE tip tangent = Free` (`R_le = ∞`), `TE tip tangent = Free` (`R_te = ∞`), `3D tip cap = Flat (open)`, `Overall span = 915.0 mm`
-- Planform sweep: `Λ_le = +8.0°` · `Λ_te = −11.5°` (curved trailing edge)
-- Profiles: root `cfdw-surf-105` (`10.5% t/c`, `2.4%` camber) → tip `cfdw-surf-096` (`9.6% t/c`, `2.0%` camber)
-- Local analysis baseline: `V_takeoff ≈ 10.0 kn` (`CL_req = 0.860` at `1,050 N`), `22.0 kn` drop (`σ = 1.585`, `−Cp_min = 0.94`, `σ/(−Cp_min) = 1.69`, `V_crit = 28.6 kn`, `h/c_root = 3.69 < 5` carrying mandatory `A5.1` notice).
+**Baseline accepted wing (`r4` in Area 2 CAD, `foildsl "4.3"`, the fixture `tests/fixtures/foil/guided-baseline-4.3.foil`):** `Assets/example.foil` opened and saved through the product path with rounded tip corners (`corners { leading 12 trailing 8 }`, mm). Every number in this block, in the four scenarios and in A7 is a committed literal of `GuidedScenarioTests` (Core) at the cited check; a value the checks do not produce is not stated.
+- Projected span `b = 900.0 mm` · Projected area `S = 1079.1 cm²` · Aspect ratio `AR = b²/S = 7.51` · Root chord `c_root = 120.0 mm`
+- Ruling 93 `TipChord.MinimumMeters = max(5.0 mm, 2% · 120.0 mm) = 5.00 mm` · Flat tip edge (the tip-chord minimum reads this, Ruling 311 Q2) `98.79 mm` · Authored corner chord `120.00 mm`
+- Tip corners: leading `12 mm`, trailing `8 mm` (FoilDSL 4.3 `corners`, Ruling 311). The legacy 4.2 verbs `SetTipTangent` / `SetTipRadius` are refused at validation with `AI-OP-LEGACY-TIP`.
 
 #### Scenario 1 — *"Make the tip rounder"* (also accepts *"make the top rounder"*)
 - **Typed `CadEditIntentPlan` (zero raw coordinates):**
-  1. `SetTipTangent { rail: "leading", kind: "Vertical" }`
-  2. `SetTipRadius { rail: "leading", radiusMm: 24.0 }`
-  3. `SetTipTangent { rail: "trailing", kind: "Vertical" }`
-  4. `SetTipRadius { rail: "trailing", radiusMm: 10.0 }`
-  5. `SetTipCap { mode: "Rounded", ratio: 1.00 }`
-- **Core compilation & invariants:** Upgrades header `"4.1" → "4.2"` (`EnsureHeader42`), inserts local tip knot if `N = 4`, places `η_{N-2} = η_{N-1} = 1.0` with `"<tip-id>" vertical` handles solving exact `R_le = 24.0 mm` and `R_te = 10.0 mm`. Preserves `c_tip = 26.0 mm ≥ 5.0 mm` (`TipChord.MinimumMeters`), `Projected span = 915.0 mm`, computes `Overall span (with cap) = 917.5 mm` (`COPY-942`), updates `Area: 905.0 → 898.6 cm²`, `AR: 9.25 → 9.32`, passes `Geometry.Assess` (`GeometryStatus.Certified`), and appends `COPY-941` disclosure for Area 3 VLM/strip.
-- **Refusal & repair path:** If a user requests an infeasible radius (e.g., *"make the tip radius 95 mm"*), Core refuses atomically with `DSL-TIP-RADIUS-BOUNDS` (`COPY-938`), names the exact max feasible radius (`46.8 mm` at current tip chord and span), keeps `r4` byte-identical, and exposes a 1-click **`Use 46.8 mm`** repair action right inside the dialog preview card.
+  1. `SetTipCornerRadius { rail: "leading", radiusMm: 24.0 }`
+  2. `SetTipCornerRadius { rail: "trailing", radiusMm: 10.0 }`
+- **Core compilation & invariants:** each op is the manual corner verb's own plan and patch (`AuthoringSession.PlanCornerBytes`), so the planner's bytes equal the verb's bytes. Header stays `"4.3"`; `Span 900.0 mm` is `Preserved`; `Area 1079.1 → 1077.0 cm²`, `AR 7.51 → 7.52`, flat tip edge `98.79 → 83.94 mm ≥ 5.00 mm`; the result passes `Geometry.Assess` and commits.
+- **Refusal & repair path:** a leading corner of `95 mm` is refused atomically with `DSL-TIP-CORNER-BOUNDS`, names the largest radius that fits (`42.4 mm`), keeps `r4` byte-identical, and offers **`Use 42.4 mm`**, a repair draft that is offered only when it plans.
 
 #### Scenario 2 — *"Make the AR 10"*
-- **Typed `CadEditIntentPlan`:**
-  1. `SetDrivingDimension { dimension: "AspectRatio", value: 10.00, unit: "dimensionless", holdPolicy: "HoldSpan" }`
-- **Explicit Hold-Policy Governance (editable before Apply):** Because `AR = b² / S` has two degrees of freedom, the preview card surfaces the explicit hold policy as a live 3-choice selector before Apply (default **`Hold Span`**, labeled `Inferred` until confirmed):
-  - **`Hold Span (915.0 mm)` [default]:** `b = 915.0 mm` (`Δb = 0.0 mm`, `Preserved`), `S = b² / 10.00 = 837.2 cm²` (`−7.5%`), uniform chord scale `0.9251×` → `c_root = 112.9 mm`, `c_tip = 25.9 mm ≥ 5.0 mm`, `c̄ = 91.5 mm`, `V_takeoff: 10.0 → 10.4 kn` (`+0.4 kn`, disclosed honestly).
-  - **`Hold Area (905.0 cm²)`:** `S = 905.0 cm²` (`Preserved`), `b = √(10.00 · 0.0905) = 951.3 mm` (`+36.3 mm`), `c_root = 117.3 mm`, `c_tip = 26.9 mm ≥ 5.0 mm`, `V_takeoff` remains `10.0 kn`.
-  - **`Hold Root Chord (122.0 mm)`:** `c_root = 122.0 mm` (`Preserved`), `b = 989.1 mm` (`+74.1 mm`), `S = 978.3 cm²`, `c_tip = 28.0 mm`, `V_takeoff: 10.0 → 9.6 kn`.
-- **Refusal path:** If the requested AR (e.g., `AR = 22.0` under `HoldSpan`) drives `c_tip < TipChord.MinimumMeters`, Core refuses with `DSL-TIP-CHORD-MIN` and suggests either switching to `HoldArea` or capping `AR` at the feasible ceiling.
+- **Typed `CadEditIntentPlan`:** `SetDrivingDimension { dimension: "AspectRatio", value: 10, unit: "ratio", holdPolicy: "HoldSpan" }`.
+- **Explicit hold policy (editable before Apply, default `Hold Span`):** chords scale uniformly about the root leading edge; the stored corner radii are held in mm (Ruling 311 Q3), so the solve is a secant on the effective outline (AR tolerance `1e-4`).
+  - **`Hold Span`:** `b = 900.0 mm` (`Preserved`), `S = 810.0 cm²`, `c_root = 90.1 mm`, flat tip edge `68.89 mm`.
+  - **`Hold Area`:** `S = 1079.1 cm²` (`Preserved`), `b = 1038.8 mm`, `c_root = 104.0 mm`, flat tip edge `82.75 mm`.
+  - **`Hold Root Chord`:** `c_root = 120.0 mm` (`Preserved`), `b = 1199.2 mm`, `S = 1438.1 cm²`, flat tip edge `98.79 mm`.
+- **Refusal path:** an edit that puts a stored corner out of bounds is refused `DSL-TIP-CORNER-BOUNDS` with the largest radius that fits (on a `42.4 mm` leading corner: AR 5 holding the root chord gives `Use 28.0 mm`); a flat tip edge under the minimum is refused `DSL-TIP-CHORD-MIN`.
 
 #### Scenario 3 — *"I need more lift at lower speeds for earlier takeoff — adjust the profile while keeping the span and AR"*
-- **Typed `CadEditIntentPlan`:**
-  1. `TuneSectionProfile { stationScope: "root-mid", etaRange: [0.00, 0.70], mode: "CatalogReplace", profileId: "cfdw-surf-118", holdSpanAndAr: true, targetSpeedKn: 9.2 }`
-  2. `TuneSectionProfile { stationScope: "tip", etaRange: [1.00, 1.00], mode: "CatalogReplace", profileId: "cfdw-surf-105", holdSpanAndAr: true }`
-  *(Alternate path when user specifies a custom camber delta on an existing section: `mode: "ConstrainedCamberFit"` producing a `Modified` Profile revision checked against `MaxCstResidual = 6.5 × 10⁻⁴ c`, `COPY-921`.)*
-- **Core compilation, strict invariants & live local physics check:**
-  - Enforces exact planform invariance: `ΔSpan = 0.0 mm` (`915.0 mm`), `ΔArea = 0.0 cm²` (`905.0 cm²`), `ΔAR = 0.00` (`9.25`), `c_tip = 28.0 mm` — all tagged **`Preserved`** in the Before→After diff.
-  - Verifies both profiles exist in admitted `GEN` / `My sections` (`cfdw-surf-118` root `11.8% t/c`, `3.4%` camber; `cfdw-surf-105` tip `10.5% t/c`, `2.4%` camber) and pass `MaxCstResidual ≤ 6.5 × 10⁻⁴ c`.
-  - Runs local `PanelMethod` + `ProductWingMethod` (`VortexLattice` + `StripCoupler`) at takeoff (`9.2 kn`) and high-speed drop (`22.0 kn`) before Apply:
-    - Attached-flow `CL_max` limit shifts `0.86 → 1.02` (carrying mandatory `ANA-05`: *"attached-flow polar limit, not measured stall; pumping not modelled"*).
-    - Estimated takeoff speed improves `10.0 → 9.2 kn` (`−0.8 kn` at `1,050 N`, 15 °C salt).
-    - **Honest trade-off disclosure (`LAB-01` clean):** High-speed `22.0 kn` suction peak increases `−Cp_min: 0.94 → 1.14`, narrowing cavitation screening margin `σ/(−Cp_min): 1.69 → 1.39` (`V_crit: 28.6 → 25.9 kn`, `h_ref = 0.45 m`) and increasing wing-only profile drag by `+4.2%` at `18 kn`.
-  - Live **2D Foil Section overlay** shows dashed baseline (`cfdw-surf-105`) vs solid proposed (`cfdw-surf-118`) camber curve.
+- **Typed `CadEditIntentPlan`:** `TuneSectionProfile { profileId: "cfdw-dw-105", etaStart: 0.0, etaEnd: 1.0, holdSpanAndAr: true }` (an admitted catalog section; an unadmitted id is refused at validation).
+- **Core compilation & invariants:** the section is replaced once per profile group at the shared scope; a range that would also change a station outside it is refused `AI-PROFILE-SHARED`. The outline rails are byte-identical, so `ΔSpan = 0`, `ΔArea = 0`, `ΔAR = 0` (all `Preserved`); the max thickness ratio after is `0.1200`; the preview carries one disclosure. Lift, takeoff speed and cavitation trade-offs come from the local analysis tiers at preview time and are not pinned here.
 
 #### Scenario 4 — *"Make the outline more swept in leading edge and more straight in trailing edge"*
 - **Typed `CadEditIntentPlan`:**
-  1. `AdjustRailSweep { rail: "leading", sweepDeltaDeg: +6.5, outerCurvatureBias: +0.18, preserveRootTangent: true, preserveMinTipChord: true }`
-  2. `AdjustRailSweep { rail: "trailing", sweepDeltaDeg: +8.5, straightenFactor: 0.72, preserveRootTangent: true, preserveMinTipChord: true }`
-- **Core compilation & invariants:**
-  - Deterministic rail editor shifts outer `leading` CVs aft (`Λ_le: +8.0° → +14.5°`) while keeping root G1 mirror lock (`GEO-11`) intact, and linearly relaxes interior `trailing` CVs toward a straight chord line from root TE to tip TE (`Λ_te: −11.5° → −3.0°`, TE linearity `0.42 → 0.91`).
-  - Runs spanwise-local positive-chord certification (`Bernstein.CertifyPositiveChord`, `spec-rounded-wing-tips` §A5) across all `η ∈ [0, 1]` and enforces `c_tip = 24.5 mm ≥ 5.0 mm` (`TipChord.MinimumMeters`).
-  - Preserves `Projected span = 915.0 mm`, computes exact `Area: 905.0 → 892.4 cm²`, `AR: 9.25 → 9.38`, and renders the **live Planform ghost-baseline vs proposed morph overlay** on the graphite viewport.
-- **Refusal path:** If excessive LE sweep crosses the straightened TE rail (`trailing(η) − leading(η) ≤ 0` or `c_tip < 5.0 mm`), Core refuses atomically with `DSL-EDGES-CROSS` or `DSL-TIP-CHORD-MIN`, displays the crossing marker in `{colors.danger-viewport}`, and offers a bounded feasible-sweep repair without mutating `r4`.
+  1. `AdjustRailSweep { rail: "leading", sweepDeltaDeg: 6.5 }`
+  2. `AdjustRailSweep { rail: "trailing", sweepDeltaDeg: 8.5, straightenFactor: 0.72 }`
+- **Core compilation & invariants:** a shear proportional to the span station moves each tip by `tan(Δ)` of the half span (it does not add `Δ` to the edge angle); the trailing edge then relaxes toward its root-to-tip line by the factor. A rail with a `root_mirror` lock keeps its second control value equal to the root value. `Span 900.0 mm` is held, `Area 1079.1 → 1149.0 cm²`, `AR 7.51 → 7.05`, flat tip edge `98.79 → 114.63 mm ≥ 5.00 mm`, the stored corners unchanged; the result passes `Geometry.Assess` and commits.
+- **Refusal path:** a sweep that puts a stored corner out of bounds is refused `DSL-TIP-CORNER-BOUNDS` (leading `+10°` on a `42.4 mm` leading corner gives `Use 30.4 mm`); crossing edges or a flat tip edge under the minimum are refused by `Geometry.Assess` / `DSL-TIP-CHORD-MIN` without mutating `r4`.
 
 ### A4. Explicit non-goals
 
@@ -145,10 +125,10 @@ All worked quantities below use pinned **ITTC 7.5-02-01-03 Rev 03** 15 °C seawa
 | **`ContextualTooltipCard`** | Derived UI anchor value (never stored) | One contextual coachmark bound to a named CAD control (`targetControlId`, e.g., `prop:tip-radius`, `prop:ar`, `canvas:planform`, `rail:analysis`) carrying `whyText`, `hintId`, and quick actions (`Edit with AI`, `Open control`, `Ask AI why`) | `(targetControlId, hintId)` | Enabled only when `HasApiKey && IsEvaluatedForProposals` and user tooltip toggle is On; persisted preference `showGuidedTooltips` lives in installation-local `AssistantSettings` (never in `.cfdw.json`). | Count of visible pins: additive |
 | **`AssistantConversationTurn`** | Session-scoped append-only value | One user utterance + deterministic validation receipt + grounded Q&A answer or `CadEditIntentPlan` preview in the Guided Sidebar | `turnId` (UUID v4) + `baseAcceptedId` + `payloadSha256` | Kept in memory per open project session; outbound wire metadata (`requestId`, `payloadSha256`, `modelId`, `usage`, `durationMs`, `verdict`) appends to installation-local `assistant-audit.jsonl` (`AI-04`). Never silently alters `.cfdw.json`. | `promptUtf8Bytes`, `durationMs`, `usageTokens?`: additive when recorded (`null` → `"Not recorded"`) |
 | **`CadEditIntentPlan`** | Transient validated proposal entity (`COMMIT-04` `geometry-edit`) | One ordered list of typed `TypedCadOperation[]` compiled against a pinned `baseAcceptedId` into a transient `GeometryEditDraft`, with computed `BeforeAfterDiffRow[]` and optional local physics delta | `proposalId` (UUID v4) + `baseAcceptedId` + `proposedSurfaceHash` | Strictly transient until explicit user **Apply** (`Accept = Apply`), which commits one standard CAD `DesignRevision` (`r(N+1)`) onto the single `AuthoringSession` undo stack. If `currentAcceptedId != baseAcceptedId`, Apply is disabled (`COPY-904`, `BaseDriftDetected = true`). | `operationCount`: additive; `deltaSpan`, `deltaAr`, `deltaArea`, `deltaVTakeoff`: non-additive (precomputed by Tier-0 C#) |
-| **`TypedCadOperation`** | Closed discriminated union inside `CadEditIntentPlan` | One deterministic CAD Core command (`SetTipTangent`, `SetTipRadius`, `SetTipCap`, `SetDrivingDimension`, `TuneSectionProfile`, `AdjustRailSweep`, `ChannelDelta`, `AddStation`, `RemoveStation`, `AssignProfile`, `LockChange`) | Ordinal index inside `CadEditIntentPlan` | Zero raw coordinates, knots, meshes, or forces. Every field carries `ProvenanceTag` (`Stated` · `Inferred` · `Defaulted` · `Preserved`). | Parameter deltas: non-additive |
+| **`TypedCadOperation`** | Closed discriminated union inside `CadEditIntentPlan` | One deterministic CAD Core command (`SetTipCornerRadius`, `SetTipCornerShape`, `SetTipCap`, `SetDrivingDimension`, `TuneSectionProfile`, `AdjustRailSweep`, `ChannelDelta`, `AddStation`, `RemoveStation`, `AssignProfile`, `LockChange`) | Ordinal index inside `CadEditIntentPlan` | Zero raw coordinates, knots, meshes, or forces. Every field carries `ProvenanceTag` (`Stated` · `Inferred` · `Defaulted` · `Preserved`). | Parameter deltas: non-additive |
 
 **Key Domain Invariants:**
-1. **Single geometric authority (`ADR-0002`):** `CadEditIntentPlan` compiles into the exact same `FoilDSL` AST / `AuthoringSession` edit path as manual Property Grid and CV edits. Undo (`Ctrl/Cmd+Z`) after Apply restores the byte-identical prior `DesignRevision` (including `"4.2" → "4.1"` header revert when a tip-rounding edit upgraded the file).
+1. **Single geometric authority (`ADR-0002`):** `CadEditIntentPlan` compiles into the exact same `FoilDSL` AST / `AuthoringSession` edit path as manual Property Grid and CV edits. Undo (`Ctrl+Z`) after Apply restores the byte-identical prior `DesignRevision` (including the base header when a corner edit upgraded a 4.0 or 4.1 file to 4.3).
 2. **Zero invented numbers (`AI-03`):** Every numeric value shown in Q&A prose or Before→After commentary is precomputed by Tier-0 C# (`WingEstimates`, `Planform.TipRadiusMeters`, `PanelMethod`, `VortexLattice`/`StripCoupler`) into `solver_context`; `AssistantValidators.CheckUnsupportedNumeral` withholds any LLM response containing an ungrounded numeral.
 3. **Zero silent clamping (`AI-02`):** Out-of-bounds parameters (e.g., `R_le > maxFeasible`, `c_tip < TipChord.MinimumMeters`, crossing rails, unknown section ID) refuse deterministically with exact error codes (`DSL-TIP-RADIUS-BOUNDS`, `DSL-TIP-CHORD-MIN`, `DSL-EDGES-CROSS`, `CAT-SECTION-UNKNOWN`) and offer explicit 1-click user-triggered repair options.
 
@@ -165,46 +145,67 @@ All worked quantities below use pinned **ITTC 7.5-02-01-03 Rev 03** 15 °C seawa
 
 ### A7. Falsifiable user stories & acceptance criteria (Gherkin)
 
+Each Given clause has an id (`GAI-NNx`); the story→check table below names the Core/Analysis check that proves it today and the Desktop check that proves it on the rendered surface. `tools/check-guided-spec-ids.py` (run by `tools/check-docs.py`) fails when an id has no row, a row names no Desktop check, or a named Core/Analysis check does not exist; a Desktop check marked `pending E` is allowed until track E lands it, and must exist once the mark is removed.
+
 **`GAI-01` — Guided Sidebar & Deterministic Next Actions hydrate cleanly on BYOK key**
-- **Given** no BYOK API key is configured (`AI-01`), **when** I open Area 2 CAD or toggle the Guided AI Sidebar, **then** zero contextual AI tooltips appear on the canvas, all manual CAD and Property Grid controls work identically, the sidebar renders the honest no-key card (`COPY-871` / `COPY-944`) with **Configure key**, and zero network requests are made.
-- **Given** a configured and `AI-06`-evaluated BYOK key and an open `foildsl "4.1"` wing with flat-cut tips (`tip open`) and stale local analysis, **when** I view the Guided AI Sidebar **`Guide`** tab, **then** within `≤ 100 ms` (0 LLM tokens) it lists deterministic, `LAB-01`-clean **`Priority next steps`** ranked by current wing state (e.g., `1. Check tip chord & round wing tips`, `2. Evaluate takeoff speed at 90 kg`, `3. Tune section or planform sweep`, `4. Queue local VLM sweep`), each offering 1-click **`Open manually`**, **`Spotlight control`**, and **`Do with AI`**.
+- **`GAI-01a` Given** no BYOK API key is configured (`AI-01`), **when** I open Area 2 CAD or toggle the Guided AI Sidebar, **then** zero contextual AI tooltips appear on the canvas, all manual CAD and Property Grid controls work identically, the sidebar renders the honest no-key card (`COPY-871` / `COPY-967`) with **Configure key**, and zero network requests are made.
+- **`GAI-01b` Given** a configured key whose eval receipt is v3 (`AI-06`; a v2 receipt unlocks Proposals only) and an open `foildsl "4.3"` wing with stale local analysis, **when** I view the **`Guide`** tab, **then** it lists deterministic, `LAB-01`-clean **`Priority next steps`** ranked by current wing state (0 LLM tokens), each offering **`Open manually`**, **`Spotlight control`**, and **`Do with AI`**. Target: the list refreshes within `100 ms` (a target, not yet measured).
 
 **`GAI-02` — Contextual Tooltips / Coachmarks explain controls without obstructing CAD work**
-- **Given** an active BYOK key and `Tooltips: On` in the CAD viewport navbar/sidebar header, **when** I hover, focus, or pin a guided control anchor (e.g., `Tip` Property Grid group, `Aspect ratio` readout, `Planform` rail, or `Analysis` rail entry), **then** a crisp contextual tooltip card (`ContextualTooltipCard`) renders clear of the focused geometry handle (never occluding active selection per `DESIGN.md` §12 floats-and-focus rule), explains *what* the control changes and *why* it is prioritized for this wing, and offers 1-click **`Do with AI`**, **`Ask AI why`**, **`Open control`**, and **`Dismiss`** (`Escape` closes and restores focus).
-- **Given** `Tooltips: Off` (the user toggles tooltips off), **when** I work in CAD, **then** zero tooltip pins render on the viewport or inspector while the Guided Sidebar remains fully usable.
+- **`GAI-02a` Given** an active key and `Tooltips: On` (the default, `AssistantSettings.ShowContextualTooltips`), **when** I hover, focus, or pin a guided control anchor, **then** a `ContextualTooltipCard` renders clear of the focused geometry handle (`DESIGN.md` §12), explains what the control changes and why it is prioritized, and offers **`Do with AI`**, **`Ask AI why`**, **`Open control`**, and **`Dismiss`** (`Escape` closes and restores focus).
+- **`GAI-02b` Given** `Tooltips: Off`, **when** I work in CAD, **then** zero tooltip pins render on the viewport or inspector while the Guided Sidebar remains fully usable.
 
 **`GAI-03` — Grounded Q&A Helper over live wing geometry, local physics, and hydrofoil KB**
-- **Given** an open wing with local VLM/strip + `PanelMethod` results and an evaluated BYOK key, **when** I ask in the **`Ask`** tab *"Why is takeoff speed 10.0 kn and how much cavitation margin do I have at 22 kn?"* and consent via `AI-04`, **then** the answer cites only numerals present in live `solver_context` (`10.0 kn`, `1,050 N`, `905.0 cm²`, `22.0 kn`, `σ = 1.585`, `−Cp_min = 0.94`, `σ/(−Cp_min) = 1.69`, `V_crit = 28.6 kn`) plus verified `KnowledgeCorpus` IDs (`kb:cavitation-screen`, `kb:takeoff-cl`), includes mandatory `A5.1` (`h/c_root = 3.69 < 5`) and `A5.4` ventilation non-modelling disclosures, and passes `Lab01CopyLint`.
-- **Given** an LLM Q&A response that invents an ungrounded numeral (e.g., `"stall angle 19.4°"`) or emits a `LAB-01` forbidden claim (e.g., `"cavitation-free"` or `"recommended"`), **when** `AssistantValidators` checks it, **then** the prose is **Withheld** (`COPY-906` / `COPY-956`) naming the exact violation while the live local readouts remain visible and unaffected.
+- **`GAI-03a` Given** an open wing with local analysis results and an evaluated key, **when** I ask in the **`Ask`** tab about takeoff speed and cavitation margin at `22 kn` and consent via `AI-04`, **then** the answer (`contextual-qa`) cites only numerals present in the live `solver_context` (for the baseline: `S = 1079.1 cm²`, `W = 1,050 N`, and `σ = 1.585` at `22.0 kn`, `h_ref = 0.45 m`, which is wing-independent) plus verified `KnowledgeCorpus` ids, includes the mandatory `A5.1` and `A5.4` disclosures, and passes `Lab01CopyLint`. Section-dependent values (`−Cp_min`, takeoff speed) are whatever the live context holds; this spec does not pin them.
+- **`GAI-03b` Given** a Q&A response that invents an ungrounded numeral (e.g., `"stall angle 19.4°"`) or emits a `LAB-01` forbidden claim, **when** `AssistantValidators` checks it, **then** the prose is **Withheld** (`COPY-906` / `COPY-979`) naming the violation while the live readouts stay visible.
 
-**`GAI-04` — Conversational CAD Edit: *"Make the tip rounder"* (`FoilDSL 4.2` + Ruling 93)**
-- **Given** accepted `foildsl "4.1"` revision `r4` (`tip open`, `c_tip = 28.0 mm`, `c_root = 122.0 mm`), **when** I submit *"Make the tip rounder"* (or *"Make the top rounder"*) in the **`Edit Wing`** tab and approve `AI-04` consent, **then** Core compiles `SetTipTangent(Vertical)` + `SetTipRadius(LE=24.0 mm, TE=10.0 mm)` + `SetTipCap(Rounded, 1.00)` with zero raw LLM coordinates, renders the ghost baseline vs proposed rounded-tip outline live on the SVG Planform canvas, displays Before→After diff rows (`FoilDSL 4.1 → 4.2`, `LE R: ∞ → 24.0 mm`, `TE R: ∞ → 10.0 mm`, `Tip cap: Flat → Rounded 1.00`, `Overall span: 915.0 → 917.5 mm`, `c_tip: 28.0 → 26.0 mm ≥ 5.0 mm`), and clicking **Apply Change** commits `r5` atomically as 1 Undo step (`Undo` restores byte-identical `r4` with header `"4.1"`).
-- **Given** a prompt requesting an infeasible tip radius (`95 mm`), **when** Core validates the plan, **then** **Apply Change** stays disabled, the refusal card shows `DSL-TIP-RADIUS-BOUNDS` (`COPY-938`) with exact max feasible radius (`46.8 mm`) and a 1-click **`Use 46.8 mm`** repair button, and `r4` remains untouched.
+**`GAI-04` — Conversational CAD Edit: *"Make the tip rounder"* (`FoilDSL 4.3` corners + Ruling 93)**
+- **`GAI-04a` Given** the accepted baseline `r4` (`foildsl "4.3"`, corners `12 / 8 mm`, flat tip edge `98.79 mm`, `c_root = 120.0 mm`), **when** I submit *"Make the tip rounder"* and approve `AI-04`, **then** Core compiles `SetTipCornerRadius(leading 24.0 mm)` + `SetTipCornerRadius(trailing 10.0 mm)` with zero raw coordinates, the diff rows show `Leading tip corner 12.0 → 24.0` (`Stated`), `Span 900.0 mm` (`Preserved`), `Area 1079.1 → 1077.0 cm²`, `AR 7.51 → 7.52`, `Tip chord (flat edge) 98.79 → 83.94 mm ≥ 5.00 mm`, and **Apply Change** commits `r5` as one Undo step whose bytes equal the manual corner verb's bytes.
+- **`GAI-04b` Given** a prompt for a `95 mm` leading corner, **when** Core validates the plan, **then** **Apply Change** stays disabled, the refusal card shows `DSL-TIP-CORNER-BOUNDS` with the largest radius that fits (`42.4 mm`) and a **`Use 42.4 mm`** repair button, and `r4` is untouched.
 
 **`GAI-05` — Conversational CAD Edit: *"Make the AR 10"* (Driving Dimension + Explicit Hold Policy)**
-- **Given** accepted `r4` (`b = 915.0 mm`, `S = 905.0 cm²`, `AR = 9.25`), **when** I submit *"Make the AR 10"*, **then** Core emits `SetDrivingDimension(AspectRatio = 10.00)` with a live **Hold policy** toggle in the preview (`Hold Span` [default] / `Hold Area` / `Hold Root Chord`), switching the hold policy recomputes exact `b`, `S`, `c_root`, `c_tip`, `V_takeoff`, and live SVG planform overlay deterministically in `< 50 ms` (0 extra LLM tokens), verifies `c_tip ≥ TipChord.MinimumMeters`, and **Apply Change** commits `r5` as 1 Undo step.
+- **`GAI-05a` Given** the baseline (`b = 900.0 mm`, `S = 1079.1 cm²`, `AR = 7.51`), **when** I submit *"Make the AR 10"*, **then** Core emits `SetDrivingDimension(AspectRatio = 10)` with a **Hold policy** toggle (`Hold Span` [default] `900.0 mm / 810.0 cm² / c_root 90.1 mm / flat 68.89 mm` · `Hold Area` `1038.8 mm / 1079.1 cm² / 104.0 mm / 82.75 mm` · `Hold Root Chord` `1199.2 mm / 1438.1 cm² / 120.0 mm / 98.79 mm`), each with `AR = b²/S = 10` and the stored corners unchanged; switching the policy re-plans locally with 0 extra LLM tokens (target `< 50 ms`, not yet measured), and **Apply Change** commits `r5` as one Undo step.
 
 **`GAI-06` — Conversational CAD Edit: *"More lift at lower speeds for earlier takeoff — adjust the profile while keeping the span and AR"***
-- **Given** accepted `r4` (`b = 915.0 mm`, `S = 905.0 cm²`, `AR = 9.25`, `cfdw-surf-105` → `cfdw-surf-096`), **when** I submit *"I need more lift at lower speeds for earlier takeoff — adjust the profile while keeping the span and AR"*, **then** Core compiles `TuneSectionProfile` using admitted `GEN` profiles (`cfdw-surf-118` root-mid, `cfdw-surf-105` tip) with `holdSpanAndAr = true`, proves `ΔSpan = 0.0 mm`, `ΔArea = 0.0 cm²`, and `ΔAR = 0.00` (all tagged **`Preserved`**), updates the live **2D Foil Section overlay** (ghost vs proposed camber), runs local `PanelMethod` + VLM/strip preview showing `V_takeoff: 10.0 → 9.2 kn` with mandatory `ANA-05` (*"attached-flow polar limit, not measured stall; pumping not modelled"*) and honest `22.0 kn` cavitation/drag trade-off (`−Cp_min: 0.94 → 1.14`, `V_crit: 28.6 → 25.9 kn`), and **Apply Change** commits `r5` as 1 Undo step.
+- **`GAI-06a` Given** the baseline, **when** I submit the earlier-takeoff prompt, **then** Core compiles `TuneSectionProfile(cfdw-dw-105, η 0 → 1, holdSpanAndAr)` from an admitted catalog section, the outline rails stay byte-identical so `ΔSpan = 0`, `ΔArea = 0`, `ΔAR = 0` (all `Preserved`), the max thickness ratio becomes `0.1200`, the preview carries the local-tier disclosure (`ANA-05`), and **Apply Change** commits `r5` as one Undo step.
 
 **`GAI-07` — Conversational CAD Edit: *"Make the outline more swept in leading edge and more straight in trailing edge"***
-- **Given** accepted `r4` (`Λ_le = +8.0°`, `Λ_te = −11.5°`), **when** I submit *"Make the outline more swept in leading edge and more straight in trailing edge"*, **then** Core compiles `AdjustRailSweep(leading, +6.5°)` + `AdjustRailSweep(trailing, straighten 0.72)`, proves spanwise-local positive chord (`Bernstein.CertifyPositiveChord`) and `c_tip = 24.5 mm ≥ 5.0 mm`, keeps root G1 mirror continuity (`GEO-11`), renders dashed baseline vs solid swept/straightened outline live on the Planform canvas, and **Apply Change** commits `r5` as 1 Undo step.
+- **`GAI-07a` Given** the baseline, **when** I submit the sweep prompt, **then** Core compiles `AdjustRailSweep(leading, +6.5°)` + `AdjustRailSweep(trailing, +8.5°, straighten 0.72)`, holds `Span 900.0 mm` and the root mirror lock, gives `Area 1149.0 cm²`, `AR 7.05` and a flat tip edge `114.63 mm ≥ 5.00 mm` with the stored corners unchanged, renders dashed baseline vs solid proposed outline, and **Apply Change** commits `r5` as one Undo step.
 
 **`GAI-08` — Base-Revision Drift Guard, `AI-04` Payload Inspection & Single-Step Undo Atomicity**
-- **Given** an open `CadEditIntentPlan` preview pinned to `r4`, **when** the user makes a manual CAD edit creating `r5` before applying the AI preview, **then** `BaseDriftDetected` triggers immediately, **Apply Change** disables with `COPY-904`, and **`Refresh over current revision (r5)`** re-compiles the typed plan over `r5` cleanly.
-- **Given** any pending AI request, **when** I click **`Inspect redacted payload (AI-04)`**, **then** I see the byte-exact UTF-8 payload, exact byte count (`/ 32,768 B`), SHA-256 hash, redaction counters (`COPY-898`), and `<<<CFDW_QUOTED_DATA` fencing before anything leaves the machine.
-- **Given** an applied conversational CAD edit (`r4 → r5`), **when** I click **`Undo Last AI Edit`** (or press `Ctrl/Cmd+Z`), **then** every mutated parameter (planform rails, tip mode/header, profiles, derived estimates) reverts atomically to byte-identical `r4`.
+- **`GAI-08a` Given** a preview pinned to `r4`, **when** a manual CAD edit creates `r5` before Apply, **then** the preview reports `AI-BASE-DRIFT`, **Apply Change** disables with `COPY-904`, and **`Refresh over current revision (r5)`** re-compiles the typed plan over `r5`.
+- **`GAI-08b` Given** any pending AI request, **when** I click **`Inspect redacted payload (AI-04)`**, **then** I see the byte-exact UTF-8 payload, its byte count (`/ 32,768 B`), SHA-256 hash, redaction counters (`COPY-898`), and `<<<CFDW_QUOTED_DATA` fencing before anything leaves the machine.
+- **`GAI-08c` Given** an applied conversational edit (`r4 → r5`), **when** I click **`Undo Last AI Edit`** (or press `Ctrl+Z`), **then** the accepted bytes revert in one step to byte-identical `r4`, header included (proved on 4.0 and 4.1 bases).
+
+#### Story → check table
+
+| Id | Flow | Core / Analysis check | Desktop check |
+|---|---|---|---|
+| GAI-01a | F1 | GuidedLoopback_PinnedRepliesInOrder_CountsAndRecordsRequests_PastEndIs500 | GuidedDesktop_GAI01a_NoKey_NoTooltips_NoRequests (pending E) |
+| GAI-01b | F2, F3 | Guided_ReceiptKind_MajorVersionDecides_V3UnlocksGuided_V2KeepsProposals | GuidedDesktop_GAI01b_GuideTab_RankedNextSteps (pending E) |
+| GAI-02a | F4 | Guided_ContractUnion_HasCornerVerbs_NoLegacyTipVerbs_TooltipDefaultOn | GuidedDesktop_GAI02a_TooltipCard_ClearOfHandle_EscapeRestoresFocus (pending E) |
+| GAI-02b | F4 | Guided_ContractUnion_HasCornerVerbs_NoLegacyTipVerbs_TooltipDefaultOn | GuidedDesktop_GAI02b_TooltipsOff_NoPins (pending E) |
+| GAI-03a | F5 | Guided_ContextualQa_GroundedShown_UngroundedNumeralWithheld_ForbiddenFieldRefused | GuidedDesktop_GAI03a_AskTab_GroundedAnswerCited (pending E) |
+| GAI-03b | F5 | Guided_ContextualQa_GroundedShown_UngroundedNumeralWithheld_ForbiddenFieldRefused | GuidedDesktop_GAI03b_AskTab_WithheldNotice (pending E) |
+| GAI-04a | F6 | GuidedScenario_GAI04_RounderTip_CornerVerbs_95mmRefusedUseMax | GuidedDesktop_GAI04a_RounderTip_DiffRows_ApplyOneUndo (pending E) |
+| GAI-04b | F7 | GuidedScenario_GAI04_RounderTip_CornerVerbs_95mmRefusedUseMax | GuidedDesktop_GAI04b_Refused_UseMaxRepair (pending E) |
+| GAI-05a | F6 | GuidedScenario_GAI05_Ar10_EachHoldPolicy_ArIsBSquaredOverS_HeldQuantityExact | GuidedDesktop_GAI05a_HoldPolicyToggle_Replans (pending E) |
+| GAI-06a | F6 | GuidedScenario_GAI06_ProfileOverRange_SpanAreaArUnchanged | GuidedDesktop_GAI06a_ProfilePreview_Preserved (pending E) |
+| GAI-07a | F6 | GuidedScenario_GAI07_SweepLeadingStraightenTrailing_SpanHeld_FlatEdgeAboveMin | GuidedDesktop_GAI07a_SweepPreview_Overlay (pending E) |
+| GAI-08a | F8 | AiPlanner_SessionCommitsPlannedBytes_OneUndoRestoresBase_StaleBaseRefused | GuidedDesktop_GAI08a_BaseDrift_RefreshOverCurrent (pending E) |
+| GAI-08b | F2 | — | GuidedDesktop_GAI08b_InspectPayload_ByteCountHash (pending E) |
+| GAI-08c | F10 | GuidedBytes_PlannerEqualsManualVerb_CornerShapeSpan_UndoRestores40And41Bases | GuidedDesktop_GAI08c_UndoLastAiEdit_ByteIdentical (pending E) |
 
 ### A8. Non-functional requirements (ISO/IEC 25010)
 
 | Attribute | Measurable requirement |
 |---|---|
 | **Functional suitability** | 100% of conversational CAD edits map to closed `TypedCadOperation[]` with 0 raw coordinates/knots/forces; 0 `LAB-01` forbidden claims; 0 ungrounded numerals pass `AI-03`; 100% single-step Undo fidelity. |
-| **Performance efficiency** | Deterministic `GuideContextSnapshot` + `NextActionHint[]` refresh `≤ 10 ms`; local preview compilation + SVG morph render `≤ 100 ms` (hold-policy toggles `< 50 ms`, 0 LLM tokens); local `PanelMethod` + VLM/strip profile lift preview `≤ 2.5 s` p95 on reference desktop; HTML mockup `< 250 KB` uncompressed, `0` external network requests. |
-| **Security & privacy** | Reuses `OsCredentialStore` (zero secrets in files/logs/env), single configured endpoint (`AI-04`), `PromptRedactor` (`4,096 B` / `32,768 UTF-8 B` caps + `COPY-899` truncation marker + `<<<CFDW_QUOTED_DATA` delimiter neutralization), `AI-06` `EvalThresholdsVersion 2.1` lockout, and append-only local `assistant-audit.jsonl`. |
+| **Performance efficiency** | Deterministic `GuideContextSnapshot` + `NextActionHint[]` refresh, local preview compilation + SVG morph render and hold-policy toggles use 0 LLM tokens; the latency figures `≤ 10 ms`, `≤ 100 ms`, `< 50 ms` and `≤ 2.5 s` p95 are targets with no measured check yet (H10); HTML mockup `< 250 KB` uncompressed, `0` external network requests. |
+| **Security & privacy** | Reuses `OsCredentialStore` (zero secrets in files/logs/env), single configured endpoint (`AI-04`), `PromptRedactor` (`4,096 B` / `32,768 UTF-8 B` caps + `COPY-899` truncation marker + `<<<CFDW_QUOTED_DATA` delimiter neutralization), `AI-06` eval receipt lockout (`AssistantEvalThresholds.V3 = "3.0"` unlocks Guided; a `2.x` receipt unlocks Proposals only), and append-only local `assistant-audit.jsonl`. |
 | **Reliability** | Network/401/429/timeout/cap errors leave accepted revision `rN` and all manual CAD tools 100% intact; mid-preview manual edits trigger `BaseDriftDetected` cleanly without corrupting the revision graph. |
 | **Usability** | User reaches any of the 4 canonical conversational CAD edits in `≤ 2` actions (click starter chip or type + Send → review diff → Apply); tooltips toggle off in 1 click and dismiss via `Escape`. |
-| **Compatibility & Portability** | Windows (x64/ARM64) and macOS (ARM64/x64) Avalonia; Light, Dark, and High-Contrast themes resolve 100% via `DESIGN.md` tokens (`0` new theme brushes). |
+| **Compatibility & Portability** | Windows x64 and ARM64 Avalonia (Ruling 310 D1); Light, Dark, and High-Contrast themes resolve 100% via `DESIGN.md` tokens (`0` new theme brushes). |
 
 ### A9. Applicable governance lenses
 
@@ -226,7 +227,7 @@ All worked quantities below use pinned **ITTC 7.5-02-01-03 Rev 03** 15 °C seawa
 CFD-Workbench Area 2 CAD Shell (Ruling 277 unified ActivityRail)
 ├── Left Activity Rail (compact: Setup · CAD [active] · Analysis · Experiment · Run · Results · Export | Solver · Settings)
 ├── Center CAD Viewport & Compact Property Strip (dominant focal surface, graphite #17272c)
-│   ├── Top CAD Sub-bar: Foil file/rev badge (r4 · FoilDSL 4.1/4.2) · View Switcher (Planform + Section · Planform · 3D Loft) ·
+│   ├── Top CAD Sub-bar: Foil file/rev badge (r4 · FoilDSL 4.3) · View Switcher (Planform + Section · Planform · 3D Loft) ·
 │   │   [Tooltips: On/Off] toggle · [AI Assistant] sidebar toggle (shows Key Set / No Key badge)
 │   ├── Main Spatial Canvas (graphite #17272c):
 │   │   ├── Planform View (live SVG B-spline LE/TE rails, tip tangents, dashed Ghost Baseline vs solid Proposed Preview,
@@ -254,12 +255,12 @@ CFD-Workbench Area 2 CAD Shell (Ruling 277 unified ActivityRail)
 
 ```mermaid
 flowchart TD
-    openCad([Area 2 CAD Open<br/>Accepted Revision r4]) --> keyGate{BYOK Key Set &<br/>AI-06 Eval v2.1 Passed?}
+    openCad([Area 2 CAD Open<br/>Accepted Revision r4]) --> keyGate{BYOK Key Set &<br/>AI-06 v3 Eval Receipt?}
 
     keyGate -->|No Key| noKey[Sidebar: Honest AI-01 Card<br/>Zero Canvas Tooltips<br/>Manual CAD 100% Active]
     noKey -->|Configure key| settings[Assistant Settings + AI-06 Eval] --> keyGate
 
-    keyGate -->|Unevaluated Model| evalLock[AI-06 Lockout Banner<br/>Run Eval Suite v2.1] --> settings
+    keyGate -->|Unevaluated Model| evalLock[AI-06 Lockout Banner<br/>Run Eval Suite v3] --> settings
 
     keyGate -->|Ready| hydrate[Hydrate Tier-0 GuideContextSnapshot<br/>Rank Priority Next Steps 0 tokens<br/>Optional Contextual Tooltips Ready]
 
@@ -280,7 +281,7 @@ flowchart TD
     editConsent -->|Declined / Cap / Error| netErr
     editConsent -->|Approved| compile[BYOK -> CadEditIntentPlan<br/>Tier-0 Core Compile + Geometry.Assess<br/>+ TipChord + Local Physics Check]
 
-    compile -->|Refused: DSL-TIP-RADIUS-BOUNDS /<br/>DSL-TIP-CHORD-MIN / DSL-EDGES-CROSS| refused[Refusal Banner + Exact Bound<br/>+ 1-Click Feasible Repair Link<br/>r4 Byte-Identical · Apply Disabled]
+    compile -->|Refused: DSL-TIP-CORNER-BOUNDS /<br/>DSL-TIP-CHORD-MIN / DSL-EDGES-CROSS| refused[Refusal Banner + Exact Bound<br/>+ 1-Click Feasible Repair Link<br/>r4 Byte-Identical · Apply Disabled]
     refused -->|Click Use Max Feasible| compile
     refused -->|Discard| hydrate
 
@@ -292,16 +293,31 @@ flowchart TD
     decision -->|Discard| discard[Clear Preview Overlay<br/>r4 Unchanged · 0 Undo Added]
     decision -->|Apply Change| commit[Commit r5 Atomically 1 Undo Step<br/>Update Properties & Recompute Guide Hints]
     commit --> undoCheck{User Clicks Undo / Ctrl+Z?}
-    undoCheck -->|Yes| revert[Restore Byte-Identical r4<br/>incl. FoilDSL 4.1 Header]
+    undoCheck -->|Yes| revert[Restore Byte-Identical r4<br/>incl. the Base FoilDSL Header]
     undoCheck -->|No| hydrate
 ```
+
+**Flow ids** (the story→check table in A7 cites them):
+
+| Id | Flow | Path |
+|---|---|---|
+| F1 | No key | Open CAD → no-key card → Configure key; zero requests |
+| F2 | Key gate | Key set → v3 eval receipt? → Guided unlocked, or lockout banner → Run Eval Suite v3; payload inspection before any send |
+| F3 | Guide hydrate | Guide tab → ranked next steps from the snapshot (0 tokens) |
+| F4 | Tooltip | Anchor hover/focus/pin → tooltip card → Do with AI / Ask AI why / Open control / Dismiss |
+| F5 | Ask | Ask tab → consent → grounded answer, or withheld notice |
+| F6 | Edit preview | Edit Wing prompt → typed ops → preview (diff rows, hold options, overlay) → Apply as one Undo step |
+| F7 | Refusal & repair | Preview refused with a typed code → Use <max> mm repair → preview again |
+| F8 | Base drift | Manual edit after the preview → AI-BASE-DRIFT → Refresh over the current revision |
+| F9 | Discard | Discard → overlay cleared, revision unchanged, no Undo step |
+| F10 | Undo | Undo Last AI Edit / Ctrl+Z → byte-identical base, header included |
 
 ### B3. Falsifiable UX acceptance criteria
 
 - **`UX-GAI-1` (Zero obstruction):** Collapsing the Guided AI Sidebar or toggling `Tooltips: Off` immediately restores full-width CAD viewport area; active tooltips never cover the currently selected control vertex or focused input (`DESIGN.md` §12 floats-and-focus contract).
 - **`UX-GAI-2` (Single-glance verification before Apply):** Every conversational CAD edit simultaneously displays (a) the typed operation list, (b) the ghost-vs-proposed geometry overlay on the canvas, and (c) the tabular Before→After property diff with explicit `Stated` / `Derived` / `Preserved` badges before the user commits.
 - **`UX-GAI-3` (Zero-token hold-policy exploration):** On under-constrained driving-dimension prompts like *"Make the AR 10"*, toggling `Hold Span` / `Hold Area` / `Hold Root Chord` updates the canvas overlay and diff table deterministically in `< 50 ms` without re-invoking the LLM.
-- **`UX-GAI-4` (Honest recovery on every failure):** Every hard state (`no-key`, `base-drift`, `refused-floor`, `withheld-lab01`) renders an in-place explanation and a concrete next action (`Configure key`, `Refresh over r5`, `Use 46.8 mm`, `Inspect local readouts`), never a dead end or silent fallback.
+- **`UX-GAI-4` (Honest recovery on every failure):** Every hard state (`no-key`, `base-drift`, `refused-floor`, `withheld-lab01`) renders an in-place explanation and a concrete next action (`Configure key`, `Refresh over r5`, `Use 42.4 mm`, `Inspect local readouts`), never a dead end or silent fallback.
 - **`UX-GAI-5` (1-step reversible Apply):** Applying a conversational CAD edit increments the accepted revision (`r4 → r5`) and enables `Undo Last AI Edit`; clicking Undo restores exact `r4` parameters, SVG geometry, and `FoilDSL` version in 1 step.
 
 ---
@@ -325,7 +341,7 @@ flowchart TD
   }
   ```
 - **JTBD → Archetype rationale (G9):** Spatial CAD inspection and baseline-vs-proposed outline comparison are **parallel/visual** (dominant center graphite viewport `#17272c`), while next-action guidance, Q&A, and conversational CAD edit confirmation are **serial/structured** (collapsible right-hand Guided AI Sidebar). Keeping both visible side-by-side eliminates modal context switches while allowing the designer to collapse the sidebar at will.
-- **Triggered standards union:** **UI-T1** (expert quantitative CAD `TQ1–TQ12`) + **UI-T3** (AI surface HAX `G1/G2/G7/G8/G9/G10/G11/G16/G17` + Shape-of-AI Wayfinders, Tuners, Governors, Trust builders, Identifiers) + **UI-T4** (native Avalonia Windows & macOS desktop target — HTML mockup is direction/ergonomics proof only; native Avalonia proof pack required at build time). **UI-T2** does not fire (zero generated raster assets).
+- **Triggered standards union:** **UI-T1** (expert quantitative CAD `TQ1–TQ12`) + **UI-T3** (AI surface HAX `G1/G2/G7/G8/G9/G10/G11/G16/G17` + Shape-of-AI Wayfinders, Tuners, Governors, Trust builders, Identifiers) + **UI-T4** (native Avalonia Windows x64 and ARM64 desktop target, Ruling 310 D1 — HTML mockup is direction/ergonomics proof only; native Avalonia proof pack required at build time). **UI-T2** does not fire (zero generated raster assets).
 
 ### C2. Token discipline, complete states (`U9`), and motion (`U10`)
 
@@ -337,39 +353,39 @@ flowchart TD
   4. `qa-grounded` — `Ask` tab open with grounded hydrodynamic Q&A citing live wing metrics, `KnowledgeCorpus` IDs, and mandatory `A5.1`/`A5.4` disclosures.
   5. `cad-edit-preview` — `Edit Wing` tab open with live ghost-baseline vs proposed geometry morph overlay, typed operations list, Before→After diff table, `AI-04` payload inspector, and `Apply Change` / `Discard`.
   6. `base-drift` — Base revision moved manually (`r4 → r5`) while preview was open; Apply disabled (`COPY-904`) with `Refresh over r5`.
-  7. `refused-floor` — Infeasible CAD edit refused deterministically (`DSL-TIP-RADIUS-BOUNDS` / `COPY-938`) with exact feasible ceiling (`46.8 mm`) and 1-click **`Use 46.8 mm`** repair action.
-  8. `withheld-lab01` — Assistant output withheld by `AI-03` numeral check or `LAB-01` claim lint (`COPY-906`/`COPY-956`) while local metrics stay intact.
+  7. `refused-floor` — Infeasible CAD edit refused deterministically (`DSL-TIP-CORNER-BOUNDS` / `COPY-938`) with the largest radius that fits (`42.4 mm`) and 1-click **`Use 42.4 mm`** repair action.
+  8. `withheld-lab01` — Assistant output withheld by `AI-03` numeral check or `LAB-01` claim lint (`COPY-906`/`COPY-979`) while local metrics stay intact.
 - **Motion (`U10`):** Micro `120 ms cubic-bezier(0.2, 0, 0, 1)` on hover/focus/tab transitions only; zero decorative motion; instant (`0 ms`) under `prefers-reduced-motion: reduce` and `[data-motion="reduced"]`.
 - **Accessibility & quantitative floors:** WCAG 2.2 AA contrast (`≥ 4.5:1` text, `≥ 3.0:1` UI boundaries and viewport focus rings), `≥ 32 px` dense target sizing (`≥ 24 px` floor), tabular monospace numerals (`font-variant-numeric: tabular-nums`) with explicit units on every physical quantity, non-color-alone diff/ghost encodings (dashed baseline vs solid proposed stroke + explicit `Before`/`After` columns and status text).
 
-### C3. Proposed Copy Inventory (`COPY-943`–`COPY-964`, strictly `LAB-01` compliant)
+### C3. Proposed Copy Inventory (`COPY-966`–`COPY-987`, strictly `LAB-01` compliant)
 
-*(Proposed here only; `DESIGN.md` is not modified in this track. Sequenced immediately after approved high-water mark `COPY-942`.)*
+*(Proposed here only; `DESIGN.md` is not modified in this track. Sequenced from `COPY-966`, after the approved high-water mark `COPY-965`.)*
 
 | Proposed ID | Surface | Exact Copy (0 `LAB-01` violations) |
 |---|---|---|
-| `COPY-943` | Sidebar toggle & header title | `Guided AI Assistant` |
-| `COPY-944` | Sidebar no-key card (`AI-01`) | `Configure a BYOK API key to enable guided next actions, contextual tooltips, grounded Q&A, and conversational CAD edits. Manual CAD and local analysis work offline without one.` |
-| `COPY-945` | Sidebar tablist labels | `Guide` · `Ask` · `Edit Wing` |
-| `COPY-946` | Guide tab heading | `Priority next steps` |
-| `COPY-947` | Guide tab sub-caption (Tier-0 provenance) | `Derived locally from revision <rev> and current analysis state (0 tokens).` |
-| `COPY-948` | Viewport tooltip toggle | `Tooltips: On` / `Tooltips: Off` |
-| `COPY-949` | Contextual tooltip action links | `Do with AI` · `Ask AI why` · `Open control` · `Dismiss` |
-| `COPY-950` | Ask tab prompt placeholder | `Ask about this wing, tip radius, takeoff speed, or cavitation margin…` |
-| `COPY-951` | Edit Wing tab prompt placeholder | `Describe a wing change (e.g. rounder tips, AR 10, earlier takeoff keeping span & AR, swept LE / straight TE)…` |
-| `COPY-952` | Edit Wing starter prompt chips | `Make the tip rounder` · `Make the AR 10` · `Earlier takeoff (keep span & AR)` · `Swept LE, straighter TE` |
-| `COPY-953` | Typed operation plan heading | `Typed CAD operations (zero raw coordinates)` |
-| `COPY-954` | Hold policy selector heading (`AR` edits) | `Hold dimension constant` (`Hold Span` · `Hold Area` · `Hold Root Chord`) |
-| `COPY-955` | Before→After diff table heading & badges | `Property sheet diff (Before → After)` · `Stated` · `Derived` · `Preserved` |
-| `COPY-956` | `AI-03` / `LAB-01` withhold notice | `Response withheld — cited an ungrounded numeral outside local solver context or breached LAB-01 claim policy. Local measurements remain intact.` |
-| `COPY-957` | Preview action bar buttons | `Apply Change (1 Undo)` · `Inspect Payload (AI-04)` · `Discard` |
-| `COPY-958` | Post-apply undo trigger & status report | `Undo Last AI Edit` · `Applied conversational edit as <rev>. Undo restores <prev> in one step.` |
-| `COPY-959` | Canvas overlay legend | `Dashed: accepted <rev> baseline · Solid: proposed preview (uncommitted)` |
-| `COPY-960` | Profile-lift trade-off honesty banner | `Local PanelMethod + VLM/strip preview (attached-flow polar limit, not measured stall; pumping not modelled). Check 22 kn cavitation margin shift before Apply.` |
-| `COPY-961` | Refusal repair CTA | `Use <max> mm feasible bound` |
-| `COPY-962` | Base-drift refresh CTA | `Refresh preview over <rev>` |
-| `COPY-963` | Cross-area notebook link in Guide tab | `Starting a blank wing from riding intent? Open AI-Guided Design Notebook.` |
-| `COPY-964` | Capability disclosure footer (HAX G1/G2) | `Proposes typed CAD commands and cited Q&A. Geometry checks and physics run locally in C#. Always previewed before Apply.` |
+| `COPY-966` | Sidebar toggle & header title | `Guided AI Assistant` |
+| `COPY-967` | Sidebar no-key card (`AI-01`) | `Configure a BYOK API key to enable guided next actions, contextual tooltips, grounded Q&A, and conversational CAD edits. Manual CAD and local analysis work offline without one.` |
+| `COPY-968` | Sidebar tablist labels | `Guide` · `Ask` · `Edit Wing` |
+| `COPY-969` | Guide tab heading | `Priority next steps` |
+| `COPY-970` | Guide tab sub-caption (Tier-0 provenance) | `Derived locally from revision <rev> and current analysis state (0 tokens).` |
+| `COPY-971` | Viewport tooltip toggle | `Tooltips: On` / `Tooltips: Off` |
+| `COPY-972` | Contextual tooltip action links | `Do with AI` · `Ask AI why` · `Open control` · `Dismiss` |
+| `COPY-973` | Ask tab prompt placeholder | `Ask about this wing, tip radius, takeoff speed, or cavitation margin…` |
+| `COPY-974` | Edit Wing tab prompt placeholder | `Describe a wing change (e.g. rounder tips, AR 10, earlier takeoff keeping span & AR, swept LE / straight TE)…` |
+| `COPY-975` | Edit Wing starter prompt chips | `Make the tip rounder` · `Make the AR 10` · `Earlier takeoff (keep span & AR)` · `Swept LE, straighter TE` |
+| `COPY-976` | Typed operation plan heading | `Typed CAD operations (zero raw coordinates)` |
+| `COPY-977` | Hold policy selector heading (`AR` edits) | `Hold dimension constant` (`Hold Span` · `Hold Area` · `Hold Root Chord`) |
+| `COPY-978` | Before→After diff table heading & badges | `Property sheet diff (Before → After)` · `Stated` · `Derived` · `Preserved` |
+| `COPY-979` | `AI-03` / `LAB-01` withhold notice | `Response withheld — cited an ungrounded numeral outside local solver context or breached LAB-01 claim policy. Local measurements remain intact.` |
+| `COPY-980` | Preview action bar buttons | `Apply Change (1 Undo)` · `Inspect Payload (AI-04)` · `Discard` |
+| `COPY-981` | Post-apply undo trigger & status report | `Undo Last AI Edit` · `Applied conversational edit as <rev>. Undo restores <prev> in one step.` |
+| `COPY-982` | Canvas overlay legend | `Dashed: accepted <rev> baseline · Solid: proposed preview (uncommitted)` |
+| `COPY-983` | Profile-lift trade-off honesty banner | `Local PanelMethod + VLM/strip preview (attached-flow polar limit, not measured stall; pumping not modelled). Check 22 kn cavitation margin shift before Apply.` |
+| `COPY-984` | Refusal repair CTA | `Use <max> mm feasible bound` |
+| `COPY-985` | Base-drift refresh CTA | `Refresh preview over <rev>` |
+| `COPY-986` | Cross-area notebook link in Guide tab | `Starting a blank wing from riding intent? Open AI-Guided Design Notebook.` |
+| `COPY-987` | Capability disclosure footer (HAX G1/G2) | `Proposes typed CAD commands and cited Q&A. Geometry checks and physics run locally in C#. Always previewed before Apply.` |
 
 ---
 
