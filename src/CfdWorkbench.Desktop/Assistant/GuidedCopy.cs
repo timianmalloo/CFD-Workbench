@@ -92,6 +92,14 @@ public static class GuidedCopy
 
     public const string TrendHeading = "Trend across applied edits";
 
+    public static string PreviewReady(int rows) =>
+        rows == 1 ? "Proposed change ready: 1 row to review." : $"Proposed change ready: {rows} rows to review.";
+
+    public const string SpotlightElsewhere = "This step's control is in another area. Use Open manually to go there.";
+    public const string SpotlightNoCard = "The step's control is focused. Tip cards need a key and Tooltips on.";
+    public const string NotUsable = "The reply could not be used. Nothing changed. Retry, or rephrase.";
+    public const string OptimizeSeeded = "Optimization seeded in Area 4. Nothing is queued or run.";
+
     public const string LoopHeading = "Design goal";
     public const string GoalWatermark = "Describe the rider, the discipline and the limits";
     public const string SetGoal = "Set goal";

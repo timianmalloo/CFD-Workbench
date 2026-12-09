@@ -75,17 +75,17 @@ public static class GuidedDesktopStoryTests
         Click(rig, Need<Button>(rig.Sidebar, "DiscardPreviewButton"));
         rig.Settle();
         RequireFocus(rig, "PromptBox", "after Discard");
-        // Cancel at the consent step returns focus to where the flow started.
+        // A failure state takes focus to Retry.
         rig.SelectTab("AskTab");
-        rig.Ask("What is my wing area?", "qa-grounded.json");
+        rig.Ask("What is my wing area?", "state-rate-limit.json");
         RequireFocus(rig, "GuidedSendButton", "the consent step opened");
+        rig.Send();
+        RequireFocus(rig, "GuidedRetryButton", $"the rate-limit state ('{Text(rig.Sidebar, "GuidedStateText")}', Retry shown {Need<Button>(rig.Sidebar, "GuidedRetryButton").IsEffectivelyVisible})");
+        // Cancel at the consent step returns focus to where the flow started (last: a cancelled call leaves its pinned reply queued).
+        rig.Ask("What is my wing area?", "qa-grounded.json");
         Click(rig, Need<Button>(rig.Sidebar, "GuidedCancelButton"));
         rig.PumpGuided();
         RequireFocus(rig, "AskBox", "after Cancel");
-        // A failure state takes focus to Retry.
-        rig.Ask("What is my wing area?", "state-rate-limit.json");
-        rig.Send();
-        RequireFocus(rig, "GuidedRetryButton", "the rate-limit state");
     });
 
     private static void TooltipNamesAndSpotlightFeedback() => WithRig(SharpTip(), key: true, rig =>

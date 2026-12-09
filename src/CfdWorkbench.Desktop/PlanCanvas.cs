@@ -65,6 +65,13 @@ public sealed class PlanCanvas : Control
             ? Layer(plan).ToScreen(GhostProbeSample(proposed).SpanMeters, GhostProbeSample(proposed).Ordinate)
             : null;
 
+    /// <summary>The accepted outline is dashed while a guided preview is open (the spec's non-colour encoding: dashed baseline, solid
+    /// proposed).</summary>
+    internal bool GuidedBaselineDashed => guidedPreview is not null;
+
+    /// <summary>The accepted wing is drawn at full strength under a preview, so its handles keep their 3:1 contrast (WCAG 1.4.11).</summary>
+    internal double AcceptedOpacity => 1.0;
+
     private static PlanSample GhostProbeSample(PlanformView proposed) =>
         proposed.Leading.Samples.MinBy(sample => Math.Abs(sample.SpanMeters - proposed.HalfSpanMeters / 2))!;
 
@@ -1154,7 +1161,26 @@ public sealed class PlanCanvas : Control
         }
     }
 
-    // The proposed outline, both halves, solid in the guided token over the dimmed accepted wing (dimmed = the ghost baseline).
+    // The dashed baseline: gaps in the viewport colour punched along the accepted rails, both halves, before the point glyphs.
+    private void DrawBaselineGaps(DrawingContext context, CurvePointLayer map, PlanformView accepted)
+    {
+        var gaps = new Pen(BackgroundBrush ?? Brushes.Black, 3, new DashStyle([3, 3], 3));
+        foreach (double side in new[] { -1d, 1d })
+            foreach (var rail in new[] { accepted.Leading, accepted.Trailing })
+            {
+                // One polyline per rail and side, so the dash pattern runs on along the rail instead of restarting per segment.
+                var line = new StreamGeometry();
+                using (var path = line.Open())
+                {
+                    path.BeginFigure(map.ToScreen(rail.Samples[0].SpanMeters * side, rail.Samples[0].Ordinate), false);
+                    foreach (var sample in rail.Samples.Skip(1)) path.LineTo(map.ToScreen(sample.SpanMeters * side, sample.Ordinate));
+                    path.EndFigure(false);
+                }
+                context.DrawGeometry(null, gaps, line);
+            }
+    }
+
+    // The proposed outline, both halves, solid in the guided token over the dashed accepted outline.
     private void DrawGuidedPreview(DrawingContext context, CurvePointLayer map)
     {
         if (guidedPreview is not { } proposed) return;
@@ -1182,7 +1208,7 @@ public sealed class PlanCanvas : Control
         bool certified = Controller!.Inspection?.Geometry.Status == GeometryStatus.Certified;
         RenderBanner = certified ? null : "Foil geometry invalid. Point editing unavailable.";
         if (certified)
-            using (context.PushOpacity(guidedPreview is null ? 1 : .45))   // the accepted wing is the ghost under a guided preview
+            using (context.PushOpacity(AcceptedOpacity))
                 DrawPlan(context, map, DisplayedPlan ?? plan, Controller.Selection);
         else
         {
@@ -1288,6 +1314,7 @@ public sealed class PlanCanvas : Control
             context.DrawLine(barPen, new Point(16 + barLength, y - 4), new Point(16 + barLength, y + 4));
             DrawLabel(context, "50 mm · Plan · top", new Point(16, y - 20));
         }
+        DrawGuidedPreview(context, map);   // under the hover, refusal and focus rings
         if (hoveredPoint is { } hovered)
             map.DrawHoverRing(context, hovered, MuteBrush ?? Brushes.White);
         if (Controller.RefusedPoint is { } refused && Controller.Selection is Selection.Points { Items: [var only] } && only == refused &&
@@ -1299,7 +1326,6 @@ public sealed class PlanCanvas : Control
             if (target is not null)
                 map.DrawFocusRing(context, target, FocusBrush ?? Brushes.White);
         }
-        DrawGuidedPreview(context, map);
         // The probe readout is the Tracing strip beneath the Plan (CAD-08: a strip, never an overlay), fed by TracingChanged.
         if (TooltipText is { } tooltip && hoveredPoint is { } hoveredTarget)
         {
@@ -1746,6 +1772,7 @@ public sealed class PlanCanvas : Control
             planScene = (under, over);
         }
         under.Draw(context);
+        if (GuidedBaselineDashed) DrawBaselineGaps(context, map, plan);   // under the glyphs, so the handles stay whole
         DrawRings(context, map);
         over.Draw(context);
     }

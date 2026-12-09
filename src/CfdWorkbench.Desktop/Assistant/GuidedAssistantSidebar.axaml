@@ -129,6 +129,8 @@
               <CheckBox x:Name="TooltipsToggle" IsChecked="True" />
               <TextBlock x:Name="NextStepsHeadingText" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
               <StackPanel x:Name="NextStepsPanel" Spacing="{StaticResource StackGap1}" />
+              <TextBlock x:Name="GuideStatusText" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}"
+                         AutomationProperties.LiveSetting="Polite" />
               <!-- FR-038: goal, candidate and optimize seed; the CAD edit and its re-analysis are the Edit tab's. -->
               <TextBlock x:Name="LoopHeadingText" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
               <TextBox x:Name="GoalBox" IsEnabled="False" AcceptsReturn="False" TextWrapping="Wrap" />

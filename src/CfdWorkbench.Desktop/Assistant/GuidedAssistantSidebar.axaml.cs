@@ -30,7 +30,8 @@ public partial class GuidedAssistantSidebar : UserControl
     private string? guideKey;
     private IReadOnlyList<NextActionHint> hints = [];
     private ContextualTooltipCard? openCard;
-    private Control? tooltipReturnFocus;
+    private string? tooltipReturnFocus;   // a hint button's name: the hint list may be rebuilt while the card is open
+    private Control? flowOrigin;          // where focus returns when a flow ends without a result to focus (WCAG 2.4.3)
     private readonly List<string> trend = [];
 
     public event Action? ConfigureKeyRequested;
@@ -105,8 +106,26 @@ public partial class GuidedAssistantSidebar : UserControl
         };
         SeedOptimizeButton.Click += (_, _) => StartLoopStep(() => GuidedAssistantService.OptimizeSeed(GuidedCopy.OptimizePrompt), validation =>
         {
-            if (validation.ExperimentConfig is { } config) OptimizeSeedAccepted?.Invoke(config);
+            if (validation.ExperimentConfig is not { } config)
+            {
+                ShowState(GuidedCopy.NotUsable, canRetry: true);
+                return;
+            }
+            ShowGuideStatus(GuidedCopy.OptimizeSeeded);
+            OptimizeSeedAccepted?.Invoke(config);
         });
+        GuidedConsentCard.KeyDown += (_, args) =>
+        {
+            if (args.Key != Key.Escape) return;
+            args.Handled = true;
+            consent?.TrySetResult(false);
+        };
+        AutomationProperties.SetName(GuidedConsentCard, GuidedCopy.ConsentHeading);
+        ContextualTooltipCard.LostFocus += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            // A pinned card never covers the control the user tabbed on to (WCAG 2.4.11): it closes when focus leaves it.
+            if (TooltipCardPopup.IsOpen && !ContextualTooltipCard.IsKeyboardFocusWithin) CloseTooltip(restoreFocus: false);
+        }, DispatcherPriority.Background);
         ContinueInNotebookButton.Click += (_, _) => ContinueInNotebookRequested?.Invoke();
 
         ConfigureKeyButton.Click += (_, _) => ConfigureKeyRequested?.Invoke();
@@ -137,7 +156,11 @@ public partial class GuidedAssistantSidebar : UserControl
         {
             if (component is { } assistant && preview is { } open && !busy) PendingGuided = ApplyAsync(assistant, open);
         };
-        DiscardPreviewButton.Click += (_, _) => ClearPreview();
+        DiscardPreviewButton.Click += (_, _) =>
+        {
+            ClearPreview();
+            FocusLater(() => PromptBox);
+        };
         UseMaxRepairButton.Click += (_, _) =>
         {
             if (preview?.RepairDraft is { } repair) Replan(repair);
@@ -228,7 +251,7 @@ public partial class GuidedAssistantSidebar : UserControl
         bool guided = GuidedReady;
 
         ConfigureKeyButton.IsVisible = !hasKey;
-        OpenSettingsButton.IsVisible = hasKey && !evaluated;
+        OpenSettingsButton.IsVisible = hasKey && (!evaluated || !guided);   // the locked line points at it
         PromptBox.IsEnabled = ready && !busy;
         SubmitButton.IsEnabled = ready && !busy;
         GuidedLockedText.IsVisible = ready && !guided;
@@ -290,6 +313,9 @@ public partial class GuidedAssistantSidebar : UserControl
     private void SetHints(IReadOnlyList<NextActionHint> ranked, GuideContextSnapshot? snapshot)
     {
         hints = ranked;
+        // A rebuild must not drop the focused hint button (WCAG 2.4.3): its name is stable, so focus returns to the new one.
+        string? focusedHint = (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control) is { } focused &&
+                              NextStepsPanel.IsVisualAncestorOf(focused) ? focused.Name : null;
         NextStepsPanel.Children.Clear();
         if (ranked.Count == 0)
             NextStepsPanel.Children.Add(new TextBlock { Text = GuidedCopy.NoNextSteps, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
@@ -318,7 +344,24 @@ public partial class GuidedAssistantSidebar : UserControl
             NextStepsPanel.Children.Add(row);
         }
         LiveReadoutsText.Text = snapshot is null || component is null ? GuidedCopy.NoOpenWing : AssistantComponent.LiveContext(snapshot, component.AnalysisReadouts);
+        if (focusedHint is not null) Dispatcher.UIThread.Post(() => HintControl(focusedHint)?.Focus(NavigationMethod.Tab), DispatcherPriority.Loaded);
     }
+
+    private Control? HintControl(string name) =>
+        NextStepsPanel.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.Name == name);
+
+    private void ShowGuideStatus(string text)
+    {
+        GuideStatusText.Text = text;
+        GuideStatusText.IsVisible = text.Length > 0;
+    }
+
+    // Focus moves to the result of a flow, or back to where it started, never onto a control that just hid (WCAG 2.4.3, 4.1.3).
+    private void FocusLater(Func<Control?> target) =>
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (target() is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } control) control.Focus(NavigationMethod.Tab);
+        }, DispatcherPriority.Loaded);
 
     private static Button HintButton(string prefix, NextActionHint hint, string label, Action onClick)
     {
@@ -371,6 +414,7 @@ public partial class GuidedAssistantSidebar : UserControl
     private void StartEdit(string prompt)
     {
         if (busy || component is null || prompt.Length == 0) return;
+        flowOrigin = PromptBox;
         retry = () => StartEdit(prompt);
         PendingGuided = EditAsync(component, prompt);
     }
@@ -406,8 +450,10 @@ public partial class GuidedAssistantSidebar : UserControl
         }
     }
 
-    private void ShowPreview(CadEditPreview compiled, GeometryEditDraftSpec draft)
+    private void ShowPreview(CadEditPreview compiled, GeometryEditDraftSpec draft, bool takeFocus = true)
     {
+        // The proposed change is announced by focus: Apply when it is admitted, else Discard (the Blocker of the E3 review).
+        if (takeFocus) FocusLater(() => ApplyChangeButton.IsEffectivelyEnabled ? ApplyChangeButton : DiscardPreviewButton);
         preview = compiled;
         previewDraft = draft;
         GuidedPreviewCard.IsVisible = true;
@@ -448,13 +494,18 @@ public partial class GuidedAssistantSidebar : UserControl
         RefreshOverCurrentButton.IsVisible = drift;
         bool admitted = open is { Succeeded: true, AcceptAllowed: true } && !drift;
         ApplyChangeButton.IsEnabled = admitted && !busy;
-        AutomationProperties.SetHelpText(ApplyChangeButton, admitted ? "" : drift ? AssistantCopy.BaseRevisionDriftNotice : GuidedRefusalText.Text ?? "");
+        // A disabled Apply always has a visible reason beside it (the drift line, or the refusal line).
+        if (!admitted && !drift && string.IsNullOrEmpty(GuidedRefusalText.Text))
+            GuidedRefusalText.Text = GuidedCopy.Refusal(open.ErrorMessage, open.ErrorCode);
+        GuidedRefusalText.IsVisible = !admitted && !drift;
+        AutomationProperties.SetHelpText(ApplyChangeButton,
+            admitted ? GuidedCopy.PreviewReady(open.DiffRows.Count) : drift ? AssistantCopy.BaseRevisionDriftNotice : GuidedRefusalText.Text ?? "");
     }
 
-    private void Replan(GeometryEditDraftSpec draft)
+    private void Replan(GeometryEditDraftSpec draft, bool takeFocus = true)
     {
         if (component is null || preview is not { } open || component.AcceptedSourceOf(open.BaseAcceptedId) is not { } baseBytes) return;
-        ShowPreview(component.Guided.Preview(baseBytes, open.BaseAcceptedId, draft), draft);
+        ShowPreview(component.Guided.Preview(baseBytes, open.BaseAcceptedId, draft), draft, takeFocus);
     }
 
     // Switching the hold policy re-plans locally with no request (GAI-05a).
@@ -463,7 +514,7 @@ public partial class GuidedAssistantSidebar : UserControl
         if (previewDraft is not { } draft) return;
         var ops = draft.Operations.Select(op => op.Kind == GeometryEditOpKind.SetDrivingDimension && op.Dimension == DrivingDimension.AspectRatio
             ? op with { HoldPolicy = policy } : op).ToArray();
-        Replan(draft with { Operations = ops });
+        Replan(draft with { Operations = ops }, takeFocus: false);   // focus stays in the radio group
     }
 
     private void ClearPreview()
@@ -488,6 +539,7 @@ public partial class GuidedAssistantSidebar : UserControl
                 var reanalysis = assistant.Reanalyze();
                 if (reanalysis is not null) RecordTrend(reanalysis);
                 ShowFeedback(committed.Report + GuidedCopy.NextAfterApply(reanalysis?.Hints.FirstOrDefault()?.Title));
+                FocusLater(() => UndoLastAiEditButton.IsVisible ? UndoLastAiEditButton : PromptBox);
             }
             else if (outcome is CommitOutcome.Refused refused)
             {
@@ -517,6 +569,7 @@ public partial class GuidedAssistantSidebar : UserControl
     private void StartAsk(string question)
     {
         if (busy || component is null || question.Length == 0) return;
+        flowOrigin = AskBox;
         retry = () => StartAsk(question);
         PendingGuided = AskAsync(component, question);
     }
@@ -548,6 +601,7 @@ public partial class GuidedAssistantSidebar : UserControl
     private void StartLoopStep(Func<GuidedRequest> build, Action<AssistantResponseValidation> shown)
     {
         if (busy || component is null) return;
+        flowOrigin = GoalBox;
         retry = () => StartLoopStep(build, shown);
         PendingGuided = LoopStepAsync(component, build(), shown);
     }
@@ -579,7 +633,11 @@ public partial class GuidedAssistantSidebar : UserControl
 
     private void ShowGoal(AssistantResponseValidation validation)
     {
-        if (validation.RequirementDecomp is not { } brief) return;
+        if (validation.RequirementDecomp is not { } brief)
+        {
+            ShowState(GuidedCopy.NotUsable, canRetry: true);
+            return;
+        }
         goalSummary = brief.Summary;
         GoalSummaryText.Text = brief.Summary;
         GoalSummaryText.IsVisible = true;
@@ -588,7 +646,11 @@ public partial class GuidedAssistantSidebar : UserControl
 
     private void ShowCandidate(AssistantResponseValidation validation)
     {
-        if (validation.CandidateIntent is not { } candidate) return;
+        if (validation.CandidateIntent is not { } candidate)
+        {
+            ShowState(GuidedCopy.NotUsable, canRetry: true);
+            return;
+        }
         CandidateSummaryText.Text = GuidedCopy.Candidate(candidate);
         CandidateSummaryText.IsVisible = true;
     }
@@ -627,6 +689,7 @@ public partial class GuidedAssistantSidebar : UserControl
             GuidedConsentCard.IsVisible = false;
         }
         if (approved) return (prepared, payload.PayloadSha256);
+        FocusLater(() => flowOrigin);
         await assistant.Hub.RecordDeclinedAsync(call);
         return null;
     }
@@ -669,6 +732,8 @@ public partial class GuidedAssistantSidebar : UserControl
         GuidedStateCard.IsVisible = true;
         GuidedRetryButton.IsVisible = canRetry;
         GuidedRetryButton.IsEnabled = canRetry;
+        // A failure is announced by focus on its Retry; Avalonia's Windows peer is not shown to raise LiveRegionChanged.
+        if (canRetry) FocusLater(() => GuidedRetryButton);
     }
 
     private void HideState()
@@ -696,8 +761,20 @@ public partial class GuidedAssistantSidebar : UserControl
     private void Spotlight(NextActionHint hint, Control opener)
     {
         // Spotlight points at a CAD control where it is (the foil's Properties rows); only Open manually changes area.
-        if (hint.TargetArea == "Cad") component?.RevealControl(hint);
-        if (!HasKey || !TooltipsOn) return;
+        ShowGuideStatus("");
+        if (hint.TargetArea != "Cad")
+        {
+            ShowGuideStatus(GuidedCopy.SpotlightElsewhere);
+            return;
+        }
+        component?.RevealControl(hint);
+        if (!HasKey || !TooltipsOn)
+        {
+            // No card without a key (GAI-01a) or with Tooltips Off (GAI-02b); the control itself is still pointed at.
+            FocusLater(() => FindControl(hint.TargetControlId));
+            ShowGuideStatus(GuidedCopy.SpotlightNoCard);
+            return;
+        }
         var card = GuidedNextActions.Tooltips([hint])[0];
         // The reveal lays the target out first; the card opens once it is there.
         Dispatcher.UIThread.Post(() => OpenTooltip(card, opener), DispatcherPriority.Loaded);
@@ -705,10 +782,19 @@ public partial class GuidedAssistantSidebar : UserControl
 
     private void OpenTooltip(ContextualTooltipCard card, Control opener)
     {
-        if (!TooltipsOn || FindControl(card.TargetControlId) is not { } anchor) return;
+        if (!TooltipsOn || FindControl(card.TargetControlId) is not { } anchor)
+        {
+            ShowGuideStatus(GuidedCopy.SpotlightElsewhere);
+            return;
+        }
         openCard = card;
-        tooltipReturnFocus = opener;
+        tooltipReturnFocus = opener.Name;
         TooltipCardTitleText.Text = card.Title;
+        // Each action names the step it acts on (WCAG 2.4.6, 4.1.2): focus lands on Open control, not on a bare verb.
+        foreach (var (button, label) in new[] { (TooltipDoWithAiButton, GuidedCopy.DoWithAi), (TooltipAskWhyButton, GuidedCopy.AskWhy),
+                     (TooltipOpenControlButton, GuidedCopy.OpenControl), (TooltipDismissButton, GuidedCopy.Dismiss) })
+            AutomationProperties.SetName(button, $"{label}: {card.Title}");
+        AutomationProperties.SetHelpText(TooltipOpenControlButton, card.WhyText);
         TooltipCardWhyText.Text = card.WhyText;
         TooltipDoWithAiButton.IsVisible = true;
         TooltipDoWithAiButton.IsEnabled = GuidedReady && card.StarterAiPrompt is not null;
@@ -740,7 +826,7 @@ public partial class GuidedAssistantSidebar : UserControl
     {
         TooltipCardPopup.IsOpen = false;
         openCard = null;
-        if (restoreFocus) tooltipReturnFocus?.Focus(NavigationMethod.Tab);
+        if (restoreFocus && tooltipReturnFocus is { } name) HintControl(name)?.Focus(NavigationMethod.Tab);
         tooltipReturnFocus = null;
     }
 
