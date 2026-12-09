@@ -15,7 +15,7 @@ public interface IHostSurveyProbe
 }
 
 /// <summary>
-/// Pure parsers for Windows wsl.exe (UTF-16 LE / UTF-8) and macOS sw_vers / sysctl outputs.
+/// Pure parsers for Windows wsl.exe output (UTF-16 LE / UTF-8).
 /// </summary>
 public static class HostSurveyParsers
 {

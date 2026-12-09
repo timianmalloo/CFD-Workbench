@@ -12,8 +12,7 @@ namespace CfdWorkbench.Analysis.Tests;
 /// T2/T5 Setup Adapter tests:
 /// Real read-only Windows ARM64 survey (< 5 s, UTF-16 wsl.exe parsing, zero distro mutation),
 /// loopback HttpListener download + SHA-256 verification (good, truncated, hash-mismatch deletes .part),
-/// ROUTE-PARENT-MISSING (Ruling 133) negative-path tests, IRunOnceStore fake (DR-SETUP-6),
-/// and macOS fixture adapters (sw_vers/sysctl, zero xattr/Homebrew).
+/// ROUTE-PARENT-MISSING (Ruling 133) negative-path tests, and the IRunOnceStore fake (DR-SETUP-6).
 /// </summary>
 internal static class SolverSetupAdapterTests
 {

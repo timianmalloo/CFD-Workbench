@@ -17,7 +17,7 @@ public interface IParaViewProcessStarter
 }
 
 /// <summary>
-/// Default ParaView 5.12+ locator checking well-known Windows/macOS install locations and PATH without executing a shell.
+/// Default ParaView 5.12+ locator checking well-known Windows install locations and PATH without executing a shell.
 /// Zero VTK or ParaView native libraries are linked into the application (COMMIT-02, spec A5.11).
 /// </summary>
 public sealed class DefaultParaViewLocator : IParaViewLocator

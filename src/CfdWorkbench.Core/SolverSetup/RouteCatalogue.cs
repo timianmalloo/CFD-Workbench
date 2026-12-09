@@ -96,11 +96,11 @@ public static class RouteCatalogue
 
     /// <summary>Pinned deterministic BLAKE3 hash of the canonical route catalogue (A8.5).</summary>
     public static string ExpectedManifestBlake3 { get; } =
-        "43a11c60502b40f2d3becfee0ccd266376a6782d1871c13732c969ac00fc7ad7";
+        "98b034bc0005e5bcf6ffcc4640935f222eeaa299be1de634d3c829b4e4111585";
 
     /// <summary>Pinned deterministic SHA-256 hash of the canonical route catalogue (A8.5).</summary>
     public static string ExpectedManifestSha256 { get; } =
-        "5ec444b6c34b9772f8eadd46e1e754cbc53c1f7050444bf92af432994f5b6f5b";
+        "3cce4333194f8060186d6ff21181cbc4877c4387f234cfae784134fefa4c7910";
 
     public static RouteDefinition GetRoute(string routeId) =>
         RouteMap.TryGetValue(routeId, out var route)

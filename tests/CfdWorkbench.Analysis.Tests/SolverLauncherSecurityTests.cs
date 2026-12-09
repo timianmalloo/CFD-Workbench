@@ -207,7 +207,7 @@ internal static class SolverLauncherSecurityTests
         string root = Path.Combine(Path.GetTempPath(), "cfdw-slv-wsl-" + Guid.NewGuid().ToString("N"));
         try
         {
-            // 1. Deterministic RunOpenFoamSmokeAsync contract + ALL 4 failure branches (runs on Windows AND macOS CI!).
+            // 1. Deterministic RunOpenFoamSmokeAsync contract + ALL 4 failure branches (runs on every CI runner).
             SetupOs hostOs = SetupOs.Windows;
             string activation = "cfdw-openfoam2512-arm64";
             const string buildId = "_bd2b6720-20260127";
@@ -450,7 +450,7 @@ internal static class SolverLauncherSecurityTests
     }
 }
 
-/// <summary>Analysis test link helper (TEST-FOREIGN-OS-BRANCH): junction on Windows, real symlink on macOS/Linux.</summary>
+/// <summary>Analysis test link helper (TEST-FOREIGN-OS-BRANCH): junction on Windows, real symlink elsewhere.</summary>
 internal static class TestLinks
 {
     internal static bool TryDirectoryLink(string link, string target)

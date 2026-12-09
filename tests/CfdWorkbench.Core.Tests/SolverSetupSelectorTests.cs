@@ -29,8 +29,8 @@ internal static class SolverSetupSelectorTests
         RouteCatalogue.VerifyManifest();
         Equal(2, RouteCatalogue.AllRoutes.Count);
 
-        // Ruling 310 D1: Windows is the only target, so no route, OS value or cause names macOS.
-        Equal(false, Enum.GetNames(typeof(SetupOs)).Contains("MacOs"));
+        // Ruling 310 D1: Windows is the only target, so every route, OS value and cause is Windows-only.
+        Equal("Windows,Other", string.Join(",", Enum.GetNames(typeof(SetupOs))));
         Equal(true, RouteCatalogue.AllRoutes.All(r => r.Os == SetupOs.Windows));
         Equal("cfdw-openfoam2512-arm64", RouteCatalogue.DefaultWslDistroName);
 
@@ -365,7 +365,7 @@ internal static class SolverSetupSelectorTests
         string fakeDesktop = "DESK" + "TOP-A1B2C3D";
         string rawExcerpt =
             $"Path: {winUserPath}\n" +
-            "Mac: /Users/jdoe/Desktop/test\n" +
+            "Home: /Users/jdoe/Desktop/test\n" +
             $"SID: {fakeSid}\n" +
             $"{fakeHostLine}\n" +
             $"Machine: {fakeDesktop}\n" +
@@ -391,7 +391,7 @@ internal static class SolverSetupSelectorTests
     private static HostSurveyFact MakeSurvey(SetupOs os, int build, SetupArch arch,
         bool? wslAvailable = true, int? wslVersion = 2, bool? rebootPending = false,
         IReadOnlyList<ExistingInstallInfo>? existing = null, string? deviceMaker = null) =>
-        new("surv-1", DateTimeOffset.Parse("2026-11-23T12:00:00Z"), os, os == SetupOs.Windows ? "Windows 11" : "macOS",
+        new("surv-1", DateTimeOffset.Parse("2026-11-23T12:00:00Z"), os, os == SetupOs.Windows ? "Windows 11" : "Other",
             build, arch, 200_000_000_000L, rebootPending, true, true, wslAvailable, wslVersion, [],
             existing ?? [], deviceMaker, false, false, 120);
 }
