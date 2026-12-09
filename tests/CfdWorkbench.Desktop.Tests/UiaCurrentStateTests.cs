@@ -33,6 +33,7 @@ public static unsafe class UiaCurrentStateTests
         DesktopChecks.Check("UiaOutOfProcess_RailActiveItem_ReportsCurrent_EveryItemNamed", RailActiveItem);
         DesktopChecks.Check("UiaOutOfProcess_NotebookPhasePill_ReportsCurrent", NotebookPhasePill);
         GuidedUiaTests.Run();
+        ReaderNotificationTests.Run();
         LiveRegionUiaTests.Run();
     }
 
@@ -151,13 +152,15 @@ public static unsafe class UiaCurrentStateTests
     /// The child: walks the raw UIA view of <paramref name="hwndText"/> through IUIAutomation and prints one
     /// <c>UIA	automationId	name	itemStatus	processId</c> line per element. Returns the exit code.
     /// </summary>
-    public static int ReaderMain(string hwndText, bool listen = false)
+    public static int ReaderMain(string hwndText, bool listen = false, bool cold = false)
     {
         var hwnd = new IntPtr(long.Parse(hwndText, System.Globalization.CultureInfo.InvariantCulture));
         int init = CoInitializeEx(IntPtr.Zero, COINIT_MULTITHREADED);
         try
         {
-            Guid clsid = CLSID_CUIAutomation, iid = IID_IUIAutomation;
+            // A listener needs IUIAutomation5 (AddNotificationEventHandler, the only handler that receives a notification's words), so
+            // it creates CUIAutomation8; IUIAutomation5 derives from IUIAutomation, so slots 0-57 are the same (UIAutomationClient.h).
+            Guid clsid = listen ? CLSID_CUIAutomation8 : CLSID_CUIAutomation, iid = listen ? IID_IUIAutomation5 : IID_IUIAutomation;
             int hr = CoCreateInstance(ref clsid, IntPtr.Zero, CLSCTX_INPROC_SERVER, ref iid, out void* uia);
             if (hr < 0 || uia is null) { Console.Error.WriteLine($"CoCreateInstance 0x{hr:X8}"); return 2; }
             void* walker = null, root = null;
@@ -169,7 +172,9 @@ public static unsafe class UiaCurrentStateTests
                     ? ((delegate* unmanaged[Stdcall]<void*, void**, int>)VTable(uia)[5])(uia, &root) < 0 || root is null
                     : ((delegate* unmanaged[Stdcall]<void*, IntPtr, void**, int>)VTable(uia)[6])(uia, hwnd, &root) < 0 || root is null) return 4;
             int count = 0;
-            if (hwnd != IntPtr.Zero) Visit(walker, root, 0, ref count);
+            // A cold listener (Ruling 323) holds only the window element, as a screen reader that has the window and has reached
+            // nothing in it: no walk, so no Avalonia node exists below the root.
+            if (hwnd != IntPtr.Zero && !cold) Visit(walker, root, 0, ref count);
             if (listen) Listen(uia, root);
             static void Visit(void* walker, void* elem, int depth, ref int count)
             {
@@ -208,9 +213,16 @@ public static unsafe class UiaCurrentStateTests
 
     /// <summary>One UIA event the listening reader received: its event id and the sender's AutomationId and Name.</summary>
     /// <c>Late</c>: it arrived after the parent's STOP; <c>Milliseconds</c>: when, counted from UIAREADY.
-    public sealed record ReadEvent(int EventId, string AutomationId, string Name, bool Late = false, long Milliseconds = -1);
+    /// <c>Kind</c>, <c>Processing</c>, <c>Activity</c>: a Notification event's NotificationKind, NotificationProcessing and
+    /// activityId (its <c>Name</c> is the displayString), and <c>SenderWindow</c> the sender's own HWND; -1, empty and 0 for any
+    /// other event.
+    public sealed record ReadEvent(int EventId, string AutomationId, string Name, bool Late = false, long Milliseconds = -1,
+        int Kind = -1, int Processing = -1, string Activity = "", long SenderWindow = 0);
 
     public const string ListenFlag = "--listen";
+
+    /// <summary>The cold listener (Ruling 323): the window element from its HWND, no walk, then listen.</summary>
+    public const string ColdListenFlag = "--listen-cold";
 
     /// <summary>How long the reader may take to hear the barrier: a circuit breaker; its firing fails the row.</summary>
     internal static readonly TimeSpan BarrierLimit = TimeSpan.FromSeconds(20);
@@ -229,17 +241,17 @@ public static unsafe class UiaCurrentStateTests
     /// With <paramref name="barrier"/>, the reader stops only when it has received an event whose Name holds the token the barrier
     /// raised after the settle. The reader's handler reads each sender's Name and AutomationId by calling back into this
     /// process's UI thread, which serves those calls only once the trigger's callback returns; under load that took longer than
-    /// the old fixed 250 ms after STOP, and rows read "silent" while the announcer held the words (track E7, measured:
+    /// the old fixed 250 ms after STOP, and rows read "silent" while the overlay announcer of that time held the words (track E7, measured:
     /// every event of the row arrived after STOP). UIA delivers one client's events in order (Inferred), so the token's arrival
     /// means every earlier event arrived. A barrier not heard in <see cref="BarrierLimit"/> fails the row as a deaf listener.
     /// </para>
     /// </summary>
     internal static (IReadOnlyList<ReadEvent> Events, IReadOnlyList<string> Subscriptions, int ReaderPid) ListenOutOfProcess(
-        IntPtr hwnd, Action trigger, Action settle, Func<string>? barrier = null)
+        IntPtr hwnd, Action trigger, Action settle, Func<string>? barrier = null, bool cold = false)
     {
         var start = SelfLaunch.StartInfo(ReaderMode);
         start.ArgumentList.Add(hwnd.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture));
-        start.ArgumentList.Add(ListenFlag);
+        start.ArgumentList.Add(cold ? ColdListenFlag : ListenFlag);
         start.RedirectStandardOutput = true;
         start.RedirectStandardError = true;
         start.RedirectStandardInput = true;
@@ -310,7 +322,11 @@ public static unsafe class UiaCurrentStateTests
         var events = output.Select((l, i) => (Fields: l.Split('\t'), Late: stopAt >= 0 && i > stopAt))
             .Where(x => x.Fields[0] == "UIAEVENT")
             .Select(x => new ReadEvent(int.Parse(x.Fields[1], System.Globalization.CultureInfo.InvariantCulture), x.Fields[2], x.Fields[3], x.Late,
-                x.Fields.Length > 4 ? long.Parse(x.Fields[4], System.Globalization.CultureInfo.InvariantCulture) : -1)).ToList();
+                x.Fields.Length > 4 ? long.Parse(x.Fields[4], System.Globalization.CultureInfo.InvariantCulture) : -1,
+                x.Fields.Length > 6 ? int.Parse(x.Fields[5], System.Globalization.CultureInfo.InvariantCulture) : -1,
+                x.Fields.Length > 6 ? int.Parse(x.Fields[6], System.Globalization.CultureInfo.InvariantCulture) : -1,
+                x.Fields.Length > 7 ? x.Fields[7] : "",
+                x.Fields.Length > 8 ? long.Parse(x.Fields[8], System.Globalization.CultureInfo.InvariantCulture) : 0)).ToList();
         var subscriptions = output.Where(l => l.StartsWith("UIASUB\t", StringComparison.Ordinal)).ToList();
         return (events, subscriptions, pid);
     }
@@ -328,13 +344,23 @@ public static unsafe class UiaCurrentStateTests
         var handler = (void**)NativeMemory.Alloc(1, (nuint)sizeof(void*));
         handler[0] = vtable;
         const int TreeScopeSubtree = 7;
-        foreach (int eventId in new[] { LiveRegionChangedEventId, NotificationEventId })
-        {
-            // IUIAutomation::AddAutomationEventHandler (slot 32): eventId, element, scope, cacheRequest, handler.
-            int hr = ((delegate* unmanaged[Stdcall]<void*, int, void*, int, void*, void*, int>)VTable(uia)[32])(
-                uia, eventId, root, TreeScopeSubtree, null, handler);
-            Console.WriteLine($"UIASUB\t{eventId}\t0x{hr:X8}");
-        }
+        // IUIAutomation::AddAutomationEventHandler (slot 32): eventId, element, scope, cacheRequest, handler.
+        int liveHr = ((delegate* unmanaged[Stdcall]<void*, int, void*, int, void*, void*, int>)VTable(uia)[32])(
+            uia, LiveRegionChangedEventId, root, TreeScopeSubtree, null, handler);
+        Console.WriteLine($"UIASUB\t{LiveRegionChangedEventId}\t0x{liveHr:X8}");
+        // Notification through IUIAutomationNotificationEventHandler, which carries the words, kind, processing and activityId.
+        var notificationVtable = (void**)NativeMemory.Alloc(4, (nuint)sizeof(void*));
+        notificationVtable[0] = (delegate* unmanaged[Stdcall]<void*, Guid*, void**, int>)&NotificationHandlerQueryInterface;
+        notificationVtable[1] = (delegate* unmanaged[Stdcall]<void*, uint>)&HandlerAddRef;
+        notificationVtable[2] = (delegate* unmanaged[Stdcall]<void*, uint>)&HandlerRelease;
+        notificationVtable[3] = (delegate* unmanaged[Stdcall]<void*, void*, int, int, IntPtr, IntPtr, int>)&HandleNotificationEvent;
+        var notificationHandler = (void**)NativeMemory.Alloc(1, (nuint)sizeof(void*));
+        notificationHandler[0] = notificationVtable;
+        // IUIAutomation5::AddNotificationEventHandler (slot 68: 3 IUnknown + 55 IUIAutomation + 6 IUIAutomation2 + 2 IUIAutomation3
+        // + 2 IUIAutomation4; UIAutomationClient.h, SDK 10.0.26100): element, scope, cacheRequest, handler.
+        int notificationHr = ((delegate* unmanaged[Stdcall]<void*, void*, int, void*, void*, int>)VTable(uia)[68])(
+            uia, root, TreeScopeSubtree, null, notificationHandler);
+        Console.WriteLine($"UIASUB\t{NotificationEventId}\t0x{notificationHr:X8}");
         // The positive control: Name property changes on the same subtree, through IUIAutomationPropertyChangedEventHandler. The
         // flow changes many names (the status line, the answer), so a listener that hears none of them is broken, not quiet.
         var propertyVtable = (void**)NativeMemory.Alloc(4, (nuint)sizeof(void*));
@@ -430,6 +456,46 @@ public static unsafe class UiaCurrentStateTests
 
     [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
     private static int HandleAutomationEvent(void* self, void* sender, int eventId) => PrintEvent(sender, eventId);
+
+    // UIAutomationClient.h (SDK 10.0.26100): CUIAutomation8, IUIAutomation5, IUIAutomationNotificationEventHandler.
+    private static readonly Guid CLSID_CUIAutomation8 = new("E22AD333-B25F-460C-83D0-0581107395C9");
+    private static readonly Guid IID_IUIAutomation5 = new("25F700C8-D816-4057-A9DC-3CBDEE77E256");
+    private static readonly Guid IidNotificationEventHandler = new("C7CB2637-E6C2-4D0C-85DE-4948C02175C7");
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+    private static int NotificationHandlerQueryInterface(void* self, Guid* iid, void** result)
+    {
+        if (*iid == IidUnknown || *iid == IidNotificationEventHandler || *iid == IidAgileObject)
+        {
+            *result = self;
+            return 0;
+        }
+        *result = null;
+        return unchecked((int)0x80004002);   // E_NOINTERFACE
+    }
+
+    // HandleNotificationEvent(sender, NotificationKind, NotificationProcessing, BSTR displayString, BSTR activityId): one line
+    // UIAEVENT 20035 senderAutomationId displayString ms kind processing activityId. The BSTRs are the caller's ([in]).
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+    private static int HandleNotificationEvent(void* self, void* sender, int kind, int processing, IntPtr display, IntPtr activity)
+    {
+        try
+        {
+            string automationId = sender is null ? "" : ReadBstr(sender, VTable(sender)[29]);
+            string words = display == IntPtr.Zero ? "" : Marshal.PtrToStringBSTR(display);
+            string activityId = activity == IntPtr.Zero ? "" : Marshal.PtrToStringBSTR(activity);
+            // IUIAutomationElement::get_CurrentNativeWindowHandle (slot 36, UIAutomationClient.h): the sender's own HWND, so the parent
+            // can tell the window's root element from an element inside it (which has none).
+            IntPtr senderHwnd = IntPtr.Zero;
+            if (sender is not null) ((delegate* unmanaged[Stdcall]<void*, IntPtr*, int>)VTable(sender)[36])(sender, &senderHwnd);
+            Console.WriteLine($"UIAEVENT\t{NotificationEventId}\t{Clean(automationId)}\t{Clean(words)}\t{Since.ElapsedMilliseconds}\t{kind}\t{processing}\t{Clean(activityId)}\t{senderHwnd.ToInt64()}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"UIAEVENT\t{NotificationEventId}\t?\t{Clean(ex.GetType().Name)}\t{Since.ElapsedMilliseconds}");
+        }
+        return 0;
+    }
 
     private static readonly Guid IidFocusChangedEventHandler = new("C270F6B5-5C69-4290-9745-7A7F97169468");
 

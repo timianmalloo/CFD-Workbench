@@ -4,7 +4,6 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -15,16 +14,14 @@ namespace CfdWorkbench.Desktop.Shell;
 /// <c>docs/proof/w4-live-region-sweep</c>). Avalonia 11.3 on Windows raises UIA LiveRegionChanged only when the Text of a live
 /// <see cref="TextBlock"/> changes and only from an automation node a client has already reached (Verified: its
 /// <c>AutomationNode.OnPeerPropertyChanged</c>; nodes are made on navigation or focus). So a live text that is shown by
-/// <see cref="Visual.IsVisible"/> and a live container whose child text changes raise nothing. This class echoes those two
-/// through one announcer per top level: a visible, transparent live <see cref="TextBlock"/> in the overlay layer, which a
-/// client reaches like any other element and whose Text change does raise the event.
+/// <see cref="Visual.IsVisible"/>, a live container whose child text changes, and a live text no client has reached raise nothing.
+/// This class echoes those as a UIA Notification event raised from the window's root provider (<see cref="UiaNotification"/>):
+/// the element a screen reader holds once it has the window, so the reader receives the words without having reached the text
+/// (Ruling 323, track E9; proof in <c>docs/proof/w4-reader-notification</c>). E8 measured that the earlier echo, a live TextBlock
+/// in the overlay layer, raised nothing for a reader that had not walked to it, and a reader that had would hear both, so it is gone.
 /// </summary>
 public static class LiveRegionAnnouncer
 {
-    /// <summary>The announcer's name, and so its UIA AutomationId.</summary>
-    public const string AnnouncerName = "LiveRegionAnnouncer";
-
-    private static readonly ConditionalWeakTable<TopLevel, TextBlock> Announcers = new();
     private static readonly List<Control> Pending = [];
     private static readonly HashSet<Control> NodeHeard = [];
     private static bool registered, flushQueued;
@@ -63,34 +60,10 @@ public static class LiveRegionAnnouncer
         });
         Control.LoadedEvent.AddClassHandler<Control>((control, _) =>
         {
-            // Every window gets its announcer when it loads, so a reader that walks the window on open reaches it (a dialog whose
-            // first live text arrives later had an announcer no reader had reached; track E7).
-            if (control is TopLevel window) AnnouncerFor(window);
-            if (IsLive(control) && TopLevel.GetTopLevel(control) is { } top) AnnouncerFor(top);
             // A live text whose words changed while it was detached is read when it is attached again, with or without a
             // visibility change (E6 review Major 5; UiaOutOfProcess_LiveRegion_GuidedStateText_Reattached).
             if (Unheard.TryGetValue(control, out object? unheard) && unheard is not null && Shown(control)) Schedule(control);
         }, handledEventsToo: true);
-    }
-
-    /// <summary>The top level's announcer, made on first use (when its first live element loads).</summary>
-    public static TextBlock? AnnouncerFor(TopLevel top)
-    {
-        if (Announcers.TryGetValue(top, out var existing)) return existing;
-        if (OverlayLayer.GetOverlayLayer(top) is not { } layer) return null;
-        var announcer = new TextBlock
-        {
-            Name = AnnouncerName,
-            Width = 1,
-            Height = 1,
-            Opacity = 0,
-            IsHitTestVisible = false,
-            Focusable = false,
-        };
-        AutomationProperties.SetLiveSetting(announcer, AutomationLiveSetting.Polite);   // live-region: LiveRegionAnnouncer
-        layer.Children.Add(announcer);
-        Announcers.Add(top, announcer);
-        return announcer;
     }
 
     // A live text whose words changed while it was hidden (its own Text, or a live container's child): read when it is shown.
@@ -120,8 +93,7 @@ public static class LiveRegionAnnouncer
 
     private static bool Shown(Control control) => control.IsEffectivelyVisible && control.IsAttachedToVisualTree();
 
-    private static bool IsLive(Control control) =>
-        AutomationProperties.GetLiveSetting(control) != AutomationLiveSetting.Off && control.Name != AnnouncerName;
+    private static bool IsLive(Control control) => AutomationProperties.GetLiveSetting(control) != AutomationLiveSetting.Off;
 
     private static bool HoldsLiveText(Control control) => control.GetVisualDescendants().OfType<Control>().Any(IsLive);
 
@@ -169,11 +141,13 @@ public static class LiveRegionAnnouncer
         foreach (var window in echo.GroupBy(TopLevel.GetTopLevel))
         {
             string message = string.Join(" ", window.Select(MessageOf).Where(m => m.Length > 0).Distinct());
-            if (message.Length == 0 || window.Key is not { } top || AnnouncerFor(top) is not { } announcer) continue;
+            if (message.Length == 0 || window.Key is not { } top) continue;
+            // Assertive interrupts and Polite waits, as ARIA's live regions do: ImportantMostRecent is "presented as soon as
+            // possible", MostRecent "when possible"; both keep only the newest message from this source, which is the current text
+            // (NotificationProcessing, uiautomationcore.h).
             bool assertive = window.Any(c => AutomationProperties.GetLiveSetting(c) == AutomationLiveSetting.Assertive);
-            AutomationProperties.SetLiveSetting(announcer, assertive ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);   // live-region: LiveRegionAnnouncer
-            announcer.Text = "";   // the same message twice is still a change
-            announcer.Text = message;
+            UiaNotification.Raise(top, message,
+                assertive ? UiaNotification.Processing.ImportantMostRecent : UiaNotification.Processing.MostRecent);
         }
     }
 

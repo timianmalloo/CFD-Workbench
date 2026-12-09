@@ -33,8 +33,6 @@ CS_USE = re.compile(r"SetLiveSetting\((?P<args>[^;]*)")
 NAME_ATTR = re.compile(r'(?:\bx:Name|\sName)="(?P<name>\w+)"')
 CS_NAME = re.compile(r"//.*?live-region:\s*(?P<name>\w+)")
 ROW = re.compile(r'^\s*\w+\("(?P<name>\w+)"', re.MULTILINE)
-# The announcer is what the announcer rows read, so any row covers it.
-ANNOUNCER = "LiveRegionAnnouncer"
 # Elements without their own out-of-process row. Ruling 319: track E7 emptied it; it only shrinks, so it stays empty and a new
 # LiveSetting use can never join it (docs/proof/w4-live-region-sweep).
 PENDING = frozenset()
@@ -69,8 +67,6 @@ def findings(root):
     root = Path(root)
     checks_path = root / CHECKS
     covered = set(ROW.findall(checks_path.read_text(encoding="utf-8"))) if checks_path.exists() else set()
-    if covered:
-        covered |= {ANNOUNCER}
     stale = sorted(PENDING & covered)
     found = []
     for rel in worktree_files(root, SRC):

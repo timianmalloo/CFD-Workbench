@@ -77,6 +77,8 @@ internal static class DesktopHarness
             Environment.Exit(CfdWorkbench.Desktop.Tests.UiaCurrentStateTests.ReaderMain(readHwnd));
         if (args is [CfdWorkbench.Desktop.Tests.UiaCurrentStateTests.ReaderMode, var listenHwnd, CfdWorkbench.Desktop.Tests.UiaCurrentStateTests.ListenFlag])
             Environment.Exit(CfdWorkbench.Desktop.Tests.UiaCurrentStateTests.ReaderMain(listenHwnd, listen: true));
+        if (args is [CfdWorkbench.Desktop.Tests.UiaCurrentStateTests.ReaderMode, var coldHwnd, CfdWorkbench.Desktop.Tests.UiaCurrentStateTests.ColdListenFlag])
+            Environment.Exit(CfdWorkbench.Desktop.Tests.UiaCurrentStateTests.ReaderMain(coldHwnd, listen: true, cold: true));
 
         // Ruling 184: report the scale and nothing else (no check, no suite). Listed in no Spawn call and no ring.
         if (args is ["--scale-diagnostic"])
