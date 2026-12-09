@@ -98,6 +98,12 @@ public class SectionCanvas : Control
     {
         base.OnPointerWheelChanged(e);
         if (Controller?.Section is null) return;
+        if (WheelIntent.IsPan(e.Delta, e.KeyModifiers))
+        {
+            PanBy(e.Delta.X * WheelIntent.PanPixelsPerUnit, e.Delta.Y * WheelIntent.PanPixelsPerUnit);
+            e.Handled = true;
+            return;
+        }
         ZoomAt(Math.Pow(1.1, e.Delta.Y), e.GetPosition(this));
         e.Handled = true;
     }

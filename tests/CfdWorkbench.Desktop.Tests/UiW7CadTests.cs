@@ -32,6 +32,7 @@ public static class UiW7CadTests
 {
     public static void Run()
     {
+        TrackpadWheelTests.Run();
         DesktopChecks.Check("UiW7Cad_F21_AsyncHygiene_NoPumpUiSpinLoops_AndPendingGuard", CheckF21AsyncHygiene);
         DesktopChecks.Check("UiW7Cad_F24_PrecisionEditing_DoubleClickFocus_PointsLostFocus_FocusRouting_MatchFlyout", CheckF24PrecisionEditing);
         DesktopChecks.Check("UiW7Cad_F25_SectionCanvas_ZoomPan_DeleteKey_CSync_CurveProximityInsert", CheckF25SectionCanvas);

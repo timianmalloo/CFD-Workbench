@@ -1121,6 +1121,12 @@ public sealed class ElevationView : Control
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
+        if (WheelIntent.IsPan(e.Delta, e.KeyModifiers))
+        {
+            PanBy(e.Delta.X * WheelIntent.PanPixelsPerUnit, e.Delta.Y * WheelIntent.PanPixelsPerUnit);
+            e.Handled = true;
+            return;
+        }
         ZoomAt(Math.Pow(1.1, e.Delta.Y), e.GetPosition(this));
         e.Handled = true;
     }
