@@ -41,6 +41,17 @@ public static class GuidedAssistantCompiler
                 (limitMm, repair) = tighter is { } t && t < current ? (t, Repair(draft, refused, rail!, t)) : ((double?)null, (GeometryEditDraftSpec?)null);
             }
             if (repair is not null && !AssistantEditPlanner.Plan(baseBytes, repair).Admitted) (limitMm, repair) = (null, null);
+            // Re-review finding 4: the limit is read at a geometry that overshoots toward the failing side, so it is safe but can be
+            // short of the largest. Bisect up to the shown 0.1 mm between the offer (plans) and the refused radius (does not).
+            if (repair is not null && limitMm is { } low && RefusedRadiusMm(baseBytes, draft, refused, rail!) is { } high)
+            {
+                for (int round = 0; high - low > 0.1 + 1e-9 && round < RepairRounds * 4; round++)
+                {
+                    double mid = Math.Max(low + 0.1, Math.Floor((low + high) / 2 * 10) / 10);
+                    if (AssistantEditPlanner.Plan(baseBytes, Repair(draft, refused, rail!, mid)).Admitted) low = mid; else high = mid;
+                }
+                (limitMm, repair) = (low, Repair(draft, refused, rail!, low));
+            }
             // The message names the repair the card offers, or none.
             string message = UseRepair.Replace(refused.Detail, limitMm is { } use ? $"Use {F(use, "0.0")} mm, or keep" : "Keep", 1);
             return Refused(draft, refused.RefusalCode!, message, before, drift: false, limitMm, repair, options);
@@ -60,6 +71,12 @@ public static class GuidedAssistantCompiler
             HoldPolicyOptions: options, DiffRows: DiffRows(baseBytes, plan.Bytes, before, after, draft), Disclosures: Disclosures(draft),
             Operations: draft.Operations);
     }
+
+    // The radius the refusal turned down, in mm: the refused corner op's own radius, or the stored corner a rail edit broke.
+    private static double? RefusedRadiusMm(byte[] baseBytes, GeometryEditDraftSpec draft, AssistantOpOutcome refused, string rail) =>
+        refused.Kind == GeometryEditOpKind.SetTipCornerRadius
+            ? draft.Operations[refused.Index].RadiusMm
+            : FoilSource.Parse(baseBytes).Definition?.Corners.For(rail) * 1000.0;
 
     // The draft that applies the largest radius that fits: the refused corner op at that radius, or that corner set before a rail edit.
     private static GeometryEditDraftSpec Repair(GeometryEditDraftSpec draft, AssistantOpOutcome refused, string rail, double limitMm)

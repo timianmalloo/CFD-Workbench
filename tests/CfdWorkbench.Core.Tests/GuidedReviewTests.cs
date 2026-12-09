@@ -69,9 +69,12 @@ internal static class GuidedReviewTests
             Must(preview.MaxFeasibleLimitMm is { } use && preview.ErrorMessage!.Contains($"Use {use.ToString("0.0", CultureInfo.InvariantCulture)} mm", StringComparison.Ordinal),
                 $"{policy}: the refusal offers the repair it names: {preview.MaxFeasibleLimitMm} / {preview.ErrorMessage}");
             Must(Preview(tight, preview.RepairDraft!.Operations.ToArray()).Succeeded, policy + ": the repair plans");
+            // Re-review oracle: the offer is the largest to the shown digit, so 0.1 mm more does not plan.
+            var wider = preview.RepairDraft.Operations.Select(op => op.Kind == GeometryEditOpKind.SetTipCornerRadius ? op with { RadiusMm = op.RadiusMm + 0.1 } : op).ToArray();
+            Must(!Preview(tight, wider).Succeeded, policy + ": 0.1 mm more than the offer does not plan");
             offered.Add($"{policy}:{F(preview.MaxFeasibleLimitMm!.Value, "0.0")}");
         }
-        Equal("HoldSpan:34.6|HoldArea:34.5|HoldRootChord:28.0", string.Join("|", offered));
+        Equal("HoldSpan:35.0|HoldArea:34.5|HoldRootChord:28.1", string.Join("|", offered));
     }
 
     private static void QuarterChordSweep()

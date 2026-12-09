@@ -62,19 +62,19 @@ internal static class GuidedEditCompiler
         return (op.Dimension, policy) switch
         {
             (DrivingDimension.AspectRatio, ArHoldPolicy.HoldSpan) =>
-                ScaleChords(bytes, Solve(k => Estimates(ScaleChords(bytes, k)).AspectRatio - target, before.AspectRatio / target, AspectTolerance)),
+                ScaleChords(bytes, Solve(k => Estimates(ScaleChords(bytes, k)).AspectRatio - target, before.AspectRatio / target, AspectTolerance, anchor: 1.0)),
             (DrivingDimension.AspectRatio, ArHoldPolicy.HoldRootChord) =>
-                Span(bytes, Solve(b => Estimates(Span(bytes, b)).AspectRatio - target, before.SpanMeters * target / before.AspectRatio, AspectTolerance)),
+                Span(bytes, Solve(b => Estimates(Span(bytes, b)).AspectRatio - target, before.SpanMeters * target / before.AspectRatio, AspectTolerance, anchor: before.SpanMeters)),
             (DrivingDimension.AspectRatio, ArHoldPolicy.HoldArea) =>
                 HoldArea(bytes, before.AreaSquareMeters,
                     Solve(b => Estimates(HoldArea(bytes, before.AreaSquareMeters, b, Solve)).AspectRatio - target,
-                        Math.Sqrt(target * before.AreaSquareMeters), AspectTolerance), Solve),
+                        Math.Sqrt(target * before.AreaSquareMeters), AspectTolerance, anchor: before.SpanMeters), Solve),
             (DrivingDimension.Span, ArHoldPolicy.HoldRootChord) => Span(bytes, target),
             (DrivingDimension.Span, ArHoldPolicy.HoldArea) => HoldArea(bytes, before.AreaSquareMeters, target, Solve),
             (DrivingDimension.Area, ArHoldPolicy.HoldSpan) =>
-                ScaleChords(bytes, Solve(k => Estimates(ScaleChords(bytes, k)).AreaSquareMeters - target, target / before.AreaSquareMeters, AreaTolerance)),
+                ScaleChords(bytes, Solve(k => Estimates(ScaleChords(bytes, k)).AreaSquareMeters - target, target / before.AreaSquareMeters, AreaTolerance, anchor: 1.0)),
             (DrivingDimension.Area, ArHoldPolicy.HoldRootChord) =>
-                Span(bytes, Solve(b => Estimates(Span(bytes, b)).AreaSquareMeters - target, before.SpanMeters * target / before.AreaSquareMeters, AreaTolerance)),
+                Span(bytes, Solve(b => Estimates(Span(bytes, b)).AreaSquareMeters - target, before.SpanMeters * target / before.AreaSquareMeters, AreaTolerance, anchor: 1.0)),
             _ => throw new ContractError(HoldPolicyInvalidCode,
                 $"{op.Dimension} can't be set while holding {Describe(policy)}. Choose another hold. Nothing changed.")
         };
@@ -186,12 +186,20 @@ internal static class GuidedEditCompiler
         return next;
     }
 
-    // A secant solve. The first guess's own corner refusal escapes (SetDimension names its limit). A later step that crosses a stored
-    // corner's bound is damped, halved toward the last point that fits, so an overshoot never abandons a reachable target (review
-    // M3); a target the halving cannot reach is refused as a corner bound, not as an unreachable solve.
+    // A secant solve. A step that crosses a stored corner's bound is damped, halved toward the last point that fits, so an overshoot
+    // never abandons a reachable target (review M3). That holds for the first guess too: the planform law ignores the corner area and
+    // overshoots toward the failing side, so a first guess past the bound is halved toward the anchor, the current geometry, which
+    // fits (re-review finding 1). With no anchor, or when the halving cannot fit, the refusal escapes and SetDimension names its limit.
+    // A solve whose last step had to be damped is pressed against the bound and refused as one; any other miss is AI-SOLVE (finding 2).
     internal static double Solve(Func<double, double> residual, double x0, double tolerance, double? anchor = null)
     {
-        double f0 = residual(x0);
+        double? start = Fits(residual, x0);
+        for (int half = 0; start is null && anchor is { } fits && half < DampSteps; half++)
+        {
+            x0 += (fits - x0) / 2;
+            start = Fits(residual, x0);
+        }
+        double f0 = start ?? throw CornerBound();
         if (Math.Abs(f0) < tolerance) return x0;
         bool bounded = false;
         double x1 = x0 * 1.01;
@@ -204,6 +212,7 @@ internal static class GuidedEditCompiler
             if (fx1 == f0) break;
             double x2 = x1 - fx1 * (x1 - x0) / (fx1 - f0);
             double? f2 = Fits(residual, x2);
+            bounded = false;
             for (int half = 0; f2 is null && half < DampSteps; half++)
             {
                 bounded = true;
