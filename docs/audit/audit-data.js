@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T00:07:36Z",
+  "generated": "2026-12-09T00:53:32Z",
   "audit": [
     {
       "actor": null,
@@ -49804,6 +49804,36 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01M9C4N5BQ97CTCW0FFH4A1X0F",
+      "shortname": "track-b-w0-honest-accessible",
+      "datetime": "2026-12-09T00:53:32Z",
+      "session": "track-b-honest-accessible",
+      "prompt": "Track B of next-waves-windows-guided-openfoam.md: FR-002, FR-004, FR-005, FR-013, FR-021, FR-028 (Ruling 310 D2)",
+      "summary": "FR-002, FR-004 rail, FR-005, FR-013, FR-021 and the Ctrl+Z copy landed (56f8581a, 2b6b3094, 5f10fa0f, 8a3c07e4). FR-004 phase pill red pending req-01M9C4MMRSK6XYAMY2ZB4Y4YK4; FR-028 not started (budget); item 7 needs the full run.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "AI apply commits what the user approved; no a11y Blocker on rail, phase pill, text fields; notebook takeoff cell honest; ADR status matches rulings",
+      "done_when": "B-row exit items 1-7 met with evidence",
+      "tier": "T2",
+      "main_calls": 138,
+      "main_budget": 140,
+      "main_over_budget": false,
+      "started_at": "2026-12-09T00:23:04Z",
+      "duration_seconds": 1828.0,
+      "git": {
+        "sha": "8a3c07e46cddb3d377fab54c1d9d39316ac8ef06",
+        "short": "8a3c07e46",
+        "branch": "fix/w0-honest-accessible",
+        "pushed": null
+      }
     }
   ],
   "changes": [
