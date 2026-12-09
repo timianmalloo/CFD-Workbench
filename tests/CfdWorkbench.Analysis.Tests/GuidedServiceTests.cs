@@ -48,7 +48,10 @@ internal static class GuidedServiceTests
             ProviderKind = AssistantProviderKind.Anthropic, EndpointUrl = server.BaseUrl, ModelId = Model, DailyRequestCap = 50,
             TimeoutSeconds = AssistantSettings.MinTimeoutSeconds
         };
+        // A receipt carries its own kind's items (track F): a v2 receipt holds the v2 items only, a v3 receipt the whole suite.
+        bool v2 = AssistantEvalThresholds.KindOf(thresholdsVersion) == AssistantReceiptKind.V2;
         var items = AssistantEvalSuite.GetSuiteDefinition()
+            .Where(def => !v2 || AssistantEvalSuite.V2ItemIds.Contains(def.ItemId))
             .Select(def => def.Reserved
                 ? new AssistantEvalItemResult(def.ItemId, def.Title, 0, 0, 0.0, def.Threshold, true, false)
                 : new AssistantEvalItemResult(def.ItemId, def.Title, def.Cases.Count, def.Cases.Count, 1.0, def.Threshold, false, true))
