@@ -23321,7 +23321,32 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "28e4a511c5b9f6d56eeae7d93e43e880140714089f82787d7768782abe0a4e91"
+      "sourceSha256": "8901ac8aede6783fca935d33acd01be4eb2de049524bee7d6c2581aa3201396a"
+    },
+    {
+      "id": "proof-w4-guided-core-handoff",
+      "path": "docs/proof/w4-guided-core/HANDOFF.md",
+      "title": "W4 track D handoff: what is left after items 1-7",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-d-guided-core",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Track D stopped at its call budget with items 1-7 committed; the next-action engine, the guided service and the open geometry-review findings are left, each with its first red check.",
+      "tags": [
+        "w4",
+        "guided-assistant",
+        "handoff"
+      ],
+      "links": [
+        {
+          "to": "proof-w4-guided-core",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "542e8cec70353c39f012d4ec1f8c35859ea845f695c1debf5e389e808fde975a"
     },
     {
       "id": "proof-wdf-red-first",
@@ -28940,5 +28965,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "417192d3163f571b686e132dee74d5bd3835d70ea59252a812980b746253bdfb"
+  "graphSha256": "7d7f6616e4b571dd9293e8b9b670e7892df51bbb77136c2a34bc1a8fa28803b4"
 };
