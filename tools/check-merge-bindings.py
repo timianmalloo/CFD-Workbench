@@ -41,7 +41,8 @@ def bindings():
 
 
 def jsonl_problem(path):
-    for number, line in enumerate(git("show", "HEAD:" + path).splitlines(), start=1):
+    # The index version (":path"), not HEAD's: ls-files lists staged files, and a newly staged file is not in HEAD yet.
+    for number, line in enumerate(git("show", ":" + path).splitlines(), start=1):
         if not line.strip():
             continue
         try:
