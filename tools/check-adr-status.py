@@ -13,6 +13,14 @@ import re
 import sys
 from pathlib import Path
 
+# cp1252 console guard (pack-doctor.py): print never raises on a non-ASCII path or ruling text.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
 ROOT = Path(__file__).resolve().parents[1]
 ADR_NAME = re.compile(r"^(\d{4})-.*\.md$")
 ADR_REF = re.compile(r"\bADR-(\d{4})\b")
@@ -87,12 +95,12 @@ def self_test() -> int:
             root = Path(directory)
             (root / "docs" / "adr").mkdir(parents=True)
             (root / "docs" / "notes").mkdir(parents=True)
-            (root / "docs" / "adr" / "0001-a.md").write_text(f"---\nid: adr-a\nstatus: {status}\n---\n", encoding="utf-8")
+            (root / "docs" / "adr" / "0001-a.md").write_text(f"---\nid: adr-a\nstatus: {status}\n---\n", encoding="utf-8", newline="\n")
             if successor:
                 (root / "docs" / "adr" / "0002-b.md").write_text(
-                    "---\nid: adr-b\nstatus: accepted\nlinks:\n  - {to: adr-a, rel: supersedes}\n---\n", encoding="utf-8")
+                    "---\nid: adr-b\nstatus: accepted\nlinks:\n  - {to: adr-a, rel: supersedes}\n---\n", encoding="utf-8", newline="\n")
             (root / "docs" / "notes" / "rulings.md").write_text(
-                "Long paragraph. ADR-0001 is accepted. A later ADR is accepted after a spike.\n", encoding="utf-8")
+                "Long paragraph. ADR-0001 is accepted. A later ADR is accepted after a spike.\n", encoding="utf-8", newline="\n")
             return main(root)
 
     expected = {("accepted", False): 0, ("proposed", False): 1, ("superseded", False): 1, ("superseded", True): 0}
