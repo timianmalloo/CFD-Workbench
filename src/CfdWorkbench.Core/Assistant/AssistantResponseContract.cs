@@ -544,7 +544,7 @@ public static class AssistantResponseContracts
                     Req("waterTemperatureC", Num(), "0 to 50 C"),
                     Req("isSaltWater", Bool(), "true for sea water"),
                     Opt("hRefMeters", Num(), "0.05 to 5 m"),
-                    Req("tier", Enum("vlm-strip", "estimator", "cfd"), "analysis tier"),
+                    Req("tier", Enum("vlm-strip", "estimator", "cfd"), "analysis tier; cfd is refused AI-TIER-CFD-W6 until the local OpenFOAM path (W6)"),
                     Provenance
                 ],
                 """{"kind":"experiment-config","mode":"sweep","speeds":[10,14],"speedUnit":"kn","anglesDeg":[2,4],"waterTemperatureC":15,"isSaltWater":true,"tier":"vlm-strip","provenance":[{"fieldName":"speeds","tag":"Stated","valueDisplay":"10, 14 kn","reason":"User prompt"}]}"""),

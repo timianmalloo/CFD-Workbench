@@ -109,7 +109,7 @@ internal static class GuidedEditCompiler
     private static byte[] SweepBytes(byte[] bytes, GeometryEditOp op)
     {
         string rail = op.Rail ?? throw new ContractError("DSL-TARGET", "The sweep edit has no edge. Nothing changed.");
-        double shear = Math.Tan(Required(op.SweepDeltaDeg) * Math.PI / 180.0), straighten = op.StraightenFactor ?? 0;
+        double shear = Math.Tan(Required(op.SweepDeltaDeg) * PlacementRule.RadiansPerDegree), straighten = op.StraightenFactor ?? 0;
         var points = Channels.View(bytes, rail, "Accepted", 0).Points;
         var sheared = points.Select(p => (p.Id, p.Eta, Value: p.Ordinate + p.SpanMeters * shear)).ToList();
         var root = sheared.MinBy(p => p.Eta);

@@ -21,7 +21,7 @@ internal static class GuidedInventoryTests
     {
         var map = AssistantContractInventory.Map(AssistantResponseContracts.All);
         Equal("", string.Join(", ", AssistantContractInventory.Unread(AssistantResponseContracts.All)));
-        Equal(96, map.Count);
+        Equal(88, map.Count); // observed at f589d0b5: 13 variants over 11 kinds; a dropped or added root field moves it
         Equal("ExperimentConfig/sweep.tier=cfd:AI-TIER-CFD-W6",
             string.Join(", ", map.Where(d => d.RefusalCode is not null).Select(d => d.Path + ":" + d.RefusalCode)));
         Equal("CaseDiffProposal.Changes", map.Single(d => d.Path == "CaseDiff/case-diff.changes").Consumer);

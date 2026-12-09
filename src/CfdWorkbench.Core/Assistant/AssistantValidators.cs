@@ -707,6 +707,8 @@ public static class AssistantValidators
 
                 if (!TryGetRequiredString(root, "tier", out string tier) || tier is not ("vlm-strip" or "estimator" or "cfd"))
                     return Refused("invalid-tier", "Proposal refused: tier must be 'vlm-strip', 'estimator', or 'cfd'.", input.FallbackText);
+                if (tier == "cfd")
+                    return Refused(GuidedRefusalCodes.CfdTierUntilW6, "Proposal refused: CFD runs from the assistant arrive with the local OpenFOAM path (W6). Choose vlm-strip or estimator.", input.FallbackText);
 
                 var proposal = new ExperimentConfigProposal(
                     Mode: "sweep",
