@@ -27,7 +27,7 @@ Each row is a check, the commit where it was red, the red line, and the commit w
 | `GuidedE_SingleCadEntryPoint_SidebarNotPromptBar_NoKeyCard` | `1612f961` | `FAIL ... the model area still hosts a CAD prompt bar: CadAssistantBar` | `c2c01d2c` |
 | `GuidedE_ConsentPreview_MarksOpsTheApplyWillRefuse_AcceptDisabled_BytesKept` | `0063d2ea` | `FAIL ... the consent preview lists 0 ops (card visible: False), not 3` | the item 7 green commit (see git log) |
 | `GuidedE_SidebarPrompt_ConsentMarksApply_Accept_AppliesOneUndoStep` | `0063d2ea` | `FAIL ... the one admitted op is not marked 'will apply': ` | the item 7 green commit (see git log) |
-| `tools/check-copy-ids.py` (FR-020: internal ids and jargon in user copy; duplicate COPY ids) | (red 3 commit) | `copy ids: 12 internal id or jargon hit(s) in user copy, 0 duplicate COPY id(s)` (exit 1; the 12 lines are in the commit message) | pending |
+| `tools/check-copy-ids.py` (FR-020: internal ids and jargon in user copy; duplicate COPY ids) | `ea71f899` | `copy ids: 12 internal id or jargon hit(s) in user copy, 0 duplicate COPY id(s)` (exit 1; the 12 lines are in the commit message) | the item 6 green commit (see git log): `copy ids: 0 ... hit(s)`, 1 PENDING (F) |
 
 ## Item 1: the assistant leaves the controller (H7)
 
@@ -59,3 +59,21 @@ The CAD prompt bar (`ModelArea.CadAssistantBar`) and its submit handler are gone
 The sidebar passes `AssistantComponent.PreviewGeometryEdit` to the consent dialog, which runs the planner on the proposal's base exactly as Apply will. Each edit is marked *Will apply*, *Will be refused* (with the detail and typed code) or *Not checked* (after the first refusal, where the planner stops). When the apply would refuse, a summary names the edit and Accept is disabled. On main the same three-edit reply left Accept enabled and the refusal appeared only after Accept. New copy COPY-988..992 (provisional ids, see the seam request on COPY ids).
 
 Both checks drive the real sidebar and the real dialog through `tests/Shared/LoopbackServer.cs` with committed authored replies under `tests/fixtures/assistant-replies/desktop/`. They are not story certificates: their receipt is seeded with main's `SeedPassingLiveReceiptAsync`, which H6 forbids for story checks.
+
+## Item 6: FR-020 copy lint (Ruling 311 Q1)
+
+`tools/check-copy-ids.py` runs in `tools/check-docs.py` (self-test, then the live scan). It reads every string literal in the Desktop copy classes and every user-visible XAML attribute, and fails on `\b[A-Z]{2,}-\d` or the jargon list (Grill-Me, Accepted source bytes); it also fails on a duplicate COPY id in DESIGN.md. Red on `ea71f899` with 12 hits. Reworded:
+
+| hit | before | after |
+|---|---|---|
+| `AssistantCopy.OptionalFastModelHelperText` | requires its own AI-06 evaluation receipt | requires its own evaluation receipt |
+| `NotebookCopy.StartCardSubtitle`, `StartView.axaml:57` | resolve tradeoffs via grill-me | answer a few questions about the tradeoffs |
+| `NotebookCopy.ResponseWithheldBanner` (COPY-934), `NotebookOrchestrator.cs:57` | cited a numeral not present in local solver output or breached LAB-01 copy policy. | cited a number that is not in the local solver output, or made a claim the app cannot support. (row back to proposed) |
+| `NotebookCopy.PreviewPayloadButton`, `NotebookWorkspaceView.axaml:417` | Preview redacted payload (AI-04) | Preview redacted payload |
+| `NotebookWorkspaceView.axaml:42`, `:512` | 2. Grill-Me; resolve the grill-me questions | 2. Questions; answer the questions |
+| `OptimizeWorkspaceView.axaml:62`, `:178` | (ANA-05 load-solved); (COMMIT-01) | (load-solved); no id |
+| `ModelArea.axaml:289` | Accepted source bytes | Foil source as saved |
+
+One hit stays PENDING by name: `AssistantSettingsDialog.axaml:128` (AI-06) is F's file; seam request `req-01M9CFR6K3Y9JGS0AAYA2JBTPE` asks F to reword it, and the owner deletes the `OWNER_PENDING` entry at F's join. COPY-961..965 are marked approved (Ruling 311 Q1). The COPY id range is the seam request `req-01M9CFR6S2ZNVC7MRV4JVQJESB` to D.
+
+`--notebook` (main 8, branch 8) and `--optimize` (main 2, branch 2): no missing PASS name.

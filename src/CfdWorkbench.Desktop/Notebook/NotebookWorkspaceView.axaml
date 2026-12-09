@@ -39,7 +39,7 @@
             <TextBlock x:Name="PhaseBriefText" Text="1. Brief" />
           </Border>
           <Border x:Name="PhaseGrillPill" Classes="run-step-pill">
-            <TextBlock x:Name="PhaseGrillText" Text="2. Grill-Me" />
+            <TextBlock x:Name="PhaseGrillText" Text="2. Questions" />
           </Border>
           <Border x:Name="PhaseIteratePill" Classes="run-step-pill">
             <TextBlock x:Name="PhaseIterateText" Text="3. Iterate" />
@@ -414,7 +414,7 @@
                            TextWrapping="Wrap" />
                 <Button x:Name="PreviewPayloadButton"
                         Grid.Column="1"
-                        Content="Preview redacted payload (AI-04)"
+                        Content="Preview redacted payload"
                         MinHeight="{StaticResource ControlHeight}"
                         AutomationProperties.Name="Preview byte-exact redacted payload" />
               </Grid>
@@ -509,7 +509,7 @@
                              Foreground="{DynamicResource ViewportInkBrush}"
                              HorizontalAlignment="Center" />
                   <TextBlock x:Name="ArtifactEmptyBodyText"
-                             Text="Submit a riding brief and resolve the grill-me questions to synthesize a local geometry-checked 3D candidate."
+                             Text="Submit a riding brief and answer the questions to synthesize a local geometry-checked 3D candidate."
                              Foreground="{DynamicResource PlanMuteBrush}"
                              TextWrapping="Wrap"
                              HorizontalAlignment="Center" />

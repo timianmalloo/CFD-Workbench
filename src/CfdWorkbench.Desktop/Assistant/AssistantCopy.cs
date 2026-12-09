@@ -75,7 +75,7 @@ public static class AssistantCopy
     public const string ModelIdLabel = "Model identifier";
     public const string OptionalFastModelIdLabel = "Fast model";
     public const string OptionalFastModelHelperText =
-        "Optional same-endpoint fast model pin for translation/condensation; requires its own AI-06 evaluation receipt. Leave blank to use primary model.";
+        "Optional same-endpoint fast model pin for translation/condensation; requires its own evaluation receipt. Leave blank to use primary model.";
     public const string FastModelSecretError =
         "Model identifier appears to contain an API key or secret. Store API keys only in the OS credential store above.";
 

@@ -27,6 +27,12 @@ ALLOWED_TOKENS = {
     "UTF-8": "the text encoding a user sees in the payload size line; not an internal id",
     "SHA-256": "the payload hash a user sees in the consent preview; a standard name, not an internal id",
 }
+# A hit in a file another track owns, reported as PENDING (not failing) while its seam request is open. Each entry names the
+# owner and the request; the owner deletes the entry at that track's join, when the line is reworded.
+OWNER_PENDING = {
+    ("src/CfdWorkbench.Desktop/Assistant/AssistantSettingsDialog.axaml", "AI-06"):
+        "track F owns the settings dialog; seam request req-01M9CFR6K3Y9JGS0AAYA2JBTPE",
+}
 STRING_LITERAL = re.compile(r'\$?@?"(?:[^"\\\n]|\\.)*"')
 XAML_COPY_ATTRIBUTE = re.compile(r'(?<![\w.])(Text|Content|Watermark|ToolTip\.Tip|Header|Title)="([^"]*)"')
 COPY_ROW = re.compile(r"^\| (COPY-\d+) \|", re.MULTILINE)
@@ -115,13 +121,19 @@ def self_test():
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8")
     if "--self-test" in sys.argv[1:]:
         self_test()
         return 0
     status = 0
-    hits = scan_copy(copy_files())
-    for path, number, offence, text in hits:
-        print(f"COPY-ID {path.relative_to(ROOT).as_posix()}:{number}: {offence} in {text[:90]}")
+    hits = []
+    for path, number, offence, text in scan_copy(copy_files()):
+        relative = path.relative_to(ROOT).as_posix()
+        if (relative, offence) in OWNER_PENDING:
+            print(f"PENDING {relative}:{number}: {offence} ({OWNER_PENDING[(relative, offence)]})")
+            continue
+        hits.append(path)
+        print(f"COPY-ID {relative}:{number}: {offence} in {text[:90]}")
     duplicates = duplicate_copy_ids(DESIGN.read_text(encoding="utf-8"))
     for copy_id in duplicates:
         print(f"COPY-DUPLICATE DESIGN.md: {copy_id} has more than one row")

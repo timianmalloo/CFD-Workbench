@@ -286,7 +286,7 @@
           </Grid>
 
           <Grid x:Name="FoilSourceBody" RowDefinitions="Auto,*" Margin="{StaticResource Space4}">
-            <TextBlock Grid.Row="0" x:Name="SourceLabel" Text="Accepted source bytes" />
+            <TextBlock Grid.Row="0" x:Name="SourceLabel" Text="Foil source as saved" />
             <TextBox Grid.Row="1" x:Name="SourceText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
                      ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Foil source text" />
           </Grid>

@@ -58,6 +58,8 @@ def run_lesson_controls():
         ("check-reader-sharing.py", ()),  # also proof/tools PowerShell, hash-pinned grandfathering of 7 frozen B1/B2 PowerShell hits (Ruling 229); ~0.3 s
         ("merge-defect-register.py", ("--self-test",)),  # JOIN-LOG-CONFLICT; fast ring, ~0.05 s
         ("dispatch-gate.py", ("--self-test",)),
+        ("check-copy-ids.py", ("--self-test",)),  # FR-020 (W4 track E): internal ids and jargon in user copy, duplicate COPY ids
+        ("check-copy-ids.py", ()),
         ("../cases/tools/validate-cases.py", ("--self-test",)),
         ("../cases/tools/validate-cases.py", ()),
     ):
