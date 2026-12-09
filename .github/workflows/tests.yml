@@ -54,5 +54,3 @@ jobs:
         run: python3 tools/check-docs.py
       - name: Readiness-ring step self-test (Ruling 297)
         run: bash tools/readiness-ring.sh --self-test
-      - name: Windows is the only target (Ruling 310 D1)
-        run: python3 tools/check-windows-only.py

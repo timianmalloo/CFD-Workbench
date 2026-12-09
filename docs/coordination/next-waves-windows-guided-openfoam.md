@@ -293,3 +293,15 @@ Readiness was 104/0, and 10 of 10 verify gates passed.
 - **A ∥ B:** independent files, and both finished within about 1 h of each other. It paid.
 - **C ∥ (A, B):** C's machine time was cut short by the quiet window, which held for about 2.5 h because three joins went red in turn. C's solves did not overlap any join, so isolation held. The wall-time saving was partial.
 
+
+### Host reboot and resume (2026-12-09)
+
+- **What stopped.** The host rebooted at about 07:30Z. That killed the owner session, its leader renew loop (the lease lapsed for 6.4 h) and two tracks: C4, whose three Gmsh reruns had all finished and failed R1-R5, and E2, with about 320 lines uncommitted. One decision request (C4's) passed its deadline unruled.
+- **The resume** (a new owner session, the same seat):
+  - the lease was reclaimed at epoch 47;
+  - Ruling 317 was issued with the rerun results;
+  - C5 (fallback d, the 2D-section case) and E3 (E2's work, committed first) were dispatched;
+  - forensic review rev2 baselined the state.
+- **Main was red in CI for three pushes** (a guard that only CI ran, DC-TBD-CI-ONLY-GUARD), fixed at 254ccf75.
+- **Join mechanics, added:** the join script refuses to start while the latest main CI run is red or still running (FR-050). The owner reads each push's CI conclusion before the next join.
+- **Worktrees:** 8 removed and 20 orphaned skeletons deleted. Left: E3 and C5.

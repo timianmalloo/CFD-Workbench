@@ -3598,3 +3598,24 @@ not added to every-push checks. This register remains an always-loaded control.
 
     The PASS-name diff against main's ring log for each touched suite stays a brief rule (instance 3). An upgrade
     trigger: a third un-run-suite instance moves it into the script.
+
+## 2026-12-09 round - forensic review rev2 after the host reboot (owner session, plan next-waves-windows-guided-openfoam)
+
+- **Class (placeholder id DC-TBD-CI-ONLY-GUARD): a guard that only CI runs.** This is the mirror of
+  DC-TBD-JOIN-ONLY-GUARD, one ring further out. The CI `docs` job ran `tools/check-windows-only.py` as its own step.
+  Neither `check-docs.py` nor `track-ready.sh` nor the join ran it. Track C2 added a comment naming the removed
+  platform (`SolverSetupSelectorTests.cs:51`). Every local gate passed, and so did the join. Main then stayed red in
+  CI for three pushes (runs 48235867221, 48236269263, 48249604121; 05:25Z-07:22Z on 2026-12-09). Nobody read the
+  push's CI result before the next join.
+  - **Signature:** a CI step that runs a repository script directly, where that script is not invoked by
+    `check-docs.py`, so no commit gate and no `TRACK-READY` line covers it.
+  - **Sweep:** the CI `docs` job runs three steps: `check-docs.py`, `readiness-ring.sh --self-test` and
+    `check-windows-only.py`. The windows-only scan was outside every local gate. The readiness-ring self-test is bash,
+    and its script has not changed since Ruling 297. It is recorded as the residual instance, with an upgrade trigger:
+    its first CI-only failure moves it in.
+  - **Control (rung: automated check, at every commit gate):** `check-docs.py` now runs `check-windows-only.py`, and
+    the duplicate CI step is removed, so CI still runs it once, through check-docs.
+    **Observed:** with the old comment restored, check-docs exits 1 (`MACOS ...SolverSetupSelectorTests.cs:51`). With
+    it fixed, check-docs exits 0 (`windows-only scan: 0 unlisted`).
+  - **Second half (process):** the push step of the loop reads the push's CI conclusion before the next join. A red
+    main is a stop for the next join. This is recorded in the plan's join mechanics.

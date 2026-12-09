@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T07:09:07Z",
+  "generated": "2026-12-09T14:19:18Z",
   "audit": [
     {
       "actor": null,
@@ -50158,6 +50158,43 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-09T06:58:29Z",
       "duration_seconds": 637.0
+    },
+    {
+      "id": "al-01M9DJRHSD623AJXSYBWH7AK5F",
+      "shortname": "looks like the last session was interrupted by a machine reboot; baselin…",
+      "datetime": "2026-12-09T14:19:18Z",
+      "session": "prompt-log",
+      "prompt": "looks like the last session was interrupted by a machine reboot; baseline where we were in the session; do a full /forensicreview to ensure we know where everything was left off; then 1: continue where the last session left off (full autonomous execution) 2: clean up stale/out-of-date worktrees; keep giving me a periodic update (tabular status report) every 10 minutes or so",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01M9DJRJ2E2RA32A7K6X7KMFCX",
+      "shortname": "forensicreview-cfd-workbench-rev2",
+      "datetime": "2026-12-09T14:19:18Z",
+      "session": "claude-nextwaves-owner",
+      "prompt": "full /forensicreview to baseline where the reboot-interrupted Ruling 310 loop was left off, then continue autonomously and clean up stale worktrees",
+      "summary": "Delta review rev2 at ebc1d036: tracks reconstructed (C4 Gmsh reruns all failed R1-R5; E2 320 uncommitted lines recovered); rev1 status 6 closed/struck, 13 partial, 4 in flight, 12 deferred, 13 open; 11 new items FR-049..059 (1 fixed, 3 P1, 5 P2, 2 P3); main CI red 3 pushes found and fixed (254ccf75, DC-TBD-CI-ONLY-GUARD); verdict RESUMABLE; FR-057 3D wing meshing is the largest open risk",
+      "kind": "skill",
+      "skill": "forensicreview",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/reviews/forensic-review-rev2.md",
+        "docs/backlog/forensic-review-rev2.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-09T14:09:53Z",
+      "duration_seconds": 565.0
     }
   ],
   "changes": [
@@ -54958,6 +54995,24 @@ window.AUDIT_DATA = {
       "kind": "done",
       "ref": null,
       "session": "track-d2-guided-engine"
+    },
+    {
+      "id": "mail-01M9CT7PW16424MHKABPKZ5HAV",
+      "ts": "2026-12-09T07:10:40Z",
+      "from": "track-c4-valid-case",
+      "to": "claude-nextwaves-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9CT7PVHH7H7NXYJ1F28M4A4",
+      "session": "track-c4-valid-case"
+    },
+    {
+      "id": "mail-01M9DJ0XMRT68H6J0DB3GCXKBM",
+      "ts": "2026-12-09T14:06:23Z",
+      "from": "claude-nextwaves-owner",
+      "to": "track-c4-valid-case",
+      "kind": "ruling",
+      "ref": "req-01M9CT7PVHH7H7NXYJ1F28M4A4",
+      "session": "claude-nextwaves-owner"
     }
   ]
 };
