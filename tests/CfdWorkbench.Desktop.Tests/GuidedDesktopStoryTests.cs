@@ -395,6 +395,10 @@ public static class GuidedDesktopStoryTests
         var token = TokenColor(section, "GuidedPreviewBrush");
         var pixel = PixelAt(rig.Window, section, at);
         Require(Near(pixel, token), $"the proposed section at {at} is {pixel}, not the token {token}");
+        // The E4 ux-accessibility Major: a read-only overlay lists no editable vertices and names what it shows.
+        var peer = Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(section);
+        Require(peer.GetChildren().Count == 0, $"the overlay lists {peer.GetChildren().Count} vertices to a screen reader");
+        Require(peer.GetName().Contains("proposed", StringComparison.Ordinal), $"the overlay's accessible name is '{peer.GetName()}'");
         var inWindow = section.TranslatePoint(at, rig.Window) ?? throw new InvalidOperationException("the section canvas is not in the window");
         Click(rig, Need<Button>(rig.Sidebar, "DiscardPreviewButton"));
         rig.Settle();
