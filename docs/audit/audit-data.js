@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T16:47:39Z",
+  "generated": "2026-12-09T17:27:34Z",
   "audit": [
     {
       "actor": null,
@@ -50293,6 +50293,36 @@ window.AUDIT_DATA = {
         "branch": "feat/w6c-valid-case",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M9DXH9CND51SD4EKCZZF193A",
+      "shortname": "join-track-c6-valid-case",
+      "datetime": "2026-12-09T17:27:34Z",
+      "session": "claude-nextwaves-owner",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Track C (C3-C6) joined at TRACK-READY ok eeb27ea3: Gmsh route b (3 configurations, all fail R1-R5 at the sharp TE and tip: runs b0663fa1, 8c3ac28e, 70a6b913); Ruling 317 fallback d: the pipeline emits a 2D section case from the open design (cfd-run emit --section); run f2ced503 passes R1-R5 (75,078 cells, non-ortho 53.5, skew 1.57), converges at 1614 of 6000, Cl 0.32091 (-0.06 %) and Cd 0.012319 (+1.31 %) against XFOIL 6.99 at Re 706k, inside the lens bands; lens PASS-WITH-CONDITIONS, F1-F4 fixed red first (iteration-limit never Converged; null not 0; wall shear stress read); GPU petsc4Foam median 273.6 s vs CPU GAMG 87.8 s, CPU stays default recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/next-waves-windows-guided-openfoam.md",
+        "docs/proof/w6a-valid-case/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "W6: a valid case runs through local OpenFOAM from the product pipeline",
+      "done_when": "C row exit items 4-7 met for the 2D section case; ring, readiness and verify gates green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-09T17:16:21Z",
+      "duration_seconds": 673.0
     }
   ],
   "changes": [
@@ -55110,6 +55140,33 @@ window.AUDIT_DATA = {
       "to": "track-c4-valid-case",
       "kind": "ruling",
       "ref": "req-01M9CT7PVHH7H7NXYJ1F28M4A4",
+      "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9DVFFRVJT5CBD4CD32T6Z4J",
+      "ts": "2026-12-09T16:51:38Z",
+      "from": "claude-nextwaves-owner",
+      "to": "claude-nextwaves-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9DVFFREDCZ4G3V78GY1DE95",
+      "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9DVG5M73T44MA26GPQF21FG",
+      "ts": "2026-12-09T16:52:00Z",
+      "from": "track-e4-guided-finish",
+      "to": "claude-nextwaves-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9DVG5KT4PQYEX9G4TNNBC2X",
+      "session": "track-e4-guided-finish"
+    },
+    {
+      "id": "mail-01M9DVGC0W4FFM41BCDH4X8CGX",
+      "ts": "2026-12-09T16:52:07Z",
+      "from": "claude-nextwaves-owner",
+      "to": "track-e4-guided-finish",
+      "kind": "ruling",
+      "ref": "req-01M9DVG5KT4PQYEX9G4TNNBC2X",
       "session": "claude-nextwaves-owner"
     }
   ]
