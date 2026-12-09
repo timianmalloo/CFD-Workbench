@@ -842,7 +842,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "364084a65d031221a626df074478e27974e3b02460873426fdb1d6cc1a4d0005"
+      "sourceSha256": "c7b735be9a15e1f7024a8bf4909008a7eb5207f16773b174e40859f18fd2dd1f"
     },
     {
       "id": "adr-application-project-contract",
@@ -23571,7 +23571,7 @@ window.DOCS_INDEX = {
       "phase": "W6a groundwork (Ruling 309 D2, Ruling 310 D1 and D6)",
       "reviewBy": "2027-01-08",
       "reviewSuggested": [],
-      "summary": "Handoff for track C and C2 (session track-c-openfoam). Ruling 315's gate rules R1-R5 are in MeshGateEvaluator, red first, with the CFD lens's review findings F1, F2 and F4 fixed. Route (e) cfMesh ran three configurations through the pipeline; none passes the amended gate (inverted cells, then a stopped mesher, then missing trailing-edge layers). Route (b) Gmsh is next and not started: the session budget ran out. No valid case, so the GPU arms are not measured.",
+      "summary": "Handoff for track C and C2 (session track-c-openfoam). Ruling 315's gate rules R1-R5 are in MeshGateEvaluator, red first, with the CFD lens's review findings F1, F2 and F4 fixed. Route (e) cfMesh ran three configurations through the pipeline; none passes the amended gate (inverted cells, then a stopped mesher, then missing trailing-edge layers). Route (b) Gmsh then ran three configurations through the pipeline (track C4); all three fail the unchanged gate (negative volumes, non-orthogonality 85-135 deg, skewness 22 at the sharp edges). Ruling 317 sends W6 to the 2D-section valid case (d). Tracks C5/C6: run f2ced503 passes R1-R5 and sits inside the lens band; lens F1-F4 are fixed red first; the GPU arm ran and CPU GAMG stays the default (median 87.8 s against 273.6 s).",
       "tags": [
         "w6a",
         "openfoam",
@@ -23595,7 +23595,44 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f28f368e5b3e268dea94c12cfc7838760646aef7686f85ff7cda60812630bdc5"
+      "sourceSha256": "8bf02268191e2f20883d58992369186cebea80d4a76951ef1f7612ed3f0452c9"
+    },
+    {
+      "id": "proof-w6a-valid-case-receipts",
+      "path": "docs/proof/w6a-valid-case/README.md",
+      "title": "W6 valid case receipts: the 2D section case (Ruling 317) through local OpenFOAM",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w6-openfoam",
+      "phase": "W6 (Ruling 310 D6, Ruling 315, Ruling 317)",
+      "reviewBy": "2027-01-08",
+      "reviewSuggested": [],
+      "summary": "The Ruling 317 2D section case (root station of the example design, one cell deep, C-grid, 40+ wall layers) ran through the product pipeline in cfdw-openfoam2512-arm64: run f2ced503 passed R1-R5, SIMPLE converged at iteration 1614 of 6000, Cl 0.32091 and Cd 0.012319 against XFOIL 6.99 tripped at 1 % c (Cl 0.3211, Cd 0.01216): -0.06 % and +1.31 %, inside the band the CFD lens fixed before the run (+-5 %, +-10 %). A 2D section case, single mesh; never the wing.",
+      "tags": [
+        "w6",
+        "openfoam",
+        "wsl2",
+        "valid-case",
+        "2d-section",
+        "mesh-gate",
+        "xfoil"
+      ],
+      "links": [
+        {
+          "to": "proof-w6a-valid-case",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "implements"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "7d99271e925ae8c0902977108c7788986c6320609ba3203b2845004afad6f65b"
     },
     {
       "id": "proof-wdf-red-first",
@@ -29070,6 +29107,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-track-y-fidelity"
     },
     {
+      "id": "surface-proof-w6a-valid-case-readme",
+      "path": "docs/proof/w6a-valid-case/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-w6a-valid-case-receipts"
+    },
+    {
       "id": "surface-proof-wsl-area5-build-readme",
       "path": "docs/proof/wsl-area5-build/README.html",
       "title": "Readme",
@@ -29214,5 +29259,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "08f08edbef30f70c72e975daa12f31f7703f789b9d266d3067868a9a0f875be1"
+  "graphSha256": "e3bb9b4857da76ca0279a417746638049d33905e3514067131cf6924796ba0bb"
 };
