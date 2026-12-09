@@ -17,6 +17,7 @@ public static unsafe class UiaCurrentStateTests
 {
     public const string ReaderMode = "--uia-read";
     private const string Current = "current";
+    private const int MaxDepth = 256, MaxElements = 20_000;
 
     public sealed record ReadNode(string AutomationId, string Name, string ItemStatus, int ProcessId);
 
@@ -137,6 +138,8 @@ public static unsafe class UiaCurrentStateTests
             .ToList();
         foreach (string line in output.Split('\n').Where(l => l.StartsWith("UIAERR", StringComparison.Ordinal)))
             Console.WriteLine("INFO uia-reader " + line.Trim());
+        // A capped walk hides whatever lies below the cap, so it is a failed read, never a short one.
+        Require(!output.Contains("UIACAP", StringComparison.Ordinal), "the UIA reader hit its depth or element cap; the tree was not read whole");
         Require(nodes.Count > 0, "the UIA reader returned no elements");
         return (nodes, pid);
     }
@@ -162,7 +165,9 @@ public static unsafe class UiaCurrentStateTests
             Visit(walker, root, 0, ref count);
             static void Visit(void* walker, void* elem, int depth, ref int count)
             {
-                if (depth > 40 || count >= 4000) return;
+                // The dock host nests the notebook's controls about 41 raw-view levels deep: the caps sit well above that, and
+                // hitting one is reported (UIACAP) so the parent fails rather than reading a truncated tree.
+                if (depth > MaxDepth || count >= MaxElements) { Console.WriteLine($"UIACAP\tdepth={depth}\tcount={count}"); return; }
                 count++;
                 void** vt = VTable(elem);
                 int processId = 0;
