@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T02:28:01Z",
+  "generated": "2026-12-09T03:04:30Z",
   "audit": [
     {
       "actor": null,
@@ -49908,6 +49908,36 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-09T02:17:54Z",
       "duration_seconds": 607.0
+    },
+    {
+      "id": "al-01M9CC4YT9016CQFW3V0GRDM5Q",
+      "shortname": "join-track-a-w0-windows-only",
+      "datetime": "2026-12-09T03:04:30Z",
+      "session": "claude-nextwaves-owner",
+      "prompt": "the join of chore/w0-windows-only into main",
+      "summary": "Track A joined: macOS removed (scan 242 unlisted -> 0), CI matrix windows-latest + windows-11-arm, RIDs win-x64;win-arm64, FR-019 WheelIntent (Ruling 312), COPY-126/642, AGENTS.md and ADR-0003 Windows only. First ring red on View3d pinch (magnify handler wrongly removed as macOS-only); restored byte-identical in b0a0d976. Merge hand-resolved: B's UIA test dropped the removed MainWindow macOS argument recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/next-waves-windows-guided-openfoam.md",
+        "docs/proof/w0-windows-only/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "W0: Windows x64 and ARM64 are the only targets; main green and honest on both",
+      "done_when": "plan row A exit items 1-6 met; integrated ring, readiness and verify gates green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-09T02:54:24Z",
+      "duration_seconds": 606.0
     }
   ],
   "changes": [
