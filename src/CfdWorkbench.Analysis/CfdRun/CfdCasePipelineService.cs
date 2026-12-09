@@ -135,9 +135,10 @@ public sealed class CfdCasePipelineService
                 null, null, new CfdRunResources(0, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], cancelRes);
         }
-        if (meshStep.ExitCode != 0)
+        if (meshStep.ExitCode != 0 || meshStep.FailureReason is not null)
         {
-            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-MESH-FAILED", $"Meshing exited with code {meshStep.ExitCode}.");
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-MESH-FAILED",
+                meshStep.FailureReason ?? $"Meshing exited with code {meshStep.ExitCode}.");
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                 null, null, new CfdRunResources(0, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], null);

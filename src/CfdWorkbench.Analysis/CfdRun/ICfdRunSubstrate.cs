@@ -48,7 +48,8 @@ public sealed record SubstrateProcessResult(
     MeshMetrics? ObservedMeshMetrics = null,
     CheckMeshSummary? CheckMesh = null,
     WallLayerReport? WingLayers = null,
-    double? WingPatchAreaSquareMeters = null);
+    double? WingPatchAreaSquareMeters = null,
+    string? FailureReason = null);
 
 /// <summary>Processes still alive for a run key. <paramref name="ScanFailed"/>: the scan could not look, so it is never Clean.</summary>
 public sealed record OrphanScanResult(string RunKey, IReadOnlyList<int> SurvivingPids, bool ScanFailed = false)
@@ -186,6 +187,8 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     /// surface with its feature edges, then cartesianMesh. Otherwise blockMesh, then snappyHexMesh -overwrite. Both end in
     /// checkMesh; the step stops at the first failure.
     /// </summary>
+    private const string CfMeshTerminated = "Meshing process terminated!";
+
     private async Task<SubstrateProcessResult> MeshAsync(SubstrateStepRequest request, CancellationToken ct)
     {
         bool cfMesh = File.Exists(Path.Combine(request.CaseDirectory, "system", "meshDict"));
@@ -203,6 +206,9 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             var step = await RunAppAsync(request, app, args, ct).ConfigureAwait(false);
             done.Add(step);
             if (step.ExitCode != 0 || step.Cancelled || step.TimedOut) return Combine(done, step);
+            // cartesianMesh can stop early, write an intermediate mesh and still exit 0 (run 43f3fa05).
+            if (app == OpenFoamApp.CartesianMesh && step.StandardOutput.Contains(CfMeshTerminated, StringComparison.Ordinal))
+                return Combine(done, step) with { FailureReason = "cartesianMesh stopped early (\"" + CfMeshTerminated + "\") and wrote an intermediate mesh." };
         }
         var check = await CheckMeshAsync(request, done, ct).ConfigureAwait(false);
         return check;
