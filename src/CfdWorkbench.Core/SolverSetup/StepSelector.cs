@@ -9,13 +9,6 @@ public static class StepSelector
 {
     public static (RouteDefinition? Route, string? BlockerCauseCode) RecommendRoute(HostSurveyFact survey)
     {
-        if (survey.Os == SetupOs.MacOs)
-        {
-            if (survey.Arch != SetupArch.Arm64) return (null, "mac.intel");
-            if (survey.OsBuild < 14) return (null, "mac.os-too-old");
-            return (RouteCatalogue.GetRoute(RouteCatalogue.MacOpenFoamId), null);
-        }
-
         if (survey.Os == SetupOs.Windows)
         {
             if (survey.OsBuild < 19041) return (null, "win.build-too-old");
@@ -204,9 +197,7 @@ public static class StepSelector
         if (latestSurvey is not null &&
             (latestSurvey.Os != route.Os || !route.SupportedArches.Contains(latestSurvey.Arch) || latestSurvey.OsBuild < route.MinOsBuild))
         {
-            string blocker = latestSurvey.Os == SetupOs.MacOs
-                ? (latestSurvey.Arch != SetupArch.Arm64 ? "mac.intel" : "mac.os-too-old")
-                : (latestSurvey.Os == SetupOs.Windows && latestSurvey.OsBuild < 19041 ? "win.build-too-old" : "unknown");
+            string blocker = latestSurvey.Os == SetupOs.Windows && latestSurvey.OsBuild < 19041 ? "win.build-too-old" : "unknown";
             var cause = RouteCatalogue.GetCause(blocker);
             return new SetupSessionState(
                 sessionId, route.Id, SetupScreenKind.NoRoute, [], null, null, hasOpen, resumed,
@@ -248,8 +239,7 @@ public static class StepSelector
         if (existing is { MatchesPin: false } && !HasMatchingAcceptance(route.Id, existing.InstallIdentitySha256, facts))
         {
             // Only show ExistingUnverified if the user hasn't already started downloading the tested build.
-            bool downloadedTested = HasStepSucceeded(route.Id, "ofapp.download", facts, sessionId) ||
-                                    HasStepSucceeded(route.Id, "of.install", facts, sessionId) ||
+            bool downloadedTested = HasStepSucceeded(route.Id, "of.install", facts, sessionId) ||
                                     HasStepSucceeded(route.Id, "su2.download", facts, sessionId);
             if (!downloadedTested)
             {
@@ -400,20 +390,12 @@ public static class StepSelector
         IReadOnlyList<SetupFactEnvelope> facts,
         string? sessionId)
     {
-        if (stepId is "survey.mac" or "survey.win")
+        if (stepId is "survey.win")
             return true;
 
         var existing = FindSupportedExistingInstall(route, survey);
         bool existingUsable = existing is not null &&
             (existing.MatchesPin || HasMatchingAcceptance(route.Id, existing.InstallIdentitySha256, facts));
-
-        if (route.Id == RouteCatalogue.MacOpenFoamId)
-        {
-            if (stepId == "ofapp.check-existing")
-                return existing is not null || HasStepSucceeded(route.Id, stepId, facts, sessionId);
-            if (stepId is "ofapp.download" or "ofapp.place")
-                return existingUsable || HasStepSucceeded(route.Id, stepId, facts, sessionId);
-        }
 
         if (route.Id == RouteCatalogue.WinWslOpenFoamId)
         {
@@ -441,7 +423,7 @@ public static class StepSelector
         if (route.Id == RouteCatalogue.WinSu2Id && stepId is "su2.download" or "su2.place")
             return existingUsable || HasStepSucceeded(route.Id, stepId, facts, sessionId);
 
-        if (stepId is "ofapp.identify" or "of.identify")
+        if (stepId is "of.identify")
         {
             var (identify, _) = LatestChecks(route.Id, facts);
             return identify is { Passed: true };
@@ -457,11 +439,9 @@ public static class StepSelector
     {
         return undoStepId switch
         {
-            "ofapp.remove" => HasAnySucceededStep(route.Id, "ofapp.place", facts),
             "wsl.unregister" => HasAnySucceededStep(route.Id, "wsl.base.import", facts),
             "su2.remove" => HasAnySucceededStep(route.Id, "su2.place", facts),
-            "cache.clear" => HasAnySucceededStep(route.Id, "ofapp.download", facts) ||
-                             HasAnySucceededStep(route.Id, "wsl.base.download", facts) ||
+            "cache.clear" => HasAnySucceededStep(route.Id, "wsl.base.download", facts) ||
                              HasAnySucceededStep(route.Id, "su2.download", facts),
             _ => false
         };

@@ -28,7 +28,18 @@ public sealed record RegionLayerCoverage(
     string Region,
     int MinLayers,
     double FractionAtLeast20,
-    double FractionAtLeast10);
+    double FractionAtLeast10,
+    int Faces = 0);
+
+/// <summary>
+/// R5 (Ruling 315): the meshed wing patch against the staged STL. Area deviation is (patch - STL half wetted) / STL;
+/// the box deviation is the largest per-axis gap between the patch and STL bounding boxes, in metres.
+/// </summary>
+public sealed record WingGeometryDeviation(
+    double PatchAreaSquareMeters,
+    double ExpectedAreaSquareMeters,
+    double AreaDeviationFraction,
+    double MaxAxisDeviationMeters);
 
 public sealed record MeshGateFailure(
     string Measure,
@@ -43,15 +54,19 @@ public sealed record MeshGateResult(
     double MaxInternalSkewness,
     double MaxBoundarySkewness,
     double MinCellVolume,
-    double MinCellDeterminantLayer,
-    double MinCellDeterminantCore,
-    double LayerCoverage20PlusFraction,
-    double LayerCoverage10PlusFraction,
+    double? MinCellDeterminantLayer,
+    double? MinCellDeterminantCore,
+    double? LayerCoverage20PlusFraction,
+    double? LayerCoverage10PlusFraction,
     IReadOnlyList<RegionLayerCoverage> RegionCoverage,
     double? YPlusP95,
     double? YPlusMax,
     bool IsScreenOnly,
-    IReadOnlyList<MeshGateFailure> Failures);
+    IReadOnlyList<MeshGateFailure> Failures,
+    double? MinFaceWeight = null,
+    bool DeterminantSplitComputed = false,
+    IReadOnlyList<string>? FailedCheckNames = null,
+    WingGeometryDeviation? Geometry = null);
 
 public sealed record ResidualSummary(
     double MaxInitialResidualRatio,
@@ -72,7 +87,7 @@ public sealed record CfdRunResources(
     int Ranks,
     double WallMs,
     double CpuSeconds,
-    long PeakRssBytes);
+    long? PeakRssBytes);
 
 public sealed record CfdCheckpointRecord(
     string TimeDirectory,
@@ -359,7 +374,7 @@ public static class CfdRunRecords
             run.Op.Speed, run.Op.PAtm, run.Op.AlphaDeg, run.Reference.SRef, run.Reference.BRef, run.Reference.CRef,
             run.Resources.WallMs, run.Resources.CpuSeconds);
         RequireFinite(run.Op.HRef, run.Op.Load);
-        Guard.Require(run.Resources.Cells >= 0 && run.Resources.Ranks >= 0 && run.Resources.PeakRssBytes >= 0, "DOC-SCHEMA");
+        Guard.Require(run.Resources.Cells >= 0 && run.Resources.Ranks >= 0 && run.Resources.PeakRssBytes is null or >= 0, "DOC-SCHEMA");
 
         if (run.MeshGate is { } mg)
         {

@@ -2,7 +2,7 @@
 id: adr-0012-openfoam-backend-macos
 title: "ADR-0012: the OpenFOAM backend on macOS arm64 — substrate pin, product launcher, A4 convergence oracle and SA numerics (what rounds 1 and 2 proved)"
 type: adr
-status: proposed
+status: superseded
 owner: "@fluids-f1"
 phase: spike — fluids rounds 1 and 2 (Rulings 60, 65), round 3 planned
 tags: [adr, backend, openfoam, v2512, security, launcher, convergence, a4, spalart-allmaras, mesh-gate, macos]
@@ -31,6 +31,8 @@ review-suggested:
 ---
 
 # ADR-0012: the OpenFOAM backend on macOS arm64
+
+> **Superseded (2026-12-09)** by [ADR-0014](0014-openfoam-wsl2-windows-nvidia.md): Ruling 310 D1 removes macOS as a target, and Ruling 310 D6 makes the WSL2 distro on Windows the backend. This record stays for what rounds 1 and 2 measured.
 
 - **Status:** Proposed 2026-10-03. The operator directed "Pin what's settled + plan round 3" on 2026-10-03. That
   direction is not yet a numbered ruling. This ADR becomes Accepted when a ruling accepts it.

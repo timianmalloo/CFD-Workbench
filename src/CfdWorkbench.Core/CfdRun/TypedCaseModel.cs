@@ -23,7 +23,11 @@ public sealed record MeshSettings(
     double ExpansionRatio = 1.18,
     double FirstLayerHeightMeters = 1.0e-5,
     double BaseCellSizeMeters = 0.05,
-    int RefinementLevel = 3);
+    int RefinementLevel = 3,
+    MeshGenerator Mesher = MeshGenerator.SnappyHexMesh);
+
+/// <summary>The mesher of a case. cfMesh cartesianMesh is the valid-case route of record (Ruling 315); snappyHexMesh stays selectable.</summary>
+public enum MeshGenerator { SnappyHexMesh, CfMesh }
 
 public sealed record PhysicsFlags(
     bool RequiresFreeSurface = false,
@@ -172,14 +176,7 @@ public sealed record TypedCaseModel(
                 ["lateralHalfSpans"] = dom.LateralHalfSpans,
                 ["verticalChords"] = dom.VerticalChords
             },
-            ["mesh"] = new Dictionary<string, object?>
-            {
-                ["surfaceLayers"] = mesh.SurfaceLayers,
-                ["expansionRatio"] = mesh.ExpansionRatio,
-                ["firstLayerHeightMeters"] = mesh.FirstLayerHeightMeters,
-                ["baseCellSizeMeters"] = mesh.BaseCellSizeMeters,
-                ["refinementLevel"] = mesh.RefinementLevel
-            }
+            ["mesh"] = MeshManifest(mesh)
         };
         return CfdRunRecords.Blake3Jcs(manifest);
     }
@@ -205,14 +202,7 @@ public sealed record TypedCaseModel(
                 ["lateralHalfSpans"] = dom.LateralHalfSpans,
                 ["verticalChords"] = dom.VerticalChords
             },
-            ["mesh"] = new Dictionary<string, object?>
-            {
-                ["surfaceLayers"] = mesh.SurfaceLayers,
-                ["expansionRatio"] = mesh.ExpansionRatio,
-                ["firstLayerHeightMeters"] = mesh.FirstLayerHeightMeters,
-                ["baseCellSizeMeters"] = mesh.BaseCellSizeMeters,
-                ["refinementLevel"] = mesh.RefinementLevel
-            },
+            ["mesh"] = MeshManifest(mesh),
             ["reference"] = new Dictionary<string, object?>
             {
                 ["sRef"] = Reference.SRef,
@@ -241,6 +231,21 @@ public sealed record TypedCaseModel(
             }
         };
         return CfdRunRecords.Blake3Jcs(manifest);
+    }
+
+    /// <summary>The mesh settings in a hash manifest. Only a non-default mesher adds a key, so every snappy case keeps its hashes.</summary>
+    private static Dictionary<string, object?> MeshManifest(MeshSettings mesh)
+    {
+        var m = new Dictionary<string, object?>
+        {
+            ["surfaceLayers"] = mesh.SurfaceLayers,
+            ["expansionRatio"] = mesh.ExpansionRatio,
+            ["firstLayerHeightMeters"] = mesh.FirstLayerHeightMeters,
+            ["baseCellSizeMeters"] = mesh.BaseCellSizeMeters,
+            ["refinementLevel"] = mesh.RefinementLevel
+        };
+        if (mesh.Mesher != MeshGenerator.SnappyHexMesh) m["mesher"] = "cfMesh";
+        return m;
     }
 
     /// <summary>Canonical deterministic 64-hex run key (also valid as an M5 directory name).</summary>

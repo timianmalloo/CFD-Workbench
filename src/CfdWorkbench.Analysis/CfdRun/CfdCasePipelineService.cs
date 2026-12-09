@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.SolverSetup;
@@ -9,7 +10,8 @@ public sealed record CfdPipelineOutcome(
     CfdRunRecord Run,
     IReadOnlyList<FieldEvidenceRecord> HarvestedEvidence,
     string? ConvergedLabel,
-    SubstrateCancelResult? CancelResult = null);
+    SubstrateCancelResult? CancelResult = null,
+    SubstrateProcessResult? MeshStep = null);
 
 public sealed record InterruptedRunRecovery(
     string RunId,
@@ -28,12 +30,30 @@ public sealed class CfdCasePipelineService
     private readonly AuthoringSession session;
     private readonly ICfdRunSubstrate substrate;
     private readonly TimeProvider clock;
+    private SubstrateProcessResult? lastMeshStep;
 
     public CfdCasePipelineService(AuthoringSession session, ICfdRunSubstrate substrate, TimeProvider? clock = null)
     {
         this.session = session ?? throw new ArgumentNullException(nameof(session));
         this.substrate = substrate ?? throw new ArgumentNullException(nameof(substrate));
         this.clock = clock ?? TimeProvider.System;
+    }
+
+    /// <summary>Where the staged case carries the wing surface that system/snappyHexMeshDict refers to.</summary>
+    public const string WingStlPath = "constant/triSurface/wing.stl";
+
+    /// <summary>
+    /// The wing surface the case meshes: the product's own half-wing STL of the accepted revision (StlExport, Print
+    /// tolerance, millimetres; the snappy geometry entry scales it to metres). It is the same builder Export uses, so the
+    /// bytes equal an Export of the same revision with scope Half and tolerance Print.
+    /// </summary>
+    public static StlExportResult BuildWingStl(AuthoringSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        var snapshot = session.Snapshot();
+        string name = session.InspectAccepted().Authored.Name ?? "foil";
+        int revision = session.RevisionOf(snapshot.AcceptedId).Ordinal;
+        return StlExport.Build(snapshot.Source, name, revision, StlScope.Half, StlExport.PrintMm);
     }
 
     public async Task<CfdPipelineOutcome> ExecuteAsync(
@@ -67,15 +87,30 @@ public sealed class CfdCasePipelineService
                 null, null, new CfdRunResources(0, 0, 0, 0, 0), null, events, [], null);
         }
 
-        // 2. Readiness: emit deterministic files, run pure M4 pre-flight lint, stage into runs/<runKey>/.
-        events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Readiness, clock.GetUtcNow());
-        var files = capability.Backend == CfdBackendKind.OpenFoamEsi
-            ? OpenFoamCaseEmitter.EmitCaseFiles(model)
-            : Su2CaseEmitter.EmitConfigFiles(model);
-        if (capability.Backend == CfdBackendKind.OpenFoamEsi)
-            OpenFoamCaseEmitter.ValidateNoUnsafeTokens(files);
+        // 1b. The only backend is OpenFOAM ESI in WSL2 (ADR-0014): any other backend is refused with a typed code.
+        if (capability.Backend != CfdBackendKind.OpenFoamEsi)
+        {
+            events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Unsupported, clock.GetUtcNow(), "CFD-BACKEND-UNSUPPORTED",
+                $"Backend {capability.Backend} is not supported; the only backend is OpenFOAM ESI v2512 in WSL2 (ADR-0014).");
+            return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
+                null, null, new CfdRunResources(0, 0, 0, 0, null), null, events, [], null);
+        }
 
-        var stage = await substrate.StageCaseAsync(model, files, ct);
+        // 2. Readiness: emit deterministic files, run pure M4 pre-flight lint, stage into runs/<runKey>/ with the
+        // product's own half-wing STL as constant/triSurface/wing.stl (G1: snappyHexMeshDict refers to it).
+        events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Readiness, clock.GetUtcNow());
+        var files = OpenFoamCaseEmitter.EmitCaseFiles(model);
+        OpenFoamCaseEmitter.ValidateNoUnsafeTokens(files);
+        byte[] wingStl = BuildWingStl(session).Bytes;
+        var geometry = new Dictionary<string, byte[]>(StringComparer.Ordinal) { [WingStlPath] = wingStl };
+        if (model.EffectiveMesh.Mesher == MeshGenerator.CfMesh)
+        {
+            // cfMesh meshes one closed surface: the wing, the symmetry plane with the root cut out, and the far field (Ruling 315).
+            var (xMin, xMax, yMax, zMin, zMax) = OpenFoamCaseEmitter.DomainBox(model);
+            geometry[OpenFoamCaseEmitter.CfMeshSurfacePath] = Encoding.UTF8.GetBytes(CfMeshSurface.Build(wingStl, xMin, xMax, yMax, zMin, zMax));
+        }
+
+        var stage = await substrate.StageCaseAsync(model, files, geometry, ct);
         if (!stage.Succeeded)
         {
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), stage.ErrorCode ?? "CFD-STAGE-FAILED", stage.ErrorReason ?? "Case staging failed.");
@@ -90,6 +125,7 @@ public sealed class CfdCasePipelineService
             new SubstrateStepRequest(runKey, stage.CaseDirectory, stage.HomeDirectory, capability.Backend, SubstrateStepKind.Mesh),
             ct);
         meshWatch.Stop();
+        lastMeshStep = meshStep;
 
         if (meshStep.Cancelled || ct.IsCancellationRequested)
         {
@@ -99,9 +135,10 @@ public sealed class CfdCasePipelineService
                 null, null, new CfdRunResources(0, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], cancelRes);
         }
-        if (meshStep.ExitCode != 0)
+        if (meshStep.ExitCode != 0 || meshStep.FailureReason is not null)
         {
-            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-MESH-FAILED", $"Meshing exited with code {meshStep.ExitCode}.");
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-MESH-FAILED",
+                meshStep.FailureReason ?? $"Meshing exited with code {meshStep.ExitCode}.");
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                 null, null, new CfdRunResources(0, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], null);
@@ -402,6 +439,6 @@ public sealed class CfdCasePipelineService
 
         bool outputsComplete = record.CurrentState is CfdRunState.Completed or CfdRunState.CompletedResidualNotMet;
         string? convergedLabel = CfdRunStateMachine.FormatConvergedLabel(residualSummary, outputsComplete);
-        return new CfdPipelineOutcome(record, evidence, convergedLabel, cancelResult);
+        return new CfdPipelineOutcome(record, evidence, convergedLabel, cancelResult, lastMeshStep);
     }
 }

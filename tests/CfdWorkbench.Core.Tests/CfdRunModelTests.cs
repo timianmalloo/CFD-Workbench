@@ -34,6 +34,7 @@ internal static class CfdRunModelTests
         Check("Su2Emitter_FreeSurfaceOrCavitation_UnsupportedBeforeLeavingPending", Su2Emitter_CapabilityGateAndEmit);
         Check("MeshGate_DrF31A_And_DrF23_ExactBoundaries", MeshGate_ExactBoundaries);
         Check("StateMachine_ElevenStates_And_DrF21_ThreePartCriterion", StateMachine_And_DrF21);
+        MeshRouteRuling315Tests.Run();
     }
 
     private static void InflowAlpha_SameMeshHashAcrossAngles()
@@ -195,8 +196,7 @@ internal static class CfdRunModelTests
         Equal(false, MeshGateEvaluator.EvaluateMeshGate(goodMetrics with { MaxInternalSkewness = 4.1 }, wallResolvedOpts).Passed);
         Equal(false, MeshGateEvaluator.EvaluateMeshGate(goodMetrics with { MaxBoundarySkewness = 20.1 }, wallResolvedOpts).Passed);
         Equal(false, MeshGateEvaluator.EvaluateMeshGate(goodMetrics with { MinCellVolume = 0.0 }, wallResolvedOpts).Passed);
-        Equal(false, MeshGateEvaluator.EvaluateMeshGate(goodMetrics with { MinCellDeterminantLayer = 0.0009 }, wallResolvedOpts).Passed);
-        Equal(false, MeshGateEvaluator.EvaluateMeshGate(goodMetrics with { MinCellDeterminantCore = 0.0009 }, wallResolvedOpts).Passed);
+        // The determinant is reported, not gated (Ruling 315 R2): MeshGate_R2_DeterminantReportedBySplit_NotGated.
         Equal(false, MeshGateEvaluator.EvaluateMeshGate(goodMetrics with { LayerCoverage20PlusFraction = 0.949 }, wallResolvedOpts).Passed);
         Equal(false, MeshGateEvaluator.EvaluateMeshGate(goodMetrics with { LayerCoverage10PlusFraction = 0.999 }, wallResolvedOpts).Passed);
         Equal(false, MeshGateEvaluator.EvaluateMeshGate(goodMetrics with { YPlusP95 = 1.01 }, wallResolvedOpts).Passed);
@@ -335,13 +335,16 @@ internal static class CfdRunModelTests
         LayerCoverage10PlusFraction: 1.0,
         RegionCoverage:
         [
-            new RegionLayerCoverage("leading-edge", 20, 0.99, 1.0),
-            new RegionLayerCoverage("main-surface", 20, 0.99, 1.0),
-            new RegionLayerCoverage("trailing-edge-3pct", 16, 0.95, 1.0),
-            new RegionLayerCoverage("tip", 15, 0.96, 1.0)
+            new RegionLayerCoverage("leading-edge", 20, 0.99, 1.0, 1200),
+            new RegionLayerCoverage("trailing-edge", 16, 0.95, 1.0, 1100),
+            new RegionLayerCoverage("tip", 15, 0.96, 1.0, 600),
+            new RegionLayerCoverage("root", 20, 0.99, 1.0, 500)
         ],
         YPlusMin: 0.12,
         YPlusP95: 0.62,
         YPlusMax: 1.38,
-        WallFunctionLayerPoints: null);
+        WallFunctionLayerPoints: null,
+        MinFaceWeight: 0.2,
+        DeterminantSplitComputed: true,
+        Geometry: new WingGeometryDeviation(0.1109, 0.1110, -0.0009, 0.0001));
 }

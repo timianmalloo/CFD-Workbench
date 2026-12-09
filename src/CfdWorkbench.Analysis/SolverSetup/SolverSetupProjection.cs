@@ -84,14 +84,6 @@ public static class SolverSetupProjection
         IReadOnlyList<string> clickPath = [];
         if (state.CauseCode == "win.virtualization-off")
             clickPath = RouteCatalogue.GetFirmwareClickPath(survey?.DeviceMaker).Steps;
-        else if (state.CauseCode == "mac.blocked")
-            clickPath =
-            [
-                "Open System Settings, then Privacy and Security.",
-                "Scroll to Security. Next to OpenFOAM-v2512 was blocked, click Open Anyway.",
-                "Confirm with your Mac password or Touch ID.",
-                "Return to CFD Workbench and click Check again."
-            ];
 
         string? resumedBanner = state.ResumedFromInterruption && state.ActiveStepId is not null
             ? $"Welcome back. Setup continues from step {Math.Min(state.CompletedSteps + 1, Math.Max(1, state.TotalSteps))}."
@@ -166,7 +158,7 @@ public static class SolverSetupProjection
         string disk = survey.FreeDiskBytes is { } fb
             ? string.Create(CultureInfo.InvariantCulture, $"{fb / 1_073_741_824.0:F0} GB free")
             : "free disk Not recorded";
-        rows.Add((survey.Os == SetupOs.MacOs ? "This Mac" : "This PC", $"{survey.OsName} · {survey.Arch} · {disk}"));
+        rows.Add(("This PC", $"{survey.OsName} · {survey.Arch} · {disk}"));
 
         var existing = survey.ExistingInstalls.FirstOrDefault();
         rows.Add(("Solver", existing is null

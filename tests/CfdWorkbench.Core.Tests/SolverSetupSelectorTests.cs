@@ -27,17 +27,12 @@ internal static class SolverSetupSelectorTests
     private static void RouteCataloguePinsAndManifest()
     {
         RouteCatalogue.VerifyManifest();
-        Equal(3, RouteCatalogue.AllRoutes.Count);
+        Equal(2, RouteCatalogue.AllRoutes.Count);
 
-        var mac = RouteCatalogue.GetRoute(RouteCatalogue.MacOpenFoamId);
-        Equal(SetupOs.MacOs, mac.Os);
-        Equal("_87ed40d256-20251219", mac.ExpectedBuildId);
-        Equal(0.222158, mac.SmokeScalarReference);
-        Equal("22ffc888ba49fc6ab3c2207ad33e8044ebc0783edba638f31ecdefd434093d00",
-            mac.Pins.Single(p => p.Id == "openfoam-app-zip").Sha256);
-        Equal("5eb2ab10af3e90b7e284276b7046632b9c9bc14885c67d6664bd2628eb393439",
-            mac.Pins.Single(p => p.Id == "openfoam-app-dmg").Sha256);
-        Equal(6, mac.Steps.Count);
+        // Ruling 310 D1: Windows is the only target, so every route, OS value and cause is Windows-only.
+        Equal("Windows,Other", string.Join(",", Enum.GetNames(typeof(SetupOs))));
+        Equal(true, RouteCatalogue.AllRoutes.All(r => r.Os == SetupOs.Windows));
+        Equal("cfdw-openfoam2512-arm64", RouteCatalogue.DefaultWslDistroName);
 
         var winWsl = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
         Equal(SetupOs.Windows, winWsl.Os);
@@ -53,7 +48,9 @@ internal static class SolverSetupSelectorTests
         Equal(4, winSu2.Steps.Count);
 
         // Every cause code in the catalogue maps to a non-empty plain-words summary and one next step (R3).
-        Equal(true, RouteCatalogue.AllCauses.Count >= 24);
+        // 27 causes on main 9f2dfbbe, less the five mac.* causes that left with the macOS route (Ruling 310 D1).
+        Equal(22, RouteCatalogue.AllCauses.Count);
+        Equal(false, RouteCatalogue.AllCauses.Any(c => c.Code.StartsWith("mac.", StringComparison.Ordinal)));
         foreach (var cause in RouteCatalogue.AllCauses)
         {
             Equal(true, !string.IsNullOrWhiteSpace(cause.Summary));
@@ -84,20 +81,11 @@ internal static class SolverSetupSelectorTests
         Equal((RouteDefinition?)null, oldWinRoute);
         Equal("win.build-too-old", oldWinBlocker);
 
-        var macArm = MakeSurvey(SetupOs.MacOs, 14, SetupArch.Arm64);
-        var (macRoute, macBlocker) = StepSelector.RecommendRoute(macArm);
-        Equal(RouteCatalogue.MacOpenFoamId, macRoute?.Id);
-        Equal((string?)null, macBlocker);
-
-        var macIntel = MakeSurvey(SetupOs.MacOs, 15, SetupArch.X64);
-        var (intelRoute, intelBlocker) = StepSelector.RecommendRoute(macIntel);
-        Equal((RouteDefinition?)null, intelRoute);
-        Equal("mac.intel", intelBlocker);
-
-        var macOld = MakeSurvey(SetupOs.MacOs, 13, SetupArch.Arm64);
-        var (oldMacRoute, oldMacBlocker) = StepSelector.RecommendRoute(macOld);
-        Equal((RouteDefinition?)null, oldMacRoute);
-        Equal("mac.os-too-old", oldMacBlocker);
+        // Any non-Windows host has no route (Ruling 310 D1).
+        var other = MakeSurvey(SetupOs.Other, 15, SetupArch.Arm64);
+        var (otherRoute, otherBlocker) = StepSelector.RecommendRoute(other);
+        Equal((RouteDefinition?)null, otherRoute);
+        Equal("unknown", otherBlocker);
     }
 
     private static void OneStepInvariantAndProgression()
@@ -167,62 +155,63 @@ internal static class SolverSetupSelectorTests
 
     private static void ExistingInstallDrSec1A()
     {
-        var route = RouteCatalogue.GetRoute(RouteCatalogue.MacOpenFoamId);
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinSu2Id);
         var t0 = DateTimeOffset.Parse("2026-11-23T12:00:00Z");
+        const int build = 22631;
 
-        // Case 1: Existing install matches pin -> skips download/place straight to ofapp.identify.
-        var verifiedExisting = new ExistingInstallInfo("OpenFOAM", "v2512", "/Applications/OpenFOAM-v2512.app", "hash-pin-ok", true, true);
-        var surveyVerified = MakeSurvey(SetupOs.MacOs, 15, SetupArch.Arm64, existing: [verifiedExisting]);
+        // Case 1: Existing install matches pin -> skips download/place straight to the smoke step.
+        var verifiedExisting = new ExistingInstallInfo("SU2", "v8.5.0", @"C:\su2", "hash-pin-ok", true, true);
+        var surveyVerified = MakeSurvey(SetupOs.Windows, build, SetupArch.Arm64, existing: [verifiedExisting]);
         var factsVerified = new List<SetupFactEnvelope> { SetupFactEnvelope.ForSurvey(surveyVerified) };
-        Equal("ofapp.identify", StepSelector.RailsNext(route, surveyVerified, factsVerified, "s1"));
-        // Pre-existing install NEVER exposes ofapp.remove undo step!
-        Equal(false, StepSelector.AllowedNext(route, surveyVerified, factsVerified, "s1").Contains("ofapp.remove"));
+        Equal("smoke.su2", StepSelector.RailsNext(route, surveyVerified, factsVerified, "s1"));
+        // Pre-existing install NEVER exposes the su2.remove undo step!
+        Equal(false, StepSelector.AllowedNext(route, surveyVerified, factsVerified, "s1").Contains("su2.remove"));
 
-        // Case 2: Existing install does NOT match pin -> default rails offers download of tested build;
-        // once InstallAcceptanceFact matches identity H1, skips to ofapp.identify.
-        var unverifiedH1 = new ExistingInstallInfo("OpenFOAM", "v2512", "/Applications/OpenFOAM-v2512.app", "hash-unverified-h1", false, true);
-        var surveyUnverified = MakeSurvey(SetupOs.MacOs, 15, SetupArch.Arm64, existing: [unverifiedH1]);
+        // Case 2: Existing install does NOT match pin -> default rails offers the tested download;
+        // once InstallAcceptanceFact matches identity H1, skips to the smoke step.
+        var unverifiedH1 = new ExistingInstallInfo("SU2", "v8.5.0", @"C:\su2", "hash-unverified-h1", false, true);
+        var surveyUnverified = MakeSurvey(SetupOs.Windows, build, SetupArch.Arm64, existing: [unverifiedH1]);
         var factsUnverified = new List<SetupFactEnvelope> { SetupFactEnvelope.ForSurvey(surveyUnverified) };
         var stateBeforeAccept = StepSelector.DeriveSessionState(route, surveyUnverified, factsUnverified, "s1");
         Equal(SetupScreenKind.ExistingUnverified, stateBeforeAccept.Screen);
-        Equal("ofapp.download", stateBeforeAccept.RailsNext);
+        Equal("su2.download", stateBeforeAccept.RailsNext);
 
         factsUnverified.Add(SetupFactEnvelope.ForAcceptance(
             new InstallAcceptanceFact("acc-1", t0, "hash-unverified-h1", route.Id, "COPY-UNVERIFIED")));
-        Equal("ofapp.identify", StepSelector.RailsNext(route, surveyUnverified, factsUnverified, "s1"));
+        Equal("smoke.su2", StepSelector.RailsNext(route, surveyUnverified, factsUnverified, "s1"));
 
         // Type-2 by identity: if existing install identity changes to H2, old H1 acceptance is voided!
         var unverifiedH2 = unverifiedH1 with { InstallIdentitySha256 = "hash-unverified-h2" };
-        var surveyChanged = MakeSurvey(SetupOs.MacOs, 15, SetupArch.Arm64, existing: [unverifiedH2]);
+        var surveyChanged = MakeSurvey(SetupOs.Windows, build, SetupArch.Arm64, existing: [unverifiedH2]);
         factsUnverified.Add(SetupFactEnvelope.ForSurvey(surveyChanged));
         var stateAfterChange = StepSelector.DeriveSessionState(route, surveyChanged, factsUnverified, "s1");
         Equal(SetupScreenKind.ExistingUnverified, stateAfterChange.Screen);
-        Equal("ofapp.download", stateAfterChange.RailsNext);
+        Equal("su2.download", stateAfterChange.RailsNext);
 
-        // Setup-placed install DOES expose ofapp.remove undo step.
+        // Setup-placed install DOES expose the su2.remove undo step.
         var placedFacts = new List<SetupFactEnvelope>
         {
-            SetupFactEnvelope.ForSurvey(MakeSurvey(SetupOs.MacOs, 15, SetupArch.Arm64)),
-            SetupFactEnvelope.ForStep(new EnvironmentStepFact("p1", "s2", route.Id, route.Version, "ofapp.place", "c3",
+            SetupFactEnvelope.ForSurvey(MakeSurvey(SetupOs.Windows, build, SetupArch.Arm64)),
+            SetupFactEnvelope.ForStep(new EnvironmentStepFact("p1", "s2", route.Id, route.Version, "su2.place", "c3",
                 t0, t0.AddSeconds(5), StepOutcome.Succeeded, null, 0, false, 0, null, 5000))
         };
-        Equal(true, StepSelector.AllowedNext(route, MakeSurvey(SetupOs.MacOs, 15, SetupArch.Arm64), placedFacts, "s2").Contains("ofapp.remove"));
+        Equal(true, StepSelector.AllowedNext(route, MakeSurvey(SetupOs.Windows, build, SetupArch.Arm64), placedFacts, "s2").Contains("su2.remove"));
     }
 
     private static void ReadyDerivation()
     {
-        var route = RouteCatalogue.GetRoute(RouteCatalogue.MacOpenFoamId);
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
         var t0 = DateTimeOffset.Parse("2026-11-23T12:00:00Z");
 
-        var identifyPass = new BackendCheckFact("bc-1", t0, route.Id, "OpenFOAM", "v2512", "/Applications/OpenFOAM-v2512.app",
-            "hash-ok", true, BackendCheckKind.Identify, true, "_87ed40d256-20251219", "Disallowing", null, null, null, true, 500, null);
+        var identifyPass = new BackendCheckFact("bc-1", t0, route.Id, "OpenFOAM", "v2512", "wsl://cfdw-openfoam2512-arm64",
+            "hash-ok", true, BackendCheckKind.Identify, true, "_bd2b6720-20260127", "Disallowing", null, null, null, true, 500, null);
 
         // Identify alone -> NOT Ready.
         Equal(false, StepSelector.IsReady(route, [SetupFactEnvelope.ForCheck(identifyPass)]));
 
         // Smoke with Allowing banner -> NOT Ready (M2).
-        var smokeAllowing = new BackendCheckFact("bc-2", t0.AddSeconds(5), route.Id, "OpenFOAM", "v2512", "/Applications/OpenFOAM-v2512.app",
-            "hash-ok", true, BackendCheckKind.Smoke, true, "_87ed40d256-20251219", "Allowing", "courant_mean", 0.222158, 1e-3, true, 4000, null);
+        var smokeAllowing = new BackendCheckFact("bc-2", t0.AddSeconds(5), route.Id, "OpenFOAM", "v2512", "wsl://cfdw-openfoam2512-arm64",
+            "hash-ok", true, BackendCheckKind.Smoke, true, "_bd2b6720-20260127", "Allowing", "courant_mean", 0.222158, 1e-3, true, 4000, null);
         Equal(false, StepSelector.IsReady(route, [SetupFactEnvelope.ForCheck(identifyPass), SetupFactEnvelope.ForCheck(smokeAllowing)]));
 
         // Smoke with scalar outside tolerance -> NOT Ready.
@@ -237,7 +226,7 @@ internal static class SolverSetupSelectorTests
         var smokePass = smokeAllowing with { BannerStatus = "Disallowing" };
         Equal(true, StepSelector.IsReady(route, [SetupFactEnvelope.ForCheck(identifyPass), SetupFactEnvelope.ForCheck(smokePass)]));
 
-        var summary = StepSelector.DeriveSolverStatus(route, MakeSurvey(SetupOs.MacOs, 15, SetupArch.Arm64),
+        var summary = StepSelector.DeriveSolverStatus(route, MakeSurvey(SetupOs.Windows, 22631, SetupArch.Arm64),
             [SetupFactEnvelope.ForCheck(identifyPass), SetupFactEnvelope.ForCheck(smokePass)]);
         Equal(SolverReadiness.Ready, summary.Readiness);
         Equal("Solver: Ready", summary.StripLabel);
@@ -276,11 +265,6 @@ internal static class SolverSetupSelectorTests
         Equal(true, unverifiedOk.Passed);
 
         // M3 typed argv only (never -c).
-        var macCmd = SolverLauncherPolicy.BuildArgv(SetupOs.MacOs, "/Applications/OpenFOAM-v2512.app/Contents/Resources/etc/openfoam", OpenFoamApp.BlockMesh);
-        Equal("/bin/zsh", macCmd.Executable);
-        Equal(false, macCmd.Arguments.Contains("-c"));
-        Equal(true, macCmd.Arguments.Contains("blockMesh"));
-
         // WSL-CLEAN-ENV-M1: Windows WSL argv MUST include a clean absolute POSIX wslHomePath via /usr/bin/env -i (zero shell).
         Equal("/mnt/d/runs/k/.home", SolverLauncherPolicy.ToWslPath(@"D:\runs\k\.home"));
         Equal("/mnt/c/cfdw/runs/case", SolverLauncherPolicy.ToWslPath("C:/cfdw/runs/case"));
@@ -383,7 +367,7 @@ internal static class SolverSetupSelectorTests
         string fakeDesktop = "DESK" + "TOP-A1B2C3D";
         string rawExcerpt =
             $"Path: {winUserPath}\n" +
-            "Mac: /Users/jdoe/Desktop/test\n" +
+            "Home: /Users/jdoe/Desktop/test\n" +
             $"SID: {fakeSid}\n" +
             $"{fakeHostLine}\n" +
             $"Machine: {fakeDesktop}\n" +
@@ -409,7 +393,7 @@ internal static class SolverSetupSelectorTests
     private static HostSurveyFact MakeSurvey(SetupOs os, int build, SetupArch arch,
         bool? wslAvailable = true, int? wslVersion = 2, bool? rebootPending = false,
         IReadOnlyList<ExistingInstallInfo>? existing = null, string? deviceMaker = null) =>
-        new("surv-1", DateTimeOffset.Parse("2026-11-23T12:00:00Z"), os, os == SetupOs.Windows ? "Windows 11" : "macOS",
+        new("surv-1", DateTimeOffset.Parse("2026-11-23T12:00:00Z"), os, os == SetupOs.Windows ? "Windows 11" : "Other",
             build, arch, 200_000_000_000L, rebootPending, true, true, wslAvailable, wslVersion, [],
             existing ?? [], deviceMaker, false, false, 120);
 }

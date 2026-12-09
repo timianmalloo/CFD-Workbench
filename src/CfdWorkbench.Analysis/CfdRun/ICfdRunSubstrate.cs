@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using CfdWorkbench.Analysis.SolverSetup;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
@@ -29,6 +31,10 @@ public sealed record SubstrateStepRequest(
     bool StartFromLatestTime = false,
     TimeSpan? Timeout = null);
 
+/// <summary>
+/// One substrate step. <paramref name="PeakRssBytes"/> is read inside the distro (GNU time's ru_maxrss) and is null when
+/// it was not recorded, never 0. The mesh fields come from the checkMesh log, the layer field and the polyMesh.
+/// </summary>
 public sealed record SubstrateProcessResult(
     int ExitCode,
     string StandardOutput,
@@ -38,12 +44,17 @@ public sealed record SubstrateProcessResult(
     long DurationMs,
     int Ranks = 1,
     double CpuSeconds = 0.0,
-    long PeakRssBytes = 0,
-    MeshMetrics? ObservedMeshMetrics = null);
+    long? PeakRssBytes = null,
+    MeshMetrics? ObservedMeshMetrics = null,
+    CheckMeshSummary? CheckMesh = null,
+    WallLayerReport? WingLayers = null,
+    double? WingPatchAreaSquareMeters = null,
+    string? FailureReason = null);
 
-public sealed record OrphanScanResult(string RunKey, IReadOnlyList<int> SurvivingPids)
+/// <summary>Processes still alive for a run key. <paramref name="ScanFailed"/>: the scan could not look, so it is never Clean.</summary>
+public sealed record OrphanScanResult(string RunKey, IReadOnlyList<int> SurvivingPids, bool ScanFailed = false)
 {
-    public bool Clean => SurvivingPids.Count == 0;
+    public bool Clean => !ScanFailed && SurvivingPids.Count == 0;
 }
 
 public sealed record SubstrateCancelResult(
@@ -60,20 +71,47 @@ public sealed record SubstrateCancelResult(
 public interface ICfdRunSubstrate
 {
     Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct);
+
+    /// <summary>
+    /// Stages the text files and the binary geometry (the wing STL). The default stages the text files, then writes each
+    /// binary file beneath the staged case directory; a substrate that stages elsewhere overrides it.
+    /// </summary>
+    async Task<SubstrateStageResult> StageCaseAsync(
+        TypedCaseModel model,
+        IReadOnlyDictionary<string, string> files,
+        IReadOnlyDictionary<string, byte[]> binaryFiles,
+        CancellationToken ct)
+    {
+        var stage = await StageCaseAsync(model, files, ct).ConfigureAwait(false);
+        if (!stage.Succeeded) return stage;
+        foreach (var (rel, bytes) in binaryFiles)
+        {
+            string full = LocalCfdRunSubstrate.SafeCasePath(stage.CaseDirectory, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            await File.WriteAllBytesAsync(full, bytes, ct).ConfigureAwait(false);
+        }
+        return stage;
+    }
+
     Task<SubstrateProcessResult> ExecuteStepAsync(SubstrateStepRequest request, CancellationToken ct);
     Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct);
     Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct);
 }
 
 /// <summary>
-/// Local filesystem staging and M1-M8 launcher substrate backed by <see cref="SolverLauncher"/>.
-/// Stages strictly under <c>runs/&lt;runKey&gt;/</c> (M5, never user text) and writes M1 HOME <c>controlDict</c>.
+/// Local filesystem staging and M1-M8 launcher substrate backed by <see cref="SolverLauncher"/> and the qualified WSL2
+/// distro (ADR-0014). Stages strictly under <c>runs/&lt;runKey&gt;/</c> (M5, never user text) and writes M1 HOME <c>controlDict</c>.
+/// Every child runs with the run directory as its working directory and an absolute <c>-case</c>.
 /// </summary>
 public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
 {
+    /// <summary>The qualified distro (Ruling 310 D6, docs/proof/wsl-area5-build).</summary>
+    public const string DefaultDistro = RouteCatalogue.DefaultWslDistroName;
+
     private readonly SolverLauncher launcher;
     private readonly IProcessRunner processRunner;
     private readonly SetupOs hostOs;
+    private readonly string appDataRoot;
     private readonly string activationPathOrDistro;
     private readonly ConcurrentDictionary<string, CancellationTokenSource> activeRuns = new(StringComparer.Ordinal);
 
@@ -83,13 +121,21 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         SetupOs? hostOs = null,
         string? activationPathOrDistro = null)
     {
+        this.appDataRoot = appDataRoot;
         this.processRunner = processRunner ?? new SystemProcessRunner();
         launcher = new SolverLauncher(appDataRoot, this.processRunner);
-        this.hostOs = hostOs ?? (OperatingSystem.IsWindows() ? SetupOs.Windows : OperatingSystem.IsMacOS() ? SetupOs.MacOs : SetupOs.Other);
-        this.activationPathOrDistro = activationPathOrDistro ?? "cfdw-openfoam2512";
+        this.hostOs = hostOs ?? (OperatingSystem.IsWindows() ? SetupOs.Windows : SetupOs.Other);
+        this.activationPathOrDistro = activationPathOrDistro ?? DefaultDistro;
     }
 
-    public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct)
+    public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct) =>
+        StageCaseAsync(model, files, new Dictionary<string, byte[]>(StringComparer.Ordinal), ct);
+
+    public Task<SubstrateStageResult> StageCaseAsync(
+        TypedCaseModel model,
+        IReadOnlyDictionary<string, string> files,
+        IReadOnlyDictionary<string, byte[]> binaryFiles,
+        CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         string runKey = model.ComputeCaseKey();
@@ -97,14 +143,9 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
 
         var prepared = launcher.PrepareExclusiveRunDirectory(runKey);
         foreach (var (relPath, content) in files)
-        {
-            if (relPath.Contains("..", StringComparison.Ordinal) || Path.IsPathRooted(relPath))
-                throw new ContractError("CFD-STAGE-PATH", $"Unsafe relative case path '{relPath}'.");
-            string full = Path.Combine(prepared.RunDirectory, relPath.Replace('/', Path.DirectorySeparatorChar));
-            string? dir = Path.GetDirectoryName(full);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            WriteUtf8Exclusive(full, content);
-        }
+            WriteExclusive(SafeCasePath(prepared.RunDirectory, relPath), Encoding.UTF8.GetBytes(content));
+        foreach (var (relPath, bytes) in binaryFiles)
+            WriteExclusive(SafeCasePath(prepared.RunDirectory, relPath), bytes);
 
         string manifestPath = Path.Combine(prepared.RunDirectory, "cfdw-manifest.json");
         string manifestHash = CfdOutputHarvester.ComputeFileBlake3(manifestPath);
@@ -118,44 +159,22 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
 
     public async Task<SubstrateProcessResult> ExecuteStepAsync(SubstrateStepRequest request, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(request);
         SolverLauncherPolicy.ValidateRunKey(request.RunKey);
+        if (request.Backend != CfdBackendKind.OpenFoamEsi)
+            throw new ContractError("CFD-BACKEND-UNSUPPORTED",
+                $"Backend {request.Backend} is not supported; the only backend is OpenFOAM ESI v2512 in WSL2 (ADR-0014).");
+
         using var runCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         activeRuns[request.RunKey] = runCts;
         try
         {
-            var app = request.Step switch
+            return request.Step switch
             {
-                SubstrateStepKind.Mesh => OpenFoamApp.BlockMesh,
-                SubstrateStepKind.CheckMesh => OpenFoamApp.CheckMesh,
-                _ => OpenFoamApp.SimpleFoam
+                SubstrateStepKind.Mesh => await MeshAsync(request, runCts.Token).ConfigureAwait(false),
+                SubstrateStepKind.CheckMesh => await CheckMeshAsync(request, [], runCts.Token).ConfigureAwait(false),
+                _ => await RunAppAsync(request, OpenFoamApp.SimpleFoam, request.TypedArgs, runCts.Token).ConfigureAwait(false)
             };
-            string? wslHome = hostOs == SetupOs.Windows
-                ? SolverLauncherPolicy.ToWslPath(request.HomeDirectory)
-                : null;
-            IReadOnlyList<string>? stepArgs = request.TypedArgs;
-            if (hostOs == SetupOs.Windows &&
-                (stepArgs is null || !stepArgs.Contains("-case", StringComparer.Ordinal)))
-            {
-                var merged = new List<string>(stepArgs ?? []);
-                merged.Add("-case");
-                merged.Add(SolverLauncherPolicy.ToWslPath(request.CaseDirectory));
-                stepArgs = merged;
-            }
-            var cmd = SolverLauncherPolicy.BuildArgv(hostOs, activationPathOrDistro, app, stepArgs, wslHome);
-            string defaultPath = hostOs == SetupOs.Windows ? @"C:\Windows\System32;C:\Windows" : "/usr/bin:/bin:/usr/sbin:/sbin";
-            string? winSystemRoot = hostOs == SetupOs.Windows ? SolverLauncher.ResolveWindowsSystemRoot() : null;
-            var env = SolverLauncherPolicy.BuildCleanEnvironment(request.HomeDirectory, defaultPath, windowsSystemRoot: winSystemRoot);
-            var procReq = new ProcessRunRequest(
-                cmd.Executable,
-                cmd.Arguments,
-                request.CaseDirectory,
-                env,
-                request.Timeout ?? TimeSpan.FromMinutes(30),
-                TimeSpan.FromSeconds(2));
-
-            var res = await processRunner.RunAsync(procReq, runCts.Token);
-            return new SubstrateProcessResult(
-                res.ExitCode, res.StandardOutput, res.StandardError, res.Cancelled, res.TimedOut, res.DurationMs);
         }
         finally
         {
@@ -163,6 +182,168 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         }
     }
 
+    /// <summary>
+    /// The mesh step. A case with system/meshDict is meshed by cfMesh (Ruling 315): surfaceFeatureEdges writes the .fms
+    /// surface with its feature edges, then cartesianMesh. Otherwise blockMesh, then snappyHexMesh -overwrite. Both end in
+    /// checkMesh; the step stops at the first failure.
+    /// </summary>
+    private const string CfMeshTerminated = "Meshing process terminated!";
+
+    private async Task<SubstrateProcessResult> MeshAsync(SubstrateStepRequest request, CancellationToken ct)
+    {
+        bool cfMesh = File.Exists(Path.Combine(request.CaseDirectory, "system", "meshDict"));
+        (OpenFoamApp, IReadOnlyList<string>?)[] apps = cfMesh
+            ?
+            [
+                (OpenFoamApp.SurfaceFeatureEdges,
+                    ["-angle", "30", OpenFoamCaseEmitter.CfMeshSurfacePath, OpenFoamCaseEmitter.CfMeshFeatureSurfacePath]),
+                (OpenFoamApp.CartesianMesh, null)
+            ]
+            : [(OpenFoamApp.BlockMesh, null), (OpenFoamApp.SnappyHexMesh, ["-overwrite"])];
+        var done = new List<SubstrateProcessResult>();
+        foreach (var (app, args) in apps)
+        {
+            var step = await RunAppAsync(request, app, args, ct).ConfigureAwait(false);
+            done.Add(step);
+            if (step.ExitCode != 0 || step.Cancelled || step.TimedOut) return Combine(done, step);
+            // cartesianMesh can stop early, write an intermediate mesh and still exit 0 (run 43f3fa05).
+            if (app == OpenFoamApp.CartesianMesh && step.StandardOutput.Contains(CfMeshTerminated, StringComparison.Ordinal))
+                return Combine(done, step) with { FailureReason = "cartesianMesh stopped early (\"" + CfMeshTerminated + "\") and wrote an intermediate mesh." };
+        }
+        var check = await CheckMeshAsync(request, done, ct).ConfigureAwait(false);
+        return check;
+    }
+
+    private async Task<SubstrateProcessResult> CheckMeshAsync(SubstrateStepRequest request, List<SubstrateProcessResult> before, CancellationToken ct)
+    {
+        // -writeFields (cellDeterminant) writes 0/cellDeterminant, which splits the determinant by layer and core cells (R2).
+        var step = await RunAppAsync(request, OpenFoamApp.CheckMesh,
+            ["-allGeometry", "-allTopology", "-writeFields", "(cellDeterminant)"], ct).ConfigureAwait(false);
+        before.Add(step);
+        var combined = Combine(before, step);
+        if (step.ExitCode != 0 || step.Cancelled || step.TimedOut) return combined;
+
+        CheckMeshSummary summary;
+        try { summary = OpenFoamMeshLog.ParseCheckMesh(step.StandardOutput); }
+        catch (ContractError) { return combined; }   // no parse -> no metrics -> the pipeline fails closed (MESH-GATE-FAIL)
+
+        string dir = request.CaseDirectory;
+        PolyMeshText? poly = ReadIfExists(dir, "constant", "polyMesh", "points") is { } points &&
+                             ReadIfExists(dir, "constant", "polyMesh", "faces") is { } faces &&
+                             ReadIfExists(dir, "constant", "polyMesh", "owner") is { } owner &&
+                             ReadIfExists(dir, "constant", "polyMesh", "neighbour") is { } neighbour &&
+                             ReadIfExists(dir, "constant", "polyMesh", "boundary") is { } boundary
+            ? new PolyMeshText(points, faces, owner, neighbour, boundary)
+            : null;
+        WallLayerReport? layers = poly is null ? null : PolyMeshProbe.MeasureWallLayers(poly, ReadIfExists(dir, "0", "cellDeterminant"));
+        double? area = poly is null ? null : OpenFoamMeshLog.PatchArea(poly.Boundary, poly.Faces, poly.Points);
+        string stlPath = Path.Combine(dir, "constant", "triSurface", "wing.stl");
+        WingGeometryDeviation? geometry = File.Exists(stlPath) && area is { } a && summary.WingBounds is { } w
+            ? Deviation(CfMeshSurface.Geometry(ReadAllBytesShared(stlPath)), a, w)
+            : null;
+        return combined with
+        {
+            ObservedMeshMetrics = BuildMetrics(summary, layers, geometry),
+            CheckMesh = summary,
+            WingLayers = layers,
+            WingPatchAreaSquareMeters = area
+        };
+    }
+
+    /// <summary>R5: the meshed wing patch (area, checkMesh bounding box) against the staged STL.</summary>
+    internal static WingGeometryDeviation? Deviation(WingStlGeometry stl,
+        double patchArea, (double MinX, double MinY, double MinZ, double MaxX, double MaxY, double MaxZ) box)
+    {
+        double[] gaps =
+        [
+            Math.Abs(box.MinX - stl.MinX), Math.Abs(box.MinY - stl.MinY), Math.Abs(box.MinZ - stl.MinZ),
+            Math.Abs(box.MaxX - stl.MaxX), Math.Abs(box.MaxY - stl.MaxY), Math.Abs(box.MaxZ - stl.MaxZ)
+        ];
+        if (!double.IsFinite(patchArea) || !gaps.All(double.IsFinite)) return null;
+        return new WingGeometryDeviation(patchArea, stl.HalfWettedAreaSquareMeters,
+            (patchArea - stl.HalfWettedAreaSquareMeters) / stl.HalfWettedAreaSquareMeters, gaps.Max());
+    }
+
+    /// <summary>
+    /// The gate's view of the mesh (Ruling 315). checkMesh gives validity, non-orthogonality, skewness (one value bounds
+    /// internal and boundary from the safe side), face weight and the failed checks by name. The mesh itself gives the
+    /// layers, the measured expansion ratio (p95 over the wing's columns), the regions and the determinant split by layer
+    /// and core cells (PolyMeshProbe); without the per-cell field the split is "not computed" and both stay NaN, never
+    /// the same global minimum. Domain extents are the domain box vs the wing patch box, in wing-patch chords. A missing
+    /// measure is NaN or null, which the gate refuses.
+    /// </summary>
+    internal static MeshMetrics BuildMetrics(CheckMeshSummary s, WallLayerReport? layers, WingGeometryDeviation? geometry)
+    {
+        double upstream = double.NaN, downstream = double.NaN;
+        if (s.WingBounds is { } w && w.MaxX - w.MinX > 0)
+        {
+            double chord = w.MaxX - w.MinX;
+            upstream = (w.MinX - s.DomainBounds.MinX) / chord;
+            downstream = (s.DomainBounds.MaxX - w.MaxX) / chord;
+        }
+        return new MeshMetrics(
+            MinCellVolume: s.MinCellVolume,
+            InvalidFaces: s.InvalidFaces,
+            ZeroAreaFaces: s.ZeroAreaFaces,
+            OpenCells: s.OpenCells,
+            FailedCheckMeshCount: s.FailedChecks,
+            MaxNonOrthogonalityDeg: s.MaxNonOrthogonalityDeg,
+            MaxInternalSkewness: s.MaxSkewness,
+            MaxBoundarySkewness: s.MaxSkewness,
+            MinCellDeterminantLayer: layers is { DeterminantSplitComputed: true } ? layers.MinDeterminantLayer : double.NaN,
+            MinCellDeterminantCore: layers is { DeterminantSplitComputed: true } ? layers.MinDeterminantCore : double.NaN,
+            MinStructuredDeterminant: null,
+            MeanStructuredDeterminant: null,
+            UpstreamChords: upstream,
+            DownstreamChords: downstream,
+            LayerExpansionRatio: layers?.ExpansionRatioP95 ?? double.NaN,
+            LayerCoverage20PlusFraction: layers?.AtLeast20Fraction ?? double.NaN,
+            LayerCoverage10PlusFraction: layers?.AtLeast10Fraction ?? double.NaN,
+            RegionCoverage: layers?.Regions ?? [],
+            YPlusMin: null,
+            YPlusP95: null,
+            YPlusMax: null,
+            WallFunctionLayerPoints: null,
+            MinFaceWeight: s.MinFaceWeight,
+            FailedCheckNames: s.FailedCheckNames,
+            DeterminantSplitComputed: layers?.DeterminantSplitComputed ?? false,
+            Geometry: geometry);
+    }
+
+    private async Task<SubstrateProcessResult> RunAppAsync(SubstrateStepRequest request, OpenFoamApp app, IReadOnlyList<string>? typedArgs, CancellationToken ct)
+    {
+        string? wslHome = hostOs == SetupOs.Windows ? SolverLauncherPolicy.ToWslPath(request.HomeDirectory) : null;
+        var stepArgs = new List<string>(typedArgs ?? []);
+        if (hostOs == SetupOs.Windows && !stepArgs.Contains("-case", StringComparer.Ordinal))
+        {
+            stepArgs.Add("-case");
+            stepArgs.Add(SolverLauncherPolicy.ToWslPath(request.CaseDirectory));
+        }
+        var cmd = SolverLauncherPolicy.BuildArgv(hostOs, activationPathOrDistro, app, stepArgs, wslHome, measurePeakRss: true);
+        var res = await processRunner.RunAsync(new ProcessRunRequest(
+            cmd.Executable, cmd.Arguments, request.CaseDirectory, CleanEnvironment(request.HomeDirectory),
+            request.Timeout ?? TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(2)), ct).ConfigureAwait(false);
+        TryWriteLog(request.CaseDirectory, SolverLauncherPolicy.BinaryName(app), res.StandardOutput + res.StandardError);
+        return new SubstrateProcessResult(res.ExitCode, res.StandardOutput, res.StandardError, res.Cancelled, res.TimedOut, res.DurationMs,
+            PeakRssBytes: OpenFoamMeshLog.ParsePeakRssBytes(res.StandardError));
+    }
+
+    private static SubstrateProcessResult Combine(List<SubstrateProcessResult> steps, SubstrateProcessResult last)
+    {
+        long? peak = steps.Any(s => s.PeakRssBytes is null) ? null : steps.Max(s => s.PeakRssBytes);
+        return last with
+        {
+            StandardOutput = string.Concat(steps.Select(s => s.StandardOutput)),
+            StandardError = string.Concat(steps.Select(s => s.StandardError)),
+            DurationMs = steps.Sum(s => s.DurationMs),
+            PeakRssBytes = peak
+        };
+    }
+
+    /// <summary>
+    /// Cancel inside the distro: SIGTERM to every process whose command line holds the run key, a bounded wait, then
+    /// SIGKILL to any survivor (<see cref="SubstrateCancelResult.TreeKillEscalated"/> is true only then), then a scan.
+    /// </summary>
     public async Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct)
     {
         SolverLauncherPolicy.ValidateRunKey(runKey);
@@ -171,37 +352,110 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         if (activeRuns.TryGetValue(runKey, out var cts))
         {
             killSent = true;
-            try { cts.Cancel(); }
+            try { await cts.CancelAsync().ConfigureAwait(false); }
             catch (ObjectDisposedException) { }
         }
 
-        if (boundedWait > TimeSpan.Zero && activeRuns.ContainsKey(runKey))
-        {
-            int sliceMs = (int)Math.Min(boundedWait.TotalMilliseconds, 100);
-            try { await Task.Delay(sliceMs, ct); }
-            catch (OperationCanceledException) { }
-        }
+        if (hostOs != SetupOs.Windows)
+            return new SubstrateCancelResult(killSent, false, sw.ElapsedMilliseconds, new OrphanScanResult(runKey, [], ScanFailed: true));
 
-        var orphans = await ScanOrphansAsync(runKey, ct);
+        var term = await DistroAsync(["/usr/bin/pkill", "-TERM", "-f", "--", runKey], ct).ConfigureAwait(false);
+        killSent |= term.ExitCode == 0;   // pkill: 0 = signalled at least one process, 1 = none matched
+
+        var scan = await WaitForCleanAsync(runKey, boundedWait, ct).ConfigureAwait(false);
+        bool escalated = false;
+        if (!scan.Clean && !scan.ScanFailed)
+        {
+            var kill = await DistroAsync(["/usr/bin/pkill", "-KILL", "-f", "--", runKey], ct).ConfigureAwait(false);
+            escalated = kill.ExitCode == 0;
+            scan = await WaitForCleanAsync(runKey, TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+        }
         sw.Stop();
-        return new SubstrateCancelResult(
-            SubstrateKillSent: killSent,
-            TreeKillEscalated: killSent,
-            WaitDurationMs: sw.ElapsedMilliseconds,
-            OrphanScan: orphans);
+        return new SubstrateCancelResult(killSent, escalated, sw.ElapsedMilliseconds, scan);
     }
 
-    public Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct)
+    /// <summary>Every process in the distro whose command line holds the run key (<c>ps -eo pid,args</c>).</summary>
+    public async Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct)
     {
         SolverLauncherPolicy.ValidateRunKey(runKey);
         ct.ThrowIfCancellationRequested();
-        // When no active handle remains tracked for this run key, report 0 surviving PIDs cleanly.
-        return Task.FromResult(new OrphanScanResult(runKey, []));
+        if (hostOs != SetupOs.Windows) return new OrphanScanResult(runKey, [], ScanFailed: true);
+        var ps = await DistroAsync(["/usr/bin/ps", "-eo", "pid,args"], ct).ConfigureAwait(false);
+        if (ps.ExitCode != 0) return new OrphanScanResult(runKey, [], ScanFailed: true);
+        var pids = new List<int>();
+        foreach (string line in ps.StandardOutput.Split('\n'))
+        {
+            if (!line.Contains(runKey, StringComparison.Ordinal) || line.Contains("pkill", StringComparison.Ordinal)) continue;
+            string first = line.TrimStart().Split(' ', 2)[0];
+            if (int.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out int pid)) pids.Add(pid);
+        }
+        return new OrphanScanResult(runKey, pids);
     }
 
-    private static void WriteUtf8Exclusive(string path, string content)
+    private async Task<OrphanScanResult> WaitForCleanAsync(string runKey, TimeSpan wait, CancellationToken ct)
     {
-        byte[] bytes = Encoding.UTF8.GetBytes(content);
+        var sw = Stopwatch.StartNew();
+        while (true)
+        {
+            var scan = await ScanOrphansAsync(runKey, ct).ConfigureAwait(false);
+            if (scan.Clean || scan.ScanFailed || sw.Elapsed >= wait) return scan;
+            await Task.Delay(250, ct).ConfigureAwait(false);
+        }
+    }
+
+    private Task<ProcessRunResult> DistroAsync(IReadOnlyList<string> argv, CancellationToken ct)
+    {
+        var args = new List<string> { "-d", activationPathOrDistro, "-u", "root", "-e" };
+        args.AddRange(argv);
+        Directory.CreateDirectory(appDataRoot);
+        return processRunner.RunAsync(new ProcessRunRequest("wsl.exe", args, appDataRoot, CleanEnvironment(appDataRoot),
+            TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(2)), ct);
+    }
+
+    private IReadOnlyDictionary<string, string> CleanEnvironment(string home)
+    {
+        string defaultPath = hostOs == SetupOs.Windows ? @"C:\Windows\System32;C:\Windows" : "/usr/bin:/bin:/usr/sbin:/sbin";
+        string? winSystemRoot = hostOs == SetupOs.Windows ? SolverLauncher.ResolveWindowsSystemRoot() : null;
+        return SolverLauncherPolicy.BuildCleanEnvironment(home, defaultPath, windowsSystemRoot: winSystemRoot);
+    }
+
+    /// <summary>A case-relative path under <paramref name="caseDirectory"/>; refuses traversal and rooted paths (M5).</summary>
+    internal static string SafeCasePath(string caseDirectory, string relPath)
+    {
+        if (relPath.Contains("..", StringComparison.Ordinal) || Path.IsPathRooted(relPath))
+            throw new ContractError("CFD-STAGE-PATH", $"Unsafe relative case path '{relPath}'.");
+        return Path.Combine(caseDirectory, relPath.Replace('/', Path.DirectorySeparatorChar));
+    }
+
+    private static byte[] ReadAllBytesShared(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        return copy.ToArray();
+    }
+
+    private static string? ReadIfExists(string caseDirectory, params string[] parts)
+    {
+        string path = Path.Combine([caseDirectory, .. parts]);
+        if (!File.Exists(path))
+            return null;
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return reader.ReadToEnd();
+    }
+
+    private static void TryWriteLog(string caseDirectory, string app, string text)
+    {
+        try { File.WriteAllText(Path.Combine(caseDirectory, "log." + app), text); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private static void WriteExclusive(string path, byte[] bytes)
+    {
+        string? dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         using var fs = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         fs.Write(bytes, 0, bytes.Length);
         fs.Flush(flushToDisk: true);

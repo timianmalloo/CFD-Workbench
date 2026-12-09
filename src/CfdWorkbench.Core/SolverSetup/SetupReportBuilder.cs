@@ -6,7 +6,7 @@ namespace CfdWorkbench.Core.SolverSetup;
 
 /// <summary>
 /// Deterministic zero-PII support report builder (docs/design/guided-solver-setup.md §8, A8.5 credential negative test).
-/// Strips user names, Windows/macOS/Linux home paths, machine SIDs, default hostnames, OpenFOAM host banners,
+/// Strips user names, Windows, /Users and /home paths, machine SIDs, default hostnames, OpenFOAM host banners,
 /// UNC host prefixes (preserving wsl.localhost), and API keys / bearer tokens.
 /// </summary>
 public static class SetupReportBuilder
