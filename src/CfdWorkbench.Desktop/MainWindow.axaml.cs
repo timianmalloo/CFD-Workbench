@@ -666,9 +666,10 @@ public sealed class SaveBlockedDialog : Window
     {
         var heading = new TextBlock { Text = ConfirmTitle, Focusable = true, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         AutomationProperties.SetName(heading, ConfirmTitle);
-        var text = Wrapped(message);
+        var text = Wrapped("");
         text.Name = "SaveBlockedMessage";
         if (message != ConfirmBody) AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Assertive); // an alert, not a silent swap; live-region: SaveBlockedMessage
+        text.Text = message;   // after the live setting: a live text whose words arrive while detached is read when it attaches (track E7)
         Control focus = isBusy ? heading : cancel;
         busy = isBusy;
         var body = new StackPanel { Spacing = DialogChrome.DialogSpacing(), Children = { heading, text } };

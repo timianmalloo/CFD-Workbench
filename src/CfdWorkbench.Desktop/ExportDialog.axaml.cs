@@ -177,7 +177,9 @@ public partial class ExportDialog : Window
         Opened += (_, _) =>
         {
             MaxHeight = DialogChrome.BoundedMaxHeight(Owner as Window);
-            ((FormatList.SelectedItem as Control) ?? FormatList).Focus();
+            // A dialog that opens blocked says why: focus reads the reason (remedy b, as the Ask answer; UiaOutOfProcess_LiveRegion_BlockedText).
+            if (session.BlockedReason is not null) { BlockedText.Focusable = true; BlockedText.Focus(); }
+            else ((FormatList.SelectedItem as Control) ?? FormatList).Focus();
         };
         Closed += (_, _) => returnFocus?.Focus();
         Refresh();

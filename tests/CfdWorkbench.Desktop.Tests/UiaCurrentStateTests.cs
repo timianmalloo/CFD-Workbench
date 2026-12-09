@@ -217,6 +217,9 @@ public static unsafe class UiaCurrentStateTests
     public const int LiveRegionChangedEventId = 20024, NotificationEventId = 20035, NamePropertyId = 30005, ToggleStatePropertyId = 30086,
         FocusChangedEventId = 20005;
 
+    /// <summary>Not a UIA event: the element that holds keyboard focus when the listener stops.</summary>
+    public const int FocusAtStopId = 0;
+
     /// <summary>
     /// Reads the tree out of process, then keeps the reader subscribed to LiveRegionChanged and Notification events on the whole
     /// window while <paramref name="trigger"/> runs on the UI thread. The trigger runs only after the reader prints UIAREADY (its
@@ -362,6 +365,13 @@ public static unsafe class UiaCurrentStateTests
         Since.Start();
         Console.In.ReadLine();
         Console.WriteLine($"UIASTOP\t{Since.ElapsedMilliseconds}");
+        // Where keyboard focus is when the flow ends (IUIAutomation::GetFocusedElement, slot 8), without a second walk.
+        void* focused = null;
+        if (((delegate* unmanaged[Stdcall]<void*, void**, int>)VTable(uia)[8])(uia, &focused) >= 0 && focused is not null)
+        {
+            Console.WriteLine($"UIAEVENT\t{FocusAtStopId}\t{Clean(ReadBstr(focused, VTable(focused)[29]))}\t\t{Since.ElapsedMilliseconds}");
+            Release(focused);
+        }
         Thread.Sleep(250);   // without a barrier, an event raised just before the parent's STOP is still in flight on UIA's thread
         Console.WriteLine("UIAEND");
     }

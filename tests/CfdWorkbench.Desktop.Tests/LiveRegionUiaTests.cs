@@ -115,9 +115,14 @@ public static class LiveRegionUiaTests
 
         Shell("StatusText", host => host.Report(new StatusReport("Live region check: the strip reports.")));
         Shell("AlertBand", host => host.ModelView.ShowAlertBand("Live region check: the open failed."));
-        // E5 Major 2: a reader that subscribed and has walked nothing (no node below the window) still hears both remedies.
-        Shell("AlertBand", host => host.ModelView.ShowAlertBand("Live region check: the open failed."), check: "AlertBand_ColdReader", walkFirst: false);
-        Shell("StatusText", host => host.Report(new StatusReport("Live region check: the strip reports.")), check: "StatusText_ColdReader", walkFirst: false);
+        // Track E7 item 4, measurement only: a reader that has walked nothing at all (the listener on the desktop does not walk the
+        // window; a window listener walks it before it listens, so E6's "ColdReader" rows were not cold and are gone). Beside Narrator, once without.
+        if (Environment.GetEnvironmentVariable("CFD_LIVE_REGION_COLD") == "1")
+        {
+            Shell("AlertBand", host => host.ModelView.ShowAlertBand("Live region check: the open failed."), check: "Cold_AlertBand", onDesktop: true);
+            AskThenRail("Cold_AskAnswerText_FocusMovedAway", "qa-grounded-slow.json", answerFirst: false, mustBe: "announcer", cold: true);
+        }
+        else Console.WriteLine("SKIP UiaOutOfProcess_LiveRegion_Cold_ measurement-only");
         Shell("ValidationBannerText", host =>
         {
             host.Controller.Sweeps.SpeedsText = "10, 14, 14";
@@ -298,6 +303,14 @@ public static class LiveRegionUiaTests
             Key(front, Avalonia.Input.Key.Up);
             Settle(window);
             Require(host.Controller.Status == WorkbenchController.DihedralRootLocked, "the root nudge was not refused as locked: " + host.Controller.Status);
+        }, before: host =>
+        {
+            // The four-view layout shows the front elevation; it takes keys once its mesh and camera exist (ElevationTests' rig).
+            host.Controller.Layout = ViewLayout.Four;
+            var window = (Window)TopLevel.GetTopLevel(host)!;
+            var start = DateTime.UtcNow;
+            while ((host.Controller.Surface is null || host.Controller.SurfaceUpdating || ((ElevationView)Named(window, "FrontElevation")).Camera is null)
+                && DateTime.UtcNow - start < TimeSpan.FromSeconds(20)) Settle(window);
         }, name: "StatusText", check: "FrontElevation");
         Shell("SavedRegion", host =>
         {
@@ -522,7 +535,7 @@ public static class LiveRegionUiaTests
 
     // An element of the main window, over the example foil in CAD.
     private static void Shell(string element, Action<Shell.ShellHost> trigger, Action<Shell.ShellHost>? before = null, string? name = null,
-        bool open = true, string? check = null, bool walkFirst = true) =>
+        bool open = true, string? check = null, bool onDesktop = false) =>
         DesktopChecks.Check(Prefix + (check ?? element), () =>
         {
             var window = new MainWindow(null) { Width = 1280, Height = 800, RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light };
@@ -535,7 +548,7 @@ public static class LiveRegionUiaTests
                 if (open) host.Controller.EnterCad();
                 before?.Invoke(host);
                 Settle(window);
-                RequireReaches(window, name ?? element, () => Named(window, name ?? element), () => trigger(host), walkFirst: walkFirst);
+                RequireReaches(window, name ?? element, () => Named(window, name ?? element), () => trigger(host), onDesktop: onDesktop, cold: onDesktop);   // the shell rig listens on the desktop only to measure a cold reader
             }
             finally
             {
@@ -638,7 +651,7 @@ public static class LiveRegionUiaTests
     }
 
     // An Ask, then the user focuses the CAD rail: during the wait (answerFirst false) or after the answer arrived (true).
-    private static void AskThenRail(string check, string fixture, bool answerFirst, string mustBe) =>
+    private static void AskThenRail(string check, string fixture, bool answerFirst, string mustBe, bool cold = false) =>
         DesktopChecks.Check(Prefix + check, () => GuidedDesktopStoryTests.WithRig(GuidedDesktopStoryTests.Baseline(), key: true, rig =>
         {
             rig.MintV3ThroughSettings();
@@ -655,7 +668,7 @@ public static class LiveRegionUiaTests
                 Require(answer.IsVisible == answerFirst, answerFirst ? "the answer did not arrive" : "the answer arrived before the user moved");
                 if (!answerFirst) rail.Focus();   // the user leaves during the wait
                 rig.PumpGuided();
-            }, mustBe: mustBe);
+            }, mustBe: mustBe, onDesktop: cold, cold: cold);
             if (answerFirst) rail.Focus();   // the user moves on after the reader read the answer (E6 review Major 3)
             rig.PumpGuided();
             Require(rail.IsFocused, $"focus is not on {rail.Name}, where the user moved it");
@@ -702,7 +715,7 @@ public static class LiveRegionUiaTests
     /// print the inventory row, and fail unless the element's words reached the other process.
     /// </summary>
     internal static void RequireReaches(Window window, string element, Func<Control> target, Action trigger, string? mustBe = null,
-        bool walkFirst = true, bool onDesktop = false)
+        bool onDesktop = false, bool cold = false)
     {
         Settle(window);
         IntPtr hwnd = window.TryGetPlatformHandle()?.Handle ?? throw new InvalidOperationException("the window has no HWND");
@@ -713,12 +726,12 @@ public static class LiveRegionUiaTests
         var layer = Avalonia.Controls.Primitives.OverlayLayer.GetOverlayLayer(window) ?? throw new InvalidOperationException("the window has no overlay layer");
         layer.Children.Add(barrier);
         Settle(window);
-        if (walkFirst)
-        {
-            // The nodes a screen reader has reached exist before it listens. walkFirst false is a reader that has walked nothing.
-            var (_, walker) = UiaCurrentStateTests.ReadOutOfProcess(hwnd);
-            Require(walker != Environment.ProcessId, "the UIA reader ran in the app's own process");
-        }
+        // A dialog that opens or closes during the flow is heard on the desktop; the reader was using this window, so it walks it
+        // first (its barrier needs a node). A cold reader walks nothing.
+        if (onDesktop && !cold) UiaCurrentStateTests.ReadOutOfProcess(hwnd);
+        // The listener walks the window before it listens (UiaCurrentStateTests.ReaderMain), so the nodes a running screen reader
+        // has reached exist; on the desktop (onDesktop) it walks nothing. Track E7 measured that the E6 "ColdReader" rows were not
+        // cold for that reason, and dropped the separate walk and the read after the flow (two reader processes per row).
         string held = "";
         var (events, subscriptions, readerPid) = UiaCurrentStateTests.ListenOutOfProcess(onDesktop ? IntPtr.Zero : hwnd, trigger, () =>
         {
@@ -736,11 +749,11 @@ public static class LiveRegionUiaTests
         Require(readerPid != Environment.ProcessId, "the UIA listener ran in the app's own process");
         Require(subscriptions.All(s => s.EndsWith("0x00000000", StringComparison.Ordinal)), "a UIA subscription failed: " + string.Join("; ", subscriptions));
         string message = MessageOf(target());
-        var nodes = window.IsVisible ? UiaCurrentStateTests.ReadOutOfProcess(hwnd).Item1 : [];   // a dialog the flow closed has no tree
-        var (verdict, own, carried, focused) = Verdict(events, element, message, nodes.Any(n => n.AutomationId == element && n.HasKeyboardFocus));
+        bool focusedAtEnd = events.Any(e => e.EventId == UiaCurrentStateTests.FocusAtStopId && e.AutomationId == element);
+        var (verdict, own, carried, focused) = Verdict(events, element, message, focusedAtEnd);
         int names = events.Count(e => e.EventId == UiaCurrentStateTests.NamePropertyId && e.AutomationId == element);
         Console.WriteLine($"INFO live-region\t{element}\tLiveRegionChanged={own}\tannouncer={carried}\tName={names}\tfocus={focused}\t{verdict}\t'{message}'\t" +
-            $"late={events.Count(e => e.Late)}\theld='{held}'\t" +
+            $"late={events.Count(e => e.Late)}\tannouncerNode={(CfdWorkbench.Desktop.Shell.LiveRegionAnnouncer.AnnouncerFor(window) is { } a && CfdWorkbench.Desktop.Shell.LiveRegionAnnouncer.NodeListens(a))}\theld='{held}'\t" +
             $"events [{string.Join("; ", events.Select(e => (e.AutomationId == Announcer ? $"{e.EventId} {Announcer} '{e.Name}'" : $"{e.EventId} {e.AutomationId}") + $" @{e.Milliseconds}{(e.Late ? " late" : "")}"))}]");
         Require(message.Length > 0, $"the flow left {element} without words, so it proves nothing");
         Require(mustBe is null || verdict == mustBe, $"{element} reached the reader by {verdict}, not by {mustBe}");
@@ -757,9 +770,13 @@ public static class LiveRegionUiaTests
     internal static (string Verdict, int Own, int Carried, bool Focused) Verdict(IReadOnlyList<UiaCurrentStateTests.ReadEvent> events,
         string element, string message, bool focusedAtEnd)
     {
-        bool focused = focusedAtEnd || events.Any(e => e.EventId == UiaCurrentStateTests.FocusChangedEventId && e.AutomationId == element);
-        int own = events.Count(e => e.EventId == UiaCurrentStateTests.LiveRegionChangedEventId && e.AutomationId == element);
-        int carried = events.Count(e => e.EventId == UiaCurrentStateTests.LiveRegionChangedEventId && e.AutomationId == Announcer && Fold(e.Name).Contains(Fold(message), StringComparison.Ordinal));
+        // Focus reads the text only while it stays: the last focus move the reader saw is to the text, or the text holds focus at the
+        // end (a move to an element with no AutomationId is not seen; E6 review Major 3).
+        bool focused = focusedAtEnd || events.LastOrDefault(e => e.EventId == UiaCurrentStateTests.FocusChangedEventId && e.AutomationId.Length > 0)?.AutomationId == element;
+        // The reader speaks the words the event carries, so an event of the element's own counts only with this message (Major 2).
+        bool Says(UiaCurrentStateTests.ReadEvent e) => Fold(e.Name).Contains(Fold(message), StringComparison.Ordinal);
+        int own = events.Count(e => e.EventId == UiaCurrentStateTests.LiveRegionChangedEventId && e.AutomationId == element && Says(e));
+        int carried = events.Count(e => e.EventId == UiaCurrentStateTests.LiveRegionChangedEventId && e.AutomationId == Announcer && Says(e));
         return (own > 0 ? "announces" : carried > 0 ? "announcer" : focused ? "focus" : "silent", own, carried, focused);
     }
 

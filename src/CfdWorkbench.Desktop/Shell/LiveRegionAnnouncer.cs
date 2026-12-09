@@ -38,6 +38,10 @@ public static class LiveRegionAnnouncer
         {
             if (e.NewValue is not true) return;
             if (IsLive(control) && !HoldsLiveText(control)) Schedule(control);
+            // A live text shown by an ancestor (a busy banner whose text never changes) is a message that appears, as one shown by
+            // its own IsVisible is (UiaOutOfProcess_LiveRegion_BusyStatusText, _EvalBusyStatusText; track E7).
+            foreach (var live in control.GetVisualDescendants().OfType<Control>())
+                if (IsLive(live) && !HoldsLiveText(live) && live.IsVisible) Schedule(live);
             foreach (var (hidden, _) in Unheard) Schedule(hidden);   // a card or panel that holds one was shown
         });
         TextBlock.TextProperty.Changed.AddClassHandler<TextBlock>((text, _) =>
@@ -59,7 +63,13 @@ public static class LiveRegionAnnouncer
         });
         Control.LoadedEvent.AddClassHandler<Control>((control, _) =>
         {
+            // Every window gets its announcer when it loads, so a reader that walks the window on open reaches it (a dialog whose
+            // first live text arrives later had an announcer no reader had reached; track E7).
+            if (control is TopLevel window) AnnouncerFor(window);
             if (IsLive(control) && TopLevel.GetTopLevel(control) is { } top) AnnouncerFor(top);
+            // A live text whose words changed while it was detached is read when it is attached again, with or without a
+            // visibility change (E6 review Major 5; UiaOutOfProcess_LiveRegion_GuidedStateText_Reattached).
+            if (Unheard.TryGetValue(control, out object? unheard) && unheard is not null && Shown(control)) Schedule(control);
         }, handledEventsToo: true);
     }
 
