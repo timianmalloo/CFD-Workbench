@@ -89,6 +89,8 @@ def main():
     run(ROOT / "tools" / "check-adr-status.py")
     run(ROOT / "tools" / "coordination" / "check-process-match.py")
     run(ROOT / "tools" / "coordination" / "check-test-paths.py")
+    # CI-ONLY-GUARD: the Windows-only scan (Ruling 310 D1) runs on every commit gate, not only in CI.
+    run(ROOT / "tools" / "check-windows-only.py")
     run_lesson_controls()
     graph =SCRIPTS / "docs-graph.py"
     if (ROOT / "docs" / "docs-index.js").exists():
