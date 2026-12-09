@@ -15,7 +15,7 @@ namespace CfdWorkbench.Cli;
 internal static class CfdRunVerb
 {
     internal const string Usage =
-        "Usage: cfd-workbench cfd-run emit <example|path.foil|path.cfdw.json> --backend openfoam|su2 --out <dir> [--alpha <deg>] [--speed <m/s>] [--json]\n" +
+        "Usage: cfd-workbench cfd-run emit <example|path.foil|path.cfdw.json> --backend openfoam|su2 --out <dir> [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
         "       cfd-workbench cfd-run status <path.cfdw.json> [--json]\n" +
         "       cfd-workbench cfd-run harvest <path.cfdw.json> --case <dir> --run-id <uuid> [--backend openfoam|su2] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
         "       cfd-workbench cfd-run run <example|path.foil|path.cfdw.json> --out <path.cfdw.json> --runs <dir> [--distro <name>] [--mesher gmsh|cfmesh|snappy] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
@@ -105,7 +105,7 @@ internal static class CfdRunVerb
             if (sub == "emit")
             {
                 if (string.IsNullOrWhiteSpace(outDir)) { await output.WriteLineAsync(Usage); return 2; }
-                return await EmitAsync(input, backend, outDir, alphaDeg, speedMs, output, cancellation);
+                return await EmitAsync(input, backend, outDir, sectionName, alphaDeg, speedMs, output, cancellation);
             }
 
             if (string.IsNullOrWhiteSpace(caseDir) || string.IsNullOrWhiteSpace(runId))
@@ -129,13 +129,14 @@ internal static class CfdRunVerb
         string input,
         CfdBackendKind backend,
         string outDir,
+        string? sectionName,
         double alphaDeg,
         double speedMs,
         TextWriter output,
         CancellationToken cancellation)
     {
         using var session = await Cli.OpenAsync(input, cancellation);
-        var model = BuildModelFromSession(session, backend, alphaDeg, speedMs);
+        var model = sectionName is null ? BuildModelFromSession(session, backend, alphaDeg, speedMs) : BuildSectionModel(session, sectionName, alphaDeg, speedMs);
         var files = backend == CfdBackendKind.OpenFoamEsi
             ? OpenFoamCaseEmitter.EmitCaseFiles(model)
             : Su2CaseEmitter.EmitConfigFiles(model);

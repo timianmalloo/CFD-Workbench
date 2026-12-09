@@ -42,7 +42,9 @@ trap 'kill "$sampler_pid" 2>/dev/null || true; wsl.exe -d "$distro" -u root -e /
 
 "$cli" cfd-run --help >/dev/null 2>&1 || true
 set +e
-"$cli" cfd-run run example --out "$(win "$out/valid-case.cfdw.json")" --runs "$(win "$out/runs")" --distro "$distro" --mesher "${CFDW_MESHER:-gmsh}" --json > "$out/run.json"
+# CFDW_SECTION=root runs the 2D-section case of that station (Ruling 317) instead of the 3D wing.
+if [ -n "${CFDW_SECTION:-}" ]; then case_args=(--section "$CFDW_SECTION"); else case_args=(--mesher "${CFDW_MESHER:-gmsh}"); fi
+"$cli" cfd-run run example --out "$(win "$out/valid-case.cfdw.json")" --runs "$(win "$out/runs")" --distro "$distro" "${case_args[@]}" --json > "$out/run.json"
 status=$?
 set -e
 echo "cli exit=$status out=$out"

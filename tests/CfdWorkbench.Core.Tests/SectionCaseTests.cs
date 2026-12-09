@@ -93,7 +93,7 @@ internal static class SectionCaseTests
         Equal(false, files.ContainsKey("system/snappyHexMeshDict") || files.ContainsKey("system/meshDict") || files.ContainsKey(GmshCase.GeoPath),
             "no 3D mesher's dictionary");
         string dict = files["system/blockMeshDict"];
-        Equal(5, CountOf(dict, "hex ("), "five blocks: the C front, upper and lower aft, two wake blocks");
+        Equal(6, CountOf(dict, "hex ("), "six blocks: the C front in two, upper and lower aft, two wake blocks");
         Equal(true, dict.Contains("frontAndBack", StringComparison.Ordinal) && dict.Contains("type empty;", StringComparison.Ordinal),
             "front and back are empty");
         Equal(true, dict.Contains("type wall;", StringComparison.Ordinal) && dict.Contains("farfield", StringComparison.Ordinal), "wing wall and far field");
