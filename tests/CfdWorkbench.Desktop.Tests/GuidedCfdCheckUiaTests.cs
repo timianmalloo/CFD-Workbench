@@ -59,6 +59,46 @@ public static class GuidedCfdCheckUiaTests
         }
     }
 
+    /// <summary>
+    /// Track E8 (Ruling 321): the check is started and held at its first solver step, then <paramref name="body"/> runs with the
+    /// window, the sidebar and an action that lets the check end and waits for it. Used by the live-region row for the case
+    /// where focus left the CFD step while the check ran.
+    /// </summary>
+    internal static void WithCheckRunning(Action<Window, GuidedAssistantSidebar, Action> body)
+    {
+        var window = new MainWindow(null) { Width = 1280, Height = 800, RequestedThemeVariant = ThemeVariant.Light };
+        try
+        {
+            window.Show();
+            Settle(window);
+            var host = (ShellHost)window.Content!;
+            DesktopChecks.PumpToCompletion(host.Controller.OpenExampleAsync(), "open the example", TimeSpan.FromSeconds(30));
+            host.Controller.EnterCad();
+            host.ModelView.ToggleGuidedSidebar();
+            Settle(window);
+            var sidebar = host.ModelView.GuidedSidebar;
+            Need<TabControl>(sidebar, "GuidedTabs").SelectedItem = Need<TabItem>(sidebar, "GuideTab");
+            var substrate = new GatedStagingSubstrate();
+            host.Controller.CfdSubstrateFactory = new StubSubstrateFactory(substrate);
+            sidebar.Refresh();
+            Settle(window);
+            var button = Need<Button>(sidebar, "CfdCheckButton");
+            button.Focus();
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            DesktopChecks.PumpToCompletion(substrate.Entered.Task, "the check reaches its first solver step", TimeSpan.FromSeconds(30));
+            Settle(window);
+            body(window, sidebar, () =>
+            {
+                substrate.Release.SetResult();
+                DesktopChecks.PumpToCompletion(sidebar.PendingCfdCheck ?? Task.CompletedTask, "the check ends", TimeSpan.FromSeconds(30));
+            });
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>Reads the tree from another process and requires keyboard focus on <paramref name="automationId"/>.</summary>
     private static UiaCurrentStateTests.ReadNode Focused(Window window, IntPtr hwnd, string automationId)
     {

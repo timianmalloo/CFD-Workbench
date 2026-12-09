@@ -30,6 +30,9 @@ public static class LiveRegionUiaTests
         DesktopChecks.Check("LiveRegionVerdict_OwnWordsAndLastFocus", VerdictRules);
         Guided("FeedbackText", rig => rig.ApplyEdit("Make the tip rounder", "edit-rounder-tip.json"));
         Guided("GuidedRefusalText", rig => rig.PreviewEdit("Make the leading tip corner 95 mm", "edit-corner-95.json", mint: false));
+        // Ruling 321 (track E8): FR-038's CFD check reads its outcome by focus only while focus stays on the step. The user moved
+        // focus back to the plan view while it ran, so the outcome must reach the reader as a live region.
+        CfdCheckFocusAway("CfdCheckStatusText");
         Guided("BaseDriftText", rig =>
         {
             rig.Controller.Select(new Selection.Foil());
@@ -691,6 +694,16 @@ public static class LiveRegionUiaTests
         var parent = text.Parent as Panel ?? throw new InvalidOperationException("GuidedStateText is not in a panel");
         return (text, parent, parent.Children.IndexOf(text));
     }
+
+    private static void CfdCheckFocusAway(string element) =>
+        DesktopChecks.Check(Prefix + element, () => GuidedCfdCheckUiaTests.WithCheckRunning((window, sidebar, end) =>
+        {
+            var away = (Control)Named(window, "PlanCanvas");
+            away.Focus();
+            Settle(window);
+            Require(away.IsFocused, "the plan view did not take focus, so the row does not test focus away from the step");
+            RequireReaches(window, element, () => Need<Control>(sidebar, element), end);
+        }));
 
     private static void GoalTyped(GuidedDesktopStoryTests.Rig rig)
     {
