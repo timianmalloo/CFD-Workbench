@@ -1,0 +1,23 @@
+{
+  "origin": "authored",
+  "story": "FR-038 optimize seed",
+  "note": "An optimize experiment-config whose budget and seed seed Area 4's optimize draft.",
+  "reply": {
+    "kind": "experiment-config",
+    "mode": "optimize",
+    "operatingPointIds": ["op-takeoff", "op-cruise"],
+    "objectives": [
+      { "kind": "D_k/D_k(x0)", "operatingPointId": "op-takeoff", "weight": 1 },
+      { "kind": "D_k/D_k(x0)", "operatingPointId": "op-cruise", "weight": 1 }
+    ],
+    "includeAcavConstraint": true,
+    "unfreezeThickness": false,
+    "hasStructuralProxyRow": false,
+    "maxEvaluations": 60,
+    "maxWallMinutes": 30,
+    "seed": 7,
+    "provenance": [
+      { "fieldName": "operatingPointIds", "tag": "Stated", "valueDisplay": "takeoff, cruise", "reason": "User prompt" }
+    ]
+  }
+}

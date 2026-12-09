@@ -1,0 +1,14 @@
+{
+  "origin": "authored",
+  "story": "FR-038 goal",
+  "note": "The brief as a FoilReq document: a 90 kg advanced wingfoil-surf rider with a 950 mm span cap.",
+  "reply": {
+    "kind": "requirement-decomp",
+    "foilReq": "foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: advanced; }\n  rider { mass: 90 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; }\n  envelope { max_span: <= 950 mm hard @stated; }\n  objectives { glide: high @stated; }\n}\n",
+    "summary": "90 kg advanced wingfoil-surf brief with a 950 mm span cap.",
+    "provenance": [
+      { "fieldName": "rider.mass", "tag": "Stated", "valueDisplay": "90 kg", "reason": "User prompt" },
+      { "fieldName": "water.temp", "tag": "Defaulted", "valueDisplay": "15 C", "reason": "Default water" }
+    ]
+  }
+}

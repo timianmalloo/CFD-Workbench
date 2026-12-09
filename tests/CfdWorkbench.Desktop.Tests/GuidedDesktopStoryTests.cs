@@ -49,7 +49,83 @@ public static class GuidedDesktopStoryTests
         DesktopChecks.Check("GuidedDesktop_Telemetry_ActionRecorded_ReachesDesktop", Telemetry);
         DesktopChecks.Check("GuidedDesktop_Fr038_Timeout_CopyAndRetry", TimeoutRetry);
         DesktopChecks.Check("GuidedDesktop_Fr038_RateLimit_RetryAfterCopyAndRetry", RateLimitRetry);
+        DesktopChecks.Check("GuidedDesktop_Fr038_Loop_GoalCandidateCadEditReanalysisOptimizeSeed_SeedsArea4", Fr038Loop);
+        DesktopChecks.Check("GuidedDesktop_Fr038_Trend_TwoAppliedEdits_TwoRowsInOrder", Fr038Trend);
+        DesktopChecks.Check("GuidedDesktop_Fr038_CadToNotebookReentry_KeepsAppliedRevision", Fr038Reentry);
+        DesktopChecks.Check("GuidedDesktop_GAI02a_OpenControl_FocusesNamedPropertiesControl", OpenControlFocus);
     }
+
+    // ---- FR-038: the loop, the trend, re-entry -------------------------------------------------------------------------------
+
+    private static void Fr038Loop() => WithRig(Baseline(), key: true, rig =>
+    {
+        rig.MintV3ThroughSettings();
+        rig.OpenSidebar();
+        rig.SelectTab("GuideTab");
+        Need<TextBox>(rig.Sidebar, "GoalBox").Text = "A 90 kg advanced wingfoil-surf rider, span under 950 mm";
+        rig.Step("SetGoalButton", "loop-goal.json");
+        Require(Text(rig.Sidebar, "GoalSummaryText") == "90 kg advanced wingfoil-surf brief with a 950 mm span cap.",
+            $"the goal step shows '{Text(rig.Sidebar, "GoalSummaryText")}'");
+        rig.Step("ProposeCandidateButton", "loop-candidate.json");
+        string candidate = Text(rig.Sidebar, "CandidateSummaryText");
+        Require(candidate.Contains("930.0 mm", StringComparison.Ordinal) && candidate.Contains("845.0 cm²", StringComparison.Ordinal),
+            $"the candidate step shows '{candidate}'");
+        string baseSource = rig.Controller.AcceptedSource;
+        rig.ApplyEdit("Make the tip rounder", "edit-rounder-tip.json");
+        Require(rig.Controller.AcceptedSource != baseSource, "the loop's CAD edit did not commit");
+        Require(rig.Controller.AssistantComponent.RecentGuidedActions.Any(a => a.ActionKind == "reanalysis"), "no re-analysis after the apply");
+        Require(Text(rig.Sidebar, "FeedbackText").Contains("Next:", StringComparison.Ordinal), $"the apply names no next step: '{Text(rig.Sidebar, "FeedbackText")}'");
+        Require(rig.TrendRows().Length == 1, $"the trend has {rig.TrendRows().Length} rows after one apply");
+        rig.SelectTab("GuideTab");
+        rig.Step("SeedOptimizeButton", "loop-optimize-seed.json");
+        var sweeps = rig.Controller.Sweeps;
+        Require(rig.Controller.IsSweeps && sweeps.ActiveSubTab == CfdWorkbench.Desktop.Sweeps.SweepSubTab.Optimize,
+            $"the optimize seed did not open Area 4's Optimize tab (sweeps {rig.Controller.IsSweeps}, tab {sweeps.ActiveSubTab})");
+        Require(sweeps.OptMaxEvaluations == 60 && sweeps.OptSeed == 7, $"Area 4 is seeded with {sweeps.OptMaxEvaluations} evaluations, seed {sweeps.OptSeed}");
+        Require(rig.GuidedRequests == 4, $"the loop sent {rig.GuidedRequests} requests, not 4 (goal, candidate, edit, optimize seed)");
+    });
+
+    private static void Fr038Trend() => WithRig(Baseline(), key: true, rig =>
+    {
+        rig.MintV3ThroughSettings();
+        rig.OpenSidebar();
+        rig.ApplyEdit("Make the tip rounder", "edit-rounder-tip.json");
+        rig.ApplyEdit("Make the AR 10", "edit-ar10.json");
+        string[] rows = rig.TrendRows();
+        Require(rows.Length == 2 && rows[0].StartsWith("Edit 1:", StringComparison.Ordinal) && rows[0].Contains("AR 7.52", StringComparison.Ordinal)
+            && rows[1].StartsWith("Edit 2:", StringComparison.Ordinal) && rows[1].Contains("AR 10.00", StringComparison.Ordinal),
+            $"the trend reads [{string.Join(" | ", rows)}]");
+        Require(Need<Control>(rig.Sidebar, "TrendPanel").IsEffectivelyVisible, "the trend is not shown");
+    });
+
+    private static void Fr038Reentry() => WithRig(Baseline(), key: true, rig =>
+    {
+        rig.MintV3ThroughSettings();
+        rig.OpenSidebar();
+        rig.ApplyEdit("Make the tip rounder", "edit-rounder-tip.json");
+        string applied = rig.Controller.AcceptedSource;
+        var reentry = Need<Button>(rig.Sidebar, "ContinueInNotebookButton");
+        Require(reentry.IsEffectivelyVisible && reentry.IsEnabled, "no way back to the notebook after a CAD edit");
+        Click(reentry);
+        rig.Settle();
+        Require(rig.Controller.IsNotebook && Need<Control>(rig.Host.ModelView, "NotebookWorkspace").IsEffectivelyVisible, "the notebook did not open");
+        Require(rig.Controller.AcceptedSource == applied, "re-entry changed the applied revision");
+    });
+
+    private static void OpenControlFocus() => WithRig(SharpTip(), key: true, rig =>
+    {
+        rig.MintV3ThroughSettings();
+        rig.OpenSidebar();
+        rig.SelectTab("GuideTab");
+        Click(Need<Button>(rig.Sidebar, "Spotlight_tip-round-flat"));
+        rig.Settle();
+        Require(rig.TooltipOpen, "Spotlight did not open the card");
+        Click(Need<Button>(rig.Sidebar, "TooltipOpenControlButton"));
+        rig.Settle();
+        var focused = rig.Window.FocusManager?.GetFocusedElement() as Control;
+        Require(focused?.Name == "TipCornerShapeControl", $"Open control focused {focused?.Name ?? focused?.GetType().Name ?? "nothing"}, not TipCornerShapeControl");
+        Require(!rig.TooltipOpen, "Open control left the card open");
+    });
 
     // ---- GAI-01 ---------------------------------------------------------------------------------------------------------------
 
@@ -552,6 +628,29 @@ public static class GuidedDesktopStoryTests
             return baseSource;
         }
 
+        /// <summary>Clicks a loop step's button, consents and sends; the step's pinned reply is <paramref name="fixture"/>.</summary>
+        public void Step(string button, string fixture)
+        {
+            Enqueue(fixture);
+            Click(Need<Button>(Sidebar, button));
+            WaitFor(() => Need<Control>(Sidebar, "GuidedConsentCard").IsEffectivelyVisible, $"the consent card for {button}");
+            Send();
+        }
+
+        /// <summary>Submits a guided CAD edit over the open revision, consents, and applies it as one undo step.</summary>
+        public void ApplyEdit(string prompt, string fixture)
+        {
+            SelectTab("EditTab");
+            BaseId = Controller.Inspection!.Authored.Binding.AcceptedId;
+            Need<TextBox>(Sidebar, "PromptBox").Text = prompt;
+            Step("SubmitButton", fixture);
+            Require(Need<Control>(Sidebar, "GuidedPreviewCard").IsEffectivelyVisible, $"no preview for '{prompt}' ('{Text(Sidebar, "GuidedStateText")}')");
+            Click(Need<Button>(Sidebar, "ApplyChangeButton"));
+            PumpGuided();
+        }
+
+        public string[] TrendRows() => (Need<ItemsControl>(Sidebar, "TrendList").ItemsSource?.Cast<object>() ?? []).Select(r => r.ToString() ?? "").ToArray();
+
         public void Send(TimeSpan? limit = null)
         {
             Click(Need<Button>(Sidebar, "GuidedSendButton"));
@@ -654,7 +753,7 @@ public static class GuidedDesktopStoryTests
     private static byte[] Baseline() => File.ReadAllBytes(Path.Combine(RepoRoot(), "tests", "fixtures", "foil", "guided-baseline-4.3.foil"));
 
     /// <summary>The baseline with its corners line removed: a sharp tip, which ranks the 'Round the tip corners' step.</summary>
-    private static byte[] SharpTip()
+    internal static byte[] SharpTip()
     {
         string text = Encoding.UTF8.GetString(Baseline());
         string sharp = string.Join('\n', text.Split('\n').Where(line => !line.TrimStart().StartsWith("corners {", StringComparison.Ordinal)));
