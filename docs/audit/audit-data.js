@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T17:27:34Z",
+  "generated": "2026-12-09T17:40:36Z",
   "audit": [
     {
       "actor": null,
@@ -50323,6 +50323,36 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-09T17:16:21Z",
       "duration_seconds": 673.0
+    },
+    {
+      "id": "al-01M9DY94K02KD7F829T2DPW3QT",
+      "shortname": "join-track-e4-guided-finish",
+      "datetime": "2026-12-09T17:40:36Z",
+      "session": "claude-nextwaves-owner",
+      "prompt": "the join of feat/w4-guided-finish into main",
+      "summary": "Track E4 joined at TRACK-READY ok 1c28b561: GAI06a section overlay from candidate bytes (token pixel, gone after Discard; read-only and named to UIA); UIA listener measured zero LiveRegionChanged/Notification/Name events for live-region texts under Avalonia 11.3.14, so the Ask answer and withheld notice take focus, read out of process; guided copy COPY-994..1022 approved; trend mutant red f3dfbb96 then revert; FR-038 table Desktop column; ux re-review PASS-WITH-CONDITIONS, the live-region class goes to E5 (Ruling 318) recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/next-waves-windows-guided-openfoam.md",
+        "docs/proof/w4-guided-finish/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "W4: the guided AI experience complete on the Desktop",
+      "done_when": "E4 items 1-7 met; ring, readiness and verify gates green; live-region class ruled to E5",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-09T17:29:38Z",
+      "duration_seconds": 658.0
     }
   ],
   "changes": [
