@@ -27,7 +27,7 @@ public sealed record MeshSettings(
     MeshGenerator Mesher = MeshGenerator.SnappyHexMesh);
 
 /// <summary>The mesher of a case. cfMesh cartesianMesh is the valid-case route of record (Ruling 315); snappyHexMesh stays selectable.</summary>
-public enum MeshGenerator { SnappyHexMesh, CfMesh }
+public enum MeshGenerator { SnappyHexMesh, CfMesh, Gmsh }
 
 public sealed record PhysicsFlags(
     bool RequiresFreeSurface = false,

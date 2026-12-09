@@ -29,6 +29,7 @@ internal static class CfdSubstrateHonestyTests
         Check("CfdSubstrate_MeshStep_RunsSnappyAndParsesCheckMeshMetrics", MeshStepParsesMetrics);
         Check("CfdSubstrate_MeshStep_CfMesh_FeatureEdgesThenCartesianMeshThenCheckMesh", MeshStepCfMesh);
         Check("CfdSubstrate_MeshStep_CfMesh_TerminatedAtExitZero_IsAFailedMesh", MeshStepCfMeshTerminated);
+        Check("CfdSubstrate_MeshStep_Gmsh_GmshThenGmshToFoamThenPatchTypesThenCheckMesh", MeshStepGmsh);
         Check("CfdSubstrate_PeakRss_ReadInsideDistro_NotRecordedWhenAbsent", PeakRssInsideDistro);
         Check("CfdSubstrate_RefusesNonOpenFoamBackend_TypedCode", RefusesNonOpenFoamBackend);
         Check("CfdSubstrate_DefaultDistro_IsQualifiedArm64", DefaultDistroIsQualified);
@@ -330,6 +331,48 @@ internal static class CfdSubstrateHonestyTests
                 CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Mesh), CancellationToken.None).GetAwaiter().GetResult();
             Equal(true, r.FailureReason?.Contains("terminated", StringComparison.Ordinal) == true, $"terminated meshing is a failure: {r.FailureReason}");
             Equal(false, seen.Any(q => q.Arguments.Contains("checkMesh")), "no checkMesh on an intermediate mesh");
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    private static void MeshStepGmsh()
+    {
+        string root = NewRoot("gmsh");
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var sample = CfdRunPipelineTests.BuildSampleModel(session);
+            var model = sample with { Mesh = sample.EffectiveMesh with { Mesher = MeshGenerator.Gmsh } };
+            var seen = new List<ProcessRunRequest>();
+            const string boundary =
+                "3\n(\n    farfield\n    {\n        type            patch;\n        nFaces          1;\n        startFace       0;\n    }\n" +
+                "    symmetry\n    {\n        type            patch;\n        nFaces          1;\n        startFace       1;\n    }\n" +
+                "    wing\n    {\n        type            patch;\n        nFaces          1;\n        startFace       2;\n    }\n)\n";
+            var runner = new ScriptedRunner(req =>
+            {
+                seen.Add(req);
+                if (req.Arguments.Contains("gmshToFoam"))
+                {
+                    // The real gmshToFoam writes the polyMesh into the case it is given.
+                    Directory.CreateDirectory(Path.Combine(req.WorkingDirectory, "constant", "polyMesh"));
+                    File.WriteAllText(Path.Combine(req.WorkingDirectory, "constant", "polyMesh", "boundary"), boundary);
+                }
+                return new ProcessRunResult(0, "Disallowing\nEnd\n", "\tMaximum resident set size (kbytes): 1000\n", false, false, 5);
+            });
+            var substrate = new LocalCfdRunSubstrate(root, runner, SetupOs.Windows, Distro);
+            var stage = substrate.StageCaseAsync(model, OpenFoamCaseEmitter.EmitCaseFiles(model), CancellationToken.None).GetAwaiter().GetResult();
+            substrate.ExecuteStepAsync(new SubstrateStepRequest(model.ComputeCaseKey(), stage.CaseDirectory, stage.HomeDirectory,
+                CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Mesh), CancellationToken.None).GetAwaiter().GetResult();
+            string[] names = ["gmshToFoam", "/usr/bin/gmsh", "checkMesh", "blockMesh", "snappyHexMesh", "cartesianMesh"];
+            string[] apps = [.. seen.Select(r => names.FirstOrDefault(a => r.Arguments.Contains(a)) ?? "?")];
+            Equal("/usr/bin/gmsh,gmshToFoam,checkMesh", string.Join(",", apps), "Gmsh step apps in order");
+            string[] g = [.. seen[0].Arguments];
+            Equal(false, g.Contains("-case") || g.Contains("/usr/bin/openfoam2512"), "gmsh: no -case and no OpenFOAM wrapper");
+            Equal(true, g.Any(a => a.EndsWith("/constant/triSurface/wing.geo", StringComparison.Ordinal)) &&
+                g.Any(a => a.EndsWith("/constant/wing.msh", StringComparison.Ordinal)) && g.Contains("msh22"), "gmsh meshes the staged .geo to MSH 2.2");
+            string written = File.ReadAllText(Path.Combine(stage.CaseDirectory, "constant", "polyMesh", "boundary"));
+            Equal(true, written.Contains("type            wall;", StringComparison.Ordinal) && written.Contains("type            symmetry;", StringComparison.Ordinal),
+                "the patch types are set before checkMesh");
         }
         finally { DeleteRoot(root); }
     }
