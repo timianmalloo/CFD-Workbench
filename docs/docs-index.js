@@ -23490,6 +23490,43 @@ window.DOCS_INDEX = {
       "sourceSha256": "ff044b0b6e3bca6b5b01a7e9568a1c55e588071a216b23eb626039a9185a0592"
     },
     {
+      "id": "proof-w6a-valid-case-receipts",
+      "path": "docs/proof/w6a-valid-case/README.md",
+      "title": "W6 valid case receipts: the 2D section case (Ruling 317) through local OpenFOAM",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w6-openfoam",
+      "phase": "W6 (Ruling 310 D6, Ruling 315, Ruling 317)",
+      "reviewBy": "2027-01-08",
+      "reviewSuggested": [],
+      "summary": "The Ruling 317 2D section case (root station of the example design, one cell deep, C-grid, 40+ wall layers) ran through the product pipeline in cfdw-openfoam2512-arm64: run f2ced503 passed R1-R5, SIMPLE converged at iteration 1614 of 6000, Cl 0.32091 and Cd 0.012319 against XFOIL 6.99 tripped at 1 % c (Cl 0.3211, Cd 0.01216): -0.06 % and +1.31 %, inside the band the CFD lens fixed before the run (+-5 %, +-10 %). A 2D section case, single mesh; never the wing.",
+      "tags": [
+        "w6",
+        "openfoam",
+        "wsl2",
+        "valid-case",
+        "2d-section",
+        "mesh-gate",
+        "xfoil"
+      ],
+      "links": [
+        {
+          "to": "proof-w6a-valid-case",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "implements"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "c950d32a9fa1e9d27002e71dabc19ed10ea6a69e7a9f85767a76baa65146744d"
+    },
+    {
       "id": "proof-wdf-red-first",
       "path": "docs/proof/wdf/red-first.md",
       "title": "WDF: red-first record for the Windows fractional-scale fixes",
@@ -28962,6 +28999,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-track-y-fidelity"
     },
     {
+      "id": "surface-proof-w6a-valid-case-readme",
+      "path": "docs/proof/w6a-valid-case/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-w6a-valid-case-receipts"
+    },
+    {
       "id": "surface-proof-wsl-area5-build-readme",
       "path": "docs/proof/wsl-area5-build/README.html",
       "title": "Readme",
@@ -29106,5 +29151,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "8ee1b763124613692097d73c0f2ed8bdcd4ed860b02628f2361a14328b8313f3"
+  "graphSha256": "c3fd90dcfbe3a885148fb3776c6674f649badc3793fe88dfe66daa2db65ba7b0"
 };

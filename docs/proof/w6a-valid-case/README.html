@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>W6 valid case receipts: the 2D section case</h1>
+<p><strong>Result first.</strong> Run <code>f2ced503-58a0-45d1-a145-c29745a4da8e</code> is the 2D section case of Ruling 317. It ran through the product pipeline (<code>cfd-workbench cfd-run run example --section root</code>, <code>LocalCfdRunSubstrate</code>, distro <code>cfdw-openfoam2512-arm64</code>) from commit <code>a44d1cfe</code>. It passed the unchanged R1-R5 gate, converged, and its Cl and Cd sit inside the band the CFD lens wrote before the run. <strong>It is a 2D section case at the root station, on one mesh. It is not the wing.</strong> The 3D wing case stays open (W6 follow-up; the Gmsh records are in HANDOFF.md).</p>
+<h2>Reproduce</h2>
+<pre><code>dotnet build src/CfdWorkbench.Cli/CfdWorkbench.Cli.csproj -c Release
+CFDW_SECTION=root bash docs/proof/w6a-valid-case/run-valid-case.sh .tmp-cfd/c5-receipt</code></pre>
+<p>The record (<code>run.json</code>), the case and the solver logs stay under <code>.tmp-cfd/</code> (git-ignored; the logs carry the host name). The run is deterministic here: an earlier run from <code>8d817761</code> (<code>f8d4f98d</code>) gave the same gate values, the same iteration count and the same coefficients to the printed digits.</p>
+<h2>The case</h2>
+<table><thead><tr><th>Item</th><th>Value</th></tr></thead><tbody><tr><td>Design</td><td>the CLI <code>example</code> (rectangular planform, section-a 12 %, sharp TE)</td></tr><tr><td>Station</td><td>root, eta 0. The profile of record unblended; twist 0, so the section angle is the case alpha; chord = CRef</td></tr><tr><td>Section source</td><td>the product&#x27;s own .dat export of that station (Selig, 201 points per surface)</td></tr><tr><td>Section .dat BLAKE3</td><td><code>a2dfc739d5da025575fe4e42e1ef881b871f3cfd3b1f44ac57e3a5094cf6a7b3</code> (record = staged)</td></tr><tr><td>Same bytes as the export</td><td><code>cmp</code> of the staged <code>constant/section.dat</code> and <code>cfd-workbench export example --format dat --station root --points 201</code>: identical</td></tr><tr><td>R5 reference surface</td><td>the .dat polyline extruded across the depth, BLAKE3 <code>ffd18cf6...3cf784</code> (record = staged)</td></tr><tr><td>Chord, depth, perimeter</td><td>0.12 m, 0.012 m (0.1 c), 0.24419 m</td></tr><tr><td>Flow</td><td>U 7 m/s, alpha 3 deg, sea water from the product table, Re_c 706,886</td></tr><tr><td>Physics</td><td>simpleFoam, Spalart-Allmaras fully turbulent (nuTilda inflow 3 nu), wall-resolved: no wall function</td></tr><tr><td>Schemes</td><td>linearUpwind U, upwind nuTilda (first order), limited corrected 0.5</td></tr><tr><td>Pressure solver</td><td>GAMG, CPU, one rank</td></tr><tr><td>Far field</td><td>C of 50 c about x = 0.05 c, outlet 24 c behind the TE (lens M1: lift bias about c/2R = 1 %)</td></tr><tr><td>Mesh</td><td>blockMesh C-grid, six blocks, one cell deep, <code>empty</code> front and back; first layer 2.8 um, growth 1.1</td></tr></tbody></table>
+<h2>Gate R1-R5 (run f2ced503, branch wall-resolved)</h2>
+<table><thead><tr><th>Rule</th><th>Measured</th><th>Result</th></tr></thead><tbody><tr><td>R1/R2 checkMesh</td><td>75,078 cells; non-ortho max 53.53 deg; skewness 1.57; min volume 6.76e-12 m3; min face weight 0.114; one failed check = the report-only determinant (layer min 1.1e-4, core 2.2e-5)</td><td>pass</td></tr><tr><td>R3 layer coverage (wall patch)</td><td>cov20 = 1, cov10 = 1; leading edge 52 faces min 40 layers; trailing edge 38 faces min 42 layers; mean 48.7</td><td>pass</td></tr><tr><td>R4 growth</td><td>p95 1.0998, max 1.0998</td><td>pass</td></tr><tr><td>R5 geometry</td><td>wall area 0.00293021 vs 0.00293025 m2 (-0.0014 %, the perimeter rule); max box deviation 0.70 um</td><td>pass</td></tr><tr><td>First layer</td><td>median 2.75 um, max 2.80 um</td><td></td></tr></tbody></table>
+<p>The 2D probe counts a layer cell while its height is below half its in-plane wall-edge length (face area / depth); the lens judged it exact for a one-cell-deep extrusion and stricter than the 3D rule.</p>
+<h2>Convergence (both definitions, quoted)</h2>
+<ul><li><strong>SIMPLE:</strong> <code>SIMPLE solution converged in 1614 iterations</code> (residualControl 1e-5 on p, U, nuTilda; endTime 6000).</li><li><strong>Plan criterion:</strong> (max - min) / |mean| over the last max(200, ceil(0.1 N)) = 200 iterations: Cl 0.0755 %, Cd 0.0449 %</li></ul>
+<p>(each &lt; 0.5 %).</p>
+<ul><li><strong>Harvester DR-F2-1 window (200 iterations):</strong> max initial-residual ratio 9.94e-6 (&lt;= 1e-3); Cl half-band 1.21e-4</li></ul>
+<p>(cap 1e-3); Cd half-band 2.77e-6 (cap 2e-4); bounding events 0; <code>ranToIterationLimit</code> false.</p>
+<ul><li>The record&#x27;s label: <code>Converged: residuals &lt;= 9.9e-06 · outputs complete · grid uncertainty not quantified (single mesh)</code>.</li></ul>
+<h2>Coefficients against the reference</h2>
+<table><thead><tr><th></th><th>This run (final)</th><th>Window mean</th><th>XFOIL 6.99 tripped 1 % c</th><th>Deviation</th><th>Band (fixed before the run)</th></tr></thead><tbody><tr><td>Cl</td><td>0.32091</td><td>0.32081</td><td>0.3211</td><td>-0.06 %</td><td>+-5 % (0.3050-0.3372)</td></tr><tr><td>Cd</td><td>0.012319</td><td>0.012321</td><td>0.01216</td><td>+1.31 %</td><td>+-10 % (0.01094-0.01338)</td></tr></tbody></table>
+<ul><li><strong>Reference.</strong> XFOIL 6.99 on the same .dat, PANE 280 panels, Re 706,886, M 0, XTR 0.01 both sides, viscous solution</li></ul>
+<p>converged. Alpha 0 from the same run: CL 0, CD 0.01169. XTR 0.0 diverged (NaN) and is not used. Context only: free transition Ncrit 9 gives CL 0.3139, CD 0.00641 (transition 0.51 c top, 0.88 c bottom), so the fully turbulent drag is about twice the free-transition drag at this Re. A code-to-code comparison: U_D is not stated by the source.</p>
+<ul><li><strong>XFOIL provenance.</strong> Ubuntu noble arm64 <code>xfoil_6.99.dfsg+1-3_arm64.deb</code>, SHA-256</li></ul>
+<p><code>dfcd6fab0d4f49522c32ffc0c411f77c409a0f40870e5d1c6e3dab055287ae25</code>, equal to the signed archive index (InRelease: Good signature from Ubuntu Archive Automatic Signing Key (2018)). Unpacked into <code>.tmp-cfd/xfoil</code>, not installed.</p>
+<ul><li><strong>The acceptance line (CFD lens, before the run):</strong> a value outside the band is a finding, not a valid case; the band is</li></ul>
+<p>never widened after the run.</p>
+<h2>y+ (F3)</h2>
+<p>Final y+ on the wall: min 0.092, max 0.924, average 0.375. <code>yPlus.dat</code> (v2512) has no p95 column, so the harvester&#x27;s p95 is the max (0.924): a fail-safe proxy, not a measured p95. The first run (<code>ee51b577</code>, first-cell centre 1.75 um) measured max 1.155, so the centre went to 1.4 um before this run.</p>
+<h2>Resources</h2>
+<p>Solve wall time 260.9 s (one rank); peak RSS (sampler VmHWM): blockMesh 110 MiB, checkMesh 213 MiB, simpleFoam 228 MiB. Mesh step 9.1 s.</p>
+<h2>GPU arms</h2>
+<p><strong>Not measured: the GPU arm did not run.</strong> CPU GAMG stays the default (no arm earned otherwise). Three runs each, 300 iterations, one rank, from the receipt case (scratch script <code>.tmp-cfd/arms/arms.sh</code>, not committed):</p>
+<ul><li>CPU GAMG: 80.3, 79.3, 79.0 s (median 79.3 s). The solver log reads <code>GAMG:  Solving for p</code>. Cl 0.300132 and Cd 0.0122377</li></ul>
+<p>at iteration 300, equal in all three.</p>
+<ul><li>GPU petsc4Foam (cg + jacobi, aijcusparse): all three aborted at the first pressure solve (exit 134) with</li></ul>
+<p><code>FOAM FATAL IO ERROR: Attempt to return stream of primitives from a dictionary entry: matrix</code> in <code>solvers/p/petsc/caching</code>. PETSc initialised (<code>Initializing PETSc... success</code>). The arm script wrote the caching block in a form this libpetscFoam build does not read. Next: write the block in the form the module&#x27;s <code>Caching::init</code> reads (or drop it), confirm the device path from <code>-log_view</code>, then run the three-run comparison.</p>
+<h2>Findings from this run (not fixed here)</h2>
+<ul><li><code>resources.cells</code> and <code>resources.cpuSeconds</code> are 0 in the record (the mesh probe saw 75,078 cells).</li><li>The surface evidence takes the first <code>*.raw</code> at the latest time (<code>p_wing.raw</code>); v2512 writes the wall shear stress in</li></ul>
+<p>its own file (<code>wallShearStress_wing.raw</code>, vector columns), so the evidence says no wall shear stress (fail-safe).</p>
+<ul><li>The converged label does not check <code>ranToIterationLimit</code> (lens M3); here N = 1614 &lt; 6000, so it does not bite.</li><li>The harvester&#x27;s p95 is the max when <code>yPlus.dat</code> has no p95 column (lens M2); a true per-face p95 needs the field.</li></ul></main></body></html>
