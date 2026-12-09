@@ -182,7 +182,8 @@ public sealed record AssistantValidationInput(
     AssistantValidationContext? SetupContext = null,
     string? FallbackText = null,
     IReadOnlyDictionary<string, string>? MySectionDatSnapshots = null,
-    double? HardMaxSpanMeters = null);
+    double? HardMaxSpanMeters = null,
+    bool GuidedSectionCfdCheck = false);
 
 public sealed record AssistantResponseValidation(
     AssistantVerdict Verdict,

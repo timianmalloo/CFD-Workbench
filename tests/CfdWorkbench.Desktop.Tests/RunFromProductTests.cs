@@ -4,6 +4,7 @@ using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Desktop.Assistant;
 using CfdWorkbench.Desktop.CfdRun;
 using CfdWorkbench.Desktop.Shell;
 using static CfdWorkbench.Desktop.Tests.PropertiesViewTests;
@@ -24,10 +25,229 @@ public static class RunFromProductTests
         DesktopChecks.Check("RunFromProduct_Qualified_FactoryBuildsSubstrate_SealedSectionRecord", CheckQualified);
         DesktopChecks.Check("RunArea_SectionRun_ShowsLensLabel_ClCdDeviationFromReference", CheckSectionLabels);
         DesktopChecks.Check("RunArea_ResourcesLine_SecondsShowOneDecimal", CheckResourcesLine);
+        DesktopChecks.Check("GuidedCfdCheck_Refused_ShowsRunRefusal_NoRunRecorded", CheckGuidedRefused);
+        DesktopChecks.Check("GuidedCfdCheck_Qualified_RunAreaFactoryBuilderPipeline_SealedSectionRecord", CheckGuidedQualified);
+        DesktopChecks.Check("GuidedCfdCheck_Result_LensLabelConvergedState_ReferenceOnlyWhenCompared", CheckGuidedResult);
         if (!string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_SMOKE"), "1", StringComparison.Ordinal) || !OperatingSystem.IsWindows())
+        {
             Console.WriteLine("SKIP RunFromProduct_LiveWsl_RunButton_SectionCaseConverges live-wsl-only (set CFDW_LIVE_WSL_SMOKE=1)");
+            Console.WriteLine("SKIP GuidedCfdCheck_LiveWsl_SidebarStep_SectionCaseConverges live-wsl-only (set CFDW_LIVE_WSL_SMOKE=1)");
+        }
         else
+        {
             DesktopChecks.Check("RunFromProduct_LiveWsl_RunButton_SectionCaseConverges", CheckLive);
+            DesktopChecks.Check("GuidedCfdCheck_LiveWsl_SidebarStep_SectionCaseConverges", CheckGuidedLive);
+        }
+    }
+
+    /// <summary>The CAD area with the guided sidebar open on its Guide tab, the Run area bound first (FR-038's CFD step, track R2).</summary>
+    private static (WorkbenchController Controller, ShellHost Host, Window Window, RunWorkspaceView View, GuidedAssistantSidebar Sidebar) OpenGuided()
+    {
+        var (controller, host, window, view) = Open();
+        controller.EnterCad();
+        host.ModelView.ToggleGuidedSidebar();
+        Settle(window);
+        var sidebar = host.ModelView.GuidedSidebar;
+        Need<TabControl>(sidebar, "GuidedTabs").SelectedItem = Need<TabItem>(sidebar, "GuideTab");
+        Settle(window);
+        return (controller, host, window, view, sidebar);
+    }
+
+    /// <summary>The words the CFD step never uses for a 2D-section result (Ruling 317; CFD lens).</summary>
+    private static void RequireHonestWords(string text)
+    {
+        foreach (string banned in new[] { "validated", "verified", "mesh-converged", "Validated", "Verified" })
+            Require(!text.Contains(banned, StringComparison.Ordinal), $"the CFD step says '{banned}': '{text}'");
+        Require(!text.Replace("Not the wing.", "", StringComparison.Ordinal).Contains("wing", StringComparison.OrdinalIgnoreCase),
+            $"the CFD step names the wing: '{text}'");
+    }
+
+    private static string CfdCheckTexts(GuidedAssistantSidebar sidebar) => string.Join(" | ",
+        new[] { "CfdCheckStatusText", "CfdCheckCaseLabelText", "CfdCheckConvergedText", "CfdCheckClText", "CfdCheckCdText" }.Select(name => Text(sidebar, name)));
+
+    private static void CheckGuidedRefused()
+    {
+        var (controller, _, window, view, sidebar) = OpenGuided();
+        try
+        {
+            var factory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing);
+            view.SubstrateFactory = factory;
+            Require(ReferenceEquals(controller.CfdSubstrateFactory, factory), "the Run area and the guided step share the workbench's one factory");
+            sidebar.Refresh();
+            Settle(window);
+            int before = controller.ReadCfdLedger().Runs.Count;
+            int guidedBefore = controller.AssistantComponent.RecentGuidedActions.Count;
+            var button = Need<Button>(sidebar, "CfdCheckButton");
+            Require(button.Content as string == GuidedCopy.CfdCheckButton, $"button: '{button.Content}'");
+            Require(button.IsEnabled, "Run a CFD check sends no model request, so it is offered without a key");
+
+            Click(button);
+            Pump(sidebar.PendingCfdCheck ?? Task.CompletedTask);
+            Settle(window);
+
+            Require(Text(sidebar, "CfdCheckStatusText") == RunCopy.Refusal(CfdSubstrateRefusal.DistroMissing),
+                $"refusal: '{Text(sidebar, "CfdCheckStatusText")}'");
+            Require(factory.CreateCalls == 1, $"the step asks the Run area's factory once (asked {factory.CreateCalls})");
+            Require(controller.ReadCfdLedger().Runs.Count == before, "a refused CFD check records no run");
+            Require(!Need<TextBlock>(sidebar, "CfdCheckCaseLabelText").IsVisible, "no result lines on a refusal");
+            Require(button.IsEnabled, "the step stays offered after a refusal");
+            Require(controller.AssistantComponent.RecentGuidedActions.Count == guidedBefore, "the CFD step makes no guided call");
+            RequireHonestWords(CfdCheckTexts(sidebar));
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+        }
+    }
+
+    private static void CheckGuidedQualified()
+    {
+        var (controller, _, window, view, sidebar) = OpenGuided();
+        try
+        {
+            var substrate = new StagingStubSubstrate();
+            var factory = new StubSubstrateFactory(substrate);
+            view.SubstrateFactory = factory;
+            sidebar.Refresh();
+            Settle(window);
+            int before = controller.ReadCfdLedger().Runs.Count;
+            var button = Need<Button>(sidebar, "CfdCheckButton");
+
+            Click(button);
+            Pump(sidebar.PendingCfdCheck ?? Task.CompletedTask);
+            Settle(window);
+
+            Require(factory.CreateCalls == 1, $"the step builds its substrate through the Run area's factory once (asked {factory.CreateCalls})");
+            Require(substrate.StagedBinary.Contains(SectionCase.DatPath, StringComparer.Ordinal),
+                "the step stages the 2D-section case: constant/section.dat must be staged");
+            var runs = controller.ReadCfdLedger().Runs;
+            Require(runs.Count == before + 1, $"one sealed run record (expected {before + 1}, got {runs.Count})");
+            var record = runs[^1].Run;
+            Require(CfdRunRecords.VerifyRun(record), "the run record must be sealed");
+            Require(record.Section is { Station: "Root" }, $"the record is the root 2D-section case (section: {record.Section?.Station ?? "none"})");
+            Require(record.BackendPin == CfdCaseModels.OpenFoamPin, "the record pins the qualified OpenFOAM build");
+            Require(record.Op == controller.AnalysisOperatingPoint, "the step runs at the Analysis conditions, as Run does");
+
+            string status = Text(sidebar, "CfdCheckStatusText");
+            Require(status == GuidedCopy.CfdCheckFinished(record.RunKey[..12], CfdRunStateMachine.DisplayString(record.CurrentState, record.Events[^1].Reason)),
+                $"finished line: '{status}'");
+            Require(Text(sidebar, "CfdCheckCaseLabelText") == RunCopy.SectionCaseLabel("Root"), $"lens label: '{Text(sidebar, "CfdCheckCaseLabelText")}'");
+            Require(!Need<TextBlock>(sidebar, "CfdCheckConvergedText").IsVisible, "a failed run shows no converged label");
+            Require(!Need<TextBlock>(sidebar, "CfdCheckCdText").IsVisible, "a failed run shows no reference line");
+            Require(button.IsEnabled && !Need<Button>(sidebar, "CfdCheckCancelButton").IsVisible, "the step is idle again");
+            Require(ReferenceEquals(window.FocusManager?.GetFocusedElement(), Need<TextBlock>(sidebar, "CfdCheckStatusText")),
+                "the result is announced by focus on its status line");
+            RequireHonestWords(CfdCheckTexts(sidebar));
+
+            // The result is the Run area's record: the same label on both surfaces.
+            view.RefreshFromController();
+            view.SelectRun(record.RunId);
+            Settle(window);
+            Require(Text(view, "CaseLabelText") == Text(sidebar, "CfdCheckCaseLabelText"), "the Run area and the sidebar label the run alike");
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+        }
+    }
+
+    private static void CheckGuidedResult()
+    {
+        var (controller, _, window, view, sidebar) = OpenGuided();
+        try
+        {
+            var reference = CfdSectionReferences.ExampleRootXfoil;
+            var record = SectionRecord(controller, reference.DatBlake3, cl: 0.32081, cd: 0.012321, wallMs: 260_912);
+            controller.RecordCfdRun(record);
+            sidebar.ShowCfdCheck(new GuidedCfdCheck(null, record));
+            view.RefreshFromController();
+            view.SelectRun(record.RunId);
+            Settle(window);
+            Require(Text(sidebar, "CfdCheckCaseLabelText") == "2D section case - root station, one cell deep, one mesh. Not the wing.",
+                $"lens label: '{Text(sidebar, "CfdCheckCaseLabelText")}'");
+            string converged = Text(sidebar, "CfdCheckConvergedText");
+            Require(converged.StartsWith("Converged: residuals <= ", StringComparison.Ordinal) && converged == Text(view, "ConvergedLabelText"),
+                $"converged label: '{converged}' (Run area '{Text(view, "ConvergedLabelText")}')");
+            Require(Text(sidebar, "CfdCheckClText") == Text(view, "ReferenceClText") &&
+                    Text(sidebar, "CfdCheckClText").StartsWith("Cl 0.32081 · reference 0.3211 (XFOIL 6.99", StringComparison.Ordinal),
+                $"Cl line: '{Text(sidebar, "CfdCheckClText")}'");
+            Require(Text(sidebar, "CfdCheckCdText") == Text(view, "ReferenceCdText") && Need<TextBlock>(sidebar, "CfdCheckCdText").IsVisible,
+                $"Cd line: '{Text(sidebar, "CfdCheckCdText")}'");
+            RequireHonestWords(CfdCheckTexts(sidebar));
+
+            // CFD lens C1: not converged, so no deviation and no converged label.
+            var notMet = SectionRecord(controller, reference.DatBlake3, cl: 0.32081, cd: 0.012321, wallMs: 1000, converged: false);
+            sidebar.ShowCfdCheck(new GuidedCfdCheck(null, notMet));
+            Settle(window);
+            Require(Text(sidebar, "CfdCheckClText") == RunCopy.NotComparedWithReference, $"not-compared line: '{Text(sidebar, "CfdCheckClText")}'");
+            Require(!Need<TextBlock>(sidebar, "CfdCheckCdText").IsVisible, "no Cd deviation line on a run that did not converge");
+            Require(!Need<TextBlock>(sidebar, "CfdCheckConvergedText").IsVisible, "no converged label on a run that did not converge");
+            RequireHonestWords(CfdCheckTexts(sidebar));
+
+            // CFD lens C2: another section has no reference, so no deviation.
+            var other = SectionRecord(controller, new string('9', 64), cl: 0.3, cd: 0.012, wallMs: 1000);
+            sidebar.ShowCfdCheck(new GuidedCfdCheck(null, other));
+            Settle(window);
+            Require(Text(sidebar, "CfdCheckClText") == RunCopy.NoSectionReference, $"no-reference line: '{Text(sidebar, "CfdCheckClText")}'");
+            Require(!Need<TextBlock>(sidebar, "CfdCheckCdText").IsVisible, "no Cd deviation line without a reference");
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// The live guided step: the production factory, the sidebar's real button, the root 2D-section case at 7 m/s and 3 degrees in
+    /// sea water at 15 C (the receipt case). Prints the run's values and the sidebar's lines.
+    /// </summary>
+    private static void CheckGuidedLive()
+    {
+        var (controller, _, window, view, sidebar) = OpenGuided();
+        try
+        {
+            Require(controller.CfdSubstrateFactory is LocalCfdRunSubstrateFactory, "the product default factory must be the production factory");
+            if (Environment.GetEnvironmentVariable("CFDW_LIVE_RUNS_ROOT") is { Length: > 0 } runsRoot)
+                view.SubstrateFactory = new LocalCfdRunSubstrateFactory(runsRoot: runsRoot);
+            controller.SetAnalysisConditions(OperatingPoints.Custom(7.0, 3.0, 0.5),
+                WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg));
+            sidebar.Refresh();
+            Settle(window);
+            int before = controller.ReadCfdLedger().Runs.Count;
+            Click(Need<Button>(sidebar, "CfdCheckButton"));
+            Settle(window);
+            Console.WriteLine("LIVE-GUIDED running-line: " + Text(sidebar, "CfdCheckStatusText"));
+            DesktopChecks.PumpToCompletion(sidebar.PendingCfdCheck ?? Task.CompletedTask, "the guided CFD check", TimeSpan.FromMinutes(40));
+            Settle(window);
+            var runs = controller.ReadCfdLedger().Runs;
+            Require(runs.Count == before + 1, "the live guided step recorded no run");
+            var run = runs[^1].Run;
+            var r = run.ResidualSummary;
+            var comparison = CfdSectionReferences.Compare(run);
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"LIVE-GUIDED runId={run.RunId} runKey={run.RunKey} state={run.CurrentState} lastCode={run.Events[^1].Code} gate={run.MeshGate?.Passed} cells={run.Resources.Cells} wallMs={run.Resources.WallMs:0} clWindow={r?.ClWindowMean:0.######} cdWindow={r?.CdWindowMean:0.########} maxResidualRatio={r?.MaxInitialResidualRatio:0.###e+00} ranToLimit={r?.RanToIterationLimit} sealed={CfdRunRecords.VerifyRun(run)} clDev={comparison?.ClDeviation:+0.0000;-0.0000} cdDev={comparison?.CdDeviation:+0.0000;-0.0000}"));
+            Console.WriteLine("LIVE-GUIDED status: " + Text(sidebar, "CfdCheckStatusText"));
+            Console.WriteLine("LIVE-GUIDED case-label: " + Text(sidebar, "CfdCheckCaseLabelText"));
+            Console.WriteLine("LIVE-GUIDED converged: " + Text(sidebar, "CfdCheckConvergedText"));
+            Console.WriteLine("LIVE-GUIDED cl-line: " + Text(sidebar, "CfdCheckClText"));
+            Console.WriteLine("LIVE-GUIDED cd-line: " + Text(sidebar, "CfdCheckCdText"));
+            Console.WriteLine("LIVE-GUIDED gate-failures: " + string.Join("; ", run.MeshGate?.Failures.Select(f => f.Message) ?? []));
+            Require(run.CurrentState == CfdRunState.Completed, $"the live run must complete (state {run.CurrentState}, {run.Events[^1].Code}: {run.Events[^1].Reason})");
+            Require(run.MeshGate is { Passed: true }, "the live run must pass R1-R5");
+            Require(r is { CriterionMet: true, RanToIterationLimit: false }, "the live run must converge before its iteration limit");
+            Require(CfdRunRecords.VerifyRun(run), "the live record must be sealed");
+            Require(Text(sidebar, "CfdCheckCaseLabelText") == RunCopy.SectionCaseLabel("Root"), "the lens label must show");
+            Require(comparison is { ClInBand: true, CdInBand: true }, "Cl and Cd must sit inside the band fixed before the run");
+            RequireHonestWords(CfdCheckTexts(sidebar));
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+        }
     }
 
     private static (WorkbenchController Controller, ShellHost Host, Window Window, RunWorkspaceView View) Open()

@@ -415,6 +415,8 @@ public sealed class WorkbenchController : IDisposable
     /// <summary>The point freshness compares: the pending point, or one no run can hold while a band input is unreadable.</summary>
     private OperatingPoint ComparedOp => pendingUnreadable ? analysisOp with { Datum = UnreadableDatum } : analysisOp;
     public WaterRecord AnalysisWater => analysisWater;
+
+    public CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrateFactory CfdSubstrateFactory { get; set; } = new CfdWorkbench.Analysis.CfdRun.LocalCfdRunSubstrateFactory();
     public bool AnalysisRunning => analysisCancellation is not null;
     public RunState AnalysisState => AnalysisRunning ? RunState.Running : AnalysisView.State;
 

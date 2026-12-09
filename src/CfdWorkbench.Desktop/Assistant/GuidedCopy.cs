@@ -114,6 +114,10 @@ public static class GuidedCopy
     public const string SeedOptimize = "Seed an optimization";
     public const string ContinueInNotebook = "Continue in Notebook";
 
+    public const string CfdCheckButton = "Run a CFD check";
+
+    public static string CfdCheckFinished(string runKey12, string stateDisplay) => "";
+
     public static string Goal(string summary) => "Goal: " + summary;
 
     public static string CandidatePrompt(string goalSummary) => "Propose a first candidate wing for this brief: " + goalSummary;

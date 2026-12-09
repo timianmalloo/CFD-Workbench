@@ -222,6 +222,10 @@ public partial class GuidedAssistantSidebar : UserControl
     /// <summary>The guided flow in progress (prepare → inline consent → send → show, or an apply), so a check can await it.</summary>
     internal Task? PendingGuided { get; private set; }
 
+    internal Task? PendingCfdCheck { get; private set; }
+
+    internal void ShowCfdCheck(GuidedCfdCheck check) { }
+
     /// <summary>The last save of the tooltips toggle.</summary>
     internal Task? PendingSettingsSave { get; private set; }
 

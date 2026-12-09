@@ -45,6 +45,8 @@ public interface IAssistantHost
 /// <summary>The Analysis area's state for the Tier-0 next-action engine: fresh means its latest run is of the open revision.</summary>
 public sealed record GuidedAnalysisFreshness(bool HasFreshAnalysis, bool HasTakeoffEvaluation, string? LatestRunKey);
 
+public sealed record GuidedCfdCheck(CfdWorkbench.Analysis.CfdRun.CfdSubstrateRefusal? Refusal, CfdWorkbench.Core.CfdRun.CfdRunRecord? Run);
+
 /// <summary>The CAD preview a prompt produced: the gate's result, and the validation input to send with consent (null when blocked).</summary>
 public sealed record CadPreviewPreparation(AssistantPreviewResult Preview, AssistantValidationInput? ValidationInput)
 {

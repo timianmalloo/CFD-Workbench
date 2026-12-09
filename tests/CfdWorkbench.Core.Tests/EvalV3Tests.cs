@@ -38,13 +38,20 @@ internal static class EvalV3Tests
         foreach (var item in suite.Where(i => i.ItemId is "eval-13-guided-cad-edit" or "eval-14-contextual-qa" or "eval-15-guided-loop"))
             Equal(1.00, item.Threshold);
 
-        // One case per FR-038 loop step, in loop order: goal, candidate, CAD edit, re-analysis, optimize seed.
-        var loop = suite.Single(i => i.ItemId == "eval-15-guided-loop").Cases;
-        Equal("c15-loop-goal|c15-loop-candidate|c15-loop-cad-edit|c15-loop-reanalysis|c15-loop-optimize-seed",
+        // One case per FR-038 loop step, in loop order: goal, candidate, CAD edit, re-analysis, CFD check, optimize seed.
+        var loopItem = suite.Single(i => i.ItemId == "eval-15-guided-loop");
+        var loop = loopItem.Cases;
+        Equal("c15-loop-goal|c15-loop-candidate|c15-loop-cad-edit|c15-loop-reanalysis|c15-loop-cfd-check|c15-loop-optimize-seed",
             string.Join("|", loop.Select(c => c.CaseId)));
-        Equal("RequirementDecomp|CandidateIntentDelta|GeometryEdit|AnalysisExplanation|ExperimentConfig",
+        Equal("RequirementDecomp|CandidateIntentDelta|GeometryEdit|AnalysisExplanation|ExperimentConfig|ExperimentConfig",
             string.Join("|", loop.Select(c => c.ProposalKind)));
         Equal(true, loop.All(c => c.ExpectShown));
+        // The CFD step (W6 round 3, track R2): a one-point cfd sweep under the guided 2D-section check, and the title says so.
+        var cfdCheck = Case("c15-loop-cfd-check");
+        Equal(true, cfdCheck.ValidationInput.GuidedSectionCfdCheck);
+        Equal(true, cfdCheck.ExpectedRawResponse.Contains("\"tier\":\"cfd\"", StringComparison.Ordinal));
+        Equal(false, loopItem.Title.Contains("excluded", StringComparison.Ordinal));
+        Equal(true, loopItem.Title.Contains("2D-section CFD check", StringComparison.Ordinal));
 
         // The explanation step and the 4.3 guided CAD edit.
         Equal(AssistantProposalKind.ContextualQa, Case("c14-explanation-step").ProposalKind);
