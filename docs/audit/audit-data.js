@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T17:40:36Z",
+  "generated": "2026-12-09T19:15:34Z",
   "audit": [
     {
       "actor": null,
@@ -50353,6 +50353,35 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-09T17:29:38Z",
       "duration_seconds": 658.0
+    },
+    {
+      "id": "al-01M9E3Q18CXQQWMHJG8RZY003E",
+      "shortname": "join-track-r-run-from-product",
+      "datetime": "2026-12-09T19:15:34Z",
+      "session": "claude-nextwaves-owner",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Track R joined at TRACK-READY ok 61c3d72d (items 1, 2, 4, 5; item 3, the FR-038 CFD step in the guided Assistant, is a follow-up): FR-009 closed - SubstrateOverride replaced by SubstrateFactory (default LocalCfdRunSubstrateFactory; Ruling 320 qualifies the distro from the latest Solver setup survey, the solve banner proves the build); Run builds the root 2D-section case with CfdCaseModels.Section, the CLI's builder; a refusal says why and what to do (COPY-1027..1031). Live run of record 694fec06 from the real Run button: R1-R5 pass, converged at 1614 iterations, sealed; window mean Cl 0.320809 (-0.09 %) and Cd 0.01232117 (+1.33 %) against XFOIL 6.99, inside the lens band; the screen shows 'Not the wing'. CFD lens PASS-WITH-CONDITIONS, C1/C2 closed red first; findings 3 (y+ p95 heading) and 9 ('fully turbulent' label) open. Live check SKIPs by name without CFDW_LIVE_WSL_SMOKE=1. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/w6d-run-from-product/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "W6: a valid case runs through local OpenFOAM from the product",
+      "done_when": "R items 1, 2, 4, 5 met with a live Desktop run of record; ring, readiness and verify gates green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-09T19:04:58Z",
+      "duration_seconds": 636.0
     }
   ],
   "changes": [
@@ -55197,6 +55226,42 @@ window.AUDIT_DATA = {
       "to": "track-e4-guided-finish",
       "kind": "ruling",
       "ref": "req-01M9DVG5KT4PQYEX9G4TNNBC2X",
+      "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9DYG487Y3AA3EXN2QRYE813",
+      "ts": "2026-12-09T17:44:25Z",
+      "from": "track-r-run-from-product",
+      "to": "claude-nextwaves-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9DYG47VC1VSVH5P00RXZ8GW",
+      "session": "track-r-run-from-product"
+    },
+    {
+      "id": "mail-01M9E03XXV277H0QQCNTBNQGQH",
+      "ts": "2026-12-09T18:12:42Z",
+      "from": "track-e5-live-region",
+      "to": "claude-nextwaves-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9E03XXDHBB454Z40WKGWAHR",
+      "session": "track-e5-live-region"
+    },
+    {
+      "id": "mail-01M9E04G7VQGQ09T9KVHFJ62PN",
+      "ts": "2026-12-09T18:13:01Z",
+      "from": "claude-nextwaves-owner",
+      "to": "track-e5-live-region",
+      "kind": "ruling",
+      "ref": "req-01M9E03XXDHBB454Z40WKGWAHR",
+      "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9E0MEWJ4Y518ZQGHQ0YNAE5",
+      "ts": "2026-12-09T18:21:44Z",
+      "from": "claude-nextwaves-owner",
+      "to": "track-r-run-from-product",
+      "kind": "ruling",
+      "ref": "req-01M9DYG47VC1VSVH5P00RXZ8GW",
       "session": "claude-nextwaves-owner"
     }
   ]
