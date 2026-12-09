@@ -70,7 +70,6 @@
             BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="{StaticResource Space2}">
       <TextBlock Text="Preview hidden — Apply or Cancel in CAD" />
     </Border>
-    <assistant:AssistantPromptBar x:Name="CadAssistantBar" IsVisible="False" />
     </StackPanel>
 
     <!-- Main Content Area. Reports go to the shell's status strip (DR-STATUS-1); the model area has no status line. -->
@@ -82,7 +81,8 @@
            or One view. ModelArea.ApplyLayout places the slots; each slot is its view with the label plate over its top-left
            (DR-VIEW-7). The navbar follows the views, over them at the bottom centre and after them in Tab order. -->
       <Border x:Name="PlanContent" IsVisible="False" Background="{DynamicResource CanvasBrush}">
-        <Panel>
+        <Grid ColumnDefinitions="*,Auto">
+        <Panel Grid.Column="0">
         <Grid x:Name="ViewArrangementGrid" ColumnDefinitions="2*,1*" RowDefinitions="*,0"
               ColumnSpacing="{StaticResource ViewGutter}" RowSpacing="{StaticResource ViewGutter}">
           <Border x:Name="PlanFrame" Classes="viewFrame">
@@ -267,6 +267,9 @@
           </StackPanel>
         </Border>
         </Panel>
+        <!-- The guided sidebar (W4, Ruling 311 Q6): the single CAD assistant entry, right of the CAD views. -->
+        <assistant:GuidedAssistantSidebar x:Name="GuidedSidebar" Grid.Column="1" IsVisible="False" />
+        </Grid>
       </Border>
 
       <local:SectionEditorView x:Name="SectionModeEditor" IsVisible="False" />

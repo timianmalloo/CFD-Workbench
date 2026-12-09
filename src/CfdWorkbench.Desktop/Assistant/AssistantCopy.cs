@@ -237,6 +237,12 @@ public static class AssistantCopy
     // COPY-907
     public const string CadEntryTitle = "Describe a change to the shape";
 
+    // The CAD sidebar's submit label, its accessible name and the prompt's watermark (moved verbatim from ModelArea's retired
+    // prompt bar, Ruling 311 Q6; no new copy).
+    public const string CadSubmitLabel = "Preview change";
+    public const string CadSubmitAutomationName = "Preview CAD geometry change";
+    public const string CadPromptWatermark = "Describe a shape change (e.g., narrow tip chord by 2 mm)…";
+
     // COPY-908
     public const string AnalysisEntryTitle = "Ask about this calculation";
 

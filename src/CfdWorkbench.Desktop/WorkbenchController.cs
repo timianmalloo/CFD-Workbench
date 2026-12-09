@@ -317,8 +317,9 @@ public sealed class WorkbenchController : IDisposable
     private AnalysisService analysisService;
     public Sweeps.SweepController Sweeps { get; }
     public Setup.SetupController Setup { get; }
-    public Assistant.AssistantRuntimeHub Assistant { get; }
-    public CfdWorkbench.Core.Assistant.GeometryEditDraftSpec? LastAssistantGeometryEdit { get; private set; }
+    /// <summary>The assistant (W4): hub, CAD apply path and disposal live in the component, not here.</summary>
+    public Assistant.AssistantComponent AssistantComponent { get; }
+    public Assistant.AssistantRuntimeHub Assistant => AssistantComponent.Hub;
     private CancellationTokenSource? analysisCancellation;
     private OperatingPoint analysisOp = OperatingPoints.Custom(5.14, 2, null);
     private bool pendingUnreadable;   // a band input is blank, malformed or refused: the pending point cannot match any run
@@ -1551,9 +1552,7 @@ public sealed class WorkbenchController : IDisposable
         Sweeps.Changed += OnSweepsChanged;
         Setup = new Setup.SetupController(session, OnSetupSeeded);
         Setup.Changed += OnSetupChanged;
-        Assistant = new Assistant.AssistantRuntimeHub(credentialStore, assistantSettingsStore);
-        Assistant.StateChanged += OnAssistantStateChanged;
-        Setup.SetApiKeyAvailable(Assistant.HasApiKey);
+        AssistantComponent = new Assistant.AssistantComponent(new AssistantHost(this), credentialStore, assistantSettingsStore);
         this.sectionAssessmentGate = sectionAssessmentGate;
         this.sectionStepGate = sectionStepGate;
         this.sections = sections ?? App.Sections;
@@ -1561,63 +1560,6 @@ public sealed class WorkbenchController : IDisposable
         this.libraryGate = libraryGate;
     }
 
-    private void OnAssistantStateChanged()
-    {
-        if (disposed) return;
-        Setup.SetApiKeyAvailable(Assistant.HasApiKey);
-    }
-
-    /// <summary>
-    /// What applying <paramref name="draftSpec"/> would commit (FR-002, G7): the bytes
-    /// <see cref="CfdWorkbench.Core.Assistant.AssistantEditPlanner"/> computes from the proposal's base revision, or null when that
-    /// revision is not in this session. Pure; nothing is committed.
-    /// </summary>
-    public CfdWorkbench.Core.Assistant.AssistantEditPlan? PreviewAssistantGeometryEdit(CfdWorkbench.Core.Assistant.GeometryEditDraftSpec draftSpec)
-    {
-        ArgumentNullException.ThrowIfNull(draftSpec);
-        return session.AcceptedSourceOf(draftSpec.BaseAcceptedId) is { } baseBytes
-            ? CfdWorkbench.Core.Assistant.AssistantEditPlanner.Plan(baseBytes, draftSpec)
-            : null;
-    }
-
-    /// <summary>
-    /// Applies a deterministically validated <see cref="CfdWorkbench.Core.Assistant.GeometryEditDraftSpec"/> (AI-07, FR-002): every
-    /// operation or none. The committed bytes are exactly <see cref="PreviewAssistantGeometryEdit"/>'s, as one undo step, after checking that
-    /// <see cref="Inspection"/> still matches <c>BaseAcceptedId</c>. A refused operation refuses the proposal with its typed code.
-    /// </summary>
-    public async Task<CommitOutcome> ApplyAssistantGeometryEditAsync(CfdWorkbench.Core.Assistant.GeometryEditDraftSpec draftSpec)
-    {
-        ArgumentNullException.ThrowIfNull(draftSpec);
-        if (Inspection is null)
-            return new CommitOutcome.Refused("DOC-EMPTY", "Open a foil before applying an assistant geometry edit.");
-        string? currentAccepted = Inspection.Authored.Binding.AcceptedId;
-        if (draftSpec.BaseDriftDetected || !draftSpec.AcceptAllowed ||
-            !string.Equals(currentAccepted, draftSpec.BaseAcceptedId, StringComparison.Ordinal))
-        {
-            return new CommitOutcome.Refused("AI-BASE-DRIFT", CfdWorkbench.Desktop.Assistant.AssistantCopy.BaseRevisionDriftNotice);
-        }
-
-        var outcome = await RunDirectCommandAsync(() =>
-        {
-            var plan = PreviewAssistantGeometryEdit(draftSpec);
-            if (plan is null)
-                throw new ContractError("AI-BASE-DRIFT", CfdWorkbench.Desktop.Assistant.AssistantCopy.BaseRevisionDriftNotice);
-            if (plan.Refused is { } refused)
-            {
-                string which = refused.Index < 0 ? "" : $"Edit {refused.Index + 1} of {draftSpec.Operations.Count} ({refused.Kind}): ";
-                throw new ContractError(refused.RefusalCode!, which + refused.Detail);
-            }
-            string id = session.CommitAssistantEdit(Guid.NewGuid().ToString("D"), draftSpec.BaseAcceptedId, plan.Bytes);
-            return new CommitOutcome.Committed(id, $"Applied assistant geometry edit ({draftSpec.ProposalId}): {plan.Ops.Count} of {draftSpec.Operations.Count} changes.");
-        }, preserveStatusAfterCommit: true);
-
-        if (outcome is CommitOutcome.Committed)
-        {
-            LastAssistantGeometryEdit = draftSpec;
-            Notify();
-        }
-        return outcome;
-    }
     /// <summary>Document, selection, status, estimate and layout changes; the shell rebuilds its panes on each (≈ 25 ms).</summary>
     public event Action? Changed;
 
@@ -5488,8 +5430,7 @@ public sealed class WorkbenchController : IDisposable
         disposed = true;
         Sweeps.Changed -= OnSweepsChanged;
         Setup.Changed -= OnSetupChanged;
-        Assistant.StateChanged -= OnAssistantStateChanged;
-        Assistant.Dispose();
+        AssistantComponent.Dispose();
         Sweeps.CancelRun();
         Sweeps.CancelOptimization();
         sectionBeforeChecking = null;
@@ -5503,5 +5444,21 @@ public sealed class WorkbenchController : IDisposable
         session.Dispose();
         Selection = new Selection.None();
         Estimates = null;
+    }
+
+    /// <summary>What the assistant component may reach in the controller (W4, E row item 1), and nothing more.</summary>
+    private sealed class AssistantHost(WorkbenchController owner) : Assistant.IAssistantHost
+    {
+        public string? CurrentAcceptedId => owner.Inspection?.Authored.Binding.AcceptedId;
+        public byte[]? AcceptedSourceOf(string acceptedId) => owner.session.AcceptedSourceOf(acceptedId);
+        public Task<CommitOutcome> RunCommandAsync(Func<CommitOutcome> command) =>
+            owner.RunDirectCommandAsync(command, preserveStatusAfterCommit: true);
+        public string CommitAssistantEdit(string operationId, string baseAcceptedId, byte[] candidate) =>
+            owner.session.CommitAssistantEdit(operationId, baseAcceptedId, candidate);
+        public void AssistantAvailabilityChanged(bool hasApiKey)
+        {
+            if (!owner.disposed) owner.Setup.SetApiKeyAvailable(hasApiKey);
+        }
+        public void NotifyChanged() => owner.Notify();
     }
 }
