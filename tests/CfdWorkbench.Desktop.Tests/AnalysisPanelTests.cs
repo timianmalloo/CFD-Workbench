@@ -691,7 +691,7 @@ public static class AnalysisPanelTests
     }
 
     /// <summary>A method that solves like the product method, until told to fail with the residual refusal.</summary>
-    private sealed class FlakyMethod(IWingMethod inner) : IWingMethod
+    internal sealed class FlakyMethod(IWingMethod inner) : IWingMethod
     {
         public bool Fail { get; set; }
 

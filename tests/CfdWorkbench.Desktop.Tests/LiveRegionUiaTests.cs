@@ -1,3 +1,5 @@
+using CfdWorkbench.Analysis;
+using CfdWorkbench.Core;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Threading;
@@ -108,12 +110,111 @@ public static class LiveRegionUiaTests
             WaitIdle(host.Controller, (Window)TopLevel.GetTopLevel(host)!);
         }, before: host => host.Controller.Select(new Selection.Foil()), name: "Message_w_tip");
 
+        // Ruling 319, the Properties and section areas of the main window.
+        Shell("Note_", host =>
+        {
+            host.Properties.Bind(host.Controller, host.Controller.Estimates! with { MacMeters = double.NaN });
+            Settle((Window)TopLevel.GetTopLevel(host)!);
+        }, before: host => host.Controller.Select(new Selection.Foil()), name: "Note_wing_0");
+        Shell("RecoveryPanel", host =>
+        {
+            string path = Path.Combine(Path.GetTempPath(), $"cfdw-e6-recovery-{Environment.ProcessId}.cfdw.json");
+            File.Copy(Path.Combine(RepoRoot(), "tests", "CfdWorkbench.Core.Tests", "Fixtures", "m12b", "m12a-rail-recovery.cfdw"), path, overwrite: true);
+            DesktopChecks.PumpToCompletion(host.OpenFileAsync(path), "open the recovery project", TimeSpan.FromSeconds(30));
+            Settle((Window)TopLevel.GetTopLevel(host)!);
+        }, open: false);
+        Shell("PointError_", host =>
+        {
+            var box = Need<TextBox>(host.Points, "PointX_upper_cv-5");
+            box.Text = "abc";
+            Key(box, Avalonia.Input.Key.Enter);
+            if (host.Points.Pending is { } pending) DesktopChecks.PumpToCompletion(pending, "the point commit", TimeSpan.FromSeconds(10));
+            Settle((Window)TopLevel.GetTopLevel(host)!);
+        }, before: EnterSection, name: "PointError_upper_cv-5");
+        Shell("ModeReason", host =>
+        {
+            var point = host.Controller.SectionCurve(SurfaceSide.Upper)!.Points[3];
+            DesktopChecks.PumpToCompletion(host.Controller.ApplySectionStepAsync(
+                new SectionStep.Move(SurfaceSide.Upper, point.Id, point.SpanMeters + .001, point.Ordinate)), "a section step", TimeSpan.FromSeconds(10));
+            var strip = (StackPanel)Named((Window)TopLevel.GetTopLevel(host)!, "StationStrip");
+            ((Button)strip.Children[1]).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Settle((Window)TopLevel.GetTopLevel(host)!);
+        }, before: EnterSection);
+
+        // Ruling 319, the analysis area: a failed evaluation after a completed one, and a bad typed speed.
+        Analysis("PanelErrorText", (host, method) =>
+        {
+            method.Fail = true;
+            EvaluateAt(host, 3);
+        });
+        Analysis("PanelBanner", (host, method) =>
+        {
+            method.Fail = true;
+            EvaluateAt(host, 3);
+        });
+        Analysis("AlertBanner", (host, method) =>
+        {
+            method.Fail = true;
+            EvaluateAt(host, 3);
+        });
+        Analysis("InputError", (host, _) =>
+        {
+            Need<TextBox>(host.ModelView, "SpeedInput").Text = "-5";
+            Settle((Window)TopLevel.GetTopLevel(host)!);
+        });
+
         Window("EndpointErrorText", rig => new Assistant.AssistantSettingsDialog(rig.Controller.Assistant),
             dialog => Need<TextBox>(dialog, "EndpointUrlBox").Text = "http://localhost.evil.com");
         Window("KeyFeedbackText", rig => new Assistant.AssistantSettingsDialog(rig.Controller.Assistant),
             dialog => Need<Button>(dialog, "RemoveKeyButton").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)));
         Window("FindSentence", rig => new Analysis.FindAlphaDialog(rig.Controller, 5.14, _ => { }),
             dialog => DesktopChecks.PumpToCompletion(((Analysis.FindAlphaDialog)dialog).FindAsync(), "an empty Find", TimeSpan.FromSeconds(10)));
+    }
+
+    // An element of the shell in Analysis, over the example evaluated once by a method a row can make fail (the analysis area).
+    private static void Analysis(string element, Action<Shell.ShellHost, AnalysisPanelTests.FlakyMethod> trigger, string? check = null) =>
+        DesktopChecks.Check(Prefix + (check ?? element), () =>
+        {
+            var method = new AnalysisPanelTests.FlakyMethod(new ProductWingMethod(
+                Settings.Default with { NSpanPerHalf = 4, NChord = 1, SectionEtas = null, SectionXs = null }));
+            using var controller = new WorkbenchController(analysisMethod: method);
+            DesktopChecks.PumpToCompletion(controller.OpenExampleAsync(), "open the example", TimeSpan.FromSeconds(30));
+            if (!controller.IsAnalysis) controller.ToggleAnalysis();
+            var host = new Shell.ShellHost(controller);
+            var window = new Window { Content = host, Width = 1280, Height = 800, RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light };
+            try
+            {
+                window.Show();
+                EvaluateAt(host, 2);
+                RequireReaches(window, element, () => Named(window, element), () => trigger(host, method));
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+    // Section mode on the first station, in the Precision workspace (the points pane), as PointsPaneTests' rig does.
+    private static void EnterSection(Shell.ShellHost host)
+    {
+        host.ApplyWorkspace(CfdWorkbench.Persistence.WorkspaceId.Precision);
+        DesktopChecks.PumpToCompletion(host.Controller.EnterSectionAsync(0, EntryOrigin.Properties), "enter the section", TimeSpan.FromSeconds(20));
+        var window = (Window)TopLevel.GetTopLevel(host)!;
+        var start = DateTime.UtcNow;
+        while (host.Controller.Section is { } mode && mode.Draft.StepCount > 0 && mode.Assessment is null && DateTime.UtcNow - start < TimeSpan.FromSeconds(8))
+            Dispatcher.UIThread.RunJobs();
+        Settle(window);
+    }
+
+    private static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string self = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(self)!, "..", ".."));
+
+    private static void EvaluateAt(Shell.ShellHost host, double alpha)
+    {
+        var task = host.Controller.EvaluateAnalysisAsync(OperatingPoints.Custom(5.14, alpha, null), host.Controller.AnalysisWater);
+        DesktopChecks.PumpToCompletion(task, "evaluate", TimeSpan.FromSeconds(60));
+        host.RefreshPanes();
+        Settle((Window)TopLevel.GetTopLevel(host)!);
     }
 
     // An element of the main window, over the example foil in CAD.
