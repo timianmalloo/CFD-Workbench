@@ -118,7 +118,7 @@ public static class LiveRegionUiaTests
         }, before: host => host.Controller.Select(new Selection.Foil()), name: "Note_wing_0");
         Shell("RecoveryPanel", host =>
         {
-            string path = Path.Combine(Path.GetTempPath(), $"cfdw-e6-recovery-{Environment.ProcessId}.cfdw.json");
+            string path = Path.Combine(TestTemp.NewDirectory("cfdw-e6-recovery"), "rail-recovery.cfdw.json");
             File.Copy(Path.Combine(RepoRoot(), "tests", "CfdWorkbench.Core.Tests", "Fixtures", "m12b", "m12a-rail-recovery.cfdw"), path, overwrite: true);
             DesktopChecks.PumpToCompletion(host.OpenFileAsync(path), "open the recovery project", TimeSpan.FromSeconds(30));
             Settle((Window)TopLevel.GetTopLevel(host)!);
@@ -243,7 +243,7 @@ public static class LiveRegionUiaTests
         });
         Window("FailureText", rig => new ExportDialog(ExportTests.Session(rig.Controller)), dialog =>
         {
-            string gone = Path.Combine(Path.GetTempPath(), $"cfdw-e6-gone-{Environment.ProcessId}", "missing", "x.dat");
+            string gone = Path.Combine(TestTemp.NewDirectory("cfdw-e6-export"), "missing", "x.dat");
             DesktopChecks.PumpToCompletion(((ExportDialog)dialog).ExportAsync((_, _) => Task.FromResult<string?>(gone)), "an export", TimeSpan.FromSeconds(20));
         });
 
