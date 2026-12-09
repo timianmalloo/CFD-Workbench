@@ -127,6 +127,7 @@ public partial class GuidedAssistantSidebar : UserControl
                 preparation.Preview.Prepared!,
                 preparation.ValidationInput!,
                 currentAcceptedIdProvider: () => assistant.CurrentAcceptedId,
+                planGeometryEdit: assistant.PreviewGeometryEdit,
                 onRefreshOverCurrentRevision: async () =>
                 {
                     var next = await assistant.PrepareCadPreviewAsync(prompt);

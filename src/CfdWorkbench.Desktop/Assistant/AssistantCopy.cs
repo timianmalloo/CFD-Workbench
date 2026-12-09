@@ -301,6 +301,32 @@ public static class AssistantCopy
 }
 
 /// <summary>Structured wrapped provenance row for <see cref="AssistantConsentPreviewDialog"/> (R2-11, C6).</summary>
+/// <summary>
+/// One edit in the consent preview, marked with what Apply will do with it (W4 item 7). <see cref="From"/> reads the planner's
+/// outcomes: it stops at the first refusal, so the edits after it are "not checked", never "will apply".
+/// </summary>
+public sealed record ConsentOpRowItem(string Mark, string Edit, string Detail)
+{
+    public static IReadOnlyList<ConsentOpRowItem> From(GeometryEditDraftSpec edit, AssistantEditPlan plan)
+    {
+        var rows = new List<ConsentOpRowItem>(edit.Operations.Count);
+        for (int index = 0; index < edit.Operations.Count; index++)
+        {
+            string label = $"Edit {index + 1} of {edit.Operations.Count} ({edit.Operations[index].Kind})";
+            var outcome = plan.Ops.FirstOrDefault(op => op.Index == index);
+            rows.Add(outcome switch
+            {
+                null => new(AssistantCopy.ConsentOpNotChecked, label, ""),
+                { Applied: true } => new(AssistantCopy.ConsentOpWillApply, label, outcome.Detail),
+                _ => new(AssistantCopy.ConsentOpWillBeRefused, label, $"{outcome.Detail} ({outcome.RefusalCode})")
+            });
+        }
+        return rows;
+    }
+
+    public override string ToString() => Detail.Length == 0 ? $"[{Mark}] {Edit}" : $"[{Mark}] {Edit}: {Detail}";
+}
+
 public sealed record ProvenanceRowItem(
     string Tag,
     string FieldName,

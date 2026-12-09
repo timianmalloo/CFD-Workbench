@@ -23,6 +23,7 @@ public partial class AssistantConsentPreviewDialog : Window
     private readonly Func<string?>? currentAcceptedIdProvider;
     private readonly Func<WhatIfOffer, Task>? onWhatIfRecompute;
     private readonly Func<Task<(PreparedAssistantCall Prepared, AssistantValidationInput ValidationInput)?>>? onRefreshOverCurrentRevision;
+    private readonly Func<GeometryEditDraftSpec, AssistantEditPlan?>? planGeometryEdit;
     private CancellationTokenSource? activeSendCts;
     private bool sent;
     private bool busy;
@@ -44,8 +45,10 @@ public partial class AssistantConsentPreviewDialog : Window
         Func<AssistantValidationInput>? refreshValidationInput = null,
         Func<string?>? currentAcceptedIdProvider = null,
         Func<WhatIfOffer, Task>? onWhatIfRecompute = null,
-        Func<Task<(PreparedAssistantCall Prepared, AssistantValidationInput ValidationInput)?>>? onRefreshOverCurrentRevision = null)
+        Func<Task<(PreparedAssistantCall Prepared, AssistantValidationInput ValidationInput)?>>? onRefreshOverCurrentRevision = null,
+        Func<GeometryEditDraftSpec, AssistantEditPlan?>? planGeometryEdit = null)
     {
+        this.planGeometryEdit = planGeometryEdit;
         this.hub = hub ?? throw new ArgumentNullException(nameof(hub));
         this.prepared = prepared ?? throw new ArgumentNullException(nameof(prepared));
         this.validationInput = validationInput ?? throw new ArgumentNullException(nameof(validationInput));
@@ -58,6 +61,7 @@ public partial class AssistantConsentPreviewDialog : Window
         Icon = App.AppIcon;
         SendButton.Content = AssistantCopy.SendToModelButton;
         AcceptButton.Content = AssistantCopy.AcceptProposalButton;
+        OpOutcomeHeadingText.Text = AssistantCopy.ConsentOpsHeading;
         CancelButton.Content = AssistantCopy.CancelConsentButton;
         RefreshBaseButton.Content = AssistantCopy.RefreshBaseButton;
         RetryButton.Content = AssistantCopy.RetryButton;
@@ -329,9 +333,11 @@ public partial class AssistantConsentPreviewDialog : Window
             ProposalCitationsText.IsVisible = false;
             WhatIfRecomputeButton.IsVisible = false;
             ProvenanceCard.IsVisible = false;
+            OpOutcomeCard.IsVisible = false;
             SetAcceptEnabled(false);
             return;
         }
+        OpOutcomeCard.IsVisible = false;
 
         var val = result.Validation;
         if (val.Verdict == AssistantVerdict.Refused)
@@ -366,7 +372,8 @@ public partial class AssistantConsentPreviewDialog : Window
             ProposalSummaryText.Text = string.IsNullOrWhiteSpace(val.DisplayText) ? val.Message : val.DisplayText;
             bool drifted = IsBaseDrifted(val.GeometryEdit);
             ShowBaseDrift(drifted);
-            SetAcceptEnabled(!drifted);
+            bool applyWouldRefuse = !drifted && RenderOpOutcomes(val.GeometryEdit);
+            SetAcceptEnabled(!drifted && !applyWouldRefuse);
         }
 
         if (val.Citations.Count > 0)
@@ -428,6 +435,23 @@ public partial class AssistantConsentPreviewDialog : Window
         }
 
         return new ProvenanceRowItem(tag, p.FieldName, changeDisplay, p.Reason);
+    }
+
+    /// <summary>
+    /// Marks what the apply will do with each edit (W4 item 7): the planner runs on the proposal's base, exactly as Apply will, so a
+    /// refusal shows before Accept instead of after it. Returns true when the apply would refuse the proposal. With no planner (the
+    /// non-CAD areas) or no geometry edit, the card stays hidden.
+    /// </summary>
+    private bool RenderOpOutcomes(GeometryEditDraftSpec? edit)
+    {
+        if (edit is null || planGeometryEdit?.Invoke(edit) is not { } plan) return false;
+        OpOutcomeList.ItemsSource = ConsentOpRowItem.From(edit, plan);
+        OpOutcomeSummaryText.Text = plan.Refused is { Index: >= 0 } refused
+            ? AssistantCopy.ConsentOpsRefusedSummary(refused.Index + 1, edit.Operations.Count)
+            : "";
+        OpOutcomeSummaryText.IsVisible = !plan.Admitted;
+        OpOutcomeCard.IsVisible = true;
+        return !plan.Admitted;
     }
 
     private bool IsBaseDrifted(GeometryEditDraftSpec? edit)

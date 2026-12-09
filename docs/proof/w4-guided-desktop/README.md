@@ -23,10 +23,10 @@ Each row is a check, the commit where it was red, the red line, and the commit w
 
 | check | red commit | red line | green commit |
 |---|---|---|---|
-| `GuidedE_AssistantComponent_OwnsHubApplyPathAndDisposal_NoPartialController` | `1612f961` | `FAIL ... the controller still owns assistant members: get_LastAssistantGeometryEdit, ..., OnAssistantStateChanged, PreviewAssistantGeometryEdit, ApplyAssistantGeometryEditAsync` | the items 1-2 green commit (see git log) |
-| `GuidedE_SingleCadEntryPoint_SidebarNotPromptBar_NoKeyCard` | `1612f961` | `FAIL ... the model area still hosts a CAD prompt bar: CadAssistantBar` | the items 1-2 green commit (see git log) |
-| `GuidedE_ConsentPreview_MarksOpsTheApplyWillRefuse_AcceptDisabled_BytesKept` | (red 2 commit) | `FAIL ... the consent preview lists 0 ops (card visible: False), not 3` | pending |
-| `GuidedE_SidebarPrompt_ConsentMarksApply_Accept_AppliesOneUndoStep` | (red 2 commit) | `FAIL ... the one admitted op is not marked 'will apply': ` | pending |
+| `GuidedE_AssistantComponent_OwnsHubApplyPathAndDisposal_NoPartialController` | `1612f961` | `FAIL ... the controller still owns assistant members: get_LastAssistantGeometryEdit, ..., OnAssistantStateChanged, PreviewAssistantGeometryEdit, ApplyAssistantGeometryEditAsync` | `c2c01d2c` |
+| `GuidedE_SingleCadEntryPoint_SidebarNotPromptBar_NoKeyCard` | `1612f961` | `FAIL ... the model area still hosts a CAD prompt bar: CadAssistantBar` | `c2c01d2c` |
+| `GuidedE_ConsentPreview_MarksOpsTheApplyWillRefuse_AcceptDisabled_BytesKept` | `0063d2ea` | `FAIL ... the consent preview lists 0 ops (card visible: False), not 3` | the item 7 green commit (see git log) |
+| `GuidedE_SidebarPrompt_ConsentMarksApply_Accept_AppliesOneUndoStep` | `0063d2ea` | `FAIL ... the one admitted op is not marked 'will apply': ` | the item 7 green commit (see git log) |
 
 ## Item 1: the assistant leaves the controller (H7)
 
@@ -52,3 +52,9 @@ The CAD prompt bar (`ModelArea.CadAssistantBar`) and its submit handler are gone
 | `AiApply_*` (5 checks) | `controller.ApplyAssistantGeometryEditAsync`, `ModelArea.AssistantApplyFeedback` | same checks, on `controller.AssistantComponent.ApplyGeometryEditAsync` and `AssistantComponent.ApplyFeedback` |
 
 `AssistantPromptBar` the type stays: the Analysis (AI-08) and Experiment (AI-09) areas still use it. Q6 retires the *CAD* bar; the E row's 'AssistantPromptBar.* is deleted' would also remove those two areas' entries, which is outside Q6. This is raised to the owner as a decision request.
+
+## Item 7: the consent preview marks the edits the apply will refuse
+
+The sidebar passes `AssistantComponent.PreviewGeometryEdit` to the consent dialog, which runs the planner on the proposal's base exactly as Apply will. Each edit is marked *Will apply*, *Will be refused* (with the detail and typed code) or *Not checked* (after the first refusal, where the planner stops). When the apply would refuse, a summary names the edit and Accept is disabled. On main the same three-edit reply left Accept enabled and the refusal appeared only after Accept. New copy COPY-988..992 (provisional ids, see the seam request on COPY ids).
+
+Both checks drive the real sidebar and the real dialog through `tests/Shared/LoopbackServer.cs` with committed authored replies under `tests/fixtures/assistant-replies/desktop/`. They are not story certificates: their receipt is seeded with main's `SeedPassingLiveReceiptAsync`, which H6 forbids for story checks.
