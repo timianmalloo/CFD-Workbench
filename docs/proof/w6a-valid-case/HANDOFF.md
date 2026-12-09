@@ -12,13 +12,49 @@ links:
   - { to: rulings, rel: depends-on }
 review-by: "2027-01-08"
 summary: >-
-  Handoff for track C and C2 (session track-c-openfoam). C2 built the branch, made Core, Analysis and Cli green with the
-  live WSL checks, and ran the valid case once through the pipeline (run c0e1bcb6): it failed the mesh gate as predicted
-  (snappyHexMesh, mean 1.01 of 20 layers). The CFD lens recommends the Gmsh route with gate rules R1-R5; decision
-  request req-01M9CDRATACFW5RXE9S364ZAEM waits on the owner.
+  Handoff for track C and C2 (session track-c-openfoam). Ruling 315's gate rules R1-R5 are in MeshGateEvaluator, red
+  first, with the CFD lens's review findings F1, F2 and F4 fixed. Route (e) cfMesh ran three configurations through the
+  pipeline; none passes the amended gate (inverted cells, then a stopped mesher, then missing trailing-edge layers).
+  Route (b) Gmsh is next and not started: the session budget ran out. No valid case, so the GPU arms are not measured.
 ---
 
 # W6a track C handoff
+
+## Track C2 phase 2: Ruling 315 (2026-12-09, session track-c-openfoam)
+
+**Result first.** The amended gate is in and green. No cfMesh configuration passes it. Route (b) is next; it is not
+started because this session's 150-call budget ran out. Exit items 4-7 stay open.
+
+**Gate (R1-R5), red then green.**
+- a860fe97 (red): `FAIL MeshGate_R1 ... the failed-check count is recorded, not gated: expected True; actual False`;
+  `FAIL MeshGate_R2 ... the determinant is reported, not gated`; `FAIL MeshGate_R3 ... no region measured fails`;
+  `FAIL MeshGate_R5 ... unmeasured geometry fails closed`. 212c622e: the same checks PASS.
+- Lens review (cfd-numerical-verification-expert, PASS-WITH-CONDITIONS): F1 an unknown checkMesh failure passed;
+  F2 R4 used the column's average ratio; F4 NaN broke the record. Red on fbc37b34, green on 9666bdb7: only the
+  small-determinant and concave-cell checks are report-only; R4 is each column's largest adjacent ratio; an unmeasured
+  value is null in the record, never NaN. F3 (first-layer height or stationary y+ before any label) is enforced at the
+  label review, not in the mesh gate. The lens's 1.5 ceiling on the maximum ratio is not adopted: no ruling.
+- The record's determinant fields are null and `determinantSplit` reads "not computed" when the field is absent.
+
+**Route (e) cfMesh: three configurations, all fail.** Records under `.tmp-cfd/` (git-ignored; host banner).
+
+| Config | Run id | What happened |
+|---|---|---|
+| 1 | ba021284-02f1-4ca8-882f-a1fedc3a5f06 | Meshed (392 s, 2.2 GB); checkMesh refused `symmetryPlane` (normal 1e-7 off). Wiring defect, fixed (4c5a5af7 red, 9666bdb7). |
+| 1 (rerun) | b3698f67-ecde-4d30-9356-62efd1817fd0 | 2,327,908 cells; 1497 negative-volume cells, 11,414 inverted face pyramids, non-ortho 175.1, skewness 5727. The record said "not observed": parser defect, fixed (c75b37b3 red, e72337b0). |
+| 2 | 43f3fa05-9b8f-4531-9eb9-7db53d75219d | `enforceGeometryConstraints 1`: cartesianMesh stopped ("Meshing process terminated!"), exit 0, intermediate mesh. Gate FAIL (min volume -1.05e-10, non-ortho 151.5). Exit-0 stop is now CFD-MESH-FAILED (e90e8abc red, 39c76e28). |
+| 3 | (no record) | Layers untangled and optimised. The CLI died in PolyMeshProbe (cfMesh pads `neighbour` with -1) and wrote no record; fixed (f30d9555 red, 0ea9c655). |
+| 3 (rerun) | d20b202a-5d6f-4e4e-87bd-b52c0684000d | MESH-GATE-FAIL. R1: min volume -2.42e-10, 12,779 inverted faces, 8 non-report-only failed checks, face weight 5.2e-5, non-ortho 178.2, skewness 15,819. R2: split computed, layer min 2.89e-12, core 3.67e-12. R3: 20+ 0.970 (pass), **10+ 0.971 (needs 1.0)**; regions LE 1.000, **TE 0.575**, **tip 0.977**, root 1.000 (10+). R4: **ratio p95 6.32 (limit 1.2)**. R5: area -0.84 %, box 0.11 mm (pass). First layer median 5.0e-6 m. |
+
+- Every keyword in the meshDict was read from v2512's `libmeshLibrary.so`; `symmetryPlaneLayerTopology` is not in it.
+- Finding (Flagged): in run b3698f67 the symmetry patch reaches y = 0.58 mm. The `symmetry` constraint accepts that;
+  no R1-R5 rule measures symmetry-plane flatness. Raise with the lens before any label.
+
+**Route (b) Gmsh: next, not started.** `apt-cache policy gmsh` in `cfdw-openfoam2512-arm64`: candidate
+`4.12.1+ds1-1.1build2` from `ports.ubuntu.com noble/universe arm64` (not installed). Steps: install from the signed noble
+archive and record the version and signature; emit a `.geo` with a boundary-layer field (20 layers at 1.18, first cell
+centre 2.5 um) on the wing and a tetrahedral core; add `gmsh` and `gmshToFoam` to the launcher allow-list with a
+security note in ADR-0014; up to the gate. If (b) fails: a new decision request with these measurements (fallback (d)).
 
 ## Track C2 state (2026-12-09, session track-c-openfoam, resumed)
 

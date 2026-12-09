@@ -842,7 +842,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8352d43a8517c1b755e1291306486113c6be8eeddd7cf870a81887639ba7a646"
+      "sourceSha256": "364084a65d031221a626df074478e27974e3b02460873426fdb1d6cc1a4d0005"
     },
     {
       "id": "adr-application-project-contract",
@@ -23382,7 +23382,7 @@ window.DOCS_INDEX = {
       "phase": "W6a groundwork (Ruling 309 D2, Ruling 310 D1 and D6)",
       "reviewBy": "2027-01-08",
       "reviewSuggested": [],
-      "summary": "Handoff for track C and C2 (session track-c-openfoam). C2 built the branch, made Core, Analysis and Cli green with the live WSL checks, and ran the valid case once through the pipeline (run c0e1bcb6): it failed the mesh gate as predicted (snappyHexMesh, mean 1.01 of 20 layers). The CFD lens recommends the Gmsh route with gate rules R1-R5; decision request req-01M9CDRATACFW5RXE9S364ZAEM waits on the owner.",
+      "summary": "Handoff for track C and C2 (session track-c-openfoam). Ruling 315's gate rules R1-R5 are in MeshGateEvaluator, red first, with the CFD lens's review findings F1, F2 and F4 fixed. Route (e) cfMesh ran three configurations through the pipeline; none passes the amended gate (inverted cells, then a stopped mesher, then missing trailing-edge layers). Route (b) Gmsh is next and not started: the session budget ran out. No valid case, so the GPU arms are not measured.",
       "tags": [
         "w6a",
         "openfoam",
@@ -23406,7 +23406,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2d59cbf52948f09ddce1339d274641f3de8e260f6e8515466f9266ad0ebf1bdc"
+      "sourceSha256": "f28f368e5b3e268dea94c12cfc7838760646aef7686f85ff7cda60812630bdc5"
     },
     {
       "id": "proof-wdf-red-first",
@@ -29025,5 +29025,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "05ab19e7dbb0af1f9bb34eddf01f263aea37ad67122ab712248d484a286dae44"
+  "graphSha256": "dabbbfed2c0826d48ea6f9e5b32dc9095fa9c29cf81b989c5eeda4a7e1675edc"
 };
