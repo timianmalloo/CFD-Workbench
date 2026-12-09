@@ -879,7 +879,7 @@ window.DOCS_INDEX = {
           "reason": "Ruling 15 clarifies diagnostic phase when numeric range depends on a trusted unit and role binding; review citations without changing accepted syntax."
         }
       ],
-      "summary": "Selects C#/.NET with Avalonia for the conditional offline native milestone after actual candidate spikes. Retains lossless source snapshots and append-only project facts without a database or editable AST shadow; Owner Ruling 13 accepts the direction; named cross-platform/numerical/persistence product gates remain required.",
+      "summary": "Selects C#/.NET with Avalonia for the conditional offline native milestone after actual candidate spikes. Retains lossless source snapshots and append-only project facts without a database or editable AST shadow; Owner Ruling 13 accepts the direction; named Windows x64 and ARM64, numerical and persistence product gates remain required.",
       "tags": [
         "adr",
         "native",
@@ -905,7 +905,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "57e116b45799a3978fab1fe1499b2458fddfe130ca532ebaf31b33b39f457cc5"
+      "sourceSha256": "786d473b0462a68f1ffa31096d016854527370d6dfe73661d07bb7fdf0ba7197"
     },
     {
       "id": "adr-foildsl-authority",
@@ -6919,7 +6919,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "831655620a081b33b3ad0ff0f49d654d2e7ef694dcaaa353f466d1adc51b74cf"
+      "sourceSha256": "2b8da26eacaa535c30cc987f6fe28f8be72700cab6ba0ab594c68d551bc767a5"
     },
     {
       "id": "domain-experts",
@@ -23272,6 +23272,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "198c132184542d7a2145a5400e32cdd1929c9d8c6636340649ec4f2235ba3b0b"
     },
     {
+      "id": "proof-w0-windows-only",
+      "path": "docs/proof/w0-windows-only/README.md",
+      "title": "W0 track A: Windows x64 and ARM64 only, FR-008 publish, FR-019 wheel rule",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-a-windows-only",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "The macOS scan and its allowlist, the win-x64 and win-arm64 publish smoke, and the FR-019 trackpad-versus-wheel rule with its residual risk.",
+      "tags": [
+        "windows",
+        "arm64",
+        "fr-008",
+        "fr-019"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "1569ddaacd9bac48b1fc276573a97ff3375015006a8fd71607ccda2e1aa3094f"
+    },
+    {
       "id": "proof-wdf-red-first",
       "path": "docs/proof/wdf/red-first.md",
       "title": "WDF: red-first record for the Windows fractional-scale fixes",
@@ -28888,5 +28914,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "d536c480f255ca01e81417c1c44dcacaa0d8db6f9d29c3b67d1141c6cdcd29a2"
+  "graphSha256": "1b48026a7b78bb8459a559331ab2116e045bcdd1841c0b8870a492c8a2908298"
 };
