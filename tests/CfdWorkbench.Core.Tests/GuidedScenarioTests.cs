@@ -12,9 +12,9 @@ namespace CfdWorkbench.Core.Tests;
 /// </summary>
 internal static class GuidedScenarioTests
 {
-    internal const string FixturePath = "tests/fixtures/foil/guided-baseline-4.3.foil";
-    private const string ExamplePath = "src/CfdWorkbench.Desktop/Assets/example.foil";
-    private const string Foil41Path = "docs/examples/foildsl/foil-41-four-rail.foil";
+    internal static readonly string FixturePath = Path.Combine(PlacementTests.RepoRoot(), "tests", "fixtures", "foil", "guided-baseline-4.3.foil");
+    private static readonly string ExamplePath = Path.Combine(PlacementTests.RepoRoot(), "src", "CfdWorkbench.Desktop", "Assets", "example.foil");
+    private static readonly string Foil41Path = Path.Combine(PlacementTests.RepoRoot(), "docs", "examples", "foildsl", "foil-41-four-rail.foil");
     private const string Profile = "cfdw-dw-105";
     private static readonly StationGrid FastGrid = new(17, 201);
 
