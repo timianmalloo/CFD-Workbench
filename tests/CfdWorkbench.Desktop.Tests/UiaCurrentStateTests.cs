@@ -15,7 +15,7 @@ namespace CfdWorkbench.Desktop.Tests;
 /// </summary>
 public static unsafe class UiaCurrentStateTests
 {
-    public const string ReaderMode = "--uia-read";
+    public const string ReaderMode = "--uia-read-probe";   // "-probe": SelfLaunch runs it bare under a child wrapper, so the reader pid is the reader
     private const string Current = "current";
     private const int MaxDepth = 256, MaxElements = 20_000;
 
@@ -100,12 +100,10 @@ public static unsafe class UiaCurrentStateTests
 
     private static (IReadOnlyList<ReadNode> Nodes, int ReaderPid) ReadOutOfProcess(IntPtr hwnd)
     {
-        var start = new ProcessStartInfo(Environment.ProcessPath!, ["--harness", ReaderMode, hwnd.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture)])
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
+        var start = SelfLaunch.StartInfo(ReaderMode);
+        start.ArgumentList.Add(hwnd.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture));
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
         start.Environment.Remove("CFD_TEST_ONLY");
         string output = "", error = "";
         int exit = -1, pid = 0;
