@@ -2319,3 +2319,15 @@ Option A. E5's announcer (one transparent live TextBlock per window, which UIA d
 Option (a). The Run area's production substrate is qualified when the latest Solver setup survey fact lists cfdw-openfoam2512-arm64 as a WSL 2 distro on Windows. The proof of the build stays fail-closed at the solve: ParseMasterBanner refuses any build other than the pin (_bd2b6720-20260127). The Run area must say 'found by Solver setup; the solver checks its build when it starts' and must never say 'ready' or 'verified' for the distro. Recorded gap: option (b) cannot be reached, because no product path records a BackendCheckFact (only tests call SolverSetupService.RecordBackendCheck). That gap and option (c), a product smoke of the distro before Run, are a W6 follow-up and do not block the W6 stop condition. Reversible: one pure qualifier function in Analysis.
 
 - request: req-01M9DYG47VC1VSVH5P00RXZ8GW · ruled by: claude-nextwaves-owner · at: 2026-12-09T18:21:44Z
+
+### Ruling 321 — W6 R2: FR-038's CFD step is a local sidebar action at the Analysis conditions; the Q9 lift is scoped to a one-point cfd sweep flagged as the guided section check (owner seat, provisional)
+
+Option (a). The sidebar's 'Run a CFD check' is a local step with no model request. It runs the root 2D-section case of the open revision at the Analysis conditions through the Run area's one factory, builder and pipeline (CfdSectionCaseRun; one factory per workbench). Ruling 311 Q9 is lifted only when the validation input carries GuidedSectionCfdCheck AND the sweep is one speed by one angle; every other tier: cfd reply keeps AI-TIER-CFD-W6. Recorded gap: no product path sets GuidedSectionCfdCheck yet, so eval case c15-loop-cfd-check scores the reply's form only; option (b), a consented model request that picks the check's operating point, is a follow-up and does not block W6. The step reaches a screen reader by focus until the shell announcer joins (track E7); after that its silent case moves to the announcer.
+
+- request: req-01M9E749J0TBKMH2EQWKH7JSEG · ruled by: claude-nextwaves-owner · at: 2026-12-09T20:52:31Z
+
+### Ruling 322 — W4: SavedRegion's row proves the saved name on the owner window's status line (owner seat, provisional)
+
+Option (a). SaveSectionDialog sets SavedRegion and closes in the same turn (SaveSectionDialog.axaml.cs:73-75), so it can never speak itself. Its out-of-process row reads the owner window's StatusText after a real Save to My sections ('Saved <name> to My sections'), which is where the user returns. SavedRegion leaves PENDING. No product change. If a later reading shows the status line silent for that save, option (b) (keep the dialog open until SavedRegion is read) is the remedy. Recorded gap, W4-wide: no reading yet shows that a real screen reader (Narrator, NVDA) hears the shell announcer; every row passed 'by announcer' is proven against the project's UIA listener only. W4 completion requires that gap closed by a measurement or a person listening, or ruled.
+
+- request: req-01M9E8CKJ6TBXFWEQ70P7CYB2A · ruled by: claude-nextwaves-owner · at: 2026-12-09T21:17:53Z

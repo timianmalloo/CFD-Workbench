@@ -6,8 +6,11 @@ using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CfdWorkbench.Analysis.Assistant;
+using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Desktop.CfdRun;
 
 namespace CfdWorkbench.Desktop.Assistant;
 
@@ -33,6 +36,8 @@ public partial class GuidedAssistantSidebar : UserControl
     private string? tooltipReturnFocus;   // a hint button's name: the hint list may be rebuilt while the card is open
     private Control? flowOrigin;          // where focus returns when a flow ends without a result to focus (WCAG 2.4.3)
     private readonly List<string> trend = [];
+    private CancellationTokenSource? cfdCheckCts;   // non-null while FR-038's CFD check runs
+    private CfdRunRecord? shownCfdRun;              // the run the CFD check's lines show
 
     public event Action? ConfigureKeyRequested;
 
@@ -93,6 +98,15 @@ public partial class GuidedAssistantSidebar : UserControl
         SetGoalButton.Content = GuidedCopy.SetGoal;
         ProposeCandidateButton.Content = GuidedCopy.ProposeCandidate;
         SeedOptimizeButton.Content = GuidedCopy.SeedOptimize;
+        CfdCheckButton.Content = GuidedCopy.CfdCheckButton;
+        ToolTip.SetTip(CfdCheckButton, GuidedCopy.CfdCheckHelp);
+        AutomationProperties.SetHelpText(CfdCheckButton, GuidedCopy.CfdCheckHelp);
+        ToolTip.SetShowOnDisabled(CfdCheckButton, true);   // the help says why the step is off without a foil
+        AutomationProperties.SetHelpText(CfdCheckCancelButton, GuidedCopy.CfdCheckRunning);
+        CfdCheckCancelButton.Content = RunCopy.CancelButton;
+        AutomationProperties.SetName(CfdCheckCancelButton, GuidedCopy.CfdCheckCancelName);
+        CfdCheckButton.Click += (_, _) => StartCfdCheck();
+        CfdCheckCancelButton.Click += (_, _) => CancelCfdCheck();
         ContinueInNotebookButton.Content = GuidedCopy.ContinueInNotebook;
 
         SetGoalButton.Click += (_, _) =>
@@ -222,6 +236,9 @@ public partial class GuidedAssistantSidebar : UserControl
     /// <summary>The guided flow in progress (prepare → inline consent → send → show, or an apply), so a check can await it.</summary>
     internal Task? PendingGuided { get; private set; }
 
+    /// <summary>The CFD check in progress (null before the first), so a check can wait for it.</summary>
+    internal Task? PendingCfdCheck { get; private set; }
+
     /// <summary>The last save of the tooltips toggle.</summary>
     internal Task? PendingSettingsSave { get; private set; }
 
@@ -230,7 +247,11 @@ public partial class GuidedAssistantSidebar : UserControl
 
     public void Bind(AssistantComponent? assistant)
     {
-        if (!ReferenceEquals(component, assistant)) ClearPreview();
+        if (!ReferenceEquals(component, assistant))
+        {
+            ClearPreview();
+            CancelCfdCheck();   // a check never reports into another workbench's sidebar
+        }
         component = assistant;
         guideKey = null;
         Refresh();
@@ -262,6 +283,15 @@ public partial class GuidedAssistantSidebar : UserControl
         SetGoalButton.IsEnabled = guided && !busy;
         ProposeCandidateButton.IsEnabled = guided && !busy && goalSummary is not null;
         SeedOptimizeButton.IsEnabled = guided && !busy;
+        CfdCheckButton.IsEnabled = component?.CurrentAcceptedId is not null && cfdCheckCts is null;
+        CfdCheckCancelButton.IsVisible = cfdCheckCts is not null;
+        // A result of another revision is not this design's: it is withdrawn, and the step says so (CFD lens M3).
+        if (shownCfdRun is { } shown && cfdCheckCts is null &&
+            !string.Equals(shown.Inputs.AcceptedId, component?.CurrentAcceptedId, StringComparison.Ordinal))
+        {
+            ShowCfdCheckLines(null);
+            SetCfdCheckLine(CfdCheckStatusText, GuidedCopy.CfdCheckStale);
+        }
         ContinueInNotebookButton.IsVisible = trend.Count > 0;
 
         UsageChipBorder.IsVisible = hub is not null;
@@ -590,6 +620,98 @@ public partial class GuidedAssistantSidebar : UserControl
             reanalysis.Estimates.AspectRatio, reanalysis.Physics?.TakeoffSpeedKn));
         TrendList.ItemsSource = trend.ToArray();
         TrendPanel.IsVisible = true;
+    }
+
+    // ---- FR-038: the CFD check (W6 round 3) -----------------------------------------------------------------------------------
+
+    private void StartCfdCheck()
+    {
+        if (component is null || cfdCheckCts is not null) return;
+        PendingCfdCheck = CfdCheckAsync(component);
+    }
+
+    private void CancelCfdCheck()
+    {
+        try { cfdCheckCts?.Cancel(); }
+        catch (ObjectDisposedException) { }   // the check ended between the click and the cancel
+    }
+
+    // Runs on the UI thread: the step's states are idle, running (Cancel shown), refused, done (the run's state and lines) and failed.
+    private async Task CfdCheckAsync(AssistantComponent assistant)
+    {
+        using var cts = new CancellationTokenSource();
+        cfdCheckCts = cts;
+        ShowCfdCheckLines(null);
+        SetCfdCheckLine(CfdCheckStatusText, GuidedCopy.CfdCheckRunning);
+        Refresh();
+        FocusLater(() => CfdCheckCancelButton);
+        try
+        {
+            ShowCfdCheck(await assistant.RunCfdCheckAsync(cts.Token));
+        }
+        catch (OperationCanceledException)
+        {
+            SetCfdCheckLine(CfdCheckStatusText, GuidedCopy.CfdCheckCancelled);
+        }
+        catch (ContractError error)
+        {
+            SetCfdCheckLine(CfdCheckStatusText, GuidedCopy.CfdCheckFailed(error.Reason ?? error.Code));
+        }
+        catch (Exception error)
+        {
+            // The UI boundary of a fire-and-forget step, as the Run area's Run: any other failure (the substrate's process and file
+            // errors) is shown, never left behind a "Running" line on a faulted task nobody observes.
+            SetCfdCheckLine(CfdCheckStatusText, GuidedCopy.CfdCheckFailed(error.Message));
+        }
+        finally
+        {
+            // The outcome is announced by focus only when focus is still on the step: a user who moved on keeps their focus.
+            bool focusOnStep = FocusIsOnCfdStep();
+            cfdCheckCts = null;
+            Refresh();
+            if (focusOnStep) FocusLater(() => CfdCheckStatusText);
+        }
+    }
+
+    private bool FocusIsOnCfdStep() => TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() switch
+    {
+        null => true,
+        Control focused => focused.Name?.StartsWith("CfdCheck", StringComparison.Ordinal) == true,
+        _ => false
+    };
+
+    /// <summary>Shows a CFD check's outcome in the loop: the refusal in the Run area's words, or the run's state, its lens label, its
+    /// converged label and its reference lines, each read the way the Run area reads them.</summary>
+    internal void ShowCfdCheck(GuidedCfdCheck check)
+    {
+        ArgumentNullException.ThrowIfNull(check);
+        if (check.Run is not { } run)
+        {
+            ShowCfdCheckLines(null);
+            SetCfdCheckLine(CfdCheckStatusText, check.Refusal is { } refusal ? RunCopy.Refusal(refusal) : RunCopy.SolverNotReadyBadge);
+            return;
+        }
+        SetCfdCheckLine(CfdCheckStatusText, GuidedCopy.CfdCheckFinished(run.RunKey[..12], CfdRunStateMachine.DisplayString(run.CurrentState, run.Events[^1].Reason)));
+        ShowCfdCheckLines(run);
+    }
+
+    private void ShowCfdCheckLines(CfdRunRecord? run)
+    {
+        shownCfdRun = run;
+        bool intact = run is not null && CfdRunRecords.VerifyRun(run);
+        var readout = run is null ? null : RunCopy.SectionCaseReadoutOf(run, intact);
+        SetCfdCheckLine(CfdCheckCaseLabelText, readout?.CaseLabel);
+        SetCfdCheckLine(CfdCheckConvergedText, run is null ? null : CfdRunProjection.ConvergedLabel(run, intact));
+        // The gate's verdict beside the converged label, as the Run area shows it (CFD lens M1: a post-solve gate can fail).
+        SetCfdCheckLine(CfdCheckMeshGateText, run is null ? null : RunCopy.MeshGateHeading + ": " + CfdRunProjection.MeshGateLabel(run.MeshGate));
+        SetCfdCheckLine(CfdCheckClText, readout?.ClLine);
+        SetCfdCheckLine(CfdCheckCdText, readout?.CdLine);
+    }
+
+    private static void SetCfdCheckLine(TextBlock line, string? text)
+    {
+        line.Text = text ?? "";
+        line.IsVisible = text is not null;
     }
 
     // ---- Ask tab -------------------------------------------------------------------------------------------------------------

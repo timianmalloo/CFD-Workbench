@@ -1,6 +1,9 @@
+using System.Diagnostics;
 using CfdWorkbench.Analysis.Assistant;
+using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.CfdRun;
 
 namespace CfdWorkbench.Desktop.Assistant;
 
@@ -40,10 +43,20 @@ public interface IAssistantHost
 
     /// <summary>Undoes the last command when it committed <paramref name="committedAcceptedId"/>; false when another change came after.</summary>
     bool UndoAssistantEdit(string committedAcceptedId);
+
+    /// <summary>The workbench's one CFD substrate factory, the one the Run area builds its substrate with (FR-009).</summary>
+    ICfdRunSubstrateFactory CfdSubstrateFactory { get; }
+
+    /// <summary>Runs the root 2D-section case of the open revision at the Analysis conditions on <paramref name="substrate"/>, by the
+    /// Run area's path (<see cref="CfdSectionCaseRun"/>), and returns the sealed record the run left in the ledger.</summary>
+    Task<CfdRunRecord> RunSectionCaseAsync(ICfdRunSubstrate substrate, CancellationToken ct);
 }
 
 /// <summary>The Analysis area's state for the Tier-0 next-action engine: fresh means its latest run is of the open revision.</summary>
 public sealed record GuidedAnalysisFreshness(bool HasFreshAnalysis, bool HasTakeoffEvaluation, string? LatestRunKey);
+
+/// <summary>FR-038's CFD check: the run it recorded, or why the factory refused to build a substrate (no run is recorded then).</summary>
+public sealed record GuidedCfdCheck(CfdSubstrateRefusal? Refusal, CfdRunRecord? Run);
 
 /// <summary>The CAD preview a prompt produced: the gate's result, and the validation input to send with consent (null when blocked).</summary>
 public sealed record CadPreviewPreparation(AssistantPreviewResult Preview, AssistantValidationInput? ValidationInput)
@@ -178,6 +191,42 @@ public sealed class AssistantComponent : IDisposable
         if (host.CurrentAcceptedId is not { } id || host.AcceptedSourceOf(id) is not { } bytes) return null;
         return Guided.Reanalyze(bytes, id, host.AnalysisFreshness.LatestRunKey);
     }
+
+    /// <summary>
+    /// FR-038's CFD step (W6 round 3; Ruling 311 Q9 lifted for it): the root 2D-section case of the open revision at the Analysis
+    /// conditions, through the Run area's factory, builder and pipeline. It sends no model request. A refusal records no run; the
+    /// step's outcome and duration join the guided actions (<c>cfd-check</c>).
+    /// </summary>
+    public async Task<GuidedCfdCheck> RunCfdCheckAsync(CancellationToken ct = default)
+    {
+        long start = Stopwatch.GetTimestamp();
+        var choice = host.CfdSubstrateFactory.Create();
+        if (!choice.Qualified)
+        {
+            RecordCfdCheck("refused", choice.Refusal?.ToString(), start);
+            return new GuidedCfdCheck(choice.Refusal, null);
+        }
+        try
+        {
+            var run = await host.RunSectionCaseAsync(choice.Substrate!, ct);
+            RecordCfdCheck(run.CurrentState.ToString(), run.Events[^1].Code, start);
+            host.NotifyChanged();
+            return new GuidedCfdCheck(null, run);
+        }
+        catch (OperationCanceledException)
+        {
+            RecordCfdCheck("cancelled", null, start);
+            throw;
+        }
+        catch (ContractError error)
+        {
+            RecordCfdCheck("failed", error.Code, start);
+            throw;
+        }
+    }
+
+    private void RecordCfdCheck(string outcome, string? code, long start) =>
+        OnGuidedAction(new GuidedActionTelemetry("cfd-check", outcome, code, Stopwatch.GetElapsedTime(start).TotalMilliseconds, 0));
 
     /// <summary>Shows the area that holds a hint's control (Open manually, Spotlight, Open control).</summary>
     public void RevealControl(NextActionHint hint)

@@ -141,7 +141,7 @@
               <StackPanel x:Name="NextStepsPanel" Spacing="{StaticResource StackGap1}" />
               <TextBlock x:Name="GuideStatusText" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}"
                          AutomationProperties.LiveSetting="Polite" />
-              <!-- FR-038: goal, candidate and optimize seed; the CAD edit and its re-analysis are the Edit tab's. -->
+              <!-- FR-038: goal, candidate, CFD check and optimize seed; the CAD edit and its re-analysis are the Edit tab's. -->
               <TextBlock x:Name="LoopHeadingText" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
               <TextBox x:Name="GoalBox" IsEnabled="False" AcceptsReturn="False" TextWrapping="Wrap" />
               <Button x:Name="SetGoalButton" IsEnabled="False" HorizontalAlignment="Right" MinHeight="{StaticResource CompactTargetSize}" />
@@ -150,6 +150,18 @@
               <Button x:Name="ProposeCandidateButton" IsEnabled="False" MinHeight="{StaticResource CompactTargetSize}" />
               <TextBlock x:Name="CandidateSummaryText" IsVisible="False" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}"
                          AutomationProperties.LiveSetting="Polite" />
+              <!-- FR-038's CFD step (W6 round 3): no model request, so it needs no key. The outcome is announced by focus on its
+                   status line, not by LiveSetting (Ruling 318: Avalonia raises no UIA live-region event on Windows). -->
+              <WrapPanel>
+                <Button x:Name="CfdCheckButton" IsEnabled="False" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}" />
+                <Button x:Name="CfdCheckCancelButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}" />
+              </WrapPanel>
+              <TextBlock x:Name="CfdCheckStatusText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" />
+              <TextBlock x:Name="CfdCheckCaseLabelText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" />
+              <TextBlock x:Name="CfdCheckConvergedText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
+              <TextBlock x:Name="CfdCheckMeshGateText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
+              <TextBlock x:Name="CfdCheckClText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
+              <TextBlock x:Name="CfdCheckCdText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
               <Button x:Name="SeedOptimizeButton" IsEnabled="False" MinHeight="{StaticResource CompactTargetSize}" />
             </StackPanel>
           </TabItem>

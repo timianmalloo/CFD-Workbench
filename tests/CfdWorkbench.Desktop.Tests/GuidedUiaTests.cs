@@ -20,6 +20,7 @@ public static class GuidedUiaTests
         DesktopChecks.Check("UiaOutOfProcess_GuidedOpenManually_FocusesNamedPropertiesControl", OpenManuallyFocus);
         DesktopChecks.Check("UiaOutOfProcess_GuidedAskAnswer_ReachesScreenReader", () => AskReachesScreenReader("qa-grounded.json", "AskAnswerText"));
         DesktopChecks.Check("UiaOutOfProcess_GuidedWithheldNotice_ReachesScreenReader", () => AskReachesScreenReader("qa-ungrounded.json", "AskWithheldText"));
+        GuidedCfdCheckUiaTests.Run();
     }
 
     // The ux-accessibility Major left open by E3: the Ask answer and the withheld notice carry LiveSetting="Polite", but nothing
