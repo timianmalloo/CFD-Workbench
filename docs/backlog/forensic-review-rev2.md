@@ -81,6 +81,12 @@ FR-049 is the exception: it is `fixed`, because main's CI is the loop's own gate
 | FR-058 | todo | P3 | Two local-only branches hold the only copy of their commits | `investigate/held-drag-frame-cost` (2 ahead, 2026-12-03); `perf/moving-drag-frame-coalesce` (1 ahead, "NOT LANDED") | a disk loss loses the investigation | push both as archive branches, or delete them by decision | each is on origin or deleted | `git branch -r` | operator | — | proposed |
 | FR-059 | todo | P3 | An `assume:` outlived its trigger | `docs/proof/w4-eval-v3/README.md` (about line 98) assumes D2's loop step names; D2 is joined with 6 steps (Explain included), and eval-15 has 5 | the eval may miss a loop step | resolve the marker: add the Explain step's eval case, or record why not | the marker is gone, and every D2 loop step has an eval case or a named exclusion | check-docs | F's successor | `/implement` | proposed |
 
+### Found after the review (2026-12-09, during the loop's joins)
+
+| id | kind | priority | title | evidence | consequence | remediation | acceptance (falsifiable) | validation | owner | next skill | status |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| FR-060 | issue | P1 | The join ring starves Desktop's wall-clock checks: Core runs uncapped beside them | Today's joins took 7 ring passes, and 4 went red on a timing check that passed alone. `View3d_CubeFaceClick_*`: 3 of 3 alone. `T_TC_PaneRefresh_*` (twice): 36 of 36 alone. `T_TC_Perf_PlanHeldDragFrameMeasured`: held p95 23.03 ms in the ring, 7.89 ms alone, ceiling 14.2. A CPU sampler during C pass 3 (an ad hoc owner script, every 10 s; the investigation rebuilds it in bash, per AGENTS.md) shows `CfdWorkbench.Core.Tests --harness` using 130-190 CPU-s per 10 s (13-19 of 20 cores) from 09:18 to 09:23 while Desktop ran on its 10 slots. `run-tests.sh:56-63` caps Desktop and leaves Core uncapped; its own comment records the same starvation on 2026-12-03 | about 10 min lost per red pass (about 30 min today); a real regression hides among the retries; FR-034's flakes have this one cause, not three | give the Core harness a slot cap and hold it to the other half while Desktop runs, or run Desktop's ceiling mode after Core ends; then re-measure the flake rate | 5 consecutive ring passes at one head have no timing failure; the sampler shows Core ≤ 10 cores while Desktop runs | the sampler plus 5 ring passes | Test Architect / SRE | `/investigate` | proposed |
+
 ## C. Order
 
 1. **Contain:** FR-049 (done), FR-050, FR-051. These come before the next unattended loop.
