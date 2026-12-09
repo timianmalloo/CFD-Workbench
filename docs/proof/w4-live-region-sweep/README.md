@@ -191,6 +191,62 @@ budget ended. They go to the next track with the 14 rows (`HANDOFF.md`).
 | 8 | the read-twice guard does not cover focus + announcer; the lint credits `PlanCanvas` for a row that measures StatusText | Minor (Verified) | open |
 | 9 | the cold-reader rows prove that a cold listener hears, not why; no Narrator or NVDA pass | Major, carried (Inferred) | open; fix: one manual Narrator pass on AlertBand and AskAnswerText |
 
+## Track E7 (Ruling 319): the join ring's three failures, the last 14 rows, the four Majors
+
+Session `track-e7-live-region-close`. Release, `--uia-probe`, ARM64 laptop, out of process.
+
+### Item 0: the E6 join ring (main 3d00fc28 + d0830c60)
+
+| failure | cause (how measured) | fix | commit |
+|---|---|---|---|
+| (a) `SETTLE-BEFORE-OFF-THREAD-COMMIT: LiveRegionUiaTests.cs:140` | the ModeReason station click reached the next row's assertion through a settle | the click waits with `WaitIdle`; `--controller-shell` 162 PASS; the pinned note count is 168 (main's track R) and unchanged | e5ee4fbb |
+| (b) `FeedbackText`, `GuidedRefusalText` silent under co-load | **the listener, not the product.** Beside 24 CPU burners, with a `UIASTOP` marker and a time on each event: every event of the row arrived after STOP (`late=39`, `late=10`), and the announcer held the words at STOP (`held='... Applied 2 edits as one undo step ...'`). The reader's handler reads each sender's Name by calling back into the app's UI thread, which serves the call only after the trigger's callback returns; the reader then stopped after a fixed 250 ms | a barrier: after the flow the row sets a fresh token on a live barrier text, and the reader stops only when it has received the token's event (UIA delivers one client's events in order, Inferred). Not heard in 20 s fails the row. Beside 40 burners: `late=0`, PASS | e5ee4fbb |
+| (c) `FAIL TIMEOUT --uia-probe after 120 s` | one child ran 47 rows; each row started three reader processes (a walk, the listener, a read after the flow) | eight parts (`--uia-probe --part=k/8` in `SuiteModes`); one reader process per row: the listener walks the window itself and reports where focus is when it stops | 97c6deff |
+
+A finding on the way (Verified, code reading and a run): the listener walked the window before it listened in every row
+(`UiaCurrentStateTests.ReaderMain` calls `Visit` before `Listen`). So E6's `AlertBand_ColdReader` and `StatusText_ColdReader`
+were not cold, which is why a cold reader seemed to hear. They are removed. The cold reader is now a measurement (item 4).
+
+### Item 1: the 14 rows (PENDING is empty)
+
+Red with the announcer: c3f21f81. Red without it: `Register()` disabled (E6's method, not committed). Green: 97c6deff.
+
+| element (row) | rig | real flow | red | green | remedy |
+|---|---|---|---|---|---|
+| LiveText | main window | comb plate, Larger past the limit | announces | announces | native |
+| FrontElevation | main window, four views | the fixed dihedral root, Up; the words go to StatusText | announces | announces | native (status line) |
+| SavedRegion | main window | Save to My sections; the dialog closes as it speaks, so the row reads StatusText | announces | announces | native (status line), decision request below |
+| HeadlineText | analysis | Compare with the estimator as the second run | announces | announces | native |
+| OptRunStatusText | analysis | an optimize run of 4 evaluations | announces | announces | native |
+| BusyStatusText | consent preview, loopback holds its reply 4 s | Send | silent (c3f21f81) | announcer | c, now also for a text shown by an ancestor |
+| VerdictBannerText | same | Send, Cancel | not run yet (see HANDOFF) | announcer | c |
+| OpOutcomeSummaryText | same, one op refused | Send | not run yet (see HANDOFF) | announcer | c |
+| EvalBusyStatusText | settings dialog, loopback holds its reply | Run evaluation | silent (c3f21f81) | announcer | c, ancestor shown |
+| ClosureText | export dialog | STL whose mesh does not close | not run yet (see HANDOFF) | announcer | c |
+| WritingText | export dialog, heard on the desktop | write a 513,596-triangle mesh; the dialog closes when written | not run yet (see HANDOFF) | announcer | c |
+| BlockedText | export dialog, heard on the desktop | open the dialog on a foil that is not accepted | silent (c3f21f81) | focus | b: the dialog focuses its reason on open |
+| ReadOnlyNotice | main window over OneDrive | open the OneDrive project | not run yet (see HANDOFF) | announcer | c |
+| SaveBlockedMessage | save-blocked dialog | Clear, Clear: the project is in use | silent (c3f21f81) | announcer | c: the text gets its live setting before its words, and a text whose words came while detached is read on attach |
+
+SavedRegion: decision request `req-01M9E8CKJ6TBXFWEQ70P7CYB2A` to the owner; E7 proceeded on the fallback, option (a).
+
+### Item 3: the E6 review's four Majors
+
+| Major | check | red | green |
+|---|---|---|---|
+| 2: the "announces" verdict does not compare the words | `LiveRegionVerdict_OwnWordsAndLastFocus` (the verdict is a pure function) | c3f21f81: `FAIL ... an own LiveRegionChanged with other words counts as heard (announces)` | 97c6deff |
+| 3: focus that leaves at once counts as heard | same check: focus counts only where it ends or at the last focus move the reader saw. `AskAnswerText_AnswerThenMove` now moves focus after the reader read the answer | c3f21f81 (same check) | 97c6deff |
+| 4: a reattached text keeps a stale node, so the echo is skipped | `GuidedStateText_ReattachedNode` | **measured harmless** on Avalonia 11.3.14: after a detach and reattach the text still raised its own LiveRegionChanged, and the reader got it (`20024 GuidedStateText`, words checked) | 97c6deff (passes with the words rule) |
+| 5: a text put back with no visibility change is not re-read | `GuidedStateText_Reattached` | c3f21f81: `FAIL ... no announcer carried 'Live region check: words set while detached.'` | 97c6deff: the Loaded handler reads it |
+
+### Item 4: Narrator
+
+Not run. The owner held the machine for the R2 join and the tool-call budget ended first. NVDA is not installed; Narrator is (`C:\Windows\System32\Narrator.exe`). Narrator writes no speech log, so what it speaks cannot be recorded without a person listening: that part is a named gap. What can be measured without a person is in HANDOFF.md: the opt-in `CFD_LIVE_REGION_COLD=1` rows, once without and once beside Narrator, show whether a real reader reaches the announcer (`announcerNode=` in each row).
+
+### Item 5: ready
+
+Not done: the full ring, `track-ready.sh`, the five `--uia-probe` runs and the ux-accessibility review are open (HANDOFF.md). 97c6deff (eight parts, one reader process per row) has not run yet: its last change came after the owner's hold. The run before it (four parts, three reader processes per row) passed 64 of 64, but each part took 145-160 s when the four ran at once, so eight parts and the lighter row were made.
+
 ## Residual risk (Inferred)
 
 The checks walk the window before listening, as E4's did: a reader that never navigated to the announcer would not get its

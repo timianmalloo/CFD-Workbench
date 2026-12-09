@@ -7211,7 +7211,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "cd9b9129593c60f37a752a1ea26d16299aa20e92bde3943b9286ee5c2bb06329"
+      "sourceSha256": "4c9d7e3604c31e096942cf90f59a1d25544447ab914424de354a96362dbeb408"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -15307,14 +15307,14 @@ window.DOCS_INDEX = {
     {
       "id": "handoff-w4-live-region-sweep",
       "path": "docs/proof/w4-live-region-sweep/HANDOFF.md",
-      "title": "W4 handoff after track E6: the live-region rows not yet measured",
+      "title": "W4 handoff after track E7: PENDING is empty; the proof runs that remain",
       "type": "proof-pack",
       "status": "active",
-      "owner": "@track-e6-live-region-finish",
+      "owner": "@track-e7-live-region-close",
       "phase": "implementation",
       "reviewBy": "",
       "reviewSuggested": [],
-      "summary": "Track E6 measured 17 of E5's 31 pending LiveSetting elements out of process. 14 remain, each with its known trigger and what blocked it. The lint's PENDING set lists the same names and may only shrink. W4 stays open.",
+      "summary": "Track E7 fixed the E6 join ring's three failures, added the last 14 out-of-process rows (PENDING is empty) and closed the E6 review's four Majors (three fixed red-first, one measured harmless). The owner held the machine for the R2 join and E7's tool-call budget ended before the final runs. This file lists them in order. W4 stays open until they pass and the ux-accessibility lens clears its BLOCK.",
       "tags": [
         "w4",
         "accessibility",
@@ -15328,7 +15328,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d8d493d9a938bbcfe00929b1166f6d160b72f93605b5195a9ef9dae5a68a1d81"
+      "sourceSha256": "63946903db13387a1f9150206ce95d5f33e647b6ec3b0ab949f6b246d1e7247c"
     },
     {
       "id": "proof-a3a-cor-red-first",
@@ -23639,7 +23639,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "cc83af665348896db452b232bcef0249a33ace03f8c0b03fd13b3958b62b98d5"
+      "sourceSha256": "579a581425edff1a0fed33246da126b577aa2f74edf7ad5919139e6eb66b33ac"
     },
     {
       "id": "proof-w6a-valid-case",
@@ -29406,5 +29406,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "46d6265b37597e29e2576c68f8009a840a823d629a1f54c1d2f07d322f384ed6"
+  "graphSha256": "3963ae3c574ad4c0332c2dd1d37d0ad7904ae86b0e220aa33f8de966d9c4b9c1"
 };
