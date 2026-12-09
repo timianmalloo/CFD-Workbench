@@ -291,7 +291,8 @@ public class SectionCanvas : Control
                      args.Property == StationBrushProperty ||
                      args.Property == FocusBrushProperty ||
                      args.Property == DangerBrushProperty ||
-                     args.Property == RefitMarkerProperty)
+                     args.Property == RefitMarkerProperty ||
+                     args.Property == GuidedPreviewBrushProperty)
             {
                 InvalidateVisual();
             }
@@ -371,16 +372,22 @@ public class SectionCanvas : Control
             return;
         }
 
-        // 1. Draw UpperCurve and LowerCurve as smooth polylines
+        // 1. Draw UpperCurve and LowerCurve as smooth polylines (dashed under a guided overlay: the spec's non-colour encoding,
+        // dashed baseline and solid proposed, as on the plan view)
         if (foilBrush is not null)
         {
-            var foilPen = new Pen(foilBrush, 2.0);
+            var foilPen = PreviewProfile is not null && GuidedPreviewBrush is not null
+                ? new Pen(foilBrush, 2.0, new DashStyle([5, 3], 0))
+                : new Pen(foilBrush, 2.0);
             DrawPolyline(context, foilPen, Profile.UpperCurve.Select(p => ModelToScreen(p.X, p.Y)));
             DrawPolyline(context, foilPen, Profile.LowerCurve.Select(p => ModelToScreen(p.X, p.Y)));
         }
 
+        // The guided preview card's section overlay (H7) draws outlines only: no control net, so it never reads as editable.
+        bool guidedOverlay = PreviewProfile is not null && GuidedPreviewBrush is not null;
+
         // 2. Draw each side's control polygon dashed
-        if (stationBrush is not null)
+        if (stationBrush is not null && !guidedOverlay)
         {
             var dashedPen = new Pen(stationBrush, 1.5, new DashStyle(new double[] { 4, 3 }, 0));
             DrawPolyline(context, dashedPen, Profile.Upper.Select(v => ModelToScreen(v.X, v.Y)));
@@ -391,11 +398,45 @@ public class SectionCanvas : Control
             DrawSideVertices(context, Profile.Lower, stationBrush, focusBrush, viewportBrush);
         }
 
+        if (guidedOverlay)
+        {
+            var proposedPen = new Pen(GuidedPreviewBrush, 3);
+            DrawPolyline(context, proposedPen, PreviewProfile!.UpperCurve.Select(p => ModelToScreen(p.X, p.Y)));
+            DrawPolyline(context, proposedPen, PreviewProfile.LowerCurve.Select(p => ModelToScreen(p.X, p.Y)));
+        }
+
         if (RefitMarker is { } marker && (DangerBrush ?? ResolveThemeBrush("DangerBrush")) is { } danger)
         {
             var at = ModelToScreen(marker.X, marker.Y);
             var pen = new Pen(danger, 2, new DashStyle([4, 3], 0));
             context.DrawLine(pen, new Point(at.X, at.Y - 14), new Point(at.X, at.Y + 14));
+        }
+    }
+
+    public static readonly StyledProperty<IBrush?> GuidedPreviewBrushProperty =
+        AvaloniaProperty.Register<SectionCanvas, IBrush?>(nameof(GuidedPreviewBrush));
+
+    /// <summary>The proposed section's colour on the guided preview card (H7). Null everywhere else, where a section-editor
+    /// preview keeps its dashed accent.</summary>
+    public IBrush? GuidedPreviewBrush { get => GetValue(GuidedPreviewBrushProperty); set => SetValue(GuidedPreviewBrushProperty, value); }
+
+    /// <summary>The proposed-section point farthest from the accepted section (this control's coordinates), or null when no guided
+    /// overlay is drawn: where a check samples the token colour.</summary>
+    internal Point? GuidedPreviewProbe
+    {
+        get
+        {
+            if (PreviewProfile is not { } proposed || GuidedPreviewBrush is null || Profile is not { } accepted || !IsEffectivelyVisible) return null;
+            var points = proposed.UpperCurve.Concat(proposed.LowerCurve).ToArray();
+            var baseline = accepted.UpperCurve.Concat(accepted.LowerCurve).ToArray();
+            int best = 0;
+            double gap = -1;
+            for (int i = 0; i < Math.Min(points.Length, baseline.Length); i++)
+            {
+                double d = Math.Abs(points[i].Y - baseline[i].Y);
+                if (d > gap) (gap, best) = (d, i);
+            }
+            return ModelToScreen(points[best].X, points[best].Y);
         }
     }
 
@@ -1278,7 +1319,8 @@ public class SectionCanvas : Control
 
         protected override List<AutomationPeer>? GetChildrenCore()
         {
-            if (owner.Profile is null) return [];
+            // The guided overlay is read-only: it lists no vertices (its name says what it shows; the diff rows carry the values).
+            if (owner.Profile is null || (owner.PreviewProfile is not null && owner.GuidedPreviewBrush is not null)) return [];
             var peers = new List<AutomationPeer>();
             if (owner.Controller?.Section is not null &&
                 owner.Controller.SectionCurve(SurfaceSide.Upper) is { } upper &&

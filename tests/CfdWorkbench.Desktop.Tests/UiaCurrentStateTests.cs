@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -149,7 +150,7 @@ public static unsafe class UiaCurrentStateTests
     /// The child: walks the raw UIA view of <paramref name="hwndText"/> through IUIAutomation and prints one
     /// <c>UIA	automationId	name	itemStatus	processId</c> line per element. Returns the exit code.
     /// </summary>
-    public static int ReaderMain(string hwndText)
+    public static int ReaderMain(string hwndText, bool listen = false)
     {
         var hwnd = new IntPtr(long.Parse(hwndText, System.Globalization.CultureInfo.InvariantCulture));
         int init = CoInitializeEx(IntPtr.Zero, COINIT_MULTITHREADED);
@@ -164,6 +165,7 @@ public static unsafe class UiaCurrentStateTests
             if (((delegate* unmanaged[Stdcall]<void*, IntPtr, void**, int>)VTable(uia)[6])(uia, hwnd, &root) < 0 || root is null) return 4;
             int count = 0;
             Visit(walker, root, 0, ref count);
+            if (listen) Listen(uia, root);
             static void Visit(void* walker, void* elem, int depth, ref int count)
             {
                 // The dock host nests the notebook's controls about 41 raw-view levels deep: the caps sit well above that, and
@@ -199,11 +201,185 @@ public static unsafe class UiaCurrentStateTests
         }
     }
 
+    /// <summary>One UIA event the listening reader received: its event id and the sender's AutomationId and Name.</summary>
+    public sealed record ReadEvent(int EventId, string AutomationId, string Name);
+
+    public const string ListenFlag = "--listen";
+    public const int LiveRegionChangedEventId = 20024, NotificationEventId = 20035, NamePropertyId = 30005, ToggleStatePropertyId = 30086;
+
+    /// <summary>
+    /// Reads the tree out of process, then keeps the reader subscribed to LiveRegionChanged and Notification events on the whole
+    /// window while <paramref name="trigger"/> runs on the UI thread. The trigger runs only after the reader prints UIAREADY (its
+    /// handlers are registered); the reader stops when the trigger has returned and the window has settled. Returns the events
+    /// the other process received, the tree it read after the trigger and each subscription's HRESULT.
+    /// </summary>
+    internal static (IReadOnlyList<ReadEvent> Events, IReadOnlyList<string> Subscriptions, int ReaderPid) ListenOutOfProcess(
+        IntPtr hwnd, Action trigger, Action settle)
+    {
+        var start = SelfLaunch.StartInfo(ReaderMode);
+        start.ArgumentList.Add(hwnd.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture));
+        start.ArgumentList.Add(ListenFlag);
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
+        start.RedirectStandardInput = true;
+        start.Environment.Remove("CFD_TEST_ONLY");
+        var lines = new List<string>();
+        string error = "";
+        int exit = -1, pid = 0;
+        Exception? failure = null;
+        var frame = new DispatcherFrame();
+        var reader = new Thread(() =>
+        {
+            try
+            {
+                using var child = Process.Start(start)!;
+                pid = child.Id;
+                var stderr = child.StandardError.ReadToEndAsync();
+                while (child.StandardOutput.ReadLine() is { } line)
+                {
+                    lock (lines) lines.Add(line);
+                    if (line != "UIAREADY") continue;
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        try { trigger(); settle(); }
+                        catch (Exception ex) { failure = ex; }
+                        finally { child.StandardInput.WriteLine("STOP"); child.StandardInput.Flush(); }
+                    });
+                }
+                if (!child.WaitForExit(30_000)) child.Kill();
+                error = stderr.GetAwaiter().GetResult();
+                exit = child.HasExited ? child.ExitCode : -1;
+            }
+            finally
+            {
+                Dispatcher.UIThread.Post(() => frame.Continue = false, DispatcherPriority.Send);
+            }
+        }) { IsBackground = true, Name = "UiaOutOfProcessListener" };
+        reader.Start();
+        Dispatcher.UIThread.PushFrame(frame);
+        if (failure is not null) throw new InvalidOperationException("the trigger failed while the reader listened", failure);
+        Require(exit == 0, $"the UIA listener exited {exit}: {error.Trim()}");
+        string[] output;
+        lock (lines) output = lines.ToArray();
+        Require(output.Contains("UIAREADY"), "the UIA listener never registered its handlers");
+        var events = output.Where(l => l.StartsWith("UIAEVENT\t", StringComparison.Ordinal)).Select(l => l.Split('\t'))
+            .Select(f => new ReadEvent(int.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture), f[2], f[3])).ToList();
+        var subscriptions = output.Where(l => l.StartsWith("UIASUB\t", StringComparison.Ordinal)).ToList();
+        return (events, subscriptions, pid);
+    }
+
+    // The listening child: registers one IUIAutomationEventHandler (a four-slot vtable over UnmanagedCallersOnly functions) for
+    // LiveRegionChanged and Notification on the window's subtree, prints UIAREADY, prints one UIAEVENT line per event received
+    // (on UIA's MTA threads) and returns when the parent writes a line to stdin.
+    private static void Listen(void* uia, void* root)
+    {
+        var vtable = (void**)NativeMemory.Alloc(4, (nuint)sizeof(void*));
+        vtable[0] = (delegate* unmanaged[Stdcall]<void*, Guid*, void**, int>)&HandlerQueryInterface;
+        vtable[1] = (delegate* unmanaged[Stdcall]<void*, uint>)&HandlerAddRef;
+        vtable[2] = (delegate* unmanaged[Stdcall]<void*, uint>)&HandlerRelease;
+        vtable[3] = (delegate* unmanaged[Stdcall]<void*, void*, int, int>)&HandleAutomationEvent;
+        var handler = (void**)NativeMemory.Alloc(1, (nuint)sizeof(void*));
+        handler[0] = vtable;
+        const int TreeScopeSubtree = 7;
+        foreach (int eventId in new[] { LiveRegionChangedEventId, NotificationEventId })
+        {
+            // IUIAutomation::AddAutomationEventHandler (slot 32): eventId, element, scope, cacheRequest, handler.
+            int hr = ((delegate* unmanaged[Stdcall]<void*, int, void*, int, void*, void*, int>)VTable(uia)[32])(
+                uia, eventId, root, TreeScopeSubtree, null, handler);
+            Console.WriteLine($"UIASUB\t{eventId}\t0x{hr:X8}");
+        }
+        // The positive control: Name property changes on the same subtree, through IUIAutomationPropertyChangedEventHandler. The
+        // flow changes many names (the status line, the answer), so a listener that hears none of them is broken, not quiet.
+        var propertyVtable = (void**)NativeMemory.Alloc(4, (nuint)sizeof(void*));
+        propertyVtable[0] = (delegate* unmanaged[Stdcall]<void*, Guid*, void**, int>)&PropertyHandlerQueryInterface;
+        propertyVtable[1] = (delegate* unmanaged[Stdcall]<void*, uint>)&HandlerAddRef;
+        propertyVtable[2] = (delegate* unmanaged[Stdcall]<void*, uint>)&HandlerRelease;
+        propertyVtable[3] = (delegate* unmanaged[Stdcall]<void*, void*, int, byte*, int>)&HandlePropertyChangedEvent;
+        var propertyHandler = (void**)NativeMemory.Alloc(1, (nuint)sizeof(void*));
+        propertyHandler[0] = propertyVtable;
+        int* properties = stackalloc int[] { NamePropertyId, ToggleStatePropertyId };
+        // IUIAutomation::AddPropertyChangedEventHandlerNativeArray (slot 34): element, scope, cacheRequest, handler, ids, count.
+        int propertyHr = ((delegate* unmanaged[Stdcall]<void*, void*, int, void*, void*, int*, int, int>)VTable(uia)[34])(
+            uia, root, TreeScopeSubtree, null, propertyHandler, properties, 2);
+        Console.WriteLine($"UIASUB\t{NamePropertyId}\t0x{propertyHr:X8}");
+        Console.WriteLine("UIAREADY");
+        Console.Out.Flush();
+        Console.In.ReadLine();
+        Thread.Sleep(250);   // an event raised just before the parent's STOP is still in flight on UIA's thread
+        Console.WriteLine("UIAEND");
+    }
+
+    private static readonly Guid IidUnknown = new("00000000-0000-0000-C000-000000000046");
+    private static readonly Guid IidAutomationEventHandler = new("146C3C17-F12E-4E22-8C27-F894B9B79C69");
+    private static readonly Guid IidAgileObject = new("94EA2B94-E9CC-49E0-C0FF-EE64CA8F5B90");
+    private static readonly Guid IidPropertyChangedEventHandler = new("40CD37D4-C756-4B0C-8C6F-BDDFEEB13B50");
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+    private static int PropertyHandlerQueryInterface(void* self, Guid* iid, void** result)
+    {
+        if (*iid == IidUnknown || *iid == IidPropertyChangedEventHandler || *iid == IidAgileObject)
+        {
+            *result = self;
+            return 0;
+        }
+        *result = null;
+        return unchecked((int)0x80004002);   // E_NOINTERFACE
+    }
+
+    // The VARIANT argument is 24 bytes, so both x64 and ARM64 pass it by address.
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+    private static int HandlePropertyChangedEvent(void* self, void* sender, int propertyId, byte* newValue)
+    {
+        try
+        {
+            void** vt = VTable(sender);
+            Console.WriteLine($"UIAEVENT\t{propertyId}\t{Clean(ReadBstr(sender, vt[29]))}\t{Clean(ReadBstr(sender, vt[23]))}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"UIAEVENT\t{propertyId}\t?\t{Clean(ex.GetType().Name)}");
+        }
+        return 0;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+    private static int HandlerQueryInterface(void* self, Guid* iid, void** result)
+    {
+        if (*iid == IidUnknown || *iid == IidAutomationEventHandler || *iid == IidAgileObject)
+        {
+            *result = self;
+            return 0;
+        }
+        *result = null;
+        return unchecked((int)0x80004002);   // E_NOINTERFACE
+    }
+
+    // The handler lives until the process exits, so the reference count is not tracked.
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+    private static uint HandlerAddRef(void* self) => 2;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+    private static uint HandlerRelease(void* self) => 1;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+    private static int HandleAutomationEvent(void* self, void* sender, int eventId)
+    {
+        try
+        {
+            void** vt = VTable(sender);
+            Console.WriteLine($"UIAEVENT\t{eventId}\t{Clean(ReadBstr(sender, vt[29]))}\t{Clean(ReadBstr(sender, vt[23]))}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"UIAEVENT\t{eventId}\t?\t{Clean(ex.GetType().Name)}");
+        }
+        return 0;
+    }
+
     // IUIAutomationElement::GetCurrentPropertyValue (slot 10) for UIA_ToggleToggleStatePropertyId: a VT_I4 0/1/2 when the element
     // supports the toggle pattern, else the "not supported" sentinel (printed empty). The VARIANT is 24 bytes on 64-bit Windows.
     private static string ToggleStateOf(void* elem, void** vt)
     {
-        const int ToggleStatePropertyId = 30086;
         const ushort VtI4 = 3;
         byte* variant = stackalloc byte[24];
         new Span<byte>(variant, 24).Clear();

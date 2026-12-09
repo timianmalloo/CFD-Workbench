@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:desktop="clr-namespace:CfdWorkbench.Desktop"
              x:Class="CfdWorkbench.Desktop.Assistant.GuidedAssistantSidebar"
              Width="{StaticResource SolverAssistantWidth}"
              AutomationProperties.Name="CAD assistant">
@@ -90,6 +91,15 @@
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
+                  <!-- H7: the proposed section (solid, guided token) over the accepted one (dashed), from the candidate bytes.
+                       Read-only and outline only; the diff rows above carry the numbers. Hidden for an outline-only edit. -->
+                  <desktop:SectionCanvas x:Name="GuidedSectionCanvas"
+                                         IsVisible="False"
+                                         Focusable="False"
+                                         IsHitTestVisible="False"
+                                         ThicknessDoubled="True"
+                                         Height="{StaticResource GuidedSectionPreviewHeight}"
+                                         GuidedPreviewBrush="{DynamicResource GuidedPreviewBrush}" />
                   <StackPanel x:Name="HoldPolicyPanel" IsVisible="False" Spacing="{StaticResource StackGap1}">
                     <TextBlock x:Name="HoldPolicyHeadingText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
                     <RadioButton x:Name="HoldSpanOption" GroupName="GuidedHoldPolicy" />
@@ -149,13 +159,13 @@
               <TextBlock x:Name="LiveReadoutsText" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
               <TextBox x:Name="AskBox" IsEnabled="False" AcceptsReturn="False" TextWrapping="Wrap" />
               <Button x:Name="AskButton" IsEnabled="False" HorizontalAlignment="Right" MinHeight="{StaticResource ControlHeight}" />
-              <TextBlock x:Name="AskAnswerText" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}"
+              <TextBlock x:Name="AskAnswerText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}"
                          AutomationProperties.LiveSetting="Polite" />
               <TextBlock x:Name="AskCitationsText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                          Foreground="{DynamicResource MutedBrush}" />
               <TextBlock x:Name="AskDisclosuresText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                          Foreground="{DynamicResource MutedBrush}" />
-              <TextBlock x:Name="AskWithheldText" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}"
+              <TextBlock x:Name="AskWithheldText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}"
                          AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
           </TabItem>
