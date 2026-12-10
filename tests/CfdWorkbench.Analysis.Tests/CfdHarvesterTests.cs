@@ -71,9 +71,11 @@ internal static class CfdHarvesterTests
 
             Equal(true, res.ResidualSummary.RanToIterationLimit);
             Equal(false, res.ResidualSummary.CriterionMet);
-            Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(res.ResidualSummary, outputsComplete: true));
+            // A passed mesh gate, so the null below is the iteration limit's, not the gate's.
+            var passedGate = new MeshGateResult(true, "wall-resolved", 53.5, 1.57, 1.57, 6.8e-12, 1.1e-4, 2.2e-5, 1.0, 1.0, [], 0.92, 0.92, false, []);
+            Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(res.ResidualSummary, outputsComplete: true, passedGate));
             // A record sealed before this rule (criterion met at the limit) still gets no Converged label.
-            Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(res.ResidualSummary with { CriterionMet = true }, outputsComplete: true));
+            Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(res.ResidualSummary with { CriterionMet = true }, outputsComplete: true, passedGate));
         }
         finally
         {

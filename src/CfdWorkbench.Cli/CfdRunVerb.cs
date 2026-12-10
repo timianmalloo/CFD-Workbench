@@ -220,7 +220,8 @@ internal static class CfdRunVerb
         var terminalState = harvested.ResidualSummary.CriterionMet
             ? CfdRunState.Completed
             : CfdRunState.CompletedResidualNotMet;
-        string? convergedLabel = CfdRunStateMachine.FormatConvergedLabel(harvested.ResidualSummary, outputsComplete: true);
+        // A harvest reads outputs only; no mesh gate was measured, so it never carries the Converged label (run cfd-run run).
+        string? convergedLabel = CfdRunStateMachine.FormatConvergedLabel(harvested.ResidualSummary, outputsComplete: true, meshGate: null);
 
         await Cli.WriteAsync(output, new
         {

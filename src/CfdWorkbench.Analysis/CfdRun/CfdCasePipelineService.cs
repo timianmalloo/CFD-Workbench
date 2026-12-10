@@ -491,7 +491,7 @@ public sealed class CfdCasePipelineService
             session.RecordFieldEvidence(ev);
 
         bool outputsComplete = record.CurrentState is CfdRunState.Completed or CfdRunState.CompletedResidualNotMet;
-        string? convergedLabel = CfdRunStateMachine.FormatConvergedLabel(residualSummary, outputsComplete);
+        string? convergedLabel = CfdRunStateMachine.FormatConvergedLabel(residualSummary, outputsComplete, meshGate);
         return new CfdPipelineOutcome(record, evidence, convergedLabel, cancelResult, lastMeshStep);
     }
 }

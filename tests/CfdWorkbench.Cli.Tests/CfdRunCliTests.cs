@@ -93,9 +93,12 @@ internal static class CfdRunCliTests
                     throw new Exception($"harvest runKey {r.GetProperty("runKey").GetString()} != emit runKey {emitKey}");
                 if (r.GetProperty("state").GetString() != "Completed")
                     throw new Exception($"expected Completed, got {r.GetProperty("state").GetString()}");
+                // A harvest measures no mesh, so it carries no Converged label even when the residual criterion is met.
                 string? conv = r.GetProperty("convergedLabel").GetString();
-                if (conv is null || !conv.Contains("grid uncertainty not quantified (single mesh)", StringComparison.Ordinal))
-                    throw new Exception($"missing LAB-01 three-part Converged label: {conv}");
+                if (conv is not null)
+                    throw new Exception($"a harvest without a mesh gate printed a Converged label: {conv}");
+                if (!r.GetProperty("residualSummary").GetProperty("criterionMet").GetBoolean())
+                    throw new Exception("expected the residual criterion met on the valid outputs");
             }
 
             // 4. `cfd-run status <project> --json` succeeds cleanly.

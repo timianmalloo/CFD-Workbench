@@ -280,16 +280,20 @@ internal static class CfdRunModelTests
         Equal(false, CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsPass, clWin, cdWin, cmWin, TurbulenceBoundingCountInWindow: 1)).CriterionMet);
 
         // LAB-01 three-part Converged label.
-        string? label = CfdRunStateMachine.FormatConvergedLabel(passSummary, outputsComplete: true);
+        var passedGate = new MeshGateResult(true, "wall-resolved", 53.5, 1.57, 1.57, 6.8e-12, 1.1e-4, 2.2e-5, 1.0, 1.0, [], 0.92, 0.92, false, []);
+        string? label = CfdRunStateMachine.FormatConvergedLabel(passSummary, outputsComplete: true, passedGate);
         Equal(true, label is not null);
         Equal(true, label!.StartsWith("Converged: residuals <= ", StringComparison.Ordinal));
         Equal(true, label.Contains("outputs complete", StringComparison.Ordinal));
         Equal(true, label.Contains("grid uncertainty not quantified (single mesh)", StringComparison.Ordinal));
 
         // Never returns Converged when outputs incomplete or criterion not met.
-        Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(passSummary, outputsComplete: false));
+        Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(passSummary, outputsComplete: false, passedGate));
         var failedSummary = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsPass, clWin, cdWin, cmWin, TurbulenceBoundingCountInWindow: 1));
-        Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(failedSummary, outputsComplete: true));
+        Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(failedSummary, outputsComplete: true, passedGate));
+        // Nor over a failed or missing mesh gate (the post-solve y+ check is part of it).
+        Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(passSummary, outputsComplete: true, passedGate with { Passed = false }));
+        Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(passSummary, outputsComplete: true, meshGate: null));
     }
 
     internal static TypedCaseModel SampleCase(

@@ -130,6 +130,13 @@ internal static class CfdRunPipelineTests
             Equal(true, resumeSubstrate.SolveStepExecuted);
             Equal(true, resumeSubstrate.LastSolveStartFromLatestTime);
             Equal(true, resumed.ConvergedLabel is not null && resumed.ConvergedLabel.Contains("grid uncertainty not quantified (single mesh)", StringComparison.Ordinal));
+
+            // The same run with a failed mesh gate (the post-solve y+ check) carries no Converged label on any surface: the
+            // label was formatted from the residuals alone (CFD lens review of FR-057, 2026-12-10).
+            Equal(true, resumed.Run.MeshGate is not null, "the completed run carries its mesh gate");
+            var gateFailed = resumed.Run with { MeshGate = resumed.Run.MeshGate! with { Passed = false } };
+            Equal<string?>(null, CfdRunProjection.ConvergedLabel(gateFailed, intact: true), "no Converged label over a failed mesh gate");
+            Equal<string?>(null, CfdRunProjection.ConvergedLabel(resumed.Run with { MeshGate = null }, intact: true), "no Converged label without a mesh gate");
         }
         finally
         {
