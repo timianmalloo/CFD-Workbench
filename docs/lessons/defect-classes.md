@@ -3673,3 +3673,54 @@ not added to every-push checks. This register remains an always-loaded control.
     **Observed:** red 4ab6d29a (`FAIL ... GuidedStateText_PeerWithoutNode ... no announcer carried 'The provider is
     limiting requests. ...'` and `FAIL ... AnswerThenMove ... reached the reader by silent, not by focus`); green
     in the commit that adds this entry, with the four race rows run alone 10 times in Release: 40 of 40 (FocusMovedAway 10 of 10).
+
+## 2026-12-10 round - FR-057, the structured 3D wing mesher (Ruling 327 D2, docs/proof/fr057-structured-wing)
+
+- **A producer's test measured a proxy of the consumer's gate (MESH-GATE-PROXY).** The mesher's own test checked
+  checkMesh's definitions (non-orthogonality, face tets, aspect, weights), and the first live run passed checkMesh and
+  failed the gate's layer rule R3: expansion p95 1.2309 against 1.2, and 274 tip and TE faces under 10 layers.
+  - **Signature:** a generator's test re-states the gate's limits in its own code, or checks a neighbouring set of limits,
+    instead of calling the gate's measurement.
+  - **Sweep:** the other mesh routes. `SectionCaseTests.cs` and `MeshRouteRuling315Tests.cs` already call
+    `PolyMeshProbe.MeasureWallLayers`. The structured test checked skewness nowhere either (checkMesh fails above 4, and
+    one setting today reached 4.33).
+  - **Control (rung: automated check):** `StructuredWingMesh_Example_PassesCheckMeshGeometryLimits_OpenFoamDefinitions`
+    now calls `PolyMeshProbe.MeasureWallLayers` through a new in-memory overload, against `MeshGateEvaluator`'s own
+    constants (10+ layers on 100 %, 20+ on 95 %, p95 <= 1.2, every region), and adds OpenFOAM's face skewness.
+    **Observed:** the same probe, ported into the session prototype, gave 274 under 10 and p95 1.2309 on the mesh before
+    e0922959, matching the live gate's numbers. It gives 0 and 1.181 after. The live run then passed R1-R5.
+- **A label formatted without one of its preconditions (LABEL-PRECONDITION).** `FormatConvergedLabel` read the
+  residuals and "outputs complete", but not the run's post-solve mesh gate (y+). A run whose y+ failed the gate still
+  read "Converged" (FR-062).
+  - **Signature:** a claim's formatter takes some of the evidence its claim rests on, and its callers hold the rest.
+  - **Sweep:** the other `Format*Label` methods (`FormatRunSampleLabel`, `FormatVortexCoreLabel`,
+    `FormatSeparationLabel`, `FormatRecentLabel`) describe evidence and make no verification claim. `cfd-run harvest`
+    measures no mesh, and now prints no label.
+  - **Control (rung: type plus automated checks):** the mesh gate is a required parameter, so no caller can omit it, and
+    there are checks at three layers (`StateMachine_ElevenStates_And_DrF21_ThreePartCriterion`,
+    `Pipeline_CancelEscalation_OrphanScan_And_ValidatedCheckpointResume`, the CLI harvest check).
+    **Observed:** red, `actual Converged: residuals <= 4.0e-04 ...` over a failed gate; green in 463867a4.
+- **A hard switch between neighbouring mesh lines tilts thin cells (MESH-SWITCH-TILT).** Today's instances:
+  - a `max()` on the wake's first height;
+  - nodes placed at the curve parameter instead of arc length (layer steps 1.27 through the bend);
+  - a fan of M triangles around the sharp TE point, slivers a few microns wide. With a wider TE spacing, the outer
+    triangle's centre sat a sixth of the spacing along its face (85 degrees).
+
+  Two lines a few microns apart that change by different factors put the cell centre beside its face.
+  - **Signature:** `max`, `min`, an integer count, or a branch inside a per-line or per-station mesh formula. Or a
+    degenerate point split into several cells.
+  - **Control (rung: automated check):** the structured test above (non-orthogonality <= 70, face tets 0, skewness <= 4,
+    and R3 by the probe). Smooth forms (a soft 4-norm, an eased ramp) and one merged TE-fan prism replace the switches.
+    The class is controlled by measurement, not by a lint: no regex tells a harmful `max` from a harmless one.
+- **A helper returned a plausible wrong answer that its only caller tolerated.** `Neighbour(c, 0)` for a core cell
+  above the wall row returned the C cell, not K(t, m-1). Only the split level read it, and the levels matched.
+  - **Control:** the fix, and `FaceBuilder.Finish`'s open-face check. A level mismatch there throws `CFD-MESH-OPEN`, not a
+    silent wrong mesh. There is no separate check: the defect has no observable effect while the levels agree.
+- **Session process (CT27 recurrence, interactive surface).**
+  - Three inline `wsl.exe ... bash -c` probes ran in this session. They were read-only process checks.
+  - Two shell commands began with a stray `python -`. That turned the rest of the line into Python's stdin: once as a
+    heredoc warning, and once as a 120 s block. Nothing after it ran.
+
+  The committed-file gate (`check-wsl-inline.py`) cannot see interactive commands, and the heredoc hook does not match
+  `python -`. These stay with the always-loaded CT27 rule and the session profiler's count. Recorded, not newly
+  controlled.
