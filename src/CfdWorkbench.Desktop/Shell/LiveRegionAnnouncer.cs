@@ -150,9 +150,10 @@ public static class LiveRegionAnnouncer
                 // Assertive interrupts and Polite waits, as ARIA's live regions do: ImportantMostRecent is "presented as soon as
                 // possible", MostRecent "when possible"; both keep only the newest message of one activityId
                 // (NotificationProcessing, uiautomationcore.h).
-                UiaNotification.Raise(top, message,
+                string activity = ActivityOf(region);
+                UiaNotification.LogIfFailed(UiaNotification.Raise(top, message,
                     IsAssertive(region) ? UiaNotification.Processing.ImportantMostRecent : UiaNotification.Processing.MostRecent,
-                    ActivityOf(region));
+                    activity), activity);
             }
         }
     }

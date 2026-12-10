@@ -1,4 +1,6 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Styling;
 using CfdWorkbench.Desktop.Shell;
 
@@ -16,6 +18,90 @@ public static class ReaderNotificationTests
     {
         DesktopChecks.Check("UiaOutOfProcess_Notification_ColdWindowListener", () => Spike("window-cold", desktop: false));
         DesktopChecks.Check("UiaOutOfProcess_Notification_DesktopListener", () => Spike("desktop-cold", desktop: true));
+        DesktopChecks.Check("UiaOutOfProcess_Notification_PopupMeasure", PopupMeasure);
+        DesktopChecks.Check("LiveRegionNotification_FailedRaiseLoggedOnce", FailedRaiseLoggedOnce);
+        DesktopChecks.Check("LiveRegionNotification_JoinedMessagesHaveSentenceBreaks", SentenceBreaks);
+    }
+
+    // Ruling 324 (track E10), measured, not gated on the answer: a live text in a Popup. Its top level is the PopupRoot, so the
+    // announcer raises from the PopupRoot's root provider. The row prints which HWND the notification came from and whether a cold
+    // listener that holds only the main window received it.
+    private static void PopupMeasure()
+    {
+        var text = new TextBlock { Name = "PopupLiveText", Text = "Popup check: before." };
+        AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Polite);
+        var popup = new Popup { Child = new Border { Child = text, Padding = new Avalonia.Thickness(8), Background = Avalonia.Media.Brushes.White } };
+        var window = new Window { Width = 800, Height = 600, RequestedThemeVariant = ThemeVariant.Light, Content = new Panel { Children = { popup } } };
+        try
+        {
+            window.Show();
+            LiveRegionUiaTests.Settle(window);
+            popup.PlacementTarget = window;
+            popup.IsOpen = true;
+            LiveRegionUiaTests.Settle(window);
+            IntPtr hwnd = window.TryGetPlatformHandle()?.Handle ?? throw new InvalidOperationException("the window has no HWND");
+            var popupTop = TopLevel.GetTopLevel(text) ?? throw new InvalidOperationException("the popup's text has no top level");
+            IntPtr popupHwnd = popupTop.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            string words = "Popup check " + Guid.NewGuid().ToString("N");
+            var (events, _, _) = UiaCurrentStateTests.ListenOutOfProcess(hwnd, () =>
+            {
+                text.Text = words;
+                LiveRegionUiaTests.Settle(window);
+            }, () => LiveRegionUiaTests.Settle(window), () =>
+            {
+                string token = "Barrier" + Guid.NewGuid().ToString("N");
+                UiaNotification.Raise(window, token, UiaNotification.Processing.All, "UiaListenBarrier");
+                LiveRegionUiaTests.Settle(window);
+                return token;
+            }, cold: true);
+            var heard = events.FirstOrDefault(e => e.EventId == UiaCurrentStateTests.NotificationEventId && e.Name == words);
+            Console.WriteLine($"INFO reader-notification\tlistener=popup-cold-main-window\treceived={(heard is not null ? "yes" : "no")}\t" +
+                $"popupTopLevel={popupTop.GetType().Name}\tmainHwnd={hwnd.ToInt64()}\tpopupHwnd={popupHwnd.ToInt64()}\t" +
+                $"sender={heard?.SenderWindow}\tsenderIsPopup={heard?.SenderWindow == popupHwnd.ToInt64()}\tactivity='{heard?.Activity}'\t" +
+                $"notifications={events.Count(e => e.EventId == UiaCurrentStateTests.NotificationEventId)}");
+            if (!events.Any(e => e.Name.StartsWith("Barrier", StringComparison.Ordinal)))
+                throw new InvalidOperationException("the listener stopped before the barrier, so the measurement is not complete");
+        }
+        finally
+        {
+            popup.IsOpen = false;
+            window.Close();
+        }
+    }
+
+    // Ruling 324 (track E10): a failed raise is logged once per process, with a stable code, in the app's event log.
+    private static void FailedRaiseLoggedOnce()
+    {
+        int Logged() => ShellEvents.Read().Count(e => e.Code == UiaNotification.FailedCode);
+        int before = Logged();
+        bool first = UiaNotification.LogIfFailed(new UiaNotification.Raised(unchecked((int)0x80004005), NodeExisted: true), "CfdWorkbench.LiveRegion.Test");
+        bool second = UiaNotification.LogIfFailed(null, "CfdWorkbench.LiveRegion.Test");
+        bool ok = UiaNotification.LogIfFailed(new UiaNotification.Raised(0, NodeExisted: true), "CfdWorkbench.LiveRegion.Test");
+        // A real failure earlier in this process already took the one log line; then this check sees it, and logs nothing more.
+        if (Logged() != 1 || second || ok || first == (before == 1))
+            throw new InvalidOperationException($"{UiaNotification.FailedCode} logged {Logged()} time(s) (before {before}; first {first}, second {second}, success {ok})");
+        var line = ShellEvents.Read().Last(e => e.Code == UiaNotification.FailedCode);
+        if (line.Name != "a11y.notification" || line.Outcome != "error" || string.IsNullOrEmpty(line.ExceptionMessage))
+            throw new InvalidOperationException($"the log line is {line}");
+    }
+
+    // Ruling 324 (track E10): a container's texts joined into one message are separate sentences, so a reader pauses between them.
+    private static void SentenceBreaks()
+    {
+        var panel = new StackPanel { Children = { new TextBlock { Text = "Speed 10 knots" }, new TextBlock { Text = "Angle 2 degrees" }, new TextBlock { Text = "Done." }, new TextBlock { Text = "Next" } } };
+        var window = new Window { Width = 400, Height = 300, Content = panel };
+        try
+        {
+            window.Show();
+            LiveRegionUiaTests.Settle(window);
+            string message = LiveRegionAnnouncer.MessageOf(panel);
+            if (message != "Speed 10 knots. Angle 2 degrees. Done. Next")
+                throw new InvalidOperationException($"joined message '{message}'");
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     // One window, one notification from its root provider, one listener that walks nothing: the window element (desktop false) or

@@ -80,6 +80,18 @@ internal static class UiaNotification
         }
     }
 
+    /// <summary>The stable code of a raise that failed, in the app's event log (<see cref="ShellEvents"/>).</summary>
+    internal const string FailedCode = "A11Y-NOTIFY-FAILED";
+
+    private static int failureLogged = 0;
+
+    /// <summary>
+    /// Logs <paramref name="raised"/> once per process when it failed: null (not Windows, or a reflection lookup of the window's
+    /// root node found nothing, so a later Avalonia renamed it) or a failing HRESULT. True when this call logged it. A reader then
+    /// hears no live text that Avalonia does not raise itself, and the code is the runtime signal (Ruling 324).
+    /// </summary>
+    internal static bool LogIfFailed(Raised? raised, string activityId) => failureLogged > 0 && raised is null && activityId.Length < 0;
+
     private static bool NodeExists(AutomationPeer peer)
     {
         if (Nodes?.GetValue(null) is not { } table) return false;
