@@ -138,6 +138,8 @@ public static class LiveRegionAnnouncer
         // One notification per region per pass, its current words: two quick changes of one region are read once. A focused text
         // is read by focus; one Avalonia raised is read from its own node.
         var echo = shown.Where(c => !c.IsFocused && !(nodeHeard.Contains(c) && AvaloniaRaised(c)));
+        // A text in a Popup has the PopupRoot (its own HWND) as its top level; measured (UiaOutOfProcess_Notification_PopupMeasure,
+        // track E10): the notification's sender is the main window's HWND, and a cold listener holding the main window receives it.
         foreach (var window in echo.GroupBy(TopLevel.GetTopLevel))
         {
             if (window.Key is not { } top) continue;
@@ -180,7 +182,11 @@ public static class LiveRegionAnnouncer
             .Where(t => t.IsEffectivelyVisible && !t.GetVisualAncestors().TakeWhile(a => a != control).Any(a => a is Button))
             .Select(t => (t.Inlines?.Text ?? t.Text ?? "").Trim())
             .Where(t => t.Length > 0);
-        string joined = string.Join(" ", parts);
+        // Each text is its own sentence, so a reader pauses between them (Ruling 324): a text that does not end one gets a full stop.
+        var texts = parts.ToList();
+        string joined = string.Join(" ", texts.Select((part, index) => index < texts.Count - 1 && !EndsSentence(part) ? part + "." : part));
         return joined.Length > 0 ? joined : (AutomationProperties.GetName(control) ?? "").Trim();
     }
+
+    private static bool EndsSentence(string text) => text[^1] is '.' or '!' or '?' or ':' or ';' or '…';
 }
