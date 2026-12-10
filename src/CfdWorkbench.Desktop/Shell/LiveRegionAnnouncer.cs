@@ -135,21 +135,32 @@ public static class LiveRegionAnnouncer
         // One hidden since it was scheduled (its card hid in the same turn) stays unheard until it is shown
         // (UiaOutOfProcess_LiveRegion_GuidedStateText_HiddenBeforePass).
         foreach (var control in due.Except(shown)) Unheard.AddOrUpdate(control, true);
-        // One announcement per window per pass: a reader reads a live region's text when it handles the event, so two quick
-        // changes would read the second twice. A focused text is read by focus; one Avalonia raised is read from its own node.
+        // One notification per region per pass, its current words: two quick changes of one region are read once. A focused text
+        // is read by focus; one Avalonia raised is read from its own node.
         var echo = shown.Where(c => !c.IsFocused && !(nodeHeard.Contains(c) && AvaloniaRaised(c)));
         foreach (var window in echo.GroupBy(TopLevel.GetTopLevel))
         {
-            string message = string.Join(" ", window.Select(MessageOf).Where(m => m.Length > 0).Distinct());
-            if (message.Length == 0 || window.Key is not { } top) continue;
-            // Assertive interrupts and Polite waits, as ARIA's live regions do: ImportantMostRecent is "presented as soon as
-            // possible", MostRecent "when possible"; both keep only the newest message from this source, which is the current text
-            // (NotificationProcessing, uiautomationcore.h).
-            bool assertive = window.Any(c => AutomationProperties.GetLiveSetting(c) == AutomationLiveSetting.Assertive);
-            UiaNotification.Raise(top, message,
-                assertive ? UiaNotification.Processing.ImportantMostRecent : UiaNotification.Processing.MostRecent);
+            if (window.Key is not { } top) continue;
+            var said = new HashSet<string>(StringComparer.Ordinal);
+            // Assertive first (a stable sort keeps the rest in the order they changed).
+            foreach (var region in window.OrderByDescending(IsAssertive))
+            {
+                string message = MessageOf(region);
+                if (message.Length == 0 || !said.Add(message)) continue;
+                // Assertive interrupts and Polite waits, as ARIA's live regions do: ImportantMostRecent is "presented as soon as
+                // possible", MostRecent "when possible"; both keep only the newest message of one activityId
+                // (NotificationProcessing, uiautomationcore.h).
+                UiaNotification.Raise(top, message,
+                    IsAssertive(region) ? UiaNotification.Processing.ImportantMostRecent : UiaNotification.Processing.MostRecent,
+                    ActivityOf(region));
+            }
         }
     }
+
+    private static bool IsAssertive(Control control) => AutomationProperties.GetLiveSetting(control) == AutomationLiveSetting.Assertive;
+
+    /// <summary>The activityId of <paramref name="region"/>'s notifications.</summary>
+    internal static string ActivityOf(Control region) => UiaNotification.LiveRegionActivity;
 
 
     /// <summary>The words a screen reader should hear for <paramref name="control"/>: its own text, else its visible texts.</summary>

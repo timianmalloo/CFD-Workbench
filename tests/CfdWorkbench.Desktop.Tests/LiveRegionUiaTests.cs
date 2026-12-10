@@ -129,6 +129,14 @@ public static class LiveRegionUiaTests
             rig.Send(TimeSpan.FromSeconds(20));
         }, before: rig => rig.SelectTab("AskTab"), check: "Cold_GuidedStateText", cold: true);
         CfdCheckFocusAway("CfdCheckStatusText", cold: true);
+        // Ruling 324 (track E10): an Assertive alert and a Polite status line in one pass of the announcer. Under one shared
+        // activityId the line supersedes the alert; each region has its own, so the reader keeps both.
+        Shell("AlertBand", host =>
+        {
+            host.ModelView.ShowAlertBand("Live region check: the open failed.");
+            host.Report(new StatusReport("Live region check: the strip reports."));
+            Settle((Window)TopLevel.GetTopLevel(host)!);
+        }, check: "Cold_AlertBand_StatusSamePass", cold: true, mustBe: "notification");
         Shell("ValidationBannerText", host =>
         {
             host.Controller.Sweeps.SpeedsText = "10, 14, 14";
@@ -810,7 +818,13 @@ public static class LiveRegionUiaTests
         // The reader speaks the words the event carries, so an event counts only with this message (Major 2).
         bool Says(UiaCurrentStateTests.ReadEvent e) => Fold(e.Name).Contains(Fold(message), StringComparison.Ordinal);
         int own = events.Count(e => e.EventId == UiaCurrentStateTests.LiveRegionChangedEventId && e.AutomationId == element && Says(e));
-        int notified = events.Count(e => e.EventId == UiaCurrentStateTests.NotificationEventId && Says(e));
+        var notes = events.Where(e => e.EventId == UiaCurrentStateTests.NotificationEventId).ToList();
+        // Ruling 324 (track E10): a reader keeps only the newest notification of one activityId when the newer one's processing is
+        // ImportantMostRecent, MostRecent or CurrentThenMostRecent (NotificationProcessing, uiautomationcore.h), so a notification a
+        // later one of the same activityId superseded is not heard.
+        bool Superseded(int index) => notes[index].Activity.Length > 0 && notes.Skip(index + 1)
+            .Any(later => later.Activity == notes[index].Activity && later.Processing is 1 or 3 or 4);
+        int notified = notes.Where((e, index) => Says(e) && !Superseded(index)).Count();
         string verdict = own > 0 ? "announces" : notified > 0 ? "notification" : focused ? "focus" : "silent";
         return (verdict, own, notified, focused);
     }
@@ -836,6 +850,15 @@ public static class LiveRegionUiaTests
         Require(noted.Verdict == "notification", $"a notification with the words is not heard ({noted.Verdict})");
         var other = Verdict([E(Note, "", "Opening the file.")], "AlertBand", "Live region check: the open failed.", focusedAtEnd: false);
         Require(other.Verdict == "silent", $"a notification with other words counts as heard ({other.Verdict})");
+        // Ruling 324 (track E10): a Polite line after an Assertive alert under the same activityId supersedes it; under its own it does not.
+        UiaCurrentStateTests.ReadEvent N(string words, int processing, string activity) => new(Note, "", words, Processing: processing, Activity: activity);
+        const string Alert = "Live region check: the open failed.", Line = "Live region check: the strip reports.";
+        var dropped = Verdict([N(Alert, 1, "CfdWorkbench.LiveRegion"), N(Line, 3, "CfdWorkbench.LiveRegion")], "AlertBand", Alert, focusedAtEnd: false);
+        Require(dropped.Verdict == "silent", $"an alert a later notification of the same activityId superseded counts as heard ({dropped.Verdict})");
+        var kept = Verdict([N(Alert, 1, "CfdWorkbench.LiveRegion.AlertBand"), N(Line, 3, "CfdWorkbench.LiveRegion.StatusText")], "AlertBand", Alert, focusedAtEnd: false);
+        Require(kept.Verdict == "notification", $"an alert followed by another region's line is not heard ({kept.Verdict})");
+        var queued = Verdict([N(Alert, 2, "CfdWorkbench.LiveRegion"), N(Line, 2, "CfdWorkbench.LiveRegion")], "AlertBand", Alert, focusedAtEnd: false);
+        Require(queued.Verdict == "notification", $"processing All keeps every notification, yet the alert is not heard ({queued.Verdict})");
     }
 
     // The element's words as a screen reader should hear them: its text, else its shown texts outside buttons, else its name.
