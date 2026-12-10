@@ -23682,7 +23682,7 @@ window.DOCS_INDEX = {
       "phase": "implementation",
       "reviewBy": "",
       "reviewSuggested": [],
-      "summary": "Ruling 324. PlanTracingStrip sets its live setting before its text and a ] walk clears the pointer reading (red 1ed133ca, green bf06bdd2); one activityId per region, and the verdict drops a superseded notification (red 4a483ae1, green 544b6c85); every live-region row cold by default, 61 of 61 cold rows heard, 4 walk-first double-read twins (2372e7b4); a failed raise logged once as A11Y-NOTIFY-FAILED, sentence breaks, the Popup case measured (red 943ae61a, green 6929cdbb).",
+      "summary": "Ruling 324; ux-accessibility PASS-WITH-CONDITIONS, clears the veto apart from the listen. PlanTracingStrip sets its live setting before its text and a ] walk clears the pointer reading (red 1ed133ca, green bf06bdd2); one activityId per region, and the verdict drops a superseded notification (red 4a483ae1, green 544b6c85); every live-region row cold by default, 61 of 61 cold rows heard, 4 walk-first double-read twins (2372e7b4); a failed raise logged once as A11Y-NOTIFY-FAILED, sentence breaks, the Popup case measured (red 943ae61a, green 6929cdbb).",
       "tags": [
         "w4",
         "accessibility",
@@ -23701,7 +23701,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d9b56d8f9aa0ace49b6b22786dc36dc8b945ddba51510f22df1ccc7b61cb0887"
+      "sourceSha256": "9572185aac120cf64a8e3e28fee82263dd8468206ab4e077cfdc36d003bc6e71"
     },
     {
       "id": "proof-w4-reader-notification",
@@ -29532,5 +29532,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "52187bbb4094c9c66c5f9a313e64a7258c2318bd8ef79dd8c1ad5fc334aff1ea"
+  "graphSha256": "904986660bb6e41c41333a1fa1127f73576a9f70852afa69e50db708c754c31e"
 };

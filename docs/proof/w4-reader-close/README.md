@@ -2,7 +2,7 @@
 id: proof-w4-reader-close
 title: "W4 track E10: every live text heard by a cold reader; per-region activityIds; the tracing strip fixed"
 type: proof-pack
-summary: "Ruling 324. PlanTracingStrip sets its live setting before its text and a ] walk clears the pointer reading (red 1ed133ca, green bf06bdd2); one activityId per region, and the verdict drops a superseded notification (red 4a483ae1, green 544b6c85); every live-region row cold by default, 61 of 61 cold rows heard, 4 walk-first double-read twins (2372e7b4); a failed raise logged once as A11Y-NOTIFY-FAILED, sentence breaks, the Popup case measured (red 943ae61a, green 6929cdbb)."
+summary: "Ruling 324; ux-accessibility PASS-WITH-CONDITIONS, clears the veto apart from the listen. PlanTracingStrip sets its live setting before its text and a ] walk clears the pointer reading (red 1ed133ca, green bf06bdd2); one activityId per region, and the verdict drops a superseded notification (red 4a483ae1, green 544b6c85); every live-region row cold by default, 61 of 61 cold rows heard, 4 walk-first double-read twins (2372e7b4); a failed raise logged once as A11Y-NOTIFY-FAILED, sentence breaks, the Popup case measured (red 943ae61a, green 6929cdbb)."
 status: active
 owner: "@track-e10-reader-close"
 phase: implementation
@@ -79,15 +79,35 @@ lines without the sidebar, which is outside E10's paths. Decision request `req-0
 
 ## 5. Ready
 
-Ring at 6929cdbb (`bash tools/run-tests.sh`, exit 0):
+Ring at c025e5f2, after the review's findings 2 and 3 (`bash tools/run-tests.sh`, exit 0):
 
 - `== CfdWorkbench.Core.Tests: 1149 passed, 3 skipped, 0 failed, exit 0`
-- `== CfdWorkbench.Desktop.Tests: 1208 passed, 3 skipped, 0 failed, exit 0` (E9's 1198 plus this track's 10 checks)
+- `== CfdWorkbench.Desktop.Tests: 1210 passed, 3 skipped, 0 failed, exit 0` (E9's 1198 plus this track's 12 checks)
 - `== CfdWorkbench.Analysis.Tests: 411 passed, 3 skipped, 0 failed, exit 0`
 - `== CfdWorkbench.Cli.Tests: 55 passed, 2 skipped, 0 failed, exit 0`
 
-`--perf-ceilings` alone, 3 runs, all PASS (`T_TC_Perf_PlanHeldDragFrameMeasured`): held p95 8.11 / 8.91 / 5.93 ms, free p95
-107.11 / 109.20 / 113.94 ms. No Python changed, so no Python 3.12 run is due.
+`--perf-ceilings` alone at c025e5f2, 3 runs, all PASS (`T_TC_Perf_PlanHeldDragFrameMeasured`): held p95 6.70 / 7.54 / 8.33 ms,
+free p95 104.93 / 106.92 / 116.42 ms. (At 6929cdbb, before the review: ring green with Desktop 1208; held 8.11 / 8.91 / 5.93,
+free 107.11 / 109.20 / 113.94.) No Python changed, so no Python 3.12 run is due.
+
+## The ux-accessibility review (Adversary, T2)
+
+Verdict, quoted: `VERDICT: PASS-WITH-CONDITIONS`; `CLEARS RULING 323 VETO (apart from the person's listen): yes`. No Blocker, no
+Major. Its conditions: the person's listen (Major 4); findings 2 and 3 fixed red-first or deferred; a decision on finding 4.
+
+| Finding | Severity | State |
+|---|---|---|
+| 2. The flush spoke a text made quiet after it was scheduled (a walk then a nudge in one turn) | Minor (Inferred) | fixed: red dbcc3a2b `FAIL UiaOutOfProcess_Notification_QuietAfterLiveSameTurn: the quiet words were spoken`, green c025e5f2 (the flush reads only regions still live) |
+| 3. `]` past the last point (a radius handle or a station) after a hover kept "At pointer: ..." | Minor (Verified) | fixed: red dbcc3a2b `FAIL PlanProbe_KeyWalkPastPointsOverPointer_LeavesPointer`, green c025e5f2 (a quiet re-read of the selection) |
+| 4. A pointer exit after a hover now announces the selected reading (silent before E10 only by the ordering bug) | Minor (Inferred) | decision request `req-01M9EPWQDDK6ZP1TYYPKVAVV5W`; fallback: keep, open |
+| 1. The focus verdict does not check the words | Minor (Verified) | open: the 4 focus rows land on the element itself, whose UIA name is its text (Inferred) |
+| 5. The double-read guard ignores superseded notifications | Nit | open |
+| 6. ActivityOf's type-name fallback is not unique; no uniqueness check | Minor (Verified) | open: no live region uses the fallback today |
+| 7. A message that folds to empty matches every event | Nit | open |
+| 8. "Waiting for the model." is Assertive (GuidedStateText) | Nit | open, sidebar owner (outside E10's paths) |
+| 9. The Popup case is measured on ARM64 only | Nit (Flagged) | open: rerun `UiaOutOfProcess_Notification_PopupMeasure` on x64 |
+
+At c025e5f2: `--plan-canvas` 114 PASS; the live-region, notification and verdict checks 72 PASS; 61 of 61 cold rows heard.
 
 ## Open
 
