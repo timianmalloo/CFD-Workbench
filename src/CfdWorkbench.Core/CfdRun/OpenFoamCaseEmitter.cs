@@ -99,6 +99,13 @@ public static class OpenFoamCaseEmitter
             // cfMesh meshes the closed domain surface the pipeline stages (CfMeshSurface); no background block mesh.
             files[CfMeshDictPath] = BuildCfMeshDict(mesh, refBoxMinX, refBoxMaxX, refBoxMaxY, refBoxMinZ, refBoxMaxZ);
         }
+        else if (mesh.Mesher == MeshGenerator.Structured)
+        {
+            // The product's structured wing mesh (FR-057): the mesh step builds it from the staged .foil and this dictionary;
+            // no mesher app runs. The solve is parallel.
+            files[StructuredCase.DictPath] = StructuredCase.BuildDict(model);
+            files[StructuredCase.DecomposeParDictPath] = StructuredCase.BuildDecomposeParDict();
+        }
         else
         {
             files["system/blockMeshDict"] = BuildBlockMeshDict(xMin, xMax, yMin, yMax, zMin, zMax, nx, ny, nz);

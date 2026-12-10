@@ -57,7 +57,31 @@ public static class PolyMeshProbe
         if (owner.Length != faces.Length || neighbour.Length > faces.Length) return null;
         var (start, count) = range.Value;
         if (count == 0 || start + count > faces.Length) return null;
+        // A one-cell-deep 2D mesh (an empty patch): a layer cell is measured against its wall edge in the plane, not against
+        // the square root of a cap whose area is set by the arbitrary depth (Ruling 317, R3 as it applies to 2D).
+        return Measure(points, faces, owner, neighbour, start, count, EmptyDepth(mesh.Boundary, faces, points), cellDeterminantField);
+    }
 
+    /// <summary>
+    /// The same measurement over a 3D mesh already in memory (no empty patch): the wall patch is faces
+    /// <paramref name="start"/> to <paramref name="start"/> + <paramref name="count"/>. A mesher's own test measures what the
+    /// gate will, without writing and parsing millions of faces as text.
+    /// </summary>
+    public static WallLayerReport? MeasureWallLayers((double X, double Y, double Z)[] points, int[][] faces, int[] owner, int[] neighbour,
+        int start, int count)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+        ArgumentNullException.ThrowIfNull(faces);
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(neighbour);
+        if (owner.Length != faces.Length || neighbour.Length > faces.Length) return null;
+        if (count == 0 || start < 0 || start + count > faces.Length) return null;
+        return Measure(points, faces, owner, neighbour, start, count, depth: null, cellDeterminantField: null);
+    }
+
+    private static WallLayerReport Measure((double X, double Y, double Z)[] points, int[][] faces, int[] owner, int[] neighbour,
+        int start, int count, double? depth, string? cellDeterminantField)
+    {
         int nCells = 0;
         foreach (int c in owner) nCells = Math.Max(nCells, c + 1);
         // cfMesh pads neighbour to nFaces with -1 for boundary faces (configuration 3); -1 is "no neighbour".
@@ -71,9 +95,6 @@ public static class PolyMeshProbe
         for (int f = 0; f < owner.Length; f++) cellFaces[fill[owner[f]]++] = f;
         for (int f = 0; f < neighbour.Length; f++) if (neighbour[f] >= 0) cellFaces[fill[neighbour[f]]++] = f;
 
-        // A one-cell-deep 2D mesh (an empty patch): a layer cell is measured against its wall edge in the plane, not against
-        // the square root of a cap whose area is set by the arbitrary depth (Ruling 317, R3 as it applies to 2D).
-        double? depth = EmptyDepth(mesh.Boundary, faces, points);
         var isLayerCell = new bool[nCells];
         var layers = new int[count];
         var firstHeights = new List<double>(count);
@@ -111,7 +132,6 @@ public static class PolyMeshProbe
             CoreFractionBelowDeterminantLimit: fracCore);
     }
 
-    /// <summary>The heights of the layer cells above one wall face, nearest the wall first.</summary>
     /// <summary>The largest ratio of adjacent layer heights in one column, growth or shrink (lens F2).</summary>
     private static double MaxAdjacentRatio(List<double> heights)
     {
@@ -124,6 +144,7 @@ public static class PolyMeshProbe
         return max;
     }
 
+    /// <summary>The heights of the layer cells above one wall face, nearest the wall first.</summary>
     private static List<double> Column(int wall, int[][] faces, (double X, double Y, double Z)[] points, int[] owner, int[] neighbour,
         int[] cellStart, int[] cellFaces, bool[] isLayerCell, double? depth)
     {

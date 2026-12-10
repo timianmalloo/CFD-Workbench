@@ -18,7 +18,7 @@ internal static class CfdRunVerb
         "Usage: cfd-workbench cfd-run emit <example|path.foil|path.cfdw.json> --backend openfoam|su2 --out <dir> [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
         "       cfd-workbench cfd-run status <path.cfdw.json> [--json]\n" +
         "       cfd-workbench cfd-run harvest <path.cfdw.json> --case <dir> --run-id <uuid> [--backend openfoam|su2] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
-        "       cfd-workbench cfd-run run <example|path.foil|path.cfdw.json> --out <path.cfdw.json> --runs <dir> [--distro <name>] [--mesher gmsh|cfmesh|snappy] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
+        "       cfd-workbench cfd-run run <example|path.foil|path.cfdw.json> --out <path.cfdw.json> --runs <dir> [--distro <name>] [--mesher gmsh|cfmesh|snappy|structured] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
         "         --section: the 2D-section case (Ruling 317) of that station: the product .dat extruded one cell deep, a C-grid; labelled a 2D section case, never the wing\n" +
         "         run: the product pipeline (CfdCasePipelineService + LocalCfdRunSubstrate) in the WSL2 distro (default " + LocalCfdRunSubstrate.DefaultDistro + "); the run record is saved in --out";
 
@@ -77,7 +77,7 @@ internal static class CfdRunVerb
             }
         }
 
-        MeshGenerator? mesher = mesherName switch { "gmsh" => MeshGenerator.Gmsh, "cfmesh" => MeshGenerator.CfMesh, "snappy" => MeshGenerator.SnappyHexMesh, _ => null };
+        MeshGenerator? mesher = mesherName switch { "gmsh" => MeshGenerator.Gmsh, "cfmesh" => MeshGenerator.CfMesh, "snappy" => MeshGenerator.SnappyHexMesh, "structured" => MeshGenerator.Structured, _ => null };
         if (mesher is null)
         {
             await output.WriteLineAsync("{\"code\":\"CFD-MESHER-UNKNOWN\"}");
@@ -270,7 +270,8 @@ internal static class CfdRunVerb
         var stl = CfdCasePipelineService.BuildWingStl(session);
         var c = StlExport.Check(stl.Bytes);
         var bounds = new WingBounds(c.MinXMm / 1000.0, c.MaxXMm / 1000.0, c.MinYMm / 1000.0, c.MaxYMm / 1000.0, c.MinZMm / 1000.0, c.MaxZMm / 1000.0);
-        var model = BuildModelFromSession(session, CfdBackendKind.OpenFoamEsi, alphaDeg, speedMs) with { Bounds = bounds, Mesh = ValidCaseMesh with { Mesher = mesher } };
+        var mesh = mesher == MeshGenerator.Structured ? CfdCaseModels.StructuredMesh : ValidCaseMesh with { Mesher = mesher };
+        var model = BuildModelFromSession(session, CfdBackendKind.OpenFoamEsi, alphaDeg, speedMs) with { Bounds = bounds, Mesh = mesh };
         return (model, stl);
     }
 

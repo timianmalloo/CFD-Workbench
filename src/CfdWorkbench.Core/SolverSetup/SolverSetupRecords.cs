@@ -42,7 +42,9 @@ public enum OpenFoamApp
     SurfaceFeatureEdges,
     CartesianMesh,
     Gmsh,
-    GmshToFoam
+    GmshToFoam,
+    /// <summary>Open MPI's launcher through the OpenFOAM wrapper: the structured case's parallel solve (FR-057).</summary>
+    MpiRun
 }
 
 public enum AssistantVerdict { Shown, Withheld, Refused }

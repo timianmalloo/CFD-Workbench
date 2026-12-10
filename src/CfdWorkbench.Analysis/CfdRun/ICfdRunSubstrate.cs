@@ -173,7 +173,9 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             {
                 SubstrateStepKind.Mesh => await MeshAsync(request, runCts.Token).ConfigureAwait(false),
                 SubstrateStepKind.CheckMesh => await CheckMeshAsync(request, [], runCts.Token).ConfigureAwait(false),
-                _ => await RunAppAsync(request, OpenFoamApp.SimpleFoam, request.TypedArgs, runCts.Token).ConfigureAwait(false)
+                _ => File.Exists(Path.Combine(request.CaseDirectory, StructuredCase.DecomposeParDictPath))
+                    ? await ParallelSolveAsync(request, runCts.Token).ConfigureAwait(false)
+                    : await RunAppAsync(request, OpenFoamApp.SimpleFoam, request.TypedArgs, runCts.Token).ConfigureAwait(false)
             };
         }
         finally
@@ -193,6 +195,8 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     {
         if (File.Exists(Path.Combine(request.CaseDirectory, GmshCase.GeoPath)))
             return await GmshMeshAsync(request, ct).ConfigureAwait(false);
+        if (File.Exists(Path.Combine(request.CaseDirectory, StructuredCase.DictPath)))
+            return await StructuredMeshAsync(request, ct).ConfigureAwait(false);
         bool cfMesh = File.Exists(Path.Combine(request.CaseDirectory, "system", "meshDict"));
         (OpenFoamApp, IReadOnlyList<string>?)[] apps = cfMesh
             ?
@@ -249,6 +253,77 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             return Combine(done, convert) with { FailureReason = e.Message };
         }
         return await CheckMeshAsync(request, done, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The structured route (FR-057): the product builds the wing mesh from the staged .foil and system/structuredMeshDict and
+    /// writes constant/polyMesh itself (no mesher app), then checkMesh. A wing the mesh cannot close (CFD-MESH-TIP) fails the step.
+    /// </summary>
+    private async Task<SubstrateProcessResult> StructuredMeshAsync(SubstrateStepRequest request, CancellationToken ct)
+    {
+        string dir = request.CaseDirectory;
+        var watch = Stopwatch.StartNew();
+        string summary;
+        try
+        {
+            var (firstLayer, domain) = StructuredCase.ParseDict(ReadIfExists(dir, StructuredCase.DictPath.Split('/'))!);
+            string foil = Path.Combine(dir, StructuredCase.FoilPath);
+            if (!File.Exists(foil)) throw new ContractError("CFD-MESH-DICT", $"{StructuredCase.FoilPath} was not staged.");
+            byte[] source;
+            await using (var stream = new FileStream(foil, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+            using (var buffer = new MemoryStream())
+            {
+                await stream.CopyToAsync(buffer, ct).ConfigureAwait(false);
+                source = buffer.ToArray();
+            }
+            var mesh = await Task.Run(() => StructuredWingMesh.Build(source, firstLayer, domain, cancellation: ct), ct).ConfigureAwait(false);
+            string poly = Path.Combine(dir, "constant", "polyMesh");
+            Directory.CreateDirectory(poly);
+            await Task.Run(() => StructuredWingMesh.Write(mesh, name =>
+                new StreamWriter(Path.Combine(poly, name), false, new UTF8Encoding(false), 1 << 20) { NewLine = "\n" }), ct).ConfigureAwait(false);
+            summary = string.Create(CultureInfo.InvariantCulture,
+                $"structured wing mesh: cells {mesh.Cells} points {mesh.Points} faces {mesh.Faces} stations {mesh.Stations} (wing {mesh.WingStations})\n");
+        }
+        catch (ContractError e)
+        {
+            watch.Stop();
+            return new SubstrateProcessResult(1, "", e.Message, false, false, watch.ElapsedMilliseconds, FailureReason: e.Message);
+        }
+        watch.Stop();
+        TryWriteLog(dir, "structuredMesh", summary);
+        var built = new SubstrateProcessResult(0, summary, "", false, false, watch.ElapsedMilliseconds);
+        return await CheckMeshAsync(request, [built], ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The parallel solve (a case with system/decomposeParDict, FR-057): decomposePar -force (kept on a restart that already has
+    /// processor0), mpirun -np <see cref="StructuredCase.Ranks"/> simpleFoam -parallel (the distro runs as root), then
+    /// reconstructPar -latestTime so the harvester and the checkpoint read one case. The result carries simpleFoam's output (the
+    /// banner and the residuals), every step's duration, and the rank count.
+    /// </summary>
+    private async Task<SubstrateProcessResult> ParallelSolveAsync(SubstrateStepRequest request, CancellationToken ct)
+    {
+        var done = new List<SubstrateProcessResult>();
+        static bool Failed(SubstrateProcessResult r) => r.ExitCode != 0 || r.Cancelled || r.TimedOut;
+        if (!(request.StartFromLatestTime && Directory.Exists(Path.Combine(request.CaseDirectory, "processor0"))))
+        {
+            var decompose = await RunAppAsync(request, OpenFoamApp.DecomposePar, ["-force"], ct).ConfigureAwait(false);
+            done.Add(decompose);
+            if (Failed(decompose)) return Combine(done, decompose);
+        }
+        string ranks = StructuredCase.Ranks.ToString(CultureInfo.InvariantCulture);
+        var solve = await RunAppAsync(request with { Timeout = request.Timeout ?? StructuredCase.SolveTimeout }, OpenFoamApp.MpiRun,
+            ["--allow-run-as-root", "-np", ranks, SolverLauncherPolicy.BinaryName(OpenFoamApp.SimpleFoam), "-parallel", .. request.TypedArgs ?? []],
+            ct).ConfigureAwait(false);
+        done.Add(solve);
+        if (!Failed(solve))
+        {
+            var reconstruct = await RunAppAsync(request, OpenFoamApp.ReconstructPar, ["-latestTime"], ct).ConfigureAwait(false);
+            done.Add(reconstruct);
+            if (Failed(reconstruct)) return Combine(done, reconstruct) with { Ranks = StructuredCase.Ranks };
+        }
+        long? peak = done.Any(s => s.PeakRssBytes is null) ? null : done.Max(s => s.PeakRssBytes);
+        return solve with { DurationMs = done.Sum(s => s.DurationMs), PeakRssBytes = peak, Ranks = StructuredCase.Ranks };
     }
 
     private async Task<SubstrateProcessResult> CheckMeshAsync(SubstrateStepRequest request, List<SubstrateProcessResult> before, CancellationToken ct)

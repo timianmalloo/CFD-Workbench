@@ -36,6 +36,7 @@ internal static class CfdRunModelTests
         Check("StateMachine_ElevenStates_And_DrF21_ThreePartCriterion", StateMachine_And_DrF21);
         MeshRouteRuling315Tests.Run();
         GmshRouteTests.Run();
+        StructuredWingMeshTests.Run();
         SectionCaseTests.Run();
     }
 

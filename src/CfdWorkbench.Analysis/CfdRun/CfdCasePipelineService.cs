@@ -150,6 +150,11 @@ public sealed class CfdCasePipelineService
             // Gmsh meshes the wing as three named solids without the root cap (Ruling 315 route b).
             geometry[GmshCase.SurfacePath] = Encoding.UTF8.GetBytes(GmshCase.BuildSurface(wingStl));
         }
+        else if (model.EffectiveMesh.Mesher == MeshGenerator.Structured)
+        {
+            // The structured wing mesh (FR-057) is built in the mesh step from the accepted revision's own source.
+            geometry[StructuredCase.FoilPath] = session.Snapshot().Source;
+        }
         else if (model.EffectiveMesh.Mesher == MeshGenerator.CfMesh)
         {
             // cfMesh meshes one closed surface: the wing, the symmetry plane with the root cut out, and the far field (Ruling 315).

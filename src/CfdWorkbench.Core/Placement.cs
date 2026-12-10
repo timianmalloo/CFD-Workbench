@@ -339,6 +339,48 @@ public static class Placement
     }
 
     /// <summary>
+    /// The placed section (upper and lower surface points, metres) at each η, sampled at the chord fractions <paramref name="xs"/>
+    /// (0 the leading edge, 1 the trailing edge); parses the source once. The same placement as <see cref="Surface"/> (ADR-0010 one
+    /// authority), at the caller's stations and chord fractions: the structured CFD mesh (FR-057) puts its wall nodes here.
+    /// </summary>
+    public static IReadOnlyList<PlacedSection> PlacedSections(byte[] source, IReadOnlyList<double> etas, IReadOnlyList<double> xs,
+        CancellationToken cancellation = default)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        var (parsed, authored) = RequireFoil(source);
+        var definition = PrepareCompatible(authored, parsed.SurfaceHash);
+        Guard.Require(etas.Count > 0 && xs.Count >= 2, "DSL-RANGE");
+        var abscissa = new double[xs.Count];
+        for (int index = 0; index < xs.Count; index++)
+        {
+            Guard.Require(double.IsFinite(xs[index]) && xs[index] >= 0 && xs[index] <= 1, "DSL-RANGE");
+            abscissa[index] = xs[index];
+        }
+        foreach (double eta in etas)
+            Guard.Require(double.IsFinite(eta) && eta >= 0 && eta <= 1, "DSL-RANGE");
+        var prepared = new PreparedProfile[definition.Profiles.Length];
+        for (int profile = 0; profile < prepared.Length; profile++)
+            prepared[profile] = Prepare(definition.Profiles[profile], abscissa);
+        double[] stationEtas = definition.Assignments.Select(item => item.Eta).ToArray();
+        int[] stationProfiles = definition.Assignments.Select(item => item.Profile).ToArray();
+        var sections = new PlacedSection[etas.Count];
+        for (int index = 0; index < etas.Count; index++)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            sections[index] = PlaceStation(definition, prepared, stationEtas, stationProfiles, etas[index], abscissa);
+        }
+        return sections;
+    }
+
+    /// <summary>The tip closure of the accepted definition ("open": a flat cap; "rounded": the semi-elliptical cap) and its half-span in metres.</summary>
+    public static (string TipMode, double HalfSpanMeters) TipOf(byte[] source)
+    {
+        var (parsed, authored) = RequireFoil(source);
+        var definition = PrepareCompatible(authored, parsed.SurfaceHash);
+        return (definition.Tip, definition.HalfSpan);
+    }
+
+    /// <summary>
     /// The section at each η, sampled at the chord stations <paramref name="xs"/>; parses the source once.
     /// Camber and thickness are the Section/Blend outputs. Placed camber is PlacementRule.Place of that camber.
     /// Camber slope is the analytic jet dz/dx, never a difference of samples.

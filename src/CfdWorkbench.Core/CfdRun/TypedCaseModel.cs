@@ -26,8 +26,8 @@ public sealed record MeshSettings(
     int RefinementLevel = 3,
     MeshGenerator Mesher = MeshGenerator.SnappyHexMesh);
 
-/// <summary>The mesher of a case (Ruling 315): Gmsh prisms on a tetrahedral core is the valid-case route after cfMesh failed the gate; snappyHexMesh and cfMesh stay selectable.</summary>
-public enum MeshGenerator { SnappyHexMesh, CfMesh, Gmsh, SectionCGrid }
+/// <summary>The mesher of a case (Ruling 315): Gmsh prisms on a tetrahedral core is the valid-case route after cfMesh failed the gate; snappyHexMesh and cfMesh stay selectable. Structured: the product's own hexahedral wing mesh (FR-057, Ruling 327 D2, StructuredCase).</summary>
+public enum MeshGenerator { SnappyHexMesh, CfMesh, Gmsh, SectionCGrid, Structured }
 
 public sealed record PhysicsFlags(
     bool RequiresFreeSurface = false,
@@ -260,7 +260,7 @@ public sealed record TypedCaseModel(
             ["refinementLevel"] = mesh.RefinementLevel
         };
         if (mesh.Mesher != MeshGenerator.SnappyHexMesh)
-            m["mesher"] = mesh.Mesher switch { MeshGenerator.CfMesh => "cfMesh", MeshGenerator.Gmsh => "gmsh", _ => "section-cgrid" };
+            m["mesher"] = mesh.Mesher switch { MeshGenerator.CfMesh => "cfMesh", MeshGenerator.Gmsh => "gmsh", MeshGenerator.Structured => "structured", _ => "section-cgrid" };
         return m;
     }
 

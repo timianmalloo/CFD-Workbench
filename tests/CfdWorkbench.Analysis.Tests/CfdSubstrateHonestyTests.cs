@@ -30,6 +30,8 @@ internal static class CfdSubstrateHonestyTests
         Check("CfdSubstrate_MeshStep_CfMesh_FeatureEdgesThenCartesianMeshThenCheckMesh", MeshStepCfMesh);
         Check("CfdSubstrate_MeshStep_CfMesh_TerminatedAtExitZero_IsAFailedMesh", MeshStepCfMeshTerminated);
         Check("CfdSubstrate_MeshStep_Gmsh_GmshThenGmshToFoamThenPatchTypesThenCheckMesh", MeshStepGmsh);
+        Check("CfdSubstrate_MeshStep_Structured_NoMesherApp_UnstagedFoilFailsWithoutCheckMesh", MeshStepStructuredUnstaged);
+        Check("CfdSubstrate_Solve_Structured_DecomposeThenMpirunSixteenThenReconstruct", SolveStructuredParallel);
         Check("CfdSubstrate_Pipeline_Section2D_StagesProductDatAndSectionSurface", StagesSection);
         Check("CfdSubstrate_MeshStep_Section2D_BlockMeshOnlyThenCheckMesh", MeshStepSection);
         Check("CfdRunRecord_Section2D_NamesTheSection_3DRecordHasNoSectionKey", RecordNamesSection);
@@ -376,6 +378,60 @@ internal static class CfdSubstrateHonestyTests
             string written = File.ReadAllText(Path.Combine(stage.CaseDirectory, "constant", "polyMesh", "boundary"));
             Equal(true, written.Contains("type            wall;", StringComparison.Ordinal) && written.Contains("type            symmetry;", StringComparison.Ordinal),
                 "the patch types are set before checkMesh");
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    private static TypedCaseModel StructuredModel(AuthoringSession session) =>
+        CfdRunPipelineTests.BuildSampleModel(session) with { Mesh = CfdCaseModels.StructuredMesh };
+
+    private static void MeshStepStructuredUnstaged()
+    {
+        // FR-057: the structured route runs no mesher app; without the staged .foil the step fails by name and never checks a mesh.
+        string root = NewRoot("structm");
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = StructuredModel(session);
+            var seen = new List<ProcessRunRequest>();
+            var runner = new ScriptedRunner(req => { seen.Add(req); return new ProcessRunResult(0, "End\n", "", false, false, 5); });
+            var substrate = new LocalCfdRunSubstrate(root, runner, SetupOs.Windows, Distro);
+            var stage = substrate.StageCaseAsync(model, OpenFoamCaseEmitter.EmitCaseFiles(model), CancellationToken.None).GetAwaiter().GetResult();
+            var r = substrate.ExecuteStepAsync(new SubstrateStepRequest(model.ComputeCaseKey(), stage.CaseDirectory, stage.HomeDirectory,
+                CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Mesh), CancellationToken.None).GetAwaiter().GetResult();
+            Equal(true, r.ExitCode != 0 && r.FailureReason?.Contains(StructuredCase.FoilPath, StringComparison.Ordinal) == true,
+                $"an unstaged .foil fails the step by name: {r.FailureReason}");
+            Equal(0, seen.Count, "no app ran (no mesher app, no checkMesh)");
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    private static void SolveStructuredParallel()
+    {
+        string root = NewRoot("structs");
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = StructuredModel(session);
+            var seen = new List<ProcessRunRequest>();
+            var runner = new ScriptedRunner(req =>
+            {
+                seen.Add(req);
+                return new ProcessRunResult(0, "Disallowing\nEnd\n", "\tMaximum resident set size (kbytes): 1000\n", false, false, 5);
+            });
+            var substrate = new LocalCfdRunSubstrate(root, runner, SetupOs.Windows, Distro);
+            var stage = substrate.StageCaseAsync(model, OpenFoamCaseEmitter.EmitCaseFiles(model), CancellationToken.None).GetAwaiter().GetResult();
+            var r = substrate.ExecuteStepAsync(new SubstrateStepRequest(model.ComputeCaseKey(), stage.CaseDirectory, stage.HomeDirectory,
+                CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Solve), CancellationToken.None).GetAwaiter().GetResult();
+            string[] names = ["decomposePar", "mpirun", "reconstructPar", "simpleFoam"];
+            string[] apps = [.. seen.Select(q => names.FirstOrDefault(a => q.Arguments.Contains(a)) ?? "?")];
+            Equal("decomposePar,mpirun,reconstructPar", string.Join(",", apps), "parallel solve apps in order");
+            var mpi = seen[1].Arguments.ToList();
+            int at = mpi.IndexOf("mpirun");
+            Equal("--allow-run-as-root,-np,16,simpleFoam,-parallel,-case", string.Join(",", mpi.Skip(at + 1).Take(6)), "mpirun argv");
+            Equal(true, seen[0].Arguments.Contains("-force") && seen[2].Arguments.Contains("-latestTime"), "decompose -force, reconstruct -latestTime");
+            Equal(16, r.Ranks, "ranks recorded");
+            Equal(StructuredCase.SolveTimeout, seen[1].Timeout, "the parallel solve's cap");
         }
         finally { DeleteRoot(root); }
     }

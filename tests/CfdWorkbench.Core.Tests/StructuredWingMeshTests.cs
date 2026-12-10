@@ -1,0 +1,248 @@
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Core.SolverSetup;
+using static CfdWorkbench.Core.Tests.IdentityTests;
+
+namespace CfdWorkbench.Core.Tests;
+
+/// <summary>
+/// FR-057 (Ruling 327 D2): the product's structured 3D wing mesh, its case files and its parallel solve's launcher entry. The
+/// quality check builds the example wing's mesh and measures it with OpenFOAM's own definitions (face and cell centres,
+/// non-orthogonality, face-tet decomposition, aspect ratio, interpolation weight), so a regression fails here before checkMesh.
+/// </summary>
+internal static class StructuredWingMeshTests
+{
+    internal static void Run()
+    {
+        Check("StructuredCase_Dict_RoundTripsFirstLayerAndDomain_MissingValueRefused", DictRoundTrip);
+        Check("OpenFoamEmitter_Structured_MeshDictAndDecomposePar_NoMesherDicts_LintClean", Emitter);
+        Check("SolverLauncher_MpiRun_ThroughOpenFoamWrapper", Launcher);
+        Check("StructuredWingMesh_Example_PassesCheckMeshGeometryLimits_OpenFoamDefinitions", Quality);
+    }
+
+    private static void Equal<T>(T expected, T actual, string what)
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual))
+            throw new InvalidOperationException($"{what}: expected {expected}; actual {actual}");
+    }
+
+    private static void True(bool condition, string what)
+    {
+        if (!condition) throw new InvalidOperationException(what);
+    }
+
+    private static TypedCaseModel Model() =>
+        CfdRunModelTests.SampleCase() with
+        {
+            Mesh = new MeshSettings(FirstLayerHeightMeters: 1.4e-6, Mesher: MeshGenerator.Structured),
+            Domain = new DomainExtents(11, 23, 6, 13)
+        };
+
+    private static void DictRoundTrip()
+    {
+        var model = Model();
+        var (h, dom) = StructuredCase.ParseDict(StructuredCase.BuildDict(model));
+        Equal(1.4e-6, h, "first-cell height");
+        Equal(new DomainExtents(11, 23, 6, 13), dom, "domain");
+        string text = StructuredCase.BuildDict(model).Replace("verticalChords", "vertical", StringComparison.Ordinal);
+        try
+        {
+            StructuredCase.ParseDict(text);
+            throw new InvalidOperationException("a dictionary without verticalChords was read");
+        }
+        catch (ContractError e) { Equal("CFD-MESH-DICT", e.Code, "missing value code"); }
+    }
+
+    private static void Emitter()
+    {
+        var model = Model();
+        var files = OpenFoamCaseEmitter.EmitCaseFiles(model);
+        True(files.ContainsKey(StructuredCase.DictPath) && files.ContainsKey(StructuredCase.DecomposeParDictPath), "structured dictionaries emitted");
+        foreach (string absent in new[] { "system/blockMeshDict", "system/snappyHexMeshDict", OpenFoamCaseEmitter.CfMeshDictPath, GmshCase.GeoPath })
+            True(!files.ContainsKey(absent), $"{absent} not emitted");
+        True(files[StructuredCase.DecomposeParDictPath].Contains("numberOfSubdomains 16;", StringComparison.Ordinal), "16 subdomains");
+        True(files["0/U"].Contains("type            symmetryPlane;", StringComparison.Ordinal), "the root plane stays symmetryPlane (it is exact)");
+        OpenFoamCaseEmitter.ValidateNoUnsafeTokens(files);
+        var snappy = model with { Mesh = model.EffectiveMesh with { Mesher = MeshGenerator.SnappyHexMesh } };
+        True(model.ComputeMeshHash() != snappy.ComputeMeshHash(), "the mesher is part of the mesh hash");
+    }
+
+    private static void Launcher()
+    {
+        var cmd = SolverLauncherPolicy.BuildArgv(SetupOs.Windows, "cfdw-openfoam2512-arm64", OpenFoamApp.MpiRun,
+            ["--allow-run-as-root", "-np", "16", "simpleFoam", "-parallel"], "/home/cfdw");
+        var args = cmd.Arguments.ToList();
+        int at = args.IndexOf("/usr/bin/openfoam2512");
+        True(at > 0 && args[at + 1] == "mpirun" && args[at + 2] == "--allow-run-as-root", $"mpirun through the wrapper: {string.Join(' ', args)}");
+    }
+
+    private static void Quality()
+    {
+        byte[] source = File.ReadAllBytes(Path.Combine(PlacementTests.RepoRoot(), "src", "CfdWorkbench.Desktop", "Assets", "example.foil"));
+        var mesh = StructuredWingMesh.Build(source, 1.4e-6, new DomainExtents());
+        Equal("wing:wall,symmetry:symmetryPlane,farfield:patch", string.Join(",", mesh.Patches.Select(p => p.Name + ":" + p.Type)), "patches");
+        var q = OpenFoamQuality.Measure(mesh);
+        True(q.NonPositiveVolumes == 0, $"non-positive volumes {q.NonPositiveVolumes}");
+        True(q.MaxNonOrthogonality <= 70, $"non-orthogonality max {q.MaxNonOrthogonality:0.00} (checkMesh limit 70)");
+        True(q.FaceTetFailures == 0, $"face tets {q.FaceTetFailures}");
+        True(q.MaxAspectRatio <= 1000, $"aspect ratio {q.MaxAspectRatio:0.0}");
+        True(q.MinWeight >= 0.05, $"interpolation weight {q.MinWeight:0.0000}");
+        True(q.MaxSkewness <= MeshGateEvaluator.MaxInternalSkewnessLimit, $"internal skewness {q.MaxSkewness:0.00} (checkMesh limit 4)");
+
+        // R3 as the gate measures it, with the gate's own probe: the live run's first structured mesh passed checkMesh and
+        // failed here (p95 1.23; 274 tip and TE faces under 10 layers).
+        var wing = mesh.Patches.Single(p => p.Name == "wing");
+        var points = new (double X, double Y, double Z)[mesh.Points];
+        for (int i = 0; i < mesh.Points; i++) points[i] = (mesh.X[i], mesh.Y[i], mesh.Z[i]);
+        var faces = new int[mesh.Faces][];
+        for (int f = 0; f < mesh.Faces; f++) faces[f] = mesh.FaceNodes[mesh.FaceStart[f]..mesh.FaceStart[f + 1]];
+        var layers = PolyMeshProbe.MeasureWallLayers(points, faces, mesh.Owner, mesh.Neighbour, wing.Start, wing.Count);
+        True(layers is not null, "the probe measured the wing patch");
+        True(layers!.AtLeast10Fraction >= MeshGateEvaluator.MinLayer10CoverageFraction,
+            $"wing faces with 10+ layers {layers.AtLeast10Fraction:0.00000} (min {layers.MinLayers})");
+        True(layers.AtLeast20Fraction >= MeshGateEvaluator.MinLayer20CoverageFraction, $"wing faces with 20+ layers {layers.AtLeast20Fraction:0.0000}");
+        True(layers.ExpansionRatioP95 <= MeshGateEvaluator.MaxLayerExpansionRatioLimit, $"layer expansion p95 {layers.ExpansionRatioP95:0.0000}");
+        foreach (var region in layers.Regions)
+            True(region.Faces > 0 && region.FractionAtLeast10 >= MeshGateEvaluator.MinLayer10CoverageFraction,
+                $"region {region.Region}: {region.Faces} faces, {region.FractionAtLeast10:0.0000} with 10+ layers");
+        int symmetry = mesh.Patches.Single(p => p.Name == "symmetry").Start;
+        for (int f = symmetry; f < symmetry + mesh.Patches.Single(p => p.Name == "symmetry").Count; f++)
+            for (int i = mesh.FaceStart[f]; i < mesh.FaceStart[f + 1]; i++)
+                if (mesh.Y[mesh.FaceNodes[i]] != 0) throw new InvalidOperationException($"symmetry face {f} leaves y = 0");
+    }
+
+    /// <summary>OpenFOAM ESI's geometry (primitiveMesh face and cell centres) and its checkMesh measures, over the whole mesh.</summary>
+    private sealed record OpenFoamQuality(int NonPositiveVolumes, double MaxNonOrthogonality, int FaceTetFailures, double MaxAspectRatio, double MinWeight, double MaxSkewness)
+    {
+        internal static OpenFoamQuality Measure(StructuredWingMeshData m)
+        {
+            int nf = m.Faces, nc = m.Cells, ni = m.Neighbour.Length;
+            var fc = new double[3 * nf];
+            var fa = new double[3 * nf];
+            for (int f = 0; f < nf; f++)
+            {
+                int s = m.FaceStart[f], n = m.FaceStart[f + 1] - s;
+                double cx = 0, cy = 0, cz = 0;
+                for (int i = 0; i < n; i++) { int p = m.FaceNodes[s + i]; cx += m.X[p]; cy += m.Y[p]; cz += m.Z[p]; }
+                cx /= n; cy /= n; cz /= n;
+                double sx = 0, sy = 0, sz = 0, sa = 0, ax = 0, ay = 0, az = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    int p = m.FaceNodes[s + i], q = m.FaceNodes[s + (i + 1) % n];
+                    double ex = m.X[q] - m.X[p], ey = m.Y[q] - m.Y[p], ez = m.Z[q] - m.Z[p];
+                    double gx = cx - m.X[p], gy = cy - m.Y[p], gz = cz - m.Z[p];
+                    double nx = ey * gz - ez * gy, ny = ez * gx - ex * gz, nz = ex * gy - ey * gx, a = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+                    sx += nx; sy += ny; sz += nz; sa += a;
+                    ax += a * (m.X[p] + m.X[q] + cx); ay += a * (m.Y[p] + m.Y[q] + cy); az += a * (m.Z[p] + m.Z[q] + cz);
+                }
+                if (sa < 1e-150) { fc[3 * f] = cx; fc[3 * f + 1] = cy; fc[3 * f + 2] = cz; }
+                else { fc[3 * f] = ax / (3 * sa); fc[3 * f + 1] = ay / (3 * sa); fc[3 * f + 2] = az / (3 * sa); }
+                fa[3 * f] = 0.5 * sx; fa[3 * f + 1] = 0.5 * sy; fa[3 * f + 2] = 0.5 * sz;
+            }
+            var est = new double[3 * nc];
+            var count = new int[nc];
+            var closed = new double[3 * nc];
+            void Add(int c, int f)
+            {
+                for (int d = 0; d < 3; d++) { est[3 * c + d] += fc[3 * f + d]; closed[3 * c + d] += Math.Abs(fa[3 * f + d]); }
+                count[c]++;
+            }
+            for (int f = 0; f < nf; f++) { Add(m.Owner[f], f); if (f < ni) Add(m.Neighbour[f], f); }
+            for (int c = 0; c < nc; c++) for (int d = 0; d < 3; d++) est[3 * c + d] /= count[c];
+            var cc = new double[3 * nc];
+            var vol = new double[nc];
+            void Pyramid(int c, int f, double sign)
+            {
+                double v = sign * (fa[3 * f] * (fc[3 * f] - est[3 * c]) + fa[3 * f + 1] * (fc[3 * f + 1] - est[3 * c + 1]) + fa[3 * f + 2] * (fc[3 * f + 2] - est[3 * c + 2]));
+                for (int d = 0; d < 3; d++) cc[3 * c + d] += v * (0.75 * fc[3 * f + d] + 0.25 * est[3 * c + d]);
+                vol[c] += v;
+            }
+            for (int f = 0; f < nf; f++) { Pyramid(m.Owner[f], f, 1); if (f < ni) Pyramid(m.Neighbour[f], f, -1); }
+            int nonPositive = 0;
+            double maxAr = 0;
+            for (int c = 0; c < nc; c++)
+            {
+                if (Math.Abs(vol[c]) > 1e-300) for (int d = 0; d < 3; d++) cc[3 * c + d] /= vol[c];
+                else for (int d = 0; d < 3; d++) cc[3 * c + d] = est[3 * c + d];
+                double v = vol[c] / 3;
+                if (v <= 0) { nonPositive++; continue; }
+                double a = closed[3 * c], b = closed[3 * c + 1], e = closed[3 * c + 2];
+                double ar = Math.Max(Math.Max(a, b), e) / (Math.Min(Math.Min(a, b), e) + 1e-150);
+                maxAr = Math.Max(maxAr, Math.Max(ar, (a + b + e) / 6 / Math.Pow(v, 2.0 / 3.0)));
+            }
+            double maxNo = 0, minW = 1, maxSkew = 0;
+            int tets = 0;
+            for (int f = 0; f < nf; f++)
+            {
+                int o = m.Owner[f];
+                if (f < ni)
+                {
+                    int nb = m.Neighbour[f];
+                    double dx = cc[3 * nb] - cc[3 * o], dy = cc[3 * nb + 1] - cc[3 * o + 1], dz = cc[3 * nb + 2] - cc[3 * o + 2];
+                    double ax = fa[3 * f], ay = fa[3 * f + 1], az = fa[3 * f + 2];
+                    double cos = (dx * ax + dy * ay + dz * az) / (Math.Sqrt(dx * dx + dy * dy + dz * dz) * Math.Sqrt(ax * ax + ay * ay + az * az) + 1e-300);
+                    maxNo = Math.Max(maxNo, Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI);
+                    double dOwn = ax * (fc[3 * f] - cc[3 * o]) + ay * (fc[3 * f + 1] - cc[3 * o + 1]) + az * (fc[3 * f + 2] - cc[3 * o + 2]);
+                    double dNei = ax * (cc[3 * nb] - fc[3 * f]) + ay * (cc[3 * nb + 1] - fc[3 * f + 1]) + az * (cc[3 * nb + 2] - fc[3 * f + 2]);
+                    double w = dNei / (dOwn + dNei);
+                    minW = Math.Min(minW, Math.Min(w, 1 - w));
+                    // faceSkewness: the miss of the centre line on the face, over the face's reach along the miss (or 0.2 |d|).
+                    double px = fc[3 * f] - cc[3 * o], py = fc[3 * f + 1] - cc[3 * o + 1], pz = fc[3 * f + 2] - cc[3 * o + 2];
+                    double t = (ax * px + ay * py + az * pz) / (ax * dx + ay * dy + az * dz + 1e-300);
+                    double svx = px - t * dx, svy = py - t * dy, svz = pz - t * dz, sv = Math.Sqrt(svx * svx + svy * svy + svz * svz);
+                    double reach = 0.2 * Math.Sqrt(dx * dx + dy * dy + dz * dz) + 1e-300;
+                    if (sv > 0)
+                        for (int i = m.FaceStart[f]; i < m.FaceStart[f + 1]; i++)
+                        {
+                            int p = m.FaceNodes[i];
+                            reach = Math.Max(reach, Math.Abs((svx * (m.X[p] - fc[3 * f]) + svy * (m.Y[p] - fc[3 * f + 1]) + svz * (m.Z[p] - fc[3 * f + 2])) / sv));
+                        }
+                    maxSkew = Math.Max(maxSkew, sv / reach);
+                }
+                if (FaceTetsBad(m, f, fc, cc)) tets++;
+            }
+            return new OpenFoamQuality(nonPositive, maxNo, tets, maxAr, minW, maxSkew);
+        }
+
+        // polyMeshTetDecomposition::checkFaceTets: the face-centre tets of each side, then a base point shared by both sides.
+        private static bool FaceTetsBad(StructuredWingMeshData m, int f, double[] fc, double[] cc)
+        {
+            const double tol = 1e-15;
+            int s = m.FaceStart[f], n = m.FaceStart[f + 1] - s, o = m.Owner[f], nb = f < m.Neighbour.Length ? m.Neighbour[f] : -1;
+            (double, double, double) P(int i) { int p = m.FaceNodes[s + i]; return (m.X[p], m.Y[p], m.Z[p]); }
+            var fcen = (fc[3 * f], fc[3 * f + 1], fc[3 * f + 2]);
+            var oc = (cc[3 * o], cc[3 * o + 1], cc[3 * o + 2]);
+            var nc = nb < 0 ? oc : (cc[3 * nb], cc[3 * nb + 1], cc[3 * nb + 2]);
+            for (int i = 0; i < n; i++)
+            {
+                if (Quality(P(i), P((i + 1) % n), fcen, oc) > -tol) return true;
+                if (nb >= 0 && Quality(P(i), P((i + 1) % n), fcen, nc) < tol) return true;
+            }
+            for (int b = 0; b < n; b++)
+            {
+                double worst = double.MaxValue;
+                for (int i = 1; i < n - 1; i++)
+                {
+                    var pa = P((b + i) % n); var pq = P((b + i + 1) % n);
+                    worst = Math.Min(worst, Quality(oc, P(b), pa, pq));
+                    if (nb >= 0) worst = Math.Min(worst, Quality(nc, P(b), pq, pa));
+                }
+                if (worst > tol) return false;
+            }
+            return true;
+        }
+
+        // tetrahedron::quality: signed volume over 8 / (9 sqrt 3) R^3, R the circumradius.
+        private static double Quality((double X, double Y, double Z) a, (double X, double Y, double Z) b, (double X, double Y, double Z) c, (double X, double Y, double Z) d)
+        {
+            double ux = b.X - a.X, uy = b.Y - a.Y, uz = b.Z - a.Z, vx = c.X - a.X, vy = c.Y - a.Y, vz = c.Z - a.Z, wx = d.X - a.X, wy = d.Y - a.Y, wz = d.Z - a.Z;
+            double vol = (ux * (vy * wz - vz * wy) - uy * (vx * wz - vz * wx) + uz * (vx * wy - vy * wx)) / 6.0;
+            double uu = ux * ux + uy * uy + uz * uz, vv = vx * vx + vy * vy + vz * vz, ww = wx * wx + wy * wy + wz * wz;
+            double ox = uu * (vy * wz - vz * wy) + vv * (wy * uz - wz * uy) + ww * (uy * vz - uz * vy);
+            double oy = uu * (vz * wx - vx * wz) + vv * (wz * ux - wx * uz) + ww * (uz * vx - ux * vz);
+            double oz = uu * (vx * wy - vy * wx) + vv * (wx * uy - wy * ux) + ww * (ux * vy - uy * vx);
+            double r = Math.Abs(vol) < 1e-300 ? 1e300 : Math.Min(Math.Sqrt(ox * ox + oy * oy + oz * oz) / Math.Abs(12 * vol), 1e15);
+            return vol / (8.0 / (9.0 * Math.Sqrt(3.0)) * r * r * r + 1e-150);
+        }
+    }
+}

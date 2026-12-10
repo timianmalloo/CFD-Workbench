@@ -43,6 +43,7 @@ public static class SolverLauncherPolicy
         OpenFoamApp.CartesianMesh => "cartesianMesh",
         OpenFoamApp.Gmsh => "gmsh",
         OpenFoamApp.GmshToFoam => "gmshToFoam",
+        OpenFoamApp.MpiRun => "mpirun",
         _ => throw new ArgumentOutOfRangeException(nameof(app))
     };
 

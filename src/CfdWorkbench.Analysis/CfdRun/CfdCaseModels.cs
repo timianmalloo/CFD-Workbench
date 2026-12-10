@@ -31,6 +31,14 @@ public static class CfdCaseModels
     public static readonly MeshSettings SectionMesh = new(SurfaceLayers: 20, ExpansionRatio: SectionCase.NormalGrowth,
         FirstLayerHeightMeters: 1.4e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 0, Mesher: MeshGenerator.SectionCGrid);
 
+    /// <summary>
+    /// The 3D wing case's structured mesh (FR-057, Ruling 327 D2): the product's own hexahedral mesh, a first-cell centre of
+    /// 1.4 um (first layer 2.8 um, as the 2D case) growing by <see cref="StructuredWingMesh.Options.LayerGrowth"/>. Its station
+    /// spacing is set from the first layer (aspect ratio), so this height is part of the mesh that passed checkMesh.
+    /// </summary>
+    public static readonly MeshSettings StructuredMesh = new(SurfaceLayers: 20, ExpansionRatio: new StructuredWingMesh.Options().LayerGrowth,
+        FirstLayerHeightMeters: 1.4e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 0, Mesher: MeshGenerator.Structured);
+
     /// <summary>The 2D far field (CFD lens M1): a C of 50 chords, so the freestream far-field lift bias (about c / 2R) is near 1 %, not 4 % at 12 c.</summary>
     public static readonly DomainExtents SectionDomain = new(UpstreamChords: 50.0, DownstreamChords: 24.0, VerticalChords: 50.0);
 
