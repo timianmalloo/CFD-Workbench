@@ -19,6 +19,7 @@ public static class ReaderNotificationTests
         DesktopChecks.Check("UiaOutOfProcess_Notification_ColdWindowListener", () => Spike("window-cold", desktop: false));
         DesktopChecks.Check("UiaOutOfProcess_Notification_DesktopListener", () => Spike("desktop-cold", desktop: true));
         DesktopChecks.Check("UiaOutOfProcess_Notification_PopupMeasure", PopupMeasure);
+        DesktopChecks.Check("UiaOutOfProcess_Notification_QuietAfterLiveSameTurn", QuietAfterLiveSameTurn);
         DesktopChecks.Check("LiveRegionNotification_FailedRaiseLoggedOnce", FailedRaiseLoggedOnce);
         DesktopChecks.Check("LiveRegionNotification_JoinedMessagesHaveSentenceBreaks", SentenceBreaks);
     }
@@ -65,6 +66,43 @@ public static class ReaderNotificationTests
         finally
         {
             popup.IsOpen = false;
+            window.Close();
+        }
+    }
+
+    // E10 review finding 2: a live text changed (a ] walk, Polite) and then made quiet and changed again (a nudge, Off) in one
+    // dispatcher turn. The announcer's pass runs after both, so it must not speak the quiet words.
+    private static void QuietAfterLiveSameTurn()
+    {
+        var text = new TextBlock { Name = "QuietAfterLiveText", Text = "Quiet check: before." };
+        AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Polite);
+        var window = new Window { Width = 600, Height = 400, RequestedThemeVariant = ThemeVariant.Light, Content = new StackPanel { Children = { text } } };
+        try
+        {
+            window.Show();
+            LiveRegionUiaTests.Settle(window);
+            IntPtr hwnd = window.TryGetPlatformHandle()?.Handle ?? throw new InvalidOperationException("the window has no HWND");
+            string quiet = "Quiet check nudge " + Guid.NewGuid().ToString("N");
+            var (events, _, _) = UiaCurrentStateTests.ListenOutOfProcess(hwnd, () =>
+            {
+                text.Text = "Quiet check walk " + Guid.NewGuid().ToString("N");
+                AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Off);
+                text.Text = quiet;
+                LiveRegionUiaTests.Settle(window);
+            }, () => LiveRegionUiaTests.Settle(window), () =>
+            {
+                string token = "Barrier" + Guid.NewGuid().ToString("N");
+                UiaNotification.Raise(window, token, UiaNotification.Processing.All, "UiaListenBarrier");
+                LiveRegionUiaTests.Settle(window);
+                return token;
+            }, cold: true);
+            if (!events.Any(e => e.Name.StartsWith("Barrier", StringComparison.Ordinal)))
+                throw new InvalidOperationException("the listener stopped before the barrier, so the check proves nothing");
+            if (events.FirstOrDefault(e => e.EventId == UiaCurrentStateTests.NotificationEventId && e.Name == quiet) is { } spoken)
+                throw new InvalidOperationException($"the quiet words were spoken: '{spoken.Name}' activity={spoken.Activity}");
+        }
+        finally
+        {
             window.Close();
         }
     }

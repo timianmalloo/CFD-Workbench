@@ -296,6 +296,21 @@ public static partial class PlanCanvasTests
                 "A nudge's text was set while the strip was live: " + string.Join("; ", settings.Select(s => $"{s.Live} '{s.Text}'")));
         });
 
+        // E10 review finding 3: ] past the last point (to a radius handle or a station) after a hover also leaves the pointer's reading.
+        DesktopChecks.Check("PlanProbe_KeyWalkPastPointsOverPointer_LeavesPointer", () =>
+        {
+            using var fixture = CombFixture();
+            var strip = fixture.Host.ModelView.TracingStrip;
+            var last = fixture.Controller.Planform!.Trailing.Points[^1];
+            fixture.Canvas.FocusPoint(new PointRef("trailing", last.Id));
+            fixture.Canvas.HoverAt(new Point(300, 300));
+            fixture.Settle();
+            Require((strip.Text ?? "").StartsWith("At pointer:", StringComparison.Ordinal), "No pointer reading to walk away from: " + strip.Text);
+            Require(fixture.KeyDown(Key.OemCloseBrackets), "] past the last point went nowhere");
+            fixture.Settle();
+            Require(!(strip.Text ?? "").StartsWith("At pointer:", StringComparison.Ordinal), "] past the last point left the strip on: " + strip.Text);
+        });
+
         DesktopChecks.Check("PlanProbe_SelectedReading_ReturnsOnFocusOut", () =>
         {
             using var fixture = CombFixture();
