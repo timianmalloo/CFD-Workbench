@@ -2343,3 +2343,15 @@ The branch joins as partial on Ruling 319's terms: ring green at caa9ada6, no re
 E9 joins: its window-root UIA Notification is measured received by a listener that holds only the window and by a desktop-scope listener (3 of 3 each, S_OK), 58 of 59 rows are heard all-cold, and the ring is green; the overlay echo it removes raised nothing a reader could hear. The ux-accessibility veto is not cleared by this join. Track E10 may edit src/CfdWorkbench.Desktop/ModelArea.axaml.cs and src/CfdWorkbench.Desktop/PlanCanvas.cs for the PlanTracingStrip Blocker only: set the live setting before the text, and let a key walk clear the pointer reading, so a ']' walk publishes 'Point N' with the mouse over the plan view (sighted keyboard users included); red first, with a gated cold row with the cursor over the plan view. E10 also takes the Majors: one activityId per region (its AutomationId or Name) with the verdict not counting a superseded notification, and cold as the default listener for every row (walk-first only for the double-read rows); and the Minors (a failed raise logged once with a stable code; the popup HWND case measured; a sentence break between joined messages). The focus-versus-notification overlap (Major 4) can be settled only by a person: the five-minute Narrator script in docs/proof/w4-reader-notification/HANDOFF.md, steps A-C, recorded verbatim. W4 is complete when E10 joins with the lens clearing its veto, and the listen is recorded or ruled.
 
 - request: req-01M9EJE2MX1Y11XB9GDM3WC7BH · ruled by: claude-nextwaves-owner · at: 2026-12-09T23:36:00Z
+
+### Ruling 325 — W4: the pointer leaving the plan view announces the selected point's reading - kept (owner seat, provisional)
+
+Keep. When the pointer leaves the plan view, the tracing strip's words change from the pointer reading back to the selected point's, and a polite live region announcing its own changed words is the live-region contract; it was silent before only because of the ordering bug E10 fixed. Step C of the five-minute Narrator listen (docs/proof/w4-reader-notification/HANDOFF.md) covers it; if a person finds it noisy, the remedy is to announce only on a key walk, a reversible change in ModelArea.
+
+- request: req-01M9EPWQDDK6ZP1TYYPKVAVV5W · ruled by: claude-nextwaves-owner · at: 2026-12-10T01:05:40Z
+
+### Ruling 326 — W4: the guided CFD check's finished notification keeps NotificationKind Other; ActionCompleted is a follow-up (owner seat, provisional)
+
+Keep Other for now. ActionCompleted fits 'CFD check ... finished' better, but it needs the sidebar file, outside E10's paths, and the kind changes how a reader may treat the event, not whether it is heard (the cold rows hear it). Follow-up: the next change to GuidedAssistantSidebar sets ActionCompleted for the finished line, with a cold row that reads the kind.
+
+- request: req-01M9ENGNF95T0EQ8CHEPZJ7A2F · ruled by: claude-nextwaves-owner · at: 2026-12-10T01:05:40Z
