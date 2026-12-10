@@ -159,8 +159,16 @@ public static class LiveRegionAnnouncer
 
     private static bool IsAssertive(Control control) => AutomationProperties.GetLiveSetting(control) == AutomationLiveSetting.Assertive;
 
-    /// <summary>The activityId of <paramref name="region"/>'s notifications.</summary>
-    internal static string ActivityOf(Control region) => UiaNotification.LiveRegionActivity;
+    /// <summary>
+    /// The activityId of <paramref name="region"/>'s notifications: its AutomationId, else its Name, else its type (Ruling 324). A
+    /// newer message of one region supersedes its older one; another region's message never does.
+    /// </summary>
+    internal static string ActivityOf(Control region)
+    {
+        string? id = AutomationProperties.GetAutomationId(region);
+        string own = !string.IsNullOrEmpty(id) ? id : !string.IsNullOrEmpty(region.Name) ? region.Name : region.GetType().Name;
+        return UiaNotification.LiveRegionActivity + "." + own;
+    }
 
 
     /// <summary>The words a screen reader should hear for <paramref name="control"/>: its own text, else its visible texts.</summary>

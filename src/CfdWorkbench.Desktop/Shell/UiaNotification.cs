@@ -20,7 +20,7 @@ internal static class UiaNotification
     /// <summary>NotificationProcessing, uiautomationcore.h (Windows SDK 10.0.26100; learn.microsoft.com/windows/win32/api/uiautomationcore/ne-uiautomationcore-notificationprocessing).</summary>
     internal enum Processing { ImportantAll = 0, ImportantMostRecent = 1, All = 2, MostRecent = 3, CurrentThenMostRecent = 4 }
 
-    /// <summary>The activityId of a live region's words: one source, so a newer message supersedes an older one (MostRecent).</summary>
+    /// <summary>The prefix of a live region's activityId (LiveRegionAnnouncer.ActivityOf adds the region): a newer message of one region supersedes its older one (MostRecent).</summary>
     internal const string LiveRegionActivity = "CfdWorkbench.LiveRegion";
 
     /// <summary>One raise: the HRESULT UIA returned, and whether the window's root node existed before it (a client had the window).</summary>
