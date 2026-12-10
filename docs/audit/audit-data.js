@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-10T01:04:44Z",
+  "generated": "2026-12-10T01:33:54Z",
   "audit": [
     {
       "actor": null,
@@ -50557,6 +50557,35 @@ window.AUDIT_DATA = {
       "tier": "T2",
       "started_at": "2026-12-10T00:06:46Z",
       "duration_seconds": 3478.0
+    },
+    {
+      "id": "al-01M9ESBS93G6ETRDGNBHA3MND2",
+      "shortname": "join-track-e10-reader-close",
+      "datetime": "2026-12-10T01:33:54Z",
+      "session": "claude-nextwaves-owner",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Track E10 joined at TRACK-READY ok 9d8acf6d (ring green at c025e5f2: Core 1149, Desktop 1210, Analysis 411, Cli 55; 0 failed). PlanTracingStrip Blocker: red 1ed133ca, green bf06bdd2 - the live setting is set before the text and only when the words change; a key walk clears the pointer reading, so ']' with the mouse over the plan view is heard cold ('Point 5: ...'). One activityId per region (CfdWorkbench.LiveRegion.<AutomationId|Name|type>): red 4a483ae1 (an Assertive alert dropped by a Polite line under the shared id), green 544b6c85; the verdict ignores superseded notifications. Cold by default (2372e7b4): 61 of 61 cold rows heard (57 by notification, 4 by focus); four walk-first twins print why. Minors: red 943ae61a, green 6929cdbb - a failed raise logs A11Y-NOTIFY-FAILED once to ShellEvents; joined messages get sentence breaks. Review findings 2-3: red dbcc3a2b, green c025e5f2. Popup case measured on ARM64: the sender is the main window, a cold reader holding it receives it. Perf held p95 6.70/7.54/8.33 ms. ux-accessibility PASS-WITH-CONDITIONS, clears Ruling 323's veto apart from a person's Narrator listen. Rulings 325 (the plan strip's leave announcement kept) and 326 (the CFD check's kind stays Other). Open: the person's listen (steps A-C), focus verdict words, the type-name activityId fallback, an x64 Popup rerun, 'Waiting for the model.' Assertive; check-event-subscribers misreads a cref in a comment. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/w4-reader-close/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "W4: live texts reach a real screen reader through a channel a reader holds",
+      "done_when": "Ruling 324: the review's Blocker, Majors and Minors closed red first; ring, readiness and verify gates green; the lens clears the veto apart from a person's listen",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-10T01:21:20Z",
+      "duration_seconds": 754.0
     }
   ],
   "changes": [
@@ -55509,6 +55538,42 @@ window.AUDIT_DATA = {
       "to": "track-e9-reader-notification",
       "kind": "ruling",
       "ref": "req-01M9EJE2MX1Y11XB9GDM3WC7BH",
+      "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9ENGNFN4MCQS5711374D4G3",
+      "ts": "2026-12-10T00:26:39Z",
+      "from": "track-e10-reader-close",
+      "to": "claude-nextwaves-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9ENGNF95T0EQ8CHEPZJ7A2F",
+      "session": "track-e10-reader-close"
+    },
+    {
+      "id": "mail-01M9EPWQDT7P40PDHB19J6GZ45",
+      "ts": "2026-12-10T00:50:43Z",
+      "from": "track-e10-reader-close",
+      "to": "claude-nextwaves-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9EPWQDDK6ZP1TYYPKVAVV5W",
+      "session": "track-e10-reader-close"
+    },
+    {
+      "id": "mail-01M9EQR37HW4MF472B1BSNX3YM",
+      "ts": "2026-12-10T01:05:40Z",
+      "from": "claude-nextwaves-owner",
+      "to": "track-e10-reader-close",
+      "kind": "ruling",
+      "ref": "req-01M9EPWQDDK6ZP1TYYPKVAVV5W",
+      "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9EQR3H20ZEMS06D5V5HYW4P",
+      "ts": "2026-12-10T01:05:40Z",
+      "from": "claude-nextwaves-owner",
+      "to": "track-e10-reader-close",
+      "kind": "ruling",
+      "ref": "req-01M9ENGNF95T0EQ8CHEPZJ7A2F",
       "session": "claude-nextwaves-owner"
     }
   ]
