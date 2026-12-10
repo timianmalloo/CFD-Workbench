@@ -20,7 +20,7 @@ internal static class UiaNotification
     /// <summary>NotificationProcessing, uiautomationcore.h (Windows SDK 10.0.26100; learn.microsoft.com/windows/win32/api/uiautomationcore/ne-uiautomationcore-notificationprocessing).</summary>
     internal enum Processing { ImportantAll = 0, ImportantMostRecent = 1, All = 2, MostRecent = 3, CurrentThenMostRecent = 4 }
 
-    /// <summary>The activityId of a live region's words: one source, so a newer message supersedes an older one (MostRecent).</summary>
+    /// <summary>The prefix of a live region's activityId (LiveRegionAnnouncer.ActivityOf adds the region): a newer message of one region supersedes its older one (MostRecent).</summary>
     internal const string LiveRegionActivity = "CfdWorkbench.LiveRegion";
 
     /// <summary>One raise: the HRESULT UIA returned, and whether the window's root node existed before it (a client had the window).</summary>
@@ -78,6 +78,25 @@ internal static class UiaNotification
         {
             Marshal.Release(unknown);
         }
+    }
+
+    /// <summary>The stable code of a raise that failed, logged by <see cref="ShellEvents"/>, the app's log.</summary>
+    internal const string FailedCode = "A11Y-NOTIFY-FAILED";
+
+    private static int failureLogged;
+
+    /// <summary>
+    /// Logs <paramref name="raised"/> once per process when it failed: null (not Windows, or a reflection lookup of the window's
+    /// root node found nothing, so a later Avalonia renamed it) or a failing HRESULT. True when this call logged it. A reader then
+    /// hears no live text that Avalonia does not raise itself, and the code is the runtime signal (Ruling 324).
+    /// </summary>
+    internal static bool LogIfFailed(Raised? raised, string activityId)
+    {
+        if (raised is { HResult: >= 0 } || Interlocked.Exchange(ref failureLogged, 1) == 1) return false;
+        ShellEvents.Record("a11y.notification", "error", 0, "live-region", code: FailedCode, trigger: activityId,
+            exceptionMessage: raised is { } failed ? $"UiaRaiseNotificationEvent HRESULT 0x{failed.HResult:X8}"
+                : "the window's root UIA node was not found (Avalonia.Win32.Automation's AutomationNode)");
+        return true;
     }
 
     private static bool NodeExists(AutomationPeer peer)

@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-10T00:06:08Z",
+  "generated": "2026-12-10T01:04:44Z",
   "audit": [
     {
       "actor": null,
@@ -50534,6 +50534,29 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-09T23:53:25Z",
       "duration_seconds": 763.0
+    },
+    {
+      "id": "al-01M9EQPCH2R0WRDY27J9JTQ4GM",
+      "shortname": "track-e10-reader-close",
+      "datetime": "2026-12-10T01:04:44Z",
+      "session": "track-e10-reader-close",
+      "prompt": "Track E10 (W4, Ruling 324): PlanTracingStrip Blocker, one activityId per region, cold by default, the Minors, ready, one ux-accessibility review.",
+      "summary": "Blocker red 1ed133ca green bf06bdd2; activityId red 4a483ae1 green 544b6c85; cold by default 2372e7b4 (61 of 61 cold heard, 4 walk-first twins); minors red 943ae61a green 6929cdbb (A11Y-NOTIFY-FAILED, sentence breaks, Popup measured: sender is the main window HWND, received cold); review findings 2-3 red dbcc3a2b green c025e5f2. Ring at c025e5f2 green (Desktop 1210). ux-accessibility PASS-WITH-CONDITIONS, clears Ruling 323 veto apart from the listen. ActionCompleted: decision request overdue, fallback keep Other. Finding 4: decision request pending.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/w4-reader-close/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "every live text is heard by a cold reader, and the ux-accessibility lens clears Ruling 323's veto except for what only a person can settle",
+      "done_when": "Blocker, Majors 2-3 and Minors red then green; 61 of 61 cold rows; ring green; TRACK-READY ok; perf 3 of 3; the lens's verdict",
+      "tier": "T2",
+      "started_at": "2026-12-10T00:06:46Z",
+      "duration_seconds": 3478.0
     }
   ],
   "changes": [

@@ -155,11 +155,15 @@ public partial class ModelArea : UserControl
         CombPlateControl.Canvas = PlanCanvas;
         PlanCanvas.TabToPlate = CombPlateControl.FocusFirst;
         // The Tracing strip is one persistent TextBlock: the text is set in place, polite for point walking and selection, quiet for the pointer.
+        // The live setting goes first: LiveRegionAnnouncer reads a text that is live when it changes (Ruling 324), so a walk after a
+        // hover is heard and a nudge after a walk is not. A republish of the same words (a resize re-reads the strip quietly) keeps
+        // the setting the words were published with.
         PlanCanvas.TracingChanged += (text, announce) =>
         {
-            if (PlanTracingStrip.Text != text) PlanTracingStrip.Text = text;
+            if (PlanTracingStrip.Text == text) return;
             Avalonia.Automation.AutomationProperties.SetLiveSetting(PlanTracingStrip,   // live-region: PlanTracingStrip
                 announce ? Avalonia.Automation.AutomationLiveSetting.Polite : Avalonia.Automation.AutomationLiveSetting.Off);
+            PlanTracingStrip.Text = text;
         };
         CombPlateControl.Refreshed += PlaceCombPlate;
         PlanSlot.SizeChanged += (_, _) => PlaceCombPlate();

@@ -23673,6 +23673,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "9eb21e12f8684a79ec45aec28ac4f762efbb5083bb94fbb2689f3f49adbb74b3"
     },
     {
+      "id": "proof-w4-reader-close",
+      "path": "docs/proof/w4-reader-close/README.md",
+      "title": "W4 track E10: every live text heard by a cold reader; per-region activityIds; the tracing strip fixed",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-e10-reader-close",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Ruling 324; ux-accessibility PASS-WITH-CONDITIONS, clears the veto apart from the listen. PlanTracingStrip sets its live setting before its text and a ] walk clears the pointer reading (red 1ed133ca, green bf06bdd2); one activityId per region, and the verdict drops a superseded notification (red 4a483ae1, green 544b6c85); every live-region row cold by default, 61 of 61 cold rows heard, 4 walk-first double-read twins (2372e7b4); a failed raise logged once as A11Y-NOTIFY-FAILED, sentence breaks, the Popup case measured (red 943ae61a, green 6929cdbb).",
+      "tags": [
+        "w4",
+        "accessibility",
+        "desktop",
+        "red-first",
+        "uia"
+      ],
+      "links": [
+        {
+          "to": "proof-w4-reader-notification",
+          "rel": "depends-on"
+        },
+        {
+          "to": "handoff-w4-reader-notification",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "9572185aac120cf64a8e3e28fee82263dd8468206ab4e077cfdc36d003bc6e71"
+    },
+    {
       "id": "proof-w4-reader-notification",
       "path": "docs/proof/w4-reader-notification/README.md",
       "title": "W4 track E9: a UIA Notification from the window's root reaches a reader that has reached nothing",
@@ -29501,5 +29532,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "16ab78043f144fcaf7a97a56a557af272120249c4ca5fb37e35367147e9103cf"
+  "graphSha256": "904986660bb6e41c41333a1fa1127f73576a9f70852afa69e50db708c754c31e"
 };

@@ -126,7 +126,8 @@ public static class LiveRegionAnnouncer
     private static void Flush()
     {
         flushQueued = false;
-        var due = Pending.ToArray();
+        // A text made quiet after it was scheduled (a nudge after a walk, in one turn) is not read: its words now are quiet ones.
+        var due = Pending.Where(IsLive).ToArray();
         var nodeHeard = NodeHeard.ToHashSet();
         Pending.Clear();
         NodeHeard.Clear();
@@ -135,20 +136,42 @@ public static class LiveRegionAnnouncer
         // One hidden since it was scheduled (its card hid in the same turn) stays unheard until it is shown
         // (UiaOutOfProcess_LiveRegion_GuidedStateText_HiddenBeforePass).
         foreach (var control in due.Except(shown)) Unheard.AddOrUpdate(control, true);
-        // One announcement per window per pass: a reader reads a live region's text when it handles the event, so two quick
-        // changes would read the second twice. A focused text is read by focus; one Avalonia raised is read from its own node.
+        // One notification per region per pass, its current words: two quick changes of one region are read once. A focused text
+        // is read by focus; one Avalonia raised is read from its own node.
         var echo = shown.Where(c => !c.IsFocused && !(nodeHeard.Contains(c) && AvaloniaRaised(c)));
+        // A text in a Popup has the PopupRoot (its own HWND) as its top level; measured (UiaOutOfProcess_Notification_PopupMeasure,
+        // track E10): the notification's sender is the main window's HWND, and a cold listener holding the main window receives it.
         foreach (var window in echo.GroupBy(TopLevel.GetTopLevel))
         {
-            string message = string.Join(" ", window.Select(MessageOf).Where(m => m.Length > 0).Distinct());
-            if (message.Length == 0 || window.Key is not { } top) continue;
-            // Assertive interrupts and Polite waits, as ARIA's live regions do: ImportantMostRecent is "presented as soon as
-            // possible", MostRecent "when possible"; both keep only the newest message from this source, which is the current text
-            // (NotificationProcessing, uiautomationcore.h).
-            bool assertive = window.Any(c => AutomationProperties.GetLiveSetting(c) == AutomationLiveSetting.Assertive);
-            UiaNotification.Raise(top, message,
-                assertive ? UiaNotification.Processing.ImportantMostRecent : UiaNotification.Processing.MostRecent);
+            if (window.Key is not { } top) continue;
+            var said = new HashSet<string>(StringComparer.Ordinal);
+            // Assertive first (a stable sort keeps the rest in the order they changed).
+            foreach (var region in window.OrderByDescending(IsAssertive))
+            {
+                string message = MessageOf(region);
+                if (message.Length == 0 || !said.Add(message)) continue;
+                // Assertive interrupts and Polite waits, as ARIA's live regions do: ImportantMostRecent is "presented as soon as
+                // possible", MostRecent "when possible"; both keep only the newest message of one activityId
+                // (NotificationProcessing, uiautomationcore.h).
+                string activity = ActivityOf(region);
+                UiaNotification.LogIfFailed(UiaNotification.Raise(top, message,
+                    IsAssertive(region) ? UiaNotification.Processing.ImportantMostRecent : UiaNotification.Processing.MostRecent,
+                    activity), activity);
+            }
         }
+    }
+
+    private static bool IsAssertive(Control control) => AutomationProperties.GetLiveSetting(control) == AutomationLiveSetting.Assertive;
+
+    /// <summary>
+    /// The activityId of <paramref name="region"/>'s notifications: its AutomationId, else its Name, else its type (Ruling 324). A
+    /// newer message of one region supersedes its older one; another region's message never does.
+    /// </summary>
+    internal static string ActivityOf(Control region)
+    {
+        string? id = AutomationProperties.GetAutomationId(region);
+        string own = !string.IsNullOrEmpty(id) ? id : !string.IsNullOrEmpty(region.Name) ? region.Name : region.GetType().Name;
+        return UiaNotification.LiveRegionActivity + "." + own;
     }
 
 
@@ -160,7 +183,11 @@ public static class LiveRegionAnnouncer
             .Where(t => t.IsEffectivelyVisible && !t.GetVisualAncestors().TakeWhile(a => a != control).Any(a => a is Button))
             .Select(t => (t.Inlines?.Text ?? t.Text ?? "").Trim())
             .Where(t => t.Length > 0);
-        string joined = string.Join(" ", parts);
+        // Each text is its own sentence, so a reader pauses between them (Ruling 324): a text that does not end one gets a full stop.
+        var texts = parts.ToList();
+        string joined = string.Join(" ", texts.Select((part, index) => index < texts.Count - 1 && !EndsSentence(part) ? part + "." : part));
         return joined.Length > 0 ? joined : (AutomationProperties.GetName(control) ?? "").Trim();
     }
+
+    private static bool EndsSentence(string text) => text[^1] is '.' or '!' or '?' or ':' or ';' or '…';
 }

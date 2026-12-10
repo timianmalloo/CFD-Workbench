@@ -264,6 +264,53 @@ public static partial class PlanCanvasTests
             Require(AutomationProperties.GetLiveSetting(strip) == AutomationLiveSetting.Off, "A nudge is announced");
         });
 
+        // Ruling 324 (track E10): the mouse rests over the plan view and the user walks with ]. The strip a sighted keyboard user
+        // reads shows the walked point, and every text change is made under the live setting it was published with: a walk's text
+        // is set while the strip is Polite (so it is announced), a nudge's while it is Off (so it is quiet).
+        DesktopChecks.Check("PlanProbe_KeyWalkOverPointer_ShowsPoint", () =>
+        {
+            using var fixture = CombFixture();
+            var strip = fixture.Host.ModelView.TracingStrip;
+            var settings = new List<(string Text, AutomationLiveSetting Live)>();
+            strip.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == TextBlock.TextProperty) settings.Add((strip.Text ?? "", AutomationProperties.GetLiveSetting(strip)));
+            };
+            SelectRailPoint(fixture, "leading", 3);
+            fixture.Canvas.FocusPoint(new PointRef("leading", fixture.Controller.Planform!.Leading.Points[3].Id));
+            fixture.Canvas.HoverAt(new Point(300, 300));
+            fixture.Settle();
+            Require((strip.Text ?? "").StartsWith("At pointer:", StringComparison.Ordinal), "No pointer reading to walk away from: " + strip.Text);
+            settings.Clear();
+            fixture.KeyDown(Key.OemCloseBrackets);
+            fixture.Settle();
+            Require((strip.Text ?? "").StartsWith("Point 5:", StringComparison.Ordinal), "With the mouse over the plan view, ] left the strip on: " + strip.Text);
+            Require(settings is [(var walked, AutomationLiveSetting.Polite)] && walked.StartsWith("Point 5:", StringComparison.Ordinal),
+                "The walk's text was not set while the strip was Polite: " + string.Join("; ", settings.Select(s => $"{s.Live} '{s.Text}'")));
+            settings.Clear();
+            fixture.KeyDown(Key.Down);
+            fixture.KeyUp(Key.Down);
+            fixture.WaitGesture();
+            fixture.Settle();
+            Require(settings.Count > 0 && settings.All(s => s.Live == AutomationLiveSetting.Off),
+                "A nudge's text was set while the strip was live: " + string.Join("; ", settings.Select(s => $"{s.Live} '{s.Text}'")));
+        });
+
+        // E10 review finding 3: ] past the last point (to a radius handle or a station) after a hover also leaves the pointer's reading.
+        DesktopChecks.Check("PlanProbe_KeyWalkPastPointsOverPointer_LeavesPointer", () =>
+        {
+            using var fixture = CombFixture();
+            var strip = fixture.Host.ModelView.TracingStrip;
+            var last = fixture.Controller.Planform!.Trailing.Points[^1];
+            fixture.Canvas.FocusPoint(new PointRef("trailing", last.Id));
+            fixture.Canvas.HoverAt(new Point(300, 300));
+            fixture.Settle();
+            Require((strip.Text ?? "").StartsWith("At pointer:", StringComparison.Ordinal), "No pointer reading to walk away from: " + strip.Text);
+            Require(fixture.KeyDown(Key.OemCloseBrackets), "] past the last point went nowhere");
+            fixture.Settle();
+            Require(!(strip.Text ?? "").StartsWith("At pointer:", StringComparison.Ordinal), "] past the last point left the strip on: " + strip.Text);
+        });
+
         DesktopChecks.Check("PlanProbe_SelectedReading_ReturnsOnFocusOut", () =>
         {
             using var fixture = CombFixture();
