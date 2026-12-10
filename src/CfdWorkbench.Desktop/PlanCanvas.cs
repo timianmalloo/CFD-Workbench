@@ -532,6 +532,8 @@ public sealed class PlanCanvas : Control
             Focus();
             Redraw();
         }
+        // A radius handle or a station has no point reading of its own: the strip goes back to the selected point's, quietly.
+        if (next >= targets.Length) RefreshSelectedReading(Controller?.Planform, announce: false);
         return true;
     }
 

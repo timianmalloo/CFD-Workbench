@@ -126,7 +126,8 @@ public static class LiveRegionAnnouncer
     private static void Flush()
     {
         flushQueued = false;
-        var due = Pending.ToArray();
+        // A text made quiet after it was scheduled (a nudge after a walk, in one turn) is not read: its words now are quiet ones.
+        var due = Pending.Where(IsLive).ToArray();
         var nodeHeard = NodeHeard.ToHashSet();
         Pending.Clear();
         NodeHeard.Clear();
