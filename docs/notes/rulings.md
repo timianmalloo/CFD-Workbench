@@ -2355,3 +2355,9 @@ Keep. When the pointer leaves the plan view, the tracing strip's words change fr
 Keep Other for now. ActionCompleted fits 'CFD check ... finished' better, but it needs the sidebar file, outside E10's paths, and the kind changes how a reader may treat the event, not whether it is heard (the cold rows hear it). Follow-up: the next change to GuidedAssistantSidebar sets ActionCompleted for the finished line, with a cold row that reads the kind.
 
 - request: req-01M9ENGNF95T0EQ8CHEPZJ7A2F · ruled by: claude-nextwaves-owner · at: 2026-12-10T01:05:40Z
+
+### Ruling 327 — After the loop: accessibility out of scope, the 3D wing case required, Python pinned to the latest release (operator)
+
+Operator answers, 2026-12-10. Verbatim: 'a few things - i still dont want to worry about accessability: so skip narrator / not being able to do 3D meshing is NOT acceptable... figure out a solution / ensure for python we pin to latest and can install if missing'. D1: accessibility is out of scope. W4 is complete as joined at 05f49c1e; the five-minute Narrator listen (Rulings 322-324) is dropped, and the ux-accessibility veto does not hold W4. The accessibility code and checks already on main stay. D2: a 2D section is not enough. FR-057 becomes required work: one 3D case of the wing itself must pass the unchanged R1-R5 gate and solve to its criterion through local OpenFOAM. Ruling 317's 2D case stays as the fast check; it no longer meets W6 alone. D3: Python is pinned to the latest release, 3.15.3 (released 2026-12-08), in one file that CI and the local tools both read; a script installs it when it is missing. This replaces FR-061's 3.12 gate: CI and local run the same interpreter.
+
+- request: req-01M9FZGPJK29RS7YFG2F9M4QWK · ruled by: operator · at: 2026-12-10T12:40:47Z

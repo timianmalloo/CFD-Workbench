@@ -3627,7 +3627,10 @@ not added to every-push checks. This register remains an always-loaded control.
     - **Fix:** `open(..., newline="\n")`. Observed under WSL Ubuntu's Python 3.12.3: the old line exits 1
       (`TypeError: Path.read_text() got an unexpected keyword argument 'newline'`), the fix exits 0.
     - **Sweep:** no other `read_text(... newline` in the repository's Python.
-    - **Residual:** no local gate runs CI's interpreter. Backlog item FR-061 asks for one.
+    - **Residual (closed 2026-12-10, Ruling 327 D3):** `.python-version` pins one interpreter (3.15.3) for CI's
+      setup-python and the local gates. `check-docs.py` fails under any other version (`PYTHON-PIN`; observed under
+      3.14.7: exit 1 with the remedy), and `tools/ensure-python.sh` installs the pin when it is missing (SHA-256 against
+      python.org's published sums).
 - **Instance (class "a count read after the event", round 1 class 2): `Controller_Promote_SelectedEverywhereAndRenumbered`.**
   The E3 join's ring failed it once with "Undo left a view on four stations". It passed 5 of 5 alone and in 2 of 2
   full `--plan-canvas` runs.

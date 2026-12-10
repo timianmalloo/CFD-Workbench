@@ -83,7 +83,20 @@ def check_store_subset():
     print("store subset ok: umask partition holds statically", flush=True)
 
 
+def check_python_pin():
+    """PYTHON-PIN (Ruling 327 D3, FR-061): the gates run the interpreter CI runs. CI's setup-python reads .python-version;
+    a local gate under another version would pass a stdlib API the pin lacks (the read_text(newline=) red on main)."""
+    pinned = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
+    running = "%d.%d.%d" % sys.version_info[:3]
+    if running != pinned:
+        raise SystemExit(
+            f"PYTHON-PIN: check-docs runs under Python {running}, but .python-version pins {pinned}.\n"
+            "  remedy: bash tools/ensure-python.sh (installs the pin if it is missing), then run the command it prints.")
+    print(f"python pin ok: {running}", flush=True)
+
+
 def main():
+    check_python_pin()
     check_store_subset()
     run(ROOT / "tools" / "check-merge-bindings.py")
     run(ROOT / "tools" / "check-pack-hooks.py")

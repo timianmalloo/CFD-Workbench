@@ -5,7 +5,7 @@ Windows x64 and Windows ARM64 only (macOS was removed as a target by Ruling 310 
 as accepted in `docs/adr/0003-application-stack.md`. The simulation backend remains
 unselected. Platform and product acceptance gates remain open until verified.
 Keep future implementation and developer tooling compatible with both target architectures.
-Run repository checks with `python3 tools/check-docs.py` (Windows: `py -3`).
+Run repository checks with `python tools/check-docs.py` under the pinned Python (`.python-version`, 3.15.3; Ruling 327 D3). `bash tools/ensure-python.sh` prints the pinned interpreter and installs it when it is missing.
 
 Pack examples mentioning other products or technology stacks are reference examples,
 not architecture decisions for this project. Project-specific decisions belong outside

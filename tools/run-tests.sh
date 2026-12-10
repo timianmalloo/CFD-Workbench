@@ -22,7 +22,7 @@ for arg in "$@"; do
     *) echo "usage: run-tests.sh [Release|Debug] [--no-desktop]"; exit 64 ;;
   esac
 done
-. "$root/tools/py-resolve.sh"   # py: python3, else py -3, else python
+. "$root/tools/py-resolve.sh"   # py: the pinned Python (.python-version), installed when missing (Ruling 327 D3)
 scratch="$root/.tmp-tests"
 rm -rf "$scratch"
 mkdir -p "$scratch/tmp"

@@ -72,7 +72,7 @@ def findings(root):
     for rel in worktree_files(root, SRC):
         if not rel.endswith((".axaml", ".cs")) or not (root / rel).exists():
             continue
-        # open(), not Path.read_text(newline=): read_text takes newline only from Python 3.13, and CI runs 3.12.
+        # open(), not Path.read_text(newline=): read_text takes newline only from Python 3.13 (kept: harmless under the pin, .python-version).
         with open(root / rel, encoding="utf-8", newline="\n") as handle:
             text = handle.read()
         uses = xaml_uses(rel, text) if rel.endswith(".axaml") else cs_uses(rel, text)

@@ -1,53 +1,51 @@
 #!/usr/bin/env bash
-# One Python resolver for the bash tools (WFX item 1). On Windows `python3` is the Microsoft Store alias: it prints
-# "Python was not found" and exits 9009, so a command name on PATH is not proof. A candidate is WORKING only when it runs
-# `-c 'import sys'` and exits 0. Order: python3, `py -3` (the Windows launcher), python.
+# One Python resolver for the bash tools (WFX item 1; Ruling 327 D3). It resolves the pinned interpreter
+# (.python-version) through tools/ensure-python.sh, which finds it by its own version (a command name is not proof: on
+# Windows `python3` is the Microsoft Store alias, which prints "Python was not found" and exits 9009) and installs it
+# when it is missing. An older or newer Python on PATH is not used: the gates run what CI runs.
 #
-#   . tools/py-resolve.sh; py -c 'print(1)'      py runs the first working candidate; exit 127 + message if none
-#   tools/py-resolve.sh --self-test              fake candidates on PATH (cost: under 1 s)
-# Bash 3.2-safe. The resolved choice is cached in PY_RESOLVED (a string, split on purpose: "py -3" is two words).
+#   . tools/py-resolve.sh; py -c 'print(1)'      py runs the pinned interpreter; exit 127 + message if it cannot be had
+#   tools/py-resolve.sh --self-test              fake interpreters on PATH (cost: under 2 s)
+# Bash 3.2-safe. The resolved choice is cached in PY_RESOLVED (a string, split on purpose: "py -3.15" is two words).
+
+_py_resolve_here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
 py_resolve() {
   [ -n "${PY_RESOLVED:-}" ] && return 0
-  local c
-  for c in "python3" "py -3" "python"; do
-    # shellcheck disable=SC2086 # word splitting of "py -3" is the point
-    if command $c -c 'import sys' >/dev/null 2>&1; then PY_RESOLVED="$c"; return 0; fi
-  done
-  return 1
+  local found
+  found="$(bash "$_py_resolve_here/ensure-python.sh" ${PY_RESOLVE_MODE:-})" || return 1
+  [ -n "$found" ] || return 1
+  PY_RESOLVED="$found"
 }
 
 py() {
-  if ! py_resolve; then echo "py-resolve: no working python3, 'py -3' or python on PATH" >&2; return 127; fi
+  if ! py_resolve; then echo "py-resolve: the pinned Python ($(cat "$_py_resolve_here/../.python-version" 2>/dev/null)) is not available; see tools/ensure-python.sh" >&2; return 127; fi
   # shellcheck disable=SC2086
   command $PY_RESOLVED "$@"
 }
 
 py_resolve_self_test() {
-  local dir fails=0 total=0 got
+  local dir fails=0 total=0 got pinned
+  pinned="$(tr -d ' \r\n' < "$_py_resolve_here/../.python-version")"
   dir=$(mktemp -d "${TMPDIR:-/tmp}/py-resolve-test.XXXXXX")
-  # fake <name> <exit>: a script that behaves like the Store alias (message, exit) or like a working interpreter (exit 0)
-  fake() {
-    printf '#!/bin/sh\n%s\n' "$2" > "$dir/$1"; chmod +x "$dir/$1"
-  }
+  # fake <name> <version>: a script that answers the version probe like an interpreter of that version
+  fake() { printf '#!/bin/sh\necho %s\n' "$2" > "$dir/$1"; chmod +x "$dir/$1"; }
   expect() {  # label, expected choice
     total=$((total + 1))
     if [ "$got" = "$2" ]; then echo "SELFTEST PASS $1"; else echo "SELFTEST FAIL $1: expected '$2', got '$got'"; fails=$((fails + 1)); fi
   }
-  alias_body='echo "Python was not found; run without arguments to install from the Microsoft Store" >&2; exit 9009'
-  ok_body='exit 0'
-  choose() { got=$(PY_RESOLVED="" PATH="$dir:$PATH" bash -c ". '$0'; py_resolve && echo \"\$PY_RESOLVED\"" 2>/dev/null || echo none); }
+  # --check: never install from a self-test
+  choose() { got=$(PY_RESOLVED="" PY_RESOLVE_MODE=--check LOCALAPPDATA="" PATH="$dir:/usr/bin:/bin" bash -c ". '$_py_resolve_here/py-resolve.sh'; py_resolve && echo \"\$PY_RESOLVED\"" 2>/dev/null || echo none); }
 
-  fake python3 "$alias_body"; fake py "$ok_body"; fake python "$ok_body"
-  choose; expect "Store-alias python3 is skipped, py -3 chosen" "py -3"
-  fake py "$alias_body"
-  choose; expect "alias py is skipped too, python chosen" "python"
-  fake python3 "$ok_body"
-  choose; expect "working python3 wins first" "python3"
+  fake python "3.12.3"; fake python3 "3.12.3"
+  choose; expect "an older python and python3 are not the pin" "none"
+  fake python3 "$pinned"
+  choose; expect "the pinned python3 is chosen by its version" "python3"
+  fake python "$pinned"
+  choose; expect "the pinned python wins first" "python"
   # the callers must use py, never a bare python3 command (comment lines excluded)
-  local here; here="$(cd "$(dirname "$0")" && pwd -P)"
-  got=$(grep -hE '^[^#]*python3 ' "$here/run-tests.sh" "$here/join-ring.sh" | grep -vc 'py-resolve' || true)
-  expect "run-tests.sh and join-ring.sh call no bare python3" "0"
+  got=$(grep -hE '^[^#]*python3 ' "$_py_resolve_here/run-tests.sh" "$_py_resolve_here/join-ring.sh" "$_py_resolve_here/track-ready.sh" | grep -vc 'py-resolve' || true)
+  expect "run-tests.sh, join-ring.sh and track-ready.sh call no bare python3" "0"
   rm -rf "$dir"
   echo "SELFTEST $((total - fails))/$total cases"
   [ "$fails" -eq 0 ]
