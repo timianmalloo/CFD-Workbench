@@ -196,6 +196,21 @@ public static class LiveRegionUiaTests
             Key(canvas, Avalonia.Input.Key.OemCloseBrackets);
             Settle((Window)TopLevel.GetTopLevel(host)!);
         });
+        // Ruling 324 (track E10): the mouse rests over the plan view, so the strip shows the pointer's quiet reading, and the user
+        // walks with ]. A cold reader hears the walked point.
+        Shell("PlanTracingStrip", host =>
+        {
+            var canvas = (PlanCanvas)Named((Window)TopLevel.GetTopLevel(host)!, "PlanCanvas");
+            Key(canvas, Avalonia.Input.Key.OemCloseBrackets);
+            Settle((Window)TopLevel.GetTopLevel(host)!);
+        }, before: host =>
+        {
+            var canvas = (PlanCanvas)Named((Window)TopLevel.GetTopLevel(host)!, "PlanCanvas");
+            canvas.FocusPoint(new PointRef("leading", host.Controller.Planform!.Leading.Points[3].Id));
+            canvas.HoverAt(new Avalonia.Point(canvas.Bounds.Width / 2, canvas.Bounds.Height / 2));
+            Settle((Window)TopLevel.GetTopLevel(host)!);
+            Require(canvas.TracingText.StartsWith("At pointer:", StringComparison.Ordinal), "the pointer's reading is not on the strip: " + canvas.TracingText);
+        }, check: "Cold_PlanTracingStrip_PointerOver", cold: true, mustBe: "notification");
         Shell("AddPointError", host =>
         {
             host.ModelView.BeginAddPoint(host.Controller.Planform!.Leading.Points[3]);
