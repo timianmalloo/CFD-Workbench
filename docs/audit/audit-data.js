@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-09T23:34:39Z",
+  "generated": "2026-12-10T00:06:08Z",
   "audit": [
     {
       "actor": null,
@@ -50504,6 +50504,36 @@ window.AUDIT_DATA = {
       "goal": "W4 option (a): words reach a UIA client that holds only the window, measured cold",
       "done_when": "spike measured; product change red then green; cold rows; Narrator best effort; ring, track-ready, perf x3; ux-accessibility verdict quoted",
       "tier": "T2"
+    },
+    {
+      "id": "al-01M9EMB2NN4BHNTA4Z0J6YWFJV",
+      "shortname": "join-track-e9-reader-notification",
+      "datetime": "2026-12-10T00:06:08Z",
+      "session": "claude-nextwaves-owner",
+      "prompt": "the join of feat/w4-reader-notification into main",
+      "summary": "Track E9 joined at TRACK-READY ok 768cd50c (ring green at 9aecfc0d: Core 1149, Desktop 1198, Analysis 411, Cli 55; 0 failed). Spike d99e075a: UiaRaiseNotificationEvent from the window's root provider is received by a listener holding only the window (ElementFromHandle, no walk) and by a desktop-scope listener, 3 of 3 each, exact words, S_OK, sender the window's HWND (SDK 10.0.26100 headers checked). Red 0baaf44b (four cold rows silent), green 648b5b77: the announcer raises the notification (Assertive -> ImportantMostRecent, Polite -> MostRecent) and the overlay TextBlock echo is removed; walk-first rows print walk-first:<how>. All-cold measurement: 58 of 59 rows heard; PlanTracingStrip silent 3 of 3 (a product bug). Narrator on (PID started and stopped by the track): the four cold rows pass, foreground=True; speech not recorded (no log). Perf held p95 8.61/7.74/5.58 ms. ux-accessibility: the channel and mapping are right; BLOCK on PlanTracingStrip (ModelArea sets Text before LiveSetting; the pointer reading beats a key walk) and Majors (one activityId for every region; cold on 4 of 59 rows by default; focus plus notification overlap needs a person's listen). Ruling 324 sends these to track E10. W4 is not complete. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/w4-reader-notification/README.md",
+        "docs/proof/w4-reader-notification/HANDOFF.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "W4: live texts reach a real screen reader through a channel a reader holds",
+      "done_when": "Ruling 324: the window-root notification joined regression-free; ring, readiness and verify gates green; W4 stays open for E10 and a person's Narrator listen",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-09T23:53:25Z",
+      "duration_seconds": 763.0
     }
   ],
   "changes": [
@@ -55438,6 +55468,24 @@ window.AUDIT_DATA = {
       "to": "track-e8-live-region-verify",
       "kind": "ruling",
       "ref": "req-01M9ECPS78BR0AT7AQ7TQKPN4Y",
+      "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9EJE2N9ZX9Q74TFBGNYP7H0",
+      "ts": "2026-12-09T23:32:49Z",
+      "from": "track-e9-reader-notification",
+      "to": "claude-nextwaves-owner",
+      "kind": "decision-request",
+      "ref": "req-01M9EJE2MX1Y11XB9GDM3WC7BH",
+      "session": "track-e9-reader-notification"
+    },
+    {
+      "id": "mail-01M9EJKXGBSQMNF55SJ9RWFK3T",
+      "ts": "2026-12-09T23:36:00Z",
+      "from": "claude-nextwaves-owner",
+      "to": "track-e9-reader-notification",
+      "kind": "ruling",
+      "ref": "req-01M9EJE2MX1Y11XB9GDM3WC7BH",
       "session": "claude-nextwaves-owner"
     }
   ]

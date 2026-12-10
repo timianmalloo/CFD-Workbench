@@ -15331,6 +15331,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "d7a408cd718e64ee7e847be00d9d4561b19fd8d5ad75d90c2091d0af18e8bb79"
     },
     {
+      "id": "handoff-w4-reader-notification",
+      "path": "docs/proof/w4-reader-notification/HANDOFF.md",
+      "title": "W4 handoff after track E9: the notification works cold; a person's Narrator listen is what is left",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-e9-reader-notification",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Track E9 (Ruling 323 option a): UiaRaiseNotificationEvent from the window root is received by a listener that holds only the window (3 of 3, ARM64); the announcer raises it (red 0baaf44b, green 648b5b77); four cold rows pass with Narrator off and on; 58 of 59 rows heard with every row cold. ux-accessibility BLOCKs: PlanTracingStrip (product), one activityId for all regions, cold gated on 4 rows, speech unrecorded. Decision request to the owner.",
+      "tags": [
+        "w4",
+        "accessibility",
+        "desktop",
+        "handoff",
+        "uia"
+      ],
+      "links": [
+        {
+          "to": "proof-w4-reader-notification",
+          "rel": "depends-on"
+        },
+        {
+          "to": "handoff-w4-live-region-sweep",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "f7cf17c8ca2850edcb6bc241587b97bfcdfa6f81a17542ab2963caa752905095"
+    },
+    {
       "id": "proof-a3a-cor-red-first",
       "path": "docs/proof/a3a-cor/red-first.md",
       "title": "A3a COR red-first receipt",
@@ -23642,6 +23673,34 @@ window.DOCS_INDEX = {
       "sourceSha256": "9eb21e12f8684a79ec45aec28ac4f762efbb5083bb94fbb2689f3f49adbb74b3"
     },
     {
+      "id": "proof-w4-reader-notification",
+      "path": "docs/proof/w4-reader-notification/README.md",
+      "title": "W4 track E9: a UIA Notification from the window's root reaches a reader that has reached nothing",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@track-e9-reader-notification",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Ruling 323 option (a). Spike: UiaRaiseNotificationEvent from Avalonia's window root provider is received by a listener that holds only the window element (no walk), and by one at desktop scope, 3 of 3 on ARM64. Then the announcer raises its words as that notification, red first, and the cold rows prove it.",
+      "tags": [
+        "w4",
+        "accessibility",
+        "desktop",
+        "red-first",
+        "uia",
+        "spike"
+      ],
+      "links": [
+        {
+          "to": "proof-w4-live-region-sweep",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "917b837b37370eea17faa6010f18c2e5e20cf1dd4c97910faff4495d243698c5"
+    },
+    {
       "id": "proof-w6a-valid-case",
       "path": "docs/proof/w6a-valid-case/HANDOFF.md",
       "title": "W6a track C handoff: OpenFOAM in WSL2 on NVIDIA, substrate honesty, valid case (in progress)",
@@ -29442,5 +29501,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "589239acab39140bc9ba01a0f5fd8e6983a0ad5ce7aeaba96ffbbd5f2eea7d2a"
+  "graphSha256": "16ab78043f144fcaf7a97a56a557af272120249c4ca5fb37e35367147e9103cf"
 };
