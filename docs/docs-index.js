@@ -7211,7 +7211,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "22a9dc213064c3ea58b7994da15f40fc67edc14abcb8440fa3a1e7a021ce8cb5"
+      "sourceSha256": "853f9fb3b0e42f2477161bf5614f095f7830ad367c2fad3e9a6ea0a701a4b539"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -29532,5 +29532,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "9e80444b3843c76871542f0d900a82ef15ef48e45197df1af5ae36692c30644a"
+  "graphSha256": "404885acf719afc0d54409acb9fd957e1cbc01b00b92aa70e1a24a92bbda115d"
 };
