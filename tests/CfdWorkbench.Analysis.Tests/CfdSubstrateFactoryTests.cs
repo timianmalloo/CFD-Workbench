@@ -27,16 +27,18 @@ internal static class CfdSubstrateFactoryTests
     /// CFD lens C2: the recipe id is a control, not a comment. Each id pins one fingerprint of what the reference depends on (the
     /// section mesh and domain, the turbulence model, wall treatment, transition mode, inflow turbulence, iteration cap and window,
     /// and the emitted fvSchemes and fvSolution). A change to any of them without a new id fails here; a new id needs its own
-    /// reference, because the committed reference names section-case/1 as a literal.
+    /// reference, because the committed reference names its recipe as a literal.
     /// </summary>
     private static readonly Dictionary<string, string> PinnedRecipeFingerprints = new(StringComparer.Ordinal)
     {
         ["section-case/1"] = "71d4388edd113bcdd8cfef94f0dae8405e7cf503df38e2ea88b71a1c09c5335b",
+        ["section-case/2"] = "3d219abd1da6f03eaef07695b4413f7eec85e4da3cf93e34f705107ca50c1c50",
     };
 
     private static void RecipeFingerprint()
     {
-        Equal("section-case/1", CfdSectionReferences.ExampleRootXfoil.Recipe, "the reference's recipe is the literal it was computed for");
+        Equal("section-case/2", CfdSectionReferences.ExampleRootXfoil.Recipe, "the reference's recipe is the literal it was computed for");
+        Equal("section-case/1", CfdSectionReferences.ExampleRootXfoilRecipe1.Recipe, "runs saved under /1 keep their reference");
         using var session = CfdRunPipelineTests.OpenDefault();
         var model = CfdCaseModels.Section(session, 0, OperatingPoints.Custom(7.0, 3.0, 0.5),
             WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg));
@@ -131,6 +133,7 @@ internal static class CfdSubstrateFactoryTests
         // CFD lens C2: the case recipe must match; a record with no recipe fails closed (never a guessed backfill).
         Assert(CfdSectionReferences.Compare(Run(reference.DatBlake3, 3.0, 7.0, recipe: null)) is null, "no recipe: no reference");
         Assert(CfdSectionReferences.Compare(Run(reference.DatBlake3, 3.0, 7.0, recipe: "section-case/0")) is null, "other recipe: no reference");
+        Assert(CfdSectionReferences.Compare(Run(reference.DatBlake3, 3.0, 7.0, recipe: "section-case/1"))?.Reference.Recipe == "section-case/1", "a run saved under /1 keeps its comparison");
 
         // CFD lens C1: compared only when the run completed, met its criterion before the limit, and passed the mesh gate.
         var good = Run(reference.DatBlake3, 3.0, 7.0);

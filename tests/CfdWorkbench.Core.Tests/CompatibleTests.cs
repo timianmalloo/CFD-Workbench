@@ -701,7 +701,7 @@ internal static class CompatibleTests
         // (c) non-profile helper (channels/grid/eta/counters).
         var mustUseCompatible = new HashSet<string>(StringComparer.Ordinal)
         {
-            "Surface", "Sections", "SectionsForMeasure"
+            "Surface", "Sections", "SectionsForMeasure", "PlacedSections", "TipOf"
         };
         var allowlistedAuthored = new Dictionary<string, string>(StringComparer.Ordinal)
         {

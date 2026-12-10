@@ -3724,3 +3724,25 @@ not added to every-push checks. This register remains an always-loaded control.
   The committed-file gate (`check-wsl-inline.py`) cannot see interactive commands, and the heredoc hook does not match
   `python -`. These stay with the always-loaded CT27 rule and the session profiler's count. Recorded, not newly
   controlled.
+- **A stop rule weaker than the rule that judges the result (STOP-RULE-WEAKER-THAN-CRITERION).** simpleFoam stopped on
+  SIMPLE `residualControl` (every initial residual 1e-5). The harvester judges three parts: the residual drop, the Cl and
+  Cd window half-bands, and turbulence bounding. The 3D wing met the residuals at iteration 453 with Cl still rising
+  (half-band 0.00138 against 0.001) and ended `CompletedResidualNotMet` after 76 min (FR-066). The 2D case passed
+  only because its forces settled first.
+  - **Signature:** a solver's stopping condition and the verdict on its output are defined in two places, and the
+    stopping one is a subset of the verdict.
+  - **Sweep:** the SU2 emitter stops on `CONV_RESIDUAL_MINVAL` alone (FR-067; no live SU2 path yet). The 2D case shares
+    the OpenFOAM emitter and takes the fix.
+  - **Control (rung: automated check):** `BuildStopRule` derives the stop rule from the case model's own window and
+    caps, and `OpenFoamEmitter_DeterministicAndStrictTypesAllowed` asserts it, number by number. **Observed:** red on
+    the committed emitter (`Expected False; actual True`, the residualControl check), green after.
+  - **Lint-list parity (security review of FR-066, condition):** the context-free `TYPES_ALLOWED` was kept by hand in
+    three places (lint, emitter, emitter test). `SolverLauncher_M4_LintTypesAllowed_EqualsEmitterTypesAllowed` now
+    parses the lint's set and requires it equal to `OpenFoamCaseEmitter.TypesAllowed`. **Observed:** red with
+    `average` dropped from the lint (`emitter-only average`), green restored.
+  - A third stray `py -3.15 -` led one command later in the round. Its stdin was /dev/null, so it cost nothing; the
+    CT27 recurrence count rises to three for the session.
+  - **A local commit before its ring (e0922959).** The full ring was deferred while the solve held the CLI binaries, so
+    the mesher commit carried two rule breaks the ring caught later: `Math.PI / 180.0` twice in `StructuredWingMesh.cs`
+    (the single-site radians rule) and the unclassified `Placement.PlacedSections` and `Placement.TipOf` (C2). All are fixed in the FR-066
+    commit. The existing order, ring before push, held: nothing reached origin. No new control; the ring is the gate.

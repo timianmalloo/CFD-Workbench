@@ -17,10 +17,11 @@ public static class CfdCaseModels
     /// <summary>
     /// The 2D-section case recipe (CFD lens C2): <see cref="SectionMesh"/>, <see cref="SectionDomain"/>, Spalart-Allmaras fully
     /// turbulent, wall-resolved, the emitter's schemes. Bump it on any change to those, so a reference keyed to it stops matching.
+    /// /2 (FR-066): the solve stops on the emitter's runTimeControl rule (residuals AND settled Cl and Cd), not SIMPLE residualControl.
     /// </summary>
-    public const string SectionRecipe = "section-case/1";
+    public const string SectionRecipe = "section-case/2";
 
-    /// <summary>The 2D case's iteration cap: endTime. 'Converged' needs SIMPLE's residualControl to stop it before this.</summary>
+    /// <summary>The 2D case's iteration cap: endTime. 'Converged' needs the stop rule (OpenFoamCaseEmitter.BuildStopRule) to end it before this.</summary>
     public const int SectionMaxIterations = 6000;
 
     /// <summary>

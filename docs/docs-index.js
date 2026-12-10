@@ -3211,7 +3211,7 @@ window.DOCS_INDEX = {
       "phase": "design — Wave 10A (W10-DESIGN; build basis for W10-RUN)",
       "reviewBy": "2027-02-23",
       "reviewSuggested": [],
-      "summary": "Build-ready /design-slice for Area 5 CFD Run Pipeline (spec A5.10, RUN-01..06, F7, LAB-01, DR-F2-1, DR-F2-3, DR-F2-6, DR-F3-1 A, M1-M8). Freezes the E7 surface list, the complete additive cfdw-project-2 `cfd` envelope (`runs`, `fieldEvidence`, `candidates`) preserving byte-identical `-1` and pre-W10 `-2` output with BLAKE3(JCS) integrity and fail-closed `DOC-UNSUPPORTED-FIELD` on older builds, the pure STORE-SUBSET Core vs Analysis I/O split with recursive `tools/store_subset.py` widening and `ArchitectureTests`-safe Core naming, TypedCaseModel and deterministic OpenFOAM ESI v2512 / SU2 v8.5.0 emitters strictly honoring `cases/tools/foam-dict-lint.py` 21-entry TYPES_ALLOWED and M1 HOME controlDict separation, DR-F3-1 A / DR-F2-3 MeshGateEvaluator, 11-state CfdRunStateMachine, DR-F2-1 three-part residual criterion, LAB-01 three-part Converged label, fail-closed CfdOutputHarvester column contract, ICfdRunSubstrate Cancel/Resume/orphan scan, and the red-first test and mutant matrix for W10-RUN.",
+      "summary": "Build-ready /design-slice for Area 5 CFD Run Pipeline (spec A5.10, RUN-01..06, F7, LAB-01, DR-F2-1, DR-F2-3, DR-F2-6, DR-F3-1 A, M1-M8). Freezes the E7 surface list, the complete additive cfdw-project-2 `cfd` envelope (`runs`, `fieldEvidence`, `candidates`) preserving byte-identical `-1` and pre-W10 `-2` output with BLAKE3(JCS) integrity and fail-closed `DOC-UNSUPPORTED-FIELD` on older builds, the pure STORE-SUBSET Core vs Analysis I/O split with recursive `tools/store_subset.py` widening and `ArchitectureTests`-safe Core naming, TypedCaseModel and deterministic OpenFOAM ESI v2512 / SU2 v8.5.0 emitters strictly honoring `cases/tools/foam-dict-lint.py` 24-entry TYPES_ALLOWED and M1 HOME controlDict separation, DR-F3-1 A / DR-F2-3 MeshGateEvaluator, 11-state CfdRunStateMachine, DR-F2-1 three-part residual criterion, LAB-01 three-part Converged label, fail-closed CfdOutputHarvester column contract, ICfdRunSubstrate Cancel/Resume/orphan scan, and the red-first test and mutant matrix for W10-RUN.",
       "tags": [
         "area-5",
         "cfd-run",
@@ -3256,7 +3256,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4f53ffd757a92f6baf89fd1f05b915407db784d6212126184fa330862dd290b9"
+      "sourceSha256": "0a0ffad4ef1d3bfe0590c2b670342bb1a5d9db622d13aadce11b93593ac9c57a"
     },
     {
       "id": "design-compatible-fit",
@@ -6968,7 +6968,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "48b22679a2601a23a79356b8244bf9775c17bbde6467c37a83f399cd4f63aa4f"
+      "sourceSha256": "24699783477133c55d624a395b488f969d8bc31c4b6159d9ab73b2d644a647a5"
     },
     {
       "id": "domain-experts",
@@ -7211,7 +7211,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7f76565967140d415682515a748492ca83fc644a4a30f6f34cc5ab8677c7cb6d"
+      "sourceSha256": "22a9dc213064c3ea58b7994da15f40fc67edc14abcb8440fa3a1e7a021ce8cb5"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -29532,5 +29532,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "87b72cfc898d88450590c836a97af9d9b9a5945b354a44bc00e0cad9da2eff35"
+  "graphSha256": "9e80444b3843c76871542f0d900a82ef15ef48e45197df1af5ae36692c30644a"
 };

@@ -19,6 +19,7 @@ internal static class SolverLauncherSecurityTests
         Check("SolverLauncher_M1M5_ExclusiveRunDir_WritesControlDictAndRefusesTraversal", M1M5_ExclusiveRunDir);
         Check("SolverLauncher_M5_SymlinkInsideRunDir_RemovedAsLinkTargetUntouched", M5_SymlinkSafeCleanup);
         Check("SolverLauncher_M4_HostileForeignDesign_PassesRealFoamDictLintOracle", M4_RealFoamDictLintOracle);
+        Check("SolverLauncher_M4_LintTypesAllowed_EqualsEmitterTypesAllowed", M4_LintTypesAllowedParity);
         Check("SolverLauncher_M2M3M6M7_BannerEnforced_CleanEnv_StopEscalation", M2M3M6M7_LauncherRuntime);
         Check("SolverLauncher_WindowsWsl_CleanEnvSystemRootAndLinuxHome_M1M6", WindowsWslCleanEnvAndSmoke);
         Check("SolverLauncher_M8_InstallIdentityHashCheck_DrSec1A", M8_InstallIdentityCheck);
@@ -100,6 +101,20 @@ internal static class SolverLauncherSecurityTests
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
             if (Directory.Exists(outside)) Directory.Delete(outside, recursive: true);
         }
+    }
+
+    // The lint is context-free: every `type <v>` token must be in TYPES_ALLOWED. The emitter self-lints against its own
+    // copy, so the two lists must be one set (security review of FR-066: three hand-kept copies, no parity check).
+    private static void M4_LintTypesAllowedParity()
+    {
+        string lint = File.ReadAllText(Path.Combine(StripFixtureTests.RepoRoot(), "cases", "tools", "foam-dict-lint.py"));
+        int start = lint.IndexOf("TYPES_ALLOWED = {", StringComparison.Ordinal);
+        Equal(true, start >= 0, "TYPES_ALLOWED not found in foam-dict-lint.py");
+        string body = lint[(start + "TYPES_ALLOWED = {".Length)..lint.IndexOf('}', start)];
+        var lintTypes = System.Text.RegularExpressions.Regex.Matches(body, "\"([A-Za-z_]\\w*)\"").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        var emitterTypes = CfdWorkbench.Core.CfdRun.OpenFoamCaseEmitter.TypesAllowed;
+        Equal(true, lintTypes.SetEquals(emitterTypes), "lint and emitter TYPES_ALLOWED differ: lint-only " + string.Join(",", lintTypes.Except(emitterTypes)) + "; emitter-only " + string.Join(",", emitterTypes.Except(lintTypes)));
+        Equal(24, lintTypes.Count);
     }
 
     private static void M4_RealFoamDictLintOracle()

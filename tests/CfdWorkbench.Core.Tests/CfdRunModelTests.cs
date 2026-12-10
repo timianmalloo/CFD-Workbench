@@ -23,7 +23,8 @@ internal static class CfdRunModelTests
         "forceCoeffs", "solverInfo", "yPlus", "surfaces", "wallShearStress",
         "patch", "wall", "empty", "symmetryPlane", "freestreamVelocity",
         "freestreamPressure", "noSlip", "zeroGradient", "inletOutlet", "fixedValue",
-        "calculated", "triSurfaceMesh", "box", "cellSet", "hePsiThermo", "symmetry"
+        "calculated", "triSurfaceMesh", "box", "cellSet", "hePsiThermo", "symmetry",
+        "runTimeControl", "equationInitialResidual", "average"
     };
 
     internal static void Run()
@@ -126,13 +127,26 @@ internal static class CfdRunModelTests
             Equal(false, content.Contains("#calc", StringComparison.Ordinal));
             Equal(false, content.Contains("#include", StringComparison.Ordinal));
 
-            // Every `type <v>;` token must stay strictly inside 21-entry TYPES_ALLOWED (zero `type forces;`).
+            // Every `type <v>;` token must stay strictly inside 24-entry TYPES_ALLOWED (zero `type forces;`).
             foreach (Match m in Regex.Matches(content, @"(?:^|[{;}])\s*type\s+([A-Za-z_][\w]*)\s*;", RegexOptions.Multiline))
             {
                 string val = m.Groups[1].Value;
                 Equal(true, TypesAllowed.Contains(val));
             }
         }
+
+        // FR-066: the solve stops on the harvester's criterion, not on residuals alone. SIMPLE residualControl stopped the
+        // 3D wing at iteration 453 with Cl still drifting (CompletedResidualNotMet); the stop rule ANDs every residual with
+        // the Cl and Cd window means, each number taken from the case model.
+        string control = run1["system/controlDict"];
+        Equal(false, run1["system/fvSolution"].Contains("residualControl", StringComparison.Ordinal));
+        Equal(true, control.Contains("type            runTimeControl;", StringComparison.Ordinal));
+        foreach (string field in new[] { "U", "p", "nuTilda" })
+            Equal(true, Regex.IsMatch(control, $@"{field}Residual\s*\{{\s*type\s+equationInitialResidual;\s*fields\s+\({field}\);\s*value\s+1E-05;\s*mode\s+minimum;\s*groupID\s+1;"));
+        string window = model.AveragingWindowIterations.ToString(CultureInfo.InvariantCulture);
+        foreach (var (coefficient, cap) in new[] { ("Cl", model.ClHalfBandCap), ("Cd", model.CdHalfBandCap) })
+            Equal(true, Regex.IsMatch(control, $@"{coefficient}Settled\s*\{{\s*type\s+average;\s*functionObject\s+forceCoeffs;\s*fields\s+\({coefficient}\);\s*tolerance\s+{Regex.Escape((0.5 * cap).ToString("R", CultureInfo.InvariantCulture))};\s*window\s+{window};\s*windowType\s+exact;\s*nIterStartUp\s+{window};\s*groupID\s+1;"));
+        Equal(5, Regex.Matches(control, @"groupID\s+1;").Count);
 
         // OpenFOAM WallFunction refuses unsupported wall-function BC types cleanly in Wave 10.
         var wfModel = model with { WallTreatment = WallTreatmentKind.WallFunction };

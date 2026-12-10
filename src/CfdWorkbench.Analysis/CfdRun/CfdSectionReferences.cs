@@ -23,10 +23,15 @@ public sealed record SectionReferenceComparison(SectionReference Reference, doub
 /// </summary>
 public static class CfdSectionReferences
 {
-    /// <summary>XFOIL 6.99 on the root station of the example design (PANE 280, M 0, transition fixed at 1 % chord on both sides).</summary>
+    /// <summary>
+    /// XFOIL 6.99 on the root station of the example design (PANE 280, M 0, transition fixed at 1 % chord on both sides), for the
+    /// current recipe. section-case/2 changed only how the solve stops (FR-066: the stop rule also waits for Cl and Cd to settle),
+    /// so the reference values and the band the CFD lens fixed carry over; the first /2 run reproduced /1's window means to five
+    /// digits (Cl 0.32081, Cd 0.012321; docs/proof/fr057-structured-wing/README.md).
+    /// </summary>
     public static readonly SectionReference ExampleRootXfoil = new(
         Source: "XFOIL 6.99, transition fixed at 1 % chord; code-to-code",
-        Recipe: "section-case/1",   // a literal: a bumped CfdCaseModels.SectionRecipe must stop matching this reference (CFD lens C2)
+        Recipe: "section-case/2",   // a literal: a bumped CfdCaseModels.SectionRecipe must stop matching this reference (CFD lens C2)
         DatBlake3: "a2dfc739d5da025575fe4e42e1ef881b871f3cfd3b1f44ac57e3a5094cf6a7b3",
         AlphaDeg: 3.0,
         Reynolds: 706_886,
@@ -38,7 +43,10 @@ public static class CfdSectionReferences
     /// <summary>The Reynolds number may differ from the reference's by this fraction (the receipt case: 0.075 %).</summary>
     public const double ReynoldsTolerance = 0.001;
 
-    public static IReadOnlyList<SectionReference> All { get; } = [ExampleRootXfoil];
+    /// <summary>The same reference for runs saved under section-case/1 (stopped by SIMPLE residualControl), so they keep their comparison.</summary>
+    public static readonly SectionReference ExampleRootXfoilRecipe1 = ExampleRootXfoil with { Recipe = "section-case/1" };
+
+    public static IReadOnlyList<SectionReference> All { get; } = [ExampleRootXfoil, ExampleRootXfoilRecipe1];
 
     /// <summary>The run's Reynolds number on its section chord: U c / nu. Null for a run that is not a 2D-section case.</summary>
     public static double? Reynolds(CfdRunRecord run)

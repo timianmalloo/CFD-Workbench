@@ -6,7 +6,7 @@ namespace CfdWorkbench.Core.CfdRun;
 
 /// <summary>
 /// Pure deterministic OpenFOAM ESI v2512 case emitter (docs/design/cfd-run-pipeline.md §4.2, C2, M4).
-/// Strictly honors cases/tools/foam-dict-lint.py 21-entry TYPES_ALLOWED, LIBS_ALLOWED, runTimeModifiable false,
+/// Strictly honors cases/tools/foam-dict-lint.py 24-entry TYPES_ALLOWED, LIBS_ALLOWED, runTimeModifiable false,
 /// and cfdw-manifest.json. M1 allowSystemOperations 0 lives strictly in SolverLauncher HOME controlDict.
 /// </summary>
 public static class OpenFoamCaseEmitter
@@ -14,6 +14,7 @@ public static class OpenFoamCaseEmitter
     public static readonly IReadOnlySet<string> TypesAllowed = new HashSet<string>(StringComparer.Ordinal)
     {
         "forceCoeffs", "solverInfo", "yPlus", "surfaces", "wallShearStress",
+        "runTimeControl", "equationInitialResidual", "average",
         "patch", "wall", "empty", "symmetryPlane", "freestreamVelocity",
         "freestreamPressure", "noSlip", "zeroGradient", "inletOutlet", "fixedValue",
         "calculated", "triSurfaceMesh", "box", "cellSet", "hePsiThermo", "symmetry"
@@ -376,8 +377,57 @@ public static class OpenFoamCaseEmitter
             "                interpolate true;\n" +
             "            }\n" +
             "        }\n" +
-            "    }\n" +
+            "    }\n\n" +
+            BuildStopRule(model, solverFields) +
             "}\n";
+    }
+
+    /// <summary>Every equation's initial residual must be below this for the solve to stop (it was SIMPLE's residualControl).</summary>
+    public const double StopResidual = 1e-5;
+
+    /// <summary>
+    /// The solve's stop rule, derived from the convergence criterion the harvester applies (DR-F2-1): every equation's initial
+    /// residual below <see cref="StopResidual"/> AND the Cl and Cd window means settled, all in one runTimeControl group
+    /// (conditions sharing a groupID are ANDed in v2512's runTimeControl::execute). SIMPLE's residualControl alone stopped the
+    /// 3D wing case at iteration 453 with residuals met and Cl still rising (half-band 0.00138 over the 200-iteration window,
+    /// cap 0.001): the run ended CompletedResidualNotMet. The average condition holds |window mean - current| to its
+    /// tolerance; for a linear drift that equals the harvester's half-band, so the tolerance is half the cap. nIterStartUp
+    /// holds the judgement until the window is full (v2512's exact window has no guard of its own; the default is 10).
+    /// assume: Cl and Cd do not oscillate across the window once every residual is below 1e-5 (|mean - current| can be
+    /// small at a zero crossing of an oscillation wider than the cap). Confirm: the harvester's verdict on the run this
+    /// rule stops. If false: the run ends CompletedResidualNotMet, never a false Converged (the harvester still judges).
+    /// </summary>
+    private static string BuildStopRule(TypedCaseModel model, string solverFields)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append("    convergence\n    {\n")
+          .Append("        type            runTimeControl;\n")
+          .Append("        libs            (utilityFunctionObjects);\n")
+          .Append("        satisfiedAction end;\n")
+          .Append("        conditions\n        {\n");
+        foreach (string field in solverFields.Trim('(', ')').Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            sb.Append($"            {field}Residual\n            {{\n")
+              .Append("                type            equationInitialResidual;\n")
+              .Append($"                fields          ({field});\n")
+              .Append($"                value           {R(StopResidual)};\n")
+              .Append("                mode            minimum;\n")
+              .Append("                groupID         1;\n")
+              .Append("            }\n");
+        void Average(string coefficient, double cap) =>
+            sb.Append($"            {coefficient}Settled\n            {{\n")
+              .Append("                type            average;\n")
+              .Append("                functionObject  forceCoeffs;\n")
+              .Append($"                fields          ({coefficient});\n")
+              .Append($"                tolerance       {R(0.5 * cap)};\n")
+              .Append($"                window          {model.AveragingWindowIterations.ToString(CultureInfo.InvariantCulture)};\n")
+              .Append("                windowType      exact;\n")
+              .Append($"                nIterStartUp    {model.AveragingWindowIterations.ToString(CultureInfo.InvariantCulture)};\n")
+              .Append("                groupID         1;\n")
+              .Append("            }\n");
+        Average("Cl", model.ClHalfBandCap);
+        Average("Cd", model.CdHalfBandCap);
+        sb.Append("        }\n    }\n");
+        return sb.ToString();
     }
 
     private static string BuildFvSchemes(TurbulenceModelKind turb)
@@ -405,9 +455,6 @@ public static class OpenFoamCaseEmitter
             ? "    k\n    {\n        solver          smoothSolver;\n        smoother        GaussSeidel;\n        tolerance       1e-07;\n        relTol          0.1;\n    }\n" +
               "    omega\n    {\n        solver          smoothSolver;\n        smoother        GaussSeidel;\n        tolerance       1e-07;\n        relTol          0.1;\n    }\n"
             : "    nuTilda\n    {\n        solver          smoothSolver;\n        smoother        GaussSeidel;\n        tolerance       1e-07;\n        relTol          0.1;\n    }\n";
-        string turbRes = turb == TurbulenceModelKind.KOmegaSst
-            ? "        k               1e-05;\n        omega           1e-05;\n"
-            : "        nuTilda         1e-05;\n";
         string turbRelax = turb == TurbulenceModelKind.KOmegaSst
             ? "        k               0.5;\n        omega           0.5;\n"
             : "        nuTilda         0.5;\n";
@@ -421,11 +468,7 @@ public static class OpenFoamCaseEmitter
             "SIMPLE\n{\n" +
             "    nNonOrthogonalCorrectors 2;\n" +
             "    consistent      yes;\n" +
-            "    residualControl\n    {\n" +
-            "        p               1e-05;\n" +
-            "        U               1e-05;\n" +
-            turbRes +
-            "    }\n}\n\n" +
+            "}\n\n" +
             "relaxationFactors\n{\n" +
             "    fields\n    {\n        p               0.3;\n    }\n" +
             "    equations\n    {\n        U               0.7;\n" +
@@ -616,4 +659,7 @@ public static class OpenFoamCaseEmitter
         $"    class       {cls};\n    object      {obj};\n}}\n\n";
 
     private static string F(double value) => value.ToString("G17", CultureInfo.InvariantCulture);
+
+    /// <summary>Shortest round-trip form, for criterion numbers a reader compares by eye (1E-05, not 1.0000000000000001E-05).</summary>
+    private static string R(double value) => value.ToString("R", CultureInfo.InvariantCulture);
 }

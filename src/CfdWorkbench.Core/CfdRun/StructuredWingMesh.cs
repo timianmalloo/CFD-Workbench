@@ -200,14 +200,14 @@ public static class StructuredWingMesh
         // moved toward cx + r / 4 at the tangent point (a seam 56 mm past where the line arrives left the line beside the TE
         // line running along it); on the circle from cx + r / 4 down to the centre, where the nose's lines, all radial, fan
         // straight into the pole (a pole halfway out made them turn back to it and cross).
-        const double HalfAngle = 30.0 * Math.PI / 180.0;
+        const double HalfAngle = 30.0 * PlacementRule.RadiansPerDegree;
         double cz = tz[0];
         double cx = tx[0] - r / Math.Sin(HalfAngle);
         double tangentAngle = 0.5 * Math.PI - HalfAngle;
         double tailX = cx + r * Math.Cos(tangentAngle), tailZ = r * Math.Sin(tangentAngle);
         double tailLength = Math.Sqrt((tx[0] - tailX) * (tx[0] - tailX) + tailZ * tailZ);
         double halfPerimeter = tailLength + r * (Math.PI - tangentAngle);
-        double teArc = 0.1 * r, leArc = r * 16.0 * Math.PI / 180.0;
+        double teArc = 0.1 * r, leArc = r * 16.0 * PlacementRule.RadiansPerDegree;
         var ccx = new double[tw];
         var ccz = new double[tw];
         var scx = new double[le + 1];

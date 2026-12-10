@@ -39,7 +39,9 @@ MESH_DIRS = {"polyMesh", "triSurface", "extendedFeatureEdgeMesh"}
 # timeActivatedFileUpdate function object can write a file to any path).
 TYPES_ALLOWED = {"forceCoeffs", "solverInfo", "yPlus", "surfaces", "wallShearStress", "patch", "wall", "empty",
                  "symmetryPlane", "freestreamVelocity", "freestreamPressure", "noSlip", "zeroGradient", "inletOutlet",
-                 "fixedValue", "calculated", "triSurfaceMesh", "box", "cellSet", "hePsiThermo", "symmetry"}
+                 "fixedValue", "calculated", "triSurfaceMesh", "box", "cellSet", "hePsiThermo", "symmetry",
+                 # FR-066: the solve's stop rule (runTimeControl with read-only residual and window-average conditions).
+                 "runTimeControl", "equationInitialResidual", "average"}
 rtm_false = set()
 TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|/\*.*?\*/|//[^\n]*|#\{|#\}|#[A-Za-z_]*|[A-Za-z_][\w.:<>,|*+-]*|-?[\d.][\w.+-]*|\S', re.S)
 
