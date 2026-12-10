@@ -514,6 +514,9 @@ public sealed class PlanCanvas : Control
         int next = keyboardIndex + (reverse ? -1 : 1);
         if (next < 0 || next >= count) return false;
         keyboardIndex = next;
+        // A key walk takes the strip from the pointer (Ruling 324): with the mouse resting over the plan, ] still shows and announces
+        // the walked point. The next pointer move reads the pointer again.
+        ProbeText = null;
         if (next < targets.Length)
         {
             focusedStationIndex = null;
