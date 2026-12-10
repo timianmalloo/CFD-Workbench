@@ -319,3 +319,42 @@ Readiness was 104/0, and 10 of 10 verify gates passed.
 | track | owns | depends on | tier | exit evidence |
 |---|---|---|---|---|
 | **R. Run from the product** (`feat/w6d-run-from-product`) | `Desktop/Run/**`, the substrate factory in Analysis, `Desktop/Assistant` for the FR-038 CFD step only, the Run-area Desktop checks | C joined | T2 | **1. FR-009:**<ul><li>On a host where the solver setup qualifies the distro, Run builds the production `LocalCfdRunSubstrate` (no test hook). Run produces a sealed run record end to end on the product path for the 2D-section case.</li><li>Otherwise the area says, in plain words, why it cannot run. A Desktop check covers each branch, red first, with a stub substrate.</li></ul>**2. A live run from the Desktop:** one run launched through the real Run button in this distro. The record passes R1-R5, converges, and shows Cl and Cd with the deviation from the reference and the lens label ("2D section case ... Not the wing"). The check is a named SKIP without `CFDW_LIVE_WSL_SMOKE=1` (FR-056). The proof quotes the run id.<br>**3. FR-038's CFD step** (Ruling 311 Q10): after re-analysis, the guided loop offers "Run a CFD check" on the current candidate, and its result returns to the loop with its label. A Desktop check plus an eval case, red first.<br>**4. Gates:** `TRACK-READY ok`; a PASS-name diff with nothing lost; the CFD lens reviews the Desktop labels. |
+
+### Round 3 planned vs actual (2026-12-09, owner session after the reboot)
+
+**Joined and pushed, in order:**
+
+| join | main | what it brought |
+|---|---|---|
+| C3-C6 | e5b77e0b | The 2D-section valid case through local OpenFOAM. Run f2ced503 passes R1-R5, converges, and lands Cl −0.06 % and Cd +1.31 % against XFOIL. |
+| E4 | fc5b10d8 | Guided section overlay, focus for the Ask texts, COPY-994..1022 |
+| R | cc0388b4 | FR-009 closed: the Run button runs the 2D-section case (live run 694fec06 inside the lens band). Ruling 320. |
+| R2 | 1d6f7cdd | The guided loop's "Run a CFD check" uses the Run area's one runner (live run 1fae71cd). Ruling 321. |
+| E5-E8 | 923f43d5 | The live-region class: focus moves, native live regions, the lint, an empty PENDING. Rulings 319, 322, 323. |
+| E9 | 347f6020 | The announcer raises a UIA Notification from the window root, which a cold reader receives. Ruling 324. |
+| E10 | 05f49c1e | Plan tracing strip, one activityId per region, 61 of 61 cold rows heard. Rulings 325-326. |
+
+**Planned against actual:**
+
+- **R and E5 were planned as the last two tracks. It took eight.** Two E joins were backed out after their rings found real defects:
+  - E5: a silent Ask answer, 1 run in 3 alone.
+  - E6: a source lint hit, a test reader that quit early under load, and a probe suite past its child limit.
+- **Before E9, the screen-reader claim rested on the project's own UIA listener.** That listener walks the window first. E8 measured that a real reader never reached the overlay announcer. The ux lens held its veto until a window-root channel was measured cold (E9, E10).
+- **The ring's starvation was measured and fixed (FR-060, 98a566b6).** It had cost about 30 minutes of reruns:
+  - Core now runs with `DOTNET_PROCESSOR_COUNT` set to the half Desktop does not use.
+  - Held p95 in the ring went from 23-29 ms to 6-9 ms over 5 passes.
+  - The serial-tail probe parts added about 240 s to the ring.
+- **CI went red once:** `Path.read_text(newline=)` is a Python 3.13 API, and CI runs 3.12. Fixed at 81a333b4; FR-061.
+
+**Stop condition (Ruling 310):**
+
+- **W6:** met. Two product paths reach local OpenFOAM: the Run area and the guided loop.
+- **W4:** met apart from one person's step. A person must do the five-minute Narrator listen, steps A-C in `docs/proof/w4-reader-notification/HANDOFF.md`, and record what was spoken. Narrator keeps no speech log, so no agent can do it.
+
+**Open for the operator:**
+
+- the Narrator listen;
+- FR-057: no 3D meshing route passes at the sharp trailing edge, so the valid case is the 2D section, not the wing (Ruling 317);
+- FR-061: a local Python 3.12 gate;
+- the review's residual Minors and Nits, listed in `docs/proof/w4-reader-close/README.md`.
+

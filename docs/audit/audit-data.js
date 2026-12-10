@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-10T01:33:54Z",
+  "generated": "2026-12-10T01:34:47Z",
   "audit": [
     {
       "actor": null,
@@ -50586,6 +50586,31 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-10T01:21:20Z",
       "duration_seconds": 754.0
+    },
+    {
+      "id": "al-01M9ESDD8HW4DEB4D8HT1VDCHF",
+      "shortname": "nextwaves-owner-round3-close",
+      "datetime": "2026-12-10T01:34:47Z",
+      "session": "claude-nextwaves-owner",
+      "prompt": "looks like the last session was interrupted by a machine reboot / baseline where we were in the session / do a full /forensicreview to ensure we know where everything was left off / then 1: continue where the last session left off (full autonomous execution) 2: clean up stale/out-of-date worktrees... look like we have a number on disk / keep giving me a periodic update (tabular status report) every 10 minutes or so",
+      "summary": "Resumed the Ruling 310 loop after the host reboot: forensic review rev2 (FR-049..061); worktrees cleaned (all track trees removed, orphans deleted); joined C3-C6, E4, R, R2, E5-E8, E9, E10 and pushed (origin 05f49c1e); Rulings 317-326; FR-060 ring starvation measured and fixed; CI red once on a Python 3.13 API (fixed). W6 met (Run area and guided CFD check run the 2D-section case through local OpenFOAM inside the XFOIL bands). W4 met apart from a person's five-minute Narrator listen (no speech log exists).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/next-waves-windows-guided-openfoam.md",
+        "docs/reviews/forensic-review-rev2.md",
+        "docs/backlog/forensic-review-rev2.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Resume the loop to its stop condition: guided AI complete and a valid case through local OpenFOAM from the product; clean stale worktrees",
+      "done_when": "W6 met with live product runs; W4 met apart from a person's listen; worktrees cleaned; everything pushed and CI green",
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-10T01:05:46Z",
+      "duration_seconds": 1741.0
     }
   ],
   "changes": [
