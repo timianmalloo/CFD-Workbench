@@ -80,7 +80,7 @@ internal static class UiaNotification
         }
     }
 
-    /// <summary>The stable code of a raise that failed, in the app's event log (<see cref="ShellEvents"/>).</summary>
+    /// <summary>The stable code of a raise that failed, logged by <see cref="ShellEvents"/>, the app's log.</summary>
     internal const string FailedCode = "A11Y-NOTIFY-FAILED";
 
     private static int failureLogged;
