@@ -148,6 +148,9 @@ internal static class CfdRunModelTests
             Equal(true, Regex.IsMatch(control, $@"{coefficient}Settled\s*\{{\s*type\s+average;\s*functionObject\s+forceCoeffs;\s*fields\s+\({coefficient}\);\s*tolerance\s+{Regex.Escape((0.5 * cap).ToString("R", CultureInfo.InvariantCulture))};\s*window\s+{window};\s*windowType\s+exact;\s*nIterStartUp\s+{window};\s*groupID\s+1;"));
         Equal(5, Regex.Matches(control, @"groupID\s+1;").Count);
 
+        // FR-069: y+ on the wall faces, uninterpolated, each with its area vector, so the harvester can area-weight the p95.
+        Equal(true, Regex.IsMatch(control, @"wingYPlus\s*\{\s*type\s+surfaces;[^}]*fields\s+\(yPlus\);[^}]*formatOptions\s*\{\s*raw\s*\{\s*normal\s+yes;\s*\}\s*\}[^}]*interpolate\s+false;"));
+
         // OpenFOAM WallFunction refuses unsupported wall-function BC types cleanly in Wave 10.
         var wfModel = model with { WallTreatment = WallTreatmentKind.WallFunction };
         Refuses("CFD-UNSUPPORTED-BC", () => OpenFoamCaseEmitter.EmitCaseFiles(wfModel));
@@ -307,6 +310,7 @@ internal static class CfdRunModelTests
         Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(failedSummary, outputsComplete: true, passedGate));
         // Nor over a failed or missing mesh gate (the post-solve y+ check is part of it).
         Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(passSummary, outputsComplete: true, passedGate with { Passed = false }));
+        Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(passSummary, outputsComplete: true, passedGate with { IsScreenOnly = true }));
         Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(passSummary, outputsComplete: true, meshGate: null));
     }
 

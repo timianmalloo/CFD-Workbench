@@ -206,10 +206,11 @@ public static class CfdRunStateMachine
     /// Pure LAB-01 three-part Converged label formatter (spec A7:1295, docs/design/cfd-run-pipeline.md §6.3).
     /// Returns null unless outputsComplete and summary.CriterionMet hold, the solve did not stop at its iteration limit, and the
     /// run's final mesh gate (the post-solve one, with y+) passed: residuals alone labelled a run whose y+ failed the gate.
+    /// A screen-only gate has not judged y+ (a resumed run keeps the prior run's pre-solve screen), so it earns no label.
     /// </summary>
     public static string? FormatConvergedLabel(ResidualSummary? summary, bool outputsComplete, MeshGateResult? meshGate)
     {
-        if (meshGate is not { Passed: true }) return null;
+        if (meshGate is not { Passed: true, IsScreenOnly: false }) return null;
         if (!outputsComplete || summary is null || !summary.CriterionMet || summary.RanToIterationLimit) return null;
         if (!double.IsFinite(summary.MaxInitialResidualRatio)) return null;
         return string.Create(

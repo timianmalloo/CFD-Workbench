@@ -278,6 +278,9 @@ public sealed class CfdCasePipelineService
             });
             throw new ContractError("CFD-CHECKPOINT-INVALID", validation.FailureReason ?? Labels.CfdCheckpointInvalid);
         }
+        // The resumed run is recorded under the current model's mesh hash, so the checkpoint must be of that mesh.
+        if (!string.Equals(priorRun.MeshHash, model.ComputeMeshHash(), StringComparison.Ordinal))
+            throw new ContractError("CFD-CHECKPOINT-INVALID", "The checkpoint was solved on a different mesh; run the case again.");
 
         session.RecordCfdEvent("cfd.resume", "resumed", 0, new CfdTelemetry
         {

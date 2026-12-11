@@ -21,6 +21,7 @@ internal static class CfdHarvesterTests
         Check("Harvester_DrF21_BoundingAndWallShearStressAbsence", Harvester_BoundingAndWssAbsence);
         Check("Harvester_IterationLimit_NeverConverged", Harvester_IterationLimit_NeverConverged);
         Check("Harvester_V2512SurfaceFiles_PressureAndWallShearStress", Harvester_V2512SurfaceFiles);
+        Check("Harvester_YPlusP95_AreaWeightedFromTheWallFaces_MaxWithoutThem", Harvester_YPlusP95AreaWeighted);
     }
 
     // CFD lens F4 (run f2ced503 review): v2512 writes one raw file per field (p_wing.raw, wallShearStress_wing.raw with
@@ -165,6 +166,51 @@ internal static class CfdHarvesterTests
                 Equal(false, ev.HasWallShearStress);
                 Equal<string?>(null, ev.SeparationCriterion);
             }
+        }
+        finally
+        {
+            if (Directory.Exists(ofDir)) Directory.Delete(ofDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// FR-069: v2512's yPlus.dat has min, max and average only. The design's p95 is area-weighted, read from the face values and
+    /// face area vectors the case samples; a run without that sample keeps the max, which can only fail it.
+    /// </summary>
+    private static void Harvester_YPlusP95AreaWeighted()
+    {
+        string ofDir = Path.Combine(Path.GetTempPath(), "cfdw-harv-yplus-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.OpenFoamEsi);
+            WriteValidOpenFoamOutputs(ofDir, "500");
+            HarvestResult Harvest() => CfdOutputHarvester.HarvestOpenFoam(ofDir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model);
+            Equal<double?>(0.95, Harvest().YPlusP95);
+
+            // The layout v2512 wrote for run 4a45403d's wing. Areas 93, 3, 3 and 1: 94 % of the area is at or below 0.33 and 97 % at
+            // or below 0.4, so p95 is 0.4; by face count it would be the max.
+            string Sample(string top) => "# yPlus  FACE_DATA 4\n# x y z  yPlus  area_x area_y area_z\n" +
+                "0 0.1 0 0.33 55.8 74.4 0\n0 0.1 1 0.4 1.8 0 -2.4\n0 0.1 2 " + top + " 3 0 0\n0 0.1 3 0.12 0 0 1\n";
+            string Dir(string time) => Directory.CreateDirectory(Path.Combine(ofDir, "postProcessing", "wingYPlus", time)).FullName;
+
+            // A sample from another time than yPlus.dat's last row is not that field's.
+            File.WriteAllText(Path.Combine(Dir("400"), "yPlus_wing.raw"), Sample("0.95"), Encoding.UTF8);
+            Equal<double?>(0.95, Harvest().YPlusP95);
+
+            string file = Path.Combine(Dir("500"), "yPlus_wing.raw");
+            File.WriteAllText(file, Sample("0.95"), Encoding.UTF8);
+            var res = Harvest();
+            Equal<double?>(0.4, res.YPlusP95);
+            Equal<double?>(0.95, res.YPlusMax);
+
+            // Fail closed: a sample that misses the peak face, and one without the area vectors.
+            File.WriteAllText(file, Sample("0.9"), Encoding.UTF8);
+            AssertContractErrorContains("CFD-HARVEST-COLUMNS", "yPlus_wing.raw", () => Harvest());
+            File.WriteAllText(file, Sample("0.95").Replace("0 0.1 1 0.4 1.8 0 -2.4\n", "", StringComparison.Ordinal), Encoding.UTF8);
+            AssertContractErrorContains("CFD-HARVEST-COLUMNS", "yPlus_wing.raw", () => Harvest());
+            File.WriteAllText(file, Sample("0.95").Replace("area_x", "nx", StringComparison.Ordinal), Encoding.UTF8);
+            AssertContractErrorContains("CFD-HARVEST-COLUMNS", "yPlus_wing.raw", () => Harvest());
         }
         finally
         {

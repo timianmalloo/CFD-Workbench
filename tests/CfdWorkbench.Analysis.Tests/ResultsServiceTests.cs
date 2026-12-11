@@ -94,6 +94,11 @@ internal static class ResultsServiceTests
             Events: events));
         session.RecordCfdRun(cfdRun);
 
+        // Residuals met but no passed post-solve mesh gate: the coefficient rows do not read Converged (CFD lens review of FR-068).
+        var coefficientRows = ResultsService.ProjectWorkspace(session, paraViewLocator: new FakeParaViewLocator(null))
+            .Samples.Single(s => s.RunId == cfdRunId).TableTwin.Rows;
+        Equal("MeshGateNotMet,MeshGateNotMet,MeshGateNotMet", string.Join(",", coefficientRows.Select(r => r.StatusFlag)), "coefficient flags without a mesh gate");
+
         var evidence = CfdRunRecords.Seal(new FieldEvidenceRecord(
             EvidenceId: Guid.NewGuid().ToString("D"),
             RunId: cfdRunId,

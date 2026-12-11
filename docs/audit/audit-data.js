@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-10T01:34:47Z",
+  "generated": "2026-12-11T17:07:25Z",
   "audit": [
     {
       "actor": null,
@@ -50611,6 +50611,30 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-10T01:05:46Z",
       "duration_seconds": 1741.0
+    },
+    {
+      "id": "al-01M9K15TETP9ZS2HED8J11587M",
+      "shortname": "fr068-tip-edge-yplus-converged",
+      "datetime": "2026-12-11T17:07:25Z",
+      "session": "claude-fr068-owner",
+      "prompt": "seems like our session from yesterday terminated prematurely / take stock of where we were / continue from where the last session terminated with the same directives",
+      "summary": "Resumed after the 2026-12-10 session ended on an unanswered question; took its recommended option under Ruling 327 D2. Found the y+ peak on the wing's last spanwise strip by face normal (not the cap), thinned the wall cell at the tip edge only, measured y+ p95 by area (FR-069). First live run stalled on pressure; a residual-field restart located the outer cells the ease had moved; fixed, with a tilt check. Run 78ea94dc: gate passed with y+ (p95 0.513, max 1.478), criterion met, Converged. 2D case reproduced digit for digit. CFD lens review: conditions fixed (label and resume paths), PASS, veto cleared. Full suite: first run red on one load-sensitive Desktop check (FR-073; docs gate ran beside it), 5 of 5 alone, second full run green.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/fr057-structured-wing/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "a 3D wing run that passes the unchanged gate, including post-solve y+, and earns the Converged label",
+      "done_when": "FR-068 and FR-069 fixed with tests, a live run passes, pushed",
+      "tier": "T2",
+      "fan_out": 2,
+      "started_at": "2026-12-11T13:47:52Z",
+      "duration_seconds": 11973.0
     }
   ],
   "changes": [
@@ -55600,6 +55624,24 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01M9ENGNF95T0EQ8CHEPZJ7A2F",
       "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9FZGPK4YZXHMDY9P3MWGNV0",
+      "ts": "2026-12-10T12:40:41Z",
+      "from": "claude-nextwaves-owner",
+      "to": "operator",
+      "kind": "decision-request",
+      "ref": "req-01M9FZGPJK29RS7YFG2F9M4QWK",
+      "session": "claude-nextwaves-owner"
+    },
+    {
+      "id": "mail-01M9FZGWW2BY2ZFPY0QDGVY5MR",
+      "ts": "2026-12-10T12:40:47Z",
+      "from": "operator",
+      "to": "claude-nextwaves-owner",
+      "kind": "ruling",
+      "ref": "req-01M9FZGPJK29RS7YFG2F9M4QWK",
+      "session": "operator"
     }
   ]
 };

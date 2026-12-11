@@ -129,12 +129,22 @@ internal static class CfdRunPipelineTests
             Equal(false, resumeSubstrate.MeshStepExecuted); // Skipped Meshing!
             Equal(true, resumeSubstrate.SolveStepExecuted);
             Equal(true, resumeSubstrate.LastSolveStartFromLatestTime);
-            Equal(true, resumed.ConvergedLabel is not null && resumed.ConvergedLabel.Contains("grid uncertainty not quantified (single mesh)", StringComparison.Ordinal));
+            // The resumed run kept the prior run's pre-solve screen as its gate: y+ was never judged, so it carries no label
+            // (CFD lens review of FR-068; this line used to assert the label).
+            Equal(true, resumed.Run.MeshGate is { Passed: true, IsScreenOnly: true }, "a resumed run keeps the pre-solve screen");
+            Equal<string?>(null, resumed.ConvergedLabel, "no Converged label on a screen-only mesh gate");
+
+            // A checkpoint of another mesh is refused: its run would be recorded under the current mesh's hash.
+            AssertContractError("CFD-CHECKPOINT-INVALID", () =>
+                resumePipeline.ResumeFromCheckpointAsync(model, resumableRun with { MeshHash = new string('0', 64) }, caseDir, CancellationToken.None)
+                    .GetAwaiter().GetResult());
 
             // The same run with a failed mesh gate (the post-solve y+ check) carries no Converged label on any surface: the
             // label was formatted from the residuals alone (CFD lens review of FR-057, 2026-12-10).
-            Equal(true, resumed.Run.MeshGate is not null, "the completed run carries its mesh gate");
-            var gateFailed = resumed.Run with { MeshGate = resumed.Run.MeshGate! with { Passed = false } };
+            var gated = resumed.Run with { MeshGate = resumed.Run.MeshGate! with { IsScreenOnly = false } };
+            Equal(true, CfdRunProjection.ConvergedLabel(gated, intact: true)?.Contains("grid uncertainty not quantified (single mesh)", StringComparison.Ordinal) ?? false,
+                "the label over a passed post-solve gate");
+            var gateFailed = gated with { MeshGate = gated.MeshGate! with { Passed = false } };
             Equal<string?>(null, CfdRunProjection.ConvergedLabel(gateFailed, intact: true), "no Converged label over a failed mesh gate");
             Equal<string?>(null, CfdRunProjection.ConvergedLabel(resumed.Run with { MeshGate = null }, intact: true), "no Converged label without a mesh gate");
         }

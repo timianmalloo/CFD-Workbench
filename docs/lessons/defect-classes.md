@@ -3746,3 +3746,54 @@ not added to every-push checks. This register remains an always-loaded control.
     the mesher commit carried two rule breaks the ring caught later: `Math.PI / 180.0` twice in `StructuredWingMesh.cs`
     (the single-site radians rule) and the unclassified `Placement.PlacedSections` and `Placement.TipOf` (C2). All are fixed in the FR-066
     commit. The existing order, ring before push, held: nothing reached origin. No new control; the ring is the gate.
+
+## 2026-12-11 round - FR-068 and FR-069, the wing's y+ at the tip edge (docs/proof/fr057-structured-wing)
+
+- **A failure located by a rounded coordinate (LOCATION-BY-ROUNDING).** The y+ peak's face centres printed as
+  y = 0.44999 with the tip at 0.45, and were recorded as "on the tip cap". They are on the wing's last 20 um strip. The
+  wrong place gave the wrong constraint (the cap's aspect ratio), and a 20-setting survey could not satisfy it.
+  - **Signature:** a defect's location is read from a printed coordinate whose rounding is as coarse as the feature, and
+    the remedy is chosen from that location.
+  - **Sweep:** the FR-057 round's other locations came from cell column indices (C or K, t, m), which are exact.
+  - **Control (rung: automated check):** the mesher test's `TipEdgeFirstCell` separates cap, tip-edge and inboard faces by
+    topology (a cap face has every node on the tip station), and holds each to its own first-cell height.
+    **Observed:** red on 6e0b921d (2.805 um at the tip edge), green after, with the cap unchanged.
+- **An identity that leaves out the producer's version (IDENTITY-WITHOUT-GENERATOR).** `meshHash` covered the mesh
+  settings but not the mesher. The FR-068 change would have given two different meshes one hash, and the results view
+  subtracts runs sample by sample on that hash. Both meshes have 38 899 wing faces, so the count guard would not have
+  caught it.
+  - **Signature:** a content key built from a generator's inputs only, used to claim that two outputs are the same.
+  - **Sweep:** the section C-grid, Gmsh, cfMesh and snappy templates have the same gap (FR-070).
+  - **Control (rung: automated check):** `StructuredWingMesh.Revision` is in the mesh manifest, and the emitter check
+    refuses the hash from before it. **Observed:** red with the old hash, green after. The bump itself is a rule on the
+    constant, not a check, and it was missed the same day: runs 47d0be24 and 78ea94dc carry one hash for two meshes
+    (4 827 378 and 4 828 552 cells). Both were development runs before the commit; only the second mesh is revision 2 (FR-070).
+- **LABEL-PRECONDITION again: a pass that is not the pass the label needs.** The 2026-12-10 fix made the mesh gate a
+  required argument, but `Passed` is also true for the pre-solve screen, which has not judged y+. A resumed run keeps that
+  screen, so it read "Converged" with y+ unmeasured, and a test asserted it. The results table's CL, CD and CM rows also
+  read "Converged" from the residuals alone (CFD lens review of FR-068).
+  - **Signature:** a verdict record with a qualifier (`IsScreenOnly`) whose readers test only the verdict.
+  - **Sweep:** every reader of `MeshGate.Passed`: the label formatter and `CfdSectionReferences.IsComparable` are fixed;
+    the pipeline's own screen step and the Run area's banner read both fields already.
+  - **Control (rung: automated checks):** `StateMachine_ElevenStates_And_DrF21_ThreePartCriterion`,
+    `Pipeline_CancelEscalation_OrphanScan_And_ValidatedCheckpointResume` and
+    `ResultsService_UnifiesLocalVlmAndCfd_NoCrossTierAveraging`. **Observed:** each red on the old rule, green after.
+- **A stale binary's PASS (session process).** A filter run after a failed build printed PASS from the previous build. It
+  was seen because the compile error was printed beside it, and the run was repeated with the test behind the build's
+  exit status. `run-tests.sh` already stops on a failed build; this was an ad-hoc command.
+- **A local change moved what it was not meant to touch, and the check was a maximum (LOCAL-CHANGE-FAR-EFFECT).** The first
+  tip-edge layer (run 47d0be24) kept the layer stack's height, but its last cell grew by 7 %, and the outer cells are
+  graded from that cell. Nodes 0.4 m above the wing slid 7.5 mm over the 8 mm ease. Every gate limit held: the maximum
+  non-orthogonality stayed 68.12, and only the average moved (7.85 to 8.55). The pressure residual then stalled at 4e-5
+  against the stop rule's 1e-5, so the run could not end by itself.
+  - **Signature:** a mesh edit meant to be local changes a value that seeds a downstream distribution, and the quality test
+    reads only whole-mesh extremes set somewhere else.
+  - **Sweep:** the other station-dependent inputs to a line (`hFirst` on the wake and past the tip) decay to zero at the far
+    point and are fixed stations apart by the far-point rule; the morph eases over 0.5 m. No other input re-seeds the outer
+    grading.
+  - **Control (rung: automated check):** `OuterTipTilt` in the structured mesh test: spanwise faces within 10 mm of the tip
+    and over 0.1 m from the wing tilt at most 15 degrees (a regression tripwire, not a sourced limit). **Observed:** red at
+    58.3, green at 12.2. The live rerun confirmed the remedy: pressure residual 6.4e-6 at iteration 500 against 4.2e-5. The
+    place and the fix are verified; that the displaced outer nodes act through their tilt is inferred.
+  - **Method worth keeping:** the residual field (`solverInfo`'s `writeResidualFields`) on a short restart named the cells in
+    one step; the solver log only said "pressure".

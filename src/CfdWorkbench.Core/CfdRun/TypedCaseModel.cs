@@ -261,6 +261,7 @@ public sealed record TypedCaseModel(
         };
         if (mesh.Mesher != MeshGenerator.SnappyHexMesh)
             m["mesher"] = mesh.Mesher switch { MeshGenerator.CfMesh => "cfMesh", MeshGenerator.Gmsh => "gmsh", MeshGenerator.Structured => "structured", _ => "section-cgrid" };
+        if (mesh.Mesher == MeshGenerator.Structured) m["mesherRevision"] = StructuredWingMesh.Revision;
         return m;
     }
 

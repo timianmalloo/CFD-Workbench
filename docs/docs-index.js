@@ -3256,7 +3256,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0a0ffad4ef1d3bfe0590c2b670342bb1a5d9db622d13aadce11b93593ac9c57a"
+      "sourceSha256": "2a692ffefdbbf1f3a52669ac1f1d30c93a43ac6760a2b4a52a4551145fbb4813"
     },
     {
       "id": "design-compatible-fit",
@@ -6968,7 +6968,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "24699783477133c55d624a395b488f969d8bc31c4b6159d9ab73b2d644a647a5"
+      "sourceSha256": "9ccf5d35937212f095694184d011fb9b74ac5254d5e0f9242779ad5acd41628c"
     },
     {
       "id": "domain-experts",
@@ -7211,7 +7211,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "853f9fb3b0e42f2477161bf5614f095f7830ad367c2fad3e9a6ea0a701a4b539"
+      "sourceSha256": "3bd1c3dd59eed0a1200574254196a71cf62e711a1e75377c604bfcfdcfae6713"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -18606,6 +18606,43 @@ window.DOCS_INDEX = {
       "sourceSha256": "e69dd7c13a60ed21e352a98b34f038ce4ffbc3b49950b6d7fd97a0ee0c244583"
     },
     {
+      "id": "proof-fr057-structured-wing",
+      "path": "docs/proof/fr057-structured-wing/README.md",
+      "title": "FR-057: the 3D wing case through local OpenFOAM on the structured mesh",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w6-openfoam",
+      "phase": "W6 (Ruling 327 D2)",
+      "reviewBy": "2027-01-11",
+      "reviewSuggested": [],
+      "summary": "One 3D half-wing case of the example design (4.8 M hexahedral cells) ran through the product pipeline: run 78ea94dc passed the unchanged R1-R5 gate and the y+ limits (area-weighted p95 0.513, max 1.478), stopped on the product's own rule at iteration 521 and carries the Converged label. Cl 0.1902, Cd 0.01342, single mesh: no grid study, so no accuracy claim.",
+      "tags": [
+        "w6",
+        "openfoam",
+        "wsl2",
+        "3d-wing",
+        "mesh-gate",
+        "y-plus",
+        "structured-mesh"
+      ],
+      "links": [
+        {
+          "to": "proof-w6a-valid-case-receipts",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "implements"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4f90ea7641bfdda901abdaf9adcdc6f0f734a66301ef846573494aab70c046aa"
+    },
+    {
       "id": "proof-frz-red-first",
       "path": "docs/proof/frz/red-first.md",
       "title": "FRZ red-first - frozen-paths registry and the Python recovery suite in the ring",
@@ -29532,5 +29569,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "404885acf719afc0d54409acb9fd957e1cbc01b00b92aa70e1a24a92bbda115d"
+  "graphSha256": "5a65e50168f45f9d87cc2f363a98e8e2bfcab529af67cb9bb7601115fd2b6519"
 };

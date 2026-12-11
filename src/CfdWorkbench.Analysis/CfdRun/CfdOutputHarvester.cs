@@ -71,8 +71,13 @@ public static class CfdOutputHarvester
         // 3. yPlus
         string yPlusPath = FindLatestPostProcessingFile(caseDir, "yPlus", "yPlus.dat")
             ?? throw new ContractError("CFD-NO-OUTPUTS", "Missing postProcessing/yPlus/<t>/yPlus.dat.");
-        var (yMin, yMax, yP95) = ParseYPlus(yPlusPath);
+        var (yMin, yMax, yMean, yP95, yTime) = ParseYPlus(yPlusPath);
         filesParsed++;
+        if (yP95 is null && FindSurfaceSampleAt(caseDir, "wingYPlus", yTime) is { } yPlusFaces)
+        {
+            yP95 = AreaWeightedYPlusP95(yPlusFaces, yMax, yMean);
+            filesParsed++;
+        }
 
         // 4. wallShearStress (optional; if absent hasWallShearStress = false; if present MUST match header contract)
         string? wssPath = FindLatestPostProcessingFile(caseDir, "wallShearStress", "wallShearStress.dat");
@@ -113,7 +118,8 @@ public static class CfdOutputHarvester
             filesParsed++;
         }
 
-        return new HarvestResult(summary, yP95, yMax, yMin, hasWallShearStress, evidence, finalTimeDir, filesParsed);
+        // A run without the face sample keeps the max as its p95: it can only fail the gate (FR-069).
+        return new HarvestResult(summary, yP95 ?? yMax, yMax, yMin, hasWallShearStress, evidence, finalTimeDir, filesParsed);
     }
 
     /// <summary>Harvests SU2 history.csv (and optional surface_flow.csv), failing closed on unknown column layout.</summary>
@@ -352,16 +358,15 @@ public static class CfdOutputHarvester
         return result;
     }
 
-    private static (double Min, double Max, double P95) ParseYPlus(string path)
+    private static (double Min, double Max, double Mean, double? P95, double Time) ParseYPlus(string path)
     {
         var (headers, rows) = ParseWhitespaceTable(path, "yPlus.dat");
-        RequireColumn(headers, "Time", "yPlus.dat");
+        int timeIdx = RequireColumn(headers, "Time", "yPlus.dat");
         RequireColumn(headers, "patch", "yPlus.dat");
         int minIdx = RequireColumn(headers, "min", "yPlus.dat");
         int maxIdx = RequireColumn(headers, "max", "yPlus.dat");
         int avgIdx = RequireColumn(headers, "average", "yPlus.dat");
         bool hasP95 = headers.TryGetValue("p95", out int p95Idx);
-        _ = avgIdx;
 
         if (rows.Count == 0)
             throw new ContractError("CFD-NO-OUTPUTS", "yPlus.dat contains no data rows.");
@@ -369,8 +374,41 @@ public static class CfdOutputHarvester
         var last = rows[^1];
         double min = ParseDouble(last[minIdx], "yPlus.dat", "min");
         double max = ParseDouble(last[maxIdx], "yPlus.dat", "max");
-        double p95 = hasP95 && p95Idx < last.Length ? ParseDouble(last[p95Idx], "yPlus.dat", "p95") : max;
-        return (min, max, p95);
+        double? p95 = hasP95 && p95Idx < last.Length ? ParseDouble(last[p95Idx], "yPlus.dat", "p95") : null;
+        return (min, max, ParseDouble(last[avgIdx], "yPlus.dat", "average"), p95, ParseDouble(last[timeIdx], "yPlus.dat", "Time"));
+    }
+
+    /// <summary>
+    /// The design's y+ p95 (docs/design/cfd-run-pipeline.md §5): the smallest y+ with at least 95 % of the wing's wall area at or
+    /// below it, from the face values and area vectors the case samples (raw, <c>normal yes</c>). The sample's max and
+    /// face mean must be yPlus.dat's for the same time: a sample that misses faces could understate the p95.
+    /// </summary>
+    private static double AreaWeightedYPlusP95(string path, double yPlusMax, double yPlusMean)
+    {
+        string name = Path.GetFileName(path);
+        var (headers, rows) = ParseWhitespaceTable(path, name);
+        int[] cols = [.. new[] { "yPlus", "area_x", "area_y", "area_z" }.Select(c => RequireColumn(headers, c, name))];
+        var faces = new List<(double YPlus, double Area)>(rows.Count);
+        foreach (var row in rows)
+        {
+            if (row.Length <= cols.Max()) throw new ContractError("CFD-HARVEST-COLUMNS", $"{name} row truncated.");
+            double ax = ParseDouble(row[cols[1]], name, "area_x"), ay = ParseDouble(row[cols[2]], name, "area_y"), az = ParseDouble(row[cols[3]], name, "area_z");
+            faces.Add((ParseDouble(row[cols[0]], name, "yPlus"), Math.Sqrt(ax * ax + ay * ay + az * az)));
+        }
+        double total = faces.Sum(f => f.Area);
+        if (!(total > 0)) throw new ContractError("CFD-HARVEST-COLUMNS", $"{name} has no wall area.");
+        faces.Sort((a, b) => a.YPlus.CompareTo(b.YPlus));
+        double mean = faces.Average(f => f.YPlus);
+        if (Math.Abs(faces[^1].YPlus - yPlusMax) > 1e-4 * Math.Abs(yPlusMax) || Math.Abs(mean - yPlusMean) > 1e-4 * Math.Abs(yPlusMean))
+            throw new ContractError("CFD-HARVEST-COLUMNS", string.Create(CultureInfo.InvariantCulture,
+                $"{name} y+ max {faces[^1].YPlus:G6} and mean {mean:G6} are not yPlus.dat's {yPlusMax:G6} and {yPlusMean:G6}: not the same wall field."));
+        double below = 0;
+        foreach (var (yPlus, area) in faces)
+        {
+            below += area;
+            if (below >= 0.95 * total) return yPlus;
+        }
+        return faces[^1].YPlus;
     }
 
     private static void ValidateWallShearStress(string path)
@@ -561,6 +599,17 @@ public static class CfdOutputHarvester
         }
         Array.Sort(bestFiles, StringComparer.Ordinal);
         return bestFiles;
+    }
+
+    /// <summary>The object's one <c>*.raw</c> file at exactly this time, or null (none, or not exactly one).</summary>
+    private static string? FindSurfaceSampleAt(string caseDir, string objectName, double time)
+    {
+        string objDir = Path.Combine(caseDir, "postProcessing", objectName);
+        if (!Directory.Exists(objDir)) return null;
+        foreach (string tDir in Directory.GetDirectories(objDir))
+            if (double.TryParse(Path.GetFileName(tDir), NumberStyles.Float, CultureInfo.InvariantCulture, out double t) && t == time)
+                return Directory.GetFiles(tDir, "*.raw") is [var only] ? only : null;
+        return null;
     }
 
     private static bool HasValidFoamHeader(string path)

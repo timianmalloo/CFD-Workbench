@@ -26,8 +26,8 @@ public static class CfdCaseModels
 
     /// <summary>
     /// The 2D case's mesh as built (CFD lens, pre-run review): the C-grid's wall-normal growth (SectionCase.NormalGrowth), and a
-    /// first-cell centre of 1.4 um (first layer 2.8 um) so y+ max stays below 1 (run ee51b577 at 1.75 um measured 1.155; the harvester
-    /// takes p95 from the max when yPlus.dat has no p95 column). 20 layers is the R3 count the gate measures.
+    /// first-cell centre of 1.4 um (first layer 2.8 um) so y+ max stays below 1 (run ee51b577 at 1.75 um measured 1.155; p95
+    /// was then read as the max, before FR-069 measured it by area). 20 layers is the R3 count the gate measures.
     /// </summary>
     public static readonly MeshSettings SectionMesh = new(SurfaceLayers: 20, ExpansionRatio: SectionCase.NormalGrowth,
         FirstLayerHeightMeters: 1.4e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 0, Mesher: MeshGenerator.SectionCGrid);

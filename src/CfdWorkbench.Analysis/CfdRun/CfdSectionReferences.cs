@@ -57,7 +57,7 @@ public static class CfdSectionReferences
 
     /// <summary>
     /// Whether a 2D-section run may be compared with a reference at all (CFD lens C1): it completed, met its residual criterion
-    /// before the iteration limit, and passed the mesh gate. A run that did not is never shown inside or outside a band.
+    /// before the iteration limit, and passed the post-solve mesh gate (with y+). A run that did not is never shown inside or outside a band.
     /// </summary>
     public static bool IsComparable(CfdRunRecord run)
     {
@@ -65,7 +65,7 @@ public static class CfdSectionReferences
         return run.Section is not null &&
                run.CurrentState == CfdRunState.Completed &&
                run.ResidualSummary is { CriterionMet: true, RanToIterationLimit: false } &&
-               run.MeshGate is { Passed: true };
+               run.MeshGate is { Passed: true, IsScreenOnly: false };
     }
 
     /// <summary>The comparison for a 2D-section run with window-mean coefficients and a matching reference, else null.</summary>

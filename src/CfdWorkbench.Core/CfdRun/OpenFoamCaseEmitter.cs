@@ -378,6 +378,25 @@ public static class OpenFoamCaseEmitter
             "            }\n" +
             "        }\n" +
             "    }\n\n" +
+            // FR-069: y+ per wall face with its area vector (v2512's yPlus.dat has no p95); the yPlus object above computes the field.
+            "    wingYPlus\n    {\n" +
+            "        type            surfaces;\n" +
+            "        libs            (sampling);\n" +
+            "        writeControl    writeTime;\n" +
+            "        surfaceFormat   raw;\n" +
+            "        fields          (yPlus);\n" +
+            "        formatOptions\n        {\n" +
+            "            raw { normal yes; }\n" +
+            "        }\n" +
+            "        surfaces\n        {\n" +
+            "            wing\n            {\n" +
+            "                type        patch;\n" +
+            "                patches     (wing);\n" +
+            "                interpolate false;\n" +
+            "                triangulate false;\n" +
+            "            }\n" +
+            "        }\n" +
+            "    }\n\n" +
             BuildStopRule(model, solverFields) +
             "}\n";
     }

@@ -52,6 +52,12 @@ public sealed record StructuredWingMeshData
 /// </summary>
 public static class StructuredWingMesh
 {
+    /// <summary>
+    /// Part of the mesh hash: runs with one mesh hash are compared sample by sample. Bump it on any change that moves a node.
+    /// 1 (no revision in the hash): e0922959. 2: the first cell thins at the tip edge (FR-068).
+    /// </summary>
+    public const int Revision = 2;
+
     /// <summary>The knobs, in chords unless named otherwise. Flagged: engineering choices measured by the gate, not derived.</summary>
     public sealed record Options
     {
@@ -92,6 +98,16 @@ public static class StructuredWingMesh
         public double CoarseAspect { get; init; } = 600;
         public double TipStationSpacingMeters { get; init; } = 2.0e-5;
         public double SpanwiseGrowth { get; init; } = 1.18;
+        /// <summary>
+        /// The wall cell at the tip edge, as a fraction of the first layer height, and the distance either side of the tip over
+        /// which it eases back to 1 (metres). The flow turning round the edge raises the wall shear on the wing's last strips:
+        /// run 4a45403d measured y+ 2.064 there (gate limit 2), 1.50 on the cap and 0.89 inboard (FR-068). Thinning the layer
+        /// everywhere instead broke the aspect limit on the cap. This meets the gate; it does not resolve the edge: the shear at a
+        /// sharp edge is singular (measured about s^-0.2 with distance from it), so a finer tip spacing raises y+ again (FR-064).
+        /// Chordwise cells of 1.8 mm cap this near 0.65 (aspect 1000).
+        /// </summary>
+        public double TipEdgeLayerFraction { get; init; } = 0.7;
+        public double TipEdgeLayerSpanMeters { get; init; } = 0.008;
         public int CapFineLayers { get; init; } = 14;
         public double CapFineGrowth { get; init; } = 1.05;
         public double BeyondTipCoarseSizeMeters { get; init; } = 4.0e-4;
@@ -268,6 +284,7 @@ public static class StructuredWingMesh
         double tipTeGap = Math.Sqrt((tx[1] - tx[0]) * (tx[1] - tx[0]) + (tz[1] - tz[0]) * (tz[1] - tz[0]));
         // The wake starts at the wall's last spacing (the TE cluster), so the junction cell matches the TE cell.
         var tipWake = WakeStations(tx[0], xOut, nw, tipTeGap);
+        double layerStack = h1 * (Math.Pow(o.LayerGrowth, j1) - 1) / (o.LayerGrowth - 1);
         for (int k = 0; k < S; k++)
         {
             cancellation.ThrowIfCancellationRequested();
@@ -275,7 +292,13 @@ public static class StructuredWingMesh
             // The first height follows the step up to BeyondTipLayerStepCapMeters and then holds: a first height growing with
             // the step moves every line's distribution against its bend, and wake columns 0.8 mm wide under a 70 mm step tilted
             // 70-81 degrees where it last grew (the tilt scales with the step at the station where growth stops).
-            double hMin = beyond ? Math.Max(h1, Math.Min(dyAround[k], o.BeyondTipLayerStepCapMeters) / o.BeyondTipLayerAspect) : h1;
+            double stepHeight = beyond ? Math.Min(dyAround[k], o.BeyondTipLayerStepCapMeters) / o.BeyondTipLayerAspect : 0;
+            // The station's wall layer: the first height eases down to the tip edge, and the growth rises (1.18 to 1.19) so the
+            // layers still reach the same handover distance. Only nodes inside the stack move: letting the outer cells
+            // follow the last layer slid them 7.5 mm over the 8 mm ease, and the pressure residual stalled there (run 47d0be24).
+            double hWall = h1 * (1 - (1 - o.TipEdgeLayerFraction) * (1 - SmoothStep(Math.Abs(y[k] - y[kTip]) / o.TipEdgeLayerSpanMeters)));
+            double wallGrowth = hWall < h1 ? RatioFor(hWall, layerStack, j1Of(h1)) : o.LayerGrowth;
+            double hMin = Math.Max(hWall, stepHeight), coreFirst = Math.Max(h1, stepHeight);
             // The morph runs with the distance past the tip, done MorphSpanMeters out, and the shape then holds: cells thin against
             // the step (aspect 300-500 out there) tilt by any difference in how their neighbours change between stations (a morph
             // still running at the last station tilted the core 75-89 degrees), and every step moves a node by its distance to
@@ -335,7 +358,7 @@ public static class StructuredWingMesh
                 // By station index, not by x: the wake stations are geometric, so an x fraction doubled the first height
                 // between the last two lines and sheared the outlet cells.
                 double sigma = (double)(nw - i) / nw;
-                double hw = Math.Exp((1 - sigma) * Math.Log(h1) + sigma * Math.Log(o.WakeEndFirstCellChords * chord));
+                double hw = Math.Exp((1 - sigma) * Math.Log(hWall) + sigma * Math.Log(o.WakeEndFirstCellChords * chord));
                 // The wake cell's length over the aspect target bounds its first height (a 5 mm wake cell on 3 um is AR 1800).
                 double cellLength = 0.5 * (wake[Math.Min(nw, nw - i + 1)] - wake[nw - i - 1]);
                 // A soft maximum (4-norm), the same rule on every station: a hard one switched neighbouring wake lines to the
@@ -384,17 +407,19 @@ public static class StructuredWingMesh
                 double length = Math.Sqrt(lx * lx + lz * lz);
                 double ux = lx / length, uz = lz / length;
                 double bend = bendOf[tau];
-                // Every line, at every station, keeps the wing wall's distribution (from h1), so node j sits at the same radius on
+                // Every line of a station keeps the wing wall's distribution (from hWall), so node j sits at the same radius on
                 // neighbouring lines and stations far out, where cells are millimetres tall over lines 0.4 mm apart (near the TE)
                 // or stations 4 mm apart (past the tip). A larger first height h (a wake line, a station past the tip) adds a
-                // smooth offset (h - h1) S (1 - e^(-j/S)), continuous in h: neighbouring lines' spacings keep one ratio through the
+                // smooth offset (h - hWall) S (1 - e^(-j/S)), continuous in h: neighbouring lines' spacings keep one ratio through the
                 // thin cells. A band max(d, j h) changed that ratio in one step (cell centres tilted past 70 degrees); an integer
                 // layer count per h jumped the outer levels by 13 mm between stations.
                 var d = Distribution(h1, length, j1Of(h1), o.LayerGrowth, J);
-                if (hFirst[tau] > h1)
+                if (hWall < h1)
+                    for (int j = 1; j < j1 && layerStack < length; j++) d[j] = hWall * (Math.Pow(wallGrowth, j) - 1) / (wallGrowth - 1);
+                if (hFirst[tau] > hWall)
                 {
                     const double Saturate = 20.0;
-                    for (int j = 1; j < J; j++) d[j] += (hFirst[tau] - h1) * Saturate * (1 - Math.Exp(-j / Saturate)) * (1 - d[j] / length);
+                    for (int j = 1; j < J; j++) d[j] += (hFirst[tau] - hWall) * Saturate * (1 - Math.Exp(-j / Saturate)) * (1 - d[j] / length);
                 }
                 // The line is the curve C(q) = I + q e(q), e turning from the normal to the far target over the bend; the nodes sit
                 // at arc lengths d (scaled to the curve's length), not at q = d: at q = d the term q e'(q) stretched the steps through
@@ -428,11 +453,11 @@ public static class StructuredWingMesh
                     // thickening passes the half-thickness: a switch turned one line and not its neighbour (cap cells 71 degrees).
                     double fan = pair >= pole ? 1 : grownPair[pair];
                     var (anx, anz) = Turn((knx[t], knz[t]), Toward(tx[t], kz[t], stx[pair], stz[pair]), fan);
-                    CoreLine(tx[t], kz[t], anx, anz, stx[pair], stz[pair], hMin, M, o.LayerGrowth, lineA);
+                    CoreLine(tx[t], kz[t], anx, anz, stx[pair], stz[pair], coreFirst, M, o.LayerGrowth, lineA);
                     if (w > 0)
                     {
                         var (bnx, bnz) = Turn((cnx[t], cnz[t]), Toward(ccx[t], ccz[t], scx[pair], cz), fan);
-                        CoreLine(ccx[t], ccz[t], bnx, bnz, scx[pair], cz, hMin, M, o.LayerGrowth, lineB);
+                        CoreLine(ccx[t], ccz[t], bnx, bnz, scx[pair], cz, coreFirst, M, o.LayerGrowth, lineB);
                     }
                     for (int m = 0; m <= M; m++)
                     {
