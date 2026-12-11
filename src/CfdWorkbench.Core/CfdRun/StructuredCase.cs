@@ -33,16 +33,22 @@ public static class StructuredCase
     {
         ArgumentNullException.ThrowIfNull(model);
         var dom = model.EffectiveDomain;
+        var study = model.EffectiveMesh.Study;
         return Header("structuredMeshDict") +
             $"firstLayerHeight {F(model.EffectiveMesh.FirstLayerHeightMeters)};\n" +
             $"upstreamChords   {F(dom.UpstreamChords)};\n" +
             $"downstreamChords {F(dom.DownstreamChords)};\n" +
             $"lateralHalfSpans {F(dom.LateralHalfSpans)};\n" +
-            $"verticalChords   {F(dom.VerticalChords)};\n";
+            $"verticalChords   {F(dom.VerticalChords)};\n" +
+            (study?.FarFieldCells is { } far ? $"farFieldCells    {F(far)};\n" : "") +
+            (study?.CoreCells is { } core ? $"coreCells        {F(core)};\n" : "") +
+            (study?.TipStationSpacingMeters is { } tip ? $"tipStationSpacing {F(tip)};\n" : "") +
+            (study?.BeyondTipLayerAspect is { } aspect ? $"beyondTipLayerAspect {F(aspect)};\n" : "") +
+            (study?.BeyondTipMaxSpacingMeters is { } step ? $"beyondTipMaxSpacing {F(step)};\n" : "");
     }
 
-    /// <summary>Reads <see cref="BuildDict"/>'s output back: the first-cell height and the domain (CFD-MESH-DICT when a value is missing).</summary>
-    public static (double FirstLayerHeightMeters, DomainExtents Domain) ParseDict(string text)
+    /// <summary>Reads <see cref="BuildDict"/>'s output back: the first-cell height, the domain (CFD-MESH-DICT when a value is missing) and the mesher's options, a study value over its default.</summary>
+    public static (double FirstLayerHeightMeters, DomainExtents Domain, StructuredWingMesh.Options Options) ParseDict(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         var values = new Dictionary<string, double>(StringComparer.Ordinal);
@@ -52,8 +58,18 @@ public static class StructuredCase
         double Get(string key) => values.TryGetValue(key, out double v) && v > 0
             ? v
             : throw new ContractError("CFD-MESH-DICT", $"{DictPath} has no positive '{key}'.");
+        var o = new StructuredWingMesh.Options();
+        double Or(string key, double fallback) => values.ContainsKey(key) ? Get(key) : fallback;
         return (Get("firstLayerHeight"),
-            new DomainExtents(Get("upstreamChords"), Get("downstreamChords"), Get("lateralHalfSpans"), Get("verticalChords")));
+            new DomainExtents(Get("upstreamChords"), Get("downstreamChords"), Get("lateralHalfSpans"), Get("verticalChords")),
+            o with
+            {
+                FarFieldCells = (int)Or("farFieldCells", o.FarFieldCells),
+                CoreCells = (int)Or("coreCells", o.CoreCells),
+                TipStationSpacingMeters = Or("tipStationSpacing", o.TipStationSpacingMeters),
+                BeyondTipLayerAspect = Or("beyondTipLayerAspect", o.BeyondTipLayerAspect),
+                BeyondTipMaxSpacingMeters = Or("beyondTipMaxSpacing", o.BeyondTipMaxSpacingMeters)
+            });
     }
 
     public static string BuildDecomposeParDict() =>

@@ -43,8 +43,11 @@ internal static class CfdSubstrateFactoryTests
         var model = CfdCaseModels.Section(session, 0, OperatingPoints.Custom(7.0, 3.0, 0.5),
             WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg));
         var files = OpenFoamCaseEmitter.EmitCaseFiles(model);
+        // The record's printed shape is not the recipe: a field added for another mesher (the structured grid study, always null
+        // on a section and refused there) prints as "Study = ", so it is dropped while null and the pin still holds.
+        Assert(model.EffectiveMesh.Study is null, "a section case carries no grid study");
         string text = string.Join("\n",
-            model.EffectiveMesh.ToString(), model.EffectiveDomain.ToString(), model.TurbulenceModel.ToString(), model.WallTreatment.ToString(),
+            model.EffectiveMesh.ToString().Replace(", Study =  }", " }", StringComparison.Ordinal), model.EffectiveDomain.ToString(), model.TurbulenceModel.ToString(), model.WallTreatment.ToString(),
             model.TransitionMode.ToString(), model.TurbulenceIntensity.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
             model.ViscosityRatio.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
             model.MaxIterations.ToString(System.Globalization.CultureInfo.InvariantCulture),

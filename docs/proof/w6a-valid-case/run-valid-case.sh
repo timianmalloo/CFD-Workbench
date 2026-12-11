@@ -44,6 +44,9 @@ trap 'kill "$sampler_pid" 2>/dev/null || true; wsl.exe -d "$distro" -u root -e /
 set +e
 # CFDW_SECTION=root runs the 2D-section case of that station (Ruling 317) instead of the 3D wing.
 if [ -n "${CFDW_SECTION:-}" ]; then case_args=(--section "$CFDW_SECTION"); else case_args=(--mesher "${CFDW_MESHER:-gmsh}"); fi
+# CFDW_STUDY: grid-study options of the structured mesh, e.g. "--core-cells 24" (FR-063, FR-064).
+read -r -a study_args <<< "${CFDW_STUDY:-}"
+case_args+=("${study_args[@]}")
 "$cli" cfd-run run example --out "$(win "$out/valid-case.cfdw.json")" --runs "$(win "$out/runs")" --distro "$distro" "${case_args[@]}" --json > "$out/run.json"
 status=$?
 set -e

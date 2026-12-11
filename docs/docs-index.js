@@ -6968,7 +6968,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9ccf5d35937212f095694184d011fb9b74ac5254d5e0f9242779ad5acd41628c"
+      "sourceSha256": "77bb0bde663160fccef2ae9888b53080f0cf2f10fd091509618bca9764c3b3b3"
     },
     {
       "id": "domain-experts",
@@ -7211,7 +7211,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3bd1c3dd59eed0a1200574254196a71cf62e711a1e75377c604bfcfdcfae6713"
+      "sourceSha256": "c2dbc84a3b4f60e4f88538b53925e876eba5ea68db7160da44ac74e1e84a8e4a"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -18615,7 +18615,7 @@ window.DOCS_INDEX = {
       "phase": "W6 (Ruling 327 D2)",
       "reviewBy": "2027-01-11",
       "reviewSuggested": [],
-      "summary": "One 3D half-wing case of the example design (4.8 M hexahedral cells) ran through the product pipeline: run 78ea94dc passed the unchanged R1-R5 gate and the y+ limits (area-weighted p95 0.513, max 1.478), stopped on the product's own rule at iteration 521 and carries the Converged label. Cl 0.1902, Cd 0.01342, single mesh: no grid study, so no accuracy claim.",
+      "summary": "One 3D half-wing case of the example design (4.8 M hexahedral cells) ran through the product pipeline: run 78ea94dc passed the unchanged R1-R5 gate and the y+ limits (area-weighted p95 0.513, max 1.478), stopped on the product's own rule at iteration 521 and carries the Converged label. Cl 0.1902, Cd 0.01342. Three sensitivity runs (far field, tip-edge spacing, the core beyond the tip) each moved Cl, Cd and the outer 5 % span load by under 0.5 % (FR-063, FR-064); the main mesh was not refined, so there is still no error bar.",
       "tags": [
         "w6",
         "openfoam",
@@ -18640,7 +18640,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4f90ea7641bfdda901abdaf9adcdc6f0f734a66301ef846573494aab70c046aa"
+      "sourceSha256": "c20636ceb579f0e6f80d1cdb0684b1e7a204358795f3600a14187226544f3558"
     },
     {
       "id": "proof-frz-red-first",
@@ -29569,5 +29569,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "5a65e50168f45f9d87cc2f363a98e8e2bfcab529af67cb9bb7601115fd2b6519"
+  "graphSha256": "7f81bdb2f2d6a52f80d2e91b1db0e5f9632bfa118776a5affb2fbcf30bcbf835"
 };

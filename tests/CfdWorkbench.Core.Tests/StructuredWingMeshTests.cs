@@ -41,9 +41,24 @@ internal static class StructuredWingMeshTests
     private static void DictRoundTrip()
     {
         var model = Model();
-        var (h, dom) = StructuredCase.ParseDict(StructuredCase.BuildDict(model));
+        var (h, dom, options) = StructuredCase.ParseDict(StructuredCase.BuildDict(model));
         Equal(1.4e-6, h, "first-cell height");
         Equal(new DomainExtents(11, 23, 6, 13), dom, "domain");
+        Equal(new StructuredWingMesh.Options(), options, "no study: the mesher's defaults");
+        var study = model with { Mesh = model.EffectiveMesh with { Study = new StructuredGridStudy(20, 24, 1e-5, 65, 0.1) } };
+        Equal(new StructuredWingMesh.Options { FarFieldCells = 20, CoreCells = 24, TipStationSpacingMeters = 1e-5, BeyondTipLayerAspect = 65, BeyondTipMaxSpacingMeters = 0.1 },
+            StructuredCase.ParseDict(StructuredCase.BuildDict(study)).Options, "study options reach the mesher");
+        var hashes = new[] { new StructuredGridStudy(), new(FarFieldCells: 20), new(CoreCells: 24), new(TipStationSpacingMeters: 1e-5),
+                new(BeyondTipLayerAspect: 65), new(BeyondTipMaxSpacingMeters: 0.1) }
+            .Select(g => (model with { Mesh = model.EffectiveMesh with { Study = g } }).ComputeMeshHash()).ToArray();
+        Equal(model.ComputeMeshHash(), hashes[0], "an empty study is the product's mesh");
+        Equal(6, hashes.Distinct().Count(), "each study value is part of the mesh hash");
+        try
+        {
+            (study with { Mesh = study.EffectiveMesh with { Mesher = MeshGenerator.Gmsh } }).ValidateInputs();
+            throw new InvalidOperationException("a study on another mesher was accepted");
+        }
+        catch (ContractError e) { Equal("CFD-CASE-STUDY", e.Code, "study on another mesher"); }
         string text = StructuredCase.BuildDict(model).Replace("verticalChords", "vertical", StringComparison.Ordinal);
         try
         {

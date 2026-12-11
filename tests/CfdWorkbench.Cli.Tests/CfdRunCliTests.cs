@@ -115,6 +115,18 @@ internal static class CfdRunCliTests
             output.GetStringBuilder().Clear();
             exit = await Cli.RunAsync(["cfd-run", "bogus"], output);
             if (exit != 2) throw new Exception($"expected exit 2 on invalid subcommand, got {exit}");
+
+            // 6. Grid-study options belong to the structured wing mesh: refused on another mesher or a 2D section, not ignored.
+            foreach (string[] other in new[] { new[] { "--mesher", "gmsh" }, ["--mesher", "structured", "--section", "root"] })
+            {
+                output.GetStringBuilder().Clear();
+                exit = await Cli.RunAsync(["cfd-run", "run", projPath, "--out", "x", "--runs", "y", "--core-cells", "22", .. other], output);
+                if (exit != 2 || !output.ToString().Contains("CFD-CASE-STUDY", StringComparison.Ordinal))
+                    throw new Exception($"a grid study with {string.Join(' ', other)} returned {exit}: {output}");
+            }
+            output.GetStringBuilder().Clear();
+            exit = await Cli.RunAsync(["cfd-run", "run", projPath, "--out", "x", "--runs", "y", "--mesher", "structured", "--core-cells", "-3"], output);
+            if (exit != 2) throw new Exception($"a negative cell count returned {exit}: {output}");
         }
         finally
         {

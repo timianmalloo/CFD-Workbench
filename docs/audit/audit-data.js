@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-11T17:07:25Z",
+  "generated": "2026-12-11T22:34:47Z",
   "audit": [
     {
       "actor": null,
@@ -50635,6 +50635,30 @@ window.AUDIT_DATA = {
       "fan_out": 2,
       "started_at": "2026-12-11T13:47:52Z",
       "duration_seconds": 11973.0
+    },
+    {
+      "id": "al-01M9KKX831ZDKXACSGEM9PDYWW",
+      "shortname": "fr063-fr064-sensitivity",
+      "datetime": "2026-12-11T22:34:47Z",
+      "session": "claude-fr063-owner",
+      "prompt": "yes, go ahead with the accuracy runs",
+      "summary": "Accuracy runs for the 3D wing (FR-063, FR-064) on the user's go-ahead. Added grid-study mesh settings end to end (model, hash, case dictionary, mesher, CLI, run script). Surveyed candidate meshes before solving: 24 core cells failed the gate, so 22 cells with a finer region past the tip. Three runs, all gate-passed and Converged: far field 24 chords Cl -0.06 %; tip spacing 10 um Cl +0.01 %; core Cl +0.01 %, tip-band drag +0.44 %. Wrote and validated a span-load tool (8-digit match with the solver); its first version's binning artefact recorded as a class. Full suite caught a recipe pin over a record's printed text; fixed with the old pin still matching. CFD lens: PASS with wording conditions, applied. New FR-074: no whole-mesh refinement, so no error bar yet.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/fr057-structured-wing/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "measure how much the 3D Cl and Cd move with the far field and with tip resolution",
+      "done_when": "three runs compared against the backlog's 1 % criterion, recorded and pushed",
+      "tier": "T2",
+      "fan_out": 1,
+      "started_at": "2026-12-11T17:51:05Z",
+      "duration_seconds": 17022.0
     }
   ],
   "changes": [

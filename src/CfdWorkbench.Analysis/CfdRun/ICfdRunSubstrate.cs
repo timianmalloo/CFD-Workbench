@@ -266,7 +266,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         string summary;
         try
         {
-            var (firstLayer, domain) = StructuredCase.ParseDict(ReadIfExists(dir, StructuredCase.DictPath.Split('/'))!);
+            var (firstLayer, domain, options) = StructuredCase.ParseDict(ReadIfExists(dir, StructuredCase.DictPath.Split('/'))!);
             string foil = Path.Combine(dir, StructuredCase.FoilPath);
             if (!File.Exists(foil)) throw new ContractError("CFD-MESH-DICT", $"{StructuredCase.FoilPath} was not staged.");
             byte[] source;
@@ -276,7 +276,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
                 await stream.CopyToAsync(buffer, ct).ConfigureAwait(false);
                 source = buffer.ToArray();
             }
-            var mesh = await Task.Run(() => StructuredWingMesh.Build(source, firstLayer, domain, cancellation: ct), ct).ConfigureAwait(false);
+            var mesh = await Task.Run(() => StructuredWingMesh.Build(source, firstLayer, domain, options, ct), ct).ConfigureAwait(false);
             string poly = Path.Combine(dir, "constant", "polyMesh");
             Directory.CreateDirectory(poly);
             await Task.Run(() => StructuredWingMesh.Write(mesh, name =>

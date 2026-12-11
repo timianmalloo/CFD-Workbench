@@ -20,6 +20,7 @@ internal static class CfdRunVerb
         "       cfd-workbench cfd-run harvest <path.cfdw.json> --case <dir> --run-id <uuid> [--backend openfoam|su2] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
         "       cfd-workbench cfd-run run <example|path.foil|path.cfdw.json> --out <path.cfdw.json> --runs <dir> [--distro <name>] [--mesher gmsh|cfmesh|snappy|structured] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
         "         --section: the 2D-section case (Ruling 317) of that station: the product .dat extruded one cell deep, a C-grid; labelled a 2D section case, never the wing\n" +
+        "         grid study (run, --mesher structured only): [--vertical-chords <n>] [--far-cells <n>] [--core-cells <n>] [--tip-spacing <m>] [--beyond-tip-aspect <n>] [--beyond-tip-step <m>]; each is part of the mesh hash\n" +
         "         run: the product pipeline (CfdCasePipelineService + LocalCfdRunSubstrate) in the WSL2 distro (default " + LocalCfdRunSubstrate.DefaultDistro + "); the run record is saved in --out";
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken cancellation)
@@ -48,6 +49,8 @@ internal static class CfdRunVerb
         string? sectionName = null;
         double alphaDeg = 3.0;
         double speedMs = 7.0;
+        double? verticalChords = null;
+        StructuredGridStudy? study = null;
 
         for (int i = 3; i < args.Length; i++)
         {
@@ -71,10 +74,21 @@ internal static class CfdRunVerb
                     if (!double.TryParse(args[++i], NumberStyles.Float, CultureInfo.InvariantCulture, out speedMs))
                     { await output.WriteLineAsync("{\"code\":\"CFD-CASE-NONFINITE\"}"); return 2; }
                     break;
+                case "--vertical-chords" when Positive(args[i + 1]) is { } n: verticalChords = n; i++; break;
+                case "--far-cells" when Count(args[i + 1]) is { } n: study = (study ?? new()) with { FarFieldCells = n }; i++; break;
+                case "--core-cells" when Count(args[i + 1]) is { } n: study = (study ?? new()) with { CoreCells = n }; i++; break;
+                case "--tip-spacing" when Positive(args[i + 1]) is { } n: study = (study ?? new()) with { TipStationSpacingMeters = n }; i++; break;
+                case "--beyond-tip-aspect" when Positive(args[i + 1]) is { } n: study = (study ?? new()) with { BeyondTipLayerAspect = n }; i++; break;
+                case "--beyond-tip-step" when Positive(args[i + 1]) is { } n: study = (study ?? new()) with { BeyondTipMaxSpacingMeters = n }; i++; break;
                 default:
                     await output.WriteLineAsync(Usage);
                     return 2;
             }
+        }
+        if ((verticalChords is not null || study is not null) && (sub != "run" || mesherName != "structured" || sectionName is not null))
+        {
+            await output.WriteLineAsync("{\"code\":\"CFD-CASE-STUDY\"}");
+            return 2;
         }
 
         MeshGenerator? mesher = mesherName switch { "gmsh" => MeshGenerator.Gmsh, "cfmesh" => MeshGenerator.CfMesh, "snappy" => MeshGenerator.SnappyHexMesh, "structured" => MeshGenerator.Structured, _ => null };
@@ -100,7 +114,7 @@ internal static class CfdRunVerb
             if (sub == "run")
             {
                 if (string.IsNullOrWhiteSpace(outDir) || string.IsNullOrWhiteSpace(runsRoot)) { await output.WriteLineAsync(Usage); return 2; }
-                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, sectionName, alphaDeg, speedMs, output, cancellation);
+                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, sectionName, alphaDeg, speedMs, verticalChords, study, output, cancellation);
             }
             if (sub == "emit")
             {
@@ -265,6 +279,12 @@ internal static class CfdRunVerb
     internal static readonly MeshSettings ValidCaseMesh = new(SurfaceLayers: 20, ExpansionRatio: 1.18,
         FirstLayerHeightMeters: 2.5e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 5, Mesher: MeshGenerator.Gmsh);
 
+    private static double? Positive(string text) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && double.IsFinite(v) && v > 0 ? v : null;
+
+    private static int? Count(string text) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int v) && v > 0 ? v : null;
+
     /// <summary>The run's case: the emit model with the wing bounds read from the STL the pipeline stages, and the valid-case mesh.</summary>
     private static (TypedCaseModel Model, StlExportResult Stl) BuildRunModel(AuthoringSession session, double alphaDeg, double speedMs, MeshGenerator mesher)
     {
@@ -296,11 +316,15 @@ internal static class CfdRunVerb
         string? sectionName,
         double alphaDeg,
         double speedMs,
+        double? verticalChords,
+        StructuredGridStudy? study,
         TextWriter output,
         CancellationToken cancellation)
     {
         using var session = await Cli.OpenAsync(input, cancellation);
         var (model, stl) = sectionName is null ? BuildRunModel(session, alphaDeg, speedMs, mesher) : (BuildSectionModel(session, sectionName, alphaDeg, speedMs), (StlExportResult?)null);
+        if (study is not null) model = model with { Mesh = model.EffectiveMesh with { Study = study } };
+        if (verticalChords is { } vertical) model = model with { Domain = model.EffectiveDomain with { VerticalChords = vertical } };
         var capability = backend == CfdBackendKind.OpenFoamEsi ? BackendCapability.OpenFoamEsiV2512 : BackendCapability.Su2V850;
         var substrate = new LocalCfdRunSubstrate(Path.GetFullPath(runsRoot), activationPathOrDistro: distro ?? LocalCfdRunSubstrate.DefaultDistro);
         var outcome = await new CfdCasePipelineService(session, substrate).ExecuteAsync(model, capability, ct: cancellation);

@@ -3797,3 +3797,29 @@ not added to every-push checks. This register remains an always-loaded control.
     place and the fix are verified; that the displaced outer nodes act through their tilt is inferred.
   - **Method worth keeping:** the residual field (`solverInfo`'s `writeResidualFields`) on a short restart named the cells in
     one step; the solver log only said "pressure".
+
+## 2026-12-11 round - the 3D wing's sensitivity runs (FR-063, FR-064)
+
+- **BIN-EDGE-QUANTIZATION: comparing binned totals across two discretisations.** The first span-load tool put each wall face
+  in a band by its centre. The tip spacing run places its 2.4 mm strips differently, so whole strips crossed the band edge:
+  the outer 1 % of the span read +17 % lift and the outer 5 % -1.8 %, while total Cl agreed to five digits.
+  - **Signature:** a quantity summed over cells into fixed bins and compared between meshes whose cells straddle the bin edges at
+    different places; the totals agree and the bins do not.
+  - **Sweep:** `strip-loads.py` is the only binned comparison; the harvester's y+ p95 is a weighted quantile over all faces,
+    not bins.
+  - **Control (rung: proof-script check):** the script spreads each strip's load over its width, reads the cumulative load at
+    the exact band edge, and fails (exit 1) when its strips do not tile the span or its totals miss the solver's by 0.1 %.
+    **Observed:** the tip run's outer-1 % change went from +17.3 % to +0.18 %; its first tiling check failed on 8-digit print
+    precision (0.17 um over 217 strips), now judged against 5 % of the last strip's width.
+- **A sensitivity named by a setting that does not pass the gate.** FR-064 asked for 24 core cells; that mesh fails R1
+  (non-orthogonality 72.1) beyond the tip. Surveyed before the solve, so no run was spent; the run used 22 cells with two
+  more settings and says so. **Prevent:** a backlog row that names a mesh setting is surveyed with the gate's limits
+  before the row is written (a minute of `OpenFoamQuality.Measure`), not after.
+- **FINGERPRINT-OVER-SHAPE: a pin over a type's printed text, not over its values.** The 2D recipe's pin hashes
+  `MeshSettings.ToString()`. Adding the structured mesher's `Study` field (null on every section) changed that text, and the
+  pin failed with the recipe's values unchanged. It failed closed, which is right, but the fix it asked for (bump the recipe)
+  would have detached the 2D XFOIL reference from runs whose case is identical.
+  - **Sweep:** `RecipeFingerprint` is the only pin over a record's `ToString`; the mesh and case hashes list their fields
+    (`MeshManifest`) and add a study value only when set.
+  - **Control (rung: automated check):** the check asserts the section's `Study` is null and drops the null field, and the old
+    pinned fingerprint still matches, which proves the emitted recipe is byte-identical.
