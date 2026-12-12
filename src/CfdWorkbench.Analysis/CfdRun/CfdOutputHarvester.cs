@@ -612,11 +612,18 @@ public static class CfdOutputHarvester
         return null;
     }
 
+    /// <summary>
+    /// The file opens with a FoamFile header: its first 4 K characters are read, not the field (U at 11.6 M cells is about
+    /// 0.5 G characters, and a string ends at 1.07 G, FR-074).
+    /// </summary>
     private static bool HasValidFoamHeader(string path)
     {
         if (!File.Exists(path)) return false;
-        string content = ReadAllTextShared(path);
-        return content.Length > 0 && content.Contains("FoamFile", StringComparison.Ordinal);
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        using var reader = new StreamReader(fs, Encoding.UTF8);
+        var head = new char[4096];
+        int n = reader.ReadBlock(head, 0, head.Length);
+        return n > 0 && head.AsSpan(0, n).IndexOf("FoamFile", StringComparison.Ordinal) >= 0;
     }
 
     /// <summary>READER-SHARE compliant text reader using explicit FileShare.Read | FileShare.Delete.</summary>

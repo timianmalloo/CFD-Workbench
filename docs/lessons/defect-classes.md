@@ -3847,3 +3847,17 @@ not added to every-push checks. This register remains an always-loaded control.
   the TE fan's last core cell went past aspect 1000 at 1.32). **Prevent:** a mesher knob that was tuned by measurement is either derived
   from the quantity it was tuned against (the core count from the first layer, the far beyond-tip step from the core count)
   or listed in `Options.Refined`'s doc as a shape setting that stays, and `Refined` is surveyed at every level it is used at.
+- **WHOLE-FILE-STRING: a file that grows with the mesh read whole into one string.** The first 11.6 M-cell study run
+  passed checkMesh and then threw (OverflowException in `StringBuilder.ToString`) when the gate read `constant/polyMesh/faces`
+  (1.23 GB) into a string: .NET ends a string at about 1.07 G characters. Every mesh test was 5 M cells or fewer, so the
+  limit was never met.
+  - **Signature:** `ReadToEnd`/`ReadAllText`/`ReadAllBytes` on a file whose size scales with the cell count.
+  - **Sweep:** the five polyMesh files (gate), `PatchArea`'s own regex parsers (a second parser of the same files),
+    `HasValidFoamHeader` (each whole field file, U about 0.5 G characters at 11.6 M cells: it would fail near 24 M), the
+    determinant field (148 MB at 11.6 M; under the limit to about 80 M cells, kept), the history, the manifest and the surface
+    samples (they grow with iterations or wing faces, not cells).
+  - **Control (rung: automated check + the real file):** the run substrate streams the files (64 K chunks) through
+    `PolyMeshProbe.Read`, the one parser the text API also uses, and `PatchArea` reads its result; a check feeds a plate
+    7 characters at a time, with comments that hold a count and a '(', and requires the same arrays, the layer count and the
+    area (red with a reader that stops after its first chunk, while the whole-string checks stayed green). **Observed:** the 11.6 M-cell mesh reads in 10 s at a 3.3 GB peak (10+ layers 100 %, 20+ 99.98 %,
+    p95 1.1420, the in-process check's value). `HasValidFoamHeader` reads 4 K characters.

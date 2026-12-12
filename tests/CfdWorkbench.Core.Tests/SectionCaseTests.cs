@@ -20,6 +20,7 @@ internal static class SectionCaseTests
         Check("SectionCase_CGrid_NormalCellsAndGrading_FirstCellAndRatioBound", Grading);
         Check("TypedCaseModel_Section_HashesNameTheSection_SectionAndMesherMustAgree", Hashes);
         Check("PolyMeshProbe_TwoDimensional_InPlaneLayerCriterion_LeadingAndTrailingEdgeRegionsOnly", Probe2D);
+        Check("PolyMeshProbe_Read_SevenCharacterChunksAndComments_SameMeshLayersAndArea", ChunkedRead);
     }
 
     private static void Equal<T>(T expected, T actual, string what)
@@ -150,6 +151,44 @@ internal static class SectionCaseTests
         Equal("leading-edge,trailing-edge", string.Join(",", report.Regions.Select(x => x.Region)), "2D regions: no tip and no root");
         Equal(true, report.Regions.All(x => x.Faces > 0), "each 2D region measures faces");
         Near(1.15, report.ExpansionRatioMax, 1e-9, "growth measured from the mesh");
+    }
+
+    /// <summary>
+    /// FR-074: the gate read each polyMesh file whole into a string, and an 11.6 M-cell faces file (1.23 GB) passed .NET's
+    /// string limit; the parser now streams. A reader that hands over 7 characters at a time puts a chunk edge inside nearly
+    /// every token, and comments that hold a count and a '(' sit where the header ends: the plate reads to the same arrays,
+    /// layer report and area as from whole strings.
+    /// </summary>
+    private static void ChunkedRead()
+    {
+        var mesh = Plate(nx: 10, nz: 40, dx: 0.002, depth: 0.01, h1: 1e-5, r: 1.15);
+        static string Commented(string text) => text.Insert(text.IndexOf('}') + 1, "\n/* a block comment, 12 ( */\n// a line 3 (\n");
+        var chunked = PolyMeshProbe.Read(new Trickle(Commented(mesh.Points)), new Trickle(Commented(mesh.Faces)),
+            new Trickle(Commented(mesh.Owner)), new Trickle(Commented(mesh.Neighbour)), mesh.Boundary) ?? throw new InvalidOperationException("no mesh");
+        var whole = PolyMeshProbe.Read(mesh) ?? throw new InvalidOperationException("the text did not read");
+        Equal(true, chunked.Points.SequenceEqual(whole.Points), "points");
+        Equal(true, chunked.Faces.Length == whole.Faces.Length && chunked.Faces.Zip(whole.Faces).All(f => f.First.SequenceEqual(f.Second)), "faces");
+        Equal(true, chunked.Owner.SequenceEqual(whole.Owner) && chunked.Neighbour.SequenceEqual(whole.Neighbour), "owner and neighbour");
+        var report = PolyMeshProbe.MeasureWallLayers(chunked) ?? throw new InvalidOperationException("no report");
+        Equal(10, report.Faces, "ten wall faces");
+        Equal(33, report.MinLayers, "the in-plane layer count Probe2D measures from the whole text");
+        Near(0.002 * 10 * 0.01, OpenFoamMeshLog.PatchArea(chunked) ?? double.NaN, 1e-15, "the wall's area, 20 mm x 10 mm");
+        Equal(true, PolyMeshProbe.Read(new Trickle(mesh.Points), new Trickle(mesh.Faces), new Trickle(mesh.Owner),
+            new Trickle(mesh.Neighbour[..(mesh.Neighbour.Length / 2)]), mesh.Boundary) is null, "a cut file reads as null, never a partial mesh");
+    }
+
+    /// <summary>A reader that returns at most 7 characters a call.</summary>
+    private sealed class Trickle(string text) : TextReader
+    {
+        private int at;
+
+        public override int Read(char[] buffer, int index, int count)
+        {
+            int n = Math.Min(Math.Min(count, 7), text.Length - at);
+            text.CopyTo(at, buffer, index, n);
+            at += n;
+            return n;
+        }
     }
 
     private static int CountOf(string text, string what)

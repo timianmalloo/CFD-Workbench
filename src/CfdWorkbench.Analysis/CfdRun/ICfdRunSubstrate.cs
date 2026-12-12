@@ -340,15 +340,10 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         catch (ContractError) { return combined; }   // no parse -> no metrics -> the pipeline fails closed (MESH-GATE-FAIL)
 
         string dir = request.CaseDirectory;
-        PolyMeshText? poly = ReadIfExists(dir, "constant", "polyMesh", "points") is { } points &&
-                             ReadIfExists(dir, "constant", "polyMesh", "faces") is { } faces &&
-                             ReadIfExists(dir, "constant", "polyMesh", "owner") is { } owner &&
-                             ReadIfExists(dir, "constant", "polyMesh", "neighbour") is { } neighbour &&
-                             ReadIfExists(dir, "constant", "polyMesh", "boundary") is { } boundary
-            ? new PolyMeshText(points, faces, owner, neighbour, boundary)
-            : null;
+        // Streamed from disk: read whole into strings, the 11.6 M-cell faces file (1.23 GB) threw an OverflowException (FR-074).
+        PolyMeshData? poly = ReadPolyMesh(Path.Combine(dir, "constant", "polyMesh"));
         WallLayerReport? layers = poly is null ? null : PolyMeshProbe.MeasureWallLayers(poly, ReadIfExists(dir, "0", "cellDeterminant"));
-        double? area = poly is null ? null : OpenFoamMeshLog.PatchArea(poly.Boundary, poly.Faces, poly.Points);
+        double? area = poly is null ? null : OpenFoamMeshLog.PatchArea(poly);
         string stlPath = Path.Combine(dir, "constant", "triSurface", "wing.stl");
         WingGeometryDeviation? geometry = File.Exists(stlPath) && area is { } a && summary.WingBounds is { } w
             ? Deviation(CfMeshSurface.Geometry(ReadAllBytesShared(stlPath)), a, w)
@@ -546,6 +541,21 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         using var copy = new MemoryStream();
         stream.CopyTo(copy);
         return copy.ToArray();
+    }
+
+    /// <summary>A case's constant/polyMesh, each file streamed through the probe's parser; null when one is absent or unreadable.</summary>
+    private static PolyMeshData? ReadPolyMesh(string polyMeshDirectory)
+    {
+        string[] names = ["points", "faces", "owner", "neighbour", "boundary"];
+        if (names.Any(n => !File.Exists(Path.Combine(polyMeshDirectory, n)))) return null;
+        StreamReader Open(string name) => new(new FileStream(Path.Combine(polyMeshDirectory, name), FileMode.Open, FileAccess.Read,
+            FileShare.Read | FileShare.Delete, 1 << 16), Encoding.UTF8);
+        using var points = Open("points");
+        using var faces = Open("faces");
+        using var owner = Open("owner");
+        using var neighbour = Open("neighbour");
+        using var boundary = Open("boundary");
+        return PolyMeshProbe.Read(points, faces, owner, neighbour, boundary.ReadToEnd());
     }
 
     private static string? ReadIfExists(string caseDirectory, params string[] parts)

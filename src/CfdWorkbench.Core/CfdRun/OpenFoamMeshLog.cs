@@ -81,22 +81,18 @@ public static class OpenFoamMeshLog
     }
 
     /// <summary>
-    /// The area of <paramref name="patch"/> from an ASCII polyMesh (<c>boundary</c>, <c>faces</c>, <c>points</c>):
-    /// the sum of the face areas (fan triangulation about each face centre). Null when the patch is absent.
+    /// The area of <paramref name="patch"/> of a polyMesh read by <see cref="PolyMeshProbe"/> (one parser for the probe and this):
+    /// the sum of the face areas (fan triangulation about each face centre). Null when the patch is absent or out of range.
     /// </summary>
-    public static double? PatchArea(string boundaryText, string facesText, string pointsText, string patch = "wing")
+    public static double? PatchArea(PolyMeshData mesh, string patch = "wing")
     {
-        var head = new Regex(@"\n\s*" + Regex.Escape(patch) + @"\s*\n\s*\{([^}]*)\}", RegexOptions.CultureInvariant).Match(boundaryText);
-        if (!head.Success) return null;
-        int nFaces = int.Parse(Regex.Match(head.Groups[1].Value, @"nFaces\s+(\d+)").Groups[1].Value, CultureInfo.InvariantCulture);
-        int start = int.Parse(Regex.Match(head.Groups[1].Value, @"startFace\s+(\d+)").Groups[1].Value, CultureInfo.InvariantCulture);
-        var points = ReadPoints(pointsText);
+        ArgumentNullException.ThrowIfNull(mesh);
+        if (PolyMeshProbe.PatchRange(mesh.Boundary, patch) is not var (start, nFaces) || start < 0 || start + nFaces > mesh.Faces.Length) return null;
+        var points = mesh.Points;
         double area = 0;
-        int index = 0;
-        foreach (var face in ReadFaces(facesText))
+        for (int index = start; index < start + nFaces; index++)
         {
-            if (index >= start + nFaces) break;
-            if (index++ < start) continue;
+            int[] face = mesh.Faces[index];
             double cx = 0, cy = 0, cz = 0;
             foreach (int v in face) { cx += points[v].X; cy += points[v].Y; cz += points[v].Z; }
             cx /= face.Length; cy /= face.Length; cz /= face.Length;
@@ -111,21 +107,7 @@ public static class OpenFoamMeshLog
             }
             area += 0.5 * Math.Sqrt(ax * ax + ay * ay + az * az);
         }
-        return index >= start + nFaces ? area : null;
-    }
-
-    private static List<(double X, double Y, double Z)> ReadPoints(string text)
-    {
-        var list = new List<(double, double, double)>();
-        foreach (Match m in new Regex(@"^\(" + Num + " " + Num + " " + Num + @"\)\s*$", RegexOptions.Multiline | RegexOptions.CultureInvariant).Matches(text))
-            list.Add((D(m.Groups[1].Value), D(m.Groups[2].Value), D(m.Groups[3].Value)));
-        return list;
-    }
-
-    private static IEnumerable<int[]> ReadFaces(string text)
-    {
-        foreach (Match m in new Regex(@"^\d+\(([\d ]+)\)\s*$", RegexOptions.Multiline | RegexOptions.CultureInvariant).Matches(text))
-            yield return [.. m.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(v => int.Parse(v, CultureInfo.InvariantCulture))];
+        return area;
     }
 
     private static double Required(Regex re, string log, string what)

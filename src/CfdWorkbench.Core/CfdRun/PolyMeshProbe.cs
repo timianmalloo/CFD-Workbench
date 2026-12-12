@@ -6,6 +6,9 @@ namespace CfdWorkbench.Core.CfdRun;
 /// <summary>The ASCII polyMesh files the probe reads (constant/polyMesh/points, faces, owner, neighbour, boundary).</summary>
 public sealed record PolyMeshText(string Points, string Faces, string Owner, string Neighbour, string Boundary);
 
+/// <summary>A polyMesh read into arrays; the boundary file stays text (a few hundred bytes).</summary>
+public sealed record PolyMeshData((double X, double Y, double Z)[] Points, int[][] Faces, int[] Owner, int[] Neighbour, string Boundary);
+
 /// <summary>
 /// The wall-layer measurement of one patch, taken from the mesh itself (Ruling 315 R2-R4), so it is the same for every
 /// mesher: snappyHexMesh, cfMesh or an imported mesh. One column starts at each patch face and walks into the domain
@@ -48,12 +51,33 @@ public static class PolyMeshProbe
     public static WallLayerReport? MeasureWallLayers(PolyMeshText mesh, string? cellDeterminantField = null, string patch = "wing")
     {
         ArgumentNullException.ThrowIfNull(mesh);
-        var points = ParsePoints(mesh.Points);
-        var faces = ParseFaces(mesh.Faces);
-        var owner = ParseLabelList(mesh.Owner);
-        var neighbour = ParseLabelList(mesh.Neighbour);
+        return Read(mesh) is { } data ? MeasureWallLayers(data, cellDeterminantField, patch) : null;
+    }
+
+    /// <summary>The text files parsed into arrays; null when any of them cannot be read.</summary>
+    public static PolyMeshData? Read(PolyMeshText mesh)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        return Read(new StringReader(mesh.Points), new StringReader(mesh.Faces), new StringReader(mesh.Owner), new StringReader(mesh.Neighbour), mesh.Boundary);
+    }
+
+    /// <summary>
+    /// The files read as they stream: a caller opens them (the run substrate opens a case's constant/polyMesh), and none is
+    /// held whole. Read whole into strings, the 11.6 M-cell faces file (1.23 GB) passed .NET's string limit and the gate threw
+    /// instead of measuring (FR-074). Null when any of them cannot be read.
+    /// </summary>
+    public static PolyMeshData? Read(TextReader points, TextReader faces, TextReader owner, TextReader neighbour, string boundary) =>
+        ParsePoints(points) is { } p && ParseFaces(faces) is { } f && ParseLabelList(owner) is { } o && ParseLabelList(neighbour) is { } n
+            ? new PolyMeshData(p, f, o, n, boundary)
+            : null;
+
+    /// <summary>Measures the wall layers on <paramref name="patch"/> of a mesh already read. Null when the patch cannot be read.</summary>
+    public static WallLayerReport? MeasureWallLayers(PolyMeshData mesh, string? cellDeterminantField = null, string patch = "wing")
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        var (points, faces, owner, neighbour) = (mesh.Points, mesh.Faces, mesh.Owner, mesh.Neighbour);
         var range = PatchRange(mesh.Boundary, patch);
-        if (points is null || faces is null || owner is null || neighbour is null || range is null) return null;
+        if (range is null) return null;
         if (owner.Length != faces.Length || neighbour.Length > faces.Length) return null;
         var (start, count) = range.Value;
         if (count == 0 || start + count > faces.Length) return null;
@@ -247,48 +271,158 @@ public static class PolyMeshProbe
     }
 
     /// <summary>An ASCII labelList (owner, neighbour): the first "N (" after the FoamFile header.</summary>
-    public static int[]? ParseLabelList(string text)
+    public static int[]? ParseLabelList(string text) => ParseLabelList(new StringReader(text));
+
+    /// <inheritdoc cref="ParseLabelList(string)"/>
+    public static int[]? ParseLabelList(TextReader text)
     {
-        int body = AfterHeader(text);
-        var m = ListStart.Match(text, body);
-        if (!m.Success) return null;
-        var values = ReadNumbers(text, m.Index + m.Length, int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture));
-        return values?.Select(v => (int)v).ToArray();
+        var r = new FoamListReader(text);
+        if (r.ListCount() is not { } n) return null;
+        var result = new int[n];
+        for (int i = 0; i < n; i++)
+            if (r.NextInt() is { } v) result[i] = v; else return null;
+        return result;
     }
 
     /// <summary>An ASCII faceList: "N (" then one "k(v1 ... vk)" per face.</summary>
-    public static int[][]? ParseFaces(string text)
+    public static int[][]? ParseFaces(string text) => ParseFaces(new StringReader(text));
+
+    /// <inheritdoc cref="ParseFaces(string)"/>
+    public static int[][]? ParseFaces(TextReader text)
     {
-        int body = AfterHeader(text);
-        var m = ListStart.Match(text, body);
-        if (!m.Success) return null;
-        int n = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+        var r = new FoamListReader(text);
+        if (r.ListCount() is not { } n) return null;
         var result = new int[n][];
-        int i = m.Index + m.Length;
+        var face = new List<int>(8);
         for (int f = 0; f < n; f++)
-        {
-            int open = text.IndexOf('(', i);
-            int close = open < 0 ? -1 : text.IndexOf(')', open);
-            if (close < 0) return null;
-            var parts = text.AsSpan(open + 1, close - open - 1).ToString().Split((char[])[' ', '\t', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries);
-            result[f] = [.. parts.Select(p => int.Parse(p, CultureInfo.InvariantCulture))];
-            i = close + 1;
-        }
+            if (r.NextFace(face)) result[f] = [.. face]; else return null;
         return result;
     }
 
     /// <summary>An ASCII pointField: "N (" then one "(x y z)" per point.</summary>
-    public static (double X, double Y, double Z)[]? ParsePoints(string text)
+    public static (double X, double Y, double Z)[]? ParsePoints(string text) => ParsePoints(new StringReader(text));
+
+    /// <inheritdoc cref="ParsePoints(string)"/>
+    public static (double X, double Y, double Z)[]? ParsePoints(TextReader text)
     {
-        int body = AfterHeader(text);
-        var m = ListStart.Match(text, body);
-        if (!m.Success) return null;
-        int n = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
-        var flat = ReadNumbers(text, m.Index + m.Length, 3 * n);
-        if (flat is null) return null;
+        var r = new FoamListReader(text);
+        if (r.ListCount() is not { } n) return null;
         var result = new (double, double, double)[n];
-        for (int p = 0; p < n; p++) result[p] = (flat[3 * p], flat[3 * p + 1], flat[3 * p + 2]);
+        for (int p = 0; p < n; p++)
+        {
+            if (r.NextNumber() is not { } x || r.NextNumber() is not { } y || r.NextNumber() is not { } z) return null;
+            result[p] = (x, y, z);
+        }
         return result;
+    }
+
+    /// <summary>
+    /// A forward reader over an OpenFOAM ASCII list file, in 64 K chunks, so a file longer than a string streams through.
+    /// The list starts at the first integer followed by '(' after the FoamFile header and any comments.
+    /// </summary>
+    private sealed class FoamListReader(TextReader reader)
+    {
+        private readonly char[] buffer = new char[1 << 16];
+        private readonly char[] token = new char[64];
+        private int length, position;
+
+        private int Peek()
+        {
+            if (position < length) return buffer[position];
+            length = reader.Read(buffer, 0, buffer.Length);
+            position = 0;
+            return length > 0 ? buffer[0] : -1;
+        }
+
+        private static bool Separator(int c) => c < 0 || char.IsWhiteSpace((char)c) || c is '(' or ')' or '{' or '}' or ';';
+
+        /// <summary>Skips white space, // line and /* block */ comments; returns the next character, or -1 at the end.</summary>
+        private int SkipBlank()
+        {
+            while (true)
+            {
+                int c = Peek();
+                if (c < 0) return c;
+                if (char.IsWhiteSpace((char)c)) { position++; continue; }
+                if (c != '/') return c;
+                position++;
+                int next = Peek();
+                if (next == '/') { while (Peek() is >= 0 and not '\n') position++; }
+                else if (next == '*')
+                {
+                    position++;
+                    for (int prev = 0, ch; (ch = Peek()) >= 0; prev = ch) { position++; if (prev == '*' && ch == '/') break; }
+                }
+            }
+        }
+
+        /// <summary>The token at the cursor (up to a separator): its length, or -1 when longer than a number can be.</summary>
+        private int Token()
+        {
+            int n = 0;
+            for (int c = Peek(); !Separator(c); c = Peek())
+            {
+                if (n < token.Length) token[n] = (char)c;
+                n++;
+                position++;
+            }
+            return n <= token.Length ? n : -1;
+        }
+
+        public int? ListCount()
+        {
+            while (true)
+            {
+                int c = SkipBlank();
+                if (c < 0) return null;
+                if (Separator(c)) { position++; continue; }
+                int n = Token();
+                var word = n > 0 ? token.AsSpan(0, n) : default;
+                if (word.SequenceEqual("FoamFile")) { while (Peek() is >= 0 and not '}') position++; continue; }
+                if (n > 0 && int.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out int count) && SkipBlank() == '(')
+                {
+                    position++;
+                    return count;
+                }
+            }
+        }
+
+        /// <summary>The next number, skipping white space and parentheses; null at the end or on a token that is not one.</summary>
+        public double? NextNumber()
+        {
+            int n = NumberToken();
+            return n > 0 && double.TryParse(token.AsSpan(0, n), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : null;
+        }
+
+        public int? NextInt()
+        {
+            int n = NumberToken();
+            return n > 0 && int.TryParse(token.AsSpan(0, n), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int v) ? v : null;
+        }
+
+        private int NumberToken()
+        {
+            for (int c = Peek(); c >= 0 && (c is '(' or ')' || char.IsWhiteSpace((char)c)); c = Peek()) position++;
+            return Token();
+        }
+
+        /// <summary>One "k(v1 ... vk)": the labels between the next '(' and its ')' (k itself is skipped, as it always was).</summary>
+        public bool NextFace(List<int> face)
+        {
+            face.Clear();
+            for (int c = Peek(); c != '('; c = Peek()) { if (c < 0) return false; position++; }
+            position++;
+            while (true)
+            {
+                int c = Peek();
+                if (c < 0) return false;
+                if (char.IsWhiteSpace((char)c)) { position++; continue; }
+                if (c == ')') { position++; return true; }
+                int n = Token();
+                if (n <= 0 || !int.TryParse(token.AsSpan(0, n), NumberStyles.None, CultureInfo.InvariantCulture, out int v)) return false;
+                face.Add(v);
+            }
+        }
     }
 
     /// <summary>
@@ -327,16 +461,7 @@ public static class PolyMeshProbe
         return (int.Parse(startFace.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(nFaces.Groups[1].Value, CultureInfo.InvariantCulture));
     }
 
-    private static readonly Regex ListStart = new(@"(?m)^\s*(\d+)\s*\(", RegexOptions.CultureInvariant);
     private static readonly Regex InternalList = new(@"nonuniform\s+List<scalar>\s*(\d+)\s*\(", RegexOptions.CultureInvariant);
-
-    private static int AfterHeader(string text)
-    {
-        int foam = text.IndexOf("FoamFile", StringComparison.Ordinal);
-        if (foam < 0) return 0;
-        int close = text.IndexOf('}', foam);
-        return close < 0 ? 0 : close + 1;
-    }
 
     /// <summary>Reads <paramref name="count"/> numbers from <paramref name="start"/>, skipping parentheses and whitespace.</summary>
     private static double[]? ReadNumbers(string text, int start, int count)
