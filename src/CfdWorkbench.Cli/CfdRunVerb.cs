@@ -22,6 +22,7 @@ internal static class CfdRunVerb
         "         --section: the 2D-section case (Ruling 317) of that station: the product .dat extruded one cell deep, a C-grid; labelled a 2D section case, never the wing\n" +
         "         grid study (run, --mesher structured only): [--vertical-chords <n>] [--far-cells <n>] [--core-cells <n>] [--tip-spacing <m>] [--beyond-tip-aspect <n>] [--beyond-tip-step <m>] | [--refine <r>]; each is part of the mesh hash\n" +
         "         [--cl-band <v>] [--cd-band <v>]: the Cl and Cd half-band caps the stop rule and the criterion use (defaults 1e-3, 2e-4)\n" +
+        "         [--max-iterations <n>]: the SIMPLE iteration limit (default 2000); a run that reaches it is never labelled Converged\n" +
         "         run: the product pipeline (CfdCasePipelineService + LocalCfdRunSubstrate) in the WSL2 distro (default " + LocalCfdRunSubstrate.DefaultDistro + "); the run record is saved in --out";
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken cancellation)
@@ -53,6 +54,7 @@ internal static class CfdRunVerb
         double? verticalChords = null;
         StructuredGridStudy? study = null;
         double? clBand = null, cdBand = null;
+        int? maxIterations = null;
 
         for (int i = 3; i < args.Length; i++)
         {
@@ -84,13 +86,14 @@ internal static class CfdRunVerb
                 case "--refine" when Positive(args[i + 1]) is { } n: study = (study ?? new()) with { Refinement = n }; i++; break;
                 case "--cl-band" when Positive(args[i + 1]) is { } n: clBand = n; i++; break;
                 case "--cd-band" when Positive(args[i + 1]) is { } n: cdBand = n; i++; break;
+                case "--max-iterations" when Count(args[i + 1]) is { } n: maxIterations = n; i++; break;
                 case "--beyond-tip-step" when Positive(args[i + 1]) is { } n: study = (study ?? new()) with { BeyondTipMaxSpacingMeters = n }; i++; break;
                 default:
                     await output.WriteLineAsync(Usage);
                     return 2;
             }
         }
-        if ((clBand is not null || cdBand is not null) && sub != "run")
+        if ((clBand is not null || cdBand is not null || maxIterations is not null) && sub != "run")
         {
             await output.WriteLineAsync(Usage);
             return 2;
@@ -124,7 +127,7 @@ internal static class CfdRunVerb
             if (sub == "run")
             {
                 if (string.IsNullOrWhiteSpace(outDir) || string.IsNullOrWhiteSpace(runsRoot)) { await output.WriteLineAsync(Usage); return 2; }
-                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, sectionName, alphaDeg, speedMs, verticalChords, study, clBand, cdBand, output, cancellation);
+                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, sectionName, alphaDeg, speedMs, verticalChords, study, clBand, cdBand, maxIterations, output, cancellation);
             }
             if (sub == "emit")
             {
@@ -330,6 +333,7 @@ internal static class CfdRunVerb
         StructuredGridStudy? study,
         double? clBand,
         double? cdBand,
+        int? maxIterations,
         TextWriter output,
         CancellationToken cancellation)
     {
@@ -339,6 +343,7 @@ internal static class CfdRunVerb
         if (verticalChords is { } vertical) model = model with { Domain = model.EffectiveDomain with { VerticalChords = vertical } };
         if (clBand is { } cl) model = model with { ClHalfBandCap = cl };
         if (cdBand is { } cd) model = model with { CdHalfBandCap = cd };
+        if (maxIterations is { } limit) model = model with { MaxIterations = limit };
         var capability = backend == CfdBackendKind.OpenFoamEsi ? BackendCapability.OpenFoamEsiV2512 : BackendCapability.Su2V850;
         var substrate = new LocalCfdRunSubstrate(Path.GetFullPath(runsRoot), activationPathOrDistro: distro ?? LocalCfdRunSubstrate.DefaultDistro);
         var outcome = await new CfdCasePipelineService(session, substrate).ExecuteAsync(model, capability, ct: cancellation);

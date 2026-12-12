@@ -3861,3 +3861,18 @@ not added to every-push checks. This register remains an always-loaded control.
     7 characters at a time, with comments that hold a count and a '(', and requires the same arrays, the layer count and the
     area (red with a reader that stops after its first chunk, while the whole-string checks stayed green). **Observed:** the 11.6 M-cell mesh reads in 10 s at a 3.3 GB peak (10+ layers 100 %, 20+ 99.98 %,
     p95 1.1420, the in-process check's value). `HasValidFoamHeader` reads 4 K characters.
+- **BAND-NOT-LIMIT: a stop rule that measures oscillation, read as distance to the limit.** The first fine and medium study
+  runs were labelled Converged with Cl half-bands of 1.5e-5 and 5.8e-5 under a 1e-4 cap, and their window means were still
+  creeping: about 4.4e-5 and 6e-5 of Cl still to come, as large as the 1.2e-4 difference between the two grids the study
+  measures. OpenFOAM's `average` condition compares the current value with the window mean, so it passes any creep slower
+  than its tolerance per half-window; the two runs also stopped at different iterations (1491 and 936), so their leftover
+  errors differ. The difference between two such runs is not the grid effect.
+  - **Signature:** a convergence verdict from the spread within one window (half-band, max - min, |value - mean|), with no
+    comparison of consecutive window means; or two runs compared when each stopped where its own rule happened to fire.
+  - **Sweep:** the product's stop rule and criterion (`CfdOutputHarvester`, the controlDict `runTimeControl`): same class,
+    FR-075; the FR-063/FR-064 sensitivity runs (differences of 0.01-0.44 %, compared at equal iterations by the CFD lens, so
+    their stop points match); the 2D section case (6000 iterations, the same rule: under FR-075).
+  - **Control (rung: the study's own script):** `gci.py` estimates each level's creep still to come from a geometric fit to
+    three consecutive window means and refuses to report a grid uncertainty when it exceeds a tenth of the fine-medium
+    difference; the study's levels run at bands 1e-5 and 2e-6 up to 4000 iterations (`--max-iterations`). The product
+    control is FR-075.

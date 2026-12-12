@@ -13,6 +13,7 @@ out="${1:-$repo/.tmp-cfd/valid-case-$(date -u +%Y%m%dT%H%M%SZ)}"
 distro="${CFDW_DISTRO:-cfdw-openfoam2512-arm64}"
 cli="$repo/src/CfdWorkbench.Cli/bin/Release/net10.0/CfdWorkbench.Cli.exe"
 mkdir -p "$out/runs"
+out="$(cd "$out" && pwd)"   # absolute: a relative <out-dir> broke the sampler path once the script cd'd into it (FR-074)
 cd "$out"
 
 win() { cygpath -w "$1"; }

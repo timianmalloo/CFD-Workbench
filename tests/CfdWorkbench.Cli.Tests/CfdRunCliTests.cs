@@ -135,6 +135,15 @@ internal static class CfdRunCliTests
             output.GetStringBuilder().Clear();
             exit = await Cli.RunAsync(["cfd-run", "harvest", projPath, "--case", "c", "--run-id", Guid.NewGuid().ToString(), "--cl-band", "1e-4"], output);
             if (exit != 2) throw new Exception($"a Cl band on harvest returned {exit}: {output}");
+            foreach (string[] limit in (string[][])[["harvest", projPath, "--case", "c", "--run-id", Guid.NewGuid().ToString()], ["run", projPath, "--out", "x", "--runs", "y", "--mesher", "structured"]])
+            {
+                foreach (string value in (string[])(limit[0] == "run" ? ["0", "-5", "2.5"] : ["4000"]))
+                {
+                    output.GetStringBuilder().Clear();
+                    exit = await Cli.RunAsync(["cfd-run", .. limit, "--max-iterations", value], output);
+                    if (exit != 2) throw new Exception($"--max-iterations {value} on {limit[0]} returned {exit}: {output}");
+                }
+            }
         }
         finally
         {
