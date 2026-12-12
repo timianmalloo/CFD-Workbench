@@ -54,9 +54,11 @@ public static class StructuredWingMesh
 {
     /// <summary>
     /// Part of the mesh hash: runs with one mesh hash are compared sample by sample. Bump it on any change that moves a node.
-    /// 1 (no revision in the hash): e0922959. 2: the first cell thins at the tip edge (FR-068).
+    /// 1 (no revision in the hash): e0922959. 2: the first cell thins at the tip edge (FR-068). 3: the seams beside the LE
+    /// pole are graded, the far points are the root's at every station, and the tip's coarse station group is a whole step
+    /// (FR-074: the mesh refines uniformly and passes the gate at every level).
     /// </summary>
-    public const int Revision = 2;
+    public const int Revision = 3;
 
     /// <summary>The knobs, in chords unless named otherwise. Flagged: engineering choices measured by the gate, not derived.</summary>
     public sealed record Options
@@ -124,6 +126,36 @@ public static class StructuredWingMesh
         public double MorphEaseInMeters { get; init; } = 0.015;
         public double TipThickeningExponent { get; init; } = 0.7;
         public double TipThickeningReferenceMeters { get; init; } = 0.002;
+        /// <summary>The whole-mesh refinement factor <see cref="Refined"/> applied (1: none); it also divides the first layer.</summary>
+        public double Refinement { get; init; } = 1.0;
+
+        /// <summary>
+        /// The mesh refined as a whole by <paramref name="r"/> for a grid convergence study (FR-074): every spacing and the first
+        /// layer divided by r, every cell count times r (the core's from the first layer, see CoreCellsFor), every growth ratio
+        /// to the power 1 / r, so each direction's cells shrink by about r. Shape settings stay: aspect targets (they tie in-plane cells to the station step, which scales), the layer
+        /// handover distance, the morph and tip thickening (the outline), and the tip-edge layer fraction and span. r below 1
+        /// coarsens, and the layer growth then passes the gate's 1.2 expansion limit (1.18^1.15 = 1.21).
+        /// </summary>
+        public Options Refined(double r)
+        {
+            if (!(double.IsFinite(r) && r > 0)) throw new ContractError("CFD-CASE-STUDY", "The refinement factor must be positive.");
+            double L(double v) => v / r;
+            double G(double g) => Math.Pow(g, 1.0 / r);
+            int N(int n) => Math.Max(1, (int)Math.Round(n * r));
+            return this with
+            {
+                NoseSpacingChords = L(NoseSpacingChords), TrailingEdgeSpacingChords = L(TrailingEdgeSpacingChords),
+                TrailingEdgeFirstSpacingChords = L(TrailingEdgeFirstSpacingChords), MaxSpacingChords = L(MaxSpacingChords),
+                WakeEndFirstCellChords = L(WakeEndFirstCellChords), BeyondTipLayerStepCapMeters = L(BeyondTipLayerStepCapMeters),
+                TipStationSpacingMeters = L(TipStationSpacingMeters), BeyondTipCoarseSizeMeters = L(BeyondTipCoarseSizeMeters),
+                BeyondTipMaxSpacingMeters = L(BeyondTipMaxSpacingMeters),
+                TrailingEdgeClusterGrowth = G(TrailingEdgeClusterGrowth), ChordwiseGrowth = G(ChordwiseGrowth), LayerGrowth = G(LayerGrowth),
+                WakeGrowth = G(WakeGrowth), SpanwiseGrowth = G(SpanwiseGrowth), CapFineGrowth = G(CapFineGrowth),
+                BeyondTipCoarseGrowth = G(BeyondTipCoarseGrowth),
+                FarFieldCells = N(FarFieldCells), CapFineLayers = N(CapFineLayers),
+                Refinement = Refinement * r
+            };
+        }
     }
 
     private enum Patch : byte { Internal, Wing, Symmetry, FarField }
@@ -141,7 +173,7 @@ public static class StructuredWingMesh
         var (tipMode, halfSpan) = Placement.TipOf(source);
         if (tipMode != "open")
             throw new ContractError("CFD-MESH-TIP", $"The structured wing mesh closes a flat (open) tip; this wing's tip is '{tipMode}'.");
-        double h1 = 2.0 * firstLayerHeightMeters;
+        double h1 = 2.0 * firstLayerHeightMeters / o.Refinement;
 
         // 1. Chord fractions from the root section's upper-surface arc length (one set for every station and both surfaces).
         var fine = Placement.PlacedSections(source, [0.0], Placement.ChordGrid(2001), cancellation)[0];
@@ -160,6 +192,11 @@ public static class StructuredWingMesh
         double tipChord = tip.Upper[^1].X - tip.Upper[0].X;
         if (!(tipChord > 0)) throw new ContractError("CFD-MESH-TIP", "The structured wing mesh needs a tip chord above zero.");
         int kTip = wingY.Count - 1;
+        int M = CoreCellsFor(tip, h1, o);
+        // Refined, the far beyond-tip step shrinks by the core count, not by R: the TE fan's last core cell is about the line
+        // over M thick, so its aspect ratio goes as M times the step, and with M from the first layer (CoreCellsFor) a step
+        // shrunk by R left it at 1014 at R = 1.32 (FR-074). Unrefined the factor is 1.
+        o = o with { BeyondTipMaxSpacingMeters = o.BeyondTipMaxSpacingMeters * o.Refinement * o.CoreCells / M };
         double[] y = [.. wingY, .. BeyondStations(wingY[^1], wingY[^1] + domain.LateralHalfSpans * halfSpan, h1, o)];
         int S = y.Length;
         var dyAround = new double[S];
@@ -179,7 +216,7 @@ public static class StructuredWingMesh
         int nw = SectionCase.NormalCells(xOut - tip.Upper[^1].X, o.TrailingEdgeFirstSpacingChords * tipChord, o.WakeGrowth);
         int teCol = nw, tCount = 2 * nw + tw;
         int j1 = (int)Math.Ceiling(Math.Log(o.LayerHandoverMeters / h1) / Math.Log(o.LayerGrowth));
-        int J = j1 + o.FarFieldCells, M = o.CoreCells;
+        int J = j1 + o.FarFieldCells;
         int j1Of(double h) => Math.Clamp((int)Math.Ceiling(Math.Log(o.LayerHandoverMeters / h) / Math.Log(o.LayerGrowth)), 0, J - 1);
         int nCL = tCount * (J + 1), nL = nCL + tw * (M + 1);
         int CL(int tau, int j) => tau * (J + 1) + j;
@@ -215,7 +252,8 @@ public static class StructuredWingMesh
         // core lines leave along the inward normals to seam points on the axis: on the tail where the normal meets the axis,
         // moved toward cx + r / 4 at the tangent point (a seam 56 mm past where the line arrives left the line beside the TE
         // line running along it); on the circle from cx + r / 4 down to the centre, where the nose's lines, all radial, fan
-        // straight into the pole (a pole halfway out made them turn back to it and cross).
+        // straight into the pole (a pole halfway out made them turn back to it and cross). Toward the pole the seam points close
+        // in as a power (SeamGrading) of the angle left, so the gap beside the pole grows from nothing (see TipSeams).
         const double HalfAngle = 30.0 * PlacementRule.RadiansPerDegree;
         double cz = tz[0];
         double cx = tx[0] - r / Math.Sin(HalfAngle);
@@ -258,7 +296,7 @@ public static class StructuredWingMesh
                 scx[pair] = s <= tailLength
                     ? tx[0] - s / Math.Cos(HalfAngle) + 0.25 * r * (s / tailLength)
                     : pair >= pole ? cx
-                    : cx + 0.25 * r * (Math.Cos(phi) - Math.Cos(poleAngle)) / (Math.Cos(tangentAngle) - Math.Cos(poleAngle));
+                    : cx + 0.25 * r * Math.Pow((Math.Cos(phi) - Math.Cos(poleAngle)) / (Math.Cos(tangentAngle) - Math.Cos(poleAngle)), SeamGrading);
         }
         var (cnx, cnz) = InwardNormals(ccx, ccz);
         var lineA = (X: new double[M + 1], Z: new double[M + 1]);
@@ -380,8 +418,10 @@ public static class StructuredWingMesh
             }
             // The wake lines and the TE line run straight across the cut (a TE line along the corner normal crosses the first wake line).
             for (int i = 0; i <= nw; i++) { nx[i] = 0; nz[i] = -1; nx[tCount - 1 - i] = 0; nz[tCount - 1 - i] = 1; }
-            // Past the tip the far points stay the tip's: from the morphing outline they slid 3 cm between stations 13 mm apart.
-            if (!beyond)
+            // The far points are the root's at every station: from the morphing outline past the tip they slid 3 cm between stations
+            // 13 mm apart, and on the wing a wall node crossing Xc between stations moved every far point ahead of it by up to 3 cm
+            // between stations 2.4 mm apart (non-orthogonality 88 once the chordwise spacing was refined, FR-074).
+            if (k == 0)
             {
                 for (int tau = 0; tau < tCount; tau++) (fX[tau], fZ[tau]) = far.Target(tau, teCol, tw, ns, ix[tau], wx, wz);
                 // Spread the straight bottom and top runs of the far field: their x copies the inner nodes, which are 0.36 mm
@@ -535,7 +575,9 @@ public static class StructuredWingMesh
         for (int c = nCC; c < nCols; c++) if (InFan(c)) level[c] = fanLevel;
 
         // 8. Nested station sets: S_L keeps a station when it is at least h1 x 2^L past the last one kept (the root, the tip
-        // and the far end always kept). stationLevel[s] is the largest L whose set holds s.
+        // and the far end always kept; a kept station less than h1 x 2^L before the tip or the far end is dropped: a group
+        // closed at half a step put the outlet cells beside the tip at aspect 1052 at a 1.26 refinement, FR-074).
+        // stationLevel[s] is the largest L whose set holds s.
         var stationLevel = new int[S];
         Array.Fill(stationLevel, maxLevelUsed);
         var current = Enumerable.Range(0, S).ToList();
@@ -551,7 +593,7 @@ public static class StructuredWingMesh
                 if (forced)
                 {
                     int last = kept[^1];
-                    if (gap < 0.5 * dmin && kept.Count > 1 && last != kTip) kept.RemoveAt(kept.Count - 1);
+                    if (gap < dmin && kept.Count > 1 && last != kTip) kept.RemoveAt(kept.Count - 1);
                     kept.Add(s);
                 }
                 else if (gap >= dmin) kept.Add(s);
@@ -1072,7 +1114,10 @@ public static class StructuredWingMesh
     /// across the thickness: a core column is a strip far wider than it is thick, its cell centres follow the line from its
     /// base's middle to its top's, and a top shifted along the chord tilts that line toward the faces (a + (1 - a) x shifted
     /// every column by a c). The pairs forward of a all end at one pole, at fraction a: the nose's lines fan into it. Returns
-    /// the first pair of that fan.
+    /// the first pair of that fan. Between a and 3a the seam points close in on the pole as the square of their distance from
+    /// it: an aft pair's seam over its own nodes left the gap beside the pole anywhere from 0.04 to 0.49 mm of a 0.6 mm
+    /// spacing as the chordwise spacing was refined, and past the tip the fan's last cell (a triangle, its centre a third out)
+    /// met the column beside it (a quad as wide at the pole as at the ring, its centre half way) 75 degrees off (FR-074).
     /// </summary>
     private static (double[] X, double[] Z, int Pole) TipSeams(double[] wx, double[] wz, double[] xs, double chord)
     {
@@ -1098,6 +1143,7 @@ public static class StructuredWingMesh
         for (int t = 1; t <= le; t++)
         {
             double xi = Math.Max(a, frac[t]);
+            if (xi < PoleGradedSpan * a) xi = a + (PoleGradedSpan - 1) * a * Math.Pow((xi - a) / ((PoleGradedSpan - 1) * a), 2);
             int i = 0;
             while (i < le - 1 && frac[i + 1] > xi) i++;
             double f = frac[i] > frac[i + 1] ? (frac[i] - xi) / (frac[i] - frac[i + 1]) : 0;
@@ -1168,7 +1214,9 @@ public static class StructuredWingMesh
         for (int node = 0; node <= count; node++)
         {
             double target = u[^1] * node / count;
-            while (cursor < Fine && u[cursor + 1] < target) cursor++;
+            // Fine - 1: the last target is u[Fine] times count over count, which rounds one ulp above u[Fine] for some counts, and
+            // the walk then read u[Fine + 1] (an IndexOutOfRangeException at a 1.1 refinement, FR-074).
+            while (cursor < Fine - 1 && u[cursor + 1] < target) cursor++;
             double f = u[cursor + 1] > u[cursor] ? (target - u[cursor]) / (u[cursor + 1] - u[cursor]) : 0;
             double s = total * (cursor + Math.Clamp(f, 0, 1)) / Fine;
             int lo = Array.BinarySearch(arc, s);
@@ -1194,6 +1242,24 @@ public static class StructuredWingMesh
         return [.. result[..^1], .. cluster, 1];
     }
 
+    /// <summary>
+    /// Cells on each core line. Unrefined, <see cref="Options.CoreCells"/>. Refined by R (FR-074), the fewest cells whose last
+    /// cell on the longest line (the tip's half-thickness) is at most as many first layers long as the unrefined mesh's: the cap's
+    /// seam cells set when a column is coarsened (<see cref="Options.CoarsenAbove"/> first layers), and a count scaled by R
+    /// (18 at R = 1.15) left 26 wing faces on the cap under 10 prism layers, against none with the count from here (19).
+    /// </summary>
+    private static int CoreCellsFor(PlacedSection tip, double h1, Options o)
+    {
+        if (o.Refinement == 1.0) return o.CoreCells;
+        double half = 0;
+        for (int i = 0; i < tip.Upper.Count && i < tip.Lower.Count; i++) half = Math.Max(half, 0.5 * (tip.Upper[i].Z - tip.Lower[i].Z));
+        double Last(double first, int n) => first * Math.Pow(RatioFor(first, half, n), n - 1);
+        double h1Base = h1 * o.Refinement, limit = Last(h1Base, o.CoreCells) / h1Base;
+        int m = o.CoreCells;
+        while (Last(h1, m) / h1 > limit && m < 200) m++;
+        return m;
+    }
+
     internal static List<double> WingStations(double halfSpan, double tipSpacing, double uniform, double growth)
     {
         var fromTip = new List<double> { halfSpan };
@@ -1210,6 +1276,12 @@ public static class StructuredWingMesh
         return fromTip;
     }
 
+    /// <summary>Seam points beside the LE pole: graded out to this many times the pole's chord fraction (see TipSeams).</summary>
+    private const double PoleGradedSpan = 3.0;
+
+    /// <summary>The power of the angle left to the pole by which the teardrop's seam points close in on it (see the teardrop).</summary>
+    private const double SeamGrading = 1.3;
+
     internal static List<double> BeyondStations(double tipY, double yMax, double h1, Options o)
     {
         var list = new List<double>();
@@ -1217,7 +1289,15 @@ public static class StructuredWingMesh
         for (int i = 1; ; i++)
         {
             double next = y + dy;
-            if (next >= yMax || yMax - next < 0.5 * dy) { list.Add(yMax); break; }
+            if (next >= yMax || yMax - next < 0.5 * dy)
+            {
+                // The rest in equal steps, none longer than this one: folded into one last step it was up to 1.5 times the
+                // largest spacing (0.146 m against 0.114 m at a 1.32 refinement, the TE fan's core cells at aspect 1299, FR-074).
+                int steps = (int)Math.Ceiling((yMax - y) / dy - 1e-9);
+                for (int s = 1; s < steps; s++) list.Add(y + (yMax - y) * s / steps);
+                list.Add(yMax);
+                break;
+            }
             list.Add(next);
             y = next;
             double growth = i < o.CapFineLayers ? o.CapFineGrowth : dy < o.BeyondTipCoarseSizeMeters ? o.SpanwiseGrowth : o.BeyondTipCoarseGrowth;

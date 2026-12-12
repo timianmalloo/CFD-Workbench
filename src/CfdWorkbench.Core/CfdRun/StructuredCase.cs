@@ -44,7 +44,8 @@ public static class StructuredCase
             (study?.CoreCells is { } core ? $"coreCells        {F(core)};\n" : "") +
             (study?.TipStationSpacingMeters is { } tip ? $"tipStationSpacing {F(tip)};\n" : "") +
             (study?.BeyondTipLayerAspect is { } aspect ? $"beyondTipLayerAspect {F(aspect)};\n" : "") +
-            (study?.BeyondTipMaxSpacingMeters is { } step ? $"beyondTipMaxSpacing {F(step)};\n" : "");
+            (study?.BeyondTipMaxSpacingMeters is { } step ? $"beyondTipMaxSpacing {F(step)};\n" : "") +
+            (study?.Refinement is { } refine ? $"refinement       {F(refine)};\n" : "");
     }
 
     /// <summary>Reads <see cref="BuildDict"/>'s output back: the first-cell height, the domain (CFD-MESH-DICT when a value is missing) and the mesher's options, a study value over its default.</summary>
@@ -58,7 +59,7 @@ public static class StructuredCase
         double Get(string key) => values.TryGetValue(key, out double v) && v > 0
             ? v
             : throw new ContractError("CFD-MESH-DICT", $"{DictPath} has no positive '{key}'.");
-        var o = new StructuredWingMesh.Options();
+        var o = values.ContainsKey("refinement") ? new StructuredWingMesh.Options().Refined(Get("refinement")) : new StructuredWingMesh.Options();
         double Or(string key, double fallback) => values.ContainsKey(key) ? Get(key) : fallback;
         return (Get("firstLayerHeight"),
             new DomainExtents(Get("upstreamChords"), Get("downstreamChords"), Get("lateralHalfSpans"), Get("verticalChords")),

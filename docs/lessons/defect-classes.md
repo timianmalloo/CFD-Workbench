@@ -3823,3 +3823,27 @@ not added to every-push checks. This register remains an always-loaded control.
     (`MeshManifest`) and add a study value only when set.
   - **Control (rung: automated check):** the check asserts the section's `Study` is null and drops the null field, and the old
     pinned fingerprint still matches, which proves the emitted recipe is byte-identical.
+
+## 2026-12-11 round - FR-074, the 3D wing mesh refined as a whole (docs/proof/fr057-structured-wing)
+
+- **REMAINDER-ON-ONE-ELEMENT: a quantised remainder absorbed by one element.** The structured wing mesh passed the gate at
+  its own sizes and failed it at every uniform refinement from 1.1 to 1.32 (non-orthogonality 75-89, aspect ratio 1052-1299,
+  an IndexOutOfRangeException at 1.1). Five rules cut a continuous length into whole steps and gave the leftover to one element,
+  whose size then jumped when an input moved a little; the baseline passed by where its remainders happened to land.
+  - **Signature:** `ceil`/`round` or a "last one takes the rest" step whose leftover share is unbounded relative to a step, or
+    a sum that stops at the last whole element before a fixed point.
+  - **Sweep (all in `StructuredWingMesh`):** `BeyondStations` folded the rest into the last step (up to 1.5 steps; 0.146 m
+    against 0.114 m); the station sets closed the tip's coarse group at half a step (outlet aspect up to 2 x 600); `TipSeams`
+    left the seam gap beside the pole at any share of a spacing (0.04 to 0.49 mm of 0.6-0.7 mm); `FarField.Target`'s arc stopped
+    at the last wall node ahead of Xc (far points jumped 3 cm between stations 2.4 mm apart); `ChordFractions`' last target
+    rounded one ulp past its table. `WingStations` (an even split) and `WakeStations` (scaled to the outlet) were checked and
+    have no such remainder.
+  - **Control (rung: automated check + survey before any solve):** `ChordFractions` and `BeyondStations` are checked for every
+    refinement from 1.00 to 1.40 (both red on the old code); the gate's in-process measures (`OpenFoamQuality.Measure`, the
+    wall-layer probe) run on the study levels r = 1.15 and 1.3225 in the Core suite (11 and 17 s, 6.7 GB peak; at those levels
+    the old rules gave non-orthogonality 75.3 and 76.6), and each level's live run passes the gate itself.
+- **A mesh tuned at one size, studied at another.** `CoreCells` and the far beyond-tip step were each set by measuring one
+  mesh; scaled by r they no longer met the measurement that set them (a scaled core count left 26 cap faces under 10 layers;
+  the TE fan's last core cell went past aspect 1000 at 1.32). **Prevent:** a mesher knob that was tuned by measurement is either derived
+  from the quantity it was tuned against (the core count from the first layer, the far beyond-tip step from the core count)
+  or listed in `Options.Refined`'s doc as a shape setting that stays, and `Refined` is surveyed at every level it is used at.

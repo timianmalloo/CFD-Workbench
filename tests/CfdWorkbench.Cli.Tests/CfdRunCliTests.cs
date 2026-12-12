@@ -127,6 +127,14 @@ internal static class CfdRunCliTests
             output.GetStringBuilder().Clear();
             exit = await Cli.RunAsync(["cfd-run", "run", projPath, "--out", "x", "--runs", "y", "--mesher", "structured", "--core-cells", "-3"], output);
             if (exit != 2) throw new Exception($"a negative cell count returned {exit}: {output}");
+            // FR-074: a whole-mesh refinement is a study option too, and the stop rule's bands belong to a run.
+            output.GetStringBuilder().Clear();
+            exit = await Cli.RunAsync(["cfd-run", "run", projPath, "--out", "x", "--runs", "y", "--mesher", "gmsh", "--refine", "1.15"], output);
+            if (exit != 2 || !output.ToString().Contains("CFD-CASE-STUDY", StringComparison.Ordinal))
+                throw new Exception($"a refinement on gmsh returned {exit}: {output}");
+            output.GetStringBuilder().Clear();
+            exit = await Cli.RunAsync(["cfd-run", "harvest", projPath, "--case", "c", "--run-id", Guid.NewGuid().ToString(), "--cl-band", "1e-4"], output);
+            if (exit != 2) throw new Exception($"a Cl band on harvest returned {exit}: {output}");
         }
         finally
         {

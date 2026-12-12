@@ -17,7 +17,11 @@ internal static class StructuredWingMeshTests
         Check("StructuredCase_Dict_RoundTripsFirstLayerAndDomain_MissingValueRefused", DictRoundTrip);
         Check("OpenFoamEmitter_Structured_MeshDictAndDecomposePar_NoMesherDicts_LintClean", Emitter);
         Check("SolverLauncher_MpiRun_ThroughOpenFoamWrapper", Launcher);
-        Check("StructuredWingMesh_Example_PassesCheckMeshGeometryLimits_OpenFoamDefinitions", Quality);
+        Check("StructuredWingMesh_Example_PassesCheckMeshGeometryLimits_OpenFoamDefinitions", () => Quality(null));
+        Check("StructuredWingMeshRefined_1_15_PassesCheckMeshGeometryLimits", () => Quality(1.15));
+        Check("StructuredWingMeshRefined_1_3225_PassesCheckMeshGeometryLimits", () => Quality(1.3225));
+        Check("StructuredWingMesh_ChordFractions_EveryRefinement_IncreasingZeroToOne", ChordFractionsAcrossRefinement);
+        Check("StructuredWingMesh_BeyondStations_EveryRefinement_NoStepAboveTheMaximum", BeyondStationsAcrossRefinement);
     }
 
     private static void Equal<T>(T expected, T actual, string what)
@@ -53,6 +57,20 @@ internal static class StructuredWingMeshTests
             .Select(g => (model with { Mesh = model.EffectiveMesh with { Study = g } }).ComputeMeshHash()).ToArray();
         Equal(model.ComputeMeshHash(), hashes[0], "an empty study is the product's mesh");
         Equal(6, hashes.Distinct().Count(), "each study value is part of the mesh hash");
+        // FR-074: a refinement scales the whole option set and reaches the mesher scaled; beside another study value it is refused.
+        var refined = model with { Mesh = model.EffectiveMesh with { Study = new StructuredGridStudy(Refinement: 1.15) } };
+        var scaled = StructuredCase.ParseDict(StructuredCase.BuildDict(refined)).Options;
+        Equal(new StructuredWingMesh.Options().Refined(1.15), scaled, "the refined options reach the mesher");
+        True(scaled.Refinement == 1.15 && scaled.CoreCells == 16 && scaled.FarFieldCells == 21
+            && Math.Abs(scaled.LayerGrowth - Math.Pow(1.18, 1 / 1.15)) < 1e-12 && Math.Abs(scaled.MaxSpacingChords - 0.015 / 1.15) < 1e-15,
+            $"refinement scales counts, growths and spacings: {scaled}");
+        True(refined.ComputeMeshHash() != model.ComputeMeshHash(), "the refinement is part of the mesh hash");
+        try
+        {
+            (refined with { Mesh = refined.EffectiveMesh with { Study = new StructuredGridStudy(CoreCells: 22, Refinement: 1.15) } }).ValidateInputs();
+            throw new InvalidOperationException("a refinement beside another study value was accepted");
+        }
+        catch (ContractError e) { Equal("CFD-CASE-STUDY", e.Code, "refinement stands alone"); }
         try
         {
             (study with { Mesh = study.EffectiveMesh with { Mesher = MeshGenerator.Gmsh } }).ValidateInputs();
@@ -85,6 +103,42 @@ internal static class StructuredWingMeshTests
             "the structured mesher's revision is part of the mesh hash");
     }
 
+    // FR-074: the fraction walk read past its table when the last target rounded one ulp above it (r = 1.1 threw
+    // IndexOutOfRangeException); every refinement a study might use builds a strictly increasing set from 0 to 1.
+    private static void ChordFractionsAcrossRefinement()
+    {
+        byte[] source = File.ReadAllBytes(Path.Combine(PlacementTests.RepoRoot(), "src", "CfdWorkbench.Desktop", "Assets", "example.foil"));
+        var fine = Placement.PlacedSections(source, [0.0], Placement.ChordGrid(2001))[0];
+        double chord = fine.Upper[^1].X - fine.Upper[0].X;
+        for (int i = 0; i <= 40; i++)
+        {
+            double r = 1.0 + 0.01 * i;
+            double[] xs = StructuredWingMesh.ChordFractions(fine, chord, new StructuredWingMesh.Options().Refined(r));
+            True(xs[0] == 0 && xs[^1] == 1, $"r {r:0.00}: ends {xs[0]} {xs[^1]}");
+            for (int k = 1; k < xs.Length; k++) True(xs[k] > xs[k - 1], $"r {r:0.00}: fraction {k} {xs[k]} not above {xs[k - 1]}");
+        }
+    }
+
+    // FR-074: the remainder at the lateral far field was folded into the last step, up to 1.5 times the largest spacing
+    // (0.146 m against 0.114 m at r = 1.32, the TE fan's core cells past aspect 1000); every step now stays within it.
+    private static void BeyondStationsAcrossRefinement()
+    {
+        for (int i = 0; i <= 40; i++)
+        {
+            double r = 1.0 + 0.01 * i;
+            var o = new StructuredWingMesh.Options().Refined(r);
+            var y = StructuredWingMesh.BeyondStations(0.45, 3.15, 1.0e-5 / r, o);
+            True(y[^1] == 3.15, $"r {r:0.00}: ends at {y[^1]}");
+            double previous = 0.45;
+            foreach (double v in y)
+            {
+                True(v > previous && v - previous <= o.BeyondTipMaxSpacingMeters * (1 + 1e-12),
+                    $"r {r:0.00}: step {v - previous} at {v} against the maximum {o.BeyondTipMaxSpacingMeters}");
+                previous = v;
+            }
+        }
+    }
+
     private static void Launcher()
     {
         var cmd = SolverLauncherPolicy.BuildArgv(SetupOs.Windows, "cfdw-openfoam2512-arm64", OpenFoamApp.MpiRun,
@@ -94,10 +148,12 @@ internal static class StructuredWingMeshTests
         True(at > 0 && args[at + 1] == "mpirun" && args[at + 2] == "--allow-run-as-root", $"mpirun through the wrapper: {string.Join(' ', args)}");
     }
 
-    private static void Quality()
+    private static void Quality(double? refinement)
     {
         byte[] source = File.ReadAllBytes(Path.Combine(PlacementTests.RepoRoot(), "src", "CfdWorkbench.Desktop", "Assets", "example.foil"));
-        var mesh = StructuredWingMesh.Build(source, 1.4e-6, new DomainExtents());
+        var mesh = refinement is { } r
+            ? StructuredWingMesh.Build(source, 1.4e-6, new DomainExtents(), new StructuredWingMesh.Options().Refined(r))
+            : StructuredWingMesh.Build(source, 1.4e-6, new DomainExtents());
         Equal("wing:wall,symmetry:symmetryPlane,farfield:patch", string.Join(",", mesh.Patches.Select(p => p.Name + ":" + p.Type)), "patches");
         var q = OpenFoamQuality.Measure(mesh);
         True(q.NonPositiveVolumes == 0, $"non-positive volumes {q.NonPositiveVolumes}");
@@ -127,7 +183,7 @@ internal static class StructuredWingMeshTests
         foreach (var region in layers.Regions)
             True(region.Faces > 0 && region.FractionAtLeast10 >= MeshGateEvaluator.MinLayer10CoverageFraction,
                 $"region {region.Region}: {region.Faces} faces, {region.FractionAtLeast10:0.0000} with 10+ layers");
-        TipEdgeFirstCell(mesh, wing.Start, wing.Count, q.TripleVolumes);
+        TipEdgeFirstCell(mesh, wing.Start, wing.Count, q.TripleVolumes, refinement ?? 1.0);
         int symmetry = mesh.Patches.Single(p => p.Name == "symmetry").Start;
         for (int f = symmetry; f < symmetry + mesh.Patches.Single(p => p.Name == "symmetry").Count; f++)
             for (int i = mesh.FaceStart[f]; i < mesh.FaceStart[f + 1]; i++)
@@ -138,9 +194,9 @@ internal static class StructuredWingMeshTests
     /// FR-068: run 4a45403d's y+ peak (2.064, limit 2) sat on the wing's own last spanwise strips around the leading edge, not on
     /// the cap (1.501). The wall cell there is thinned; inboard and on the cap it keeps the case's first layer height.
     /// </summary>
-    private static void TipEdgeFirstCell(StructuredWingMeshData mesh, int start, int count, double[] tripleVolumes)
+    private static void TipEdgeFirstCell(StructuredWingMeshData mesh, int start, int count, double[] tripleVolumes, double refinement)
     {
-        double h1 = 2 * 1.4e-6, tip = 0;
+        double h1 = 2 * 1.4e-6 / refinement, tip = 0;
         for (int f = start; f < start + count; f++)
             for (int i = mesh.FaceStart[f]; i < mesh.FaceStart[f + 1]; i++) tip = Math.Max(tip, mesh.Y[mesh.FaceNodes[i]]);
         double edgeMax = 0, inboardMin = double.MaxValue, capMax = 0;

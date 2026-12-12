@@ -32,7 +32,7 @@ public sealed record MeshSettings(
 /// the mesh hash and travels in the case's dictionary, so a study mesh never shares an identity with the product's.
 /// </summary>
 public sealed record StructuredGridStudy(int? FarFieldCells = null, int? CoreCells = null, double? TipStationSpacingMeters = null,
-    double? BeyondTipLayerAspect = null, double? BeyondTipMaxSpacingMeters = null);
+    double? BeyondTipLayerAspect = null, double? BeyondTipMaxSpacingMeters = null, double? Refinement = null);
 
 /// <summary>The mesher of a case (Ruling 315): Gmsh prisms on a tetrahedral core is the valid-case route after cfMesh failed the gate; snappyHexMesh and cfMesh stay selectable. Structured: the product's own hexahedral wing mesh (FR-057, Ruling 327 D2, StructuredCase).</summary>
 public enum MeshGenerator { SnappyHexMesh, CfMesh, Gmsh, SectionCGrid, Structured }
@@ -131,6 +131,9 @@ public sealed record TypedCaseModel(
             Guard.Require(mesh.Mesher == MeshGenerator.Structured && study.FarFieldCells is null or (>= 2 and <= 200) && study.CoreCells is null or (>= 2 and <= 200)
                 && new[] { study.TipStationSpacingMeters, study.BeyondTipLayerAspect, study.BeyondTipMaxSpacingMeters }
                     .All(v => v is not { } set || (double.IsFinite(set) && set > 0)), "CFD-CASE-STUDY");
+        // A refinement scales every option, so it stands alone: a study value beside it would be read before or after the scaling.
+        if (mesh.Study is { Refinement: { } refine } refined)
+            Guard.Require(double.IsFinite(refine) && refine > 0 && refined == new StructuredGridStudy(Refinement: refine), "CFD-CASE-STUDY");
         Guard.Require((Section is null) == (mesh.Mesher != MeshGenerator.SectionCGrid), "CFD-CASE-SECTION");
         if (Section is { } section)
             Guard.Require(section.ChordMeters > 0 && section.DepthMeters > 0 && double.IsFinite(section.ChordMeters) && double.IsFinite(section.DepthMeters), "CFD-CASE-SECTION");
@@ -279,6 +282,7 @@ public sealed record TypedCaseModel(
         if (mesh.Study?.TipStationSpacingMeters is { } tip) m["tipStationSpacingMeters"] = tip;
         if (mesh.Study?.BeyondTipLayerAspect is { } aspect) m["beyondTipLayerAspect"] = aspect;
         if (mesh.Study?.BeyondTipMaxSpacingMeters is { } step) m["beyondTipMaxSpacingMeters"] = step;
+        if (mesh.Study?.Refinement is { } refinement) m["refinement"] = refinement;
         return m;
     }
 
