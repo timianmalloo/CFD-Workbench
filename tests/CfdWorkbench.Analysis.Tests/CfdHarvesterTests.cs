@@ -20,6 +20,7 @@ internal static class CfdHarvesterTests
         Check("Harvester_OpenFoamAndSu2_FailClosedOnUnknownColumns", Harvester_OpenFoamAndSu2_FailClosed);
         Check("Harvester_DrF21_BoundingAndWallShearStressAbsence", Harvester_BoundingAndWssAbsence);
         Check("Harvester_IterationLimit_NeverConverged", Harvester_IterationLimit_NeverConverged);
+        Check("Harvester_Fr074History_StillDriftingAtTheOldStop_SettledAtTheNew", Harvester_DriftOnARealHistory);
         Check("Harvester_V2512SurfaceFiles_PressureAndWallShearStress", Harvester_V2512SurfaceFiles);
         Check("Harvester_YPlusP95_AreaWeightedFromTheWallFaces_MaxWithoutThem", Harvester_YPlusP95AreaWeighted);
     }
@@ -64,7 +65,7 @@ internal static class CfdHarvesterTests
         try
         {
             using var session = CfdRunPipelineTests.OpenDefault();
-            // The stub's last time is 500 (40 force rows at 12.5 apart) and the model's limit is 500: the log ends at the limit.
+            // The stub's last time is 500 (its force rows end there) and the model's limit is 500: the log ends at the limit.
             var model = CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.OpenFoamEsi) with { MaxIterations = 500 };
             WriteValidOpenFoamOutputs(ofDir, "500");
             var res = CfdOutputHarvester.HarvestOpenFoam(ofDir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model,
@@ -81,6 +82,41 @@ internal static class CfdHarvesterTests
         finally
         {
             if (Directory.Exists(ofDir)) Directory.Delete(ofDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// FR-075 on the run that showed it. The FR-074 medium mesh stopped at iteration 936 under caps 1e-4 and 2e-5, labelled
+    /// Converged; solved on to 2334, its Cl moved 1.5e-4 and its Cd 2.0e-5. The new stop rule ends it at 2006.
+    /// </summary>
+    private static void Harvester_DriftOnARealHistory()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "cfdw-harv-drift-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.OpenFoamEsi) with { MaxIterations = 4000, ClHalfBandCap = 1e-4, CdHalfBandCap = 2e-5 };
+            WriteValidOpenFoamOutputs(dir, "500");
+            string[] history = File.ReadAllLines(Path.Combine(StripFixtureTests.RepoRoot(), "tests", "CfdWorkbench.Analysis.Tests",
+                "Fixtures", "cfd", "forceCoeffs-fr074-medium-v2512.dat"));
+            ResidualSummary StoppedAt(int iteration)
+            {
+                File.WriteAllLines(Path.Combine(dir, "postProcessing", "forceCoeffs", "0", "coefficient.dat"), history.Take(2 + iteration));
+                return CfdOutputHarvester.HarvestOpenFoam(dir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model).ResidualSummary;
+            }
+
+            var old = StoppedAt(936);
+            Equal(true, old.ClHalfBandUi <= 1e-4 && old.CdHalfBandUi <= 2e-5, "inside both half-band caps");
+            Equal(true, old.ClDriftToCome >= 1.5e-4, $"the estimate covers what Cl went on to move: {old.ClDriftToCome}");
+            Equal(true, old.CdDriftToCome >= 2.0e-5, $"and Cd: {old.CdDriftToCome}");
+            Equal(false, old.CriterionMet);
+
+            var settled = StoppedAt(2006);
+            Equal(true, settled.CriterionMet, $"settled: Cl {settled.ClDriftToCome}, Cd {settled.CdDriftToCome}");
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
     }
 
@@ -242,11 +278,11 @@ internal static class CfdHarvesterTests
         var fc = new StringBuilder();
         fc.AppendLine("# Force coefficients");
         fc.AppendLine("# Time\tCd\tCs\tCl\tCmRoll\tCmPitch\tCmYaw");
-        for (int i = 1; i <= 40; i++)
+        for (int i = 1; i <= 840; i++)   // the drift check reads four 200-iteration windows
         {
             double cl = 0.412 + (i % 2 == 0 ? 1.0e-4 : -1.0e-4);
             double cd = 0.0184 + (i % 2 == 0 ? 2.0e-5 : -2.0e-5);
-            fc.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{i * 12.5:0.#}\t{cd:G17}\t0.0\t{cl:G17}\t0.0\t-0.041\t0.0"));
+            fc.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{i / 1.68:0.#####}\t{cd:G17}\t0.0\t{cl:G17}\t0.0\t-0.041\t0.0"));
         }
         File.WriteAllText(Path.Combine(fcDir, "coefficient.dat"), fc.ToString(), Encoding.UTF8);
 
@@ -293,7 +329,7 @@ internal static class CfdHarvesterTests
         Directory.CreateDirectory(caseDir);
         var sb = new StringBuilder();
         sb.AppendLine("\"Inner_Iter\",\"rms[P]\",\"rms[U]\",\"CL\",\"CD\",\"CMz\"");
-        for (int i = 0; i < 40; i++)
+        for (int i = 0; i < 840; i++)
         {
             double rmsP = i == 0 ? 0.0 : -4.0;
             double rmsU = i == 0 ? 0.0 : -4.2;

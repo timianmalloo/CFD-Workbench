@@ -436,6 +436,17 @@ public partial class RunWorkspaceView : UserControl
         }
     }
 
+    /// <summary>The FR-075 line: how far the forces still are from their settled values, or why that is not known.</summary>
+    private static string DriftToCome(ResidualSummary summary, bool isSection)
+    {
+        if (summary.ClDriftToCome is { } cl && summary.CdDriftToCome is { } cd)
+            return string.Create(CultureInfo.InvariantCulture,
+                $"Drift to come: {(isSection ? "Cl" : "CL")} {cl:0.0e+00} / {(isSection ? "Cd" : "CD")} {cd:0.0e+00} (limits {summary.ClHalfBandCap:0.0e+00} / {summary.CdHalfBandCap:0.0e+00})");
+        return summary.CriterionMet
+            ? "Drift to come: Not checked (run saved before this check)"
+            : "Drift to come: Not known (the forces are not settling, or the run is too short to tell)";
+    }
+
     private void RenderResiduals(ResidualSummary? summary, CfdRunResources? resources, bool isSection = false)
     {
         // A 2D-section run's coefficients are section coefficients (Aref = chord x depth), and its moment is about the leading
@@ -450,6 +461,7 @@ public partial class RunWorkspaceView : UserControl
             ForcesCdText.Text = $"{cd}: Not recorded";
             ForcesCmText.Text = $"{cm}: Not recorded";
             WindowUiText.Text = "Half-bands U_I: Not recorded";
+            DriftToComeText.Text = "Drift to come: Not recorded";
             TurbulenceBoundingText.Text = "Turbulence bounding: Not recorded";
         }
         else
@@ -461,6 +473,7 @@ public partial class RunWorkspaceView : UserControl
             ForcesCmText.Text = string.Create(CultureInfo.InvariantCulture, $"{cm}: {summary.CmWindowMean:0.000}");
             WindowUiText.Text = string.Create(CultureInfo.InvariantCulture,
                 $"Half-bands U_I: {(isSection ? "Cl" : "CL")} {summary.ClHalfBandUi:0.0e+00} / {(isSection ? "Cd" : "CD")} {summary.CdHalfBandUi:0.0e+00} (W={summary.AveragingWindowIterations})");
+            DriftToComeText.Text = DriftToCome(summary, isSection);
             TurbulenceBoundingText.Text = string.Create(CultureInfo.InvariantCulture,
                 $"Turbulence bounding: {summary.TurbulenceBoundingCountInWindow} event(s)");
         }

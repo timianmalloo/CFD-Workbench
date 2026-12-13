@@ -138,6 +138,7 @@
                 <TextBlock Grid.Row="1" Grid.Column="1" x:Name="WindowUiText" Classes="pnl-cell" Text="Half-bands U_I: Not recorded" />
                 <TextBlock Grid.Row="1" Grid.Column="2" x:Name="TurbulenceBoundingText" Classes="pnl-cell" Text="Turbulence bounding: Not recorded" />
               </Grid>
+              <TextBlock x:Name="DriftToComeText" TextWrapping="Wrap" Classes="pnl-cell" Text="Drift to come: Not recorded" />
               <TextBlock x:Name="ReferenceClText" IsVisible="False" TextWrapping="Wrap" Classes="pnl-cell" />
               <TextBlock x:Name="ReferenceCdText" IsVisible="False" TextWrapping="Wrap" Classes="pnl-cell" />
               <TextBlock x:Name="ResourcesText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}"

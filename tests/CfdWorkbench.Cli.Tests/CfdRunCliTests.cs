@@ -161,11 +161,11 @@ internal static class CfdRunCliTests
         string fcDir = Path.Combine(caseDir, "postProcessing", "forceCoeffs", "0");
         Directory.CreateDirectory(fcDir);
         var fc = new StringBuilder("# Force coefficients\n# Time\tCd\tCs\tCl\tCmRoll\tCmPitch\tCmYaw\n");
-        for (int i = 1; i <= 30; i++)
+        for (int i = 1; i <= 840; i++)   // the drift check reads four 200-iteration windows
         {
             double cl = 0.412 + (i % 2 == 0 ? 1e-4 : -1e-4);
             double cd = 0.0184 + (i % 2 == 0 ? 2e-5 : -2e-5);
-            fc.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{i * 10}\t{cd:G17}\t0\t{cl:G17}\t0\t-0.041\t0"));
+            fc.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{i}\t{cd:G17}\t0\t{cl:G17}\t0\t-0.041\t0"));
         }
         File.WriteAllText(Path.Combine(fcDir, "coefficient.dat"), fc.ToString(), Encoding.UTF8);
 

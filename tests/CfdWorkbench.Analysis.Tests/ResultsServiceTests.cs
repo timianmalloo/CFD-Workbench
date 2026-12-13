@@ -170,6 +170,19 @@ internal static class ResultsServiceTests
         var replay = ResultsService.BuildReplaySeries([cfdSample], water, "Cp", ReplayHeldAxis.HeldSpeed);
         Equal(1, replay.Frames.Count);
         Equal(true, replay.RangeLocked);
+
+        // With the gate passed, the coefficient rows carry the whole label, so what was not checked is not lost (CFD lens F3 on FR-075).
+        string gatedId = Guid.NewGuid().ToString("D");
+        session.RecordCfdRun(CfdRunRecords.Seal(cfdRun with
+        {
+            RunId = gatedId,
+            ContentHash = "",
+            MeshGate = new MeshGateResult(true, "wall-resolved", 53.5, 1.57, 1.57, 6.8e-12, 1.1e-4, 2.2e-5, 1.0, 1.0, [], 0.92, 0.92, false, [])
+        }));
+        var gatedRows = ResultsService.ProjectWorkspace(session, paraViewLocator: new FakeParaViewLocator(null))
+            .Samples.Single(s => s.RunId == gatedId).TableTwin.Rows;
+        Equal("Converged: residuals <= 3.2e-04 · outputs complete · remaining drift not checked · grid uncertainty not quantified (single mesh)",
+            gatedRows[0].StatusFlag, "the coefficient rows' label");
     }
 
     private static void ResultsService_TryReadSurfaceRaw_RejectsTraversalRootedAndSymlinkPaths()

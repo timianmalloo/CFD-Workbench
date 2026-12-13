@@ -1110,9 +1110,11 @@ transition, TI, μ_t/μ, wall treatment, target y+, reference quantities, residu
 *(1.7, DR-F2-1: the **residual criterion** has three parts, all required — (1) every equation's initial residual has
 fallen to ≤ 10⁻³ of its first-iteration value (ITTC, three orders); (2) Cl and Cd are stationary over the averaging
 window: the half-band U_I = ½ (max − min) is at or below the caps the case file records; (3) the window is clean — no
-bounding of the turbulence variable (nuTilda for SA) inside it. The reported value is the window mean. A case enters
+bounding of the turbulence variable (nuTilda for SA) inside it. **FR-075, 2026-12-13, adds a fourth:** (4) Cl and Cd are
+not still drifting — the movement still to come, estimated from the last four window means, is at or below the same caps. The reported value is the window mean. A case enters
 the grid-uncertainty estimate only when its U_I ≤ 1 % of the grid-to-grid change of its neighbouring pair. A run that
-reaches its iteration limit is "Completed — residual criterion not met (ran to limit)".)*
+reaches its iteration limit is "Completed — residual criterion not met (ran to limit)"; one that stops short for another
+reason names that reason in the same place.)*
 **Mesh gate:** ITTC 7.5-03-02-03 floors (y+ ≤ 1 with ≥ 20 layer points and expansion ratio ≤ 1.2, or 30–100 with
 ≥ 15; domain ≥ 10 L upstream, ≥ 20 L downstream) *(1.7, DR-F2-3: the 30–100 wall-function branch is offered only
 when a feasibility check shows ≥ 15 points with y+ ≥ 30 fit inside the estimated turbulent boundary layer over the
@@ -1292,7 +1294,7 @@ failing run is in the Proof Pack; a row without a failing input asserts nothing.
 | **Illustrative** | any mockup, cached picture of a superseded definition, or fixture with no method | none | "Illustrative — not computed for this design" |
 | **Computed estimate** | every estimator, polar and VLM + strip result; every correction layer | method id + version, inputs, envelope, omissions | "Computed estimate · Model uncertainty not quantified" |
 | **Verified numerical implementation** | a *method* | its ring-0 fixture suite (A8.4) observed red then green on both platforms | "Verified implementation (fixtures <suite id>)" |
-| **Converged** | a CFD case | residual criterion fired *(1.7: the three-part criterion of A5.10 — residual drop, Cl/Cd stationarity, clean window; DR-F2-1)* · artifact oracle passed · grid uncertainty per ITTC 7.5-03-01-01 Rev 05 or "not quantified (single mesh)" (v1 has no grid-study Experiment kind, so the third part always reads this; the kind is reserved) | three-part label "Converged: residuals <r> · outputs complete · grid uncertainty <U or not quantified (single mesh)>"; LAB-01 lints a partial label |
+| **Converged** | a CFD case | residual criterion fired *(1.7: the criterion of A5.10 — residual drop, Cl/Cd stationarity, clean window, DR-F2-1; and no drift still to come, FR-075)* · artifact oracle passed · grid uncertainty per ITTC 7.5-03-01-01 Rev 05 or "not quantified (single mesh)" (v1 has no grid-study Experiment kind, so the third part always reads this; the kind is reserved) | three-part label "Converged: residuals <r> · outputs complete · grid uncertainty <U or not quantified (single mesh)>"; LAB-01 lints a partial label |
 | **Experimentally compared** | a *result* | dataset id + hash, configuration class (wing-only · foil+strut · near-surface), E = D − S, U_V or "U_D not stated by source" | "Compared with <dataset>: E = …, U_V = … (validated at the U_V level)" |
 
 "Validated" is reserved for that ITTC statement. Foil-plus-strut datasets (Day 2019, ADA032272) are ranking or

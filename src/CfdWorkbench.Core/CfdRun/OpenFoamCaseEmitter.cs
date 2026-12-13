@@ -405,16 +405,26 @@ public static class OpenFoamCaseEmitter
     public const double StopResidual = 1e-5;
 
     /// <summary>
+    /// The Cl and Cd stop tolerance as a share of their half-band cap (FR-075). It was 0.5, the value at which a linear drift's
+    /// half-band meets the cap: replayed on the three FR-074 histories, with the residual conditions, that stops with up to 1.5 Cl
+    /// caps still to come. 0.025 is the loosest share tried at which the harvester's drift check accepts every one of them where
+    /// the solve stops (Cl caps 1e-3 to 1e-4; at most 0.21 cap left). The cost at the default caps is 74, 45 and 0 % more
+    /// iterations, coarse to fine. Those histories are one wing at one operating point; the harvester judges every run itself.
+    /// </summary>
+    public const double StopToleranceShare = 0.025;
+
+    /// <summary>
     /// The solve's stop rule, derived from the convergence criterion the harvester applies (DR-F2-1): every equation's initial
     /// residual below <see cref="StopResidual"/> AND the Cl and Cd window means settled, all in one runTimeControl group
     /// (conditions sharing a groupID are ANDed in v2512's runTimeControl::execute). SIMPLE's residualControl alone stopped the
     /// 3D wing case at iteration 453 with residuals met and Cl still rising (half-band 0.00138 over the 200-iteration window,
     /// cap 0.001): the run ended CompletedResidualNotMet. The average condition holds |window mean - current| to its
-    /// tolerance; for a linear drift that equals the harvester's half-band, so the tolerance is half the cap. nIterStartUp
-    /// holds the judgement until the window is full (v2512's exact window has no guard of its own; the default is 10).
+    /// tolerance, <see cref="StopToleranceShare"/> of the cap. nIterStartUp holds the judgement until the four windows the
+    /// harvester's drift check reads are full (v2512's exact window has no guard of its own; the default is 10).
     /// assume: Cl and Cd do not oscillate across the window once every residual is below 1e-5 (|mean - current| can be
     /// small at a zero crossing of an oscillation wider than the cap). Confirm: the harvester's verdict on the run this
-    /// rule stops. If false: the run ends CompletedResidualNotMet, never a false Converged (the harvester still judges).
+    /// rule stops. If false: the harvester's drift check, which also reads one window back, is what refuses the run. It is not
+    /// a proof: a force that overshoots and then relaxes over 1500 iterations or more can still pass up to 1.3 caps out.
     /// </summary>
     private static string BuildStopRule(TypedCaseModel model, string solverFields)
     {
@@ -437,10 +447,10 @@ public static class OpenFoamCaseEmitter
               .Append("                type            average;\n")
               .Append("                functionObject  forceCoeffs;\n")
               .Append($"                fields          ({coefficient});\n")
-              .Append($"                tolerance       {R(0.5 * cap)};\n")
+              .Append($"                tolerance       {R(StopToleranceShare * cap)};\n")
               .Append($"                window          {model.AveragingWindowIterations.ToString(CultureInfo.InvariantCulture)};\n")
               .Append("                windowType      exact;\n")
-              .Append($"                nIterStartUp    {model.AveragingWindowIterations.ToString(CultureInfo.InvariantCulture)};\n")
+              .Append($"                nIterStartUp    {(CfdRunStateMachine.DriftWindows * model.AveragingWindowIterations).ToString(CultureInfo.InvariantCulture)};\n")
               .Append("                groupID         1;\n")
               .Append("            }\n");
         Average("Cl", model.ClHalfBandCap);

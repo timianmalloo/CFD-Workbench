@@ -141,7 +141,9 @@ stop point, small beside the grid differences.
 
 Reproduce a level with `CFDW_STUDY="--refine <r> --cl-band 3e-6 --cd-band 6e-7 --max-iterations 4000" bash
 docs/proof/fr057-structured-wing/run-structured-case.sh <dir>` (2 to 9 h), then `strip-loads.sh <dir> > <dir>.strip.txt`, then
-`gci.py <fine> <medium> <coarse>`. It exits 1 here, because Cl is not quantified.
+`gci.py <fine> <medium> <coarse>`. It exits 1 here, because Cl is not quantified. These runs used the stop rule before
+FR-075, a tolerance of half the band; it is now 0.025 of it, so bands twenty times wider (`--cl-band 6e-5 --cd-band 1.2e-5`)
+stop at the same tolerance.
 
 ## How the runs got here
 

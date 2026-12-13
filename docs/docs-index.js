@@ -3256,7 +3256,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2a692ffefdbbf1f3a52669ac1f1d30c93a43ac6760a2b4a52a4551145fbb4813"
+      "sourceSha256": "38fc6b0684295591984ec8135399a4a775e7c8dfcccacc0ebf4979a3f3213d31"
     },
     {
       "id": "design-compatible-fit",
@@ -6968,7 +6968,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5104bab1a52d4979a6cca3e4615285961a5c5bd090078bde406b46bb5b7bb235"
+      "sourceSha256": "73486f4616ddd99a3fa8ccb6e93cea8f9963191dcc4a7a6a87e4d53c9f06ba96"
     },
     {
       "id": "domain-experts",
@@ -7211,7 +7211,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "67919cacc0a9cb8c351095a497287f1711e3b0ba3846c39055395d3defa64806"
+      "sourceSha256": "714f52c9619eeb388251e14dfe17903990edbecadb52fcbe44de342320b35ed1"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -18640,7 +18640,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c9c057ee5ace95102e575c8f3a9f2019146e6851fce41901c2bf76e85ce0371b"
+      "sourceSha256": "ccb173751319c2d708e59ac28d474e2a9791696a5f5e4e495f34975238cdb146"
     },
     {
       "id": "proof-frz-red-first",
@@ -28495,7 +28495,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\nA[Workspace preset: Planform, Precision or Review] --> B[Pane in a dock]\nA -->|At launch a float's monitor is gone| L[Float clamped onto a connected monitor]\nL --> F\nB -->|Maximize| X[Pane fills the window; the rest inert]\nX -->|Escape or restore| B\nB -->|Close a pane| J2[Pane closed; Window menu Panes lists it to show again]\nJ2 --> B\nB -->|Move to, or drag to a drop zone| C[Pane in another dock or tab group]\nB -->|Float| F[Float over the model area]\nC --> B\nF -->|Escape or dock back| B\nF -->|Alt and arrows or Position menu| F\nF -->|A control under the float takes focus| G{A corner of the model area clears it?}\nG -->|Yes| H[Float moves to the nearest clear corner and says so]\nG -->|No| I[Float docks back where it came from and says so]\nH --> F\nI --> B\nB -->|Close the last pane of a dock| J[Dock closes; toggle shows it again]\nJ --> B\nB -->|Switch workspace| K[That workspace's remembered layout]\nK --> B\nB -->|Reset layout| A"
         }
       ],
-      "sourceSha256": "b4bee8fd45891dedd5e6f8864090ab7623b54dd4e870f81229ce7b660d7f93d5"
+      "sourceSha256": "289c898f4e0108cce9c9dda43bd3a22479c00727eee1eb962d2f01c26ec2e984"
     },
     {
       "id": "spec-foildsl",
@@ -29569,5 +29569,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "f6a061f5faeef1f509a41e80e5a37746ae548d2a286f95db3298b392e2acd7e1"
+  "graphSha256": "2004ced6e29ea5425fba71a803f6186a6532818cc9079346d2b2e08d9bcb8e63"
 };

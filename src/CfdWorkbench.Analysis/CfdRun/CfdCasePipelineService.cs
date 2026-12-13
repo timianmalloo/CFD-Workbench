@@ -428,7 +428,8 @@ public sealed class CfdCasePipelineService
         var terminalState = harvested.ResidualSummary.CriterionMet
             ? CfdRunState.Completed
             : CfdRunState.CompletedResidualNotMet;
-        events = CfdRunStateMachine.AppendEvent(events, terminalState, clock.GetUtcNow());
+        events = CfdRunStateMachine.AppendEvent(events, terminalState, clock.GetUtcNow(),
+            reason: CfdRunStateMachine.CriterionShortfall(harvested.ResidualSummary));
 
         session.RecordCfdEvent("solver.process", terminalState == CfdRunState.Completed ? "completed" : "residual-not-met",
             solveWatch.Elapsed.TotalMilliseconds, new CfdTelemetry

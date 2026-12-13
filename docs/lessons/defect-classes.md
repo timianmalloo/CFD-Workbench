@@ -3902,3 +3902,21 @@ not added to every-push checks. This register remains an always-loaded control.
 - **BAND-NOT-LIMIT, follow-up.** The creep estimate that replaced the half-band also reads low: by 2.5 times on the medium level and
   1.2 times on the fine one, against where those levels went when solved further. It is a detector of creep, not a bound; FR-075 now
   asks for a margin.
+- **BAND-NOT-LIMIT, closed in the product (FR-075, 2026-12-13).** The criterion now estimates the drift still to come and the stop rule
+  waits for it. The first version of that estimate had the same fault one level up: it read the steps between window means at one
+  point, and near the turn of an overshoot those steps are small too.
+  - **Signature:** a settling test evaluated at a single moment, paired with a stop rule that fires where the signal crosses its own
+    mean; a test of it that uses only monotone histories.
+  - **Sweep:** `EvaluateResiduals` is the only place that decides convergence (`ResultsService`, `CfdRunVerb` and the Run area read its
+    record); `gci.py` reads one estimate on histories solved far past their stop, and is left as it is. The SU2 emitter still
+    stops on residuals alone, and has no live path (FR-067).
+  - **Control (rung: automated check):** `Criterion_ForcesStillDrifting_NotMet_SettledOnesMet` stops a synthetic overshoot where the
+    emitted rule would and requires a refusal 13 caps out (red with one estimate); `Harvester_Fr074History_...` does it on a real history.
+- **RATE-FROM-NEIGHBOURS: a false-accept rate counted over adjacent iterations.** The first text of FR-075 gave "0.01 %, 2 of 16,100" from
+  every iteration of four histories, one of which repeated another. The two accepts were iterations 850 and 851 of one run, so the
+  sample was three histories of one wing, not 16,100 trials. Its stop points also left out the residual conditions of the same rule.
+  - **Signature:** a percentage whose denominator is time steps, rows or pixels of a few runs; a replay of a rule that drops one of its
+    conditions.
+  - **Sweep:** the FR-075 comments, design text and backlog row were rewritten with the number of histories; `docs/proof` and
+    `docs/design` were searched: their other percentages are shares of a mesh's faces, not rates over samples.
+  - **Control (rung: review):** the CFD lens re-ran the scripts. Nothing automated catches this class.

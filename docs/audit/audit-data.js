@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-13T10:51:27Z",
+  "generated": "2026-12-13T18:04:43Z",
   "audit": [
     {
       "actor": null,
@@ -50683,6 +50683,39 @@ window.AUDIT_DATA = {
       "fan_out": 2,
       "started_at": "2026-12-11T22:58:02Z",
       "duration_seconds": 129205.0
+    },
+    {
+      "id": "al-01M9R98610TRNDAKJP56MQZ86A",
+      "shortname": "fr075-drift-to-come",
+      "datetime": "2026-12-13T18:04:43Z",
+      "session": "claude-fr075-owner",
+      "prompt": "#1: you restart wsl and validate / then finish the converged side / finally - Studio v2 is the future experience i want to close on, I want to use this session to focus on ensuring we get where we need on the OpenFoam/WSL work and then we can merge and move forward",
+      "summary": "FR-075: a run that is still drifting can no longer be labelled Converged. The residual criterion has a fourth part (the drift still to come, from the window means now and one window ago, times 3); the solver's Cl/Cd stop tolerance is 0.025 of the cap instead of 0.5, judged from four windows on. The run's state, CLI JSON, Run area and results table say why a run fell short or that an older run was not checked. CFD lens (Adversary): PASS-WITH-CONDITIONS; it found that one estimate reads near zero where a force turns back (99 of 400 synthetic overshoots accepted, up to 13 caps out), figures that ignored the residual conditions, and a bare Converged flag in the results table. All fixed; two estimates accept 5 of 400, by at most 1.3 caps, stated as a limit. Live 2D section case from the Desktop Run button: Converged at 2308 iterations (was 1614), Cl 0.32114, Cd 0.012315. WSL restarted with memory=80GB and checked. Raised FR-076 (run key does not see emitter changes).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/cfd-run-pipeline.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "WSL uses the new memory split; a still-drifting run cannot be labelled Converged; then close the remaining OpenFOAM/WSL gaps so Studio v2 can merge onto a sound base.",
+      "done_when": "WSL shows about 80 GB and the solver distro starts; FR-075 fixed test-first, checked on the real grid-study histories, reviewed by the CFD lens, pushed, CI green; the remaining OpenFOAM/WSL items closed or named.",
+      "tier": "T2",
+      "fan_out": 2,
+      "signals": {
+        "verification_executed": true
+      },
+      "started_at": "2026-12-13T17:17:22Z",
+      "duration_seconds": 2841.0,
+      "git": {
+        "sha": "b7ef0936bb8689763a33cd11445f06ce517456c7",
+        "short": "b7ef0936b",
+        "branch": "main",
+        "pushed": true
+      }
     }
   ],
   "changes": [

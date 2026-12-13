@@ -35,6 +35,7 @@ internal static class CfdRunModelTests
         Check("Su2Emitter_FreeSurfaceOrCavitation_UnsupportedBeforeLeavingPending", Su2Emitter_CapabilityGateAndEmit);
         Check("MeshGate_DrF31A_And_DrF23_ExactBoundaries", MeshGate_ExactBoundaries);
         Check("StateMachine_ElevenStates_And_DrF21_ThreePartCriterion", StateMachine_And_DrF21);
+        Check("Criterion_ForcesStillDrifting_NotMet_SettledOnesMet", ForcesStillDrifting_NotMet);
         MeshRouteRuling315Tests.Run();
         GmshRouteTests.Run();
         StructuredWingMeshTests.Run();
@@ -145,8 +146,11 @@ internal static class CfdRunModelTests
             Equal(true, Regex.IsMatch(control, $@"{field}Residual\s*\{{\s*type\s+equationInitialResidual;\s*fields\s+\({field}\);\s*value\s+1E-05;\s*mode\s+minimum;\s*groupID\s+1;"));
         string window = model.AveragingWindowIterations.ToString(CultureInfo.InvariantCulture);
         foreach (var (coefficient, cap) in new[] { ("Cl", model.ClHalfBandCap), ("Cd", model.CdHalfBandCap) })
-            Equal(true, Regex.IsMatch(control, $@"{coefficient}Settled\s*\{{\s*type\s+average;\s*functionObject\s+forceCoeffs;\s*fields\s+\({coefficient}\);\s*tolerance\s+{Regex.Escape((0.5 * cap).ToString("R", CultureInfo.InvariantCulture))};\s*window\s+{window};\s*windowType\s+exact;\s*nIterStartUp\s+{window};\s*groupID\s+1;"));
+            Equal(true, Regex.IsMatch(control, $@"{coefficient}Settled\s*\{{\s*type\s+average;\s*functionObject\s+forceCoeffs;\s*fields\s+\({coefficient}\);\s*tolerance\s+{Regex.Escape((OpenFoamCaseEmitter.StopToleranceShare * cap).ToString("R", CultureInfo.InvariantCulture))};\s*window\s+{window};\s*windowType\s+exact;\s*nIterStartUp\s+{4 * model.AveragingWindowIterations};\s*groupID\s+1;"));
         Equal(5, Regex.Matches(control, @"groupID\s+1;").Count);
+
+        // FR-075: half the cap stopped runs whose Cl still had up to 1.5 caps to go; 0.025 stops them where the harvester accepts.
+        Equal(0.025, OpenFoamCaseEmitter.StopToleranceShare);
 
         // FR-069: y+ on the wall faces, uninterpolated, each with its area vector, so the harvester can area-weight the p95.
         Equal(true, Regex.IsMatch(control, @"wingYPlus\s*\{\s*type\s+surfaces;[^}]*fields\s+\(yPlus\);[^}]*formatOptions\s*\{\s*raw\s*\{\s*normal\s+yes;\s*\}\s*\}[^}]*interpolate\s+false;"));
@@ -271,10 +275,11 @@ internal static class CfdRunModelTests
         // Checkpoint resume legal edge: Readiness -> Solving.
         Equal(true, CfdRunStateMachine.EvaluateTransition(CfdRunState.Readiness, CfdRunState.Solving).Legal);
 
-        // DR-F2-1 three-part residual criterion.
-        var clWin = Enumerable.Range(0, 30).Select(i => 0.412 + (i % 2 == 0 ? 1e-4 : -1e-4)).ToArray();
-        var cdWin = Enumerable.Range(0, 30).Select(i => 0.0184 + (i % 2 == 0 ? 2e-5 : -2e-5)).ToArray();
-        var cmWin = Enumerable.Range(0, 30).Select(_ => -0.041).ToArray();
+        // DR-F2-1 residual criterion.
+        // Four 30-iteration windows, the fewest the drift check reads (FR-075).
+        var clWin = Enumerable.Range(0, 120).Select(i => 0.412 + (i % 2 == 0 ? 1e-4 : -1e-4)).ToArray();
+        var cdWin = Enumerable.Range(0, 120).Select(i => 0.0184 + (i % 2 == 0 ? 2e-5 : -2e-5)).ToArray();
+        var cmWin = Enumerable.Range(0, 120).Select(_ => -0.041).ToArray();
         var eqsPass = new Dictionary<string, (double First, double Final)>
         {
             ["p"] = (0.5, 2.0e-4),
@@ -282,19 +287,19 @@ internal static class CfdRunModelTests
             ["nuTilda"] = (0.2, 5.0e-5)
         };
 
-        var passSummary = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsPass, clWin, cdWin, cmWin, TurbulenceBoundingCountInWindow: 0));
+        var passSummary = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsPass, clWin, cdWin, cmWin, 30, TurbulenceBoundingCountInWindow: 0));
         Equal(true, passSummary.CriterionMet);
 
         // Part 1 fail: residual ratio > 1e-3.
         var eqsFail = new Dictionary<string, (double First, double Final)>(eqsPass) { ["p"] = (0.5, 6.0e-4) };
-        Equal(false, CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsFail, clWin, cdWin, cmWin)).CriterionMet);
+        Equal(false, CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsFail, clWin, cdWin, cmWin, 30)).CriterionMet);
 
         // Part 2 fail: Cl half-band > 1e-3.
-        var clNoisy = Enumerable.Range(0, 30).Select(i => 0.412 + (i % 2 == 0 ? 2e-3 : -2e-3)).ToArray();
-        Equal(false, CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsPass, clNoisy, cdWin, cmWin)).CriterionMet);
+        var clNoisy = Enumerable.Range(0, 120).Select(i => 0.412 + (i % 2 == 0 ? 2e-3 : -2e-3)).ToArray();
+        Equal(false, CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsPass, clNoisy, cdWin, cmWin, 30)).CriterionMet);
 
         // Part 3 fail: turbulence bounding > 0 inside window!
-        Equal(false, CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsPass, clWin, cdWin, cmWin, TurbulenceBoundingCountInWindow: 1)).CriterionMet);
+        Equal(false, CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsPass, clWin, cdWin, cmWin, 30, TurbulenceBoundingCountInWindow: 1)).CriterionMet);
 
         // LAB-01 three-part Converged label.
         var passedGate = new MeshGateResult(true, "wall-resolved", 53.5, 1.57, 1.57, 6.8e-12, 1.1e-4, 2.2e-5, 1.0, 1.0, [], 0.92, 0.92, false, []);
@@ -306,12 +311,85 @@ internal static class CfdRunModelTests
 
         // Never returns Converged when outputs incomplete or criterion not met.
         Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(passSummary, outputsComplete: false, passedGate));
-        var failedSummary = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsPass, clWin, cdWin, cmWin, TurbulenceBoundingCountInWindow: 1));
+        var failedSummary = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsPass, clWin, cdWin, cmWin, 30, TurbulenceBoundingCountInWindow: 1));
         Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(failedSummary, outputsComplete: true, passedGate));
         // Nor over a failed or missing mesh gate (the post-solve y+ check is part of it).
         Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(passSummary, outputsComplete: true, passedGate with { Passed = false }));
         Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(passSummary, outputsComplete: true, passedGate with { IsScreenOnly = true }));
         Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(passSummary, outputsComplete: true, meshGate: null));
+    }
+
+    /// <summary>
+    /// FR-075: the half-band says how much a force moves inside the last window, not how far it still has to go. A force
+    /// that settles slowly is inside its band long before it is inside its band of the settled value.
+    /// </summary>
+    private static void ForcesStillDrifting_NotMet()
+    {
+        const int w = 200;
+        var eqs = new Dictionary<string, (double First, double Final)> { ["p"] = (0.5, 2.0e-4) };
+        // cl(n) = 0.19 - a exp(-n / tau): after n iterations the window mean is a known distance from 0.19.
+        double[] Settling(double a, double tau, int count, double end = 0.19) =>
+            [.. Enumerable.Range(1, count).Select(n => end - a * Math.Exp(-n / tau))];
+        ResidualSummary Judge(double[] cl, double[] cd, double clCap = 1e-4, double cdCap = 2e-5) =>
+            CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqs, cl, cd, cl, w, ClHalfBandCap: clCap, CdHalfBandCap: cdCap));
+
+        double[] flat = [.. Enumerable.Repeat(0.0133, 1000)];
+        // Half-band 9.9e-5, inside the 1e-4 cap, and 5.0e-4 still to come.
+        double[] creeping = Settling(0.003, 500, 1000);
+        double creepGap = 0.19 - creeping[^w..].Average();
+        var drifting = Judge(creeping, flat);
+        Equal(true, drifting.ClHalfBandUi <= 1e-4 && creepGap > 3e-4, "the case this criterion missed: inside the band, far from settled");
+        Equal(false, drifting.CriterionMet, "a Cl that is still drifting");
+        Equal(true, drifting.ClDriftToCome is { } d && d >= creepGap && d <= 5 * creepGap, "the estimate covers the true remaining drift");
+        Equal("Cl or Cd still drifting", CfdRunStateMachine.CriterionShortfall(drifting));
+        // The drag alone is enough.
+        Equal(false, Judge(flat, Settling(0.0006, 500, 1000, 0.0133)).CriterionMet, "a Cd that is still drifting");
+
+        // The same force, solved on until it has settled.
+        var settled = Judge(Settling(0.003, 500, 3200), [.. Enumerable.Repeat(0.0133, 3200)]);
+        Equal(true, settled.CriterionMet, "a settled force");
+        Equal<string?>(null, CfdRunStateMachine.CriterionShortfall(settled));
+        Equal<double?>(0.0, settled.CdDriftToCome);
+
+        // A steady climb never settles: no estimate, not met, however small its half-band is against the cap.
+        var climb = Judge([.. Enumerable.Range(1, 1000).Select(n => 0.19 + n * 4e-7)], flat);
+        Equal(true, climb.ClHalfBandUi <= 1e-4);
+        Equal<double?>(null, climb.ClDriftToCome);
+        Equal(false, climb.CriterionMet, "a steady climb");
+        Equal("Cl or Cd not settling, or too few iterations to tell", CfdRunStateMachine.CriterionShortfall(climb));
+        // Fewer than four windows cannot be judged.
+        var early = Judge(flat[..799], flat[..799]);
+        Equal<double?>(null, early.ClDriftToCome);
+        Equal(false, early.CriterionMet, "fewer than four windows");
+        Equal(true, Judge(flat[..800], flat[..800]).CriterionMet, "four windows");
+        // A step under a thousandth of the cap is settled, whatever its ratio to the last one (a lift of zero is all rounding).
+        Equal(true, Judge([.. Enumerable.Range(1, 1000).Select(n => n * 4e-10)], flat).CriterionMet, "rounding is not drift");
+        // A force that swings about its value: the larger of its last two steps is the estimate.
+        Equal(true, Judge([.. Enumerable.Range(1, 1000).Select(n => 0.19 + 1e-5 * Math.Sin(n / 90.0))], flat).ClDriftToCome is < 1e-4);
+
+        // A force that overshoots and relaxes (the 2D section's Cd does): near the turn its value crosses its window mean, so the
+        // stop rule fires, and its steps are small and shrinking, so one estimate reads 0.8 cap with 13 caps still to come
+        // (CFD lens F1). The estimate one window back refuses it.
+        double[] overshoot = [.. Enumerable.Range(1, 2000).Select(n => 0.19 + 0.03 * Math.Exp(-n / 2000.0) - 0.05 * Math.Exp(-n / 450.0))];
+        int stop = Enumerable.Range(CfdRunStateMachine.DriftWindows * w + 3, 1000)
+            .First(n => Math.Abs(overshoot[(n - w)..n].Average() - overshoot[n - 1]) <= OpenFoamCaseEmitter.StopToleranceShare * 1e-3);
+        double[] steady = [.. Enumerable.Repeat(0.0133, stop)];
+        var turned = Judge(overshoot[..stop], steady, clCap: 1e-3, cdCap: 2e-4);
+        Equal(true, turned.ClHalfBandUi <= 1e-3 && turned.ClWindowMean - 0.19 > 1e-2, $"stopped at {stop}, inside the band, {turned.ClWindowMean - 0.19:E1} from settled");
+        Equal(false, turned.CriterionMet, "a force just past its turn");
+        Equal("Cl or Cd still drifting", CfdRunStateMachine.CriterionShortfall(turned));
+
+        // A record saved before this check keeps its label, and the label says what was not checked.
+        var gate = new MeshGateResult(true, "wall-resolved", 53.5, 1.57, 1.57, 6.8e-12, 1.1e-4, 2.2e-5, 1.0, 1.0, [], 0.92, 0.92, false, []);
+        var old = settled with { ClDriftToCome = null, CdDriftToCome = null };
+        Equal(true, CfdRunStateMachine.FormatConvergedLabel(old, outputsComplete: true, gate)!.Contains("remaining drift not checked", StringComparison.Ordinal));
+        Equal(false, CfdRunStateMachine.FormatConvergedLabel(settled, outputsComplete: true, gate)!.Contains("drift", StringComparison.Ordinal));
+        Equal(false, System.Text.Json.JsonSerializer.Serialize(old).Contains("Drift", StringComparison.OrdinalIgnoreCase), "an old record's bytes do not change");
+
+        // The state's text names the reason; a record without one keeps its text.
+        Equal("Completed — residual criterion not met (ran to limit)", CfdRunStateMachine.DisplayString(CfdRunState.CompletedResidualNotMet));
+        Equal("Completed — residual criterion not met (Cl or Cd still drifting)",
+            CfdRunStateMachine.DisplayString(CfdRunState.CompletedResidualNotMet, "Cl or Cd still drifting"));
     }
 
     internal static TypedCaseModel SampleCase(

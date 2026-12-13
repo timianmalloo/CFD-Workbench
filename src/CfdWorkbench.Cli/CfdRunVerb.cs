@@ -258,6 +258,7 @@ internal static class CfdRunVerb
             caseModelHash,
             meshHash,
             state = terminalState.ToString(),
+            criterionShortfall = CfdRunStateMachine.CriterionShortfall(harvested.ResidualSummary),
             finalTimeDirectory = harvested.FinalTimeDirectory,
             filesParsed = harvested.FilesParsed,
             hasWallShearStress = harvested.HasWallShearStress,

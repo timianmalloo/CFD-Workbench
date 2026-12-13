@@ -371,7 +371,7 @@ exact safe names below:
 | `CfdRunStateMachine` | `EvaluateTransition(CfdRunState current, CfdRunState next, string? code, string? reason)` | `ApplyTransition` / `UpdateState` (BANNED) | Pure transition legality check |
 | `CfdRunStateMachine` | `TransitionToCancelled(IReadOnlyList<CfdRunStateEvent> events, DateTimeOffset atUtc, string reason)` | `Cancel` (BANNED) | Appends legal `Cancelled` terminal event |
 | `CfdRunStateMachine` | `TransitionToFailed(IReadOnlyList<CfdRunStateEvent> events, DateTimeOffset atUtc, string code, string reason)` | `ApplyFailure` (BANNED) | Appends legal `Failed` terminal event |
-| `CfdRunStateMachine` | `EvaluateResiduals(ResidualWindowInput input)` | — | Pure `DR-F2-1` three-part residual criterion |
+| `CfdRunStateMachine` | `EvaluateResiduals(ResidualWindowInput input)` | — | Pure `DR-F2-1` residual criterion (four parts since FR-075) |
 | `CfdRunStateMachine` | `FormatConvergedLabel(ResidualSummary summary, bool outputsComplete)` | — | Pure `LAB-01` three-part `"Converged: ..."` formatter |
 | `CfdRunRecords` | `ContentHash(CfdRunRecord)`, `VerifyRun(CfdRunRecord)`, `VerifyEvidence(FieldEvidenceRecord)`, `VerifyCandidate(CandidateRecord)`, `CheckStore(...)` | — | Canonical BLAKE3(JCS) hashing & invariants |
 | `AuthoringSession` | `RecordCfdRun(CfdRunRecord)`, `RecordFieldEvidence(FieldEvidenceRecord)`, `RecordCandidate(CandidateRecord)`, `ReadCfdLedger()` | `UpdateCfdRun` / `ApplyCfdRun` (BANNED) | Append-only persistence & read-time verification |
@@ -517,15 +517,15 @@ check honestly refuses wall functions and directs the case to the wall-resolved 
 | 6 | `Solving` | `Solving` | No | `Harvesting`, `Failed`, `Cancelled` |
 | 7 | `Harvesting` | `Harvesting` | No | `Completed`, `CompletedResidualNotMet`, `Failed`, `Cancelled` |
 | 8 | `Completed` | `Completed` | **Yes** | *(none)* |
-| 9 | `CompletedResidualNotMet` | `Completed — residual criterion not met (ran to limit)` | **Yes** | *(none)* |
+| 9 | `CompletedResidualNotMet` | `Completed — residual criterion not met (<reason>)`; `ran to limit` when the record holds no reason | **Yes** | *(none)* |
 | 10 | `Failed` | `Failed (<reason>)` | **Yes** | *(none — retry creates a new `CfdRunRecord` with `priorRunId`)* |
 | 11 | `Cancelled` | `Cancelled` | **Yes** | *(none — logs & partial outputs retained)* |
 
 Any transition outside this table is refused deterministically by `EvaluateTransition` with `CFD-STATE-INVALID`.
 
-### 6.2 `DR-F2-1` three-part residual criterion (Ruling 65)
+### 6.2 `DR-F2-1` residual criterion (Ruling 65; part 4 added by FR-075)
 
-`CfdRunStateMachine.EvaluateResiduals(ResidualWindowInput)` checks **all three** required parts:
+`CfdRunStateMachine.EvaluateResiduals(ResidualWindowInput)` checks **all four** required parts:
 
 1. **Initial residual drop ($\le 10^{-3}$):** For every solved equation $e$ (e.g., `p`, `Ux`, `Uy`, `Uz`, `nuTilda` or
    `k`/`omega`), $r_{e,\text{final}} / r_{e,\text{first}} \le 10^{-3}$ (three orders of magnitude, ITTC). If
@@ -537,9 +537,38 @@ Any transition outside this table is refused deterministically by `EvaluateTrans
 3. **Clean turbulence window:** Zero bounding events of the turbulence variable (`bounding nuTilda` for SA; `bounding k`
    or `bounding omega` for SST) inside the averaging window (`TurbulenceBoundingCountInWindow == 0`).
 
-If the solver reaches `MaxIterations` with valid outputs but ANY of parts 1–3 fails, `Harvesting` transitions to
-`CompletedResidualNotMet` (`"Completed — residual criterion not met (ran to limit)"`) — **never** `Completed` with a
-`Converged` label.
+4. **No drift still to come (FR-075, 2026-12-13):** The half-band of part 2 bounds the movement inside one window, not the
+   movement to come. A force that settles slowly is inside its band while it is still several bands from its final value.
+   `DriftToCome` takes three window means, $m_1, m_2, m_3$, with steps $d_1 = m_2 - m_1$ and $d_2 = m_3 - m_2$ and ratio
+   $\rho = d_2 / d_1$, and estimates the rest of the geometric series, $D = 3\,|d_2|\,\rho / (1 - \rho)$. It does so at the
+   last window and one window earlier, and keeps the larger. Pass iff $D_{C_L} \le \epsilon_{C_L}$ and
+   $D_{C_D} \le \epsilon_{C_D}$.
+   - $\rho \ge 0.9$ in either, or fewer than four windows: no estimate, and the part fails. The force cannot be called settled.
+   - $\rho \le 0$ (the step turned back), or $|d_2|$ under a thousandth of the cap: $D = 3\,|d_2|$.
+   - **Why two estimates.** A force that overshoots and relaxes has small, shrinking steps near its turn, and its value
+     crosses its window mean there, so the stop rule tends to fire at exactly that point. The 2D section's $C_D$ does this.
+     Of 400 synthetic overshoots (a fast rise of 80 to 450 iterations, a relaxation of 600 to 2000), stopped by the rule
+     below, one estimate accepts 99 outside the cap, by up to 13 caps; two accept 5, by at most 1.3.
+   - **The factor 3 is measured, not derived.** The geometric tail reads low, because the slower part of the settling shows
+     only later, by 2.5 times on the FR-074 medium mesh. Replayed at every iteration of the three FR-074 histories and five
+     caps ($10^{-3}$ to $5 \times 10^{-5}$ on $C_L$), no accepted point is outside its cap (worst 0.50 cap; 0.63 if the
+     reference itself is 2.5 times low). Neighbouring iterations are not independent: this is one wing at one operating point.
+   - **What it does not prove.** It is an estimate, not a bound. A force that relaxes over 1500 iterations or more after an
+     overshoot can still be accepted up to 1.3 caps out, and a check at an arbitrary iteration, without the stop rule, is
+     weaker. $k$-$\omega$ SST, other angles and SU2 have no force history here.
+
+The emitted stop rule ends the solve near where this criterion accepts it: every equation's initial residual below $10^{-5}$,
+and $C_L$ and $C_D$ within $0.025\,\epsilon$ of their window means, judged only once four windows exist
+(`OpenFoamCaseEmitter.StopToleranceShare`). The tolerance was $0.5\,\epsilon$; on the same histories, residual conditions
+included, that stopped the solve with up to 1.5 $C_L$ caps still to come. At $0.025\,\epsilon$ all three are accepted where
+they stop, for $C_L$ caps of $10^{-3}$ to $10^{-4}$, with at most 0.21 cap left. At the default caps the solve takes 74, 45
+and 0 % more iterations (coarse, medium, fine), and up to 115 % at the tightest; the live 2D section case takes 2308
+iterations instead of 1614 (324 s instead of 266 s). A force that turns can stop the solve before
+the criterion accepts it; the run then ends `CompletedResidualNotMet` and says the force was still drifting.
+
+If the solve ends with valid outputs but ANY of parts 1–4 fails, or it reached `MaxIterations`, `Harvesting` transitions to
+`CompletedResidualNotMet` — **never** `Completed` with a `Converged` label. Its event reason, from
+`CfdRunStateMachine.CriterionShortfall`, names the first part that failed, and the state text shows it.
 
 ### 6.3 `LAB-01` three-part `Converged` label (spec A7:1295)
 
@@ -550,6 +579,9 @@ If the solver reaches `MaxIterations` with valid outputs but ANY of parts 1–3 
   Converged: residuals <= <r> · outputs complete · grid uncertainty not quantified (single mesh)
   ```
   where `<r>` is formatted invariant-culture scientific notation (e.g., `4.2e-04`) of `summary.MaxInitialResidualRatio`.
+- A record saved before FR-075 has no drift estimate. Its label keeps its place and says so: `… · outputs complete ·
+  remaining drift not checked · grid uncertainty not quantified (single mesh)`. The results table shows the same label, not a
+  bare `Converged` (CFD lens, FR-075).
 - Part 3 **ALWAYS** reads `grid uncertainty not quantified (single mesh)` in v1 (no three-grid study Experiment kind
   exists in v1). A dedicated `LAB-01` lint check verifies that `"Converged"` never appears in Area 5/6 copy or
   projections without all three parts.
