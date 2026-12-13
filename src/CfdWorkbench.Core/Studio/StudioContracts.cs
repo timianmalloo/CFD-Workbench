@@ -1,0 +1,244 @@
+using System.Text.Json.Serialization;
+
+namespace CfdWorkbench.Core.Studio;
+
+/// <summary>Closed set of the five CFD Studio proof gates (<c>P1..P5</c>, spec §A5).</summary>
+public static class StudioProofGateIds
+{
+    public const string P1 = "P1";
+    public const string P2 = "P2";
+    public const string P3 = "P3";
+    public const string P4 = "P4";
+    public const string P5 = "P5";
+
+    public static readonly IReadOnlyList<string> Ordered = [P1, P2, P3, P4, P5];
+}
+
+/// <summary>Derived or recorded state of one proof gate (<c>P1..P5</c>).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum StudioProofStatus
+{
+    Unstarted,
+    Clarifying,
+    Met,
+    OutOfDate,
+    Refused
+}
+
+/// <summary>3D Cartesian point in body axes (metres, +x aft, +y starboard, +z up).</summary>
+public sealed record FlowPoint3D(double X, double Y, double Z);
+
+/// <summary>One mapped wall-surface CFD sample on the wing surface for 3D flow rendering and 2D section slicing (ADR-0016).</summary>
+public sealed record FlowSurfaceSample(
+    double Eta,
+    double XOverC,
+    bool IsUpper,
+    double X,
+    double Y,
+    double Z,
+    double Cp,
+    double CfX,
+    double TauW,
+    double? YPlus,
+    double? VCritKnots);
+
+/// <summary>Clickable 3D flow-to-FoilDSL causality pin highlighting an extremum or shear-reversal pocket (ADR-0016, STU-07).</summary>
+public sealed record FlowHotspotPin(
+    string PinId,
+    string Kind,
+    string Title,
+    string Detail,
+    double Eta,
+    double XOverC,
+    double X,
+    double Y,
+    double Z,
+    double Value,
+    string Unit,
+    string GoverningProfileId,
+    string SuggestedCommand);
+
+/// <summary>One spanwise airfoil section cut at normalized span <paramref name="Eta"/> for 2D <c>-Cp(x/c)</c> and Table parity.</summary>
+public sealed record FlowSectionSlice(
+    double Eta,
+    double SpanMeters,
+    double ChordMeters,
+    string ProfileId,
+    IReadOnlyList<FlowSurfaceSample> UpperSamples,
+    IReadOnlyList<FlowSurfaceSample> LowerSamples,
+    double? MinCp,
+    double? MinVCritKnots,
+    double? MinCfX,
+    bool HasShearReversal);
+
+/// <summary>One deterministic 3D RK4 steady streamline polyline with explicit termination code.</summary>
+public sealed record FlowStreamline3D(
+    string StreamlineId,
+    double SeedEta,
+    IReadOnlyList<FlowPoint3D> Points,
+    string TerminationCode);
+
+/// <summary>One 3D helical tip-vortex core trajectory filament for wake visualization.</summary>
+public sealed record FlowVortexRibbon3D(
+    string RibbonId,
+    double CoreStrength,
+    IReadOnlyList<FlowPoint3D> CenterlinePoints,
+    double RadiusMeters);
+
+/// <summary>Complete provenance header binding a <see cref="FlowArtifactBundle"/> to one accepted revision and OpenFOAM snapshot.</summary>
+public sealed record FlowArtifactProvenance(
+    string RunId,
+    string AcceptedId,
+    string SurfaceHash,
+    string MeshHash,
+    string TimeDirectory,
+    string SolverVersion,
+    string TurbulenceModel,
+    double SpeedMps,
+    double AlphaDeg,
+    double WaterRhoKgPerM3,
+    double WaterPvPa,
+    double? DepthRefMeters,
+    bool IsInSituCheckpoint);
+
+/// <summary>
+/// Immutable, content-addressed ParaView-free reduced 3D flow diagnostic package (<c>&lt;= 35 MB</c> on disk, never inlined in <c>.cfdw.json</c>; ADR-0016).
+/// </summary>
+public sealed record FlowArtifactBundle(
+    string BundleId,
+    string ContentHash,
+    FlowArtifactProvenance Provenance,
+    long EstimatedDiskBytes,
+    IReadOnlyList<FlowSurfaceSample> SurfaceSamples,
+    IReadOnlyList<FlowHotspotPin> HotspotPins,
+    IReadOnlyList<FlowSectionSlice> SectionSlices,
+    IReadOnlyList<FlowStreamline3D> Streamlines,
+    IReadOnlyList<FlowVortexRibbon3D> VortexRibbons,
+    double? Cl,
+    double? Cd,
+    double? YPlusP95,
+    double? MinCp,
+    double? MinVCritKnots,
+    bool HasShearReversal);
+
+/// <summary>Type-2 immutable <c>FoilReq 2.0</c> snapshot stored inside <c>Envelope.Studio</c> as <c>&lt;= 1,024 B</c> UTF-8 chunks (ADR-0015).</summary>
+public sealed record FoilReq2VersionRecord(
+    string ReqVersionId,
+    string OrdinalLabel,
+    string? ParentReqVersionId,
+    DateTimeOffset CreatedUtc,
+    IReadOnlyList<string> DslLines,
+    string ContentHash);
+
+/// <summary>Type-2 immutable <c>SimReq 1.0</c> CFD experiment specification snapshot stored inside <c>Envelope.Studio</c> (ADR-0015).</summary>
+public sealed record SimReqVersionRecord(
+    string SimReqId,
+    string OrdinalLabel,
+    string TargetRevision,
+    string TargetSurfaceHash,
+    DateTimeOffset CreatedUtc,
+    IReadOnlyList<string> DslLines,
+    string ContentHash,
+    bool ConfirmedByUser = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? ConfirmedUtc = null);
+
+/// <summary>Append-only CFD Studio transcript/receipt turn stored as <c>&lt;= 1,024 B</c> UTF-8 chunked lines (ADR-0015).</summary>
+public sealed record StudioTurnRecord(
+    string TurnId,
+    DateTimeOffset UtcTimestamp,
+    string Kind,
+    string? ReqVersionId,
+    string? SimReqId,
+    string? AcceptedId,
+    string? SurfaceHash,
+    string? RunId,
+    IReadOnlyList<string> BodyLines,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReceiptSummary = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? WallTimeMs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ErrorCode = null);
+
+/// <summary>Append-only evaluation fact for one proof gate (<c>P1..P5</c>), bound by identity to <c>SurfaceHash</c> / <c>RunId</c> (ADR-0015).</summary>
+public sealed record StudioProofGateFact(
+    string FactId,
+    string GateId,
+    StudioProofStatus Status,
+    DateTimeOffset UtcTimestamp,
+    string Summary,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReqVersionId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SimReqId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AcceptedId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SurfaceHash = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RunId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BundleHash = null);
+
+/// <summary>Derived current status of one proof gate against the active <c>AuthoringSession</c> surface hash.</summary>
+public sealed record StudioProofGateState(
+    string GateId,
+    string Label,
+    StudioProofStatus Status,
+    string Summary,
+    bool IsStale,
+    string? BoundSurfaceHash,
+    string? BoundRunId);
+
+/// <summary>Derived snapshot of all five proof gates (<c>P1..P5</c>) for the active surface revision (DM7 derive-don't-store).</summary>
+public sealed record StudioProofState(
+    string CurrentSurfaceHash,
+    IReadOnlyList<StudioProofGateState> Gates,
+    bool AllMet,
+    bool AnyOutOfDate,
+    string Headline);
+
+/// <summary>Aggregate root persisted optionally under <c>Envelope.Studio</c> (0..1 per <c>.cfdw.json</c> project; ADR-0015).</summary>
+// simplify: 0..1 StudioSessionRecord per .cfdw.json project in v2; ceiling: <= 250 turns, <= 50 specs; upgrade trigger: multi-branch Studio sessions inside one project.
+public sealed record StudioSessionRecord(
+    string SessionId,
+    string Title,
+    DateTimeOffset CreatedUtc,
+    IReadOnlyList<FoilReq2VersionRecord> FoilReqs,
+    IReadOnlyList<SimReqVersionRecord> SimReqs,
+    IReadOnlyList<StudioTurnRecord> Turns,
+    IReadOnlyList<StudioProofGateFact> ProofFacts,
+    string ContentHash);
+
+/// <summary>One goal-by-goal evaluation row separating local and 3D OpenFOAM numbers with explicit discrepancy (never averaged).</summary>
+public sealed record StudioGoalEvaluationRow(
+    string GoalName,
+    string TargetDisplay,
+    string? LocalValueDisplay,
+    string? CfdValueDisplay,
+    string? DiscrepancyDisplay,
+    string QualitativeAssessment,
+    string Status);
+
+/// <summary>One ranked deterministic refinement option naming gain, trade-off, and executable slash command.</summary>
+public sealed record StudioProposedAction(
+    int Rank,
+    string Title,
+    string Command,
+    string ExpectedGain,
+    string TradeOff,
+    string Basis);
+
+/// <summary>
+/// Structured 3-part assessment narrative (<c>Design Intent → Qualitative &amp; Quantitative Fit/Gap → Proposed Next Actions</c>),
+/// 100% <c>LAB-01</c> and <c>FR-020</c> clean (STU-08).
+/// </summary>
+public sealed record StudioAssessmentNarrative(
+    string DesignIntentRecap,
+    IReadOnlyList<StudioGoalEvaluationRow> GoalEvaluations,
+    string QualitativeAndQuantitativeSummary,
+    IReadOnlyList<StudioProposedAction> ProposedNextActions,
+    string? SizingOnlyDisclosure,
+    string FullPlainText);
+
+/// <summary>Zero-PII structured telemetry payload for <c>studio.*</c> events recorded on <see cref="AuthoringSession"/> (IO1–IO12).</summary>
+public sealed record StudioTelemetry(
+    string Operation,
+    string Outcome,
+    double? DurationMs = null,
+    string? CommandKind = null,
+    string? GateId = null,
+    string? SurfaceHash12 = null,
+    int? CaseCount = null,
+    string? Code = null);

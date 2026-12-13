@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Runtime.CompilerServices;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.Notebook;
+using CfdWorkbench.Core.Studio;
 
 [assembly: InternalsVisibleTo("CfdWorkbench.Persistence")]
 [assembly: InternalsVisibleTo("CfdWorkbench.Analysis.Tests")]
@@ -42,6 +43,9 @@ public sealed record Envelope(string Format, string ProjectId, SourceRow[] Sourc
     /// <summary>Wave 14 Area 4 local multipoint optimization experiments (XS-02, RES-05, CAND-01). Omitted when empty.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<OptimizationExperiment>? Optimizations { get; init; }
+    /// <summary>CFD Studio v2 session record (ADR-0015, 0..1 per project). Omitted when absent.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StudioSessionRecord? Studio { get; init; }
 }
 public sealed record SessionDraft(string Id, string Base, long Generation, string Rail, string VertexId, byte[] Bytes, string? Profile = null, int Assignment = -1, ThicknessIntent Intent = ThicknessIntent.KeepCurrent, string? Rule = null, string? Curve = null);
 public sealed record SessionBinding(string SourceHash, string Base, string DraftId, long Generation, string Evaluator, string SurfaceHash, string Rail, string VertexId);
@@ -87,6 +91,8 @@ public sealed record SessionEvent(long Sequence, string Operation, string Outcom
     public NotebookTelemetry? Notebook { get; init; }
     /// <summary>Zero-PII telemetry fields for <c>optimize.*</c> events (docs/design/local-optimization.md §4); null otherwise.</summary>
     public OptimizationTelemetry? Optimization { get; init; }
+    /// <summary>Zero-PII telemetry fields for <c>studio.*</c> events (ADR-0015); null otherwise.</summary>
+    public StudioTelemetry? Studio { get; init; }
 }
 /// <summary>
 /// One export telemetry row on the session ring. <c>Operation</c> is <c>export.write</c> (one per write attempt) or <c>export.validate</c>
@@ -334,6 +340,7 @@ public sealed class AuthoringSession : IDisposable
             cfdRuns.Clear(); cfdFieldEvidence.Clear(); cfdCandidates.Clear();
             notebookSession = null;
             optimizations.Clear();
+            studioSession = null;
             draft = null; recovery = null; current = null; activeImportReport = null;
             section = null;
             InvalidateEnvelopeSize();
@@ -861,7 +868,7 @@ public sealed class AuthoringSession : IDisposable
         string id = Guid.NewGuid().ToString("D");
         var row = new AcceptedRow(id, parent, p.SourceHash, design, op, draft is null ? null : new(draft.Id, draft.Generation, draft.Rail, draft.VertexId, draft.Intent, draft.Rule, draft.Curve));
         var cursor = new CursorRow(cursors.Count, id, reason, op);
-        var prospective = new Envelope(RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations), projectId, nextSources.ToArray(), nextDesigns.ToArray(), [.. accepted, row], [.. cursors, cursor], null) { Analysis = AnalysisCore(), Experiments = ExperimentsOrNull(), Setup = SetupOrNull(), Cfd = CfdOrNull(), Notebook = NotebookOrNull(), Optimizations = OptimizationsOrNull() };
+        var prospective = new Envelope(RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations, HasStudio), projectId, nextSources.ToArray(), nextDesigns.ToArray(), [.. accepted, row], [.. cursors, cursor], null) { Analysis = AnalysisCore(), Experiments = ExperimentsOrNull(), Setup = SetupOrNull(), Cfd = CfdOrNull(), Notebook = NotebookOrNull(), Optimizations = OptimizationsOrNull(), Studio = StudioOrNull() };
         NativeProject.Preflight(prospective, envelopeCap);
         designs.Clear(); designs.AddRange(nextDesigns); sources.Clear(); sources.AddRange(nextSources);
         accepted.Add(row); current = id; cursors.Add(cursor); redo.Clear(); InvalidateEnvelopeSize(); return id;
@@ -3080,8 +3087,8 @@ public sealed class AuthoringSession : IDisposable
         lock (sync)
         {
             Guard.Require(!closed, "DOC-CLOSED");
-            return new(RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations), projectId, sources.Select(s => s with { Utf8Base64Chunks = s.Utf8Base64Chunks.ToArray() }).ToArray(), designs.ToArray(), accepted.ToArray(), cursors.ToArray(), CopyRecovery(recovery))
-            { Analysis = AnalysisCore(), Experiments = ExperimentsOrNull(), Setup = SetupOrNull(), Cfd = CfdOrNull(), Notebook = NotebookOrNull(), Optimizations = OptimizationsOrNull() };
+            return new(RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations, HasStudio), projectId, sources.Select(s => s with { Utf8Base64Chunks = s.Utf8Base64Chunks.ToArray() }).ToArray(), designs.ToArray(), accepted.ToArray(), cursors.ToArray(), CopyRecovery(recovery))
+            { Analysis = AnalysisCore(), Experiments = ExperimentsOrNull(), Setup = SetupOrNull(), Cfd = CfdOrNull(), Notebook = NotebookOrNull(), Optimizations = OptimizationsOrNull(), Studio = StudioOrNull() };
         }
     }
     private byte[] SaveImageCore()
@@ -3122,6 +3129,7 @@ public sealed class AuthoringSession : IDisposable
             LoadCfd(env.Cfd);
             LoadNotebook(env.Notebook);
             LoadOptimizations(env.Optimizations);
+            LoadStudio(env.Studio);
             current = replay.Current;
             foreach (var row in accepted) if (row.Edit is not null) retiredDraftIds.Add(row.Edit.DraftId);
             if (recovery is not null) retiredDraftIds.Add(recovery.DraftId);
@@ -3135,6 +3143,8 @@ public sealed class AuthoringSession : IDisposable
                     var d = env.Designs.Single(d => d.Id == a.DesignId);
                     string payload = c.Reason == "open"
                         ? "open:" + a.SourceId
+                        : a.Edit?.Rail == "assistant-edit"
+                            ? "assistant-edit:" + a.SourceId
                         : a.Edit?.Rail is "dimension" or "station-add" or "station-remove" or "station-match"
                             ? Fingerprint(a.Edit, a.Parent, a.SourceId)
                             : a.Edit?.Rail is "point-type" or "tangent-kind" or "tip-tangent" or "tip-radius" or "tip-cap" or "tip-corner" or "tip-corner-shape"
@@ -3224,7 +3234,7 @@ public sealed class AuthoringSession : IDisposable
             var prospective = new AnalysisRecords([.. runs, run], polarSamples.ToArray(), prunedRuns.ToArray(), DiscrepanciesOrNull());
             RunRecord.CheckStore(prospective, AcceptedExists, AcceptedOrdinal);
             Guard.Require(RunRecord.Verify(run) && SurfaceMatches(run), "DOC-INTEGRITY");
-            int bytes = PreflightWithPinReport("record-run", EnvelopeCore() with { Format = RunRecord.Format(runs.Count + 1, experiments.Count, HasSetup, HasCfd, HasNotebook), Analysis = prospective });
+            int bytes = PreflightWithPinReport("record-run", EnvelopeCore() with { Format = RunRecord.Format(runs.Count + 1, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations, HasStudio), Analysis = prospective });
             runs.Add(run);
             encodedEnvelopeBytes = bytes;
         }
@@ -3514,7 +3524,7 @@ public sealed class AuthoringSession : IDisposable
             SweepExperiment[] prospective = [.. experiments, experiment!];
             SweepRecords.Check(prospective, AnalysisCore(), AcceptedExists, AcceptedSurfaceHash);
             int bytes = PreflightWithPinReport("record-experiment",
-                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, prospective.Length, HasSetup, HasCfd, HasNotebook), Experiments = prospective });
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, prospective.Length, HasSetup, HasCfd, HasNotebook, HasOptimizations, HasStudio), Experiments = prospective });
             experiments.Add(experiment!);
             encodedEnvelopeBytes = bytes;
             return true;
@@ -3536,7 +3546,7 @@ public sealed class AuthoringSession : IDisposable
             prospective[idx] = updated!;
             SweepRecords.Check(prospective, AnalysisCore(), AcceptedExists, AcceptedSurfaceHash);
             int bytes = PreflightWithPinReport("update-draft-experiment",
-                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, prospective.Length, HasSetup, HasCfd, HasNotebook), Experiments = prospective });
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, prospective.Length, HasSetup, HasCfd, HasNotebook, HasOptimizations, HasStudio), Experiments = prospective });
             experiments[idx] = updated!;
             encodedEnvelopeBytes = bytes;
             return true;
@@ -3558,7 +3568,7 @@ public sealed class AuthoringSession : IDisposable
             prospective[idx] = updated;
             SweepRecords.Check(prospective, AnalysisCore(), AcceptedExists, AcceptedSurfaceHash);
             int bytes = PreflightWithPinReport("append-sweep-event",
-                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, prospective.Length, HasSetup, HasCfd, HasNotebook), Experiments = prospective });
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, prospective.Length, HasSetup, HasCfd, HasNotebook, HasOptimizations, HasStudio), Experiments = prospective });
             experiments[idx] = updated;
             encodedEnvelopeBytes = bytes;
             return true;
@@ -3580,7 +3590,7 @@ public sealed class AuthoringSession : IDisposable
             prospective[idx] = updated;
             SweepRecords.Check(prospective, AnalysisCore(), AcceptedExists, AcceptedSurfaceHash);
             int bytes = PreflightWithPinReport("record-sweep-attempt",
-                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, prospective.Length, HasSetup, HasCfd, HasNotebook), Experiments = prospective });
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, prospective.Length, HasSetup, HasCfd, HasNotebook, HasOptimizations, HasStudio), Experiments = prospective });
             experiments[idx] = updated;
             encodedEnvelopeBytes = bytes;
             return true;
@@ -3807,7 +3817,7 @@ public sealed class AuthoringSession : IDisposable
                 id => nextDesigns.Any(d => d.Id == id));
 
             var prospective = new Envelope(
-                RunRecord.Format(runs.Count, experiments.Count, hasSetup: true, hasCfd: HasCfd, hasNotebook: HasNotebook, hasOptimizations: HasOptimizations),
+                RunRecord.Format(runs.Count, experiments.Count, hasSetup: true, hasCfd: HasCfd, hasNotebook: HasNotebook, hasOptimizations: HasOptimizations, hasStudio: HasStudio),
                 projectId,
                 nextSources.ToArray(),
                 nextDesigns.ToArray(),
@@ -3820,7 +3830,8 @@ public sealed class AuthoringSession : IDisposable
                 Setup = nextSetup,
                 Cfd = CfdOrNull(),
                 Notebook = NotebookOrNull(),
-                Optimizations = OptimizationsOrNull()
+                Optimizations = OptimizationsOrNull(),
+                Studio = StudioOrNull()
             };
             int bytes = PreflightWithPinReport(isReseed ? "setup.reseed" : "setup.seed", prospective);
 
@@ -3898,7 +3909,7 @@ public sealed class AuthoringSession : IDisposable
             SetupStore.Check(nextSetup, AcceptedExists, DesignExists);
 
             int bytes = PreflightWithPinReport("setup.goal.update",
-                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, hasSetup: true, hasCfd: HasCfd, hasNotebook: HasNotebook), Setup = nextSetup });
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, hasSetup: true, hasCfd: HasCfd, hasNotebook: HasNotebook, hasOptimizations: HasOptimizations, hasStudio: HasStudio), Setup = nextSetup });
 
             goalStates.Add(finalized);
             encodedEnvelopeBytes = bytes;
@@ -3955,7 +3966,7 @@ public sealed class AuthoringSession : IDisposable
             SetupStore.Check(nextSetup, AcceptedExists, DesignExists);
 
             int bytes = PreflightWithPinReport("setup.drc.exclude",
-                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, hasSetup: true, hasCfd: HasCfd, hasNotebook: HasNotebook), Setup = nextSetup });
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, hasSetup: true, hasCfd: HasCfd, hasNotebook: HasNotebook, hasOptimizations: HasOptimizations, hasStudio: HasStudio), Setup = nextSetup });
 
             drcExclusions.Add(exclusion);
             encodedEnvelopeBytes = bytes;
@@ -4040,7 +4051,7 @@ public sealed class AuthoringSession : IDisposable
             var prospective = new CfdRecords([.. cfdRuns, run!], cfdFieldEvidence.ToArray(), cfdCandidates.ToArray());
             CfdRunRecords.CheckStore(prospective, AcceptedExists);
             int bytes = PreflightWithPinReport("record-cfd-run",
-                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, hasCfd: true, hasNotebook: HasNotebook), Cfd = prospective });
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, hasCfd: true, hasNotebook: HasNotebook, hasOptimizations: HasOptimizations, hasStudio: HasStudio), Cfd = prospective });
             cfdRuns.Add(run!);
             encodedEnvelopeBytes = bytes;
             return true;
@@ -4058,7 +4069,7 @@ public sealed class AuthoringSession : IDisposable
             var prospective = new CfdRecords(cfdRuns.ToArray(), [.. cfdFieldEvidence, evidence!], cfdCandidates.ToArray());
             CfdRunRecords.CheckStore(prospective, AcceptedExists);
             int bytes = PreflightWithPinReport("record-field-evidence",
-                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, hasCfd: true, hasNotebook: HasNotebook), Cfd = prospective });
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, hasCfd: true, hasNotebook: HasNotebook, hasOptimizations: HasOptimizations, hasStudio: HasStudio), Cfd = prospective });
             cfdFieldEvidence.Add(evidence!);
             encodedEnvelopeBytes = bytes;
             return true;
@@ -4076,7 +4087,7 @@ public sealed class AuthoringSession : IDisposable
             var prospective = new CfdRecords(cfdRuns.ToArray(), cfdFieldEvidence.ToArray(), [.. cfdCandidates, candidate!]);
             CfdRunRecords.CheckStore(prospective, AcceptedExists);
             int bytes = PreflightWithPinReport("record-candidate",
-                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, hasCfd: true, hasNotebook: HasNotebook), Cfd = prospective });
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, hasCfd: true, hasNotebook: HasNotebook, hasOptimizations: HasOptimizations, hasStudio: HasStudio), Cfd = prospective });
             cfdCandidates.Add(candidate!);
             encodedEnvelopeBytes = bytes;
             return true;
@@ -4123,6 +4134,67 @@ public sealed class AuthoringSession : IDisposable
     }
     #endregion
 
+    #region CFD Studio v2
+    StudioSessionRecord? studioSession;
+
+    private bool HasStudio => studioSession is not null;
+
+    private StudioSessionRecord? StudioOrNull() => studioSession;
+
+    private void LoadStudio(StudioSessionRecord? loaded)
+    {
+        studioSession = loaded;
+    }
+
+    /// <summary>Returns the current CFD Studio v2 session record (in-memory or persisted), or null.</summary>
+    public StudioSessionRecord? ReadStudioSession() => Run("read-studio-session", () =>
+    {
+        lock (sync)
+        {
+            Guard.Require(!closed, "DOC-CLOSED");
+            return studioSession;
+        }
+    });
+
+    /// <summary>Validates and records a <see cref="StudioSessionRecord"/> into <c>Envelope.Studio</c> (ADR-0015).</summary>
+    public StudioSessionRecord RecordStudioSession(StudioSessionRecord sessionRecord) => Run("record-studio-session", () =>
+    {
+        ArgumentNullException.ThrowIfNull(sessionRecord);
+        lock (sync)
+        {
+            Guard.Require(!closed, "DOC-CLOSED");
+            StudioRecords.CheckStore(sessionRecord, AcceptedExists, AcceptedSurfaceHash);
+            if (current is not null)
+            {
+                int bytes = PreflightWithPinReport("record-studio-session",
+                    EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations, hasStudio: true), Studio = sessionRecord });
+                studioSession = sessionRecord;
+                encodedEnvelopeBytes = bytes;
+            }
+            else
+            {
+                studioSession = sessionRecord;
+                InvalidateEnvelopeSize();
+            }
+            return studioSession;
+        }
+    });
+
+    /// <summary>Normal-path zero-PII telemetry entry for <c>studio.*</c> events (ADR-0015, IO1–IO12). Closed session drops.</summary>
+    public void RecordStudio(StudioTelemetry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        Guard.Require(entry.Operation.StartsWith("studio.", StringComparison.Ordinal), "DSL-RANGE");
+        lock (sync)
+        {
+            if (closed) return;
+            if (events.Count == 256) events.Dequeue();
+            events.Enqueue(new SessionEvent(eventSequence++, entry.Operation, entry.Outcome, entry.DurationMs, null, null, trace.Value,
+                null, null, sources.Count, accepted.Count, entry.Operation) { Studio = entry });
+        }
+    }
+    #endregion
+
     #region Wave 13B AI-Guided Design Notebook
     NotebookSessionRecord? notebookSession;
 
@@ -4163,7 +4235,7 @@ public sealed class AuthoringSession : IDisposable
             if (current is not null)
             {
                 int bytes = PreflightWithPinReport("record-notebook-session",
-                    EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, hasNotebook: true), Notebook = sessionRecord });
+                    EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, hasNotebook: true, hasOptimizations: HasOptimizations, hasStudio: HasStudio), Notebook = sessionRecord });
                 notebookSession = sessionRecord;
                 encodedEnvelopeBytes = bytes;
             }
@@ -4369,7 +4441,7 @@ public sealed class AuthoringSession : IDisposable
                 id => nextSetup.GoalStates.Any(g => g.GoalStateId == id));
 
             var prospective = new Envelope(
-                RunRecord.Format(runs.Count, experiments.Count, hasSetup: true, hasCfd: HasCfd, hasNotebook: true, hasOptimizations: HasOptimizations),
+                RunRecord.Format(runs.Count, experiments.Count, hasSetup: true, hasCfd: HasCfd, hasNotebook: true, hasOptimizations: HasOptimizations, hasStudio: HasStudio),
                 projectId,
                 nextSources.ToArray(),
                 nextDesigns.ToArray(),
@@ -4382,7 +4454,8 @@ public sealed class AuthoringSession : IDisposable
                 Setup = nextSetup,
                 Cfd = CfdOrNull(),
                 Notebook = nextNotebook,
-                Optimizations = OptimizationsOrNull()
+                Optimizations = OptimizationsOrNull(),
+                Studio = StudioOrNull()
             };
             int bytes = PreflightWithPinReport("notebook.handoff", prospective);
 
@@ -4459,7 +4532,7 @@ public sealed class AuthoringSession : IDisposable
             OptimizationExperiment[] prospective = [.. optimizations, experiment!];
             OptimizationRecords.Check(prospective, AcceptedExists, AcceptedSurfaceHash);
             int bytes = PreflightWithPinReport("record-optimization",
-                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, hasOptimizations: true), Optimizations = prospective });
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, hasOptimizations: true, hasStudio: HasStudio), Optimizations = prospective });
             optimizations.Add(experiment!);
             encodedEnvelopeBytes = bytes;
             return true;
@@ -4481,7 +4554,7 @@ public sealed class AuthoringSession : IDisposable
             prospective[idx] = updated;
             OptimizationRecords.Check(prospective, AcceptedExists, AcceptedSurfaceHash);
             int bytes = PreflightWithPinReport("append-optimization-event",
-                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, hasOptimizations: true), Optimizations = prospective });
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, hasOptimizations: true, hasStudio: HasStudio), Optimizations = prospective });
             optimizations[idx] = updated;
             encodedEnvelopeBytes = bytes;
             return true;
@@ -4503,7 +4576,7 @@ public sealed class AuthoringSession : IDisposable
             prospective[idx] = updated;
             OptimizationRecords.Check(prospective, AcceptedExists, AcceptedSurfaceHash);
             int bytes = PreflightWithPinReport("record-optimization-eval",
-                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, hasOptimizations: true), Optimizations = prospective });
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, hasOptimizations: true, hasStudio: HasStudio), Optimizations = prospective });
             optimizations[idx] = updated;
             encodedEnvelopeBytes = bytes;
             return true;
@@ -4525,7 +4598,7 @@ public sealed class AuthoringSession : IDisposable
             prospective[idx] = updated;
             OptimizationRecords.Check(prospective, AcceptedExists, AcceptedSurfaceHash);
             int bytes = PreflightWithPinReport("record-optimization-candidates",
-                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, hasOptimizations: true), Optimizations = prospective });
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, hasOptimizations: true, hasStudio: HasStudio), Optimizations = prospective });
             optimizations[idx] = updated;
             encodedEnvelopeBytes = bytes;
             return true;
@@ -4600,7 +4673,7 @@ public sealed class AuthoringSession : IDisposable
                 });
 
             var prospective = new Envelope(
-                RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, hasOptimizations: true),
+                RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, hasOptimizations: true, hasStudio: HasStudio),
                 projectId,
                 nextSources.ToArray(),
                 nextDesigns.ToArray(),
@@ -4613,7 +4686,8 @@ public sealed class AuthoringSession : IDisposable
                 Setup = SetupOrNull(),
                 Cfd = CfdOrNull(),
                 Notebook = NotebookOrNull(),
-                Optimizations = nextOpts
+                Optimizations = nextOpts,
+                Studio = StudioOrNull()
             };
             int bytes = PreflightWithPinReport("optimize.accept", prospective);
 
@@ -4752,8 +4826,8 @@ public static class NativeProject
         try
         {
             using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 32 }); var root = doc.RootElement;
-            // Complete cfdw-project-2 optional admission (Ruling 271, Ruling 272, Wave 10, Wave 13B, Wave 14): ["analysis", "setup", "experiments", "cfd", "notebook", "optimizations"].
-            Exact(root, ["format", "projectId", "sources", "designs", "accepted", "cursors", "recovery"], ["analysis", "setup", "experiments", "cfd", "notebook", "optimizations"]);
+            // Complete cfdw-project-2 optional admission (Ruling 271, Ruling 272, Wave 10, Wave 13B, Wave 14, ADR-0015): ["analysis", "setup", "experiments", "cfd", "notebook", "optimizations", "studio"].
+            Exact(root, ["format", "projectId", "sources", "designs", "accepted", "cursors", "recovery"], ["analysis", "setup", "experiments", "cfd", "notebook", "optimizations", "studio"]);
             string? format = root.GetProperty("format").GetString();
             Guard.Require(format is "cfdw-project-1" or "cfdw-project-2", "DOC-VERSION");
             int runCount = 0;
@@ -4815,7 +4889,21 @@ public static class NativeProject
             {
                 Guard.Require(optElement.ValueKind == JsonValueKind.Array && optElement.GetArrayLength() > 0, "DOC-SCHEMA");
             }
-            Guard.Require(format == RunRecord.Format(runCount, experimentCount, hasSetup, hasCfd, hasNotebook, hasOptimizations), "DOC-SCHEMA");
+            bool hasStudio = root.TryGetProperty("studio", out var studioElement);
+            if (hasStudio)
+            {
+                Exact(studioElement, "sessionId", "title", "createdUtc", "foilReqs", "simReqs", "turns", "proofFacts", "contentHash");
+                Guard.Require(studioElement.GetProperty("foilReqs").ValueKind == JsonValueKind.Array &&
+                              studioElement.GetProperty("simReqs").ValueKind == JsonValueKind.Array &&
+                              studioElement.GetProperty("turns").ValueKind == JsonValueKind.Array &&
+                              studioElement.GetProperty("proofFacts").ValueKind == JsonValueKind.Array, "DOC-SCHEMA");
+                int studioCount = studioElement.GetProperty("foilReqs").GetArrayLength()
+                    + studioElement.GetProperty("simReqs").GetArrayLength()
+                    + studioElement.GetProperty("turns").GetArrayLength()
+                    + studioElement.GetProperty("proofFacts").GetArrayLength();
+                Guard.Require(studioCount > 0, "DOC-SCHEMA");
+            }
+            Guard.Require(format == RunRecord.Format(runCount, experimentCount, hasSetup, hasCfd, hasNotebook, hasOptimizations, hasStudio), "DOC-SCHEMA");
             foreach (var s in root.GetProperty("sources").EnumerateArray()) Exact(s, "id", "utf8Base64Chunks");
             foreach (var d in root.GetProperty("designs").EnumerateArray()) Exact(d, "id", "parent", "surfaceHash", "evaluator");
             foreach (var a in root.GetProperty("accepted").EnumerateArray())
@@ -4897,6 +4985,8 @@ public static class NativeProject
         },
         // Wave 14 Area 4 Optimization accepted candidate receipt (docs/design/local-optimization.md §2).
         "optimize-candidate" => edit.Curve is null && edit.Rule is null && optCandidateExists is not null && optCandidateExists(edit.VertexId),
+        // Guided assistant & CFD Studio planned edits committed via CommitAssistantEdit (FR-002, ADR-0015).
+        "assistant-edit" => edit.Curve is null && edit.Rule is null && edit.VertexId == "",
         _ => false
     };
     static bool ProfileNamed(Definition definition, string name) => definition.Profiles.Any(profile => profile.Name == name);
@@ -4975,6 +5065,13 @@ public static class NativeProject
         {
             OptimizationRecords.Check(
                 e.Optimizations,
+                accepted.ContainsKey,
+                id => accepted.TryGetValue(id, out var row) ? designs[row.DesignId].SurfaceHash : null);
+        }
+        if (e.Studio is not null)
+        {
+            StudioRecords.CheckStore(
+                e.Studio,
                 accepted.ContainsKey,
                 id => accepted.TryGetValue(id, out var row) ? designs[row.DesignId].SurfaceHash : null);
         }
