@@ -263,7 +263,7 @@ BudgetBlock      ::= 'execution' '{'
 
 To eliminate the *"tight, busy collection of text boxes"* failure mode, Part B enforces four structural laws across every state:
 1. **Two continuous planes, never nested card grids:** The window divides cleanly into a **Left CLI Stream (`40%` default, resizable/collapsible `340 px – 55%`)** and a **Right Visual Studio Side Pane (`60%` default)**, separated by a single `1 px` hairline splitter beneath a single `44 px` **Top Precision Toolbar**.
-2. **Typographic stream, not boxed chat cards:** User commands, concise assistant turns, and compact monospace tool receipts (`▸ Foil updated · r3 · 920 mm · AR 10.20 · Deflection 1.03%`) flow down one continuous, generous margin plane (`24 px` horizontal padding, `18 px` vertical rhythm) — **zero bordered boxes around normal turns**. Only an **active interactive gate** (a single pending clarification question or a pending OpenFOAM Run Confirmation) renders as a focused interactive block, and collapses into a 1-line summary receipt once answered!
+2. **Continuous multi-line terminal buffer, not boxed chat cards or detached form inputs:** User multi-line briefs, slash-command batches, concise assistant turns, borderless left-rail inline clarifications (`[1]`–`[3]`), compact monospace tool receipts (`▸ Local hydro + 1D beam · r3 · L/D 25.4 · V_crit 28.3 kn · 1g flex 1.03%`), and **the live active tail prompt (`r3 ❯`)** all flow down **one continuous buffer plane** (`26 px` horizontal padding, `16 px` inter-turn vertical rhythm) — **zero 4-sided card boxes around turns, clarifications, or the active text prompt**. Clicking empty buffer space focuses the tail prompt; `Shift+Enter`, trailing `\`, and multi-line paste grow the prompt seamlessly in-place with a `2 px` left continuation rail.
 3. **One visual focal point in the Side Pane at a time:** The Side Pane never stacks KPI tiles, DSL code blocks, multiple charts, and warning banners vertically. Instead, a minimal floating **Lens Segmented Bar** (`Foil` · `Polars` · `Sim` · `Flow` · `Verdict`) selects **one spacious primary view**, accompanied by a single slim bottom **Readout & Scrubber Strip** (`36 px`) where hovering or focusing any metric opens a **Contextual Precision Tooltip** carrying full provenance, equations, and disclosures.
 4. **Complementary `Manual Workbench` toggle (`Studio ⇄ Manual Workbench`):** A dedicated segmented switch in the Top Precision Toolbar flips instantaneously between **Studio** (primary conversational/flow loop) and **Manual Workbench** (the 7-area precision CAD/Sweep/Export layout) over the live model.
 
@@ -276,15 +276,15 @@ CFD-Workbench Window (Windows x64 / ARM64)
 │   ├── Quiet Proof Summary Indicator ("● All 5 proof gates settled" / "● OpenFOAM out of date · r4") [Tooltip: full P1-P5 gate list]
 │   └── Workspace Switch: [ Studio (Primary) | Manual Workbench (7-Area) ] (Ctrl+\) + Settings Gear + Side-Pane Maximize Toggle
 │
-├── Left Plane: CLI Stream & Command Bar (continuous surface, zero card clutter)
-│   ├── Scrollable Typographic Transcript
-│   │   ├── User Utterances / Slash Commands (clean left indent, no border box)
-│   │   ├── Collapsible 1-Line Deterministic Receipts ("▸ Local solve · L/D 25.4 · V_crit 28.3 kn · Flex 1.03%  [Details]")
-│   │   ├── Active Single-Question Clarification Prompt (at most 1 live; collapses to 1 line once answered)
-│   │   └── 3-Part Grounded Assessment Narrative (Intent Recap · Qualitative + Quantitative Met vs. Gap · Ranked 1-Click Next Steps)
-│   └── Bottom Anchored Command Zone
-│       ├── Whisper-Quiet Contextual Suggestion Row (max 3 text-pill chips, 0 LLM tokens, hides while typing)
-│       └── Monospace-Accented Command Input (`>` prompt, `/` command popover, `Inspect Prompt` eye icon, `Run` button)
+├── Left Plane: Continuous Multi-Line Terminal Session Stream (zero input boxes, zero card borders)
+│   ├── Unified Scrollable Session Buffer (click empty buffer space to focus active tail prompt)
+│   │   ├── Monospace Session Header (empty/first-run state — zero welcome card box)
+│   │   ├── Past User Prompts & Multi-Command Batches (`rN ❯` prefix, `pre-wrap` + `2 px` multi-line continuation rail)
+│   │   ├── Collapsible 1-Line Deterministic Receipts ("▸ Local hydro + 1D beam · L/D 25.4 · V_crit 28.3 kn · 1g flex 1.03%")
+│   │   ├── Borderless Left-Rail Inline Decision / Grill Block (`[1]..[3]` selectable via prompt or click; collapses on answer)
+│   │   ├── 3-Part Grounded Assessment Narrative (Intent Recap · Qualitative + Quantitative Met vs. Gap · Ranked 1-Click Next Steps)
+│   │   └── Live Inline Tail Prompt (`rN ❯` + chromeless auto-growing multi-line editor, `Shift+Enter` / `\` newline, smart `↑`/`↓` shell history, `Tab` `/` completion, quiet inline suggestions)
+│   └── Slim Terminal Keybinding & Buffer Status Strip (26 px hairline: line/char readout + `Enter run · Shift+Enter newline · ↑↓ history · / commands` + quiet `Inspect` & `↵ Run` actions)
 │
 └── Right Plane: Adaptive Side Pane (graphite #17272c scientific canvas — 1 focal view at a time)
     ├── Floating Top-Left Lens Switcher (with integrated proof dots): [ Foil | Polars | Sim | Flow | Verdict ]

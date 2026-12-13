@@ -118,7 +118,7 @@ html, body {
   font: 14px/1.5 var(--font-ui);
   -webkit-font-smoothing: antialiased;
 }
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 code, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums lining-nums; }
 
 button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible {
@@ -245,19 +245,38 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
 
 .cli-plane {
   display: flex; flex-direction: column; min-height: 0; min-width: 0;
-  background: var(--bg); border-right: 1px solid var(--hairline);
+  background: var(--bg); border-right: 1px solid var(--hairline); position: relative;
 }
 .cli-scroll {
-  flex: 1; overflow-y: auto; padding: 24px 28px 16px;
-  display: flex; flex-direction: column; gap: 20px;
+  flex: 1; overflow-y: auto; padding: 20px 26px 28px;
+  display: flex; flex-direction: column; gap: 0; cursor: text;
 }
+.cli-history {
+  display: flex; flex-direction: column; gap: 16px; cursor: default;
+}
+.session-banner {
+  font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-mute);
+  line-height: 1.55; padding-bottom: 4px;
+}
+.session-banner strong { color: var(--ink); font-weight: 600; }
 .turn-user {
-  display: flex; gap: 10px; align-items: baseline;
-  font-size: 14px; font-weight: 500; color: var(--ink); max-width: 62ch;
+  display: grid; grid-template-columns: auto 1fr; column-gap: 9px; align-items: start;
+  font-family: var(--font-mono); font-size: 13px; line-height: 1.55;
+  color: var(--ink); max-width: 66ch;
+}
+.prompt-ctx {
+  font-family: var(--font-mono); font-size: 12.5px; color: var(--ink-mute);
+  user-select: none; white-space: nowrap; line-height: 1.6;
 }
 .prompt-glyph {
   font-family: var(--font-mono); font-weight: 700; color: var(--primary);
   user-select: none; flex-shrink: 0;
+}
+.turn-user-body {
+  white-space: pre-wrap; word-break: break-word; color: var(--ink); font-weight: 500;
+}
+.turn-user-body.multiline {
+  padding-left: 10px; border-left: 2px solid var(--hairline);
 }
 .turn-prose {
   padding-left: 18px; font-size: 13.5px; line-height: 1.56;
@@ -299,10 +318,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
 }
 
 /* Whisper-Quiet 1-Line Collapsible Receipts */
-.receipt-block { padding-left: 18px; max-width: 62ch; }
+.receipt-block { padding-left: 18px; max-width: 64ch; }
 .receipt-toggle {
   display: inline-flex; align-items: center; gap: 7px;
-  background: transparent; border: 0; padding: 3px 6px; margin-left: -6px;
+  background: transparent; border: 0; padding: 2px 6px; margin-left: -6px;
   border-radius: var(--r-sm); cursor: pointer; text-align: left;
   font-family: var(--font-mono); font-size: 12px; color: var(--ink-mute);
   min-height: 26px; max-width: 100%;
@@ -311,89 +330,147 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
 .receipt-chevron { font-size: 10px; transition: transform var(--ease); display: inline-block; }
 .receipt-block.open .receipt-chevron { transform: rotate(90deg); }
 .receipt-detail {
-  display: none; margin-top: 6px; padding: 6px 0 4px 15px;
+  display: none; margin-top: 4px; padding: 4px 0 4px 15px;
   border-left: 1px solid var(--hairline);
   font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-mute);
   line-height: 1.6;
 }
 .receipt-block.open .receipt-detail { display: block; }
 
-/* Single Active Focal Decision Block */
-.focal-gate {
-  margin-left: 18px; padding: 14px 16px; max-width: 60ch;
-  background: var(--surface); border: 1px solid var(--hairline);
-  border-radius: var(--r-md);
+/* Borderless Left-Rail Inline CLI Decision / Grill Prompts (Zero Box Cards) */
+.inline-gate {
+  margin-left: 18px; padding: 2px 0 2px 13px; max-width: 62ch;
+  border-left: 2px solid var(--primary); background: transparent;
 }
-.focal-gate.warn-gate { border-color: var(--warning); }
-.focal-gate.err-gate { border-color: var(--danger); }
+.inline-gate.warn-gate { border-left-color: var(--warning); }
+.inline-gate.err-gate { border-left-color: var(--danger); }
 .gate-kicker {
-  font-size: 11px; font-weight: 600; text-transform: uppercase;
-  letter-spacing: 0.05em; color: var(--ink-mute); margin-bottom: 4px;
+  font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-mute); margin-bottom: 3px;
 }
-.gate-question { font-size: 13.5px; font-weight: 600; margin-bottom: 6px; color: var(--ink); }
-.gate-context { font-size: 12.5px; color: var(--ink-mute); margin-bottom: 12px; line-height: 1.45; }
-.gate-choices { display: flex; flex-direction: column; gap: 6px; }
-.choice-btn {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  width: 100%; text-align: left; padding: 8px 11px; min-height: 34px;
-  background: var(--bg); border: 1px solid var(--hairline);
-  border-radius: var(--r-sm); cursor: pointer; font-size: 12.5px;
-  transition: border-color var(--ease), background var(--ease);
+.gate-question { font-size: 13.5px; font-weight: 600; margin-bottom: 5px; color: var(--ink); }
+.gate-context { font-size: 12.5px; color: var(--ink-mute); margin-bottom: 9px; line-height: 1.48; }
+.gate-choices { display: flex; flex-direction: column; gap: 3px; }
+.choice-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  width: 100%; text-align: left; padding: 5px 8px; min-height: 28px; margin-left: -8px;
+  background: transparent; border: 0; border-radius: var(--r-sm);
+  cursor: pointer; font-size: 12.5px; color: var(--ink);
+  transition: background var(--ease);
 }
-.choice-btn:hover { border-color: var(--primary); background: var(--selection); }
-.choice-tag { font-family: var(--font-mono); font-size: 11px; color: var(--primary); white-space: nowrap; }
+.choice-row:hover { background: var(--surface-soft); }
+.choice-idx {
+  font-family: var(--font-mono); font-size: 12px; font-weight: 600;
+  color: var(--primary); margin-right: 7px; flex-shrink: 0;
+}
+.choice-tag { font-family: var(--font-mono); font-size: 11px; color: var(--ink-mute); white-space: nowrap; }
 .inline-action-link {
   display: inline-flex; align-items: center; gap: 5px;
-  background: transparent; border: 1px solid var(--hairline);
+  background: transparent; border: 1px solid var(--control-line);
   border-radius: var(--r-pill); padding: 3px 10px; min-height: 26px;
   font-family: var(--font-mono); font-size: 11.5px; color: var(--primary);
   cursor: pointer; margin-top: 6px; margin-right: 6px;
 }
 .inline-action-link:hover { border-color: var(--primary); background: var(--selection); }
 
-/* Bottom Anchored Command Bar */
-.cli-composer { padding: 10px 24px 16px; background: var(--bg); flex-shrink: 0; position: relative; }
-.suggestion-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+/* Live Inline Tail Prompt — Continuous Multi-Line Terminal Buffer (Zero Text-Box Chrome) */
+.cli-live-tail {
+  margin-top: 16px; position: relative; cursor: text;
+  padding-left: 10px; margin-left: -13px;
+  border-left: 3px solid transparent;
+  transition: border-color var(--ease);
+}
+.cli-live-tail.is-multiline:not(:focus-within) {
+  border-left: 1px dashed var(--control-line);
+  padding-left: 12px;
+}
+.cli-live-tail:focus-within {
+  border-left: 3px solid var(--focus-ring);
+  padding-left: 10px;
+}
+.cli-live-tail:focus-within .prompt-ctx {
+  color: var(--ink); font-weight: 600;
+  text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: 3px;
+}
+.cli-prompt-line {
+  display: grid; grid-template-columns: auto 1fr; column-gap: 9px; align-items: start;
+}
+.cli-textarea {
+  width: 100%; min-width: 0; min-height: 24px; max-height: 240px;
+  background: transparent; border: 0; outline: none; resize: none;
+  padding: 0; margin: 0; overflow-y: auto;
+  font-family: var(--font-mono); font-size: 13px; line-height: 1.6;
+  color: var(--ink); caret-color: var(--primary);
+}
+.cli-textarea::placeholder {
+  color: var(--ink-mute); font-family: var(--font-mono); opacity: 1;
+}
+.cli-textarea:focus-visible { outline: none; }
+
+.suggestion-row {
+  display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; padding-left: 2px;
+}
 .suggestion-row.hidden { display: none; }
 .suggest-pill {
-  background: transparent; border: 1px solid var(--hairline);
-  border-radius: var(--r-pill); padding: 3px 10px; height: 26px;
-  font-size: 12px; color: var(--ink-mute); cursor: pointer;
+  background: transparent; border: 0; border-bottom: 1px dashed var(--control-line);
+  padding: 2px 4px; min-height: 24px;
+  font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-mute); cursor: pointer;
 }
-.suggest-pill:hover { color: var(--ink); border-color: var(--control-line); background: var(--surface); }
+.suggest-pill:hover { color: var(--primary); border-bottom-color: var(--primary); }
 
-.input-shell {
-  display: flex; align-items: center; gap: 8px;
-  background: var(--surface); border: 1px solid var(--control-line);
-  border-radius: var(--r-md); padding: 4px 6px 4px 12px; min-height: 40px;
+/* Inline Anchored Slash-Command Completion List (role="menu" + Arrow Up/Down + Tab) */
+.cmd-palette {
+  margin-top: 6px; padding: 4px 0 4px 10px;
+  border-left: 3px solid var(--primary);
+  background: var(--surface-soft); border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  display: none; max-width: 60ch;
 }
-.input-shell:focus-within { border-color: var(--primary); }
-.cli-input {
-  flex: 1; min-width: 0; background: transparent; border: 0; outline: none;
-  font-family: var(--font-mono); font-size: 13px; color: var(--ink); height: 30px;
+.cmd-palette.open { display: block; }
+.cmd-row {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  width: 100%; background: transparent; border: 0; padding: 4px 8px; min-height: 28px;
+  border-radius: var(--r-sm); cursor: pointer; text-align: left; font-size: 12px;
 }
-.cli-input::placeholder { color: var(--ink-mute); font-family: var(--font-ui); }
+.cmd-row:hover, .cmd-row.focused { background: var(--selection); }
+.cmd-verb { font-family: var(--font-mono); color: var(--primary); font-weight: 600; white-space: nowrap; }
+.cmd-hint { color: var(--ink-mute); font-size: 11.5px; text-align: right; }
+
+/* Scroll-to-Active-Prompt Indicator (only when scrolled up into history) */
+.jump-tail-pill {
+  position: absolute; right: 18px; bottom: 36px; display: none; z-index: 20;
+  background: var(--surface); color: var(--primary);
+  border: 1px solid var(--control-line); border-radius: var(--r-pill);
+  padding: 2px 10px; min-height: 26px; font-family: var(--font-mono); font-size: 11.5px;
+  cursor: pointer;
+}
+.jump-tail-pill.visible { display: inline-flex; align-items: center; gap: 5px; }
+
+/* Slim 26 px Terminal Keybinding & Buffer Status Strip */
+.cli-statusbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 0 14px; min-height: 26px; flex-shrink: 0;
+  background: var(--bg); border-top: 1px solid var(--hairline);
+  font-family: var(--font-mono); font-size: 11px; color: var(--ink-mute);
+}
+.cli-status-hints {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cli-status-actions {
+  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+}
+.term-act-btn {
+  background: transparent; border: 0; border-radius: var(--r-sm);
+  padding: 0 7px; min-height: 24px; cursor: pointer;
+  font-family: var(--font-mono); font-size: 11px; color: var(--ink-mute);
+}
+.term-act-btn:hover { color: var(--ink); background: var(--surface-soft); }
+.term-act-btn.run-link { color: var(--primary); font-weight: 600; }
+
 .run-btn {
   background: var(--primary); color: var(--on-primary); border: 0;
   border-radius: 6px; padding: 0 12px; height: 30px;
   font-size: 12.5px; font-weight: 600; cursor: pointer;
 }
-
-/* Slash-Command Menu (role="menu" + Arrow Up/Down operable) */
-.cmd-palette {
-  position: absolute; left: 24px; right: 24px; bottom: calc(100% - 4px);
-  background: var(--surface); border: 1px solid var(--control-line);
-  border-radius: var(--r-md); padding: 6px; display: none; z-index: 30;
-}
-.cmd-palette.open { display: block; }
-.cmd-row {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px;
-  width: 100%; background: transparent; border: 0; padding: 6px 10px; min-height: 30px;
-  border-radius: var(--r-sm); cursor: pointer; text-align: left; font-size: 12.5px;
-}
-.cmd-row:hover, .cmd-row.focused { background: var(--selection); }
-.cmd-verb { font-family: var(--font-mono); color: var(--primary); font-weight: 600; }
-.cmd-hint { color: var(--ink-mute); font-size: 12px; }
 
 /* ==========================================================================
    Right Plane: Spacious Single-Focus Graphite Side Pane (Invariant Viewport Tokens)
@@ -754,40 +831,51 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
       <!-- PRIMARY STUDIO SPLIT -->
       <main id="studio-split" class="studio-split">
 
-        <!-- Left Plane: Continuous Borderless CLI Stream -->
-        <section class="cli-plane" aria-label="CFD Studio Command Stream">
-          <div id="cli-scroll" class="cli-scroll" aria-live="polite"></div>
+        <!-- Left Plane: Continuous Multi-Line Terminal Session Stream (Zero Input Boxes) -->
+        <section class="cli-plane" aria-label="CFD Studio Terminal Session">
+          <div id="cli-scroll" class="cli-scroll" onclick="onBufferClick(event)" onscroll="onBufferScroll()">
+            <div id="cli-history" class="cli-history" aria-live="polite"></div>
 
-          <div class="cli-composer">
-            <div id="suggestion-row" class="suggestion-row" aria-label="Suggested commands"></div>
+            <!-- Live Inline Tail Prompt inside the same continuous buffer -->
+            <div id="cli-live-tail" class="cli-live-tail">
+              <div class="cli-prompt-line">
+                <span class="prompt-ctx"><span id="prompt-rev-tag">r3</span> <span class="prompt-glyph">&#10095;</span></span>
+                <textarea id="cli-input" class="cli-textarea" rows="1" spellcheck="false"
+                  placeholder="Write a multi-line brief or /command (Shift+Enter newline, Enter run)…"
+                  aria-label="Terminal prompt or multi-line design brief"
+                  oninput="onComposerInput(this.value)"
+                  onkeydown="onComposerKey(event)"></textarea>
+              </div>
 
-            <div id="cmd-palette" class="cmd-palette" role="menu" aria-label="Slash commands">
-              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/edit washout -1.8')"><span class="cmd-verb">/edit washout -1.8</span><span class="cmd-hint">Ease outer tip washout to clear trailing-edge reversal</span></button>
-              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/edit area 855')"><span class="cmd-verb">/edit area 855</span><span class="cmd-hint">Expand wing area to 855.0 cm2 for earlier 10.7 kn takeoff</span></button>
-              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/edit tc 11.6')"><span class="cmd-verb">/edit tc 11.6</span><span class="cmd-hint">Increase root thickness to 11.6% for stiffer bending EI</span></button>
-              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/edit tip 26')"><span class="cmd-verb">/edit tip 26</span><span class="cmd-hint">Round leading tip corner to 26.0 mm</span></button>
-              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/slice 0.91')"><span class="cmd-verb">/slice 0.91</span><span class="cmd-hint">Move 3D section slice plane to outer tip station (eta = +0.91)</span></button>
-              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/tweak')"><span class="cmd-verb">/tweak</span><span class="cmd-hint">Toggle inline precision handles on the Foil viewport</span></button>
-              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/solve')"><span class="cmd-verb">/solve</span><span class="cmd-hint">Review or launch WSL2 OpenFOAM verification</span></button>
-              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/flow')"><span class="cmd-verb">/flow</span><span class="cmd-hint">Focus native 3D Flow Diagnostics side pane</span></button>
-              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/undo')"><span class="cmd-verb">/undo</span><span class="cmd-hint">Undo last CLI or Manual Workbench edit</span></button>
+              <div id="cmd-palette" class="cmd-palette" role="menu" aria-label="Slash commands">
+                <button type="button" tabindex="-1" class="cmd-row" role="menuitem" data-cmd="/edit washout -1.8" onclick="completeCurrentLine(this.getAttribute('data-cmd'))"><span class="cmd-verb">/edit washout -1.8</span><span class="cmd-hint">Ease outer tip washout to clear shear reversal</span></button>
+                <button type="button" tabindex="-1" class="cmd-row" role="menuitem" data-cmd="/edit area 855" onclick="completeCurrentLine(this.getAttribute('data-cmd'))"><span class="cmd-verb">/edit area 855</span><span class="cmd-hint">Expand wing area to 855.0 cm2 for 10.7 kn takeoff</span></button>
+                <button type="button" tabindex="-1" class="cmd-row" role="menuitem" data-cmd="/edit tc 11.6" onclick="completeCurrentLine(this.getAttribute('data-cmd'))"><span class="cmd-verb">/edit tc 11.6</span><span class="cmd-hint">Increase root thickness to 11.6% for higher EI</span></button>
+                <button type="button" tabindex="-1" class="cmd-row" role="menuitem" data-cmd="/edit tip 26" onclick="completeCurrentLine(this.getAttribute('data-cmd'))"><span class="cmd-verb">/edit tip 26</span><span class="cmd-hint">Round leading tip corner to 26.0 mm</span></button>
+                <button type="button" tabindex="-1" class="cmd-row" role="menuitem" data-cmd="/slice 0.91" onclick="completeCurrentLine(this.getAttribute('data-cmd'))"><span class="cmd-verb">/slice 0.91</span><span class="cmd-hint">Move 3D section slice plane to eta = +0.91</span></button>
+                <button type="button" tabindex="-1" class="cmd-row" role="menuitem" data-cmd="/tweak" onclick="completeCurrentLine(this.getAttribute('data-cmd'))"><span class="cmd-verb">/tweak</span><span class="cmd-hint">Toggle inline precision handles on Foil view</span></button>
+                <button type="button" tabindex="-1" class="cmd-row" role="menuitem" data-cmd="/solve" onclick="completeCurrentLine(this.getAttribute('data-cmd'))"><span class="cmd-verb">/solve</span><span class="cmd-hint">Configure or launch WSL2 OpenFOAM verification</span></button>
+                <button type="button" tabindex="-1" class="cmd-row" role="menuitem" data-cmd="/flow" onclick="completeCurrentLine(this.getAttribute('data-cmd'))"><span class="cmd-verb">/flow</span><span class="cmd-hint">Focus native 3D Flow Diagnostics side pane</span></button>
+                <button type="button" tabindex="-1" class="cmd-row" role="menuitem" data-cmd="/undo" onclick="completeCurrentLine(this.getAttribute('data-cmd'))"><span class="cmd-verb">/undo</span><span class="cmd-hint">Undo last CLI or Manual Workbench edit</span></button>
+              </div>
+
+              <div id="suggestion-row" class="suggestion-row" aria-label="Suggested commands"></div>
             </div>
+          </div>
 
-            <div class="input-shell">
-              <span class="prompt-glyph">&rsaquo;</span>
-              <input id="cli-input" class="cli-input" type="text"
-                placeholder="Describe a change or type / for commands…"
-                aria-label="Command or design instruction"
-                oninput="onComposerInput(this.value)"
-                onkeydown="onComposerKey(event)">
-              <button id="btn-preview-prompt" class="quiet-btn" onclick="openPayloadModal(this)"
+          <button id="jump-tail-btn" type="button" class="jump-tail-pill" onclick="scrollToPromptTail()">&#8595; Active prompt</button>
+
+          <footer class="cli-statusbar" aria-label="Terminal prompt keybindings and actions">
+            <span id="cli-status-hints" class="cli-status-hints">Enter run &middot; Shift+Enter newline &middot; \ continue &middot; &uarr;&darr; history &middot; / commands</span>
+            <div class="cli-status-actions">
+              <button id="btn-preview-prompt" type="button" class="term-act-btn" onclick="openPayloadModal(this)"
                 aria-label="Preview outgoing prompt"
                 data-tt-title="Preview Outgoing Prompt"
                 data-tt-body="Inspect the exact redacted UTF-8 text, byte count, and SHA-256 digest before sending to your model endpoint."
-                onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">&#9673;</button>
-              <button class="run-btn" onclick="submitCli()">Run</button>
+                onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">Inspect</button>
+              <button type="button" class="term-act-btn run-link" onclick="submitCli()" aria-label="Execute active prompt">&crarr; Run</button>
             </div>
-          </div>
+          </footer>
         </section>
 
         <!-- Right Plane: Single-Focus Scientific Side Pane -->
@@ -972,7 +1060,16 @@ const app = {
   redoStack: [],
   cfdStale: false,
   openReceipts: {},
-  extraEvents: []
+  extraEvents: [],
+  cmdHistory: [
+    '90 kg wave-riding foil, span <= 950 mm\n- prioritize roll stiffness (high-modulus carbon spar)\n- early low-end takeoff <= 10.8 kn + 25 kn cavitation floor',
+    '/edit washout -1.8\n/edit tip 26\n/slice 0.91',
+    '/solve'
+  ],
+  historyIdx: -1,
+  draftStash: '',
+  escStash: '',
+  lastRefusal: null
 };
 
 if (prefersReduced) {
@@ -1013,7 +1110,8 @@ function solveMetrics(f) {
   return { ar, cRootMm: cRoot * 1000, ei, defPct, tipTwistDeg, hc, frH, localNegCp, cfdNegCp, vCritCfd, vCritLoc, ldLoc, ldCfd, takeoffKn, takeoffMet, sepCleared, hash };
 }
 
-function commitFoilMutation(patch, summaryText, sourceKind) {
+function commitFoilMutation(patch, summaryText, sourceKind, promptEcho) {
+  const prevRev = app.foil.rev;
   app.undoStack.push(JSON.parse(JSON.stringify(app.foil)));
   app.redoStack = [];
   Object.assign(app.foil, patch);
@@ -1023,19 +1121,36 @@ function commitFoilMutation(patch, summaryText, sourceKind) {
   const m = solveMetrics(app.foil);
   app.extraEvents.push({
     id: 'ev-' + Date.now() + Math.random(),
+    promptCtx: app.state === 'empty' ? 'new' : ('r' + prevRev),
+    promptText: promptEcho || null,
     summary: `${sourceKind} · r${app.foil.rev} · ${summaryText} · Flex ${m.defPct.toFixed(2)}% · Local V_crit ${m.vCritLoc.toFixed(1)} kn`,
     detail: `Foil hash ${m.hash} · Span ${app.foil.spanMm.toFixed(1)} mm · AR ${m.ar.toFixed(2)} · Root t/c ${app.foil.rootTc.toFixed(1)}% · Tip corner ${app.foil.tipCornerMm.toFixed(1)} mm · Washout ${app.foil.washoutDeg.toFixed(1)} deg\nOpenFOAM run r3 marked out of date — run /solve to re-verify.`
   });
   renderStudio();
 }
 
-function undoMutation() {
-  if (!app.undoStack.length) return;
+function undoMutation(promptEcho) {
+  if (!app.undoStack.length) {
+    if (promptEcho) {
+      app.extraEvents.push({
+        id: 'ev-undo-empty-' + Date.now(),
+        promptCtx: 'r' + app.foil.rev,
+        promptText: promptEcho,
+        summary: `Nothing to undo on r${app.foil.rev}`,
+        detail: `Current revision is already at the session baseline.`
+      });
+      renderStudio();
+    }
+    return;
+  }
+  const prevRev = app.foil.rev;
   app.redoStack.push(JSON.parse(JSON.stringify(app.foil)));
   app.foil = app.undoStack.pop();
   if (!app.undoStack.length) app.cfdStale = false;
   app.extraEvents.push({
     id: 'ev-undo-' + Date.now(),
+    promptCtx: 'r' + prevRev,
+    promptText: promptEcho || null,
     summary: `Reverted to r${app.foil.rev} · Span ${app.foil.spanMm.toFixed(1)} mm · Root t/c ${app.foil.rootTc.toFixed(1)}%`,
     detail: `Restored byte-identical FoilDSL 4.3 snapshot r${app.foil.rev}.`
   });
@@ -1053,8 +1168,9 @@ function redoMutation() {
 /* ==========================================================================
    Harness, Global Keyboard Shortcuts (Escape, Ctrl+\) & Tablist Arrows
    ========================================================================== */
-function applyHarnessState(st) {
+function applyHarnessState(st, keepCustomRefusal) {
   app.state = st;
+  if (!keepCustomRefusal) app.lastRefusal = null;
   app.offline = (st === 'offline');
   app.selectedHotspot = null;
   app.tableMode = false;
@@ -1072,9 +1188,9 @@ function applyHarnessState(st) {
   renderStudio();
 }
 
-function jumpStage(st) {
+function jumpStage(st, keepCustomRefusal) {
   document.getElementById('rh-state').value = st;
-  applyHarnessState(st);
+  applyHarnessState(st, keepCustomRefusal);
 }
 function setViewport(vp) {
   document.getElementById('studio-window').setAttribute('data-vp', vp);
@@ -1120,6 +1236,15 @@ function onLensTabKey(e) {
 }
 
 document.addEventListener('keydown', (e) => {
+  const openModal = document.querySelector('.modal-backdrop.open');
+  if (openModal && e.key === 'Tab') {
+    const focusables = Array.from(openModal.querySelectorAll('button, input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter(el => !el.disabled);
+    if (focusables.length > 0) {
+      const first = focusables[0], last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); return; }
+      if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); return; }
+    }
+  }
   if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
     e.preventDefault();
     setWorkspace(app.workspace === 'studio' ? 'manual' : 'studio');
@@ -1135,11 +1260,24 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ==========================================================================
-   CLI Stream Renderer
+   CLI Terminal Session Stream Renderer (Continuous Buffer, Zero Box Cards)
    ========================================================================== */
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function userTurnHtml(ctxLabel, rawText) {
+  const isMulti = String(rawText).includes('\n');
+  return `
+    <div class="turn-user">
+      <span class="prompt-ctx">${escapeHtml(ctxLabel)} <span class="prompt-glyph">&#10095;</span></span>
+      <div class="turn-user-body ${isMulti ? 'multiline' : ''}">${escapeHtml(rawText)}</div>
+    </div>`;
+}
+
 function toggleReceipt(id) {
   app.openReceipts[id] = !app.openReceipts[id];
-  renderCliStream();
+  renderCliStream(true);
 }
 
 function receiptHtml(id, summary, detail) {
@@ -1154,58 +1292,69 @@ function receiptHtml(id, summary, detail) {
     </div>`;
 }
 
-function renderCliStream() {
-  const el = document.getElementById('cli-scroll');
+function syncPromptPrefix() {
+  const tag = document.getElementById('prompt-rev-tag');
+  if (!tag) return;
+  if (app.state === 'empty') tag.textContent = 'new';
+  else if (app.state === 'clarifying' || app.state === 'sim-confirm') tag.textContent = `r${app.foil.rev} ?`;
+  else tag.textContent = `r${app.foil.rev}`;
+}
+
+function renderCliStream(preserveScroll) {
+  const scroller = document.getElementById('cli-scroll');
+  const el = document.getElementById('cli-history');
+  const nearBottom = (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight) < 90;
   const m = solveMetrics(app.foil);
   const out = [];
 
+  syncPromptPrefix();
+
   if (app.state === 'empty') {
     out.push(`
-      <div class="turn-prose" style="padding-left:0; margin-top:18px;">
-        <p style="font-size:16px; font-weight:600;">Start a hydrofoil design or simulation</p>
-        <p style="color:var(--ink-mute);">Describe riding goals, rider mass, stiffness targets, and speed floors in plain English, or run <code>/seed</code> to open a catalog baseline.</p>
-        <div>
-          <button class="inline-action-link" onclick="jumpStage('clarifying')">Wave wing · high stiffness · 25 kn floor</button>
-          <button class="inline-action-link" onclick="jumpStage('candidate'); runQuickCmd('/edit tc 11.4')">Downwind glide · 920 mm baseline</button>
-        </div>
+      <div class="session-banner">
+        <div><strong>cfd-studio</strong> &middot; FoilDSL 4.3 session &middot; ITTC 15 &deg;C seawater &middot; local deterministic engines ready</div>
+        <div>Type or paste a multi-line riding brief below, press <code>Shift+Enter</code> for new lines, or run a slash command:</div>
       </div>`);
     el.innerHTML = out.join('');
-    renderSuggestions([]);
+    renderSuggestions([
+      ['Paste 3-line wave brief', () => pasteMultilineSample('brief')],
+      ['/seed wingfoil-race', () => { jumpStage('candidate'); }],
+      ['/edit tc 11.4', () => { jumpStage('candidate'); runQuickCmd('/edit tc 11.4'); }]
+    ]);
+    if (!preserveScroll) scroller.scrollTop = scroller.scrollHeight;
     return;
   }
 
-  out.push(`
-    <div class="turn-user">
-      <span class="prompt-glyph">&rsaquo;</span>
-      <span>Prioritize stiffness while creating a wave-riding foil focused on glide, low-end lift, and a 25-knot cavitation threshold for a 90 kg rider, span under 950 mm.</span>
-    </div>`);
+  out.push(userTurnHtml('new',
+    '90 kg wave-riding foil, span <= 950 mm\n- prioritize roll stiffness (high-modulus carbon spar)\n- early low-end lift (<= 10.8 kn) + 25 kn cavitation threshold'));
 
   if (app.state === 'clarifying') {
     out.push(receiptHtml('rc-parse',
       `Parsed targets · 90.0 kg rider (1,050 N) · 15 C seawater · sigma(25 kn) = 1.228`,
       `Span cap <= 950.0 mm · Reference depth 0.45 m (defaulted) · Detected 1 thickness-stiffness tension.`));
     out.push(`
-      <div class="focal-gate">
-        <div class="gate-kicker">Clarify Target · 1 of 1</div>
+      <div class="inline-gate">
+        <div class="gate-kicker">Clarify Target [1/1] &middot; Reply 1-3 or type custom constraints below</div>
         <div class="gate-question">How should we balance wing stiffness against 25-knot cavitation margin?</div>
         <div class="gate-context">At 920 mm span, a thin 9.0% woven layup deflects 3.82% under 1g load (7.64% in a 2g wave drop). Moving to a unidirectional carbon spar at 11.2% root thickness cuts 1g deflection to 1.03% while keeping cavitation inception above 27.5 kn.</div>
         <div class="gate-choices">
-          <button class="choice-btn" onclick="commitFoilMutation({rootTc:11.2, laminateGpa:135}, 'UD 135 GPa spar + 11.2% root t/c', 'Spec'); jumpStage('candidate');">
-            <span><strong>UD carbon spar (135 GPa) · 11.2% root t/c</strong> &mdash; 1.03% 1g flex, 28.3 kn local ceiling</span>
-            <span class="choice-tag">Suggested default</span>
+          <button class="choice-row" onclick="selectClarifyChoice(1)">
+            <span><span class="choice-idx">[1]</span><strong>UD carbon spar (135 GPa) &middot; 11.2% root t/c</strong> &mdash; 1.03% 1g flex, 28.3 kn local ceiling</span>
+            <span class="choice-tag">default</span>
           </button>
-          <button class="choice-btn" onclick="commitFoilMutation({rootTc:12.2, laminateGpa:70}, 'Woven 70 GPa + 12.2% root t/c', 'Spec'); jumpStage('candidate');">
-            <span><strong>Woven carbon (70 GPa) · 12.2% root t/c</strong> &mdash; thicker root, tighter 25 kn margin</span>
+          <button class="choice-row" onclick="selectClarifyChoice(2)">
+            <span><span class="choice-idx">[2]</span><strong>Woven carbon (70 GPa) &middot; 12.2% root t/c</strong> &mdash; thicker root, tighter 25 kn margin</span>
             <span class="choice-tag">1.48% flex</span>
           </button>
-          <button class="choice-btn" onclick="commitFoilMutation({rootTc:9.4, laminateGpa:135}, 'Thin 9.4% root t/c', 'Spec'); jumpStage('candidate');">
-            <span><strong>Thin race profile · 9.4% root t/c</strong> &mdash; maximum speed margin, higher flex</span>
+          <button class="choice-row" onclick="selectClarifyChoice(3)">
+            <span><span class="choice-idx">[3]</span><strong>Thin race profile &middot; 9.4% root t/c</strong> &mdash; wider speed margin, higher flex</span>
             <span class="choice-tag">1.74% flex</span>
           </button>
         </div>
       </div>`);
     el.innerHTML = out.join('');
-    renderSuggestions([['Skip & mark assumed', () => jumpStage('candidate')]]);
+    renderSuggestions([['1 (UD 135 GPa + 11.2%)', () => selectClarifyChoice(1)], ['Skip & mark assumed', () => jumpStage('candidate')]]);
+    if (!preserveScroll && nearBottom) scroller.scrollTop = scroller.scrollHeight;
     return;
   }
 
@@ -1229,38 +1378,52 @@ function renderCliStream() {
   }
 
   if (app.state === 'refused') {
+    const ref = app.lastRefusal || {
+      cmd: '/edit tip 95',
+      kicker: `Geometry Bound Refused · r${app.foil.rev} Unchanged`,
+      title: 'Leading tip corner radius 95.0 mm exceeds available tip chord',
+      detail: 'At 920.0 mm span, the largest leading corner radius that preserves the 5.00 mm minimum flat tip edge is <strong>42.4 mm</strong>. Also withheld one ungrounded assistant sentence that cited an uncomputed stall angle.',
+      repairPatch: { tipCornerMm: 34 },
+      repairSummary: 'Tip corner 34.0 mm (feasible)',
+      repairLabel: 'Use feasible 34.0 mm',
+      keepLabel: `Keep ${app.foil.tipCornerMm.toFixed(1)} mm`
+    };
+    out.push(userTurnHtml('r' + app.foil.rev, ref.cmd));
+    const repairBtnHtml = ref.repairPatch
+      ? `<button class="inline-action-link" onclick="applyRefusalRepair()">${escapeHtml(ref.repairLabel)}</button>`
+      : '';
     out.push(`
-      <div class="turn-user"><span class="prompt-glyph">&rsaquo;</span><span>/edit tip 95</span></div>
-      <div class="focal-gate err-gate">
-        <div class="gate-kicker">Geometry Bound Refused · r${app.foil.rev} Unchanged</div>
-        <div class="gate-question">Leading tip corner radius 95.0 mm exceeds available tip chord</div>
-        <div class="gate-context">At 920.0 mm span, the largest leading corner radius that preserves the 5.00 mm minimum flat tip edge is <strong>42.4 mm</strong>. Also withheld one ungrounded assistant sentence that cited an uncomputed stall angle.</div>
+      <div class="inline-gate err-gate">
+        <div class="gate-kicker">${escapeHtml(ref.kicker)}</div>
+        <div class="gate-question">${escapeHtml(ref.title)}</div>
+        <div class="gate-context">${ref.detail}</div>
         <div>
-          <button class="inline-action-link" onclick="commitFoilMutation({tipCornerMm:34}, 'Tip corner 34.0 mm (feasible)', 'Repair'); jumpStage('candidate');">Use feasible 34.0 mm</button>
-          <button class="inline-action-link" onclick="jumpStage('candidate')">Keep ${app.foil.tipCornerMm.toFixed(1)} mm</button>
+          ${repairBtnHtml}
+          <button class="inline-action-link" onclick="jumpStage('candidate')">${escapeHtml(ref.keepLabel || ('Keep r' + app.foil.rev))}</button>
         </div>
       </div>`);
   }
 
   if (app.state === 'sim-confirm') {
+    out.push(userTurnHtml('r' + app.foil.rev,
+      'Verify two operating points in 3D OpenFOAM:\n1. 25.0 kn steep wave drop (cavitation & tip shear)\n2. 15.0 kn bottom-turn carve (L/D glide)'));
     out.push(`
-      <div class="turn-user"><span class="prompt-glyph">&rsaquo;</span><span>Check steep wave drop cavitation at 25 knots and bottom-turn glide at 15 knots</span></div>
-      <div class="focal-gate">
-        <div class="gate-kicker">Confirm OpenFOAM Run · WSL2 OpenFOAM v2512</div>
+      <div class="inline-gate">
+        <div class="gate-kicker">Confirm OpenFOAM Run &middot; WSL2 OpenFOAM v2512</div>
         <div class="gate-question">Run 2-point steady RANS verification on Wave-920 r${app.foil.rev}?</div>
-        <div class="gate-context">Point 1: <strong>25.0 kn</strong> steep drop (1,050 N trim, 0.45 m depth) · Point 2: <strong>15.0 kn</strong> bottom-turn carve. Structured 1.84M-cell mesh, k-omega SST, wall y+ &le; 1.0, CPU GAMG solver arm. Estimated <strong>~18 min</strong> · <strong>420 MB</strong> local disk.</div>
+        <div class="gate-context">Point 1: <strong>25.0 kn</strong> steep drop (1,050 N trim, 0.45 m depth) &middot; Point 2: <strong>15.0 kn</strong> bottom-turn carve. Structured 1.84M-cell mesh, k-omega SST, wall y+ &le; 1.0, CPU GAMG solver arm. Estimated <strong>~18 min</strong> &middot; <strong>420 MB</strong> local disk.</div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button class="run-btn" onclick="app.cfdStale=false; app.streamIter=240; jumpStage('streaming');">Start Simulation</button>
-          <button class="quiet-btn" style="border-color:var(--hairline);" onclick="jumpStage('candidate')">Adjust Foil First</button>
+          <button class="inline-action-link" onclick="confirmSimChoice(true)">[y] Start Simulation</button>
+          <button class="inline-action-link" onclick="confirmSimChoice(false)">[n] Adjust Foil First</button>
         </div>
       </div>`);
   }
 
   if (app.state === 'streaming') {
     out.push(`
-      <div class="focal-gate warn-gate">
-        <div class="gate-kicker">WSL2 OpenFOAM v2512 · Live In-Situ Stream</div>
-        <div class="gate-question">Point 1 of 2 (25.0 kn steep drop) &mdash; Iteration ${app.streamIter} / 2,000</div>
+      <div class="inline-gate warn-gate">
+        <div class="gate-kicker">WSL2 OpenFOAM v2512 &middot; Live In-Situ Stream</div>
+        <div class="gate-question">Point 1 of 2 (25.0 kn steep drop) &mdash; Iteration <span id="stream-iter-label">${app.streamIter}</span> / 2,000</div>
         <div class="gate-context">Mesh checks passed (1.84M cells, max non-orthogonality 41.2&deg;). Force coefficients and surface pressure snapshots are streaming live; results remain provisional until residual and force-band criteria settle.</div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="inline-action-link" onclick="app.streamIter=1240; jumpStage('flow-ready');">Skip to Completed Run &rarr;</button>
@@ -1276,10 +1439,10 @@ function renderCliStream() {
 
     if (app.offline) {
       out.push(`
-        <div class="focal-gate warn-gate">
-          <div class="gate-kicker">Offline Mode · Local Engines Active</div>
+        <div class="inline-gate warn-gate">
+          <div class="gate-kicker">Offline Mode &middot; Local Engines Active</div>
           <div class="gate-question">No model API key configured</div>
-          <div class="gate-context">Deterministic slash commands (<code>/edit</code>, <code>/tweak</code>, <code>/solve</code>, <code>/flow</code>, <code>/undo</code>), WSL2 OpenFOAM runs, and Manual Workbench edits work 100% offline with zero network traffic.</div>
+          <div class="gate-context">Deterministic slash commands (<code>/edit</code>, <code>/tweak</code>, <code>/solve</code>, <code>/flow</code>, <code>/undo</code>), multi-command batches, WSL2 OpenFOAM runs, and Manual Workbench edits work 100% offline with zero network traffic.</div>
           <div>
             <button id="btn-cfg-key-inline" class="inline-action-link" onclick="openKeyModal(this)">Configure API key</button>
             <button class="inline-action-link" onclick="runQuickCmd('/edit tip 26')">Run local /edit tip 26</button>
@@ -1290,19 +1453,30 @@ function renderCliStream() {
     }
   }
 
-  for (const ev of app.extraEvents.slice(-5)) {
+  for (const ev of app.extraEvents.slice(-8)) {
+    if (ev.promptText) out.push(userTurnHtml(ev.promptCtx || ('r' + app.foil.rev), ev.promptText));
     out.push(receiptHtml(ev.id, ev.summary, ev.detail));
   }
 
   el.innerHTML = out.join('');
-  el.scrollTop = el.scrollHeight;
+  if (!preserveScroll && (nearBottom || app.state !== 'streaming')) {
+    scroller.scrollTop = scroller.scrollHeight;
+  }
+  onBufferScroll();
 
   const sugs = app.state === 'clarifying'
-    ? [['Accept UD 135 GPa + 11.2% t/c', () => { commitFoilMutation({rootTc:11.2, laminateGpa:135}, 'UD 135 GPa + 11.2% t/c', 'Spec'); jumpStage('candidate'); }]]
+    ? [['1 (UD 135 GPa + 11.2% t/c)', () => selectClarifyChoice(1)]]
     : app.state === 'candidate'
-    ? [['/edit tc 11.6', () => runQuickCmd('/edit tc 11.6')], ['/edit tip 26', () => runQuickCmd('/edit tip 26')], ['Verify in OpenFOAM', () => jumpStage('sim-confirm')]]
-    : [['Ease tip washout -1.8 deg', () => runQuickCmd('/edit washout -1.8')], ['Compare r2 vs r' + app.foil.rev, () => { setLens('flow'); app.diffMode = !app.diffMode; renderStudio(); }], ['Round tip corner 26 mm', () => runQuickCmd('/edit tip 26')]];
+    ? [['/edit tc 11.6', () => runQuickCmd('/edit tc 11.6')], ['/edit tip 26', () => runQuickCmd('/edit tip 26')], ['Stage 3-line batch', () => pasteMultilineSample('batch')]]
+    : [['/edit washout -1.8', () => runQuickCmd('/edit washout -1.8')], ['Stage 3-line batch', () => pasteMultilineSample('batch')], ['Compare r2 vs r' + app.foil.rev, () => { setLens('flow'); app.diffMode = !app.diffMode; renderStudio(); }]];
   renderSuggestions(sugs);
+}
+
+function selectClarifyChoice(n) {
+  if (n === 1) commitFoilMutation({ rootTc: 11.2, laminateGpa: 135 }, 'UD 135 GPa spar + 11.2% root t/c', 'Spec [1]', '1');
+  else if (n === 2) commitFoilMutation({ rootTc: 12.2, laminateGpa: 70 }, 'Woven 70 GPa + 12.2% root t/c', 'Spec [2]', '2');
+  else if (n === 3) commitFoilMutation({ rootTc: 9.4, laminateGpa: 135 }, 'Thin 9.4% root t/c', 'Spec [3]', '3');
+  jumpStage('candidate');
 }
 
 function buildNarrativeAssessmentHtml(m, inViewport) {
@@ -1554,6 +1728,7 @@ function renderSuggestions(items) {
   row.innerHTML = '';
   for (const [txt, fn] of items) {
     const b = document.createElement('button');
+    b.type = 'button';
     b.className = 'suggest-pill';
     b.textContent = txt;
     b.onclick = fn;
@@ -1562,22 +1737,163 @@ function renderSuggestions(items) {
 }
 
 /* ==========================================================================
-   Command Input & Keyboard-Operable Slash Menu
+   Continuous Multi-Line Terminal Prompt, History (Up/Down), Batching & Slash Completion
    ========================================================================== */
+function applyRefusalRepair() {
+  const ref = app.lastRefusal;
+  if (ref && ref.repairPatch) {
+    commitFoilMutation(ref.repairPatch, ref.repairSummary, 'Repair');
+  } else {
+    commitFoilMutation({ tipCornerMm: 34 }, 'Tip corner 34.0 mm (feasible)', 'Repair');
+  }
+  jumpStage('candidate');
+}
+
+function confirmSimChoice(startNow, echoRaw) {
+  if (startNow) {
+    app.extraEvents.push({
+      id: 'ev-sim-y-' + Date.now(),
+      promptCtx: `r${app.foil.rev} ?`,
+      promptText: echoRaw || 'y',
+      summary: `Confirmed 2-point OpenFOAM verification on Wave-920 r${app.foil.rev}`,
+      detail: `Launched WSL2 OpenFOAM v2512 steady RANS (25.0 kn & 15.0 kn).`
+    });
+    app.cfdStale = false;
+    app.streamIter = 240;
+    jumpStage('streaming');
+  } else {
+    app.extraEvents.push({
+      id: 'ev-sim-n-' + Date.now(),
+      promptCtx: `r${app.foil.rev} ?`,
+      promptText: echoRaw || 'n',
+      summary: `Deferred OpenFOAM launch · returned to candidate r${app.foil.rev}`,
+      detail: `No solver processes started; candidate geometry remains editable.`
+    });
+    jumpStage('candidate');
+  }
+}
+
+function syncPromptHeight() {
+  const inp = document.getElementById('cli-input');
+  const tail = document.getElementById('cli-live-tail');
+  const hints = document.getElementById('cli-status-hints');
+  if (!inp || !tail) return;
+  inp.style.height = 'auto';
+  const nextH = Math.max(24, Math.min(240, inp.scrollHeight));
+  inp.style.height = nextH + 'px';
+
+  const val = inp.value;
+  const lineCount = val.length === 0 ? 1 : val.split('\n').length;
+  const isMulti = lineCount > 1 || nextH > 34;
+  tail.classList.toggle('is-multiline', isMulti);
+
+  if (hints) {
+    if (val.length > 0) {
+      hints.textContent = `${lineCount} ${lineCount === 1 ? 'line' : 'lines'} · ${val.length} chars · Enter run · Shift+Enter newline · Esc clear`;
+    } else {
+      hints.textContent = 'Enter run · Shift+Enter newline · \\ continue · ↑↓ history · / commands';
+    }
+  }
+}
+
+function onBufferClick(e) {
+  if (e.target.closest('button, a, textarea, input, select, .receipt-detail')) return;
+  const sel = window.getSelection && window.getSelection();
+  if (sel && String(sel).length > 0) return;
+  const inp = document.getElementById('cli-input');
+  if (inp) inp.focus({ preventScroll: true });
+}
+
+function onBufferScroll() {
+  const scroller = document.getElementById('cli-scroll');
+  const btn = document.getElementById('jump-tail-btn');
+  if (!scroller || !btn) return;
+  const dist = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+  btn.classList.toggle('visible', dist > 110);
+}
+
+function scrollToPromptTail() {
+  const scroller = document.getElementById('cli-scroll');
+  const inp = document.getElementById('cli-input');
+  if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  if (inp) inp.focus();
+}
+
+function pasteMultilineSample(kind) {
+  const inp = document.getElementById('cli-input');
+  if (!inp) return;
+  if (kind === 'brief' || app.state === 'empty') {
+    inp.value = '85 kg downwind + surf foil, span <= 940 mm\n- prioritize roll stiffness (high-modulus carbon spar)\n- early 10.5 kn pump takeoff + 26 kn cavitation floor';
+  } else {
+    inp.value = '/edit washout -1.8\n/edit tip 26\n/slice 0.91';
+  }
+  onComposerInput(inp.value);
+  inp.focus();
+  inp.setSelectionRange(inp.value.length, inp.value.length);
+  scrollToPromptTail();
+}
+
+function activeLineText(inp) {
+  const pos = inp.selectionStart ?? inp.value.length;
+  const before = inp.value.slice(0, pos);
+  const idx = before.lastIndexOf('\n');
+  return before.slice(idx + 1);
+}
+
 function onComposerInput(val) {
+  syncPromptHeight();
   document.getElementById('suggestion-row').classList.toggle('hidden', val.trim().length > 0);
-  const open = val.startsWith('/');
+  const inp = document.getElementById('cli-input');
+  const line = (inp ? activeLineText(inp) : val).trimStart();
+  const startsSlash = line.startsWith('/');
   app.paletteIdx = -1;
-  document.getElementById('cmd-palette').classList.toggle('open', open);
-  syncPaletteFocus();
-}
-function syncPaletteFocus() {
-  const rows = document.querySelectorAll('#cmd-palette .cmd-row');
-  rows.forEach((r, idx) => r.classList.toggle('focused', idx === app.paletteIdx));
-}
-function onComposerKey(e) {
   const pal = document.getElementById('cmd-palette');
   const rows = pal.querySelectorAll('.cmd-row');
+  let visibleCount = 0;
+  rows.forEach((r) => {
+    const cmd = r.getAttribute('data-cmd') || '';
+    const lcCmd = cmd.toLowerCase();
+    const lcLine = line.toLowerCase();
+    const match = startsSlash && lcCmd.startsWith(lcLine) && lcCmd !== lcLine.trimEnd();
+    r.style.display = match ? 'flex' : 'none';
+    if (match) visibleCount++;
+  });
+  pal.classList.toggle('open', startsSlash && visibleCount > 0);
+  syncPaletteFocus();
+}
+
+function visiblePaletteRows() {
+  return Array.from(document.querySelectorAll('#cmd-palette .cmd-row')).filter(r => r.style.display !== 'none');
+}
+
+function syncPaletteFocus() {
+  const rows = visiblePaletteRows();
+  document.querySelectorAll('#cmd-palette .cmd-row').forEach(r => r.classList.remove('focused'));
+  if (app.paletteIdx >= 0 && rows[app.paletteIdx]) rows[app.paletteIdx].classList.add('focused');
+}
+
+function completeCurrentLine(cmdText) {
+  const inp = document.getElementById('cli-input');
+  if (!inp || !cmdText) return;
+  const pos = inp.selectionStart ?? inp.value.length;
+  const before = inp.value.slice(0, pos);
+  const lineStart = before.lastIndexOf('\n') + 1;
+  const nextNl = inp.value.indexOf('\n', pos);
+  const after = nextNl === -1 ? '' : inp.value.slice(nextNl);
+  inp.value = inp.value.slice(0, lineStart) + cmdText + after;
+  const nextCaret = lineStart + cmdText.length;
+  inp.setSelectionRange(nextCaret, nextCaret);
+  closePalette();
+  syncPromptHeight();
+  document.getElementById('suggestion-row').classList.toggle('hidden', inp.value.trim().length > 0);
+  inp.focus();
+}
+
+function onComposerKey(e) {
+  const inp = document.getElementById('cli-input');
+  const pal = document.getElementById('cmd-palette');
+  const rows = visiblePaletteRows();
+
   if (pal.classList.contains('open') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
     e.preventDefault();
     app.paletteIdx = e.key === 'ArrowDown'
@@ -1586,19 +1902,106 @@ function onComposerKey(e) {
     syncPaletteFocus();
     return;
   }
-  if (e.key === 'Enter') {
-    if (pal.classList.contains('open') && app.paletteIdx >= 0 && rows[app.paletteIdx]) {
+
+  if (pal.classList.contains('open') && e.key === 'Tab') {
+    e.preventDefault();
+    const chosen = rows[app.paletteIdx >= 0 ? app.paletteIdx : 0];
+    if (chosen) completeCurrentLine(chosen.getAttribute('data-cmd') || '');
+    return;
+  }
+
+  if (e.key === 'Escape') {
+    if (pal.classList.contains('open')) {
       e.preventDefault();
-      rows[app.paletteIdx].click();
+      e.stopPropagation();
+      closePalette();
       return;
     }
+    if (inp.value.length > 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      app.escStash = inp.value;
+      inp.value = '';
+      app.historyIdx = -1;
+      onComposerInput('');
+      return;
+    }
+  }
+
+  // Smart terminal shell history: Up on first line, Down on last line (with soft-wrap guard & Esc stash restore)
+  const val = inp.value;
+  const caret = inp.selectionStart ?? 0;
+  const softWrappedSingle = !val.includes('\n') && inp.clientHeight > 36;
+  const onFirstLine = !val.slice(0, caret).includes('\n') && (!softWrappedSingle || caret <= 36);
+  const onLastLine = !val.slice(caret).includes('\n') && (!softWrappedSingle || (val.length - caret) <= 36);
+
+  if ((e.key === 'ArrowUp' && (onFirstLine || e.altKey)) && !pal.classList.contains('open')) {
+    if (app.historyIdx === -1 && val === '' && app.escStash) {
+      e.preventDefault();
+      inp.value = app.escStash;
+      app.escStash = '';
+      onComposerInput(inp.value);
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+      return;
+    }
+    if (app.cmdHistory.length > 0) {
+      e.preventDefault();
+      if (app.historyIdx === -1) {
+        app.draftStash = val;
+        app.historyIdx = app.cmdHistory.length - 1;
+      } else if (app.historyIdx > 0) {
+        app.historyIdx -= 1;
+      }
+      inp.value = app.cmdHistory[app.historyIdx];
+      syncPromptHeight();
+      document.getElementById('suggestion-row').classList.toggle('hidden', inp.value.trim().length > 0);
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+      return;
+    }
+  }
+
+  if ((e.key === 'ArrowDown' && (onLastLine || e.altKey)) && !pal.classList.contains('open') && app.historyIdx !== -1) {
+    e.preventDefault();
+    if (app.historyIdx < app.cmdHistory.length - 1) {
+      app.historyIdx += 1;
+      inp.value = app.cmdHistory[app.historyIdx];
+    } else {
+      app.historyIdx = -1;
+      inp.value = app.draftStash || '';
+    }
+    syncPromptHeight();
+    document.getElementById('suggestion-row').classList.toggle('hidden', inp.value.trim().length > 0);
+    inp.setSelectionRange(inp.value.length, inp.value.length);
+    return;
+  }
+
+  if (e.key === 'Enter') {
+    if (e.shiftKey || e.altKey) {
+      return;
+    }
+    if (pal.classList.contains('open') && app.paletteIdx >= 0 && rows[app.paletteIdx]) {
+      e.preventDefault();
+      completeCurrentLine(rows[app.paletteIdx].getAttribute('data-cmd') || '');
+      return;
+    }
+    const lineBeforeCaret = val.slice(0, caret);
+    if (lineBeforeCaret.endsWith('\\')) {
+      e.preventDefault();
+      inp.value = val.slice(0, caret - 1) + '\n' + val.slice(caret);
+      inp.setSelectionRange(caret, caret);
+      onComposerInput(inp.value);
+      return;
+    }
+    e.preventDefault();
     submitCli();
   }
 }
+
 function closePalette() {
   app.paletteIdx = -1;
   document.getElementById('cmd-palette').classList.remove('open');
 }
+
 function runQuickCmd(cmd) {
   const inp = document.getElementById('cli-input');
   inp.value = cmd;
@@ -1606,79 +2009,249 @@ function runQuickCmd(cmd) {
   submitCli();
 }
 
-function submitCli() {
-  const inp = document.getElementById('cli-input');
-  const raw = inp.value.trim();
-  if (!raw) return;
-  inp.value = '';
-  closePalette();
-  document.getElementById('suggestion-row').classList.remove('hidden');
+function raiseRefusal(cmdEcho, title, detailHtml, repairPatch, repairSummary, repairLabel) {
+  app.lastRefusal = {
+    cmd: cmdEcho,
+    kicker: `Command Refused · r${app.foil.rev} Unchanged`,
+    title,
+    detail: detailHtml,
+    repairPatch: repairPatch || null,
+    repairSummary: repairSummary || '',
+    repairLabel: repairLabel || '',
+    keepLabel: `Keep r${app.foil.rev}`
+  };
+  jumpStage('refused', true);
+}
 
-  if (app.state === 'empty' && raw.startsWith('/seed')) { jumpStage('candidate'); return; }
-  if (raw === '/undo') { undoMutation(); return; }
-  if (raw === '/tweak') { app.lens = 'foil'; app.inlineHandles = !app.inlineHandles; renderStudio(); return; }
-  if (raw === '/solve') { jumpStage('sim-confirm'); return; }
-  if (raw === '/flow') { app.lens = 'flow'; renderStudio(); return; }
-  if (raw === '/compare') { app.lens = 'flow'; app.diffMode = !app.diffMode; renderStudio(); return; }
+function executeSingleSlashLine(line, echoText) {
+  const ctxTag = app.state === 'empty' ? 'new' : ('r' + app.foil.rev);
+  if (line.startsWith('/seed')) {
+    app.state = 'candidate';
+    document.getElementById('rh-state').value = 'candidate';
+    app.extraEvents.push({
+      id: 'ev-seed-' + Date.now() + Math.random(),
+      promptCtx: ctxTag,
+      promptText: echoText || null,
+      summary: `Seeded catalog wing · r${app.foil.rev} · Span ${app.foil.spanMm.toFixed(1)} mm · Root t/c ${app.foil.rootTc.toFixed(1)}%`,
+      detail: `Initialized deterministic FoilDSL 4.3 baseline.`
+    });
+    renderStudio();
+    return { ok: true };
+  }
+  if (line === '/undo') { undoMutation(echoText); return { ok: true }; }
+  if (line === '/tweak') {
+    app.lens = 'foil';
+    app.inlineHandles = !app.inlineHandles;
+    app.extraEvents.push({
+      id: 'ev-tweak-' + Date.now() + Math.random(),
+      promptCtx: ctxTag,
+      promptText: echoText || null,
+      summary: `Inline Foil handles ${app.inlineHandles ? 'enabled' : 'hidden'} on r${app.foil.rev}`,
+      detail: `Focused Foil 3D viewport.`
+    });
+    renderStudio();
+    return { ok: true };
+  }
+  if (line === '/solve') {
+    if (echoText) {
+      app.extraEvents.push({
+        id: 'ev-solve-prep-' + Date.now() + Math.random(),
+        promptCtx: ctxTag,
+        promptText: echoText,
+        summary: `Prepared 2-point OpenFOAM verification setup for r${app.foil.rev}`,
+        detail: `Awaiting confirmation ([y] start / [n] adjust foil).`
+      });
+    }
+    jumpStage('sim-confirm');
+    return { ok: true };
+  }
+  if (line === '/flow') {
+    app.lens = 'flow';
+    app.extraEvents.push({
+      id: 'ev-flow-' + Date.now() + Math.random(),
+      promptCtx: ctxTag,
+      promptText: echoText || null,
+      summary: `Focused 3D Flow Diagnostics side pane on r${app.foil.rev}`,
+      detail: `Active field: ${app.flowPreset} · Slice eta ${app.eta >= 0 ? '+' : ''}${app.eta.toFixed(2)}.`
+    });
+    renderStudio();
+    return { ok: true };
+  }
+  if (line === '/compare') {
+    app.lens = 'flow';
+    app.diffMode = !app.diffMode;
+    app.extraEvents.push({
+      id: 'ev-cmp-' + Date.now() + Math.random(),
+      promptCtx: ctxTag,
+      promptText: echoText || null,
+      summary: `Revision comparison ${app.diffMode ? 'enabled (r2 vs r' + app.foil.rev + ')' : 'closed'}`,
+      detail: `Side-by-side port/starboard flow split updated.`
+    });
+    renderStudio();
+    return { ok: true };
+  }
 
-  const mSlice = raw.match(/^\/slice\s+(-?[0-9.]+)/i);
+  const mSlice = line.match(/^\/slice\s+(-?[0-9.]+)$/i);
   if (mSlice) {
-    const v = Math.max(-0.96, Math.min(0.96, parseFloat(mSlice[1])));
+    const rawV = parseFloat(mSlice[1]);
+    if (isNaN(rawV) || rawV < -0.96 || rawV > 0.96) {
+      raiseRefusal(echoText || line, `Section slice ${mSlice[1]} is outside [-0.96, +0.96]`,
+        `Normalized span eta must lie within <strong>-0.96 to +0.96</strong>.`, null);
+      return { ok: false };
+    }
     if (app.lens !== 'flow' && app.lens !== 'foil') app.lens = 'flow';
     app.showInsetCut = true;
+    app.extraEvents.push({
+      id: 'ev-slice-' + Date.now() + Math.random(),
+      promptCtx: ctxTag,
+      promptText: echoText || null,
+      summary: `Section slice moved to span eta ${rawV >= 0 ? '+' : ''}${rawV.toFixed(2)}`,
+      detail: `Updated 3D cutting plane and synchronized 2D chordwise Cp profile.`
+    });
     renderStudio();
-    setSliceEta(v);
-    return;
+    setSliceEta(rawV);
+    return { ok: true };
   }
-  const mWash = raw.match(/^\/edit\s+washout\s+(-?[0-9.]+)/i);
+  const mWash = line.match(/^\/edit\s+washout\s+(-?[0-9.]+)(?:deg)?$/i);
   if (mWash) {
-    const v = Math.max(-3.5, Math.min(1.0, parseFloat(mWash[1])));
+    const v = parseFloat(mWash[1]);
+    if (isNaN(v) || v < -3.5 || v > 1.0) {
+      raiseRefusal(echoText || line, `Tip washout ${mWash[1]} deg exceeds [-3.5, +1.0] deg range`,
+        `Feasible washout twist lies between <strong>-3.5 deg and +1.0 deg</strong>.`,
+        { washoutDeg: Math.max(-3.5, Math.min(1.0, v || -1.8)) }, 'Tip washout -1.8 deg (feasible)', 'Use feasible -1.8 deg');
+      return { ok: false };
+    }
     if (app.state === 'empty') app.state = 'candidate';
-    commitFoilMutation({ washoutDeg: v }, `Tip washout ${v.toFixed(1)} deg`, 'CLI');
-    return;
+    commitFoilMutation({ washoutDeg: v }, `Tip washout ${v.toFixed(1)} deg`, 'CLI', echoText);
+    return { ok: true };
   }
-  const mTc = raw.match(/^\/edit\s+tc\s+([0-9.]+)/i);
+  const mTc = line.match(/^\/edit\s+(?:tc|root-tc)\s+([0-9.]+)%?$/i);
   if (mTc) {
     const v = parseFloat(mTc[1]);
-    if (v > 14.5 || v < 7.5) { jumpStage('refused'); return; }
+    if (isNaN(v) || v > 14.5 || v < 7.5) {
+      const clamped = v > 14.5 ? 13.8 : 8.2;
+      raiseRefusal(echoText || line, `Root thickness ${v.toFixed(1)}% is outside [7.5%, 14.5%]`,
+        `Admitted hydrofoil catalog sections support <strong>7.5% to 14.5%</strong> root thickness-to-chord.`,
+        { rootTc: clamped }, `Root t/c ${clamped.toFixed(1)}% (feasible)`, `Use feasible ${clamped.toFixed(1)}%`);
+      return { ok: false };
+    }
     if (app.state === 'empty') app.state = 'candidate';
-    commitFoilMutation({ rootTc: v }, `Root t/c ${v.toFixed(1)}%`, 'CLI');
-    return;
+    commitFoilMutation({ rootTc: v }, `Root t/c ${v.toFixed(1)}%`, 'CLI', echoText);
+    return { ok: true };
   }
-  const mTip = raw.match(/^\/edit\s+tip\s+([0-9.]+)/i);
+  const mTip = line.match(/^\/edit\s+tip\s+([0-9.]+)(?:mm)?$/i);
   if (mTip) {
     const v = parseFloat(mTip[1]);
-    if (v > 42.4) { jumpStage('refused'); return; }
+    if (isNaN(v) || v > 42.4 || v < 2.0) {
+      raiseRefusal(echoText || line, `Leading tip corner radius ${v.toFixed(1)} mm exceeds available tip chord`,
+        `At ${app.foil.spanMm.toFixed(1)} mm span, the largest leading corner radius preserving the 5.00 mm minimum flat tip edge is <strong>42.4 mm</strong>.`,
+        { tipCornerMm: 34 }, 'Tip corner 34.0 mm (feasible)', 'Use feasible 34.0 mm');
+      return { ok: false };
+    }
     if (app.state === 'empty') app.state = 'candidate';
-    commitFoilMutation({ tipCornerMm: v }, `Tip corner ${v.toFixed(1)} mm`, 'CLI');
+    commitFoilMutation({ tipCornerMm: v }, `Tip corner ${v.toFixed(1)} mm`, 'CLI', echoText);
+    return { ok: true };
+  }
+  const mArea = line.match(/^\/edit\s+area\s+([0-9.]+)(?:cm2)?$/i);
+  if (mArea) {
+    const v = parseFloat(mArea[1]);
+    if (isNaN(v) || v < 680 || v > 1120) {
+      const clamped = Math.max(680, Math.min(1120, v || 855));
+      raiseRefusal(echoText || line, `Wing area ${mArea[1]} cm2 is outside [680, 1120] cm2`,
+        `Planform area scaling supports <strong>680.0 to 1,120.0 cm2</strong> on the active template.`,
+        { areaCm2: clamped }, `Wing area ${clamped.toFixed(1)} cm2 (feasible)`, `Use feasible ${clamped.toFixed(0)} cm2`);
+      return { ok: false };
+    }
+    if (app.state === 'empty') app.state = 'candidate';
+    commitFoilMutation({ areaCm2: v }, `Wing area ${v.toFixed(1)} cm2`, 'CLI', echoText);
+    return { ok: true };
+  }
+  const mSpan = line.match(/^\/edit\s+span\s+([0-9.]+)(?:mm)?$/i);
+  if (mSpan) {
+    const v = parseFloat(mSpan[1]);
+    if (isNaN(v) || v < 750 || v > 1050) {
+      raiseRefusal(echoText || line, `Wing span ${mSpan[1]} mm is outside [750, 1050] mm`,
+        `Active envelope caps span between <strong>750.0 and 1,050.0 mm</strong>.`,
+        { spanMm: 940 }, 'Span 940.0 mm (feasible)', 'Use feasible 940.0 mm');
+      return { ok: false };
+    }
+    if (app.state === 'empty') app.state = 'candidate';
+    commitFoilMutation({ spanMm: v }, `Span ${v.toFixed(1)} mm`, 'CLI', echoText);
+    return { ok: true };
+  }
+
+  raiseRefusal(echoText || line, `Unrecognized slash command: ${line}`,
+    `Supported commands: <code>/seed</code>, <code>/edit &lt;washout|tc|tip|area|span&gt; &lt;val&gt;</code>, <code>/slice &lt;eta&gt;</code>, <code>/tweak</code>, <code>/solve</code>, <code>/flow</code>, <code>/compare</code>, <code>/undo</code>.`,
+    null);
+  return { ok: false };
+}
+
+function submitCli() {
+  const inp = document.getElementById('cli-input');
+  const raw = inp.value.replace(/\r\n/g, '\n').trim();
+  if (!raw) return;
+
+  if (app.cmdHistory[app.cmdHistory.length - 1] !== raw) {
+    app.cmdHistory.push(raw);
+  }
+  app.historyIdx = -1;
+  app.draftStash = '';
+  app.escStash = '';
+  inp.value = '';
+  closePalette();
+  syncPromptHeight();
+  document.getElementById('suggestion-row').classList.remove('hidden');
+
+  // Inline terminal answers for active decision prompts
+  if (app.state === 'clarifying' && /^[123]$/.test(raw)) {
+    selectClarifyChoice(parseInt(raw, 10));
     return;
   }
-  const mArea = raw.match(/^\/edit\s+area\s+([0-9.]+)/i);
-  if (mArea) {
-    const v = Math.max(680, Math.min(1120, parseFloat(mArea[1])));
-    if (app.state === 'empty') app.state = 'candidate';
-    commitFoilMutation({ areaCm2: v }, `Wing area ${v.toFixed(1)} cm2`, 'CLI');
+  if (app.state === 'sim-confirm') {
+    if (/^(y|yes|start|confirm)$/i.test(raw)) { confirmSimChoice(true, raw); return; }
+    if (/^(n|no|adjust|cancel)$/i.test(raw)) { confirmSimChoice(false, raw); return; }
+  }
+
+  // Single or multi-line slash-command batch execution (fail-fast on first refusal)
+  const nonEmptyLines = raw.split('\n').map(s => s.trim()).filter(Boolean);
+  const execLines = nonEmptyLines.filter(l => !l.startsWith('#'));
+  if (execLines.length >= 1 && execLines.every(l => l.startsWith('/'))) {
+    let first = true;
+    for (const line of execLines) {
+      const res = executeSingleSlashLine(line, first ? raw : null);
+      first = false;
+      if (!res.ok) break;
+    }
+    scrollToPromptTail();
     return;
   }
 
   if (app.offline) {
     app.extraEvents.push({
       id: 'ev-off-' + Date.now(),
+      promptCtx: 'r' + app.foil.rev,
+      promptText: raw,
       summary: `Offline mode: free-text prompt not sent (0 network requests)`,
-      detail: `Configure an API key or use deterministic slash commands (/edit tc 11.6, /edit tip 26, /edit washout -1.8, /solve).`
+      detail: `Configure an API key or run single/multi-line slash commands (/edit tc 11.6, /edit tip 26, /edit washout -1.8, /solve).`
     });
     renderStudio();
     return;
   }
 
-  if (app.state === 'empty') app.state = 'candidate';
-  if (/washout|reversal|separate|tip/i.test(raw)) {
-    commitFoilMutation({ washoutDeg: -1.8, tipCornerMm: 26 }, `Washout -1.8 deg + tip corner 26.0 mm`, 'Translated');
-  } else if (/stiff|thick|spar/i.test(raw)) {
-    commitFoilMutation({ rootTc: +(Math.min(13.2, app.foil.rootTc + 0.6)).toFixed(1) }, `Root t/c ${(Math.min(13.2, app.foil.rootTc + 0.6)).toFixed(1)}%`, 'Translated');
-  } else {
-    commitFoilMutation({ spanMm: Math.max(820, app.foil.spanMm - 15) }, `Span ${Math.max(820, app.foil.spanMm - 15).toFixed(1)} mm`, 'Translated');
+  if (app.state === 'empty') {
+    app.state = 'candidate';
+    document.getElementById('rh-state').value = 'candidate';
   }
+  if (/washout|reversal|separate|tip/i.test(raw)) {
+    commitFoilMutation({ washoutDeg: -1.8, tipCornerMm: 26 }, `Washout -1.8 deg + tip corner 26.0 mm`, 'Translated', raw);
+  } else if (/stiff|thick|spar/i.test(raw)) {
+    const nextTc = +(Math.min(13.2, app.foil.rootTc + 0.6)).toFixed(1);
+    commitFoilMutation({ rootTc: nextTc }, `Root t/c ${nextTc.toFixed(1)}%`, 'Translated', raw);
+  } else {
+    const nextSpan = Math.max(820, app.foil.spanMm - 15);
+    commitFoilMutation({ spanMm: nextSpan }, `Span ${nextSpan.toFixed(1)} mm`, 'Translated', raw);
+  }
+  scrollToPromptTail();
 }
 
 /* ==========================================================================
@@ -2761,7 +3334,12 @@ function runMechanicalAudit() {
   const textPairs = [
     ['ink/bg', ratio(cs.getPropertyValue('--ink'), cs.getPropertyValue('--bg')), 4.5],
     ['mute/bg', ratio(cs.getPropertyValue('--ink-mute'), cs.getPropertyValue('--bg')), 4.5],
+    ['primary/bg', ratio(cs.getPropertyValue('--primary'), cs.getPropertyValue('--bg')), 4.5],
     ['ink/surface', ratio(cs.getPropertyValue('--ink'), cs.getPropertyValue('--surface')), 4.5],
+    ['ink/surf-soft', ratio(cs.getPropertyValue('--ink'), cs.getPropertyValue('--surface-soft')), 4.5],
+    ['mute/surf-soft', ratio(cs.getPropertyValue('--ink-mute'), cs.getPropertyValue('--surface-soft')), 4.5],
+    ['primary/surf-soft', ratio(cs.getPropertyValue('--primary'), cs.getPropertyValue('--surface-soft')), 4.5],
+    ['ink/selection', ratio(cs.getPropertyValue('--ink'), cs.getPropertyValue('--selection')), 4.5],
     ['primary/on-primary', ratio(cs.getPropertyValue('--primary'), cs.getPropertyValue('--on-primary')), 4.5],
     ['vp-ink/vp', ratio(cs.getPropertyValue('--viewport-ink'), cs.getPropertyValue('--viewport')), 4.5],
     ['vp-mute/vp', ratio(cs.getPropertyValue('--viewport-mute'), cs.getPropertyValue('--viewport')), 4.5],
@@ -2774,6 +3352,8 @@ function runMechanicalAudit() {
   ];
   const uiPairs = [
     ['control/bg', ratio(cs.getPropertyValue('--control-line'), cs.getPropertyValue('--bg')), 3.0],
+    ['focus-ring/bg', ratio(cs.getPropertyValue('--focus-ring'), cs.getPropertyValue('--bg')), 3.0],
+    ['primary/surf-soft-ui', ratio(cs.getPropertyValue('--primary'), cs.getPropertyValue('--surface-soft')), 3.0],
     ['focus-vp/vp', ratio(cs.getPropertyValue('--focus-ring-vp'), cs.getPropertyValue('--viewport')), 3.0],
     ['vp-danger/vp', ratio(cs.getPropertyValue('--vp-danger'), cs.getPropertyValue('--viewport')), 3.0],
     ['vp-success/vp', ratio(cs.getPropertyValue('--vp-success'), cs.getPropertyValue('--viewport')), 3.0]
@@ -2786,12 +3366,16 @@ function runMechanicalAudit() {
   const internalIds = (cleanText.match(/\b[A-Z]{2,}-\d[A-Za-z0-9-]*/g) || []);
   const jargon = (cleanText.match(/grill-me|accepted source bytes/gi) || []);
 
+  const cliEl = document.getElementById('cli-input');
+  const phOpacity = cliEl ? parseFloat(getComputedStyle(cliEl, '::placeholder').opacity || '1') : 0;
+  const promptMinH = cliEl ? parseFloat(getComputedStyle(cliEl).minHeight || '0') : 0;
+  const isMultilineInline = !!cliEl && cliEl.tagName === 'TEXTAREA' && !!cliEl.closest('#cli-scroll') && phOpacity >= 0.99 && promptMinH >= 24;
   const minText = Math.min(...textPairs.map(p => p[1])).toFixed(2);
   const minUi = Math.min(...uiPairs.map(p => p[1])).toFixed(2);
-  const ok = badContrast.length === 0 && overflowPx === 0 && bannedWords.length === 0 && internalIds.length === 0 && jargon.length === 0;
+  const ok = badContrast.length === 0 && overflowPx === 0 && bannedWords.length === 0 && internalIds.length === 0 && jargon.length === 0 && isMultilineInline;
   lastAudit = {
     ok,
-    summary: `Frame ${Math.round(box.width)}x${Math.round(box.height)} px · Min text ${minText}:1 (>=4.5 across 12 pairs) · Min UI ${minUi}:1 (>=3.0 across 4 pairs) · Overflow ${overflowPx} px · Superlatives ${bannedWords.length} · Internal IDs ${internalIds.length}`
+    summary: `Frame ${Math.round(box.width)}x${Math.round(box.height)} px · Inline multi-line prompt: ${isMultilineInline ? 'PASS (24px+, opaque AA watermark)' : 'FAIL'} · Min text ${minText}:1 (>=4.5 across 17 pairs) · Min UI ${minUi}:1 (>=3.0 across 6 pairs) · Overflow ${overflowPx} px · Superlatives ${bannedWords.length} · Internal IDs ${internalIds.length}`
   };
   updateAuditPill();
 }
@@ -2810,6 +3394,7 @@ function showAuditReport() {
 function renderStudio() {
   syncToolbar();
   renderCliStream();
+  syncPromptHeight();
   renderSidePane();
   renderBottomReadouts();
   syncEtaDom();
@@ -2824,7 +3409,9 @@ setInterval(() => {
   }
   if (app.workspace === 'studio' && app.state === 'streaming' && app.lens === 'sim' && !app.tableMode) {
     app.streamIter = app.streamIter >= 1200 ? 240 : app.streamIter + 40;
-    renderCliStream();
+    const iterLbl = document.getElementById('stream-iter-label');
+    if (iterLbl) iterLbl.textContent = String(app.streamIter);
+    syncToolbar();
     renderSideCanvas();
   }
 }, 160);

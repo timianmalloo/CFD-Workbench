@@ -7241,7 +7241,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2f2d6316f8a58ff1ffc4cde088dd5332e71d9285f187dbc981aa021e207595c9"
+      "sourceSha256": "71a99bdbef689ac5349b20a1a23bfbdc3fdfb2bb5719983a8b1189b1318ec918"
     },
     {
       "id": "domain-experts",
@@ -7705,7 +7705,7 @@ window.DOCS_INDEX = {
       "phase": "ui-design — create/elevate interactive HTML mockup (economical industrial design)",
       "reviewBy": "2027-06-12",
       "reviewSuggested": [],
-      "summary": "Self-contained, dependency-free interactive HTML mockup (docs/mockups/cli-centric-cfd-studio.html) for CFD-Workbench's primary CFD Studio workspace. Embodies sparse, Apple/Rams-inspired industrial design: one continuous borderless CLI stream with collapsible 1-line receipts and anchored slash command bar, one 44 px precision toolbar with Studio <-> Manual Workbench toggle, keyboard- and hover-accessible contextual tooltips, and one spacious single-focus graphite side pane rendering 3D Foil, Polars, live OpenFOAM streaming, and ParaView-free Flow Diagnostics across 9 states and 3 DESIGN.md themes.",
+      "summary": "Self-contained, dependency-free interactive HTML mockup (docs/mockups/cli-centric-cfd-studio.html) for CFD-Workbench's primary CFD Studio workspace. Embodies sparse, Apple/Rams-inspired industrial design with a continuous multi-line terminal-session buffer (inline tail prompt rN ❯, auto-growing multi-line composition, Shift+Enter & backslash continuation, multi-command batching, ↑/↓ shell history, Tab slash completion, and borderless left-rail inline [1..3] grilling with zero text-box chrome), one 44 px precision toolbar with Studio <-> Manual Workbench toggle, and one spacious single-focus graphite side pane across 9 states and 3 DESIGN.md themes.",
       "tags": [
         "mockup",
         "ui-design",
@@ -7738,7 +7738,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b3b15023411420db18d28da6bcd2d5f90d62be91baa32a85bfdacba03ec9207a"
+      "sourceSha256": "d26260898cd05751624129d37f949539682478958dfa06af971dd73f3b0227d7"
     },
     {
       "id": "mockup-guided-ai-assistant",
@@ -11917,7 +11917,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e58a12c804b8fab394f33ea1ccb02469602f83e81a3b53882c3773bda62d1319"
+      "sourceSha256": "8351ea6bef1f5b8057790bac44c5cd560783e50db0ce11d70e309b0f4647ecdd"
     },
     {
       "id": "ui-review-guided-ai-assistant",
@@ -29224,7 +29224,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    start([Launch CFD-Workbench<br/>Studio Default Workspace]) --> keyCheck{BYOK Key &<br/>Eval Gate Ready?}\n\n    keyCheck -->|No Key: Offline Mode| offline[Slash Commands + Inline Handles<br/>+ Manual Workbench + WSL2 OpenFOAM<br/>100% Active · Free-Text AI Disabled]\n    offline -->|Configure Key| keyCfg[Settings Popover: DPAPI Key + Eval] --> keyCheck\n\n    keyCheck -->|Ready| intake[Submit Riding + Stiffness Brief<br/>or /seed Command]\n    intake --> p1Check{FoilReq 2.0 Valid &<br/>Tensions Resolved?}\n\n    p1Check -->|Tension / Unit Flagged| clarify1[Render Single Inline Clarification<br/>1 Question at a Time · Collapses on Answer]\n    clarify1 -->|Answer or Skip+Flag| p1Check\n    p1Check -->|Invalid / Banned AI Output| withheld[Inline Withheld Notice + Retry/Manual Edit<br/>Zero Session Corruption]\n\n    p1Check -->|P1 Met| synth[Synthesize FoilDSL 4.3 Candidate rN<br/>Run Fast Hydro + Tier-0/1 Coupled Beam<br/>Focus Side Pane on Foil Lens]\n\n    synth --> refineChoice{Designer Action}\n    refineChoice -->|CLI /edit or NL Turn| compileEdit[Compile TypedCadOperation<br/>Validate Geometry & Tip Floors]\n    refineChoice -->|Inline Handle or<br/>Toggle Manual Workbench| directEdit[Direct B-Spline / Corner / Station Edit<br/>on Shared AuthoringSession]\n\n    compileEdit -->|Refused: Out of Bounds| refuseEdit[Keep rN Byte-Identical<br/>Offer 1-Click Max-Feasible Repair Chip]\n    refuseEdit -->|Accept Repair| compileEdit\n    compileEdit -->|Geometry Checked| commitRev[Commit rN+1 · 1-Step Undo<br/>Append 1-Line Receipt in CLI<br/>Mark Existing P3-P5 Out of Date]\n    directEdit --> commitRev\n    commitRev --> synth\n\n    refineChoice -->|Verify in OpenFOAM /solve| simClarify{SimReq 1.0 Complete?}\n    simClarify -->|Missing Scenario/Budget| clarify2[Single Plain-English CFD Prompt<br/>1-3 Points · Trim · CPU/GPU Arm] --> simClarify\n    simClarify -->|P3 Compiled & M4 Linted| consentGate{Explicit User<br/>Start Confirmation}\n    consentGate -->|Edit / Cancel| synth\n    consentGate -->|Confirmed| liveSolve[Launch WSL2 OpenFOAM v2512<br/>Stream Residuals, Cl/Cd, y+ & In-Situ .vtp]\n\n    liveSolve --> runEvent{Run Outcome}\n    runEvent -->|User Clicks Stop Run| cleanCancel[Terminate WSL2 Tree <= 5s<br/>Verify 0 Orphans · Keep Partial Logs] --> synth\n    runEvent -->|MeshGate or Convergence Failed| failedGate[Label Run Unconverged / Mesh Refused<br/>Offer Mesh/Domain Adjustment Chip] --> simClarify\n    runEvent -->|P4 Met: MeshGate + DR-F2-1| flowStudio[WSL2 Emits <=35 MB FlowArtifactBundle<br/>Auto-Reveal Flow Lens + Grounded Verdict]\n\n    flowStudio --> inspectFlow[Click Suction Peak or Shear Pocket<br/>Tooltip Shows Governing FoilDSL Station<br/>1-Click CLI Refinement Command] --> compileEdit"
         }
       ],
-      "sourceSha256": "82aa2b8cb5ee4193590ca2ef00fa0fc3c6aed22d5b5982ca3e0e577a9fb45aa9"
+      "sourceSha256": "2af81196d4c04c4a18ebe5aac957b63c37ecafecf012cbf4c2dfcd2c99cd91d8"
     },
     {
       "id": "spec-foildsl",
@@ -30282,5 +30282,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "4c1a9617ac00f9fb9ddb6813a9f72e7b18973d0a4c221884c5ca83e211bf4e7d"
+  "graphSha256": "23462cf8cc8663682f92a1e1918298889ac8d80f7838cdf762d95c6645a2c78c"
 };

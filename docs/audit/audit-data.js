@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-13T05:03:27Z",
+  "generated": "2026-12-13T18:11:13Z",
   "audit": [
     {
       "actor": null,
@@ -50904,6 +50904,45 @@ window.AUDIT_DATA = {
       "goal": "Create a verified interactive HTML testing walkthrough guide for CFD Studio v2",
       "done_when": "Every command/shortcut/control verified against merged source, HTML + frontmatter MD written cleanly, check-docs.py exits 0, pushed to origin/studio/v2-cli-centric",
       "tier": "T1"
+    },
+    {
+      "id": "al-01M9R813VCN4KQ5C8HZ2D9TXTQ",
+      "shortname": "immediate nit before i even do the work",
+      "datetime": "2026-12-13T17:43:23Z",
+      "session": "agy-studio-prompt-ui-20261213",
+      "prompt": "immediate nit before i even do the work\nthe text entry on the left side (for the prompts) is awful\nto be a proper CLI like experience it cannot be a single text line entry\n/ui-design re-assess the prompt experience - what do we need to move from the feeling of text boxes and to a more multi-line and continuous experience like in a terminal session... i get it wont be a real terminal session but that is the feel we are looking for",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01M9R9M2XY7P1T8Y11PCFDNHB4",
+      "shortname": "ui-design-studio-terminal-prompt-v2",
+      "datetime": "2026-12-13T18:11:13Z",
+      "session": "agy-studio-prompt-ui-20261213",
+      "prompt": "/ui-design re-assess the prompt experience - what do we need to move from the feeling of text boxes and to a more multi-line and continuous experience like in a terminal session... i get it wont be a real terminal session but that is the feel we are looking for",
+      "summary": "Elevated CFD Studio left prompt surface (Rev 2) from a detached single-line TextBox footer into a continuous multi-line terminal-session buffer (inline tail prompt rN ❯, auto-growing 24-240 px chromeless editor, geometric 1px->3px continuation/focus rail, Shift+Enter/Alt+Enter/backslash newline, fail-fast multi-command batching, line-aware Up/Down history + Esc stash, in-place / completion, and borderless [1..3]/[y]/[n] inline grilling). Cleared independent UX/IA, UX & Accessibility, and Simplifier adversary re-verification (all 13 findings closed) and captured BOXED-SINGLE-LINE-CLI.",
+      "kind": "skill",
+      "skill": "ui-design",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/mockups/cli-centric-cfd-studio.html"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Audit and redesign CFD Studio's left-pane prompt experience into a continuous multi-line terminal-session buffer with zero text-box chrome",
+      "done_when": "Mockup, review, DESIGN.md §14, spec Part B, and BOXED-SINGLE-LINE-CLI defect class clear independent UX/IA & Simplifier adversary review and check-docs.py exits 0",
+      "tier": "T1",
+      "fan_out": 1,
+      "started_at": "2026-12-13T17:43:23Z",
+      "duration_seconds": 1670.0
     }
   ],
   "changes": [

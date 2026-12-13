@@ -1685,3 +1685,22 @@ Production diagnostics additionally expose full source ranges and byte offsets p
 The prototype reports lines and an explicit support boundary. The mockup is not proof of native
 accessibility, stable IDs, immutable archive history or certified geometry. Performance budget remains
 A8; the prototype emits measured per-validation duration and source bytes, never an invented percentile.
+
+## 14. CFD Studio continuous multi-line terminal prompt session (v2.1)
+
+The primary CFD Studio left plane embodies an authentic **continuous multi-line terminal session** (`IndustrialCliStudio`, `docs/specs/cli-centric-cfd-studio.md` §B1–B2, `docs/mockups/cli-centric-cfd-studio.html`) rather than a detached single-line chat-widget `TextBox` footer. It adds **zero** new theme brushes (reusing `{colors.dark-canvas}` / `{colors.canvas}`, `{colors.dark-primary}` / `{colors.primary}`, `{colors.control-line}`, and `{typography.numeric}`).
+
+1. **Inline tail prompt inside the single scrollable buffer:** Past user turns (`rN ❯`), 1-line deterministic receipts (`▸`), borderless `2 px` left-rail inline grilling options (`[1]..[3]`), and the live editable prompt (`rN ❯` / `new ❯` / `rN ? ❯`) share **one** continuous `ScrollViewer` buffer with zero 4-sided card boxes around turns, empty welcome headers, inline grill blocks, or the active editor, and zero `<hr>` divider rules between turns (`16 px` typographic inter-turn rhythm). Clicking unallocated buffer whitespace focuses the tail editor.
+2. **Chromeless auto-growing multi-line editor + geometric continuation/focus rail:** In Avalonia, `TextBox.cli-prompt` explicitly overrides `Styles.axaml`'s global `TextBox /template/ Border#PART_BorderElement` (`:pointerover`, `:focus`, `:focus:pointerover`) and `TextBox:focus-visible` inside `Styles.axaml` `<Setter>` rules (`Background="Transparent"`, `BorderThickness="{StaticResource NoInset}"`, `FocusAdorner="{x:Null}"`, `CaretBrush="{DynamicResource PrimaryBrush}"`, `MinHeight="{StaticResource CompactTargetSize}"` = `24 px`, `MaxHeight="{StaticResource GuidedPayloadMaxHeight}"` = `240 px`, `AcceptsReturn="True"`, `TextWrapping="Wrap"`). To preserve `>= 3:1` focus distinguishability even when multi-line (`WCAG 2.2 SC 2.4.7`, `SC 1.4.11`, `SC 1.4.1`), unfocused multi-line drafts show a `1 px` `HairlineLeft` continuation rail (`ControlLineBrush`), whereas active focus switches geometrically and chromatically to a `3 px` solid left rail (`PropRailThickness` = `3,0,0,0`, `FocusRingBrush`) plus an underlined bold `rN ❯` prefix.
+3. **Terminal keyboard & batch ergonomics:** `Enter` executes (`Shift+Enter`, `Alt+Enter`, or trailing `\` inserts a newline); multi-line paste preserves newlines for inspection; multi-line slash blocks execute sequentially as a deterministic fail-fast batch; `↑`/`↓` navigates command/prompt history on the first/last line (with soft-wrap guard and recoverable `Esc` stash) while navigating lines naturally inside a multi-line draft (`Alt+↑`/`↓` forces history from any line); `Tab` or click completes `/` commands in-place without destroying earlier lines; `Esc` dismisses `/` completion or stashes/clears the active draft.
+
+### Copy added by this section
+
+| ID | Exact product string (oracle reference, `DC-196`) |
+|---|---|
+| `COPY-STU-PROMPT-WATERMARK` | `Write a multi-line brief or /command (Shift+Enter newline, Enter run)…` |
+| `COPY-STU-STATUS-IDLE` | `Enter run · Shift+Enter newline · \ continue · ↑↓ history · / commands` |
+| `COPY-STU-STATUS-DRAFT-1` | `1 line · <chars> chars · Enter run · Shift+Enter newline · Esc clear` |
+| `COPY-STU-STATUS-DRAFT-N` | `<n> lines · <chars> chars · Enter run · Shift+Enter newline · Esc clear` |
+| `COPY-STU-SESSION-HEADER` | `Type or paste a multi-line riding brief below, press Shift+Enter for new lines, or run a slash command:` |
+| `COPY-STU-JUMP-TAIL` | `↓ Active prompt` |
