@@ -190,60 +190,56 @@
 
     <!-- Row 2: Main Split Plane (38% CLI Stream | 62% Visual Canvas) -->
     <Grid Grid.Row="2" ColumnDefinitions="38*,62*">
-      <!-- Left Plane: Continuous Borderless CLI Stream -->
+      <!-- Left Plane: Continuous Multi-Line Terminal Session -->
       <Border Grid.Column="0"
               Background="{DynamicResource CanvasBrush}"
               BorderBrush="{DynamicResource LineBrush}"
               BorderThickness="{StaticResource SolverSectionRuleRight}">
-        <Grid RowDefinitions="*,Auto,Auto">
+        <Grid RowDefinitions="*,Auto">
           <ScrollViewer x:Name="CliScrollViewer"
                         Grid.Row="0"
                         Padding="{StaticResource Space4}"
                         VerticalScrollBarVisibility="Auto"
                         HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Spacing="{StaticResource StackGap3}">
-              <!-- Empty State Starter Prompts -->
+            <StackPanel x:Name="CliBufferStack"
+                        Spacing="{StaticResource StackGap3}">
+              <!-- De-boxed Borderless Monospace Session Header -->
               <Border x:Name="EmptyWelcomeCard"
-                      Background="{DynamicResource SurfaceBrush}"
-                      BorderBrush="{DynamicResource LineBrush}"
-                      BorderThickness="{StaticResource HairlineThickness}"
-                      CornerRadius="{StaticResource SolverCardRadius}"
-                      Padding="{StaticResource SolverCardPadding}">
+                      Classes="cli-session-header">
                 <StackPanel Spacing="{StaticResource StackGap2}">
-                  <TextBlock Classes="prop-title" Text="Start a hydrofoil design" />
-                  <TextBlock Classes="pnl-note"
-                             Text="Describe your riding brief in plain English or pick a starter command below. Every geometry change records a deterministic revision you can undo." />
+                  <TextBlock Classes="prop-title"
+                             FontFamily="{StaticResource MonoFontFamily}"
+                             Text="CFD Studio session" />
+                  <TextBlock x:Name="SessionHeaderLeadText"
+                             Classes="pnl-note"
+                             FontFamily="{StaticResource MonoFontFamily}"
+                             Text="Type or paste a multi-line riding brief below, press Shift+Enter for new lines, or run a slash command:" />
                   <WrapPanel Classes="toolbar-wrap">
                     <Button x:Name="StarterSeedRaceButton"
-                            Padding="{StaticResource ModeBarButtonPadding}"
-                            MinHeight="{StaticResource CompactTargetSize}"
+                            Classes="cli-term-action"
                             Content="/seed wingfoil-race" />
                     <Button x:Name="StarterSeedSurfButton"
-                            Padding="{StaticResource ModeBarButtonPadding}"
-                            MinHeight="{StaticResource CompactTargetSize}"
+                            Classes="cli-term-action"
                             Content="/seed surf" />
                     <Button x:Name="StarterGrillButton"
-                            Padding="{StaticResource ModeBarButtonPadding}"
-                            MinHeight="{StaticResource CompactTargetSize}"
+                            Classes="cli-term-action"
                             Content="/grill" />
                   </WrapPanel>
                 </StackPanel>
               </Border>
 
-              <!-- Chronological Conversation & 1-Line Deterministic Edit Receipts -->
+              <!-- Chronological Transcript & 1-Line Deterministic Receipts (zero horizontal rules) -->
               <StackPanel x:Name="StreamItemsPanel"
-                          Spacing="{StaticResource StackGap2}" />
+                          Spacing="{StaticResource StackGap3}" />
 
-              <!-- Stage 1 Grilling Card: Design Brief (FoilReq 2.0) -->
+              <!-- Stage 1 Inline Left-Rail Gate: Design Brief (FoilReq 2.0) -->
               <Border x:Name="Stage1GrillCard"
                       IsVisible="False"
-                      Background="{DynamicResource SurfaceBrush}"
-                      BorderBrush="{DynamicResource PrimaryBrush}"
-                      BorderThickness="{StaticResource HairlineThickness}"
-                      CornerRadius="{StaticResource SolverCardRadius}"
-                      Padding="{StaticResource SolverCardPadding}">
+                      Classes="cli-inline-gate">
                 <StackPanel Spacing="{StaticResource StackGap2}">
-                  <TextBlock Classes="caption" Text="STAGE 1 · DESIGN BRIEF" />
+                  <TextBlock Classes="caption"
+                             FontFamily="{StaticResource MonoFontFamily}"
+                             Text="STAGE 1 · DESIGN BRIEF" />
                   <TextBlock x:Name="Stage1QuestionText"
                              Classes="prop-title"
                              TextWrapping="Wrap"
@@ -262,23 +258,20 @@
                             MinHeight="{StaticResource CompactTargetSize}"
                             Content="Seed wing from brief" />
                     <Button x:Name="Stage1DismissButton"
-                            Padding="{StaticResource ModeBarButtonPadding}"
-                            MinHeight="{StaticResource CompactTargetSize}"
+                            Classes="cli-term-action"
                             Content="Close brief" />
                   </WrapPanel>
                 </StackPanel>
               </Border>
 
-              <!-- Stage 2 Grilling Card: CFD Simulation Setup (SimReq 1.0) -->
+              <!-- Stage 2 Inline Left-Rail Gate: CFD Simulation Setup (SimReq 1.0) -->
               <Border x:Name="Stage2GrillCard"
                       IsVisible="False"
-                      Background="{DynamicResource SurfaceBrush}"
-                      BorderBrush="{DynamicResource PrimaryBrush}"
-                      BorderThickness="{StaticResource HairlineThickness}"
-                      CornerRadius="{StaticResource SolverCardRadius}"
-                      Padding="{StaticResource SolverCardPadding}">
+                      Classes="cli-inline-gate">
                 <StackPanel Spacing="{StaticResource StackGap2}">
-                  <TextBlock Classes="caption" Text="STAGE 2 · SIMULATION SETUP" />
+                  <TextBlock Classes="caption"
+                             FontFamily="{StaticResource MonoFontFamily}"
+                             Text="STAGE 2 · SIMULATION SETUP" />
                   <TextBlock x:Name="Stage2QuestionText"
                              Classes="prop-title"
                              TextWrapping="Wrap"
@@ -291,8 +284,7 @@
                               Spacing="{StaticResource StackGap1}" />
                   <WrapPanel Classes="toolbar-wrap">
                     <Button x:Name="Stage2QuickAnswerButton"
-                            Padding="{StaticResource ModeBarButtonPadding}"
-                            MinHeight="{StaticResource CompactTargetSize}"
+                            Classes="cli-term-action"
                             Content="Use 25 kn · 90 kg · 45 cm · salt 15 C" />
                     <Button x:Name="Stage2ConfirmRunButton"
                             Classes="primary"
@@ -303,46 +295,71 @@
                   </WrapPanel>
                 </StackPanel>
               </Border>
+
+              <!-- Live Inline Tail Prompt + Inline De-Boxed Slash Completion Menu -->
+              <StackPanel x:Name="LiveTailPrompt"
+                          Spacing="{StaticResource StackGap1}">
+                <Border x:Name="LiveTailRail"
+                        Classes="cli-tail-rail">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <TextBlock x:Name="PromptPrefixText"
+                               Grid.Column="0"
+                               Classes="cli-prompt-prefix"
+                               Margin="{StaticResource GlyphGap}"
+                               Text="new ❯" />
+                    <TextBox x:Name="CommandInputBox"
+                             Grid.Column="1"
+                             Classes="cli-prompt"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             MinHeight="{StaticResource CompactTargetSize}"
+                             MaxHeight="{StaticResource GuidedPayloadMaxHeight}"
+                             Watermark="Write a multi-line brief or /command (Shift+Enter newline, Enter run)…"
+                             AutomationProperties.Name="Studio command input" />
+                  </Grid>
+                </Border>
+
+                <Border x:Name="SlashPalettePopup"
+                        IsVisible="False"
+                        Classes="cli-inline-gate"
+                        MaxHeight="{StaticResource AssistantListMaxHeight}">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="SlashPaletteItems"
+                                Spacing="{StaticResource StackGap1}" />
+                  </ScrollViewer>
+                </Border>
+              </StackPanel>
             </StackPanel>
           </ScrollViewer>
 
-          <!-- Live / Command Autocomplete Palette -->
-          <Border x:Name="SlashPalettePopup"
+          <!-- Slim Hairline Terminal Status Strip -->
+          <Border x:Name="TerminalStatusStrip"
                   Grid.Row="1"
-                  IsVisible="False"
-                  Margin="{StaticResource Space2}"
-                  Padding="{StaticResource Space2}"
-                  Background="{DynamicResource SurfaceBrush}"
-                  BorderBrush="{DynamicResource ControlLineBrush}"
-                  BorderThickness="{StaticResource HairlineThickness}"
-                  CornerRadius="{StaticResource SolverCardRadius}"
-                  MaxHeight="{StaticResource AssistantListMaxHeight}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto"
-                          HorizontalScrollBarVisibility="Disabled">
-              <StackPanel x:Name="SlashPaletteItems"
-                          Spacing="{StaticResource StackGap1}" />
-            </ScrollViewer>
-          </Border>
-
-          <!-- Bottom Anchored Slash-Command Input Bar -->
-          <Border Grid.Row="2"
-                  Background="{DynamicResource CanvasBrush}"
-                  BorderBrush="{DynamicResource LineBrush}"
-                  BorderThickness="{StaticResource HairlineTop}"
-                  Padding="{StaticResource Space3}">
+                  Classes="cli-status-strip">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBox x:Name="CommandInputBox"
-                       Grid.Column="0"
-                       FontFamily="{StaticResource MonoFontFamily}"
-                       Watermark="Describe a change or type / for commands..."
-                       AutomationProperties.Name="Studio command input" />
-              <Button x:Name="RunCommandButton"
-                      Grid.Column="1"
-                      Classes="primary"
-                      Margin="{StaticResource StatusActionGap}"
-                      Padding="{StaticResource ModeBarButtonPadding}"
-                      Content="Run"
-                      AutomationProperties.Name="Run Studio command" />
+              <TextBlock x:Name="TerminalStatusText"
+                         Grid.Column="0"
+                         Classes="pnl-note"
+                         FontFamily="{StaticResource MonoFontFamily}"
+                         VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis"
+                         TextWrapping="NoWrap"
+                         Text="Enter run · Shift+Enter newline · \ continue · ↑↓ history · / commands" />
+              <StackPanel Grid.Column="1"
+                          Orientation="Horizontal"
+                          VerticalAlignment="Center"
+                          Spacing="{StaticResource StackGap1}">
+                <Button x:Name="JumpTailButton"
+                        IsVisible="False"
+                        Classes="cli-term-action"
+                        Content="↓ Active prompt"
+                        AutomationProperties.Name="Jump to active prompt" />
+                <Button x:Name="RunCommandButton"
+                        Classes="cli-term-action"
+                        Content="↵ Run"
+                        AutomationProperties.Name="Run Studio command" />
+              </StackPanel>
             </Grid>
           </Border>
         </Grid>

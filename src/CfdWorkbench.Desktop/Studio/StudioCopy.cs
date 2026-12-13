@@ -19,7 +19,16 @@ public static class StudioCopy
     public const string LensSim = "Sim";
     public const string LensFlow = "Flow";
     public const string LensVerdict = "Verdict";
-    public const string CommandPlaceholder = "Describe a change or type / for commands...";
+    // COPY-STU-PROMPT-WATERMARK (DESIGN.md section 14)
+    public const string PromptWatermark = "Write a multi-line brief or /command (Shift+Enter newline, Enter run)\u2026";
+    // COPY-STU-STATUS-IDLE (DESIGN.md section 14)
+    public const string TerminalStatusIdle = "Enter run \u00B7 Shift+Enter newline \u00B7 \\ continue \u00B7 \u2191\u2193 history \u00B7 / commands";
+    // COPY-STU-SESSION-HEADER (DESIGN.md section 14)
+    public const string SessionHeaderLead = "Type or paste a multi-line riding brief below, press Shift+Enter for new lines, or run a slash command:";
+    // COPY-STU-JUMP-TAIL (DESIGN.md section 14)
+    public const string JumpToActivePrompt = "\u2193 Active prompt";
+    public const string RunPromptAction = "\u21B5 Run";
+    public const string CommandPlaceholder = PromptWatermark;
     public const string RunButton = "Run";
     public const string TableToggle = "Table";
     public const string DiffToggle = "Diff";
@@ -83,6 +92,16 @@ public static class StudioCopy
     public const string StreamlinesSteadyCaption = "Steady mean flow \u2014 not transient motion";
     public const string NoDataLegendLabel = "No data";
     public const string YPlusBandsLegend = "y+ bands: <1 | 1\u20135 | 5\u201330 | 30\u2013300 | >300";
+
+    // COPY-STU-STATUS-DRAFT-1 / COPY-STU-STATUS-DRAFT-N (DESIGN.md section 14)
+    public static string FormatTerminalStatusDraft(int lineCount, int charCount)
+    {
+        int lines = Math.Max(1, lineCount);
+        int chars = Math.Max(0, charCount);
+        return lines == 1
+            ? string.Create(CultureInfo.InvariantCulture, $"1 line \u00B7 {chars} chars \u00B7 Enter run \u00B7 Shift+Enter newline \u00B7 Esc clear")
+            : string.Create(CultureInfo.InvariantCulture, $"{lines} lines \u00B7 {chars} chars \u00B7 Enter run \u00B7 Shift+Enter newline \u00B7 Esc clear");
+    }
 
     public static string FormatColorbarRange(double minValue, double maxValue, string unit)
     {

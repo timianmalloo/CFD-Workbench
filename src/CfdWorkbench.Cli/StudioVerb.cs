@@ -69,12 +69,23 @@ public static class StudioVerb
         if (string.IsNullOrWhiteSpace(execCmd))
             return await FailUsageAsync(output).ConfigureAwait(false);
 
-        var parsedCmd = StudioSlashCommandParser.Parse(execCmd);
-        if (!parsedCmd.IsValid || parsedCmd.Command is null)
+        var batchLines = StudioSlashCommandParser.SplitBatchCommands(execCmd);
+        if (batchLines.Count == 0)
         {
-            if (json) await Cli.WriteAsync(output, new { schemaVersion = 1, succeeded = false, code = parsedCmd.ErrorCode, message = parsedCmd.ErrorMessage }).ConfigureAwait(false);
-            else await output.WriteLineAsync(parsedCmd.ErrorMessage ?? "Invalid slash command.").ConfigureAwait(false);
+            if (json) await Cli.WriteAsync(output, new { schemaVersion = 1, succeeded = false, code = StudioSlashCommandParser.SyntaxErrorCode, message = "Command is empty." }).ConfigureAwait(false);
+            else await output.WriteLineAsync("Command is empty.").ConfigureAwait(false);
             return 2;
+        }
+
+        if (batchLines.Count == 1)
+        {
+            var singleParsed = StudioSlashCommandParser.Parse(batchLines[0]);
+            if (!singleParsed.IsValid || singleParsed.Command is null)
+            {
+                if (json) await Cli.WriteAsync(output, new { schemaVersion = 1, succeeded = false, code = singleParsed.ErrorCode, message = singleParsed.ErrorMessage }).ConfigureAwait(false);
+                else await output.WriteLineAsync(singleParsed.ErrorMessage ?? "Invalid slash command.").ConfigureAwait(false);
+                return 2;
+            }
         }
 
         var timer = Stopwatch.StartNew();
@@ -85,109 +96,254 @@ public static class StudioVerb
                 ? new AuthoringSession()
                 : await Cli.OpenAsync(input, cancellation).ConfigureAwait(false);
 
-            var outcome = StudioEditExecutor.ExecuteCommand(session, parsedCmd.Command);
-            timer.Stop();
+            bool isBatch = batchLines.Count > 1;
+            var stepResults = new List<object>(batchLines.Count);
+            var plainReceipts = new List<string>(batchLines.Count);
+            bool anyMutated = false;
+            StudioCommandOutcome? lastOutcome = null;
+            string? surfaceHash = null;
+            string? acceptedId = null;
 
-            if (!outcome.Succeeded)
+            for (int stepIdx = 0; stepIdx < batchLines.Count; stepIdx++)
             {
-                session.RecordStudio(new StudioTelemetry("studio.command", outcome.RefusalCode ?? "REFUSED", timer.Elapsed.TotalMilliseconds, outcome.CommandKind, Code: outcome.RefusalCode));
-                if (json)
+                cancellation.ThrowIfCancellationRequested();
+                string rawCmd = batchLines[stepIdx];
+                var stepClock = Stopwatch.StartNew();
+                var parsedCmd = StudioSlashCommandParser.Parse(rawCmd);
+                if (!parsedCmd.IsValid || parsedCmd.Command is null)
                 {
-                    await Cli.WriteAsync(output, new
+                    stepClock.Stop();
+                    string errMsg = parsedCmd.ErrorMessage ?? "Invalid slash command.";
+                    stepResults.Add(new
                     {
-                        schemaVersion = 1,
+                        index = stepIdx,
+                        command = rawCmd,
                         succeeded = false,
+                        commandKind = "syntax",
+                        receipt = errMsg,
+                        refusalCode = parsedCmd.ErrorCode
+                    });
+                    if (json)
+                    {
+                        if (isBatch)
+                        {
+                            await Cli.WriteAsync(output, new
+                            {
+                                schemaVersion = 1,
+                                succeeded = false,
+                                batch = true,
+                                code = parsedCmd.ErrorCode,
+                                message = errMsg,
+                                commandKind = "syntax",
+                                receipt = errMsg,
+                                refusalCode = parsedCmd.ErrorCode,
+                                failedIndex = stepIdx,
+                                executedCount = stepResults.Count,
+                                totalCount = batchLines.Count,
+                                results = stepResults
+                            }).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            await Cli.WriteAsync(output, new { schemaVersion = 1, succeeded = false, code = parsedCmd.ErrorCode, message = errMsg }).ConfigureAwait(false);
+                        }
+                    }
+                    else
+                    {
+                        foreach (string line in plainReceipts)
+                            await output.WriteLineAsync(line).ConfigureAwait(false);
+                        await output.WriteLineAsync(errMsg).ConfigureAwait(false);
+                    }
+                    return 2;
+                }
+
+                var outcome = StudioEditExecutor.ExecuteCommand(session, parsedCmd.Command);
+                stepClock.Stop();
+                lastOutcome = outcome;
+
+                if (!outcome.Succeeded)
+                {
+                    session.RecordStudio(new StudioTelemetry("studio.command", outcome.RefusalCode ?? "REFUSED", stepClock.Elapsed.TotalMilliseconds, outcome.CommandKind, Code: outcome.RefusalCode));
+                    stepResults.Add(new
+                    {
+                        index = stepIdx,
+                        command = rawCmd,
+                        succeeded = false,
+                        mutatedGeometry = false,
                         commandKind = outcome.CommandKind,
                         receipt = outcome.ReceiptLine,
                         refusalCode = outcome.RefusalCode,
                         repairCommand = outcome.RepairCommand,
                         repairLabel = outcome.RepairLabel
-                    }).ConfigureAwait(false);
+                    });
+                    if (json)
+                    {
+                        if (isBatch)
+                        {
+                            await Cli.WriteAsync(output, new
+                            {
+                                schemaVersion = 1,
+                                succeeded = false,
+                                batch = true,
+                                commandKind = outcome.CommandKind,
+                                receipt = outcome.ReceiptLine,
+                                refusalCode = outcome.RefusalCode,
+                                repairCommand = outcome.RepairCommand,
+                                repairLabel = outcome.RepairLabel,
+                                failedIndex = stepIdx,
+                                executedCount = stepResults.Count,
+                                totalCount = batchLines.Count,
+                                results = stepResults
+                            }).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            await Cli.WriteAsync(output, new
+                            {
+                                schemaVersion = 1,
+                                succeeded = false,
+                                commandKind = outcome.CommandKind,
+                                receipt = outcome.ReceiptLine,
+                                refusalCode = outcome.RefusalCode,
+                                repairCommand = outcome.RepairCommand,
+                                repairLabel = outcome.RepairLabel
+                            }).ConfigureAwait(false);
+                        }
+                    }
+                    else
+                    {
+                        foreach (string line in plainReceipts)
+                            await output.WriteLineAsync(line).ConfigureAwait(false);
+                        await output.WriteLineAsync(outcome.ReceiptLine).ConfigureAwait(false);
+                        if (outcome.RepairCommand is not null)
+                            await output.WriteLineAsync($"Repair: {outcome.RepairCommand}").ConfigureAwait(false);
+                    }
+                    return 2;
                 }
-                else
+
+                anyMutated |= outcome.MutatedGeometry;
+                plainReceipts.Add(outcome.ReceiptLine);
+
+                // Persist turn + P2 proof gate into Envelope.Studio when a foil is open.
+                string? stepSurfaceHash = null;
+                string? stepAcceptedId = null;
+                if (session.CurrentAcceptedId is not null)
                 {
-                    await output.WriteLineAsync(outcome.ReceiptLine).ConfigureAwait(false);
-                    if (outcome.RepairCommand is not null)
-                        await output.WriteLineAsync($"Repair: {outcome.RepairCommand}").ConfigureAwait(false);
+                    var snap = session.Snapshot();
+                    stepSurfaceHash = snap.SurfaceHash;
+                    stepAcceptedId = snap.AcceptedId;
+                    surfaceHash = snap.SurfaceHash;
+                    acceptedId = snap.AcceptedId;
+                    var existing = session.ReadStudioSession();
+                    var now = DateTimeOffset.UtcNow;
+                    var turn = StudioRecords.CreateTurn(
+                        kind: "slash-command",
+                        body: rawCmd,
+                        acceptedId: snap.AcceptedId,
+                        surfaceHash: snap.SurfaceHash,
+                        receiptSummary: outcome.ReceiptLine,
+                        wallTimeMs: stepClock.Elapsed.TotalMilliseconds);
+
+                    var facts = existing?.ProofFacts.ToList() ?? [];
+                    if (outcome.MutatedGeometry)
+                    {
+                        facts.Add(new StudioProofGateFact(
+                            Guid.NewGuid().ToString("D"),
+                            StudioProofGateIds.P2,
+                            StudioProofStatus.Met,
+                            now,
+                            "Geometry passed shape checks for the active revision.",
+                            AcceptedId: snap.AcceptedId,
+                            SurfaceHash: snap.SurfaceHash));
+                    }
+
+                    var nextStudio = StudioRecords.FinalizeSession(new StudioSessionRecord(
+                        SessionId: existing?.SessionId ?? Guid.NewGuid().ToString("D"),
+                        Title: existing?.Title ?? "CFD Studio Session",
+                        CreatedUtc: existing?.CreatedUtc ?? now,
+                        FoilReqs: existing?.FoilReqs ?? [],
+                        SimReqs: existing?.SimReqs ?? [],
+                        Turns: [.. (existing?.Turns ?? []), turn],
+                        ProofFacts: facts,
+                        ContentHash: ""));
+
+                    session.RecordStudioSession(nextStudio);
+                    session.RecordStudio(new StudioTelemetry("studio.command", "OK", stepClock.Elapsed.TotalMilliseconds, outcome.CommandKind, SurfaceHash12: snap.SurfaceHash[..12]));
                 }
-                return 2;
-            }
 
-            // Persist turn + P2 proof gate into Envelope.Studio when a foil is open.
-            string? surfaceHash = null;
-            string? acceptedId = null;
-            if (session.CurrentAcceptedId is not null)
-            {
-                var snap = session.Snapshot();
-                surfaceHash = snap.SurfaceHash;
-                acceptedId = snap.AcceptedId;
-                var existing = session.ReadStudioSession();
-                var now = DateTimeOffset.UtcNow;
-                var turn = StudioRecords.CreateTurn(
-                    kind: "slash-command",
-                    body: execCmd,
-                    acceptedId: snap.AcceptedId,
-                    surfaceHash: snap.SurfaceHash,
-                    receiptSummary: outcome.ReceiptLine,
-                    wallTimeMs: timer.Elapsed.TotalMilliseconds);
-
-                var facts = existing?.ProofFacts.ToList() ?? [];
-                if (outcome.MutatedGeometry)
+                stepResults.Add(new
                 {
-                    facts.Add(new StudioProofGateFact(
-                        Guid.NewGuid().ToString("D"),
-                        StudioProofGateIds.P2,
-                        StudioProofStatus.Met,
-                        now,
-                        "Geometry passed shape checks for the active revision.",
-                        AcceptedId: snap.AcceptedId,
-                        SurfaceHash: snap.SurfaceHash));
-                }
-
-                var nextStudio = StudioRecords.FinalizeSession(new StudioSessionRecord(
-                    SessionId: existing?.SessionId ?? Guid.NewGuid().ToString("D"),
-                    Title: existing?.Title ?? "CFD Studio Session",
-                    CreatedUtc: existing?.CreatedUtc ?? now,
-                    FoilReqs: existing?.FoilReqs ?? [],
-                    SimReqs: existing?.SimReqs ?? [],
-                    Turns: [.. (existing?.Turns ?? []), turn],
-                    ProofFacts: facts,
-                    ContentHash: ""));
-
-                session.RecordStudioSession(nextStudio);
-                session.RecordStudio(new StudioTelemetry("studio.command", "OK", timer.Elapsed.TotalMilliseconds, outcome.CommandKind, SurfaceHash12: snap.SurfaceHash[..12]));
-
-                if (outPath is not null)
-                {
-                    string fullOut = Path.GetFullPath(outPath);
-                    byte[] image = session.SaveImage();
-                    using var store = new ProjectStore(session);
-                    string? expectedSha = File.Exists(fullOut) ? (await store.ReadAsync(fullOut, cancellation).ConfigureAwait(false)).DiskSha256 : null;
-                    var save = await store.SaveAsync(fullOut, new SaveRequest(image, expectedSha, Guid.NewGuid().ToString("D")), cancellation).ConfigureAwait(false);
-                    if (save.Code != "OK") throw new ContractError(save.Code, "could not write output project");
-                    session.AcknowledgeSaved(image);
-                }
-            }
-
-            if (json)
-            {
-                await Cli.WriteAsync(output, new
-                {
-                    schemaVersion = 1,
+                    index = stepIdx,
+                    command = rawCmd,
                     succeeded = true,
                     mutatedGeometry = outcome.MutatedGeometry,
                     commandKind = outcome.CommandKind,
                     receipt = outcome.ReceiptLine,
-                    acceptedId,
-                    surfaceHash,
+                    acceptedId = stepAcceptedId,
+                    surfaceHash = stepSurfaceHash,
                     requestedLens = outcome.RequestedLens,
                     requestedSliceEta = outcome.RequestedSliceEta,
                     requestedFlowField = outcome.RequestedFlowField
-                }).ConfigureAwait(false);
+                });
+            }
+
+            timer.Stop();
+
+            if (outPath is not null && session.CurrentAcceptedId is not null)
+            {
+                string fullOut = Path.GetFullPath(outPath);
+                byte[] image = session.SaveImage();
+                using var store = new ProjectStore(session);
+                string? expectedSha = File.Exists(fullOut) ? (await store.ReadAsync(fullOut, cancellation).ConfigureAwait(false)).DiskSha256 : null;
+                var save = await store.SaveAsync(fullOut, new SaveRequest(image, expectedSha, Guid.NewGuid().ToString("D")), cancellation).ConfigureAwait(false);
+                if (save.Code != "OK") throw new ContractError(save.Code, "could not write output project");
+                session.AcknowledgeSaved(image);
+            }
+
+            var finalOutcome = lastOutcome!;
+            if (json)
+            {
+                if (isBatch)
+                {
+                    await Cli.WriteAsync(output, new
+                    {
+                        schemaVersion = 1,
+                        succeeded = true,
+                        batch = true,
+                        mutatedGeometry = anyMutated,
+                        commandKind = finalOutcome.CommandKind,
+                        receipt = finalOutcome.ReceiptLine,
+                        acceptedId,
+                        surfaceHash,
+                        requestedLens = finalOutcome.RequestedLens,
+                        requestedSliceEta = finalOutcome.RequestedSliceEta,
+                        requestedFlowField = finalOutcome.RequestedFlowField,
+                        executedCount = stepResults.Count,
+                        totalCount = batchLines.Count,
+                        results = stepResults
+                    }).ConfigureAwait(false);
+                }
+                else
+                {
+                    await Cli.WriteAsync(output, new
+                    {
+                        schemaVersion = 1,
+                        succeeded = true,
+                        mutatedGeometry = finalOutcome.MutatedGeometry,
+                        commandKind = finalOutcome.CommandKind,
+                        receipt = finalOutcome.ReceiptLine,
+                        acceptedId,
+                        surfaceHash,
+                        requestedLens = finalOutcome.RequestedLens,
+                        requestedSliceEta = finalOutcome.RequestedSliceEta,
+                        requestedFlowField = finalOutcome.RequestedFlowField
+                    }).ConfigureAwait(false);
+                }
             }
             else
             {
-                await output.WriteLineAsync(outcome.ReceiptLine).ConfigureAwait(false);
+                foreach (string line in plainReceipts)
+                    await output.WriteLineAsync(line).ConfigureAwait(false);
             }
 
             return 0;
