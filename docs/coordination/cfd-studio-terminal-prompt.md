@@ -137,6 +137,16 @@ The coordination layer is installed **once, in the primary checkout**, and every
 
 | | |
 |---|---|
-| **Completed** | Measured `coord doctor` & `pack-doctor.py`, classified all touched artifacts, proved `GO14a` joint static-guard satisfiability & `DC-189` verbatim ADR triggers, applied Simplifier `GO5`/`GO6` track pruning, and emitted `cfd-studio-terminal-prompt.{md,html}`. |
-| **Remaining** | Execute plan via `/execute-with-coordination --swarm` (`owner-carbon`, `coordinator` on Neon, `t1-studio-terminal` & `verifier-neon` on Neon). |
-| **Best next action** | Immediately start `/execute-with-coordination --swarm` against `docs/coordination/cfd-studio-terminal-prompt.md`. |
+| **Completed** | `Ruling 331` accepted the plan; `t1-studio-terminal` (`30823d35`) delivered all 12 owned files (red-first -> green across `Core.Tests`, `Cli.Tests`, Release `Desktop.Tests --studio-desktop`, and Stage 3 walkthrough), fixed all 4 `verifier-neon` `#13` findings (incl. High Contrast `.selected` palette `17.9:1` contrast and deduplicated synchronous `TextProperty` handling), cleared `verifier-neon` `#15` **PASS**, merged cleanly onto `studio/v2-cli-centric` at `269f737c` (`0` conflicts), passed Coordinator + `owner-carbon` first-hand Release & Debug builds, `Core` (`10/10`), `Cli` (`58/58`), `Analysis Architecture` (`1/1`), Release `--studio-desktop` (`8/8`), `--studio-viewport` (`11/11`), `UiCsToken` (`2/2`), `xaml-token-lint.py` (`0`), and `tools/check-docs.py` (`0`), and received `Ruling 332` final sign-off. |
+| **Remaining** | None for CFD Studio v2.1 continuous multi-line terminal prompt delivery. |
+| **Best next action** | Launch `src/CfdWorkbench.Desktop/bin/Release/net10.0/CfdWorkbench.Desktop.exe` to test the new continuous multi-line terminal prompt live (`Shift+Enter`, `Alt+Enter`, `\`, `↑`/`↓` history, `Esc` stash, `/edit` multi-command batches, and `Ctrl+\` Manual Workbench round-trip). |
+
+## Planned vs actual
+
+| dimension | planned | actual | delta / lesson |
+|---|---|---|---|
+| **Tracks & waves** | 1 vertical author track (`t1-studio-terminal`), width 1, plus independent `owner-carbon`, `verifier-neon`, and `monitor` | 1 vertical author track (`t1-studio-terminal`), `0` merge conflicts, `0` cross-track seam waits, `0` `DM7` parser/history duplication | Simplifier pruning (`GO5(a)`/`GO6`/`DM7`) eliminated an artificial 2-wave split and cut build/join overhead in half |
+| **Model routing** | Owner `gemini-4-carbon-high`; Coordinator, Author, Verifier `gemini-4-neon-high`; Monitor `gemini-4-neon-low` | Exact match (`0` quota failovers required) | Explicit operator routing ran smoothly across Gemini 4 Carbon and Neon |
+| **Stalls & kick ladder** | Monitor detects stalls without Coordinator polling | `monitor` (`#7`, `#9`, `#10`) caught `t1-studio-terminal` parking after `#8` while background `Core.Tests` ran; Coordinator resumed via `#11` and `t1-studio-terminal` committed `7f8e1db2` in 3 min | Stall monitor paid for itself immediately; telling workers to run targeted `CFD_TEST_ONLY` suites while Coordinator runs full sweeps avoids idle parks |
+| **Adversary findings caught** | Independent `verifier-neon` gate before merge | Caught 2 real Blockers (`#13`): High Contrast `.selected` palette `1.00:1` yellow-on-yellow via local `Foreground` binding beating Style precedence, and duplicate `TextChanged`+`PropertyChanged` risking async history reset; both fixed and proven in `30823d35` | Independent read-only Adversary verification caught a real High Contrast accessibility defect and a subtle Avalonia event-ordering bug |
+| **Measured Desktop budgets** | Studio mount `<= 200 ms`; `Ctrl+\` toggle `< 50 ms`; `50k` tris `<= 33 ms` | Studio mount `84.61–88.37 ms`; `Ctrl+\` toggle `2.28–2.64 ms` (to Manual) / `0.66–0.78 ms` (to Studio); `50k` tris `19.69 ms` | Continuous inline tail prompt inside `CliScrollViewer` kept mount and toggle latency unchanged and well inside budget |

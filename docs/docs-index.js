@@ -7533,7 +7533,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "83952bf45062e7c7381ddd81aad7dc58f33e34ea0d13d54f4160700a24ec8282"
+      "sourceSha256": "3ddc3765e467a2273ee23a714ca4b3d73dfb6c0d2493a1b33805514f52708db9"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -11833,7 +11833,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "19ef11e2fe0abb3b0938cd954c4e1e5e85832bc4ec45a918566776ec05631e50"
+      "sourceSha256": "18a83ed4e9771ffa040a386678744b514c5cf3472aa0b81d405619aa6600d434"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -13729,7 +13729,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1f6b32df346d0ccdddc732fc06c2983547f2d68ca4c480c7da991faf8064a66e"
+      "sourceSha256": "7e4d7ba4205c465c20877ec2e0f22447ea0b703ecb2a44e8fd41492e349d743d"
     },
     {
       "id": "coordination-cfd-studio-v2",
@@ -30352,5 +30352,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "b756345e975cdf79f788c1663e60ad75d75169cfa49bb8bb5d27670bcef4f888"
+  "graphSha256": "a1c9207b296b79114d8534a9c10b95e60b40a6048adc160a8a57538d3cebc297"
 };

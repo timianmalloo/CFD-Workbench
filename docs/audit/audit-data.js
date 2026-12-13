@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-13T18:24:32Z",
+  "generated": "2026-12-13T19:11:43Z",
   "audit": [
     {
       "actor": null,
@@ -51127,6 +51127,47 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-13T18:12:51Z",
       "duration_seconds": 701.0
+    },
+    {
+      "id": "al-01M9RD2VW1P1SF9QCP1MP0QY7H",
+      "shortname": "coordinate-cfd-studio-terminal-prompt",
+      "datetime": "2026-12-13T19:11:43Z",
+      "session": "agy-coord-terminal-prompt-20261213",
+      "prompt": "when you are done the ui-design step dont wait on me /prepare-for-coordination and /execute-with-coordination with the same model we have run in the last session Owner - the most capable Gemini model, coordinator - Neon, workers Neon",
+      "summary": "Executed CFD Studio v2.1 continuous multi-line terminal prompt plan (Ruling 331 & Ruling 332): Owner Gemini 4 Carbon, Coordinator/Author/Verifier Gemini 4 Neon, Monitor Neon Low. t1-studio-terminal (30823d35) cleared verifier-neon Adversary review (catching & closing High Contrast palette contrast and duplicate TextChanged issues), joined cleanly at 269f737c (0 conflicts, 12 owned files), Release+Debug builds 0 errors, Core 10/10, Cli 58/58, Analysis Architecture 1/1, Release --studio-desktop 8/8 (mount 84.61-88.37 ms, toggle 2.28-2.64 / 0.66-0.78 ms), --studio-viewport 11/11, UiCsToken 2/2, xaml-token-lint 0, check-docs.py exit 0.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/cfd-studio-terminal-prompt.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled_from": "al-01M9RACDTP4RD03H7T6VY9VWJ6",
+      "goal": "Execute CFD Studio v2.1 continuous multi-line terminal prompt coordination plan via AGY Swarm",
+      "done_when": "t1-studio-terminal cleared by verifier-neon and owner-carbon (Ruling 332), merged cleanly onto studio/v2-cli-centric, Release/Debug builds and tests + check-docs.py green, pushed to origin",
+      "tier": "T2",
+      "fan_out": 4,
+      "started_at": "2026-12-13T18:25:44Z",
+      "duration_seconds": 2759.0,
+      "agent_runs": [
+        {
+          "agent": "t1-studio-terminal",
+          "started_at": "2026-12-13T18:30:58Z",
+          "ended_at": "2026-12-13T19:02:00Z",
+          "duration_seconds": 1862.0,
+          "calls": 35,
+          "budget_calls": 75,
+          "over_budget": false
+        }
+      ],
+      "parallelism": {
+        "agent_seconds": 1862.0,
+        "span_seconds": 1862.0,
+        "speedup": 1.0,
+        "peak_concurrency": 1
+      }
     }
   ],
   "changes": [
