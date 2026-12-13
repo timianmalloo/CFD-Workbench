@@ -163,6 +163,22 @@ internal static class StudioCoreTests
         Must(thinVal.Findings.Any(f => f.Code == FoilReq2Validator.StiffnessTensionCode),
             "Expected STU-STIFFNESS-TENSION finding for 8.5% t/c woven carbon 920 mm wing at 90 kg / 25 kn");
         Must(thinVal.CavitationSigmaAtCeiling is > 0.5 and < 2.0, "Expected realistic ITTC cavitation sigma at 25 kn");
+
+        // Ruling 329 D3 single-authority check: FoilReq2 reads StiffnessScope.SizingOnly and StiffnessLaminates directly with zero silent 70 GPa fallback.
+        Equal(StiffnessScope.SizingOnly, FoilReq2Document.SizingOnlyScope);
+        Equal(StiffnessLaminates.All.Count, FoilReq2Document.AllowedLaminates.Count);
+        foreach (var preset in StiffnessLaminates.All)
+            Must(FoilReq2Document.AllowedLaminates.Contains(preset.Id), $"Missing laminate '{preset.Id}' in FoilReq2Document.AllowedLaminates");
+
+        string badLaminateDsl = SampleFoilReq2.Replace("ud-sm-carbon-135", "unknown-laminate-999", StringComparison.Ordinal);
+        Must(!FoilReq2Parser.Parse(badLaminateDsl).IsValid, "Unknown laminate id must be refused at parse time");
+
+        var forgedUnknownLam = thinDoc with { Stiffness = thinDoc.Stiffness! with { Laminate = "unknown-laminate-999" } };
+        var forgedVal = FoilReq2Validator.Validate(forgedUnknownLam);
+        Must(forgedVal.HasBlockingError && forgedVal.Findings.Any(f => f.Code == FoilReq2Validator.StiffnessLaminateCode),
+            "Unknown laminate id in AST must fail validation with STIFFNESS-LAMINATE");
+        Must(forgedVal.EstimatedTipDeflectionPercentSemispan is null,
+            "Unknown laminate id must not silently fall back to 70 GPa");
     }
 
     private static void TestSimReqCompileAndEmitter()
