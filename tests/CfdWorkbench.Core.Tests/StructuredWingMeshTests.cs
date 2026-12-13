@@ -172,6 +172,18 @@ internal static class StructuredWingMeshTests
         var mesh = refinement is { } r
             ? StructuredWingMesh.Build(source, 1.4e-6, new DomainExtents(), new StructuredWingMesh.Options().Refined(r))
             : StructuredWingMesh.Build(source, 1.4e-6, new DomainExtents());
+        // Every node moves one of these sums, whichever option or line of the mesher moved it (FR-070). The tolerance is for the last
+        // digits x64 and ARM64 may differ in.
+        if (refinement is null)
+        {
+            (int Revision, int Points, int Faces, int Cells, double X, double Y, double Z, double Squares) pin =
+                (3, 4922012, 14575093, 4826688, 984414.4512205381, 2088208.5407739147, 8501.186409112084, 3510167.8321800586);
+            var now = (StructuredWingMesh.Revision, mesh.Points, mesh.Faces, mesh.Cells, X: mesh.X.Sum(), Y: mesh.Y.Sum(), Z: mesh.Z.Sum(),
+                Squares: mesh.X.Sum(v => v * v) + mesh.Y.Sum(v => v * v) + mesh.Z.Sum(v => v * v));
+            bool Same(double a, double b) => Math.Abs(a - b) <= 1e-10 * pin.Squares;
+            True((now.Revision, now.Points, now.Faces, now.Cells) == (pin.Revision, pin.Points, pin.Faces, pin.Cells) && Same(now.X, pin.X) && Same(now.Y, pin.Y)
+                && Same(now.Z, pin.Z) && Same(now.Squares, pin.Squares), $"the mesh is not its revision's: bump StructuredWingMesh.Revision, then renew the pin. Now: {now}");
+        }
         Equal("wing:wall,symmetry:symmetryPlane,farfield:patch", string.Join(",", mesh.Patches.Select(p => p.Name + ":" + p.Type)), "patches");
         var q = OpenFoamQuality.Measure(mesh);
         True(q.NonPositiveVolumes == 0, $"non-positive volumes {q.NonPositiveVolumes}");

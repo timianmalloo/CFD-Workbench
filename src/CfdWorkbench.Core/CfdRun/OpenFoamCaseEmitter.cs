@@ -11,6 +11,13 @@ namespace CfdWorkbench.Core.CfdRun;
 /// </summary>
 public static class OpenFoamCaseEmitter
 {
+    /// <summary>
+    /// Part of the run key: bump it when the emitted text changes, so two runs under different stop rules or solver settings never
+    /// share a key (FR-076). 1: no revision in the key; the text changed under it with FR-066 and FR-075. 2: today's text.
+    /// A check pins the text to the revision.
+    /// </summary>
+    public const int Revision = 2;
+
     public static readonly IReadOnlySet<string> TypesAllowed = new HashSet<string>(StringComparer.Ordinal)
     {
         "forceCoeffs", "solverInfo", "yPlus", "surfaces", "wallShearStress",

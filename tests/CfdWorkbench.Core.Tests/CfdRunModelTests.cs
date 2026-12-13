@@ -40,6 +40,7 @@ internal static class CfdRunModelTests
         GmshRouteTests.Run();
         StructuredWingMeshTests.Run();
         SectionCaseTests.Run();
+        CaseRevisionTests.Run();
     }
 
     private static void InflowAlpha_SameMeshHashAcrossAngles()

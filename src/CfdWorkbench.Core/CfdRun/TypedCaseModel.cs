@@ -213,6 +213,7 @@ public sealed record TypedCaseModel(
         var phys = EffectivePhysics;
         var manifest = new Dictionary<string, object?>
         {
+            ["emitterRevision"] = OpenFoamCaseEmitter.Revision,
             ["turbulenceModel"] = TurbulenceModel.ToString(),
             ["wallTreatment"] = WallTreatment.ToString(),
             ["turbulenceIntensity"] = TurbulenceIntensity,
@@ -264,6 +265,16 @@ public sealed record TypedCaseModel(
         ["twistDegrees"] = s.TwistDegrees, ["datBlake3"] = s.DatBlake3
     };
 
+    /// <summary>
+    /// The revision of a generator's output, part of the mesh hash from 2 up, so meshes saved before it keep their hash (FR-070).
+    /// Bump it when the generator writes another mesh from the same settings; a check pins each generator's text to it.
+    /// </summary>
+    public static int MesherRevision(MeshGenerator mesher) => mesher switch
+    {
+        MeshGenerator.Structured => StructuredWingMesh.Revision,
+        _ => 1
+    };
+
     private static Dictionary<string, object?> MeshManifest(MeshSettings mesh)
     {
         var m = new Dictionary<string, object?>
@@ -276,7 +287,7 @@ public sealed record TypedCaseModel(
         };
         if (mesh.Mesher != MeshGenerator.SnappyHexMesh)
             m["mesher"] = mesh.Mesher switch { MeshGenerator.CfMesh => "cfMesh", MeshGenerator.Gmsh => "gmsh", MeshGenerator.Structured => "structured", _ => "section-cgrid" };
-        if (mesh.Mesher == MeshGenerator.Structured) m["mesherRevision"] = StructuredWingMesh.Revision;
+        if (MesherRevision(mesh.Mesher) is > 1 and var revision) m["mesherRevision"] = revision;
         if (mesh.Study?.FarFieldCells is { } far) m["farFieldCells"] = far;
         if (mesh.Study?.CoreCells is { } core) m["coreCells"] = core;
         if (mesh.Study?.TipStationSpacingMeters is { } tip) m["tipStationSpacingMeters"] = tip;
