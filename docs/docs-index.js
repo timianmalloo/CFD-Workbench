@@ -7487,6 +7487,55 @@ window.DOCS_INDEX = {
       "sourceSha256": "a5aca75c6f34850e279f3919e7b979d6a5edfc1d9a1be5218423a8456d1250aa"
     },
     {
+      "id": "guide-cfd-studio-v2-testing-walkthrough",
+      "path": "docs/guides/cfd-studio-v2-testing-walkthrough.md",
+      "title": "Testing & Interactive Walkthrough Guide — CFD Studio v2",
+      "type": "doc",
+      "status": "accepted",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-06-12",
+      "reviewSuggested": [],
+      "summary": "Step-by-step interactive testing guide and verification walkthrough for CFD Studio v2 on the studio/v2-cli-centric branch, covering Release build and launch, Stage 1 FoilReq 2.0 grilling, slash-command seeding and edits, 5-preset + free-orbit 3D flow viewport, direct on-plane 3D section-slice dragging, sub-5 ms Ctrl+\\ Manual Workbench round-trips, Stage 2 SimReq 1.0 CFD setup, 3-part Verdict narratives, headless CLI verbs, and automated harness suites.",
+      "tags": [
+        "studio",
+        "guide",
+        "walkthrough",
+        "testing",
+        "openfoam",
+        "skia3d",
+        "cli"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "architecture-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-cfd-studio-v2",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0015-studio-primary-shell-and-durable-envelope",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0017-tier1-coupled-composite-beam-stiffness-sizing",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "83952bf45062e7c7381ddd81aad7dc58f33e34ea0d13d54f4160700a24ec8282"
+    },
+    {
       "id": "investigation-desktop-launch-abort",
       "path": "docs/investigations/desktop-launch-abort.md",
       "title": "Desktop test harness aborts with SIGABRT under the application gates",
@@ -29659,6 +29708,14 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-cfd-studio-v2"
     },
     {
+      "id": "surface-guides-cfd-studio-v2-testing-walkthrough",
+      "path": "docs/guides/cfd-studio-v2-testing-walkthrough.html",
+      "title": "CFD Studio v2 — Interactive Testing & Walkthrough Guide",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "guide-cfd-studio-v2-testing-walkthrough"
+    },
+    {
       "id": "surface-mockups-workbench-v8",
       "path": "docs/mockups/workbench-v8.html",
       "title": "CFD Workbench — CAD-first direction (v8 r2)",
@@ -30225,5 +30282,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "bd9d810411a69ed3379986d9337df1276e9b686eb4eea57ad92b2ede0420683c"
+  "graphSha256": "4c1a9617ac00f9fb9ddb6813a9f72e7b18973d0a4c221884c5ca83e211bf4e7d"
 };

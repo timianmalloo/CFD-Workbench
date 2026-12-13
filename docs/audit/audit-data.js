@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-13T04:55:33Z",
+  "generated": "2026-12-13T05:03:27Z",
   "audit": [
     {
       "actor": null,
@@ -50886,6 +50886,24 @@ window.AUDIT_DATA = {
       "parallelism": {
         "unparseable_runs": 7
       }
+    },
+    {
+      "id": "al-01M9PWHMH08KFC5T8M3PNYGFA0",
+      "shortname": "guide-cfd-studio-v2-walkthrough",
+      "datetime": "2026-12-13T05:03:27Z",
+      "session": "cfd-studio-v2-guide",
+      "prompt": "create an html guide with a walkthrough for testing the build",
+      "summary": "Created interactive HTML testing and walkthrough guide (docs/guides/cfd-studio-v2-testing-walkthrough.html + .md) verified against shipped CFD Studio v2 commands, controls, shortcuts, CLI verbs, and test suites; updated docs-index.js and verified check-docs.py exit 0.",
+      "kind": "manual",
+      "skill": "document",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Create a verified interactive HTML testing walkthrough guide for CFD Studio v2",
+      "done_when": "Every command/shortcut/control verified against merged source, HTML + frontmatter MD written cleanly, check-docs.py exits 0, pushed to origin/studio/v2-cli-centric",
+      "tier": "T1"
     }
   ],
   "changes": [

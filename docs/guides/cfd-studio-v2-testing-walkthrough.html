@@ -1,0 +1,1378 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CFD Studio v2 — Interactive Testing & Walkthrough Guide</title>
+  <style>
+    :root, [data-theme="dark"] {
+      --canvas: #172326;
+      --surface: #1E2D31;
+      --surface-soft: #25373C;
+      --viewport: #131F23;
+      --ink: #EBF3F0;
+      --muted: #A7BCB7;
+      --line: #38504C;
+      --primary: #88D8C6;
+      --on-primary: #142224;
+      --accent-soft: rgba(136, 216, 198, 0.12);
+      --warn: #F4C97A;
+      --warn-bg: rgba(244, 201, 122, 0.10);
+      --ok: #7EE0B8;
+      --ok-bg: rgba(126, 224, 184, 0.12);
+      --code-bg: #111B1E;
+      --shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+    }
+
+    [data-theme="light"] {
+      --canvas: #F0F2F1;
+      --surface: #FBFCFB;
+      --surface-soft: #E6ECEA;
+      --viewport: #17272C;
+      --ink: #1B2929;
+      --muted: #526362;
+      --line: #C9D3CF;
+      --primary: #006C67;
+      --on-primary: #FFFFFF;
+      --accent-soft: rgba(0, 108, 103, 0.10);
+      --warn: #8B5E00;
+      --warn-bg: rgba(196, 138, 16, 0.12);
+      --ok: #0A6E4B;
+      --ok-bg: rgba(10, 110, 75, 0.10);
+      --code-bg: #E7EEEC;
+      --shadow: 0 8px 24px rgba(18, 35, 38, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Inter, system-ui, sans-serif;
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    code, pre, .mono {
+      font-family: "Cascadia Code", "JetBrains Mono", Consolas, ui-monospace, monospace;
+    }
+
+    /* Top sticky 48px bar inspired by Studio's sparse industrial toolbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 10px 24px;
+      background: var(--canvas);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(10px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      background: var(--surface-soft);
+      border: 1px solid var(--line);
+      color: var(--muted);
+    }
+
+    .chip.primary {
+      background: var(--accent-soft);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .chip.ok {
+      background: var(--ok-bg);
+      border-color: var(--ok);
+      color: var(--ok);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .progress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .progress-track {
+      width: 140px;
+      height: 6px;
+      background: var(--surface-soft);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      transition: width 160ms ease;
+    }
+
+    button, .btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+
+    button:hover {
+      border-color: var(--primary);
+      background: var(--surface-soft);
+    }
+
+    button.primary {
+      background: var(--primary);
+      color: var(--on-primary);
+      border-color: var(--primary);
+      font-weight: 600;
+    }
+
+    /* Two-column layout */
+    .shell {
+      max-width: 1380px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      gap: 28px;
+      padding: 24px;
+    }
+
+    @media (max-width: 980px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { position: static !important; }
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 68px;
+      align-self: start;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .search-box {
+      width: 100%;
+      padding: 8px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 13px;
+    }
+
+    .search-box:focus {
+      outline: 2px solid var(--primary);
+      outline-offset: 1px;
+    }
+
+    .nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      border-radius: 6px;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 12.8px;
+      border: 1px solid transparent;
+    }
+
+    .nav-link:hover, .nav-link.active {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--line);
+    }
+
+    .nav-badge {
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: var(--muted);
+    }
+
+    .main {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      min-width: 0;
+    }
+
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 24px 28px;
+      box-shadow: var(--shadow);
+    }
+
+    .hero h1 {
+      margin: 0 0 8px 0;
+      font-size: 24px;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      margin: 0;
+      color: var(--muted);
+      max-width: 840px;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .metric-card {
+      background: var(--canvas);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+
+    .metric-label {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    .metric-value {
+      font-size: 18px;
+      font-weight: 600;
+      margin-top: 3px;
+      color: var(--primary);
+    }
+
+    .metric-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Anatomy map */
+    .anatomy-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 20px 24px;
+    }
+
+    .anatomy-card h2, .stage-card h2 {
+      margin: 0 0 6px 0;
+      font-size: 17px;
+      letter-spacing: -0.01em;
+    }
+
+    .anatomy-mock {
+      margin-top: 14px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--canvas);
+    }
+
+    .mock-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+      font-size: 12px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .mock-seg {
+      display: inline-flex;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .mock-seg span {
+      padding: 3px 10px;
+      background: var(--canvas);
+      color: var(--muted);
+    }
+
+    .mock-seg span.on {
+      background: var(--accent-soft);
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    .mock-body {
+      display: grid;
+      grid-template-columns: 38fr 62fr;
+      min-height: 210px;
+    }
+
+    @media (max-width: 720px) {
+      .mock-body { grid-template-columns: 1fr; }
+    }
+
+    .mock-cli {
+      border-right: 1px solid var(--line);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12.5px;
+    }
+
+    .mock-receipt {
+      padding: 8px 10px;
+      border-left: 2px solid var(--primary);
+      background: var(--surface);
+      border-radius: 0 6px 6px 0;
+    }
+
+    .mock-input {
+      padding: 7px 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--code-bg);
+      color: var(--muted);
+    }
+
+    .mock-viewport {
+      background: #131F23;
+      color: #EDF4F2;
+      padding: 12px 14px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .mock-hud-top {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 11.5px;
+    }
+
+    .hud-pill {
+      padding: 2px 8px;
+      border-radius: 5px;
+      border: 1px solid #344B50;
+      background: rgba(30, 45, 49, 0.85);
+    }
+
+    .hud-pill.on {
+      border-color: #88D8C6;
+      color: #88D8C6;
+    }
+
+    .mock-slice-card {
+      align-self: flex-end;
+      width: 235px;
+      background: rgba(30, 45, 49, 0.94);
+      border: 1px solid #49605B;
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 11.5px;
+    }
+
+    /* Stage cards */
+    .stage-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 22px 26px;
+      scroll-margin-top: 74px;
+    }
+
+    .stage-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .stage-sub {
+      color: var(--muted);
+      font-size: 13px;
+      margin: 2px 0 0 0;
+    }
+
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .step-item {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 13px 15px;
+      background: var(--canvas);
+      transition: border-color 120ms ease;
+    }
+
+    .step-item.done {
+      border-color: var(--ok);
+      background: var(--ok-bg);
+    }
+
+    .step-top {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+    }
+
+    .step-top input[type="checkbox"] {
+      margin-top: 3px;
+      width: 16px;
+      height: 16px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .step-content {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .step-title {
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .step-desc {
+      color: var(--muted);
+      font-size: 13.2px;
+      margin-bottom: 8px;
+    }
+
+    .cmd-block {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--code-bg);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px 11px;
+      margin-top: 6px;
+      overflow-x: auto;
+    }
+
+    .cmd-block code {
+      font-size: 12.5px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      color: var(--ink);
+    }
+
+    .copy-btn {
+      flex-shrink: 0;
+      padding: 4px 9px;
+      font-size: 11.5px;
+    }
+
+    .expect-box {
+      margin-top: 8px;
+      padding: 8px 11px;
+      border-radius: 6px;
+      background: var(--surface);
+      border-left: 3px solid var(--primary);
+      font-size: 12.6px;
+    }
+
+    .expect-box strong {
+      color: var(--primary);
+    }
+
+    .warn-note {
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 6px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn);
+      color: var(--ink);
+      font-size: 12.5px;
+    }
+
+    /* Reference tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.8px;
+      margin-top: 10px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      border-radius: 4px;
+      background: var(--surface-soft);
+      border: 1px solid var(--line);
+      color: var(--ink);
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>CFD Studio v2 — Build Walkthrough</span>
+      <span class="chip primary mono">branch: studio/v2-cli-centric</span>
+      <span class="chip ok">Ruling 330 Signed Off</span>
+    </div>
+    <div class="topbar-actions">
+      <div class="progress-wrap">
+        <span id="progressLabel">0 / 26 checks completed</span>
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      </div>
+      <button type="button" id="resetBtn" title="Clear all saved walkthrough checkmarks">Reset Checklist</button>
+      <button type="button" id="themeBtn" title="Switch between Dark and Light themes">Light Theme</button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <input type="search" id="searchInput" class="search-box" placeholder="Filter commands, shortcuts, steps..." aria-label="Filter walkthrough steps" />
+      <nav class="nav-list" id="stageNav">
+        <a class="nav-link active" href="#overview"><span>Overview & Anatomy</span><span class="nav-badge">Map</span></a>
+        <a class="nav-link" href="#stage-1"><span>1. Build & Launch</span><span class="nav-badge" data-stage-count="stage-1">0/3</span></a>
+        <a class="nav-link" href="#stage-2"><span>2. Stage 1 Design Brief</span><span class="nav-badge" data-stage-count="stage-2">0/3</span></a>
+        <a class="nav-link" href="#stage-3"><span>3. Seed, Edit & Undo CLI</span><span class="nav-badge" data-stage-count="stage-3">0/4</span></a>
+        <a class="nav-link" href="#stage-4"><span>4. 3D Cameras & Layers</span><span class="nav-badge" data-stage-count="stage-4">0/3</span></a>
+        <a class="nav-link" href="#stage-5"><span>5. Direct 3D Slice η</span><span class="nav-badge" data-stage-count="stage-5">0/3</span></a>
+        <a class="nav-link" href="#stage-6"><span>6. Ctrl+\ Workbench Sync</span><span class="nav-badge" data-stage-count="stage-6">0/3</span></a>
+        <a class="nav-link" href="#stage-7"><span>7. Stage 2 CFD & WSL2</span><span class="nav-badge" data-stage-count="stage-7">0/3</span></a>
+        <a class="nav-link" href="#stage-8"><span>8. Table & 3-Part Verdict</span><span class="nav-badge" data-stage-count="stage-8">0/2</span></a>
+        <a class="nav-link" href="#stage-9"><span>9. Headless CLI & Suites</span><span class="nav-badge" data-stage-count="stage-9">0/2</span></a>
+        <a class="nav-link" href="#reference"><span>Command & Key Reference</span><span class="nav-badge">Ref</span></a>
+      </nav>
+    </aside>
+
+    <main class="main">
+      <!-- Hero & Verified Metrics -->
+      <section class="hero" id="overview">
+        <h1>Testing the CFD Studio v2 Build</h1>
+        <p>
+          Interactive verification guide for the CLI-centric hydrofoil design and ParaView-free 3D flow studio built on the
+          <code class="mono">studio/v2-cli-centric</code> fork. Every command, button label, and shortcut below matches the shipped C#/Avalonia/SkiaSharp 2.88 implementation.
+          Check off each step as you test; progress persists locally in your browser.
+        </p>
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <div class="metric-label">Studio Mount Latency</div>
+            <div class="metric-value mono">85.6 ms</div>
+            <div class="metric-sub">Budget &le; 200 ms (Release)</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Ctrl+\ Mode Toggle</div>
+            <div class="metric-value mono">2.9 ms / 0.7 ms</div>
+            <div class="metric-sub">Studio &harr; Manual (&lt; 50 ms budget)</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">3D Viewport (50k Tris)</div>
+            <div class="metric-value mono">13.7–21.5 ms</div>
+            <div class="metric-sub">Skia DrawVertices (&le; 33 ms budget)</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Coupled 1D Beam Solver</div>
+            <div class="metric-value mono">8.1–12.9 ms</div>
+            <div class="metric-sub">20-elem [EI, -K; -K, GJ] (&le; 25 ms)</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Visual Anatomy Map -->
+      <section class="anatomy-card">
+        <h2>Shell Anatomy — What You Should See on Launch</h2>
+        <p class="stage-sub">Sparse 44 px top toolbar + 38% borderless CLI stream + 62% single-focus visual canvas.</p>
+        <div class="anatomy-mock">
+          <div class="mock-toolbar">
+            <div><strong>CFD Studio</strong> &nbsp;<span class="chip mono">r1 · 9f3c1a2b</span> &nbsp;<span class="chip">2 of 5 proof gates settled</span></div>
+            <div class="mock-seg"><span class="on">Flow 3D</span><span>Table</span><span>Verdict</span></div>
+            <div><span class="chip">Ready</span> &nbsp;<span class="chip primary">Studio ⇄ Manual Workbench (Ctrl+\)</span></div>
+          </div>
+          <div class="mock-body">
+            <div class="mock-cli">
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <div class="mock-receipt">
+                  <div class="mono" style="font-size:11.5px;color:var(--primary);">/seed wingfoil-race --max-span 920mm</div>
+                  <div>Seeded wingfoil-race revision r1 (920 mm span, 1050 cm2, AR 8.06). &nbsp;<kbd>Undo</kbd></div>
+                </div>
+                <div class="mock-receipt">
+                  <div class="mono" style="font-size:11.5px;color:var(--primary);">/edit washout -1.2deg</div>
+                  <div>Updated tip twist to -1.20 deg · r2 · 4a81e0c9 &nbsp;<kbd>Undo</kbd></div>
+                </div>
+              </div>
+              <div class="mock-input mono">Describe a change or type / for commands... &nbsp;[Run]</div>
+            </div>
+            <div class="mock-viewport">
+              <div class="mock-hud-top">
+                <span class="hud-pill on">Iso (1)</span>
+                <span class="hud-pill">Top (2)</span>
+                <span class="hud-pill">Side (3)</span>
+                <span class="hud-pill">Front (4)</span>
+                <span class="hud-pill">Back (5)</span>
+                <span class="hud-pill on">Surface Cp</span>
+                <span class="hud-pill">Wall Shear</span>
+                <span class="hud-pill on">Streamlines</span>
+                <span class="hud-pill on">Tip Vortex</span>
+                <span class="hud-pill">y+ Wall</span>
+                <span class="hud-pill on">2g Deflection Ghost</span>
+              </div>
+              <div style="text-align:center;color:#9FC5BE;font-size:12.5px;padding:12px 0;">
+                [3D Crameri vik/batlow Wing Mesh + 2g Coupled Beam Ghost + Translucent Draggable <strong>⇄ Slice η</strong> Cutting Plane]
+              </div>
+              <div class="mock-slice-card">
+                <div style="display:flex;justify-content:space-between;font-weight:600;margin-bottom:4px;">
+                  <span>Section Slice</span><span class="mono" style="color:#88D8C6;">η +0.38</span>
+                </div>
+                <div style="display:flex;gap:4px;margin-bottom:6px;">
+                  <span class="hud-pill">Root 0.00</span>
+                  <span class="hud-pill on">Peak 0.38</span>
+                  <span class="hud-pill">Tip 0.85</span>
+                </div>
+                <div class="mono" style="color:#B2C4BF;font-size:11px;">[Slider -0.96 .. +0.96] synced 1:1 with 3D plane</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STAGE 1 -->
+      <section class="stage-card" id="stage-1" data-stage="stage-1">
+        <div class="stage-header">
+          <div>
+            <h2>Stage 1 — Build & Launch into CFD Studio</h2>
+            <p class="stage-sub">Compile the Release binaries in the <code class="mono">studio/v2-cli-centric</code> worktree and boot the desktop shell.</p>
+          </div>
+          <span class="chip mono">Target: &le; 200 ms Studio mount</span>
+        </div>
+        <div class="step-list">
+          <div class="step-item" data-step-id="s1-1">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s1-1" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s1-1">1.1 Verify branch & build Release solution</label>
+                <div class="step-desc">Open a terminal in your <code class="mono">CFD-Workbench-proposal-cli-centric-cfd-experience</code> worktree root (leave your primary <code class="mono">main</code> checkout untouched) and build Release.</div>
+                <div class="cmd-block"><code id="cmd-1">git branch --show-current
+dotnet build CFDWorkbench.slnx -c Release</code><button class="copy-btn" data-copy="cmd-1">Copy</button></div>
+                <div class="expect-box"><strong>Expect:</strong> Branch prints <code class="mono">studio/v2-cli-centric</code> and build succeeds with <code class="mono">0 Error(s)</code> (and zero <code class="mono">AVLN3001</code> warnings on <code class="mono">StudioWorkspaceView</code>).</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-item" data-step-id="s1-2">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s1-2" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s1-2">1.2 Launch the desktop application</label>
+                <div class="step-desc">Run the Release desktop executable directly. Live desktop launches enter CFD Studio automatically (<code class="mono">Ruling 328</code>).</div>
+                <div class="cmd-block"><code id="cmd-2">.\src\CfdWorkbench.Desktop\bin\Release\net10.0\CfdWorkbench.Desktop.exe</code><button class="copy-btn" data-copy="cmd-2">Copy</button></div>
+                <div class="expect-box"><strong>Expect:</strong> Window opens straight into <strong>CFD Studio</strong> (not the 7-area dock layout) with keyboard focus placed inside <code class="mono">Studio command input</code> (<code class="mono">Describe a change or type / for commands...</code>).</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-item" data-step-id="s1-3">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s1-3" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s1-3">1.3 Check Empty / Offline starter state</label>
+                <div class="step-desc">If no BYOK assistant key is configured, verify the non-modal top notice appears cleanly and can be dismissed.</div>
+                <div class="expect-box"><strong>Expect:</strong> Non-modal banner reads <em>"Offline deterministic mode active without an assistant key. All wing edits, local checks, and structured verdicts run locally."</em> Clicking <strong>Dismiss</strong> hides it; starter buttons <code class="mono">/seed wingfoil-race</code>, <code class="mono">/seed surf</code>, and <code class="mono">/grill</code> are ready in the welcome card.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STAGE 2 -->
+      <section class="stage-card" id="stage-2" data-stage="stage-2">
+        <div class="stage-header">
+          <div>
+            <h2>Stage 2 — Stage 1 Design Brief Grilling (<code class="mono">FoilReq 2.0</code>)</h2>
+            <p class="stage-sub">Test interactive requirement convergence, provenance tags (<code class="mono">Stated</code> vs <code class="mono">Defaulted</code>), and structural sizing disclosures.</p>
+          </div>
+          <span class="chip mono">Proof Gate P1</span>
+        </div>
+        <div class="step-list">
+          <div class="step-item" data-step-id="s2-1">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s2-1" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s2-1">2.1 Open Stage 1 Design Brief via <code class="mono">/grill</code></label>
+                <div class="step-desc">Click the <code class="mono">/grill</code> starter button or run <code class="mono">/grill</code> in the command bar.</div>
+                <div class="cmd-block"><code id="cmd-3">/grill</code><button class="copy-btn" data-copy="cmd-3">Copy</button></div>
+                <div class="expect-box"><strong>Expect:</strong> The <strong>STAGE 1 · DESIGN BRIEF</strong> card opens in the left stream with populated provenance rows (<code class="mono">wingfoil-race</code>, <code class="mono">ud-hm-carbon-175</code>, <code class="mono">skin_over_core</code>, <code class="mono">1.2 mm</code> skin) and selectable answer buttons, plus the mandatory Ruling 329 D1 disclosure: <em>"Sizing estimate only: 1D beam deflection and bend-twist coupling are an inferred preliminary sizing estimate, never a structural sign-off."</em></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-item" data-step-id="s2-2">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s2-2" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s2-2">2.2 Answer a grilling prompt in plain English</label>
+                <div class="step-desc">Either click one of the option buttons on the Stage 1 card or type a plain-English preference in the command input and press <kbd>Enter</kbd>.</div>
+                <div class="cmd-block"><code id="cmd-4">Wave riding glide priority, 88 kg rider, cavitation ceiling 25 kn, stiff carbon layup</code><button class="copy-btn" data-copy="cmd-4">Copy</button></div>
+                <div class="expect-box"><strong>Expect:</strong> A <code class="mono">Recorded design brief preference.</code> receipt appends to the stream and updates the brief hash without any raw exception or modal popup.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-item" data-step-id="s2-3">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s2-3" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s2-3">2.3 Seed the candidate wing from the brief</label>
+                <div class="step-desc">Click <strong>Seed wing from brief</strong> on the Stage 1 card.</div>
+                <div class="expect-box"><strong>Expect:</strong> A certified FoilDSL candidate wing is generated, the top toolbar chip updates from <code class="mono">No wing</code> to <code class="mono">r1 · &lt;8-char surface hash&gt;</code>, the 3D wing + <code class="mono">2g Deflection Ghost</code> appear in the right viewport, and proof gates advance.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STAGE 3 -->
+      <section class="stage-card" id="stage-3" data-stage="stage-3">
+        <div class="stage-header">
+          <div>
+            <h2>Stage 3 — Slash-Command Seeding, Geometry Edits & Inline Undo</h2>
+            <p class="stage-sub">Exercise the <code class="mono">/</code> autocomplete palette, deterministic geometry mutations, refusal repairs, and shared Undo.</p>
+          </div>
+          <span class="chip mono">Proof Gate P2</span>
+        </div>
+        <div class="step-list">
+          <div class="step-item" data-step-id="s3-1">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s3-1" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s3-1">3.1 Test the live <code class="mono">/</code> autocomplete palette</label>
+                <div class="step-desc">Type a single <code class="mono">/</code> into the Studio command input box.</div>
+                <div class="expect-box"><strong>Expect:</strong> <code class="mono">SlashPalettePopup</code> appears immediately above the input bar listing <code class="mono">/seed</code>, <code class="mono">/edit</code>, <code class="mono">/grill</code>, <code class="mono">/solve</code>, <code class="mono">/slice</code>, <code class="mono">/flow</code>, <code class="mono">/compare</code>, <code class="mono">/verdict</code>, <code class="mono">/manual</code>, and <code class="mono">/undo</code>. Clicking any row populates the input box.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-item" data-step-id="s3-2">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s3-2" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s3-2">3.2 Seed an explicit parametric race/wave candidate</label>
+                <div class="step-desc">Run a parameterized <code class="mono">/seed</code> command and verify synchronous local VLM + viscous strip + coupled 1D beam evaluation.</div>
+                <div class="cmd-block"><code id="cmd-5">/seed wingfoil-race --max-span 920mm --area 1050cm2 --ar 8.1 --tc 10.2% --rider-kg 88</code><button class="copy-btn" data-copy="cmd-5">Copy</button></div>
+                <div class="expect-box"><strong>Expect:</strong> Stream logs a 1-line receipt with exact span, area (<code class="mono">cm2</code>), AR, revision ordinal, 8-char surface hash, and an inline <strong>Undo</strong> button; the 3D wing and <code class="mono">2g Deflection Ghost</code> render immediately.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-item" data-step-id="s3-3">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s3-3" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s3-3">3.3 Mutate washout, root thickness, and span via <code class="mono">/edit</code> and <code class="mono">/tweak</code></label>
+                <div class="step-desc">Run these three deterministic geometry edits one by one and watch the revision chip (<code class="mono">r2</code>, <code class="mono">r3</code>, <code class="mono">r4</code>) and 3D loft update live.</div>
+                <div class="cmd-block"><code id="cmd-6">/edit washout -1.2deg</code><button class="copy-btn" data-copy="cmd-6">Copy</button></div>
+                <div class="cmd-block"><code id="cmd-7">/edit tc 9.6%</code><button class="copy-btn" data-copy="cmd-7">Copy</button></div>
+                <div class="cmd-block"><code id="cmd-8">/edit span 940mm --rail trailing</code><button class="copy-btn" data-copy="cmd-8">Copy</button></div>
+                <div class="expect-box"><strong>Expect:</strong> Each edit commits atomically through <code class="mono">AuthoringSession</code>, changes local <code class="mono">Cl</code> / <code class="mono">L/D</code> / <code class="mono">V_crit</code> and thinner-root beam deflection, and prints a 1-line receipt with its new surface hash.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-item" data-step-id="s3-4">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s3-4" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s3-4">3.4 Test inline receipt <kbd>Undo</kbd> and <kbd>Ctrl+Z</kbd> with empty input</label>
+                <div class="step-desc">Click <strong>Undo</strong> on the latest receipt, then make sure <code class="mono">Studio command input</code> is empty and press <kbd>Ctrl</kbd>+<kbd>Z</kbd> (and <kbd>Ctrl</kbd>+<kbd>Y</kbd> to redo).</div>
+                <div class="expect-box"><strong>Expect:</strong> When <code class="mono">CommandInput</code> is empty, <kbd>Ctrl</kbd>+<kbd>Z</kbd> routes to document undo (not empty TextBox undo!), reverting the wing hash back step-by-step. (<code class="mono">/undo</code> works identically.)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STAGE 4 -->
+      <section class="stage-card" id="stage-4" data-stage="stage-4">
+        <div class="stage-header">
+          <div>
+            <h2>Stage 4 — 3D Flow Viewport: 5 Camera Presets, Free Orbit & Layers</h2>
+            <p class="stage-sub">Verify all 5 orthographic/perspective presets (including <code class="mono">Back</code> wake view), smooth pointer/keyboard orbit, and scientific colorbars.</p>
+          </div>
+          <span class="chip mono">SkiaSharp 2.88 · 0 new NuGet deps</span>
+        </div>
+        <div class="step-list">
+          <div class="step-item" data-step-id="s4-1">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s4-1" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s4-1">4.1 Cycle all 5 camera presets (<code class="mono">Iso</code>, <code class="mono">Top</code>, <code class="mono">Side</code>, <code class="mono">Front</code>, <code class="mono">Back</code>)</label>
+                <div class="step-desc">Click each button in the top-left viewport bar — or click the 3D canvas to focus it and press keys <kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd>, <kbd>4</kbd>, <kbd>5</kbd>.</div>
+                <div class="expect-box"><strong>Expect:</strong> Distinct camera poses for Isometric (<kbd>1</kbd>), Top planform (<kbd>2</kbd>), Side profile (<kbd>3</kbd>), Front leading-edge elevation (<kbd>4</kbd>), and Back trailing-edge/wake elevation (<kbd>5</kbd>).</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-item" data-step-id="s4-2">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s4-2" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s4-2">4.2 Free 3D orbit, zoom, pan, and keyboard navigation</label>
+                <div class="step-desc">Left-drag on empty viewport space to orbit freely; scroll wheel to zoom; right-drag (or <kbd>Shift</kbd>+left-drag) to pan; press <kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&rarr;</kbd><kbd>&darr;</kbd> to orbit via keyboard; press <kbd>R</kbd> to reset pose; press <kbd>Space</kbd> to toggle streamline motion.</div>
+                <div class="expect-box"><strong>Expect:</strong> Crisp 30+ fps interaction, clamped pitch without gimbal flip, unit-bearing Crameri <code class="mono">vik</code>/<code class="mono">batlow</code> HUD colorbar, and <code class="mono">"Steady mean flow — not transient motion"</code> disclosure when streamlines are active.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-item" data-step-id="s4-3">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s4-3" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s4-3">4.3 Toggle flow & structural layers (chips and <code class="mono">/flow</code> command)</label>
+                <div class="step-desc">Toggle <strong>Surface Cp</strong>, <strong>Wall Shear</strong>, <strong>Streamlines</strong>, <strong>Tip Vortex</strong>, <strong>y+ Wall</strong>, and <strong>2g Deflection Ghost</strong>, and test the <code class="mono">/flow</code> slash commands.</div>
+                <div class="cmd-block"><code id="cmd-9">/flow shear</code><button class="copy-btn" data-copy="cmd-9">Copy</button></div>
+                <div class="cmd-block"><code id="cmd-10">/flow cp</code><button class="copy-btn" data-copy="cmd-10">Copy</button></div>
+                <div class="expect-box"><strong>Expect:</strong> Field toggle chips stay synchronized with <code class="mono">/flow</code> commands; <code class="mono">y+ Wall</code> uses 5 discrete wall-treatment bands (<code class="mono">&lt;1, 1–5, 5–30, 30–300, &gt;300</code>); <code class="mono">2g Deflection Ghost</code> displays the deflected + twisted wing overlay with its sizing-only caption.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STAGE 5 -->
+      <section class="stage-card" id="stage-5" data-stage="stage-5">
+        <div class="stage-header">
+          <div>
+            <h2>Stage 5 — Direct On-Plane 3D <code class="mono">⇄ Slice η</code> Drag & Section Slice Card</h2>
+            <p class="stage-sub">Verify 1:1 spanwise cutting-plane manipulation directly inside the 3D view, synced with the floating Section Slice card and CLI.</p>
+          </div>
+          <span class="chip mono">η &isin; [-0.96, +0.96]</span>
+        </div>
+        <div class="step-list">
+          <div class="step-item" data-step-id="s5-1">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s5-1" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s5-1">5.1 Drag the <code class="mono">⇄ Slice η</code> cutting plane directly in the 3D viewport</label>
+                <div class="step-desc">Hover over the translucent 3D cutting plane / <code class="mono">⇄ Slice η</code> grip handle on the wing, press left mouse button, and drag across the wing span from port (<code class="mono">-0.96</code>) to starboard (<code class="mono">+0.96</code>).</div>
+                <div class="expect-box"><strong>Expect:</strong> Grabbing the slice plane slides <code class="mono">η</code> smoothly along the 3D wing <strong>without rotating the camera</strong>, while the floating <strong>Section Slice</strong> card readout (<code class="mono">η +0.xx</code>), slider, and section metrics update 1:1 in real time.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-item" data-step-id="s5-2">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s5-2" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s5-2">5.2 Test <code class="mono">Root 0.00</code> / <code class="mono">Peak 0.38</code> / <code class="mono">Tip 0.85</code> presets, slider, and <kbd>[</kbd> <kbd>]</kbd> <kbd>0</kbd> keys</label>
+                <div class="step-desc">Click <strong>Root 0.00</strong>, <strong>Peak 0.38</strong>, and <strong>Tip 0.85</strong> on the floating Section Slice card, scrub the slider, then focus the 3D viewport and press <kbd>[</kbd>, <kbd>]</kbd>, and <kbd>0</kbd>.</div>
+                <div class="expect-box"><strong>Expect:</strong> Both the 3D cutting plane and the Section Slice card jump/nudge in lockstep (<kbd>0</kbd> resets to <code class="mono">η = 0.00</code> Root).</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-item" data-step-id="s5-3">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s5-3" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s5-3">5.3 Move the slice to an arbitrary port station via <code class="mono">/slice -0.50</code></label>
+                <div class="step-desc">Run <code class="mono">/slice -0.50</code> in the command bar to verify continuous interpolation at non-preset span stations.</div>
+                <div class="cmd-block"><code id="cmd-11">/slice -0.50</code><button class="copy-btn" data-copy="cmd-11">Copy</button></div>
+                <div class="expect-box"><strong>Expect:</strong> Cutting plane moves to <code class="mono">η -0.50</code> (never snapping back to <code class="mono">0.00</code>) and <code class="mono">Section Slice</code> + <code class="mono">Table</code> report <code class="mono">-0.50</code> metrics.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STAGE 6 -->
+      <section class="stage-card" id="stage-6" data-stage="stage-6">
+        <div class="stage-header">
+          <div>
+            <h2>Stage 6 — <kbd>Ctrl+\</kbd> Manual Workbench Round-Trip & Shared Model Authority</h2>
+            <p class="stage-sub">Confirm CFD Studio and the 7-area Manual Workbench mutate the exact same <code class="mono">AuthoringSession</code> and Undo stack.</p>
+          </div>
+          <span class="chip mono">ADR-0015 · UX-STU-2</span>
+        </div>
+        <div class="step-list">
+          <div class="step-item" data-step-id="s6-1">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s6-1" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s6-1">6.1 Toggle into Manual Workbench via <kbd>Ctrl+\</kbd> (or toolbar button / <code class="mono">/manual</code>)</label>
+                <div class="step-desc">Press <kbd>Ctrl</kbd>+<kbd>\</kbd> (or click <strong>Studio ⇄ Manual Workbench (Ctrl+\)</strong> in the top-right toolbar).</div>
+                <div class="expect-box"><strong>Expect:</strong> Instant (&lt; 5 ms) transition into the 7-area Manual Workbench showing the exact wing you just seeded and edited in Studio (matching span, thickness, twist, and revision).</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-item" data-step-id="s6-2">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s6-2" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s6-2">6.2 Tweak a control point in Manual Workbench & return via <kbd>Ctrl+\</kbd></label>
+                <div class="step-desc">In Manual Workbench (CAD / Planform area), drag any leading/trailing-edge control point or nudge a property value, then press <kbd>Ctrl</kbd>+<kbd>\</kbd> to return to CFD Studio.</div>
+                <div class="expect-box"><strong>Expect:</strong> CFD Studio immediately reflects the new revision ordinal & surface hash, appends an automatic 1-line receipt (<em>"Manual Workbench update on revision rN..."</em>), and updates the 3D loft + local evaluation.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-item" data-step-id="s6-3">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s6-3" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s6-3">6.3 Undo the Manual Workbench edit from inside CFD Studio (<kbd>Ctrl+Z</kbd>) & Save/Reopen</label>
+                <div class="step-desc">With empty command input in Studio, press <kbd>Ctrl</kbd>+<kbd>Z</kbd>, then save the project (<kbd>Ctrl</kbd>+<kbd>S</kbd>) to a local <code class="mono">.cfdw.json</code> file and reopen it.</div>
+                <div class="expect-box"><strong>Expect:</strong> <kbd>Ctrl</kbd>+<kbd>Z</kbd> cleanly undoes the Manual Workbench edit; saving writes <code class="mono">Envelope.Studio</code> chunks into <code class="mono">cfdw-project-2</code> and reopening restores your CLI stream receipts and <code class="mono">FoilReq 2.0</code> brief.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STAGE 7 -->
+      <section class="stage-card" id="stage-7" data-stage="stage-7">
+        <div class="stage-header">
+          <div>
+            <h2>Stage 7 — Stage 2 Plain-English CFD Setup (<code class="mono">SimReq 1.0</code>) & OpenFOAM Gate</h2>
+            <p class="stage-sub">Translate plain-English riding conditions into a safety-validated OpenFOAM case without writing raw solver dictionaries.</p>
+          </div>
+          <span class="chip mono">Proof Gate P3 · ADR-0014 / ADR-0016</span>
+        </div>
+        <div class="step-list">
+          <div class="step-item" data-step-id="s7-1">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s7-1" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s7-1">7.1 Start Stage 2 CFD Grilling via <code class="mono">/solve</code></label>
+                <div class="step-desc">Run <code class="mono">/solve</code> in the Studio command bar.</div>
+                <div class="cmd-block"><code id="cmd-12">/solve</code><button class="copy-btn" data-copy="cmd-12">Copy</button></div>
+                <div class="expect-box"><strong>Expect:</strong> The <strong>STAGE 2 · SIMULATION SETUP</strong> card appears asking for riding speed, load, submergence depth, and water properties in plain English (zero raw <code class="mono">kOmegaSST</code> or boundary-condition jargon required).</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-item" data-step-id="s7-2">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s7-2" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s7-2">7.2 Supply operating conditions & confirm <code class="mono">P3</code> case emission</label>
+                <div class="step-desc">Click <strong>Use 25 kn · 90 kg · 45 cm · salt 15 C</strong> (or type <code class="mono">25 kn, 90 kg, 45 cm depth, salt 15 C</code>), then click <strong>Confirm setup</strong> (or run <code class="mono">/solve confirm</code>).</div>
+                <div class="cmd-block"><code id="cmd-13">/solve confirm</code><button class="copy-btn" data-copy="cmd-13">Copy</button></div>
+                <div class="expect-box"><strong>Expect:</strong> <code class="mono">SimReqCompiler.Compile</code> + <code class="mono">OpenFoamCaseEmitter.EmitCaseFiles</code> + <code class="mono">ValidateNoUnsafeTokens</code> run synchronously (<code class="mono">allowSystemOperations 0</code>, zero <code class="mono">#codeStream</code>), stamping proof gate <strong>P3 = Met</strong> in the toolbar chip.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-item" data-step-id="s7-3">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s7-3" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s7-3">7.3 Verify stale-simulation protection after a subsequent geometry edit</label>
+                <div class="step-desc">After confirming <code class="mono">SimReq</code>, run <code class="mono">/edit washout -1.5deg</code> and observe how Studio protects against stale CFD attribution.</div>
+                <div class="cmd-block"><code id="cmd-14">/edit washout -1.5deg</code><button class="copy-btn" data-copy="cmd-14">Copy</button></div>
+                <div class="expect-box"><strong>Expect:</strong> Because the wing's <code class="mono">SurfaceHash</code> moved past the <code class="mono">SimReq</code>/<code class="mono">FlowArtifactBundle</code> hash, Studio flags stale diagnostics honestly and refuses stamping <code class="mono">P3 = Met</code> on a mismatched hash until re-confirmed or re-evaluated.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="warn-note">
+          <strong>WSL2 Live OpenFOAM Note:</strong> When running a live 3D RANS solve via WSL2 (<code class="mono">cfdw-openfoam2512-arm64</code> / <code class="mono">x64</code>), <code class="mono">LiveRunStrip</code> streams iteration, residuals, <code class="mono">Cl/Cd</code> window trend, and <code class="mono">y+ p95</code> at <code class="mono">1 Hz</code> using <code class="mono">FileShare.ReadWrite | FileShare.Delete</code> without locking solver writes; <strong>Stop run</strong> (or <code class="mono">/solve stop</code>) cancels cleanly within 5 s.
+        </div>
+      </section>
+
+      <!-- STAGE 8 -->
+      <section class="stage-card" id="stage-8" data-stage="stage-8">
+        <div class="stage-header">
+          <div>
+            <h2>Stage 8 — Accessible <code class="mono">Table</code> Twin & 3-Part <code class="mono">Verdict</code> Narrative</h2>
+            <p class="stage-sub">Inspect structured numerical tables, side-by-side local vs CFD discrepancies (<code class="mono">&delta; = f_CFD &minus; f_local</code>), and clickable Next Actions.</p>
+          </div>
+          <span class="chip mono">ANA-06 · STU-08 · AI-03</span>
+        </div>
+        <div class="step-list">
+          <div class="step-item" data-step-id="s8-1">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s8-1" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s8-1">8.1 Inspect the <code class="mono">Table</code> surface (<code class="mono">/compare</code> or <code class="mono">/flow cp --table</code>)</label>
+                <div class="step-desc">Click <strong>Table</strong> in the top segmented switch or run <code class="mono">/compare</code>.</div>
+                <div class="cmd-block"><code id="cmd-15">/compare</code><button class="copy-btn" data-copy="cmd-15">Copy</button></div>
+                <div class="expect-box"><strong>Expect:</strong> Structured tables display active section-slice readings, causality hotspot pins (cavitation / shear reversal / <code class="mono">y+</code>), local vs 3D CFD side-by-side <code class="mono">&delta;</code> rows (never averaged together), and 1D beam stiffness rows with Ruling 329 D1 disclosure.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-item" data-step-id="s8-2">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s8-2" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s8-2">8.2 Open the 3-Part <code class="mono">Verdict</code> & execute a proposed Next Action</label>
+                <div class="step-desc">Click <strong>Verdict</strong> in the top segmented switch (or run <code class="mono">/verdict</code>), review all 3 sections, and click <strong>Apply</strong> on one of the Proposed Next Actions.</div>
+                <div class="cmd-block"><code id="cmd-16">/verdict</code><button class="copy-btn" data-copy="cmd-16">Copy</button></div>
+                <div class="expect-box"><strong>Expect:</strong> Renders (1) <strong>Original Intent</strong>, (2) <strong>Qualitative & Quantitative Assessment</strong> (target vs local vs CFD + pass/miss badge + sizing-only disclosure, zero marketing superlatives), and (3) <strong>Proposed Next Actions</strong> where clicking <strong>Apply</strong> executes the concrete slash command directly through <code class="mono">AuthoringSession</code>.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STAGE 9 -->
+      <section class="stage-card" id="stage-9" data-stage="stage-9">
+        <div class="stage-header">
+          <div>
+            <h2>Stage 9 — Headless CLI Walking Skeleton & Automated Verification Suites</h2>
+            <p class="stage-sub">Run the offline <code class="mono">CfdWorkbench.Cli.exe studio</code> subcommands and the dedicated automated test suites.</p>
+          </div>
+          <span class="chip ok">CI & Local Harness</span>
+        </div>
+        <div class="step-list">
+          <div class="step-item" data-step-id="s9-1">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s9-1" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s9-1">9.1 Exercise the <code class="mono">studio</code> CLI verb (<code class="mono">cmd</code> &amp; <code class="mono">inspect --json</code>)</label>
+                <div class="step-desc">Seed and mutate a <code class="mono">.cfdw.json</code> project file from the command line, then inspect its persisted <code class="mono">Envelope.Studio</code> proof gates as JSON.</div>
+                <div class="cmd-block"><code id="cmd-17">.\src\CfdWorkbench.Cli\bin\Release\net10.0\CfdWorkbench.Cli.exe studio cmd new --exec "/seed wingfoil-race --max-span 920mm --area 1050cm2" --out .tmp-studio-demo.cfdw.json --json
+.\src\CfdWorkbench.Cli\bin\Release\net10.0\CfdWorkbench.Cli.exe studio cmd .tmp-studio-demo.cfdw.json --exec "/edit washout -1.0deg" --out .tmp-studio-demo.cfdw.json --json
+.\src\CfdWorkbench.Cli\bin\Release\net10.0\CfdWorkbench.Cli.exe studio inspect .tmp-studio-demo.cfdw.json --json
+Remove-Item .tmp-studio-demo.cfdw.json -ErrorAction SilentlyContinue</code><button class="copy-btn" data-copy="cmd-17">Copy</button></div>
+                <div class="expect-box"><strong>Expect:</strong> Each command exits <code class="mono">0</code> and emits structured JSON (<code class="mono">schemaVersion: 1</code>, <code class="mono">succeeded: true</code>, <code class="mono">surfaceHash</code>, turn history, and proof gate ledger).</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-item" data-step-id="s9-2">
+            <div class="step-top">
+              <input type="checkbox" id="chk-s9-2" />
+              <div class="step-content">
+                <label class="step-title" for="chk-s9-2">9.2 Run the fast Studio automated test suites (&lt; 30 s total)</label>
+                <div class="step-desc">Execute the dedicated Studio Desktop, Skia 3D Viewport, Coupled Beam Stiffness, CLI, Analysis, and Documentation checks.</div>
+                <div class="cmd-block"><code id="cmd-18">.\tests\CfdWorkbench.Desktop.Tests\bin\Release\net10.0\CfdWorkbench.Desktop.Tests.exe --harness --studio-desktop
+.\tests\CfdWorkbench.Desktop.Tests\bin\Release\net10.0\CfdWorkbench.Desktop.Tests.exe --harness --studio-viewport
+.\tests\CfdWorkbench.Core.Tests\bin\Release\net10.0\CfdWorkbench.Core.Tests.exe -class CfdWorkbench.Core.Tests.StiffnessSizingTests
+.\tests\CfdWorkbench.Cli.Tests\bin\Release\net10.0\CfdWorkbench.Cli.Tests.exe --harness
+python tools/check-docs.py</code><button class="copy-btn" data-copy="cmd-18">Copy</button></div>
+                <div class="expect-box"><strong>Expect:</strong> <code class="mono">--studio-desktop</code> <strong>7/7 PASS</strong>, <code class="mono">--studio-viewport</code> <strong>11/11 PASS</strong>, <code class="mono">StiffnessSizingTests</code> <strong>20/20 PASS</strong>, <code class="mono">Cli.Tests</code> <strong>58/58 PASS</strong>, and <code class="mono">check-docs.py</code> prints <code class="mono">Documentation checks passed.</code></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- QUICK REFERENCE TABLES -->
+      <section class="stage-card" id="reference">
+        <h2>Quick Reference — Slash Commands & Keyboard / Pointer Shortcuts</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Slash Command</th>
+              <th>Syntax & Options</th>
+              <th>What It Does</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="mono">/grill</td>
+              <td class="mono">/grill</td>
+              <td>Opens Stage 1 Design Brief (<code class="mono">FoilReq 2.0</code>) with <code class="mono">Stated</code>/<code class="mono">Defaulted</code> provenance and stiffness sizing disclosure.</td>
+            </tr>
+            <tr>
+              <td class="mono">/seed</td>
+              <td class="mono">/seed &lt;preset&gt; [--max-span 920mm] [--area 1050cm2] [--ar 8.1] [--taper 0.45] [--tc 10.2%] [--rider-kg 88]</td>
+              <td>Seeds a certified FoilDSL candidate wing and runs immediate Tier-0/1 hydro + coupled 1D beam evaluation.</td>
+            </tr>
+            <tr>
+              <td class="mono">/edit</td>
+              <td class="mono">/edit washout|tc|tip|area|span &lt;value&gt; [--rail leading|trailing|both] [--sweep &lt;deg&gt;]</td>
+              <td>Applies an atomic geometry mutation through <code class="mono">AuthoringSession</code> with a 1-line hash receipt and inline Undo.</td>
+            </tr>
+            <tr>
+              <td class="mono">/tweak</td>
+              <td class="mono">/tweak washout|tc|tip|area|span|sweep &lt;value&gt; [--rail leading|trailing|both]</td>
+              <td>Applies an incremental parametric tweak on the active candidate revision.</td>
+            </tr>
+            <tr>
+              <td class="mono">/slice</td>
+              <td class="mono">/slice &lt;eta in [-0.96, 0.96]&gt;</td>
+              <td>Moves the 3D cutting plane and floating Section Slice card to exact normalized span <code class="mono">&eta;</code>.</td>
+            </tr>
+            <tr>
+              <td class="mono">/flow</td>
+              <td class="mono">/flow [cp|vcrit|shear|wake] [--slice &lt;eta&gt;] [--table]</td>
+              <td>Switches the active surface scalar field (or opens the accessible <code class="mono">Table</code> twin with <code class="mono">--table</code>).</td>
+            </tr>
+            <tr>
+              <td class="mono">/solve</td>
+              <td class="mono">/solve [prepare|confirm|status|stop] [--points 1..3] [--arm cpu|gpu]</td>
+              <td>Opens Stage 2 <code class="mono">SimReq 1.0</code> plain-English CFD setup, confirms safety-linted case emission (<code class="mono">P3</code>), or stops monitoring.</td>
+            </tr>
+            <tr>
+              <td class="mono">/compare</td>
+              <td class="mono">/compare [baseRev comparedRev]</td>
+              <td>Opens the structured comparison <code class="mono">Table</code> showing side-by-side local vs 3D CFD <code class="mono">&delta;</code> discrepancies.</td>
+            </tr>
+            <tr>
+              <td class="mono">/verdict</td>
+              <td class="mono">/verdict</td>
+              <td>Rebuilds and opens the 3-part assessment narrative (Intent, Quantitative Assessment, clickable Next Actions).</td>
+            </tr>
+            <tr>
+              <td class="mono">/manual</td>
+              <td class="mono">/manual</td>
+              <td>Switches immediately (&lt; 5 ms) to the 7-area Manual Workbench (same as <kbd>Ctrl+\</kbd>).</td>
+            </tr>
+            <tr>
+              <td class="mono">/undo</td>
+              <td class="mono">/undo</td>
+              <td>Reverts the last geometry mutation on the shared <code class="mono">WorkbenchController</code> Undo stack.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <table style="margin-top:18px;">
+          <thead>
+            <tr>
+              <th>Shortcut / Gesture</th>
+              <th>Scope</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><kbd>Ctrl</kbd> + <kbd>\</kbd></td>
+              <td>Global Window</td>
+              <td>Toggle <code class="mono">CFD Studio &harr; 7-Area Manual Workbench</code> (&lt; 50 ms, shared model &amp; Undo stack).</td>
+            </tr>
+            <tr>
+              <td><kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Y</kbd></td>
+              <td>Studio &amp; Manual</td>
+              <td>Document Undo / Redo across Studio and Manual Workbench edits (when <code class="mono">CommandInput</code> is empty).</td>
+            </tr>
+            <tr>
+              <td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> <kbd>5</kbd></td>
+              <td>3D Viewport</td>
+              <td>Switch camera preset: <kbd>1</kbd> Iso · <kbd>2</kbd> Top · <kbd>3</kbd> Side · <kbd>4</kbd> Front · <kbd>5</kbd> Back.</td>
+            </tr>
+            <tr>
+              <td>Left-drag on <code class="mono">⇄ Slice η</code> plane</td>
+              <td>3D Viewport</td>
+              <td>Slide the 3D spanwise cutting plane 1:1 across <code class="mono">[-0.96, +0.96]</code> without rotating the camera.</td>
+            </tr>
+            <tr>
+              <td>Left-drag / Wheel / Right-drag</td>
+              <td>3D Viewport</td>
+              <td>Free 3D orbit / Bounded zoom / Pan (<kbd>Shift</kbd>+left-drag also pans).</td>
+            </tr>
+            <tr>
+              <td><kbd>[</kbd> / <kbd>]</kbd> / <kbd>0</kbd></td>
+              <td>3D Viewport</td>
+              <td>Nudge section slice <code class="mono">&eta;</code> port / starboard, or reset to <code class="mono">0.00</code> (Root).</td>
+            </tr>
+            <tr>
+              <td><kbd>Arrow Keys</kbd> / <kbd>R</kbd> / <kbd>Space</kbd></td>
+              <td>3D Viewport</td>
+              <td>Keyboard orbit / Reset camera pose / Toggle streamline animation (honors OS Reduced Motion).</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = "cfdw_studio_v2_walkthrough_checks_v1";
+      const THEME_KEY = "cfdw_studio_v2_walkthrough_theme_v1";
+      const checkboxes = Array.from(document.querySelectorAll('.step-item input[type="checkbox"]'));
+      const progressLabel = document.getElementById("progressLabel");
+      const progressFill = document.getElementById("progressFill");
+      const resetBtn = document.getElementById("resetBtn");
+      const themeBtn = document.getElementById("themeBtn");
+      const searchInput = document.getElementById("searchInput");
+
+      function loadState() {
+        try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); }
+        catch (_) { return {}; }
+      }
+
+      function saveState(state) {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+        catch (_) {}
+      }
+
+      function refreshCounts() {
+        const total = checkboxes.length;
+        let done = 0;
+        checkboxes.forEach(cb => {
+          const item = cb.closest(".step-item");
+          if (cb.checked) {
+            done++;
+            item.classList.add("done");
+          } else {
+            item.classList.remove("done");
+          }
+        });
+        progressLabel.textContent = done + " / " + total + " checks completed";
+        progressFill.style.width = (total > 0 ? (done / total) * 100 : 0).toFixed(1) + "%";
+
+        document.querySelectorAll("[data-stage-count]").forEach(badge => {
+          const stageId = badge.getAttribute("data-stage-count");
+          const stageEl = document.getElementById(stageId);
+          if (!stageEl) return;
+          const stageBoxes = Array.from(stageEl.querySelectorAll('.step-item input[type="checkbox"]'));
+          const stageDone = stageBoxes.filter(b => b.checked).length;
+          badge.textContent = stageDone + "/" + stageBoxes.length;
+        });
+      }
+
+      const saved = loadState();
+      checkboxes.forEach(cb => {
+        const item = cb.closest(".step-item");
+        const id = item.getAttribute("data-step-id");
+        if (saved[id]) cb.checked = true;
+        cb.addEventListener("change", () => {
+          const next = loadState();
+          next[id] = cb.checked;
+          saveState(next);
+          refreshCounts();
+        });
+      });
+      refreshCounts();
+
+      resetBtn.addEventListener("click", () => {
+        checkboxes.forEach(cb => { cb.checked = false; });
+        saveState({});
+        refreshCounts();
+      });
+
+      function applyTheme(theme) {
+        document.documentElement.setAttribute("data-theme", theme);
+        themeBtn.textContent = theme === "dark" ? "Light Theme" : "Dark Theme";
+        try { localStorage.setItem(THEME_KEY, theme); } catch (_) {}
+      }
+
+      try {
+        const savedTheme = localStorage.getItem(THEME_KEY);
+        if (savedTheme === "light" || savedTheme === "dark") applyTheme(savedTheme);
+      } catch (_) {}
+
+      themeBtn.addEventListener("click", () => {
+        const cur = document.documentElement.getAttribute("data-theme") || "dark";
+        applyTheme(cur === "dark" ? "light" : "dark");
+      });
+
+      document.querySelectorAll("[data-copy]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const targetId = btn.getAttribute("data-copy");
+          const codeEl = document.getElementById(targetId);
+          if (!codeEl) return;
+          const text = codeEl.textContent || "";
+          try {
+            await navigator.clipboard.writeText(text);
+            const prev = btn.textContent;
+            btn.textContent = "Copied";
+            setTimeout(() => { btn.textContent = prev; }, 1300);
+          } catch (_) {
+            const area = document.createElement("textarea");
+            area.value = text;
+            document.body.appendChild(area);
+            area.select();
+            document.execCommand("copy");
+            document.body.removeChild(area);
+            const prev = btn.textContent;
+            btn.textContent = "Copied";
+            setTimeout(() => { btn.textContent = prev; }, 1300);
+          }
+        });
+      });
+
+      searchInput.addEventListener("input", () => {
+        const q = searchInput.value.trim().toLowerCase();
+        document.querySelectorAll(".stage-card[data-stage]").forEach(stage => {
+          const items = Array.from(stage.querySelectorAll(".step-item"));
+          let anyVisible = false;
+          items.forEach(item => {
+            const match = !q || item.textContent.toLowerCase().includes(q);
+            item.classList.toggle("hidden", !match);
+            if (match) anyVisible = true;
+          });
+          stage.classList.toggle("hidden", !anyVisible);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
