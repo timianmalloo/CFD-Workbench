@@ -11833,7 +11833,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a2c32168db2611b1c5f50ad7f3ce446c7dc01df83ffbc4c47b644f871d70f5bf"
+      "sourceSha256": "19ef11e2fe0abb3b0938cd954c4e1e5e85832bc4ec45a918566776ec05631e50"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -13674,7 +13674,7 @@ window.DOCS_INDEX = {
       "path": "docs/coordination/cfd-studio-terminal-prompt.md",
       "title": "Coordination plan - CFD Studio v2.1 continuous multi-line terminal prompt upgrade",
       "type": "plan",
-      "status": "proposed",
+      "status": "accepted",
       "owner": "@timianmalloo",
       "phase": "coordination — CFD Studio v2.1 continuous terminal prompt (studio/v2-cli-centric)",
       "reviewBy": "2027-06-13",
@@ -13729,7 +13729,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d01db78b46d0691ea57eab19df4d8a9cbb1f50c659caa06990700df5521824a7"
+      "sourceSha256": "1f6b32df346d0ccdddc732fc06c2983547f2d68ca4c480c7da991faf8064a66e"
     },
     {
       "id": "coordination-cfd-studio-v2",
@@ -30352,5 +30352,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "99f4cdf4601fb3d67ef97a1b11fe5b9e8c08b57b93e43d71ba851b53545ec490"
+  "graphSha256": "b756345e975cdf79f788c1663e60ad75d75169cfa49bb8bb5d27670bcef4f888"
 };

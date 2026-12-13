@@ -2,7 +2,7 @@
 id: coordination-cfd-studio-terminal-prompt
 title: "Coordination plan - CFD Studio v2.1 continuous multi-line terminal prompt upgrade"
 type: plan
-status: proposed
+status: accepted
 owner: "@timianmalloo"
 phase: "coordination — CFD Studio v2.1 continuous terminal prompt (studio/v2-cli-centric)"
 tags: [coordination, worktrees, parallelism, agy-swarm, studio, cli-shell, gemini-4-carbon, gemini-4-neon]
