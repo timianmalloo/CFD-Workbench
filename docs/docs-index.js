@@ -13670,6 +13670,68 @@ window.DOCS_INDEX = {
       "sourceSha256": "cfba797958fff76505451299da30d6db6280137d3199687d10376a36ed8f5195"
     },
     {
+      "id": "coordination-cfd-studio-terminal-prompt",
+      "path": "docs/coordination/cfd-studio-terminal-prompt.md",
+      "title": "Coordination plan - CFD Studio v2.1 continuous multi-line terminal prompt upgrade",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "coordination — CFD Studio v2.1 continuous terminal prompt (studio/v2-cli-centric)",
+      "reviewBy": "2027-06-13",
+      "reviewSuggested": [],
+      "summary": "Single-wave coherent vertical coordination plan delivering CFD Studio v2.1's continuous multi-line terminal prompt session (ui-cli-centric-cfd-studio.md §6 Rev 2 & DESIGN.md §14) on studio/v2-cli-centric via AGY Swarm without touching main. Routes Owner governance to Gemini 4 Carbon (High) and Coordinator, vertical Author share track, independent Verifier, and Monitor to Gemini 4 Neon.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "parallelism",
+        "agy-swarm",
+        "studio",
+        "cli-shell",
+        "gemini-4-carbon",
+        "gemini-4-neon"
+      ],
+      "links": [
+        {
+          "to": "ui-review-cli-centric-cfd-studio",
+          "rel": "implements"
+        },
+        {
+          "to": "mockup-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "implements"
+        },
+        {
+          "to": "architecture-cfd-studio",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0015-studio-primary-shell-and-durable-envelope",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0017-tier1-coupled-composite-beam-stiffness-sizing",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "d01db78b46d0691ea57eab19df4d8a9cbb1f50c659caa06990700df5521824a7"
+    },
+    {
       "id": "coordination-cfd-studio-v2",
       "path": "docs/coordination/cfd-studio-v2.md",
       "title": "Coordination plan - CFD Studio v2 autonomous implementation (Waves 1-3 on studio/v2-cli-centric)",
@@ -29700,6 +29762,14 @@ window.DOCS_INDEX = {
       "artifactId": "architecture-cfd-studio"
     },
     {
+      "id": "surface-coordination-cfd-studio-terminal-prompt",
+      "path": "docs/coordination/cfd-studio-terminal-prompt.html",
+      "title": "Cfd Studio Terminal Prompt",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-cfd-studio-terminal-prompt"
+    },
+    {
       "id": "surface-coordination-cfd-studio-v2",
       "path": "docs/coordination/cfd-studio-v2.html",
       "title": "Cfd Studio V2",
@@ -30282,5 +30352,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "23462cf8cc8663682f92a1e1918298889ac8d80f7838cdf762d95c6645a2c78c"
+  "graphSha256": "99f4cdf4601fb3d67ef97a1b11fe5b9e8c08b57b93e43d71ba851b53545ec490"
 };
