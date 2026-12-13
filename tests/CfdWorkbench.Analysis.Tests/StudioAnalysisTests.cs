@@ -1,0 +1,882 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using System.Text;
+using CfdWorkbench.Analysis.Assistant;
+using CfdWorkbench.Analysis.Studio;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Tests.Shared;
+using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
+
+namespace CfdWorkbench.Analysis.Tests;
+
+/// <summary>
+/// CFD Studio v2 Wave 2A: the ParaView-free flow extractor, the 1 Hz in-situ streamer and the Studio orchestrator, driven
+/// by a synthetic OpenFOAM postProcessing tree written to a temporary case directory (never the repository).
+/// </summary>
+internal static class StudioAnalysisTests
+{
+    private const double HalfSpan = 0.4;
+    private const double Speed = 10.0;
+    private const double Rho = 1025.0;
+    private const double Pv = 1700.0;
+    private const double Depth = 0.5;
+    private const int Stations = 41;
+    private const int ChordPoints = 30;
+
+    internal static void Run()
+    {
+        Check("Studio_Extractor_CpVcritYPlusAndHotspotsFromRawSurface", ExtractorFieldsAndHotspots);
+        Check("Studio_Extractor_SectionSlicesAtPresetsAndMirroredEta", ExtractorSlices);
+        Check("Studio_Extractor_StreamlinesAndCounterRotatingQCores", ExtractorStreamlinesAndRibbons);
+        Check("Studio_Extractor_BundleCapRefusedAndCannotBeRaised", ExtractorCapRefusal);
+        Check("Studio_Extractor_BundleRoundTripImmutableWriteAndTamperRefusal", ExtractorRoundTrip);
+        Check("Studio_Extractor_UnstructuredRawResamplesToUniformGridAndPreservesRawPeakPin", ExtractorUnstructuredResampling);
+        Check("Studio_Extractor_CrossTimeWingYPlusNotMixed", ExtractorCrossTimeYPlusNotMixed);
+        Check("Studio_Streamer_PollsLiveFilesUnderWriterAndStopsWithinFiveSeconds", StreamerLiveAndStop);
+        Check("Studio_Orchestrator_LocalPhysicsAndSizingOnlyStiffness", OrchestratorLocal);
+        Check("Studio_Orchestrator_WashoutTwistChangesLocalClAndNarrativeEmitsSideBySideDiscrepancy", OrchestratorWashoutAndDiscrepancy);
+        Check("Studio_Orchestrator_PlainEnglishGrillToValidSimReq", OrchestratorSimReqGrill);
+        Check("Studio_Orchestrator_FoilReqGrillKeepsStiffnessAndCleanCopy", OrchestratorFoilReqGrill);
+        Check("Studio_Orchestrator_CandidatesAreTypedCommandsNotEdits", OrchestratorCandidates);
+        Check("Studio_Orchestrator_ByokLoopbackWithholdsInventedNumerals", OrchestratorByokWithhold);
+        Check("Studio_Orchestrator_ByokLoopbackPassesGroundedProse", OrchestratorByokGrounded);
+        Check("Studio_Orchestrator_OfflineWithoutKeyUsesGroundedNarrative", OrchestratorOffline);
+        Check("Studio_Architecture_AnalysisNeverReferencesEditExecutorOrSession", ArchitectureNoEditExecutor);
+    }
+
+    // ---------------------------------------------------------------- fixture
+
+    private static double Chord(double eta) => 0.12 - 0.05 * eta;
+
+    private static double Thickness(double xc) =>
+        0.6 * (0.2969 * Math.Sqrt(xc) - 0.1260 * xc - 0.3516 * xc * xc + 0.2843 * xc * xc * xc - 0.1015 * xc * xc * xc * xc);
+
+    private static double SuctionAmplitude(double eta) => 0.6 + 0.8 * Math.Exp(-Math.Pow((eta - 0.38) / 0.2, 2));
+
+    internal static double FixtureCp(double eta, double xc, bool upper) => upper
+        ? -SuctionAmplitude(eta) * Math.Exp(-Math.Pow((xc - 0.1) / 0.12, 2)) - 0.2 * (1 - xc)
+        : 0.3 * (1 - xc) - 0.1;
+
+    internal static bool InReversalPocket(double eta, double xc, bool upper) => upper && eta >= 0.80 && eta <= 0.90 && xc > 0.85;
+
+    internal static double FixtureCfX(double eta, double xc, bool upper) => InReversalPocket(eta, xc, upper) ? -0.001 : 0.004;
+
+    private static IEnumerable<(double Eta, double Xc, bool Upper, double X, double Y, double Z)> FixturePoints()
+    {
+        for (int s = 0; s < Stations; s++)
+        {
+            double eta = s / (double)(Stations - 1);
+            double chord = Chord(eta);
+            for (int i = 0; i < ChordPoints; i++)
+            {
+                double xc = 0.5 * (1 - Math.Cos(Math.PI * (i + 0.5) / ChordPoints));
+                double half = Thickness(xc) * chord;
+                yield return (eta, xc, true, xc * chord, eta * HalfSpan, half);
+                yield return (eta, xc, false, xc * chord, eta * HalfSpan, -half);
+            }
+        }
+    }
+
+    private static string F(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+
+    /// <summary>Writes a synthetic v2512-shaped postProcessing tree; returns the case directory.</summary>
+    internal static string WriteFixtureCase(bool withYPlusExcursion = true)
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "cfdw-studio-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        double q = 0.5 * Speed * Speed;
+        var points = FixturePoints().ToList();
+
+        var p = new StringBuilder();
+        p.Append("# p  POINT_DATA ").Append(points.Count).Append('\n').Append("#  x  y  z  p\n");
+        var wss = new StringBuilder();
+        wss.Append("# wallShearStress  POINT_DATA ").Append(points.Count).Append('\n')
+           .Append("#  x  y  z  wallShearStress_x  wallShearStress_y  wallShearStress_z\n");
+        var yplus = new StringBuilder();
+        yplus.Append("# yPlus  POINT_DATA ").Append(points.Count).Append('\n').Append("#  x  y  z  yPlus\n");
+        double yMax = 0, ySum = 0, yMin = double.MaxValue;
+        foreach (var pt in points)
+        {
+            p.Append(F(pt.X)).Append(' ').Append(F(pt.Y)).Append(' ').Append(F(pt.Z)).Append(' ')
+             .Append(F(FixtureCp(pt.Eta, pt.Xc, pt.Upper) * q)).Append('\n');
+            // OpenFOAM's wallShearStress opposes the near-wall flow, so attached flow (aft, +x) has a negative x component.
+            double wx = -FixtureCfX(pt.Eta, pt.Xc, pt.Upper) * q;
+            wss.Append(F(pt.X)).Append(' ').Append(F(pt.Y)).Append(' ').Append(F(pt.Z)).Append(' ')
+               .Append(F(wx)).Append(" 0 0\n");
+            double yp = withYPlusExcursion && Math.Abs(pt.Eta - 0.6) < 1e-9 && pt.Upper && pt.Xc < 0.01 ? 3.2 : 0.6 + 0.2 * pt.Xc;
+            yMax = Math.Max(yMax, yp);
+            yMin = Math.Min(yMin, yp);
+            ySum += yp;
+            yplus.Append(F(pt.X)).Append(' ').Append(F(pt.Y)).Append(' ').Append(F(pt.Z)).Append(' ').Append(F(yp)).Append('\n');
+        }
+
+        WriteText(Path.Combine(dir, "postProcessing", "wingSurface", "500", "p_wing.raw"), p.ToString());
+        WriteText(Path.Combine(dir, "postProcessing", "wingSurface", "500", "wallShearStress_wing.raw"), wss.ToString());
+        WriteText(Path.Combine(dir, "postProcessing", "wingYPlus", "500", "yPlus_wing.raw"), yplus.ToString());
+
+        var coeff = new StringBuilder("# Force coefficients\n# Time Cd Cd(f) Cd(r) Cl Cl(f) Cl(r) CmPitch\n");
+        for (int it = 1; it <= 500; it++)
+        {
+            double decay = Math.Exp(-it / 60.0);
+            double cl = 0.45 + 0.2 * decay, cd = 0.025 + 0.01 * decay;
+            coeff.Append(it).Append(' ').Append(F(cd)).Append(" 0 0 ").Append(F(cl)).Append(" 0 0 -0.05\n");
+        }
+        WriteText(Path.Combine(dir, "postProcessing", "forceCoeffs", "0", "coefficient.dat"), coeff.ToString());
+
+        var info = new StringBuilder("# Solver information\n# Time U_solver Ux_initial Ux_final Ux_iters p_solver p_initial p_final p_iters p_converged U_converged\n");
+        for (int it = 1; it <= 500; it++)
+        {
+            double r = Math.Pow(10, -4.0 * it / 500.0);
+            info.Append(it).Append(" smoothSolver ").Append(F(r)).Append(' ').Append(F(r * 0.01)).Append(" 3 GAMG ")
+                .Append(F(r * 0.5)).Append(' ').Append(F(r * 0.005)).Append(" 5 false false\n");
+        }
+        WriteText(Path.Combine(dir, "postProcessing", "solverInfo", "0", "solverInfo.dat"), info.ToString());
+        WriteText(Path.Combine(dir, "postProcessing", "yPlus", "0", "yPlus.dat"),
+            "# y+ ()\n# Time patch min max average\n500 wing " + F(yMin) + " " + F(yMax) + " " + F(ySum / points.Count) + "\n");
+        return dir;
+    }
+
+    private static void WriteText(string path, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+    }
+
+    internal static FlowExtractionRequest Request(string caseDir, double? depth = Depth) =>
+        new(caseDir, "11111111-1111-4111-8111-111111111111", "r1", new string('a', 64), new string('b', 64), HalfSpan, Speed, 3.0, Rho, Pv,
+            depth, 1.0, [new FlowProfileStation(0.0, "root-section"), new FlowProfileStation(1.0, "tip-section")], "v2512", "kOmegaSST");
+
+    private static void Must(bool condition, string what)
+    {
+        if (!condition) throw new InvalidOperationException(what);
+    }
+
+    private static void Near(double expected, double actual, double tolerance, string what) =>
+        Must(Math.Abs(expected - actual) <= tolerance, string.Create(CultureInfo.InvariantCulture, $"{what}: expected {expected:G9} ± {tolerance:G3}; actual {actual:G9}"));
+
+    private static void Cleanup(string dir)
+    {
+        try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    private static T Throws<T>(Action action, string what) where T : Exception
+    {
+        try { action(); }
+        catch (T expected) { return expected; }
+        throw new InvalidOperationException(what + ": expected " + typeof(T).Name);
+    }
+
+    // ---------------------------------------------------------------- extractor
+
+    private static void ExtractorFieldsAndHotspots()
+    {
+        string dir = WriteFixtureCase();
+        try
+        {
+            var bundle = FlowArtifactExtractor.Extract(Request(dir));
+            Equal(Stations * ChordPoints * 2, bundle.SurfaceSamples.Count, "surface sample count");
+            Must(bundle.Provenance.RunId == "11111111-1111-4111-8111-111111111111" && bundle.Provenance.SurfaceHash == new string('a', 64)
+                 && bundle.Provenance.TimeDirectory == "500", "provenance binds run, surface and time");
+
+            // Cp from kinematic p, Cf,x and tau_w from the wall-shear sign, y+ by face match: checked at every sample against the
+            // fixture value at that sample's own coordinates. The mapped x/c is the strip's (first to last face), within 0.2 % of the true chord.
+            foreach (var s in bundle.SurfaceSamples)
+            {
+                double xc = s.X / Chord(s.Y / HalfSpan);
+                bool upper = s.Z >= 0;
+                Must(s.IsUpper == upper, "upper or lower side");
+                Near(xc, s.XOverC, 0.002, "mapped x/c");
+                Near(FixtureCp(s.Eta, xc, upper), s.Cp, 1e-9, "Cp at eta " + s.Eta.ToString("0.000", CultureInfo.InvariantCulture));
+                Near(FixtureCfX(s.Eta, xc, upper), s.CfX, 1e-9, "Cf,x");
+                Near(Rho * Math.Abs(FixtureCfX(s.Eta, xc, upper)) * 0.5 * Speed * Speed * Math.Sign(s.CfX), s.TauW, 1e-9, "tau_w");
+                Must(s.YPlus is not null, "every sample carries y+");
+            }
+
+            double sigma = (101325 + Rho * 9.80665 * Depth - Pv) / (0.5 * Rho * Speed * Speed);
+            double cpMin = bundle.SurfaceSamples.Min(s => s.Cp);
+            Near(cpMin, bundle.MinCp!.Value, 1e-12, "bundle MinCp");
+            var cav = bundle.HotspotPins.Single(pin => pin.Kind == "cavitation");
+            Near(sigma - (-cpMin), cav.Value, 1e-9, "cavitation margin sigma - (-Cp)");
+            Near(0.38, cav.Eta, 0.0126, "suction peak sits at the peak station");
+            var cavSample = bundle.SurfaceSamples.First(s => s.Cp == cpMin);
+            Must(cav.X == cavSample.X && cav.Y == cavSample.Y && cav.Z == cavSample.Z, "cavitation pin carries the exact sample coordinates");
+            double vcrit = Math.Sqrt(2 * (101325 + Rho * 9.80665 * Depth - Pv) / (Rho * -cpMin)) / DisciplinePresets.KnotsToMps;
+            Near(vcrit, bundle.MinVCritKnots!.Value, 1e-9, "minimum inception speed");
+
+            var yPin = bundle.HotspotPins.Single(pin => pin.Kind == "yplus-excursion");
+            Near(3.2, yPin.Value, 1e-12, "y+ excursion value");
+            Near(0.6, yPin.Eta, 1e-9, "y+ excursion station");
+
+            var shear = bundle.HotspotPins.Where(pin => pin.Kind == "shear-reversal").ToList();
+            Equal(1, shear.Count, "one reversal pocket");
+            Must(shear[0].Eta >= 0.80 - 1e-9 && shear[0].Eta <= 0.90 + 1e-9 && shear[0].Value < 0, "reversal pin inside the pocket with negative tau_w");
+            Must(bundle.HasShearReversal, "bundle reports shear reversal");
+            Near(0.45 + 0.2 * Math.Exp(-500 / 60.0), bundle.Cl!.Value, 1e-12, "Cl from the last forceCoeffs row");
+            foreach (var pin in bundle.HotspotPins)
+            {
+                Must(StudioSlashCommandParser.Parse(pin.SuggestedCommand).IsValid, "pin command parses: " + pin.SuggestedCommand);
+                Must(StudioNarrativeBuilder.IsCopyClean(pin.Title + " " + pin.Detail, out string? violation), "pin copy is clean: " + violation);
+            }
+
+            // No depth: no inception speed is invented; the suction peak is still pinned.
+            var noDepth = FlowArtifactExtractor.Extract(Request(dir, depth: null));
+            Must(noDepth.MinVCritKnots is null && noDepth.SurfaceSamples.All(s => s.VCritKnots is null), "no depth, no inception speed");
+            Must(noDepth.HotspotPins.Any(pin => pin.Kind == "suction-peak") && noDepth.HotspotPins.All(pin => pin.Kind != "cavitation"), "suction peak pin without depth");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static void ExtractorSlices()
+    {
+        string dir = WriteFixtureCase();
+        try
+        {
+            var request = Request(dir);
+            var bundle = FlowArtifactExtractor.Extract(request);
+            foreach (double preset in new[] { 0.00, 0.38, 0.85 })
+                Must(bundle.SectionSlices.Any(s => Math.Abs(s.Eta - preset) < 1e-12), "preset slice " + preset.ToString(CultureInfo.InvariantCulture));
+
+            foreach (double eta in new[] { 0.00, 0.38, 0.85, -0.50 })
+            {
+                var slice = FlowArtifactExtractor.SliceAt(bundle, eta, request.ProfileStations);
+                double station = Math.Round(Math.Abs(eta) * (Stations - 1)) / (Stations - 1);
+                Equal(ChordPoints, slice.UpperSamples.Count, "upper samples at " + eta.ToString(CultureInfo.InvariantCulture));
+                Equal(ChordPoints, slice.LowerSamples.Count, "lower samples");
+                Near(eta * HalfSpan, slice.SpanMeters, 1e-12, "span position");
+                double expectedMin = Enumerable.Range(0, ChordPoints)
+                    .Select(i => 0.5 * (1 - Math.Cos(Math.PI * (i + 0.5) / ChordPoints)))
+                    .Min(xc => FixtureCp(station, xc, upper: true));
+                Near(expectedMin, slice.MinCp!.Value, 1e-9, "slice minimum Cp");
+                Must(slice.UpperSamples.Zip(slice.UpperSamples.Skip(1)).All(pair => pair.First.XOverC <= pair.Second.XOverC), "upper sorted by x/c");
+                Must(Math.Sign(eta) * Math.Sign(slice.UpperSamples[0].Y) >= 0, "mirrored side keeps the requested sign");
+                Must(slice.HasShearReversal == (station >= 0.80 && station <= 0.90), "shear reversal only inside the pocket");
+                Must(slice.ProfileId == (Math.Abs(eta) < 0.5 ? "root-section" : "tip-section") || Math.Abs(Math.Abs(eta) - 0.5) < 1e-9, "governing profile");
+            }
+
+            var mirrored = FlowArtifactExtractor.SliceAt(bundle, -0.50, request.ProfileStations);
+            var direct = FlowArtifactExtractor.SliceAt(bundle, 0.50, request.ProfileStations);
+            Must(mirrored.UpperSamples.Select(s => s.Cp).SequenceEqual(direct.UpperSamples.Select(s => s.Cp)), "symmetry mirror keeps Cp");
+            Must(mirrored.UpperSamples.All(s => s.Y < 0 && s.Eta < 0), "mirrored samples on port side");
+            Throws<ContractError>(() => FlowArtifactExtractor.SliceAt(bundle, 0.97, request.ProfileStations), "slice outside [-0.96, 0.96]");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static void ExtractorStreamlinesAndRibbons()
+    {
+        string dir = WriteFixtureCase();
+        try
+        {
+            var bundle = FlowArtifactExtractor.Extract(Request(dir));
+            Must(bundle.Streamlines.Count >= 24, "at least 24 streamlines, got " + bundle.Streamlines.Count);
+            var allowed = new HashSet<string>(StringComparer.Ordinal) { "outlet", "max-steps", "stagnation" };
+            foreach (var line in bundle.Streamlines)
+            {
+                Must(line.Points.Count >= 10, line.StreamlineId + " has points");
+                Must(allowed.Contains(line.TerminationCode), "termination code " + line.TerminationCode);
+                Must(line.Points.All(pt => double.IsFinite(pt.X) && double.IsFinite(pt.Y) && double.IsFinite(pt.Z)), "finite points");
+                Must(line.Points[^1].X > line.Points[0].X, "streamline runs downstream");
+            }
+            Must(bundle.Streamlines.Count(line => line.TerminationCode == "outlet") >= 20, "most streamlines leave through the outlet");
+            // Downwash behind the wing: a streamline seeded inboard ends lower than it started (RK4 through the calibrated field).
+            var inboard = bundle.Streamlines.Where(line => Math.Abs(line.SeedEta) < 0.5).ToList();
+            Must(inboard.Count > 0 && inboard.All(line => line.Points[^1].Z - line.Points[0].Z < Math.Sin(3.0 * Math.PI / 180) * (line.Points[^1].X - line.Points[0].X)),
+                "inboard streamlines are deflected down relative to the free stream");
+
+            Equal(2, bundle.VortexRibbons.Count, "two tip-vortex cores");
+            var starboard = bundle.VortexRibbons.Single(r => r.CenterlinePoints[0].Y > 0);
+            var port = bundle.VortexRibbons.Single(r => r.CenterlinePoints[0].Y < 0);
+            Must(starboard.CoreStrength > 0 && Math.Abs(port.CoreStrength + starboard.CoreStrength) < 1e-12, "counter-rotating equal strength");
+            Must(starboard.CenterlinePoints.Count >= 10 && starboard.RadiusMeters > 0, "core trajectory with radius");
+            Must(starboard.CenterlinePoints.All(pt => pt.Y > 0.6 * HalfSpan && pt.Y < 1.1 * HalfSpan), "core stays near the tip");
+            Must(starboard.CenterlinePoints.Zip(starboard.CenterlinePoints.Skip(1)).All(pair => pair.Second.X > pair.First.X), "core marches downstream");
+            // Circulation calibration: Gamma0 = 2 U S CL / (pi b) with the wing's own area.
+            double area = 2 * HalfSpan * (0.12 + 0.07) / 2;
+            double gamma0 = 2 * Speed * area * bundle.Cl!.Value / (Math.PI * 2 * HalfSpan);
+            Near(gamma0, starboard.CoreStrength, 0.02 * gamma0, "core strength is the calibrated root circulation");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static void ExtractorCapRefusal()
+    {
+        string dir = WriteFixtureCase();
+        try
+        {
+            Equal(35L * 1024 * 1024, FlowArtifactExtractor.MaxBundleBytes, "bundle cap");
+            var small = Throws<ContractError>(() => FlowArtifactExtractor.Extract(Request(dir) with { MaxBundleBytes = 50_000 }), "cap refusal");
+            Equal("STU-FLOW-BUNDLE-CAP", small.Code, "cap refusal code");
+            var raised = Throws<ContractError>(() => FlowArtifactExtractor.Extract(Request(dir) with { MaxBundleBytes = FlowArtifactExtractor.MaxBundleBytes + 1 }), "cap cannot be raised");
+            Equal("STU-FLOW-BUNDLE-CAP", raised.Code, "raised cap code");
+            var bundle = FlowArtifactExtractor.Extract(Request(dir));
+            Must(bundle.EstimatedDiskBytes > 0 && bundle.EstimatedDiskBytes <= FlowArtifactExtractor.MaxBundleBytes, "bundle inside the cap");
+            Equal(bundle.EstimatedDiskBytes, (long)FlowArtifactExtractor.Serialize(bundle).Length, "estimated bytes are the serialized bytes");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static void ExtractorRoundTrip()
+    {
+        string dir = WriteFixtureCase();
+        try
+        {
+            var bundle = FlowArtifactExtractor.Extract(Request(dir));
+            Must(bundle.BundleId.StartsWith("flow-", StringComparison.Ordinal) && bundle.ContentHash.Length == 64, "content-addressed id");
+            string flowDir = Path.Combine(dir, "flow");
+            string path = FlowArtifactExtractor.WriteBundle(bundle, flowDir);
+            Equal(Path.Combine(Path.GetFullPath(flowDir), bundle.BundleId + FlowArtifactExtractor.BundleExtension), path, "content-addressed file name");
+            var read = FlowArtifactExtractor.ReadBundle(path);
+            Equal(bundle.ContentHash, read.ContentHash, "hash survives the round trip");
+            Equal(bundle.SurfaceSamples.Count, read.SurfaceSamples.Count, "samples survive");
+            Must(FlowArtifactExtractor.Serialize(read).AsSpan().SequenceEqual(FlowArtifactExtractor.Serialize(bundle)), "byte-identical re-serialization");
+
+            // READER-SHARE: a reader holding a bundle with delete sharing never blocks a write. A new result is a new immutable
+            // file, and rewriting the held bundle is a no-op rather than a replace.
+            var second = FlowArtifactExtractor.Extract(Request(dir) with { AlphaDeg = 4.0 });
+            string secondPath;
+            using (var holder = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+            {
+                secondPath = FlowArtifactExtractor.WriteBundle(second, flowDir);
+                Equal(path, FlowArtifactExtractor.WriteBundle(bundle, flowDir), "rewriting the held bundle is a no-op");
+                Equal(bundle.ContentHash, FlowArtifactExtractor.ReadBundle(path).ContentHash, "a second delete-sharing reader opens beside the holder");
+                Must(holder.ReadByte() >= 0, "the holder still reads its bytes");
+            }
+            Must(!string.Equals(path, secondPath, StringComparison.Ordinal), "a different result is a different file");
+            Equal(second.ContentHash, FlowArtifactExtractor.ReadBundle(secondPath).ContentHash, "second bundle reads back");
+            Equal(2, Directory.GetFiles(flowDir).Length, "no temporary file left behind");
+
+            string text = File.ReadAllText(secondPath);
+            string tampered = text.Replace("\"AlphaDeg\":4", "\"AlphaDeg\":5", StringComparison.Ordinal);
+            Must(!string.Equals(text, tampered, StringComparison.Ordinal), "tamper target present");
+            File.WriteAllText(secondPath, tampered);
+            Equal("STU-FLOW-BUNDLE-HASH", Throws<ContractError>(() => FlowArtifactExtractor.ReadBundle(secondPath), "tamper refusal").Code, "tamper code");
+            Equal(secondPath, FlowArtifactExtractor.WriteBundle(second, flowDir), "a damaged copy is rewritten");
+            Equal(second.ContentHash, FlowArtifactExtractor.ReadBundle(secondPath).ContentHash, "the rewritten copy is intact");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static void ExtractorUnstructuredResampling()
+    {
+        // Unstructured gmsh/snappy .raw: deterministic continuous jittered y so raw Math.Round(Eta, 3) rows are singletons,
+        // plus one sharp raw suction peak (-Cp = 2.40) whose exact coordinates and magnitude must survive unsmoothed in the pin.
+        string dir = Path.Combine(Path.GetTempPath(), "cfdw-studio-unstruct-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            double q = 0.5 * Speed * Speed;
+            var p = new StringBuilder("# p POINT_DATA\n# x y z p\n");
+            var wss = new StringBuilder("# wallShearStress POINT_DATA\n# x y z wallShearStress_x wallShearStress_y wallShearStress_z\n");
+            double peakX = 0, peakY = 0, peakZ = 0;
+            const double rawPeakCp = -2.40;
+            int idx = 0;
+            for (int s = 0; s < 35; s++)
+            {
+                for (int c = 0; c < 22; c++)
+                {
+                    // Jitter eta uniquely per sample so raw Math.Round(Eta, 3) has sparse/singleton rows.
+                    double jitter = ((idx * 37 % 101) - 50) * 0.00073;
+                    double eta = Math.Clamp((s + 0.5) / 35.0 + jitter, 0.002, 0.998);
+                    double xc = 0.5 * (1.0 - Math.Cos(Math.PI * (c + 0.5) / 22.0));
+                    double chord = Chord(eta);
+                    double half = Thickness(xc) * chord;
+                    double x = xc * chord;
+                    double y = eta * HalfSpan;
+
+                    foreach (bool upper in new[] { true, false })
+                    {
+                        double z = upper ? half : -half;
+                        bool isPeak = upper && s == 14 && c == 4;
+                        double cp = isPeak ? rawPeakCp : FixtureCp(eta, xc, upper);
+                        if (isPeak) (peakX, peakY, peakZ) = (x, y, z);
+                        double wx = -FixtureCfX(eta, xc, upper) * q;
+                        p.Append(F(x)).Append(' ').Append(F(y)).Append(' ').Append(F(z)).Append(' ').Append(F(cp * q)).Append('\n');
+                        wss.Append(F(x)).Append(' ').Append(F(y)).Append(' ').Append(F(z)).Append(' ').Append(F(wx)).Append(" 0 0\n");
+                    }
+                    idx++;
+                }
+            }
+            WriteText(Path.Combine(dir, "postProcessing", "wingSurface", "500", "p_wing.raw"), p.ToString());
+            WriteText(Path.Combine(dir, "postProcessing", "wingSurface", "500", "wallShearStress_wing.raw"), wss.ToString());
+
+            var req = Request(dir);
+            var bundle = FlowArtifactExtractor.Extract(req);
+
+            // Display samples must form uniform Math.Round(Eta, 3) chord rows per sheet for w2b's quad stitcher.
+            foreach (bool upper in new[] { true, false })
+            {
+                var rows = bundle.SurfaceSamples.Where(s => s.IsUpper == upper).GroupBy(s => Math.Round(s.Eta, 3)).ToList();
+                Must(rows.Count >= 20, "regular span rows for upper=" + upper + ", got " + rows.Count);
+                int width = rows[0].Count();
+                Must(width >= 20 && rows.All(r => r.Count() == width), "every span row has identical chord count");
+            }
+
+            // SliceAt works across presets and port mirror with full chord curves.
+            foreach (double eta in new[] { 0.00, 0.38, 0.85, -0.50 })
+            {
+                var slice = FlowArtifactExtractor.SliceAt(bundle, eta, req.ProfileStations);
+                Must(slice.UpperSamples.Count >= 20 && slice.LowerSamples.Count >= 20,
+                    "complete slice at eta=" + eta.ToString(CultureInfo.InvariantCulture));
+            }
+
+            // Exact unsmoothed raw suction peak preserved on bundle scalar and cavitation hotspot pin (ADR-0016:54).
+            Near(rawPeakCp, bundle.MinCp!.Value, 1e-12, "unsmoothed raw MinCp");
+            var cav = bundle.HotspotPins.Single(pin => pin.Kind == "cavitation");
+            double sigma = (101325 + Rho * 9.80665 * Depth - Pv) / (0.5 * Rho * Speed * Speed);
+            Near(sigma - (-rawPeakCp), cav.Value, 1e-9, "unsmoothed cavitation margin");
+            Near(peakX, cav.X, 1e-12, "raw peak X");
+            Near(peakY, cav.Y, 1e-12, "raw peak Y");
+            Near(peakZ, cav.Z, 1e-12, "raw peak Z");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static void ExtractorCrossTimeYPlusNotMixed()
+    {
+        string dir = WriteFixtureCase(withYPlusExcursion: true);
+        try
+        {
+            // Move wingYPlus/500 to wingYPlus/400 so wingSurface is at 500 while wingYPlus only exists at older time 400.
+            string y500 = Path.Combine(dir, "postProcessing", "wingYPlus", "500");
+            string y400 = Path.Combine(dir, "postProcessing", "wingYPlus", "400");
+            Directory.Move(y500, y400);
+
+            var bundle = FlowArtifactExtractor.Extract(Request(dir));
+            Equal("500", bundle.Provenance.TimeDirectory, "surface time is 500");
+            Must(bundle.YPlusP95 is null, "YPlusP95 must stay null when wingYPlus/500 is absent");
+            Must(bundle.SurfaceSamples.All(s => s.YPlus is null), "no sample receives stale yPlus from time 400");
+            Must(bundle.HotspotPins.All(pin => pin.Kind != "yplus-excursion"), "no yPlus hotspot pin from stale time 400");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    // ---------------------------------------------------------------- streamer
+
+    private sealed class Collecting<T> : IProgress<T>
+    {
+        private readonly List<T> items = [];
+        public void Report(T value) { lock (items) items.Add(value); }
+        public T[] Snapshot() { lock (items) return [.. items]; }
+    }
+
+    private static void StreamerLiveAndStop()
+    {
+        string dir = WriteFixtureCase();
+        try
+        {
+            // Replace the finished forceCoeffs file with one a live writer holds open, as simpleFoam does.
+            string coeffDir = Path.Combine(dir, "postProcessing", "forceCoeffs", "0");
+            string coeffPath = Path.Combine(coeffDir, "coefficient.dat");
+            File.Delete(coeffPath);
+            using var writer = new FileStream(coeffPath, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+            void Append(string text)
+            {
+                byte[] bytes = Encoding.UTF8.GetBytes(text);
+                writer.Write(bytes);
+                writer.Flush(flushToDisk: true);
+            }
+            Append("# Force coefficients\n# Time Cd Cd(f) Cd(r) Cl Cl(f) Cl(r) CmPitch\n");
+            for (int it = 1; it <= 40; it++) Append(it + " 0.03 0 0 0.40 0 0 -0.05\n");
+            Append("41 0.03 0 0 0.4");  // a partial row mid-write is ignored, never parsed as 0.4
+
+            // A delete-sharing reader without write sharing cannot open a file another handle is writing: the streamer must share writes.
+            Throws<IOException>(() => new FileStream(coeffPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete).Dispose(),
+                "a Read|Delete reader is refused while the writer holds the file");
+
+            var streamer = new StudioInSituStreamer(new StudioStreamOptions(dir)
+            {
+                PollInterval = TimeSpan.FromMilliseconds(100),
+                WindowIterations = 20,
+                SnapshotRequest = Request(dir),
+            });
+            var first = streamer.Poll();
+            Equal(40, first.Telemetry.Iteration, "partial row ignored");
+            Near(0.40, first.Telemetry.Cl!.Value, 1e-12, "live Cl");
+            Must(first.Telemetry.ResidualDropOrders.TryGetValue("Ux", out double drop) && Math.Abs(drop - 4.0 * 499 / 500) < 1e-9, "Ux residual drop in orders");
+            Must(first.Telemetry.YPlusMax is > 3.1, "y+ statistics");
+            Must(first.Snapshot is not null && first.Snapshot.Provenance.IsInSituCheckpoint, "first poll extracts an in-situ snapshot");
+            Must(StudioNarrativeBuilder.IsCopyClean(first.Summary, out string? v), "frame summary clean: " + v);
+
+            var progress = new Collecting<StudioStreamFrame>();
+            using var cts = new CancellationTokenSource();
+            var run = streamer.RunAsync(progress, cts.Token);
+            Append("1 0 0 0.41 0 0 -0.05\n");
+            for (int it = 42; it <= 80; it++) Append(it + " 0.028 0 0 0.42 0 0 -0.05\n");
+            var deadline = Stopwatch.StartNew();
+            while (deadline.Elapsed < TimeSpan.FromSeconds(10) && !progress.Snapshot().Any(f => f.Telemetry.Iteration == 80))
+                Thread.Sleep(20);
+            Must(progress.Snapshot().Any(f => f.Telemetry.Iteration == 80), "the streamer saw rows appended under the live writer");
+            var later = progress.Snapshot().Last(f => f.Telemetry.Iteration == 80);
+            Must(later.Snapshot is null, "an unchanged surface time is not re-extracted");
+            Must(later.Telemetry.ClHalfBand is >= 0 and < 0.02, "Cl window half band over the last 20 rows");
+
+            var stop = Stopwatch.StartNew();
+            cts.Cancel();
+            var result = run.GetAwaiter().GetResult();
+            Must(stop.Elapsed < TimeSpan.FromSeconds(5), "clean stop within 5 s, took " + stop.Elapsed.TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture) + " ms");
+            Equal("stopped", result.State, "stopped state");
+            Must(result.FramesReported >= 2 && result.FramesReported == progress.Snapshot().Length, "every frame reported once");
+            var frames = progress.Snapshot();
+            Must(frames.Zip(frames.Skip(1)).All(pair => pair.Second.Sequence == pair.First.Sequence + 1), "frames are sequenced");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    // ---------------------------------------------------------------- orchestrator
+
+    internal static byte[] Foil(double tipTwistDeg = 0.0)
+    {
+        const string knots = "knots [0, 0, 0, 0, 0.25, 0.5, 0.75, 1, 1, 1, 1]";
+        string Tw(double eta) => (eta * tipTwistDeg).ToString("0.######", CultureInfo.InvariantCulture);
+        string text = "foildsl \"4.3\"\n"
+            + "foil \"Sizing foil\" {\n"
+            + "  units mm\n"
+            + "  half_span 460 mm\n"
+            + "  evaluator \"cfdw-cv\" \"2\"\n"
+            + "  symmetry mirror_y\n"
+            + "  planform {\n"
+            + "    leading cv { degree 3 " + knots + " points [(0, 0), (0.1, 0), (0.3, 0), (0.5, 0), (0.7, 0), (0.9, 0), (1, 0)] }\n"
+            + "    trailing cv { degree 3 " + knots + " points [(0, 120), (0.1, 115), (0.3, 105), (0.5, 95), (0.7, 85), (0.9, 75), (1, 70)] }\n"
+            + "  }\n"
+            + "  dihedral cv { degree 3 " + knots + " points [(0, 0), (0.1, 0), (0.3, 0), (0.5, 0), (0.7, 0), (0.9, 0), (1, 0)] }\n"
+            + "  twist cv { degree 3 " + knots + $" points [(0, {Tw(0)}), (0.1, {Tw(0.1)}), (0.3, {Tw(0.3)}), (0.5, {Tw(0.5)}), (0.7, {Tw(0.7)}), (0.9, {Tw(0.9)}), (1, {Tw(1)})] }}\n"
+            + "  thickness cv { degree 3 " + knots + " points [(0, 0.112), (0.1, 0.112), (0.3, 0.112), (0.5, 0.112), (0.7, 0.112), (0.9, 0.112), (1, 0.112)] }\n"
+            + "  profiles {\n"
+            + "    profile \"section-a\" {\n"
+            + "      upper cv { degree 5 knots [0, 0, 0, 0, 0, 0, 0.3333333333333333, 0.6666666666666666, 1, 1, 1, 1, 1, 1] points [(0, 0), (0, 0.025), (0.15, 0.055), (0.35, 0.065), (0.55, 0.05), (0.75, 0.03), (0.9, 0.01), (1, 0)] }\n"
+            + "      lower cv { degree 5 knots [0, 0, 0, 0, 0, 0, 0.3333333333333333, 0.6666666666666666, 1, 1, 1, 1, 1, 1] points [(0, 0), (0, -0.025), (0.15, -0.055), (0.35, -0.065), (0.55, -0.05), (0.75, -0.03), (0.9, -0.01), (1, 0)] }\n"
+            + "    }\n"
+            + "  }\n"
+            + "  sections { at root profile \"section-a\" at tip profile \"section-a\" }\n"
+            + "}\n";
+        return Encoding.UTF8.GetBytes(text);
+    }
+
+    internal const string FoilReq2Text = """
+        foilreq "2.0" {
+          brief {
+            discipline: wingfoil-surf;
+            skill: advanced;
+          }
+          rider {
+            mass: 90 kg @stated;
+          }
+          water {
+            kind: salt @defaulted;
+            temp: 15 C @defaulted;
+            depth_ref: 0.45 m @stated;
+          }
+          envelope {
+            max_span: <= 950 mm hard @stated;
+            target_area: ~ 830 cm2 soft(0.8) @stated;
+            target_ar: ~ 10.2 soft(0.85) @stated;
+            root_tc: ~ 11.2 % soft(0.7) @stated;
+          }
+          stiffness {
+            construction: monolithic_spar @stated;
+            laminate: ud-sm-carbon-135 @stated;
+            fiber_bias_deg: 10 deg @stated;
+            max_tip_deflection: <= 2.0 % hard @stated;
+            max_tip_twist: <= 1.5 deg soft(0.8) @stated;
+            load_factor: 1.0 @stated;
+            scope: "sizing-only-not-structural-signoff";
+          }
+          objectives {
+            takeoff_speed: <= 10.8 kn high @stated;
+            cavitation_ceiling: >= 25 kn hard @stated;
+            glide_ld: high @stated;
+          }
+        }
+        """;
+
+    internal static FoilReq2Document FoilReq()
+    {
+        var parsed = FoilReq2Parser.Parse(FoilReq2Text);
+        Must(parsed.IsValid && parsed.Document is not null, parsed.ErrorMessage ?? "FoilReq 2.0 fixture parse failed");
+        return parsed.Document!;
+    }
+
+    private static readonly Lazy<StudioLocalEvaluation> CachedLocal = new(() =>
+        StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(Foil(), "r1", Speed, 3.0, Rho) { FoilReq = FoilReq() }));
+
+    private static StudioLocalEvaluation Local() => CachedLocal.Value;
+
+    private static void OrchestratorLocal()
+    {
+        byte[] foil = Foil();
+        var parsed = FoilSource.Parse(foil);
+        var local = Local();
+        Equal(parsed.SourceHash, local.SourceHash, "source hash bound");
+        Equal(parsed.SurfaceHash, local.SurfaceHash, "surface hash bound");
+        Near(0.46, local.HalfSpanMeters, 1e-9, "half span from the loft");
+        Must(local.AreaSquareMeters > 0.080 && local.AreaSquareMeters < 0.095, "area from the loft chords");
+        Near(Math.Pow(2 * local.HalfSpanMeters, 2) / local.AreaSquareMeters, local.AspectRatio, 1e-12, "aspect ratio is b^2 / S");
+        Near(0.0, local.ZeroLiftAlphaDeg, 1e-6, "symmetric untwisted section has zero zero-lift angle");
+        Must(local.Cl is > 0.15 and < 0.45, "VLM Cl at 3 deg is physical, got " + local.Cl.ToString("G6", CultureInfo.InvariantCulture));
+        Near(0.5 * Rho * Speed * Speed * local.AreaSquareMeters * local.Cl, local.LiftNewtons, 1e-6, "lift force");
+        Must(local.TotalCd is > 0.005 and < 0.10, "viscous total Cd populated");
+        Must(local.GlideLd is > 5.0 and < 60.0, "viscous wing L/D populated");
+        Must(local.MinCp is < 0, "local panel MinCp populated");
+        Must(local.VCritKnots is > 15.0 and < 80.0, "local cavitation inception V_crit populated when depth is set");
+        Must(local.TakeoffKnots is > 5.0 and < 25.0, "local takeoff speed populated when rider mass is set");
+
+        // Honest unavailability when depth and rider mass are omitted.
+        var bare = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(foil, "r1", Speed, 3.0, Rho));
+        Must(bare.VCritKnots is null, "no depth => local V_crit stays null");
+        Must(bare.TakeoffKnots is null, "no load => local takeoff stays null");
+
+        var stiffness = local.Stiffness ?? throw new InvalidOperationException("stiffness sizing ran");
+        var direct = StiffnessSizingEngine.Evaluate(foil, new StiffnessSpecInput(StiffnessConstructions.MonolithicSpar, "ud-sm-carbon-135", 10, 90 * 9.80665));
+        Near(direct.OneG.TipDeflectionMeters, stiffness.OneG.TipDeflectionMeters, 1e-15, "sizing equals the engine on the same loft and load");
+        Equal("rider-mass", local.StiffnessLoadBasis, "load basis is the stated rider mass");
+        Equal(StiffnessScope.SizingOnly, stiffness.Scope, "sizing-only scope");
+        Equal(StiffnessScope.Disclosure, local.SizingDisclosure, "sizing disclosure travels with the result");
+        Must(local.CouplingDisclosure is { } coupling && coupling.Contains("inferred", StringComparison.Ordinal), "coupling disclosed as inferred");
+        Must(StudioNarrativeBuilder.IsCopyClean(local.SizingDisclosure + " " + local.CouplingDisclosure + " " + string.Join(" ", local.Assumptions), out string? v),
+            "disclosure copy clean: " + v);
+    }
+
+    private static void OrchestratorWashoutAndDiscrepancy()
+    {
+        var baseline = Local();
+        var washedOut = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(Foil(tipTwistDeg: -2.0), "r2", Speed, 3.0, Rho) { FoilReq = FoilReq() });
+        Must(washedOut.Cl < baseline.Cl - 0.02, "nose-down tip washout reduces local 3D VLM Cl");
+        Must(washedOut.LiftNewtons < baseline.LiftNewtons, "washout reduces lift at fixed alpha");
+        Must(washedOut.ZeroLiftAlphaDeg > baseline.ZeroLiftAlphaDeg + 0.3, "washout shifts effective zero-lift angle positive");
+
+        string dir = WriteFixtureCase();
+        try
+        {
+            var flow = FlowArtifactExtractor.Extract(Request(dir));
+            var input = StudioOrchestrator.BuildNarrativeInput(baseline, flow, FoilReq(), "r1");
+            Must(input.LocalGlideLd is not null && input.CfdGlideLd is not null, "both local and CFD L/D passed to narrative");
+            Must(input.LocalVCritKnots is not null && input.CfdVCritKnots is not null, "both local and CFD V_crit passed to narrative");
+            Must(input.LocalTakeoffKnots is not null, "local takeoff passed to narrative");
+
+            var narrative = StudioNarrativeBuilder.BuildNarrative(input);
+            var cavRow = narrative.GoalEvaluations.Single(r => r.GoalName == "Cavitation ceiling");
+            var ldRow = narrative.GoalEvaluations.Single(r => r.GoalName == "Glide efficiency (L/D)");
+            Must(cavRow.LocalValueDisplay is not null && cavRow.CfdValueDisplay is not null && cavRow.DiscrepancyDisplay is not null,
+                "cavitation row reports local, CFD, and explicit discrepancy side by side");
+            Must(ldRow.LocalValueDisplay is not null && ldRow.CfdValueDisplay is not null && ldRow.DiscrepancyDisplay is not null,
+                "glide L/D row reports local, CFD, and explicit discrepancy side by side");
+            Must(narrative.QualitativeAndQuantitativeSummary.Contains("discrepancy", StringComparison.OrdinalIgnoreCase),
+                "narrative summary reports side-by-side discrepancy without averaging");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static void OrchestratorSimReqGrill()
+    {
+        var parsed = FoilSource.Parse(Foil());
+        string hash = parsed.SurfaceHash!;
+        var step = StudioOrchestrator.StartSimReqGrill("r1", hash);
+        Must(!step.Ready && step.MissingSlot == "speed" && step.NextQuestion is not null, "first question asks for speed");
+        step = StudioOrchestrator.AnswerSimReq(step.Draft, "I want to check a 25 knot wave drop");
+        Equal("trim", step.MissingSlot, "then trim");
+        step = StudioOrchestrator.AnswerSimReq(step.Draft, "holding my 90 kg");
+        Equal("depth", step.MissingSlot, "then depth");
+        step = StudioOrchestrator.AnswerSimReq(step.Draft, "the foil runs about 45 cm deep");
+        Equal("water", step.MissingSlot, "then water");
+        step = StudioOrchestrator.AnswerSimReq(step.Draft, "salt water at 15 C");
+        Must(step.Ready && step.SimReqText is not null && step.Document is not null, "ready with a SimReq");
+        foreach (var question in new[] { StudioOrchestrator.StartSimReqGrill("r1", hash).NextQuestion })
+            Must(StudioNarrativeBuilder.IsCopyClean(question, out string? qv), "question copy clean: " + qv);
+
+        var reparsed = SimReqParser.Parse(step.SimReqText);
+        Must(reparsed.IsValid && reparsed.Document is not null, reparsed.ErrorMessage ?? "SimReq text parses");
+        var validation = SimReqValidator.Validate(reparsed.Document!, hash);
+        Must(validation.IsValid, "SimReq validates against the accepted surface");
+        var point = reparsed.Document!.Scenarios.Single();
+        Must(point.Speed.Value == 25 && point.Speed.Unit == "kn" && point.SpeedTag.Kind == "@stated", "stated speed");
+        Must(point.TrimKind == "hold_load" && point.TrimValue.Value == 90 && point.TrimValue.Unit == "kg", "stated load");
+        Must(point.DepthRef is { Value: 0.45, Unit: "m" }, "depth in metres");
+        Must(reparsed.Document.Physics.WaterKind == "ittc_seawater" && reparsed.Document.Physics.WaterTemp.Value == 15, "water");
+        Must(step.Defaulted.Count > 0 && step.Defaulted.All(d => d.Length > 0), "defaulted settings are listed, never silent");
+
+        // One plain-English sentence fills every slot; an unknown depth is kept unknown.
+        var oneShot = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash).Draft,
+            "Carve at 15 kn with 4.5 degrees in fresh water at 20 C, depth unknown");
+        Must(oneShot.Ready, "one sentence fills every slot");
+        var carve = SimReqParser.Parse(oneShot.SimReqText).Document!.Scenarios.Single();
+        Must(carve.TrimKind == "fixed_alpha" && carve.TrimValue.Value == 4.5 && carve.DepthExplicitUnknown, "fixed alpha and explicit unknown depth");
+
+        var stale = StudioOrchestrator.StartSimReqGrill("r1", new string('c', 64));
+        stale = StudioOrchestrator.AnswerSimReq(stale.Draft, "25 kn, 90 kg, 45 cm deep, salt water 15 C");
+        Must(SimReqValidator.Validate(SimReqParser.Parse(stale.SimReqText).Document!, hash).HasBlockingError, "a SimReq for another surface is stale");
+    }
+
+    private static void OrchestratorFoilReqGrill()
+    {
+        var doc = FoilReq();
+        var question = StudioOrchestrator.NextFoilReqQuestion(doc, []);
+        Must(question is not null, "the brief has an open speed and depth question");
+        Must(StudioNarrativeBuilder.IsCopyClean(question!.Prompt + " " + string.Join(" ", question.Options.Select(o => o.Label)), out string? v),
+            "grill copy clean: " + v);
+        var answered = StudioOrchestrator.ResolveFoilReqQuestion(doc, question.QuestionId, question.Options[0].OptionId);
+        Must(ReferenceEquals(doc.Stiffness, answered.Stiffness) || doc.Stiffness == answered.Stiffness, "stiffness block preserved");
+        Equal(FoilReq2Document.CurrentVersion, answered.Version, "still FoilReq 2.0");
+        Must(doc.FindObjective("drop_speed") is null && answered.FindObjective("drop_speed") is not null, "answer applied to a new document only");
+        Must(FoilReq2Parser.Parse(FoilReq2Serializer.Format(answered)).IsValid, "answered document round-trips");
+    }
+
+    private static void OrchestratorCandidates()
+    {
+        var local = Local();
+        string dir = WriteFixtureCase();
+        try
+        {
+            var flow = FlowArtifactExtractor.Extract(Request(dir));
+            var input = StudioOrchestrator.BuildNarrativeInput(local, flow, FoilReq(), "r1");
+            var narrative = StudioNarrativeBuilder.BuildNarrative(input);
+            var candidates = StudioOrchestrator.ProposeCandidates(narrative);
+            Must(candidates.Count >= 2, "ranked candidates");
+            Must(candidates.Select(c => c.Rank).SequenceEqual(Enumerable.Range(1, candidates.Count)), "ranks are 1..n");
+            Must(candidates.Any(c => c.Command is StudioSlashCommand.Edit { Target: "washout" } && c.ChangesGeometry), "shear reversal proposes a washout edit");
+            foreach (var c in candidates)
+            {
+                Must(StudioSlashCommandParser.Parse(c.CommandText).Command == c.Command, "typed command is the parse of its text");
+                Must(StudioNarrativeBuilder.IsCopyClean(c.Title + " " + c.ExpectedGain + " " + c.TradeOff, out string? v), "candidate copy clean: " + v);
+            }
+            Must(input.HasShearReversal && input.CfdVCritKnots == flow.MinVCritKnots && input.TipDeflectionPercentSemispan1g == local.Stiffness!.OneG.TipDeflectionPercentSemispan,
+                "narrative input binds flow and sizing numbers");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static (StudioNarrativeInput Input, IReadOnlyList<StudioGroundedFact> Ledger) GroundedInputs()
+    {
+        var local = Local();
+        var input = StudioOrchestrator.BuildNarrativeInput(local, null, FoilReq(), "r1");
+        return (input, StudioOrchestrator.BuildLedger(local, null, null));
+    }
+
+    private sealed record ByokRig(LoopbackServer Server, StudioOrchestrator Orchestrator) : IDisposable
+    {
+        public void Dispose() => Server.Dispose();
+    }
+
+    private static ByokRig StartByok(string? apiKey, params LoopbackReply[] replies)
+    {
+        const string model = "claude-sonnet-4-5";
+        var server = LoopbackServer.Pinned(replies);
+        var credentials = new AssistantServiceTests.InMemoryCredentialStore();
+        if (!string.IsNullOrEmpty(apiKey))
+            credentials.WriteKey(AssistantProviderKind.Anthropic, apiKey);
+        var settings = AssistantSettings.CreateDefault() with
+        {
+            ProviderKind = AssistantProviderKind.Anthropic,
+            EndpointUrl = server.BaseUrl,
+            ModelId = model,
+            DailyRequestCap = 50,
+            TimeoutSeconds = AssistantSettings.MinTimeoutSeconds
+        };
+        var items = AssistantEvalSuite.GetSuiteDefinition()
+            .Select(def => def.Reserved
+                ? new AssistantEvalItemResult(def.ItemId, def.Title, 0, 0, 0.0, def.Threshold, true, false)
+                : new AssistantEvalItemResult(def.ItemId, def.Title, def.Cases.Count, def.Cases.Count, 1.0, def.Threshold, false, true))
+            .ToArray();
+        var receipt = AssistantEvalSuite.BuildReceipt(AssistantProviderKind.Anthropic, server.BaseUrl, model,
+            new DateTimeOffset(2026, 12, 12, 9, 0, 0, TimeSpan.Zero), items, AssistantEvalMode.Live, "receipt-studio-v3", "3.0");
+        var store = new AssistantServiceTests.InMemorySettingsStore(settings with { EvalReceipts = [receipt] });
+        var assistant = new AssistantService(credentials, store, new ByokLlmTransport(new LoopbackOnlyHandler(), disposeHandler: true),
+            KnowledgeRetriever.LoadEmbedded(), () => new DateTimeOffset(2026, 12, 12, 10, 0, 0, TimeSpan.Zero));
+        return new ByokRig(server, new StudioOrchestrator(new GuidedAssistantService(assistant)));
+    }
+
+    private static string QaJson(string text) =>
+        "{\"kind\":\"contextual-qa\",\"text\":" + System.Text.Json.JsonSerializer.Serialize(text) + ",\"citations\":[\"kb:analysis-cavitation-screen\"]}";
+
+    private static StudioNarrativeReply RunConsented(StudioOrchestrator orchestrator, StudioNarrativeInput input, IReadOnlyList<StudioGroundedFact> ledger)
+    {
+        var prepared = orchestrator.PrepareNarrativeAsync(input, ledger).GetAwaiter().GetResult();
+        if (prepared.Final is { } final) return final;
+        string sha = prepared.Guided!.Call!.Payload.PayloadSha256;
+        return orchestrator.SendNarrativeAsync(prepared, sha, ledger).GetAwaiter().GetResult();
+    }
+
+    private static void OrchestratorByokWithhold()
+    {
+        var (input, ledger) = GroundedInputs();
+        double lift = ledger.Single(f => f.Name == "lift").Value;
+        string prose = string.Create(CultureInfo.InvariantCulture, $"This wing makes {lift:G6} N of lift and should reach 47.3 kn before cavitating.");
+        using var rig = StartByok("sk-ant-loopback-test-key-0001", LoopbackReply.AnthropicText(QaJson(prose)));
+        var prepared = rig.Orchestrator.PrepareNarrativeAsync(input, ledger).GetAwaiter().GetResult();
+        Equal(0, rig.Server.RequestCount, "prepare sends nothing before consent");
+        Must(prepared.Final is null && prepared.Guided?.Call is not null, "consent payload prepared");
+        var reply = rig.Orchestrator.SendNarrativeAsync(prepared, prepared.Guided!.Call!.Payload.PayloadSha256, ledger).GetAwaiter().GetResult();
+        Equal(1, rig.Server.RequestCount, "one provider request");
+        Equal("withheld", reply.Mode, "invented number withheld");
+        Must(reply.UngroundedNumerals.SequenceEqual(["47.3"]), "only the invented numeral is flagged: " + string.Join(",", reply.UngroundedNumerals));
+        Equal(reply.Grounded.FullPlainText, reply.Text, "the grounded narrative replaces the prose");
+        Must(!reply.Text.Contains("47.3", StringComparison.Ordinal), "invented number never reaches the reader");
+        string sent = rig.Server.Requests.Single().Body;
+        Must(!sent.Contains("sk-ant-loopback-test-key-0001", StringComparison.Ordinal), "the key is a header, never in the body");
+    }
+
+    private static void OrchestratorByokGrounded()
+    {
+        var (input, ledger) = GroundedInputs();
+        var span = ledger.Single(f => f.Name == "span");
+        var ar = ledger.Single(f => f.Name == "aspect ratio");
+        string prose = string.Create(CultureInfo.InvariantCulture,
+            $"Your {span.Value * 1000:0} mm wing has an aspect ratio of {ar.Value:0.00}, so it glides well between swells.");
+        using var rig = StartByok("sk-ant-loopback-test-key-0001",
+            LoopbackReply.AnthropicText(QaJson(prose)),
+            LoopbackReply.AnthropicText(QaJson("This is the best wing for you.")),
+            new LoopbackReply(500, "{\"error\":{\"message\":\"boom\"}}"));
+
+        var reply = RunConsented(rig.Orchestrator, input, ledger);
+        Equal("assistant", reply.Mode, "grounded prose passes: " + reply.ErrorCode + " " + reply.CopyViolation);
+        Equal(prose, reply.Text, "prose is passed through unchanged");
+        Must(reply.UngroundedNumerals.Count == 0, "no ungrounded numerals");
+
+        // A superlative is withheld the same way, whatever its numbers.
+        var hyped = RunConsented(rig.Orchestrator, input, ledger);
+        Must(hyped.Mode == "withheld" && hyped.CopyViolation is not null, "banned superlative withheld");
+
+        // A provider failure falls back to the grounded narrative with the failure code.
+        var failed = RunConsented(rig.Orchestrator, input, ledger);
+        Must(failed.Mode == "fallback" && failed.ErrorCode is not null && failed.Text == failed.Grounded.FullPlainText, "provider failure falls back");
+    }
+
+    private static void OrchestratorOffline()
+    {
+        var (input, ledger) = GroundedInputs();
+        using var rig = StartByok(apiKey: null, LoopbackReply.AnthropicText(QaJson("unused")));
+        var offline = new StudioOrchestrator();
+        var noKey = RunConsented(rig.Orchestrator, input, ledger);
+        var noAssistant = RunConsented(offline, input, ledger);
+        Equal(0, rig.Server.RequestCount, "no request without a key");
+        Must(noKey.Mode == "offline" && noAssistant.Mode == "offline", "offline mode");
+        Equal(StudioNarrativeBuilder.BuildNarrative(input).FullPlainText, noKey.Text, "offline text is the deterministic narrative");
+        Must(noKey.Text.Contains(StudioNarrativeBuilder.SizingOnlyDisclosureText, StringComparison.Ordinal), "sizing-only disclosure in the offline narrative");
+        Must(StudioOrchestrator.FindUngroundedNumerals(noKey.Text, ledger, noKey.Grounded.FullPlainText).Count == 0, "the grounded narrative grounds itself");
+    }
+
+    private static void ArchitectureNoEditExecutor()
+    {
+        using var stream = new FileStream(typeof(StudioOrchestrator).Assembly.Location, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        using var pe = new PEReader(stream);
+        var metadata = pe.GetMetadataReader();
+        var names = metadata.TypeReferences.Select(h => metadata.GetString(metadata.GetTypeReference(h).Name)).ToHashSet(StringComparer.Ordinal);
+        Must(!names.Contains("StudioEditExecutor"), "Analysis references StudioEditExecutor");
+        // Analysis reads the accepted revision only (ADR-0002): no session mutator beyond the edit verbs ArchitectureTests bans.
+        string[] mutators = ["Open", "CommitAssistantEdit", "SetTipTangent", "SetTipRadius", "SetTipCap", "SetTipCornerRadius", "SetTipCornerShape",
+            "AddStation", "RemoveStation", "MatchBlend", "FinishSection", "ResumeRecovery", "DiscardRecovery", "AcknowledgeSaved"];
+        var offenders = new List<string>();
+        foreach (var handle in metadata.MemberReferences)
+        {
+            var member = metadata.GetMemberReference(handle);
+            if (member.Parent.Kind != HandleKind.TypeReference) continue;
+            string typeName = metadata.GetString(metadata.GetTypeReference((TypeReferenceHandle)member.Parent).Name);
+            string name = metadata.GetString(member.Name);
+            if (typeName == "AuthoringSession" && mutators.Contains(name, StringComparer.Ordinal)) offenders.Add(name);
+        }
+        Must(offenders.Count == 0, "AuthoringSession mutators referenced by Analysis: " + string.Join(",", offenders));
+    }
+}
