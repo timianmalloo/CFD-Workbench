@@ -3876,3 +3876,23 @@ not added to every-push checks. This register remains an always-loaded control.
     three consecutive window means and refuses to report a grid uncertainty when it exceeds a tenth of the fine-medium
     difference; the study's levels run at bands 1e-5 and 2e-6 up to 4000 iterations (`--max-iterations`). The product
     control is FR-075.
+- **RECEIPT-REOPEN: a persisted receipt field written by Save that Open refuses to reload.** During CFD Studio v2 Wave 1
+  (`w1a-studio-core`), saving a `.cfdw.json` carrying an `assistant-edit` receipt rail succeeded, while `NativeProject`
+  refused to reopen the same file because its rail-allowlist did not admit the emitted receipt rail.
+  - **Signature:** Save/Envelope emission accepts a tag or rail value whose counterpart allowlist in Open/Validate rejects it.
+  - **Sweep:** `AuthoringSession.Envelope`, `NativeProject` rail validation, and `Envelope.Studio` chunk round-trip across
+    `cfdw-project-1` and `cfdw-project-2` (`RunRecord.Format`).
+  - **Control (rung: automated Core round-trip test):** `StudioCoreTests` exercises save-then-reopen round-trips for both
+    `Envelope.Studio` chunks and `assistant-edit` receipt rails under `NativeProject`'s 4,096 B/line and 8 MB caps.
+- **BOUNDARY-EXCEPTION-MISMATCH: domain refusals raised as raw CLR exceptions instead of `ContractError` or uncaught at CLI boundaries.**
+  In Wave 1 (`verifier-opus` `#18` and `#26`), `StudioVerb.cs` did not catch `ContractError` / `UnauthorizedAccessException`
+  on oversized `.foilreq` inputs (leaking stack traces), and `StiffnessSizingEngine.Evaluate` threw `ArgumentException` /
+  `InvalidOperationException` on user-derived laminate/bias/construction inputs where `Cli` and `Desktop` catch only
+  `ContractError`.
+  - **Signature:** any public `Core` entry point validating user-derived input that throws `ArgumentException` /
+    `ArgumentOutOfRangeException` / `InvalidOperationException` instead of `ContractError`, or a CLI verb that catches
+    only `IOException` without mapping `ContractError` and `UnauthorizedAccessException` to structured JSON exit code `4`.
+  - **Sweep:** all `src/CfdWorkbench.Core/Studio/*.cs` validators and `src/CfdWorkbench.Cli/StudioVerb.cs`.
+  - **Control (rung: automated Core + CLI boundary tests):** `StiffnessSizingTests` asserts `Assert.Throws<ContractError>`
+    with exact `.Code` (`STIFFNESS-*`) across all 6 refusal classes, and `StudioCliTests` runs an oversize `.foilreq`
+    subprocess asserting exit code `4`, `{"code":"DSL-LIMIT"}`, and zero stack-trace frames.

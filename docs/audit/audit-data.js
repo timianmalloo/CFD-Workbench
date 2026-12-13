@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-13T00:39:18Z",
+  "generated": "2026-12-13T02:00:50Z",
   "audit": [
     {
       "actor": null,
@@ -50823,6 +50823,27 @@ window.AUDIT_DATA = {
       "fan_out": 1,
       "started_at": "2026-12-13T00:24:00Z",
       "duration_seconds": 917.0
+    },
+    {
+      "id": "al-01M9PJ38RQNPH3X8ZQMWEYFW91",
+      "shortname": "wave1-cfd-studio-v2",
+      "datetime": "2026-12-13T02:00:50Z",
+      "session": "cfd-studio-v2-wave1",
+      "prompt": "Join and verify CFD Studio v2 Wave 1 (w1a-studio-core + w1b-beam-stiffness) on studio/v2-cli-centric",
+      "summary": "Wave 1 joined on studio/v2-cli-centric: w1a-studio-core + w1b-beam-stiffness + Ruling 329 D3 single-authority reconcile + NG1 screening fix. Full Release Core, StiffnessSizingTests (20/20), Cli, Analysis, store_subset, check-copy-ids, check-event-subscribers, check-reader-sharing, and check-docs all PASS.",
+      "kind": "manual",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Join and verify Wave 1 (w1a-studio-core + w1b-beam-stiffness) on studio/v2-cli-centric",
+      "done_when": "Wave 1 merged, verifier-opus PASS, full Core/Cli/Analysis/static gates exit 0, pushed to origin/studio/v2-cli-centric",
+      "tier": "T1",
+      "parallelism": {
+        "unparseable_runs": 4
+      }
     }
   ],
   "changes": [
