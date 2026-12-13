@@ -168,7 +168,7 @@ internal static class StudioCoreTests
     private static void TestSimReqCompileAndEmitter()
     {
         using var session = new AuthoringSession();
-        var seed = session.Seed(new SetupSeedRequest("wingfoil-surf", AcknowledgeAllFlagged: true), Guid.NewGuid().ToString("D"));
+        session.Seed(new SetupSeedRequest("wingfoil-surf", AcknowledgeAllFlagged: true), Guid.NewGuid().ToString("D"));
         var snap = session.Snapshot();
 
         string simReqText = $$"""
@@ -260,13 +260,6 @@ internal static class StudioCoreTests
             "InSituSurfaceWriteInterval must distinguish case model hash when set");
 
         // 4 scenario points refused by grammar.
-        string fourPoints = simReqText.Replace("  physics {", """
-                point extra_3 { intent: "extra 3"; speed: 12 kn @stated; trim: fixed_alpha(3 deg) @stated; depth_ref: 0.4 m @stated; }
-                point extra_4 { intent: "extra 4"; speed: 18 kn @stated; trim: fixed_alpha(2 deg) @stated; depth_ref: 0.4 m @stated; }
-              }
-              physics {
-            """, StringComparison.Ordinal).Replace("  }\n\n  physics {", "", StringComparison.Ordinal);
-        // Ensure clean 4-point injection regardless of whitespace
         int scenEnd = simReqText.IndexOf("  physics {", StringComparison.Ordinal);
         int closeBrace = simReqText.LastIndexOf('}', scenEnd);
         string badFour = simReqText[..closeBrace] +
@@ -456,7 +449,7 @@ internal static class StudioCoreTests
         Equal("cfdw-project-2", RunRecord.Format(0, 0, false, false, false, false, hasStudio: true));
 
         using var session = new AuthoringSession();
-        var seed = session.Seed(new SetupSeedRequest("wingfoil-surf", AcknowledgeAllFlagged: true), Guid.NewGuid().ToString("D"));
+        session.Seed(new SetupSeedRequest("wingfoil-surf", AcknowledgeAllFlagged: true), Guid.NewGuid().ToString("D"));
         // Also perform an /edit area (CommitAssistantEdit path) to prove NativeProject.Read round-trips it!
         var areaRes = StudioEditExecutor.ExecuteCommand(session, StudioSlashCommandParser.Parse("/edit area 850cm2").Command!);
         Must(areaRes.Succeeded, areaRes.ReceiptLine);

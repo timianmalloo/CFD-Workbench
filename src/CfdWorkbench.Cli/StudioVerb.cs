@@ -243,7 +243,14 @@ public static class StudioVerb
             return val.IsValid ? 0 : 2;
         }
         catch (OperationCanceledException) { await output.WriteLineAsync("{\"code\":\"DOC-CANCELLED\"}").ConfigureAwait(false); return 130; }
+        catch (ContractError error)
+        {
+            if (json) await Cli.WriteAsync(output, new { schemaVersion = 1, valid = false, code = error.Code, reason = error.Reason }).ConfigureAwait(false);
+            else await output.WriteLineAsync($"Error {error.Code}: {error.Reason ?? error.Message}").ConfigureAwait(false);
+            return Cli.ExitForCode(error.Code);
+        }
         catch (IOException) { await output.WriteLineAsync("{\"code\":\"DOC-IO\"}").ConfigureAwait(false); return 5; }
+        catch (UnauthorizedAccessException) { await output.WriteLineAsync("{\"code\":\"DOC-IO\"}").ConfigureAwait(false); return 5; }
     }
 
     private static async Task<int> RunCompileSimReqAsync(string[] args, TextWriter output, CancellationToken cancellation)
@@ -347,6 +354,7 @@ public static class StudioVerb
             return Cli.ExitForCode(error.Code);
         }
         catch (IOException) { await output.WriteLineAsync("{\"code\":\"DOC-IO\"}").ConfigureAwait(false); return 5; }
+        catch (UnauthorizedAccessException) { await output.WriteLineAsync("{\"code\":\"DOC-IO\"}").ConfigureAwait(false); return 5; }
     }
 
     private static async Task<int> RunInspectAsync(string[] args, TextWriter output, CancellationToken cancellation)
@@ -377,7 +385,8 @@ public static class StudioVerb
             }
 
             bool valid = StudioRecords.VerifySessionHash(studio);
-            var proof = StudioProofLedger.EvaluateGates(studio, snap.SurfaceHash, hasCertifiedGeometry: true);
+            bool hasCertifiedGeometry = session.InspectAccepted().Geometry.Status == GeometryStatus.Certified;
+            var proof = StudioProofLedger.EvaluateGates(studio, snap.SurfaceHash, hasCertifiedGeometry);
 
             FoilReq2Document? latestFoilReq = null;
             if (studio.FoilReqs.Count > 0)
@@ -424,6 +433,7 @@ public static class StudioVerb
             return Cli.ExitForCode(error.Code);
         }
         catch (IOException) { await output.WriteLineAsync("{\"code\":\"DOC-IO\"}").ConfigureAwait(false); return 5; }
+        catch (UnauthorizedAccessException) { await output.WriteLineAsync("{\"code\":\"DOC-IO\"}").ConfigureAwait(false); return 5; }
     }
 
     private static async Task<string> ReadTextBoundedAsync(string path, int maxBytes, CancellationToken cancellation)

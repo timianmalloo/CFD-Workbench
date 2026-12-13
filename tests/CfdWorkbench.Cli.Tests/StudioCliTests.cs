@@ -19,6 +19,7 @@ internal static class StudioCliTests
         int failures = 0;
         failures += await RunOne("StudioCli_SeedEditRefusalUndoAndInspect_RoundTrips", TestSeedEditRefusalUndoAndInspectAsync);
         failures += await RunOne("StudioCli_ParseFoilReqAndCompileSimReq_M4Clean", TestParseFoilReqAndCompileSimReqAsync);
+        failures += await RunOne("StudioCli_OversizeFoilReq_ReturnsExit4DslLimit", TestOversizeFoilReqReturnsExit4Async);
         return failures;
     }
 
@@ -189,6 +190,26 @@ internal static class StudioCliTests
             string emittedControl = await File.ReadAllTextAsync(Path.Combine(emitDir, "drop_25kn", "system", "controlDict"));
             if (!emittedControl.Contains("writeInterval   200;", StringComparison.Ordinal))
                 throw new Exception("Emitted controlDict missing in-situ writeInterval 200");
+        }
+        finally
+        {
+            if (Directory.Exists(workDir)) Directory.Delete(workDir, recursive: true);
+        }
+    }
+
+    private static async Task TestOversizeFoilReqReturnsExit4Async()
+    {
+        string workDir = TestTemp.NewDirectory("studio-cli-limit-");
+        string bigPath = Path.Combine(workDir, "oversize.foilreq");
+        try
+        {
+            await File.WriteAllTextAsync(bigPath, new string(' ', 200_000));
+            var outBig = new StringWriter();
+            int exit = await Cli.RunAsync(["studio", "parse-foilreq", bigPath, "--json"], outBig);
+            if (exit != 4) throw new Exception($"Expected exit 4 on oversize .foilreq, got {exit}: {outBig}");
+            using var doc = JsonDocument.Parse(outBig.ToString());
+            if (doc.RootElement.GetProperty("code").GetString() != "DSL-LIMIT")
+                throw new Exception($"Expected code DSL-LIMIT, got: {outBig}");
         }
         finally
         {

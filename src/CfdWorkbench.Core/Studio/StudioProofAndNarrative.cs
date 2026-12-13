@@ -609,12 +609,12 @@ public static class StudioRecords
             Guard.Require(FoilReq2Serializer.ComputeContentHash(parsed.Document!) == req.ContentHash, "DOC-INTEGRITY");
         }
 
-        var simReqIds = new HashSet<string>(StringComparer.Ordinal);
+        var simReqById = new Dictionary<string, SimReqVersionRecord>(StringComparer.Ordinal);
         foreach (var sim in session.SimReqs)
         {
             Guard.Require(sim is not null, "DOC-SCHEMA");
             NativeProject.Uuid(sim!.SimReqId);
-            Guard.Require(simReqIds.Add(sim.SimReqId), "DOC-REFERENCE");
+            Guard.Require(simReqById.TryAdd(sim.SimReqId, sim), "DOC-REFERENCE");
             RequireHash(sim.TargetSurfaceHash);
             CheckChunks(sim.DslLines);
             RequireHash(sim.ContentHash);
@@ -632,7 +632,7 @@ public static class StudioRecords
             Guard.Require(turnIds.Add(turn.TurnId), "DOC-REFERENCE");
             Guard.Require(!string.IsNullOrWhiteSpace(turn.Kind), "DOC-SCHEMA");
             if (turn.ReqVersionId is not null) Guard.Require(foilReqIds.Contains(turn.ReqVersionId), "DOC-REFERENCE");
-            if (turn.SimReqId is not null) Guard.Require(simReqIds.Contains(turn.SimReqId), "DOC-REFERENCE");
+            if (turn.SimReqId is not null) Guard.Require(simReqById.ContainsKey(turn.SimReqId), "DOC-REFERENCE");
             if (turn.AcceptedId is not null)
             {
                 NativeProject.Uuid(turn.AcceptedId);
@@ -658,13 +658,22 @@ public static class StudioRecords
             Guard.Require(StudioProofGateIds.Ordered.Contains(fact.GateId, StringComparer.Ordinal), "DOC-SCHEMA");
             Guard.Require(!string.IsNullOrWhiteSpace(fact.Summary) && Encoding.UTF8.GetByteCount(fact.Summary) <= MaxRawChunkUtf8Bytes, "DOC-SIZE");
             if (fact.ReqVersionId is not null) Guard.Require(foilReqIds.Contains(fact.ReqVersionId), "DOC-REFERENCE");
-            if (fact.SimReqId is not null) Guard.Require(simReqIds.Contains(fact.SimReqId), "DOC-REFERENCE");
+            SimReqVersionRecord? linkedSim = null;
+            if (fact.SimReqId is not null)
+                Guard.Require(simReqById.TryGetValue(fact.SimReqId, out linkedSim), "DOC-REFERENCE");
             if (fact.AcceptedId is not null)
             {
                 NativeProject.Uuid(fact.AcceptedId);
                 Guard.Require(acceptedExists(fact.AcceptedId), "DOC-REFERENCE");
+                if (fact.SurfaceHash is not null)
+                    Guard.Require(acceptedSurfaceHash(fact.AcceptedId) == fact.SurfaceHash, "DOC-REFERENCE");
             }
-            if (fact.SurfaceHash is not null) RequireHash(fact.SurfaceHash);
+            if (fact.SurfaceHash is not null)
+            {
+                RequireHash(fact.SurfaceHash);
+                if (linkedSim is not null)
+                    Guard.Require(linkedSim.TargetSurfaceHash == fact.SurfaceHash, "DOC-REFERENCE");
+            }
             if (fact.BundleHash is not null) RequireHash(fact.BundleHash);
         }
     }
