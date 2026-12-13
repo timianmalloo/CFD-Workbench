@@ -72,14 +72,17 @@ public static class StudioDesktopTests
 
     private static void CheckStartupDefaultAndMountBudget()
     {
-        // 1. Default test construction (Ruling 328 TA-2) MUST keep the 7-area Manual Workbench active.
+        // 1. Default test construction (Ruling 328 TA-2) MUST keep the 7-area Manual Workbench active
+        //    and MUST keep StudioView lazy (zero eager XAML parse or background physics threads).
         var manualWin = new MainWindow(null);
         try
         {
             if (manualWin.IsStudioActive)
                 throw new InvalidOperationException("Default new MainWindow(null) must keep Manual Workbench active (Ruling 328 TA-2).");
-            if (!manualWin.Shell.DockHost.IsVisible || manualWin.StudioView.IsVisible)
-                throw new InvalidOperationException("Default new MainWindow(null) must show DockHost and hide StudioView.");
+            if (!manualWin.Shell.DockHost.IsVisible)
+                throw new InvalidOperationException("Default new MainWindow(null) must show DockHost.");
+            if (manualWin.Shell.HasStudioView)
+                throw new InvalidOperationException("Default new MainWindow(null) must keep StudioView lazy until Studio mode is activated.");
         }
         finally
         {

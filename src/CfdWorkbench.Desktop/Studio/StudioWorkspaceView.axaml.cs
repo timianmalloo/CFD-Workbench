@@ -288,7 +288,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                     FlowViewport.StiffnessGhost = cachedEval.Stiffness;
                 RebuildNarrative();
             }
-            else
+            else if (IsVisible)
             {
                 ScheduleLocalEvaluation(surfaceHash);
             }

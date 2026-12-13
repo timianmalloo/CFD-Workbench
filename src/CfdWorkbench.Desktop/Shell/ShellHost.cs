@@ -79,14 +79,34 @@ public sealed class ShellHost : Grid
     /// <summary>The 7-Area Left Activity Rail (Ruling 277): Col=0, Row=GetRow(DockHost), RowSpan=2.</summary>
     public ActivityRail ActivityRail { get; }
 
-    /// <summary>The primary CFD Studio v2 workspace surface toggled via Ctrl+\.</summary>
-    public StudioWorkspaceView StudioView { get; }
+    private StudioWorkspaceView? studioView;
+
+    /// <summary>True once <see cref="StudioView"/> has been lazily instantiated.</summary>
+    internal bool HasStudioView => studioView is not null;
+
+    /// <summary>The primary CFD Studio v2 workspace surface toggled via Ctrl+\ (lazily instantiated on first Studio activation or access).</summary>
+    public StudioWorkspaceView StudioView => EnsureStudioView();
 
     /// <summary>True when CFD Studio is the active shell surface; false when the 7-area Manual Workbench is active.</summary>
     public bool IsStudioActive { get; private set; }
 
     /// <summary>Callback invoked after switching between CFD Studio and Manual Workbench.</summary>
     public Action<bool>? OnStudioModeChanged { get; set; }
+
+    private StudioWorkspaceView EnsureStudioView()
+    {
+        if (studioView is not null) return studioView;
+        studioView = new StudioWorkspaceView { Name = "StudioWorkspaceView", IsVisible = IsStudioActive };
+        SetColumn(studioView, 0);
+        SetColumnSpan(studioView, 2);
+        SetRow(studioView, MenuBar is not null ? 1 : 0);
+        SetRowSpan(studioView, 2);
+        int paletteIndex = paletteBackdrop is not null ? Children.IndexOf(paletteBackdrop) : -1;
+        if (paletteIndex >= 0) Children.Insert(paletteIndex, studioView);
+        else Children.Add(studioView);
+        studioView.BindController(Controller, Report, ToggleStudioMode);
+        return studioView;
+    }
 
     private bool docksAutoCollapsed;
     private bool savedLeftDockBeforeAutoCollapse = true;
@@ -164,7 +184,8 @@ public sealed class ShellHost : Grid
     {
         if (MenuBar is not null) return MenuBar;
         RowDefinitions.Insert(0, new RowDefinition(GridLength.Auto));
-        foreach (Control child in new Control[] { ActivityRail, DockHost, AnalysisPanel, StatusStrip, StudioView }) SetRow(child, GetRow(child) + 1);
+        foreach (Control child in new Control[] { ActivityRail, DockHost, AnalysisPanel, StatusStrip }) SetRow(child, GetRow(child) + 1);
+        if (studioView is not null) SetRow(studioView, GetRow(studioView) + 1);
         MenuBar = new NativeMenuBar { [AutomationProperties.NameProperty] = "Menu bar" };
         SetRow(MenuBar, 0);
         SetColumn(MenuBar, 0);
@@ -270,7 +291,6 @@ public sealed class ShellHost : Grid
         Layers = new LayersPane { Name = "LayersPane" };
         AnalysisPanel = new AnalysisPanel { Name = "AnalysisPanel", IsVisible = false };
         ActivityRail = new ActivityRail { Name = "ActivityRail" };
-        StudioView = new StudioWorkspaceView { Name = "StudioWorkspaceView", IsVisible = false };
         ModelView = new ModelArea();
         StatusStrip = new StatusStrip { Name = "StatusStrip" };
         SolverSetup = new SolverSetupView { Name = "SolverSetupView" };
@@ -419,12 +439,6 @@ public sealed class ShellHost : Grid
         SetColumnSpan(StatusStrip, 2);
         SetRow(StatusStrip, 2);
         Children.Add(StatusStrip);
-        SetColumn(StudioView, 0);
-        SetColumnSpan(StudioView, 2);
-        SetRow(StudioView, 0);
-        SetRowSpan(StudioView, 2);
-        Children.Add(StudioView);
-        StudioView.BindController(Controller, Report, ToggleStudioMode);
 
         PaletteSearch = new AutoCompleteBox
         {
@@ -985,14 +999,25 @@ public sealed class ShellHost : Grid
     {
         bool changed = IsStudioActive != active;
         IsStudioActive = active;
-        StudioView.IsVisible = active;
+        bool created = false;
+        if (active)
+        {
+            created = studioView is null;
+            var view = EnsureStudioView();
+            view.IsVisible = true;
+        }
+        else if (studioView is not null)
+        {
+            studioView.IsVisible = false;
+        }
         ActivityRail.IsVisible = !active;
         DockHost.IsVisible = !active;
         AnalysisPanel.IsVisible = !active && Controller.IsAnalysis && !bottomFolded;
 
         if (active)
         {
-            StudioView.SyncFromController();
+            if (!created)
+                studioView!.SyncFromController();
         }
         else if (changed)
         {
@@ -1083,12 +1108,12 @@ public sealed class ShellHost : Grid
             // The accepted source changes only with the acceptance (Inspection), one of the inputs above.
             if (!propertiesCurrent) ModelView.SourceText.Text = Controller.AcceptedSource;
         }
-        if (IsStudioActive)
+        if (IsStudioActive && studioView is not null)
         {
             ActivityRail.IsVisible = false;
             DockHost.IsVisible = false;
             AnalysisPanel.IsVisible = false;
-            StudioView.SyncFromController();
+            studioView.SyncFromController();
         }
     }
 
@@ -1356,11 +1381,11 @@ public sealed class ShellHost : Grid
 
     public bool MoveFocus(bool reverse)
     {
-        if (IsStudioActive)
+        if (IsStudioActive && studioView is not null)
         {
-            Control target = StudioView.CommandInput.IsKeyboardFocusWithin
-                ? StudioView.Viewport
-                : StudioView.CommandInput;
+            Control target = studioView.CommandInput.IsKeyboardFocusWithin
+                ? studioView.Viewport
+                : studioView.CommandInput;
             return target.Focus();
         }
 
@@ -2952,17 +2977,19 @@ public sealed class ShellHost : Grid
 
     public bool RouteEditVerb(string verb, IInputElement? keyWindowFocus)
     {
-        if (ReferenceEquals(keyWindowFocus, StudioView.CommandInput) &&
-            string.IsNullOrEmpty(StudioView.CommandInput.Text) &&
+        if (IsStudioActive &&
+            studioView is not null &&
+            ReferenceEquals(keyWindowFocus, studioView.CommandInput) &&
+            string.IsNullOrEmpty(studioView.CommandInput.Text) &&
             (string.Equals(verb, "undo", StringComparison.OrdinalIgnoreCase) ||
              string.Equals(verb, "redo", StringComparison.OrdinalIgnoreCase)))
         {
             if (string.Equals(verb, "undo", StringComparison.OrdinalIgnoreCase))
-                return StudioView.ExecuteUndo();
+                return studioView.ExecuteUndo();
             if (Controller.CanRedo)
             {
                 Controller.Redo();
-                StudioView.SyncFromController();
+                studioView.SyncFromController();
                 return true;
             }
             return false;

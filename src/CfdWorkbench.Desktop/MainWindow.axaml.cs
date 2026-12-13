@@ -278,7 +278,9 @@ public sealed partial class MainWindow : Window
     private bool CanExecuteShellEdit(string id)
     {
         var focused = FocusManager?.GetFocusedElement();
-        if (ReferenceEquals(focused, shellHost.StudioView.CommandInput) &&
+        if (shellHost.IsStudioActive &&
+            shellHost.HasStudioView &&
+            ReferenceEquals(focused, shellHost.StudioView.CommandInput) &&
             string.IsNullOrEmpty(shellHost.StudioView.CommandInput.Text))
             return id == "edit.undo" ? workbench.CanUndo : workbench.CanRedo;
         return focused is TextBox text
