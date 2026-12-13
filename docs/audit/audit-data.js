@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-13T02:00:50Z",
+  "generated": "2026-12-13T02:57:20Z",
   "audit": [
     {
       "actor": null,
@@ -50843,6 +50843,27 @@ window.AUDIT_DATA = {
       "tier": "T1",
       "parallelism": {
         "unparseable_runs": 4
+      }
+    },
+    {
+      "id": "al-01M9PNAPYNT3KHWW7QNST0WXF6",
+      "shortname": "wave2-cfd-studio-v2",
+      "datetime": "2026-12-13T02:57:20Z",
+      "session": "cfd-studio-v2-wave2",
+      "prompt": "Join and verify CFD Studio v2 Wave 2 (w2a-analysis-flow + w2b-skia-viewport3d) on studio/v2-cli-centric",
+      "summary": "Wave 2 joined on studio/v2-cli-centric: w2a-analysis-flow (FlowArtifactExtractor with unstructured .raw resampling + unsmoothed raw pins + same-time wingYPlus, 1 Hz READER-SHARE StudioInSituStreamer, read-only StudioOrchestrator with local viscous L/D + V_crit + takeoff + AI-03 BYOK numeral withhold) + w2b-skia-viewport3d (SkiaSharp 2.88 5-preset + orbit + direct 3D slice viewport, 50k triangles in 13.7 ms, PlanMuteBrush no-data handling, 5-band y+, dynamic colorbar). All Release tests and static guards PASS.",
+      "kind": "manual",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Join and verify Wave 2 (w2a-analysis-flow + w2b-skia-viewport3d) on studio/v2-cli-centric",
+      "done_when": "Wave 2 merged, verifier-opus PASS, Release Analysis + Desktop --studio-viewport + TokenDisciplineTests + all static guards exit 0, pushed to origin/studio/v2-cli-centric",
+      "tier": "T1",
+      "parallelism": {
+        "unparseable_runs": 3
       }
     }
   ],
