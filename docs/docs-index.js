@@ -6968,7 +6968,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "594ae244beecbdad36f914c6efb5744786d15938b163f0ed72e82ba711efcd85"
+      "sourceSha256": "5104bab1a52d4979a6cca3e4615285961a5c5bd090078bde406b46bb5b7bb235"
     },
     {
       "id": "domain-experts",
@@ -7211,7 +7211,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a5aca75c6f34850e279f3919e7b979d6a5edfc1d9a1be5218423a8456d1250aa"
+      "sourceSha256": "67919cacc0a9cb8c351095a497287f1711e3b0ba3846c39055395d3defa64806"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -18615,7 +18615,7 @@ window.DOCS_INDEX = {
       "phase": "W6 (Ruling 327 D2)",
       "reviewBy": "2027-01-11",
       "reviewSuggested": [],
-      "summary": "One 3D half-wing case of the example design (4.8 M hexahedral cells) ran through the product pipeline: run 78ea94dc passed the unchanged R1-R5 gate and the y+ limits (area-weighted p95 0.513, max 1.478), stopped on the product's own rule at iteration 521 and carries the Converged label. Cl 0.1902, Cd 0.01342. Three sensitivity runs (far field, tip-edge spacing, the core beyond the tip) each moved Cl, Cd and the outer 5 % span load by under 0.5 % (FR-063, FR-064); the main mesh was not refined, so there is still no error bar.",
+      "summary": "One 3D half-wing case of the example design (4.8 M hexahedral cells) ran through the product pipeline: run 78ea94dc passed the unchanged R1-R5 gate and the y+ limits (area-weighted p95 0.513, max 1.478), stopped on the product's own rule at iteration 521 and carries the Converged label. Cl 0.1902, Cd 0.01342. Three sensitivity runs (far field, tip-edge spacing, the core beyond the tip) each moved Cl, Cd and the outer 5 % span load by under 0.5 % (FR-063, FR-064). A three-level grid study (FR-074) gives Cd 0.0133140 on 11.6 M cells with a grid uncertainty of +/- 3.7 % assuming second-order convergence, 7.9 % if first order governs; Cl's is not quantified (the three grids lie within 0.052 %, a spread, not an uncertainty).",
       "tags": [
         "w6",
         "openfoam",
@@ -18640,7 +18640,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c20636ceb579f0e6f80d1cdb0684b1e7a204358795f3600a14187226544f3558"
+      "sourceSha256": "c9c057ee5ace95102e575c8f3a9f2019146e6851fce41901c2bf76e85ce0371b"
     },
     {
       "id": "proof-frz-red-first",
@@ -29569,5 +29569,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "8ccd69f0963632027cf7925583061478f4133eb578e829877458f214b6863a2f"
+  "graphSha256": "f6a061f5faeef1f509a41e80e5a37746ae548d2a286f95db3298b392e2acd7e1"
 };

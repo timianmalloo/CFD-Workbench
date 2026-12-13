@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-11T22:34:47Z",
+  "generated": "2026-12-13T10:51:27Z",
   "audit": [
     {
       "actor": null,
@@ -50659,6 +50659,30 @@ window.AUDIT_DATA = {
       "fan_out": 1,
       "started_at": "2026-12-11T17:51:05Z",
       "duration_seconds": 17022.0
+    },
+    {
+      "id": "al-01M9QGEVH8S2X67XK6ESY949M9",
+      "shortname": "fr074-grid-study",
+      "datetime": "2026-12-13T10:51:27Z",
+      "session": "claude-fr074-owner",
+      "prompt": "go ahead with the FR-074 refinement runs",
+      "summary": "Whole-mesh grid study of the 3D wing (FR-074): three levels (4.83, 7.55, 11.59 M cells) pass the gate with y+ and are Converged at Cl/Cd caps 3e-6/6e-7. Cd 0.0133140 with a grid uncertainty of +/- 3.7 % assuming second-order convergence, 7.9 % if first order governs (turbulence advection is first-order upwind). Cl 0.191066, grid uncertainty not quantified (creep over a tenth of the medium-fine difference); the user chose not to rerun at tighter caps. On the way: mesh revision 3 refines as a whole, the gate streams polyMesh files, a 24 h solve limit with its own failure text, gci.py with a creep check, FR-075 raised. CFD lens: PASS with conditions (formal order misstated, estimate not a bound, creep estimate reads low); all eight findings applied.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/fr057-structured-wing/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "an error bar on the 3D Cl and Cd from three systematically refined meshes",
+      "done_when": "all three levels pass the gate and are Converged, the GCI is computed or the reason it cannot be is named, recorded and pushed",
+      "tier": "T2",
+      "fan_out": 2,
+      "started_at": "2026-12-11T22:58:02Z",
+      "duration_seconds": 129205.0
     }
   ],
   "changes": [

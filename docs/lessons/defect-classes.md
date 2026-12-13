@@ -3891,3 +3891,14 @@ not added to every-push checks. This register remains an always-loaded control.
 - **EXIT-STATUS-OF-ANOTHER-COMMAND: `echo "$(date) ... exit $?"`.** The study's chain script logged "exit 0" for the failed run
   and for its failed span loads: the command substitution runs first, so `$?` was `date`'s. **Prevent:** `rc=$?` on the
   line after the command, then the message. The script is scratch; `tools/` and `docs/proof/` were searched for the shape.
+- **FORMAL-ORDER-ASSUMED: an uncertainty computed at an order the schemes do not all have.** The grid study's first text gave Cd
+  "+/- 3.7 %" from "the scheme's formal order of about 2". The case's own `fvSchemes` advects nuTilda with first-order upwind,
+  and at order 1 the same rule gives 7.9 %. The CFD lens found it in review.
+  - **Signature:** a formal order written as a property of "the scheme" with no `divSchemes` entry cited; one uncertainty figure
+    where the equations have different orders.
+  - **Sweep:** `docs/`, `src/` searched for "formal order", "second order" and "observed order": the other studies (`spike-04`, `sfv`)
+    report an observed order or refuse a GCI; only this study turns an assumed order into a number.
+  - **Control (rung: the study's own script):** `gci.py` prints the order-1 band beside every result that falls back on order 2.
+- **BAND-NOT-LIMIT, follow-up.** The creep estimate that replaced the half-band also reads low: by 2.5 times on the medium level and
+  1.2 times on the fine one, against where those levels went when solved further. It is a detector of creep, not a bound; FR-075 now
+  asks for a margin.
