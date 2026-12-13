@@ -207,7 +207,7 @@ public sealed class StudioOrchestrator
         }
         double MidChord(SectionSample s) => (s.Frame.LeadingMeters + s.Frame.TrailingMeters) / 2.0;
         double spanDelta = sections[^1].Frame.SpanMeters - sections[0].Frame.SpanMeters;
-        double sweep = spanDelta > 1e-9 ? Math.Atan2(MidChord(sections[^1]) - MidChord(sections[0]), spanDelta) * 180.0 / Math.PI : 0.0;
+        double sweep = spanDelta > 1e-9 ? VortexLattice.ToDegrees(Math.Atan2(MidChord(sections[^1]) - MidChord(sections[0]), spanDelta)) : 0.0;
         double alphaZero = loftHalfArea > 1e-9 ? alphaZeroWeighted / loftHalfArea : 0.0;
 
         // Resolve ITTC water properties and riding depth without inventing unstated depth.
@@ -341,7 +341,7 @@ public sealed class StudioOrchestrator
             double f1 = section.CamberSlope[i] * (Math.Cos(t1) - 1);
             integral += (t1 - t0) * (f0 + f1) / 2;
         }
-        return -integral / Math.PI * 180 / Math.PI;
+        return VortexLattice.ToDegrees(-integral / Math.PI);
     }
 
     // ---------------------------------------------------------------- grilling
