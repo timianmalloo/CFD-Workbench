@@ -1,0 +1,899 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media.Imaging;
+using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Desktop.Studio;
+
+namespace CfdWorkbench.Desktop.Tests;
+
+/// <summary>
+/// Wave 2B verification suite (<c>--studio-viewport</c>): verifies <see cref="StudioCamera3D"/> 5 presets &amp; free orbit,
+/// direct 3D <c>⇄ Slice η</c> hit-testing &amp; 1:1 span projection, headless Skia <c>DrawVertices</c> rendering of
+/// <see cref="FlowArtifactBundle"/> + <see cref="StiffnessSizingResult"/>, <see cref="StudioCopy"/> <c>LAB-01</c> /
+/// <c>FR-020</c> / Windows-only / Ruling 329 D1 disclosures, and zero unwired C# events.
+/// </summary>
+public static class StudioViewportTests
+{
+    private static readonly Regex Lab01BannedRegex = new(
+        @"(?i)(?<![A-Za-z0-9-])(?:optimized|best|recommended|validated|certified|cavitation-free|ventilation-safe)(?![A-Za-z0-9-])",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex Fr020InternalIdRegex = new(
+        @"\b[A-Z]{2,}-\d[A-Za-z0-9-]*",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex WindowsOnlyForbiddenRegex = new(
+        "(?i:Is" + "Ma" + "cOS|OSPlatform\\.O" + "SX|o" + "sx-|m" + "acos|dar" + "win)|(?-i:\\bM" + "ac\\b|\\bC" + "md\\b)|\u2318",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    public static void Run()
+    {
+        DesktopChecks.Check("StudioCamera_AllFivePresets_HaveDistinctUnitForwardVectorsAndKeys1To5", CheckCameraPresets);
+        DesktopChecks.Check("StudioCamera_FreeOrbitZoomPanAndReset_DeterministicAndBounded", CheckCameraOrbitZoomPanReset);
+        DesktopChecks.Check("StudioCamera_ScreenToSpanEta_RoundTripTracksMonotonicallyWithin002", CheckScreenToSpanEtaRoundTrip);
+        DesktopChecks.Check("StudioViewport_DirectSlicePlaneHitTestAndDrag_UpdatesEtaWithoutRotatingCamera", CheckDirectSlicePlaneDragAndKeys);
+        DesktopChecks.Check("StudioViewport_KeyboardPresetsArrowsResetAndSpaceReducedMotion", CheckViewportKeyboardControls);
+        DesktopChecks.Check("StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget", CheckHeadlessSkiaRender);
+        DesktopChecks.Check("StudioViewport_NonFiniteAndNullSamples_RenderAsNoDataNotPlausibleScalar", CheckNoDataAndYPlusBands);
+        DesktopChecks.Check("StudioViewport_EmptyLoadingErrorStaleStates_RenderAndRecoverCleanly", CheckEmptyLoadingErrorStaleStates);
+        DesktopChecks.Check("StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget", CheckFiftyThousandTriangleBudget);
+        DesktopChecks.Check("StudioCopy_AllPublicStrings_PassLab01Fr020WindowsOnlyAndRuling329D1Disclosures", CheckStudioCopyHygiene);
+        DesktopChecks.Check("StudioViewport_ZeroDeclaredEvents_EventSubscriberGuardCompliant", CheckZeroDeclaredEvents);
+    }
+
+    private static void CheckCameraPresets()
+    {
+        var expected = new[]
+        {
+            (1, StudioCameraPreset.Iso, false),
+            (2, StudioCameraPreset.Top, true),
+            (3, StudioCameraPreset.Side, true),
+            (4, StudioCameraPreset.Front, true),
+            (5, StudioCameraPreset.Back, true)
+        };
+
+        var forwards = new List<(StudioCameraPreset Preset, FlowPoint3D Forward)>();
+        foreach (var (key, preset, expectOrtho) in expected)
+        {
+            var fromKey = StudioCamera3D.PresetFromKey(key);
+            if (fromKey != preset)
+                throw new Exception($"Key {key} mapped to {fromKey}, expected {preset}.");
+
+            var cam = StudioCamera3D.FromPreset(preset);
+            if (cam.Preset != preset)
+                throw new Exception($"FromPreset({preset}) returned Preset={cam.Preset}.");
+            if (cam.IsFreeOrbit)
+                throw new Exception($"Preset {preset} should not be marked IsFreeOrbit.");
+            if (cam.IsOrthographic != expectOrtho)
+                throw new Exception($"Preset {preset} IsOrthographic={cam.IsOrthographic}, expected {expectOrtho}.");
+
+            double fwdLen = Length(cam.Forward);
+            double rightLen = Length(cam.Right);
+            double upLen = Length(cam.Up);
+            if (Math.Abs(fwdLen - 1.0) > 1e-6)
+                throw new Exception($"Preset {preset} Forward length {fwdLen:F6} is not unit.");
+            if (Math.Abs(rightLen - 1.0) > 1e-6 || Math.Abs(upLen - 1.0) > 1e-6)
+                throw new Exception($"Preset {preset} basis lengths right={rightLen:F6} up={upLen:F6} not unit.");
+            if (Math.Abs(Dot(cam.Right, cam.Up)) > 1e-6 || Math.Abs(Dot(cam.Right, cam.Forward)) > 1e-6 || Math.Abs(Dot(cam.Up, cam.Forward)) > 1e-6)
+                throw new Exception($"Preset {preset} camera basis is not orthogonal.");
+
+            forwards.Add((preset, cam.Forward));
+        }
+
+        if (StudioCamera3D.PresetFromKey(0) is not null || StudioCamera3D.PresetFromKey(6) is not null)
+            throw new Exception("Out-of-range camera preset key must return null.");
+
+        for (int i = 0; i < forwards.Count; i++)
+        {
+            for (int j = i + 1; j < forwards.Count; j++)
+            {
+                double alignment = Dot(forwards[i].Forward, forwards[j].Forward);
+                if (alignment > 0.98)
+                    throw new Exception($"Presets {forwards[i].Preset} and {forwards[j].Preset} are not distinct (dot={alignment:F4}).");
+            }
+        }
+    }
+
+    private static void CheckCameraOrbitZoomPanReset()
+    {
+        var cam = StudioCamera3D.FromPreset(StudioCameraPreset.Iso);
+        double yaw0 = cam.YawDeg;
+        double pitch0 = cam.PitchDeg;
+
+        // Orbit across wrap boundary and pitch ceiling
+        var orbited = cam.Orbit(240.0, 20.0);
+        if (!orbited.IsFreeOrbit)
+            throw new Exception("Orbit must set IsFreeOrbit=true.");
+        if (orbited.YawDeg <= -180.0 || orbited.YawDeg > 180.0)
+            throw new Exception($"Orbit yaw {orbited.YawDeg} was not wrapped into (-180, 180].");
+        if (Math.Abs(orbited.PitchDeg - (pitch0 + 20.0)) > 1e-6)
+            throw new Exception($"Orbit pitch expected {pitch0 + 20.0}, got {orbited.PitchDeg}.");
+
+        var clampedHigh = cam.Orbit(0.0, 500.0);
+        var clampedLow = cam.Orbit(0.0, -500.0);
+        if (clampedHigh.PitchDeg > 89.0 || clampedHigh.PitchDeg < 80.0)
+            throw new Exception($"High pitch clamp unexpected: {clampedHigh.PitchDeg}.");
+        if (clampedLow.PitchDeg < -85.0 || clampedLow.PitchDeg > -75.0)
+            throw new Exception($"Low pitch clamp unexpected: {clampedLow.PitchDeg}.");
+
+        // Zoom bounds
+        var zoomedIn = cam.ZoomByFactor(100.0);
+        var zoomedOut = cam.ZoomByFactor(0.001);
+        if (zoomedIn.Zoom <= cam.Zoom || zoomedIn.Zoom > 4.0 + 1e-9)
+            throw new Exception($"Zoom upper bound violated: {zoomedIn.Zoom}.");
+        if (zoomedOut.Zoom >= cam.Zoom || zoomedOut.Zoom < 0.45 - 1e-9)
+            throw new Exception($"Zoom lower bound violated: {zoomedOut.Zoom}.");
+
+        // Pan shifts target deterministically
+        var panned = cam.PanByPointerDelta(40.0, -20.0, 800.0, 520.0);
+        double targetDelta = Length(new FlowPoint3D(
+            panned.Target.X - cam.Target.X,
+            panned.Target.Y - cam.Target.Y,
+            panned.Target.Z - cam.Target.Z));
+        if (targetDelta < 1e-4)
+            throw new Exception("PanByPointerDelta did not move camera target.");
+
+        // Reset restores Iso
+        var reset = panned.Orbit(15.0, -10.0).ZoomByFactor(1.5).Reset();
+        if (reset.Preset != StudioCameraPreset.Iso || reset.IsFreeOrbit)
+            throw new Exception($"Reset did not restore Iso preset (Preset={reset.Preset}, IsFreeOrbit={reset.IsFreeOrbit}).");
+        if (Math.Abs(reset.YawDeg - yaw0) > 1e-6 || Math.Abs(reset.PitchDeg - pitch0) > 1e-6)
+            throw new Exception($"Reset angles ({reset.YawDeg}, {reset.PitchDeg}) did not match Iso ({yaw0}, {pitch0}).");
+    }
+
+    private static void CheckScreenToSpanEtaRoundTrip()
+    {
+        const double width = 800.0;
+        const double height = 520.0;
+        const double halfSpan = 0.46;
+        const double anchorX = 0.04;
+        const double anchorZ = 0.08;
+
+        var testCameras = new[]
+        {
+            StudioCamera3D.FromPreset(StudioCameraPreset.Iso, halfSpan),
+            StudioCamera3D.FromPreset(StudioCameraPreset.Top, halfSpan),
+            StudioCamera3D.FromPreset(StudioCameraPreset.Front, halfSpan),
+            StudioCamera3D.FromPreset(StudioCameraPreset.Back, halfSpan),
+            StudioCamera3D.FromPreset(StudioCameraPreset.Iso, halfSpan).Orbit(32.0, -12.0)
+        };
+
+        double[] sampleEtas = [-0.96, -0.75, -0.50, -0.25, 0.00, 0.25, 0.50, 0.75, 0.96];
+        foreach (var cam in testCameras)
+        {
+            double prev = double.NegativeInfinity;
+            foreach (double eta in sampleEtas)
+            {
+                double worldY = eta * halfSpan;
+                var proj = cam.Project(anchorX, worldY, anchorZ, width, height);
+                double recovered = cam.ScreenToSpanEta(proj.ScreenX, proj.ScreenY, width, height, halfSpan, anchorX, anchorZ);
+                if (Math.Abs(recovered - eta) > 0.02)
+                    throw new Exception($"ScreenToSpanEta round-trip error {Math.Abs(recovered - eta):F4} > 0.02 at preset={cam.Preset} orbit={cam.IsFreeOrbit} eta={eta:F2} recovered={recovered:F4}.");
+                if (recovered < prev - 1e-6)
+                    throw new Exception($"ScreenToSpanEta was not monotonic at preset={cam.Preset}: {recovered:F4} < {prev:F4}.");
+                prev = recovered;
+            }
+
+            // Off-screen clamp bounds
+            double farLeft = cam.ScreenToSpanEta(-5000.0, height * 0.5, width, height, halfSpan, anchorX, anchorZ);
+            double farRight = cam.ScreenToSpanEta(5000.0, height * 0.5, width, height, halfSpan, anchorX, anchorZ);
+            if (farLeft < -0.96 - 1e-9 || farLeft > 0.96 + 1e-9 || farRight < -0.96 - 1e-9 || farRight > 0.96 + 1e-9)
+                throw new Exception($"ScreenToSpanEta exceeded [-0.96, +0.96] clamp: left={farLeft:F3} right={farRight:F3}.");
+        }
+    }
+
+    private static void CheckDirectSlicePlaneDragAndKeys()
+    {
+        var bundle = BuildSampleFlowBundle();
+        var viewport = new StudioFlowViewportControl
+        {
+            Width = 800,
+            Height = 520,
+            Bundle = bundle,
+            SliceEta = 0.28
+        };
+        viewport.Measure(new Size(800, 520));
+        viewport.Arrange(new Rect(0, 0, 800, 520));
+
+        var observedEtas = new List<double>();
+        viewport.OnSliceEtaChanged = eta => observedEtas.Add(eta);
+
+        var stats = viewport.BuildRenderStats(new Size(800, 520));
+        if (!stats.SlicePlaneRendered || !stats.HasSliceHandleHitTarget)
+            throw new Exception("Slice plane or handle hit target was not built.");
+
+        Point handleCenter = stats.SliceHandleBounds.Center;
+        if (!viewport.HitTestSlicePlane(handleCenter, new Size(800, 520)))
+            throw new Exception($"HitTestSlicePlane missed handle center {handleCenter}.");
+        if (viewport.HitTestSlicePlane(new Point(10, 10), new Size(800, 520)))
+            throw new Exception("HitTestSlicePlane falsely hit empty top-left corner.");
+
+        double yawBefore = viewport.Camera.YawDeg;
+        double pitchBefore = viewport.Camera.PitchDeg;
+        var presetBefore = viewport.CameraPreset;
+
+        // Simulate direct pointer drag on the 3D slice handle across target stations
+        var pointer = new Avalonia.Input.Pointer(1, PointerType.Mouse, true);
+        var pressedProps = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
+        var heldProps = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.Other);
+        var releasedProps = new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased);
+
+        viewport.RaiseEvent(new PointerPressedEventArgs(viewport, pointer, viewport, handleCenter, 1, pressedProps, KeyModifiers.None, 1));
+
+        double[] dragTargets = [-0.60, -0.20, 0.00, 0.45, 0.80];
+        double prevEta = double.NegativeInfinity;
+        foreach (double targetEta in dragTargets)
+        {
+            Point targetScreen = viewport.GetProjectedSliceAnchor(targetEta, new Size(800, 520));
+            viewport.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, viewport, pointer, viewport, targetScreen, 2, heldProps, KeyModifiers.None));
+            if (Math.Abs(viewport.SliceEta - targetEta) > 0.02)
+                throw new Exception($"Direct slice drag missed target eta={targetEta:F2}: actual={viewport.SliceEta:F4}.");
+            if (viewport.SliceEta < prevEta - 1e-6)
+                throw new Exception($"Direct slice drag was not monotonic: {viewport.SliceEta:F4} < {prevEta:F4}.");
+            prevEta = viewport.SliceEta;
+        }
+
+        Point releasePt = viewport.GetProjectedSliceAnchor(0.80, new Size(800, 520));
+        viewport.RaiseEvent(new PointerReleasedEventArgs(viewport, pointer, viewport, releasePt, 3, releasedProps, KeyModifiers.None, MouseButton.Left));
+
+        if (observedEtas.Count < dragTargets.Length)
+            throw new Exception($"OnSliceEtaChanged fired {observedEtas.Count} times, expected >= {dragTargets.Length}.");
+        if (Math.Abs(viewport.Camera.YawDeg - yawBefore) > 1e-9 ||
+            Math.Abs(viewport.Camera.PitchDeg - pitchBefore) > 1e-9 ||
+            viewport.CameraPreset != presetBefore)
+            throw new Exception("Dragging the 3D slice plane rotated the camera.");
+
+        // Keyboard [, ], 0
+        double beforeBracket = viewport.SliceEta;
+        SendKey(viewport, Key.OemOpenBrackets);
+        if (!(viewport.SliceEta < beforeBracket - 0.02))
+            throw new Exception($"'[' did not nudge SliceEta toward port: before={beforeBracket:F3}, after={viewport.SliceEta:F3}.");
+
+        double afterOpen = viewport.SliceEta;
+        SendKey(viewport, Key.OemCloseBrackets);
+        if (!(viewport.SliceEta > afterOpen + 0.02))
+            throw new Exception($"']' did not nudge SliceEta toward starboard: before={afterOpen:F3}, after={viewport.SliceEta:F3}.");
+
+        SendKey(viewport, Key.D0);
+        if (Math.Abs(viewport.SliceEta) > 1e-6)
+            throw new Exception($"'0' did not reset SliceEta to 0.00 (Root): actual={viewport.SliceEta:F4}.");
+    }
+
+    private static void CheckViewportKeyboardControls()
+    {
+        var viewport = new StudioFlowViewportControl
+        {
+            Width = 720,
+            Height = 480,
+            Bundle = BuildSampleFlowBundle()
+        };
+        viewport.Measure(new Size(720, 480));
+        viewport.Arrange(new Rect(0, 0, 720, 480));
+
+        var presetsSeen = new List<StudioCameraPreset>();
+        viewport.OnCameraPresetChanged = p => presetsSeen.Add(p);
+
+        SendKey(viewport, Key.D2);
+        if (viewport.CameraPreset != StudioCameraPreset.Top) throw new Exception("Key 2 did not select Top.");
+        SendKey(viewport, Key.D3);
+        if (viewport.CameraPreset != StudioCameraPreset.Side) throw new Exception("Key 3 did not select Side.");
+        SendKey(viewport, Key.D4);
+        if (viewport.CameraPreset != StudioCameraPreset.Front) throw new Exception("Key 4 did not select Front.");
+        SendKey(viewport, Key.D5);
+        if (viewport.CameraPreset != StudioCameraPreset.Back) throw new Exception("Key 5 did not select Back.");
+        SendKey(viewport, Key.D1);
+        if (viewport.CameraPreset != StudioCameraPreset.Iso) throw new Exception("Key 1 did not select Iso.");
+
+        if (presetsSeen.Count != 5)
+            throw new Exception($"Expected 5 OnCameraPresetChanged callbacks, saw {presetsSeen.Count}.");
+
+        double yaw0 = viewport.Camera.YawDeg;
+        double pitch0 = viewport.Camera.PitchDeg;
+        SendKey(viewport, Key.Left);
+        SendKey(viewport, Key.Up);
+        if (!viewport.Camera.IsFreeOrbit ||
+            Math.Abs(viewport.Camera.YawDeg - yaw0) < 1.0 ||
+            Math.Abs(viewport.Camera.PitchDeg - pitch0) < 1.0)
+            throw new Exception("Arrow keys did not orbit the camera.");
+
+        SendKey(viewport, Key.R);
+        if (viewport.Camera.IsFreeOrbit || viewport.CameraPreset != StudioCameraPreset.Iso)
+            throw new Exception("Key R did not reset camera to Iso.");
+
+        // Space toggles streamline animation, respecting ReducedMotion
+        viewport.ReducedMotion = false;
+        viewport.StreamlineAnimationActive = false;
+        SendKey(viewport, Key.Space);
+        if (!viewport.StreamlineAnimationActive)
+            throw new Exception("Space did not enable streamline animation when ReducedMotion=false.");
+        SendKey(viewport, Key.Space);
+        if (viewport.StreamlineAnimationActive)
+            throw new Exception("Second Space press did not pause streamline animation.");
+
+        viewport.ReducedMotion = true;
+        SendKey(viewport, Key.Space);
+        if (viewport.StreamlineAnimationActive)
+            throw new Exception("Space enabled streamline animation while ReducedMotion=true.");
+    }
+
+    private static void CheckHeadlessSkiaRender()
+    {
+        var bundle = BuildSampleFlowBundle();
+        var stiffness = BuildRealStiffnessResult();
+        var viewport = new StudioFlowViewportControl
+        {
+            Width = 720,
+            Height = 480,
+            Bundle = bundle,
+            StiffnessGhost = stiffness,
+            SliceEta = 0.28,
+            FieldMode = StudioFlowFieldMode.SurfaceCp,
+            ShowSurfaceField = true,
+            ShowStreamlines = true,
+            ShowTipVortex = true,
+            ShowDeflectionGhost = true,
+            ShowHotspots = true,
+            ShowSlicePlane = true
+        };
+        viewport.Measure(new Size(720, 480));
+        viewport.Arrange(new Rect(0, 0, 720, 480));
+
+        StudioViewportRenderStats? frameStats = null;
+        viewport.OnFrameRendered = s => frameStats = s;
+
+        // Render via Avalonia RenderTargetBitmap (real SkiaSharp ICustomDrawOperation + DrawVertices path)
+        using var rtbCp = new RenderTargetBitmap(new PixelSize(720, 480), new Vector(96, 96));
+        rtbCp.Render(viewport);
+        if (viewport.RenderError is not null)
+            throw new Exception($"Headless Skia render reported RenderError={viewport.RenderError}.");
+        if (viewport.RenderSerial < 1 || frameStats is null)
+            throw new Exception("Headless Skia render did not advance RenderSerial or fire OnFrameRendered.");
+
+        int uniqueColorsCp = CountDistinctSampledColors(rtbCp);
+        if (uniqueColorsCp < 4)
+            throw new Exception($"Headless Skia Cp render appears blank (only {uniqueColorsCp} distinct colors sampled).");
+
+        // Verify stats & budget
+        if (frameStats.MeshTriangleCount < 100 || frameStats.MeshVertexCount < 100)
+            throw new Exception($"Mesh triangle/vertex counts too low: tris={frameStats.MeshTriangleCount} verts={frameStats.MeshVertexCount}.");
+        if (frameStats.StreamlineCount < 2 || frameStats.StreamlineSegmentCount < 10)
+            throw new Exception($"Streamlines not rendered: count={frameStats.StreamlineCount} segs={frameStats.StreamlineSegmentCount}.");
+        if (frameStats.VortexRibbonCount < 2)
+            throw new Exception($"Vortex ribbons not rendered: count={frameStats.VortexRibbonCount}.");
+        if (frameStats.DeflectionGhostSegmentCount < 20)
+            throw new Exception($"2g deflection ghost not rendered: segs={frameStats.DeflectionGhostSegmentCount}.");
+        if (frameStats.HotspotPinCount != 2)
+            throw new Exception($"Expected 2 hotspot pins, got {frameStats.HotspotPinCount}.");
+        if (!frameStats.SlicePlaneRendered || !frameStats.HasSliceHandleHitTarget)
+            throw new Exception("Slice plane was not rendered in full frame.");
+        if (frameStats.BuildDurationMs > 250.0)
+            throw new Exception($"Viewport frame build took {frameStats.BuildDurationMs:F2} ms (> 250 ms budget).");
+        if (string.IsNullOrWhiteSpace(frameStats.DeflectionDisclosureCaption) ||
+            !frameStats.DeflectionDisclosureCaption.Contains("inferred", StringComparison.OrdinalIgnoreCase) ||
+            !frameStats.DeflectionDisclosureCaption.Contains("sizing", StringComparison.OrdinalIgnoreCase))
+            throw new Exception($"Deflection ghost disclosure caption missing Ruling 329 D1 wording: '{frameStats.DeflectionDisclosureCaption}'.");
+        if (string.IsNullOrWhiteSpace(frameStats.ColorbarLabel) || !frameStats.ColorbarLabel.Contains("Cp", StringComparison.Ordinal))
+            throw new Exception($"Dynamic Cp colorbar label missing from stats: '{frameStats.ColorbarLabel}'.");
+
+        // Switch to batlow wall shear and y+ modes and render cleanly
+        viewport.FieldMode = StudioFlowFieldMode.WallShear;
+        using var rtbShear = new RenderTargetBitmap(new PixelSize(720, 480), new Vector(96, 96));
+        rtbShear.Render(viewport);
+        if (CountDistinctSampledColors(rtbShear) < 4)
+            throw new Exception("Headless Skia WallShear (batlow) render appears blank.");
+        if (string.IsNullOrWhiteSpace(frameStats.ColorbarLabel) || !frameStats.ColorbarLabel.Contains("Cf,x", StringComparison.Ordinal))
+            throw new Exception($"Dynamic WallShear colorbar label missing from stats: '{frameStats.ColorbarLabel}'.");
+
+        viewport.FieldMode = StudioFlowFieldMode.YPlusWall;
+        using var rtbYPlus = new RenderTargetBitmap(new PixelSize(720, 480), new Vector(96, 96));
+        rtbYPlus.Render(viewport);
+        if (CountDistinctSampledColors(rtbYPlus) < 4)
+            throw new Exception("Headless Skia YPlusWall (batlow) render appears blank.");
+        if (frameStats.ColorbarLabel != StudioCopy.YPlusBandsLegend)
+            throw new Exception($"YPlusWall colorbar label did not show 5 discrete bands: '{frameStats.ColorbarLabel}'.");
+
+        // Hotspot pin hit-testing & selection callback
+        var pin1Pos = viewport.GetProjectedHotspotCenter("pin-1", new Size(720, 480))
+                      ?? throw new Exception("Projected position for pin-1 was null.");
+        var hit = viewport.HitTestHotspot(pin1Pos, new Size(720, 480));
+        if (hit is null || !string.Equals(hit.PinId, "pin-1", StringComparison.Ordinal))
+            throw new Exception($"HitTestHotspot at pin-1 center returned {hit?.PinId ?? "<null>"}.");
+
+        FlowHotspotPin? selectedPin = null;
+        viewport.OnHotspotSelected = p => selectedPin = p;
+        var pointer = new Avalonia.Input.Pointer(2, PointerType.Mouse, true);
+        var pressedProps = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
+        viewport.RaiseEvent(new PointerPressedEventArgs(viewport, pointer, viewport, pin1Pos, 10, pressedProps, KeyModifiers.None, 1));
+        if (selectedPin is null || selectedPin.PinId != "pin-1")
+            throw new Exception($"Clicking hotspot pin-1 did not fire OnHotspotSelected (got {selectedPin?.PinId ?? "<null>"}).");
+    }
+
+    private static void CheckNoDataAndYPlusBands()
+    {
+        // Build a simple flat upper quad centered at (0, 0, 0.05) with NaN Cp, null YPlus, and NaN CfX.
+        var samples = new List<FlowSurfaceSample>
+        {
+            new(-0.5, 0.0, true, -0.20, -0.25, 0.05, double.NaN, double.NaN, double.NaN, null, null),
+            new(-0.5, 1.0, true,  0.20, -0.25, 0.05, double.NaN, double.NaN, double.NaN, null, null),
+            new( 0.5, 0.0, true, -0.20,  0.25, 0.05, double.NaN, double.NaN, double.NaN, null, null),
+            new( 0.5, 1.0, true,  0.20,  0.25, 0.05, double.NaN, double.NaN, double.NaN, null, null)
+        };
+        var prov = new FlowArtifactProvenance("run-nan", "rev-nan", new string('a', 64), new string('b', 64),
+            "100", "v2512", "kOmegaSST", 10.0, 2.0, 1026.02, 1671.0, 0.45, false);
+        var bundle = new FlowArtifactBundle("bundle-nan", new string('d', 64), prov, 1024,
+            samples, [], [], [], [], null, null, null, null, null, false);
+
+        var viewport = new StudioFlowViewportControl
+        {
+            Width = 400,
+            Height = 400,
+            Bundle = bundle,
+            CameraPreset = StudioCameraPreset.Top,
+            FieldMode = StudioFlowFieldMode.SurfaceCp,
+            ShowSurfaceField = true,
+            ShowStreamlines = false,
+            ShowTipVortex = false,
+            ShowDeflectionGhost = false,
+            ShowHotspots = false,
+            ShowSlicePlane = false
+        };
+        viewport.Measure(new Size(400, 400));
+        viewport.Arrange(new Rect(0, 0, 400, 400));
+
+        // Resolve expected PlanMuteBrush and VikZeroBrush RGBs from loaded Styles.axaml
+        var theme = Application.Current!.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Default
+            ? Avalonia.Styling.ThemeVariant.Dark
+            : Application.Current!.ActualThemeVariant;
+        if (!Application.Current!.TryFindResource("PlanMuteBrush", theme, out var muteObj) ||
+            muteObj is not Avalonia.Media.ISolidColorBrush muteBrush)
+            throw new Exception("PlanMuteBrush did not resolve from Styles.axaml.");
+        if (!Application.Current!.TryFindResource("VikZeroBrush", theme, out var vikZeroObj) ||
+            vikZeroObj is not Avalonia.Media.ISolidColorBrush vikZeroBrush)
+            throw new Exception("VikZeroBrush did not resolve from Styles.axaml.");
+
+        using var rtbCp = new RenderTargetBitmap(new PixelSize(400, 400), new Vector(96, 96));
+        rtbCp.Render(viewport);
+        if (viewport.LastRenderStats is not { NoDataTriangleCount: >= 2 } cpStats)
+            throw new Exception($"NaN-Cp mesh did not record NoDataTriangleCount >= 2 (got {viewport.LastRenderStats?.NoDataTriangleCount}).");
+
+        var centerProj = viewport.Camera.Project(0.0, 0.0, 0.05, 400, 400);
+        var (r, g, b) = SampleRgb(rtbCp, (int)Math.Round(centerProj.ScreenX), (int)Math.Round(centerProj.ScreenY));
+        int distToMute = Math.Abs(r - muteBrush.Color.R) + Math.Abs(g - muteBrush.Color.G) + Math.Abs(b - muteBrush.Color.B);
+        int distToVikZero = Math.Abs(r - vikZeroBrush.Color.R) + Math.Abs(g - vikZeroBrush.Color.G) + Math.Abs(b - vikZeroBrush.Color.B);
+        if (distToMute > 12 || distToVikZero < 40)
+        {
+            var corner = SampleRgb(rtbCp, 5, 5);
+            var distinctColors = SampleDistinctColors(rtbCp);
+            throw new Exception($"NaN-Cp triangle pixel rgb=({r},{g},{b}) at ({centerProj.ScreenX:F1},{centerProj.ScreenY:F1}) did not render as PlanMuteBrush ({muteBrush.Color.R},{muteBrush.Color.G},{muteBrush.Color.B}); corner={corner}, colors=[{string.Join(",", distinctColors.Select(c => $"0x{c:X8}"))}], theme={viewport.ActualThemeVariant}/{Application.Current!.ActualThemeVariant}, bounds={viewport.Bounds}, err={viewport.RenderError ?? "<none>"}, tris={cpStats.MeshTriangleCount}, noData={cpStats.NoDataTriangleCount}.");
+        }
+
+        // Null YPlus must also render as no-data
+        viewport.FieldMode = StudioFlowFieldMode.YPlusWall;
+        using var rtbYp = new RenderTargetBitmap(new PixelSize(400, 400), new Vector(96, 96));
+        rtbYp.Render(viewport);
+        if (viewport.LastRenderStats is not { NoDataTriangleCount: >= 2 })
+            throw new Exception($"Null-y+ mesh did not record NoDataTriangleCount >= 2 (got {viewport.LastRenderStats?.NoDataTriangleCount}).");
+        var (yr, yg, yb) = SampleRgb(rtbYp, (int)Math.Round(centerProj.ScreenX), (int)Math.Round(centerProj.ScreenY));
+        int distYpMute = Math.Abs(yr - muteBrush.Color.R) + Math.Abs(yg - muteBrush.Color.G) + Math.Abs(yb - muteBrush.Color.B);
+        if (distYpMute > 12)
+            throw new Exception($"Null-y+ triangle pixel rgb=({yr},{yg},{yb}) did not render as PlanMuteBrush.");
+
+        // NaN Cf,x must also render as no-data
+        viewport.FieldMode = StudioFlowFieldMode.WallShear;
+        using var rtbCf = new RenderTargetBitmap(new PixelSize(400, 400), new Vector(96, 96));
+        rtbCf.Render(viewport);
+        if (viewport.LastRenderStats is not { NoDataTriangleCount: >= 2 })
+            throw new Exception($"NaN-Cf,x mesh did not record NoDataTriangleCount >= 2 (got {viewport.LastRenderStats?.NoDataTriangleCount}).");
+
+        // Verify Spec C5.1 5 discrete y+ bands (<1, 1-5, 5-30, 30-300, >300)
+        int[] bands =
+        [
+            StudioFlowViewportControl.YPlusBandIndex(0.4),
+            StudioFlowViewportControl.YPlusBandIndex(2.5),
+            StudioFlowViewportControl.YPlusBandIndex(14.0),
+            StudioFlowViewportControl.YPlusBandIndex(120.0),
+            StudioFlowViewportControl.YPlusBandIndex(420.0)
+        ];
+        for (int i = 0; i < bands.Length; i++)
+        {
+            if (bands[i] != i)
+                throw new Exception($"y+ band index mismatch at slot {i}: got {bands[i]}.");
+        }
+    }
+
+    private static void CheckEmptyLoadingErrorStaleStates()
+    {
+        var viewport = new StudioFlowViewportControl { Width = 480, Height = 320 };
+        viewport.Measure(new Size(480, 320));
+        viewport.Arrange(new Rect(0, 0, 480, 320));
+
+        // 1. Empty state
+        using (var rtbEmpty = new RenderTargetBitmap(new PixelSize(480, 320), new Vector(96, 96)))
+        {
+            rtbEmpty.Render(viewport);
+            if (viewport.RenderError is not null || viewport.LastRenderStats is not { MeshTriangleCount: 0, SlicePlaneRendered: false })
+                throw new Exception("Empty state did not render cleanly with zero triangles and no slice plane.");
+        }
+
+        // 2. Loading state
+        viewport.IsLoading = true;
+        using (var rtbLoading = new RenderTargetBitmap(new PixelSize(480, 320), new Vector(96, 96)))
+        {
+            rtbLoading.Render(viewport);
+            if (viewport.RenderError is not null)
+                throw new Exception($"Loading state failed with RenderError={viewport.RenderError}.");
+        }
+        viewport.IsLoading = false;
+
+        // 3. Stale state with bundle
+        viewport.Bundle = BuildSampleFlowBundle();
+        viewport.IsFlowStale = true;
+        using (var rtbStale = new RenderTargetBitmap(new PixelSize(480, 320), new Vector(96, 96)))
+        {
+            rtbStale.Render(viewport);
+            if (viewport.RenderError is not null || viewport.LastRenderStats is not { MeshTriangleCount: > 100 })
+                throw new Exception("Stale state did not render bundle cleanly.");
+        }
+
+        // 4. Error & RetryRender recovery
+        Exception? captured = null;
+        viewport.OnRenderFailed = ex => captured = ex;
+        viewport.RenderGuard = () => throw new InvalidOperationException("Simulated viewport draw error");
+        using (var rtbErr = new RenderTargetBitmap(new PixelSize(480, 320), new Vector(96, 96)))
+        {
+            rtbErr.Render(viewport);
+            if (viewport.RenderError != nameof(InvalidOperationException) || captured is null)
+                throw new Exception($"Error state did not capture RenderError or fire OnRenderFailed (error={viewport.RenderError}).");
+        }
+
+        viewport.RenderGuard = null;
+        viewport.RetryRender();
+        using (var rtbRecovered = new RenderTargetBitmap(new PixelSize(480, 320), new Vector(96, 96)))
+        {
+            rtbRecovered.Render(viewport);
+            if (viewport.RenderError is not null)
+                throw new Exception($"RetryRender did not clear RenderError (still {viewport.RenderError}).");
+        }
+    }
+
+    private static void CheckFiftyThousandTriangleBudget()
+    {
+        // 126 span x 101 chord x 2 surfaces => 125 * 100 * 2 quads * 2 tris = 50,000 triangles.
+        const int spanSteps = 126;
+        const int chordSteps = 101;
+        const double halfSpan = 0.46;
+        const double rootChord = 0.14;
+
+        var samples = new List<FlowSurfaceSample>(spanSteps * chordSteps * 2);
+        for (int i = 0; i < spanSteps; i++)
+        {
+            double eta = -0.96 + (1.92 * i) / (spanSteps - 1);
+            double absEta = Math.Abs(eta);
+            double chord = rootChord * (1.0 - 0.50 * absEta * absEta);
+            double y = eta * halfSpan;
+            for (int j = 0; j < chordSteps; j++)
+            {
+                double xc = j / (double)(chordSteps - 1);
+                double x = (xc - 0.25) * chord;
+                double t = 0.055 * chord * Math.Sin(Math.PI * xc);
+                double cp = -0.95 * (1.0 - absEta * absEta) * Math.Sin(Math.PI * xc);
+                samples.Add(new FlowSurfaceSample(eta, xc, true, x, y, t, cp, 0.0025, 210.0, 0.75, 28.0));
+                samples.Add(new FlowSurfaceSample(eta, xc, false, x, y, -t, 0.25 * (1.0 - xc), 0.0022, 185.0, 0.75, 34.0));
+            }
+        }
+
+        var prov = new FlowArtifactProvenance("run-50k", "rev-50k", new string('a', 64), new string('b', 64),
+            "1240", "v2512", "kOmegaSST", 12.86, 2.1, 1026.02, 1671.0, 0.45, false);
+        var bundle = new FlowArtifactBundle("bundle-50k", new string('e', 64), prov, 24_000_000,
+            samples, [], [], [], [], 0.15, 0.009, 0.75, -0.95, 28.0, false);
+
+        var viewport = new StudioFlowViewportControl
+        {
+            Width = 960,
+            Height = 640,
+            Bundle = bundle,
+            SliceEta = 0.28,
+            FieldMode = StudioFlowFieldMode.SurfaceCp
+        };
+        viewport.Measure(new Size(960, 640));
+        viewport.Arrange(new Rect(0, 0, 960, 640));
+
+        // Warm up one-time cached topology + JIT
+        viewport.BuildRenderStats(new Size(960, 640));
+        viewport.OrbitCamera(5.0, -2.0);
+        var stats = viewport.BuildRenderStats(new Size(960, 640));
+        Console.WriteLine($"MEASURE StudioViewport_50kTriangles triangles={stats.MeshTriangleCount} build_ms={stats.BuildDurationMs:F2}");
+
+        if (stats.MeshTriangleCount < 48_000)
+            throw new Exception($"Expected >= 48,000 triangles in 50k stress mesh, got {stats.MeshTriangleCount}.");
+        if (stats.BuildDurationMs > 33.0)
+            throw new Exception($"50k-triangle orbit frame build took {stats.BuildDurationMs:F2} ms (> 33.0 ms 30-fps budget).");
+    }
+
+    private static unsafe (byte R, byte G, byte B) SampleRgb(RenderTargetBitmap bitmap, int x, int y)
+    {
+        int w = bitmap.PixelSize.Width;
+        int h = bitmap.PixelSize.Height;
+        int cx = Math.Clamp(x, 0, w - 1);
+        int cy = Math.Clamp(y, 0, h - 1);
+        int stride = w * 4;
+        byte[] buffer = new byte[stride * h];
+        fixed (byte* ptr = buffer)
+        {
+            bitmap.CopyPixels(new PixelRect(0, 0, w, h), (IntPtr)ptr, buffer.Length, stride);
+        }
+        int idx = cy * stride + cx * 4;
+        // Avalonia RenderTargetBitmap is BGRA8888 on Windows
+        return (buffer[idx + 2], buffer[idx + 1], buffer[idx]);
+    }
+
+    private static void CheckStudioCopyHygiene()
+    {
+        var type = typeof(StudioCopy);
+        var entries = new List<(string Name, string Value)>();
+
+        foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Static))
+        {
+            if (field.FieldType == typeof(string) && field.GetValue(null) is string val)
+                entries.Add((field.Name, val));
+        }
+        foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.Static))
+        {
+            if (prop.PropertyType == typeof(string) && prop.GetIndexParameters().Length == 0 && prop.GetValue(null) is string val)
+                entries.Add((prop.Name, val));
+        }
+
+        // Also include formatted helper outputs
+        entries.Add(("FormatSliceHandleLabel(+0.28)", StudioCopy.FormatSliceHandleLabel(0.28)));
+        entries.Add(("FormatSliceHandleLabel(-0.91)", StudioCopy.FormatSliceHandleLabel(-0.91)));
+        entries.Add(("FormatDeflectionGhostCaption", StudioCopy.FormatDeflectionGhostCaption(2.06, -0.84)));
+        entries.Add(("FormatColorbarRange(Cp)", StudioCopy.FormatColorbarRange(-1.35, 1.35, "Cp")));
+        entries.Add(("FormatColorbarRange(Cf,x)", StudioCopy.FormatColorbarRange(-0.0014, 0.0042, "Cf,x")));
+        entries.Add(("FormatColorbarRange(NaN)", StudioCopy.FormatColorbarRange(double.NaN, 1.0, "Cp")));
+
+        if (entries.Count < 20)
+            throw new Exception($"Expected >= 20 public strings on StudioCopy, found {entries.Count}.");
+
+        var violations = new List<string>();
+        foreach (var (name, value) in entries)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                violations.Add($"{name}: empty or whitespace");
+                continue;
+            }
+            var labMatch = Lab01BannedRegex.Match(value);
+            if (labMatch.Success)
+                violations.Add($"{name}: LAB-01 banned word '{labMatch.Value}' in \"{value}\"");
+
+            var labResult = Lab01CopyLint.CheckText(value);
+            if (!labResult.Passed)
+                violations.Add($"{name}: Lab01CopyLint failed ({labResult.Violations[0].Rule}: {labResult.Violations[0].Snippet})");
+
+            string cleaned = value.Replace("UTF-8", "", StringComparison.Ordinal).Replace("SHA-256", "", StringComparison.Ordinal);
+            var idMatch = Fr020InternalIdRegex.Match(cleaned);
+            if (idMatch.Success)
+                violations.Add($"{name}: FR-020 internal id '{idMatch.Value}' in \"{value}\"");
+
+            if (value.Contains("Grill-Me", StringComparison.OrdinalIgnoreCase) ||
+                value.Contains("Accepted source bytes", StringComparison.OrdinalIgnoreCase))
+                violations.Add($"{name}: FR-020 internal jargon in \"{value}\"");
+
+            var forbiddenWinMatch = WindowsOnlyForbiddenRegex.Match(value);
+            if (forbiddenWinMatch.Success)
+                violations.Add($"{name}: Windows-only forbidden token '{forbiddenWinMatch.Value}' in \"{value}\"");
+        }
+
+        if (violations.Count > 0)
+            throw new Exception("StudioCopy hygiene failures:\n  " + string.Join("\n  ", violations));
+
+        // Verify Ruling 329 D1 mandatory inferred-coupling & sizing-only disclosures
+        AssertContainsInsensitive(StudioCopy.StiffnessSizingDisclosure, "inferred", nameof(StudioCopy.StiffnessSizingDisclosure));
+        AssertContainsInsensitive(StudioCopy.StiffnessSizingDisclosure, "sizing estimate", nameof(StudioCopy.StiffnessSizingDisclosure));
+        AssertContainsInsensitive(StudioCopy.StiffnessSizingDisclosure, "sign-off", nameof(StudioCopy.StiffnessSizingDisclosure));
+
+        AssertContainsInsensitive(StudioCopy.StiffnessInferredCouplingDisclosure, "inferred", nameof(StudioCopy.StiffnessInferredCouplingDisclosure));
+        AssertContainsInsensitive(StudioCopy.StiffnessInferredCouplingDisclosure, "bend-twist", nameof(StudioCopy.StiffnessInferredCouplingDisclosure));
+        AssertContainsInsensitive(StudioCopy.StiffnessInferredCouplingDisclosure, "sign-off", nameof(StudioCopy.StiffnessInferredCouplingDisclosure));
+
+        AssertContainsInsensitive(StudioCopy.DeflectionGhostCaption, "inferred", nameof(StudioCopy.DeflectionGhostCaption));
+        AssertContainsInsensitive(StudioCopy.DeflectionGhostCaption, "sizing estimate", nameof(StudioCopy.DeflectionGhostCaption));
+        AssertContainsInsensitive(StudioCopy.DeflectionGhostCaption, "sign-off", nameof(StudioCopy.DeflectionGhostCaption));
+    }
+
+    private static void CheckZeroDeclaredEvents()
+    {
+        var studioTypes = new[]
+        {
+            typeof(StudioFlowViewportControl),
+            typeof(StudioCamera3D),
+            typeof(StudioCopy)
+        };
+        foreach (var t in studioTypes)
+        {
+            var events = t.GetEvents(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
+            if (events.Length > 0)
+                throw new Exception($"{t.Name} declares {events.Length} C# event(s) ({string.Join(", ", events.Select(e => e.Name))}); use Action<...>? callbacks instead.");
+        }
+    }
+
+    private static void SendKey(StudioFlowViewportControl control, Key key, KeyModifiers modifiers = KeyModifiers.None) =>
+        control.RaiseEvent(new KeyEventArgs
+        {
+            RoutedEvent = InputElement.KeyDownEvent,
+            Source = control,
+            Key = key,
+            KeyModifiers = modifiers
+        });
+
+    private static void AssertContainsInsensitive(string text, string token, string fieldName)
+    {
+        if (!text.Contains(token, StringComparison.OrdinalIgnoreCase))
+            throw new Exception($"{fieldName} missing required Ruling 329 D1 token '{token}': \"{text}\".");
+    }
+
+    private static double Dot(FlowPoint3D a, FlowPoint3D b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+
+    private static double Length(FlowPoint3D v) => Math.Sqrt(Dot(v, v));
+
+    private static int CountDistinctSampledColors(RenderTargetBitmap bitmap) => SampleDistinctColors(bitmap).Count;
+
+    private static unsafe HashSet<int> SampleDistinctColors(RenderTargetBitmap bitmap)
+    {
+        int w = bitmap.PixelSize.Width;
+        int h = bitmap.PixelSize.Height;
+        int stride = w * 4;
+        byte[] buffer = new byte[stride * h];
+        fixed (byte* ptr = buffer)
+        {
+            bitmap.CopyPixels(new PixelRect(0, 0, w, h), (IntPtr)ptr, buffer.Length, stride);
+        }
+
+        var colors = new HashSet<int>();
+        for (int y = 0; y < h; y += 8)
+        {
+            int rowOffset = y * stride;
+            for (int x = 0; x < w; x += 8)
+            {
+                int idx = rowOffset + x * 4;
+                int argb = (buffer[idx + 3] << 24) | (buffer[idx + 2] << 16) | (buffer[idx + 1] << 8) | buffer[idx];
+                colors.Add(argb);
+            }
+        }
+        return colors;
+    }
+
+    private static FlowArtifactBundle BuildSampleFlowBundle()
+    {
+        const double halfSpan = 0.46;
+        const double rootChord = 0.14;
+        const int spanSteps = 17;
+        const int chordSteps = 9;
+
+        var samples = new List<FlowSurfaceSample>(spanSteps * chordSteps * 2);
+        var slices = new List<FlowSectionSlice>();
+
+        for (int i = 0; i < spanSteps; i++)
+        {
+            double eta = -0.96 + (1.92 * i) / (spanSteps - 1);
+            double absEta = Math.Abs(eta);
+            double chord = rootChord * (1.0 - 0.55 * absEta * absEta);
+            double y = eta * halfSpan;
+            double xSweep = 0.04 * absEta * absEta;
+            double zAnhedral = -0.025 * absEta * absEta;
+
+            var upperList = new List<FlowSurfaceSample>(chordSteps);
+            var lowerList = new List<FlowSurfaceSample>(chordSteps);
+
+            for (int j = 0; j < chordSteps; j++)
+            {
+                double xc = j / (double)(chordSteps - 1);
+                double thickness = 0.11 * chord * (2.969 * Math.Sqrt(xc) - 1.26 * xc - 3.516 * xc * xc + 2.843 * xc * xc * xc - 1.015 * xc * xc * xc * xc) * 0.5;
+                double camber = 0.02 * chord * Math.Sin(Math.PI * xc);
+                double x = (xc - 0.25) * chord + xSweep;
+
+                double spanLoad = Math.Exp(-Math.Pow((absEta - 0.28) / 0.50, 2));
+                double cpUpper = xc < 0.05 ? 0.45 - xc * 18.0 : -1.05 * spanLoad * Math.Exp(-Math.Pow((xc - 0.15) / 0.35, 2));
+                double cpLower = 0.35 * (1.0 - 0.7 * xc) * (1.0 - 0.3 * absEta);
+                double cfUpper = (absEta > 0.85 && xc > 0.75) ? -0.0014 : 0.0032 * (1.0 - 0.6 * xc);
+                double cfLower = 0.0028 * (1.0 - 0.5 * xc);
+                double yPlus = 0.45 + 0.45 * (1.0 - xc);
+
+                var sUp = new FlowSurfaceSample(eta, xc, true, x, y, zAnhedral + camber + thickness, cpUpper, cfUpper, cfUpper * 85000.0, yPlus, 27.6);
+                var sLo = new FlowSurfaceSample(eta, xc, false, x, y, zAnhedral + camber - thickness, cpLower, cfLower, cfLower * 85000.0, yPlus, 34.0);
+                samples.Add(sUp);
+                samples.Add(sLo);
+                upperList.Add(sUp);
+                lowerList.Add(sLo);
+            }
+
+            if (i % 4 == 0)
+            {
+                slices.Add(new FlowSectionSlice(
+                    eta, y, chord, "RootProfile", upperList, lowerList,
+                    upperList.Min(s => s.Cp), 27.6, upperList.Min(s => s.CfX), absEta > 0.85));
+            }
+        }
+
+        var streamlines = new List<FlowStreamline3D>();
+        foreach (double seedEta in new[] { -0.60, 0.0, 0.28, 0.60 })
+        {
+            var pts = new List<FlowPoint3D>();
+            double y = seedEta * halfSpan;
+            for (int k = 0; k <= 12; k++)
+            {
+                double x = -0.18 + (k / 12.0) * 0.52;
+                double z = 0.015 * Math.Sin(Math.PI * Math.Clamp((x + 0.05) / 0.22, 0.0, 1.0)) - 0.025 * seedEta * seedEta;
+                pts.Add(new FlowPoint3D(x, y, z));
+            }
+            streamlines.Add(new FlowStreamline3D($"sl-{seedEta:+0.00;-0.00}", seedEta, pts, "exit-domain"));
+        }
+
+        var vortices = new List<FlowVortexRibbon3D>();
+        foreach (double sign in new[] { -1.0, 1.0 })
+        {
+            var pts = new List<FlowPoint3D>();
+            for (int k = 0; k <= 10; k++)
+            {
+                double dx = (k / 10.0) * 0.34;
+                pts.Add(new FlowPoint3D(0.08 + dx, sign * (halfSpan * 0.98 - 0.012 * dx), -0.025 + 0.01 * dx));
+            }
+            vortices.Add(new FlowVortexRibbon3D(sign > 0 ? "vortex-stbd" : "vortex-port", 6.2e4, pts, 0.014));
+        }
+
+        var pins = new List<FlowHotspotPin>
+        {
+            new("pin-1", "suction-peak", "Peak suction", "Inner-mid upper surface suction peak", 0.28, 0.15, -0.01, 0.28 * halfSpan, 0.012, -1.05, "Cp", "RootProfile", "/edit tc 10.8"),
+            new("pin-2", "shear-reversal", "Tip shear reversal", "Outer trailing-edge wall-shear reversal", 0.91, 0.85, 0.07, 0.91 * halfSpan, -0.016, -0.0014, "Cf,x", "TipProfile", "/edit washout -1.8")
+        };
+
+        var prov = new FlowArtifactProvenance(
+            RunId: "run-w2b-01",
+            AcceptedId: "rev-w2b-01",
+            SurfaceHash: new string('a', 64),
+            MeshHash: new string('b', 64),
+            TimeDirectory: "1240",
+            SolverVersion: "v2512",
+            TurbulenceModel: "kOmegaSST",
+            SpeedMps: 12.86,
+            AlphaDeg: 2.1,
+            WaterRhoKgPerM3: 1026.02,
+            WaterPvPa: 1671.0,
+            DepthRefMeters: 0.45,
+            IsInSituCheckpoint: false);
+
+        return new FlowArtifactBundle(
+            BundleId: "bundle-w2b-01",
+            ContentHash: new string('c', 64),
+            Provenance: prov,
+            EstimatedDiskBytes: 2_400_000,
+            SurfaceSamples: samples,
+            HotspotPins: pins,
+            SectionSlices: slices,
+            Streamlines: streamlines,
+            VortexRibbons: vortices,
+            Cl: 0.149,
+            Cd: 0.0091,
+            YPlusP95: 0.78,
+            MinCp: -1.05,
+            MinVCritKnots: 27.6,
+            HasShearReversal: true);
+    }
+
+    private static StiffnessSizingResult BuildRealStiffnessResult()
+    {
+        string examplePath = Path.Combine(AppContext.BaseDirectory, "Assets", "example.foil");
+        byte[] foilBytes = File.ReadAllBytes(examplePath);
+        var spec = new StiffnessSpecInput(
+            Construction: StiffnessConstructions.MonolithicSpar,
+            LaminateId: "ud-sm-carbon-135",
+            FiberBiasDeg: 10.0,
+            TotalLoadNewtons: 1050.0);
+        return StiffnessSizingEngine.Evaluate(foilBytes, spec);
+    }
+}
