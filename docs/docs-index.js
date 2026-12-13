@@ -7241,7 +7241,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "39526014f46f56e7f9ad72421853d81c82308bc8eabdc55510e4e63b6f076f2b"
+      "sourceSha256": "2f2d6316f8a58ff1ffc4cde088dd5332e71d9285f187dbc981aa021e207595c9"
     },
     {
       "id": "domain-experts",
@@ -11784,7 +11784,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b501e15a71d3cbc0023c7652b9a16975566cad9955888463bea3eeb89b3b121c"
+      "sourceSha256": "a2c32168db2611b1c5f50ad7f3ce446c7dc01df83ffbc4c47b644f871d70f5bf"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -13673,7 +13673,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "28f9deed58da2bec2f92a7c716f71aad5230425d6f59f616ca185c9e4e50fc5e"
+      "sourceSha256": "dc858b0dc113fb337fb36b0c1e61f966b5d363e4463b3c87b9e8576dad1bc938"
     },
     {
       "id": "coordination-channel-cache-followups",
@@ -30225,5 +30225,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "b5f784893ba670cfe7be7c82ff89b2ca1181d505b91908c2d7ebe7465663d96b"
+  "graphSha256": "bd9d810411a69ed3379986d9337df1276e9b686eb4eea57ad92b2ede0420683c"
 };

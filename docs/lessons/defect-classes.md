@@ -3896,3 +3896,25 @@ not added to every-push checks. This register remains an always-loaded control.
   - **Control (rung: automated Core + CLI boundary tests):** `StiffnessSizingTests` asserts `Assert.Throws<ContractError>`
     with exact `.Code` (`STIFFNESS-*`) across all 6 refusal classes, and `StudioCliTests` runs an oversize `.foilreq`
     subprocess asserting exit code `4`, `{"code":"DSL-LIMIT"}`, and zero stack-trace frames.
+- **EAGER-HIDDEN-SURFACE: constructing a heavy XAML + background-physics view eagerly inside `ShellHost` when hidden.**
+  In CFD Studio v2 Wave 3 (`w3-studio-shell`), `ShellHost` initially constructed `StudioWorkspaceView` and called
+  `BindController` -> `SyncFromController` -> `ScheduleLocalEvaluation` (VLM + 200-panel `SectionTier` + beam solver)
+  eagerly even when `IsStudioActive == false`, saturating all 12 parallel Desktop test shards and tripping 120 s child
+  timeouts across 7-area suites; additionally `SetStudioMode(false)` redundantly called `RefreshChangedPanes()` pushing
+  `Ctrl+\` toggle latency to `68.25 ms` under load.
+  - **Signature:** a secondary/toggled workspace view instantiated eagerly in `ShellHost`'s constructor or scheduling
+    background compute while `IsVisible == false`, or a mode toggle calling `RefreshChangedPanes()` when
+    `Controller.Changed` already updated panes.
+  - **Sweep:** `ShellHost.cs` (`EnsureStudioView`, `ShowMenuBar`, `SetStudioMode`, `RefreshPanes`, `RouteEditVerb`),
+    `MainWindow.axaml.cs` (`CanExecuteShellEdit`), and `StudioWorkspaceView.axaml.cs` (`SyncFromController`).
+  - **Control (rung: automated Desktop test):** `StudioDesktopTests` asserts `!manualWin.Shell.HasStudioView` on default
+    7-area `new MainWindow(null)` startup and gates `Ctrl+\` toggle latency `< 50 ms` (measured `2.92 / 0.71 ms`).
+- **CROSS-PROJECT-RADIANS-CONSTANT: `PlacementRule_RadiansConstant_SingleSiteInSource` scans all of `src/**`, not only `Core/**`.**
+  Wave 2 workers (`w2a-analysis-flow` and `w2b-skia-viewport3d`) wrote `Math.PI / 180` / `180 / Math.PI` in `Analysis`
+  and `Desktop` Studio files, which passed project-local tests (`Analysis.Tests`, `Desktop.Tests`) and failed full
+  `Core.Tests` at final integration.
+  - **Signature:** any `Math.PI / 180` or `180 / Math.PI` literal in `src/CfdWorkbench.Analysis/**` or `src/CfdWorkbench.Desktop/**`.
+  - **Sweep:** all `src/CfdWorkbench.{Core,Analysis,Desktop}/Studio/*.cs` files.
+  - **Control (rung: existing `Core.Tests` single-site guard + idiomatic half-turn trig):** use `PlacementRule.RadiansPerDegree`
+    inside `Core` and `double.SinCosPi(deg / 180.0)` / `VortexLattice.ToDegrees` outside `Core`; `Core.Tests`
+    `PlacementRule_RadiansConstant_SingleSiteInSource` fails any recurrence across `src/**`.

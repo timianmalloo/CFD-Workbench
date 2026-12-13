@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-13T02:57:20Z",
+  "generated": "2026-12-13T04:55:33Z",
   "audit": [
     {
       "actor": null,
@@ -50864,6 +50864,27 @@ window.AUDIT_DATA = {
       "tier": "T1",
       "parallelism": {
         "unparseable_runs": 3
+      }
+    },
+    {
+      "id": "al-01M9PW359ZXWCJW2VV6FD9RNNF",
+      "shortname": "cfd-studio-v2-complete",
+      "datetime": "2026-12-13T04:55:32Z",
+      "session": "cfd-studio-v2-closeout",
+      "prompt": "Execute CFD Studio v2 Waves 1-3 autonomously on studio/v2-cli-centric through final verification, Owner Ruling 330 sign-off, and push",
+      "summary": "CFD Studio v2 complete on studio/v2-cli-centric (Ruling 328, 329, 330): all 5 tracks across Waves 1-3 joined with 0 conflicts, verified by verifier-opus and owner-carbon. Full Release Core (1,185/0), Analysis (432/0), Cli (58/0), Python (16/0), Desktop --studio-desktop (7/7, mount 85.56ms, toggle 2.92/0.71ms), --studio-viewport (11/11), SelfLaunch (12/12), UiCsToken (2/2), --ui-p0, --notebook, --wave11-ai, --controller-shell, --section-editor --part=1/3, all 8 static guards, and check-docs.py PASS.",
+      "kind": "manual",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Deliver complete verified CFD Studio v2 on studio/v2-cli-centric without touching main",
+      "done_when": "Waves 1-3 merged, verifier-opus and owner-carbon Ruling 330 PASS, all Release test suites and check-docs.py exit 0, pushed to origin/studio/v2-cli-centric",
+      "tier": "T2",
+      "parallelism": {
+        "unparseable_runs": 7
       }
     }
   ],
