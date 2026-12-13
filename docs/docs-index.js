@@ -845,6 +845,147 @@ window.DOCS_INDEX = {
       "sourceSha256": "c7b735be9a15e1f7024a8bf4909008a7eb5207f16773b174e40859f18fd2dd1f"
     },
     {
+      "id": "adr-0015-studio-primary-shell-and-durable-envelope",
+      "path": "docs/adr/0015-studio-primary-shell-and-durable-envelope.md",
+      "title": "ADR-0015: CFD Studio primary workspace shell, complementary Manual Workbench toggle, and Envelope.Studio durable model",
+      "type": "adr",
+      "status": "accepted",
+      "owner": "@timianmalloo",
+      "phase": "architecture — CFD Studio v2 (studio/v2-cli-centric)",
+      "reviewBy": "2027-06-12",
+      "reviewSuggested": [],
+      "summary": "Establishes CFD Studio (sparse CLI stream + 44 px precision toolbar + single-focus 3D/polar/flow side viewport) as the primary default workspace in CfdWorkbench.Desktop while retaining the 7-area CAD/Sweep/Export Dock shell as a 1-click complementary Manual Workbench toggle (Ctrl+\\) over the same AuthoringSession, and persists Studio state as optional Type-2 append-only facts under Envelope.Studio without creating a second geometry authority.",
+      "tags": [
+        "adr",
+        "studio",
+        "shell",
+        "avalonia",
+        "persistence",
+        "foildsl",
+        "ddd",
+        "envelope",
+        "workspace-toggle"
+      ],
+      "links": [
+        {
+          "to": "architecture-cfd-studio",
+          "rel": "documents"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "implements"
+        },
+        {
+          "to": "adr-foildsl-authority",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-application-stack",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0009-cad-first-shell",
+          "rel": "refines"
+        },
+        {
+          "to": "proof-cfd-studio-spikes",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "3b85cb2733fa5be74f7da004417eb04ceebaffcbb13a8567d3fa3425c6daead4"
+    },
+    {
+      "id": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+      "path": "docs/adr/0016-paraview-free-wsl2-flow-and-skia-3d-viewport.md",
+      "title": "ADR-0016: ParaView-free WSL2 OpenFOAM flow extraction and locked Skia 3D multi-view viewport",
+      "type": "adr",
+      "status": "accepted",
+      "owner": "@timianmalloo",
+      "phase": "architecture — CFD Studio v2 (studio/v2-cli-centric)",
+      "reviewBy": "2027-06-12",
+      "reviewSuggested": [],
+      "summary": "Eliminates any ParaView runtime dependency by harvesting OpenFOAM ESI v2512 native surfaces/wallShearStress postProcessing outputs (already allowlisted by foam-dict-lint M4) live via FileShare.Read|Delete into a hash-bound FlowArtifactBundle (<= 35 MB), and renders 5-preset (Iso, Top, Side, Front, Back) + free 3D perspective orbit + direct draggable 3D section slicing via Avalonia's locked SkiaSharp 2.88 DrawVertices pipeline with zero new NuGet packages.",
+      "tags": [
+        "adr",
+        "studio",
+        "openfoam",
+        "wsl2",
+        "flow-visualization",
+        "paraview-free",
+        "skiasharp",
+        "avalonia",
+        "3d-viewport"
+      ],
+      "links": [
+        {
+          "to": "architecture-cfd-studio",
+          "rel": "documents"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "implements"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0010-one-placement-rule",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-cfd-studio-spikes",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "2aeb92c926a811d0b2f039318c541ec8501a8aee52495564401767ee6b650e10"
+    },
+    {
+      "id": "adr-0017-tier1-coupled-composite-beam-stiffness-sizing",
+      "path": "docs/adr/0017-tier1-coupled-composite-beam-stiffness-sizing.md",
+      "title": "ADR-0017: Tier-0 polygon inertia and Tier-1 1D coupled composite beam stiffness sizing in Core.Studio",
+      "type": "adr",
+      "status": "accepted",
+      "owner": "@timianmalloo",
+      "phase": "architecture — CFD Studio v2 (studio/v2-cli-centric)",
+      "reviewBy": "2027-06-12",
+      "reviewSuggested": [],
+      "summary": "Implements deterministic Tier-0 exact polygon cross-section inertia (I_xx, I_zz, J) and Tier-1 20-element 1D Euler-Bernoulli coupled bend-twist composite beam sizing ([EI, -K; -K, GJ]) inside pure zero-I/O CfdWorkbench.Core.Studio (0.09 ms measured, <= 25 ms budget), bounded by mandatory sizing-only-not-structural-signoff grammar and UI disclosures.",
+      "tags": [
+        "adr",
+        "studio",
+        "structures",
+        "stiffness",
+        "composite-beam",
+        "bend-twist",
+        "washout",
+        "foildsl",
+        "sizing"
+      ],
+      "links": [
+        {
+          "to": "architecture-cfd-studio",
+          "rel": "documents"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "implements"
+        },
+        {
+          "to": "kb-hw-structures-materials-and-manufacturing",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-cfd-studio-spikes",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "53c5539a61cc78e58d7054d307c04288fec0f04e9194b61bc10ee16fce2674aa"
+    },
+    {
       "id": "adr-application-project-contract",
       "path": "docs/adr/0004-application-project-contract.md",
       "title": "Native-v1 immutable receipts and bounded admission",
@@ -1207,6 +1348,81 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "a74c03d551f842c37cec26529d7fd8436866c3b5ab25dc232c6c654474b0afbd"
+    },
+    {
+      "id": "architecture-cfd-studio",
+      "path": "docs/architecture/cfd-studio.md",
+      "title": "Architecture — CFD Studio v2 (CLI-Centric Spec-Driven & Proof-Centric Hydrofoil Workbench)",
+      "type": "architecture",
+      "status": "accepted",
+      "owner": "@timianmalloo",
+      "phase": "architecture — CFD Studio v2 (studio/v2-cli-centric)",
+      "reviewBy": "2027-06-12",
+      "reviewSuggested": [],
+      "summary": "Top-level architecture for CFD Studio v2 on the studio/v2-cli-centric product fork: a single-process Windows x64/ARM64 C#/.NET 10 + Avalonia 11.3.14 modular monolith pairing a borderless spec-driven CLI stream with a hardware-accelerated Skia 3D multi-view (Iso/Top/Side/Front/Back + free orbit + direct 3D slice drag) side viewport, Tier-0/1 coupled composite-beam stiffness sizing, live WSL2 OpenFOAM v2512 ParaView-free flow extraction, five deterministic proof gates (P1-P5), and a 1-click Manual Workbench toggle over one shared FoilDSL 4.3 AuthoringSession, delivered in three vertical waves.",
+      "tags": [
+        "architecture",
+        "studio",
+        "cli-shell",
+        "foildsl",
+        "foilreq",
+        "simreq",
+        "openfoam",
+        "wsl2",
+        "skiasharp",
+        "avalonia",
+        "loa"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "implements"
+        },
+        {
+          "to": "architecture-application",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0015-studio-primary-shell-and-durable-envelope",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0017-tier1-coupled-composite-beam-stiffness-sizing",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-foildsl-authority",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-cfd-studio-spikes",
+          "rel": "tested-by"
+        },
+        {
+          "to": "ui-review-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "note-20261212-studio-stack-and-flow-decisions",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "4. Component Map, Boundaries & Seam Contracts",
+          "mermaid": "flowchart TB\n    subgraph Desktop[\"CfdWorkbench.Desktop (Avalonia 11.3.14 + SkiaSharp 2.88)\"]\n        Toolbar[\"StudioTopToolbar (44 px)\\nProject/Rev · Proof Pill · Studio <-> Manual Toggle (Ctrl+\\\\)\"]\n        CliPane[\"StudioCliStreamView\\nBorderless Turns · 1-Line Receipts · Focal Gate · / Palette\"]\n        SidePane[\"StudioSidePaneView (#17272c Invariant Viewport)\\nLens Tabs: Foil | Polars | Sim | Flow | Verdict\"]\n        Viewport3D[\"StudioFlowViewportControl (Skia DrawVertices)\\nIso·Top·Side·Front·Back (1-5) · Free Orbit · Direct 3D ⇄ Slice η Drag\"]\n        ManualWB[\"Existing 7-Area Manual Workbench (DockHost + ActivityRail)\"]\n    end\n\n    subgraph Analysis[\"CfdWorkbench.Analysis (Read-Only Compute & Orchestration)\"]\n        Orch[\"Studio/StudioOrchestrator\\nBYOK AI-03..06 + Local Hydro + Live Solve Loop\"]\n        Streamer[\"Studio/StudioInSituStreamer\\n1 Hz FileShare.Read|Delete WSL2 Tailer\"]\n        Extractor[\"Studio/FlowArtifactExtractor\\nwingSurface .raw -> 3D Cp/Cf,x + RK4 Streamlines + Q Helices + Pins\"]\n        ExistingAna[\"ProductWingMethod · PanelMethod · NeuralFoil · CfdCasePipelineService · AssistantService\"]\n    end\n\n    subgraph Core[\"CfdWorkbench.Core (Pure Zero-I/O STORE-SUBSET)\"]\n        AuthSess[\"AuthoringSession (FoilDSL 4.3 Sole Authority)\"]\n        Grammars[\"Studio/FoilReq2Parser + SimReqParser + StudioSlashCommandParser\"]\n        Beam[\"Studio/StiffnessSizingEngine (Tier-0 Polygon + Tier-1 20-Elem Coupled Beam)\"]\n        Ledger[\"Studio/StudioProofLedger (P1-P5) + StudioNarrativeBuilder (LAB-01/FR-020 Clean)\"]\n        CaseEmit[\"CfdRun/OpenFoamCaseEmitter + MeshGateEvaluator + CfdRunStateMachine\"]\n    end\n\n    subgraph Persistence[\"CfdWorkbench.Persistence & WSL2\"]\n        Store[\"WindowsProjectStore (.cfdw.json Envelope.Studio?) + OsCredentialStore (DPAPI)\"]\n        Wsl[\"WSL2 cfdw-openfoam2512-arm64 (env -i, allowSystemOperations 0, simpleFoam)\"]\n    end\n\n    Toolbar --> ManualWB\n    Toolbar --> CliPane\n    CliPane --> Orch\n    CliPane --> AuthSess\n    ManualWB --> AuthSess\n    SidePane --> Viewport3D\n    Orch --> Grammars\n    Orch --> Beam\n    Orch --> Ledger\n    Orch --> ExistingAna\n    Orch --> Streamer\n    Streamer --> Extractor\n    ExistingAna --> CaseEmit\n    ExistingAna --> Wsl\n    AuthSess --> Store"
+        }
+      ],
+      "sourceSha256": "78dbfe44a4e0dc37c184e76c0197a10aeac409bc44810ae077b515cb7bf5097e"
     },
     {
       "id": "cad-editing-views",
@@ -11568,7 +11784,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "747430ff49efdc0963fc53e12d17b4705399663517e20b7b5e1281f4645e9a0e"
+      "sourceSha256": "b501e15a71d3cbc0023c7652b9a16975566cad9955888463bea3eeb89b3b121c"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -13403,6 +13619,61 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "cfba797958fff76505451299da30d6db6280137d3199687d10376a36ed8f5195"
+    },
+    {
+      "id": "coordination-cfd-studio-v2",
+      "path": "docs/coordination/cfd-studio-v2.md",
+      "title": "Coordination plan - CFD Studio v2 autonomous implementation (Waves 1-3 on studio/v2-cli-centric)",
+      "type": "plan",
+      "status": "accepted",
+      "owner": "@timianmalloo",
+      "phase": "coordination — CFD Studio v2 (studio/v2-cli-centric)",
+      "reviewBy": "2027-06-12",
+      "reviewSuggested": [],
+      "summary": "Three-wave, five-track autonomous multi-model coordination plan delivering CFD Studio v2 on the studio/v2-cli-centric product fork without touching main (preserving isolation for the live Claude session). Routes Owner rulings & architecture sign-off to Gemini 4 Carbon, Coordinator & primary C#/Skia tracks to Gemini 4 Neon, and parallel Beam/Analysis/Verifier tracks to Claude Sonnet 5.5 and Claude Opus 5.5 across 100% file-disjoint share worktrees.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "parallelism",
+        "agy-swarm",
+        "studio",
+        "gemini-4-carbon",
+        "gemini-4-neon",
+        "claude",
+        "openfoam"
+      ],
+      "links": [
+        {
+          "to": "architecture-cfd-studio",
+          "rel": "implements"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "implements"
+        },
+        {
+          "to": "adr-0015-studio-primary-shell-and-durable-envelope",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0017-tier1-coupled-composite-beam-stiffness-sizing",
+          "rel": "depends-on"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "28f9deed58da2bec2f92a7c716f71aad5230425d6f59f616ca185c9e4e50fc5e"
     },
     {
       "id": "coordination-channel-cache-followups",
@@ -17838,6 +18109,54 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "7fee575971400a5c57282d2740357239b227452408469b1d9778003b299d4165"
+    },
+    {
+      "id": "proof-cfd-studio-spikes",
+      "path": "docs/proof/cfd-studio-spikes.md",
+      "title": "CFD Studio v2 architecture Stage-3 runtime & numerical spike evidence",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "architecture — CFD Studio v2 (studio/v2-cli-centric)",
+      "reviewBy": "2027-06-12",
+      "reviewSuggested": [],
+      "summary": "Observed Stage-3 runtime and numerical spike measurements on Windows ARM64 (.NET 10.0.402, Python 3.15.3, WSL2 cfdw-openfoam2512-arm64) verifying ParaView-free OpenFOAM v2512 surface/wall-shear functionObjects under foam-dict-lint M4 allowlists, locked Avalonia 11.3.14 + SkiaSharp 2.88.0.0 hardware-accelerated 3D vertex rendering, and 20-element 1D coupled composite beam solve accuracy (0.125% discretization error in 0.089 ms).",
+      "tags": [
+        "proof",
+        "spike",
+        "studio",
+        "openfoam",
+        "wsl2",
+        "skiasharp",
+        "avalonia",
+        "beam-stiffness",
+        "windows",
+        "arm64"
+      ],
+      "links": [
+        {
+          "to": "architecture-cfd-studio",
+          "rel": "documents"
+        },
+        {
+          "to": "adr-0015-studio-primary-shell-and-durable-envelope",
+          "rel": "documents"
+        },
+        {
+          "to": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+          "rel": "documents"
+        },
+        {
+          "to": "adr-0017-tier1-coupled-composite-beam-stiffness-sizing",
+          "rel": "documents"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "c1d66a0ed81ff9541969ceba148aeed57de7dd376d598a239b02b826c17d59fb"
     },
     {
       "id": "proof-clx-red-first",
@@ -29324,6 +29643,22 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-cad-limits-in-gesture"
     },
     {
+      "id": "surface-architecture-cfd-studio",
+      "path": "docs/architecture/cfd-studio.html",
+      "title": "Cfd Studio",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "architecture-cfd-studio"
+    },
+    {
+      "id": "surface-coordination-cfd-studio-v2",
+      "path": "docs/coordination/cfd-studio-v2.html",
+      "title": "Cfd Studio V2",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-cfd-studio-v2"
+    },
+    {
       "id": "surface-mockups-workbench-v8",
       "path": "docs/mockups/workbench-v8.html",
       "title": "CFD Workbench — CAD-first direction (v8 r2)",
@@ -29890,5 +30225,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "6c5ded9822865df037728da7e0dcc8860366197362ad7d68851a59da8d3c06b0"
+  "graphSha256": "b5f784893ba670cfe7be7c82ff89b2ca1181d505b91908c2d7ebe7465663d96b"
 };

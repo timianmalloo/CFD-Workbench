@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-13T00:03:38Z",
+  "generated": "2026-12-13T00:39:18Z",
   "audit": [
     {
       "actor": null,
@@ -50772,6 +50772,57 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-12T23:25:27Z",
       "duration_seconds": 278.0
+    },
+    {
+      "id": "al-01M9PDDWKJ8V9S07BVQQPR8B5A",
+      "shortname": "define-architecture-cfd-studio-v2",
+      "datetime": "2026-12-13T00:39:15Z",
+      "session": "studio-v2-coordinator",
+      "prompt": "/define-architecture for CLI-centric CFD Studio v2 on explicit product fork studio/v2-cli-centric",
+      "summary": "Authored CFD Studio v2 architecture, Stage-3 runtime spikes (WSL2 OpenFOAM v2512 libs + SkiaSharp 2.88 DrawVertices + 0.089 ms 20-elem beam), and ADR-0015..0017; accepted by Gemini 4 Carbon Owner Ruling 328.",
+      "kind": "skill",
+      "skill": "define-architecture",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/architecture/cfd-studio.md",
+        "docs/adr/0015-studio-primary-shell-and-durable-envelope.md",
+        "docs/adr/0016-paraview-free-wsl2-flow-and-skia-3d-viewport.md",
+        "docs/adr/0017-tier1-coupled-composite-beam-stiffness-sizing.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Define CFD Studio v2 architecture, execute Stage-3 runtime/beam spikes, author ADR-0015..0017, and clear Owner Gemini 4 Carbon Stage-4 gate",
+      "done_when": "docs/architecture/cfd-studio.md, ADR-0015..0017, docs/proof/cfd-studio-spikes.md, and Ruling 328 pass tools/check-docs.py with 0 defects",
+      "tier": "T2",
+      "fan_out": 1,
+      "started_at": "2026-12-13T00:17:30Z",
+      "duration_seconds": 1305.0
+    },
+    {
+      "id": "al-01M9PDDY6KTYR2BEZE70NJ258K",
+      "shortname": "coordination-cfd-studio-v2",
+      "datetime": "2026-12-13T00:39:17Z",
+      "session": "studio-v2-coordinator",
+      "prompt": "/prepare-for-coordination for CFD Studio v2 Waves 1-3 (Owner Gemini 4 Carbon, Coordinator Gemini 4 Neon, Executors Gemini 4 Neon + Claude Sonnet/Opus)",
+      "summary": "Emitted 3-wave 5-track coordination plan (w1a-studio-core, w1b-beam-stiffness, w2a-analysis-flow, w2b-skia-viewport3d, w3-studio-shell) cleared by Owner Ruling 328.",
+      "kind": "skill",
+      "skill": "prepare-for-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/cfd-studio-v2.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Produce 3-wave 5-track file-disjoint multi-model coordination plan for CFD Studio v2",
+      "done_when": "docs/coordination/cfd-studio-v2.md + .html clear Owner Gemini 4 Carbon DP-1 and TA-1..TA-3 review and pass check-docs.py",
+      "tier": "T1",
+      "fan_out": 1,
+      "started_at": "2026-12-13T00:24:00Z",
+      "duration_seconds": 917.0
     }
   ],
   "changes": [
@@ -51798,6 +51849,31 @@ window.AUDIT_DATA = {
           "52965c78 feat(core): tip-corner session edits and Notebook corner radii (T-TC-04/07/08)",
           "13cf52e9 feat(core): FoilDSL 4.3 tip corners and the cfdw-corner/1 blend kernel"
         ]
+      }
+    },
+    {
+      "id": "cl-01M9PDDXFXQPZZ66SB6NRZ9JKM",
+      "datetime": "2026-12-13T00:39:16Z",
+      "session": null,
+      "kind": "architecture",
+      "skill": "define-architecture",
+      "title": "CFD Studio v2 architecture & ADR-0015..0017 accepted under Ruling 328",
+      "prompt": "/define-architecture and autonomous multi-model Waves 1-3 coordination on studio/v2-cli-centric",
+      "summary": "Accepted ADR-0015 (Studio primary shell + Manual Workbench toggle + Envelope.Studio), ADR-0016 (ParaView-free OpenFOAM .raw flow extraction + SkiaSharp 2.88 3D viewport), and ADR-0017 (Tier-0/1 1D coupled composite beam in Core.Studio).",
+      "rationale": "Preserves FoilDSL 4.3 sole authority, zero new NuGet packages, zero M4 foam-dict-lint widening, and full reuse of 214k verified LOC while delivering the sparse Apple/Rams CLI + 3D Studio experience.",
+      "artifacts": [
+        "docs/architecture/cfd-studio.md",
+        "docs/adr/0015-studio-primary-shell-and-durable-envelope.md",
+        "docs/adr/0016-paraview-free-wsl2-flow-and-skia-3d-viewport.md",
+        "docs/adr/0017-tier1-coupled-composite-beam-stiffness-sizing.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "617ce992",
+        "after": "617ce9928d81b97b122f2ebe817488b90f151550",
+        "branch": "studio/v2-cli-centric",
+        "pushed": true,
+        "commits": []
       }
     }
   ],
