@@ -418,8 +418,7 @@ public static class StudioDesktopTests
 
     private static void CheckPaletteGrillingLiveRunAndPersistence()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "cfdw-studio-desktop-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(tempDir);
+        string tempDir = TestTemp.NewDirectory("cfdw-studio-desktop-");
         string projectPath = Path.Combine(tempDir, "studio-roundtrip.cfdw.json");
 
         try
