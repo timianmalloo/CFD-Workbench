@@ -162,7 +162,36 @@ internal static class StudioCoreTests
         Must(!thinVal.HasBlockingError, "Physics tension should be a warning, not a syntax/blocking error");
         Must(thinVal.Findings.Any(f => f.Code == FoilReq2Validator.StiffnessTensionCode),
             "Expected STU-STIFFNESS-TENSION finding for 8.5% t/c woven carbon 920 mm wing at 90 kg / 25 kn");
+        Must(thinVal.EstimatedTipDeflectionPercentSemispan is > 10.0 and < 11.0,
+            $"Expected KB 12 0.0394-based screening deflection near 10.48% semispan, got {thinVal.EstimatedTipDeflectionPercentSemispan}");
         Must(thinVal.CavitationSigmaAtCeiling is > 0.5 and < 2.0, "Expected realistic ITTC cavitation sigma at 25 kn");
+
+        // Ruling 329 D3 single-authority check: FoilReq2 reads StiffnessScope.SizingOnly and StiffnessLaminates directly with zero silent 70 GPa fallback.
+        Equal(StiffnessScope.SizingOnly, FoilReq2Document.SizingOnlyScope);
+        Equal(StiffnessLaminates.All.Count, FoilReq2Document.AllowedLaminates.Count);
+        foreach (var preset in StiffnessLaminates.All)
+            Must(FoilReq2Document.AllowedLaminates.Contains(preset.Id), $"Missing laminate '{preset.Id}' in FoilReq2Document.AllowedLaminates");
+
+        string badLaminateDsl = SampleFoilReq2.Replace("ud-sm-carbon-135", "unknown-laminate-999", StringComparison.Ordinal);
+        Must(!FoilReq2Parser.Parse(badLaminateDsl).IsValid, "Unknown laminate id must be refused at parse time");
+
+        var forgedUnknownLam = thinDoc with { Stiffness = thinDoc.Stiffness! with { Laminate = "unknown-laminate-999" } };
+        var forgedVal = FoilReq2Validator.Validate(forgedUnknownLam);
+        Must(forgedVal.HasBlockingError && forgedVal.Findings.Any(f => f.Code == FoilReq2Validator.StiffnessLaminateCode),
+            "Unknown laminate id in AST must fail validation with STIFFNESS-LAMINATE");
+        Must(forgedVal.EstimatedTipDeflectionPercentSemispan is null,
+            "Unknown laminate id must not silently fall back to 70 GPa");
+
+        // No-guessing floor (#36): missing max_span, area/AR, or root_tc must yield null deflection (never fabricate a number).
+        var noSpan = thinDoc with { Envelope = thinDoc.Envelope.Where(c => c.Key != "max_span").ToArray() };
+        Must(FoilReq2Validator.Validate(noSpan).EstimatedTipDeflectionPercentSemispan is null,
+            "Missing max_span must yield null screening deflection");
+        var noArea = thinDoc with { Envelope = thinDoc.Envelope.Where(c => c.Key is not ("target_area" or "target_ar")).ToArray() };
+        Must(FoilReq2Validator.Validate(noArea).EstimatedTipDeflectionPercentSemispan is null,
+            "Missing target_area/target_ar must yield null screening deflection");
+        var noTc = thinDoc with { Envelope = thinDoc.Envelope.Where(c => c.Key != "root_tc").ToArray() };
+        Must(FoilReq2Validator.Validate(noTc).EstimatedTipDeflectionPercentSemispan is null,
+            "Missing root_tc must yield null screening deflection");
     }
 
     private static void TestSimReqCompileAndEmitter()

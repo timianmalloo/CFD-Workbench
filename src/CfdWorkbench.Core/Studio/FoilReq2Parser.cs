@@ -41,17 +41,15 @@ public sealed record FoilReq2Document(
 {
     public const string CurrentVersion = "2.0";
     public const string LegacyVersion = "1.0";
-    public const string SizingOnlyScope = "sizing-only-not-structural-signoff";
+    public const string SizingOnlyScope = StiffnessScope.SizingOnly;
 
     public static readonly IReadOnlySet<string> AllowedConstructions = new HashSet<string>(StringComparer.Ordinal)
     {
-        "monolithic_spar", "skin_over_core"
+        StiffnessConstructions.MonolithicSpar, StiffnessConstructions.SkinOverCore
     };
 
-    public static readonly IReadOnlySet<string> AllowedLaminates = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "ud-hm-carbon-175", "ud-sm-carbon-135", "woven-carbon-70", "e-glass-40", "alu-6061-72"
-    };
+    public static readonly IReadOnlySet<string> AllowedLaminates =
+        new HashSet<string>(StiffnessLaminates.All.Select(p => p.Id), StringComparer.Ordinal);
 
     public FoilReqConstraint? FindConstraint(string key) =>
         Envelope.FirstOrDefault(c => string.Equals(c.Key, key, StringComparison.Ordinal));
@@ -1031,15 +1029,7 @@ public static class FoilReq2Validator
     public const string StiffnessTensionCode = "STU-STIFFNESS-TENSION";
     public const string StiffnessScopeCode = "STU-STIFFNESS-SCOPE";
     public const string StiffnessBoundsCode = "STU-FOILREQ-BOUNDS";
-
-    private static readonly IReadOnlyDictionary<string, double> LaminateModulusGpa = new Dictionary<string, double>(StringComparer.Ordinal)
-    {
-        ["ud-hm-carbon-175"] = 175.0,
-        ["ud-sm-carbon-135"] = 135.0,
-        ["woven-carbon-70"] = 70.0,
-        ["e-glass-40"] = 40.0,
-        ["alu-6061-72"] = 72.0
-    };
+    public const string StiffnessLaminateCode = "STIFFNESS-LAMINATE";
 
     public static FoilReq2ValidationResult Validate(FoilReq2Document doc)
     {
@@ -1053,17 +1043,29 @@ public static class FoilReq2Validator
 
         if (doc.Stiffness is { } s)
         {
-            if (!string.Equals(s.Scope, FoilReq2Document.SizingOnlyScope, StringComparison.Ordinal))
+            if (!string.Equals(s.Scope, StiffnessScope.SizingOnly, StringComparison.Ordinal))
             {
                 blocking = true;
                 findings.Add(new FoilReqFinding(
                     StiffnessScopeCode,
                     "error",
                     "stiffness.scope",
-                    $"Stiffness block requires scope \"{FoilReq2Document.SizingOnlyScope}\"."));
+                    $"Stiffness block requires scope \"{StiffnessScope.SizingOnly}\"."));
             }
 
-            if (s.Construction == "skin_over_core")
+            LaminatePreset? laminatePreset = StiffnessLaminates.All.FirstOrDefault(
+                p => string.Equals(p.Id, s.Laminate, StringComparison.Ordinal));
+            if (laminatePreset is null)
+            {
+                blocking = true;
+                findings.Add(new FoilReqFinding(
+                    StiffnessLaminateCode,
+                    "error",
+                    "stiffness.laminate",
+                    $"Unknown laminate preset '{s.Laminate}'."));
+            }
+
+            if (s.Construction == StiffnessConstructions.SkinOverCore)
             {
                 if (s.SkinThickness is null || !s.SkinThickness.TryToMeters(out double tMeters) || tMeters < 0.0003 || tMeters > 0.015)
                 {
@@ -1096,22 +1098,25 @@ public static class FoilReq2Validator
                     "load_factor must be in (0, 10]."));
             }
 
-            estTipDeflectionPct = EstimateScreeningDeflectionPercent(doc, baseVal, s);
-            double limitPct = ResolveDeflectionLimitPercent(s);
-
-            if (estTipDeflectionPct is { } defPct && defPct > limitPct)
+            if (laminatePreset is not null)
             {
-                string cavPart = cavSigma is { } sig
-                    ? string.Create(CultureInfo.InvariantCulture, $" while the cavitation ceiling yields sigma = {sig:0.000}")
-                    : "";
-                findings.Add(new FoilReqFinding(
-                    StiffnessTensionCode,
-                    "warning",
-                    "stiffness",
-                    string.Create(CultureInfo.InvariantCulture,
-                        $"Stiffness tension (sizing estimate only, not structural sign-off): estimated tip deflection is {defPct:0.00}% of semispan against a {limitPct:0.0}% target{cavPart}. Consider higher-modulus UD carbon or thicker root t/c."),
-                    SuggestedValue: "ud-sm-carbon-135 with 11.2% root t/c",
-                    ComputedValue: defPct));
+                estTipDeflectionPct = EstimateScreeningDeflectionPercent(doc, baseVal, s, laminatePreset.YoungModulusPa);
+                double limitPct = ResolveDeflectionLimitPercent(s);
+
+                if (estTipDeflectionPct is { } defPct && defPct > limitPct)
+                {
+                    string cavPart = cavSigma is { } sig
+                        ? string.Create(CultureInfo.InvariantCulture, $" while the cavitation ceiling yields sigma = {sig:0.000}")
+                        : "";
+                    findings.Add(new FoilReqFinding(
+                        StiffnessTensionCode,
+                        "warning",
+                        "stiffness",
+                        string.Create(CultureInfo.InvariantCulture,
+                            $"Stiffness tension (sizing estimate only, not structural sign-off): estimated tip deflection is {defPct:0.00}% of semispan against a {limitPct:0.0}% target{cavPart}. Consider higher-modulus UD carbon or thicker root t/c."),
+                        SuggestedValue: "ud-sm-carbon-135 with 11.2% root t/c",
+                        ComputedValue: defPct));
+                }
             }
         }
 
@@ -1140,38 +1145,40 @@ public static class FoilReq2Validator
     }
 
     // Closed-form elliptic-load cantilever screening estimate matching KB 12 / spec §A3 order-of-magnitude check.
-    private static double? EstimateScreeningDeflectionPercent(FoilReq2Document doc, FoilReqValidationResult baseVal, FoilReqStiffnessBlock s)
+    // Returns null whenever max_span, implied area, or root_tc is not explicitly stated (no silent geometry fallbacks, NG1/spec §A5).
+    private static double? EstimateScreeningDeflectionPercent(FoilReq2Document doc, FoilReqValidationResult baseVal, FoilReqStiffnessBlock s, double youngModulusPa)
     {
-        if (baseVal.ImpliedLoadNewtons is not { } loadN || loadN <= 0) return null;
-        double spanM = 0.92;
-        if (doc.FindConstraint("max_span") is { Quantity: { } sq } && sq.TryToMeters(out double sm) && sm > 0.3)
-            spanM = sm;
-        double halfSpan = 0.5 * spanM;
+        if (baseVal.ImpliedLoadNewtons is not { } loadN || loadN <= 0.0) return null;
+        if (doc.FindConstraint("max_span") is not { IsUnknown: false, Quantity: { } sq } || !sq.TryToMeters(out double spanM) || spanM <= 0.3)
+            return null;
+        if (baseVal.ImpliedAreaSquareMeters is not { } areaM2 || areaM2 <= 0.0)
+            return null;
+        if (doc.FindConstraint("root_tc") is not { IsUnknown: false, Quantity: { } tcq } || tcq.Value <= 0.0)
+            return null;
 
-        double areaM2 = baseVal.ImpliedAreaSquareMeters ?? (spanM * spanM / 10.0);
+        double halfSpan = 0.5 * spanM;
         double meanChord = areaM2 / spanM;
+        // assume: root chord is ~1.25x mean chord for a typical tapered hydrofoil before FoilDSL synthesis; confirm: Tier-1 StiffnessSizingEngine.Evaluate on the synthesized FoilDSL 4.3 loft at P2; if false: P1 screening over- or under-estimates root EI for strongly non-tapered planforms, never affects P2 beam results.
         double rootChord = meanChord * 1.25;
 
-        double rootTc = 0.10;
-        if (doc.FindConstraint("root_tc") is { Quantity: { } tcq } && tcq.Value > 0)
-            rootTc = tcq.Unit == "%" ? tcq.Value / 100.0 : tcq.Value;
+        double rootTc = tcq.Unit == "%" ? tcq.Value / 100.0 : tcq.Value;
         double tMax = rootChord * rootTc;
 
-        // Airfoil polygon moment-of-inertia factor (~0.044 * c * t^3 for typical ~10-12% foil sections).
-        double iRoot = 0.044 * rootChord * tMax * tMax * tMax;
-        if (s.Construction == "skin_over_core" && s.SkinThickness is { } skq && skq.TryToMeters(out double skM))
+        // Verified KB 12 §3 / line 188 closed-polygon inertia factor for a 10% NACA airfoil section (I_xx = 0.0394 * c * t^3).
+        double iRoot = 0.0394 * rootChord * tMax * tMax * tMax;
+        if (s.Construction == StiffnessConstructions.SkinOverCore && s.SkinThickness is { } skq && skq.TryToMeters(out double skM))
         {
             double innerT = Math.Max(0.0, tMax - 2.0 * skM);
-            iRoot = Math.Max(1e-12, iRoot - 0.044 * rootChord * innerT * innerT * innerT);
+            iRoot = Math.Max(1e-12, iRoot - 0.0394 * rootChord * innerT * innerT * innerT);
         }
 
-        double ePa = (LaminateModulusGpa.TryGetValue(s.Laminate, out double gpa) ? gpa : 70.0) * 1e9;
-        double eiEff = ePa * iRoot * 0.55; // taper-adjusted effective EI over semispan
-        if (eiEff <= 0) return null;
+        // assume: tapered-wing effective bending rigidity over the semispan is ~0.55 * EI_root; confirm: 20-element variable-section StiffnessSizingEngine.Evaluate at P2; if false: P1 warning threshold shifts slightly for extreme taper ratios, P2 exact integration remains authoritative.
+        double eiEff = youngModulusPa * iRoot * 0.55;
+        if (eiEff <= 0.0) return null;
 
         double loadFactor = s.LoadFactor ?? 1.0;
         double halfLoad = 0.5 * loadN * loadFactor;
-        // Cantilever tip deflection under triangular/elliptic span load: w_tip ~ 0.145 * F_half * L^3 / EI_eff.
+        // assume: cantilever tip deflection under elliptic/tapered span load scales as 0.145 * F_half * L^3 / EI_eff (between uniform 0.125 and triangular 0.200); confirm: StiffnessSizingEngine.Evaluate elliptic-load FEM integration at P2; if false: P1 screening percentage deviates slightly from P2 FEM value, never alters P2 or structural disclosures.
         double wTipMeters = 0.145 * halfLoad * halfSpan * halfSpan * halfSpan / eiEff;
         return (wTipMeters / halfSpan) * 100.0;
     }
