@@ -41,8 +41,6 @@ public sealed class StudioCamera3D
     public const double KeyboardYawStepDeg = 8.0;
     public const double KeyboardPitchStepDeg = 6.0;
 
-    private const double DegToRad = Math.PI / 180.0;
-
     private StudioCamera3D(
         StudioCameraPreset preset,
         bool isFreeOrbit,
@@ -66,12 +64,8 @@ public sealed class StudioCamera3D
         Target = target;
         HomeTarget = homeTarget;
 
-        double az = YawDeg * DegToRad;
-        double el = PitchDeg * DegToRad;
-        double cosAz = Math.Cos(az);
-        double sinAz = Math.Sin(az);
-        double cosEl = Math.Cos(el);
-        double sinEl = Math.Sin(el);
+        var (sinAz, cosAz) = double.SinCosPi(YawDeg / 180.0);
+        var (sinEl, cosEl) = double.SinCosPi(PitchDeg / 180.0);
 
         EyeDirection = new FlowPoint3D(cosEl * cosAz, cosEl * sinAz, sinEl);
         Forward = new FlowPoint3D(-EyeDirection.X, -EyeDirection.Y, -EyeDirection.Z);

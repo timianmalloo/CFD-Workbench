@@ -608,8 +608,8 @@ public static class FlowArtifactExtractor
         {
             this.planform = planform;
             this.speed = speed;
-            double alpha = alphaDeg * Math.PI / 180;
-            freeStream = new Vec(speed * Math.Cos(alpha), 0, speed * Math.Sin(alpha));
+            var (sinAlpha, cosAlpha) = double.SinCosPi(alphaDeg / 180.0);
+            freeStream = new Vec(speed * cosAlpha, 0, speed * sinAlpha);
             double s = planform.HalfSpan;
             rootChord = planform.Chord(0);
             minLeading = planform.Leading.Min();

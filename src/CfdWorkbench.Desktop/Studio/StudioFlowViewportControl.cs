@@ -1309,13 +1309,13 @@ public sealed class StudioFlowViewportControl : Control
                 var st = spine[i];
                 double absEta = Math.Clamp(Math.Abs(st.Eta), 0.0, 1.0);
                 double localChord = chordBase * Math.Max(0.25, 1.0 - 0.55 * absEta * absEta);
-                double twistRad = st.TwistDegrees * (Math.PI / 180.0);
+                var (sinTwist, cosTwist) = double.SinCosPi(st.TwistDegrees / 180.0);
                 double y = sign * st.SpanY;
                 double xCenter = bounds.MidX + 0.03 * absEta * absEta;
                 double zCenter = bounds.MinZ + 0.5 * (bounds.MaxZ - bounds.MinZ) + st.DeflectionMeters;
 
-                double dxHalf = 0.5 * localChord * Math.Cos(twistRad);
-                double dzHalf = 0.5 * localChord * Math.Sin(twistRad);
+                double dxHalf = 0.5 * localChord * cosTwist;
+                double dzHalf = 0.5 * localChord * sinTwist;
 
                 // Nose-up positive twist raises LE (+dzHalf) and lowers TE (-dzHalf).
                 var pLe = Camera.Project(xCenter - dxHalf, y, zCenter + dzHalf, w, h);

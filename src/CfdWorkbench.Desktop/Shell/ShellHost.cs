@@ -1021,7 +1021,7 @@ public sealed class ShellHost : Grid
         }
         else if (changed)
         {
-            RefreshChangedPanes();
+            BindAnalysisPanel();
         }
 
         if (changed && announce)
