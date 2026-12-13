@@ -182,6 +182,12 @@ public static class StudioDesktopTests
             if (Math.Abs(undoneSpanMm - initialSpanMm) > 2.0)
                 throw new InvalidOperationException($"Shared Ctrl+Z Undo did not revert span to {initialSpanMm:0.0} mm (got {undoneSpanMm:0.0} mm).");
 
+            // UX-STU-2: Manual Workbench edit while outside Studio must appear as a 1-line CLI receipt when returning to Studio
+            double manualEditedSpanMm = Math.Round(initialSpanMm + 25.0);
+            int entriesBeforeManual = studio.StreamEntries.Count;
+            controller.ApplySpan($"{manualEditedSpanMm:0}");
+            Settle();
+
             // Measure Ctrl+\ back to Studio (< 50 ms)
             var toStudioClock = Stopwatch.StartNew();
             PressKey(window, Key.OemPipe, KeyModifiers.Control);
@@ -193,6 +199,19 @@ public static class StudioDesktopTests
                 throw new InvalidOperationException("Second Ctrl+\\ did not return to CFD Studio.");
             if (toStudioClock.Elapsed.TotalMilliseconds >= 50.0)
                 throw new InvalidOperationException($"Toggle to Studio took {toStudioClock.Elapsed.TotalMilliseconds:F2} ms (>= 50 ms budget).");
+            if (studio.StreamEntries.Count <= entriesBeforeManual ||
+                !studio.StreamEntries.Any(e => e.Kind == "manual-edit"))
+                throw new InvalidOperationException("Manual Workbench edit did not append a 1-line CLI receipt upon returning to Studio (UX-STU-2).");
+
+            // In-Studio Ctrl+Z while CommandInput has focus and is empty must undo the geometry edit
+            studio.CommandInput.Text = "";
+            studio.CommandInput.Focus();
+            Settle();
+            PressKey(window, Key.Z, KeyModifiers.Control);
+            Settle();
+            double afterStudioCtrlZMm = (controller.Estimates?.SpanMeters ?? 0.0) * 1000.0;
+            if (Math.Abs(afterStudioCtrlZMm - initialSpanMm) > 2.0)
+                throw new InvalidOperationException($"In-Studio Ctrl+Z with empty CommandInput did not undo manual edit back to {initialSpanMm:0.0} mm (got {afterStudioCtrlZMm:0.0} mm).");
         }
         finally
         {
@@ -280,6 +299,26 @@ public static class StudioDesktopTests
         if (Math.Abs(studio.SliceSlider.Value - 0.62) > 1e-4)
             throw new InvalidOperationException($"Viewport -> Slider sync failed: slider={studio.SliceSlider.Value:F4}.");
 
+        // Continuous FlowArtifactExtractor.SliceAt over a real 3-preset bundle (0.00, 0.38, 0.85):
+        // port drag to -0.50 must cut at -0.50 (NOT snap to +0.00 Root!) in both Slice card and Table.
+        var threeSliceBundle = BuildSampleFlowBundle(presetOnlySlices: true);
+        studio.LoadFlowBundle(threeSliceBundle);
+        studio.SetSliceEta(-0.50);
+        if (!studio.ActiveSliceMetricsText.Contains("-0.50", StringComparison.Ordinal))
+            throw new InvalidOperationException($"Continuous slice cut at -0.50 snapped instead of cutting: '{studio.ActiveSliceMetricsText}'.");
+        studio.SetRightSurface(StudioRightSurface.Table);
+        studio.Measure(new Size(1120, 720));
+        studio.Arrange(new Rect(0, 0, 1120, 720));
+        string tableCopy = string.Join("\n", studio.CollectRenderedCopy());
+        if (!tableCopy.Contains("-0.50", StringComparison.Ordinal))
+            throw new InvalidOperationException("Accessible Table did not reflect continuous FlowArtifactExtractor.SliceAt(-0.50).");
+        studio.SetRightSurface(StudioRightSurface.Flow3D);
+
+        // /flow shear syncs Wall Shear toggle and StudioFlowFieldMode.WallShear
+        var flowShearOutcome = Wait(studio.ExecuteCommandAsync("/flow shear"));
+        if (!flowShearOutcome.Succeeded || studio.Viewport.FieldMode != StudioFlowFieldMode.WallShear || !studio.IsWallShearSelected)
+            throw new InvalidOperationException("'/flow shear' did not switch FlowViewport to WallShear and check LayerWallShearToggle.");
+
         // All 5 camera presets
         StudioCameraPreset[] presets =
         [
@@ -307,6 +346,12 @@ public static class StudioDesktopTests
         var seedOutcome = Wait(studio.ExecuteCommandAsync("/seed wingfoil-race"));
         if (!seedOutcome.Succeeded)
             throw new InvalidOperationException($"Studio /seed failed: {seedOutcome.ReceiptLine}");
+        if (studio.ActiveFoilReq is null)
+            throw new InvalidOperationException("ActiveFoilReq must be non-null (valid FoilReq 2.0 default).");
+        if (studio.LatestLocalEvaluation?.Stiffness is null)
+            throw new InvalidOperationException("LatestLocalEvaluation.Stiffness must be populated after /seed with FoilReq 2.0 stiffness block.");
+        if (studio.Viewport.StiffnessGhost is null)
+            throw new InvalidOperationException("Viewport.StiffnessGhost must be populated after /seed.");
 
         // Load flow bundle with shear reversal & hotspot pin to populate local vs CFD delta + Next Actions
         var bundle = BuildSampleFlowBundle(surfaceHash: controller.Inspection!.Authored.Binding.SurfaceHash);
@@ -392,12 +437,15 @@ public static class StudioDesktopTests
                 if (studio.IsSlashPaletteOpen)
                     throw new InvalidOperationException("Clearing input did not close the slash-command palette.");
 
-                // 2. Stage 1 FoilReq 2.0 grilling
+                // 2. Stage 1 FoilReq 2.0 grilling must populate ActiveFoilReq + provenance rows + clickable options
                 var grillOut = Wait(studio.ExecuteCommandAsync("/grill"));
                 if (!grillOut.Succeeded || studio.UxState != StudioUxState.Grilling)
                     throw new InvalidOperationException("'/grill' did not open Stage 1 Grilling state.");
+                if (studio.ActiveFoilReq is null || studio.Stage1ProvenanceCount == 0 || studio.Stage1OptionCount == 0)
+                    throw new InvalidOperationException(
+                        $"Stage 1 /grill failed to populate brief card (ActiveFoilReq={studio.ActiveFoilReq is not null}, provenance={studio.Stage1ProvenanceCount}, options={studio.Stage1OptionCount}).");
 
-                // 3. Seed + Stage 2 SimReq 1.0 grilling
+                // 3. Seed + Stage 2 SimReq 1.0 grilling + P3 compile/M4 gate
                 var seedOut = Wait(studio.ExecuteCommandAsync("/seed wingfoil-race"));
                 if (!seedOut.Succeeded)
                     throw new InvalidOperationException($"Seed failed: {seedOut.ReceiptLine}");
@@ -409,6 +457,28 @@ public static class StudioDesktopTests
                 var answerOut = Wait(studio.ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C"));
                 if (!answerOut.Succeeded || studio.ActiveSimReqStep?.Ready != true)
                     throw new InvalidOperationException($"SimReq grilling did not settle ready: {answerOut.ReceiptLine}");
+
+                // Confirming fresh SimReq must pass SimReqCompiler + OpenFoamCaseEmitter + M4 lint, stamp P3 = Met,
+                // and stay Candidate/Complete (NOT fake Running at Iteration 0).
+                var confirmOk = studio.ConfirmSimReqSetup();
+                if (!confirmOk.Succeeded)
+                    throw new InvalidOperationException($"ConfirmSimReqSetup failed on fresh revision: {confirmOk.ReceiptLine}");
+                if (studio.UxState == StudioUxState.Running)
+                    throw new InvalidOperationException("ConfirmSimReqSetup must not fake Running state before a live stream starts.");
+                var p3AfterConfirm = studio.LatestProofState?.Gates.Single(g => g.GateId == StudioProofGateIds.P3);
+                if (p3AfterConfirm is null || p3AfterConfirm.Status != StudioProofStatus.Met)
+                    throw new InvalidOperationException($"Expected P3 = Met after valid ConfirmSimReqSetup, got {p3AfterConfirm?.Status}.");
+
+                // Mutating geometry makes the drafted SimReq stale: re-confirming must refuse cleanly without stamping P3 = Met.
+                var driftEdit = Wait(studio.ExecuteCommandAsync("/edit washout -0.5deg"));
+                if (!driftEdit.Succeeded)
+                    throw new InvalidOperationException($"Drift edit failed: {driftEdit.ReceiptLine}");
+                var confirmStale = studio.ConfirmSimReqSetup();
+                if (confirmStale.Succeeded)
+                    throw new InvalidOperationException("ConfirmSimReqSetup must refuse stale SimReq after geometry moved.");
+                var p3AfterStale = studio.LatestProofState?.Gates.Single(g => g.GateId == StudioProofGateIds.P3);
+                if (p3AfterStale is { Status: StudioProofStatus.Met })
+                    throw new InvalidOperationException("Stale ConfirmSimReqSetup must not leave P3 = Met.");
 
                 // 4. Live Run Strip frame binding
                 var tel = new FlowRunTelemetry(
@@ -509,7 +579,7 @@ public static class StudioDesktopTests
             (focused as Interactive)?.RaiseEvent(down);
     }
 
-    private static FlowArtifactBundle BuildSampleFlowBundle(string? surfaceHash = null)
+    private static FlowArtifactBundle BuildSampleFlowBundle(string? surfaceHash = null, bool presetOnlySlices = false)
     {
         const double halfSpan = 0.46;
         const double rootChord = 0.14;
@@ -544,12 +614,29 @@ public static class StudioDesktopTests
                 samples.Add(lo);
             }
 
-            slices.Add(new FlowSectionSlice(
-                eta, y, chord, "naca-4412", upper, lower,
-                upper.Min(s => s.Cp),
-                upper.Min(s => s.VCritKnots),
-                upper.Min(s => s.CfX),
-                upper.Any(s => s.CfX <= 0)));
+            if (!presetOnlySlices)
+            {
+                slices.Add(new FlowSectionSlice(
+                    eta, y, chord, "naca-4412", upper, lower,
+                    upper.Min(s => s.Cp),
+                    upper.Min(s => s.VCritKnots),
+                    upper.Min(s => s.CfX),
+                    upper.Any(s => s.CfX <= 0)));
+            }
+        }
+
+        if (presetOnlySlices)
+        {
+            double[] presetEtas = [0.00, 0.38, 0.85];
+            foreach (double pe in presetEtas)
+            {
+                double chord = rootChord * (1.0 - 0.45 * pe * pe);
+                slices.Add(new FlowSectionSlice(
+                    pe, pe * halfSpan, chord, "naca-4412",
+                    samples.Where(s => s.IsUpper && Math.Abs(s.Eta - pe) < 0.2).Take(chordSteps).ToArray(),
+                    samples.Where(s => !s.IsUpper && Math.Abs(s.Eta - pe) < 0.2).Take(chordSteps).ToArray(),
+                    -1.10, 28.0, 0.0020, false));
+            }
         }
 
         var pins = new List<FlowHotspotPin>

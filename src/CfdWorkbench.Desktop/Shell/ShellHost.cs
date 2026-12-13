@@ -2952,6 +2952,22 @@ public sealed class ShellHost : Grid
 
     public bool RouteEditVerb(string verb, IInputElement? keyWindowFocus)
     {
+        if (ReferenceEquals(keyWindowFocus, StudioView.CommandInput) &&
+            string.IsNullOrEmpty(StudioView.CommandInput.Text) &&
+            (string.Equals(verb, "undo", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(verb, "redo", StringComparison.OrdinalIgnoreCase)))
+        {
+            if (string.Equals(verb, "undo", StringComparison.OrdinalIgnoreCase))
+                return StudioView.ExecuteUndo();
+            if (Controller.CanRedo)
+            {
+                Controller.Redo();
+                StudioView.SyncFromController();
+                return true;
+            }
+            return false;
+        }
+
         var route = EditVerbRouter.Route(verb, keyWindowFocus);
         switch (route)
         {

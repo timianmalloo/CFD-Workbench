@@ -14,6 +14,7 @@ using Avalonia.VisualTree;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Desktop.Shell;
@@ -81,7 +82,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         """
         foilreq "2.0" {
           brief {
-            discipline: wingfoil_race;
+            discipline: wingfoil-race;
             skill: advanced;
           }
           rider {
@@ -97,8 +98,9 @@ public sealed partial class StudioWorkspaceView : UserControl
           }
           stiffness {
             construction: skin_over_core @defaulted("Standard carbon skin over foam core");
-            laminate: hm_carbon @defaulted("High-modulus carbon sizing baseline");
+            laminate: ud-hm-carbon-175 @defaulted("High-modulus carbon sizing baseline");
             fiber_bias_deg: 15 deg @defaulted("Default spanwise-plus-bias layup");
+            skin_thickness: 1.2 mm @defaulted("Default 1.2 mm carbon skin thickness");
             max_tip_deflection: <= 2.0 % soft(0.8) @defaulted("Preliminary 1g deflection target");
             scope: "sizing-only-not-structural-signoff";
           }
@@ -109,8 +111,21 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
         """;
 
-    private static readonly Lazy<FoilReq2Document?> DefaultFoilReq2 =
-        new(() => FoilReq2Parser.Parse(DefaultFoilReq2Template).Document);
+    private static readonly Lazy<FoilReq2Document> DefaultFoilReq2 = new(LoadDefaultFoilReq2);
+
+    private static FoilReq2Document LoadDefaultFoilReq2()
+    {
+        var parsed = FoilReq2Parser.Parse(DefaultFoilReq2Template);
+        if (!parsed.IsValid || parsed.Document is null)
+            throw new InvalidOperationException($"Default FoilReq 2.0 template failed to parse: {parsed.ErrorMessage}");
+        var validation = FoilReq2Validator.Validate(parsed.Document);
+        if (validation.HasBlockingError)
+        {
+            var first = validation.Findings.FirstOrDefault(f => f.Severity == "error");
+            throw new InvalidOperationException($"Default FoilReq 2.0 template failed validation: {first?.Message ?? "blocking error"}");
+        }
+        return parsed.Document;
+    }
 
     private readonly List<StudioStreamEntry> streamEntries = [];
     private readonly List<GrillResolution> stage1History = [];
@@ -128,6 +143,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     private bool syncingControls;
     private bool offlineDismissed;
     private string? lastObservedSurfaceHash;
+    private string? lastStudioCommittedHash;
 
     /// <summary>Parameterless constructor required by Avalonia XAML loader (zero AVLN3001 warnings).</summary>
     public StudioWorkspaceView()
@@ -163,6 +179,9 @@ public sealed partial class StudioWorkspaceView : UserControl
     public bool IsLiveRunActive => liveStreamCts is not null && !liveStreamCts.IsCancellationRequested;
     public string ActiveSliceMetricsText => SliceMetricsText.Text ?? "";
     public string ActiveStatusIndicator => StatusIndicatorText.Text ?? "";
+    public int Stage1ProvenanceCount => Stage1ProvenancePanel.Children.Count;
+    public int Stage1OptionCount => Stage1OptionsPanel.Children.Count;
+    public bool IsWallShearSelected => LayerWallShearToggle.IsChecked == true;
 
     public void BindController(
         WorkbenchController targetController,
@@ -235,8 +254,22 @@ public sealed partial class StudioWorkspaceView : UserControl
             }
         }
 
+        bool hadPreviousHash = lastObservedSurfaceHash is not null;
         bool geometryChanged = !string.Equals(lastObservedSurfaceHash, surfaceHash, StringComparison.Ordinal);
         lastObservedSurfaceHash = surfaceHash;
+
+        // UX-STU-2: when Manual Workbench mutates the foil while outside Studio, append a 1-line CLI receipt.
+        if (hadPreviousHash && geometryChanged &&
+            !string.Equals(surfaceHash, lastStudioCommittedHash, StringComparison.Ordinal) &&
+            !streamEntries.Any(e => !string.IsNullOrEmpty(shortHash) && (e.HashOrDelta?.Contains(shortHash, StringComparison.Ordinal) ?? false)))
+        {
+            string manualSummary = controller.Estimates is { } est
+                ? string.Create(CultureInfo.InvariantCulture,
+                    $"Manual Workbench update on revision r{ord} ({est.SpanMeters * 1000.0:0} mm span, {est.AreaSquareMeters * 1e4:0} cm2, AR {est.AspectRatio:0.00}).")
+                : $"Manual Workbench update on revision r{ord}.";
+            AppendStreamEntry("manual-edit", "Manual Workbench", manualSummary, $"r{ord} · {shortHash}", canUndo: controller.CanUndo);
+            PersistTurnToEnvelope("manual-edit", "Manual Workbench", manualSummary, 0.0, mutatedGeometry: true);
+        }
 
         bool hasCertified = inspection.Geometry.Status == GeometryStatus.Certified;
         latestProofState = StudioProofLedger.EvaluateGates(persisted, surfaceHash, hasCertified);
@@ -559,6 +592,8 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         if (result.Succeeded)
         {
+            if (result.MutatedGeometry)
+                lastStudioCommittedHash = result.SurfaceHash ?? controller?.Inspection?.Authored.Binding.SurfaceHash;
             PersistTurnToEnvelope("slash-command", text, result.ReceiptLine, sw.Elapsed.TotalMilliseconds, result.MutatedGeometry);
             if (result.MutatedGeometry)
                 SyncFromController();
@@ -581,6 +616,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             return false;
         }
         controller.Undo();
+        lastStudioCommittedHash = controller.Inspection?.Authored.Binding.SurfaceHash;
         SyncFromController();
         OnStatusReported?.Invoke(new StatusReport("Reverted the previous geometry change."));
         return true;
@@ -644,6 +680,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 $"Seeded {seedOutcome.Brief.DisciplinePresetId} revision r{seedOutcome.RevisionOrdinal} ({est.SpanMeters * 1000.0:0} mm span, {est.AreaSquareMeters * 1e4:0} cm2, AR {est.AspectRatio:0.00}).")
             : $"Seeded {seedOutcome.Brief.DisciplinePresetId} revision r{seedOutcome.RevisionOrdinal}.";
 
+        EvaluateCurrentWingLocally();
         SetUxState(StudioUxState.Candidate);
         return new StudioCommandOutcome(
             true, true, "seed", receipt,
@@ -762,6 +799,9 @@ public sealed partial class StudioWorkspaceView : UserControl
             return new StudioCommandOutcome(true, false, "solve", "Stopped active simulation monitor.");
         }
 
+        if (solve.Action == "confirm")
+            return ConfirmSimReqSetup();
+
         if (controller?.Inspection is null)
             return new StudioCommandOutcome(false, false, "solve", "Open or seed a foil before configuring a simulation.", RefusalCode: "DOC-EMPTY");
 
@@ -774,12 +814,13 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private StudioCommandOutcome ExecuteFlowCommand(StudioSlashCommand.Flow flow)
     {
-        FlowViewport.FieldMode = flow.Field switch
+        var mode = flow.Field switch
         {
             "shear" => StudioFlowFieldMode.WallShear,
             "vcrit" => StudioFlowFieldMode.SurfaceCp,
             _ => StudioFlowFieldMode.SurfaceCp
         };
+        ApplyFieldModeSelection(mode, showSurface: true);
         if (flow.SliceEta is { } eta)
             SetSliceEta(eta);
         SetRightSurface(flow.TableView ? StudioRightSurface.Table : StudioRightSurface.Flow3D);
@@ -789,6 +830,25 @@ public sealed partial class StudioWorkspaceView : UserControl
             RequestedSliceEta: flow.SliceEta,
             RequestedLens: flow.TableView ? "Table" : "Flow",
             RequestedFlowField: flow.Field);
+    }
+
+    private void ApplyFieldModeSelection(StudioFlowFieldMode mode, bool showSurface)
+    {
+        FlowViewport.ShowSurfaceField = showSurface;
+        if (showSurface)
+            FlowViewport.FieldMode = mode;
+
+        syncingControls = true;
+        try
+        {
+            LayerSurfaceCpToggle.IsChecked = showSurface && mode == StudioFlowFieldMode.SurfaceCp;
+            LayerWallShearToggle.IsChecked = showSurface && mode == StudioFlowFieldMode.WallShear;
+            LayerYPlusWallToggle.IsChecked = showSurface && mode == StudioFlowFieldMode.YPlusWall;
+        }
+        finally
+        {
+            syncingControls = false;
+        }
     }
 
     private StudioCommandOutcome ExecuteCompareCommand(StudioSlashCommand.Compare cmp)
@@ -813,7 +873,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (activeFoilReq is not null && nextQ is not null)
         {
             activeFoilReq = StudioOrchestrator.ResolveFoilReqQuestion(activeFoilReq, nextQ.QuestionId, null, text);
-            stage1History.Add(new GrillResolution(nextQ.QuestionId, "custom", null, text, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
+            stage1History.Add(new GrillResolution(nextQ.QuestionId, "answer", null, text, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
             RefreshStage1GrillCard();
             PersistFoilReqVersion(activeFoilReq);
         }
@@ -1154,15 +1214,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         Stage2QuickAnswerButton.Click += async (_, _) =>
             await ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C");
-        Stage2ConfirmRunButton.Click += (_, _) =>
-        {
-            if (activeSimReqStep?.Document is { } doc)
-            {
-                PersistSimReqVersion(doc, confirmed: true);
-                SetUxState(StudioUxState.Running);
-                OnStatusReported?.Invoke(new StatusReport("Simulation setup confirmed."));
-            }
-        };
+        Stage2ConfirmRunButton.Click += (_, _) => _ = ConfirmSimReqSetup();
 
         CommandInputBox.TextChanged += (_, _) => UpdateSlashPalette(CommandInputBox.Text);
         CommandInputBox.PropertyChanged += (_, args) =>
@@ -1171,6 +1223,21 @@ public sealed partial class StudioWorkspaceView : UserControl
                 UpdateSlashPalette(CommandInputBox.Text);
         };
         CommandInputBox.AddHandler(InputElement.KeyDownEvent, OnCommandInputKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        CommandInputBox.KeyBindings.Add(new KeyBinding
+        {
+            Gesture = new KeyGesture(Key.Z, KeyModifiers.Control),
+            Command = new DelegateCommand(() => _ = ExecuteUndo(), () => string.IsNullOrEmpty(CommandInputBox.Text) && (controller?.CanUndo ?? false))
+        });
+        CommandInputBox.KeyBindings.Add(new KeyBinding
+        {
+            Gesture = new KeyGesture(Key.Y, KeyModifiers.Control),
+            Command = new DelegateCommand(ExecuteRedoFromInput, () => string.IsNullOrEmpty(CommandInputBox.Text) && (controller?.CanRedo ?? false))
+        });
+        CommandInputBox.KeyBindings.Add(new KeyBinding
+        {
+            Gesture = new KeyGesture(Key.Z, KeyModifiers.Control | KeyModifiers.Shift),
+            Command = new DelegateCommand(ExecuteRedoFromInput, () => string.IsNullOrEmpty(CommandInputBox.Text) && (controller?.CanRedo ?? false))
+        });
         RunCommandButton.Click += async (_, _) => await SubmitCommandInputAsync();
 
         CameraIsoButton.Click += (_, _) => SetCameraPreset(StudioCameraPreset.Iso);
@@ -1181,27 +1248,18 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         LayerSurfaceCpToggle.Click += (_, _) =>
         {
-            bool on = LayerSurfaceCpToggle.IsChecked == true;
-            FlowViewport.ShowSurfaceField = on || LayerYPlusWallToggle.IsChecked == true;
-            if (on)
-            {
-                LayerYPlusWallToggle.IsChecked = false;
-                FlowViewport.FieldMode = StudioFlowFieldMode.SurfaceCp;
-            }
+            if (syncingControls) return;
+            ApplyFieldModeSelection(StudioFlowFieldMode.SurfaceCp, showSurface: LayerSurfaceCpToggle.IsChecked == true);
+        };
+        LayerWallShearToggle.Click += (_, _) =>
+        {
+            if (syncingControls) return;
+            ApplyFieldModeSelection(StudioFlowFieldMode.WallShear, showSurface: LayerWallShearToggle.IsChecked == true);
         };
         LayerYPlusWallToggle.Click += (_, _) =>
         {
-            bool on = LayerYPlusWallToggle.IsChecked == true;
-            FlowViewport.ShowSurfaceField = on || LayerSurfaceCpToggle.IsChecked == true;
-            if (on)
-            {
-                LayerSurfaceCpToggle.IsChecked = false;
-                FlowViewport.FieldMode = StudioFlowFieldMode.YPlusWall;
-            }
-            else if (LayerSurfaceCpToggle.IsChecked == true)
-            {
-                FlowViewport.FieldMode = StudioFlowFieldMode.SurfaceCp;
-            }
+            if (syncingControls) return;
+            ApplyFieldModeSelection(StudioFlowFieldMode.YPlusWall, showSurface: LayerYPlusWallToggle.IsChecked == true);
         };
         LayerStreamlinesToggle.Click += (_, _) => FlowViewport.ShowStreamlines = LayerStreamlinesToggle.IsChecked == true;
         LayerTipVortexToggle.Click += (_, _) => FlowViewport.ShowTipVortex = LayerTipVortexToggle.IsChecked == true;
@@ -1460,12 +1518,78 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
     }
 
+    /// <summary>
+    /// Compiles and M4-lints the active <see cref="SimReqDocument"/> against the current accepted revision before
+    /// stamping P3 as Met. Refuses cleanly without stamping P3 when stale or unsafe, and keeps UX state honest
+    /// (does not fake a Running state until a live stream starts).
+    /// </summary>
+    public StudioCommandOutcome ConfirmSimReqSetup()
+    {
+        if (controller?.Inspection is null)
+            return FailSimReqConfirm("Open or seed a foil before confirming simulation setup.", "DOC-EMPTY");
+        if (activeSimReqStep?.Document is not { } doc)
+            return FailSimReqConfirm("Complete simulation setup questions before confirming.", "STU-SIMREQ-INCOMPLETE");
+
+        var sw = Stopwatch.StartNew();
+        SessionView snap;
+        try { snap = controller.ActiveSession.Snapshot(); }
+        catch (ContractError ex) { return FailSimReqConfirm(SanitizeUserText(ex.Reason ?? ex.Message), ex.Code); }
+
+        var compiled = SimReqCompiler.Compile(doc, snap.Source, snap.AcceptedId);
+        if (!compiled.Succeeded)
+            return FailSimReqConfirm(SanitizeUserText(compiled.ErrorMessage ?? "Simulation setup could not be compiled for the active revision."), compiled.ErrorCode ?? "STU-SIMREQ-COMPILE");
+
+        try
+        {
+            foreach (var c in compiled.Cases)
+            {
+                var files = OpenFoamCaseEmitter.EmitCaseFiles(c);
+                OpenFoamCaseEmitter.ValidateNoUnsafeTokens(files);
+            }
+        }
+        catch (ContractError ex)
+        {
+            return FailSimReqConfirm(SanitizeUserText(ex.Reason ?? ex.Message), ex.Code);
+        }
+
+        PersistSimReqVersion(doc, confirmed: true);
+        string receipt = string.Create(
+            CultureInfo.InvariantCulture,
+            $"Simulation setup confirmed: compiled {compiled.Cases.Count} OpenFOAM case(s) and passed safety checks.");
+        AppendStreamEntry("sim-confirm", "/solve confirm", receipt);
+        PersistTurnToEnvelope("sim-confirm", "/solve confirm", receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+        SetUxState(latestFlowBundle is not null ? StudioUxState.Complete : StudioUxState.Candidate);
+        RefreshAllSurfaces();
+        OnStatusReported?.Invoke(new StatusReport(receipt));
+        var outcome = new StudioCommandOutcome(true, false, "solve-confirm", receipt, AcceptedId: snap.AcceptedId, SurfaceHash: snap.SurfaceHash);
+        OnCommandExecuted?.Invoke(outcome);
+        return outcome;
+    }
+
+    private StudioCommandOutcome FailSimReqConfirm(string message, string code)
+    {
+        string clean = SanitizeUserText(message);
+        AppendStreamEntry("refusal", "/solve confirm", clean);
+        OnStatusReported?.Invoke(new StatusReport(clean, ReportKind.Warning));
+        var outcome = new StudioCommandOutcome(false, false, "solve-confirm", clean, RefusalCode: code);
+        OnCommandExecuted?.Invoke(outcome);
+        return outcome;
+    }
+
+    private void ExecuteRedoFromInput()
+    {
+        if (controller is not { CanRedo: true }) return;
+        controller.Redo();
+        lastStudioCommittedHash = controller.Inspection?.Authored.Binding.SurfaceHash;
+        SyncFromController();
+    }
+
     private void UpdateSliceCardReadout(double eta)
     {
         string sign = eta >= -0.004 ? "+" : "\u2212";
         SliceEtaValueText.Text = string.Create(CultureInfo.InvariantCulture, $"η {sign}{Math.Abs(eta):0.00}");
 
-        var slice = FindNearestSlice(eta);
+        var slice = ResolveSlice(eta);
         if (slice is null)
         {
             SliceMetricsText.Text = latestLocalEval is { } local
@@ -1484,10 +1608,41 @@ public sealed partial class StudioWorkspaceView : UserControl
         SliceMetricsText.Text = sb.ToString();
     }
 
-    private FlowSectionSlice? FindNearestSlice(double eta)
+    private FlowSectionSlice? ResolveSlice(double eta)
     {
-        if (latestFlowBundle is not { SectionSlices.Count: > 0 }) return null;
-        return latestFlowBundle.SectionSlices.MinBy(s => Math.Abs(s.Eta - eta));
+        if (latestFlowBundle is null) return null;
+        if (latestFlowBundle.SectionSlices.Count > 0)
+        {
+            var preset = latestFlowBundle.SectionSlices.MinBy(s => Math.Abs(s.Eta - eta));
+            if (preset is not null && Math.Abs(preset.Eta - eta) <= 1e-3)
+                return preset;
+        }
+        if (latestFlowBundle.SurfaceSamples.Count > 0)
+        {
+            try
+            {
+                return FlowArtifactExtractor.SliceAt(latestFlowBundle, eta, BuildProfileStations());
+            }
+            catch (ContractError)
+            {
+                // Fall back to nearest pre-baked slice when samples lack off-root coordinates.
+            }
+        }
+        return latestFlowBundle.SectionSlices.Count > 0
+            ? latestFlowBundle.SectionSlices.MinBy(s => Math.Abs(s.Eta - eta))
+            : null;
+    }
+
+    private IReadOnlyList<FlowProfileStation> BuildProfileStations()
+    {
+        if (controller?.Inspection?.Authored.Assignments is { Count: > 0 } assignments)
+            return assignments.Select(a => new FlowProfileStation(Math.Abs(a.Eta), a.ProfileName)).ToArray();
+        if (latestFlowBundle is { SectionSlices.Count: > 0 })
+            return latestFlowBundle.SectionSlices
+                .GroupBy(s => Math.Round(Math.Abs(s.Eta), 4))
+                .Select(g => new FlowProfileStation(Math.Abs(g.First().Eta), g.First().ProfileId))
+                .ToArray();
+        return [new FlowProfileStation(0.0, "root")];
     }
 
     private void RefreshStage1GrillCard()
@@ -1532,7 +1687,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 optBtn.Click += (_, _) =>
                 {
                     activeFoilReq = StudioOrchestrator.ResolveFoilReqQuestion(activeFoilReq, qId, oId);
-                    stage1History.Add(new GrillResolution(qId, "select", oId, null, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
+                    stage1History.Add(new GrillResolution(qId, "answer", oId, null, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
                     PersistFoilReqVersion(activeFoilReq);
                     AppendStreamEntry("grill-choice", label, "Updated design brief.");
                     RefreshStage1GrillCard();
@@ -1575,7 +1730,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     {
         // 1. Active Slice Station Readings
         TableSliceRows.Children.Clear();
-        var slice = FindNearestSlice(FlowViewport.SliceEta);
+        var slice = ResolveSlice(FlowViewport.SliceEta);
         if (slice is null)
         {
             TableSliceRows.Children.Add(new TextBlock { Text = "No 3D section slice loaded yet.", Classes = { "pnl-note" } });

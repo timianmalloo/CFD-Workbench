@@ -393,6 +393,10 @@
                               Classes="sweep-chip"
                               IsChecked="True"
                               Content="Surface Cp" />
+                <ToggleButton x:Name="LayerWallShearToggle"
+                              Classes="sweep-chip"
+                              IsChecked="False"
+                              Content="Wall Shear" />
                 <ToggleButton x:Name="LayerStreamlinesToggle"
                               Classes="sweep-chip"
                               IsChecked="True"
