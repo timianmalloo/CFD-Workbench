@@ -106,18 +106,26 @@ public static class FlowArtifactExtractor
         var shear = tables.FirstOrDefault(t => t.Has("wallShearStress_x") && t.Has("wallShearStress_y") && t.Has("wallShearStress_z"))
             ?? throw new ContractError("STU-FLOW-INPUT", "The wing surface sample has no wall shear stress; add wallShearStress to the surface sampling.");
         RawTable? yPlusTable = null;
-        if (LatestTimeDirectoryWith(request.CaseDirectory, "wingYPlus", "*.raw") is { } yDir)
+        if (TimeDirectoryMatching(request.CaseDirectory, "wingYPlus", timeName, "*.raw") is { } yDir)
             yPlusTable = Directory.GetFiles(yDir, "*.raw").OrderBy(f => f, StringComparer.Ordinal).Select(ReadRaw).FirstOrDefault(t => t.Has("yPlus"));
 
         cancellation.ThrowIfCancellationRequested();
-        var samples = BuildSamples(request, pressure, shear, yPlusTable);
+        var rawSamples = BuildSamples(request, pressure, shear, yPlusTable);
         var telemetry = ReadTelemetry(request.CaseDirectory, 1);
-        var planform = Planform.From(samples, request.HalfSpanMeters);
+        var planform = Planform.From(rawSamples, request.HalfSpanMeters);
         double? cl = telemetry.Cl;
-        double liftCoefficient = cl ?? planform.SurfaceIntegratedCl(samples);
+        double liftCoefficient = cl ?? planform.SurfaceIntegratedCl(rawSamples);
 
-        var pins = Hotspots(request, samples);
-        var slices = PresetSliceEtas.Select(eta => Slice(samples, request.HalfSpanMeters, eta, request.ProfileStations)).ToList();
+        // ADR-0016:54 — preserve exact unsmoothed raw extrema in hotspots and bundle scalars before projecting unstructured
+        // gmsh/snappy point clouds onto a regular (eta, x/c) display grid for the 3D viewport and section slicer.
+        var pins = Hotspots(request, rawSamples);
+        double rawMinCp = rawSamples.Min(s => s.Cp);
+        double? rawMinVcrit = rawSamples.Select(s => s.VCritKnots).Min();
+        bool rawHasShearReversal = rawSamples.Any(s => s.CfX <= 0);
+        var displaySamples = IsRegularDisplayGrid(rawSamples)
+            ? rawSamples
+            : ResampleToDisplayGrid(rawSamples, request);
+        var slices = PresetSliceEtas.Select(eta => Slice(displaySamples, request.HalfSpanMeters, eta, request.ProfileStations)).ToList();
         cancellation.ThrowIfCancellationRequested();
         var field = new VortexField(planform, request.SpeedMps, request.AlphaDeg, liftCoefficient);
         var streamlines = field.Streamlines(Math.Max(MinStreamlines, request.StreamlineCount), cancellation);
@@ -126,9 +134,8 @@ public static class FlowArtifactExtractor
         var provenance = new FlowArtifactProvenance(request.RunId, request.AcceptedId, request.SurfaceHash, request.MeshHash, timeName,
             request.SolverVersion, request.TurbulenceModel, request.SpeedMps, request.AlphaDeg, request.WaterRhoKgPerM3, request.WaterPvPa,
             request.DepthRefMeters, request.IsInSituCheckpoint);
-        double? minVcrit = samples.Select(s => s.VCritKnots).Min();
-        var draft = new FlowArtifactBundle("", "", provenance, 0, samples, pins, slices, streamlines, ribbons, cl, telemetry.Cd,
-            YPlusP95(yPlusTable), samples.Min(s => s.Cp), minVcrit, samples.Any(s => s.CfX <= 0));
+        var draft = new FlowArtifactBundle("", "", provenance, 0, displaySamples, pins, slices, streamlines, ribbons, cl, telemetry.Cd,
+            YPlusP95(yPlusTable), rawMinCp, rawMinVcrit, rawHasShearReversal);
         return Seal(draft, request.MaxBundleBytes);
     }
 
@@ -870,6 +877,175 @@ public static class FlowArtifactExtractor
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(stream, Encoding.UTF8);
         return reader.ReadToEnd();
+    }
+
+    private static string? TimeDirectoryMatching(string caseDirectory, string objectName, string timeName, string pattern)
+    {
+        string root = Path.Combine(caseDirectory, "postProcessing", objectName);
+        if (!Directory.Exists(root)) return null;
+        string exact = Path.Combine(root, timeName);
+        if (Directory.Exists(exact) && Directory.GetFiles(exact, pattern).Length > 0) return exact;
+        if (!double.TryParse(timeName, NumberStyles.Float, CultureInfo.InvariantCulture, out double target) || !double.IsFinite(target))
+            return null;
+        foreach (string dir in Directory.GetDirectories(root))
+        {
+            if (double.TryParse(Path.GetFileName(dir), NumberStyles.Float, CultureInfo.InvariantCulture, out double t)
+                && t == target && Directory.GetFiles(dir, pattern).Length > 0)
+                return dir;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Checks whether the raw wall samples already form uniform <c>Math.Round(Eta, 3)</c> chord rows per sheet as required by
+    /// the 3D viewport's quad topology stitcher. Structured grids pass unchanged; unstructured gmsh/snappy point clouds are
+    /// projected onto a regular <c>(eta, x/c)</c> display grid.
+    /// </summary>
+    private static bool IsRegularDisplayGrid(IReadOnlyList<FlowSurfaceSample> samples)
+    {
+        foreach (bool upper in new[] { true, false })
+        {
+            var rows = samples.Where(s => s.IsUpper == upper).GroupBy(s => Math.Round(s.Eta, 3)).ToList();
+            if (rows.Count < 2) return false;
+            int minCount = int.MaxValue, maxCount = 0, sparseRows = 0;
+            foreach (var row in rows)
+            {
+                int c = row.Count();
+                if (c < 4) sparseRows++;
+                if (c < minCount) minCount = c;
+                if (c > maxCount) maxCount = c;
+            }
+            if (minCount < 4 || sparseRows > 0 || maxCount - minCount > 2) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Projects an unstructured wall point cloud onto a regular <c>(eta, x/c)</c> display grid per sheet (<c>IsUpper</c> / lower)
+    /// using local inverse-distance weighting in normalized <c>(eta, x/c)</c> space, so every <c>Math.Round(Eta, 3)</c> row carries
+    /// an identical sorted chord grid for the 3D viewport and section slicer.
+    /// </summary>
+    private static List<FlowSurfaceSample> ResampleToDisplayGrid(IReadOnlyList<FlowSurfaceSample> raw, FlowExtractionRequest request)
+    {
+        const int halfSpanRows = 25;
+        const int chordCols = 24;
+        const int neighbors = 6;
+
+        double etaMin = Math.Clamp(raw.Min(s => s.Eta), -1.0, 1.0);
+        double etaMax = Math.Clamp(raw.Max(s => s.Eta), -1.0, 1.0);
+        if (etaMax - etaMin < 1e-6) return raw.ToList();
+        int nEta = etaMin < -0.05 && etaMax > 0.05 ? 2 * halfSpanRows - 1 : halfSpanRows;
+        var targetEtas = new double[nEta];
+        for (int s = 0; s < nEta; s++)
+            targetEtas[s] = Math.Round(etaMin + (etaMax - etaMin) * s / (nEta - 1), 3);
+        var targetXcs = new double[chordCols];
+        for (int c = 0; c < chordCols; c++)
+            targetXcs[c] = 0.5 * (1.0 - Math.Cos(Math.PI * (c + 0.5) / chordCols));
+
+        double etaScale = Math.Max(0.04, (etaMax - etaMin) / (nEta - 1));
+        double xcScale = 1.0 / chordCols;
+        double? headroom = request.DepthRefMeters is { } depth
+            ? StandardAtmospherePa + request.WaterRhoKgPerM3 * Gravity * depth - request.WaterPvPa
+            : null;
+        var grid = new List<FlowSurfaceSample>(nEta * chordCols * 2);
+
+        foreach (bool upper in new[] { true, false })
+        {
+            var sheet = raw.Where(s => s.IsUpper == upper).ToList();
+            if (sheet.Count == 0) continue;
+            // Bucket sheet points into a 2D (eta, xc) grid for fast local neighborhood queries.
+            const int gEta = 20, gXc = 12;
+            var buckets = new List<int>[gEta, gXc];
+            int EtaCell(double e) => Math.Clamp((int)Math.Floor((e - etaMin) / (etaMax - etaMin) * gEta), 0, gEta - 1);
+            int XcCell(double x) => Math.Clamp((int)Math.Floor(x * gXc), 0, gXc - 1);
+            for (int i = 0; i < sheet.Count; i++)
+            {
+                int be = EtaCell(sheet[i].Eta), bx = XcCell(sheet[i].XOverC);
+                (buckets[be, bx] ??= []).Add(i);
+            }
+
+            var topIdx = new int[neighbors];
+            var topDist = new double[neighbors];
+
+            for (int s = 0; s < nEta; s++)
+            {
+                double te = targetEtas[s];
+                int ce = EtaCell(te);
+                for (int c = 0; c < chordCols; c++)
+                {
+                    double tx = targetXcs[c];
+                    int cx = XcCell(tx);
+                    int found = 0;
+                    Array.Fill(topDist, double.PositiveInfinity);
+
+                    void Consider(int idx)
+                    {
+                        var p = sheet[idx];
+                        double de = (p.Eta - te) / etaScale;
+                        double dx = (p.XOverC - tx) / xcScale;
+                        double d2 = de * de + dx * dx;
+                        if (found < neighbors)
+                        {
+                            topIdx[found] = idx;
+                            topDist[found] = d2;
+                            found++;
+                            if (found == neighbors)
+                            {
+                                // Keep worst at index 0 for quick replacement.
+                                int worst = 0;
+                                for (int k = 1; k < neighbors; k++) if (topDist[k] > topDist[worst]) worst = k;
+                                (topIdx[0], topIdx[worst]) = (topIdx[worst], topIdx[0]);
+                                (topDist[0], topDist[worst]) = (topDist[worst], topDist[0]);
+                            }
+                        }
+                        else if (d2 < topDist[0])
+                        {
+                            topIdx[0] = idx;
+                            topDist[0] = d2;
+                            int worst = 0;
+                            for (int k = 1; k < neighbors; k++) if (topDist[k] > topDist[worst]) worst = k;
+                            (topIdx[0], topIdx[worst]) = (topIdx[worst], topIdx[0]);
+                            (topDist[0], topDist[worst]) = (topDist[worst], topDist[0]);
+                        }
+                    }
+
+                    for (int r = 0; r <= Math.Max(gEta, gXc); r++)
+                    {
+                        int e0 = Math.Max(0, ce - r), e1 = Math.Min(gEta - 1, ce + r);
+                        int x0 = Math.Max(0, cx - r), x1 = Math.Min(gXc - 1, cx + r);
+                        for (int be = e0; be <= e1; be++)
+                            for (int bx = x0; bx <= x1; bx++)
+                            {
+                                if (r > 0 && be > ce - r && be < ce + r && bx > cx - r && bx < cx + r) continue;
+                                if (buckets[be, bx] is not { } list) continue;
+                                foreach (int idx in list) Consider(idx);
+                            }
+                        if (found == neighbors && r >= 1) break;
+                    }
+
+                    double wSum = 0, xSum = 0, zSum = 0, cpSum = 0, cfSum = 0, tauSum = 0, ySum = 0, yWSum = 0;
+                    for (int k = 0; k < found; k++)
+                    {
+                        var p = sheet[topIdx[k]];
+                        double w = 1.0 / (topDist[k] + 1e-10);
+                        wSum += w;
+                        xSum += w * p.X;
+                        zSum += w * p.Z;
+                        cpSum += w * p.Cp;
+                        cfSum += w * p.CfX;
+                        tauSum += w * p.TauW;
+                        if (p.YPlus is { } yp) { ySum += w * yp; yWSum += w; }
+                    }
+                    double cp = cpSum / wSum;
+                    double? vcrit = headroom is { } h && h > 0 && cp < 0
+                        ? Math.Sqrt(2 * h / (request.WaterRhoKgPerM3 * -cp)) / DisciplinePresets.KnotsToMps
+                        : null;
+                    grid.Add(new FlowSurfaceSample(te, tx, upper, xSum / wSum, te * request.HalfSpanMeters, zSum / wSum,
+                        cp, cfSum / wSum, tauSum / wSum, yWSum > 0 ? ySum / yWSum : null, vcrit));
+                }
+            }
+        }
+        return grid;
     }
 
     private static string? LatestTimeDirectoryWith(string caseDirectory, string objectName, string pattern)

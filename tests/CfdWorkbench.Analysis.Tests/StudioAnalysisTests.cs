@@ -34,8 +34,11 @@ internal static class StudioAnalysisTests
         Check("Studio_Extractor_StreamlinesAndCounterRotatingQCores", ExtractorStreamlinesAndRibbons);
         Check("Studio_Extractor_BundleCapRefusedAndCannotBeRaised", ExtractorCapRefusal);
         Check("Studio_Extractor_BundleRoundTripImmutableWriteAndTamperRefusal", ExtractorRoundTrip);
+        Check("Studio_Extractor_UnstructuredRawResamplesToUniformGridAndPreservesRawPeakPin", ExtractorUnstructuredResampling);
+        Check("Studio_Extractor_CrossTimeWingYPlusNotMixed", ExtractorCrossTimeYPlusNotMixed);
         Check("Studio_Streamer_PollsLiveFilesUnderWriterAndStopsWithinFiveSeconds", StreamerLiveAndStop);
         Check("Studio_Orchestrator_LocalPhysicsAndSizingOnlyStiffness", OrchestratorLocal);
+        Check("Studio_Orchestrator_WashoutTwistChangesLocalClAndNarrativeEmitsSideBySideDiscrepancy", OrchestratorWashoutAndDiscrepancy);
         Check("Studio_Orchestrator_PlainEnglishGrillToValidSimReq", OrchestratorSimReqGrill);
         Check("Studio_Orchestrator_FoilReqGrillKeepsStiffnessAndCleanCopy", OrchestratorFoilReqGrill);
         Check("Studio_Orchestrator_CandidatesAreTypedCommandsNotEdits", OrchestratorCandidates);
@@ -357,6 +360,100 @@ internal static class StudioAnalysisTests
         finally { Cleanup(dir); }
     }
 
+    private static void ExtractorUnstructuredResampling()
+    {
+        // Unstructured gmsh/snappy .raw: deterministic continuous jittered y so raw Math.Round(Eta, 3) rows are singletons,
+        // plus one sharp raw suction peak (-Cp = 2.40) whose exact coordinates and magnitude must survive unsmoothed in the pin.
+        string dir = Path.Combine(Path.GetTempPath(), "cfdw-studio-unstruct-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            double q = 0.5 * Speed * Speed;
+            var p = new StringBuilder("# p POINT_DATA\n# x y z p\n");
+            var wss = new StringBuilder("# wallShearStress POINT_DATA\n# x y z wallShearStress_x wallShearStress_y wallShearStress_z\n");
+            double peakX = 0, peakY = 0, peakZ = 0;
+            const double rawPeakCp = -2.40;
+            int idx = 0;
+            for (int s = 0; s < 35; s++)
+            {
+                for (int c = 0; c < 22; c++)
+                {
+                    // Jitter eta uniquely per sample so raw Math.Round(Eta, 3) has sparse/singleton rows.
+                    double jitter = ((idx * 37 % 101) - 50) * 0.00073;
+                    double eta = Math.Clamp((s + 0.5) / 35.0 + jitter, 0.002, 0.998);
+                    double xc = 0.5 * (1.0 - Math.Cos(Math.PI * (c + 0.5) / 22.0));
+                    double chord = Chord(eta);
+                    double half = Thickness(xc) * chord;
+                    double x = xc * chord;
+                    double y = eta * HalfSpan;
+
+                    foreach (bool upper in new[] { true, false })
+                    {
+                        double z = upper ? half : -half;
+                        bool isPeak = upper && s == 14 && c == 4;
+                        double cp = isPeak ? rawPeakCp : FixtureCp(eta, xc, upper);
+                        if (isPeak) (peakX, peakY, peakZ) = (x, y, z);
+                        double wx = -FixtureCfX(eta, xc, upper) * q;
+                        p.Append(F(x)).Append(' ').Append(F(y)).Append(' ').Append(F(z)).Append(' ').Append(F(cp * q)).Append('\n');
+                        wss.Append(F(x)).Append(' ').Append(F(y)).Append(' ').Append(F(z)).Append(' ').Append(F(wx)).Append(" 0 0\n");
+                    }
+                    idx++;
+                }
+            }
+            WriteText(Path.Combine(dir, "postProcessing", "wingSurface", "500", "p_wing.raw"), p.ToString());
+            WriteText(Path.Combine(dir, "postProcessing", "wingSurface", "500", "wallShearStress_wing.raw"), wss.ToString());
+
+            var req = Request(dir);
+            var bundle = FlowArtifactExtractor.Extract(req);
+
+            // Display samples must form uniform Math.Round(Eta, 3) chord rows per sheet for w2b's quad stitcher.
+            foreach (bool upper in new[] { true, false })
+            {
+                var rows = bundle.SurfaceSamples.Where(s => s.IsUpper == upper).GroupBy(s => Math.Round(s.Eta, 3)).ToList();
+                Must(rows.Count >= 20, "regular span rows for upper=" + upper + ", got " + rows.Count);
+                int width = rows[0].Count();
+                Must(width >= 20 && rows.All(r => r.Count() == width), "every span row has identical chord count");
+            }
+
+            // SliceAt works across presets and port mirror with full chord curves.
+            foreach (double eta in new[] { 0.00, 0.38, 0.85, -0.50 })
+            {
+                var slice = FlowArtifactExtractor.SliceAt(bundle, eta, req.ProfileStations);
+                Must(slice.UpperSamples.Count >= 20 && slice.LowerSamples.Count >= 20,
+                    "complete slice at eta=" + eta.ToString(CultureInfo.InvariantCulture));
+            }
+
+            // Exact unsmoothed raw suction peak preserved on bundle scalar and cavitation hotspot pin (ADR-0016:54).
+            Near(rawPeakCp, bundle.MinCp!.Value, 1e-12, "unsmoothed raw MinCp");
+            var cav = bundle.HotspotPins.Single(pin => pin.Kind == "cavitation");
+            double sigma = (101325 + Rho * 9.80665 * Depth - Pv) / (0.5 * Rho * Speed * Speed);
+            Near(sigma - (-rawPeakCp), cav.Value, 1e-9, "unsmoothed cavitation margin");
+            Near(peakX, cav.X, 1e-12, "raw peak X");
+            Near(peakY, cav.Y, 1e-12, "raw peak Y");
+            Near(peakZ, cav.Z, 1e-12, "raw peak Z");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static void ExtractorCrossTimeYPlusNotMixed()
+    {
+        string dir = WriteFixtureCase(withYPlusExcursion: true);
+        try
+        {
+            // Move wingYPlus/500 to wingYPlus/400 so wingSurface is at 500 while wingYPlus only exists at older time 400.
+            string y500 = Path.Combine(dir, "postProcessing", "wingYPlus", "500");
+            string y400 = Path.Combine(dir, "postProcessing", "wingYPlus", "400");
+            Directory.Move(y500, y400);
+
+            var bundle = FlowArtifactExtractor.Extract(Request(dir));
+            Equal("500", bundle.Provenance.TimeDirectory, "surface time is 500");
+            Must(bundle.YPlusP95 is null, "YPlusP95 must stay null when wingYPlus/500 is absent");
+            Must(bundle.SurfaceSamples.All(s => s.YPlus is null), "no sample receives stale yPlus from time 400");
+            Must(bundle.HotspotPins.All(pin => pin.Kind != "yplus-excursion"), "no yPlus hotspot pin from stale time 400");
+        }
+        finally { Cleanup(dir); }
+    }
+
     // ---------------------------------------------------------------- streamer
 
     private sealed class Collecting<T> : IProgress<T>
@@ -431,9 +528,10 @@ internal static class StudioAnalysisTests
 
     // ---------------------------------------------------------------- orchestrator
 
-    internal static byte[] Foil()
+    internal static byte[] Foil(double tipTwistDeg = 0.0)
     {
         const string knots = "knots [0, 0, 0, 0, 0.25, 0.5, 0.75, 1, 1, 1, 1]";
+        string Tw(double eta) => (eta * tipTwistDeg).ToString("0.######", CultureInfo.InvariantCulture);
         string text = "foildsl \"4.3\"\n"
             + "foil \"Sizing foil\" {\n"
             + "  units mm\n"
@@ -445,7 +543,7 @@ internal static class StudioAnalysisTests
             + "    trailing cv { degree 3 " + knots + " points [(0, 120), (0.1, 115), (0.3, 105), (0.5, 95), (0.7, 85), (0.9, 75), (1, 70)] }\n"
             + "  }\n"
             + "  dihedral cv { degree 3 " + knots + " points [(0, 0), (0.1, 0), (0.3, 0), (0.5, 0), (0.7, 0), (0.9, 0), (1, 0)] }\n"
-            + "  twist cv { degree 3 " + knots + " points [(0, 0), (0.1, 0), (0.3, 0), (0.5, 0), (0.7, 0), (0.9, 0), (1, 0)] }\n"
+            + "  twist cv { degree 3 " + knots + $" points [(0, {Tw(0)}), (0.1, {Tw(0.1)}), (0.3, {Tw(0.3)}), (0.5, {Tw(0.5)}), (0.7, {Tw(0.7)}), (0.9, {Tw(0.9)}), (1, {Tw(1)})] }}\n"
             + "  thickness cv { degree 3 " + knots + " points [(0, 0.112), (0.1, 0.112), (0.3, 0.112), (0.5, 0.112), (0.7, 0.112), (0.9, 0.112), (1, 0.112)] }\n"
             + "  profiles {\n"
             + "    profile \"section-a\" {\n"
@@ -502,8 +600,10 @@ internal static class StudioAnalysisTests
         return parsed.Document!;
     }
 
-    private static StudioLocalEvaluation Local() =>
-        StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(Foil(), "r1", Speed, 3.0, Rho) { FoilReq = FoilReq() });
+    private static readonly Lazy<StudioLocalEvaluation> CachedLocal = new(() =>
+        StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(Foil(), "r1", Speed, 3.0, Rho) { FoilReq = FoilReq() }));
+
+    private static StudioLocalEvaluation Local() => CachedLocal.Value;
 
     private static void OrchestratorLocal()
     {
@@ -515,10 +615,19 @@ internal static class StudioAnalysisTests
         Near(0.46, local.HalfSpanMeters, 1e-9, "half span from the loft");
         Must(local.AreaSquareMeters > 0.080 && local.AreaSquareMeters < 0.095, "area from the loft chords");
         Near(Math.Pow(2 * local.HalfSpanMeters, 2) / local.AreaSquareMeters, local.AspectRatio, 1e-12, "aspect ratio is b^2 / S");
-        Near(0.0, local.ZeroLiftAlphaDeg, 1e-6, "symmetric section has zero zero-lift angle");
-        var expected = WingEstimator.Outputs(local.AspectRatio, local.MidChordSweepDeg, 3.0 - local.ZeroLiftAlphaDeg);
-        Near(expected.Cl, local.Cl, 1e-12, "lift coefficient from the wing estimator");
-        Near(0.5 * Rho * Speed * Speed * local.AreaSquareMeters * local.Cl, local.LiftNewtons, 1e-9, "lift force");
+        Near(0.0, local.ZeroLiftAlphaDeg, 1e-6, "symmetric untwisted section has zero zero-lift angle");
+        Must(local.Cl is > 0.15 and < 0.45, "VLM Cl at 3 deg is physical, got " + local.Cl.ToString("G6", CultureInfo.InvariantCulture));
+        Near(0.5 * Rho * Speed * Speed * local.AreaSquareMeters * local.Cl, local.LiftNewtons, 1e-6, "lift force");
+        Must(local.TotalCd is > 0.005 and < 0.10, "viscous total Cd populated");
+        Must(local.GlideLd is > 5.0 and < 60.0, "viscous wing L/D populated");
+        Must(local.MinCp is < 0, "local panel MinCp populated");
+        Must(local.VCritKnots is > 15.0 and < 80.0, "local cavitation inception V_crit populated when depth is set");
+        Must(local.TakeoffKnots is > 5.0 and < 25.0, "local takeoff speed populated when rider mass is set");
+
+        // Honest unavailability when depth and rider mass are omitted.
+        var bare = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(foil, "r1", Speed, 3.0, Rho));
+        Must(bare.VCritKnots is null, "no depth => local V_crit stays null");
+        Must(bare.TakeoffKnots is null, "no load => local takeoff stays null");
 
         var stiffness = local.Stiffness ?? throw new InvalidOperationException("stiffness sizing ran");
         var direct = StiffnessSizingEngine.Evaluate(foil, new StiffnessSpecInput(StiffnessConstructions.MonolithicSpar, "ud-sm-carbon-135", 10, 90 * 9.80665));
@@ -529,6 +638,36 @@ internal static class StudioAnalysisTests
         Must(local.CouplingDisclosure is { } coupling && coupling.Contains("inferred", StringComparison.Ordinal), "coupling disclosed as inferred");
         Must(StudioNarrativeBuilder.IsCopyClean(local.SizingDisclosure + " " + local.CouplingDisclosure + " " + string.Join(" ", local.Assumptions), out string? v),
             "disclosure copy clean: " + v);
+    }
+
+    private static void OrchestratorWashoutAndDiscrepancy()
+    {
+        var baseline = Local();
+        var washedOut = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(Foil(tipTwistDeg: -2.0), "r2", Speed, 3.0, Rho) { FoilReq = FoilReq() });
+        Must(washedOut.Cl < baseline.Cl - 0.02, "nose-down tip washout reduces local 3D VLM Cl");
+        Must(washedOut.LiftNewtons < baseline.LiftNewtons, "washout reduces lift at fixed alpha");
+        Must(washedOut.ZeroLiftAlphaDeg > baseline.ZeroLiftAlphaDeg + 0.3, "washout shifts effective zero-lift angle positive");
+
+        string dir = WriteFixtureCase();
+        try
+        {
+            var flow = FlowArtifactExtractor.Extract(Request(dir));
+            var input = StudioOrchestrator.BuildNarrativeInput(baseline, flow, FoilReq(), "r1");
+            Must(input.LocalGlideLd is not null && input.CfdGlideLd is not null, "both local and CFD L/D passed to narrative");
+            Must(input.LocalVCritKnots is not null && input.CfdVCritKnots is not null, "both local and CFD V_crit passed to narrative");
+            Must(input.LocalTakeoffKnots is not null, "local takeoff passed to narrative");
+
+            var narrative = StudioNarrativeBuilder.BuildNarrative(input);
+            var cavRow = narrative.GoalEvaluations.Single(r => r.GoalName == "Cavitation ceiling");
+            var ldRow = narrative.GoalEvaluations.Single(r => r.GoalName == "Glide efficiency (L/D)");
+            Must(cavRow.LocalValueDisplay is not null && cavRow.CfdValueDisplay is not null && cavRow.DiscrepancyDisplay is not null,
+                "cavitation row reports local, CFD, and explicit discrepancy side by side");
+            Must(ldRow.LocalValueDisplay is not null && ldRow.CfdValueDisplay is not null && ldRow.DiscrepancyDisplay is not null,
+                "glide L/D row reports local, CFD, and explicit discrepancy side by side");
+            Must(narrative.QualitativeAndQuantitativeSummary.Contains("discrepancy", StringComparison.OrdinalIgnoreCase),
+                "narrative summary reports side-by-side discrepancy without averaging");
+        }
+        finally { Cleanup(dir); }
     }
 
     private static void OrchestratorSimReqGrill()

@@ -18,6 +18,12 @@ public sealed record StudioLocalRequest(byte[] FoilDslBytes, string AcceptedId, 
 
     /// <summary>An explicit 1g system load in newtons; overrides the rider mass.</summary>
     public double? TotalLoadNewtons { get; init; }
+
+    /// <summary>Optional riding depth below the free surface in metres; overrides <see cref="FoilReq"/> when set. Leaving depth unset keeps local cavitation speed unavailable.</summary>
+    public double? DepthRefMeters { get; init; }
+
+    /// <summary>Optional water temperature in degrees Celsius for ITTC viscosity and vapour pressure.</summary>
+    public double? WaterTempC { get; init; }
 }
 
 /// <summary>
@@ -45,7 +51,12 @@ public sealed record StudioLocalEvaluation(
     string? StiffnessLoadBasis,
     string? SizingDisclosure,
     string? CouplingDisclosure,
-    IReadOnlyList<string> Assumptions);
+    IReadOnlyList<string> Assumptions,
+    double? TotalCd = null,
+    double? GlideLd = null,
+    double? MinCp = null,
+    double? VCritKnots = null,
+    double? TakeoffKnots = null);
 
 /// <summary>The SimReq slots gathered so far from plain English; null is "not said yet".</summary>
 public sealed record StudioSimReqDraft(
@@ -123,8 +134,6 @@ public sealed class StudioOrchestrator
         "Twist from bend-twist coupling is an inferred sizing estimate: the coupling strength is scaled from the fibre angle, not measured on a laminate.";
 
     private const double Gravity = 9.80665;
-    private const int LoftStations = 21;
-    private const int LoftChordSamples = 41;
 
     private const string NarrativeQuestion =
         "Rewrite the Studio assessment in the shared context as short plain-English riding advice. Quote only numbers that appear in the " +
@@ -155,7 +164,11 @@ public sealed class StudioOrchestrator
 
     // ---------------------------------------------------------------- local evaluation
 
-    /// <summary>Tier-0 planform and lift from the accepted loft (Placement, the one geometric authority) plus Tier-1 stiffness sizing.</summary>
+    /// <summary>
+    /// Tier-0/1 local hydrodynamic evaluation via <see cref="ProductWingMethod"/> + <see cref="SectionTier.Evaluate"/> (honoring
+    /// full spanwise geometric twist, coupled viscous profile drag, cavitation inception screening when depth is known, and
+    /// takeoff speed when load is known) plus Tier-1 coupled-beam stiffness sizing.
+    /// </summary>
     public static StudioLocalEvaluation EvaluateLocal(StudioLocalRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -168,34 +181,117 @@ public sealed class StudioOrchestrator
         if (!parsed.IsParsed || parsed.SurfaceHash is null)
             throw new ContractError("STU-LOCAL-INPUT", "The accepted foil does not parse.");
 
-        var etas = Enumerable.Range(0, LoftStations).Select(i => i / (double)(LoftStations - 1)).ToArray();
-        var sections = Placement.Sections(request.FoilDslBytes, etas, Placement.ChordGrid(LoftChordSamples), CancellationToken.None);
-        double halfSpan = sections[^1].Frame.SpanMeters;
-        double half = 0, alphaZeroWeighted = 0;
+        var assumptions = new List<string>();
+        var wingMethod = new ProductWingMethod();
+        var settings = wingMethod.Settings;
+        var etas = settings.SectionEtas ?? throw new ContractError("STU-LOCAL-INPUT", "Wing station grid is unavailable.");
+        var xs = settings.SectionXs ?? throw new ContractError("STU-LOCAL-INPUT", "Section chord grid is unavailable.");
+        var sections = Placement.Sections(request.FoilDslBytes, etas, xs, CancellationToken.None);
+        var reference = wingMethod.Reference(request.FoilDslBytes);
+
+        double span = reference.BRef;
+        double halfSpan = span / 2.0;
+        double area = reference.SRef;
+        double aspect = span * span / area;
+
+        // Compute chord-weighted effective zero-lift angle (including geometric twist) and mid-chord sweep on the sampled loft.
+        double loftHalfArea = 0, alphaZeroWeighted = 0;
         for (int i = 1; i < sections.Count; i++)
         {
             double dy = sections[i].Frame.SpanMeters - sections[i - 1].Frame.SpanMeters;
-            double strip = dy * (sections[i].Frame.ChordMeters + sections[i - 1].Frame.ChordMeters) / 2;
-            half += strip;
-            alphaZeroWeighted += strip * (ZeroLiftAlphaDeg(sections[i]) + ZeroLiftAlphaDeg(sections[i - 1])) / 2;
+            double strip = dy * (sections[i].Frame.ChordMeters + sections[i - 1].Frame.ChordMeters) / 2.0;
+            loftHalfArea += strip;
+            double a0Prev = ZeroLiftAlphaDeg(sections[i - 1]) - sections[i - 1].Frame.TwistDegrees;
+            double a0Curr = ZeroLiftAlphaDeg(sections[i]) - sections[i].Frame.TwistDegrees;
+            alphaZeroWeighted += strip * (a0Prev + a0Curr) / 2.0;
         }
-        double area = 2 * half;
-        double span = 2 * halfSpan;
-        double aspect = span * span / area;
-        double MidChord(SectionSample s) => (s.Frame.LeadingMeters + s.Frame.TrailingMeters) / 2;
-        double sweep = Math.Atan2(MidChord(sections[^1]) - MidChord(sections[0]), halfSpan) * 180 / Math.PI;
-        double alphaZero = alphaZeroWeighted / half;
-        var wing = WingEstimator.Outputs(aspect, sweep, request.AlphaDeg - alphaZero);
-        double lift = 0.5 * request.WaterRhoKgPerM3 * request.SpeedMps * request.SpeedMps * area * wing.Cl;
+        double MidChord(SectionSample s) => (s.Frame.LeadingMeters + s.Frame.TrailingMeters) / 2.0;
+        double spanDelta = sections[^1].Frame.SpanMeters - sections[0].Frame.SpanMeters;
+        double sweep = spanDelta > 1e-9 ? Math.Atan2(MidChord(sections[^1]) - MidChord(sections[0]), spanDelta) * 180.0 / Math.PI : 0.0;
+        double alphaZero = loftHalfArea > 1e-9 ? alphaZeroWeighted / loftHalfArea : 0.0;
 
-        var assumptions = new List<string>();
+        // Resolve ITTC water properties and riding depth without inventing unstated depth.
+        double tempC;
+        if (request.WaterTempC is { } reqTemp && double.IsFinite(reqTemp))
+            tempC = Math.Clamp(reqTemp, 0.0, 50.0);
+        else if (request.FoilReq?.Water.Temp is { } briefTemp && briefTemp.TryToCelsius(out double btc))
+            tempC = Math.Clamp(btc, 0.0, 50.0);
+        else
+        {
+            tempC = 15.0;
+            assumptions.Add("No water temperature was given, so viscous drag and vapour pressure use 15 C.");
+        }
+        double salinity = request.FoilReq?.Water.Kind is { } wk
+            ? (string.Equals(wk, "fresh", StringComparison.OrdinalIgnoreCase) ? 0.0 : OperatingPoints.SaltSalinityGPerKg)
+            : (request.WaterRhoKgPerM3 < 1010.0 ? 0.0 : OperatingPoints.SaltSalinityGPerKg);
+        var baseWater = WaterTable.At(tempC, salinity);
+        var water = baseWater with { Rho = request.WaterRhoKgPerM3 };
+
+        double pAtm = request.FoilReq?.Water.PAtm is { } pQty && pQty.TryToPa(out double pa) ? pa : DisciplinePresets.StandardAtmospherePa;
+        double? depthRef = null;
+        if (request.DepthRefMeters is { } reqDepth && double.IsFinite(reqDepth) && reqDepth > 0)
+            depthRef = reqDepth;
+        else if (request.FoilReq?.Water is { IsDepthUnset: false, DepthRef: { } dQty } && dQty.TryToMeters(out double dm) && dm > 0)
+            depthRef = dm;
+
+        double? statedLoadN = null;
+        string? statedLoadBasis = null;
+        if (request.TotalLoadNewtons is { } explicitLoad)
+            (statedLoadN, statedLoadBasis) = (explicitLoad, "explicit");
+        else if (request.FoilReq?.Rider.Find("mass")?.Quantity is { } mass && mass.TryToKg(out double kg))
+            (statedLoadN, statedLoadBasis) = (kg * Gravity, "rider-mass");
+
+        var op = new OperatingPoint(request.SpeedMps, pAtm, depthRef, DisciplinePresets.RootLeadingEdgeDatum, request.AlphaDeg, statedLoadN);
+        var solution = wingMethod.Solve(sections, op, water, CancellationToken.None);
+        var strips = wingMethod.Couple(request.FoilDslBytes, sections, solution, op, water, CancellationToken.None);
+        var sectionTier = SectionTier.Evaluate(request.FoilDslBytes, etas, strips, op, water, CancellationToken.None);
+
+        double qDyn = 0.5 * water.Rho * request.SpeedMps * request.SpeedMps;
+        double lift = strips.Sum(s => s.Fz);
+        double cl = area > 1e-9 && qDyn > 1e-9 ? lift / (qDyn * area) : 0.0;
+        double inducedDragN = Math.Max(0.0, strips.Sum(s => s.Fx));
+        double inducedCd = area > 1e-9 && qDyn > 1e-9 ? inducedDragN / (qDyn * area) : 0.0;
+        double spanEfficiency = inducedCd > 1e-9 && aspect > 1e-9 && Math.Abs(cl) > 1e-9
+            ? (cl * cl) / (Math.PI * aspect * inducedCd)
+            : 0.0;
+
+        double? cdN2 = ComputeTotalCd(strips, inducedDragN, area, qDyn, useNcrit4: false);
+        double? cdN4 = ComputeTotalCd(strips, inducedDragN, area, qDyn, useNcrit4: true);
+        double? totalCd = (cdN2, cdN4) switch
+        {
+            ({ } a, { } b) => 0.5 * (a + b),
+            ({ } a, null) => a,
+            (null, { } b) => b,
+            _ => null
+        };
+        double? glideLd = totalCd is { } cdv && cdv > 1e-6 && cl > 0 ? cl / cdv : null;
+
+        double? localCpMin = sectionTier.Cavitation.CpMin;
+        double? localVCritKnots = depthRef is not null && sectionTier.Cavitation.CriticalSpeed is { } vcs
+            ? vcs / DisciplinePresets.KnotsToMps
+            : null;
+
+        double? localTakeoffKnots = null;
+        if (statedLoadN is { } takeoffLoad && takeoffLoad > 0)
+        {
+            const double takeoffAttitudeDeg = 8.0;
+            var takeoffOp = new OperatingPoint(request.SpeedMps, pAtm, depthRef, DisciplinePresets.RootLeadingEdgeDatum, takeoffAttitudeDeg, takeoffLoad);
+            var takeoffSolution = wingMethod.Solve(sections, takeoffOp, water, CancellationToken.None);
+            double takeoffCl = area > 1e-9 && qDyn > 1e-9 ? takeoffSolution.Forces.Sum(f => f.Fz) / (qDyn * area) : 0.0;
+            if (takeoffCl > 0.05)
+            {
+                double vTakeoffMps = Math.Sqrt(2.0 * takeoffLoad / (water.Rho * area * takeoffCl));
+                localTakeoffKnots = vTakeoffMps / DisciplinePresets.KnotsToMps;
+                assumptions.Add("Takeoff speed is estimated at an 8.0 deg wing attitude using the 3D vortex lattice lift coefficient.");
+            }
+        }
+
         StiffnessSizingResult? stiffness = null;
         string? basis = null;
         if (request.FoilReq?.Stiffness is { } block)
         {
             double load;
-            if (request.TotalLoadNewtons is { } explicitLoad) (load, basis) = (explicitLoad, "explicit");
-            else if (request.FoilReq.Rider.Find("mass")?.Quantity is { } mass && mass.TryToKg(out double kg)) (load, basis) = (kg * Gravity, "rider-mass");
+            if (statedLoadN is { } sl && statedLoadBasis is { } sb) (load, basis) = (sl, sb);
             else
             {
                 (load, basis) = (lift, "local-lift");
@@ -212,8 +308,25 @@ public sealed class StudioOrchestrator
         }
 
         return new StudioLocalEvaluation(request.AcceptedId, parsed.SourceHash, parsed.SurfaceHash, halfSpan, span, area, aspect, sweep, alphaZero,
-            request.SpeedMps, request.AlphaDeg, wing.Cl, wing.Cdi, wing.E, lift, stiffness, basis,
-            stiffness is null ? null : stiffness.Disclosure, stiffness is null ? null : CouplingDisclosureText, assumptions);
+            request.SpeedMps, request.AlphaDeg, cl, inducedCd, spanEfficiency, lift, stiffness, basis,
+            stiffness is null ? null : stiffness.Disclosure, stiffness is null ? null : CouplingDisclosureText, assumptions,
+            TotalCd: totalCd, GlideLd: glideLd, MinCp: localCpMin, VCritKnots: localVCritKnots, TakeoffKnots: localTakeoffKnots);
+    }
+
+    private static double? ComputeTotalCd(IReadOnlyList<StripLoad> strips, double inducedDragN, double sRef, double qDyn, bool useNcrit4)
+    {
+        if (sRef <= 1e-9 || qDyn <= 1e-9 || strips.Count == 0) return null;
+        double profileDragN = 0.0;
+        int valid = 0;
+        foreach (var s in strips)
+        {
+            double? cdStrip = useNcrit4 ? s.CdNcrit4.Value : s.CdNcrit2.Value;
+            if (cdStrip is null || !double.IsFinite(cdStrip.Value)) continue;
+            double width = (s.YHigh is { } yh && s.YLow is { } yl) ? Math.Abs(yh - yl) : (sRef / Math.Max(1, strips.Count) / Math.Max(1e-6, s.Chord));
+            profileDragN += qDyn * s.Chord * width * cdStrip.Value;
+            valid++;
+        }
+        return valid == 0 ? null : (inducedDragN + profileDragN) / (qDyn * sRef);
     }
 
     /// <summary>Thin-airfoil zero-lift angle α_L0 = −(1/π)∫(dz/dx)(cos θ − 1) dθ of one section, from its analytic camber slope.</summary>
@@ -351,8 +464,11 @@ public sealed class StudioOrchestrator
         var reversed = flow?.SurfaceSamples.Where(s => s.CfX <= 0).ToList() ?? [];
         double? glide = flow is { Cl: { } cl, Cd: { } cd } && cd > 0 ? cl / cd : null;
         return new StudioNarrativeInput(foilReq, revisionLabel, local.SpanMeters, local.AreaSquareMeters, local.AspectRatio,
+            LocalGlideLd: local.GlideLd,
             CfdGlideLd: glide,
+            LocalVCritKnots: local.VCritKnots,
             CfdVCritKnots: flow?.MinVCritKnots,
+            LocalTakeoffKnots: local.TakeoffKnots,
             TipDeflectionPercentSemispan1g: local.Stiffness?.OneG.TipDeflectionPercentSemispan,
             TipTwistWashoutDeg1g: local.Stiffness?.OneG.TipTwistDeg,
             HasShearReversal: flow?.HasShearReversal ?? false,
@@ -402,6 +518,11 @@ public sealed class StudioOrchestrator
             Add("angle of attack", local.AlphaDeg, "deg", source);
             Add("lift coefficient", local.Cl, "", source);
             Add("induced drag coefficient", local.InducedCd, "", source);
+            Add("total drag coefficient", local.TotalCd, "", source);
+            Add("local lift-to-drag ratio", local.GlideLd, "", source);
+            Add("local minimum Cp", local.MinCp, "", source);
+            Add("local cavitation inception speed", local.VCritKnots, "kn", source);
+            Add("local takeoff speed", local.TakeoffKnots, "kn", source);
             Add("span efficiency", local.SpanEfficiency, "", source);
             Add("lift", local.LiftNewtons, "N", source);
             if (local.Stiffness is { } st)
