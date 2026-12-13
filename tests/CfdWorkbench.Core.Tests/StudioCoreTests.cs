@@ -106,6 +106,8 @@ internal static class StudioCoreTests
         Check("Studio_FoilReq2_StiffnessScopeAndTensionDetection", TestFoilReq2StiffnessValidation);
         Check("Studio_SimReq1_ParseCompileAndInSituEmitterLint", TestSimReqCompileAndEmitter);
         Check("Studio_SlashCommands_ExecuteRefusalRepairAndUndo", TestSlashCommandsAndExecutor);
+        Check("Studio_SlashBatch_SplitContinueCommentsAndPlainBrief", TestSlashBatchSplitAndParse);
+        Check("Studio_TerminalHistory_LineAwareNavigationDraftAndEscStash", TestTerminalHistory);
         Check("Studio_ProofLedger_StalenessDerivedFromSurfaceHash", TestProofLedgerStaleness);
         Check("Studio_Narrative_ThreePartAndLab01Fr020Clean", TestNarrativeAndCopyClean);
         Check("Studio_Envelope_FormatChunkingReopenAndTamperRefusal", TestEnvelopeStudioRoundTrip);
@@ -366,6 +368,105 @@ internal static class StudioCoreTests
         Must(cmpRes.Succeeded && !cmpRes.MutatedGeometry, cmpRes.ReceiptLine);
         var tweakRes = StudioEditExecutor.ExecuteCommand(session, StudioSlashCommandParser.Parse("/tweak washout -0.2deg").Command!);
         Must(tweakRes.Succeeded && tweakRes.MutatedGeometry, tweakRes.ReceiptLine);
+    }
+
+    private static void TestSlashBatchSplitAndParse()
+    {
+        // Trailing-backslash continuation across CRLF lines joins into one valid /seed command.
+        string continued = "/seed wingfoil-surf \\\r\n  --max-span 920mm \\\r\n  --acknowledge-flagged";
+        var contLines = StudioSlashCommandParser.SplitBatchCommands(continued);
+        Equal(1, contLines.Count);
+        Must(StudioSlashCommandParser.IsSlashBatch(continued), "Continued /seed must be recognized as slash batch");
+        var contParsed = StudioSlashCommandParser.ParseBatch(continued);
+        Equal(1, contParsed.Count);
+        Must(contParsed[0].IsValid && contParsed[0].Command is StudioSlashCommand.Seed seed &&
+             seed.MaxSpanMeters is { } sm && Math.Abs(sm - 0.92) < 1e-9 && seed.AcknowledgeFlagged,
+            contParsed[0].ErrorMessage ?? "Continued /seed failed to parse");
+
+        // Multi-line slash script skips blank lines and # comments and splits each command.
+        string script = """
+            # Wave 920 tuning pass
+            /edit washout -0.6deg
+
+            # Root thickness update
+            /edit tc 11.4%
+            /edit span 920mm \
+              --rail trailing
+            """;
+        var scriptLines = StudioSlashCommandParser.SplitBatchCommands(script);
+        Equal(3, scriptLines.Count);
+        Equal("/edit washout -0.6deg", scriptLines[0]);
+        Equal("/edit tc 11.4%", scriptLines[1]);
+        Equal("/edit span 920mm --rail trailing", scriptLines[2]);
+        var scriptParsed = StudioSlashCommandParser.ParseBatch(script);
+        Equal(3, scriptParsed.Count);
+        Must(scriptParsed.All(r => r.IsValid), "All 3 commands in script should parse cleanly");
+
+        // Multi-line plain-English brief stays ONE cohesive brief rather than splitting into N turns.
+        string brief = "88 kg wave rider\r\n25 kn steep drops\r\nstiff carbon layup";
+        Must(!StudioSlashCommandParser.IsSlashBatch(brief), "Plain-English brief must not be classified as slash batch");
+        var briefLines = StudioSlashCommandParser.SplitBatchCommands(brief);
+        Equal(1, briefLines.Count);
+        Equal("88 kg wave rider\n25 kn steep drops\nstiff carbon layup", briefLines[0]);
+
+        // Blank and comment-only input yields empty batch.
+        Equal(0, StudioSlashCommandParser.SplitBatchCommands("  \r\n# comment only\n   ").Count);
+    }
+
+    private static void TestTerminalHistory()
+    {
+        var history = new StudioTerminalHistory(capacity: 3);
+        Equal(0, history.Count);
+        Must(!history.HasEscStash, "Fresh history must not have Esc stash");
+
+        // Ring buffer caps at capacity and deduplicates consecutive identical submissions.
+        history.RecordSubmitted("/seed wingfoil-race");
+        history.RecordSubmitted("/edit washout -0.5deg");
+        history.RecordSubmitted("/edit washout -0.5deg");
+        history.RecordSubmitted("/edit tc 11.0%");
+        history.RecordSubmitted("/edit span 940mm");
+        Equal(3, history.Count);
+
+        // Interior line of a multi-line draft lets Up/Down move caret naturally unless forceHistory is set.
+        string multi = "line1\nline2\nline3";
+        int midCaret = "line1\nli".Length;
+        var midUp = history.NavigatePrevious(multi, midCaret, forceHistory: false);
+        Must(!midUp.Handled, "Up on interior line must not hijack caret");
+        var midDown = history.NavigateNext(multi, midCaret, forceHistory: false);
+        Must(!midDown.Handled, "Down on interior line must not hijack caret");
+
+        // Alt+Up (forceHistory: true) walks history from interior line and stashes in-progress draft.
+        var forcedUp = history.NavigatePrevious(multi, midCaret, forceHistory: true);
+        Must(forcedUp.Handled && forcedUp.Text == "/edit span 940mm", $"Expected newest entry, got '{forcedUp.Text}'");
+        Equal(multi, history.DraftStash);
+
+        // Walk to oldest entry (evicted /seed wingfoil-race, oldest is /edit washout -0.5deg).
+        var prev2 = history.NavigatePrevious(forcedUp.Text, forcedUp.CaretIndex);
+        Equal("/edit tc 11.0%", prev2.Text);
+        var prev3 = history.NavigatePrevious(prev2.Text, prev2.CaretIndex);
+        Equal("/edit washout -0.5deg", prev3.Text);
+
+        // Walk forward back to DraftStash.
+        var next1 = history.NavigateNext(prev3.Text, prev3.CaretIndex);
+        Equal("/edit tc 11.0%", next1.Text);
+        var next2 = history.NavigateNext(next1.Text, next1.CaretIndex);
+        Equal("/edit span 940mm", next2.Text);
+        var restoredDraft = history.NavigateNext(next2.Text, next2.CaretIndex);
+        Must(restoredDraft.Handled && restoredDraft.Text == multi, $"Expected DraftStash restored, got '{restoredDraft.Text}'");
+
+        // Esc stashes active draft; second Esc on empty prompt keeps stash; Up on empty restores EscStash first.
+        string cleared = history.StashOnEscape("draft brief\nline 2");
+        Equal("", cleared);
+        Must(history.HasEscStash, "Esc on non-empty draft must set HasEscStash");
+        Equal("", history.StashOnEscape(""));
+        Must(history.HasEscStash, "Second Esc on empty prompt must preserve EscStash");
+
+        var escRestored = history.NavigatePrevious("", 0);
+        Must(escRestored.Handled && escRestored.Text == "draft brief\nline 2", $"Expected EscStash first, got '{escRestored.Text}'");
+        Must(!history.HasEscStash, "Restoring EscStash should consume it");
+
+        var afterEscUp = history.NavigatePrevious(escRestored.Text, 2); // caret on line 1
+        Must(afterEscUp.Handled && afterEscUp.Text == "/edit span 940mm", "Up from line 1 after restore must walk history");
     }
 
     private static void TestProofLedgerStaleness()

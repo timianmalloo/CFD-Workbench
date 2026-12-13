@@ -45,6 +45,7 @@ public static class StudioDesktopTests
         DesktopChecks.Check("StudioDesktop_SectionSliceCardAndViewport_BidirectionalSyncAndFiveCameraPresets", CheckSliceSyncAndCameraPresets);
         DesktopChecks.Check("StudioDesktop_ThreePartVerdict_SideBySideDelta_Ruling329D1_ClickableAction_AndCopyHygiene", CheckVerdictAndCopyHygiene);
         DesktopChecks.Check("StudioDesktop_SlashPalette_Stage1AndStage2Grilling_LiveRunStrip_AndEnvelopePersistence", CheckPaletteGrillingLiveRunAndPersistence);
+        DesktopChecks.Check("StudioDesktop_ContinuousMultiLineTerminalPrompt_VisualTreeKeybindingsBatchHistoryAndInlineReplies", CheckContinuousTerminalPromptExperience);
     }
 
     private static void CheckCommandTableAndReflection()
@@ -542,6 +543,260 @@ public static class StudioDesktopTests
         finally
         {
             try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void CheckContinuousTerminalPromptExperience()
+    {
+        var window = new MainWindow(null, startInStudio: true) { Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            Settle();
+
+            var studio = window.StudioView;
+            var controller = window.Shell.Controller;
+            studio.Measure(new Size(1280, 800));
+            studio.Arrange(new Rect(0, 0, 1280, 800));
+            Settle();
+
+            // 1. UI-RENDERED-STATE: CommandInput is inline inside CliScrollViewer, accepts multi-line wrapped input,
+            //    and carries verbatim DESIGN.md §14 watermark covered by CollectRenderedCopy().
+            if (!studio.CommandInput.AcceptsReturn || studio.CommandInput.TextWrapping != Avalonia.Media.TextWrapping.Wrap)
+                throw new InvalidOperationException("CommandInput must have AcceptsReturn=True and TextWrapping=Wrap.");
+            if (!studio.CommandInput.GetVisualAncestors().Any(v => ReferenceEquals(v, studio.StreamScrollViewer)))
+                throw new InvalidOperationException("CommandInput must live inside CliScrollViewer at the tail of the continuous buffer.");
+            if (!string.Equals(studio.CommandInput.Watermark, StudioCopy.PromptWatermark, StringComparison.Ordinal))
+                throw new InvalidOperationException($"CommandInput Watermark mismatch: got '{studio.CommandInput.Watermark}'.");
+            if (!string.Equals(studio.TerminalStatus, StudioCopy.TerminalStatusIdle, StringComparison.Ordinal))
+                throw new InvalidOperationException($"TerminalStatus idle mismatch: got '{studio.TerminalStatus}'.");
+
+            studio.CommandInput.Focus();
+            Settle();
+            var partBorder = studio.CommandInput.GetVisualDescendants()
+                .OfType<Border>()
+                .FirstOrDefault(b => b.Name == "PART_BorderElement")
+                ?? throw new InvalidOperationException("CommandInput template missing PART_BorderElement.");
+            if (partBorder.BorderThickness != new Thickness(0))
+                throw new InvalidOperationException($"TextBox.cli-prompt PART_BorderElement must be chromeless (BorderThickness=0), got {partBorder.BorderThickness}.");
+            if (partBorder.Background is Avalonia.Media.ISolidColorBrush bgBrush && bgBrush.Color.A != 0)
+                throw new InvalidOperationException($"TextBox.cli-prompt PART_BorderElement must have transparent background, got alpha={bgBrush.Color.A}.");
+
+            // Verify CollectRenderedCopy inspects TextBox.Watermark and TextBox.Text.
+            studio.CommandInput.Text = "draft prompt text";
+            Settle();
+            var renderedCopy = studio.CollectRenderedCopy();
+            if (!renderedCopy.Contains(StudioCopy.PromptWatermark) || !renderedCopy.Contains("draft prompt text"))
+                throw new InvalidOperationException("CollectRenderedCopy must include TextBox.Watermark and TextBox.Text.");
+            if (!studio.TerminalStatus.StartsWith("1 line · 17 chars", StringComparison.Ordinal))
+                throw new InvalidOperationException($"Expected 1-line draft status, got '{studio.TerminalStatus}'.");
+
+            // 2. Zero 4-sided bordered boxes inside CliScrollViewer and zero Border.prop-rule dividers between turns.
+            var fourSidedBoxes = studio.StreamScrollViewer.GetVisualDescendants()
+                .OfType<Border>()
+                .Where(b => b.BorderThickness.Left > 0 && b.BorderThickness.Top > 0 &&
+                            b.BorderThickness.Right > 0 && b.BorderThickness.Bottom > 0)
+                .ToArray();
+            if (fourSidedBoxes.Length > 0)
+                throw new InvalidOperationException($"Expected 0 four-sided bordered boxes inside CliScrollViewer, found {fourSidedBoxes.Length} ({string.Join(", ", fourSidedBoxes.Select(b => b.Name ?? string.Join('.', b.Classes)))}).");
+
+            // 3. Keyboard multi-line entry: Shift+Enter, Alt+Enter, and trailing backslash + Enter insert newlines without submitting.
+            int entriesBeforeKeys = studio.StreamEntries.Count;
+            studio.CommandInput.Text = "first";
+            studio.CommandInput.CaretIndex = 5;
+            studio.CommandInput.Focus();
+            Settle();
+            PressKey(window, Key.Enter, KeyModifiers.Alt);
+            Settle();
+            if (studio.CommandInput.Text != "first\n" || studio.StreamEntries.Count != entriesBeforeKeys)
+                throw new InvalidOperationException($"Alt+Enter did not insert newline without submitting: text='{studio.CommandInput.Text}'.");
+
+            studio.CommandInput.Text = "/seed wingfoil-surf \\";
+            studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
+            PressKey(window, Key.Enter, KeyModifiers.None);
+            Settle();
+            if (studio.CommandInput.Text != "/seed wingfoil-surf \\\n" || studio.StreamEntries.Count != entriesBeforeKeys)
+                throw new InvalidOperationException($"Trailing backslash + Enter did not insert newline: text='{studio.CommandInput.Text}'.");
+
+            studio.CommandInput.Text = "alpha";
+            studio.CommandInput.CaretIndex = 5;
+            PressKey(window, Key.Enter, KeyModifiers.Shift);
+            Settle();
+            if (!(studio.CommandInput.Text ?? "").Contains('\n') || studio.StreamEntries.Count != entriesBeforeKeys)
+                throw new InvalidOperationException($"Shift+Enter did not insert newline without submitting: text='{studio.CommandInput.Text}'.");
+            if (!studio.TerminalStatus.StartsWith("2 lines ·", StringComparison.Ordinal))
+                throw new InvalidOperationException($"Expected 2-line draft status, got '{studio.TerminalStatus}'.");
+
+            // 4. Space-preserving /edit palette filtering & Tab in-place completion preserving earlier lines.
+            studio.CommandInput.Text = "/seed wingfoil-surf\n/edit ";
+            studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
+            Settle();
+            if (!studio.IsSlashPaletteOpen)
+                throw new InvalidOperationException("'/edit ' on line 2 must keep SlashPalettePopup open for parameter completions.");
+            PressKey(window, Key.Tab, KeyModifiers.None);
+            Settle();
+            if (!(studio.CommandInput.Text ?? "").StartsWith("/seed wingfoil-surf\n/edit ", StringComparison.Ordinal) ||
+                studio.CommandInput.Text == "/seed wingfoil-surf\n/edit ")
+                throw new InvalidOperationException($"Tab completion must complete line 2 in-place while keeping line 1: '{studio.CommandInput.Text}'.");
+
+            // 5. Esc stashes draft and Up on empty restores EscStash first, then multi-step Up x2 -> Down x2 walks
+            //    submitted history across Settle() without async TextChanged clobbering history cursor.
+            studio.CommandInput.Text = "unsent brief line 1\nline 2";
+            studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
+            PressKey(window, Key.Escape, KeyModifiers.None);
+            Settle();
+            if (!string.IsNullOrEmpty(studio.CommandInput.Text) || !studio.TerminalHistory.HasEscStash)
+                throw new InvalidOperationException("Esc must clear input and record recoverable EscStash.");
+            PressKey(window, Key.Up, KeyModifiers.None);
+            Settle();
+            if (studio.CommandInput.Text != "unsent brief line 1\nline 2")
+                throw new InvalidOperationException($"Up on empty prompt did not restore EscStash: '{studio.CommandInput.Text}'.");
+
+            // Submit 2 commands via Enter to populate history, then verify Up x2 -> Down x2 across Settle() and Alt+Up from interior line.
+            studio.CommandInput.Text = "first submitted brief";
+            studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
+            PressKey(window, Key.Enter, KeyModifiers.None);
+            Settle();
+            studio.CommandInput.Text = "second submitted brief";
+            studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
+            PressKey(window, Key.Enter, KeyModifiers.None);
+            Settle();
+
+            studio.CommandInput.Text = "live draft";
+            studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
+            Settle();
+            PressKey(window, Key.Up, KeyModifiers.None);
+            Settle();
+            if (studio.CommandInput.Text != "second submitted brief")
+                throw new InvalidOperationException($"First Key.Up expected 'second submitted brief', got '{studio.CommandInput.Text}'.");
+            PressKey(window, Key.Up, KeyModifiers.None);
+            Settle();
+            if (studio.CommandInput.Text != "first submitted brief")
+                throw new InvalidOperationException($"Second Key.Up expected 'first submitted brief', got '{studio.CommandInput.Text}'.");
+            PressKey(window, Key.Down, KeyModifiers.None);
+            Settle();
+            if (studio.CommandInput.Text != "second submitted brief")
+                throw new InvalidOperationException($"First Key.Down expected 'second submitted brief', got '{studio.CommandInput.Text}'.");
+            PressKey(window, Key.Down, KeyModifiers.None);
+            Settle();
+            if (studio.CommandInput.Text != "live draft")
+                throw new InvalidOperationException($"Second Key.Down expected 'live draft' restored, got '{studio.CommandInput.Text}'.");
+
+            // Alt+Up forces history even from interior line of a multi-line draft, and LiveTailRail switches
+            // between focused 3,0,0,0 (PropRailThickness) and unfocused multi-line 1,0,0,0 (HairlineLeft).
+            studio.CommandInput.Text = "line 1\nline 2\nline 3";
+            studio.CommandInput.CaretIndex = "line 1\nli".Length;
+            Settle();
+            if (studio.TailRail.BorderThickness != new Thickness(3, 0, 0, 0))
+                throw new InvalidOperationException($"Focused LiveTailRail expected 3,0,0,0, got {studio.TailRail.BorderThickness}.");
+            studio.Viewport.Focus();
+            Settle();
+            if (studio.TailRail.BorderThickness != new Thickness(1, 0, 0, 0))
+                throw new InvalidOperationException($"Unfocused multi-line LiveTailRail expected 1,0,0,0, got {studio.TailRail.BorderThickness}.");
+            studio.CommandInput.Focus();
+            studio.CommandInput.CaretIndex = "line 1\nli".Length;
+            Settle();
+            PressKey(window, Key.Up, KeyModifiers.Alt);
+            Settle();
+            if (studio.CommandInput.Text != "second submitted brief")
+                throw new InvalidOperationException($"Alt+Up from interior line expected 'second submitted brief', got '{studio.CommandInput.Text}'.");
+
+            // High Contrast WCAG check: selected '/' palette row verb & desc must both resolve to OnSelectionBrush (#000000).
+            var previousTheme = window.RequestedThemeVariant;
+            try
+            {
+                window.RequestedThemeVariant = NativeReviewThemes.HighContrast;
+                studio.CommandInput.Text = "/";
+                studio.CommandInput.CaretIndex = 1;
+                Settle();
+                studio.Measure(new Size(1280, 800));
+                studio.Arrange(new Rect(0, 0, 1280, 800));
+                Settle();
+                var selectedPaletteBtn = studio.StreamScrollViewer.GetVisualDescendants()
+                    .OfType<Button>()
+                    .FirstOrDefault(b => b.Classes.Contains("cli-term-action") && b.Classes.Contains("selected"))
+                    ?? throw new InvalidOperationException("Selected '/' palette row not found under High Contrast.");
+                var verbTb = selectedPaletteBtn.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Classes.Contains("cli-palette-verb"))
+                    ?? throw new InvalidOperationException("Selected palette row missing cli-palette-verb TextBlock.");
+                var descTb = selectedPaletteBtn.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Classes.Contains("pnl-note"))
+                    ?? throw new InvalidOperationException("Selected palette row missing pnl-note description TextBlock.");
+                var expectedOnSel = Avalonia.Media.Color.FromRgb(0, 0, 0);
+                if (verbTb.Foreground is not Avalonia.Media.ISolidColorBrush verbBrush || verbBrush.Color != expectedOnSel)
+                    throw new InvalidOperationException($"High Contrast selected palette verb must use OnSelectionBrush (#000000), got {verbTb.Foreground}.");
+                if (descTb.Foreground is not Avalonia.Media.ISolidColorBrush descBrush || descBrush.Color != expectedOnSel)
+                    throw new InvalidOperationException($"High Contrast selected palette description must use OnSelectionBrush (#000000), got {descTb.Foreground}.");
+            }
+            finally
+            {
+                window.RequestedThemeVariant = previousTheme;
+                studio.CommandInput.Text = "";
+                Settle();
+            }
+
+            // 6. Multi-line plain-English brief stays 1 cohesive turn with preserved newlines.
+            int entriesBeforeBrief = studio.StreamEntries.Count;
+            var briefOutcome = Wait(studio.ExecuteCommandAsync("88 kg rider\n25 kn wave drops"));
+            Settle();
+            if (!briefOutcome.Succeeded || studio.StreamEntries.Count != entriesBeforeBrief + 1 ||
+                !studio.StreamEntries[^1].CommandOrPrompt.Contains('\n'))
+                throw new InvalidOperationException("Multi-line plain-English brief must record exactly 1 cohesive turn with preserved newlines.");
+
+            // 7. Multi-line slash batch executes sequentially and stops fail-fast on refusal; 0 Border.prop-rule dividers.
+            var seedRes = Wait(studio.ExecuteCommandAsync("/seed wingfoil-surf --acknowledge-flagged"));
+            if (!seedRes.Succeeded) throw new InvalidOperationException($"Seed failed: {seedRes.ReceiptLine}");
+            Settle();
+            double spanBeforeFailFast = controller.Estimates?.SpanMeters ?? 0.0;
+            int entriesBeforeBatch = studio.StreamEntries.Count;
+            var batchRes = Wait(studio.ExecuteCommandAsync("# tuning\n/edit washout -0.5deg\n/edit tip 95mm\n/edit span 990mm"));
+            Settle();
+            if (batchRes.Succeeded)
+                throw new InvalidOperationException("Fail-fast batch with /edit tip 95mm must return failure.");
+            if (studio.StreamEntries.Count != entriesBeforeBatch + 2)
+                throw new InvalidOperationException($"Fail-fast batch expected 2 recorded entries (step 1 + refusal 2), got {studio.StreamEntries.Count - entriesBeforeBatch}.");
+            if (Math.Abs((controller.Estimates?.SpanMeters ?? 0.0) - spanBeforeFailFast) > 1e-4)
+                throw new InvalidOperationException("Fail-fast batch must not execute step 3 (/edit span 990mm) after step 2 refused.");
+
+            var propRules = studio.StreamScrollViewer.GetVisualDescendants()
+                .OfType<Border>()
+                .Where(b => b.Classes.Contains("prop-rule"))
+                .ToArray();
+            if (propRules.Length != 0)
+                throw new InvalidOperationException($"Expected 0 Border.prop-rule turn dividers in CLI stream, found {propRules.Length}.");
+
+            // 8. Stage 1 numeric '1' maps to OptionId, and Stage 2 'n' cancels without P3 while 'y' confirms with P3 = Met.
+            var grillRes = Wait(studio.ExecuteCommandAsync("/grill"));
+            if (!grillRes.Succeeded || studio.UxState != StudioUxState.Grilling)
+                throw new InvalidOperationException("Failed to open Stage 1 grilling.");
+            var opt1Res = Wait(studio.ExecuteCommandAsync("1"));
+            if (!opt1Res.Succeeded || studio.StreamEntries[^1].Kind != "grill-choice")
+                throw new InvalidOperationException($"Numeric Stage 1 answer '1' did not resolve option choice: {opt1Res.ReceiptLine}");
+
+            var solveRes = Wait(studio.ExecuteCommandAsync("/solve"));
+            if (!solveRes.Succeeded || studio.UxState != StudioUxState.CfdGrilling)
+                throw new InvalidOperationException("Failed to open Stage 2 grilling.");
+            var ansRes = Wait(studio.ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C"));
+            if (!ansRes.Succeeded || studio.ActiveSimReqStep?.Ready != true)
+                throw new InvalidOperationException("Stage 2 answer did not reach Ready.");
+
+            var declineRes = Wait(studio.ExecuteCommandAsync("n"));
+            if (!declineRes.Succeeded || studio.UxState == StudioUxState.CfdGrilling)
+                throw new InvalidOperationException("Stage 2 'n' must exit CfdGrilling cleanly.");
+            var p3AfterDecline = studio.LatestProofState?.Gates.Single(g => g.GateId == StudioProofGateIds.P3);
+            if (p3AfterDecline is { Status: StudioProofStatus.Met })
+                throw new InvalidOperationException("Stage 2 'n' must not stamp P3 = Met.");
+
+            Wait(studio.ExecuteCommandAsync("/solve"));
+            Wait(studio.ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C"));
+            var confirmRes = Wait(studio.ExecuteCommandAsync("y"));
+            if (!confirmRes.Succeeded)
+                throw new InvalidOperationException($"Stage 2 'y' confirmation failed: {confirmRes.ReceiptLine}");
+            var p3AfterYes = studio.LatestProofState?.Gates.Single(g => g.GateId == StudioProofGateIds.P3);
+            if (p3AfterYes is null || p3AfterYes.Status != StudioProofStatus.Met)
+                throw new InvalidOperationException($"Stage 2 'y' must stamp P3 = Met, got {p3AfterYes?.Status}.");
+        }
+        finally
+        {
+            window.Close();
         }
     }
 

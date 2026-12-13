@@ -69,9 +69,15 @@ public sealed partial class StudioWorkspaceView : UserControl
     [
         new("/seed", "/seed wingfoil-race", "Seed a starting hydrofoil from a discipline preset"),
         new("/edit", "/edit washout -0.6deg", "Edit washout, root thickness, tip corner, area, or span"),
+        new("/edit washout", "/edit washout -0.6deg", "Adjust tip twist washout in degrees"),
+        new("/edit tc", "/edit tc 11.4%", "Set or delta root thickness ratio"),
+        new("/edit tip", "/edit tip 24mm", "Set leading or trailing tip corner radius"),
+        new("/edit area", "/edit area 830cm2", "Rescale projected wing area"),
+        new("/edit span", "/edit span 920mm", "Rescale wing span"),
         new("/grill", "/grill", "Open plain-English design brief questions"),
         new("/solve", "/solve", "Configure and run a 3D OpenFOAM verification solve"),
         new("/slice", "/slice 0.38", "Move the 3D spanwise section plane to a normalized span"),
+        new("/flow", "/flow shear", "Switch 3D flow field (cp, vcrit, shear, wake)"),
         new("/compare", "/compare", "Inspect side-by-side local and 3D CFD comparison rows"),
         new("/verdict", "/verdict", "Open the 3-part assessment verdict and proposed actions"),
         new("/manual", "/manual", "Switch to the full Manual Workbench"),
@@ -130,8 +136,13 @@ public sealed partial class StudioWorkspaceView : UserControl
     private readonly List<StudioStreamEntry> streamEntries = [];
     private readonly List<GrillResolution> stage1History = [];
     private readonly Dictionary<string, StudioLocalEvaluation> localEvalCache = new(StringComparer.Ordinal);
+    private readonly StudioTerminalHistory terminalHistory = new();
     private long localEvalGeneration;
 
+    private IReadOnlyList<StudioSlashPaletteItem> activePaletteMatches = [];
+    private int selectedPaletteIndex;
+    private bool applyingHistoryNavigation;
+    private bool executingStudioMutation;
     private WorkbenchController? controller;
     private FoilReq2Document? activeFoilReq;
     private StudioSimReqGrillStep? activeSimReqStep;
@@ -157,8 +168,14 @@ public sealed partial class StudioWorkspaceView : UserControl
     }
 
     public TextBox CommandInput => CommandInputBox;
+    public ScrollViewer StreamScrollViewer => CliScrollViewer;
+    public Border TailRail => LiveTailRail;
+    public StudioTerminalHistory TerminalHistory => terminalHistory;
     public StudioFlowViewportControl Viewport => FlowViewport;
     public Slider SliceSlider => SliceEtaSlider;
+    public string PromptPrefix => PromptPrefixText.Text ?? "";
+    public string TerminalStatus => TerminalStatusText.Text ?? "";
+    public bool IsJumpTailVisible => JumpTailButton.IsVisible;
 
     // Callback properties (zero C# event declarations — check-event-subscribers.py compliant).
     public Action<StatusReport>? OnStatusReported { get; set; }
@@ -259,7 +276,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         lastObservedSurfaceHash = surfaceHash;
 
         // UX-STU-2: when Manual Workbench mutates the foil while outside Studio, append a 1-line CLI receipt.
-        if (hadPreviousHash && geometryChanged &&
+        if (!executingStudioMutation && hadPreviousHash && geometryChanged &&
             !string.Equals(surfaceHash, lastStudioCommittedHash, StringComparison.Ordinal) &&
             !streamEntries.Any(e => !string.IsNullOrEmpty(shortHash) && (e.HashOrDelta?.Contains(shortHash, StringComparison.Ordinal) ?? false)))
         {
@@ -351,6 +368,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         else if (state == StudioUxState.CfdGrilling)
             RefreshStage2GrillCard();
 
+        UpdatePromptChrome();
         OnUxStateChanged?.Invoke(state);
     }
 
@@ -494,33 +512,50 @@ public sealed partial class StudioWorkspaceView : UserControl
             SetUxState(latestFlowBundle is not null ? StudioUxState.Complete : StudioUxState.Candidate);
     }
 
-    /// <summary>Executes one slash command or plain-English input through the deterministic Studio pipeline.</summary>
+    /// <summary>Executes one slash command, multi-line fail-fast slash batch, or cohesive plain-English brief.</summary>
     public async Task<StudioCommandOutcome> ExecuteCommandAsync(string? rawInput)
     {
-        string text = (rawInput ?? "").Trim();
+        string normalized = (rawInput ?? "").Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
         HideSlashPalette();
-        if (string.IsNullOrEmpty(text))
+        var batchCommands = StudioSlashCommandParser.SplitBatchCommands(normalized);
+        if (batchCommands.Count == 0)
             return new StudioCommandOutcome(false, false, "empty", "Enter a command or plain-English instruction.");
 
         var sw = Stopwatch.StartNew();
 
-        // Plain-English replies while in Stage 1 or Stage 2 grilling
-        if (!text.StartsWith('/'))
+        // Cohesive plain-English brief or Stage 1 / Stage 2 inline reply (single or multi-line).
+        if (batchCommands.Count == 1 && !batchCommands[0].StartsWith('/'))
         {
+            string briefText = batchCommands[0];
             if (UxState == StudioUxState.CfdGrilling)
-                return HandleStage2Answer(text, sw);
+                return HandleStage2Answer(briefText, sw);
             if (UxState == StudioUxState.Grilling)
-                return HandleStage1CustomAnswer(text, sw);
+                return HandleStage1CustomAnswer(briefText, sw);
 
             var plainOutcome = new StudioCommandOutcome(
                 true, false, "prompt",
                 "Recorded design note. Use /seed, /edit, /grill, /solve, /slice, /compare, or /verdict for deterministic actions.");
-            AppendStreamEntry("prompt", text, plainOutcome.ReceiptLine);
-            PersistTurnToEnvelope("prompt", text, plainOutcome.ReceiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+            AppendStreamEntry("prompt", briefText, plainOutcome.ReceiptLine);
+            PersistTurnToEnvelope("prompt", briefText, plainOutcome.ReceiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
             OnCommandExecuted?.Invoke(plainOutcome);
             return plainOutcome;
         }
 
+        // Single slash command or multi-line slash batch: execute sequentially, fail-fast on first refusal.
+        StudioCommandOutcome lastOutcome = new(false, false, "empty", "Enter a command or plain-English instruction.");
+        for (int i = 0; i < batchCommands.Count; i++)
+        {
+            lastOutcome = await ExecuteSingleSlashCommandAsync(batchCommands[i]);
+            if (!lastOutcome.Succeeded)
+                break;
+        }
+
+        return lastOutcome;
+    }
+
+    private async Task<StudioCommandOutcome> ExecuteSingleSlashCommandAsync(string text)
+    {
+        var sw = Stopwatch.StartNew();
         string lowerVerb = text.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0].ToLowerInvariant();
         if (lowerVerb == "/manual")
         {
@@ -615,8 +650,16 @@ public sealed partial class StudioWorkspaceView : UserControl
             OnStatusReported?.Invoke(new StatusReport("Nothing to undo on the active foil."));
             return false;
         }
-        controller.Undo();
-        lastStudioCommittedHash = controller.Inspection?.Authored.Binding.SurfaceHash;
+        executingStudioMutation = true;
+        try
+        {
+            controller.Undo();
+            lastStudioCommittedHash = controller.Inspection?.Authored.Binding.SurfaceHash;
+        }
+        finally
+        {
+            executingStudioMutation = false;
+        }
         SyncFromController();
         OnStatusReported?.Invoke(new StatusReport("Reverted the previous geometry change."));
         return true;
@@ -632,6 +675,13 @@ public sealed partial class StudioWorkspaceView : UserControl
             if (!seen.Add(node)) return;
             if (node is TextBlock tb && !string.IsNullOrWhiteSpace(tb.Text))
                 texts.Add(tb.Text);
+            else if (node is TextBox tbox)
+            {
+                if (!string.IsNullOrWhiteSpace(tbox.Watermark))
+                    texts.Add(tbox.Watermark);
+                if (!string.IsNullOrWhiteSpace(tbox.Text))
+                    texts.Add(tbox.Text);
+            }
             else if (node is Button btn && btn.Content is string bs && !string.IsNullOrWhiteSpace(bs))
                 texts.Add(bs);
             else if (node is ToggleButton tbtn && tbtn.Content is string ts && !string.IsNullOrWhiteSpace(ts))
@@ -665,7 +715,18 @@ public sealed partial class StudioWorkspaceView : UserControl
         setup.SetFlaggedAcknowledged(seed.AcknowledgeFlagged || setup.RequiredFlagged.Count > 0);
         setup.RecomputePreview(notify: false);
 
-        var seedOutcome = setup.SeedDesign();
+        SetupSeedOutcome? seedOutcome;
+        executingStudioMutation = true;
+        try
+        {
+            seedOutcome = setup.SeedDesign();
+            if (seedOutcome is not null)
+                lastStudioCommittedHash = seedOutcome.SurfaceHash;
+        }
+        finally
+        {
+            executingStudioMutation = false;
+        }
         if (seedOutcome is null)
         {
             return new StudioCommandOutcome(
@@ -746,7 +807,18 @@ public sealed partial class StudioWorkspaceView : UserControl
             Disclosures: [],
             Operations: []);
 
-        var commit = await controller.AssistantComponent.ApplyCadPreviewAsync(preview);
+        CommitOutcome commit;
+        executingStudioMutation = true;
+        try
+        {
+            commit = await controller.AssistantComponent.ApplyCadPreviewAsync(preview);
+            if (commit is not CommitOutcome.Refused)
+                lastStudioCommittedHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? candidateHash;
+        }
+        finally
+        {
+            executingStudioMutation = false;
+        }
         if (commit is CommitOutcome.Refused refused)
         {
             return new StudioCommandOutcome(
@@ -774,7 +846,16 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (controller is null || !controller.CanUndo)
             return new StudioCommandOutcome(false, false, "undo", "Nothing to undo on the active foil.", RefusalCode: "DOC-UNDO-EMPTY");
 
-        controller.Undo();
+        executingStudioMutation = true;
+        try
+        {
+            controller.Undo();
+            lastStudioCommittedHash = controller.Inspection?.Authored.Binding.SurfaceHash;
+        }
+        finally
+        {
+            executingStudioMutation = false;
+        }
         string? acceptedId = controller.Inspection?.Authored.Binding.AcceptedId;
         string? hash = controller.Inspection?.Authored.Binding.SurfaceHash;
         return new StudioCommandOutcome(true, true, "undo", "Reverted the previous geometry change.", AcceptedId: acceptedId, SurfaceHash: hash);
@@ -869,18 +950,35 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (activeFoilReq is null)
             activeFoilReq = DefaultFoilReq2.Value;
 
+        string receipt = "Recorded design brief preference.";
+        string entryKind = "grill-answer";
+
         var nextQ = activeFoilReq is not null ? StudioOrchestrator.NextFoilReqQuestion(activeFoilReq, stage1History) : null;
         if (activeFoilReq is not null && nextQ is not null)
         {
-            activeFoilReq = StudioOrchestrator.ResolveFoilReqQuestion(activeFoilReq, nextQ.QuestionId, null, text);
-            stage1History.Add(new GrillResolution(nextQ.QuestionId, "answer", null, text, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
-            RefreshStage1GrillCard();
-            PersistFoilReqVersion(activeFoilReq);
+            string trimmed = text.Trim();
+            if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int choice) &&
+                choice >= 1 && choice <= nextQ.Options.Count)
+            {
+                var chosen = nextQ.Options[choice - 1];
+                activeFoilReq = StudioOrchestrator.ResolveFoilReqQuestion(activeFoilReq, nextQ.QuestionId, chosen.OptionId, null);
+                stage1History.Add(new GrillResolution(nextQ.QuestionId, "answer", chosen.OptionId, null, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
+                RefreshStage1GrillCard();
+                PersistFoilReqVersion(activeFoilReq);
+                entryKind = "grill-choice";
+                receipt = $"Selected option {choice}: {SanitizeUserText(chosen.Label)}.";
+            }
+            else
+            {
+                activeFoilReq = StudioOrchestrator.ResolveFoilReqQuestion(activeFoilReq, nextQ.QuestionId, null, text);
+                stage1History.Add(new GrillResolution(nextQ.QuestionId, "answer", null, text, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
+                RefreshStage1GrillCard();
+                PersistFoilReqVersion(activeFoilReq);
+            }
         }
 
-        string receipt = "Recorded design brief preference.";
-        AppendStreamEntry("grill-answer", text, receipt);
-        PersistTurnToEnvelope("grill-answer", text, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+        AppendStreamEntry(entryKind, text, receipt);
+        PersistTurnToEnvelope(entryKind, text, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
         var outcome = new StudioCommandOutcome(true, false, "grill", receipt);
         OnCommandExecuted?.Invoke(outcome);
         return outcome;
@@ -888,6 +986,25 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private StudioCommandOutcome HandleStage2Answer(string text, Stopwatch sw)
     {
+        string trimmed = text.Trim().ToLowerInvariant();
+        if (trimmed is "y" or "yes" && activeSimReqStep?.Ready == true)
+            return ConfirmSimReqSetup();
+
+        if (trimmed is "n" or "no")
+        {
+            activeSimReqStep = null;
+            string closedReceipt = "Closed simulation setup without launching a run.";
+            AppendStreamEntry("sim-grill", text, closedReceipt);
+            PersistTurnToEnvelope("sim-grill", text, closedReceipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+            SetUxState(latestFlowBundle is not null
+                ? StudioUxState.Complete
+                : (controller?.Inspection is not null ? StudioUxState.Candidate : StudioUxState.Empty));
+            OnStatusReported?.Invoke(new StatusReport(closedReceipt));
+            var closedOutcome = new StudioCommandOutcome(true, false, "solve", closedReceipt);
+            OnCommandExecuted?.Invoke(closedOutcome);
+            return closedOutcome;
+        }
+
         if (activeSimReqStep is null)
         {
             string rev = $"r{Math.Max(1, controller?.CurrentRevisionOrdinal ?? 1)}";
@@ -1165,11 +1282,16 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private void BindStaticDisclosures()
     {
-        // Bind canonical Ruling 329 D1 disclosures from StudioCopy
+        // Bind canonical Ruling 329 D1 disclosures and DESIGN.md section 14 terminal copy from StudioCopy.
         Stage1StiffnessDisclosure.Text = StudioCopy.StiffnessSizingDisclosure;
         ViewportDisclosureText.Text = StudioCopy.StiffnessSizingDisclosure;
         TableStiffnessDisclosure.Text = StudioCopy.StiffnessSizingDisclosure;
         VerdictDisclosureText.Text = StudioCopy.StiffnessInferredCouplingDisclosure;
+        SessionHeaderLeadText.Text = StudioCopy.SessionHeaderLead;
+        CommandInputBox.Watermark = StudioCopy.PromptWatermark;
+        TerminalStatusText.Text = StudioCopy.TerminalStatusIdle;
+        JumpTailButton.Content = StudioCopy.JumpToActivePrompt;
+        RunCommandButton.Content = StudioCopy.RunPromptAction;
     }
 
     private void WireInteractions()
@@ -1216,12 +1338,15 @@ public sealed partial class StudioWorkspaceView : UserControl
             await ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C");
         Stage2ConfirmRunButton.Click += (_, _) => _ = ConfirmSimReqSetup();
 
-        CommandInputBox.TextChanged += (_, _) => UpdateSlashPalette(CommandInputBox.Text);
         CommandInputBox.PropertyChanged += (_, args) =>
         {
             if (args.Property == TextBox.TextProperty)
+                OnCommandInputTextUpdated();
+            else if (args.Property == TextBox.CaretIndexProperty)
                 UpdateSlashPalette(CommandInputBox.Text);
         };
+        CommandInputBox.GotFocus += (_, _) => UpdatePromptChrome();
+        CommandInputBox.LostFocus += (_, _) => UpdatePromptChrome();
         CommandInputBox.AddHandler(InputElement.KeyDownEvent, OnCommandInputKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         CommandInputBox.KeyBindings.Add(new KeyBinding
         {
@@ -1239,6 +1364,9 @@ public sealed partial class StudioWorkspaceView : UserControl
             Command = new DelegateCommand(ExecuteRedoFromInput, () => string.IsNullOrEmpty(CommandInputBox.Text) && (controller?.CanRedo ?? false))
         });
         RunCommandButton.Click += async (_, _) => await SubmitCommandInputAsync();
+        JumpTailButton.Click += (_, _) => ScrollToTailAndFocus();
+        CliScrollViewer.PointerPressed += OnCliScrollViewerPointerPressed;
+        CliScrollViewer.ScrollChanged += (_, _) => UpdateJumpTailVisibility();
 
         CameraIsoButton.Click += (_, _) => SetCameraPreset(StudioCameraPreset.Iso);
         CameraTopButton.Click += (_, _) => SetCameraPreset(StudioCameraPreset.Top);
@@ -1298,6 +1426,98 @@ public sealed partial class StudioWorkspaceView : UserControl
         };
     }
 
+    private void OnCommandInputTextUpdated()
+    {
+        if (!applyingHistoryNavigation)
+            terminalHistory.NotifyUserEdited();
+        UpdateSlashPalette(CommandInputBox.Text);
+        UpdatePromptChrome();
+    }
+
+    private void OnCliScrollViewerPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.Handled) return;
+        for (var v = e.Source as Visual; v is not null && !ReferenceEquals(v, CliScrollViewer); v = v.GetVisualParent())
+        {
+            if (v is Button or ToggleButton or TextBox or Slider or ScrollBar)
+                return;
+        }
+        CommandInputBox.Focus();
+    }
+
+    private void UpdateJumpTailVisibility()
+    {
+        double maxOffsetY = Math.Max(0.0, CliScrollViewer.Extent.Height - CliScrollViewer.Viewport.Height);
+        JumpTailButton.IsVisible = maxOffsetY > 8.0 && (maxOffsetY - CliScrollViewer.Offset.Y) > 24.0;
+    }
+
+    private void ScrollToTailAndFocus()
+    {
+        CliScrollViewer.ScrollToEnd();
+        LiveTailPrompt.BringIntoView();
+        JumpTailButton.IsVisible = false;
+        CommandInputBox.Focus();
+    }
+
+    private void UpdatePromptChrome()
+    {
+        bool hasWing = controller?.Inspection is not null;
+        string revBase = hasWing ? $"r{Math.Max(1, controller!.CurrentRevisionOrdinal)}" : "new";
+        bool isGrilling = UxState is StudioUxState.Grilling or StudioUxState.CfdGrilling;
+        PromptPrefixText.Text = isGrilling ? $"{revBase} ? \u276F" : $"{revBase} \u276F";
+
+        string text = CommandInputBox.Text ?? "";
+        bool isMultiline = text.Contains('\n') || text.Contains('\r');
+        bool isFocused = CommandInputBox.IsFocused;
+        LiveTailRail.Classes.Set("multiline", isMultiline);
+        LiveTailRail.Classes.Set("focused", isFocused);
+
+        if (string.IsNullOrEmpty(text))
+        {
+            TerminalStatusText.Text = StudioCopy.TerminalStatusIdle;
+        }
+        else
+        {
+            int lineCount = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n').Length;
+            TerminalStatusText.Text = StudioCopy.FormatTerminalStatusDraft(lineCount, text.Length);
+        }
+    }
+
+    private void InsertNewlineAtCaret()
+    {
+        string text = CommandInputBox.Text ?? "";
+        int start = Math.Clamp(Math.Min(CommandInputBox.SelectionStart, CommandInputBox.SelectionEnd), 0, text.Length);
+        int end = Math.Clamp(Math.Max(CommandInputBox.SelectionStart, CommandInputBox.SelectionEnd), 0, text.Length);
+        string next = string.Concat(text.AsSpan(0, start), "\n", text.AsSpan(end));
+        CommandInputBox.Text = next;
+        CommandInputBox.SelectionStart = start + 1;
+        CommandInputBox.SelectionEnd = start + 1;
+        CommandInputBox.CaretIndex = start + 1;
+        UpdatePromptChrome();
+    }
+
+    private static bool HasTrailingBackslashBeforeCaret(string text, int caretIndex)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        int idx = Math.Clamp(caretIndex, 0, text.Length) - 1;
+        while (idx >= 0 && text[idx] is ' ' or '\t')
+            idx--;
+        return idx >= 0 && text[idx] == '\\';
+    }
+
+    private static (int Start, int End) GetActiveLineSpan(string text, int caretIndex)
+    {
+        if (string.IsNullOrEmpty(text)) return (0, 0);
+        int clamped = Math.Clamp(caretIndex, 0, text.Length);
+        int start = clamped;
+        while (start > 0 && text[start - 1] != '\n' && text[start - 1] != '\r')
+            start--;
+        int end = clamped;
+        while (end < text.Length && text[end] != '\n' && text[end] != '\r')
+            end++;
+        return (start, end);
+    }
+
     private void OnCommandInputKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Z && e.KeyModifiers == KeyModifiers.Control && string.IsNullOrEmpty(CommandInputBox.Text))
@@ -1310,19 +1530,105 @@ public sealed partial class StudioWorkspaceView : UserControl
             string.IsNullOrEmpty(CommandInputBox.Text) &&
             controller is { CanRedo: true })
         {
-            controller.Redo();
-            SyncFromController();
+            ExecuteRedoFromInput();
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.Escape && SlashPalettePopup.IsVisible)
+
+        if (e.Key == Key.Escape)
         {
-            HideSlashPalette();
+            if (SlashPalettePopup.IsVisible)
+            {
+                HideSlashPalette();
+                e.Handled = true;
+                return;
+            }
+            if (!string.IsNullOrEmpty(CommandInputBox.Text))
+            {
+                applyingHistoryNavigation = true;
+                try
+                {
+                    CommandInputBox.Text = terminalHistory.StashOnEscape(CommandInputBox.Text);
+                    CommandInputBox.CaretIndex = 0;
+                }
+                finally
+                {
+                    applyingHistoryNavigation = false;
+                }
+                UpdatePromptChrome();
+                e.Handled = true;
+            }
+            return;
+        }
+
+        if (e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.None &&
+            SlashPalettePopup.IsVisible && activePaletteMatches.Count > 0)
+        {
+            int idx = Math.Clamp(selectedPaletteIndex, 0, activePaletteMatches.Count - 1);
+            CompleteActiveLineFromPalette(activePaletteMatches[idx]);
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.Enter && !e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+
+        if (e.Key is Key.Up or Key.Down)
         {
+            if (SlashPalettePopup.IsVisible && activePaletteMatches.Count > 0 && !e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+            {
+                int delta = e.Key == Key.Up ? -1 : 1;
+                selectedPaletteIndex = (selectedPaletteIndex + delta + activePaletteMatches.Count) % activePaletteMatches.Count;
+                HighlightSelectedPaletteRow();
+                e.Handled = true;
+                return;
+            }
+
+            if (!e.KeyModifiers.HasFlag(KeyModifiers.Shift) && !e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            {
+                bool forceHistory = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+                var nav = e.Key == Key.Up
+                    ? terminalHistory.NavigatePrevious(CommandInputBox.Text, CommandInputBox.CaretIndex, forceHistory)
+                    : terminalHistory.NavigateNext(CommandInputBox.Text, CommandInputBox.CaretIndex, forceHistory);
+                if (nav.Handled)
+                {
+                    applyingHistoryNavigation = true;
+                    try
+                    {
+                        CommandInputBox.Text = nav.Text;
+                        CommandInputBox.SelectionStart = nav.CaretIndex;
+                        CommandInputBox.SelectionEnd = nav.CaretIndex;
+                        CommandInputBox.CaretIndex = nav.CaretIndex;
+                    }
+                    finally
+                    {
+                        applyingHistoryNavigation = false;
+                    }
+                    UpdateSlashPalette(CommandInputBox.Text);
+                    UpdatePromptChrome();
+                    e.Handled = true;
+                }
+                return;
+            }
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+                return; // Let native AcceptsReturn="True" insert the newline.
+
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+            {
+                InsertNewlineAtCaret();
+                e.Handled = true;
+                return;
+            }
+
+            string currentText = CommandInputBox.Text ?? "";
+            if (HasTrailingBackslashBeforeCaret(currentText, CommandInputBox.CaretIndex))
+            {
+                InsertNewlineAtCaret();
+                e.Handled = true;
+                return;
+            }
+
             e.Handled = true;
             _ = SubmitCommandInputAsync();
         }
@@ -1331,37 +1637,63 @@ public sealed partial class StudioWorkspaceView : UserControl
     private async Task SubmitCommandInputAsync()
     {
         string text = CommandInputBox.Text ?? "";
-        CommandInputBox.Text = "";
+        if (!string.IsNullOrWhiteSpace(text))
+            terminalHistory.RecordSubmitted(text);
+        applyingHistoryNavigation = true;
+        try
+        {
+            CommandInputBox.Text = "";
+            CommandInputBox.CaretIndex = 0;
+        }
+        finally
+        {
+            applyingHistoryNavigation = false;
+        }
         HideSlashPalette();
+        UpdatePromptChrome();
         await ExecuteCommandAsync(text);
+        if (IsVisible)
+            ScrollToTailAndFocus();
     }
 
     private void UpdateSlashPalette(string? input)
     {
-        string query = (input ?? "").Trim();
-        if (!query.StartsWith('/'))
+        string fullText = input ?? "";
+        var (lineStart, lineEnd) = GetActiveLineSpan(fullText, CommandInputBox.CaretIndex);
+        string activeLine = fullText[lineStart..lineEnd];
+        string trimmedStart = activeLine.TrimStart();
+        if (!trimmedStart.StartsWith('/'))
         {
             HideSlashPalette();
             return;
         }
 
-        string token = query.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
-        var matches = SlashCatalog
-            .Where(item => item.Verb.StartsWith(token, StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-        if (matches.Length == 0 || (query.Contains(' ') && matches.Length == 1))
+        bool hasSpace = trimmedStart.Contains(' ');
+        StudioSlashPaletteItem[] matches = hasSpace
+            ? SlashCatalog
+                .Where(item => item.Verb.Contains(' ') &&
+                               item.Verb.StartsWith(trimmedStart, StringComparison.OrdinalIgnoreCase))
+                .ToArray()
+            : SlashCatalog
+                .Where(item => !item.Verb.Contains(' ') &&
+                               item.Verb.StartsWith(trimmedStart, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+
+        if (matches.Length == 0)
         {
             HideSlashPalette();
             return;
         }
+
+        activePaletteMatches = matches;
+        selectedPaletteIndex = 0;
 
         SlashPaletteItems.Children.Clear();
-        foreach (var item in matches)
+        for (int i = 0; i < matches.Length; i++)
         {
+            var item = matches[i];
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
-            var verb = new TextBlock { Text = item.Verb, Classes = { "pnl-head" } };
-            verb.Bind(TextBlock.FontFamilyProperty, this.GetResourceObservable("MonoFontFamily"));
-            verb.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("PrimaryBrush"));
+            var verb = new TextBlock { Text = item.Verb, Classes = { "pnl-head", "cli-palette-verb" } };
             Grid.SetColumn(verb, 0);
 
             var desc = new TextBlock { Text = "  " + item.Summary, Classes = { "pnl-note" }, VerticalAlignment = VerticalAlignment.Center };
@@ -1373,25 +1705,50 @@ public sealed partial class StudioWorkspaceView : UserControl
             var btn = new Button
             {
                 Content = row,
+                Classes = { "cli-term-action" },
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Left
             };
-            btn.Bind(Button.MinHeightProperty, this.GetResourceObservable("CompactTargetSize"));
-            btn.Bind(Button.PaddingProperty, this.GetResourceObservable("ModeBarButtonPadding"));
-            btn.Click += (_, _) =>
-            {
-                CommandInputBox.Text = item.Usage;
-                CommandInputBox.CaretIndex = item.Usage.Length;
-                HideSlashPalette();
-                CommandInputBox.Focus();
-            };
+            if (i == 0) btn.Classes.Add("selected");
+            var captured = item;
+            btn.Click += (_, _) => CompleteActiveLineFromPalette(captured);
             SlashPaletteItems.Children.Add(btn);
         }
 
         SlashPalettePopup.IsVisible = true;
+        SlashPalettePopup.BringIntoView();
     }
 
-    private void HideSlashPalette() => SlashPalettePopup.IsVisible = false;
+    private void HighlightSelectedPaletteRow()
+    {
+        for (int i = 0; i < SlashPaletteItems.Children.Count; i++)
+        {
+            if (SlashPaletteItems.Children[i] is Button btn)
+                btn.Classes.Set("selected", i == selectedPaletteIndex);
+        }
+    }
+
+    private void CompleteActiveLineFromPalette(StudioSlashPaletteItem item)
+    {
+        string fullText = CommandInputBox.Text ?? "";
+        var (lineStart, lineEnd) = GetActiveLineSpan(fullText, CommandInputBox.CaretIndex);
+        string updated = string.Concat(fullText.AsSpan(0, lineStart), item.Usage, fullText.AsSpan(lineEnd));
+        int nextCaret = lineStart + item.Usage.Length;
+        CommandInputBox.Text = updated;
+        CommandInputBox.SelectionStart = nextCaret;
+        CommandInputBox.SelectionEnd = nextCaret;
+        CommandInputBox.CaretIndex = nextCaret;
+        HideSlashPalette();
+        UpdatePromptChrome();
+        CommandInputBox.Focus();
+    }
+
+    private void HideSlashPalette()
+    {
+        SlashPalettePopup.IsVisible = false;
+        activePaletteMatches = [];
+        selectedPaletteIndex = 0;
+    }
 
     private void AppendStreamEntry(
         string kind,
@@ -1424,24 +1781,29 @@ public sealed partial class StudioWorkspaceView : UserControl
             var block = new StackPanel();
             block.Bind(StackPanel.SpacingProperty, this.GetResourceObservable("StackGap1"));
 
-            // User prompt / command line
-            var promptRow = new StackPanel { Orientation = Orientation.Horizontal };
-            promptRow.Bind(StackPanel.SpacingProperty, this.GetResourceObservable("StackGap1"));
-            var glyph = new TextBlock { Text = ">", Classes = { "pnl-head" } };
-            glyph.Bind(TextBlock.FontFamilyProperty, this.GetResourceObservable("MonoFontFamily"));
-            glyph.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("PrimaryBrush"));
+            // User prompt / command line with rN ❯ prefix and preserved multi-line newlines.
+            var promptGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+            string revTag = entry.HashOrDelta is { Length: > 0 } hd && hd.StartsWith('r')
+                ? hd.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]
+                : (controller?.Inspection is not null ? $"r{Math.Max(1, controller.CurrentRevisionOrdinal)}" : "new");
+            var glyph = new TextBlock { Text = $"{revTag} \u276F", Classes = { "cli-prompt-prefix" } };
+            glyph.Bind(TextBlock.MarginProperty, this.GetResourceObservable("GlyphGap"));
+            Grid.SetColumn(glyph, 0);
+
             var cmdText = new TextBlock { Text = entry.CommandOrPrompt, Classes = { "pnl-head" }, TextWrapping = TextWrapping.Wrap };
             cmdText.Bind(TextBlock.FontFamilyProperty, this.GetResourceObservable("MonoFontFamily"));
-            promptRow.Children.Add(glyph);
-            promptRow.Children.Add(cmdText);
-            block.Children.Add(promptRow);
+            Grid.SetColumn(cmdText, 1);
 
-            // 1-line deterministic receipt + hash/delta + inline Undo / Repair
+            promptGrid.Children.Add(glyph);
+            promptGrid.Children.Add(cmdText);
+            block.Children.Add(promptGrid);
+
+            // 1-line deterministic receipt + hash/delta + quiet inline Undo / Repair actions (0 horizontal rules).
             var receiptGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
             var receiptStack = new StackPanel();
             receiptStack.Bind(StackPanel.SpacingProperty, this.GetResourceObservable("StackGap1"));
 
-            var summaryText = new TextBlock { Text = entry.Summary, Classes = { "pnl-note" }, TextWrapping = TextWrapping.Wrap };
+            var summaryText = new TextBlock { Text = "\u25B8 " + entry.Summary, Classes = { "pnl-note" }, TextWrapping = TextWrapping.Wrap };
             if (entry.Kind == "refusal")
                 summaryText.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("WarningBrush"));
             receiptStack.Children.Add(summaryText);
@@ -1461,9 +1823,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
             if (entry.CanUndo)
             {
-                var undoBtn = new Button { Content = "Undo" };
-                undoBtn.Bind(Button.MinHeightProperty, this.GetResourceObservable("CompactTargetSize"));
-                undoBtn.Bind(Button.PaddingProperty, this.GetResourceObservable("ModeBarButtonPadding"));
+                var undoBtn = new Button { Content = "Undo", Classes = { "cli-term-action" } };
                 AutomationProperties.SetName(undoBtn, "Undo geometry change");
                 undoBtn.Click += (_, _) => ExecuteUndo();
                 actionStack.Children.Add(undoBtn);
@@ -1471,9 +1831,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
             if (!string.IsNullOrWhiteSpace(entry.RepairCommand))
             {
-                var repairBtn = new Button { Content = entry.RepairLabel ?? "Apply repair" };
-                repairBtn.Bind(Button.MinHeightProperty, this.GetResourceObservable("CompactTargetSize"));
-                repairBtn.Bind(Button.PaddingProperty, this.GetResourceObservable("ModeBarButtonPadding"));
+                var repairBtn = new Button { Content = entry.RepairLabel ?? "Apply repair", Classes = { "cli-term-action" } };
                 string repairCmd = entry.RepairCommand;
                 repairBtn.Click += async (_, _) => await ExecuteCommandAsync(repairCmd);
                 actionStack.Children.Add(repairBtn);
@@ -1483,9 +1841,6 @@ public sealed partial class StudioWorkspaceView : UserControl
             receiptGrid.Children.Add(actionStack);
             block.Children.Add(receiptGrid);
 
-            var rule = new Border { Classes = { "prop-rule" } };
-            block.Children.Add(rule);
-
             StreamItemsPanel.Children.Add(block);
         }
     }
@@ -1493,6 +1848,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     private void RefreshAllSurfaces()
     {
         ProofSummaryText.Text = latestProofState?.Headline ?? "0 of 5 proof gates settled";
+        UpdatePromptChrome();
         UpdateCameraPresetButtons(FlowViewport.CameraPreset);
         UpdateSliceCardReadout(FlowViewport.SliceEta);
         if (Stage1GrillCard.IsVisible) RefreshStage1GrillCard();
@@ -1579,8 +1935,16 @@ public sealed partial class StudioWorkspaceView : UserControl
     private void ExecuteRedoFromInput()
     {
         if (controller is not { CanRedo: true }) return;
-        controller.Redo();
-        lastStudioCommittedHash = controller.Inspection?.Authored.Binding.SurfaceHash;
+        executingStudioMutation = true;
+        try
+        {
+            controller.Redo();
+            lastStudioCommittedHash = controller.Inspection?.Authored.Binding.SurfaceHash;
+        }
+        finally
+        {
+            executingStudioMutation = false;
+        }
         SyncFromController();
     }
 
@@ -1671,19 +2035,20 @@ public sealed partial class StudioWorkspaceView : UserControl
         Stage1OptionsPanel.Children.Clear();
         if (question is not null)
         {
-            foreach (var opt in question.Options)
+            for (int i = 0; i < question.Options.Count; i++)
             {
+                var opt = question.Options[i];
+                int displayNum = i + 1;
+                string label = SanitizeUserText(opt.Label);
                 var optBtn = new Button
                 {
-                    Content = SanitizeUserText(opt.Label),
+                    Content = $"[{displayNum}] {label}",
+                    Classes = { "cli-term-action" },
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Left
                 };
-                optBtn.Bind(Button.MinHeightProperty, this.GetResourceObservable("CompactTargetSize"));
-                optBtn.Bind(Button.PaddingProperty, this.GetResourceObservable("ModeBarButtonPadding"));
                 string qId = question.QuestionId;
                 string oId = opt.OptionId;
-                string label = SanitizeUserText(opt.Label);
                 optBtn.Click += (_, _) =>
                 {
                     activeFoilReq = StudioOrchestrator.ResolveFoilReqQuestion(activeFoilReq, qId, oId);
@@ -1707,7 +2072,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
 
         Stage2QuestionText.Text = activeSimReqStep.Ready
-            ? "Simulation setup is ready to confirm."
+            ? "Simulation setup is ready to confirm. Type y to confirm or n to close."
             : SanitizeUserText(activeSimReqStep.NextQuestion ?? "Enter simulation speed, trim, depth, and water temperature.");
 
         var d = activeSimReqStep.Draft;
@@ -1904,11 +2269,12 @@ public sealed partial class StudioWorkspaceView : UserControl
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         var left = new TextBlock { Text = $"{label}: {value}", Classes = { "pnl-cell" }, VerticalAlignment = VerticalAlignment.Center };
-        var chip = new Border { Classes = { "prop-chip" }, Child = new TextBlock { Text = provenance } };
+        var tag = new TextBlock { Text = $"[{provenance}]", Classes = { "caption" }, VerticalAlignment = VerticalAlignment.Center };
+        tag.Bind(TextBlock.FontFamilyProperty, this.GetResourceObservable("MonoFontFamily"));
         Grid.SetColumn(left, 0);
-        Grid.SetColumn(chip, 1);
+        Grid.SetColumn(tag, 1);
         grid.Children.Add(left);
-        grid.Children.Add(chip);
+        grid.Children.Add(tag);
         panel.Children.Add(grid);
     }
 

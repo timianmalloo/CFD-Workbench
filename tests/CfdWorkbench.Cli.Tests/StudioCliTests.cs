@@ -18,6 +18,7 @@ internal static class StudioCliTests
     {
         int failures = 0;
         failures += await RunOne("StudioCli_SeedEditRefusalUndoAndInspect_RoundTrips", TestSeedEditRefusalUndoAndInspectAsync);
+        failures += await RunOne("StudioCli_MultiLineExecBatch_ContinuationAndFailFast", TestMultiLineExecBatchAndFailFastAsync);
         failures += await RunOne("StudioCli_ParseFoilReqAndCompileSimReq_M4Clean", TestParseFoilReqAndCompileSimReqAsync);
         failures += await RunOne("StudioCli_OversizeFoilReq_ReturnsExit4DslLimit", TestOversizeFoilReqReturnsExit4Async);
         return failures;
@@ -107,6 +108,69 @@ internal static class StudioCliTests
                 if (string.IsNullOrWhiteSpace(narrativeText) || !Lab01CopyLint.CheckText(narrativeText).Passed || Lab01BannedRegex.IsMatch(narrativeText))
                     throw new Exception($"studio inspect narrative failed LAB-01 check: {narrativeText}");
             }
+        }
+        finally
+        {
+            if (Directory.Exists(workDir)) Directory.Delete(workDir, recursive: true);
+        }
+    }
+
+    private static async Task TestMultiLineExecBatchAndFailFastAsync()
+    {
+        string workDir = TestTemp.NewDirectory("studio-cli-batch-");
+        string projectPath = Path.Combine(workDir, "batch.cfdw.json");
+        try
+        {
+            // 1. Backslash-continued single /seed command succeeds with single-command JSON contract.
+            var outSeed = new StringWriter();
+            string continuedSeed = "/seed wingfoil-surf \\\r\n  --max-span 920mm \\\r\n  --acknowledge-flagged";
+            int exit = await Cli.RunAsync(["studio", "cmd", "new", "--exec", continuedSeed, "--out", projectPath, "--json"], outSeed);
+            if (exit != 0) throw new Exception($"continued seed exited {exit}: {outSeed}");
+            string r1Hash;
+            using (var doc = JsonDocument.Parse(outSeed.ToString()))
+            {
+                var root = doc.RootElement;
+                if (!root.GetProperty("succeeded").GetBoolean()) throw new Exception($"continued seed failed: {outSeed}");
+                r1Hash = root.GetProperty("surfaceHash").GetString()!;
+            }
+
+            // 2. Multi-line batch with # comments executes all valid commands sequentially.
+            var outBatch = new StringWriter();
+            string batchCmds = "# multi-step tuning\n/edit washout -0.6deg\n\n/edit tc 11.4%";
+            exit = await Cli.RunAsync(["studio", "cmd", projectPath, "--exec", batchCmds, "--out", projectPath, "--json"], outBatch);
+            if (exit != 0) throw new Exception($"multi-line batch exited {exit}: {outBatch}");
+            string r2Hash;
+            using (var doc = JsonDocument.Parse(outBatch.ToString()))
+            {
+                var root = doc.RootElement;
+                if (!root.GetProperty("succeeded").GetBoolean()) throw new Exception($"batch failed: {outBatch}");
+                if (root.GetProperty("executedCount").GetInt32() != 2 || root.GetProperty("totalCount").GetInt32() != 2)
+                    throw new Exception($"expected 2/2 executed commands: {outBatch}");
+                r2Hash = root.GetProperty("surfaceHash").GetString()!;
+                if (r2Hash == r1Hash) throw new Exception("batch edits did not change surfaceHash");
+            }
+
+            // 3. Fail-fast batch stops on first refusal (exit 2), never executes step 3, and leaves file untouched.
+            byte[] beforeFailFast = await File.ReadAllBytesAsync(projectPath);
+            var outFailFast = new StringWriter();
+            string failFastBatch = "/edit washout -0.2deg\n/edit tip 95mm\n/edit span 980mm";
+            exit = await Cli.RunAsync(["studio", "cmd", projectPath, "--exec", failFastBatch, "--out", projectPath, "--json"], outFailFast);
+            if (exit != 2) throw new Exception($"expected exit 2 on fail-fast refusal, got {exit}: {outFailFast}");
+            using (var doc = JsonDocument.Parse(outFailFast.ToString()))
+            {
+                var root = doc.RootElement;
+                if (root.GetProperty("succeeded").GetBoolean()) throw new Exception($"fail-fast batch must report succeeded=false: {outFailFast}");
+                if (root.GetProperty("failedIndex").GetInt32() != 1)
+                    throw new Exception($"expected failedIndex=1: {outFailFast}");
+                if (root.GetProperty("executedCount").GetInt32() != 2 || root.GetProperty("totalCount").GetInt32() != 3)
+                    throw new Exception($"fail-fast must stop after step 1 (executedCount=2 of 3): {outFailFast}");
+                string? repair = root.GetProperty("repairCommand").GetString();
+                if (string.IsNullOrWhiteSpace(repair) || !repair.StartsWith("/edit tip ", StringComparison.Ordinal))
+                    throw new Exception($"fail-fast refusal missing repairCommand: {outFailFast}");
+            }
+            byte[] afterFailFast = await File.ReadAllBytesAsync(projectPath);
+            if (!beforeFailFast.AsSpan().SequenceEqual(afterFailFast))
+                throw new Exception("Failed batch must not overwrite --out project file.");
         }
         finally
         {

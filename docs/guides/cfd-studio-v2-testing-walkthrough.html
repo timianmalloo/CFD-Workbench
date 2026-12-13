@@ -674,7 +674,7 @@
                   <div>Updated tip twist to -1.20 deg · r2 · 4a81e0c9 &nbsp;<kbd>Undo</kbd></div>
                 </div>
               </div>
-              <div class="mock-input mono">Describe a change or type / for commands... &nbsp;[Run]</div>
+              <div class="mock-input mono">r2 ❯ Write a multi-line brief or /command (Shift+Enter newline, Enter run)… &nbsp;[↵ Run]</div>
             </div>
             <div class="mock-viewport">
               <div class="mock-hud-top">
@@ -739,7 +739,7 @@ dotnet build CFDWorkbench.slnx -c Release</code><button class="copy-btn" data-co
                 <label class="step-title" for="chk-s1-2">1.2 Launch the desktop application</label>
                 <div class="step-desc">Run the Release desktop executable directly. Live desktop launches enter CFD Studio automatically (<code class="mono">Ruling 328</code>).</div>
                 <div class="cmd-block"><code id="cmd-2">.\src\CfdWorkbench.Desktop\bin\Release\net10.0\CfdWorkbench.Desktop.exe</code><button class="copy-btn" data-copy="cmd-2">Copy</button></div>
-                <div class="expect-box"><strong>Expect:</strong> Window opens straight into <strong>CFD Studio</strong> (not the 7-area dock layout) with keyboard focus placed inside <code class="mono">Studio command input</code> (<code class="mono">Describe a change or type / for commands...</code>).</div>
+                <div class="expect-box"><strong>Expect:</strong> Window opens straight into <strong>CFD Studio</strong> (not the 7-area dock layout) with keyboard focus placed inside the inline borderless <code class="mono">Studio command input</code> (<code class="mono">Write a multi-line brief or /command (Shift+Enter newline, Enter run)…</code>) at the tail of the continuous scroll buffer.</div>
               </div>
             </div>
           </div>
@@ -808,19 +808,19 @@ dotnet build CFDWorkbench.slnx -c Release</code><button class="copy-btn" data-co
       <section class="stage-card" id="stage-3" data-stage="stage-3">
         <div class="stage-header">
           <div>
-            <h2>Stage 3 — Slash-Command Seeding, Geometry Edits & Inline Undo</h2>
-            <p class="stage-sub">Exercise the <code class="mono">/</code> autocomplete palette, deterministic geometry mutations, refusal repairs, and shared Undo.</p>
+            <h2>Stage 3 — Continuous Multi-Line Terminal Prompt, Batch Edits &amp; Undo</h2>
+            <p class="stage-sub">Exercise the inline borderless tail prompt (<code class="mono">rN ❯</code>), multi-line composition (<kbd>Shift+Enter</kbd>, <kbd>Alt+Enter</kbd>, trailing <code class="mono">\</code>), fail-fast slash batching, shell history (<kbd>&uarr;</kbd>/<kbd>&darr;</kbd>, <kbd>Esc</kbd> stash), inline <code class="mono">/</code> &amp; <code class="mono">/edit </code> completion, and shared Undo.</p>
           </div>
-          <span class="chip mono">Proof Gate P2</span>
+          <span class="chip mono">Proof Gate P2 · Rev 2 Terminal</span>
         </div>
         <div class="step-list">
           <div class="step-item" data-step-id="s3-1">
             <div class="step-top">
               <input type="checkbox" id="chk-s3-1" />
               <div class="step-content">
-                <label class="step-title" for="chk-s3-1">3.1 Test the live <code class="mono">/</code> autocomplete palette</label>
-                <div class="step-desc">Type a single <code class="mono">/</code> into the Studio command input box.</div>
-                <div class="expect-box"><strong>Expect:</strong> <code class="mono">SlashPalettePopup</code> appears immediately above the input bar listing <code class="mono">/seed</code>, <code class="mono">/edit</code>, <code class="mono">/grill</code>, <code class="mono">/solve</code>, <code class="mono">/slice</code>, <code class="mono">/flow</code>, <code class="mono">/compare</code>, <code class="mono">/verdict</code>, <code class="mono">/manual</code>, and <code class="mono">/undo</code>. Clicking any row populates the input box.</div>
+                <label class="step-title" for="chk-s3-1">3.1 Test inline <code class="mono">/</code> &amp; <code class="mono">/edit </code> completion and <kbd>Tab</kbd> in-place insertion</label>
+                <div class="step-desc">Click anywhere in the CLI buffer whitespace to focus the inline tail prompt (<code class="mono">new ❯</code>). Type <code class="mono">/</code>, then type <code class="mono">/edit </code> (with a trailing space) and press <kbd>Tab</kbd> (or click a completion row).</div>
+                <div class="expect-box"><strong>Expect:</strong> A de-boxed 3 px left-rail completion list appears inline directly beneath the active prompt (no 4-sided popup box). Typing <code class="mono">/edit </code> filters <code class="mono">washout</code>, <code class="mono">tc</code>, <code class="mono">tip</code>, <code class="mono">area</code>, and <code class="mono">span</code>; <kbd>Tab</kbd> or click completes only the active line in-place without destroying earlier lines or auto-submitting.</div>
               </div>
             </div>
           </div>
@@ -829,10 +829,12 @@ dotnet build CFDWorkbench.slnx -c Release</code><button class="copy-btn" data-co
             <div class="step-top">
               <input type="checkbox" id="chk-s3-2" />
               <div class="step-content">
-                <label class="step-title" for="chk-s3-2">3.2 Seed an explicit parametric race/wave candidate</label>
-                <div class="step-desc">Run a parameterized <code class="mono">/seed</code> command and verify synchronous local VLM + viscous strip + coupled 1D beam evaluation.</div>
-                <div class="cmd-block"><code id="cmd-5">/seed wingfoil-race --max-span 920mm --area 1050cm2 --ar 8.1 --tc 10.2% --rider-kg 88</code><button class="copy-btn" data-copy="cmd-5">Copy</button></div>
-                <div class="expect-box"><strong>Expect:</strong> Stream logs a 1-line receipt with exact span, area (<code class="mono">cm2</code>), AR, revision ordinal, 8-char surface hash, and an inline <strong>Undo</strong> button; the 3D wing and <code class="mono">2g Deflection Ghost</code> render immediately.</div>
+                <label class="step-title" for="chk-s3-2">3.2 Compose a multi-line <code class="mono">\</code>-continued <code class="mono">/seed</code> &amp; check shell history / <kbd>Esc</kbd> stash</label>
+                <div class="step-desc">Use trailing <code class="mono">\</code> + <kbd>Enter</kbd> (or <kbd>Shift+Enter</kbd> / <kbd>Alt+Enter</kbd>) to compose a multi-line <code class="mono">/seed</code> command, verify the live line/char count in the slim bottom terminal status strip, then test <kbd>Esc</kbd> (stashes &amp; clears draft) followed by <kbd>&uarr;</kbd> on an empty prompt to restore the stashed draft before submitting.</div>
+                <div class="cmd-block"><code id="cmd-5">/seed wingfoil-race \
+  --max-span 920mm \
+  --area 1050cm2 --ar 8.1 --tc 10.2% --rider-kg 88</code><button class="copy-btn" data-copy="cmd-5">Copy</button></div>
+                <div class="expect-box"><strong>Expect:</strong> Trailing <code class="mono">\</code> joins lines into one valid <code class="mono">/seed</code> command, logs a borderless <code class="mono">r1 ❯</code> turn with a 1-line <code class="mono">▸</code> receipt (exact span, area, AR, revision ordinal, 8-char surface hash, and inline <strong>Undo</strong>; zero horizontal divider lines), renders the 3D wing + <code class="mono">2g Deflection Ghost</code>, and records the command into line-aware <kbd>&uarr;</kbd>/<kbd>&darr;</kbd> (<kbd>Alt+&uarr;</kbd>/<kbd>&darr;</kbd> from interior lines) history.</div>
               </div>
             </div>
           </div>
@@ -841,12 +843,13 @@ dotnet build CFDWorkbench.slnx -c Release</code><button class="copy-btn" data-co
             <div class="step-top">
               <input type="checkbox" id="chk-s3-3" />
               <div class="step-content">
-                <label class="step-title" for="chk-s3-3">3.3 Mutate washout, root thickness, and span via <code class="mono">/edit</code> and <code class="mono">/tweak</code></label>
-                <div class="step-desc">Run these three deterministic geometry edits one by one and watch the revision chip (<code class="mono">r2</code>, <code class="mono">r3</code>, <code class="mono">r4</code>) and 3D loft update live.</div>
-                <div class="cmd-block"><code id="cmd-6">/edit washout -1.2deg</code><button class="copy-btn" data-copy="cmd-6">Copy</button></div>
-                <div class="cmd-block"><code id="cmd-7">/edit tc 9.6%</code><button class="copy-btn" data-copy="cmd-7">Copy</button></div>
-                <div class="cmd-block"><code id="cmd-8">/edit span 940mm --rail trailing</code><button class="copy-btn" data-copy="cmd-8">Copy</button></div>
-                <div class="expect-box"><strong>Expect:</strong> Each edit commits atomically through <code class="mono">AuthoringSession</code>, changes local <code class="mono">Cl</code> / <code class="mono">L/D</code> / <code class="mono">V_crit</code> and thinner-root beam deflection, and prints a 1-line receipt with its new surface hash.</div>
+                <label class="step-title" for="chk-s3-3">3.3 Run a multi-line fail-fast <code class="mono">/edit</code> batch (with <code class="mono">#</code> comments) &amp; plain-English brief</label>
+                <div class="step-desc">Paste or compose a multi-line slash batch using <kbd>Shift+Enter</kbd> (and also test an infeasible step like <code class="mono">/edit tip 95mm</code> in the middle of a batch to confirm fail-fast stops subsequent commands).</div>
+                <div class="cmd-block"><code id="cmd-6"># Wave 920 deterministic batch
+/edit washout -1.2deg
+/edit tc 9.6%
+/edit span 940mm --rail trailing</code><button class="copy-btn" data-copy="cmd-6">Copy</button></div>
+                <div class="expect-box"><strong>Expect:</strong> Comments (<code class="mono">#</code>) and blank lines are skipped; valid commands execute sequentially through <code class="mono">AuthoringSession</code> updating <code class="mono">r2</code>–<code class="mono">r4</code> and the 3D loft, while any refusal stops the batch fail-fast with a feasible repair action. Multi-line plain-English briefs (without leading <code class="mono">/</code>) stay one cohesive turn with preserved newlines; numeric <code class="mono">1..N</code> answers Stage 1 and <code class="mono">y</code>/<code class="mono">n</code> confirms or closes Stage 2.</div>
               </div>
             </div>
           </div>
@@ -855,9 +858,9 @@ dotnet build CFDWorkbench.slnx -c Release</code><button class="copy-btn" data-co
             <div class="step-top">
               <input type="checkbox" id="chk-s3-4" />
               <div class="step-content">
-                <label class="step-title" for="chk-s3-4">3.4 Test inline receipt <kbd>Undo</kbd> and <kbd>Ctrl+Z</kbd> with empty input</label>
-                <div class="step-desc">Click <strong>Undo</strong> on the latest receipt, then make sure <code class="mono">Studio command input</code> is empty and press <kbd>Ctrl</kbd>+<kbd>Z</kbd> (and <kbd>Ctrl</kbd>+<kbd>Y</kbd> to redo).</div>
-                <div class="expect-box"><strong>Expect:</strong> When <code class="mono">CommandInput</code> is empty, <kbd>Ctrl</kbd>+<kbd>Z</kbd> routes to document undo (not empty TextBox undo!), reverting the wing hash back step-by-step. (<code class="mono">/undo</code> works identically.)</div>
+                <label class="step-title" for="chk-s3-4">3.4 Test inline receipt <kbd>Undo</kbd>, <kbd>Ctrl+Z</kbd>, and <code class="mono">↓ Active prompt</code> jump</label>
+                <div class="step-desc">Click <strong>Undo</strong> on the latest receipt, then ensure <code class="mono">Studio command input</code> is empty and press <kbd>Ctrl</kbd>+<kbd>Z</kbd> (and <kbd>Ctrl</kbd>+<kbd>Y</kbd> to redo). Scroll up in a long transcript to verify <code class="mono">↓ Active prompt</code> appears in the bottom status strip.</div>
+                <div class="expect-box"><strong>Expect:</strong> When <code class="mono">CommandInput</code> is empty, <kbd>Ctrl</kbd>+<kbd>Z</kbd> routes to document undo (not empty TextBox undo!), reverting the wing hash step-by-step (<code class="mono">/undo</code> works identically), and clicking <code class="mono">↓ Active prompt</code> scrolls back to the live tail cursor.</div>
               </div>
             </div>
           </div>
@@ -1211,6 +1214,21 @@ python tools/check-docs.py</code><button class="copy-btn" data-copy="cmd-18">Cop
             </tr>
           </thead>
           <tbody>
+            <tr>
+              <td><kbd>Shift</kbd>+<kbd>Enter</kbd> / <kbd>Alt</kbd>+<kbd>Enter</kbd> / <code class="mono">\</code>+<kbd>Enter</kbd></td>
+              <td>Studio Prompt</td>
+              <td>Insert a newline in the inline multi-line terminal prompt without submitting (unmodified <kbd>Enter</kbd> runs).</td>
+            </tr>
+            <tr>
+              <td><kbd>&uarr;</kbd> / <kbd>&darr;</kbd> (<kbd>Alt</kbd>+<kbd>&uarr;</kbd>/<kbd>&darr;</kbd>) &amp; <kbd>Esc</kbd></td>
+              <td>Studio Prompt</td>
+              <td>Walk shell command history on first/last line (or any line with <kbd>Alt</kbd>); <kbd>Esc</kbd> closes <code class="mono">/</code> palette or stashes draft for <kbd>&uarr;</kbd> restore.</td>
+            </tr>
+            <tr>
+              <td><kbd>Tab</kbd> (when <code class="mono">/</code> palette open)</td>
+              <td>Studio Prompt</td>
+              <td>Complete the active slash line in-place (preserving earlier lines in a multi-line draft).</td>
+            </tr>
             <tr>
               <td><kbd>Ctrl</kbd> + <kbd>\</kbd></td>
               <td>Global Window</td>

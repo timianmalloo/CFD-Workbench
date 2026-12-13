@@ -87,6 +87,108 @@ public static class StudioSlashCommandParser
     public const string SyntaxErrorCode = "STU-CMD-SYNTAX";
     public const string RangeErrorCode = "STU-CMD-RANGE";
 
+    /// <summary>
+    /// Splits multi-line terminal input into logical command units:
+    /// normalizes CRLF, joins trailing-<c>\</c> line continuations, skips blank and <c>#</c> comment lines
+    /// inside slash-command blocks, and keeps multi-line plain-English briefs (where the first non-blank,
+    /// non-<c>#</c> line does not start with <c>/</c>) as a single cohesive brief.
+    /// </summary>
+    public static IReadOnlyList<string> SplitBatchCommands(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+            return [];
+
+        string normalized = input.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        string[] rawLines = normalized.Split('\n');
+
+        string? firstMeaningful = null;
+        foreach (string line in rawLines)
+        {
+            string trimmed = line.Trim();
+            if (trimmed.Length == 0 || trimmed.StartsWith('#'))
+                continue;
+            firstMeaningful = trimmed;
+            break;
+        }
+
+        if (firstMeaningful is null)
+            return [];
+
+        // Cohesive plain-English brief (single or multi-line): never shatter into N turns.
+        if (!firstMeaningful.StartsWith('/'))
+            return [normalized.Trim()];
+
+        var commands = new List<string>();
+        var current = new StringBuilder();
+        bool continuing = false;
+
+        foreach (string rawLine in rawLines)
+        {
+            string trimmed = rawLine.Trim();
+            if (trimmed.Length == 0)
+            {
+                if (continuing && current.Length > 0)
+                {
+                    commands.Add(current.ToString().Trim());
+                    current.Clear();
+                    continuing = false;
+                }
+                continue;
+            }
+
+            if (trimmed.StartsWith('#'))
+                continue;
+
+            bool hasContinuation = trimmed.EndsWith('\\');
+            string piece = hasContinuation ? trimmed[..^1].TrimEnd() : trimmed;
+            if (piece.Length > 0)
+            {
+                if (current.Length > 0)
+                    current.Append(' ');
+                current.Append(piece);
+            }
+
+            if (hasContinuation)
+            {
+                continuing = true;
+            }
+            else
+            {
+                if (current.Length > 0)
+                {
+                    commands.Add(current.ToString().Trim());
+                    current.Clear();
+                }
+                continuing = false;
+            }
+        }
+
+        if (current.Length > 0)
+            commands.Add(current.ToString().Trim());
+
+        return commands;
+    }
+
+    /// <summary>Returns true when the first non-blank, non-<c>#</c> line begins with <c>/</c>.</summary>
+    public static bool IsSlashBatch(string? input)
+    {
+        var commands = SplitBatchCommands(input);
+        return commands.Count > 0 && commands[0].StartsWith('/');
+    }
+
+    /// <summary>Splits and parses every logical command in a single- or multi-line slash batch.</summary>
+    public static IReadOnlyList<StudioCommandParseResult> ParseBatch(string? input)
+    {
+        var commands = SplitBatchCommands(input);
+        if (commands.Count == 0)
+            return [];
+
+        var results = new StudioCommandParseResult[commands.Count];
+        for (int i = 0; i < commands.Count; i++)
+            results[i] = Parse(commands[i]);
+        return results;
+    }
+
     public static StudioCommandParseResult Parse(string? input)
     {
         if (string.IsNullOrWhiteSpace(input))
