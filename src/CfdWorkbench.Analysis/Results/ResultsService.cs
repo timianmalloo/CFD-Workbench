@@ -452,9 +452,10 @@ public static class ResultsService
         else if (admitted && run.ResidualSummary is { } rs2)
         {
             string flag = converged ?? (rs2.CriterionMet ? "MeshGateNotMet" : "ResidualNotMet");
-            tableEntries.Add(("wing CL", rs2.ClWindowMean, null, flag));
-            tableEntries.Add(("wing CD", rs2.CdWindowMean, null, flag));
-            tableEntries.Add(("wing CM", rs2.CmWindowMean, null, flag));
+            var (cl, cd, cm) = run.Section is null ? ("wing CL", "wing CD", "wing CM") : ("section Cl", "section Cd", "section Cm");
+            tableEntries.Add((cl, rs2.ClWindowMean, null, flag));
+            tableEntries.Add((cd, rs2.CdWindowMean, null, flag));
+            tableEntries.Add((cm, rs2.CmWindowMean, null, flag));
         }
         else
         {

@@ -299,15 +299,12 @@ internal static class CfdRunVerb
     private static int? Count(string text) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int v) && v > 0 ? v : null;
 
-    /// <summary>The run's case: the emit model with the wing bounds read from the STL the pipeline stages, and the valid-case mesh.</summary>
+    /// <summary>The run's case (<see cref="CfdCaseModels.WingRun"/>) on the named mesher's mesh, and the STL it stages.</summary>
     private static (TypedCaseModel Model, StlExportResult Stl) BuildRunModel(AuthoringSession session, double alphaDeg, double speedMs, MeshGenerator mesher)
     {
         var stl = CfdCasePipelineService.BuildWingStl(session);
-        var c = StlExport.Check(stl.Bytes);
-        var bounds = new WingBounds(c.MinXMm / 1000.0, c.MaxXMm / 1000.0, c.MinYMm / 1000.0, c.MaxYMm / 1000.0, c.MinZMm / 1000.0, c.MaxZMm / 1000.0);
-        var mesh = mesher == MeshGenerator.Structured ? CfdCaseModels.StructuredMesh : ValidCaseMesh with { Mesher = mesher };
-        var model = BuildModelFromSession(session, CfdBackendKind.OpenFoamEsi, alphaDeg, speedMs) with { Bounds = bounds, Mesh = mesh };
-        return (model, stl);
+        var (op, water) = Conditions(alphaDeg, speedMs);
+        return (CfdCaseModels.WingRun(session, op, water, mesher == MeshGenerator.Structured ? null : ValidCaseMesh with { Mesher = mesher }), stl);
     }
 
     /// <summary>The 2D-section case (Ruling 317) of the named station, built by <see cref="CfdCaseModels.Section"/>.</summary>

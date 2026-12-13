@@ -3920,3 +3920,32 @@ not added to every-push checks. This register remains an always-loaded control.
   - **Sweep:** the FR-075 comments, design text and backlog row were rewritten with the number of histories; `docs/proof` and
     `docs/design` were searched: their other percentages are shares of a mesh's faces, not rates over samples.
   - **Control (rung: review):** the CFD lens re-ran the scripts. Nothing automated catches this class.
+
+## 2026-12-13 round - the 3D wing from the app (docs/proof/w6f-wing-from-product)
+
+- **GUARD-ON-MOST-PATHS: a question put on the known ways out, not on the exit.** Leaving the foil during a CFD run was guarded at close, new,
+  example and open; Accept IDs reaches the same `Adopt` and had no guard, so the run would have solved on for hours with nowhere to
+  record. The unsaved-changes question had the same hole before.
+  - **Signature:** a precondition repeated at each caller of one state change; a new caller compiles without it.
+  - **Sweep:** every caller of `Adopt`, `CloseFoil` and `Dispose` in `WorkbenchController` was read: Accept IDs was the only one unasked.
+  - **Control (rung: automated check):** `RunFromProduct_AcceptIdsWhileRunning_AsksFirst` (red without the guard), and the state change
+    itself now cancels the runs, so a missed path costs the run but leaves no solver behind.
+- **CANCEL-AS-EXCEPTION: an in-process step reports a cancel by throwing where its siblings return a result.** Every solver app is a process, and a
+  killed one comes back as a cancelled result, which the pipeline records. The structured mesh is built in this process, so Cancel
+  threw past the pipeline and the run left no record. Nobody saw it while only tests and the command line used that mesher.
+  - **Signature:** `OperationCanceledException` reaching a caller that branches on a `Cancelled` field; a test stub that throws on cancel.
+  - **Sweep:** `ICfdRunSubstrate.ExecuteStepAsync` is the one place the steps return through, and now turns it into the result for all.
+  - **Control (rung: automated check):** `CfdSubstrate_MeshStep_Structured_CancelWhileBuilding_IsACancelledStep`, and the live check
+    cancels a real 16-rank solve.
+- **REFERENCE-RUN-OUTDATED: an acceptance limit taken from a run the product can no longer make.** The live check compared the app's wing run with
+  78ea94dc, an older mesh revision under an older stop rule, within 1 %. The known offset was 0.4 %, and doubling the far field moves
+  Cl by 0.06 %, so the limit would have passed a wrong domain.
+  - **Signature:** a reference constant with no mesh revision or stop rule beside it; a limit borrowed from another question.
+  - **Sweep:** `CfdSectionReferences` keys its reference on the case recipe (CFD lens C2), so it fails closed; no other live check holds one.
+  - **Control (rung: review):** the CFD lens found it and set the limits before the run ended. The check now names the run, its mesh and
+    why the limits are what they are.
+- **LIMIT-SHOWN-NOT-APPLIED: a card that prints a limit the gate dropped.** Ruling 315 made the cell determinant report-only; the mesh card still said
+  "limit >= 0.001" beside "Passed", and printed every wing mesh's 1e-10 as 0.000.
+  - **Signature:** a threshold typed into display text instead of read from the gate.
+  - **Sweep:** the card's other three limits (70 degrees, 4, 20) match `MeshGateEvaluator`'s constants today; they are still typed.
+  - **Control (rung: automated check):** `RunArea_MeshCard_DeterminantIsNotALimit_ListNamesTheCase`.

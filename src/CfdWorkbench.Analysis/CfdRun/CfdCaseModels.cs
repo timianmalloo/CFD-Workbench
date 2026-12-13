@@ -61,6 +61,20 @@ public static class CfdCaseModels
     }
 
     /// <summary>
+    /// The 3D wing case the product runs: <see cref="Wing"/> with the wing bounds read from the STL the pipeline stages, on
+    /// <paramref name="mesh"/> or, by default, the mesh that passes the gate (<see cref="StructuredMesh"/>, FR-057).
+    /// </summary>
+    public static TypedCaseModel WingRun(AuthoringSession session, OperatingPoint op, WaterRecord water, MeshSettings? mesh = null)
+    {
+        var c = StlExport.Check(CfdCasePipelineService.BuildWingStl(session).Bytes);
+        return Wing(session, CfdBackendKind.OpenFoamEsi, op, water) with
+        {
+            Bounds = new WingBounds(c.MinXMm / 1000.0, c.MaxXMm / 1000.0, c.MinYMm / 1000.0, c.MaxYMm / 1000.0, c.MinZMm / 1000.0, c.MaxZMm / 1000.0),
+            Mesh = mesh ?? StructuredMesh
+        };
+    }
+
+    /// <summary>
     /// The 2D-section case (Ruling 317) of authored station <paramref name="station"/>: the station's .dat section
     /// (<see cref="CfdCasePipelineService.BuildSection"/>), its own reference (Aref = chord x depth, lRef = chord), bounds from
     /// the section, the section mesh on the C-grid, and up to <see cref="SectionMaxIterations"/> SIMPLE iterations.

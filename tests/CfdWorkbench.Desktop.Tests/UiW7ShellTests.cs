@@ -131,6 +131,27 @@ public static class UiW7ShellTests
                 Settle(window);
                 DesktopChecks.PumpToCompletion(pending, "unsaved close", TimeSpan.FromSeconds(5));
             }
+
+            // 5. The "a CFD run is in progress" question at 200% scale; closing it keeps the run.
+            var stopRun = (Task<bool>)typeof(MainWindow).GetMethod("StopRunDialogAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null)!;
+            modal = window.OwnedWindows.SingleOrDefault()
+                ?? throw new InvalidOperationException("StopRunDialog did not open");
+            try
+            {
+                modal.FontSize = 28;
+                Settle(modal);
+                AssertModalLayout("StopRunDialog", modal, 700);
+                var safe = modal.GetVisualDescendants().OfType<Button>().Single(b => b.IsDefault && b.IsCancel);
+                if (!Equals(safe.Content, CfdWorkbench.Desktop.CfdRun.RunCopy.KeepRunningButton))
+                    throw new InvalidOperationException($"Enter and Escape choose '{safe.Content}', not the safe answer");
+            }
+            finally
+            {
+                modal.Close();
+                Settle(window);
+                DesktopChecks.PumpToCompletion(stopRun, "stop-run close", TimeSpan.FromSeconds(5));
+            }
+            if (stopRun.Result) throw new InvalidOperationException("Closing the question stopped the run");
         }
         finally
         {

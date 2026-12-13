@@ -369,6 +369,16 @@ others += _non_build_cs(ROOT / &quot;src/CfdWorkbench.Core&quot;)</code></pre>
 <p>and resume at <code>Readiness → Solving</code> (<code>startFrom latestTime</code>). Corrupted or unvalidated checkpoints fail closed with <code>CFD-CHECKPOINT-INVALID</code> and offer clean <code>Retry sample</code>.</p>
 <ul><li><strong>App-quit recovery (F7 node `S3`):</strong> On relaunch, <code>ScanOrphansAsync</code> checks any non-terminal <code>CfdRunRecord</code>; dead</li></ul>
 <p>processes close as <code>Failed(&quot;CFD-INTERRUPTED&quot;, ...)</code> with checkpoint inspection offered.</p>
+<ul><li><strong>The app&#x27;s two cases (2026-12-13).</strong> <code>CfdCaseRun</code> is the one path from the app: the root 2D section, or the 3D half wing on the</li></ul>
+<p>structured mesh, built by the same <code>CfdCaseModels</code> builders the command line calls. A Retry is the prior run&#x27;s case; when the foil, the mesh or the stop limits have changed, so that the rebuilt case has another run key, it is refused (<code>CFD-RETRY-CHANGED</code>).</p>
+<ul><li><strong>What a running case reports.</strong> <code>CfdCasePipelineService</code> takes an <code>IProgress&lt;CfdRunProgress&gt;</code>: every state change, the case</li></ul>
+<p>folder once staged, and while it solves the last complete row of the newest <code>forceCoeffs</code> file, read every 2 s without holding the file. These values are never stored; the record comes from the harvester alone.</p>
+<ul><li><strong>Kept awake.</strong> The pipeline holds a Windows display-required power request (<code>StayAwake</code>) from start to record. On a Modern</li></ul>
+<p>Standby laptop the idle timeout suspends WSL with the display, and a system-required request does not stop that. Closing the lid still suspends the solve.</p>
+<ul><li><strong>Leaving the foil.</strong> A run&#x27;s record goes into the open foil. Closing the window, closing the foil, opening another and accepting a</li></ul>
+<p>candidate&#x27;s IDs ask first; Stop cancels every run at once and waits for each record. Where the session goes without the question (the controller&#x27;s own adopt, close and dispose), the runs are cancelled.</p>
+<ul><li><strong>Cancel during the mesh step.</strong> The structured mesh is built, written and read back in this process, so a cancel arrives as an</li></ul>
+<p>exception; the substrate returns a cancelled step, as for a killed solver, and the run is recorded as Cancelled.</p>
 <h3>7.3 Offline key-free <code>AI-01</code> / <code>AI-11</code> Run slots &amp; CLI (<code>cfd-run</code>)</h3>
 <ul><li><strong>`Explain this failure` (offline key-free):</strong> Deterministic cause mapper in <code>CfdRunProjection</code> reading the run&#x27;s</li></ul>
 <p><code>Failed</code> code, <code>MeshGateResult.Failures</code>, and redacted 4 kB log excerpt, citing exact excerpt line numbers (no network call, no API key required; live LLM synthesis deferred to Wave 11).</p>

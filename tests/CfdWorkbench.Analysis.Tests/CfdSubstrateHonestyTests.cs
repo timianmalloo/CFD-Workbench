@@ -31,6 +31,7 @@ internal static class CfdSubstrateHonestyTests
         Check("CfdSubstrate_MeshStep_CfMesh_TerminatedAtExitZero_IsAFailedMesh", MeshStepCfMeshTerminated);
         Check("CfdSubstrate_MeshStep_Gmsh_GmshThenGmshToFoamThenPatchTypesThenCheckMesh", MeshStepGmsh);
         Check("CfdSubstrate_MeshStep_Structured_NoMesherApp_UnstagedFoilFailsWithoutCheckMesh", MeshStepStructuredUnstaged);
+        Check("CfdSubstrate_MeshStep_Structured_CancelWhileBuilding_IsACancelledStep", MeshStepStructuredCancelled);
         Check("CfdSubstrate_Solve_Structured_DecomposeThenMpirunSixteenThenReconstruct", SolveStructuredParallel);
         Check("CfdSubstrate_Pipeline_Section2D_StagesProductDatAndSectionSurface", StagesSection);
         Check("CfdSubstrate_MeshStep_Section2D_BlockMeshOnlyThenCheckMesh", MeshStepSection);
@@ -402,6 +403,29 @@ internal static class CfdSubstrateHonestyTests
             Equal(true, r.ExitCode != 0 && r.FailureReason?.Contains(StructuredCase.FoilPath, StringComparison.Ordinal) == true,
                 $"an unstaged .foil fails the step by name: {r.FailureReason}");
             Equal(0, seen.Count, "no app ran (no mesher app, no checkMesh)");
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    /// <summary>The mesh is built in this process, so a cancel ends it by exception; the step reports it as a killed app's is reported,
+    /// or the pipeline would end the run with no record.</summary>
+    private static void MeshStepStructuredCancelled()
+    {
+        string root = NewRoot("structc");
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = StructuredModel(session);
+            int ran = 0;
+            var substrate = new LocalCfdRunSubstrate(root, new ScriptedRunner(_ => { ran++; return new ProcessRunResult(0, "End\n", "", false, false, 5); }), SetupOs.Windows, Distro);
+            var stage = substrate.StageCaseAsync(model, OpenFoamCaseEmitter.EmitCaseFiles(model),
+                new Dictionary<string, byte[]>(StringComparer.Ordinal) { [StructuredCase.FoilPath] = session.Snapshot().Source }, CancellationToken.None).GetAwaiter().GetResult();
+            using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+            var r = substrate.ExecuteStepAsync(new SubstrateStepRequest(model.ComputeCaseKey(), stage.CaseDirectory, stage.HomeDirectory,
+                CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Mesh), cancel.Token).GetAwaiter().GetResult();
+            Equal(true, r.Cancelled && r.ExitCode != 0, $"cancelled {r.Cancelled}, exit {r.ExitCode}");
+            Equal(0, ran, "checkMesh did not run on a half-built mesh");
+            Equal(true, r.DurationMs < 5000, $"the build stops inside the Cancel limit ({r.DurationMs} ms)");
         }
         finally { DeleteRoot(root); }
     }

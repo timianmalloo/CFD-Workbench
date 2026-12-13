@@ -17,6 +17,7 @@ internal static class StructuredWingMeshTests
         Check("StructuredCase_Dict_RoundTripsFirstLayerAndDomain_MissingValueRefused", DictRoundTrip);
         Check("OpenFoamEmitter_Structured_MeshDictAndDecomposePar_NoMesherDicts_LintClean", Emitter);
         Check("SolverLauncher_MpiRun_ThroughOpenFoamWrapper", Launcher);
+        Check("StructuredWingMesh_Write_StopsInsideAFile_WhenCancelled", WriteCancelled);
         Check("StructuredWingMesh_Example_PassesCheckMeshGeometryLimits_OpenFoamDefinitions", () => Quality(null));
         Check("StructuredWingMeshRefined_1_15_PassesCheckMeshGeometryLimits", () => Quality(1.15));
         Check("StructuredWingMeshRefined_1_3225_PassesCheckMeshGeometryLimits", () => Quality(1.3225));
@@ -146,6 +147,23 @@ internal static class StructuredWingMeshTests
         var args = cmd.Arguments.ToList();
         int at = args.IndexOf("/usr/bin/openfoam2512");
         True(at > 0 && args[at + 1] == "mpirun" && args[at + 2] == "--allow-run-as-root", $"mpirun through the wrapper: {string.Join(' ', args)}");
+    }
+
+    /// <summary>The real faces file takes seconds to write, so a cancel is seen inside a file, not only between files.</summary>
+    private static void WriteCancelled()
+    {
+        var mesh = new StructuredWingMeshData
+        {
+            X = new double[500_000], Y = new double[500_000], Z = new double[500_000], FaceStart = [0], FaceNodes = [], Owner = [], Neighbour = [],
+            Patches = [], Cells = 0, WingStations = 0, Stations = 0, WallNodesPerSection = 0, TipChordMeters = 0,
+            CellColumn = [], RadialCells = 0, CoreColumnStart = 0, CoreCells = 0
+        };
+        using var cancel = new CancellationTokenSource();
+        var written = new StringWriter();
+        bool stopped = false;
+        try { StructuredWingMesh.Write(mesh, _ => { cancel.Cancel(); return written; }, cancel.Token); }
+        catch (OperationCanceledException) { stopped = true; }
+        True(stopped && written.GetStringBuilder().Length < 1_000_000, $"stopped {stopped} after {written.GetStringBuilder().Length} characters of about 4,000,000");
     }
 
     private static void Quality(double? refinement)

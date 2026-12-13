@@ -762,8 +762,11 @@ public static class StructuredWingMesh
         return poly;
     }
 
+    /// <summary>Rows of a mesh file written between two looks at the cancellation token.</summary>
+    private const int CancelRows = 65_536;
+
     /// <summary>The polyMesh files as text (ASCII, OpenFOAM v2512), written to <paramref name="open"/>(name) one file at a time.</summary>
-    public static void Write(StructuredWingMeshData mesh, Func<string, TextWriter> open)
+    public static void Write(StructuredWingMeshData mesh, Func<string, TextWriter> open, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(open);
@@ -775,6 +778,7 @@ public static class StructuredWingMesh
             w.Write(mesh.Points.ToString(inv)); w.Write("\n(\n");
             for (int i = 0; i < mesh.Points; i++)
             {
+                if (i % CancelRows == 0) cancellation.ThrowIfCancellationRequested();
                 w.Write('('); w.Write(mesh.X[i].ToString("R", inv)); w.Write(' ');
                 w.Write(mesh.Y[i].ToString("R", inv)); w.Write(' ');
                 w.Write(mesh.Z[i].ToString("R", inv)); w.Write(")\n");
@@ -788,6 +792,7 @@ public static class StructuredWingMesh
             w.Write(mesh.Faces.ToString(inv)); w.Write("\n(\n");
             for (int f = 0; f < mesh.Faces; f++)
             {
+                if (f % CancelRows == 0) cancellation.ThrowIfCancellationRequested();
                 int s = mesh.FaceStart[f], e = mesh.FaceStart[f + 1];
                 w.Write((e - s).ToString(inv)); w.Write('(');
                 for (int i = s; i < e; i++) { if (i > s) w.Write(' '); w.Write(mesh.FaceNodes[i].ToString(inv)); }
@@ -795,6 +800,7 @@ public static class StructuredWingMesh
             }
             w.Write(")\n");
         }
+        cancellation.ThrowIfCancellationRequested();
         using (var w = open("owner"))
         {
             Header(w, "labelList", "owner", note);
@@ -802,6 +808,7 @@ public static class StructuredWingMesh
             foreach (int c in mesh.Owner) { w.Write(c.ToString(inv)); w.Write('\n'); }
             w.Write(")\n");
         }
+        cancellation.ThrowIfCancellationRequested();
         using (var w = open("neighbour"))
         {
             Header(w, "labelList", "neighbour", note);

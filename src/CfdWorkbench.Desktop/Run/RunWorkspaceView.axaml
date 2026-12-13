@@ -17,11 +17,16 @@
             <TextBlock x:Name="SolverReadinessText" VerticalAlignment="Center" FontSize="{StaticResource CaptionSize}"
                        Foreground="{DynamicResource InkBrush}" Text="Solver: Not ready" />
           </Border>
+          <ComboBox x:Name="CaseKindBox" AutomationProperties.Name="Case to run" MinHeight="{StaticResource ControlHeight}" />
           <Button x:Name="RunButton" Classes="primary" Content="Run" MinHeight="{StaticResource ControlHeight}" />
           <Button x:Name="CancelButton" Content="Cancel" MinHeight="{StaticResource ControlHeight}" IsEnabled="False" />
           <Button x:Name="RetrySampleButton" Content="Retry sample" MinHeight="{StaticResource ControlHeight}" IsEnabled="False" />
           <Button x:Name="SetUpSolverButton" Content="Set up a solver" MinHeight="{StaticResource ControlHeight}" />
         </WrapPanel>
+        <TextBlock x:Name="CaseKindNoteText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+                   Foreground="{DynamicResource MutedBrush}" />
+        <TextBlock x:Name="RunProgressText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+                   Foreground="{DynamicResource InkBrush}" />
         <Border x:Name="RunRefusalBanner" IsVisible="False" Background="{DynamicResource SurfaceSoftBrush}"
                 BorderBrush="{DynamicResource WarningBrush}" BorderThickness="{StaticResource PropRailThickness}"
                 Padding="{StaticResource Space1}">

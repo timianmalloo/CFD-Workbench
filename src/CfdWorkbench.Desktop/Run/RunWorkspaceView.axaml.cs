@@ -57,6 +57,9 @@ public partial class RunWorkspaceView : UserControl
     public int DisplayedStateCount => ElevenStatePanel.Children.Count;
     public string? SelectedRunId => selectedRunId;
 
+    /// <summary>The case Run starts; a Retry keeps the selected run's own.</summary>
+    private CfdCaseKind SelectedCaseKind => CaseKindBox.SelectedIndex == 1 ? CfdCaseKind.Wing : CfdCaseKind.Section;
+
     public RunWorkspaceView()
     {
         InitializeComponent();
@@ -72,6 +75,9 @@ public partial class RunWorkspaceView : UserControl
             }
         };
 
+        CaseKindBox.ItemsSource = new[] { RunCopy.SectionCaseChoice, RunCopy.WingCaseChoice };
+        CaseKindBox.SelectionChanged += (_, _) => CaseKindNoteText.Text = SelectedCaseKind == CfdCaseKind.Wing ? RunCopy.WingCaseNote : RunCopy.SectionCaseNote;
+        CaseKindBox.SelectedIndex = 0;
         SetUpSolverButton.Click += (_, _) => SolverSetupRequested?.Invoke();
         RunButton.Click += async (_, _) => await HandleRunActionAsync(isRetry: false);
         RetrySampleButton.Click += async (_, _) => await HandleRunActionAsync(isRetry: true);
@@ -216,8 +222,8 @@ public partial class RunWorkspaceView : UserControl
             var units = controller.AnalysisUnits;
             string speedUnit = CfdWorkbench.Analysis.Labels.SpeedUnit(units);
             var items = summaries
-                .Select(s => string.Create(CultureInfo.InvariantCulture,
-                    $"{s.RunKey12} · α {s.AlphaDeg:0.#}° · V {CfdWorkbench.Analysis.Labels.Speed(s.SpeedMs, units):0.##} {speedUnit} · {s.StateDisplay}"))
+                .Select((s, i) => string.Create(CultureInfo.InvariantCulture,
+                    $"{s.RunKey12} · {(storedRuns[i].Run.Section is null ? "3D wing" : "2D section")} · α {s.AlphaDeg:0.#}° · V {CfdWorkbench.Analysis.Labels.Speed(s.SpeedMs, units):0.##} {speedUnit} · {s.StateDisplay}"))
                 .ToArray();
             RunQueueList.ItemsSource = items;
 
@@ -277,7 +283,7 @@ public partial class RunWorkspaceView : UserControl
             UpdatePipelineStepper(active: null, events: null);
             RenderMeshGate(null, "Not evaluated");
             RenderResiduals(null, null);
-            RenderSectionCase(null, intact: false);
+            RenderCase(null, intact: false);
             RefreshAssistantStatus();
             return;
         }
@@ -304,14 +310,14 @@ public partial class RunWorkspaceView : UserControl
 
         RenderMeshGate(run.MeshGate, summary.MeshGateLabel);
         RenderResiduals(summary.ResidualSummary, run.Resources, isSection: run.Section is not null);
-        RenderSectionCase(run, stored.Integrity == CfdRecordIntegrity.Intact);
+        RenderCase(run, stored.Integrity == CfdRecordIntegrity.Intact);
         RefreshAssistantStatus();
     }
 
-    /// <summary>The 2D-section run's lens label (Ruling 317) and its Cl and Cd against the independent reference, when one matches.</summary>
-    private void RenderSectionCase(CfdRunRecord? run, bool intact)
+    /// <summary>What the run's case is and, for a 2D-section run (Ruling 317), its Cl and Cd against the independent reference, when one matches.</summary>
+    private void RenderCase(CfdRunRecord? run, bool intact)
     {
-        var readout = run is null ? null : RunCopy.SectionCaseReadoutOf(run, intact);
+        var readout = run is null ? null : RunCopy.CaseReadoutOf(run, intact);
         CaseLabelText.IsVisible = readout is not null;
         CaseLabelText.Text = readout?.CaseLabel ?? "";
         ReferenceClText.IsVisible = readout?.ClLine is not null;
@@ -415,7 +421,7 @@ public partial class RunWorkspaceView : UserControl
         MeshGateBoundarySkewText.Text = string.Create(CultureInfo.InvariantCulture,
             $"Boundary skewness: {gate.MaxBoundarySkewness:0.00} (limit <= 20.0)");
         MeshGateDeterminantText.Text = string.Create(CultureInfo.InvariantCulture,
-            $"Cell determinant: layer {gate.MinCellDeterminantLayer:0.000} / core {gate.MinCellDeterminantCore:0.000} (limit >= 0.001)");
+            $"Cell determinant: layer {gate.MinCellDeterminantLayer:0.0e+00} / core {gate.MinCellDeterminantCore:0.0e+00} (reported only, not a limit)");
         MeshGateLayerCoverageText.Text = string.Create(CultureInfo.InvariantCulture,
             $"Layer coverage: >=20 on {gate.LayerCoverage20PlusFraction * 100:0.0}% / >=10 on {gate.LayerCoverage10PlusFraction * 100:0.0}%");
         MeshGateYPlusText.Text = gate.YPlusP95 is { } p95 && gate.YPlusMax is { } max
@@ -450,10 +456,10 @@ public partial class RunWorkspaceView : UserControl
     private void RenderResiduals(ResidualSummary? summary, CfdRunResources? resources, bool isSection = false)
     {
         // A 2D-section run's coefficients are section coefficients (Aref = chord x depth), and its moment is about the leading
-        // edge, the section's origin (CFD lens F4); a wing run keeps CL, CD and CM.
+        // edge, the section's origin (CFD lens F4); a wing run keeps CL, CD and CM, its moment about the frame's origin.
         var (cl, cd, cm) = isSection
             ? ("Cl (window mean)", "Cd (window mean)", "Cm about the leading edge (window mean)")
-            : ("CL (window)", "CD (window)", "CM (window)");
+            : ("CL (window)", "CD (window)", "CM about the frame origin (window)");
         if (summary is null)
         {
             ResidualsDropText.Text = "Residual drop: Not recorded";
@@ -510,13 +516,20 @@ public partial class RunWorkspaceView : UserControl
         RunButton.IsEnabled = false;
         RetrySampleButton.IsEnabled = false;
         CancelButton.IsEnabled = true;
+        CaseKindBox.IsEnabled = false;
         StatusReported?.Invoke(new StatusReport(isRetry ? "Retrying CFD sample…" : "Starting CFD run…"));
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        // Posted to this thread; a late report of a finished run is dropped, so the line never outlives its run.
+        var progress = new Progress<CfdRunProgress>(now =>
+        {
+            if (!ReferenceEquals(activeRunCts, cts)) return;
+            RunProgressText.Text = RunCopy.Progress(now, elapsed.Elapsed);
+            RunProgressText.IsVisible = true;
+        });
 
         try
         {
-            var session = controller.ActiveSession;
-            var model = CfdSectionCaseRun.Model(session, controller.AnalysisOperatingPoint, controller.AnalysisWater, priorRun);
-            var outcome = await CfdSectionCaseRun.ExecuteAsync(session, choice.Substrate!, model, priorRun, cts.Token);
+            var outcome = await controller.RunCfdCaseAsync(choice.Substrate!, SelectedCaseKind, priorRun, progress, cts.Token);
 
             selectedRunId = outcome.Run.RunId;
             var lastEvent = outcome.Run.Events[^1];
@@ -533,6 +546,12 @@ public partial class RunWorkspaceView : UserControl
         {
             StatusReported?.Invoke(new StatusReport("CFD run cancelled.", ReportKind.Warning));
         }
+        catch (ContractError err) when (err.Code == CfdCaseRun.RetryChanged)
+        {
+            RunRefusalBanner.IsVisible = true;
+            RunRefusalText.Text = err.Reason;
+            StatusReported?.Invoke(new StatusReport(err.Reason!, ReportKind.Warning));
+        }
         catch (ContractError err)
         {
             StatusReported?.Invoke(new StatusReport($"CFD run failed: {err.Reason ?? err.Code}", ReportKind.Error));
@@ -546,6 +565,8 @@ public partial class RunWorkspaceView : UserControl
             if (ReferenceEquals(activeRunCts, cts))
                 activeRunCts = null;
             cts.Dispose();
+            RunProgressText.IsVisible = false;
+            CaseKindBox.IsEnabled = true;
             CancelButton.IsEnabled = false;
             RunButton.IsEnabled = controller?.Inspection is not null;
             RefreshFromController();

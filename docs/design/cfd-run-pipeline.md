@@ -645,6 +645,22 @@ public interface ICfdRunSubstrate
 - **App-quit recovery (F7 node `S3`):** On relaunch, `ScanOrphansAsync` checks any non-terminal `CfdRunRecord`; dead
   processes close as `Failed("CFD-INTERRUPTED", ...)` with checkpoint inspection offered.
 
+- **The app's two cases (2026-12-13).** `CfdCaseRun` is the one path from the app: the root 2D section, or the 3D half wing on the
+  structured mesh, built by the same `CfdCaseModels` builders the command line calls. A Retry is the prior run's case; when the
+  foil, the mesh or the stop limits have changed, so that the rebuilt case has another run key, it is refused
+  (`CFD-RETRY-CHANGED`).
+- **What a running case reports.** `CfdCasePipelineService` takes an `IProgress<CfdRunProgress>`: every state change, the case
+  folder once staged, and while it solves the last complete row of the newest `forceCoeffs` file, read every 2 s without holding
+  the file. These values are never stored; the record comes from the harvester alone.
+- **Kept awake.** The pipeline holds a Windows display-required power request (`StayAwake`) from start to record. On a Modern
+  Standby laptop the idle timeout suspends WSL with the display, and a system-required request does not stop that. Closing the
+  lid still suspends the solve.
+- **Leaving the foil.** A run's record goes into the open foil. Closing the window, closing the foil, opening another and accepting a
+  candidate's IDs ask first; Stop cancels every run at once and waits for each record. Where the session goes without the question
+  (the controller's own adopt, close and dispose), the runs are cancelled.
+- **Cancel during the mesh step.** The structured mesh is built, written and read back in this process, so a cancel arrives as an
+  exception; the substrate returns a cancelled step, as for a killed solver, and the run is recorded as Cancelled.
+
 ### 7.3 Offline key-free `AI-01` / `AI-11` Run slots & CLI (`cfd-run`)
 
 - **`Explain this failure` (offline key-free):** Deterministic cause mapper in `CfdRunProjection` reading the run's

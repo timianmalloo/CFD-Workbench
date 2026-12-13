@@ -295,6 +295,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Test seam replacing the unsaved-changes confirmation dialog ("Save", "Discard", or "Cancel").</summary>
     internal Func<Task<string>>? ConfirmUnsavedOverride { get; set; }
+    internal Func<Task<bool>>? ConfirmStopRunOverride { get; set; }
 
     private async Task<string?> PickSavePathAsync()
     {
@@ -364,25 +365,59 @@ public sealed partial class MainWindow : Window
     public static ReportKind SaveFailureKind(string? code) =>
         code is "DOC-UNSUPPORTED-PERSISTENCE" or "DOC-UNSUPPORTED-PLATFORM" or "DOC-NOT-A-FILE" ? ReportKind.Warning : ReportKind.Error;
 
+    private bool askingToReplace;
+
+    /// <summary>May the open foil go? Asks about a CFD run, then about unsaved changes. False while an earlier ask is still open or its run
+    /// is still stopping, and when a run was started meanwhile.</summary>
     private async Task<bool> MayReplaceAsync()
     {
-        if (!workbench.IsDirty) return true;
-        string answer = await UnsavedDialogAsync();
-        if (answer == "Cancel") return false;
-        if (answer == "Save")
+        if (askingToReplace) return false;
+        askingToReplace = true;
+        try
         {
-            await SaveWithPickerAsync();
-            return !workbench.IsDirty;
+            if (workbench.CfdRunInProgress)
+            {
+                if (!await StopRunDialogAsync()) return false;
+                shellHost.Report(new StatusReport(CfdRun.RunCopy.StoppingRun));
+                await workbench.StopCfdRunsAsync();
+            }
+            if (workbench.IsDirty)
+            {
+                string answer = await UnsavedDialogAsync();
+                if (answer == "Cancel") return false;
+                if (answer == "Save")
+                {
+                    await SaveWithPickerAsync();
+                    if (workbench.IsDirty) return false;
+                }
+            }
+            return !workbench.CfdRunInProgress;
         }
-        return true;
+        finally { askingToReplace = false; }
     }
 
     private async Task<string> UnsavedDialogAsync()
     {
         if (ConfirmUnsavedOverride is not null) return await ConfirmUnsavedOverride();
+        return await AskAsync("Unsaved foil changes", "Save this foil before closing or opening another file?",
+            [("Save", "Save unsaved changes"), ("Discard", "Discard unsaved changes"), ("Cancel", "Cancel unsaved changes")]);
+    }
+
+    /// <summary>A CFD run records into the open foil, so leaving the foil stops it; true when the user chose that.</summary>
+    private async Task<bool> StopRunDialogAsync()
+    {
+        if (ConfirmStopRunOverride is not null) return await ConfirmStopRunOverride();
+        return await AskAsync(CfdRun.RunCopy.StopRunTitle, CfdRun.RunCopy.StopRunBody,
+            [(CfdRun.RunCopy.StopRunButton, CfdRun.RunCopy.StopRunButton), (CfdRun.RunCopy.KeepRunningButton, CfdRun.RunCopy.KeepRunningButton)])
+            == CfdRun.RunCopy.StopRunButton;
+    }
+
+    /// <summary>A modal question. The last choice is the safe one: it has the focus, and Enter, Escape and closing the dialog choose it.</summary>
+    private async Task<string> AskAsync(string title, string text, (string Label, string AccessibleName)[] choices)
+    {
         var dialog = new Window
         {
-            Title = "Unsaved foil changes",
+            Title = title,
             Width = 420,
             SizeToContent = SizeToContent.Height,
             MaxHeight = DialogChrome.BoundedMaxHeight(this),
@@ -391,17 +426,18 @@ public sealed partial class MainWindow : Window
             RequestedThemeVariant = ActualThemeVariant,
             Icon = App.AppIcon
         };
-        var result = "Cancel";
-        var save = new Button { Content = "Save" };
-        var discard = new Button { Content = "Discard" };
-        var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true };
-        foreach (var (button, choice) in new[] { (save, "Save"), (discard, "Discard"), (cancel, "Cancel") })
+        string result = choices[^1].Label;
+        var buttons = choices.Select(choice =>
         {
-            AutomationProperties.SetName(button, choice + " unsaved changes");
-            button.Click += (_, _) => { result = choice; dialog.Close(); };
-        }
-        var footer = DialogChrome.ButtonRow(cancel, save, discard);
-        var body = new TextBlock { Text = "Save this foil before closing or opening another file?", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+            var button = new Button { Content = choice.Label };
+            AutomationProperties.SetName(button, choice.AccessibleName);
+            button.Click += (_, _) => { result = choice.Label; dialog.Close(); };
+            return button;
+        }).ToArray();
+        var cancel = buttons[^1];
+        cancel.IsCancel = cancel.IsDefault = true;
+        var footer = DialogChrome.ButtonRow(cancel, buttons[..^1]);
+        var body = new TextBlock { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         dialog.Content = DialogChrome.BuildScrollableLayout(body, footer);
         dialog.Opened += (_, _) =>
         {
@@ -427,7 +463,7 @@ public sealed partial class MainWindow : Window
 
     private async void OnClosing(object? sender, WindowClosingEventArgs args)
     {
-        if (closeApproved || !workbench.IsDirty) return;
+        if (closeApproved || !workbench.HasWorkToLose) return;
         args.Cancel = true;
         try
         {

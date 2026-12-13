@@ -59,7 +59,7 @@ Without `CFDW_LIVE_WSL_SMOKE=1` the check prints `SKIP GuidedCfdCheck_LiveWsl_Si
 
 ## What changed
 
-- **One path.** `CfdSectionCaseRun` (Analysis) holds the builder call and the pipeline call. The Run area's Run and Retry and the
+- **One path.** `CfdCaseRun` (Analysis; `CfdSectionCaseRun` until 2026-12-13) holds the builder call and the pipeline call. The Run area's Run and Retry and the
   guided check both use it. The workbench holds one `ICfdRunSubstrateFactory`; the Run area's `SubstrateFactory` forwards to it.
 - **One readout.** `RunCopy.SectionReadout` (lens label, Cl and Cd lines) and `CfdRunProjection.ConvergedLabel` and
   `MeshGateLabel` are read by both surfaces. A record that fails its hash shows no coefficient line (CFD lens M2).

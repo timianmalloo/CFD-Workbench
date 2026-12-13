@@ -23,6 +23,15 @@ public static class RunFromProductTests
     {
         DesktopChecks.Check("RunFromProduct_Refused_SaysWhyAndWhatToDo_NoRunRecorded", CheckRefused);
         DesktopChecks.Check("RunFromProduct_Qualified_FactoryBuildsSubstrate_SealedSectionRecord", CheckQualified);
+        DesktopChecks.Check("RunFromProduct_WingChoice_StagesTheStructuredWing_RecordHasNoSection", CheckWingChoice);
+        DesktopChecks.Check("RunFromProduct_Running_ProgressLineShows_ThenGoes", CheckProgressLine);
+        DesktopChecks.Check("RunFromProduct_LeavingTheFoil_AsksFirst_StopEndsAndRecordsTheRun", CheckLeaveWhileRunning);
+        DesktopChecks.Check("RunFromProduct_CloseWindow_StopThenDiscard_Closes_SecondCloseAsksNothing", CheckCloseWhileRunning);
+        DesktopChecks.Check("RunFromProduct_AcceptIdsWhileRunning_AsksFirst", CheckAcceptIdsWhileRunning);
+        DesktopChecks.Check("Controller_StopCfdRuns_TwoRuns_BothCancelledAtOnce", CheckStopTwoRuns);
+        DesktopChecks.Check("Controller_RunRecordedBesideASavedDraft_IsUnsaved", CheckRecordBesideSavedDraft);
+        DesktopChecks.Check("RunArea_Retry_OfACaseThatChanged_Refused_NoRunRecorded", CheckRetryChanged);
+        DesktopChecks.Check("RunArea_MeshCard_DeterminantIsNotALimit_ListNamesTheCase", CheckMeshCardAndList);
         DesktopChecks.Check("RunArea_SectionRun_ShowsLensLabel_ClCdDeviationFromReference", CheckSectionLabels);
         DesktopChecks.Check("RunArea_ResourcesLine_SecondsShowOneDecimal", CheckResourcesLine);
         DesktopChecks.Check("GuidedCfdCheck_Refused_ShowsRunRefusal_NoRunRecorded", CheckGuidedRefused);
@@ -42,6 +51,10 @@ public static class RunFromProductTests
             DesktopChecks.Check("RunFromProduct_LiveWsl_RunButton_SectionCaseConverges", CheckLive);
             DesktopChecks.Check("GuidedCfdCheck_LiveWsl_SidebarStep_SectionCaseConverges", CheckGuidedLive);
         }
+        if (!string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_WING"), "1", StringComparison.Ordinal) || !OperatingSystem.IsWindows())
+            Console.WriteLine("SKIP RunFromProduct_LiveWing_CancelThenConverge live-wsl-only, hours (set CFDW_LIVE_WSL_WING=1)");
+        else
+            DesktopChecks.Check("RunFromProduct_LiveWing_CancelThenConverge", CheckLiveWing);
     }
 
     /// <summary>The CAD area with the guided sidebar open on its Guide tab, the Run area bound first (FR-038's CFD step, track R2).</summary>
@@ -468,6 +481,294 @@ public static class RunFromProductTests
         }
     }
 
+    private static void CheckWingChoice()
+    {
+        var (controller, _, window, view) = Open();
+        try
+        {
+            var substrate = new StagingStubSubstrate();
+            view.SubstrateFactory = new StubSubstrateFactory(substrate);
+            view.RefreshFromController();
+            Settle(window);
+            var box = Need<ComboBox>(view, "CaseKindBox");
+            Require(box.SelectedIndex == 0 && Text(view, "CaseKindNoteText") == RunCopy.SectionCaseNote, "the short 2D section case is the default");
+            box.SelectedIndex = 1;
+            Settle(window);
+            Require(Text(view, "CaseKindNoteText") == RunCopy.WingCaseNote, $"the wing says its size and time: '{Text(view, "CaseKindNoteText")}'");
+
+            int before = controller.ReadCfdLedger().Runs.Count;
+            Click(Need<Button>(view, "RunButton"));   // settle-only: waits in a bounded loop on the result; the assertion re-reads it
+            WaitFor(window, () => controller.ReadCfdLedger().Runs.Count > before, "the stubbed wing run recorded nothing");
+            Require(substrate.StagedBinary.Contains(StructuredCase.FoilPath, StringComparer.Ordinal), "the structured mesher's .foil is staged");
+            Require(!substrate.StagedBinary.Contains(SectionCase.DatPath, StringComparer.Ordinal), "no section file is staged");
+            var wingRun = controller.ReadCfdLedger().Runs[^1].Run;
+            Require(wingRun.Section is null, "a wing run is not labelled a section run");
+            view.SelectRun(wingRun.RunId);
+            Settle(window);
+            Require(Need<TextBlock>(view, "CaseLabelText").IsVisible &&
+                Text(view, "CaseLabelText") == "3D wing case - the wing alone, half of it with a mirror plane; no water surface, no cavitation, fully turbulent, one mesh. Coefficients are the whole wing's, on its planform area. No independent reference.",
+                $"the wing run says what it is: '{Text(view, "CaseLabelText")}'");
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+        }
+    }
+
+    private static void CheckProgressLine()
+    {
+        var solving = new CfdRunProgress("r", "k", CfdRunState.Solving, "case", 4000, 812, 0.32114, 0.012341);
+        Require(RunCopy.Progress(solving, TimeSpan.FromMinutes(75)) ==
+            "Solving · iteration 812 of at most 4000 · lift coefficient 0.3211, drag coefficient 0.01234 at this iteration, not a result · 1 h 15 min",
+            $"solving line: '{RunCopy.Progress(solving, TimeSpan.FromMinutes(75))}'");
+
+        var (controller, _, window, view) = Open();
+        try
+        {
+            var substrate = new GatedStagingSubstrate();
+            view.SubstrateFactory = new StubSubstrateFactory(substrate);
+            view.RefreshFromController();
+            Settle(window);
+            var line = Need<TextBlock>(view, "RunProgressText");
+            Require(!line.IsVisible, "no progress line before a run");
+            int before = controller.ReadCfdLedger().Runs.Count;
+            Click(Need<Button>(view, "RunButton"));
+            Pump(substrate.Entered.Task);
+            Settle(window);
+            string meshing = CfdRunStateMachine.DisplayString(CfdRunState.Meshing);
+            Require(line.IsVisible && line.Text == $"{meshing} · 0 min", $"progress line: visible {line.IsVisible}, '{line.Text}'");
+            Require(!Need<ComboBox>(view, "CaseKindBox").IsEnabled, "the case cannot be changed while one runs");
+
+            substrate.Release.SetResult();
+            WaitFor(window, () => controller.ReadCfdLedger().Runs.Count > before && Need<Button>(view, "RunButton").IsEnabled, "the released run did not end");
+            Require(!line.IsVisible && Need<ComboBox>(view, "CaseKindBox").IsEnabled, "the line goes when the run ends");
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+        }
+    }
+
+    private static void CheckLeaveWhileRunning()
+    {
+        var window = new MainWindow(null) { Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            Settle(window);
+            var host = (ShellHost)window.Content!;
+            var controller = host.Controller;
+            Pump(controller.OpenExampleAsync());
+            controller.EnterRun();
+            Settle(window);
+            var view = host.ModelView.RunView;
+            var substrate = new GatedStagingSubstrate();
+            view.SubstrateFactory = new StubSubstrateFactory(substrate);
+            view.RefreshFromController();
+            Settle(window);
+            int stopQuestions = 0, saveQuestions = 0;
+            bool stop = false;
+            window.ConfirmStopRunOverride = () => { stopQuestions++; return Task.FromResult(stop); };
+            window.ConfirmUnsavedOverride = () => { saveQuestions++; return Task.FromResult("Cancel"); };
+            int before = controller.ReadCfdLedger().Runs.Count;
+            Click(Need<Button>(view, "RunButton"));
+            Pump(substrate.Entered.Task);
+            Settle(window);
+            Require(controller.CfdRunInProgress, "the workbench knows a run is going");
+
+            window.Close();
+            Settle(window);
+            Pump(host.CloseFoilAsync());
+            Settle(window);
+            Require(stopQuestions == 2 && saveQuestions == 0, $"closing the window and the foil each ask about the run first ({stopQuestions}, {saveQuestions})");
+            Require(window.IsVisible && controller.Inspection is not null && controller.CfdRunInProgress, "Keep running changes nothing");
+
+            // Stop, then Cancel on the unsaved question that follows: the cancelled run is in the foil, which is why it is asked.
+            stop = true;
+            Pump(host.CloseFoilAsync());
+            Settle(window);
+            var runs = controller.ReadCfdLedger().Runs;
+            Require(!controller.CfdRunInProgress, "the run has ended before the foil can close");
+            Require(runs.Count == before + 1 && runs[^1].Run.CurrentState == CfdRunState.Cancelled, $"the stopped run is recorded as cancelled ({runs.Count - before} new)");
+            Require(saveQuestions == 1 && controller.Inspection is not null, $"a foil with a new run record is unsaved ({saveQuestions} questions)");
+        }
+        finally
+        {
+            typeof(MainWindow).GetField("closeApproved", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.SetValue(window, true);
+            window.Close();
+        }
+    }
+
+    /// <summary>A main window on the example foil with a run held at its mesh step; the questions are answered by the returned counters.</summary>
+    private static (MainWindow Window, ShellHost Host, GatedStagingSubstrate Substrate) OpenRunning()
+    {
+        var window = new MainWindow(null) { Width = 1280, Height = 800 };
+        window.Show();
+        Settle(window);
+        var host = (ShellHost)window.Content!;
+        Pump(host.Controller.OpenExampleAsync());
+        host.Controller.EnterRun();
+        Settle(window);
+        var view = host.ModelView.RunView;
+        var substrate = new GatedStagingSubstrate();
+        view.SubstrateFactory = new StubSubstrateFactory(substrate);
+        view.RefreshFromController();
+        Settle(window);
+        Click(Need<Button>(view, "RunButton"));
+        Pump(substrate.Entered.Task);
+        Settle(window);
+        return (window, host, substrate);
+    }
+
+    private static void ForceClose(MainWindow window)
+    {
+        typeof(MainWindow).GetField("closeApproved", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.SetValue(window, true);
+        window.Close();
+    }
+
+    private static void CheckCloseWhileRunning()
+    {
+        var (window, _, substrate) = OpenRunning();
+        try
+        {
+            int stopQuestions = 0, saveQuestions = 0;
+            window.ConfirmStopRunOverride = () => { stopQuestions++; return Task.FromResult(true); };
+            window.ConfirmUnsavedOverride = () => { saveQuestions++; return Task.FromResult("Discard"); };
+            substrate.CancelGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Close();
+            Pump(substrate.Cancelling.Task);
+            window.Close();   // again, while the solver is still being stopped
+            Settle(window);
+            Require(stopQuestions == 1 && saveQuestions == 0 && window.IsVisible, $"a second close while stopping asks nothing more ({stopQuestions}, {saveQuestions})");
+            substrate.CancelGate.SetResult();
+            WaitFor(window, () => !window.IsVisible, "the window did not close after Stop and Discard");
+            Require(stopQuestions == 1 && saveQuestions == 1, $"then the unsaved run record is asked about once ({stopQuestions}, {saveQuestions})");
+        }
+        finally { ForceClose(window); }
+    }
+
+    private static void CheckAcceptIdsWhileRunning()
+    {
+        var (window, host, substrate) = OpenRunning();
+        try
+        {
+            string before = host.Controller.ActiveSession.Snapshot().AcceptedId;
+            int questions = 0;
+            window.ConfirmStopRunOverride = () => { questions++; return Task.FromResult(false); };
+            Pump(host.Controller.OpenAsync("docs/examples/foildsl/foil-comment.foil", CancellationToken.None));   // a candidate without IDs: the open foil stays
+            host.ModelView.AcceptIdsButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: waits in a bounded loop for the question, which is answered Keep running
+            WaitFor(window, () => questions > 0, "Accept IDs replaced the foil under a run without asking");
+            Require(host.Controller.CfdRunInProgress && host.Controller.ActiveSession.Snapshot().AcceptedId == before, "Keep running keeps the foil and the run");
+            substrate.Release.SetResult();
+        }
+        finally { ForceClose(window); }
+    }
+
+    private static void CheckStopTwoRuns()
+    {
+        using var controller = new WorkbenchController();
+        Pump(controller.OpenExampleAsync());
+        var slow = new GatedStagingSubstrate { CancelGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var other = new GatedStagingSubstrate();
+        var first = controller.RunCfdCaseAsync(slow, CfdCaseKind.Section);
+        var second = controller.RunCfdCaseAsync(other, CfdCaseKind.Section);
+        Pump(Task.WhenAll(slow.Entered.Task, other.Entered.Task));
+        var stopping = controller.StopCfdRunsAsync();
+        Pump(second);   // ends while the first is still being stopped
+        Require(second.Result.Run.CurrentState == CfdRunState.Cancelled && !first.IsCompleted, "the second run is cancelled without waiting for the first");
+        slow.CancelGate.SetResult();
+        Pump(stopping);
+        Require(!controller.CfdRunInProgress && first.Result.Run.CurrentState == CfdRunState.Cancelled, "Stop ends when both runs have ended");
+    }
+
+    /// <summary>With a saved recovery draft open, the saved state was judged by the draft alone, so a run's record was lost unasked.</summary>
+    private static void CheckRecordBesideSavedDraft()
+    {
+        string path = TestTemp.Combine($"run-beside-draft-{Guid.NewGuid():N}.cfdw.json");
+        File.Copy("tests/CfdWorkbench.Core.Tests/Fixtures/m12b/m12a-rail-recovery.cfdw", path);
+        try
+        {
+            using var controller = new WorkbenchController();
+            Pump(controller.OpenPathAsync(path));
+            controller.ResumeRecovery();
+            Pump(controller.SaveAsync(path));
+            Require(!controller.IsDirty, "the saved draft is not unsaved work");
+            Pump(controller.RunCfdCaseAsync(new StagingStubSubstrate(), CfdCaseKind.Section));
+            Require(controller.IsDirty, "the new run record is unsaved work");
+            Pump(controller.SaveAsync(path));
+            Require(!controller.IsDirty, "and is not after a save");
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static void CheckRetryChanged()
+    {
+        var (controller, _, window, view) = Open();
+        try
+        {
+            // A wing run whose case is not today's wing case of this foil: another mesh, other stop limits, or an edited foil.
+            var record = CfdRunRecords.Seal(SectionRecord(controller, new string('7', 64), cl: 0.19, cd: 0.0134, wallMs: 1000) with { Section = null });
+            controller.RecordCfdRun(record);
+            var substrate = new StagingStubSubstrate();
+            view.SubstrateFactory = new StubSubstrateFactory(substrate);
+            view.RefreshFromController();
+            view.SelectRun(record.RunId);
+            Settle(window);
+            int before = controller.ReadCfdLedger().Runs.Count;
+            Click(Need<Button>(view, "RetrySampleButton"));   // settle-only: waits in a bounded loop for the refusal; nothing is recorded
+            WaitFor(window, () => Need<Border>(view, "RunRefusalBanner").IsVisible && Need<Button>(view, "RunButton").IsEnabled, "the Retry was not refused");
+            Require(Text(view, "RunRefusalText") == "This run cannot be retried as it was: the foil, the mesh or the stop limits have changed since. Press Run to start a new one.",
+                $"refusal: '{Text(view, "RunRefusalText")}'");
+            Require(!substrate.MeshCalled && controller.ReadCfdLedger().Runs.Count == before, "a refused Retry starts and records nothing");
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+        }
+    }
+
+    private static void CheckMeshCardAndList()
+    {
+        var (controller, _, window, view) = Open();
+        try
+        {
+            var section = SectionRecord(controller, new string('6', 64), cl: 0.32, cd: 0.0123, wallMs: 1000);
+            var wing = CfdRunRecords.Seal(SectionRecord(controller, new string('6', 64), cl: 0.19, cd: 0.0134, wallMs: 1000) with { Section = null });
+            controller.RecordCfdRun(section);
+            controller.RecordCfdRun(wing);
+            view.RefreshFromController();
+            view.SelectRun(wing.RunId);
+            Settle(window);
+            // Ruling 315 reports the determinant and does not gate on it; every wing mesh is far under the old limit.
+            Require(Text(view, "MeshGateDeterminantText") == "Cell determinant: layer 1.1e-04 / core 2.2e-05 (reported only, not a limit)",
+                $"determinant line: '{Text(view, "MeshGateDeterminantText")}'");
+            Require(Text(view, "ForcesCmText").StartsWith("CM about the frame origin (window): ", StringComparison.Ordinal), $"CM cell: '{Text(view, "ForcesCmText")}'");
+            string[] rows = [.. Need<ListBox>(view, "RunQueueList").ItemsSource!.Cast<string>()];
+            Require(rows.Count(r => r.Contains(" · 2D section · ", StringComparison.Ordinal)) == 1 && rows.Count(r => r.Contains(" · 3D wing · ", StringComparison.Ordinal)) == 1,
+                "the run list tells a wing from a section: " + string.Join(" | ", rows));
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+        }
+    }
+
+    private static void WaitFor(Window window, Func<bool> done, string failure)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (DateTime.UtcNow < deadline && !done())
+        {
+            Settle(window);
+            Thread.Sleep(10);
+        }
+        Settle(window);
+        Require(done(), failure);
+    }
+
     private static void CheckSectionLabels()
     {
         var (controller, _, window, view) = Open();
@@ -601,6 +902,103 @@ public static class RunFromProductTests
         }
     }
 
+    /// <summary>
+    /// The 3D wing from the real Run button, at the conditions of run 78ea94dc (the command line's, docs/proof/fr057-structured-wing).
+    /// First a run cancelled while its 16 ranks solve: no solver process may be left 5 s after the click. Then a run to the end:
+    /// Converged, at the Cl and Cd of run 804cfd8e, the same mesh solved much further (the grid study's coarse level, FR-074), within
+    /// 2e-4 and 3e-5 and within the run's own drift estimates. 78ea94dc itself is an older mesh under the older stop rule.
+    /// </summary>
+    private static void CheckLiveWing()
+    {
+        const double settledCl = 0.190967, settledCd = 0.0134723;
+        var (controller, _, window, view) = Open();
+        try
+        {
+            if (Environment.GetEnvironmentVariable("CFDW_LIVE_RUNS_ROOT") is { Length: > 0 } runsRoot)
+                view.SubstrateFactory = new LocalCfdRunSubstrateFactory(runsRoot: runsRoot);
+            controller.SetAnalysisConditions(OperatingPoints.Custom(7.0, 3.0, 0.5),
+                WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg));
+            view.RefreshFromController();
+            Settle(window);
+            Need<ComboBox>(view, "CaseKindBox").SelectedIndex = 1;
+            var line = Need<TextBlock>(view, "RunProgressText");
+            double slowestUiMs = 0;
+            string lastPrinted = "";
+            void Follow(Func<bool> done, TimeSpan limit, string failure)
+            {
+                var deadline = DateTime.UtcNow + limit;
+                var pump = new System.Diagnostics.Stopwatch();
+                while (!done())
+                {
+                    Require(DateTime.UtcNow < deadline, failure);
+                    pump.Restart();
+                    Settle(window);
+                    slowestUiMs = Math.Max(slowestUiMs, pump.Elapsed.TotalMilliseconds);
+                    string state = (line.Text ?? "").Split(" · ")[0];
+                    if (line.IsVisible && state != lastPrinted) Console.WriteLine("LIVE-WING progress: " + line.Text);
+                    lastPrinted = state;
+                    Thread.Sleep(50);
+                }
+                Settle(window);
+            }
+
+            int before = controller.ReadCfdLedger().Runs.Count;
+            var click = System.Diagnostics.Stopwatch.StartNew();
+            Click(Need<Button>(view, "RunButton"));   // settle-only: followed below until the solver iterates
+            slowestUiMs = click.Elapsed.TotalMilliseconds;
+            Follow(() => (line.Text ?? "").Contains("iteration", StringComparison.Ordinal), TimeSpan.FromMinutes(20), "no iteration within 20 minutes");
+            Console.WriteLine("LIVE-WING progress: " + line.Text);
+            int solving = SolverProcesses();
+            Require(solving >= 16, $"positive control: 16 ranks solve before Cancel (saw {solving})");
+            var cancel = System.Diagnostics.Stopwatch.StartNew();
+            Click(Need<Button>(view, "CancelButton"));   // settle-only: the record is awaited below
+            Follow(() => controller.ReadCfdLedger().Runs.Count > before, TimeSpan.FromSeconds(60), "Cancel recorded no run within 60 s");
+            double recordedMs = cancel.Elapsed.TotalMilliseconds;
+            int left = SolverProcesses();
+            double scannedMs = cancel.Elapsed.TotalMilliseconds;
+            var cancelled = controller.ReadCfdLedger().Runs[^1].Run;
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"LIVE-WING cancel: solver processes {solving} -> {left}, recorded after {recordedMs:0} ms, independent count after {scannedMs:0} ms, state={cancelled.CurrentState}"));
+            Require(left == 0 && scannedMs <= 5000, $"{left} solver processes left {scannedMs:0} ms after Cancel");
+            Require(cancelled.CurrentState == CfdRunState.Cancelled, $"the cancelled run's state is {cancelled.CurrentState}");
+
+            before++;
+            Follow(() => Need<Button>(view, "RunButton").IsEnabled, TimeSpan.FromSeconds(10), "Run is not offered again after Cancel");
+            Click(Need<Button>(view, "RunButton"));   // settle-only: followed below to its end
+            Follow(() => controller.ReadCfdLedger().Runs.Count > before, TimeSpan.FromHours(6), "the wing run did not end within 6 hours");
+            var run = controller.ReadCfdLedger().Runs[^1].Run;
+            view.SelectRun(run.RunId);
+            Settle(window);
+            var r = run.ResidualSummary;
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"LIVE-WING run={run.RunId} state={run.CurrentState} lastCode={run.Events[^1].Code} gate={run.MeshGate?.Passed} yPlusMax={run.MeshGate?.YPlusMax:0.###} cells={run.Resources.Cells} wallMs={run.Resources.WallMs:0} clWindow={r?.ClWindowMean:0.######} cdWindow={r?.CdWindowMean:0.########} clDrift={r?.ClDriftToCome:0.##e+00} cdDrift={r?.CdDriftToCome:0.##e+00} ranToLimit={r?.RanToIterationLimit} slowestUiMs={slowestUiMs:0}"));
+            Console.WriteLine("LIVE-WING converged-label: " + Text(view, "ConvergedLabelText"));
+            Require(run.CurrentState == CfdRunState.Completed && run.Section is null, $"the wing run must complete ({run.CurrentState}, {run.Events[^1].Code}: {run.Events[^1].Reason})");
+            Require(run.MeshGate is { Passed: true } && r is { CriterionMet: true, RanToIterationLimit: false }, "it passes the gate and converges before its limit");
+            double clOff = Math.Abs(r!.ClWindowMean - settledCl), cdOff = Math.Abs(r.CdWindowMean - settledCd);
+            Require(clOff <= 2e-4 && cdOff <= 3e-5, $"Cl and Cd at the settled run's values (off by {clOff:0.0e+00} and {cdOff:0.0e+00})");
+            Require(clOff <= r.ClDriftToCome && cdOff <= r.CdDriftToCome, "and the run's own drift estimates cover what is left");
+            Require(SolverProcesses() == 0, "no solver process is left");
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+        }
+    }
+
+    /// <summary>simpleFoam processes in the solver distro, counted from outside the product's own scan.</summary>
+    private static int SolverProcesses()
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("wsl.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        foreach (string a in new[] { "-d", LocalCfdRunSubstrate.DefaultDistro, "-u", "root", "-e", "/usr/bin/ps", "-eo", "comm" }) start.ArgumentList.Add(a);
+        using var ps = System.Diagnostics.Process.Start(start)!;
+        string text = ps.StandardOutput.ReadToEnd();
+        ps.WaitForExit();
+        Require(ps.ExitCode == 0, $"ps in the distro exited {ps.ExitCode}");
+        return text.Split('\n').Count(l => l.Trim() == "simpleFoam");
+    }
+
     /// <summary>A sealed, completed root 2D-section run at the receipt case's conditions with the given section bytes and coefficients.</summary>
     private static CfdRunRecord SectionRecord(WorkbenchController controller, string datBlake3, double cl, double cd, double wallMs,
         double? cpuSeconds = null, bool converged = true, double twistDeg = 0.0)
@@ -670,6 +1068,9 @@ internal sealed class GatedStagingSubstrate : ICfdRunSubstrate
     private readonly StagingStubSubstrate inner = new();
     public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>Set: the run's cancel is held until it completes, as a solver that takes its time to die.</summary>
+    public TaskCompletionSource? CancelGate { get; set; }
+    public TaskCompletionSource Cancelling { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct) =>
         inner.StageCaseAsync(model, files, ct);
@@ -680,12 +1081,17 @@ internal sealed class GatedStagingSubstrate : ICfdRunSubstrate
     public async Task<SubstrateProcessResult> ExecuteStepAsync(SubstrateStepRequest request, CancellationToken ct)
     {
         Entered.TrySetResult();
-        await Release.Task.WaitAsync(ct);
+        try { await Release.Task.WaitAsync(ct); }
+        catch (OperationCanceledException) { return new SubstrateProcessResult(-1, "", "", Cancelled: true, TimedOut: false, DurationMs: 1); }   // as the WSL substrate reports it
         return await inner.ExecuteStepAsync(request, ct);
     }
 
-    public Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct) =>
-        inner.CancelRunAsync(runKey, boundedWait, ct);
+    public async Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct)
+    {
+        Cancelling.TrySetResult();
+        if (CancelGate is { } gate) await gate.Task.WaitAsync(ct);
+        return await inner.CancelRunAsync(runKey, boundedWait, ct);
+    }
 
     public Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct) => inner.ScanOrphansAsync(runKey, ct);
 }

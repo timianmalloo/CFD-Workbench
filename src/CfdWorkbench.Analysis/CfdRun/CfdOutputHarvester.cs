@@ -554,7 +554,7 @@ public static class CfdOutputHarvester
         return bestName;
     }
 
-    private static string? FindLatestPostProcessingFile(string caseDir, string objectName, string fileName)
+    internal static string? FindLatestPostProcessingFile(string caseDir, string objectName, string fileName)
     {
         string objDir = Path.Combine(caseDir, "postProcessing", objectName);
         if (!Directory.Exists(objDir)) return null;

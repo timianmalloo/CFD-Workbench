@@ -4,8 +4,8 @@ using CfdWorkbench.Core.CfdRun;
 
 namespace CfdWorkbench.Desktop.CfdRun;
 
-/// <summary>A 2D-section run's lens label and its Cl and Cd lines; a null line is not shown.</summary>
-public sealed record SectionCaseReadout(string CaseLabel, string? ClLine, string? CdLine);
+/// <summary>A run's case label and its Cl and Cd lines; a null line is not shown.</summary>
+public sealed record CaseReadout(string CaseLabel, string? ClLine, string? CdLine);
 
 /// <summary>
 /// Plain-words Area 5 Run workspace copy constants (DESIGN.md COPY-816..832 proposed).
@@ -34,14 +34,44 @@ public static class RunCopy
     public const string ScreenOnlyNotice = "Mesh screen only — not the y+ gate (awaiting stationary field)."; // COPY-831
     public const string NoRunSelectedNote = "Select a CFD run from the queue to inspect its state, mesh gate, and residuals."; // COPY-832
 
-    // FR-009 (track R): Run runs the 2D-section case of the root station through the solver Solver setup found.
+    // FR-009 (track R): Run runs the chosen case through the solver Solver setup found.
     public const string SolverFoundBadge = "Solver: found by Solver setup · its build is checked when a run starts"; // COPY-1023
 
-    /// <summary>The lens label of a 2D-section run (Ruling 317; CFD lens): never the wing.</summary>
-    /// <param name="station">The record's station name: "Root", "Tip" or "Station n" (StationNames.Of).</param>
+    public const string SectionCaseChoice = "2D section (root station)";                                    // COPY-1058
+    public const string WingCaseChoice = "3D wing (half model)";                                            // COPY-1059
+    public const string SectionCaseNote = "One cell deep, at the Analysis conditions. Takes about 5 minutes."; // COPY-1060
+    public const string WingCaseNote =
+        "The half wing at the Analysis speed, angle and water; the depth is not used. Needs 16 processor cores and takes an hour or more; the screen stays on while it runs. The mesh was checked at 7 m/s and 3°: above about 9 m/s the near-wall check at the end is likely to fail."; // COPY-1061
+
+    public const string StopRunTitle = "A CFD run is in progress";                                          // COPY-1064
+    public const string StopRunBody = "The run saves its result in this foil. If you close the foil now, the run stops and there is no result."; // COPY-1065
+    public const string StopRunButton = "Stop the run";                                                     // COPY-1066
+    public const string KeepRunningButton = "Keep running";                                                 // COPY-1067
+    public const string StoppingRun = "Stopping the CFD run…";                                              // COPY-1069
+
+    /// <summary>What the running case is doing. The coefficients are the last iteration's, and the line says they are no result.</summary>
+    public static string Progress(CfdRunProgress now, TimeSpan elapsed)
+    {
+        ArgumentNullException.ThrowIfNull(now);
+        string time = elapsed.TotalHours >= 1
+            ? string.Create(CultureInfo.InvariantCulture, $"{(int)elapsed.TotalHours} h {elapsed.Minutes} min")
+            : string.Create(CultureInfo.InvariantCulture, $"{(int)elapsed.TotalMinutes} min");
+        string state = CfdRunStateMachine.DisplayString(now.State);
+        return now.Iteration is { } iteration
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"{state} · iteration {iteration} of at most {now.MaxIterations} · lift coefficient {now.Cl:0.0000}, drag coefficient {now.Cd:0.00000} at this iteration, not a result · {time}") // COPY-1062
+            : $"{state} · {time}";                                                                          // COPY-1063
+    }
+
     public const string NotComparedWithReference =
         "Not compared with the reference: the run did not converge or did not pass the mesh gate.";       // COPY-1032
 
+    /// <summary>What a 3D wing run is, and what it leaves out; shown on every one, whatever its state.</summary>
+    public const string WingCaseLabel =
+        "3D wing case - the wing alone, half of it with a mirror plane; no water surface, no cavitation, fully turbulent, one mesh. Coefficients are the whole wing's, on its planform area. No independent reference."; // COPY-1068
+
+    /// <summary>The lens label of a 2D-section run (Ruling 317; CFD lens): never the wing.</summary>
+    /// <param name="station">The record's station name: "Root", "Tip" or "Station n" (StationNames.Of).</param>
     public static string SectionCaseLabel(string station, double twistDegrees = 0.0) =>
         $"2D section case - {(station.StartsWith("Station ", StringComparison.Ordinal) ? station.ToLowerInvariant() : station.ToLowerInvariant() + " station")}, one cell deep, one mesh. Not the wing." // COPY-1024
         + (twistDegrees == 0.0 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -55,24 +85,25 @@ public static class RunCopy
     public const string NoSectionReference = "No independent reference for this case, so no deviation is shown."; // COPY-1026
 
     /// <summary>
-    /// A 2D-section run's readout, the same on every surface that shows it (the Run area, the guided CFD check): the lens label, and
+    /// A run's readout, the same on every surface that shows it (the Run area, the guided CFD check). A wing run has its label alone.
+    /// A 2D-section run has the lens label, and
     /// the Cl line only when the run has coefficients (its deviation, or why none is shown), and the Cd line only when
     /// <see cref="CfdSectionReferences.Compare"/> returns a comparison (CFD lens C1, C2). A record that fails its hash
-    /// (<paramref name="intact"/> false) shows no coefficient line: its numbers are not the run's. Null for a run that is not a section case.
+    /// (<paramref name="intact"/> false) shows no coefficient line: its numbers are not the run's.
     /// </summary>
-    public static SectionCaseReadout? SectionCaseReadoutOf(CfdRunRecord run, bool intact)
+    public static CaseReadout CaseReadoutOf(CfdRunRecord run, bool intact)
     {
         ArgumentNullException.ThrowIfNull(run);
-        if (run.Section is not { } section) return null;
+        if (run.Section is not { } section) return new CaseReadout(WingCaseLabel, null, null);
         string label = SectionCaseLabel(section.Station, section.TwistDegrees);
-        if (!intact || run.ResidualSummary is null) return new SectionCaseReadout(label, null, null);
+        if (!intact || run.ResidualSummary is null) return new CaseReadout(label, null, null);
         var comparison = CfdSectionReferences.Compare(run);
         if (comparison is null)
-            return new SectionCaseReadout(label, CfdSectionReferences.IsComparable(run) ? NoSectionReference : NotComparedWithReference, null);
+            return new CaseReadout(label, CfdSectionReferences.IsComparable(run) ? NoSectionReference : NotComparedWithReference, null);
         // Enough digits that the shown value reproduces the shown deviation (CFD lens F6).
         var invariant = CultureInfo.InvariantCulture;
         var reference = comparison.Reference;
-        return new SectionCaseReadout(label,
+        return new CaseReadout(label,
             ReferenceLine("Cl", comparison.Cl.ToString("0.00000", invariant), reference.Cl.ToString("G4", invariant), reference.Source,
                 comparison.ClDeviation, reference.ClBandFraction, comparison.ClInBand),
             ReferenceLine("Cd", comparison.Cd.ToString("0.0000000", invariant), reference.Cd.ToString("G4", invariant), reference.Source,

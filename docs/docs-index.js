@@ -3256,7 +3256,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "38fc6b0684295591984ec8135399a4a775e7c8dfcccacc0ebf4979a3f3213d31"
+      "sourceSha256": "65625cb96b67927dd00e1755ea71f71a49accd31fcba8d652fce1d5c4260ac5d"
     },
     {
       "id": "design-compatible-fit",
@@ -6968,7 +6968,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "73486f4616ddd99a3fa8ccb6e93cea8f9963191dcc4a7a6a87e4d53c9f06ba96"
+      "sourceSha256": "575d39e74ea8332293cbd623e71b73e6c7aad951cc380f4d0fa28c0efe6eeaf0"
     },
     {
       "id": "domain-experts",
@@ -7211,7 +7211,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "714f52c9619eeb388251e14dfe17903990edbecadb52fcbe44de342320b35ed1"
+      "sourceSha256": "a87a0c75afc3a7c08e40abc85df45e8086dcb9bfaf4e8b488594ab1be137b52e"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -23942,7 +23942,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b1d88ce24c75d358c02ac58f7600ca79ae78eab790742eac5cf6809fc32107f2"
+      "sourceSha256": "fe82c3b9609b64e4b37026cacc10db601e32c5e367e7c115ebd32d61a30cf908"
     },
     {
       "id": "proof-wdf-red-first",
@@ -29569,5 +29569,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "2004ced6e29ea5425fba71a803f6186a6532818cc9079346d2b2e08d9bcb8e63"
+  "graphSha256": "be4ee1f6143e13e9d3a7317bb50b6eeeb6c2cafbd777b5024197e495d9ab559c"
 };
