@@ -90,7 +90,8 @@ public sealed class StiffnessSizingTests
     public void SolveCoupledBeam_IndefiniteCompliance_IsRefused()
     {
         var input = Uniform(100, 10, 40, 1, 0, 1);
-        Assert.Throws<ArgumentException>(() => StiffnessSizingEngine.SolveCoupledBeam(input));
+        var error = Assert.Throws<ContractError>(() => StiffnessSizingEngine.SolveCoupledBeam(input));
+        Assert.Equal("STIFFNESS-BEAM", error.Code);
     }
 
     [Xunit.Fact]
@@ -246,17 +247,20 @@ public sealed class StiffnessSizingTests
         string[] expected = ["ud-hm-carbon-175", "ud-sm-carbon-135", "woven-carbon-70", "e-glass-40", "alu-6061-72"];
         Assert.Equal(expected, StiffnessLaminates.All.Select(preset => preset.Id).ToArray());
         Assert.Equal(175e9, StiffnessLaminates.GetLaminate("ud-hm-carbon-175").YoungModulusPa);
-        Assert.Throws<ArgumentException>(() => StiffnessLaminates.GetLaminate("unobtainium"));
+        var error = Assert.Throws<ContractError>(() => StiffnessLaminates.GetLaminate("unobtainium"));
+        Assert.Equal("STIFFNESS-LAMINATE", error.Code);
     }
 
     [Xunit.Fact]
     public void Evaluate_OutOfRangeSpec_IsRefused()
     {
         byte[] foil = Foil(0.112);
-        Assert.Throws<ArgumentOutOfRangeException>(() => StiffnessSizingEngine.Evaluate(foil, Spec(bias: 60)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => StiffnessSizingEngine.Evaluate(foil, Spec() with { TotalLoadNewtons = 0 }));
-        Assert.Throws<ArgumentException>(() => StiffnessSizingEngine.Evaluate(foil, Spec("sandwich")));
-        Assert.Throws<ArgumentException>(() => StiffnessSizingEngine.Evaluate(foil, Spec() with { LoadShape = "triangular" }));
+        Assert.Equal("STIFFNESS-RANGE", Assert.Throws<ContractError>(() => StiffnessSizingEngine.Evaluate(foil, Spec(bias: 60))).Code);
+        Assert.Equal("STIFFNESS-RANGE", Assert.Throws<ContractError>(() => StiffnessSizingEngine.Evaluate(foil, Spec() with { TotalLoadNewtons = 0 })).Code);
+        Assert.Equal("STIFFNESS-RANGE", Assert.Throws<ContractError>(() => StiffnessSizingEngine.Evaluate(foil, Spec() with { SkinThicknessMeters = 0 })).Code);
+        Assert.Equal("STIFFNESS-CONSTRUCTION", Assert.Throws<ContractError>(() => StiffnessSizingEngine.Evaluate(foil, Spec("sandwich"))).Code);
+        Assert.Equal("STIFFNESS-LOADSHAPE", Assert.Throws<ContractError>(() => StiffnessSizingEngine.Evaluate(foil, Spec() with { LoadShape = "triangular" })).Code);
+        Assert.Equal("STIFFNESS-POLYGON", Assert.Throws<ContractError>(() => StiffnessSizingEngine.ComputeSectionInertia([new(0, 0), new(1, 0)], StiffnessConstructions.MonolithicSpar, 0.001)).Code);
     }
 
     [Xunit.Fact]

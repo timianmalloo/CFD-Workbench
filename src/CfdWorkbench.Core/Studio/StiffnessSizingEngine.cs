@@ -30,7 +30,7 @@ public static class StiffnessSizingEngine
         RequireInRange(spec.SkinThicknessMeters > 0 && double.IsFinite(spec.SkinThicknessMeters), nameof(spec.SkinThicknessMeters));
         RequireInRange(double.IsFinite(spec.AerodynamicCenterFraction) && double.IsFinite(spec.ElasticAxisFraction), nameof(spec.ElasticAxisFraction));
         if (spec.LoadShape is not (StiffnessLoadShapes.Elliptic or StiffnessLoadShapes.Uniform))
-            throw new ArgumentException("STIFFNESS-LOADSHAPE: unknown load shape '" + spec.LoadShape + "'.", nameof(spec));
+            throw new ContractError("STIFFNESS-LOADSHAPE", "unknown load shape '" + spec.LoadShape + "'.");
 
         // One section per spine station; an element takes the mean of its two end stations (the loft is the cost, so it is read once per station).
         var etas = new double[ElementCount + 1];
@@ -76,7 +76,7 @@ public static class StiffnessSizingEngine
     {
         ArgumentNullException.ThrowIfNull(polygon);
         RequireConstruction(construction);
-        if (polygon.Count < 3) throw new ArgumentException("STIFFNESS-POLYGON: a section outline needs at least 3 points.", nameof(polygon));
+        if (polygon.Count < 3) throw new ContractError("STIFFNESS-POLYGON", "a section outline needs at least 3 points.");
 
         double cross = 0, cx = 0, cz = 0, ixOrigin = 0, izOrigin = 0;
         double perimeter = 0, edgeZ = 0, edgeX = 0, edgeZZ = 0, edgeXX = 0;
@@ -100,7 +100,7 @@ public static class StiffnessSizingEngine
 
         double sign = cross < 0 ? -1 : 1;
         double enclosed = sign * cross / 2;
-        if (!(enclosed > 0) || !(perimeter > 0)) throw new ArgumentException("STIFFNESS-POLYGON: the section outline encloses no area.", nameof(polygon));
+        if (!(enclosed > 0) || !(perimeter > 0)) throw new ContractError("STIFFNESS-POLYGON", "the section outline encloses no area.");
         double centroidX = cx / (3 * cross);
         double centroidZ = cz / (3 * cross);
         if (construction == StiffnessConstructions.MonolithicSpar)
@@ -131,7 +131,7 @@ public static class StiffnessSizingEngine
         int elements = input.ElementEi.Count;
         if (elements < 1 || input.NodeY.Count != elements + 1 || input.ElementGj.Count != elements || input.ElementK.Count != elements
             || input.ElementLiftPerLength.Count != elements || input.ElementTorquePerLength.Count != elements)
-            throw new ArgumentException("STIFFNESS-BEAM: node and element arrays disagree.", nameof(input));
+            throw new ContractError("STIFFNESS-BEAM", "node and element arrays disagree.");
 
         int total = 3 * (elements + 1);
         var stiffness = new double[total, total];
@@ -144,8 +144,8 @@ public static class StiffnessSizingEngine
             double h = input.NodeY[element + 1] - input.NodeY[element];
             double ei = input.ElementEi[element], gj = input.ElementGj[element], k = input.ElementK[element];
             if (!(h > 0) || !(ei > 0) || !(gj > 0) || !(ei * gj - k * k > 0))
-                throw new ArgumentException("STIFFNESS-BEAM: element " + element.ToString(CultureInfo.InvariantCulture)
-                    + " needs a positive length, EI, GJ and EI·GJ − K².", nameof(input));
+                throw new ContractError("STIFFNESS-BEAM", "element " + element.ToString(CultureInfo.InvariantCulture)
+                    + " needs a positive length, EI, GJ and EI·GJ − K².");
             twistRow[2] = -1 / h;
             twistRow[5] = 1 / h;
             for (int point = 0; point < 2; point++)
@@ -246,7 +246,7 @@ public static class StiffnessSizingEngine
             int best = pivot;
             for (int row = pivot + 1; row < size; row++)
                 if (Math.Abs(a[row, pivot]) > Math.Abs(a[best, pivot])) best = row;
-            if (!(Math.Abs(a[best, pivot]) > 0)) throw new InvalidOperationException("STIFFNESS-BEAM: the clamped beam system is singular.");
+            if (!(Math.Abs(a[best, pivot]) > 0)) throw new ContractError("STIFFNESS-BEAM", "the clamped beam system is singular.");
             if (best != pivot)
                 for (int column = pivot; column <= size; column++) (a[pivot, column], a[best, column]) = (a[best, column], a[pivot, column]);
             for (int row = pivot + 1; row < size; row++)
@@ -271,11 +271,11 @@ public static class StiffnessSizingEngine
     private static void RequireConstruction(string construction)
     {
         if (construction is not (StiffnessConstructions.MonolithicSpar or StiffnessConstructions.SkinOverCore))
-            throw new ArgumentException("STIFFNESS-CONSTRUCTION: unknown construction '" + construction + "'.", nameof(construction));
+            throw new ContractError("STIFFNESS-CONSTRUCTION", "unknown construction '" + construction + "'.");
     }
 
     private static void RequireInRange(bool condition, string name)
     {
-        if (!condition) throw new ArgumentOutOfRangeException(name, "STIFFNESS-RANGE: " + name + " is outside its admitted range.");
+        if (!condition) throw new ContractError("STIFFNESS-RANGE", name + " is outside its admitted range.");
     }
 }

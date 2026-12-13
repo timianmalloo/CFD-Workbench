@@ -56,9 +56,10 @@ public static class StiffnessLaminates
     /// <summary>The preset with this id; an unknown id is a caller error, never a silent default.</summary>
     public static LaminatePreset GetLaminate(string id)
     {
+        ArgumentNullException.ThrowIfNull(id);
         foreach (var preset in Presets)
             if (string.Equals(preset.Id, id, StringComparison.Ordinal)) return preset;
-        throw new ArgumentException("STIFFNESS-LAMINATE: unknown laminate preset '" + id + "'.", nameof(id));
+        throw new ContractError("STIFFNESS-LAMINATE", "unknown laminate preset '" + id + "'.");
     }
 }
 
