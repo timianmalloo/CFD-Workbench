@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using CfdWorkbench.Core.Assistant;
@@ -38,6 +39,9 @@ public static class StudioViewportTests
         DesktopChecks.Check("StudioViewport_DirectSlicePlaneHitTestAndDrag_UpdatesEtaWithoutRotatingCamera", CheckDirectSlicePlaneDragAndKeys);
         DesktopChecks.Check("StudioViewport_KeyboardPresetsArrowsResetAndSpaceReducedMotion", CheckViewportKeyboardControls);
         DesktopChecks.Check("StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget", CheckHeadlessSkiaRender);
+        DesktopChecks.Check("StudioViewport_NonFiniteAndNullSamples_RenderAsNoDataNotPlausibleScalar", CheckNoDataAndYPlusBands);
+        DesktopChecks.Check("StudioViewport_EmptyLoadingErrorStaleStates_RenderAndRecoverCleanly", CheckEmptyLoadingErrorStaleStates);
+        DesktopChecks.Check("StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget", CheckFiftyThousandTriangleBudget);
         DesktopChecks.Check("StudioCopy_AllPublicStrings_PassLab01Fr020WindowsOnlyAndRuling329D1Disclosures", CheckStudioCopyHygiene);
         DesktopChecks.Check("StudioViewport_ZeroDeclaredEvents_EventSubscriberGuardCompliant", CheckZeroDeclaredEvents);
     }
@@ -373,6 +377,8 @@ public static class StudioViewportTests
             !frameStats.DeflectionDisclosureCaption.Contains("inferred", StringComparison.OrdinalIgnoreCase) ||
             !frameStats.DeflectionDisclosureCaption.Contains("sizing", StringComparison.OrdinalIgnoreCase))
             throw new Exception($"Deflection ghost disclosure caption missing Ruling 329 D1 wording: '{frameStats.DeflectionDisclosureCaption}'.");
+        if (string.IsNullOrWhiteSpace(frameStats.ColorbarLabel) || !frameStats.ColorbarLabel.Contains("Cp", StringComparison.Ordinal))
+            throw new Exception($"Dynamic Cp colorbar label missing from stats: '{frameStats.ColorbarLabel}'.");
 
         // Switch to batlow wall shear and y+ modes and render cleanly
         viewport.FieldMode = StudioFlowFieldMode.WallShear;
@@ -380,12 +386,16 @@ public static class StudioViewportTests
         rtbShear.Render(viewport);
         if (CountDistinctSampledColors(rtbShear) < 4)
             throw new Exception("Headless Skia WallShear (batlow) render appears blank.");
+        if (string.IsNullOrWhiteSpace(frameStats.ColorbarLabel) || !frameStats.ColorbarLabel.Contains("Cf,x", StringComparison.Ordinal))
+            throw new Exception($"Dynamic WallShear colorbar label missing from stats: '{frameStats.ColorbarLabel}'.");
 
         viewport.FieldMode = StudioFlowFieldMode.YPlusWall;
         using var rtbYPlus = new RenderTargetBitmap(new PixelSize(720, 480), new Vector(96, 96));
         rtbYPlus.Render(viewport);
         if (CountDistinctSampledColors(rtbYPlus) < 4)
             throw new Exception("Headless Skia YPlusWall (batlow) render appears blank.");
+        if (frameStats.ColorbarLabel != StudioCopy.YPlusBandsLegend)
+            throw new Exception($"YPlusWall colorbar label did not show 5 discrete bands: '{frameStats.ColorbarLabel}'.");
 
         // Hotspot pin hit-testing & selection callback
         var pin1Pos = viewport.GetProjectedHotspotCenter("pin-1", new Size(720, 480))
@@ -401,6 +411,225 @@ public static class StudioViewportTests
         viewport.RaiseEvent(new PointerPressedEventArgs(viewport, pointer, viewport, pin1Pos, 10, pressedProps, KeyModifiers.None, 1));
         if (selectedPin is null || selectedPin.PinId != "pin-1")
             throw new Exception($"Clicking hotspot pin-1 did not fire OnHotspotSelected (got {selectedPin?.PinId ?? "<null>"}).");
+    }
+
+    private static void CheckNoDataAndYPlusBands()
+    {
+        // Build a simple flat upper quad centered at (0, 0, 0.05) with NaN Cp, null YPlus, and NaN CfX.
+        var samples = new List<FlowSurfaceSample>
+        {
+            new(-0.5, 0.0, true, -0.20, -0.25, 0.05, double.NaN, double.NaN, double.NaN, null, null),
+            new(-0.5, 1.0, true,  0.20, -0.25, 0.05, double.NaN, double.NaN, double.NaN, null, null),
+            new( 0.5, 0.0, true, -0.20,  0.25, 0.05, double.NaN, double.NaN, double.NaN, null, null),
+            new( 0.5, 1.0, true,  0.20,  0.25, 0.05, double.NaN, double.NaN, double.NaN, null, null)
+        };
+        var prov = new FlowArtifactProvenance("run-nan", "rev-nan", new string('a', 64), new string('b', 64),
+            "100", "v2512", "kOmegaSST", 10.0, 2.0, 1026.02, 1671.0, 0.45, false);
+        var bundle = new FlowArtifactBundle("bundle-nan", new string('d', 64), prov, 1024,
+            samples, [], [], [], [], null, null, null, null, null, false);
+
+        var viewport = new StudioFlowViewportControl
+        {
+            Width = 400,
+            Height = 400,
+            Bundle = bundle,
+            CameraPreset = StudioCameraPreset.Top,
+            FieldMode = StudioFlowFieldMode.SurfaceCp,
+            ShowSurfaceField = true,
+            ShowStreamlines = false,
+            ShowTipVortex = false,
+            ShowDeflectionGhost = false,
+            ShowHotspots = false,
+            ShowSlicePlane = false
+        };
+        viewport.Measure(new Size(400, 400));
+        viewport.Arrange(new Rect(0, 0, 400, 400));
+
+        // Resolve expected PlanMuteBrush and VikZeroBrush RGBs from loaded Styles.axaml
+        var theme = Application.Current!.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Default
+            ? Avalonia.Styling.ThemeVariant.Dark
+            : Application.Current!.ActualThemeVariant;
+        if (!Application.Current!.TryFindResource("PlanMuteBrush", theme, out var muteObj) ||
+            muteObj is not Avalonia.Media.ISolidColorBrush muteBrush)
+            throw new Exception("PlanMuteBrush did not resolve from Styles.axaml.");
+        if (!Application.Current!.TryFindResource("VikZeroBrush", theme, out var vikZeroObj) ||
+            vikZeroObj is not Avalonia.Media.ISolidColorBrush vikZeroBrush)
+            throw new Exception("VikZeroBrush did not resolve from Styles.axaml.");
+
+        using var rtbCp = new RenderTargetBitmap(new PixelSize(400, 400), new Vector(96, 96));
+        rtbCp.Render(viewport);
+        if (viewport.LastRenderStats is not { NoDataTriangleCount: >= 2 } cpStats)
+            throw new Exception($"NaN-Cp mesh did not record NoDataTriangleCount >= 2 (got {viewport.LastRenderStats?.NoDataTriangleCount}).");
+
+        var centerProj = viewport.Camera.Project(0.0, 0.0, 0.05, 400, 400);
+        var (r, g, b) = SampleRgb(rtbCp, (int)Math.Round(centerProj.ScreenX), (int)Math.Round(centerProj.ScreenY));
+        int distToMute = Math.Abs(r - muteBrush.Color.R) + Math.Abs(g - muteBrush.Color.G) + Math.Abs(b - muteBrush.Color.B);
+        int distToVikZero = Math.Abs(r - vikZeroBrush.Color.R) + Math.Abs(g - vikZeroBrush.Color.G) + Math.Abs(b - vikZeroBrush.Color.B);
+        if (distToMute > 12 || distToVikZero < 40)
+        {
+            var corner = SampleRgb(rtbCp, 5, 5);
+            var distinctColors = SampleDistinctColors(rtbCp);
+            throw new Exception($"NaN-Cp triangle pixel rgb=({r},{g},{b}) at ({centerProj.ScreenX:F1},{centerProj.ScreenY:F1}) did not render as PlanMuteBrush ({muteBrush.Color.R},{muteBrush.Color.G},{muteBrush.Color.B}); corner={corner}, colors=[{string.Join(",", distinctColors.Select(c => $"0x{c:X8}"))}], theme={viewport.ActualThemeVariant}/{Application.Current!.ActualThemeVariant}, bounds={viewport.Bounds}, err={viewport.RenderError ?? "<none>"}, tris={cpStats.MeshTriangleCount}, noData={cpStats.NoDataTriangleCount}.");
+        }
+
+        // Null YPlus must also render as no-data
+        viewport.FieldMode = StudioFlowFieldMode.YPlusWall;
+        using var rtbYp = new RenderTargetBitmap(new PixelSize(400, 400), new Vector(96, 96));
+        rtbYp.Render(viewport);
+        if (viewport.LastRenderStats is not { NoDataTriangleCount: >= 2 })
+            throw new Exception($"Null-y+ mesh did not record NoDataTriangleCount >= 2 (got {viewport.LastRenderStats?.NoDataTriangleCount}).");
+        var (yr, yg, yb) = SampleRgb(rtbYp, (int)Math.Round(centerProj.ScreenX), (int)Math.Round(centerProj.ScreenY));
+        int distYpMute = Math.Abs(yr - muteBrush.Color.R) + Math.Abs(yg - muteBrush.Color.G) + Math.Abs(yb - muteBrush.Color.B);
+        if (distYpMute > 12)
+            throw new Exception($"Null-y+ triangle pixel rgb=({yr},{yg},{yb}) did not render as PlanMuteBrush.");
+
+        // NaN Cf,x must also render as no-data
+        viewport.FieldMode = StudioFlowFieldMode.WallShear;
+        using var rtbCf = new RenderTargetBitmap(new PixelSize(400, 400), new Vector(96, 96));
+        rtbCf.Render(viewport);
+        if (viewport.LastRenderStats is not { NoDataTriangleCount: >= 2 })
+            throw new Exception($"NaN-Cf,x mesh did not record NoDataTriangleCount >= 2 (got {viewport.LastRenderStats?.NoDataTriangleCount}).");
+
+        // Verify Spec C5.1 5 discrete y+ bands (<1, 1-5, 5-30, 30-300, >300)
+        int[] bands =
+        [
+            StudioFlowViewportControl.YPlusBandIndex(0.4),
+            StudioFlowViewportControl.YPlusBandIndex(2.5),
+            StudioFlowViewportControl.YPlusBandIndex(14.0),
+            StudioFlowViewportControl.YPlusBandIndex(120.0),
+            StudioFlowViewportControl.YPlusBandIndex(420.0)
+        ];
+        for (int i = 0; i < bands.Length; i++)
+        {
+            if (bands[i] != i)
+                throw new Exception($"y+ band index mismatch at slot {i}: got {bands[i]}.");
+        }
+    }
+
+    private static void CheckEmptyLoadingErrorStaleStates()
+    {
+        var viewport = new StudioFlowViewportControl { Width = 480, Height = 320 };
+        viewport.Measure(new Size(480, 320));
+        viewport.Arrange(new Rect(0, 0, 480, 320));
+
+        // 1. Empty state
+        using (var rtbEmpty = new RenderTargetBitmap(new PixelSize(480, 320), new Vector(96, 96)))
+        {
+            rtbEmpty.Render(viewport);
+            if (viewport.RenderError is not null || viewport.LastRenderStats is not { MeshTriangleCount: 0, SlicePlaneRendered: false })
+                throw new Exception("Empty state did not render cleanly with zero triangles and no slice plane.");
+        }
+
+        // 2. Loading state
+        viewport.IsLoading = true;
+        using (var rtbLoading = new RenderTargetBitmap(new PixelSize(480, 320), new Vector(96, 96)))
+        {
+            rtbLoading.Render(viewport);
+            if (viewport.RenderError is not null)
+                throw new Exception($"Loading state failed with RenderError={viewport.RenderError}.");
+        }
+        viewport.IsLoading = false;
+
+        // 3. Stale state with bundle
+        viewport.Bundle = BuildSampleFlowBundle();
+        viewport.IsFlowStale = true;
+        using (var rtbStale = new RenderTargetBitmap(new PixelSize(480, 320), new Vector(96, 96)))
+        {
+            rtbStale.Render(viewport);
+            if (viewport.RenderError is not null || viewport.LastRenderStats is not { MeshTriangleCount: > 100 })
+                throw new Exception("Stale state did not render bundle cleanly.");
+        }
+
+        // 4. Error & RetryRender recovery
+        Exception? captured = null;
+        viewport.OnRenderFailed = ex => captured = ex;
+        viewport.RenderGuard = () => throw new InvalidOperationException("Simulated viewport draw error");
+        using (var rtbErr = new RenderTargetBitmap(new PixelSize(480, 320), new Vector(96, 96)))
+        {
+            rtbErr.Render(viewport);
+            if (viewport.RenderError != nameof(InvalidOperationException) || captured is null)
+                throw new Exception($"Error state did not capture RenderError or fire OnRenderFailed (error={viewport.RenderError}).");
+        }
+
+        viewport.RenderGuard = null;
+        viewport.RetryRender();
+        using (var rtbRecovered = new RenderTargetBitmap(new PixelSize(480, 320), new Vector(96, 96)))
+        {
+            rtbRecovered.Render(viewport);
+            if (viewport.RenderError is not null)
+                throw new Exception($"RetryRender did not clear RenderError (still {viewport.RenderError}).");
+        }
+    }
+
+    private static void CheckFiftyThousandTriangleBudget()
+    {
+        // 126 span x 101 chord x 2 surfaces => 125 * 100 * 2 quads * 2 tris = 50,000 triangles.
+        const int spanSteps = 126;
+        const int chordSteps = 101;
+        const double halfSpan = 0.46;
+        const double rootChord = 0.14;
+
+        var samples = new List<FlowSurfaceSample>(spanSteps * chordSteps * 2);
+        for (int i = 0; i < spanSteps; i++)
+        {
+            double eta = -0.96 + (1.92 * i) / (spanSteps - 1);
+            double absEta = Math.Abs(eta);
+            double chord = rootChord * (1.0 - 0.50 * absEta * absEta);
+            double y = eta * halfSpan;
+            for (int j = 0; j < chordSteps; j++)
+            {
+                double xc = j / (double)(chordSteps - 1);
+                double x = (xc - 0.25) * chord;
+                double t = 0.055 * chord * Math.Sin(Math.PI * xc);
+                double cp = -0.95 * (1.0 - absEta * absEta) * Math.Sin(Math.PI * xc);
+                samples.Add(new FlowSurfaceSample(eta, xc, true, x, y, t, cp, 0.0025, 210.0, 0.75, 28.0));
+                samples.Add(new FlowSurfaceSample(eta, xc, false, x, y, -t, 0.25 * (1.0 - xc), 0.0022, 185.0, 0.75, 34.0));
+            }
+        }
+
+        var prov = new FlowArtifactProvenance("run-50k", "rev-50k", new string('a', 64), new string('b', 64),
+            "1240", "v2512", "kOmegaSST", 12.86, 2.1, 1026.02, 1671.0, 0.45, false);
+        var bundle = new FlowArtifactBundle("bundle-50k", new string('e', 64), prov, 24_000_000,
+            samples, [], [], [], [], 0.15, 0.009, 0.75, -0.95, 28.0, false);
+
+        var viewport = new StudioFlowViewportControl
+        {
+            Width = 960,
+            Height = 640,
+            Bundle = bundle,
+            SliceEta = 0.28,
+            FieldMode = StudioFlowFieldMode.SurfaceCp
+        };
+        viewport.Measure(new Size(960, 640));
+        viewport.Arrange(new Rect(0, 0, 960, 640));
+
+        // Warm up one-time cached topology + JIT
+        viewport.BuildRenderStats(new Size(960, 640));
+        viewport.OrbitCamera(5.0, -2.0);
+        var stats = viewport.BuildRenderStats(new Size(960, 640));
+        Console.WriteLine($"MEASURE StudioViewport_50kTriangles triangles={stats.MeshTriangleCount} build_ms={stats.BuildDurationMs:F2}");
+
+        if (stats.MeshTriangleCount < 48_000)
+            throw new Exception($"Expected >= 48,000 triangles in 50k stress mesh, got {stats.MeshTriangleCount}.");
+        if (stats.BuildDurationMs > 33.0)
+            throw new Exception($"50k-triangle orbit frame build took {stats.BuildDurationMs:F2} ms (> 33.0 ms 30-fps budget).");
+    }
+
+    private static unsafe (byte R, byte G, byte B) SampleRgb(RenderTargetBitmap bitmap, int x, int y)
+    {
+        int w = bitmap.PixelSize.Width;
+        int h = bitmap.PixelSize.Height;
+        int cx = Math.Clamp(x, 0, w - 1);
+        int cy = Math.Clamp(y, 0, h - 1);
+        int stride = w * 4;
+        byte[] buffer = new byte[stride * h];
+        fixed (byte* ptr = buffer)
+        {
+            bitmap.CopyPixels(new PixelRect(0, 0, w, h), (IntPtr)ptr, buffer.Length, stride);
+        }
+        int idx = cy * stride + cx * 4;
+        // Avalonia RenderTargetBitmap is BGRA8888 on Windows
+        return (buffer[idx + 2], buffer[idx + 1], buffer[idx]);
     }
 
     private static void CheckStudioCopyHygiene()
@@ -423,6 +652,9 @@ public static class StudioViewportTests
         entries.Add(("FormatSliceHandleLabel(+0.28)", StudioCopy.FormatSliceHandleLabel(0.28)));
         entries.Add(("FormatSliceHandleLabel(-0.91)", StudioCopy.FormatSliceHandleLabel(-0.91)));
         entries.Add(("FormatDeflectionGhostCaption", StudioCopy.FormatDeflectionGhostCaption(2.06, -0.84)));
+        entries.Add(("FormatColorbarRange(Cp)", StudioCopy.FormatColorbarRange(-1.35, 1.35, "Cp")));
+        entries.Add(("FormatColorbarRange(Cf,x)", StudioCopy.FormatColorbarRange(-0.0014, 0.0042, "Cf,x")));
+        entries.Add(("FormatColorbarRange(NaN)", StudioCopy.FormatColorbarRange(double.NaN, 1.0, "Cp")));
 
         if (entries.Count < 20)
             throw new Exception($"Expected >= 20 public strings on StudioCopy, found {entries.Count}.");
@@ -509,7 +741,9 @@ public static class StudioViewportTests
 
     private static double Length(FlowPoint3D v) => Math.Sqrt(Dot(v, v));
 
-    private static unsafe int CountDistinctSampledColors(RenderTargetBitmap bitmap)
+    private static int CountDistinctSampledColors(RenderTargetBitmap bitmap) => SampleDistinctColors(bitmap).Count;
+
+    private static unsafe HashSet<int> SampleDistinctColors(RenderTargetBitmap bitmap)
     {
         int w = bitmap.PixelSize.Width;
         int h = bitmap.PixelSize.Height;
@@ -531,7 +765,7 @@ public static class StudioViewportTests
                 colors.Add(argb);
             }
         }
-        return colors.Count;
+        return colors;
     }
 
     private static FlowArtifactBundle BuildSampleFlowBundle()

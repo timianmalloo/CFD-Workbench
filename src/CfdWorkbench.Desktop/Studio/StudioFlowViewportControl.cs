@@ -39,7 +39,9 @@ public sealed record StudioViewportRenderStats(
     bool IsFreeOrbit,
     double SliceEta,
     StudioFlowFieldMode FieldMode,
-    string? DeflectionDisclosureCaption);
+    string? DeflectionDisclosureCaption,
+    int NoDataTriangleCount = 0,
+    string? ColorbarLabel = null);
 
 /// <summary>
 /// Hardware-accelerated SkiaSharp 2.88 3D flow &amp; structural sizing viewport (<c>ICustomDrawOperation</c> +
@@ -205,6 +207,8 @@ public sealed class StudioFlowViewportControl : Control
         string CameraHudTitle,
         string CameraHudSubtitle,
         string? DeflectionCaption,
+        string? ColorbarCaption,
+        string? StreamlineCaption,
         string? StatusBanner,
         string? EmptyTitle,
         string? EmptyDetail,
@@ -789,57 +793,103 @@ public sealed class StudioFlowViewportControl : Control
         var gridSegs = BuildHorizonGrid(bounds3d, w, h);
 
         // 2. Painter-sorted Crameri vik/batlow wing surface triangles
-        var triPts = new List<SKPoint>();
-        var triCols = new List<SKColor>();
+        SKPoint[] triPts = [];
+        SKColor[] triCols = [];
         var edgeSegs = new List<SKPoint>();
         int triangleCount = 0;
+        int noDataTriangleCount = 0;
+        string? colorbarCaption = null;
+        var noDataColor = palette.Mute ?? palette.Grid ?? SKColors.Transparent;
 
         if (topo is not null && ShowSurfaceField)
         {
+            var vikStops = ExtractValidStops(palette.VikStops);
+            var batlowStops = ExtractValidStops(palette.BatlowStops);
+            var fallbackColor = palette.Foil ?? SKColors.Transparent;
+
             int sampleCount = topo.Samples.Count;
             var projected = new StudioProjectedPoint[sampleCount];
             var vertexColors = new SKColor[sampleCount];
+            var vertexMissing = new bool[sampleCount];
             for (int i = 0; i < sampleCount; i++)
             {
                 var s = topo.Samples[i];
                 projected[i] = Camera.Project(s.X, s.Y, s.Z, w, h);
-                vertexColors[i] = SampleFieldColor(s, topo, palette);
+                if (TrySampleFieldColor(s, topo, vikStops, batlowStops, fallbackColor, out var resolved))
+                {
+                    vertexColors[i] = resolved;
+                    vertexMissing[i] = false;
+                }
+                else
+                {
+                    vertexColors[i] = noDataColor;
+                    vertexMissing[i] = true;
+                }
             }
 
-            var visibleTris = new List<(double Depth, int Index, float Shade)>(topo.Triangles.Count);
-            for (int t = 0; t < topo.Triangles.Count; t++)
+            int totalTris = topo.Triangles.Count;
+            var triDepths = new double[totalTris];
+            var triIndices = new int[totalTris];
+            var triShades = new float[totalTris];
+            var triMissing = new bool[totalTris];
+            int visibleCount = 0;
+
+            for (int t = 0; t < totalTris; t++)
             {
                 var (a, b, c) = topo.Triangles[t];
                 if (!projected[a].IsInFront || !projected[b].IsInFront || !projected[c].IsInFront)
                     continue;
-                var sa = topo.Samples[a];
-                var sb = topo.Samples[b];
-                var sc = topo.Samples[c];
-                double depth = (projected[a].EyeDepth + projected[b].EyeDepth + projected[c].EyeDepth) / 3.0;
-                float shade = ComputeTriangleShade(sa, sb, sc, Camera.EyeDirection);
-                visibleTris.Add((depth, t, shade));
+                bool missing = vertexMissing[a] || vertexMissing[b] || vertexMissing[c];
+                triDepths[visibleCount] = (projected[a].EyeDepth + projected[b].EyeDepth + projected[c].EyeDepth) * (1.0 / 3.0);
+                triIndices[visibleCount] = t;
+                triShades[t] = missing ? 1.0f : ComputeTriangleShade(topo.Samples[a], topo.Samples[b], topo.Samples[c], Camera.EyeDirection);
+                triMissing[t] = missing;
+                visibleCount++;
             }
 
             // Painter's order: farthest (smallest EyeDepth) first, nearest last.
-            visibleTris.Sort((l, r) => l.Depth.CompareTo(r.Depth));
+            Array.Sort(triDepths, triIndices, 0, visibleCount);
 
-            triangleCount = visibleTris.Count;
-            triPts.Capacity = triangleCount * 3;
-            triCols.Capacity = triangleCount * 3;
+            triangleCount = visibleCount;
+            triPts = new SKPoint[visibleCount * 3];
+            triCols = new SKColor[visibleCount * 3];
 
-            foreach (var (_, tIdx, shade) in visibleTris)
+            int outIdx = 0;
+            for (int k = 0; k < visibleCount; k++)
             {
+                int tIdx = triIndices[k];
                 var (a, b, c) = topo.Triangles[tIdx];
-                triPts.Add(new SKPoint((float)projected[a].ScreenX, (float)projected[a].ScreenY));
-                triPts.Add(new SKPoint((float)projected[b].ScreenX, (float)projected[b].ScreenY));
-                triPts.Add(new SKPoint((float)projected[c].ScreenX, (float)projected[c].ScreenY));
-                triCols.Add(ApplyShade(vertexColors[a], shade));
-                triCols.Add(ApplyShade(vertexColors[b], shade));
-                triCols.Add(ApplyShade(vertexColors[c], shade));
+                triPts[outIdx] = new SKPoint((float)projected[a].ScreenX, (float)projected[a].ScreenY);
+                triPts[outIdx + 1] = new SKPoint((float)projected[b].ScreenX, (float)projected[b].ScreenY);
+                triPts[outIdx + 2] = new SKPoint((float)projected[c].ScreenX, (float)projected[c].ScreenY);
+                if (triMissing[tIdx])
+                {
+                    // Never degrade missing/non-finite data to a plausible scalar color; render flat no-data token.
+                    noDataTriangleCount++;
+                    triCols[outIdx] = noDataColor;
+                    triCols[outIdx + 1] = noDataColor;
+                    triCols[outIdx + 2] = noDataColor;
+                }
+                else
+                {
+                    float shade = triShades[tIdx];
+                    triCols[outIdx] = ApplyShade(vertexColors[a], shade);
+                    triCols[outIdx + 1] = ApplyShade(vertexColors[b], shade);
+                    triCols[outIdx + 2] = ApplyShade(vertexColors[c], shade);
+                }
+                outIdx += 3;
             }
 
             AppendPolylineSegments(edgeSegs, topo.LeadingEdgeIndices, projected);
             AppendPolylineSegments(edgeSegs, topo.TrailingEdgeIndices, projected);
+
+            colorbarCaption = FieldMode switch
+            {
+                StudioFlowFieldMode.SurfaceCp => StudioCopy.FormatColorbarRange(-topo.MaxAbsCp, topo.MaxAbsCp, "Cp"),
+                StudioFlowFieldMode.WallShear => StudioCopy.FormatColorbarRange(topo.MinCfX, topo.MaxCfX, "Cf,x"),
+                StudioFlowFieldMode.YPlusWall => StudioCopy.YPlusBandsLegend,
+                _ => null
+            };
         }
 
         // 3. 3D Streamlines
@@ -1024,10 +1074,16 @@ public sealed class StudioFlowViewportControl : Control
         string? emptyTitle = !hasContent && !IsLoading ? StudioCopy.EmptyViewportTitle : null;
         string? emptyDetail = !hasContent && !IsLoading ? StudioCopy.EmptyViewportDetail : null;
 
+        string? streamlineCaption = streamlines.Count > 0
+            ? (StreamlineAnimationActive && !ReducedMotion
+                ? StudioCopy.StreamlinesSteadyCaption
+                : $"{StudioCopy.StreamlinesSteadyCaption} \u00B7 {StudioCopy.StreamlinesPausedCaption}")
+            : null;
+
         double buildMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         var stats = new StudioViewportRenderStats(
             MeshTriangleCount: triangleCount,
-            MeshVertexCount: triPts.Count,
+            MeshVertexCount: triPts.Length,
             StreamlineCount: streamlines.Count,
             StreamlineSegmentCount: streamlineSegCount,
             VortexRibbonCount: vortexCores.Count,
@@ -1041,7 +1097,9 @@ public sealed class StudioFlowViewportControl : Control
             IsFreeOrbit: Camera.IsFreeOrbit,
             SliceEta: SliceEta,
             FieldMode: FieldMode,
-            DeflectionDisclosureCaption: deflectionCaption);
+            DeflectionDisclosureCaption: deflectionCaption,
+            NoDataTriangleCount: noDataTriangleCount,
+            ColorbarLabel: colorbarCaption);
 
         var drawData = new ViewportFrameDrawData(
             Palette: palette,
@@ -1049,8 +1107,8 @@ public sealed class StudioFlowViewportControl : Control
             MonoFontName: monoFont,
             PropFontName: propFont,
             GridSegments: gridSegs,
-            TrianglePoints: triPts.ToArray(),
-            TriangleColors: triCols.ToArray(),
+            TrianglePoints: triPts,
+            TriangleColors: triCols,
             EdgeSegments: edgeSegs.ToArray(),
             Streamlines: streamlines,
             VortexCores: vortexCores,
@@ -1068,6 +1126,8 @@ public sealed class StudioFlowViewportControl : Control
             CameraHudTitle: hudTitle,
             CameraHudSubtitle: hudSub,
             DeflectionCaption: deflectionCaption,
+            ColorbarCaption: colorbarCaption,
+            StreamlineCaption: streamlineCaption,
             StatusBanner: statusBanner,
             EmptyTitle: emptyTitle,
             EmptyDetail: emptyDetail,
@@ -1330,14 +1390,32 @@ public sealed class StudioFlowViewportControl : Control
         if (topo is null)
             return null;
 
-        double targetRowEta = topo.Samples
-            .Select(s => s.Eta)
-            .OrderBy(e => Math.Abs(e - eta))
-            .FirstOrDefault();
+        double targetRowEta = 0.0;
+        double bestEtaDiff = double.PositiveInfinity;
+        for (int i = 0; i < topo.Samples.Count; i++)
+        {
+            double diff = Math.Abs(topo.Samples[i].Eta - eta);
+            if (diff < bestEtaDiff)
+            {
+                bestEtaDiff = diff;
+                targetRowEta = topo.Samples[i].Eta;
+            }
+        }
 
         double yShift = eta * topo.Bounds3D.HalfSpanMeters;
-        var upper = topo.Samples.Where(s => s.IsUpper && Math.Abs(s.Eta - targetRowEta) < 0.02).OrderBy(s => s.XOverC).ToList();
-        var lower = topo.Samples.Where(s => !s.IsUpper && Math.Abs(s.Eta - targetRowEta) < 0.02).OrderByDescending(s => s.XOverC).ToList();
+        var upper = new List<FlowSurfaceSample>();
+        var lower = new List<FlowSurfaceSample>();
+        for (int i = 0; i < topo.Samples.Count; i++)
+        {
+            var s = topo.Samples[i];
+            if (Math.Abs(s.Eta - targetRowEta) < 0.015)
+            {
+                if (s.IsUpper) upper.Add(s);
+                else lower.Add(s);
+            }
+        }
+        upper.Sort((a, b) => a.XOverC.CompareTo(b.XOverC));
+        lower.Sort((a, b) => b.XOverC.CompareTo(a.XOverC));
         var pts = new List<SKPoint>(upper.Count + lower.Count);
         foreach (var s in upper)
         {
@@ -1368,43 +1446,83 @@ public sealed class StudioFlowViewportControl : Control
         return [new SKPoint(ox, oy), AxisEnd(1, 0, 0), AxisEnd(0, 1, 0), AxisEnd(0, 0, 1)];
     }
 
-    private SKColor SampleFieldColor(FlowSurfaceSample sample, SurfaceMeshTopology topo, ViewportPalette palette)
+    private bool TrySampleFieldColor(
+        FlowSurfaceSample sample,
+        SurfaceMeshTopology topo,
+        SKColor[] vikStops,
+        SKColor[] batlowStops,
+        SKColor fallback,
+        out SKColor color)
     {
         if (FieldMode == StudioFlowFieldMode.SurfaceCp)
         {
+            if (!double.IsFinite(sample.Cp))
+            {
+                color = default;
+                return false;
+            }
             double maxAbs = Math.Max(1.0, topo.MaxAbsCp);
-            double t = double.IsFinite(sample.Cp) ? Math.Clamp(0.5 + 0.5 * (sample.Cp / maxAbs), 0.0, 1.0) : 0.5;
-            return SampleRamp(palette.VikStops, t, palette.Foil);
+            double t = Math.Clamp(0.5 + 0.5 * (sample.Cp / maxAbs), 0.0, 1.0);
+            color = SampleRamp(vikStops, t, fallback);
+            return true;
         }
 
         if (FieldMode == StudioFlowFieldMode.YPlusWall)
         {
-            double yp = sample.YPlus ?? 0.5;
-            double t = double.IsFinite(yp) ? Math.Clamp(yp / Math.Max(1.0, topo.MaxYPlus), 0.0, 1.0) : 0.5;
-            return SampleRamp(palette.BatlowStops, t, palette.Foil);
+            if (sample.YPlus is not { } yp || !double.IsFinite(yp) || yp < 0.0)
+            {
+                color = default;
+                return false;
+            }
+            // Spec C5.1 discrete wall-treatment bands (<1, 1-5, 5-30, 30-300, >300) mapped onto Crameri batlow stops.
+            int band = YPlusBandIndex(yp);
+            color = batlowStops.Length > 0
+                ? batlowStops[Math.Clamp(band, 0, batlowStops.Length - 1)]
+                : fallback;
+            return true;
         }
 
         // WallShear (Cf,x / tau_w) on sequential batlow ramp
+        if (!double.IsFinite(sample.CfX))
+        {
+            color = default;
+            return false;
+        }
         double span = Math.Max(1e-5, topo.MaxCfX - topo.MinCfX);
-        double tShear = double.IsFinite(sample.CfX) ? Math.Clamp((sample.CfX - topo.MinCfX) / span, 0.0, 1.0) : 0.5;
-        return SampleRamp(palette.BatlowStops, tShear, palette.Foil);
+        double tShear = Math.Clamp((sample.CfX - topo.MinCfX) / span, 0.0, 1.0);
+        color = SampleRamp(batlowStops, tShear, fallback);
+        return true;
     }
 
-    private static SKColor SampleRamp(SKColor?[] stops, double t, SKColor? fallback)
+    internal static int YPlusBandIndex(double yPlus) =>
+        yPlus < 1.0 ? 0
+        : yPlus < 5.0 ? 1
+        : yPlus < 30.0 ? 2
+        : yPlus <= 300.0 ? 3
+        : 4;
+
+    private static SKColor[] ExtractValidStops(SKColor?[] stops)
     {
-        var valid = new List<SKColor>(stops.Length);
-        foreach (var s in stops)
-        {
-            if (s is { } c)
-                valid.Add(c);
-        }
-        if (valid.Count == 0)
-            return fallback ?? SKColors.Transparent;
-        if (valid.Count == 1)
+        int count = 0;
+        for (int i = 0; i < stops.Length; i++)
+            if (stops[i].HasValue) count++;
+        if (count == 0) return [];
+        var valid = new SKColor[count];
+        int idx = 0;
+        for (int i = 0; i < stops.Length; i++)
+            if (stops[i] is { } c) valid[idx++] = c;
+        return valid;
+    }
+
+    private static SKColor SampleRamp(SKColor[] valid, double t, SKColor fallback)
+    {
+        if (valid.Length == 0)
+            return fallback;
+        if (valid.Length == 1)
             return valid[0];
 
-        double scaled = Math.Clamp(t, 0.0, 1.0) * (valid.Count - 1);
-        int idx = Math.Min(valid.Count - 2, (int)Math.Floor(scaled));
+        double scaled = Math.Clamp(t, 0.0, 1.0) * (valid.Length - 1);
+        int idx = Math.Min(valid.Length - 2, (int)Math.Floor(scaled));
         double frac = scaled - idx;
         var a = valid[idx];
         var b = valid[idx + 1];
@@ -1495,22 +1613,35 @@ public sealed class StudioFlowViewportControl : Control
                 ToSkColor(ResolveBrush("Batlow4Brush"))
             ]);
 
+    private Avalonia.Styling.ThemeVariant EffectiveThemeVariant()
+    {
+        var local = ActualThemeVariant;
+        if (local is not null && local != Avalonia.Styling.ThemeVariant.Default)
+            return local;
+        var appTheme = Application.Current?.ActualThemeVariant;
+        return appTheme is not null && appTheme != Avalonia.Styling.ThemeVariant.Default
+            ? appTheme
+            : Avalonia.Styling.ThemeVariant.Dark;
+    }
+
     private IBrush? ResolveBrush(string key)
     {
-        if (this.TryFindResource(key, ActualThemeVariant, out object? local) && local is IBrush localBrush)
+        var theme = EffectiveThemeVariant();
+        if (this.TryFindResource(key, theme, out object? local) && local is IBrush localBrush)
             return localBrush;
         if (Application.Current is not null &&
-            Application.Current.TryFindResource(key, ActualThemeVariant, out object? appVal) && appVal is IBrush appBrush)
+            Application.Current.TryFindResource(key, theme, out object? appVal) && appVal is IBrush appBrush)
             return appBrush;
         return null;
     }
 
     private string? ResolveFontFamilyName(string key)
     {
-        if (this.TryFindResource(key, ActualThemeVariant, out object? local) && local is FontFamily localFont)
+        var theme = EffectiveThemeVariant();
+        if (this.TryFindResource(key, theme, out object? local) && local is FontFamily localFont)
             return localFont.Name;
         if (Application.Current is not null &&
-            Application.Current.TryFindResource(key, ActualThemeVariant, out object? appVal) && appVal is FontFamily appFont)
+            Application.Current.TryFindResource(key, theme, out object? appVal) && appVal is FontFamily appFont)
             return appFont.Name;
         return null;
     }
@@ -1619,7 +1750,10 @@ public sealed class StudioFlowViewportControl : Control
         {
             var pal = d.Palette;
             if (pal.Viewport is { } bg)
-                canvas.Clear(bg);
+            {
+                using var bgPaint = new SKPaint { IsAntialias = false, Style = SKPaintStyle.Fill, Color = bg };
+                canvas.DrawRect(new SKRect(0f, 0f, (float)rect.Width, (float)rect.Height), bgPaint);
+            }
 
             // 1. 3D horizon reference grid
             if (d.GridSegments.Length >= 2 && pal.Grid is { } gridCol)
@@ -1866,12 +2000,43 @@ public sealed class StudioFlowViewportControl : Control
                 canvas.DrawText(d.CameraHudSubtitle, 62f, 36f, subPaint);
             }
 
-            // 10. Mandatory Ruling 329 D1 deflection ghost caption (bottom-left)
+            // 10. Dynamic unit-bearing colorbar strip & Ruling 329 D1 deflection ghost caption (bottom-left)
+            float bottomCursorY = (float)(rect.Height - 12.0);
             if (d.DeflectionCaption is not null && pal.Mute is { } capCol)
             {
                 using var tfCap = SKTypeface.FromFamilyName(d.MonoFontName ?? d.PropFontName, SKFontStyle.Normal);
                 using var capPaint = new SKPaint { IsAntialias = true, Color = capCol, TextSize = Math.Max(11f, d.FontSize), Typeface = tfCap };
-                canvas.DrawText(d.DeflectionCaption, 14f, (float)(rect.Height - 12.0), capPaint);
+                canvas.DrawText(d.DeflectionCaption, 14f, bottomCursorY, capPaint);
+                bottomCursorY -= Math.Max(18f, d.FontSize + 7f);
+            }
+
+            if (d.ColorbarCaption is not null && pal.Mute is { } barTxtCol)
+            {
+                var stops = d.IsCpField ? pal.VikStops : pal.BatlowStops;
+                var validStops = new List<SKColor>(stops.Length);
+                foreach (var sc in stops)
+                    if (sc is { } c) validStops.Add(c);
+
+                const float barX = 14f;
+                const float barW = 84f;
+                const float barH = 7f;
+                float barY = bottomCursorY - 8f;
+                if (validStops.Count >= 2)
+                {
+                    using var shader = SKShader.CreateLinearGradient(
+                        new SKPoint(barX, barY),
+                        new SKPoint(barX + barW, barY),
+                        validStops.ToArray(),
+                        SKShaderTileMode.Clamp);
+                    using var barPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Shader = shader };
+                    canvas.DrawRoundRect(new SKRect(barX, barY, barX + barW, barY + barH), 3f, 3f, barPaint);
+                }
+                using var tfBar = SKTypeface.FromFamilyName(d.MonoFontName ?? d.PropFontName, SKFontStyle.Normal);
+                using var lblBar = new SKPaint { IsAntialias = true, Color = barTxtCol, TextSize = Math.Max(11f, d.FontSize), Typeface = tfBar };
+                string legendText = d.StreamlineCaption is not null
+                    ? $"{d.ColorbarCaption}  \u00B7  {d.StreamlineCaption}"
+                    : d.ColorbarCaption;
+                canvas.DrawText(legendText, barX + barW + 8f, bottomCursorY, lblBar);
             }
 
             // 11. Empty / Loading / Stale overlay text

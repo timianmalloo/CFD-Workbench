@@ -73,14 +73,6 @@ public static class StudioCopy
     public const string DeflectionGhostCaption =
         "Dashed 2g envelope: inferred 1D beam deflection and bend-twist sizing estimate only, never a structural sign-off.";
 
-    // Scalar colorbar captions
-    public const string ColorbarCpMin = "Cp (\u22121.4)";
-    public const string ColorbarCpMax = "(+1.0 \u00B7 0 = p\u221E)";
-    public const string ColorbarYPlusMin = "y+ (0.0)";
-    public const string ColorbarYPlusMax = "y+ wall";
-    public const string ColorbarShearMin = "Cf,x (\u22120.002)";
-    public const string ColorbarShearMax = "(+0.006 \u00B7 tau_w)";
-
     // Empty, loading, stale, motion, and error state captions
     public const string EmptyViewportTitle = "No wing flow bundle loaded";
     public const string EmptyViewportDetail = "Run a local check or OpenFOAM solve to inspect 3D surface pressure, streamlines, and section slices.";
@@ -88,7 +80,30 @@ public static class StudioCopy
     public const string ErrorViewportCaption = "Unable to draw 3D flow viewport. Select Retry to redraw.";
     public const string StaleFlowCaption = "Flow diagnostics are out of date for the active wing revision.";
     public const string StreamlinesPausedCaption = "Streamlines paused";
-    public const string StreamlinesSteadyCaption = "Steady mean flow";
+    public const string StreamlinesSteadyCaption = "Steady mean flow \u2014 not transient motion";
+    public const string NoDataLegendLabel = "No data";
+    public const string YPlusBandsLegend = "y+ bands: <1 | 1\u20135 | 5\u201330 | 30\u2013300 | >300";
+
+    public static string FormatColorbarRange(double minValue, double maxValue, string unit)
+    {
+        if (!double.IsFinite(minValue) || !double.IsFinite(maxValue))
+            return string.IsNullOrWhiteSpace(unit) ? NoDataLegendLabel : $"{unit}: {NoDataLegendLabel}";
+
+        string fmt = Math.Max(Math.Abs(minValue), Math.Abs(maxValue)) < 0.05 ? "0.0000" : "0.00";
+        string minStr = FormatSigned(minValue, fmt);
+        string maxStr = FormatSigned(maxValue, fmt);
+        return string.IsNullOrWhiteSpace(unit)
+            ? $"{minStr} .. {maxStr}"
+            : $"{unit}  {minStr} .. {maxStr}";
+    }
+
+    private static string FormatSigned(double value, string format)
+    {
+        if (Math.Abs(value) < 1e-12)
+            return 0.0.ToString(format, CultureInfo.InvariantCulture);
+        string prefix = value < 0.0 ? "\u2212" : "+";
+        return prefix + Math.Abs(value).ToString(format, CultureInfo.InvariantCulture);
+    }
 
     public static string FormatSliceHandleLabel(double eta)
     {
