@@ -639,7 +639,8 @@ public static class StudioDesktopTests
                 studio.CommandInput.Text == "/seed wingfoil-surf\n/edit ")
                 throw new InvalidOperationException($"Tab completion must complete line 2 in-place while keeping line 1: '{studio.CommandInput.Text}'.");
 
-            // 5. Esc stashes draft and Up on empty restores EscStash first, then walks submitted history.
+            // 5. Esc stashes draft and Up on empty restores EscStash first, then multi-step Up x2 -> Down x2 walks
+            //    submitted history across Settle() without async TextChanged clobbering history cursor.
             studio.CommandInput.Text = "unsent brief line 1\nline 2";
             studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
             PressKey(window, Key.Escape, KeyModifiers.None);
@@ -650,6 +651,87 @@ public static class StudioDesktopTests
             Settle();
             if (studio.CommandInput.Text != "unsent brief line 1\nline 2")
                 throw new InvalidOperationException($"Up on empty prompt did not restore EscStash: '{studio.CommandInput.Text}'.");
+
+            // Submit 2 commands via Enter to populate history, then verify Up x2 -> Down x2 across Settle() and Alt+Up from interior line.
+            studio.CommandInput.Text = "first submitted brief";
+            studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
+            PressKey(window, Key.Enter, KeyModifiers.None);
+            Settle();
+            studio.CommandInput.Text = "second submitted brief";
+            studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
+            PressKey(window, Key.Enter, KeyModifiers.None);
+            Settle();
+
+            studio.CommandInput.Text = "live draft";
+            studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
+            Settle();
+            PressKey(window, Key.Up, KeyModifiers.None);
+            Settle();
+            if (studio.CommandInput.Text != "second submitted brief")
+                throw new InvalidOperationException($"First Key.Up expected 'second submitted brief', got '{studio.CommandInput.Text}'.");
+            PressKey(window, Key.Up, KeyModifiers.None);
+            Settle();
+            if (studio.CommandInput.Text != "first submitted brief")
+                throw new InvalidOperationException($"Second Key.Up expected 'first submitted brief', got '{studio.CommandInput.Text}'.");
+            PressKey(window, Key.Down, KeyModifiers.None);
+            Settle();
+            if (studio.CommandInput.Text != "second submitted brief")
+                throw new InvalidOperationException($"First Key.Down expected 'second submitted brief', got '{studio.CommandInput.Text}'.");
+            PressKey(window, Key.Down, KeyModifiers.None);
+            Settle();
+            if (studio.CommandInput.Text != "live draft")
+                throw new InvalidOperationException($"Second Key.Down expected 'live draft' restored, got '{studio.CommandInput.Text}'.");
+
+            // Alt+Up forces history even from interior line of a multi-line draft, and LiveTailRail switches
+            // between focused 3,0,0,0 (PropRailThickness) and unfocused multi-line 1,0,0,0 (HairlineLeft).
+            studio.CommandInput.Text = "line 1\nline 2\nline 3";
+            studio.CommandInput.CaretIndex = "line 1\nli".Length;
+            Settle();
+            if (studio.TailRail.BorderThickness != new Thickness(3, 0, 0, 0))
+                throw new InvalidOperationException($"Focused LiveTailRail expected 3,0,0,0, got {studio.TailRail.BorderThickness}.");
+            studio.Viewport.Focus();
+            Settle();
+            if (studio.TailRail.BorderThickness != new Thickness(1, 0, 0, 0))
+                throw new InvalidOperationException($"Unfocused multi-line LiveTailRail expected 1,0,0,0, got {studio.TailRail.BorderThickness}.");
+            studio.CommandInput.Focus();
+            studio.CommandInput.CaretIndex = "line 1\nli".Length;
+            Settle();
+            PressKey(window, Key.Up, KeyModifiers.Alt);
+            Settle();
+            if (studio.CommandInput.Text != "second submitted brief")
+                throw new InvalidOperationException($"Alt+Up from interior line expected 'second submitted brief', got '{studio.CommandInput.Text}'.");
+
+            // High Contrast WCAG check: selected '/' palette row verb & desc must both resolve to OnSelectionBrush (#000000).
+            var previousTheme = window.RequestedThemeVariant;
+            try
+            {
+                window.RequestedThemeVariant = NativeReviewThemes.HighContrast;
+                studio.CommandInput.Text = "/";
+                studio.CommandInput.CaretIndex = 1;
+                Settle();
+                studio.Measure(new Size(1280, 800));
+                studio.Arrange(new Rect(0, 0, 1280, 800));
+                Settle();
+                var selectedPaletteBtn = studio.StreamScrollViewer.GetVisualDescendants()
+                    .OfType<Button>()
+                    .FirstOrDefault(b => b.Classes.Contains("cli-term-action") && b.Classes.Contains("selected"))
+                    ?? throw new InvalidOperationException("Selected '/' palette row not found under High Contrast.");
+                var verbTb = selectedPaletteBtn.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Classes.Contains("cli-palette-verb"))
+                    ?? throw new InvalidOperationException("Selected palette row missing cli-palette-verb TextBlock.");
+                var descTb = selectedPaletteBtn.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Classes.Contains("pnl-note"))
+                    ?? throw new InvalidOperationException("Selected palette row missing pnl-note description TextBlock.");
+                var expectedOnSel = Avalonia.Media.Color.FromRgb(0, 0, 0);
+                if (verbTb.Foreground is not Avalonia.Media.ISolidColorBrush verbBrush || verbBrush.Color != expectedOnSel)
+                    throw new InvalidOperationException($"High Contrast selected palette verb must use OnSelectionBrush (#000000), got {verbTb.Foreground}.");
+                if (descTb.Foreground is not Avalonia.Media.ISolidColorBrush descBrush || descBrush.Color != expectedOnSel)
+                    throw new InvalidOperationException($"High Contrast selected palette description must use OnSelectionBrush (#000000), got {descTb.Foreground}.");
+            }
+            finally
+            {
+                window.RequestedThemeVariant = previousTheme;
+                studio.CommandInput.Text = "";
+                Settle();
+            }
 
             // 6. Multi-line plain-English brief stays 1 cohesive turn with preserved newlines.
             int entriesBeforeBrief = studio.StreamEntries.Count;
@@ -685,11 +767,9 @@ public static class StudioDesktopTests
             var grillRes = Wait(studio.ExecuteCommandAsync("/grill"));
             if (!grillRes.Succeeded || studio.UxState != StudioUxState.Grilling)
                 throw new InvalidOperationException("Failed to open Stage 1 grilling.");
-            string hashBeforeOption = FoilReq2Serializer.ComputeContentHash(studio.ActiveFoilReq!);
             var opt1Res = Wait(studio.ExecuteCommandAsync("1"));
             if (!opt1Res.Succeeded || studio.StreamEntries[^1].Kind != "grill-choice")
                 throw new InvalidOperationException($"Numeric Stage 1 answer '1' did not resolve option choice: {opt1Res.ReceiptLine}");
-            _ = hashBeforeOption;
 
             var solveRes = Wait(studio.ExecuteCommandAsync("/solve"));
             if (!solveRes.Succeeded || studio.UxState != StudioUxState.CfdGrilling)

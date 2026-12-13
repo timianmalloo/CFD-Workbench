@@ -1338,7 +1338,6 @@ public sealed partial class StudioWorkspaceView : UserControl
             await ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C");
         Stage2ConfirmRunButton.Click += (_, _) => _ = ConfirmSimReqSetup();
 
-        CommandInputBox.TextChanged += (_, _) => OnCommandInputTextUpdated();
         CommandInputBox.PropertyChanged += (_, args) =>
         {
             if (args.Property == TextBox.TextProperty)
@@ -1653,7 +1652,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         HideSlashPalette();
         UpdatePromptChrome();
         await ExecuteCommandAsync(text);
-        ScrollToTailAndFocus();
+        if (IsVisible)
+            ScrollToTailAndFocus();
     }
 
     private void UpdateSlashPalette(string? input)
@@ -1693,9 +1693,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         {
             var item = matches[i];
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
-            var verb = new TextBlock { Text = item.Verb, Classes = { "pnl-head" } };
-            verb.Bind(TextBlock.FontFamilyProperty, this.GetResourceObservable("MonoFontFamily"));
-            verb.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("PrimaryBrush"));
+            var verb = new TextBlock { Text = item.Verb, Classes = { "pnl-head", "cli-palette-verb" } };
             Grid.SetColumn(verb, 0);
 
             var desc = new TextBlock { Text = "  " + item.Summary, Classes = { "pnl-note" }, VerticalAlignment = VerticalAlignment.Center };
