@@ -12,6 +12,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CfdWorkbench.Core;
 using CfdWorkbench.Desktop.Shell;
+using CfdWorkbench.Desktop.Studio;
 using CfdWorkbench.Persistence;
 
 namespace CfdWorkbench.Desktop;
@@ -81,11 +82,17 @@ public sealed partial class MainWindow : Window
         readOnlyNotice.IsVisible = readOnly;
     }
 
-    public MainWindow() : this(null)
+    public ShellHost Shell => shellHost;
+    public StudioWorkspaceView StudioView => shellHost.StudioView;
+    public bool IsStudioActive => shellHost.IsStudioActive;
+    public void ToggleStudioMode() => shellHost.ToggleStudioMode();
+    public void SetStudioMode(bool active) => shellHost.SetStudioMode(active, announce: false);
+
+    public MainWindow() : this(null, null, null)
     {
     }
 
-    public MainWindow(PreferenceStore? preferences, WorkbenchController? controller = null)
+    public MainWindow(PreferenceStore? preferences, WorkbenchController? controller = null, bool? startInStudio = null)
     {
         bool liveDesktopApp = Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime;
         if (controller is not null)
@@ -149,6 +156,19 @@ public sealed partial class MainWindow : Window
             onSelectPane: shellHost.ShowPane,
             canExecute: CanExecuteShellEdit);
         NativeMenuBuilder.ShowInWindow(this, shellHost, menu);
+        KeyBindings.Add(new KeyBinding
+        {
+            Gesture = new KeyGesture(Key.OemPipe, KeyModifiers.Control),
+            Command = new DelegateCommand(() => shellHost.ToggleStudioMode())
+        });
+        KeyBindings.Add(new KeyBinding
+        {
+            Gesture = new KeyGesture(Key.OemBackslash, KeyModifiers.Control),
+            Command = new DelegateCommand(() => shellHost.ToggleStudioMode())
+        });
+        bool studioStart = startInStudio ?? (liveDesktopApp && review is null);
+        if (studioStart)
+            shellHost.SetStudioMode(true, announce: false);
         readOnlyNotice = BuildReadOnlyNotice();
         PlaceAboveStatusStrip(readOnlyNotice);
         AddHandler(InputElement.GotFocusEvent, (_, _) => RefreshShellEditMenu(), RoutingStrategies.Bubble);
@@ -191,7 +211,10 @@ public sealed partial class MainWindow : Window
             else
             {
                 ApplyReviewMotionPreference();
-                shellHost.FocusStartWhenReady();
+                if (shellHost.IsStudioActive)
+                    Dispatcher.UIThread.Post(() => shellHost.StudioView.CommandInput.Focus(), DispatcherPriority.Input);
+                else
+                    shellHost.FocusStartWhenReady();
             }
         };
         if (OsAccessibility.IsReducedMotion()) LayoutUpdated += (_, _) => ApplyReviewMotionPreference();
@@ -213,6 +236,7 @@ public sealed partial class MainWindow : Window
             case "view.toggle-right": shellHost.ToggleRightSidebar(); break;
             case "window.reset-layout": shellHost.ResetLayout(); break;
             case "view.analysis": workbench.ToggleAnalysis(); break;
+            case "view.studio.toggle": shellHost.ToggleStudioMode(); break;
             case "solver.setup": shellHost.OpenSolverSetup(); break;
             case "view.palette": shellHost.OpenPalette(); break;
             case "edit.undo": shellHost.RouteEditVerb("undo", FocusManager?.GetFocusedElement()); break;

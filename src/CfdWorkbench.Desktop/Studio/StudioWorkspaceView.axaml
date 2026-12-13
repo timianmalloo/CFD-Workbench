@@ -1,0 +1,615 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:studio="using:CfdWorkbench.Desktop.Studio"
+             x:Class="CfdWorkbench.Desktop.Studio.StudioWorkspaceView"
+             Background="{DynamicResource CanvasBrush}"
+             Foreground="{DynamicResource InkBrush}">
+  <Grid RowDefinitions="Auto,Auto,*">
+    <!-- Row 0: Sparse Top Toolbar (44 px via SolverRailItemPadding 6+6 + ControlHeight 32) -->
+    <Border x:Name="TopToolbar"
+            Grid.Row="0"
+            Background="{DynamicResource CanvasBrush}"
+            BorderBrush="{DynamicResource LineBrush}"
+            BorderThickness="{StaticResource PropRuleBottom}"
+            Padding="{StaticResource SolverRailItemPadding}">
+      <Grid ColumnDefinitions="*,Auto,*">
+        <!-- Left cluster: project title + revision + proof summary -->
+        <StackPanel Grid.Column="0"
+                    Orientation="Horizontal"
+                    VerticalAlignment="Center"
+                    Spacing="{StaticResource StackGap2}">
+          <TextBlock x:Name="ProjectTitleText"
+                     Classes="prop-title"
+                     VerticalAlignment="Center"
+                     Text="CFD Studio" />
+          <Border x:Name="RevisionChip"
+                  Classes="prop-chip"
+                  CornerRadius="{StaticResource RoundedSm}">
+            <TextBlock x:Name="RevisionChipText"
+                       FontFamily="{StaticResource MonoFontFamily}"
+                       Text="No wing" />
+          </Border>
+          <Border x:Name="ProofSummaryChip"
+                  Classes="prop-chip"
+                  CornerRadius="{StaticResource ScopeChipRadius}">
+            <TextBlock x:Name="ProofSummaryText"
+                       Text="0 of 5 proof gates settled" />
+          </Border>
+        </StackPanel>
+
+        <!-- Center cluster: Flow 3D / Table / Verdict segmented switch -->
+        <Border Grid.Column="1"
+                Classes="prop-seg-box"
+                VerticalAlignment="Center"
+                HorizontalAlignment="Center">
+          <StackPanel Orientation="Horizontal">
+            <ToggleButton x:Name="ModeFlow3DButton"
+                          Classes="prop-seg"
+                          IsChecked="True"
+                          Content="Flow 3D"
+                          AutomationProperties.Name="Flow 3D view" />
+            <ToggleButton x:Name="ModeTableButton"
+                          Classes="prop-seg"
+                          Content="Table"
+                          AutomationProperties.Name="Accessible data table view" />
+            <ToggleButton x:Name="ModeVerdictButton"
+                          Classes="prop-seg"
+                          Content="Verdict"
+                          AutomationProperties.Name="Assessment verdict view" />
+          </StackPanel>
+        </Border>
+
+        <!-- Right cluster: status/theme chip + Manual Workbench toggle -->
+        <StackPanel Grid.Column="2"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Spacing="{StaticResource StackGap2}">
+          <Border x:Name="StatusIndicatorChip"
+                  Classes="prop-chip"
+                  CornerRadius="{StaticResource ScopeChipRadius}">
+            <TextBlock x:Name="StatusIndicatorText"
+                       Text="Ready" />
+          </Border>
+          <Button x:Name="SwitchWorkbenchButton"
+                  MinHeight="{StaticResource ControlHeight}"
+                  Padding="{StaticResource ModeBarButtonPadding}"
+                  Content="Studio ⇄ Manual Workbench (Ctrl+\)"
+                  ToolTip.Tip="Switch between CFD Studio and Manual Workbench (Ctrl+\)"
+                  AutomationProperties.Name="Switch between Studio and Manual Workbench" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Row 1: Non-modal State Banners & Live Run Strip -->
+    <StackPanel Grid.Row="1">
+      <!-- Stale Banner -->
+      <Border x:Name="StaleBanner"
+              IsVisible="False"
+              Classes="eval-banner"
+              Background="{DynamicResource SurfaceSoftBrush}"
+              BorderThickness="{StaticResource WarningBandBorder}"
+              Padding="{StaticResource ToastPadding}">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock x:Name="StaleBannerText"
+                     Grid.Column="0"
+                     VerticalAlignment="Center"
+                     TextWrapping="Wrap"
+                     Text="Flow diagnostics are out of date for the active wing revision." />
+          <Button x:Name="ReEvaluateButton"
+                  Grid.Column="1"
+                  Margin="{StaticResource StatusActionGap}"
+                  MinHeight="{StaticResource CompactTargetSize}"
+                  Padding="{StaticResource ModeBarButtonPadding}"
+                  Content="Re-evaluate" />
+        </Grid>
+      </Border>
+
+      <!-- Error Banner -->
+      <Border x:Name="ErrorBanner"
+              IsVisible="False"
+              Classes="eval-banner eval-fail"
+              Background="{DynamicResource SurfaceSoftBrush}"
+              BorderThickness="{StaticResource WarningBandBorder}"
+              Padding="{StaticResource ToastPadding}">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock x:Name="ErrorBannerText"
+                     Grid.Column="0"
+                     VerticalAlignment="Center"
+                     TextWrapping="Wrap"
+                     Foreground="{DynamicResource DangerBrush}"
+                     Text="An error occurred while updating Studio diagnostics. Select Retry to recover." />
+          <Button x:Name="RetryBannerButton"
+                  Grid.Column="1"
+                  Margin="{StaticResource StatusActionGap}"
+                  MinHeight="{StaticResource CompactTargetSize}"
+                  Padding="{StaticResource ModeBarButtonPadding}"
+                  Content="Retry" />
+        </Grid>
+      </Border>
+
+      <!-- Offline Deterministic Notice -->
+      <Border x:Name="OfflineBanner"
+              IsVisible="False"
+              Classes="eval-banner"
+              Background="{DynamicResource SurfaceSoftBrush}"
+              BorderThickness="{StaticResource WarningBandBorder}"
+              Padding="{StaticResource ToastPadding}">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock x:Name="OfflineBannerText"
+                     Grid.Column="0"
+                     VerticalAlignment="Center"
+                     TextWrapping="Wrap"
+                     Text="Offline deterministic mode active without an assistant key. All wing edits, local checks, and structured verdicts run locally." />
+          <Button x:Name="DismissOfflineButton"
+                  Grid.Column="1"
+                  Margin="{StaticResource StatusActionGap}"
+                  MinHeight="{StaticResource CompactTargetSize}"
+                  Padding="{StaticResource ModeBarButtonPadding}"
+                  Content="Dismiss" />
+        </Grid>
+      </Border>
+
+      <!-- Live Run Strip (Running state, bound to StudioInSituStreamer IProgress) -->
+      <Border x:Name="LiveRunStrip"
+              IsVisible="False"
+              Background="{DynamicResource SurfaceBrush}"
+              BorderBrush="{DynamicResource PrimaryBrush}"
+              BorderThickness="{StaticResource PropRuleBottom}"
+              Padding="{StaticResource ToastPadding}">
+        <Grid ColumnDefinitions="*,Auto">
+          <WrapPanel Grid.Column="0"
+                     Classes="toolbar-wrap"
+                     VerticalAlignment="Center">
+            <TextBlock x:Name="RunIterationText"
+                       Classes="pnl-head"
+                       FontFamily="{StaticResource MonoFontFamily}"
+                       Text="Iteration 0" />
+            <TextBlock x:Name="RunResidualsText"
+                       Classes="pnl-cell"
+                       FontFamily="{StaticResource MonoFontFamily}"
+                       Text="Residuals pending" />
+            <TextBlock x:Name="RunAeroTrendText"
+                       Classes="pnl-cell"
+                       FontFamily="{StaticResource MonoFontFamily}"
+                       Text="Cl / Cd pending" />
+            <TextBlock x:Name="RunYPlusText"
+                       Classes="pnl-cell"
+                       FontFamily="{StaticResource MonoFontFamily}"
+                       Text="y+ p95 pending" />
+          </WrapPanel>
+          <Button x:Name="StopRunButton"
+                  Grid.Column="1"
+                  Margin="{StaticResource StatusActionGap}"
+                  MinHeight="{StaticResource CompactTargetSize}"
+                  Padding="{StaticResource ModeBarButtonPadding}"
+                  Content="Stop run" />
+        </Grid>
+      </Border>
+    </StackPanel>
+
+    <!-- Row 2: Main Split Plane (38% CLI Stream | 62% Visual Canvas) -->
+    <Grid Grid.Row="2" ColumnDefinitions="38*,62*">
+      <!-- Left Plane: Continuous Borderless CLI Stream -->
+      <Border Grid.Column="0"
+              Background="{DynamicResource CanvasBrush}"
+              BorderBrush="{DynamicResource LineBrush}"
+              BorderThickness="{StaticResource SolverSectionRuleRight}">
+        <Grid RowDefinitions="*,Auto,Auto">
+          <ScrollViewer x:Name="CliScrollViewer"
+                        Grid.Row="0"
+                        Padding="{StaticResource Space4}"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="{StaticResource StackGap3}">
+              <!-- Empty State Starter Prompts -->
+              <Border x:Name="EmptyWelcomeCard"
+                      Background="{DynamicResource SurfaceBrush}"
+                      BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="{StaticResource HairlineThickness}"
+                      CornerRadius="{StaticResource SolverCardRadius}"
+                      Padding="{StaticResource SolverCardPadding}">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock Classes="prop-title" Text="Start a hydrofoil design" />
+                  <TextBlock Classes="pnl-note"
+                             Text="Describe your riding brief in plain English or pick a starter command below. Every geometry change records a deterministic revision you can undo." />
+                  <WrapPanel Classes="toolbar-wrap">
+                    <Button x:Name="StarterSeedRaceButton"
+                            Padding="{StaticResource ModeBarButtonPadding}"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Content="/seed wingfoil-race" />
+                    <Button x:Name="StarterSeedSurfButton"
+                            Padding="{StaticResource ModeBarButtonPadding}"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Content="/seed surf" />
+                    <Button x:Name="StarterGrillButton"
+                            Padding="{StaticResource ModeBarButtonPadding}"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Content="/grill" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+
+              <!-- Chronological Conversation & 1-Line Deterministic Edit Receipts -->
+              <StackPanel x:Name="StreamItemsPanel"
+                          Spacing="{StaticResource StackGap2}" />
+
+              <!-- Stage 1 Grilling Card: Design Brief (FoilReq 2.0) -->
+              <Border x:Name="Stage1GrillCard"
+                      IsVisible="False"
+                      Background="{DynamicResource SurfaceBrush}"
+                      BorderBrush="{DynamicResource PrimaryBrush}"
+                      BorderThickness="{StaticResource HairlineThickness}"
+                      CornerRadius="{StaticResource SolverCardRadius}"
+                      Padding="{StaticResource SolverCardPadding}">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock Classes="caption" Text="STAGE 1 · DESIGN BRIEF" />
+                  <TextBlock x:Name="Stage1QuestionText"
+                             Classes="prop-title"
+                             TextWrapping="Wrap"
+                             Text="Confirm your design targets and riding conditions." />
+                  <StackPanel x:Name="Stage1ProvenancePanel"
+                              Spacing="{StaticResource StackGap1}" />
+                  <TextBlock x:Name="Stage1StiffnessDisclosure"
+                             Classes="pnl-note"
+                             Text="Sizing estimate only: 1D beam deflection and bend-twist coupling are an inferred preliminary sizing estimate, never a structural sign-off." />
+                  <StackPanel x:Name="Stage1OptionsPanel"
+                              Spacing="{StaticResource StackGap1}" />
+                  <WrapPanel Classes="toolbar-wrap">
+                    <Button x:Name="Stage1SeedFromBriefButton"
+                            Classes="primary"
+                            Padding="{StaticResource ModeBarButtonPadding}"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Content="Seed wing from brief" />
+                    <Button x:Name="Stage1DismissButton"
+                            Padding="{StaticResource ModeBarButtonPadding}"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Content="Close brief" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+
+              <!-- Stage 2 Grilling Card: CFD Simulation Setup (SimReq 1.0) -->
+              <Border x:Name="Stage2GrillCard"
+                      IsVisible="False"
+                      Background="{DynamicResource SurfaceBrush}"
+                      BorderBrush="{DynamicResource PrimaryBrush}"
+                      BorderThickness="{StaticResource HairlineThickness}"
+                      CornerRadius="{StaticResource SolverCardRadius}"
+                      Padding="{StaticResource SolverCardPadding}">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock Classes="caption" Text="STAGE 2 · SIMULATION SETUP" />
+                  <TextBlock x:Name="Stage2QuestionText"
+                             Classes="prop-title"
+                             TextWrapping="Wrap"
+                             Text="What speed should the simulation check? For example: 25 kn." />
+                  <TextBlock x:Name="Stage2DraftSummaryText"
+                             Classes="pnl-note"
+                             FontFamily="{StaticResource MonoFontFamily}"
+                             Text="" />
+                  <StackPanel x:Name="Stage2DefaultsPanel"
+                              Spacing="{StaticResource StackGap1}" />
+                  <WrapPanel Classes="toolbar-wrap">
+                    <Button x:Name="Stage2QuickAnswerButton"
+                            Padding="{StaticResource ModeBarButtonPadding}"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Content="Use 25 kn · 90 kg · 45 cm · salt 15 C" />
+                    <Button x:Name="Stage2ConfirmRunButton"
+                            Classes="primary"
+                            IsEnabled="False"
+                            Padding="{StaticResource ModeBarButtonPadding}"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Content="Confirm setup" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Live / Command Autocomplete Palette -->
+          <Border x:Name="SlashPalettePopup"
+                  Grid.Row="1"
+                  IsVisible="False"
+                  Margin="{StaticResource Space2}"
+                  Padding="{StaticResource Space2}"
+                  Background="{DynamicResource SurfaceBrush}"
+                  BorderBrush="{DynamicResource ControlLineBrush}"
+                  BorderThickness="{StaticResource HairlineThickness}"
+                  CornerRadius="{StaticResource SolverCardRadius}"
+                  MaxHeight="{StaticResource AssistantListMaxHeight}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="SlashPaletteItems"
+                          Spacing="{StaticResource StackGap1}" />
+            </ScrollViewer>
+          </Border>
+
+          <!-- Bottom Anchored Slash-Command Input Bar -->
+          <Border Grid.Row="2"
+                  Background="{DynamicResource CanvasBrush}"
+                  BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="{StaticResource HairlineTop}"
+                  Padding="{StaticResource Space3}">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBox x:Name="CommandInputBox"
+                       Grid.Column="0"
+                       FontFamily="{StaticResource MonoFontFamily}"
+                       Watermark="Describe a change or type / for commands..."
+                       AutomationProperties.Name="Studio command input" />
+              <Button x:Name="RunCommandButton"
+                      Grid.Column="1"
+                      Classes="primary"
+                      Margin="{StaticResource StatusActionGap}"
+                      Padding="{StaticResource ModeBarButtonPadding}"
+                      Content="Run"
+                      AutomationProperties.Name="Run Studio command" />
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- Right Plane: Single-Focus Visual Canvas (Flow 3D / Table / Verdict) -->
+      <Border Grid.Column="1" Background="{DynamicResource ViewportBrush}">
+        <Grid>
+          <!-- Surface 1: Flow 3D -->
+          <Grid x:Name="Flow3DSurface" RowDefinitions="Auto,*,Auto">
+            <!-- Top Floating Overlay: Camera Presets + Layer Toggles -->
+            <Border Grid.Row="0"
+                    Background="{DynamicResource ViewportBrush}"
+                    Padding="{StaticResource Space2}">
+              <WrapPanel Classes="toolbar-wrap" VerticalAlignment="Center">
+                <!-- Camera Preset Bar (Keys 1-5) -->
+                <Border Background="{DynamicResource PlanSoftBrush}"
+                        BorderBrush="{DynamicResource ViewportGridBrush}"
+                        BorderThickness="{StaticResource HairlineThickness}"
+                        CornerRadius="{StaticResource NavbarRadius}"
+                        Padding="{StaticResource NavbarPadding}">
+                  <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}">
+                    <Button x:Name="CameraIsoButton"
+                            Classes="navbar"
+                            Content="Iso"
+                            ToolTip.Tip="Isometric perspective (1)" />
+                    <Button x:Name="CameraTopButton"
+                            Classes="navbar"
+                            Content="Top"
+                            ToolTip.Tip="Top planform (2)" />
+                    <Button x:Name="CameraSideButton"
+                            Classes="navbar"
+                            Content="Side"
+                            ToolTip.Tip="Side profile (3)" />
+                    <Button x:Name="CameraFrontButton"
+                            Classes="navbar"
+                            Content="Front"
+                            ToolTip.Tip="Front elevation (4)" />
+                    <Button x:Name="CameraBackButton"
+                            Classes="navbar"
+                            Content="Back"
+                            ToolTip.Tip="Back wake view (5)" />
+                  </StackPanel>
+                </Border>
+
+                <!-- Flow & Structural Layer Toggles -->
+                <ToggleButton x:Name="LayerSurfaceCpToggle"
+                              Classes="sweep-chip"
+                              IsChecked="True"
+                              Content="Surface Cp" />
+                <ToggleButton x:Name="LayerStreamlinesToggle"
+                              Classes="sweep-chip"
+                              IsChecked="True"
+                              Content="Streamlines" />
+                <ToggleButton x:Name="LayerTipVortexToggle"
+                              Classes="sweep-chip"
+                              IsChecked="True"
+                              Content="Tip Vortex" />
+                <ToggleButton x:Name="LayerYPlusWallToggle"
+                              Classes="sweep-chip"
+                              IsChecked="False"
+                              Content="y+ Wall" />
+                <ToggleButton x:Name="LayerDeflectionGhostToggle"
+                              Classes="sweep-chip"
+                              IsChecked="True"
+                              Content="2g Deflection Ghost" />
+              </WrapPanel>
+            </Border>
+
+            <!-- Center: 3D Flow Viewport + Floating Section Slice Card -->
+            <Grid Grid.Row="1">
+              <studio:StudioFlowViewportControl x:Name="FlowViewport"
+                                                MinHeight="{StaticResource ResultsFieldCanvasMinHeight}" />
+
+              <!-- Floating Section Slice Card (Root / Peak / Tip + Bidirectional Slider) -->
+              <Border x:Name="SectionSliceCard"
+                      HorizontalAlignment="Right"
+                      VerticalAlignment="Bottom"
+                      Margin="{StaticResource ToastInset}"
+                      MaxWidth="{StaticResource GuidedTipCardMaxWidth}"
+                      Background="{DynamicResource SurfaceBrush}"
+                      BorderBrush="{DynamicResource ControlLineBrush}"
+                      BorderThickness="{StaticResource HairlineThickness}"
+                      CornerRadius="{StaticResource SolverCardRadius}"
+                      BoxShadow="{StaticResource PopoverShadow}"
+                      Padding="{StaticResource Space3}">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0"
+                               Classes="pnl-head"
+                               Text="Section Slice" />
+                    <TextBlock x:Name="SliceEtaValueText"
+                               Grid.Column="1"
+                               Classes="pnl-cell"
+                               FontFamily="{StaticResource MonoFontFamily}"
+                               Text="η +0.28" />
+                  </Grid>
+                  <WrapPanel Classes="toolbar-wrap">
+                    <Button x:Name="SliceRootButton"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Padding="{StaticResource ModeBarButtonPadding}"
+                            Content="Root 0.00" />
+                    <Button x:Name="SlicePeakButton"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Padding="{StaticResource ModeBarButtonPadding}"
+                            Content="Peak 0.38" />
+                    <Button x:Name="SliceTipButton"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Padding="{StaticResource ModeBarButtonPadding}"
+                            Content="Tip 0.85" />
+                  </WrapPanel>
+                  <Slider x:Name="SliceEtaSlider"
+                          Minimum="-0.96"
+                          Maximum="0.96"
+                          Value="0.28"
+                          AutomationProperties.Name="Section slice span position" />
+                  <TextBlock x:Name="SliceMetricsText"
+                             Classes="pnl-note"
+                             FontFamily="{StaticResource MonoFontFamily}"
+                             Text="No section slice data loaded." />
+                </StackPanel>
+              </Border>
+            </Grid>
+
+            <!-- Bottom Disclosure Footer -->
+            <Border Grid.Row="2"
+                    Background="{DynamicResource PlanSoftBrush}"
+                    BorderBrush="{DynamicResource ViewportGridBrush}"
+                    BorderThickness="{StaticResource HairlineTop}"
+                    Padding="{StaticResource ModePlatePadding}">
+              <TextBlock x:Name="ViewportDisclosureText"
+                         Classes="pnl-note"
+                         Foreground="{DynamicResource ViewportInkBrush}"
+                         Text="Sizing estimate only: 1D beam deflection and bend-twist coupling are an inferred preliminary sizing estimate, never a structural sign-off." />
+            </Border>
+          </Grid>
+
+          <!-- Surface 2: Accessible Table Twin -->
+          <ScrollViewer x:Name="TableSurface"
+                        IsVisible="False"
+                        Background="{DynamicResource CanvasBrush}"
+                        Padding="{StaticResource Space4}"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="{StaticResource StackGap3}">
+              <TextBlock Classes="heading" Text="Diagnostics Table" />
+
+              <!-- Active Slice Station Readings -->
+              <Border Background="{DynamicResource SurfaceBrush}"
+                      BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="{StaticResource HairlineThickness}"
+                      CornerRadius="{StaticResource SolverCardRadius}"
+                      Padding="{StaticResource SolverCardPadding}">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock Classes="prop-title" Text="Active Section Slice" />
+                  <StackPanel x:Name="TableSliceRows" Spacing="{StaticResource StackGap1}" />
+                </StackPanel>
+              </Border>
+
+              <!-- Causality Hotspot Pins -->
+              <Border Background="{DynamicResource SurfaceBrush}"
+                      BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="{StaticResource HairlineThickness}"
+                      CornerRadius="{StaticResource SolverCardRadius}"
+                      Padding="{StaticResource SolverCardPadding}">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock Classes="prop-title" Text="Flow Causality Hotspots" />
+                  <StackPanel x:Name="TableHotspotRows" Spacing="{StaticResource StackGap1}" />
+                </StackPanel>
+              </Border>
+
+              <!-- Local vs 3D CFD Side-by-Side Comparison (never averaged) -->
+              <Border Background="{DynamicResource SurfaceBrush}"
+                      BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="{StaticResource HairlineThickness}"
+                      CornerRadius="{StaticResource SolverCardRadius}"
+                      Padding="{StaticResource SolverCardPadding}">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock Classes="prop-title" Text="Local vs 3D CFD Comparison (δ = f_CFD − f_local)" />
+                  <TextBlock Classes="pnl-note"
+                             Text="Local estimates and 3D simulation figures are always shown side by side and never averaged." />
+                  <StackPanel x:Name="TableComparisonRows" Spacing="{StaticResource StackGap1}" />
+                </StackPanel>
+              </Border>
+
+              <!-- Structural Stiffness Sizing Rows -->
+              <Border Background="{DynamicResource SurfaceBrush}"
+                      BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="{StaticResource HairlineThickness}"
+                      CornerRadius="{StaticResource SolverCardRadius}"
+                      Padding="{StaticResource SolverCardPadding}">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock Classes="prop-title" Text="Preliminary Stiffness Sizing" />
+                  <TextBlock x:Name="TableStiffnessDisclosure"
+                             Classes="pnl-note"
+                             Foreground="{DynamicResource WarningBrush}"
+                             Text="Sizing estimate only: 1D beam deflection and bend-twist coupling are an inferred preliminary sizing estimate, never a structural sign-off." />
+                  <StackPanel x:Name="TableStiffnessRows" Spacing="{StaticResource StackGap1}" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Surface 3: 3-Part Verdict Narrative -->
+          <ScrollViewer x:Name="VerdictSurface"
+                        IsVisible="False"
+                        Background="{DynamicResource CanvasBrush}"
+                        Padding="{StaticResource Space4}"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="{StaticResource StackGap3}"
+                        MaxWidth="{StaticResource SolverCardMaxWidth}"
+                        HorizontalAlignment="Left">
+              <TextBlock Classes="heading" Text="Assessment Verdict" />
+
+              <!-- Part 1: Original Intent -->
+              <Border Background="{DynamicResource SurfaceBrush}"
+                      BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="{StaticResource HairlineThickness}"
+                      CornerRadius="{StaticResource SolverCardRadius}"
+                      Padding="{StaticResource SolverCardPadding}">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock Classes="caption" Text="1 · ORIGINAL INTENT" />
+                  <TextBlock x:Name="VerdictIntentText"
+                             TextWrapping="Wrap"
+                             Text="Open or seed a hydrofoil to generate an assessment." />
+                </StackPanel>
+              </Border>
+
+              <!-- Part 2: Qualitative & Quantitative Assessment -->
+              <Border Background="{DynamicResource SurfaceBrush}"
+                      BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="{StaticResource HairlineThickness}"
+                      CornerRadius="{StaticResource SolverCardRadius}"
+                      Padding="{StaticResource SolverCardPadding}">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock Classes="caption" Text="2 · QUALITATIVE &amp; QUANTITATIVE ASSESSMENT" />
+                  <TextBlock x:Name="VerdictSummaryText"
+                             TextWrapping="Wrap"
+                             Text="No evaluation data available yet." />
+                  <StackPanel x:Name="VerdictGoalRows" Spacing="{StaticResource StackGap2}" />
+                  <Border Classes="eval-banner"
+                          Background="{DynamicResource SurfaceSoftBrush}"
+                          BorderThickness="{StaticResource WarningBandBorder}"
+                          Padding="{StaticResource ToastPadding}">
+                    <TextBlock x:Name="VerdictDisclosureText"
+                               Classes="pnl-note"
+                               Text="Bend-twist coupling is an inferred preliminary sizing estimate from a 1D beam model without laminate ply drop-offs, core shear, local buckling, joints, or fatigue; never a structural sign-off." />
+                  </Border>
+                </StackPanel>
+              </Border>
+
+              <!-- Part 3: Proposed Next Actions -->
+              <Border Background="{DynamicResource SurfaceBrush}"
+                      BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="{StaticResource HairlineThickness}"
+                      CornerRadius="{StaticResource SolverCardRadius}"
+                      Padding="{StaticResource SolverCardPadding}">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock Classes="caption" Text="3 · PROPOSED NEXT ACTIONS" />
+                  <StackPanel x:Name="VerdictActionsPanel" Spacing="{StaticResource StackGap2}" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

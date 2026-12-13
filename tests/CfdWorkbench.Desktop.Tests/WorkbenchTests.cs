@@ -32,7 +32,7 @@ internal static class DesktopHarness
         "--views --part=2/2", "--views --part=1/2", "--rounded-tips", "--ui-p0", "--ui-w7-analysis",
         "--properties-cells --part=2/2", "--ui-w7-cad", "--wave11-ai", "--wave10-ui", "--sweeps", "--properties-cells --part=1/2",
         "--optimize", "--status-strip --part=1/3", "--status-strip --part=2/3", "--setup", "--ui-w7-shell",
-        "--status-strip --part=3/3", "--solver-setup", "--export-cad", "--shell-model", "--studio-viewport",
+        "--status-strip --part=3/3", "--solver-setup", "--export-cad", "--shell-model", "--studio-viewport", "--studio-desktop",
     ];
 
     /// <summary>The mode that runs the wall-clock ceiling check T_TC_Perf_PlanHeldDragFrameMeasured (Ruling 291).</summary>
@@ -120,6 +120,14 @@ internal static class DesktopHarness
             AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
             CfdWorkbench.Desktop.Tests.DesktopChecks.PrintScaleContext("studio-viewport");
             CfdWorkbench.Desktop.Tests.StudioViewportTests.Run();
+            Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.ExitCode);
+        }
+
+        if (args.Contains("--studio-desktop", StringComparer.Ordinal))
+        {
+            AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+            CfdWorkbench.Desktop.Tests.DesktopChecks.PrintScaleContext("studio-desktop");
+            CfdWorkbench.Desktop.Tests.StudioDesktopTests.Run();
             Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.ExitCode);
         }
 

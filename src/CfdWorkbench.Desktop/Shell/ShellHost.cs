@@ -15,6 +15,7 @@ using CfdWorkbench.Core;
 using CfdWorkbench.Desktop.Analysis;
 using CfdWorkbench.Desktop.Panes;
 using CfdWorkbench.Desktop.SolverSetup;
+using CfdWorkbench.Desktop.Studio;
 using CfdWorkbench.Persistence;
 using Dock.Avalonia.Controls;
 using Dock.Avalonia.Themes.Fluent;
@@ -77,6 +78,15 @@ public sealed class ShellHost : Grid
 
     /// <summary>The 7-Area Left Activity Rail (Ruling 277): Col=0, Row=GetRow(DockHost), RowSpan=2.</summary>
     public ActivityRail ActivityRail { get; }
+
+    /// <summary>The primary CFD Studio v2 workspace surface toggled via Ctrl+\.</summary>
+    public StudioWorkspaceView StudioView { get; }
+
+    /// <summary>True when CFD Studio is the active shell surface; false when the 7-area Manual Workbench is active.</summary>
+    public bool IsStudioActive { get; private set; }
+
+    /// <summary>Callback invoked after switching between CFD Studio and Manual Workbench.</summary>
+    public Action<bool>? OnStudioModeChanged { get; set; }
 
     private bool docksAutoCollapsed;
     private bool savedLeftDockBeforeAutoCollapse = true;
@@ -154,7 +164,7 @@ public sealed class ShellHost : Grid
     {
         if (MenuBar is not null) return MenuBar;
         RowDefinitions.Insert(0, new RowDefinition(GridLength.Auto));
-        foreach (Control child in new Control[] { ActivityRail, DockHost, AnalysisPanel, StatusStrip }) SetRow(child, GetRow(child) + 1);
+        foreach (Control child in new Control[] { ActivityRail, DockHost, AnalysisPanel, StatusStrip, StudioView }) SetRow(child, GetRow(child) + 1);
         MenuBar = new NativeMenuBar { [AutomationProperties.NameProperty] = "Menu bar" };
         SetRow(MenuBar, 0);
         SetColumn(MenuBar, 0);
@@ -260,6 +270,7 @@ public sealed class ShellHost : Grid
         Layers = new LayersPane { Name = "LayersPane" };
         AnalysisPanel = new AnalysisPanel { Name = "AnalysisPanel", IsVisible = false };
         ActivityRail = new ActivityRail { Name = "ActivityRail" };
+        StudioView = new StudioWorkspaceView { Name = "StudioWorkspaceView", IsVisible = false };
         ModelView = new ModelArea();
         StatusStrip = new StatusStrip { Name = "StatusStrip" };
         SolverSetup = new SolverSetupView { Name = "SolverSetupView" };
@@ -408,6 +419,12 @@ public sealed class ShellHost : Grid
         SetColumnSpan(StatusStrip, 2);
         SetRow(StatusStrip, 2);
         Children.Add(StatusStrip);
+        SetColumn(StudioView, 0);
+        SetColumnSpan(StudioView, 2);
+        SetRow(StudioView, 0);
+        SetRowSpan(StudioView, 2);
+        Children.Add(StudioView);
+        StudioView.BindController(Controller, Report, ToggleStudioMode);
 
         PaletteSearch = new AutoCompleteBox
         {
@@ -962,9 +979,35 @@ public sealed class ShellHost : Grid
     /// The bottom panel binds the selected run only while it is on screen (Analysis shows it, ⌘J folds it) or while the Section
     /// document, which shows the panel's Section view, is the open document.
     /// </summary>
+    public void ToggleStudioMode() => SetStudioMode(!IsStudioActive, announce: true);
+
+    public void SetStudioMode(bool active, bool announce = true)
+    {
+        bool changed = IsStudioActive != active;
+        IsStudioActive = active;
+        StudioView.IsVisible = active;
+        ActivityRail.IsVisible = !active;
+        DockHost.IsVisible = !active;
+        AnalysisPanel.IsVisible = !active && Controller.IsAnalysis && !bottomFolded;
+
+        if (active)
+        {
+            StudioView.SyncFromController();
+        }
+        else if (changed)
+        {
+            RefreshChangedPanes();
+        }
+
+        if (changed && announce)
+            Report(new StatusReport(active ? "Switched to CFD Studio." : "Switched to Manual Workbench."));
+        if (changed)
+            OnStudioModeChanged?.Invoke(active);
+    }
+
     private void BindAnalysisPanel()
     {
-        bool shown = Controller.IsAnalysis && !bottomFolded;
+        bool shown = !IsStudioActive && Controller.IsAnalysis && !bottomFolded;
         if (AnalysisPanel.IsVisible != shown) AnalysisPanel.IsVisible = shown;
         if (shown || ReferenceEquals(LayoutFactory.MainDocumentDock.ActiveDockable, LayoutFactory.SectionDocument))
             AnalysisPanel.Bind(Controller);
@@ -1039,6 +1082,13 @@ public sealed class ShellHost : Grid
         {
             // The accepted source changes only with the acceptance (Inspection), one of the inputs above.
             if (!propertiesCurrent) ModelView.SourceText.Text = Controller.AcceptedSource;
+        }
+        if (IsStudioActive)
+        {
+            ActivityRail.IsVisible = false;
+            DockHost.IsVisible = false;
+            AnalysisPanel.IsVisible = false;
+            StudioView.SyncFromController();
         }
     }
 
@@ -1306,6 +1356,14 @@ public sealed class ShellHost : Grid
 
     public bool MoveFocus(bool reverse)
     {
+        if (IsStudioActive)
+        {
+            Control target = StudioView.CommandInput.IsKeyboardFocusWithin
+                ? StudioView.Viewport
+                : StudioView.CommandInput;
+            return target.Focus();
+        }
+
         // Stop 0 (R2-14): 7-Area Left Activity Rail.
         Control? railTarget = ActivityRail.ActiveButton is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } activeRail
             ? activeRail : FirstFocusable(ActivityRail);
@@ -1736,6 +1794,9 @@ public sealed class ShellHost : Grid
                 ActivateModelDocument();
                 Controller.EnterSetup();
                 return;
+            case "view.studio.toggle":
+                ToggleStudioMode();
+                return;
             case "view.notebook":
                 ActivateModelDocument();
                 Controller.EnterNotebook();
@@ -2011,7 +2072,7 @@ public sealed class ShellHost : Grid
         id.StartsWith("station.", StringComparison.Ordinal) ||
         id.StartsWith("view.text-", StringComparison.Ordinal) ||
         id.StartsWith("view.comb", StringComparison.Ordinal) ||
-        id is "analysis.compare" or "analysis.compare-tiers" or "view.cad" or "assistant.cad" or "view.analysis" or "view.sweeps" or "view.setup" or "view.notebook" or "view.run" or "view.results" or "solver.setup" or "view.settings" ||
+        id is "analysis.compare" or "analysis.compare-tiers" or "view.studio.toggle" or "view.cad" or "assistant.cad" or "view.analysis" or "view.sweeps" or "view.setup" or "view.notebook" or "view.run" or "view.results" or "solver.setup" or "view.settings" ||
         CommandTable.UnitsOf(id) is not null ||
         ViewCommands.Handles(id) ||
         IsShellCommand(id);
@@ -2520,6 +2581,13 @@ public sealed class ShellHost : Grid
 
     private void OnShellKeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
     {
+        if (!e.Handled && e.KeyModifiers == KeyModifiers.Control &&
+            (e.Key is Key.OemPipe or Key.OemBackslash || string.Equals(e.KeySymbol, "\\", StringComparison.Ordinal)))
+        {
+            ToggleStudioMode();
+            e.Handled = true;
+            return;
+        }
         if (e.Handled || e.Key != Avalonia.Input.Key.Return) return;
         // Inside Properties, Return belongs to the focused control: it commits a pending Type or Kind, or toggles a
         // group header (docs/reviews/ui-property-grid.md §10.4).

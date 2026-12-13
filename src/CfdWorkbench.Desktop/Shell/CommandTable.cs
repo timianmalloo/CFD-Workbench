@@ -102,6 +102,7 @@ public static class CommandTable
         new("station.match-blend", "Match the blend…", "Edit", null, false, NoOp),
 
         // View
+        new("view.studio.toggle", "Switch Studio and Manual Workbench", "View", "Ctrl+\\", false, NoOp, Modal: false),
         new("view.setup", "Setup", "View", null, false, NoOp),
         new("view.cad", "CAD", "View", null, false, NoOp, Modal: false),
         new("assistant.cad", "CAD assistant", "View", null, false, NoOp, Modal: false),
