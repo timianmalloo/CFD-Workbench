@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-11T22:34:47Z",
+  "generated": "2026-12-13T00:03:38Z",
   "audit": [
     {
       "actor": null,
@@ -50659,6 +50659,119 @@ window.AUDIT_DATA = {
       "fan_out": 1,
       "started_at": "2026-12-11T17:51:05Z",
       "duration_seconds": 17022.0
+    },
+    {
+      "id": "al-01M9P0N94NGQ7MZNRHCCJ9V213",
+      "shortname": "proposal-cli-centric-cfd",
+      "datetime": "2026-12-12T20:56:06Z",
+      "session": "proposal-cli-cfd-20261212",
+      "prompt": "In a clean worktree start thinking through a new streamlined CLI-centric CFD experience (spec-driven, proof-centric, interactive grilling, unified CLI+CAD, live OpenFOAM streaming, superior flow visuals) with HTML review artifacts.",
+      "summary": "Created exploratory /create-proposal package in clean worktree proposal/cli-centric-cfd-experience: docs/proposals/cli-centric-cfd-experience.md, rendered HTML companion docs/proposals/cli-centric-cfd-experience.html, and interactive 5-stage HTML prototype + architecture blueprint docs/mockups/cli-centric-cfd-experience.html (+ hub). All repo checks green except vendored docs-graph.py SURFACE_LIMIT=100 (main already at 100/100 HTML surfaces).",
+      "kind": "manual",
+      "skill": "create-proposal",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Create exploratory CLI-centric CFD experience proposal and HTML review artifacts in clean worktree",
+      "done_when": "Proposal MD/HTML and interactive HTML prototype exist in worktree with verified repo grounding, 3 alternatives, recorded human decisions, and honest gate report",
+      "started_at": "2026-12-12T16:59:36Z",
+      "duration_seconds": 14190.0
+    },
+    {
+      "id": "al-01M9P26MDZ0HJCR085X327432W",
+      "shortname": "specify-cli-centric-cfd-studio",
+      "datetime": "2026-12-12T21:23:03Z",
+      "session": "proposal-cli-cfd-20261212",
+      "prompt": "Take proposal feedback (Option A native, retire older duplicate AI UIs, evaluate Rust vs C#/.NET 10, keep 7-area layout as complementary toggle, WSL2 ParaView-free + beyond-ParaView flow capabilities, clean economical Apple-like industrial UI) and /specify the functional/UX/UI spec.",
+      "summary": "Produced 3-layer specification docs/specs/cli-centric-cfd-studio.md (+ .html) and decision note docs/notes/note-20261212-studio-stack-and-flow-decisions.md: retained C#/.NET 10 + Avalonia + Silk.NET GPU over Rust rewrite (214,746 verified LOC), unified FoilReq 2.0 (with Tier-0/1 coupled 1D beam stiffness) + SimReq 1.0 + WSL2 ParaView-free .vtp flow engine, auto-selected IndustrialCliStudio archetype, and enforced FR-020/LAB-01/DX13 zero-nested-card industrial UI contract.",
+      "kind": "manual",
+      "skill": "specify",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/specs/cli-centric-cfd-studio.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Author three-layer specification and settle delegated stack/flow/stiffness decisions",
+      "done_when": "docs/specs/cli-centric-cfd-studio.md and decision note exist with complete Parts A/B/C, formal grammars, Gherkin stories, and adversarial gate PASS",
+      "started_at": "2026-12-12T21:16:41Z",
+      "duration_seconds": 382.0
+    },
+    {
+      "id": "al-01M9P39STMN86T1ANTZ4CJ8NH8",
+      "shortname": "ui-design-cli-centric-cfd-studio",
+      "datetime": "2026-12-12T21:42:16Z",
+      "session": "proposal-cli-cfd-20261212",
+      "prompt": "Once the spec is done /ui-design a new mockup really focusing on clean industrial design and ergonomics (CLI experience with toolbars, tooltips, and a side pane like Claude/AGY rather than nested text boxes).",
+      "summary": "Produced sparse industrial-design CFD Studio interactive mockup docs/mockups/cli-centric-cfd-studio.html (+ hub) and direction/rubric review docs/reviews/ui-cli-centric-cfd-studio.md (+ .html). Cleared independent UX & Accessibility hard veto and Simplifier soft veto on Round 2 (105/105 contrast pairs AA PASS, 45/45 DESIGN.md tokens, 0 off-token hexes, 0 FR-020/LAB-01 hits, -93% box clutter).",
+      "kind": "manual",
+      "skill": "ui-design",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/mockups/cli-centric-cfd-studio.html"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Elevate CFD Studio UI into an economical Apple/Rams-grade CLI + precision-toolbar + contextual-tooltip + single-focus side-pane interactive mockup",
+      "done_when": "Mockup and rubric review clear independent UX & Accessibility and Simplifier gates across all 9 states and 3 themes",
+      "started_at": "2026-12-12T21:23:04Z",
+      "duration_seconds": 1152.0
+    },
+    {
+      "id": "al-01M9P95A5YMFNFB205Z5ZG0YAF",
+      "shortname": "ui-design-studio-multiview-narrative",
+      "datetime": "2026-12-12T23:24:40Z",
+      "session": "proposal-cli-cfd-20261212",
+      "prompt": "for the flow visuals we should be able to see multiple views... top, side, front, isometric etc and should be able rotate perspective; the AI summary should have a narrative on what the intent was and qualitatively and quantitatively how the foil candidate meets or doesnt meet the goals as well as proposed best next actions; camera should also have back view",
+      "summary": "Added 5-preset 3D orthonormal camera (Iso, Top, Side, Front, Back; keys 1-5) + free pointer-drag/wheel/keyboard-arrow perspective orbit, 3D painter-sorted Crameri vik/batlow mesh, 3D streamlines, 3D helical Q tip-vortex ribbons, 3D eta cutting plane, 3D 2g deflected envelope, 3D-projected causality pins, and 3-part Design Intent -> Qualitative & Quantitative Fit/Gap -> Proposed Next Actions narrative across CLI stream and Verdict lens. Independent UX & Accessibility and Simplifier adversary review PASS; folded 4 Sev-1 polish fixes + Back view.",
+      "kind": "skill",
+      "skill": "ui-design",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/mockups/cli-centric-cfd-studio.html",
+        "docs/specs/cli-centric-cfd-studio.md",
+        "docs/reviews/ui-cli-centric-cfd-studio.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Add multi-view 3D camera presets (Iso, Top, Side, Front, Back), free 3D perspective orbit, and 3-part Intent/Fit-vs-Gap/Next-Actions AI assessment narrative to CFD Studio spec and interactive mockup",
+      "done_when": "Spec, 136 KB interactive 3D mockup, and UI review pass syntax, DESIGN.md token, 3-theme WCAG 2.2 AA contrast, LAB-01/FR-020 copy gates, and independent UX & Accessibility / Simplifier review",
+      "tier": "T1",
+      "fan_out": 1,
+      "started_at": "2026-12-12T23:04:33Z",
+      "duration_seconds": 1207.0
+    },
+    {
+      "id": "al-01M9P9F7EAHERBATMC50JPE3G7",
+      "shortname": "ui-design-studio-direct-3d-slice",
+      "datetime": "2026-12-12T23:30:05Z",
+      "session": "proposal-cli-cfd-20261212",
+      "prompt": "i dont see how to change the position of the slice in the camera view",
+      "summary": "Added interactive on-plane 3D Slice handle pill (⇄ Slice η) directly on the 3D cutting plane with 1:1 projected 3D spanwise pointer dragging and hover guide rail, inline slider + Root/Peak/Tip quick-jump buttons inside the floating Section Slice card, full-span (-0.96..+0.96, mm offset) bottom Slice η scrubber with [ and ] step buttons/hotkeys, and /slice <eta> CLI command, eliminating DOM canvas rebuilds during scrubbing.",
+      "kind": "skill",
+      "skill": "ui-design",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/mockups/cli-centric-cfd-studio.html",
+        "docs/specs/cli-centric-cfd-studio.md",
+        "docs/reviews/ui-cli-centric-cfd-studio.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Make moving the 3D section slice plane in the camera view self-discoverable, direct, and multimodal across the full wing span",
+      "done_when": "Direct on-plane 3D Slice drag handle, inline Section Slice slider + Root/Peak/Tip pills, bottom Slice eta [-0.96..+0.96] [ / ] scrubber, and /slice command work at 60 fps and pass syntax, contrast, and copy checks",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-12T23:25:27Z",
+      "duration_seconds": 278.0
     }
   ],
   "changes": [

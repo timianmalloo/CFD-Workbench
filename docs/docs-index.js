@@ -1875,6 +1875,63 @@ window.DOCS_INDEX = {
       "sourceSha256": "c394c82c174733f23f9001e19da660fc35674dc06ea25bf1ca8cf7f0fbf485e5"
     },
     {
+      "id": "note-20261212-studio-stack-and-flow-decisions",
+      "path": "docs/notes/note-20261212-studio-stack-and-flow-decisions.md",
+      "title": "Decision Note: Retain C#/.NET 10 + Avalonia + Silk.NET over Full Rust Port, and WSL2-Native ParaView-Free Flow Pipeline",
+      "type": "decision-note",
+      "status": "accepted",
+      "owner": "@timianmalloo",
+      "phase": "specification — /specify session exhaust (V17)",
+      "reviewBy": "2027-06-12",
+      "reviewSuggested": [],
+      "summary": "Records five load-bearing product and technical decisions delegated by the operator during the 2026-12-12 CLI-Centric CFD Studio transition: (1) retain C#/.NET 10 + Avalonia + Silk.NET GPU over a full Rust port based on 214,746 verified repo LOC and licensing/accessibility constraints; (2) retire duplicate AI surfaces while keeping the 7-area Manual Workbench as a complementary workspace toggle; (3) run 100% ParaView-free flow reduction inside WSL2 OpenFOAM v2512 while delivering six hydrofoil-specific capabilities beyond ParaView; (4) ship Tier-0 polygon inertia plus in-process C# Tier-1 1D coupled composite beam sizing; and (5) run 1-3 point serial OpenFOAM queues with CPU GAMG default and measured >=250k-cell GPU petsc4Foam unlock.",
+      "tags": [
+        "decision-note",
+        "stack",
+        "rust",
+        "dotnet",
+        "avalonia",
+        "silk-net",
+        "openfoam",
+        "wsl2",
+        "paraview",
+        "stiffness",
+        "studio"
+      ],
+      "links": [
+        {
+          "to": "proposal-cli-centric-cfd-experience",
+          "rel": "refines"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-application-stack",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0009-cad-first-shell",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-visualization",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-structures-materials-and-manufacturing",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "33c0ab05fdc08724d8552fe6f5bdb3ba61d1856466fb3f77c05008374d68cfc8"
+    },
+    {
       "id": "note-adr-0011-size-cap",
       "path": "docs/notes/adr-0011-size-cap.md",
       "title": "ADR-0011 amendment note: the native document size cap is 32,000,000 bytes",
@@ -7326,6 +7383,99 @@ window.DOCS_INDEX = {
       "sourceSha256": "83f5072cfbb7ce34f33b49ee335d8534f6cb98c0e3f4f56cb86e306b4b2fbc04"
     },
     {
+      "id": "mockup-cli-centric-cfd-experience",
+      "path": "docs/mockups/cli-centric-cfd-experience.md",
+      "title": "Streamlined CLI-Centric CFD Experience — interactive HTML prototype & architecture review",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "proposal — /create-proposal interactive prototype (exploratory, not an accepted specification)",
+      "reviewBy": "2027-06-12",
+      "reviewSuggested": [],
+      "summary": "Self-contained, zero-dependency, theme-aware interactive HTML prototype (docs/mockups/cli-centric-cfd-experience.html) paired with the exploratory CLI-centric CFD experience proposal. Demonstrates all 5 workflow stages (FoilReq 2.0 stiffness+wave grilling, bidirectional CLI/CAD Precision foil editing, SimReq 1.0 plain-English OpenFOAM grilling, live streaming OpenFOAM convergence, and an interactive Flow Visualization Studio with Cp/cavitation, streamlines, wall-shear separation, Q-criterion vortex core, span slice scrubber, synced polars, and Table Twin) plus an Architecture, Primitives, Proof Gates, and Evolution Blueprint tab.",
+      "tags": [
+        "mockup",
+        "proposal",
+        "cli-shell",
+        "grill-me",
+        "openfoam",
+        "visualization",
+        "stiffness",
+        "cad",
+        "ux",
+        "ui"
+      ],
+      "links": [
+        {
+          "to": "proposal-cli-centric-cfd-experience",
+          "rel": "documents"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-visualization",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-ai-guided-design-notebook",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-guided-ai-assistant",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "21fd91c84db81ac6f8209ef5ca474042f81bf2bebcca0e9a82c68aeeecffd0c7"
+    },
+    {
+      "id": "mockup-cli-centric-cfd-studio",
+      "path": "docs/mockups/cli-centric-cfd-studio.md",
+      "title": "CFD Studio — sparse industrial CLI + side-pane interactive HTML mockup",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "ui-design — create/elevate interactive HTML mockup (economical industrial design)",
+      "reviewBy": "2027-06-12",
+      "reviewSuggested": [],
+      "summary": "Self-contained, dependency-free interactive HTML mockup (docs/mockups/cli-centric-cfd-studio.html) for CFD-Workbench's primary CFD Studio workspace. Embodies sparse, Apple/Rams-inspired industrial design: one continuous borderless CLI stream with collapsible 1-line receipts and anchored slash command bar, one 44 px precision toolbar with Studio <-> Manual Workbench toggle, keyboard- and hover-accessible contextual tooltips, and one spacious single-focus graphite side pane rendering 3D Foil, Polars, live OpenFOAM streaming, and ParaView-free Flow Diagnostics across 9 states and 3 DESIGN.md themes.",
+      "tags": [
+        "mockup",
+        "ui-design",
+        "studio",
+        "cli-shell",
+        "tooltips",
+        "toolbars",
+        "side-pane",
+        "openfoam",
+        "flow-studio",
+        "ux",
+        "ui"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "documents"
+        },
+        {
+          "to": "ui-review-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-cli-centric-cfd-experience",
+          "rel": "refines"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b3b15023411420db18d28da6bcd2d5f90d62be91baa32a85bfdacba03ec9207a"
+    },
+    {
       "id": "mockup-guided-ai-assistant",
       "path": "docs/mockups/guided-ai-assistant.md",
       "title": "Integrated Guided AI Assistant & Conversational CAD — interactive HTML review mockup",
@@ -9024,6 +9174,78 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "286b6ea631ec4a6549d9c78757c34390a484f8e079f11e5c3c6e95f3cf3a939c"
+    },
+    {
+      "id": "proposal-cli-centric-cfd-experience",
+      "path": "docs/proposals/cli-centric-cfd-experience.md",
+      "title": "Proposal: Streamlined CLI-Centric, Spec- and Proof-Driven CFD Experience",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
+      "reviewBy": "2027-06-12",
+      "reviewSuggested": [],
+      "summary": "Exploratory proposal (not an accepted specification) for evolving CFD-Workbench into a streamlined CLI-centric, split-pane hydrofoil design and simulation shell. Unifies two-stage Spec-Driven grilling (FoilReq 2.0 with Tier-0/Tier-1 stiffness sizing + plain-English SimReq 1.0 for OpenFOAM), bidirectional CLI-shell and CAD Precision mutations over one FoilDSL 4.3 authority, live OpenFOAM streaming telemetry, superior in-app 3D flow visualization, formal proof gates across all stages, and progressive discoverable guidance built atop existing C#/.NET 10 primitives.",
+      "tags": [
+        "proposal",
+        "cli-shell",
+        "spec-driven",
+        "proof-centric",
+        "grill-me",
+        "openfoam",
+        "visualization",
+        "stiffness",
+        "cad",
+        "ux"
+      ],
+      "links": [
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-ai-guided-design-notebook",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-guided-ai-assistant",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0009-cad-first-shell",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-visualization",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-integration-and-ai-workflows",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-structures-materials-and-manufacturing",
+          "rel": "depends-on"
+        },
+        {
+          "to": "domain-experts",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "mockup-cli-centric-cfd-experience",
+          "rel": "documents"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "48d1d2108b3aef5e8b8873a78e8dfef3896afc89227eb2ad06435a2800202486"
     },
     {
       "id": "receipt-windows-store-implementation",
@@ -11384,6 +11606,53 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "e6ba08936acddaac7e9bca29dd7a32b0a8066424a4005834055f2a3d608e9fab"
+    },
+    {
+      "id": "ui-review-cli-centric-cfd-studio",
+      "path": "docs/reviews/ui-cli-centric-cfd-studio.md",
+      "title": "UI design direction & rubric review — CFD Studio (Sparse Industrial CLI + Side Pane)",
+      "type": "doc",
+      "status": "draft",
+      "owner": "@timianmalloo",
+      "phase": "ui-design (elevate/create mode — direction brief, measurements, rubric critique, ranked plan)",
+      "reviewBy": "2027-06-12",
+      "reviewSuggested": [],
+      "summary": "Creative direction brief (DX5/DX6), triggered-standards union (UI-T1 + UI-T3 + UI-T4), measured before/after economy counts (DX23), token & WCAG 2.2 AA contrast audit, structure-before-surface rubric critique (DX22/DX24), generic-tells check (DX3), motion inventory (DX19), Simplifier delete-list, and ranked plan for CFD-Workbench's primary CFD Studio workspace mockup.",
+      "tags": [
+        "ui-review",
+        "ui-design",
+        "studio",
+        "industrial-design",
+        "cli-shell",
+        "tooltips",
+        "toolbars",
+        "side-pane",
+        "mockup"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "documents"
+        },
+        {
+          "to": "mockup-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-cli-centric-cfd-experience",
+          "rel": "refines"
+        },
+        {
+          "to": "note-20261212-studio-stack-and-flow-decisions",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e58a12c804b8fab394f33ea1ccb02469602f83e81a3b53882c3773bda62d1319"
     },
     {
       "id": "ui-review-guided-ai-assistant",
@@ -28498,6 +28767,98 @@ window.DOCS_INDEX = {
       "sourceSha256": "b4bee8fd45891dedd5e6f8864090ab7623b54dd4e870f81229ce7b660d7f93d5"
     },
     {
+      "id": "spec-cli-centric-cfd-studio",
+      "path": "docs/specs/cli-centric-cfd-studio.md",
+      "title": "Spec: CFD Studio — Streamlined CLI-Centric, Spec- and Proof-Driven Hydrofoil Experience",
+      "type": "spec",
+      "status": "draft",
+      "owner": "@timianmalloo",
+      "phase": "specification — /specify (Parts A, B, C) + /ui-design mockup & rubric review",
+      "reviewBy": "2027-06-12",
+      "reviewSuggested": [],
+      "summary": "Three-layer product specification (Functional + Conceptual Domain Model + FoilReq 2.0 & SimReq 1.0 grammars, UX Structure and Flows, and sparse Industrial UI Surface) for CFD-Workbench's primary CFD Studio experience on Windows x64 and ARM64 (C#/.NET 10 + Avalonia + Silk.NET GPU + WSL2 OpenFOAM v2512). Unifies conversational/slash-command design & CFD specification, Tier-0/1 hydroelastic stiffness sizing, bidirectional CLI and 7-area Manual Workbench mutations over one FoilDSL 4.3 authority, live in-situ OpenFOAM streaming, and ParaView-free native 3D flow diagnostics inside an economical CLI + precision-toolbar + contextual-tooltip + single-focus side-pane workspace.",
+      "tags": [
+        "spec",
+        "studio",
+        "cli-shell",
+        "foilreq",
+        "simreq",
+        "stiffness",
+        "openfoam",
+        "wsl2",
+        "visualization",
+        "cad",
+        "ux",
+        "ui"
+      ],
+      "links": [
+        {
+          "to": "proposal-cli-centric-cfd-experience",
+          "rel": "refines"
+        },
+        {
+          "to": "note-20261212-studio-stack-and-flow-decisions",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "refines"
+        },
+        {
+          "to": "spec-ai-guided-design-notebook",
+          "rel": "supersedes"
+        },
+        {
+          "to": "spec-guided-ai-assistant",
+          "rel": "supersedes"
+        },
+        {
+          "to": "adr-application-stack",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0009-cad-first-shell",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-visualization",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-integration-and-ai-workflows",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-structures-materials-and-manufacturing",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "mockup-cli-centric-cfd-studio",
+          "rel": "tested-by"
+        },
+        {
+          "to": "ui-review-cli-centric-cfd-studio",
+          "rel": "documents"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "B3. User Flows (Happy, Alternate, Refusal, Offline, Cancel & Staleness Paths)",
+          "mermaid": "flowchart TD\n    start([Launch CFD-Workbench<br/>Studio Default Workspace]) --> keyCheck{BYOK Key &<br/>Eval Gate Ready?}\n\n    keyCheck -->|No Key: Offline Mode| offline[Slash Commands + Inline Handles<br/>+ Manual Workbench + WSL2 OpenFOAM<br/>100% Active · Free-Text AI Disabled]\n    offline -->|Configure Key| keyCfg[Settings Popover: DPAPI Key + Eval] --> keyCheck\n\n    keyCheck -->|Ready| intake[Submit Riding + Stiffness Brief<br/>or /seed Command]\n    intake --> p1Check{FoilReq 2.0 Valid &<br/>Tensions Resolved?}\n\n    p1Check -->|Tension / Unit Flagged| clarify1[Render Single Inline Clarification<br/>1 Question at a Time · Collapses on Answer]\n    clarify1 -->|Answer or Skip+Flag| p1Check\n    p1Check -->|Invalid / Banned AI Output| withheld[Inline Withheld Notice + Retry/Manual Edit<br/>Zero Session Corruption]\n\n    p1Check -->|P1 Met| synth[Synthesize FoilDSL 4.3 Candidate rN<br/>Run Fast Hydro + Tier-0/1 Coupled Beam<br/>Focus Side Pane on Foil Lens]\n\n    synth --> refineChoice{Designer Action}\n    refineChoice -->|CLI /edit or NL Turn| compileEdit[Compile TypedCadOperation<br/>Validate Geometry & Tip Floors]\n    refineChoice -->|Inline Handle or<br/>Toggle Manual Workbench| directEdit[Direct B-Spline / Corner / Station Edit<br/>on Shared AuthoringSession]\n\n    compileEdit -->|Refused: Out of Bounds| refuseEdit[Keep rN Byte-Identical<br/>Offer 1-Click Max-Feasible Repair Chip]\n    refuseEdit -->|Accept Repair| compileEdit\n    compileEdit -->|Geometry Checked| commitRev[Commit rN+1 · 1-Step Undo<br/>Append 1-Line Receipt in CLI<br/>Mark Existing P3-P5 Out of Date]\n    directEdit --> commitRev\n    commitRev --> synth\n\n    refineChoice -->|Verify in OpenFOAM /solve| simClarify{SimReq 1.0 Complete?}\n    simClarify -->|Missing Scenario/Budget| clarify2[Single Plain-English CFD Prompt<br/>1-3 Points · Trim · CPU/GPU Arm] --> simClarify\n    simClarify -->|P3 Compiled & M4 Linted| consentGate{Explicit User<br/>Start Confirmation}\n    consentGate -->|Edit / Cancel| synth\n    consentGate -->|Confirmed| liveSolve[Launch WSL2 OpenFOAM v2512<br/>Stream Residuals, Cl/Cd, y+ & In-Situ .vtp]\n\n    liveSolve --> runEvent{Run Outcome}\n    runEvent -->|User Clicks Stop Run| cleanCancel[Terminate WSL2 Tree <= 5s<br/>Verify 0 Orphans · Keep Partial Logs] --> synth\n    runEvent -->|MeshGate or Convergence Failed| failedGate[Label Run Unconverged / Mesh Refused<br/>Offer Mesh/Domain Adjustment Chip] --> simClarify\n    runEvent -->|P4 Met: MeshGate + DR-F2-1| flowStudio[WSL2 Emits <=35 MB FlowArtifactBundle<br/>Auto-Reveal Flow Lens + Grounded Verdict]\n\n    flowStudio --> inspectFlow[Click Suction Peak or Shear Pocket<br/>Tooltip Shows Governing FoilDSL Station<br/>1-Click CLI Refinement Command] --> compileEdit"
+        }
+      ],
+      "sourceSha256": "82aa2b8cb5ee4193590ca2ef00fa0fc3c6aed22d5b5982ca3e0e577a9fb45aa9"
+    },
+    {
       "id": "spec-foildsl",
       "path": "docs/specs/foildsl.md",
       "title": "FoilDSL 4.0 — canonical foil and section authoring language",
@@ -29018,36 +29379,12 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-ai-guided-design-notebook"
     },
     {
-      "id": "surface-coordination-app-shell-build",
-      "path": "docs/coordination/app-shell-build.html",
-      "title": "CFD-Workbench — coordination plan",
+      "id": "surface-mockups-cli-centric-cfd-studio",
+      "path": "docs/mockups/cli-centric-cfd-studio.html",
+      "title": "CFD-Workbench — CFD Studio (Industrial Design Mockup)",
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-app-shell-build"
-    },
-    {
-      "id": "surface-coordination-application-build",
-      "path": "docs/coordination/application-build.html",
-      "title": "CFD-Workbench — coordination plan",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-application-build"
-    },
-    {
-      "id": "surface-coordination-m12b-build",
-      "path": "docs/coordination/m12b-build.html",
-      "title": "CFD-Workbench — coordination plan",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-m12b-build"
-    },
-    {
-      "id": "surface-coordination-round-oct05",
-      "path": "docs/coordination/round-oct05.html",
-      "title": "CFD-Workbench — coordination plan",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-round-oct05"
+      "artifactId": "mockup-cli-centric-cfd-studio"
     },
     {
       "id": "surface-mockups-guided-ai-assistant",
@@ -29072,6 +29409,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "spec-cfd-workbench"
+    },
+    {
+      "id": "surface-mockups-cli-centric-cfd-experience",
+      "path": "docs/mockups/cli-centric-cfd-experience.html",
+      "title": "CFD-Workbench — Streamlined CLI-Centric CFD Experience (Exploratory Proposal)",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "mockup-cli-centric-cfd-experience"
     },
     {
       "id": "surface-mockups-workbench-v1",
@@ -29138,20 +29483,20 @@ window.DOCS_INDEX = {
       "artifactId": "forensic-review-rev1"
     },
     {
-      "id": "surface-coordination-channel-cache-followups",
-      "path": "docs/coordination/channel-cache-followups.html",
-      "title": "Channel Cache Followups",
+      "id": "surface-proposals-cli-centric-cfd-experience",
+      "path": "docs/proposals/cli-centric-cfd-experience.html",
+      "title": "Cli Centric Cfd Experience",
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-channel-cache-followups"
+      "artifactId": "proposal-cli-centric-cfd-experience"
     },
     {
-      "id": "surface-coordination-controller-and-stall-followups",
-      "path": "docs/coordination/controller-and-stall-followups.html",
-      "title": "Controller And Stall Followups",
+      "id": "surface-specs-cli-centric-cfd-studio",
+      "path": "docs/specs/cli-centric-cfd-studio.html",
+      "title": "Cli Centric Cfd Studio",
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-controller-and-stall-followups"
+      "artifactId": "spec-cli-centric-cfd-studio"
     },
     {
       "id": "surface-mockups-export",
@@ -29194,14 +29539,6 @@ window.DOCS_INDEX = {
       "artifactId": "spec-guided-ai-assistant"
     },
     {
-      "id": "surface-coordination-held-drag-followups",
-      "path": "docs/coordination/held-drag-followups.html",
-      "title": "Held Drag Followups",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-held-drag-followups"
-    },
-    {
       "id": "surface-investigations-held-drag-frame-cost",
       "path": "docs/investigations/held-drag-frame-cost.html",
       "title": "Held Drag Frame Cost",
@@ -29242,14 +29579,6 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-m12d-catalog"
     },
     {
-      "id": "surface-coordination-memo-estimates-flake-followups",
-      "path": "docs/coordination/memo-estimates-flake-followups.html",
-      "title": "Memo Estimates Flake Followups",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-memo-estimates-flake-followups"
-    },
-    {
       "id": "surface-mockups-tip-corner-fillet",
       "path": "docs/mockups/tip-corner-fillet.html",
       "title": "Mockup — Tip corner + radius (smooth G2 blend)",
@@ -29257,12 +29586,12 @@ window.DOCS_INDEX = {
       "description": "Open an interactive knowledge artifact."
     },
     {
-      "id": "surface-coordination-next-waves-windows-guided-openfoam",
-      "path": "docs/coordination/next-waves-windows-guided-openfoam.html",
-      "title": "Next Waves Windows Guided Openfoam",
+      "id": "surface-notes-note-20261212-studio-stack-and-flow-decisions",
+      "path": "docs/notes/note-20261212-studio-stack-and-flow-decisions.html",
+      "title": "Note 20261212 Studio Stack And Flow Decisions",
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-next-waves-windows-guided-openfoam"
+      "artifactId": "note-20261212-studio-stack-and-flow-decisions"
     },
     {
       "id": "surface-investigations-notebook-schema-refusal",
@@ -29311,14 +29640,6 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "mockup-rail-comb"
-    },
-    {
-      "id": "surface-coordination-readiness-and-frame-followups",
-      "path": "docs/coordination/readiness-and-frame-followups.html",
-      "title": "Readiness And Frame Followups",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-readiness-and-frame-followups"
     },
     {
       "id": "surface-proof-area4-optimization-readme",
@@ -29465,14 +29786,6 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-section-main-area"
     },
     {
-      "id": "surface-coordination-section-release-and-values-followups",
-      "path": "docs/coordination/section-release-and-values-followups.html",
-      "title": "Section Release And Values Followups",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-section-release-and-values-followups"
-    },
-    {
       "id": "surface-reviews-setup-seeding-native",
       "path": "docs/reviews/setup-seeding-native.html",
       "title": "Setup Seeding Native",
@@ -29545,6 +29858,14 @@ window.DOCS_INDEX = {
       "artifactId": "review-ui-as-built-workbench-r3"
     },
     {
+      "id": "surface-reviews-ui-cli-centric-cfd-studio",
+      "path": "docs/reviews/ui-cli-centric-cfd-studio.html",
+      "title": "Ui Cli Centric Cfd Studio",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "ui-review-cli-centric-cfd-studio"
+    },
+    {
       "id": "surface-reviews-ui-guided-ai-assistant",
       "path": "docs/reviews/ui-guided-ai-assistant.html",
       "title": "Ui Guided Ai Assistant",
@@ -29569,5 +29890,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "061191abbb22920cd8294ed8091e7d989e5228745db0764dd34854421e344803"
+  "graphSha256": "6c5ded9822865df037728da7e0dcc8860366197362ad7d68851a59da8d3c06b0"
 };

@@ -1,0 +1,1801 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CFD-Workbench — Streamlined CLI-Centric CFD Experience (Exploratory Proposal)</title>
+<style>
+/* 100% DESIGN.md tokens — Dark, Light, High-Contrast + Crameri vik & batlow */
+:root {
+  --bg: #172326;
+  --surface: #1e2d31;
+  --surface-soft: #2a3d40;
+  --ink: #ebf3f0;
+  --ink-mute: #b2c4bf;
+  --hairline: #49605b;
+  --control-line: #79928c;
+  --primary: #88d8c6;
+  --on-primary: #172326;
+  --selection: #274c47;
+  --success: #92d1a5;
+  --warning: #efc576;
+  --danger: #ffaeb5;
+  --guided: #d9a6ff;
+  --viewport: #17272c;
+  --viewport-soft: #243a40;
+  --viewport-ink: #edf4f2;
+  --viewport-mute: #afc6c7;
+  --viewport-grid: #344b50;
+  --foil: #85c9c4;
+  --foil-edge: #c4e7df;
+  --station: #66ddc8;
+  --focus-ring: #66ddc8;
+  --vik-n2: #001261;
+  --vik-n1: #2d7ba5;
+  --vik-0: #ebe6e2;
+  --vik-p1: #c37243;
+  --vik-p2: #590008;
+  --bat-0: #011959;
+  --bat-1: #215f61;
+  --bat-2: #818232;
+  --bat-3: #f19d6b;
+  --bat-4: #faccfa;
+  --font-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "Consolas", monospace;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --trans: 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+html[data-theme="light"] {
+  --bg: #f0f2f1;
+  --surface: #fbfcfb;
+  --surface-soft: #e8edeb;
+  --ink: #1b2929;
+  --ink-mute: #485958;
+  --hairline: #c9d3cf;
+  --control-line: #788d87;
+  --primary: #006c67;
+  --on-primary: #ffffff;
+  --selection: #d8eeea;
+  --success: #24653f;
+  --warning: #895900;
+  --danger: #a92e37;
+  --guided: #6f35a6;
+  --focus-ring: #006c67;
+}
+
+html[data-theme="contrast"] {
+  --bg: #000000;
+  --surface: #0b0b0b;
+  --surface-soft: #1a1a1a;
+  --ink: #ffffff;
+  --ink-mute: #e0e0e0;
+  --hairline: #999999;
+  --control-line: #ffffff;
+  --primary: #ffee58;
+  --on-primary: #000000;
+  --selection: #333300;
+  --success: #76ff03;
+  --warning: #ffd740;
+  --danger: #ff6e6e;
+  --guided: #ea80fc;
+  --viewport: #000000;
+  --viewport-soft: #161616;
+  --viewport-ink: #ffffff;
+  --viewport-mute: #dcdcdc;
+  --viewport-grid: #444444;
+  --focus-ring: #ffee58;
+}
+
+html[data-reduced-motion="true"] *,
+html[data-reduced-motion="true"] *::before,
+html[data-reduced-motion="true"] *::after {
+  transition-duration: 0.01ms !important;
+  animation-duration: 0.01ms !important;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  background: var(--bg); color: var(--ink);
+  font: 13.5px/1.48 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+button, input, select {
+  font: inherit; color: inherit;
+}
+button {
+  cursor: pointer; border: 1px solid var(--control-line);
+  background: var(--surface-soft); border-radius: var(--radius-sm);
+  padding: 5px 10px; min-height: 30px; transition: background var(--trans), border-color var(--trans);
+}
+button:hover:not(:disabled) { border-color: var(--primary); }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
+  outline: 2px solid var(--focus-ring); outline-offset: 2px;
+}
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button.primary {
+  background: var(--primary); color: var(--on-primary);
+  border-color: var(--primary); font-weight: 600;
+}
+button.ghost { background: transparent; border-color: var(--hairline); }
+button.active-tab {
+  background: var(--selection); border-color: var(--primary);
+  color: var(--ink); font-weight: 600;
+}
+
+a { color: var(--primary); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code, pre, .mono { font-family: var(--font-mono); }
+
+/* Top Harness Bar */
+.app-shell {
+  display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+}
+.harness-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 7px 14px; background: var(--surface); border-bottom: 1px solid var(--hairline);
+  flex-wrap: wrap; flex-shrink: 0;
+}
+.brand-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.brand-title { font-weight: 700; font-size: 14.5px; letter-spacing: 0.01em; }
+.badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; font-weight: 600; padding: 2px 8px;
+  border-radius: 999px; border: 1px solid var(--hairline);
+  background: var(--surface-soft); white-space: nowrap;
+}
+.badge.exploratory { border-color: var(--warning); color: var(--warning); }
+.badge.ok { border-color: var(--success); color: var(--success); }
+.badge.warn { border-color: var(--warning); color: var(--warning); }
+.badge.err { border-color: var(--danger); color: var(--danger); }
+.badge.guided { border-color: var(--guided); color: var(--guided); }
+.badge.info { border-color: var(--primary); color: var(--primary); }
+
+.mode-switch { display: flex; gap: 6px; align-items: center; }
+.harness-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+.harness-controls select {
+  background: var(--surface-soft); border: 1px solid var(--control-line);
+  border-radius: var(--radius-sm); padding: 3px 7px; min-height: 28px;
+}
+.toggle-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 8px; border: 1px solid var(--hairline); border-radius: 999px;
+  background: var(--surface-soft); cursor: pointer; user-select: none; min-height: 28px;
+}
+.toggle-pill input { margin: 0; accent-color: var(--primary); }
+
+/* 5-Stage Proof Rail */
+.proof-rail {
+  display: flex; align-items: center; gap: 6px; padding: 7px 14px;
+  background: var(--bg); border-bottom: 1px solid var(--hairline);
+  overflow-x: auto; flex-shrink: 0;
+}
+.stage-btn {
+  display: flex; align-items: center; gap: 8px; padding: 5px 11px;
+  background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--radius-md);
+  min-height: 34px; white-space: nowrap; text-align: left;
+}
+.stage-btn.current {
+  border-color: var(--primary); background: var(--selection);
+}
+.stage-num {
+  width: 20px; height: 20px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; background: var(--surface-soft);
+  border: 1px solid var(--control-line);
+}
+.stage-btn.current .stage-num {
+  background: var(--primary); color: var(--on-primary); border-color: var(--primary);
+}
+.stage-meta { display: flex; flex-direction: column; line-height: 1.15; }
+.stage-name { font-size: 12.5px; font-weight: 600; }
+.stage-gate { font-size: 10.5px; color: var(--ink-mute); }
+.stage-gate.met { color: var(--success); }
+.stage-gate.stale { color: var(--warning); }
+.rail-arrow { color: var(--ink-mute); font-size: 12px; user-select: none; }
+.rail-spacer { flex: 1; }
+.rev-chip {
+  font-family: var(--font-mono); font-size: 11.5px; padding: 4px 9px;
+  border-radius: var(--radius-sm); background: var(--surface);
+  border: 1px solid var(--hairline); white-space: nowrap;
+}
+
+/* Main Split Workspace (View 1) */
+.workspace-split {
+  display: grid; grid-template-columns: minmax(380px, 43%) 1fr;
+  flex: 1; min-height: 0; overflow: hidden;
+}
+@media (max-width: 980px) {
+  .workspace-split { grid-template-columns: 1fr; grid-template-rows: 46% 54%; }
+}
+
+/* Left Pane: CLI-Centric Shell */
+.shell-pane {
+  display: flex; flex-direction: column; min-height: 0;
+  border-right: 1px solid var(--hairline); background: var(--surface);
+}
+.shell-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 12px; border-bottom: 1px solid var(--hairline); background: var(--bg);
+  flex-shrink: 0;
+}
+.shell-header-title { font-weight: 600; font-size: 12.5px; display: flex; align-items: center; gap: 7px; }
+.shell-stream {
+  flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+}
+.msg {
+  border: 1px solid var(--hairline); border-radius: var(--radius-md);
+  padding: 9px 11px; background: var(--bg);
+}
+.msg.user { border-left: 3px solid var(--primary); }
+.msg.system { border-left: 3px solid var(--guided); background: var(--surface-soft); }
+.msg.cad-event { border-left: 3px solid var(--success); }
+.msg.solver { border-left: 3px solid var(--warning); font-family: var(--font-mono); font-size: 12px; }
+.msg-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  margin-bottom: 5px; font-size: 11px; color: var(--ink-mute);
+}
+.msg-role { font-weight: 700; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+.compiled-line {
+  margin-top: 6px; padding: 5px 8px; border-radius: var(--radius-sm);
+  background: var(--surface); border: 1px dashed var(--hairline);
+  font-family: var(--font-mono); font-size: 11.5px; color: var(--primary);
+}
+
+/* Inline Grill-Me Card */
+.grill-card {
+  border: 1px solid var(--primary); border-radius: var(--radius-md);
+  padding: 10px 12px; background: var(--surface);
+}
+.grill-title { font-weight: 700; font-size: 13px; margin: 4px 0; }
+.grill-why { font-size: 12px; color: var(--ink-mute); margin-bottom: 8px; }
+.grill-options { display: flex; flex-direction: column; gap: 6px; }
+.grill-opt {
+  text-align: left; padding: 7px 10px; border-radius: var(--radius-sm);
+  border: 1px solid var(--hairline); background: var(--bg);
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+}
+.grill-opt:hover { border-color: var(--primary); background: var(--selection); }
+.grill-opt.selected { border-color: var(--success); background: var(--selection); }
+
+/* Next-Action Chips + Composer */
+.composer-area {
+  border-top: 1px solid var(--hairline); padding: 8px 10px;
+  background: var(--bg); flex-shrink: 0; position: relative;
+}
+.next-chips {
+  display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 7px; align-items: center;
+}
+.chip-label { font-size: 11px; color: var(--ink-mute); font-weight: 600; }
+.hint-chip {
+  font-size: 11.5px; padding: 3px 8px; min-height: 26px;
+  border-radius: 999px; border: 1px solid var(--hairline); background: var(--surface);
+}
+.hint-chip:hover { border-color: var(--primary); background: var(--selection); }
+
+.slash-menu {
+  position: absolute; left: 10px; right: 10px; bottom: calc(100% - 4px);
+  background: var(--surface); border: 1px solid var(--primary);
+  border-radius: var(--radius-md); padding: 6px; box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+  z-index: 20; display: none;
+}
+.slash-menu.open { display: block; }
+.slash-item {
+  display: flex; justify-content: space-between; width: 100%;
+  background: transparent; border: 0; text-align: left; padding: 5px 8px;
+  border-radius: var(--radius-sm); font-size: 12px; min-height: 28px;
+}
+.slash-item:hover { background: var(--selection); }
+.slash-cmd { font-family: var(--font-mono); color: var(--primary); font-weight: 600; }
+.slash-desc { color: var(--ink-mute); }
+
+.composer-row { display: flex; gap: 6px; align-items: center; }
+.prompt-prefix {
+  font-family: var(--font-mono); font-weight: 700; color: var(--primary);
+  padding: 0 4px; user-select: none;
+}
+.composer-input {
+  flex: 1; background: var(--surface); border: 1px solid var(--control-line);
+  border-radius: var(--radius-sm); padding: 7px 10px; min-height: 34px;
+  font-family: var(--font-mono); font-size: 12.5px;
+}
+.offline-banner {
+  margin-bottom: 7px; padding: 6px 9px; border-radius: var(--radius-sm);
+  border: 1px solid var(--warning); background: var(--surface-soft);
+  font-size: 12px; display: none;
+}
+.offline-banner.visible { display: block; }
+
+/* Right Pane: Synchronized Engineering & Flow Studio */
+.studio-pane {
+  display: flex; flex-direction: column; min-height: 0; background: var(--bg);
+}
+.studio-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 12px; border-bottom: 1px solid var(--hairline); background: var(--surface);
+  flex-wrap: wrap; flex-shrink: 0;
+}
+.studio-title { font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.studio-body {
+  flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px;
+}
+
+/* Scientific Viewport Box (Graphite #17272c across Light & Dark per DESIGN.md) */
+.sci-viewport {
+  background: var(--viewport); color: var(--viewport-ink);
+  border: 1px solid var(--hairline); border-radius: var(--radius-md);
+  padding: 10px 12px; position: relative;
+}
+.sci-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  margin-bottom: 8px; flex-wrap: wrap;
+}
+.sci-title { font-weight: 600; font-size: 12.5px; color: var(--viewport-ink); }
+.sci-sub { font-size: 11px; color: var(--viewport-mute); }
+.sci-caption {
+  margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--viewport-grid);
+  font-size: 11px; color: var(--viewport-mute); display: flex; justify-content: space-between;
+  flex-wrap: wrap; gap: 8px;
+}
+
+/* Cards & Grids */
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 1120px) {
+  .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 780px) {
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+}
+.card {
+  background: var(--surface); border: 1px solid var(--hairline);
+  border-radius: var(--radius-md); padding: 10px 12px;
+}
+.card h3 { margin: 0 0 6px; font-size: 13px; }
+.kpi-card {
+  background: var(--surface); border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm); padding: 8px 10px;
+}
+.kpi-label { font-size: 11px; color: var(--ink-mute); }
+.kpi-val { font-family: var(--font-mono); font-size: 15px; font-weight: 700; margin-top: 2px; }
+.kpi-note { font-size: 10.5px; color: var(--ink-mute); margin-top: 2px; }
+
+/* CAD Precision Drawer inside Stage 2 */
+.cad-drawer {
+  border: 1px solid var(--primary); border-radius: var(--radius-md);
+  background: var(--surface); padding: 10px 12px;
+}
+.slider-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin-top: 8px; }
+.slider-row { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.slider-row label { display: flex; justify-content: space-between; font-weight: 600; }
+.slider-row input[type="range"] { width: 100%; accent-color: var(--primary); }
+
+/* Code / DSL Block */
+.dsl-box {
+  background: var(--viewport); color: var(--viewport-ink);
+  border: 1px solid var(--hairline); border-radius: var(--radius-md);
+  padding: 10px 12px; font-family: var(--font-mono); font-size: 12px;
+  line-height: 1.5; overflow-x: auto; white-space: pre;
+}
+.dsl-kw { color: #88d8c6; font-weight: 600; }
+.dsl-tag-ok { color: #92d1a5; }
+.dsl-tag-warn { color: #efc576; }
+.dsl-tag-flag { color: #ffaeb5; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th, td { padding: 6px 8px; border: 1px solid var(--hairline); text-align: left; vertical-align: top; }
+th { background: var(--surface-soft); font-weight: 600; }
+
+/* Colorbar */
+.vik-bar {
+  height: 10px; border-radius: 3px; width: 170px;
+  background: linear-gradient(90deg, var(--vik-n2), var(--vik-n1), var(--vik-0), var(--vik-p1), var(--vik-p2));
+  border: 1px solid var(--viewport-grid);
+}
+.layer-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.layer-toggle {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px;
+  padding: 3px 8px; border-radius: var(--radius-sm); border: 1px solid var(--viewport-grid);
+  background: var(--viewport-soft); color: var(--viewport-ink); cursor: pointer;
+}
+.layer-toggle input { accent-color: var(--station); margin: 0; }
+
+/* Honesty Notice */
+.honesty-strip {
+  padding: 7px 10px; border-radius: var(--radius-sm);
+  border: 1px solid var(--warning); background: var(--surface-soft);
+  font-size: 11.5px; color: var(--ink);
+}
+.honesty-strip strong { color: var(--warning); }
+
+/* View 2: Visual Architecture Blueprint */
+.blueprint-view {
+  flex: 1; overflow-y: auto; padding: 18px 22px 36px;
+  display: none;
+}
+.blueprint-inner { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.bp-hero {
+  background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--radius-md);
+  padding: 16px 18px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+}
+.bp-hero h1 { margin: 0 0 6px; font-size: 20px; }
+.bp-hero p { margin: 0; color: var(--ink-mute); max-width: 760px; }
+.bp-section {
+  background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--radius-md);
+  padding: 14px 16px;
+}
+.bp-section h2 { margin: 0 0 10px; font-size: 15.5px; border-bottom: 1px solid var(--hairline); padding-bottom: 6px; }
+.flow-chain {
+  display: grid; grid-template-columns: repeat(5, minmax(170px, 1fr)); gap: 10px; overflow-x: auto;
+}
+.flow-node {
+  background: var(--bg); border: 1px solid var(--hairline); border-top: 3px solid var(--primary);
+  border-radius: var(--radius-md); padding: 10px;
+}
+.flow-node h4 { margin: 0 0 4px; font-size: 13px; }
+.flow-node p { margin: 0 0 6px; font-size: 11.5px; color: var(--ink-mute); }
+.gate-pill {
+  display: inline-block; font-family: var(--font-mono); font-size: 10.5px;
+  padding: 2px 6px; border-radius: 4px; background: var(--selection);
+  border: 1px solid var(--primary);
+}
+.option-card {
+  background: var(--bg); border: 1px solid var(--hairline); border-radius: var(--radius-md);
+  padding: 12px; display: flex; flex-direction: column; gap: 6px;
+}
+.option-card.preferred { border: 2px solid var(--primary); }
+.option-card h3 { margin: 0; font-size: 13.5px; }
+.option-list { margin: 0; padding-left: 17px; font-size: 12px; color: var(--ink-mute); }
+.option-list li { margin-bottom: 3px; }
+.wave-row {
+  display: grid; grid-template-columns: 125px 1fr 220px; gap: 10px;
+  padding: 8px 0; border-bottom: 1px solid var(--hairline); align-items: start;
+}
+.wave-row:last-child { border-bottom: 0; }
+@media (max-width: 780px) { .wave-row { grid-template-columns: 1fr; } }
+
+/* Canvas responsiveness */
+canvas.flow-canvas {
+  width: 100%; height: 270px; display: block; border-radius: 4px;
+  background: #101d21; border: 1px solid var(--viewport-grid);
+}
+svg.chart-svg { width: 100%; height: auto; display: block; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+
+  <!-- Top Harness & Mode Switcher -->
+  <header class="harness-bar">
+    <div class="brand-group">
+      <span class="brand-title">CFD-Workbench · CLI-Centric Studio Shell</span>
+      <span class="badge exploratory">Exploratory Proposal · Not Accepted Spec</span>
+      <span class="badge info">Windows x64 / ARM64 · WSL2 OpenFOAM v2512</span>
+    </div>
+    <div class="mode-switch" role="tablist" aria-label="Review view selector">
+      <button id="tab-proto" class="active-tab" role="tab" aria-selected="true" onclick="switchTopView('proto')">1. Interactive Shell Prototype</button>
+      <button id="tab-blueprint" role="tab" aria-selected="false" onclick="switchTopView('blueprint')">2. Architecture, Primitives &amp; Evolution</button>
+    </div>
+    <div class="harness-controls">
+      <label>Theme
+        <select id="theme-sel" aria-label="Color theme" onchange="setTheme(this.value)">
+          <option value="dark" selected>Dark (DESIGN.md)</option>
+          <option value="light">Light (DESIGN.md)</option>
+          <option value="contrast">High-Contrast</option>
+        </select>
+      </label>
+      <label class="toggle-pill"><input type="checkbox" id="chk-motion" onchange="toggleMotion(this.checked)"> Reduced Motion</label>
+      <label class="toggle-pill"><input type="checkbox" id="chk-offline" onchange="toggleOffline(this.checked)"> Offline (AI-01)</label>
+      <a class="badge" href="../proposals/cli-centric-cfd-experience.html" title="Open rendered Markdown proposal">Proposal Doc &rarr;</a>
+    </div>
+  </header>
+
+  <!-- 5-Stage Proof Rail (shown in View 1) -->
+  <nav id="proof-rail" class="proof-rail" aria-label="Five-stage proof progression">
+    <button class="stage-btn current" id="st-btn-1" onclick="setStage(1)">
+      <span class="stage-num">1</span>
+      <span class="stage-meta"><span class="stage-name">Intent &amp; Spec 1</span><span class="stage-gate" id="st-gate-1">P1 · 1 grill open</span></span>
+    </button>
+    <span class="rail-arrow" aria-hidden="true">&rarr;</span>
+    <button class="stage-btn" id="st-btn-2" onclick="setStage(2)">
+      <span class="stage-num">2</span>
+      <span class="stage-meta"><span class="stage-name">Foil &amp; CLI&#8644;CAD</span><span class="stage-gate met" id="st-gate-2">P2 · Geometry checked</span></span>
+    </button>
+    <span class="rail-arrow" aria-hidden="true">&rarr;</span>
+    <button class="stage-btn" id="st-btn-3" onclick="setStage(3)">
+      <span class="stage-num">3</span>
+      <span class="stage-meta"><span class="stage-name">Sim Spec 2</span><span class="stage-gate" id="st-gate-3">P3 · Ready to grill</span></span>
+    </button>
+    <span class="rail-arrow" aria-hidden="true">&rarr;</span>
+    <button class="stage-btn" id="st-btn-4" onclick="setStage(4)">
+      <span class="stage-num">4</span>
+      <span class="stage-meta"><span class="stage-name">Live OpenFOAM</span><span class="stage-gate" id="st-gate-4">P4 · Streaming</span></span>
+    </button>
+    <span class="rail-arrow" aria-hidden="true">&rarr;</span>
+    <button class="stage-btn" id="st-btn-5" onclick="setStage(5)">
+      <span class="stage-num">5</span>
+      <span class="stage-meta"><span class="stage-name">Flow &amp; Verdict</span><span class="stage-gate met" id="st-gate-5">P5 · Grounded</span></span>
+    </button>
+    <span class="rail-spacer"></span>
+    <span class="rev-chip" id="rev-chip">FoilDSL 4.3 · r2 · #a4c91e</span>
+    <button class="ghost" id="btn-undo" onclick="undoEdit()" disabled title="Single-step atomic Undo over AuthoringSession">Undo (Ctrl+Z)</button>
+  </nav>
+
+  <!-- VIEW 1: Interactive Split-Pane Shell + Synchronized Studio -->
+  <main id="view-proto" class="workspace-split">
+
+    <!-- Left Pane: CLI-Centric Shell -->
+    <section class="shell-pane" aria-label="Interactive CFD Shell">
+      <div class="shell-header">
+        <div class="shell-header-title">
+          <span class="mono" style="color:var(--primary)">cfdw&gt;</span>
+          <span>CFD Shell · Single-Model Command &amp; Grill Stream</span>
+        </div>
+        <span class="badge ok" id="key-badge">BYOK Ready · AI-06 v3</span>
+      </div>
+
+      <div id="shell-stream" class="shell-stream" aria-live="polite"></div>
+
+      <div class="composer-area">
+        <div id="offline-banner" class="offline-banner">
+          <strong>Offline Mode (AI-01):</strong> No BYOK key / network active. Natural-language AI turns are disabled; deterministic slash commands (<code>/edit</code>, <code>/cad</code>, <code>/solve</code>, <code>/flow</code>, <code>/undo</code>) and CAD Precision Mode remain 100% operational locally.
+        </div>
+
+        <div class="next-chips" id="next-chips">
+          <span class="chip-label">Priority next steps (0 tokens):</span>
+        </div>
+
+        <div id="slash-menu" class="slash-menu" role="listbox" aria-label="Slash commands">
+          <button class="slash-item" onclick="applySlash('/edit tc 11.2')"><span class="slash-cmd">/edit tc 11.2</span><span class="slash-desc">Set root thickness ratio to 11.2% (stiffness)</span></button>
+          <button class="slash-item" onclick="applySlash('/edit span 910')"><span class="slash-cmd">/edit span 910</span><span class="slash-desc">Adjust span to 910 mm holding area</span></button>
+          <button class="slash-item" onclick="applySlash('/edit tip 22')"><span class="slash-cmd">/edit tip 22</span><span class="slash-desc">Round leading tip corner to 22 mm (FoilDSL 4.3)</span></button>
+          <button class="slash-item" onclick="applySlash('/cad')"><span class="slash-cmd">/cad</span><span class="slash-desc">Toggle 1-click CAD Precision Mode on live canvas</span></button>
+          <button class="slash-item" onclick="applySlash('/solve')"><span class="slash-cmd">/solve</span><span class="slash-desc">Open Stage 3 SimReq 1.0 plain-English CFD grill</span></button>
+          <button class="slash-item" onclick="applySlash('/flow')"><span class="slash-cmd">/flow</span><span class="slash-desc">Open Stage 5 Flow Visualization Studio</span></button>
+          <button class="slash-item" onclick="applySlash('/proof')"><span class="slash-cmd">/proof</span><span class="slash-desc">Print 5-gate Proof Ledger summary in shell</span></button>
+          <button class="slash-item" onclick="applySlash('/undo')"><span class="slash-cmd">/undo</span><span class="slash-desc">Revert last CLI or CAD mutation (1 Undo step)</span></button>
+        </div>
+
+        <div class="composer-row">
+          <span class="prompt-prefix">&gt;</span>
+          <input id="cmd-input" class="composer-input" type="text"
+            placeholder="Type natural language or /command (try /edit tc 11.2, /cad, /solve, /proof)..."
+            aria-label="CFD Shell command or prompt"
+            oninput="handleSlashPopup(this.value)"
+            onkeydown="if(event.key==='Enter'){submitCommand();} if(event.key==='Escape'){closeSlash();}">
+          <button class="primary" onclick="submitCommand()">Run</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Pane: Synchronized Visual & Flow Studio -->
+    <section class="studio-pane" aria-label="Synchronized Engineering and Flow Studio">
+      <div class="studio-toolbar">
+        <div class="studio-title">
+          <span id="studio-heading">Stage 1 · FoilReq 2.0 Specification &amp; Physics Tension Screen</span>
+          <span class="badge info" id="studio-badge">Tier 0 Deterministic</span>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;" id="studio-actions"></div>
+      </div>
+      <div id="studio-body" class="studio-body"></div>
+    </section>
+
+  </main>
+
+  <!-- VIEW 2: Proposal Visual Architecture, Primitives & Evolution Blueprint -->
+  <main id="view-blueprint" class="blueprint-view" aria-label="Proposal Architecture Blueprint">
+    <div class="blueprint-inner">
+
+      <section class="bp-hero">
+        <div>
+          <span class="badge exploratory" style="margin-bottom:8px;">Exploratory Proposal · Not an Accepted Specification</span>
+          <h1>Streamlined CLI-Centric, Spec- and Proof-Driven CFD Experience</h1>
+          <p>
+            Evolves CFD-Workbench from 7 separate Activity Rail areas + two disconnected AI surfaces into one unified
+            <strong>split-pane CLI shell + synchronized visual/flow studio</strong> — preserving <code>FoilDSL 4.3</code> single geometric authority,
+            Windows x64/ARM64 WSL2 OpenFOAM v2512 (<code>ADR-0014</code>), offline-first manual capability (<code>AI-01</code>), and strict hydrodynamic &amp; structural honesty.
+          </p>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px; min-width:240px;">
+          <div class="kpi-card"><div class="kpi-label">Recorded Decision 1 (human)</div><div class="kpi-val" style="font-size:13px;">Primary Default Unified Shell</div><div class="kpi-note">1-click CAD Precision Mode on same canvas</div></div>
+          <div class="kpi-card"><div class="kpi-label">Recorded Decision 2 (human)</div><div class="kpi-val" style="font-size:13px;">Tier-0/1 Stiffness Sizing</div><div class="kpi-note">Sizing-only (never structural sign-off)</div></div>
+        </div>
+      </section>
+
+      <!-- 1. End-to-End Designer Workflow -->
+      <section class="bp-section">
+        <h2>1. Spec-Driven &amp; Proof-Centric Designer Workflow</h2>
+        <div class="flow-chain">
+          <div class="flow-node">
+            <h4>1. Intent (Spec 1)</h4>
+            <p>Natural-language riding &amp; stiffness brief &rarr; <code>FoilReq 2.0</code> + Tier-0 tension screen + serial <code>grill-me</code>.</p>
+            <span class="gate-pill">P1 · FoilReq Valid</span>
+          </div>
+          <div class="flow-node">
+            <h4>2. Foil Loop (CLI &#8644; CAD)</h4>
+            <p>Candidate <code>v1..vn</code> refined via CLI <code>/edit</code> OR 1-click CAD drag over one <code>AuthoringSession</code> + fast local physics &amp; stiffness.</p>
+            <span class="gate-pill">P2 · Geometry Checked</span>
+          </div>
+          <div class="flow-node">
+            <h4>3. Sim Spec (Spec 2)</h4>
+            <p>Second plain-English <code>grill-me</code> translates riding validation goals into <code>SimReq 1.0</code> &rarr; linted OpenFOAM <code>TypedCaseModel</code>.</p>
+            <span class="gate-pill">P3 · M4 Lint + Consent</span>
+          </div>
+          <div class="flow-node">
+            <h4>4. Live OpenFOAM</h4>
+            <p>WSL2 OpenFOAM v2512 streams live residuals, <code>Cl/Cd</code> band, <code>y+</code>, and mid-run surface <code>Cp</code> snapshots via <code>READER-SHARE</code>.</p>
+            <span class="gate-pill">P4 · MeshGate + DR-F2-1</span>
+          </div>
+          <div class="flow-node">
+            <h4>5. Flow &amp; Verdict</h4>
+            <p>Pre-reduced (20&ndash;40 MB) 3D Flow Studio + synced polars + <code>AI-03</code> grounded verdict vs Spec 1 &amp; 2 + next-step chips.</p>
+            <span class="gate-pill">P5 · AI-03 + TableTwin</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Core Primitives Map -->
+      <section class="bp-section">
+        <h2>2. Core Primitives: Existing Codebase Foundations vs. New / Evolved Primitives</h2>
+        <table>
+          <thead>
+            <tr><th>Primitive</th><th>Status</th><th>Reuses Existing Repo Asset</th><th>Contract &amp; Key Invariant</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>ShellSession</code> + <code>CommandBus</code></td><td><span class="badge guided">New</span></td><td><code>NotebookSession</code>, <code>CommandTable</code>, <code>CfdWorkbench.Cli</code></td><td>Event-sourced shell timeline driving both Avalonia studio &amp; headless CLI; zero shadow UI state.</td></tr>
+            <tr><td><code>FoilReq 2.0</code> (Spec 1)</td><td><span class="badge info">Evolved</span></td><td><code>FoilReqParser</code>, <code>FoilReqValidator</code>, <code>GrillTreeEngine</code></td><td>Adds typed <code>stiffness</code> block (<code>target_deflection_pct</code>, <code>load_factor_g</code>, <code>laminate_preset</code>); closed EBNF + unit/tension checks.</td></tr>
+            <tr><td><code>UnifiedGeometryMutation</code></td><td><span class="badge info">Evolved</span></td><td><code>AuthoringSession</code>, <code>GuidedEditCompiler</code>, <code>FoilDSL 4.3</code></td><td>CLI <code>/edit</code>, NL edits, and CAD Precision drags emit identical <code>TypedCadOperation[]</code> &rarr; 1 <code>SurfaceHash</code>, 1 Undo stack.</td></tr>
+            <tr><td><code>StiffnessSizingEngine</code></td><td><span class="badge guided">New</span></td><td>KB 12 formulas + VLM strip loads</td><td>Tier-0 polygon <code>I_solid/I_skin/J</code> &amp; cantilever deflection + optional Tier-1 1D beam; mandatory <em>sizing-only, not structural sign-off</em>.</td></tr>
+            <tr><td><code>SimReq 1.0</code> (Spec 2)</td><td><span class="badge guided">New</span></td><td><code>TypedCaseModel</code>, <code>OpenFoamCaseEmitter</code>, <code>GrillTreeEngine</code></td><td>Plain-English riding verification &rarr; deterministic OpenFOAM dicts (M4 linted, <code>allowSystemOperations 0</code>, <code>COMMIT-05</code> consent).</td></tr>
+            <tr><td><code>LiveRunTelemetryStream</code></td><td><span class="badge guided">New</span></td><td><code>CfdCasePipelineService</code>, <code>CfdOutputHarvester</code>, <code>LocalCfdRunSubstrate</code></td><td>Tails <code>solverInfo.dat</code>, <code>forceCoeffs</code>, <code>yPlus</code>, and periodic <code>wingSurface</code> safely while OpenFOAM runs; clean cancel + orphan scan.</td></tr>
+            <tr><td><code>FlowReductionSidecar</code></td><td><span class="badge guided">New</span></td><td>KB 11 data budget, <code>ParaViewHandoff</code>, <code>ResultsProjection</code></td><td>Headless reducer converts GB volumes to 20&ndash;40 MB reduced <code>.vtp</code>/binary bundles (<code>Cp</code>, <code>&tau;_w</code>, RK4 streamlines, <code>Q</code>, slices).</td></tr>
+            <tr><td><code>ProofLedger</code> &amp; <code>GuidanceEngine</code></td><td><span class="badge info">Evolved</span></td><td><code>RequirementScorecard</code>, <code>GuidedNextActions</code>, <code>AssistantValidators</code></td><td>Deterministic 5-gate status + <code>TQ9</code> staleness propagation + 0-token next-step chips + <code>AI-03</code> / <code>LAB-01</code> gates.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- 3. Alternatives Comparison -->
+      <section class="bp-section">
+        <h2>3. Architectural Alternatives Compared (Rendering &amp; Shell Hosting)</h2>
+        <div class="grid-3">
+          <div class="option-card preferred">
+            <span class="badge ok" style="align-self:flex-start;">Proposed Default (with 2-Day GPU Spike)</span>
+            <h3>Option A: Unified Native Avalonia Shell + Silk.NET GPU Flow Viewport</h3>
+            <ul class="option-list">
+              <li><strong>Single .NET 10 native binary</strong> on Windows x64 &amp; ARM64; zero embedded browser runtime.</li>
+              <li><strong>Instant CLI &#8644; CAD sync</strong> (&lt; 16 ms) over one <code>AuthoringSession</code> &amp; <code>PlanCanvas</code>.</li>
+              <li><strong>Lowest 16 GB RAM footprint</strong> beside WSL2 OpenFOAM (UI holds only 20&ndash;40 MB reduced artifacts).</li>
+              <li><strong>Trade-off:</strong> Custom ~3&ndash;5k LOC Silk.NET OpenGL/Vulkan shader renderer for illuminated streamlines &amp; LIC.</li>
+            </ul>
+          </div>
+          <div class="option-card">
+            <span class="badge info" style="align-self:flex-start;">Spike Contender (Flow Pane Only)</span>
+            <h3>Option B: Hybrid Avalonia Shell + WebView2 / WebGPU Flow &amp; Dashboard Pane</h3>
+            <ul class="option-list">
+              <li><strong>Fastest path to ParaView-surpassing shaders</strong> via VTK.js / Three.js WebGPU &amp; rich web charts.</li>
+              <li><strong>Native CAD preserved</strong> in Avalonia; only Stage 4&ndash;5 Flow Studio sits behind <code>IFlowViewportHost</code>.</li>
+              <li><strong>Trade-off:</strong> +250&ndash;400 MB WebView2 RAM overhead beside WSL2, plus IPC/CSP hardening &amp; dual-stack testing.</li>
+            </ul>
+          </div>
+          <div class="option-card">
+            <span class="badge warn" style="align-self:flex-start;">Not Chosen for Primary UX</span>
+            <h3>Option C: Decoupled Terminal CLI + Local Companion Web App (Trame)</h3>
+            <ul class="option-list">
+              <li><strong>Authentic terminal feel</strong> + direct Python Trame / VTK server pipeline power.</li>
+              <li><strong>Trade-off:</strong> Breaks single-window CLI &#8644; CAD unity, requires local HTTP server lifecycle, discards much of Avalonia CAD investment.</li>
+              <li><strong>Salvageable idea:</strong> Expose <code>cfd-workbench shell</code> TUI later over the same <code>ShellSession</code> bus.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Phased Evolution Roadmap -->
+      <section class="bp-section">
+        <h2>4. Phased Evolution Roadmap from Current CFD-Workbench</h2>
+        <div class="wave-row">
+          <div><span class="badge info">Wave E1</span><div class="kpi-note">Shell + Spec 1</div></div>
+          <div><strong>Unified Default Shell &amp; <code>FoilReq 2.0</code> Stiffness</strong> — Promote split CLI-shell + 5-Stage Proof Rail as default (Classic 7-area toggle retained); add <code>stiffness</code> block &amp; Tier-0 <code>StiffnessSizingEngine</code>.</div>
+          <div class="kpi-note"><strong>Proof:</strong> <code>FoilReq 2.0</code> round-trip + KB 12 exact <code>I_solid</code> fixture + <code>AI-01</code> offline pass.</div>
+        </div>
+        <div class="wave-row">
+          <div><span class="badge info">Wave E2</span><div class="kpi-note">CLI &#8644; CAD Sync</div></div>
+          <div><strong>Bidirectional CAD Precision Mode</strong> — Embed direct B-spline/corner/property manipulation in Stage 2 canvas sharing <code>AuthoringSession</code> &amp; 1-step Undo with CLI <code>/edit</code>; propagate <code>TQ9</code> staleness.</div>
+          <div class="kpi-note"><strong>Proof:</strong> Byte-identical <code>FoilDSL 4.3</code> &amp; Undo parity between CLI and manual CAD drag.</div>
+        </div>
+        <div class="wave-row">
+          <div><span class="badge info">Wave E3</span><div class="kpi-note">Spec 2 (CFD)</div></div>
+          <div><strong><code>SimReq 1.0</code> &amp; Plain-English CFD Grilling</strong> — Second <code>grill-me</code> loop compiling riding validation scenarios into M4-linted <code>TypedCaseModel[]</code> with compute/GPU budget &amp; <code>COMMIT-05</code> consent.</div>
+          <div class="kpi-note"><strong>Proof:</strong> 0 invalid OpenFOAM dicts across boundary matrix; consent gate unbypassable.</div>
+        </div>
+        <div class="wave-row">
+          <div><span class="badge info">Wave E4</span><div class="kpi-note">Live Streaming</div></div>
+          <div><strong>Live OpenFOAM Streaming Telemetry</strong> — Add <code>LiveRunTelemetryStream</code> tailing <code>solverInfo</code>, <code>forceCoeffs</code>, <code>yPlus</code>, and periodic <code>wingSurface</code> into live charts &amp; shell milestones.</div>
+          <div class="kpi-note"><strong>Proof:</strong> Live WSL2 OpenFOAM v2512 run with <code>READER-SHARE</code> safety &amp; clean cancel/0 orphans.</div>
+        </div>
+        <div class="wave-row">
+          <div><span class="badge info">Wave E5</span><div class="kpi-note">Flow Studio</div></div>
+          <div><strong>2-Day GPU Spike + Flow Visualization Studio &amp; AI Verdict</strong> — Lock Option A vs B behind <code>IFlowViewportHost</code>; build 20&ndash;40 MB <code>FlowReductionSidecar</code>, 1-click flow presets, synced polars, <code>TableTwin</code>, and <code>AI-03</code> Verdict.</div>
+          <div class="kpi-note"><strong>Proof:</strong> &ge; 30 fps Win x64/ARM64, <code>TableTwin</code> parity, 0 ungrounded numerals, 1-click ParaView handoff.</div>
+        </div>
+      </section>
+
+      <!-- 5. Open Questions for /specify -->
+      <section class="bp-section">
+        <h2>5. Open Questions for <code>/specify</code> Handoff</h2>
+        <ol style="margin:0; padding-left:20px; font-size:12.5px; line-height:1.6;">
+          <li><strong>Flow Viewport renderer (Option A vs. B):</strong> Confirm via a 2-day Windows x64/ARM64 GPU spike whether native Silk.NET or an isolated WebView2/WebGPU Flow pane meets the &ge; 30 fps &amp; 16 GB RAM budget cleanly.</li>
+          <li><strong>Headless reducer dependency:</strong> Should <code>FlowReductionSidecar</code> run 100% inside the existing WSL2 <code>openfoam2512</code> distro (zero separate ParaView install) or rely on optional <code>pvbatch</code>?</li>
+          <li><strong>Classic 7-area layout lifecycle:</strong> Retain permanently behind <code>View &#9656; Workspace Mode</code>, or retire once Waves E1&ndash;E5 reach feature parity?</li>
+          <li><strong>Tier-1 composite beam timing:</strong> Ship Tier-0 geometric <code>I_solid/EI</code> sizing first and add coupled 1D composite beam (<code>DCFoil.jl</code>-benchmarked bend-twist) in a follow-on wave, or bundle both in Wave E1?</li>
+          <li><strong>Multi-point OpenFOAM sweep queuing &amp; GPU default:</strong> Define queue caps and how <code>petsc4Foam</code> GPU becomes selectable/default once equal-<code>Cl/Cd</code> benchmarks finish (<code>ADR-0014</code>).</li>
+          <li><strong>External headless terminal REPL:</strong> Expose <code>cfd-workbench shell</code> as a true terminal REPL sharing the same <code>ShellSession</code> event stream for scripted CI/power users?</li>
+        </ol>
+      </section>
+
+    </div>
+  </main>
+
+</div>
+
+<script>
+/* ============================================================================
+   Self-contained interactive state & verified ITTC 15 C seawater / beam physics
+   ============================================================================ */
+const PHYS = {
+  rho: 1026.02, nu: 1.1892e-6, pv: 1671.0, patm: 101325.0, g: 9.80665, kn: 0.514444,
+  W: 1050.0, hRef: 0.45
+};
+PHYS.dp = PHYS.patm + PHYS.rho * PHYS.g * PHYS.hRef - PHYS.pv;
+PHYS.sigma25 = PHYS.dp / (0.5 * PHYS.rho * Math.pow(25 * PHYS.kn, 2)); // 1.228
+
+const state = {
+  topView: 'proto',
+  stage: 1,
+  offline: false,
+  reducedMotion: false,
+  cadMode: false,
+  stage5Tab: 'flow', // flow | polars | verdict
+  grill1Choice: null, // null | 'ud112' | 'woven12' | 'thin90'
+  grill3Choice: '2pt', // '1pt' | '2pt'
+  solveConsented: false,
+  solveRunning: false,
+  solveIter: 1240,
+  solveMax: 2000,
+  sliceEta: 0.28,
+  layers: { cp: true, streamlines: true, oilflow: true, cav: true, qcore: true },
+  foil: {
+    rev: 2,
+    spanMm: 920,
+    areaCm2: 830,
+    rootTcPct: 11.2,
+    tipCornerMm: 22,
+    sweepDeg: 4.5,
+    laminate: 'ud-carbon', // ud-carbon (135 GPa) | woven-carbon (70 GPa)
+    profileRoot: 'cfdw-surf-112',
+    profileTip: 'cfdw-dw-092'
+  },
+  history: [],
+  staleDownstream: false,
+  customMessages: []
+};
+
+function computeFoilMetrics(f) {
+  const b = f.spanMm / 1000;
+  const S = f.areaCm2 / 10000;
+  const AR = (b * b) / S;
+  const cMac = S / b;
+  const cRoot = cMac * 1.286; // taper ~0.36
+  const hRoot = (f.rootTcPct / 100) * cRoot;
+  // Exact KB 12 NACA-class monolithic inertia constant: I_solid = 0.0394 * c * h^3
+  const iSolid = 0.0394 * cRoot * Math.pow(hRoot, 3);
+  const E = f.laminate === 'ud-carbon' ? 135e9 : 70e9;
+  const EI = E * iSolid;
+  const wLoad = PHYS.W / b; // N/m uniform approx per half-wing
+  const tipDefM = (wLoad * Math.pow(b / 2, 4)) / (8 * EI);
+  const tipDefPct = (tipDefM / (b / 2)) * 100;
+
+  const v105 = 10.5 * PHYS.kn;
+  const v15 = 15.0 * PHYS.kn;
+  const v25 = 25.0 * PHYS.kn;
+  const cl105 = PHYS.W / (0.5 * PHYS.rho * v105 * v105 * S);
+  const cl15 = PHYS.W / (0.5 * PHYS.rho * v15 * v15 * S);
+  const cl25 = PHYS.W / (0.5 * PHYS.rho * v25 * v25 * S);
+  const re15 = (v15 * cMac) / PHYS.nu;
+  const re25 = (v25 * cMac) / PHYS.nu;
+  const hcRoot = PHYS.hRef / cRoot;
+  const frH25 = v25 / Math.sqrt(PHYS.g * PHYS.hRef);
+
+  // Illustrative local-solver response model (explicitly labeled illustrative in UI)
+  const negCpMin = Math.max(0.76, Math.min(1.45,
+    0.96 + (f.rootTcPct - 11.2) * 0.042 + (830 - f.areaCm2) * 0.0005 - (f.sweepDeg - 4.5) * 0.012
+  ));
+  const cavMargin = PHYS.sigma25 / negCpMin;
+  const vCritKn = Math.sqrt((2 * PHYS.dp) / (PHYS.rho * negCpMin)) / PHYS.kn;
+  const ld15 = Math.max(16.0, Math.min(31.0,
+    25.4 + (AR - 10.2) * 1.15 - (f.rootTcPct - 11.2) * 0.65 + (f.tipCornerMm - 22) * 0.03
+  ));
+  const takeoffKn = Math.sqrt(PHYS.W / (0.5 * PHYS.rho * S * 0.85)) / PHYS.kn;
+
+  // Deterministic short hash from foil parameters
+  const sigStr = `${f.spanMm}|${f.areaCm2}|${f.rootTcPct.toFixed(1)}|${f.tipCornerMm}|${f.sweepDeg.toFixed(1)}|${f.laminate}`;
+  let h = 2166136261;
+  for (let i = 0; i < sigStr.length; i++) { h ^= sigStr.charCodeAt(i); h = Math.imul(h, 16777619); }
+  const hash = (h >>> 0).toString(16).padStart(8, '0').slice(0, 6);
+
+  return {
+    AR, cMacMm: cMac * 1000, cRootMm: cRoot * 1000, hRootMm: hRoot * 1000,
+    iSolidMm4: iSolid * 1e12, EI, tipDefMm: tipDefM * 1000, tipDefPct,
+    cl105, cl15, cl25, re15, re25, hcRoot, frH25,
+    negCpMin, cavMargin, vCritKn, ld15, takeoffKn, hash
+  };
+}
+
+function mutateFoil(patch, sourceLabel, compiledCmd) {
+  state.history.push(JSON.parse(JSON.stringify(state.foil)));
+  Object.assign(state.foil, patch);
+  state.foil.rev += 1;
+  state.staleDownstream = true;
+  const m = computeFoilMetrics(state.foil);
+  state.customMessages.push({
+    kind: sourceLabel === 'CAD' ? 'cad-event' : 'user',
+    role: sourceLabel === 'CAD' ? 'CAD Precision Mutation (AuthoringSession)' : 'CLI Shell Mutation (AuthoringSession)',
+    time: `r${state.foil.rev} · #${m.hash}`,
+    body: `${compiledCmd} &rarr; Span ${state.foil.spanMm} mm · AR ${m.AR.toFixed(2)} · Root t/c ${state.foil.rootTcPct.toFixed(1)}% · 1g tip defl. ${m.tipDefPct.toFixed(2)}% · 25 kn margin ${m.cavMargin.toFixed(2)} (V_crit ${m.vCritKn.toFixed(1)} kn). Downstream Stages 3&ndash;5 stamped Stale (TQ9).`,
+    compiled: compiledCmd
+  });
+  renderAll();
+}
+
+function undoEdit() {
+  if (!state.history.length) return;
+  state.foil = state.history.pop();
+  const m = computeFoilMetrics(state.foil);
+  state.customMessages.push({
+    kind: 'cad-event',
+    role: 'Atomic Undo (1 Step)',
+    time: `r${state.foil.rev} · #${m.hash}`,
+    body: `Reverted single AuthoringSession revision cleanly to byte-identical FoilDSL 4.3 r${state.foil.rev} (#${m.hash}).`
+  });
+  renderAll();
+}
+
+function setTheme(t) { document.documentElement.setAttribute('data-theme', t); drawFlowCanvasIfVisible(); }
+function toggleMotion(on) { state.reducedMotion = on; document.documentElement.setAttribute('data-reduced-motion', on ? 'true' : 'false'); if (on) state.solveRunning = false; renderAll(); }
+function toggleOffline(on) {
+  state.offline = on;
+  document.getElementById('offline-banner').classList.toggle('visible', on);
+  const kb = document.getElementById('key-badge');
+  kb.textContent = on ? 'Offline (AI-01) · Local Solvers Only' : 'BYOK Ready · AI-06 v3';
+  kb.className = on ? 'badge warn' : 'badge ok';
+  renderAll();
+}
+
+function switchTopView(v) {
+  state.topView = v;
+  const isProto = v === 'proto';
+  document.getElementById('view-proto').style.display = isProto ? 'grid' : 'none';
+  document.getElementById('proof-rail').style.display = isProto ? 'flex' : 'none';
+  document.getElementById('view-blueprint').style.display = isProto ? 'none' : 'block';
+  document.getElementById('tab-proto').classList.toggle('active-tab', isProto);
+  document.getElementById('tab-proto').setAttribute('aria-selected', isProto);
+  document.getElementById('tab-blueprint').classList.toggle('active-tab', !isProto);
+  document.getElementById('tab-blueprint').setAttribute('aria-selected', !isProto);
+  if (isProto) drawFlowCanvasIfVisible();
+}
+
+function setStage(n) {
+  state.stage = n;
+  renderAll();
+}
+
+function chooseGrill1(choice) {
+  state.grill1Choice = choice;
+  if (choice === 'ud112') {
+    state.foil.rootTcPct = 11.2; state.foil.laminate = 'ud-carbon';
+  } else if (choice === 'woven12') {
+    state.foil.rootTcPct = 12.2; state.foil.laminate = 'woven-carbon';
+  } else {
+    state.foil.rootTcPct = 9.2; state.foil.laminate = 'ud-carbon';
+  }
+  state.customMessages.push({
+    kind: 'system',
+    role: 'FoilReq 2.0 Updated · P1 Proof Gate Met',
+    time: 'v1.1 @stated',
+    body: choice === 'ud112'
+      ? 'Resolved Q2: UD carbon spar (135 GPa) + 11.2% root t/c keeps 1g cantilever tip deflection at 1.03% semispan (sizing-only) while holding 25 kn cavitation screening margin >= 1.25. Ready to synthesize / inspect Candidate v2.'
+      : choice === 'woven12'
+      ? 'Resolved Q2: Woven carbon (70 GPa) + 12.2% root t/c preserves stiffness target with higher thickness; watch 25 kn suction peak.'
+      : 'Resolved Q2: Thin 9.2% root t/c prioritizes 25 kn cavitation headroom; stiffness target relaxed (higher tip deflection flagged).'
+  });
+  renderAll();
+}
+
+function chooseGrill3(choice) {
+  state.grill3Choice = choice;
+  state.staleDownstream = false;
+  renderAll();
+}
+
+function approveSolve() {
+  state.solveConsented = true;
+  state.staleDownstream = false;
+  state.solveIter = 180;
+  state.solveRunning = !state.reducedMotion;
+  state.stage = 4;
+  state.customMessages.push({
+    kind: 'solver',
+    role: 'COMMIT-05 Consent Logged · WSL2 OpenFOAM v2512 Launched',
+    time: 'cfdw-openfoam2512-arm64',
+    body: `argv: wsl.exe -d cfdw-openfoam2512-arm64 -e /usr/bin/env -i ... openfoam2512 simpleFoam (allowSystemOperations 0). Streaming solverInfo.dat + forceCoeffs + wingSurface...`
+  });
+  renderAll();
+}
+
+function toggleCadMode() {
+  state.cadMode = !state.cadMode;
+  if (state.stage !== 2) state.stage = 2;
+  renderAll();
+}
+
+function handleSlashPopup(val) {
+  const menu = document.getElementById('slash-menu');
+  menu.classList.toggle('open', val.startsWith('/'));
+}
+function closeSlash() { document.getElementById('slash-menu').classList.remove('open'); }
+function applySlash(cmd) {
+  const inp = document.getElementById('cmd-input');
+  inp.value = cmd;
+  closeSlash();
+  submitCommand();
+}
+
+function submitCommand() {
+  const inp = document.getElementById('cmd-input');
+  const raw = inp.value.trim();
+  if (!raw) return;
+  inp.value = '';
+  closeSlash();
+
+  if (raw === '/cad') { toggleCadMode(); return; }
+  if (raw === '/solve') { setStage(3); return; }
+  if (raw === '/flow') { setStage(5); return; }
+  if (raw === '/undo') { undoEdit(); return; }
+  if (raw === '/proof') {
+    const m = computeFoilMetrics(state.foil);
+    state.customMessages.push({
+      kind: 'system', role: 'ProofLedger · 5-Gate Status (0 Tokens)', time: `#${m.hash}`,
+      body: `P1 FoilReq 2.0: ${state.grill1Choice ? 'PASS' : '1 grill open'} | P2 Candidate: Geometry checked (r${state.foil.rev}) | P3 SimReq 1.0: ${state.staleDownstream ? 'STALE (TQ9)' : 'M4 lint PASS'} | P4 OpenFOAM: ${state.solveIter >= 1240 ? 'MeshGate R1-R5 + DR-F2-1 PASS' : 'Live iter ' + state.solveIter} | P5 Verdict: AI-03 grounded.`
+    });
+    renderAll(); return;
+  }
+  const mEditTc = raw.match(/^\/edit\s+tc\s+([0-9.]+)/i);
+  if (mEditTc) {
+    const v = Math.max(8.0, Math.min(14.0, parseFloat(mEditTc[1])));
+    state.stage = 2;
+    mutateFoil({ rootTcPct: v }, 'CLI', `TuneSectionThickness(rootTc=${v.toFixed(1)}%, holdSpan=true)`);
+    return;
+  }
+  const mEditSpan = raw.match(/^\/edit\s+span\s+([0-9.]+)/i);
+  if (mEditSpan) {
+    const v = Math.max(760, Math.min(1150, parseFloat(mEditSpan[1])));
+    state.stage = 2;
+    mutateFoil({ spanMm: Math.round(v) }, 'CLI', `SetDrivingDimension(Span=${Math.round(v)}mm, holdArea=true)`);
+    return;
+  }
+  const mEditTip = raw.match(/^\/edit\s+tip\s+([0-9.]+)/i);
+  if (mEditTip) {
+    const v = Math.max(4, Math.min(40, parseFloat(mEditTip[1])));
+    state.stage = 2;
+    mutateFoil({ tipCornerMm: Math.round(v) }, 'CLI', `SetTipCornerRadius(leading=${Math.round(v)}mm)`);
+    return;
+  }
+
+  // Natural language prompt
+  if (state.offline) {
+    state.customMessages.push({
+      kind: 'system', role: 'Offline Guard (AI-01)', time: '0 network calls',
+      body: `Natural-language prompt "${raw.replace(/</g,'&lt;')}" requires a configured BYOK key. Use deterministic slash commands (/edit tc 11.2, /edit span 910, /cad, /solve) or CAD Precision Mode offline.`
+    });
+    renderAll(); return;
+  }
+  if (/stiff|thick|deflect/i.test(raw)) {
+    state.stage = 2;
+    mutateFoil({ rootTcPct: Math.min(13.5, +(state.foil.rootTcPct + 0.8).toFixed(1)) }, 'CLI',
+      `NL -> TuneSectionThickness(rootTc=${Math.min(13.5, state.foil.rootTcPct + 0.8).toFixed(1)}%, holdSpan=true)`);
+  } else if (/cav|25|speed|sweep/i.test(raw)) {
+    state.stage = 2;
+    mutateFoil({ sweepDeg: Math.min(10, +(state.foil.sweepDeg + 1.5).toFixed(1)) }, 'CLI',
+      `NL -> AdjustRailSweep(leading=+1.5deg, holdSpan=true)`);
+  } else if (/openfoam|cfd|solve|sim/i.test(raw)) {
+    setStage(3);
+  } else {
+    state.stage = 2;
+    mutateFoil({ tipCornerMm: 26 }, 'CLI', `NL -> SetTipCornerRadius(leading=26mm, trailing=10mm)`);
+  }
+}
+
+/* ============================================================================
+   Renderers
+   ============================================================================ */
+function renderRailAndHeader() {
+  const m = computeFoilMetrics(state.foil);
+  document.getElementById('rev-chip').textContent = `FoilDSL 4.3 · r${state.foil.rev} · #${m.hash}`;
+  document.getElementById('btn-undo').disabled = state.history.length === 0;
+
+  for (let i = 1; i <= 5; i++) {
+    document.getElementById(`st-btn-${i}`).classList.toggle('current', state.stage === i);
+  }
+  const g1 = document.getElementById('st-gate-1');
+  g1.textContent = state.grill1Choice ? 'P1 · FoilReq 2.0 met' : 'P1 · 1 grill open';
+  g1.className = 'stage-gate ' + (state.grill1Choice ? 'met' : '');
+
+  const g3 = document.getElementById('st-gate-3');
+  g3.textContent = state.staleDownstream ? 'P3 · Stale (TQ9)' : (state.solveConsented ? 'P3 · Consented' : 'P3 · SimReq ready');
+  g3.className = 'stage-gate ' + (state.staleDownstream ? 'stale' : (state.solveConsented ? 'met' : ''));
+
+  const g4 = document.getElementById('st-gate-4');
+  g4.textContent = state.staleDownstream ? 'P4 · Stale (TQ9)' : (state.solveIter >= 1240 ? 'P4 · DR-F2-1 met' : `P4 · Iter ${state.solveIter}`);
+  g4.className = 'stage-gate ' + (state.staleDownstream ? 'stale' : (state.solveIter >= 1240 ? 'met' : ''));
+
+  const g5 = document.getElementById('st-gate-5');
+  g5.textContent = state.staleDownstream ? 'P5 · Stale (TQ9)' : 'P5 · AI-03 grounded';
+  g5.className = 'stage-gate ' + (state.staleDownstream ? 'stale' : 'met');
+}
+
+function renderShellStream() {
+  const m = computeFoilMetrics(state.foil);
+  const el = document.getElementById('shell-stream');
+  const blocks = [];
+
+  // Stage-contextual narrative messages
+  blocks.push(`
+    <div class="msg user">
+      <div class="msg-head"><span class="msg-role">Designer Brief</span><span>Session #01</span></div>
+      <div>"Prioritize stiffness while creating a wave-riding foil focused on glide, low-end lift, and a 25-knot cavitation threshold (90 kg rider)."</div>
+    </div>
+  `);
+
+  if (state.stage === 1) {
+    blocks.push(`
+      <div class="msg system">
+        <div class="msg-head"><span class="msg-role">Spec 1 Decomposer · FoilReq 2.0</span><span>Tier-0 Physics Screen</span></div>
+        <div>Decomposed brief into <code>FoilReq 2.0</code> (15 &deg;C seawater, <code>W = 1,050 N</code>, <code>h_ref = 0.45 m</code>, <code>&sigma;(25 kn) = 1.228</code>). Deterministic pre-check caught <strong>1 stiffness vs. cavitation tension</strong> before generating geometry:</div>
+      </div>
+      <div class="grill-card">
+        <div class="msg-head"><span class="badge info">Serial Grill-Me · Q2 of 2</span><span>Needed for: stiffness.laminate &amp; envelope.root_tc</span></div>
+        <div class="grill-title">At 920 mm span, 9.0% woven carbon deflects ~3.8% semispan at 1g (&gt;7.6% in a 2g wave drop). How should we resolve stiffness vs. 25 kn cavitation?</div>
+        <div class="grill-why">Tier-0 beam sizing (<code>I_solid = 0.0394&middot;c&middot;h&sup3;</code>): stiffness rises steeply with root thickness &amp; UD spar modulus, while thinner sections reduce suction-peak <code>&minus;Cp_min</code>.</div>
+        <div class="grill-options">
+          <button class="grill-opt ${state.grill1Choice==='ud112'?'selected':''}" onclick="chooseGrill1('ud112')">
+            <span><strong>A. UD carbon spar (135 GPa) + 11.2% root t/c</strong> &mdash; 1.03% 1g deflection, 25 kn margin 1.28</span>
+            <span class="badge ok">Suggested default</span>
+          </button>
+          <button class="grill-opt ${state.grill1Choice==='woven12'?'selected':''}" onclick="chooseGrill1('woven12')">
+            <span><strong>B. Woven carbon (70 GPa) + 12.2% root t/c</strong> &mdash; stiffer skin, tighter 25 kn cavitation margin</span>
+            <span class="badge">Thicker</span>
+          </button>
+          <button class="grill-opt ${state.grill1Choice==='thin90'?'selected':''}" onclick="chooseGrill1('thin90')">
+            <span><strong>C. Thin 9.2% root t/c (UD spar)</strong> &mdash; max 25 kn cavitation headroom, higher flex</span>
+            <span class="badge warn">Flexy</span>
+          </button>
+        </div>
+      </div>
+    `);
+  }
+
+  if (state.stage === 2) {
+    blocks.push(`
+      <div class="msg system">
+        <div class="msg-head"><span class="msg-role">Candidate v${state.foil.rev} · Local Physics + Stiffness</span><span>#` + m.hash + `</span></div>
+        <div>Materialized <code>FoilDSL 4.3</code> (<code>GeometryStatus.Certified</code>). Local <code>PanelMethod + NeuralFoil + VLM + StiffnessSizing</code> ran in 1.4 s:
+        <strong>L/D (15 kn) = ${m.ld15.toFixed(1)}</strong> (illust.), <strong>Takeoff = ${m.takeoffKn.toFixed(1)} kn</strong>, <strong>25 kn margin = ${m.cavMargin.toFixed(2)}</strong> (<code>V_crit = ${m.vCritKn.toFixed(1)} kn</code>), <strong>1g tip deflection = ${m.tipDefPct.toFixed(2)}%</strong> (sizing-only).</div>
+        <div class="compiled-line">Tip: edit via CLI (<code>/edit tc 11.8</code>, <code>/edit span 900</code>) OR click <strong>CAD Precision Mode</strong> &mdash; both mutate one FoilDSL 4.3 revision.</div>
+      </div>
+    `);
+  }
+
+  if (state.stage === 3) {
+    blocks.push(`
+      <div class="msg system">
+        <div class="msg-head"><span class="msg-role">Spec 2 · Plain-English OpenFOAM Grill</span><span>SimReq 1.0</span></div>
+        <div>You don't need to write OpenFOAM dictionaries. Confirm the riding conditions to verify in WSL2 OpenFOAM v2512 and we compile a linted <code>TypedCaseModel</code>:</div>
+      </div>
+      <div class="grill-card">
+        <div class="msg-head"><span class="badge info">CFD Grill · Q1 of 1</span><span>Needed for: SimReq.riding_scenarios &amp; compute budget</span></div>
+        <div class="grill-title">Which wave-riding verification matrix should OpenFOAM run on Candidate r${state.foil.rev} (#${m.hash})?</div>
+        <div class="grill-why">Each operating point runs steady RANS <code>k-&omega; SST</code>, wall-resolved <code>y+ p95 &le; 1.0</code>, Gmsh/Structured mesh with <code>MeshGate R1-R5</code> and <code>DR-F2-1</code> convergence gate.</div>
+        <div class="grill-options">
+          <button class="grill-opt ${state.grill3Choice==='2pt'?'selected':''}" onclick="chooseGrill3('2pt')">
+            <span><strong>A. 2-Point Wave Envelope:</strong> 25 kn steep drop (cavitation screen) + 15 kn bottom-turn carve (separation &amp; L/D) &mdash; est. ~18 min</span>
+            <span class="badge ok">Suggested default</span>
+          </button>
+          <button class="grill-opt ${state.grill3Choice==='1pt'?'selected':''}" onclick="chooseGrill3('1pt')">
+            <span><strong>B. Fast 1-Point Cavitation Check:</strong> 25 kn steep drop only &mdash; est. ~9 min</span>
+            <span class="badge">Faster</span>
+          </button>
+        </div>
+      </div>
+    `);
+  }
+
+  if (state.stage === 4) {
+    blocks.push(`
+      <div class="msg solver">
+        <div class="msg-head"><span class="msg-role">LiveRunTelemetryStream · OpenFOAM v2512</span><span>WSL2 · READER-SHARE</span></div>
+        <div>[00:00] Readiness: M4 dict lint PASS · allowSystemOperations 0 verified<br>
+        [01:14] Mesh: Structured/Gmsh 1.84M cells · MeshGate R1-R5 PASS (max non-ortho 41.2&deg;)<br>
+        [05:42] simpleFoam iter ${state.solveIter}/${state.solveMax}: p-res ${(1.1e-2 * Math.exp(-state.solveIter/260)).toExponential(1)}, Cl ${(0.149 + 0.008*Math.exp(-state.solveIter/300)).toFixed(4)}, y+ p95 0.78<br>
+        ${state.solveIter >= 1240 ? '<span style="color:var(--success)">[07:18] DR-F2-1 3-part convergence gate MET (Cl band 0.0004 &le; 0.001, Cd band 0.00009 &le; 0.0002, 0 turbulence bounding). Reduction sidecar writing 28 MB bundle...</span>' : '<span style="color:var(--warning)">[LIVE] Solver active &mdash; metrics stamped "Live &mdash; not converged" until DR-F2-1 passes.</span>'}</div>
+      </div>
+    `);
+  }
+
+  if (state.stage === 5) {
+    blocks.push(`
+      <div class="msg system">
+        <div class="msg-head"><span class="msg-role">AI Verdict · AI-03 Numeral Grounded</span><span>0 ungrounded numerals · LAB-01 clean</span></div>
+        <div><strong>OpenFOAM 25 kn Steep-Drop Summary (r${state.foil.rev} #${m.hash}):</strong><br>
+        &bull; <strong>Cavitation screen:</strong> Peak suction <code>&minus;Cp_min = 1.01</code> at root-mid transition (<code>&eta; = 0.28</code>) vs local PanelMethod <code>${m.negCpMin.toFixed(2)}</code> (discrepancy <code>&delta; = +${(1.01 - m.negCpMin).toFixed(2)}</code>; tiers never averaged per <code>ANA-06</code>). Margin <code>&sigma;/(&minus;Cp_min) = 1.22 &ge; 1.15</code> (<code>V_crit = 27.6 kn</code>).<br>
+        &bull; <strong>Wall-shear topology (<code>&tau;_w</code>):</strong> Attached over 94% of suction span; small trailing-edge reversal pocket (<code>Cf,x &lt; 0</code>) near tip corner (<code>&eta; = 0.88..0.95</code>) &mdash; visible with <em>&tau;_w Oil-Flow</em> toggled.<br>
+        &bull; <strong>Stiffness (sizing-only):</strong> 1g deflection <code>${m.tipDefPct.toFixed(2)}%</code> semispan (<code>EI = ${m.EI.toFixed(0)} N&middot;m&sup2;</code>, not structural sign-off).<br>
+        &bull; <strong>Priority next step:</strong> Ease outer-span camber slightly or round tip corner to 26 mm to shrink the <code>&eta; &gt; 0.88</code> trailing-edge separation pocket.</div>
+      </div>
+    `);
+  }
+
+  for (const cm of state.customMessages.slice(-4)) {
+    blocks.push(`
+      <div class="msg ${cm.kind}">
+        <div class="msg-head"><span class="msg-role">${cm.role}</span><span>${cm.time}</span></div>
+        <div>${cm.body}</div>
+      </div>
+    `);
+  }
+
+  el.innerHTML = blocks.join('');
+  el.scrollTop = el.scrollHeight;
+
+  // Contextual 0-token Next-Action Chips
+  const chipsEl = document.getElementById('next-chips');
+  const chipsByStage = {
+    1: [
+      ['Accept Suggested Default (UD 11.2%)', () => { chooseGrill1('ud112'); setStage(2); }],
+      ['Jump to Candidate Foil (Stage 2)', () => setStage(2)],
+      ['/proof', () => applySlash('/proof')]
+    ],
+    2: [
+      [state.cadMode ? 'Exit CAD Precision Mode' : 'Open CAD Precision Mode (/cad)', () => toggleCadMode()],
+      ['/edit tc 11.8 (stiffer)', () => applySlash('/edit tc 11.8')],
+      ['/edit tip 26 (rounder tip)', () => applySlash('/edit tip 26')],
+      ['Prepare OpenFOAM Solve (/solve) &rarr;', () => setStage(3)]
+    ],
+    3: [
+      ['Approve &amp; Launch WSL2 Solve (COMMIT-05)', () => approveSolve()],
+      ['Back to Foil Edit (Stage 2)', () => setStage(2)]
+    ],
+    4: [
+      [state.solveRunning ? 'Pause Stream' : 'Play Live Stream', () => { state.solveRunning = !state.solveRunning; if (state.solveIter >= 1240) state.solveIter = 180; renderAll(); }],
+      ['Step +150 iters', () => { state.solveIter = Math.min(1240, state.solveIter + 150); renderAll(); }],
+      ['Inspect Flow Studio (Stage 5) &rarr;', () => setStage(5)]
+    ],
+    5: [
+      ['Apply Next Step: /edit tip 26', () => applySlash('/edit tip 26')],
+      ['Inspect CAD Precision (/cad)', () => toggleCadMode()],
+      ['/proof', () => applySlash('/proof')]
+    ]
+  };
+  chipsEl.innerHTML = '<span class="chip-label">Priority next steps (0 tokens):</span>';
+  for (const [label, fn] of chipsByStage[state.stage]) {
+    const b = document.createElement('button');
+    b.className = 'hint-chip';
+    b.innerHTML = label;
+    b.onclick = fn;
+    chipsEl.appendChild(b);
+  }
+}
+
+function renderStudioPane() {
+  const m = computeFoilMetrics(state.foil);
+  const heading = document.getElementById('studio-heading');
+  const badge = document.getElementById('studio-badge');
+  const actions = document.getElementById('studio-actions');
+  const body = document.getElementById('studio-body');
+  actions.innerHTML = '';
+
+  if (state.stage === 1) {
+    heading.textContent = 'Stage 1 · Live FoilReq 2.0 Specification & Physics Tension Screen';
+    badge.textContent = state.grill1Choice ? 'P1 Proof Met' : '1 Tension Open';
+    badge.className = state.grill1Choice ? 'badge ok' : 'badge warn';
+    actions.innerHTML = `<button class="primary" onclick="setStage(2)">Proceed to Candidate Foil &rarr;</button>`;
+
+    const lamName = state.foil.laminate === 'ud-carbon' ? 'ud-carbon-135gpa' : 'woven-carbon-70gpa';
+    body.innerHTML = `
+      <div class="grid-4">
+        <div class="kpi-card"><div class="kpi-label">Cavitation &sigma; (25 kn, 0.45 m)</div><div class="kpi-val">${PHYS.sigma25.toFixed(3)}</div><div class="kpi-note">ITTC 15 &deg;C seawater (verified)</div></div>
+        <div class="kpi-card"><div class="kpi-label">Implied CL (10.5 / 15 / 25 kn)</div><div class="kpi-val">${m.cl105.toFixed(2)} / ${m.cl15.toFixed(2)} / ${m.cl25.toFixed(2)}</div><div class="kpi-note">W = 1,050 N · S = ${state.foil.areaCm2} cm&sup2;</div></div>
+        <div class="kpi-card"><div class="kpi-label">Tier-0 Stiffness EI (Root)</div><div class="kpi-val">${m.EI.toFixed(0)} N&middot;m&sup2;</div><div class="kpi-note">I_solid = ${m.iSolidMm4.toFixed(0)} mm&sup4; (sizing-only)</div></div>
+        <div class="kpi-card"><div class="kpi-label">1g Cantilever Tip Deflection</div><div class="kpi-val">${m.tipDefPct.toFixed(2)}%</div><div class="kpi-note">${m.tipDefMm.toFixed(1)} mm of ${state.foil.spanMm/2} mm semispan</div></div>
+      </div>
+
+      <div class="dsl-box"><span class="dsl-kw">foilreq</span> "2.0" {
+  <span class="dsl-kw">brief</span> { discipline: wingfoil-surf; skill: advanced; }
+  <span class="dsl-kw">rider</span> { mass: 90.0 kg <span class="dsl-tag-ok">@stated</span>; kit_mass: 17.0 kg <span class="dsl-tag-warn">@defaulted</span>; }
+  <span class="dsl-kw">water</span> { kind: salt; temp: 15.0 C <span class="dsl-tag-warn">@defaulted</span>; depth_ref: 0.45 m <span class="dsl-tag-warn">@defaulted</span>; }
+  <span class="dsl-kw">envelope</span> {
+    max_span: &lt;= 950 mm <span class="dsl-tag-ok">@stated</span>;
+    root_tc: ~ ${state.foil.rootTcPct.toFixed(1)} % <span class="${state.grill1Choice?'dsl-tag-ok':'dsl-tag-flag'}">${state.grill1Choice?'@stated':'@flagged("stiffness-tension")'}</span>;
+  }
+  <span class="dsl-kw">stiffness</span> {
+    laminate_preset: "${lamName}" <span class="${state.grill1Choice?'dsl-tag-ok':'dsl-tag-flag'}">${state.grill1Choice?'@stated':'@unknown'}</span>;
+    max_tip_deflection_1g: &lt;= 2.0 % hard <span class="dsl-tag-ok">@stated</span>;
+    load_factor_drop: 2.0 g <span class="dsl-tag-warn">@defaulted("provenance-required")</span>;
+    policy: "sizing-only-not-structural-signoff";
+  }
+  <span class="dsl-kw">objectives</span> {
+    glide_ld_15kn: high <span class="dsl-tag-ok">@stated</span>;
+    takeoff_speed: &lt;= 11.0 kn soft(0.8) <span class="dsl-tag-ok">@stated</span>;
+    cavitation_threshold: &gt;= 25.0 kn hard <span class="dsl-tag-ok">@stated</span>;
+  }
+}</div>
+
+      <div class="honesty-strip">
+        <strong>Standing Honesty Floors:</strong> (1) <em>Structures &amp; Materials:</em> Tier-0 stiffness (<code>I_solid = 0.0394&middot;c&middot;h&sup3;</code>) is a <strong>sizing-only estimate &mdash; not structural sign-off</strong>; ply drops, local buckling, fatigue, and impact are not assessed. (2) <em>Hydrodynamics (A5.1):</em> <code>h/c_root = ${m.hcRoot.toFixed(2)} &lt; 5</code> (<code>Fr_h = ${m.frH25.toFixed(2)}</code> at 25 kn) &mdash; deep-water local solver does not model free-surface wave drag or ventilation.
+      </div>
+    `;
+    return;
+  }
+
+  if (state.stage === 2) {
+    heading.textContent = state.cadMode
+      ? `Stage 2 · CAD Precision Mode (Direct FoilDSL 4.3 Manipulation — r${state.foil.rev})`
+      : `Stage 2 · Candidate Foil r${state.foil.rev} & Fast Local Physics + Stiffness`;
+    badge.textContent = state.cadMode ? 'CAD Precision Active · Same AuthoringSession' : `Geometry Checked · #${m.hash}`;
+    badge.className = state.cadMode ? 'badge guided' : 'badge ok';
+    actions.innerHTML = `
+      <button class="${state.cadMode ? 'primary' : ''}" onclick="toggleCadMode()">${state.cadMode ? 'Exit CAD Precision' : '1-Click CAD Precision Mode'}</button>
+      <button class="primary" onclick="setStage(3)">Prepare OpenFOAM Solve &rarr;</button>
+    `;
+
+    // Planform SVG geometry driven by live foil state
+    const spanPx = 220 + (state.foil.spanMm - 800) * 0.45;
+    const xL = 210 - spanPx / 2, xR = 210 + spanPx / 2;
+    const sweepPx = state.foil.sweepDeg * 4.2;
+    const tipR = Math.min(26, state.foil.tipCornerMm * 0.75);
+    const rootChordPx = 58;
+    const tipChordPx = 24;
+    const planPath = `M 210 28 C ${210 + spanPx*0.24} 28, ${xR - tipR} ${28 + sweepPx*0.55}, ${xR} ${28 + sweepPx + tipR*0.6}
+      C ${xR} ${28 + sweepPx + tipChordPx + 4}, ${xR - tipR} ${28 + sweepPx + tipChordPx + 10}, ${210 + spanPx*0.24} ${28 + rootChordPx*0.86}
+      L 210 ${28 + rootChordPx}
+      L ${210 - spanPx*0.24} ${28 + rootChordPx*0.86}
+      C ${xL + tipR} ${28 + sweepPx + tipChordPx + 10}, ${xL} ${28 + sweepPx + tipChordPx + 4}, ${xL} ${28 + sweepPx + tipR*0.6}
+      C ${xL + tipR} ${28 + sweepPx*0.55}, ${210 - spanPx*0.24} 28, 210 28 Z`;
+
+    // Airfoil section SVG driven by rootTcPct
+    const halfT = state.foil.rootTcPct * 2.2;
+    const secPath = `M 30 62 C 62 ${62 - halfT*1.35}, 150 ${62 - halfT*1.05}, 340 62 C 165 ${62 + halfT*0.48}, 65 ${62 + halfT*0.62}, 30 62 Z`;
+
+    body.innerHTML = `
+      ${state.cadMode ? `
+      <div class="cad-drawer">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+          <strong>CAD Precision Controls &mdash; Mutates the Exact Same <code>FoilDSL 4.3</code> Model as CLI <code>/edit</code></strong>
+          <span class="badge ok">Zero Dual-Model Drift · 1-Step Undo</span>
+        </div>
+        <div class="slider-grid">
+          <div class="slider-row">
+            <label><span>Span</span><span class="mono">${state.foil.spanMm} mm</span></label>
+            <input type="range" min="780" max="1050" step="5" value="${state.foil.spanMm}" onchange="mutateFoil({spanMm:+this.value},'CAD','SetDrivingDimension(Span='+this.value+'mm)')">
+          </div>
+          <div class="slider-row">
+            <label><span>Root Thickness (t/c)</span><span class="mono">${state.foil.rootTcPct.toFixed(1)}%</span></label>
+            <input type="range" min="8.5" max="13.5" step="0.2" value="${state.foil.rootTcPct}" onchange="mutateFoil({rootTcPct:+this.value},'CAD','TuneSectionThickness(rootTc='+Number(this.value).toFixed(1)+'%)')">
+          </div>
+          <div class="slider-row">
+            <label><span>LE Tip Corner (FoilDSL 4.3)</span><span class="mono">${state.foil.tipCornerMm} mm</span></label>
+            <input type="range" min="6" max="36" step="2" value="${state.foil.tipCornerMm}" onchange="mutateFoil({tipCornerMm:+this.value},'CAD','SetTipCornerRadius(leading='+this.value+'mm)')">
+          </div>
+          <div class="slider-row">
+            <label><span>LE Sweep</span><span class="mono">${state.foil.sweepDeg.toFixed(1)}&deg;</span></label>
+            <input type="range" min="0" max="10" step="0.5" value="${state.foil.sweepDeg}" onchange="mutateFoil({sweepDeg:+this.value},'CAD','AdjustRailSweep(leading='+Number(this.value).toFixed(1)+'deg)')">
+          </div>
+          <div class="slider-row">
+            <label><span>Laminate Preset</span><span class="mono">${state.foil.laminate==='ud-carbon'?'135 GPa':'70 GPa'}</span></label>
+            <select onchange="mutateFoil({laminate:this.value},'CAD','SetLaminatePreset('+this.value+')')">
+              <option value="ud-carbon" ${state.foil.laminate==='ud-carbon'?'selected':''}>UD Carbon Spar (135 GPa)</option>
+              <option value="woven-carbon" ${state.foil.laminate==='woven-carbon'?'selected':''}>Woven Carbon (70 GPa)</option>
+            </select>
+          </div>
+        </div>
+      </div>` : ''}
+
+      <div class="grid-4">
+        <div class="kpi-card"><div class="kpi-label">Planform (b / S / AR)</div><div class="kpi-val">${state.foil.spanMm} mm / ${m.AR.toFixed(2)}</div><div class="kpi-note">S = ${state.foil.areaCm2} cm&sup2; · c_root = ${m.cRootMm.toFixed(1)} mm</div></div>
+        <div class="kpi-card"><div class="kpi-label">Glide L/D (15 kn)</div><div class="kpi-val">${m.ld15.toFixed(1)}</div><div class="kpi-note">Takeoff est. ${m.takeoffKn.toFixed(1)} kn (illustrative)</div></div>
+        <div class="kpi-card"><div class="kpi-label">25 kn Cavitation Screen</div><div class="kpi-val" style="color:${m.cavMargin>=1.15?'var(--success)':'var(--danger)'}">${m.cavMargin.toFixed(2)}&times;</div><div class="kpi-note">&minus;Cp_min ${m.negCpMin.toFixed(2)} · V_crit ${m.vCritKn.toFixed(1)} kn</div></div>
+        <div class="kpi-card"><div class="kpi-label">1g Tip Deflection (Sizing)</div><div class="kpi-val" style="color:${m.tipDefPct<=2.0?'var(--success)':'var(--warning)'}">${m.tipDefPct.toFixed(2)}%</div><div class="kpi-note">EI = ${m.EI.toFixed(0)} N&middot;m&sup2; · Not sign-off</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="sci-viewport">
+          <div class="sci-head"><span class="sci-title">Top Planform (FoilDSL 4.3 · r${state.foil.rev})</span><span class="sci-sub">Tip corner R = ${state.foil.tipCornerMm} mm · Sweep ${state.foil.sweepDeg.toFixed(1)}&deg;</span></div>
+          <svg class="chart-svg" viewBox="0 0 420 135" aria-label="Hydrofoil planform geometry">
+            <line x1="210" y1="8" x2="210" y2="125" stroke="#344b50" stroke-dasharray="4 3"/>
+            <line x1="20" y1="55" x2="400" y2="55" stroke="#344b50" stroke-dasharray="4 3"/>
+            <path d="${planPath}" fill="#3f6a6c" fill-opacity="0.72" stroke="#c4e7df" stroke-width="2"/>
+            ${state.cadMode ? `<circle cx="210" cy="28" r="4.5" fill="#d9a6ff"/><circle cx="${xR}" cy="${28+sweepPx+tipR*0.6}" r="4.5" fill="#d9a6ff"/><circle cx="${xL}" cy="${28+sweepPx+tipR*0.6}" r="4.5" fill="#d9a6ff"/>` : ''}
+            <text x="12" y="126" fill="#afc6c7" font-size="10.5" font-family="ui-monospace,monospace">Span ${state.foil.spanMm} mm · AR ${m.AR.toFixed(2)} · SurfaceHash #${m.hash}</text>
+          </svg>
+        </div>
+
+        <div class="sci-viewport">
+          <div class="sci-head"><span class="sci-title">Root CST Section &amp; Stiffness Spar</span><span class="sci-sub">t/c = ${state.foil.rootTcPct.toFixed(1)}% (h = ${m.hRootMm.toFixed(1)} mm)</span></div>
+          <svg class="chart-svg" viewBox="0 0 380 135" aria-label="Root hydrofoil section">
+            <line x1="20" y1="62" x2="355" y2="62" stroke="#344b50" stroke-dasharray="4 3"/>
+            <path d="${secPath}" fill="#2d7ba5" fill-opacity="0.45" stroke="#85c9c4" stroke-width="2"/>
+            <rect x="96" y="${62 - halfT*0.72}" width="64" height="${halfT*1.12}" rx="3" fill="#66ddc8" fill-opacity="0.32" stroke="#66ddc8" stroke-dasharray="3 2"/>
+            <text x="16" y="122" fill="#afc6c7" font-size="10.5" font-family="ui-monospace,monospace">I_solid ${m.iSolidMm4.toFixed(0)} mm4 · ${state.foil.laminate} · 1g defl ${m.tipDefPct.toFixed(2)}% (sizing-only)</text>
+          </svg>
+        </div>
+      </div>
+
+      <div class="honesty-strip">
+        <strong>A5.3 &amp; A5.1 Honesty Disclosures:</strong> Local polars use XFOIL-class surrogate (NeuralFoil) + PanelMethod + VLM (accuracy relative to XFOIL, not experiment; attached-flow polar limit, not measured stall; pumping not modelled). <code>h/c_root = ${m.hcRoot.toFixed(2)} &lt; 5</code>, <code>Fr_h = ${m.frH25.toFixed(2)}</code> at 25 kn (deep-water assumption; free-surface &amp; ventilation unmodelled).
+      </div>
+    `;
+    return;
+  }
+
+  if (state.stage === 3) {
+    heading.textContent = 'Stage 3 · SimReq 1.0 & Compiled OpenFOAM TypedCaseModel';
+    badge.textContent = 'P3 · M4 Dict Lint PASS · Awaiting COMMIT-05 Consent';
+    badge.className = 'badge warn';
+    actions.innerHTML = `<button class="primary" onclick="approveSolve()">Approve &amp; Launch WSL2 OpenFOAM (COMMIT-05)</button>`;
+
+    const pts = state.grill3Choice === '2pt'
+      ? `point_1 { label: "25 kn steep wave drop"; V: 12.86 m/s (25.0 kn); alpha_trim: 1.4 deg; }\n    point_2 { label: "15 kn bottom-turn carve"; V: 7.72 m/s (15.0 kn); alpha_trim: 4.1 deg; }`
+      : `point_1 { label: "25 kn steep wave drop"; V: 12.86 m/s (25.0 kn); alpha_trim: 1.4 deg; }`;
+
+    body.innerHTML = `
+      <div class="grid-3">
+        <div class="kpi-card"><div class="kpi-label">Backend (ADR-0014)</div><div class="kpi-val" style="font-size:13px;">OpenFOAM ESI v2512</div><div class="kpi-note">WSL2 <code>cfdw-openfoam2512-arm64</code> · argv-only</div></div>
+        <div class="kpi-card"><div class="kpi-label">Mesh &amp; Turbulence Gate</div><div class="kpi-val" style="font-size:13px;">Gmsh/Structured · k-&omega; SST</div><div class="kpi-note">MeshGate R1&ndash;R5 · target y+ p95 &le; 1.0</div></div>
+        <div class="kpi-card"><div class="kpi-label">Pressure Arm &amp; Estimate</div><div class="kpi-val" style="font-size:13px;">CPU GAMG · ${state.grill3Choice==='2pt'?'~18 min':'~9 min'}</div><div class="kpi-note">petsc4Foam GPU optional (ADR-0014)</div></div>
+      </div>
+
+      <div class="dsl-box"><span class="dsl-kw">simreq</span> "1.0" {
+  <span class="dsl-kw">target_foil</span> { revision: r${state.foil.rev}; surface_hash: "#${m.hash}"; geometry_status: Certified; }
+  <span class="dsl-kw">riding_scenarios</span> {
+    ${pts}
+  }
+  <span class="dsl-kw">physics_tier</span> {
+    model: steady-rans-kOmegaSST;
+    fluid: ittc-15c-seawater; <span class="dsl-tag-ok">// rho=1026.02 kg/m3, nu=1.1892e-6 m2/s</span>
+    cavitation_screen: single-phase-cp-threshold(h_ref=0.45m); <span class="dsl-tag-warn">@disclosed("non-VOF")</span>
+  }
+  <span class="dsl-kw">verification_gates</span> {
+    mesh_gate: ruling-315-R1-to-R5;
+    convergence: DR-F2-1(cl_band=1e-3, cd_band=2e-4, max_iter=2000);
+    security: { allowSystemOperations: 0; m4_dict_lint: PASS; env_clean: true; }
+  }
+}</div>
+
+      <div class="card">
+        <h3>COMMIT-05 Explicit Compute Consent Gate</h3>
+        <p style="margin:0 0 8px; font-size:12.5px; color:var(--ink-mute);">
+          OpenFOAM never executes silently. Approving launches the deterministic, M4-linted case in <code>runs/r${state.foil.rev}-${m.hash}/</code> inside WSL2 with clean <code>env -i</code>, live streaming telemetry, and 1-click Cancel with orphan scan.
+        </p>
+        <button class="primary" onclick="approveSolve()">Approve &amp; Run in WSL2 OpenFOAM v2512 &rarr;</button>
+      </div>
+    `;
+    return;
+  }
+
+  if (state.stage === 4) {
+    const done = state.solveIter >= 1240;
+    heading.textContent = 'Stage 4 · Live Streaming OpenFOAM Telemetry (25 kn Steep Drop)';
+    badge.textContent = done ? 'P4 · DR-F2-1 Convergence Gate Met' : `Live · Iter ${state.solveIter} (Not Yet Converged)`;
+    badge.className = done ? 'badge ok' : 'badge warn';
+    actions.innerHTML = `
+      <button onclick="state.solveRunning=!state.solveRunning; if(state.solveIter>=1240)state.solveIter=180; renderAll();">${state.solveRunning ? 'Pause' : 'Replay Live Stream'}</button>
+      <button onclick="state.solveIter=Math.min(1240, state.solveIter+160); renderAll();">Step +160</button>
+      <button class="primary" onclick="setStage(5)">Open Flow Studio &rarr;</button>
+    `;
+
+    // Build residual polyline up to state.solveIter
+    const nPts = Math.max(2, Math.floor(state.solveIter / 40));
+    const pPts = [], uPts = [], clPts = [];
+    for (let i = 0; i <= nPts; i++) {
+      const it = i * 40;
+      const x = 35 + (it / 1300) * 325;
+      const pLog = Math.max(-5.2, -1.2 - (it / 310) + Math.sin(it * 0.04) * 0.12);
+      const uLog = Math.max(-5.8, -1.5 - (it / 260) + Math.cos(it * 0.03) * 0.08);
+      const yp = 15 + ((-pLog - 1.0) / 5.0) * 95;
+      const yu = 15 + ((-uLog - 1.0) / 5.0) * 95;
+      pPts.push(`${x.toFixed(1)},${yp.toFixed(1)}`);
+      uPts.push(`${x.toFixed(1)},${yu.toFixed(1)}`);
+      const clVal = 0.149 + 0.032 * Math.exp(-it / 260) * Math.cos(it * 0.025);
+      const yCl = 65 - (clVal - 0.149) * 900;
+      clPts.push(`${x.toFixed(1)},${yCl.toFixed(1)}`);
+    }
+
+    body.innerHTML = `
+      <div class="grid-4">
+        <div class="kpi-card"><div class="kpi-label">MeshGate (Ruling 315)</div><div class="kpi-val" style="color:var(--success)">R1&ndash;R5 PASS</div><div class="kpi-note">1.84M cells · max non-ortho 41.2&deg;</div></div>
+        <div class="kpi-card"><div class="kpi-label">Iteration &amp; Status</div><div class="kpi-val">${state.solveIter} / ${state.solveMax}</div><div class="kpi-note">${done ? 'DR-F2-1 met at 1240' : 'Live — not converged'}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Force Coeffs (Live)</div><div class="kpi-val">Cl 0.1492</div><div class="kpi-note">Cd 0.0091 · half-band 4e-4</div></div>
+        <div class="kpi-card"><div class="kpi-label">Wall y+ (p95 / max)</div><div class="kpi-val" style="color:var(--success)">0.78 / 1.42</div><div class="kpi-note">96% faces in y+ &lt; 1 band</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="sci-viewport">
+          <div class="sci-head"><span class="sci-title">Live Initial Residuals (log10)</span><span class="sci-sub">Tailed from postProcessing/solverInfo</span></div>
+          <svg class="chart-svg" viewBox="0 0 380 125" aria-label="Streaming solver residuals">
+            <line x1="35" y1="15" x2="360" y2="15" stroke="#344b50"/>
+            <line x1="35" y1="62" x2="360" y2="62" stroke="#344b50" stroke-dasharray="3 3"/>
+            <line x1="35" y1="100" x2="360" y2="100" stroke="#92d1a5" stroke-dasharray="4 3"/>
+            <polyline fill="none" stroke="#f19d6b" stroke-width="2" points="${pPts.join(' ')}"/>
+            <polyline fill="none" stroke="#66ddc8" stroke-width="2" points="${uPts.join(' ')}"/>
+            <text x="6" y="19" fill="#afc6c7" font-size="9.5" font-family="ui-monospace">1e-1</text>
+            <text x="6" y="103" fill="#92d1a5" font-size="9.5" font-family="ui-monospace">1e-4</text>
+            <text x="230" y="25" fill="#f19d6b" font-size="10" font-family="ui-monospace">&mdash; p residual</text>
+            <text x="230" y="38" fill="#66ddc8" font-size="10" font-family="ui-monospace">&mdash; U residual</text>
+          </svg>
+        </div>
+        <div class="sci-viewport">
+          <div class="sci-head"><span class="sci-title">Live Cl Settling &amp; DR-F2-1 Band (&plusmn;1e-3)</span><span class="sci-sub">Tailed from forceCoeffs/coefficient.dat</span></div>
+          <svg class="chart-svg" viewBox="0 0 380 125" aria-label="Streaming Cl convergence">
+            <rect x="35" y="56" width="325" height="18" fill="#24653f" fill-opacity="0.28"/>
+            <line x1="35" y1="65" x2="360" y2="65" stroke="#92d1a5" stroke-dasharray="3 3"/>
+            <polyline fill="none" stroke="#d9a6ff" stroke-width="2" points="${clPts.join(' ')}"/>
+            <text x="40" y="114" fill="#afc6c7" font-size="10" font-family="ui-monospace">Target half-band &plusmn;0.001 over 200-iter rolling window · 0 turbulence bounding</text>
+          </svg>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Wall y+ Discrete Band Distribution (KB 11 5-Class Perceptual Policy)</h3>
+        <div style="display:flex; height:18px; border-radius:4px; overflow:hidden; border:1px solid var(--hairline); margin:6px 0;">
+          <div style="width:94%; background:#215f61;" title="y+ < 1: 94%"></div>
+          <div style="width:5%; background:#818232;" title="y+ 1-5: 5%"></div>
+          <div style="width:1%; background:#f19d6b;" title="y+ 5-30: 1%"></div>
+        </div>
+        <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:11.5px; color:var(--ink-mute);">
+          <span><strong>&lt; 1 (viscous sublayer):</strong> 94.0%</span>
+          <span><strong>1&ndash;5 (buffer edge):</strong> 5.0%</span>
+          <span><strong>5&ndash;30:</strong> 1.0%</span>
+          <span><strong>&gt; 30:</strong> 0.0%</span>
+          <span>Basis: first cell centre</span>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // Stage 5: Superior Flow Visualization Studio + Polars + Verdict / Table Twin
+  heading.textContent = 'Stage 5 · Immersive Hydrofoil Flow Studio, Polars & AI-03 Verdict';
+  badge.textContent = 'Reduced Bundle 28 MB · P5 Grounded';
+  badge.className = 'badge ok';
+  actions.innerHTML = `
+    <button class="${state.stage5Tab==='flow'?'active-tab':''}" onclick="state.stage5Tab='flow'; renderAll();">3D Flow Studio</button>
+    <button class="${state.stage5Tab==='polars'?'active-tab':''}" onclick="state.stage5Tab='polars'; renderAll();">Polars &amp; Stiffness</button>
+    <button class="${state.stage5Tab==='verdict'?'active-tab':''}" onclick="state.stage5Tab='verdict'; renderAll();">Verdict &amp; Table Twin</button>
+    <button class="ghost" onclick="alert('ParaViewHandoff (process-only, argv-only): launches external paraview.exe on runs/r${state.foil.rev}-${m.hash}/case.foam with zero VTK linked in-process.')">Open in ParaView &nearr;</button>
+  `;
+
+  if (state.stage5Tab === 'flow') {
+    const localPeak = (1.01 - Math.abs(state.sliceEta - 0.28) * 0.42).toFixed(2);
+    body.innerHTML = `
+      <div class="sci-viewport">
+        <div class="sci-head">
+          <div>
+            <span class="sci-title">Interactive Reduced-Artifact Flow Viewport (25.0 kn · &alpha; = 1.4&deg; · OpenFOAM v2512)</span>
+            <div class="sci-sub">Zero manual ParaView filter graph required &mdash; toggle domain-specific flow diagnostics directly</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="sci-sub mono">&minus;1.4</span>
+            <div class="vik-bar" aria-label="Crameri vik diverging colormap centered at Cp equals zero"></div>
+            <span class="sci-sub mono">+1.0 (Cp, 0=p&infin;)</span>
+          </div>
+        </div>
+
+        <div class="layer-bar">
+          <label class="layer-toggle"><input type="checkbox" ${state.layers.cp?'checked':''} onchange="state.layers.cp=this.checked; drawFlowCanvasIfVisible();"> Surface Cp (vik) + Isolines</label>
+          <label class="layer-toggle"><input type="checkbox" ${state.layers.streamlines?'checked':''} onchange="state.layers.streamlines=this.checked; drawFlowCanvasIfVisible();"> Steady RK4 Streamlines</label>
+          <label class="layer-toggle"><input type="checkbox" ${state.layers.oilflow?'checked':''} onchange="state.layers.oilflow=this.checked; drawFlowCanvasIfVisible();"> &tau;_w Oil-Flow Separation</label>
+          <label class="layer-toggle"><input type="checkbox" ${state.layers.cav?'checked':''} onchange="state.layers.cav=this.checked; drawFlowCanvasIfVisible();"> &sigma;(25 kn) Cavitation Screen</label>
+          <label class="layer-toggle"><input type="checkbox" ${state.layers.qcore?'checked':''} onchange="state.layers.qcore=this.checked; drawFlowCanvasIfVisible();"> Q Tip-Vortex Core</label>
+        </div>
+
+        <canvas id="flow-canvas" class="flow-canvas" width="760" height="270" aria-label="Interactive hydrofoil flow visualization canvas"></canvas>
+
+        <div style="display:flex; align-items:center; gap:12px; margin-top:8px; flex-wrap:wrap;">
+          <label style="display:flex; align-items:center; gap:8px; font-size:12px; flex:1; min-width:240px;">
+            <span><strong>Span Slice Scrubber (&eta;):</strong></span>
+            <input type="range" min="0" max="0.96" step="0.04" value="${state.sliceEta}" style="flex:1; accent-color:var(--station);"
+              oninput="state.sliceEta=+this.value; document.getElementById('eta-read').textContent=this.value; drawFlowCanvasIfVisible(); updateSliceChart();">
+            <span id="eta-read" class="mono">${state.sliceEta.toFixed(2)}</span>
+          </label>
+          <span class="sci-sub mono" id="slice-peak-read">Station &eta;=${state.sliceEta.toFixed(2)} · CFD &minus;Cp_min = ${localPeak} · &sigma;(25 kn) = ${PHYS.sigma25.toFixed(3)}</span>
+        </div>
+
+        <div class="sci-caption">
+          <span><strong>VIZ-04 Honesty:</strong> Animated streamline pulses depict <em>steady mean flow</em> (not transient physics). <strong>&tau;_w</strong> shows wall separation; <strong>Q = 250 s&sup2;</strong> marks interior vortex core only.</span>
+          <span class="mono">Bundle: 28 MB (.vtp reduced) · #${m.hash}</span>
+        </div>
+      </div>
+
+      <div class="sci-viewport">
+        <div class="sci-head">
+          <span class="sci-title">Synced Station Cut (&minus;Cp Upward · 3D OpenFOAM Solid vs. 2D Local PanelMethod Dashed)</span>
+          <span class="sci-sub">ANA-06: Tiers overlaid, never averaged</span>
+        </div>
+        <svg id="slice-cp-svg" class="chart-svg" viewBox="0 0 700 135" aria-label="Station Cp distribution negative upward"></svg>
+      </div>
+    `;
+    drawFlowCanvasIfVisible();
+    updateSliceChart();
+  } else if (state.stage5Tab === 'polars') {
+    body.innerHTML = `
+      <div class="grid-2">
+        <div class="sci-viewport">
+          <div class="sci-head"><span class="sci-title">Wing-Only L/D vs. Speed (Fixed Load W = 1,050 N)</span><span class="sci-sub">Local VLM curve + OpenFOAM verified markers</span></div>
+          <svg class="chart-svg" viewBox="0 0 380 165" aria-label="L over D versus speed polar">
+            <line x1="36" y1="20" x2="36" y2="140" stroke="#344b50"/>
+            <line x1="36" y1="140" x2="360" y2="140" stroke="#344b50"/>
+            <rect x="65" y="20" width="38" height="120" fill="#2d7ba5" fill-opacity="0.16"/>
+            <rect x="285" y="20" width="52" height="120" fill="#c37243" fill-opacity="0.18"/>
+            <path d="M 54 112 Q 140 34, 210 52 T 345 102" fill="none" stroke="#85c9c4" stroke-width="2.2" stroke-dasharray="5 3"/>
+            <circle cx="155" cy="52" r="5" fill="#92d1a5" stroke="#17272c" stroke-width="1.5"/>
+            <circle cx="298" cy="88" r="5" fill="#92d1a5" stroke="#17272c" stroke-width="1.5"/>
+            <text x="68" y="33" fill="#afc6c7" font-size="9.5" font-family="ui-monospace">Takeoff</text>
+            <text x="289" y="33" fill="#efc576" font-size="9.5" font-family="ui-monospace">25 kn floor</text>
+            <text x="163" y="48" fill="#92d1a5" font-size="9.5" font-family="ui-monospace">CFD 15 kn (L/D 23.8)</text>
+            <text x="218" y="83" fill="#92d1a5" font-size="9.5" font-family="ui-monospace">CFD 25 kn (L/D 16.4)</text>
+            <text x="38" y="156" fill="#afc6c7" font-size="9.5" font-family="ui-monospace">10 kn &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 15 kn &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 20 kn &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 25 kn &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 30 kn</text>
+          </svg>
+        </div>
+        <div class="sci-viewport">
+          <div class="sci-head"><span class="sci-title">Cavitation Bucket (&minus;Cp_min vs. Cl)</span><span class="sci-sub">&sigma;(25 kn, 0.45 m) = ${PHYS.sigma25.toFixed(3)} threshold line</span></div>
+          <svg class="chart-svg" viewBox="0 0 380 165" aria-label="Cavitation bucket chart">
+            <line x1="36" y1="20" x2="36" y2="140" stroke="#344b50"/>
+            <line x1="36" y1="140" x2="360" y2="140" stroke="#344b50"/>
+            <line x1="36" y1="54" x2="360" y2="54" stroke="#efc576" stroke-width="1.8" stroke-dasharray="5 3"/>
+            <path d="M 62 34 Q 145 96, 230 92 T 340 28" fill="none" stroke="#66ddc8" stroke-width="2.2"/>
+            <circle cx="122" cy="70" r="5" fill="#92d1a5"/>
+            <text x="200" y="48" fill="#efc576" font-size="10" font-family="ui-monospace">&sigma;(25 kn) = 1.228 (bucket below)</text>
+            <text x="132" y="74" fill="#92d1a5" font-size="9.5" font-family="ui-monospace">CFD 25 kn: &minus;Cp_min 1.01 (margin 1.22&times;)</text>
+            <text x="38" y="156" fill="#afc6c7" font-size="9.5" font-family="ui-monospace">Cl 0.0 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 0.2 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 0.4 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 0.6 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 0.8 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 1.0</text>
+          </svg>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Tier-0 Stiffness Sizing Profile (Sizing-Only &mdash; Not Structural Sign-Off)</h3>
+        <div class="grid-3">
+          <div class="kpi-card"><div class="kpi-label">Root Section Inertia I_solid</div><div class="kpi-val">${m.iSolidMm4.toFixed(0)} mm&sup4;</div><div class="kpi-note">0.0394 &middot; c &middot; h&sup3; (KB 12 verified const.)</div></div>
+          <div class="kpi-card"><div class="kpi-label">Bending Stiffness EI</div><div class="kpi-val">${m.EI.toFixed(0)} N&middot;m&sup2;</div><div class="kpi-note">${state.foil.laminate === 'ud-carbon' ? 'UD Carbon 135 GPa' : 'Woven Carbon 70 GPa'}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Deflection (1g / 2g Drop)</div><div class="kpi-val">${m.tipDefPct.toFixed(2)}% / ${(m.tipDefPct*2).toFixed(2)}%</div><div class="kpi-note">Cantilever beam index · Not sign-off</div></div>
+        </div>
+      </div>
+    `;
+  } else {
+    body.innerHTML = `
+      <div class="card">
+        <h3>Spec-vs-Measured Verdict &amp; Linked Table Twin (WCAG 2.2 AA Exact Numeric Parity)</h3>
+        <table>
+          <thead>
+            <tr><th>Spec Clause (FoilReq 2.0)</th><th>Target</th><th>Local Estimate</th><th>OpenFOAM v2512</th><th>Discrepancy (&delta;)</th><th>Gate</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>envelope.max_span</code></td><td>&le; 950 mm (hard)</td><td>${state.foil.spanMm} mm</td><td>${state.foil.spanMm} mm (STL verified)</td><td>0.0 mm</td><td><span class="badge ok">Met</span></td></tr>
+            <tr><td><code>objectives.cavitation_threshold</code></td><td>&ge; 25.0 kn (&sigma; 1.228)</td><td>&minus;Cp_min ${m.negCpMin.toFixed(2)} (V_crit ${m.vCritKn.toFixed(1)} kn)</td><td>&minus;Cp_min 1.01 (V_crit 27.6 kn)</td><td>+${(1.01 - m.negCpMin).toFixed(2)} Cp</td><td><span class="badge ok">Screen Met</span></td></tr>
+            <tr><td><code>objectives.glide_ld_15kn</code></td><td>High glide</td><td>L/D ${m.ld15.toFixed(1)}</td><td>L/D 23.8 (15 kn)</td><td>${(23.8 - m.ld15).toFixed(1)}</td><td><span class="badge ok">Met</span></td></tr>
+            <tr><td><code>objectives.takeoff_speed</code></td><td>&le; 11.0 kn</td><td>${m.takeoffKn.toFixed(1)} kn</td><td>Not run in 2-pt SimReq</td><td>&mdash;</td><td><span class="badge warn">Local Only</span></td></tr>
+            <tr><td><code>stiffness.max_tip_deflection_1g</code></td><td>&le; 2.0% semispan</td><td>${m.tipDefPct.toFixed(2)}% (Tier-0)</td><td>Not assessed (rigid RANS)</td><td>&mdash;</td><td><span class="badge info">Sizing-Only</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="honesty-strip">
+        <strong>9-Field Provenance Strip:</strong> Surface <code>#${m.hash}</code> (r${state.foil.rev}) · OpenFOAM ESI v2512 (WSL2 <code>cfdw-openfoam2512-arm64</code>) · Mesh <code>1.84M</code> (MeshGate R1&ndash;R5 PASS) · <code>DR-F2-1</code> met at iter 1240 · <code>y+ p95 = 0.78</code> · Fluid ITTC 15 &deg;C seawater · <code>h_ref = 0.45 m</code> (<code>h/c_root = ${m.hcRoot.toFixed(2)} &lt; 5</code>, free surface unmodelled) · Model uncertainty not quantified.
+      </div>
+    `;
+  }
+}
+
+/* Interactive Flow Studio Canvas Drawing (Stage 5) */
+let animPhase = 0;
+function drawFlowCanvasIfVisible() {
+  if (state.topView !== 'proto' || state.stage !== 5 || state.stage5Tab !== 'flow') return;
+  const c = document.getElementById('flow-canvas');
+  if (!c) return;
+  const ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+
+  // Background grid
+  ctx.strokeStyle = '#1d3238';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 38) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y < H; y += 38) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+  // 3D-projected swept half-wing polygon (root left-bottom -> tip right-top)
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(120, 195);
+  ctx.bezierCurveTo(280, 175, 470, 128, 610, 96);
+  ctx.bezierCurveTo(628, 102, 622, 126, 600, 134);
+  ctx.bezierCurveTo(455, 168, 285, 218, 145, 245);
+  ctx.closePath();
+
+  if (state.layers.cp) {
+    // Crameri vik diverging gradient across suction surface
+    const grad = ctx.createLinearGradient(120, 160, 620, 160);
+    grad.addColorStop(0.0, '#2d7ba5');
+    grad.addColorStop(0.28, '#001261'); // peak suction near eta=0.28
+    grad.addColorStop(0.62, '#2d7ba5');
+    grad.addColorStop(0.88, '#ebe6e2');
+    grad.addColorStop(1.0, '#c37243');
+    ctx.fillStyle = grad;
+  } else {
+    ctx.fillStyle = '#3f6a6c';
+  }
+  ctx.fill();
+  ctx.strokeStyle = '#c4e7df';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Cp isolines (not-by-colour-alone WCAG SC 1.4.1)
+  if (state.layers.cp) {
+    ctx.strokeStyle = 'rgba(237,244,242,0.55)';
+    ctx.lineWidth = 1;
+    for (let k = 0; k < 4; k++) {
+      ctx.beginPath();
+      ctx.moveTo(132 + k * 8, 206 + k * 9);
+      ctx.quadraticCurveTo(360, 160 + k * 8, 595 - k * 8, 106 + k * 6);
+      ctx.stroke();
+    }
+  }
+
+  // Cavitation screening pocket (-Cp > sigma) near peak suction
+  if (state.layers.cav) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(275, 174, 62, 11, -0.22, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(239, 197, 118, 0.34)';
+    ctx.fill();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = '#efc576';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#efc576';
+    ctx.font = '10.5px ui-monospace, monospace';
+    ctx.fillText('Peak -Cp=1.01 (below sigma=1.228)', 192, 152);
+    ctx.restore();
+  }
+
+  // Wall-shear tau_w oil-flow separation lines near outer trailing edge (eta > 0.85)
+  if (state.layers.oilflow) {
+    ctx.save();
+    ctx.strokeStyle = '#ffaeb5';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 4; i++) {
+      const sy = 114 + i * 5;
+      ctx.beginPath();
+      ctx.moveTo(520 + i * 14, sy + 14);
+      ctx.bezierCurveTo(550 + i * 10, sy + 6, 575 + i * 5, sy + 18, 598, sy + 12);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#ffaeb5';
+    ctx.font = '10.5px ui-monospace, monospace';
+    ctx.fillText('tau_w reversal (Cf,x < 0)', 490, 166);
+    ctx.restore();
+  }
+
+  // Q-criterion tip-vortex core isosurface streaming off wing tip
+  if (state.layers.qcore) {
+    ctx.save();
+    const vg = ctx.createLinearGradient(608, 104, 745, 76);
+    vg.addColorStop(0, 'rgba(217,166,255,0.75)');
+    vg.addColorStop(1, 'rgba(217,166,255,0.08)');
+    ctx.strokeStyle = vg;
+    ctx.lineWidth = 13;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(612, 106);
+    ctx.bezierCurveTo(660, 96, 700, 86, 742, 74);
+    ctx.stroke();
+    ctx.fillStyle = '#d9a6ff';
+    ctx.font = '10.5px ui-monospace, monospace';
+    ctx.fillText('Q=250 tip vortex core', 602, 62);
+    ctx.restore();
+  }
+
+  // Animated steady RK4 streamlines (explicitly steady mean flow)
+  if (state.layers.streamlines) {
+    ctx.save();
+    for (let s = 0; s < 8; s++) {
+      const baseY = 36 + s * 29;
+      ctx.strokeStyle = s === 2 ? '#66ddc8' : 'rgba(133, 201, 196, 0.58)';
+      ctx.lineWidth = s === 2 ? 1.8 : 1.2;
+      ctx.setLineDash([12, 8]);
+      ctx.lineDashOffset = state.reducedMotion ? 0 : -animPhase * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(12, baseY + 34);
+      const liftDip = s >= 1 && s <= 6 ? -18 : -4;
+      ctx.bezierCurveTo(220, baseY + 20, 420, baseY + liftDip, 748, baseY - 16 + (s===1 ? Math.sin(animPhase*0.05)*3 : 0));
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // Interactive Spanwise Slice Plane (eta scrubber)
+  const sx = 128 + state.sliceEta * 480;
+  const sy = 195 - state.sliceEta * 94;
+  ctx.strokeStyle = '#66ddc8';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 3]);
+  ctx.beginPath(); ctx.moveTo(sx - 18, sy - 62); ctx.lineTo(sx + 26, sy + 72); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#66ddc8';
+  ctx.font = 'bold 11px ui-monospace, monospace';
+  ctx.fillText(`Slice eta=${state.sliceEta.toFixed(2)}`, sx - 28, sy - 68);
+  ctx.restore();
+}
+
+function updateSliceChart() {
+  const svg = document.getElementById('slice-cp-svg');
+  if (!svg) return;
+  const peak = 1.01 - Math.abs(state.sliceEta - 0.28) * 0.42;
+  const localPeak = peak - 0.05;
+  const read = document.getElementById('slice-peak-read');
+  if (read) read.textContent = `Station eta=${state.sliceEta.toFixed(2)} · CFD -Cp_min = ${peak.toFixed(2)} · sigma(25 kn) = ${PHYS.sigma25.toFixed(3)}`;
+
+  const yPeakCfd = 100 - peak * 62;
+  const yPeakLoc = 100 - localPeak * 62;
+  const ySigma = 100 - PHYS.sigma25 * 62;
+  svg.innerHTML = `
+    <line x1="55" y1="12" x2="55" y2="115" stroke="#344b50"/>
+    <line x1="55" y1="100" x2="670" y2="100" stroke="#344b50"/>
+    <line x1="55" y1="${ySigma.toFixed(1)}" x2="670" y2="${ySigma.toFixed(1)}" stroke="#efc576" stroke-dasharray="5 3" stroke-width="1.5"/>
+    <path d="M 65 112 Q 115 ${yPeakCfd.toFixed(1)}, 240 ${(yPeakCfd+22).toFixed(1)} T 655 96" fill="none" stroke="#66ddc8" stroke-width="2.4"/>
+    <path d="M 65 112 Q 115 ${yPeakLoc.toFixed(1)}, 240 ${(yPeakLoc+24).toFixed(1)} T 655 97" fill="none" stroke="#d9a6ff" stroke-width="1.8" stroke-dasharray="6 3"/>
+    <path d="M 65 112 Q 210 107, 655 96" fill="none" stroke="#85c9c4" stroke-width="1.4" opacity="0.7"/>
+    <text x="6" y="22" fill="#afc6c7" font-size="10" font-family="ui-monospace">-Cp (+)</text>
+    <text x="20" y="103" fill="#afc6c7" font-size="10" font-family="ui-monospace">0.0</text>
+    <text x="455" y="${(ySigma-4).toFixed(1)}" fill="#efc576" font-size="10" font-family="ui-monospace">sigma(25 kn) = 1.228</text>
+    <text x="260" y="22" fill="#66ddc8" font-size="10.5" font-family="ui-monospace">&mdash; 3D OpenFOAM Cut (-Cp_min ${peak.toFixed(2)})</text>
+    <text x="260" y="36" fill="#d9a6ff" font-size="10.5" font-family="ui-monospace">- - 2D Local PanelMethod (-Cp_min ${localPeak.toFixed(2)})</text>
+    <text x="58" y="129" fill="#afc6c7" font-size="10" font-family="ui-monospace">x/c = 0.0 (LE) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 0.5 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 1.0 (TE)</text>
+  `;
+}
+
+function renderAll() {
+  renderRailAndHeader();
+  renderShellStream();
+  renderStudioPane();
+}
+
+// Animation ticker for live OpenFOAM streaming (Stage 4) and steady streamlines (Stage 5)
+setInterval(() => {
+  if (state.reducedMotion) return;
+  if (state.topView === 'proto' && state.stage === 4 && state.solveRunning) {
+    state.solveIter = Math.min(1240, state.solveIter + 40);
+    if (state.solveIter >= 1240) state.solveRunning = false;
+    renderAll();
+  }
+  if (state.topView === 'proto' && state.stage === 5 && state.stage5Tab === 'flow' && state.layers.streamlines) {
+    animPhase = (animPhase + 1) % 200;
+    drawFlowCanvasIfVisible();
+  }
+}, 140);
+
+renderAll();
+</script>
+</body>
+</html>

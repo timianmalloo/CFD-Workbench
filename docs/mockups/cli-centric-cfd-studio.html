@@ -1,0 +1,2836 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CFD-Workbench — CFD Studio (Industrial Design Mockup)</title>
+<style>
+/* ==========================================================================
+   100% Root DESIGN.md Tokens — Invariant Viewport Tokens Separated Cleanly
+   ========================================================================== */
+:root {
+  --bg: #172326;
+  --surface: #1e2d31;
+  --surface-soft: #2a3d40;
+  --ink: #ebf3f0;
+  --ink-mute: #b2c4bf;
+  --hairline: #49605b;
+  --control-line: #79928c;
+  --primary: #88d8c6;
+  --on-primary: #172326;
+  --selection: #274c47;
+  --success: #92d1a5;
+  --warning: #efc576;
+  --danger: #ffaeb5;
+  --focus-ring: #88d8c6;
+
+  /* Invariant Scientific Side-Pane Tokens (Stay Dark Across Dark & Light Modes) */
+  --viewport: #17272c;
+  --viewport-soft: #243a40;
+  --viewport-ink: #edf4f2;
+  --viewport-mute: #afc6c7;
+  --viewport-grid: #344b50;
+  --vp-selection: #274c47;
+  --foil: #85c9c4;
+  --foil-edge: #c4e7df;
+  --station: #66ddc8;
+  --on-station: #172326;
+  --guided: #d9a6ff;
+  --vp-success: #92d1a5;
+  --vp-warning: #efc576;
+  --vp-danger: #ffaeb5;
+  --focus-ring-vp: #66ddc8;
+
+  /* Perceptually Uniform Scientific Colormaps (DESIGN.md Crameri vik & batlow) */
+  --vik-n2: #001261;
+  --vik-n1: #2d7ba5;
+  --vik-0: #ebe6e2;
+  --vik-p1: #c37243;
+  --vik-p2: #590008;
+  --bat-0: #011959;
+  --bat-1: #215f61;
+  --bat-2: #818232;
+  --bat-3: #f19d6b;
+  --bat-4: #faccfa;
+
+  --font-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "Consolas", monospace;
+  --r-sm: 4px;
+  --r-md: 8px;
+  --r-pill: 9999px;
+  --ease: 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+html[data-theme="light"] {
+  --bg: #f0f2f1;
+  --surface: #fbfcfb;
+  --surface-soft: #e8edeb;
+  --ink: #1b2929;
+  --ink-mute: #526362;
+  --hairline: #c9d3cf;
+  --control-line: #788d87;
+  --primary: #006c67;
+  --on-primary: #ffffff;
+  --selection: #d8eeea;
+  --success: #24653f;
+  --warning: #895900;
+  --danger: #a92e37;
+  --focus-ring: #006c67;
+  /* Note: --viewport* and --vp-* intentionally remain invariant graphite per DESIGN.md */
+}
+
+html[data-theme="contrast"] {
+  --bg: #000000;
+  --surface: #000000;
+  --surface-soft: #172326;
+  --ink: #ffffff;
+  --ink-mute: #edf4f2;
+  --hairline: #79928c;
+  --control-line: #ffffff;
+  --primary: #ffee58;
+  --on-primary: #000000;
+  --selection: #274c47;
+  --success: #92d1a5;
+  --warning: #efc576;
+  --danger: #ffaeb5;
+  --focus-ring: #ffee58;
+  --viewport: #000000;
+  --viewport-soft: #172326;
+  --viewport-ink: #ffffff;
+  --viewport-mute: #edf4f2;
+  --viewport-grid: #79928c;
+  --vp-selection: #274c47;
+  --on-station: #000000;
+  --focus-ring-vp: #ffee58;
+}
+
+html[data-reduced-motion="true"] *,
+html[data-reduced-motion="true"] *::before,
+html[data-reduced-motion="true"] *::after {
+  transition-duration: 0.01ms !important;
+  animation-duration: 0.01ms !important;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  background: var(--bg); color: var(--ink);
+  font: 14px/1.5 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select { font: inherit; color: inherit; }
+code, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums lining-nums; }
+
+button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--focus-ring); outline-offset: 2px;
+}
+.vp-surface button:focus-visible, .vp-surface input:focus-visible,
+.vp-surface select:focus-visible, .vp-surface [tabindex]:focus-visible {
+  outline-color: var(--focus-ring-vp);
+}
+
+/* ==========================================================================
+   Review Harness Strip (Strictly Review Chrome — Outside .studio-window)
+   ========================================================================== */
+.page-root {
+  display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+  background: var(--surface-soft);
+}
+.review-harness {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 5px 14px; background: var(--surface); border-bottom: 1px solid var(--hairline);
+  font-size: 12px; color: var(--ink-mute); flex-wrap: wrap; flex-shrink: 0;
+}
+.rh-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rh-tag { font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--ink); }
+.review-harness select {
+  background: var(--bg); color: var(--ink); border: 1px solid var(--hairline);
+  border-radius: var(--r-sm); padding: 2px 7px; min-height: 26px; font-size: 12px;
+}
+.rh-chk {
+  display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
+  color: var(--ink); user-select: none; min-height: 26px;
+}
+.rh-chk input { accent-color: var(--primary); margin: 0; }
+.audit-pill {
+  font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+  padding: 2px 10px; min-height: 26px; border-radius: var(--r-pill);
+  border: 1px solid var(--success); background: transparent; color: var(--success);
+  cursor: pointer;
+}
+
+.frame-stage {
+  flex: 1; min-height: 0; display: flex; justify-content: center; align-items: stretch;
+  overflow: auto;
+}
+.studio-window {
+  width: 100%; height: 100%; display: flex; flex-direction: column;
+  background: var(--bg); color: var(--ink); overflow: hidden; position: relative;
+}
+.studio-window[data-vp="1440"] { max-width: 1440px; max-height: 860px; margin: auto; border: 1px solid var(--hairline); }
+.studio-window[data-vp="1280"] { max-width: 1280px; max-height: 780px; margin: auto; border: 1px solid var(--hairline); }
+.studio-window[data-vp="1024"] { max-width: 1024px; max-height: 700px; margin: auto; border: 1px solid var(--hairline); }
+
+/* ==========================================================================
+   44 px Top Precision Toolbar — 3 Quiet Clusters, Zero Redundant Nav Row
+   ========================================================================== */
+.top-toolbar {
+  height: 44px; padding: 0 16px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: var(--bg); border-bottom: 1px solid var(--hairline);
+  flex-shrink: 0;
+}
+.tb-cluster { display: flex; align-items: center; gap: 6px; min-width: 0; }
+
+.quiet-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  background: transparent; border: 1px solid transparent;
+  border-radius: var(--r-sm); padding: 0 9px; height: 30px; min-width: 30px;
+  font-size: 13px; color: var(--ink); cursor: pointer;
+  transition: background var(--ease), color var(--ease);
+  white-space: nowrap;
+}
+.quiet-btn:hover:not(:disabled) { background: var(--surface-soft); }
+.quiet-btn:disabled { opacity: 0.36; cursor: default; }
+.quiet-btn.project-pill {
+  font-weight: 600; max-width: 260px; overflow: hidden; text-overflow: ellipsis;
+  justify-content: flex-start;
+}
+.rev-tag { font-family: var(--font-mono); font-size: 12px; font-weight: 400; color: var(--ink-mute); }
+
+.status-summary-pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: transparent; border: 0; border-radius: var(--r-pill);
+  padding: 0 12px; height: 30px; font-size: 12.5px; color: var(--ink-mute);
+  cursor: pointer; white-space: nowrap;
+}
+.status-summary-pill:hover { background: var(--surface-soft); color: var(--ink); }
+
+.dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--control-line); display: inline-block; flex-shrink: 0;
+}
+.dot.met { background: var(--success); }
+.dot.live { background: var(--primary); }
+.dot.stale { background: var(--warning); }
+.vp-surface .dot.met { background: var(--vp-success); }
+.vp-surface .dot.live { background: var(--station); }
+.vp-surface .dot.stale { background: var(--vp-warning); }
+
+/* Segmented Workspace Toggle (>= 26 px target height per WCAG 2.2 SC 2.5.8) */
+.seg-pill {
+  display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+  background: var(--surface); border: 1px solid var(--hairline);
+  border-radius: var(--r-md); height: 32px;
+}
+.seg-opt {
+  background: transparent; border: 0; border-radius: 6px;
+  padding: 0 11px; height: 26px; font-size: 12px; color: var(--ink-mute);
+  cursor: pointer; transition: background var(--ease), color var(--ease);
+  white-space: nowrap;
+}
+.seg-opt:hover { color: var(--ink); }
+.seg-opt.active { background: var(--selection); color: var(--ink); font-weight: 600; }
+
+/* ==========================================================================
+   Main Split Plane: Continuous CLI Stream (Left) + Single-Focus Side Pane (Right)
+   ========================================================================== */
+.studio-split {
+  flex: 1; min-height: 0; display: grid;
+  grid-template-columns: minmax(340px, 40%) 1fr;
+  overflow: hidden;
+}
+.studio-split.pane-maximized { grid-template-columns: 0px 1fr; }
+.studio-split.pane-maximized .cli-plane { display: none; }
+
+.cli-plane {
+  display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  background: var(--bg); border-right: 1px solid var(--hairline);
+}
+.cli-scroll {
+  flex: 1; overflow-y: auto; padding: 24px 28px 16px;
+  display: flex; flex-direction: column; gap: 20px;
+}
+.turn-user {
+  display: flex; gap: 10px; align-items: baseline;
+  font-size: 14px; font-weight: 500; color: var(--ink); max-width: 62ch;
+}
+.prompt-glyph {
+  font-family: var(--font-mono); font-weight: 700; color: var(--primary);
+  user-select: none; flex-shrink: 0;
+}
+.turn-prose {
+  padding-left: 18px; font-size: 13.5px; line-height: 1.56;
+  color: var(--ink); max-width: 62ch;
+}
+.turn-prose p { margin: 0 0 8px; }
+.turn-prose p:last-child { margin-bottom: 0; }
+.narr-section { margin-top: 13px; }
+.narr-kicker {
+  font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.05em; color: var(--ink-mute); margin-bottom: 5px;
+}
+.narr-list {
+  margin: 0; padding: 0; list-style: none;
+  display: flex; flex-direction: column; gap: 9px;
+}
+.narr-item {
+  padding-left: 11px; border-left: 2px solid var(--hairline);
+  font-size: 13px; line-height: 1.5;
+}
+.narr-item.met { border-left-color: var(--success); }
+.narr-item.gap { border-left-color: var(--warning); }
+.narr-actions {
+  display: flex; flex-direction: column; gap: 8px; margin-top: 6px;
+}
+.narr-act-row {
+  padding-left: 11px; border-left: 2px solid var(--control-line);
+  font-size: 12.5px; line-height: 1.45;
+}
+.vp-surface .narr-item { border-left-color: var(--viewport-grid); }
+.vp-surface .narr-item.met { border-left-color: var(--vp-success); }
+.vp-surface .narr-item.gap { border-left-color: var(--vp-warning); }
+.vp-surface .narr-act-row { border-left-color: var(--foil); }
+.vp-surface .inline-action-link {
+  color: var(--station); border-color: var(--viewport-grid);
+}
+.vp-surface .inline-action-link:hover {
+  border-color: var(--station); background: var(--vp-selection);
+}
+
+/* Whisper-Quiet 1-Line Collapsible Receipts */
+.receipt-block { padding-left: 18px; max-width: 62ch; }
+.receipt-toggle {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: transparent; border: 0; padding: 3px 6px; margin-left: -6px;
+  border-radius: var(--r-sm); cursor: pointer; text-align: left;
+  font-family: var(--font-mono); font-size: 12px; color: var(--ink-mute);
+  min-height: 26px; max-width: 100%;
+}
+.receipt-toggle:hover { color: var(--ink); background: var(--surface-soft); }
+.receipt-chevron { font-size: 10px; transition: transform var(--ease); display: inline-block; }
+.receipt-block.open .receipt-chevron { transform: rotate(90deg); }
+.receipt-detail {
+  display: none; margin-top: 6px; padding: 6px 0 4px 15px;
+  border-left: 1px solid var(--hairline);
+  font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-mute);
+  line-height: 1.6;
+}
+.receipt-block.open .receipt-detail { display: block; }
+
+/* Single Active Focal Decision Block */
+.focal-gate {
+  margin-left: 18px; padding: 14px 16px; max-width: 60ch;
+  background: var(--surface); border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+}
+.focal-gate.warn-gate { border-color: var(--warning); }
+.focal-gate.err-gate { border-color: var(--danger); }
+.gate-kicker {
+  font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.05em; color: var(--ink-mute); margin-bottom: 4px;
+}
+.gate-question { font-size: 13.5px; font-weight: 600; margin-bottom: 6px; color: var(--ink); }
+.gate-context { font-size: 12.5px; color: var(--ink-mute); margin-bottom: 12px; line-height: 1.45; }
+.gate-choices { display: flex; flex-direction: column; gap: 6px; }
+.choice-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; text-align: left; padding: 8px 11px; min-height: 34px;
+  background: var(--bg); border: 1px solid var(--hairline);
+  border-radius: var(--r-sm); cursor: pointer; font-size: 12.5px;
+  transition: border-color var(--ease), background var(--ease);
+}
+.choice-btn:hover { border-color: var(--primary); background: var(--selection); }
+.choice-tag { font-family: var(--font-mono); font-size: 11px; color: var(--primary); white-space: nowrap; }
+.inline-action-link {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: transparent; border: 1px solid var(--hairline);
+  border-radius: var(--r-pill); padding: 3px 10px; min-height: 26px;
+  font-family: var(--font-mono); font-size: 11.5px; color: var(--primary);
+  cursor: pointer; margin-top: 6px; margin-right: 6px;
+}
+.inline-action-link:hover { border-color: var(--primary); background: var(--selection); }
+
+/* Bottom Anchored Command Bar */
+.cli-composer { padding: 10px 24px 16px; background: var(--bg); flex-shrink: 0; position: relative; }
+.suggestion-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.suggestion-row.hidden { display: none; }
+.suggest-pill {
+  background: transparent; border: 1px solid var(--hairline);
+  border-radius: var(--r-pill); padding: 3px 10px; height: 26px;
+  font-size: 12px; color: var(--ink-mute); cursor: pointer;
+}
+.suggest-pill:hover { color: var(--ink); border-color: var(--control-line); background: var(--surface); }
+
+.input-shell {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--surface); border: 1px solid var(--control-line);
+  border-radius: var(--r-md); padding: 4px 6px 4px 12px; min-height: 40px;
+}
+.input-shell:focus-within { border-color: var(--primary); }
+.cli-input {
+  flex: 1; min-width: 0; background: transparent; border: 0; outline: none;
+  font-family: var(--font-mono); font-size: 13px; color: var(--ink); height: 30px;
+}
+.cli-input::placeholder { color: var(--ink-mute); font-family: var(--font-ui); }
+.run-btn {
+  background: var(--primary); color: var(--on-primary); border: 0;
+  border-radius: 6px; padding: 0 12px; height: 30px;
+  font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+
+/* Slash-Command Menu (role="menu" + Arrow Up/Down operable) */
+.cmd-palette {
+  position: absolute; left: 24px; right: 24px; bottom: calc(100% - 4px);
+  background: var(--surface); border: 1px solid var(--control-line);
+  border-radius: var(--r-md); padding: 6px; display: none; z-index: 30;
+}
+.cmd-palette.open { display: block; }
+.cmd-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  width: 100%; background: transparent; border: 0; padding: 6px 10px; min-height: 30px;
+  border-radius: var(--r-sm); cursor: pointer; text-align: left; font-size: 12.5px;
+}
+.cmd-row:hover, .cmd-row.focused { background: var(--selection); }
+.cmd-verb { font-family: var(--font-mono); color: var(--primary); font-weight: 600; }
+.cmd-hint { color: var(--ink-mute); font-size: 12px; }
+
+/* ==========================================================================
+   Right Plane: Spacious Single-Focus Graphite Side Pane (Invariant Viewport Tokens)
+   ========================================================================== */
+.side-pane {
+  display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  background: var(--viewport); color: var(--viewport-ink); position: relative;
+}
+.vp-top-overlay {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 16px; z-index: 10; flex-wrap: wrap;
+}
+.vp-seg {
+  display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+  background: var(--viewport-soft); border: 1px solid var(--viewport-grid);
+  border-radius: var(--r-md); height: 32px;
+}
+.vp-tab {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: transparent; border: 0; border-radius: 6px;
+  padding: 0 10px; height: 26px; font-size: 12.5px; color: var(--viewport-mute);
+  cursor: pointer; transition: background var(--ease), color var(--ease);
+}
+.vp-tab:hover { color: var(--viewport-ink); }
+.vp-tab.active { background: var(--viewport); color: var(--viewport-ink); font-weight: 600; }
+
+.vp-tools { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.vp-select {
+  background: var(--viewport-soft); color: var(--viewport-ink);
+  border: 1px solid var(--viewport-grid); border-radius: var(--r-pill);
+  padding: 0 10px; height: 28px; font-size: 12px; cursor: pointer;
+}
+.vp-chip {
+  background: var(--viewport-soft); color: var(--viewport-mute);
+  border: 1px solid var(--viewport-grid); border-radius: var(--r-pill);
+  padding: 0 10px; height: 28px; font-size: 12px; cursor: pointer;
+  transition: border-color var(--ease), color var(--ease);
+}
+.vp-chip:hover { color: var(--viewport-ink); border-color: var(--foil); }
+.vp-chip.on {
+  color: var(--viewport-ink); border-color: var(--station);
+  background: var(--vp-selection);
+}
+
+.vp-stage {
+  flex: 1; min-height: 0; position: relative; display: flex;
+  flex-direction: column; justify-content: center; padding: 4px 16px 8px;
+  overflow: auto;
+}
+.canvas-wrap {
+  position: relative; flex: 1; min-height: 280px; width: 100%;
+}
+.main-canvas { width: 100%; height: 100%; min-height: 280px; display: block; }
+.main-canvas.orbitable { cursor: grab; touch-action: none; }
+.main-canvas.orbitable.orbiting { cursor: grabbing; }
+
+/* Floating Multi-View Camera Preset Pill (Iso · Top · Side · Front · Back + Free Orbit) */
+.cam-bar {
+  position: absolute; right: 8px; top: 8px; z-index: 14;
+  display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+  background: var(--viewport-soft); border: 1px solid var(--viewport-grid);
+  border-radius: var(--r-md); height: 32px;
+}
+.cam-btn {
+  background: transparent; border: 0; border-radius: var(--r-sm);
+  padding: 0 8px; height: 26px; min-width: 34px;
+  font-size: 11.5px; color: var(--viewport-mute); cursor: pointer;
+  transition: background var(--ease), color var(--ease);
+}
+.cam-btn:hover { color: var(--viewport-ink); }
+.cam-btn.active {
+  background: var(--vp-selection); color: var(--viewport-ink);
+  font-weight: 600;
+}
+
+.floating-inset {
+  position: absolute; right: 8px; bottom: 44px; width: min(300px, calc(100% - 16px));
+  background: var(--viewport-soft); border: 1px solid var(--viewport-grid);
+  border-radius: var(--r-md); padding: 9px 11px;
+}
+.inset-head {
+  display: flex; justify-content: space-between; font-size: 11px;
+  color: var(--viewport-mute); margin-bottom: 5px; gap: 6px;
+}
+.inset-slice-bar {
+  display: flex; align-items: center; gap: 6px; margin-bottom: 5px;
+}
+.inset-slice-bar input[type="range"] {
+  flex: 1; min-width: 70px; accent-color: var(--station); cursor: pointer;
+}
+.slice-step-btn {
+  background: var(--viewport); color: var(--viewport-mute);
+  border: 1px solid var(--viewport-grid); border-radius: var(--r-sm);
+  min-width: 24px; height: 24px; padding: 0 6px;
+  font-family: var(--font-mono); font-size: 10.5px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.slice-step-btn:hover {
+  color: var(--viewport-ink); border-color: var(--station); background: var(--vp-selection);
+}
+.colorbar-strip {
+  position: absolute; left: 8px; bottom: 8px;
+  display: flex; align-items: center; gap: 8px;
+  font-family: var(--font-mono); font-size: 11px; color: var(--viewport-mute);
+  background: var(--viewport-soft); padding: 4px 10px;
+  border-radius: var(--r-pill); border: 1px solid var(--viewport-grid);
+}
+.vik-grad {
+  width: 88px; height: 7px; border-radius: 3px;
+  background: linear-gradient(90deg, var(--vik-n2), var(--vik-n1), var(--vik-0), var(--vik-p1), var(--vik-p2));
+}
+.bat-grad {
+  width: 88px; height: 7px; border-radius: 3px;
+  background: linear-gradient(90deg, var(--bat-0), var(--bat-1), var(--bat-2), var(--bat-3), var(--bat-4));
+}
+
+.hotspot-pin {
+  position: absolute; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--viewport-soft); color: var(--station);
+  border: 1.5px solid var(--station); font-family: var(--font-mono);
+  font-size: 11.5px; font-weight: 700; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  transform: translate(-50%, -50%); z-index: 12;
+}
+.hotspot-pin:hover, .hotspot-pin.selected {
+  background: var(--station); color: var(--on-station);
+}
+.causality-card {
+  position: absolute; left: 8px; top: 52px; width: min(330px, calc(100% - 16px));
+  background: var(--viewport-soft); border: 1px solid var(--station);
+  border-radius: var(--r-md); padding: 11px 13px; font-size: 12.5px; z-index: 15;
+}
+.causality-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  font-weight: 600; color: var(--viewport-ink); margin-bottom: 5px;
+}
+.close-vp-btn {
+  background: transparent; border: 1px solid var(--viewport-grid);
+  color: var(--viewport-ink); border-radius: var(--r-sm);
+  width: 26px; height: 26px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+
+.inline-tweak-bar {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding: 8px 14px; margin: 0 4px 8px;
+  background: var(--viewport-soft); border: 1px solid var(--viewport-grid);
+  border-radius: var(--r-md); font-size: 12px;
+}
+.tweak-item { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 170px; }
+.tweak-item input[type="range"] { flex: 1; accent-color: var(--station); }
+
+.clean-sheet { width: min(680px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.clean-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.clean-table th, .clean-table td {
+  padding: 8px 10px; border-bottom: 1px solid var(--viewport-grid);
+  text-align: left; color: var(--viewport-ink);
+}
+.clean-table th {
+  font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--viewport-mute); font-weight: 600;
+}
+.clean-table td.num, .clean-table th.num {
+  text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+}
+
+.vp-bottom-bar {
+  min-height: 38px; padding: 4px 16px;
+  border-top: 1px solid var(--viewport-grid); background: var(--viewport);
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  flex-wrap: wrap; flex-shrink: 0;
+}
+.scrubber-group {
+  display: flex; align-items: center; gap: 6px; font-size: 12px;
+  color: var(--viewport-mute); min-width: 240px; flex: 1; max-width: 360px;
+}
+.scrubber-group input[type="range"] { flex: 1; accent-color: var(--station); cursor: pointer; }
+.readout-row { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.metric-btn {
+  background: transparent; border: 0; padding: 2px 4px; min-height: 26px;
+  cursor: pointer; display: inline-flex; align-items: baseline; gap: 6px;
+  color: var(--viewport-ink); border-bottom: 1px dotted var(--viewport-grid);
+}
+.metric-btn:hover { border-bottom-color: var(--station); }
+.m-lbl { font-size: 11.5px; color: var(--viewport-mute); }
+.m-val { font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; }
+
+/* ==========================================================================
+   Complementary 7-Area Manual Workbench View
+   ========================================================================== */
+.manual-workbench {
+  flex: 1; min-height: 0; display: none;
+  grid-template-columns: 72px 1fr 270px; overflow: hidden;
+}
+.studio-window[data-workspace="manual"] .studio-split { display: none; }
+.studio-window[data-workspace="manual"] .manual-workbench { display: grid; }
+.mw-rail {
+  background: var(--surface); border-right: 1px solid var(--hairline);
+  padding: 10px 6px; display: flex; flex-direction: column; gap: 4px;
+}
+.mw-area-btn {
+  background: transparent; border: 0; border-radius: var(--r-sm);
+  padding: 7px 4px; min-height: 30px; font-size: 11px; color: var(--ink-mute); cursor: pointer;
+}
+.mw-area-btn.active { background: var(--selection); color: var(--ink); font-weight: 600; }
+.mw-inspector {
+  background: var(--surface); border-left: 1px solid var(--hairline);
+  padding: 14px; display: flex; flex-direction: column; gap: 12px; font-size: 12.5px;
+}
+.mw-field { display: flex; flex-direction: column; gap: 4px; }
+.mw-field label { display: flex; justify-content: space-between; color: var(--ink-mute); font-size: 12px; }
+
+/* ==========================================================================
+   Hoverable + Escape-Dismissible Precision Tooltip (WCAG 2.2 SC 1.4.13) & Modals
+   ========================================================================== */
+.precision-tooltip {
+  position: fixed; z-index: 100; max-width: 315px;
+  background: var(--surface); color: var(--ink);
+  border: 1px solid var(--control-line); border-radius: var(--r-md);
+  padding: 9px 11px; font-size: 12px; line-height: 1.45;
+  pointer-events: auto; display: none;
+}
+.precision-tooltip.visible { display: block; }
+.tt-title { font-weight: 600; margin-bottom: 2px; color: var(--ink); }
+.tt-sub { color: var(--ink-mute); font-size: 11.5px; }
+
+.modal-backdrop {
+  position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55);
+  display: none; align-items: center; justify-content: center; z-index: 60; padding: 20px;
+}
+.modal-backdrop.open { display: flex; }
+.modal-sheet {
+  width: min(540px, 100%); background: var(--surface); color: var(--ink);
+  border: 1px solid var(--control-line); border-radius: var(--r-md); padding: 18px 20px;
+}
+.modal-pre {
+  background: var(--viewport); color: var(--viewport-ink);
+  border: 1px solid var(--hairline); border-radius: var(--r-sm);
+  padding: 10px 12px; font-family: var(--font-mono); font-size: 11.5px;
+  max-height: 200px; overflow: auto; white-space: pre-wrap; margin: 10px 0;
+}
+.key-input {
+  width: 100%; background: var(--bg); color: var(--ink);
+  border: 1px solid var(--control-line); border-radius: var(--r-sm);
+  padding: 7px 10px; height: 34px; font-family: var(--font-mono); margin: 10px 0;
+}
+
+@media (max-width: 880px) {
+  .studio-split { grid-template-columns: 1fr; grid-template-rows: 46% 54%; }
+  .cli-plane { border-right: 0; border-bottom: 1px solid var(--hairline); }
+  .manual-workbench { grid-template-columns: 60px 1fr; }
+  .mw-inspector { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="page-root">
+
+  <!-- REVIEW HARNESS (Review Chrome Only — Outside .studio-window) -->
+  <aside class="review-harness" aria-label="UI Design Review Harness">
+    <div class="rh-group">
+      <span class="rh-tag">HARNESS</span>
+      <label>State
+        <select id="rh-state" onchange="applyHarnessState(this.value)">
+          <option value="flow-ready" selected>5. Flow Diagnostics (Default)</option>
+          <option value="clarifying">1. Clarifying Intent (1-Q Focus)</option>
+          <option value="candidate">2. Foil &amp; Inline Tweak</option>
+          <option value="sim-confirm">3. OpenFOAM Confirm</option>
+          <option value="streaming">4. Live In-Situ Streaming</option>
+          <option value="empty">6. Empty / First-Run</option>
+          <option value="offline">7. Offline (No API Key)</option>
+          <option value="refused">8. Refused Bound &amp; Withheld Output</option>
+          <option value="overflow">9. Overflow Extremes (1024px / Long IDs)</option>
+        </select>
+      </label>
+      <label>Viewport
+        <select id="rh-vp" onchange="setViewport(this.value)">
+          <option value="fluid" selected>Full Window</option>
+          <option value="1440">1440 &times; 860</option>
+          <option value="1280">1280 &times; 780</option>
+          <option value="1024">1024 &times; 700</option>
+        </select>
+      </label>
+      <label>Theme
+        <select id="rh-theme" onchange="setTheme(this.value)">
+          <option value="dark" selected>Dark</option>
+          <option value="light">Light</option>
+          <option value="contrast">High-Contrast</option>
+        </select>
+      </label>
+      <label class="rh-chk"><input type="checkbox" id="rh-motion" onchange="setReducedMotion(this.checked)"> Reduced motion</label>
+    </div>
+    <div class="rh-group">
+      <button id="audit-pill" class="audit-pill" onclick="showAuditReport()" title="Run live WCAG 2.2 AA contrast, frame-box, overflow, and copy hygiene self-audit">AA &amp; Craft PASS</button>
+    </div>
+  </aside>
+
+  <!-- PRODUCT WINDOW -->
+  <div class="frame-stage">
+    <div id="studio-window" class="studio-window" data-vp="fluid" data-workspace="studio">
+
+      <!-- 44 px Top Precision Toolbar: 3 Quiet Clusters, Zero Redundant Nav Row -->
+      <header class="top-toolbar">
+        <div class="tb-cluster">
+          <button id="project-pill" class="quiet-btn project-pill"
+            data-tt-title="Project · Wave-920"
+            data-tt-body="Revision r3 · Surface hash 8f4c1a · Saved locally (.cfdw.json) · Single geometric authority shared by Studio and Manual Workbench."
+            onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">
+            <span id="project-name">Wave-920</span>
+            <span class="rev-tag" id="rev-label">r3</span>
+          </button>
+          <button id="btn-undo" class="quiet-btn mono" onclick="undoMutation()" disabled
+            aria-label="Undo last edit"
+            data-tt-title="Undo (Ctrl+Z)"
+            data-tt-body="Reverts one atomic revision across Studio commands and Manual Workbench edits."
+            onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">&#8630;</button>
+          <button id="btn-redo" class="quiet-btn mono" onclick="redoMutation()" disabled
+            aria-label="Redo edit"
+            data-tt-title="Redo (Ctrl+Y)"
+            data-tt-body="Re-applies the last reverted geometry revision."
+            onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">&#8631;</button>
+        </div>
+
+        <!-- Single Quiet Proof Summary Indicator (Stage Dots Live Directly on the Lens Tabs) -->
+        <button id="proof-summary-btn" class="status-summary-pill" onclick="setLens('verdict')"
+          data-tt-title="Workflow Gates · 5 of 5 Settled"
+          data-tt-body="1. Targets settled · 2. Geometry &amp; 1D beam checked · 3. Simulation setup checked · 4. OpenFOAM mesh &amp; residual gates met · 5. Flow bundle grounded."
+          onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">
+          <span class="dot met" id="summary-dot"></span>
+          <span id="summary-text">All 5 proof gates settled</span>
+        </button>
+
+        <!-- Workspace Switch (Ctrl+\) & Settings -->
+        <div class="tb-cluster">
+          <div class="seg-pill" role="group" aria-label="Workspace mode">
+            <button id="ws-studio" class="seg-opt active" onclick="setWorkspace('studio')"
+              data-tt-title="Studio Workspace (Ctrl+\)"
+              data-tt-body="Primary CLI stream paired with the single-focus visual &amp; flow side pane."
+              onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">Studio</button>
+            <button id="ws-manual" class="seg-opt" onclick="setWorkspace('manual')"
+              data-tt-title="Manual Workbench (Ctrl+\)"
+              data-tt-body="Complementary 7-area CAD/Sweep/Export layout for direct B-spline tweaks over the same live model."
+              onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">Manual Workbench</button>
+          </div>
+          <button id="btn-settings" class="quiet-btn mono" onclick="openKeyModal(this)"
+            aria-label="Model API key and solver settings"
+            data-tt-title="Model Endpoint &amp; WSL2 Settings"
+            data-tt-body="Configure local OS-stored API key or inspect WSL2 OpenFOAM v2512 readiness."
+            onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">&#9881;</button>
+          <button id="btn-pane" class="quiet-btn mono" onclick="toggleMaximizePane()"
+            aria-label="Toggle full-width side viewport"
+            data-tt-title="Expand / Restore Side Viewport"
+            data-tt-body="Collapse the CLI stream temporarily for full-window flow or geometry inspection."
+            onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">&#9707;</button>
+        </div>
+      </header>
+
+      <!-- PRIMARY STUDIO SPLIT -->
+      <main id="studio-split" class="studio-split">
+
+        <!-- Left Plane: Continuous Borderless CLI Stream -->
+        <section class="cli-plane" aria-label="CFD Studio Command Stream">
+          <div id="cli-scroll" class="cli-scroll" aria-live="polite"></div>
+
+          <div class="cli-composer">
+            <div id="suggestion-row" class="suggestion-row" aria-label="Suggested commands"></div>
+
+            <div id="cmd-palette" class="cmd-palette" role="menu" aria-label="Slash commands">
+              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/edit washout -1.8')"><span class="cmd-verb">/edit washout -1.8</span><span class="cmd-hint">Ease outer tip washout to clear trailing-edge reversal</span></button>
+              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/edit area 855')"><span class="cmd-verb">/edit area 855</span><span class="cmd-hint">Expand wing area to 855.0 cm2 for earlier 10.7 kn takeoff</span></button>
+              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/edit tc 11.6')"><span class="cmd-verb">/edit tc 11.6</span><span class="cmd-hint">Increase root thickness to 11.6% for stiffer bending EI</span></button>
+              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/edit tip 26')"><span class="cmd-verb">/edit tip 26</span><span class="cmd-hint">Round leading tip corner to 26.0 mm</span></button>
+              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/slice 0.91')"><span class="cmd-verb">/slice 0.91</span><span class="cmd-hint">Move 3D section slice plane to outer tip station (eta = +0.91)</span></button>
+              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/tweak')"><span class="cmd-verb">/tweak</span><span class="cmd-hint">Toggle inline precision handles on the Foil viewport</span></button>
+              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/solve')"><span class="cmd-verb">/solve</span><span class="cmd-hint">Review or launch WSL2 OpenFOAM verification</span></button>
+              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/flow')"><span class="cmd-verb">/flow</span><span class="cmd-hint">Focus native 3D Flow Diagnostics side pane</span></button>
+              <button class="cmd-row" role="menuitem" onclick="runQuickCmd('/undo')"><span class="cmd-verb">/undo</span><span class="cmd-hint">Undo last CLI or Manual Workbench edit</span></button>
+            </div>
+
+            <div class="input-shell">
+              <span class="prompt-glyph">&rsaquo;</span>
+              <input id="cli-input" class="cli-input" type="text"
+                placeholder="Describe a change or type / for commands…"
+                aria-label="Command or design instruction"
+                oninput="onComposerInput(this.value)"
+                onkeydown="onComposerKey(event)">
+              <button id="btn-preview-prompt" class="quiet-btn" onclick="openPayloadModal(this)"
+                aria-label="Preview outgoing prompt"
+                data-tt-title="Preview Outgoing Prompt"
+                data-tt-body="Inspect the exact redacted UTF-8 text, byte count, and SHA-256 digest before sending to your model endpoint."
+                onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">&#9673;</button>
+              <button class="run-btn" onclick="submitCli()">Run</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right Plane: Single-Focus Scientific Side Pane -->
+        <section class="side-pane vp-surface" aria-label="Visual and Flow Side Viewport">
+          <div class="vp-top-overlay">
+            <div class="vp-seg" role="tablist" aria-label="Side viewport lens" onkeydown="onLensTabKey(event)">
+              <button class="vp-tab" id="lens-foil" role="tab" aria-selected="false" tabindex="-1" onclick="setLens('foil')"><span class="dot met" id="ldot-foil"></span><span>Foil</span></button>
+              <button class="vp-tab" id="lens-polars" role="tab" aria-selected="false" tabindex="-1" onclick="setLens('polars')"><span class="dot met" id="ldot-polars"></span><span>Polars</span></button>
+              <button class="vp-tab" id="lens-sim" role="tab" aria-selected="false" tabindex="-1" onclick="setLens('sim')"><span class="dot met" id="ldot-sim"></span><span>Sim</span></button>
+              <button class="vp-tab active" id="lens-flow" role="tab" aria-selected="true" tabindex="0" onclick="setLens('flow')"><span class="dot met" id="ldot-flow"></span><span>Flow</span></button>
+              <button class="vp-tab" id="lens-verdict" role="tab" aria-selected="false" tabindex="-1" onclick="setLens('verdict')"><span class="dot met" id="ldot-verdict"></span><span>Verdict</span></button>
+            </div>
+            <div id="vp-tools" class="vp-tools"></div>
+          </div>
+
+          <div id="vp-stage" class="vp-stage"></div>
+
+          <footer class="vp-bottom-bar">
+            <div class="scrubber-group" id="scrubber-box">
+              <label for="eta-slider" class="mono" style="color:var(--station); font-weight:600;">Slice &eta;</label>
+              <button type="button" class="slice-step-btn" onclick="setSliceEta(app.eta - 0.06)"
+                aria-label="Step slice toward port tip (key [)"
+                data-tt-title="Step Slice Port ([)" data-tt-body="Moves the 3D cutting plane 0.06 toward the port wingtip. You can also drag the Slice pill directly on the 3D cutting plane."
+                onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">[</button>
+              <input id="eta-slider" type="range" min="-0.96" max="0.96" step="0.02" value="0.28"
+                aria-label="3D section slice spanwise position"
+                oninput="setSliceEta(+this.value)">
+              <button type="button" class="slice-step-btn" onclick="setSliceEta(app.eta + 0.06)"
+                aria-label="Step slice toward starboard tip (key ])"
+                data-tt-title="Step Slice Starboard (])" data-tt-body="Moves the 3D cutting plane 0.06 toward the starboard wingtip. Press 0 on canvas to center at root."
+                onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">]</button>
+              <span id="eta-val" class="mono" style="color:var(--viewport-ink); min-width:96px;">+0.28 (+129 mm)</span>
+            </div>
+            <div id="readout-row" class="readout-row"></div>
+          </footer>
+        </section>
+
+      </main>
+
+      <!-- COMPLEMENTARY 7-AREA MANUAL WORKBENCH -->
+      <section class="manual-workbench" aria-label="Complementary 7-Area Manual Workbench">
+        <nav class="mw-rail" aria-label="Manual Workbench Areas">
+          <button class="mw-area-btn">Setup</button>
+          <button class="mw-area-btn active">CAD</button>
+          <button class="mw-area-btn">Analysis</button>
+          <button class="mw-area-btn">Sweeps</button>
+          <button class="mw-area-btn">Run</button>
+          <button class="mw-area-btn">Results</button>
+          <button class="mw-area-btn">Export</button>
+        </nav>
+        <div class="side-pane vp-surface" style="padding:16px;">
+          <div style="margin-bottom:8px;">
+            <span class="mono" style="font-size:12.5px; color:var(--viewport-mute);">Manual CAD Precision Canvas · Shared Revision <span id="mw-rev">r3</span></span>
+          </div>
+          <canvas id="mw-canvas" class="main-canvas" aria-label="Manual CAD B-spline planform canvas"></canvas>
+        </div>
+        <aside class="mw-inspector">
+          <div style="font-weight:600;">Direct B-Spline &amp; Corner Tweaks</div>
+          <div style="color:var(--ink-mute); font-size:12px;">Edits mutate the shared model and record a 1-line receipt in the Studio stream. Toggle Studio in the top bar (or press Ctrl+\).</div>
+          <div class="mw-field">
+            <label for="mw-span"><span>Span</span><span class="mono" id="mw-span-lbl">920.0 mm</span></label>
+            <input type="range" min="800" max="1020" step="5" id="mw-span" onchange="applyManualTweak({spanMm:+this.value}, 'Span '+this.value+'.0 mm')">
+          </div>
+          <div class="mw-field">
+            <label for="mw-tc"><span>Root t/c</span><span class="mono" id="mw-tc-lbl">11.2%</span></label>
+            <input type="range" min="8.8" max="13.4" step="0.2" id="mw-tc" onchange="applyManualTweak({rootTc:+this.value}, 'Root t/c '+Number(this.value).toFixed(1)+'%')">
+          </div>
+          <div class="mw-field">
+            <label for="mw-tip"><span>Leading tip corner</span><span class="mono" id="mw-tip-lbl">22.0 mm</span></label>
+            <input type="range" min="8" max="36" step="2" id="mw-tip" onchange="applyManualTweak({tipCornerMm:+this.value}, 'Tip corner '+this.value+'.0 mm')">
+          </div>
+          <div class="mw-field">
+            <label for="mw-wash"><span>Tip washout</span><span class="mono" id="mw-wash-lbl">-1.2&deg;</span></label>
+            <input type="range" min="-3.0" max="0.5" step="0.2" id="mw-wash" onchange="applyManualTweak({washoutDeg:+this.value}, 'Tip washout '+Number(this.value).toFixed(1)+' deg')">
+          </div>
+        </aside>
+      </section>
+
+      <!-- Outgoing Prompt Redaction Preview Modal -->
+      <div id="payload-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pm-title"
+        onclick="if(event.target===this)closePayloadModal()">
+        <div class="modal-sheet">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong id="pm-title">Outgoing Prompt Preview (Redacted)</strong>
+            <button id="pm-close-x" class="quiet-btn" onclick="closePayloadModal()" aria-label="Close prompt preview">&times;</button>
+          </div>
+          <p style="margin:6px 0 0; font-size:12.5px; color:var(--ink-mute);">
+            Single configured endpoint · 1,412 / 32,768 UTF-8 bytes · SHA-256 <code class="mono">e3b0c442…98fc1c14</code> · Zero local file paths or OS usernames included.
+          </p>
+          <pre class="modal-pre">{
+  "intent": "candidate_refinement",
+  "base_revision": "r3",
+  "surface_hash": "8f4c1a",
+  "solver_context": {
+    "span_mm": 920.0,
+    "area_cm2": 830.0,
+    "ar": 10.20,
+    "vcrit_25kn": 27.6,
+    "beam_deflection_1g_pct": 1.03
+  },
+  "user_input": "&lt;&lt;&lt;QUOTED_USER_TEXT\nEase outer tip washout to reduce trailing-edge shear reversal\nQUOTED_USER_TEXT&gt;&gt;&gt;"
+}</pre>
+          <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <button class="quiet-btn" onclick="closePayloadModal()">Close</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- API Key Configuration Modal (Resolves Offline Recovery Path) -->
+      <div id="key-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="km-title"
+        onclick="if(event.target===this)closeKeyModal()">
+        <div class="modal-sheet">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong id="km-title">Configure Model Endpoint Key</strong>
+            <button id="km-close-x" class="quiet-btn" onclick="closeKeyModal()" aria-label="Close API key settings">&times;</button>
+          </div>
+          <p style="margin:6px 0 0; font-size:12.5px; color:var(--ink-mute);">
+            Stored locally in Windows Credential Manager (DPAPI). Never written to project files or logs.
+          </p>
+          <label for="key-field" style="display:block; margin-top:10px; font-size:12px; color:var(--ink-mute);">Single Endpoint API Key</label>
+          <input id="key-field" class="key-input" type="password" value="sk-local-demo-key" aria-label="Single endpoint API key">
+          <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <button class="quiet-btn" onclick="closeKeyModal()">Cancel</button>
+            <button class="run-btn" onclick="saveApiKey()">Save Key &amp; Enable Assistant</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Hoverable + Focus-Bound Precision Tooltip (WCAG 2.2 SC 1.4.13) -->
+  <div id="precision-tooltip" class="precision-tooltip" role="tooltip"
+    onmouseenter="cancelHideTip()" onmouseleave="hideTip()">
+    <div id="tt-title" class="tt-title"></div>
+    <div id="tt-sub" class="tt-sub"></div>
+  </div>
+
+</div>
+
+<script>
+const ITTC = {
+  rho: 1026.02, nu: 1.1892e-6, pv: 1671.0, patm: 101325.0, g: 9.80665, kn: 0.514444,
+  W: 1050.0, hRef: 0.45
+};
+ITTC.dp = ITTC.patm + ITTC.rho * ITTC.g * ITTC.hRef - ITTC.pv;
+ITTC.sigma25 = ITTC.dp / (0.5 * ITTC.rho * Math.pow(25 * ITTC.kn, 2)); // 1.228
+
+const prefersReduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const app = {
+  state: 'flow-ready',
+  workspace: 'studio',
+  lens: 'flow',
+  maximizedPane: false,
+  reducedMotion: prefersReduced,
+  offline: false,
+  inlineHandles: false,
+  showInsetCut: true,
+  tableMode: false,
+  diffMode: false,
+  flowPreset: 'suction', // suction | shear | wake
+  selectedHotspot: null,
+  eta: 0.28,
+  sliceHover: false,
+  sliceDragging: false,
+  _sliceHit: null,
+  streamIter: 680,
+  paletteIdx: -1,
+  projectName: 'Wave-920',
+  cam: { preset: 'iso', yaw: -38, pitch: 28, zoom: 1.08 },
+  foil: {
+    rev: 3,
+    spanMm: 920.0,
+    areaCm2: 830.0,
+    rootTc: 11.2,
+    tipCornerMm: 22.0,
+    washoutDeg: -1.2,
+    laminateGpa: 135
+  },
+  undoStack: [],
+  redoStack: [],
+  cfdStale: false,
+  openReceipts: {},
+  extraEvents: []
+};
+
+if (prefersReduced) {
+  document.documentElement.setAttribute('data-reduced-motion', 'true');
+  document.getElementById('rh-motion').checked = true;
+}
+
+function solveMetrics(f) {
+  const b = f.spanMm / 1000;
+  const S = f.areaCm2 / 10000;
+  const ar = (b * b) / S;
+  const cRoot = (S / b) * 1.286;
+  const hRoot = (f.rootTc / 100) * cRoot;
+  const iSolid = 0.0394 * cRoot * Math.pow(hRoot, 3);
+  const ei = (f.laminateGpa * 1e9) * iSolid;
+  const wLoad = ITTC.W / b;
+  const defM = (wLoad * Math.pow(b / 2, 4)) / (8 * ei);
+  const defPct = (defM / (b / 2)) * 100;
+  const tipTwistDeg = -0.42 * (defPct / 1.03);
+  const hc = ITTC.hRef / cRoot;
+  const frH = (25 * ITTC.kn) / Math.sqrt(ITTC.g * ITTC.hRef);
+
+  const localNegCp = Math.max(0.78, 0.96 + (f.rootTc - 11.2) * 0.04 + (f.washoutDeg + 1.2) * 0.03);
+  const cfdNegCp = localNegCp + 0.05;
+  const vCritCfd = Math.sqrt((2 * ITTC.dp) / (ITTC.rho * cfdNegCp)) / ITTC.kn;
+  const vCritLoc = Math.sqrt((2 * ITTC.dp) / (ITTC.rho * localNegCp)) / ITTC.kn;
+  const ldLoc = 25.4 + (ar - 10.2) * 1.1 - (f.rootTc - 11.2) * 0.6;
+  const ldCfd = ldLoc - 1.6;
+  const takeoffKn = Math.sqrt(ITTC.W / (0.5 * ITTC.rho * S * 0.785)) / ITTC.kn;
+  const takeoffMet = takeoffKn <= 10.80;
+  const sepCleared = f.washoutDeg <= -1.6 || f.tipCornerMm >= 25;
+
+  const key = `${f.spanMm}|${f.areaCm2}|${f.rootTc.toFixed(1)}|${f.tipCornerMm}|${f.washoutDeg.toFixed(1)}`;
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+  const hash = (h >>> 0).toString(16).padStart(6, '0').slice(0, 6);
+
+  return { ar, cRootMm: cRoot * 1000, ei, defPct, tipTwistDeg, hc, frH, localNegCp, cfdNegCp, vCritCfd, vCritLoc, ldLoc, ldCfd, takeoffKn, takeoffMet, sepCleared, hash };
+}
+
+function commitFoilMutation(patch, summaryText, sourceKind) {
+  app.undoStack.push(JSON.parse(JSON.stringify(app.foil)));
+  app.redoStack = [];
+  Object.assign(app.foil, patch);
+  app.foil.rev += 1;
+  app.cfdStale = true;
+  app.selectedHotspot = null;
+  const m = solveMetrics(app.foil);
+  app.extraEvents.push({
+    id: 'ev-' + Date.now() + Math.random(),
+    summary: `${sourceKind} · r${app.foil.rev} · ${summaryText} · Flex ${m.defPct.toFixed(2)}% · Local V_crit ${m.vCritLoc.toFixed(1)} kn`,
+    detail: `Foil hash ${m.hash} · Span ${app.foil.spanMm.toFixed(1)} mm · AR ${m.ar.toFixed(2)} · Root t/c ${app.foil.rootTc.toFixed(1)}% · Tip corner ${app.foil.tipCornerMm.toFixed(1)} mm · Washout ${app.foil.washoutDeg.toFixed(1)} deg\nOpenFOAM run r3 marked out of date — run /solve to re-verify.`
+  });
+  renderStudio();
+}
+
+function undoMutation() {
+  if (!app.undoStack.length) return;
+  app.redoStack.push(JSON.parse(JSON.stringify(app.foil)));
+  app.foil = app.undoStack.pop();
+  if (!app.undoStack.length) app.cfdStale = false;
+  app.extraEvents.push({
+    id: 'ev-undo-' + Date.now(),
+    summary: `Reverted to r${app.foil.rev} · Span ${app.foil.spanMm.toFixed(1)} mm · Root t/c ${app.foil.rootTc.toFixed(1)}%`,
+    detail: `Restored byte-identical FoilDSL 4.3 snapshot r${app.foil.rev}.`
+  });
+  renderStudio();
+}
+
+function redoMutation() {
+  if (!app.redoStack.length) return;
+  app.undoStack.push(JSON.parse(JSON.stringify(app.foil)));
+  app.foil = app.redoStack.pop();
+  app.cfdStale = true;
+  renderStudio();
+}
+
+/* ==========================================================================
+   Harness, Global Keyboard Shortcuts (Escape, Ctrl+\) & Tablist Arrows
+   ========================================================================== */
+function applyHarnessState(st) {
+  app.state = st;
+  app.offline = (st === 'offline');
+  app.selectedHotspot = null;
+  app.tableMode = false;
+  if (st === 'clarifying' || st === 'empty' || st === 'candidate' || st === 'refused') app.lens = 'foil';
+  else if (st === 'sim-confirm' || st === 'streaming') app.lens = 'sim';
+  else app.lens = 'flow';
+
+  if (st === 'overflow') {
+    setViewport('1024');
+    document.getElementById('rh-vp').value = '1024';
+    app.projectName = 'North-Shore-Outer-Reef-920mm-High-Stiffness-Downwind-Wave-Wing';
+  } else {
+    app.projectName = st === 'empty' ? 'Untitled-Foil' : 'Wave-920';
+  }
+  renderStudio();
+}
+
+function jumpStage(st) {
+  document.getElementById('rh-state').value = st;
+  applyHarnessState(st);
+}
+function setViewport(vp) {
+  document.getElementById('studio-window').setAttribute('data-vp', vp);
+  requestAnimationFrame(() => { renderSideCanvas(); renderManualCanvas(); runMechanicalAudit(); });
+}
+function setTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  requestAnimationFrame(() => { renderSideCanvas(); renderManualCanvas(); runMechanicalAudit(); });
+}
+function setReducedMotion(on) {
+  app.reducedMotion = on;
+  document.documentElement.setAttribute('data-reduced-motion', on ? 'true' : 'false');
+  renderStudio();
+}
+function setWorkspace(ws) {
+  app.workspace = ws;
+  document.getElementById('studio-window').setAttribute('data-workspace', ws);
+  document.getElementById('ws-studio').classList.toggle('active', ws === 'studio');
+  document.getElementById('ws-manual').classList.toggle('active', ws === 'manual');
+  if (ws === 'manual') { syncManualControls(); requestAnimationFrame(renderManualCanvas); }
+  else { requestAnimationFrame(renderSideCanvas); }
+}
+function toggleMaximizePane() {
+  app.maximizedPane = !app.maximizedPane;
+  document.getElementById('studio-split').classList.toggle('pane-maximized', app.maximizedPane);
+  requestAnimationFrame(renderSideCanvas);
+}
+function setLens(l) {
+  app.lens = l;
+  app.tableMode = false;
+  app.selectedHotspot = null;
+  renderStudio();
+}
+
+const LENS_ORDER = ['foil', 'polars', 'sim', 'flow', 'verdict'];
+function onLensTabKey(e) {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  e.preventDefault();
+  const idx = LENS_ORDER.indexOf(app.lens);
+  const next = LENS_ORDER[(idx + (e.key === 'ArrowRight' ? 1 : LENS_ORDER.length - 1)) % LENS_ORDER.length];
+  setLens(next);
+  document.getElementById('lens-' + next).focus();
+}
+
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
+    e.preventDefault();
+    setWorkspace(app.workspace === 'studio' ? 'manual' : 'studio');
+    return;
+  }
+  if (e.key === 'Escape') {
+    if (document.getElementById('payload-modal').classList.contains('open')) { closePayloadModal(); return; }
+    if (document.getElementById('key-modal').classList.contains('open')) { closeKeyModal(); return; }
+    if (document.getElementById('cmd-palette').classList.contains('open')) { closePalette(); return; }
+    if (app.selectedHotspot) { app.selectedHotspot = null; renderSidePane(); return; }
+    if (document.getElementById('precision-tooltip').classList.contains('visible')) { hideTip(); return; }
+  }
+});
+
+/* ==========================================================================
+   CLI Stream Renderer
+   ========================================================================== */
+function toggleReceipt(id) {
+  app.openReceipts[id] = !app.openReceipts[id];
+  renderCliStream();
+}
+
+function receiptHtml(id, summary, detail) {
+  const open = !!app.openReceipts[id];
+  return `
+    <div class="receipt-block ${open ? 'open' : ''}">
+      <button class="receipt-toggle" onclick="toggleReceipt('${id}')" aria-expanded="${open}">
+        <span class="receipt-chevron">&#9656;</span>
+        <span>${summary}</span>
+      </button>
+      <div class="receipt-detail">${detail.replace(/\n/g, '<br>')}</div>
+    </div>`;
+}
+
+function renderCliStream() {
+  const el = document.getElementById('cli-scroll');
+  const m = solveMetrics(app.foil);
+  const out = [];
+
+  if (app.state === 'empty') {
+    out.push(`
+      <div class="turn-prose" style="padding-left:0; margin-top:18px;">
+        <p style="font-size:16px; font-weight:600;">Start a hydrofoil design or simulation</p>
+        <p style="color:var(--ink-mute);">Describe riding goals, rider mass, stiffness targets, and speed floors in plain English, or run <code>/seed</code> to open a catalog baseline.</p>
+        <div>
+          <button class="inline-action-link" onclick="jumpStage('clarifying')">Wave wing · high stiffness · 25 kn floor</button>
+          <button class="inline-action-link" onclick="jumpStage('candidate'); runQuickCmd('/edit tc 11.4')">Downwind glide · 920 mm baseline</button>
+        </div>
+      </div>`);
+    el.innerHTML = out.join('');
+    renderSuggestions([]);
+    return;
+  }
+
+  out.push(`
+    <div class="turn-user">
+      <span class="prompt-glyph">&rsaquo;</span>
+      <span>Prioritize stiffness while creating a wave-riding foil focused on glide, low-end lift, and a 25-knot cavitation threshold for a 90 kg rider, span under 950 mm.</span>
+    </div>`);
+
+  if (app.state === 'clarifying') {
+    out.push(receiptHtml('rc-parse',
+      `Parsed targets · 90.0 kg rider (1,050 N) · 15 C seawater · sigma(25 kn) = 1.228`,
+      `Span cap <= 950.0 mm · Reference depth 0.45 m (defaulted) · Detected 1 thickness-stiffness tension.`));
+    out.push(`
+      <div class="focal-gate">
+        <div class="gate-kicker">Clarify Target · 1 of 1</div>
+        <div class="gate-question">How should we balance wing stiffness against 25-knot cavitation margin?</div>
+        <div class="gate-context">At 920 mm span, a thin 9.0% woven layup deflects 3.82% under 1g load (7.64% in a 2g wave drop). Moving to a unidirectional carbon spar at 11.2% root thickness cuts 1g deflection to 1.03% while keeping cavitation inception above 27.5 kn.</div>
+        <div class="gate-choices">
+          <button class="choice-btn" onclick="commitFoilMutation({rootTc:11.2, laminateGpa:135}, 'UD 135 GPa spar + 11.2% root t/c', 'Spec'); jumpStage('candidate');">
+            <span><strong>UD carbon spar (135 GPa) · 11.2% root t/c</strong> &mdash; 1.03% 1g flex, 28.3 kn local ceiling</span>
+            <span class="choice-tag">Suggested default</span>
+          </button>
+          <button class="choice-btn" onclick="commitFoilMutation({rootTc:12.2, laminateGpa:70}, 'Woven 70 GPa + 12.2% root t/c', 'Spec'); jumpStage('candidate');">
+            <span><strong>Woven carbon (70 GPa) · 12.2% root t/c</strong> &mdash; thicker root, tighter 25 kn margin</span>
+            <span class="choice-tag">1.48% flex</span>
+          </button>
+          <button class="choice-btn" onclick="commitFoilMutation({rootTc:9.4, laminateGpa:135}, 'Thin 9.4% root t/c', 'Spec'); jumpStage('candidate');">
+            <span><strong>Thin race profile · 9.4% root t/c</strong> &mdash; maximum speed margin, higher flex</span>
+            <span class="choice-tag">1.74% flex</span>
+          </button>
+        </div>
+      </div>`);
+    el.innerHTML = out.join('');
+    renderSuggestions([['Skip & mark assumed', () => jumpStage('candidate')]]);
+    return;
+  }
+
+  out.push(receiptHtml('rc-spec1',
+    `Targets settled · Span <= 950.0 mm · UD 135 GPa (+10 deg washout) · 25.0 kn floor`,
+    `Rider 90.0 kg + 17.0 kg board/kit (1,050 N) · 15 C seawater (rho 1026.02 kg/m3) · Depth 0.45 m · Sizing-only stiffness policy.`));
+
+  out.push(receiptHtml('rc-cand',
+    `Local hydro + 1D beam · r${app.foil.rev} · L/D ${m.ldLoc.toFixed(1)} · V_crit ${m.vCritLoc.toFixed(1)} kn · 1g flex ${m.defPct.toFixed(2)}%`,
+    `Span ${app.foil.spanMm.toFixed(1)} mm · Area ${app.foil.areaCm2.toFixed(1)} cm2 · AR ${m.ar.toFixed(2)} · EI ${m.ei.toFixed(0)} N*m2 · Tip twist ${m.tipTwistDeg.toFixed(2)} deg (sizing estimate only, not structural sign-off)\nDepth-to-chord h/c = ${m.hc.toFixed(2)} < 5 (Fr_h = ${m.frH.toFixed(2)}): deep-water local model does not include free-surface wave drag.`));
+
+  if (app.state === 'candidate') {
+    out.push(`
+      <div class="turn-prose">
+        <p>Candidate <strong>r${app.foil.rev}</strong> meets your 25.0 kn cavitation screen (local inception <strong>${m.vCritLoc.toFixed(1)} kn</strong>) and holds 1g tip deflection to <strong>${m.defPct.toFixed(2)}%</strong> semispan with nose-down washout coupling (<strong>${m.tipTwistDeg.toFixed(2)}&deg;</strong>).</p>
+        <div>
+          <button class="inline-action-link" onclick="app.inlineHandles=!app.inlineHandles; renderStudio();">${app.inlineHandles ? 'Hide inline handles' : 'Show inline handles'}</button>
+          <button class="inline-action-link" onclick="jumpStage('sim-confirm')">Verify in OpenFOAM &rarr;</button>
+        </div>
+      </div>`);
+  }
+
+  if (app.state === 'refused') {
+    out.push(`
+      <div class="turn-user"><span class="prompt-glyph">&rsaquo;</span><span>/edit tip 95</span></div>
+      <div class="focal-gate err-gate">
+        <div class="gate-kicker">Geometry Bound Refused · r${app.foil.rev} Unchanged</div>
+        <div class="gate-question">Leading tip corner radius 95.0 mm exceeds available tip chord</div>
+        <div class="gate-context">At 920.0 mm span, the largest leading corner radius that preserves the 5.00 mm minimum flat tip edge is <strong>42.4 mm</strong>. Also withheld one ungrounded assistant sentence that cited an uncomputed stall angle.</div>
+        <div>
+          <button class="inline-action-link" onclick="commitFoilMutation({tipCornerMm:34}, 'Tip corner 34.0 mm (feasible)', 'Repair'); jumpStage('candidate');">Use feasible 34.0 mm</button>
+          <button class="inline-action-link" onclick="jumpStage('candidate')">Keep ${app.foil.tipCornerMm.toFixed(1)} mm</button>
+        </div>
+      </div>`);
+  }
+
+  if (app.state === 'sim-confirm') {
+    out.push(`
+      <div class="turn-user"><span class="prompt-glyph">&rsaquo;</span><span>Check steep wave drop cavitation at 25 knots and bottom-turn glide at 15 knots</span></div>
+      <div class="focal-gate">
+        <div class="gate-kicker">Confirm OpenFOAM Run · WSL2 OpenFOAM v2512</div>
+        <div class="gate-question">Run 2-point steady RANS verification on Wave-920 r${app.foil.rev}?</div>
+        <div class="gate-context">Point 1: <strong>25.0 kn</strong> steep drop (1,050 N trim, 0.45 m depth) · Point 2: <strong>15.0 kn</strong> bottom-turn carve. Structured 1.84M-cell mesh, k-omega SST, wall y+ &le; 1.0, CPU GAMG solver arm. Estimated <strong>~18 min</strong> · <strong>420 MB</strong> local disk.</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="run-btn" onclick="app.cfdStale=false; app.streamIter=240; jumpStage('streaming');">Start Simulation</button>
+          <button class="quiet-btn" style="border-color:var(--hairline);" onclick="jumpStage('candidate')">Adjust Foil First</button>
+        </div>
+      </div>`);
+  }
+
+  if (app.state === 'streaming') {
+    out.push(`
+      <div class="focal-gate warn-gate">
+        <div class="gate-kicker">WSL2 OpenFOAM v2512 · Live In-Situ Stream</div>
+        <div class="gate-question">Point 1 of 2 (25.0 kn steep drop) &mdash; Iteration ${app.streamIter} / 2,000</div>
+        <div class="gate-context">Mesh checks passed (1.84M cells, max non-orthogonality 41.2&deg;). Force coefficients and surface pressure snapshots are streaming live; results remain provisional until residual and force-band criteria settle.</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="inline-action-link" onclick="app.streamIter=1240; jumpStage('flow-ready');">Skip to Completed Run &rarr;</button>
+          <button class="inline-action-link" onclick="jumpStage('candidate')">Stop Run (Clean WSL2 Exit)</button>
+        </div>
+      </div>`);
+  }
+
+  if (app.state === 'flow-ready' || app.state === 'offline' || app.state === 'overflow') {
+    out.push(receiptHtml('rc-cfd',
+      `OpenFOAM v2512 · 2 points settled (iter 1,240) · y+ p95 0.78 · 28 MB flow bundle`,
+      `Point 1 (25.0 kn): Cl 0.149, Cd 0.0091, -Cp_min 1.01 (V_crit 27.6 kn vs local ${m.vCritLoc.toFixed(1)} kn, delta ${(27.6 - m.vCritLoc).toFixed(1)} kn)\nPoint 2 (15.0 kn): L/D ${m.ldCfd.toFixed(1)} vs local VLM ${m.ldLoc.toFixed(1)} (delta -1.6; tiers never averaged).`));
+
+    if (app.offline) {
+      out.push(`
+        <div class="focal-gate warn-gate">
+          <div class="gate-kicker">Offline Mode · Local Engines Active</div>
+          <div class="gate-question">No model API key configured</div>
+          <div class="gate-context">Deterministic slash commands (<code>/edit</code>, <code>/tweak</code>, <code>/solve</code>, <code>/flow</code>, <code>/undo</code>), WSL2 OpenFOAM runs, and Manual Workbench edits work 100% offline with zero network traffic.</div>
+          <div>
+            <button id="btn-cfg-key-inline" class="inline-action-link" onclick="openKeyModal(this)">Configure API key</button>
+            <button class="inline-action-link" onclick="runQuickCmd('/edit tip 26')">Run local /edit tip 26</button>
+          </div>
+        </div>`);
+    } else {
+      out.push(buildNarrativeAssessmentHtml(m, false));
+    }
+  }
+
+  for (const ev of app.extraEvents.slice(-5)) {
+    out.push(receiptHtml(ev.id, ev.summary, ev.detail));
+  }
+
+  el.innerHTML = out.join('');
+  el.scrollTop = el.scrollHeight;
+
+  const sugs = app.state === 'clarifying'
+    ? [['Accept UD 135 GPa + 11.2% t/c', () => { commitFoilMutation({rootTc:11.2, laminateGpa:135}, 'UD 135 GPa + 11.2% t/c', 'Spec'); jumpStage('candidate'); }]]
+    : app.state === 'candidate'
+    ? [['/edit tc 11.6', () => runQuickCmd('/edit tc 11.6')], ['/edit tip 26', () => runQuickCmd('/edit tip 26')], ['Verify in OpenFOAM', () => jumpStage('sim-confirm')]]
+    : [['Ease tip washout -1.8 deg', () => runQuickCmd('/edit washout -1.8')], ['Compare r2 vs r' + app.foil.rev, () => { setLens('flow'); app.diffMode = !app.diffMode; renderStudio(); }], ['Round tip corner 26 mm', () => runQuickCmd('/edit tip 26')]];
+  renderSuggestions(sugs);
+}
+
+function buildNarrativeAssessmentHtml(m, inViewport) {
+  const wrapStyle = inViewport ? 'padding-left:0; max-width:68ch; color:var(--viewport-ink);' : '';
+  const muteVar = inViewport ? 'var(--viewport-mute)' : 'var(--ink-mute)';
+  const tipGapText = m.sepCleared
+    ? `<li class="narr-item met"><strong>&#10003; Outer-tip boundary layer (Goal met after washout tweak):</strong> <em>Qualitatively</em>, easing tip washout to <code>${app.foil.washoutDeg.toFixed(1)}&deg;</code> unloads the outer trailing edge for clean release in powered cutbacks. <em>Quantitatively</em>, outer-tip wall shear stays positive (<code>Cf,x = +0.0006 &gt; 0</code> across <code>&eta; = 0.89..0.95</code>; run <code>/solve</code> to confirm on <code>r${app.foil.rev}</code>).</li>`
+    : `<li class="narr-item gap"><strong>&#10005; Outer-tip flow attachment (Does not yet meet clean-tip goal):</strong> <em>Qualitatively</em>, pushing steep drops at <code>25.0 kn</code> overloads the outer tip trailing edge, adding parasitic tip drag and softening roll snap in hard cutbacks. <em>Quantitatively</em>, 3D OpenFOAM wall shear shows a <strong><code>Cf,x = &minus;0.0014</code></strong> reversal pocket across <strong><code>&eta; = 0.89..0.95</code></strong> (pin <strong>2</strong> on the 3D wing).</li>`;
+
+  const takeoffText = m.takeoffMet
+    ? `<li class="narr-item met"><strong>&#10003; Low-end takeoff pop (Goal met):</strong> <em>Qualitatively</em>, <code>${app.foil.areaCm2.toFixed(0)} cm&sup2;</code> surface area lifts onto foil briskly in light swell lulls. <em>Quantitatively</em>, constant-load takeoff speed is <strong><code>${m.takeoffKn.toFixed(1)} kn</code></strong> at <code>CL = 0.785</code> (inside the <code>&le; 10.8 kn</code> target).</li>`
+    : `<li class="narr-item gap"><strong>&#9651; Low-end takeoff speed (0.1 kn slower than target):</strong> <em>Qualitatively</em>, pump-up onto foil feels slightly firm in marginal lull conditions before locking into high-speed glide. <em>Quantitatively</em>, constant-load takeoff requires <strong><code>${m.takeoffKn.toFixed(1)} kn</code></strong> at <code>${app.foil.areaCm2.toFixed(0)} cm&sup2;</code> area &mdash; <strong><code>+${(m.takeoffKn - 10.8).toFixed(1)} kn</code> above</strong> the <code>&le; 10.8 kn</code> target.</li>`;
+
+  const act1 = !m.sepCleared
+    ? `<div class="narr-act-row"><strong>1 · Clear outer-tip trailing-edge reversal</strong> &mdash; ease tip washout from <code>${app.foil.washoutDeg.toFixed(1)}&deg; &rarr; &minus;1.8&deg;</code> to restore positive wall shear at <code>&eta; &gt; 0.89</code> with minimal takeoff penalty (<code>&lt; 0.05 kn</code>).<br><button class="inline-action-link" onclick="runQuickCmd('/edit washout -1.8')">Stage /edit washout -1.8&deg;</button></div>`
+    : `<div class="narr-act-row"><strong>1 · Re-verify updated washout in 3D OpenFOAM</strong> &mdash; run the 2-point RANS check on <code>r${app.foil.rev}</code> to confirm outer-tip reversal closure.<br><button class="inline-action-link" onclick="jumpStage('sim-confirm')">Stage /solve on r${app.foil.rev}</button></div>`;
+
+  const act2 = !m.takeoffMet
+    ? `<div class="narr-act-row"><strong>2 · Close the 0.1 kn low-end takeoff gap</strong> &mdash; expand wing area <code>${app.foil.areaCm2.toFixed(0)} &rarr; 855 cm&sup2;</code> (<code>AR ${m.ar.toFixed(2)} &rarr; 9.90</code> at <code>${app.foil.spanMm.toFixed(0)} mm</code> span), lowering takeoff to <code>10.7 kn</code> while trading <code>~0.3</code> off 15 kn <code>L/D</code>.<br><button class="inline-action-link" onclick="runQuickCmd('/edit area 855')">Stage /edit area 855</button></div>`
+    : `<div class="narr-act-row"><strong>2 · Round leading tip corner to 26.0 mm</strong> &mdash; softens tip-vortex roll-up core strength (<code>Q</code>) for smoother breach recovery.<br><button class="inline-action-link" onclick="runQuickCmd('/edit tip 26')">Stage /edit tip 26</button></div>`;
+
+  const act3 = `<div class="narr-act-row"><strong>3 · Widen 25 kn cavitation speed buffer (+0.6 kn)</strong> &mdash; thin root section <code>${app.foil.rootTc.toFixed(1)}% &rarr; 10.8%</code>, raising inception from <code>${m.vCritCfd.toFixed(1)} &rarr; ${(m.vCritCfd+0.6).toFixed(1)} kn</code> while increasing 1g flex from <code>${m.defPct.toFixed(2)}% &rarr; ${(m.defPct*1.12).toFixed(2)}%</code> (still inside <code>&le; 2.00%</code>).<br><button class="inline-action-link" onclick="runQuickCmd('/edit tc 10.8')">Stage /edit tc 10.8%</button></div>`;
+
+  return `
+    <div class="turn-prose" style="${wrapStyle}">
+      <div class="narr-kicker" style="color:${muteVar};">Design Intent</div>
+      <p>You targeted a high-stiffness wave-riding hydrofoil for a <strong>90.0 kg</strong> rider (<code>1,050 N</code> system load, span <code>&le; 950.0 mm</code>) combining predictable steep-drop stiffness, high swell-to-swell glide (<code>L/D &ge; 22.0</code>), early low-end lift (<code>&le; 10.8 kn</code>), and a <strong>25.0 kn</strong> cavitation threshold.</p>
+
+      <div class="narr-section">
+        <div class="narr-kicker" style="color:${muteVar};">How Candidate r${app.foil.rev} Performs (Qualitative &amp; Quantitative)</div>
+        <ul class="narr-list">
+          <li class="narr-item met"><strong>&#10003; Stiffness &amp; steep-drop control (Goal met &mdash; sizing estimate):</strong> <em>Qualitatively</em>, the <code>${app.foil.rootTc.toFixed(1)}%</code> root section over a <code>${app.foil.laminateGpa} GPa</code> carbon spar holds line through heavy bottom turns and twists slightly nose-down under load to resist sudden stall. <em>Quantitatively</em>, 1g tip deflection is <strong><code>${m.defPct.toFixed(2)}%</code></strong> semispan (<code>&le; 2.00%</code> goal; 2g drop <code>${(m.defPct*2).toFixed(2)}%</code>, <code>EI = ${m.ei.toFixed(0)} N&middot;m&sup2;</code>, coupled washout <strong><code>${m.tipTwistDeg.toFixed(2)}&deg;</code></strong>; sizing estimate only, not structural sign-off).</li>
+          <li class="narr-item met"><strong>&#10003; Glide &amp; 25.0 kn cavitation floor (Goals met):</strong> <em>Qualitatively</em>, aspect ratio <code>${m.ar.toFixed(2)}</code> carries speed effortlessly between wave faces while keeping mid-span suction smooth on steep drops. <em>Quantitatively</em>, 3D OpenFOAM RANS achieves <strong><code>L/D = ${m.ldCfd.toFixed(1)}</code></strong> at <code>15.0 kn</code> (<code>&ge; 22.0</code> goal; local VLM <code>${m.ldLoc.toFixed(1)}</code>, discrepancy <code>&minus;1.6</code>) and peak suction <strong><code>&minus;Cp = ${m.cfdNegCp.toFixed(2)}</code></strong> at <code>&eta; = 0.28</code>, placing inception at <strong><code>${m.vCritCfd.toFixed(1)} kn</code></strong> (<code>+${(m.vCritCfd - 25).toFixed(1)} kn</code> buffer above <code>25.0 kn</code> at <code>0.45 m</code> depth).</li>
+          ${tipGapText}
+          ${takeoffText}
+        </ul>
+      </div>
+
+      <div class="narr-section">
+        <div class="narr-kicker" style="color:${muteVar};">Proposed Next Actions (Ranked)</div>
+        <div class="narr-actions">
+          ${act1}
+          ${act2}
+          ${act3}
+        </div>
+      </div>
+    </div>`;
+}
+
+function setCamPreset(preset) {
+  const presets = {
+    iso:   { preset: 'iso',   yaw: -38, pitch: 28, zoom: 1.08 },
+    top:   { preset: 'top',   yaw: 0,   pitch: 88, zoom: 1.04 },
+    side:  { preset: 'side',  yaw: -90, pitch: 4,  zoom: 1.95 },
+    front: { preset: 'front', yaw: 180, pitch: 6,  zoom: 1.08 },
+    back:  { preset: 'back',  yaw: 0,   pitch: 6,  zoom: 1.08 }
+  };
+  if (presets[preset]) {
+    Object.assign(app.cam, presets[preset]);
+    syncCamButtons();
+    renderSideCanvas();
+  }
+}
+
+function syncCamButtons() {
+  for (const id of ['iso', 'top', 'side', 'front', 'back']) {
+    const b = document.getElementById('cam-' + id);
+    if (b) b.classList.toggle('active', app.cam.preset === id);
+  }
+}
+
+function camBarHtml() {
+  const p = app.cam.preset;
+  return `
+    <div class="cam-bar" role="group" aria-label="3D camera view presets">
+      <button id="cam-iso" class="cam-btn ${p==='iso'?'active':''}" onclick="setCamPreset('iso')"
+        data-tt-title="Isometric Perspective (Key 1)" data-tt-body="3D perspective view. Drag canvas or press Arrow keys when focused to rotate freely; scroll wheel or +/- to zoom."
+        onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">Iso</button>
+      <button id="cam-top" class="cam-btn ${p==='top'?'active':''}" onclick="setCamPreset('top')"
+        data-tt-title="Top Planform View (Key 2)" data-tt-body="Looking down onto upper suction surface (leading edge up, full span port to starboard)."
+        onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">Top</button>
+      <button id="cam-side" class="cam-btn ${p==='side'?'active':''}" onclick="setCamPreset('side')"
+        data-tt-title="Side Profile View (Key 3)" data-tt-body="Looking across span (flow left to right, showing section camber, twist, and wake downwash)."
+        onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">Side</button>
+      <button id="cam-front" class="cam-btn ${p==='front'?'active':''}" onclick="setCamPreset('front')"
+        data-tt-title="Front Elevation View (Key 4)" data-tt-body="Looking downstream at leading edge (showing anhedral arch, thickness taper, and tip-vortex roll-up)."
+        onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">Front</button>
+      <button id="cam-back" class="cam-btn ${p==='back'?'active':''}" onclick="setCamPreset('back')"
+        data-tt-title="Back / Wake View (Key 5)" data-tt-body="Looking upstream from behind the trailing edge (showing trailing-edge washout, wake downwash, and counter-rotating tip vortices)."
+        onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">Back</button>
+    </div>`;
+}
+
+function pointToSegDist(px, py, ax, ay, bx, by) {
+  const vx = bx - ax, vy = by - ay;
+  const len2 = vx * vx + vy * vy;
+  if (len2 < 1e-4) return Math.hypot(px - ax, py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / len2));
+  return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
+}
+
+function hitTestSlice3D(mx, my) {
+  const h = app._sliceHit;
+  if (!h) return false;
+  if (Math.abs(mx - h.hx) <= 58 && Math.abs(my - h.hy) <= 15) return true;
+  if (pointToSegDist(mx, my, h.topAx, h.topAy, h.topBx, h.topBy) <= 9) return true;
+  if (pointToSegDist(mx, my, h.frAx, h.frAy, h.frBx, h.frBy) <= 8) return true;
+  return false;
+}
+
+function bindOrbitInteractions() {
+  const canvas = document.getElementById('side-canvas');
+  if (!canvas) return;
+  let dragMode = null; // 'slice' | 'orbit' | null
+  let lastX = 0;
+  let lastY = 0;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    lastX = e.clientX;
+    lastY = e.clientY;
+
+    if (hitTestSlice3D(mx, my)) {
+      dragMode = 'slice';
+      app.sliceDragging = true;
+      canvas.style.cursor = 'ew-resize';
+      renderSideCanvas();
+    } else {
+      dragMode = 'orbit';
+      canvas.classList.add('orbiting');
+    }
+    if (canvas.setPointerCapture) {
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+    canvas.focus({ preventScroll: true });
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    if (!dragMode) {
+      const hov = hitTestSlice3D(mx, my);
+      if (hov !== app.sliceHover) {
+        app.sliceHover = hov;
+        canvas.style.cursor = hov ? 'ew-resize' : '';
+        renderSideCanvas();
+      }
+      return;
+    }
+
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    if (Math.abs(dx) < 0.25 && Math.abs(dy) < 0.25) return;
+
+    if (dragMode === 'slice') {
+      const h = app._sliceHit;
+      let dEta = 0;
+      if (h && h.spanLen2 > 900) {
+        dEta = (dx * h.spanDx + dy * h.spanDy) / h.spanLen2;
+      } else {
+        dEta = dx / Math.max(130, rect.width * 0.36);
+      }
+      setSliceEta(app.eta + dEta);
+      return;
+    }
+
+    let ny = app.cam.yaw - dx * 0.55;
+    while (ny > 180) ny -= 360;
+    while (ny <= -180) ny += 360;
+    app.cam.yaw = ny;
+    app.cam.pitch = Math.max(-82, Math.min(88, app.cam.pitch + dy * 0.45));
+    app.cam.preset = 'orbit';
+    syncCamButtons();
+    renderSideCanvas();
+  });
+
+  const endDrag = (e) => {
+    if (!dragMode) return;
+    dragMode = null;
+    app.sliceDragging = false;
+    canvas.classList.remove('orbiting');
+    canvas.style.cursor = app.sliceHover ? 'ew-resize' : '';
+    if (canvas.releasePointerCapture && e && e.pointerId !== undefined) {
+      try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    }
+    renderSideCanvas();
+  };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('pointerleave', () => {
+    if (!dragMode && app.sliceHover) {
+      app.sliceHover = false;
+      canvas.style.cursor = '';
+      renderSideCanvas();
+    }
+  });
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.07 : 0.935;
+    app.cam.zoom = Math.max(0.65, Math.min(2.50, app.cam.zoom * factor));
+    renderSideCanvas();
+  }, { passive: false });
+
+  canvas.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === '1') { e.preventDefault(); setCamPreset('iso'); return; }
+    if (e.key === '2') { e.preventDefault(); setCamPreset('top'); return; }
+    if (e.key === '3') { e.preventDefault(); setCamPreset('side'); return; }
+    if (e.key === '4') { e.preventDefault(); setCamPreset('front'); return; }
+    if (e.key === '5') { e.preventDefault(); setCamPreset('back'); return; }
+    if (e.key === '[') { e.preventDefault(); setSliceEta(app.eta - 0.04); return; }
+    if (e.key === ']') { e.preventDefault(); setSliceEta(app.eta + 0.04); return; }
+    if (e.key === '0') { e.preventDefault(); setSliceEta(0.0); return; }
+    if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      app.cam.zoom = Math.min(2.50, app.cam.zoom * 1.08);
+      renderSideCanvas(); return;
+    }
+    if (e.key === '-' || e.key === '_') {
+      e.preventDefault();
+      app.cam.zoom = Math.max(0.65, app.cam.zoom / 1.08);
+      renderSideCanvas(); return;
+    }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (e.key === 'ArrowLeft') app.cam.yaw += 8;
+      if (e.key === 'ArrowRight') app.cam.yaw -= 8;
+      while (app.cam.yaw > 180) app.cam.yaw -= 360;
+      while (app.cam.yaw <= -180) app.cam.yaw += 360;
+      if (e.key === 'ArrowUp') app.cam.pitch = Math.min(88, app.cam.pitch + 6);
+      if (e.key === 'ArrowDown') app.cam.pitch = Math.max(-82, app.cam.pitch - 6);
+      app.cam.preset = 'orbit';
+      syncCamButtons();
+      renderSideCanvas();
+    }
+  });
+}
+
+function renderSuggestions(items) {
+  const row = document.getElementById('suggestion-row');
+  row.innerHTML = '';
+  for (const [txt, fn] of items) {
+    const b = document.createElement('button');
+    b.className = 'suggest-pill';
+    b.textContent = txt;
+    b.onclick = fn;
+    row.appendChild(b);
+  }
+}
+
+/* ==========================================================================
+   Command Input & Keyboard-Operable Slash Menu
+   ========================================================================== */
+function onComposerInput(val) {
+  document.getElementById('suggestion-row').classList.toggle('hidden', val.trim().length > 0);
+  const open = val.startsWith('/');
+  app.paletteIdx = -1;
+  document.getElementById('cmd-palette').classList.toggle('open', open);
+  syncPaletteFocus();
+}
+function syncPaletteFocus() {
+  const rows = document.querySelectorAll('#cmd-palette .cmd-row');
+  rows.forEach((r, idx) => r.classList.toggle('focused', idx === app.paletteIdx));
+}
+function onComposerKey(e) {
+  const pal = document.getElementById('cmd-palette');
+  const rows = pal.querySelectorAll('.cmd-row');
+  if (pal.classList.contains('open') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    e.preventDefault();
+    app.paletteIdx = e.key === 'ArrowDown'
+      ? (app.paletteIdx + 1) % rows.length
+      : (app.paletteIdx <= 0 ? rows.length - 1 : app.paletteIdx - 1);
+    syncPaletteFocus();
+    return;
+  }
+  if (e.key === 'Enter') {
+    if (pal.classList.contains('open') && app.paletteIdx >= 0 && rows[app.paletteIdx]) {
+      e.preventDefault();
+      rows[app.paletteIdx].click();
+      return;
+    }
+    submitCli();
+  }
+}
+function closePalette() {
+  app.paletteIdx = -1;
+  document.getElementById('cmd-palette').classList.remove('open');
+}
+function runQuickCmd(cmd) {
+  const inp = document.getElementById('cli-input');
+  inp.value = cmd;
+  closePalette();
+  submitCli();
+}
+
+function submitCli() {
+  const inp = document.getElementById('cli-input');
+  const raw = inp.value.trim();
+  if (!raw) return;
+  inp.value = '';
+  closePalette();
+  document.getElementById('suggestion-row').classList.remove('hidden');
+
+  if (app.state === 'empty' && raw.startsWith('/seed')) { jumpStage('candidate'); return; }
+  if (raw === '/undo') { undoMutation(); return; }
+  if (raw === '/tweak') { app.lens = 'foil'; app.inlineHandles = !app.inlineHandles; renderStudio(); return; }
+  if (raw === '/solve') { jumpStage('sim-confirm'); return; }
+  if (raw === '/flow') { app.lens = 'flow'; renderStudio(); return; }
+  if (raw === '/compare') { app.lens = 'flow'; app.diffMode = !app.diffMode; renderStudio(); return; }
+
+  const mSlice = raw.match(/^\/slice\s+(-?[0-9.]+)/i);
+  if (mSlice) {
+    const v = Math.max(-0.96, Math.min(0.96, parseFloat(mSlice[1])));
+    if (app.lens !== 'flow' && app.lens !== 'foil') app.lens = 'flow';
+    app.showInsetCut = true;
+    renderStudio();
+    setSliceEta(v);
+    return;
+  }
+  const mWash = raw.match(/^\/edit\s+washout\s+(-?[0-9.]+)/i);
+  if (mWash) {
+    const v = Math.max(-3.5, Math.min(1.0, parseFloat(mWash[1])));
+    if (app.state === 'empty') app.state = 'candidate';
+    commitFoilMutation({ washoutDeg: v }, `Tip washout ${v.toFixed(1)} deg`, 'CLI');
+    return;
+  }
+  const mTc = raw.match(/^\/edit\s+tc\s+([0-9.]+)/i);
+  if (mTc) {
+    const v = parseFloat(mTc[1]);
+    if (v > 14.5 || v < 7.5) { jumpStage('refused'); return; }
+    if (app.state === 'empty') app.state = 'candidate';
+    commitFoilMutation({ rootTc: v }, `Root t/c ${v.toFixed(1)}%`, 'CLI');
+    return;
+  }
+  const mTip = raw.match(/^\/edit\s+tip\s+([0-9.]+)/i);
+  if (mTip) {
+    const v = parseFloat(mTip[1]);
+    if (v > 42.4) { jumpStage('refused'); return; }
+    if (app.state === 'empty') app.state = 'candidate';
+    commitFoilMutation({ tipCornerMm: v }, `Tip corner ${v.toFixed(1)} mm`, 'CLI');
+    return;
+  }
+  const mArea = raw.match(/^\/edit\s+area\s+([0-9.]+)/i);
+  if (mArea) {
+    const v = Math.max(680, Math.min(1120, parseFloat(mArea[1])));
+    if (app.state === 'empty') app.state = 'candidate';
+    commitFoilMutation({ areaCm2: v }, `Wing area ${v.toFixed(1)} cm2`, 'CLI');
+    return;
+  }
+
+  if (app.offline) {
+    app.extraEvents.push({
+      id: 'ev-off-' + Date.now(),
+      summary: `Offline mode: free-text prompt not sent (0 network requests)`,
+      detail: `Configure an API key or use deterministic slash commands (/edit tc 11.6, /edit tip 26, /edit washout -1.8, /solve).`
+    });
+    renderStudio();
+    return;
+  }
+
+  if (app.state === 'empty') app.state = 'candidate';
+  if (/washout|reversal|separate|tip/i.test(raw)) {
+    commitFoilMutation({ washoutDeg: -1.8, tipCornerMm: 26 }, `Washout -1.8 deg + tip corner 26.0 mm`, 'Translated');
+  } else if (/stiff|thick|spar/i.test(raw)) {
+    commitFoilMutation({ rootTc: +(Math.min(13.2, app.foil.rootTc + 0.6)).toFixed(1) }, `Root t/c ${(Math.min(13.2, app.foil.rootTc + 0.6)).toFixed(1)}%`, 'Translated');
+  } else {
+    commitFoilMutation({ spanMm: Math.max(820, app.foil.spanMm - 15) }, `Span ${Math.max(820, app.foil.spanMm - 15).toFixed(1)} mm`, 'Translated');
+  }
+}
+
+/* ==========================================================================
+   Side Pane Renderer — Compact 1-Line Toolbar, True Empty State, Dedicated Tables
+   ========================================================================== */
+function renderSidePane() {
+  const m = solveMetrics(app.foil);
+  for (const id of LENS_ORDER) {
+    const btn = document.getElementById('lens-' + id);
+    const on = app.lens === id;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-selected', on);
+    btn.setAttribute('tabindex', on ? '0' : '-1');
+  }
+
+  const tools = document.getElementById('vp-tools');
+  const stage = document.getElementById('vp-stage');
+  const scrub = document.getElementById('scrubber-box');
+
+  // True zero-data Empty state in side pane
+  if (app.state === 'empty') {
+    tools.innerHTML = '';
+    scrub.style.visibility = 'hidden';
+    stage.innerHTML = `
+      <div style="text-align:center; color:var(--viewport-mute); max-width:340px; margin:0 auto;">
+        <svg viewBox="0 0 260 80" style="width:200px; height:auto; opacity:0.45; margin-bottom:10px;" aria-hidden="true">
+          <path d="M 130 14 C 175 15, 232 30, 244 42 C 244 52, 180 60, 130 62 C 80 60, 16 52, 16 42 C 28 30, 85 15, 130 14 Z" fill="none" stroke="var(--foil)" stroke-width="1.5" stroke-dasharray="5 4"/>
+        </svg>
+        <div style="font-size:13.5px; color:var(--viewport-ink); font-weight:500;">No wing geometry loaded</div>
+        <div style="font-size:12px; margin-top:4px;">Submit a riding brief or run <code>/seed</code> in the stream to synthesize a 3D foil.</div>
+      </div>`;
+    return;
+  }
+
+  scrub.style.visibility = (app.lens === 'flow' || app.lens === 'foil') ? 'visible' : 'hidden';
+
+  if (app.lens === 'flow') {
+    // Compact 4-control micro-toolbar (never wraps into 3 rows at 1024px)
+    tools.innerHTML = `
+      <select class="vp-select" aria-label="Flow diagnostic field" onchange="app.flowPreset=this.value; app.tableMode=false; renderSidePane();">
+        <option value="suction" ${app.flowPreset==='suction'?'selected':''}>Field: Suction Cp &amp; Cavitation</option>
+        <option value="shear" ${app.flowPreset==='shear'?'selected':''}>Field: Wall Shear Cf,x (batlow)</option>
+        <option value="wake" ${app.flowPreset==='wake'?'selected':''}>Field: Wake Streamlines &amp; Q Core</option>
+      </select>
+      <button class="vp-chip ${app.showInsetCut && !app.selectedHotspot ? 'on' : ''}" onclick="app.showInsetCut=!app.showInsetCut; renderSidePane();"
+        data-tt-title="3D Section Slice &amp; Pressure Plot" data-tt-body="Toggles the 3D vs 2D section -Cp(x/c) slice card. Drag the Slice pill directly on the 3D cutting plane, use the Slice slider, or press [ and ] to move along the span."
+        onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">Slice</button>
+      <button class="vp-chip ${app.diffMode?'on':''}" onclick="app.diffMode=!app.diffMode; renderSidePane();"
+        data-tt-title="Revision Flow Wipe" data-tt-body="Compare previous revision r2 against current revision on a locked scalar scale."
+        onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">Diff</button>
+      <button class="vp-chip ${app.tableMode?'on':''}" onclick="app.tableMode=!app.tableMode; renderSidePane();"
+        data-tt-title="Accessible Table View" data-tt-body="Exact tabular numeric equivalent of rendered spanwise flow quantities."
+        onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">Table</button>
+    `;
+
+    if (app.tableMode) {
+      stage.innerHTML = buildFlowTableHtml(m);
+      return;
+    }
+
+    const hsCard = app.selectedHotspot === 'peak' ? `
+      <div class="causality-card">
+        <div class="causality-head"><span>Pin 1 · Peak Suction (&eta; = 0.28, x/c = 0.09)</span><button class="close-vp-btn" aria-label="Close hotspot details" onclick="app.selectedHotspot=null;renderSidePane();">&times;</button></div>
+        <div style="color:var(--viewport-mute); margin-bottom:8px;">3D OpenFOAM <code>&minus;Cp = ${m.cfdNegCp.toFixed(2)}</code> &rarr; local inception <strong>${m.vCritCfd.toFixed(1)} kn</strong> (above 25.0 kn floor, <code>&sigma; = 1.228</code>). Governed by inner-mid root thickness (<code>${app.foil.rootTc.toFixed(1)}%</code>).</div>
+        <button class="vp-chip on" onclick="runQuickCmd('/edit tc 10.8')">Stage /edit tc 10.8% (+0.6 kn margin)</button>
+      </div>` : app.selectedHotspot === 'sep' ? `
+      <div class="causality-card">
+        <div class="causality-head"><span>Pin 2 · Tip Trailing-Edge Shear (&eta; = 0.91)</span><button class="close-vp-btn" aria-label="Close hotspot details" onclick="app.selectedHotspot=null;renderSidePane();">&times;</button></div>
+        <div style="color:var(--viewport-mute); margin-bottom:8px;">Wall-shear reversal <code>Cf,x = &minus;0.0014</code> over last 8% chord. Governed by outer station washout (<code>${app.foil.washoutDeg.toFixed(1)}&deg;</code>) and leading tip corner (<code>${app.foil.tipCornerMm.toFixed(1)} mm</code>).</div>
+        <button class="vp-chip on" onclick="runQuickCmd('/edit washout -1.8')">Stage /edit washout -1.8&deg;</button>
+      </div>` : '';
+
+    const peakAtEta = slicePeakCp(m, app.eta).toFixed(2);
+    const locAtEta = (peakAtEta - 0.05).toFixed(2);
+
+    // Dynamic colorbar matching active field preset (TQ3)
+    const cbarHtml = app.flowPreset === 'shear'
+      ? `<div class="colorbar-strip"><span>Cf,x (&minus;0.002)</span><span class="bat-grad"></span><span>(+0.006 · tau_w)</span></div>`
+      : `<div class="colorbar-strip"><span>Cp (&minus;1.4)</span><span class="vik-grad"></span><span>(+1.0 · 0 = p&infin;)${app.flowPreset==='wake' ? ' · Steady mean flow' : ''}</span></div>`;
+
+    // Auto-hide floating inset whenever a causality popover is open so canvas stays uncluttered
+    const showInsetNow = app.showInsetCut && !app.selectedHotspot;
+
+    stage.innerHTML = `
+      <div class="canvas-wrap">
+        ${hsCard}
+        ${camBarHtml()}
+        <canvas id="side-canvas" class="main-canvas orbitable" tabindex="0"
+          aria-label="Interactive 3D hydrofoil flow viewport. Drag the 3D Slice pill or press bracket keys [ and ] to move the section slice; drag empty space or use Arrow keys to rotate perspective; keys 1 to 5 select Isometric, Top, Side, Front, or Back views."></canvas>
+        <button id="pin-1" class="hotspot-pin ${app.selectedHotspot==='peak'?'selected':''}" style="left:56%; top:52%;"
+          onclick="app.selectedHotspot=(app.selectedHotspot==='peak'?null:'peak'); renderSidePane();"
+          aria-label="Inspect peak suction causality at station 0.28">1</button>
+        ${!m.sepCleared ? `<button id="pin-2" class="hotspot-pin ${app.selectedHotspot==='sep'?'selected':''}" style="left:82%; top:38%;"
+          onclick="app.selectedHotspot=(app.selectedHotspot==='sep'?null:'sep'); renderSidePane();"
+          aria-label="Inspect tip wall-shear reversal causality at station 0.91">2</button>` : ''}
+        ${cbarHtml}
+        ${showInsetNow ? `
+        <div class="floating-inset" aria-label="Section slice position and pressure comparison">
+          <div class="inset-head"><span id="inset-eta-head">Section Slice &middot; &eta; = ${formatEtaDisplay(app.eta)}</span><span id="inset-eta-peaks" class="mono">3D ${peakAtEta} &middot; 2D ${locAtEta}</span></div>
+          <div class="inset-slice-bar">
+            <button type="button" class="slice-step-btn" onclick="setSliceEta(0.0)" aria-label="Move slice to root station 0.00">Root</button>
+            <button type="button" class="slice-step-btn" onclick="setSliceEta(0.28)" aria-label="Move slice to peak suction station 0.28">Peak</button>
+            <input id="inset-eta-slider" type="range" min="-0.96" max="0.96" step="0.02" value="${app.eta}"
+              aria-label="Move 3D section slice along wing span"
+              oninput="setSliceEta(+this.value)">
+            <button type="button" class="slice-step-btn" onclick="setSliceEta(0.91)" aria-label="Move slice to outer tip station 0.91">Tip</button>
+          </div>
+          <svg viewBox="0 0 290 92" style="width:100%; height:auto; display:block;">
+            <line x1="26" y1="74" x2="280" y2="74" stroke="var(--viewport-grid)"/>
+            <line x1="26" y1="22" x2="280" y2="22" stroke="var(--vp-warning)" stroke-dasharray="4 3"/>
+            <path id="inset-path-3d" d="M 30 80 Q 72 ${74 - peakAtEta*42}, 150 48 T 276 72" fill="none" stroke="var(--station)" stroke-width="2"/>
+            <path id="inset-path-2d" d="M 30 80 Q 72 ${74 - locAtEta*42}, 150 51 T 276 72" fill="none" stroke="var(--guided)" stroke-width="1.5" stroke-dasharray="4 3"/>
+            <text x="30" y="16" fill="var(--vp-warning)" font-size="9.5" font-family="ui-monospace,monospace">sigma(25 kn) = 1.228</text>
+            <text x="172" y="16" fill="var(--station)" font-size="9.5" font-family="ui-monospace,monospace">&mdash; 3D CFD &nbsp; -- 2D Local</text>
+          </svg>
+        </div>` : ''}
+      </div>
+    `;
+    bindOrbitInteractions();
+    requestAnimationFrame(renderSideCanvas);
+    return;
+  }
+
+  if (app.lens === 'foil') {
+    tools.innerHTML = `
+      <button class="vp-chip ${app.inlineHandles?'on':''}" onclick="app.inlineHandles=!app.inlineHandles; renderSidePane();">Inline Handles</button>
+      <button class="vp-chip on" data-tt-title="1D Coupled Composite Beam Overlay" data-tt-body="Shows 3D deflected wing envelope under 2g wave-drop load (UD 135 GPa, +10 deg washout). Sizing estimate only."
+        onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">2g Flex Curve</button>
+    `;
+    stage.innerHTML = `
+      ${app.inlineHandles ? `
+      <div class="inline-tweak-bar">
+        <div class="tweak-item"><label for="inl-span" class="mono">Span ${app.foil.spanMm.toFixed(0)} mm</label><input id="inl-span" type="range" min="800" max="1020" step="5" value="${app.foil.spanMm}" aria-label="Inline span in millimetres" onchange="commitFoilMutation({spanMm:+this.value}, 'Span '+this.value+'.0 mm', 'Handle')"></div>
+        <div class="tweak-item"><label for="inl-tc" class="mono">t/c ${app.foil.rootTc.toFixed(1)}%</label><input id="inl-tc" type="range" min="8.8" max="13.4" step="0.2" value="${app.foil.rootTc}" aria-label="Inline root thickness ratio percent" onchange="commitFoilMutation({rootTc:+this.value}, 'Root t/c '+Number(this.value).toFixed(1)+'%', 'Handle')"></div>
+        <div class="tweak-item"><label for="inl-tip" class="mono">Corner ${app.foil.tipCornerMm.toFixed(0)} mm</label><input id="inl-tip" type="range" min="8" max="36" step="2" value="${app.foil.tipCornerMm}" aria-label="Inline leading tip corner radius in millimetres" onchange="commitFoilMutation({tipCornerMm:+this.value}, 'Tip corner '+this.value+'.0 mm', 'Handle')"></div>
+      </div>` : ''}
+      <div class="canvas-wrap">
+        ${camBarHtml()}
+        <canvas id="side-canvas" class="main-canvas orbitable" tabindex="0"
+          aria-label="Interactive 3D parametric hydrofoil geometry viewport. Drag the 3D Slice pill or press [ and ] to move the section slice; drag empty space or use Arrow keys to rotate perspective; keys 1 to 5 select Isometric, Top, Side, Front, or Back views."></canvas>
+      </div>
+    `;
+    bindOrbitInteractions();
+    requestAnimationFrame(renderSideCanvas);
+    return;
+  }
+
+  if (app.lens === 'polars') {
+    tools.innerHTML = `
+      <button class="vp-chip ${!app.tableMode?'on':''}" onclick="app.tableMode=false;renderSidePane();">Chart</button>
+      <button class="vp-chip ${app.tableMode?'on':''}" onclick="app.tableMode=true;renderSidePane();">Table</button>`;
+    stage.innerHTML = app.tableMode ? buildPolarsTableHtml(m) : `<canvas id="side-canvas" class="main-canvas" aria-label="Wing glide L/D versus speed in knots"></canvas>`;
+    if (!app.tableMode) requestAnimationFrame(renderSideCanvas);
+    return;
+  }
+
+  if (app.lens === 'sim') {
+    const live = app.state === 'streaming';
+    tools.innerHTML = `
+      <span class="vp-chip on">${live ? 'Live · Iter ' + app.streamIter : 'Settled · Iter 1,240'}</span>
+      <button class="vp-chip ${!app.tableMode?'on':''}" onclick="app.tableMode=false;renderSidePane();">Chart</button>
+      <button class="vp-chip ${app.tableMode?'on':''}" onclick="app.tableMode=true;renderSidePane();">Table</button>`;
+    stage.innerHTML = app.tableMode ? buildSimTableHtml() : `<canvas id="side-canvas" class="main-canvas" aria-label="OpenFOAM residual convergence log10 versus iteration"></canvas>`;
+    if (!app.tableMode) requestAnimationFrame(renderSideCanvas);
+    return;
+  }
+
+  tools.innerHTML = `<button class="vp-chip" onclick="alert('Optional external ParaView handoff: launches paraview.exe on the WSL2 case directory if installed.')">Open in ParaView &nearr;</button>`;
+  stage.innerHTML = `
+    <div class="clean-sheet" style="padding: 8px 0 16px;">
+      ${buildNarrativeAssessmentHtml(m, true)}
+      <div style="font-size:13.5px; font-weight:600; margin-top:8px;">Quantitative Target vs. Multi-Fidelity Verification Table (r${app.foil.rev})</div>
+      <table class="clean-table">
+        <thead>
+          <tr><th>Target</th><th class="num">Goal</th><th class="num">Local Fast</th><th class="num">3D OpenFOAM</th><th class="num">Discrepancy</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Max span</td><td class="num">&le; 950.0 mm</td><td class="num">${app.foil.spanMm.toFixed(1)} mm</td><td class="num">${app.foil.spanMm.toFixed(1)} mm</td><td class="num">0.0 mm</td></tr>
+          <tr><td>25.0 kn cavitation inception</td><td class="num">&ge; 25.0 kn</td><td class="num">${m.vCritLoc.toFixed(1)} kn</td><td class="num">${m.vCritCfd.toFixed(1)} kn</td><td class="num">${(m.vCritCfd - m.vCritLoc).toFixed(1)} kn</td></tr>
+          <tr><td>15.0 kn glide L/D (1,050 N)</td><td class="num">&ge; 22.0</td><td class="num">${m.ldLoc.toFixed(1)}</td><td class="num">${m.ldCfd.toFixed(1)}</td><td class="num">&minus;1.6</td></tr>
+          <tr><td>Low-end takeoff speed</td><td class="num">&le; 10.8 kn</td><td class="num">${m.takeoffKn.toFixed(1)} kn</td><td class="num">Not in 2-pt run</td><td class="num">&mdash;</td></tr>
+          <tr><td>Outer-tip min wall shear Cf,x</td><td class="num">&gt; 0.0000</td><td class="num">Attached (inviscid)</td><td class="num">${m.sepCleared ? '+0.0006' : '&minus;0.0014'}</td><td class="num">&mdash;</td></tr>
+          <tr><td>1g bending deflection (sizing)</td><td class="num">&le; 2.00%</td><td class="num">${m.defPct.toFixed(2)}%</td><td class="num">Rigid mesh</td><td class="num">&mdash;</td></tr>
+        </tbody>
+      </table>
+      <div style="font-size:12px; color:var(--viewport-mute);">
+        Local and 3D RANS tiers are reported side by side and never averaged. Stiffness rows come from the 1D coupled composite beam (UD 135 GPa, +10&deg; fiber washout) and represent sizing estimates only, not structural sign-off.
+      </div>
+    </div>`;
+}
+
+function buildFlowTableHtml(m) {
+  return `
+    <div class="clean-sheet">
+      <div style="font-size:14px; font-weight:600;">Spanwise Flow &amp; Sizing Table (25.0 kn · 1,050 N · OpenFOAM v2512)</div>
+      <table class="clean-table">
+        <thead><tr><th>Station &eta;</th><th class="num">Chord (mm)</th><th class="num">3D &minus;Cp_min</th><th class="num">2D &minus;Cp_min</th><th class="num">Local V_crit (kn)</th><th class="num">Min Cf,x</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">0.00 (Root)</td><td class="num">${m.cRootMm.toFixed(1)}</td><td class="num">${(m.cfdNegCp-0.06).toFixed(2)}</td><td class="num">${(m.localNegCp-0.05).toFixed(2)}</td><td class="num">${(m.vCritCfd+0.8).toFixed(1)}</td><td class="num">+0.0028</td></tr>
+          <tr><td class="mono">0.28 (Peak)</td><td class="num">${(m.cRootMm*0.86).toFixed(1)}</td><td class="num">${m.cfdNegCp.toFixed(2)}</td><td class="num">${m.localNegCp.toFixed(2)}</td><td class="num">${m.vCritCfd.toFixed(1)}</td><td class="num">+0.0024</td></tr>
+          <tr><td class="mono">0.64 (Mid)</td><td class="num">${(m.cRootMm*0.64).toFixed(1)}</td><td class="num">${(m.cfdNegCp-0.14).toFixed(2)}</td><td class="num">${(m.localNegCp-0.11).toFixed(2)}</td><td class="num">${(m.vCritCfd+2.1).toFixed(1)}</td><td class="num">+0.0019</td></tr>
+          <tr><td class="mono">0.91 (Tip)</td><td class="num">${(m.cRootMm*0.41).toFixed(1)}</td><td class="num">${(m.cfdNegCp-0.29).toFixed(2)}</td><td class="num">${(m.localNegCp-0.22).toFixed(2)}</td><td class="num">${(m.vCritCfd+4.4).toFixed(1)}</td><td class="num">${m.sepCleared ? '+0.0006' : '&minus;0.0014'}</td></tr>
+        </tbody>
+      </table>
+    </div>`;
+}
+
+function buildPolarsTableHtml(m) {
+  return `
+    <div class="clean-sheet">
+      <div style="font-size:14px; font-weight:600;">Constant-Load Speed Polar Table (W = 1,050 N · 15 C Seawater)</div>
+      <table class="clean-table">
+        <thead><tr><th class="num">Speed (kn)</th><th class="num">Trim CL</th><th class="num">Local VLM L/D</th><th class="num">3D OpenFOAM L/D</th><th class="num">Operating &sigma;</th></tr></thead>
+        <tbody>
+          <tr><td class="num">10.8</td><td class="num">0.80</td><td class="num">19.4</td><td class="num">&mdash;</td><td class="num">6.58</td></tr>
+          <tr><td class="num">15.0</td><td class="num">0.41</td><td class="num">${m.ldLoc.toFixed(1)}</td><td class="num">${m.ldCfd.toFixed(1)}</td><td class="num">3.41</td></tr>
+          <tr><td class="num">20.0</td><td class="num">0.23</td><td class="num">22.1</td><td class="num">&mdash;</td><td class="num">1.92</td></tr>
+          <tr><td class="num">25.0</td><td class="num">0.15</td><td class="num">17.8</td><td class="num">16.4</td><td class="num">1.23</td></tr>
+        </tbody>
+      </table>
+    </div>`;
+}
+
+function buildSimTableHtml() {
+  return `
+    <div class="clean-sheet">
+      <div style="font-size:14px; font-weight:600;">OpenFOAM v2512 Residual &amp; Force Settling History (25.0 kn Point)</div>
+      <table class="clean-table">
+        <thead><tr><th class="num">Iteration</th><th class="num">p Initial Residual</th><th class="num">U Initial Residual</th><th class="num">Cl</th><th class="num">Cd</th><th class="num">y+ p95</th></tr></thead>
+        <tbody>
+          <tr><td class="num">200</td><td class="num">1.4e-2</td><td class="num">3.1e-3</td><td class="num">0.1564</td><td class="num">0.0098</td><td class="num">0.84</td></tr>
+          <tr><td class="num">600</td><td class="num">1.8e-3</td><td class="num">3.9e-4</td><td class="num">0.1503</td><td class="num">0.0092</td><td class="num">0.79</td></tr>
+          <tr><td class="num">1,000</td><td class="num">2.4e-4</td><td class="num">5.8e-5</td><td class="num">0.1493</td><td class="num">0.0091</td><td class="num">0.78</td></tr>
+          <tr><td class="num">1,240</td><td class="num">8.2e-5</td><td class="num">1.9e-5</td><td class="num">0.1492</td><td class="num">0.0091</td><td class="num">0.78</td></tr>
+        </tbody>
+      </table>
+    </div>`;
+}
+
+function renderBottomReadouts() {
+  const el = document.getElementById('readout-row');
+  if (app.state === 'empty') {
+    el.innerHTML = `
+      <span class="mono" style="font-size:12px; color:var(--viewport-mute);">Span / AR &mdash;</span>
+      <span class="mono" style="font-size:12px; color:var(--viewport-mute);">L/D &mdash;</span>
+      <span class="mono" style="font-size:12px; color:var(--viewport-mute);">V_crit &mdash;</span>
+      <span class="mono" style="font-size:12px; color:var(--viewport-mute);">1g Flex &mdash;</span>`;
+    return;
+  }
+  const m = solveMetrics(app.foil);
+  el.innerHTML = `
+    <button class="metric-btn"
+      data-tt-title="Planform · ${app.foil.spanMm.toFixed(1)} mm"
+      data-tt-body="Projected area ${app.foil.areaCm2.toFixed(1)} cm2 · Aspect ratio b^2/S = ${m.ar.toFixed(2)} · Root chord ${m.cRootMm.toFixed(1)} mm · Tip corner ${app.foil.tipCornerMm.toFixed(1)} mm."
+      onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">
+      <span class="m-lbl">Span / AR</span><span class="m-val">${app.foil.spanMm.toFixed(0)} mm · ${m.ar.toFixed(2)}</span>
+    </button>
+    <button class="metric-btn"
+      data-tt-title="Glide Efficiency · 15.0 kn (1,050 N)"
+      data-tt-body="3D OpenFOAM RANS L/D = ${m.ldCfd.toFixed(1)} · Local VLM + XFOIL-class surrogate = ${m.ldLoc.toFixed(1)} (discrepancy -1.6; attached-flow polar limit, pumping not modelled)."
+      onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">
+      <span class="m-lbl">L/D (15 kn)</span><span class="m-val">${m.ldCfd.toFixed(1)}</span>
+    </button>
+    <button class="metric-btn"
+      data-tt-title="Cavitation Ceiling · ITTC 15 C Seawater"
+      data-tt-body="Inception speed ${m.vCritCfd.toFixed(1)} kn at 0.45 m depth (sigma at 25 kn = 1.228, peak -Cp = ${m.cfdNegCp.toFixed(2)}). Depth-to-chord h/c = ${m.hc.toFixed(2)} < 5 (Fr_h = ${m.frH.toFixed(2)}): free-surface wave &amp; ventilation effects unmodelled."
+      onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">
+      <span class="m-lbl">V_crit</span><span class="m-val">${m.vCritCfd.toFixed(1)} kn</span>
+    </button>
+    <button class="metric-btn"
+      data-tt-title="1D Coupled Composite Beam (Sizing Only)"
+      data-tt-body="UD 135 GPa carbon spar (+10 deg washout) · EI = ${m.ei.toFixed(0)} N*m2 · 1g deflection ${m.defPct.toFixed(2)}% (2g drop ${(m.defPct*2).toFixed(2)}%), tip twist ${m.tipTwistDeg.toFixed(2)} deg. Sizing estimate only — not structural sign-off."
+      onmouseenter="showTip(this)" onmouseleave="scheduleHideTip()" onfocus="showTip(this)" onblur="hideTip()">
+      <span class="m-lbl">1g Flex</span><span class="m-val">${m.defPct.toFixed(2)}%</span>
+    </button>
+  `;
+}
+
+function slicePeakCp(m, eta) {
+  const diffShift = (app.diffMode && eta < 0) ? 0.08 : 0;
+  return Math.max(0.42, m.cfdNegCp - Math.abs(Math.abs(eta) - 0.28) * 0.38 - diffShift);
+}
+
+function formatEtaDisplay(eta) {
+  const sgn = eta >= -0.004 ? '+' : '\u2212';
+  const yMm = Math.round(eta * (app.foil.spanMm * 0.5));
+  const ySgn = yMm >= 0 ? '+' : '\u2212';
+  return `${sgn}${Math.abs(eta).toFixed(2)} (${ySgn}${Math.abs(yMm)} mm)`;
+}
+
+function syncEtaDom() {
+  const disp = formatEtaDisplay(app.eta);
+  const elVal = document.getElementById('eta-val');
+  if (elVal) elVal.textContent = disp;
+  const s1 = document.getElementById('eta-slider');
+  if (s1 && Math.abs(+s1.value - app.eta) > 0.001) s1.value = app.eta;
+  const s2 = document.getElementById('inset-eta-slider');
+  if (s2 && Math.abs(+s2.value - app.eta) > 0.001) s2.value = app.eta;
+
+  const m = solveMetrics(app.foil);
+  const peak = slicePeakCp(m, app.eta);
+  const loc = peak - 0.05;
+  const head = document.getElementById('inset-eta-head');
+  if (head) head.textContent = `Section Slice \u00B7 \u03B7 = ${disp}`;
+  const peaks = document.getElementById('inset-eta-peaks');
+  if (peaks) peaks.textContent = `3D ${peak.toFixed(2)} \u00B7 2D ${loc.toFixed(2)}`;
+  const p3 = document.getElementById('inset-path-3d');
+  if (p3) p3.setAttribute('d', `M 30 80 Q 72 ${(74 - peak * 42).toFixed(1)}, 150 48 T 276 72`);
+  const p2 = document.getElementById('inset-path-2d');
+  if (p2) p2.setAttribute('d', `M 30 80 Q 72 ${(74 - loc * 42).toFixed(1)}, 150 51 T 276 72`);
+}
+
+function setSliceEta(v) {
+  app.eta = Math.max(-0.96, Math.min(0.96, Math.round(v * 100) / 100));
+  syncEtaDom();
+  renderSideCanvas();
+}
+
+/* ==========================================================================
+   High-DPI Canvas Renderers (Invariant Viewport Tokens + Unit-Bearing Axes)
+   ========================================================================== */
+let phase = 0;
+function prepCanvas(canvas) {
+  if (!canvas) return null;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  const w = Math.max(300, rect.width);
+  const h = Math.max(240, rect.height);
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+
+function parseHexRgb(hex) {
+  const h = hex.replace('#', '').trim();
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+function sampleColorRamp(stops, t, shade) {
+  const tc = Math.max(0, Math.min(1, t)) * (stops.length - 1);
+  const idx = Math.min(stops.length - 2, Math.floor(tc));
+  const f = tc - idx;
+  const a = stops[idx], b = stops[idx + 1];
+  const sh = shade === undefined ? 1 : shade;
+  const r = Math.max(0, Math.min(255, Math.round((a[0] + (b[0] - a[0]) * f) * sh)));
+  const g = Math.max(0, Math.min(255, Math.round((a[1] + (b[1] - a[1]) * f) * sh)));
+  const bl = Math.max(0, Math.min(255, Math.round((a[2] + (b[2] - a[2]) * f) * sh)));
+  return `rgb(${r},${g},${bl})`;
+}
+
+function renderSideCanvas() {
+  const c = document.getElementById('side-canvas');
+  const p = prepCanvas(c);
+  if (!p) return;
+  const { ctx, w, h } = p;
+  const cs = getComputedStyle(document.documentElement);
+  const cGrid = cs.getPropertyValue('--viewport-grid').trim();
+  const cFoil = cs.getPropertyValue('--foil').trim();
+  const cEdge = cs.getPropertyValue('--foil-edge').trim();
+  const cStat = cs.getPropertyValue('--station').trim();
+  const cMute = cs.getPropertyValue('--viewport-mute').trim();
+  const cWarn = cs.getPropertyValue('--vp-warning').trim();
+  const cDang = cs.getPropertyValue('--vp-danger').trim();
+  const cGuid = cs.getPropertyValue('--guided').trim();
+  const cSucc = cs.getPropertyValue('--vp-success').trim();
+
+  ctx.clearRect(0, 0, w, h);
+  const m = solveMetrics(app.foil);
+
+  ctx.strokeStyle = cGrid;
+  ctx.globalAlpha = 0.28;
+  ctx.lineWidth = 1;
+  for (let x = 48; x < w; x += 64) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+  for (let y = 40; y < h; y += 64) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+  ctx.globalAlpha = 1;
+
+  if (app.lens === 'flow' || app.lens === 'foil') {
+    const vikStops = [
+      parseHexRgb(cs.getPropertyValue('--vik-n2')),
+      parseHexRgb(cs.getPropertyValue('--vik-n1')),
+      parseHexRgb(cs.getPropertyValue('--vik-0')),
+      parseHexRgb(cs.getPropertyValue('--vik-p1')),
+      parseHexRgb(cs.getPropertyValue('--vik-p2'))
+    ];
+    const batStops = [
+      parseHexRgb(cs.getPropertyValue('--bat-0')),
+      parseHexRgb(cs.getPropertyValue('--bat-1')),
+      parseHexRgb(cs.getPropertyValue('--bat-2')),
+      parseHexRgb(cs.getPropertyValue('--bat-3')),
+      parseHexRgb(cs.getPropertyValue('--bat-4'))
+    ];
+
+    const yawRad = app.cam.yaw * Math.PI / 180;
+    const pitchRad = app.cam.pitch * Math.PI / 180;
+    const cosY = Math.cos(yawRad), sinY = Math.sin(yawRad);
+    const cosP = Math.cos(pitchRad), sinP = Math.sin(pitchRad);
+    const E = [cosP * cosY, cosP * sinY, sinP];
+    const R = [-sinY, cosY, 0];
+    const U = [-sinP * cosY, -sinP * sinY, cosP];
+    const camD = (app.cam.preset === 'iso' || app.cam.preset === 'orbit') ? 3.8 : 11.5;
+    const baseScale = Math.min(w * 0.37, h * 0.56);
+    const cx = w * 0.50, cy = h * 0.49;
+
+    const proj = (wx, wy, wz) => {
+      const u = wx * R[0] + wy * R[1];
+      const v = wx * U[0] + wy * U[1] + wz * U[2];
+      const eyeZ = wx * E[0] + wy * E[1] + wz * E[2];
+      const s = (baseScale * app.cam.zoom * camD) / Math.max(0.85, camD - eyeZ);
+      return { x: cx + u * s, y: cy - v * s, eyeZ };
+    };
+
+    const bHalf = app.foil.spanMm / 920.0;
+    const c0 = (m.cRootMm / 460.0) * 1.32;
+    const tipK = 2.8 + (1 - app.foil.tipCornerMm / 45) * 1.4;
+
+    const wingPt = (sNorm, xc, isUpper, flex2g) => {
+      const a = Math.min(1, Math.abs(sNorm));
+      const wy = sNorm * bHalf;
+      const chordFrac = Math.sqrt(Math.max(0.015, 1 - Math.pow(a, tipK))) * (1 - 0.50 * a) + 0.06 * (1 - a * a);
+      const cLoc = c0 * chordFrac;
+      const xSweep = 0.13 * a * a + (a > 0.76 ? Math.pow((a - 0.76) / 0.24, 2) * (app.foil.tipCornerMm / 42) * 0.10 : 0);
+      const tc = (app.foil.rootTc / 100) * (1 - 0.26 * a) * 1.32;
+      const xClamped = Math.max(0, Math.min(1, xc));
+      const yt = 5 * tc * cLoc * (0.2969 * Math.sqrt(xClamped) - 0.1260 * xClamped - 0.3516 * xClamped * xClamped + 0.2843 * Math.pow(xClamped, 3) - 0.1015 * Math.pow(xClamped, 4));
+      const yc = 0.025 * cLoc * (1 - 0.20 * a) * Math.sin(Math.PI * Math.pow(xClamped, 0.82));
+      const twistDeg = app.foil.washoutDeg * a + (flex2g ? m.tipTwistDeg * 2 * Math.pow(a, 1.5) : 0);
+      const tw = twistDeg * Math.PI / 180;
+      const zAnh = -0.105 * a * a * bHalf + (flex2g ? (m.defPct * 2 * 0.055) * Math.pow(a, 2.1) : 0);
+      const wx = (xClamped - 0.30) * cLoc * Math.cos(tw) + xSweep;
+      const wz = zAnh + yc + (isUpper ? yt : -yt) - (xClamped - 0.25) * cLoc * Math.sin(tw);
+      return [wx, wy, wz];
+    };
+
+    // Subtle 3D reference horizon grid plane at z = -0.18
+    ctx.strokeStyle = cGrid;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1;
+    for (let gs = -1.0; gs <= 1.01; gs += 0.5) {
+      const pA = proj(-0.45, gs * bHalf, -0.18), pB = proj(0.75, gs * bHalf, -0.18);
+      ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
+    }
+    for (let gx = -0.45; gx <= 0.76; gx += 0.30) {
+      const pA = proj(gx, -bHalf, -0.18), pB = proj(gx, bHalf, -0.18);
+      ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // Build 3D surface mesh (24 span x 8 chord x 2 surfaces = 384 quads) and depth-sort back-to-front
+    const NS = 24, NC = 8;
+    const sGrid = [], xGrid = [];
+    for (let i = 0; i <= NS; i++) {
+      const lin = -1 + (2 * i) / NS;
+      const cosV = -Math.cos((i / NS) * Math.PI);
+      sGrid.push(0.45 * lin + 0.55 * cosV);
+    }
+    for (let j = 0; j <= NC; j++) {
+      xGrid.push(0.5 * (1 - Math.cos((j / NC) * Math.PI)));
+    }
+
+    const quads = [];
+    for (const isUpper of [false, true]) {
+      for (let i = 0; i < NS; i++) {
+        const s0 = sGrid[i], s1 = sGrid[i + 1];
+        const sMid = 0.5 * (s0 + s1);
+        const aMid = Math.abs(sMid);
+        for (let j = 0; j < NC; j++) {
+          const x0 = xGrid[j], x1 = xGrid[j + 1];
+          const xMid = 0.5 * (x0 + x1);
+          const v00 = wingPt(s0, x0, isUpper, false);
+          const v10 = wingPt(s1, x0, isUpper, false);
+          const v11 = wingPt(s1, x1, isUpper, false);
+          const v01 = wingPt(s0, x1, isUpper, false);
+          const p00 = proj(v00[0], v00[1], v00[2]);
+          const p10 = proj(v10[0], v10[1], v10[2]);
+          const p11 = proj(v11[0], v11[1], v11[2]);
+          const p01 = proj(v01[0], v01[1], v01[2]);
+          const eyeZ = 0.25 * (p00.eyeZ + p10.eyeZ + p11.eyeZ + p01.eyeZ);
+
+          // Approximate surface normal for subtle directional shading
+          const ux = v10[0] - v00[0], uy = v10[1] - v00[1], uz = v10[2] - v00[2];
+          const vx = v01[0] - v00[0], vy = v01[1] - v00[1], vz = v01[2] - v00[2];
+          let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+          if (!isUpper) { nx = -nx; ny = -ny; nz = -nz; }
+          const nLen = Math.hypot(nx, ny, nz) || 1;
+          const ndotl = (nx * (-0.35) + ny * 0.25 + nz * 0.90) / nLen;
+          const shade = 0.84 + 0.20 * Math.max(-0.3, ndotl);
+
+          let fillCol;
+          if (app.lens === 'foil') {
+            fillCol = sampleColorRamp(batStops, isUpper ? (0.24 + 0.14 * (1 - aMid)) : 0.12, shade);
+          } else if (app.flowPreset === 'shear') {
+            const sepDip = (!m.sepCleared && isUpper && aMid > 0.83 && xMid > 0.68) ? 0.42 : 0;
+            const tShear = isUpper
+              ? Math.min(1, Math.max(0, 0.28 + 0.45 * xMid + 0.18 * aMid + sepDip))
+              : 0.22 + 0.25 * xMid;
+            fillCol = sampleColorRamp(batStops, tShear, shade);
+          } else {
+            // Cp mapped to Crameri vik: 0.0 = -1.4 (deep blue suction), 0.58 = 0.0 (neutral), 1.0 = +1.0 (stagnation)
+            const diffShift = (app.diffMode && sMid < 0) ? 0.08 : 0;
+            let cp;
+            if (isUpper) {
+              const spanLoad = Math.exp(-Math.pow((aMid - 0.28) / 0.52, 2));
+              const chordSuction = xMid < 0.04
+                ? 0.55 - (xMid / 0.04) * 1.45
+                : -m.cfdNegCp * spanLoad * Math.exp(-Math.pow((xMid - 0.16) / 0.36, 2)) - 0.18 * (1 - xMid);
+              cp = chordSuction - diffShift;
+            } else {
+              cp = (xMid < 0.05 ? 0.72 : 0.34 * (1 - 0.65 * xMid) * (1 - 0.35 * aMid));
+            }
+            const tVik = (cp + 1.4) / 2.4;
+            fillCol = sampleColorRamp(vikStops, tVik, shade);
+          }
+          quads.push({ p00, p10, p11, p01, eyeZ, fillCol, isUpper, aMid, xMid });
+        }
+      }
+    }
+
+    quads.sort((a, b) => a.eyeZ - b.eyeZ);
+
+    for (const q of quads) {
+      ctx.beginPath();
+      ctx.moveTo(q.p00.x, q.p00.y);
+      ctx.lineTo(q.p10.x, q.p10.y);
+      ctx.lineTo(q.p11.x, q.p11.y);
+      ctx.lineTo(q.p01.x, q.p01.y);
+      ctx.closePath();
+      ctx.fillStyle = q.fillCol;
+      ctx.fill();
+      ctx.strokeStyle = app.lens === 'foil' ? cEdge : q.fillCol;
+      ctx.globalAlpha = app.lens === 'foil' ? 0.32 : 0.9;
+      ctx.lineWidth = app.lens === 'foil' ? 0.75 : 0.55;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // Crisp 3D leading- and trailing-edge silhouette curves
+    ctx.strokeStyle = cEdge;
+    ctx.lineWidth = 1.5;
+    ctx.globalAlpha = 0.85;
+    for (const xcEdge of [0.0, 1.0]) {
+      ctx.beginPath();
+      for (let i = 0; i <= NS; i++) {
+        const v = wingPt(sGrid[i], xcEdge, true, false);
+        const pr = proj(v[0], v[1], v[2]);
+        if (i === 0) ctx.moveTo(pr.x, pr.y); else ctx.lineTo(pr.x, pr.y);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // Foil lens: 3D 2g aeroelastic deflected wing ghost envelope (unloaded vs 2g wave drop)
+    if (app.lens === 'foil') {
+      ctx.strokeStyle = cStat;
+      ctx.lineWidth = 2.0;
+      ctx.setLineDash([6, 4]);
+      for (const xcRib of [0.05, 0.92]) {
+        ctx.beginPath();
+        for (let i = 0; i <= NS; i++) {
+          const v = wingPt(sGrid[i], xcRib, true, true);
+          const pr = proj(v[0], v[1], v[2]);
+          if (i === 0) ctx.moveTo(pr.x, pr.y); else ctx.lineTo(pr.x, pr.y);
+        }
+        ctx.stroke();
+      }
+      for (const sRib of [-0.95, -0.5, 0, 0.5, 0.95]) {
+        const vLE = wingPt(sRib, 0.05, true, true);
+        const vTE = wingPt(sRib, 0.92, true, true);
+        const pLE = proj(vLE[0], vLE[1], vLE[2]), pTE = proj(vTE[0], vTE[1], vTE[2]);
+        ctx.beginPath(); ctx.moveTo(pLE.x, pLE.y); ctx.lineTo(pTE.x, pTE.y); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.fillStyle = cMute;
+      ctx.font = '11px ui-monospace, monospace';
+      ctx.fillText(`Solid: unloaded 3D CAD  |  Dashed: 2g drop (+${(m.defPct * 2).toFixed(2)}% tip rise, ${m.tipTwistDeg.toFixed(2)} deg washout, sizing only)`, 14, h - 14, w - 28);
+    }
+
+    if (app.lens === 'flow') {
+      // Diff mode 3D symmetry plane divider
+      if (app.diffMode) {
+        const d0 = proj(-0.38, 0, -0.14), d1 = proj(0.45, 0, -0.14), d2 = proj(0.45, 0, 0.16), d3 = proj(-0.38, 0, 0.16);
+        ctx.strokeStyle = cWarn;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(d0.x, d0.y); ctx.lineTo(d1.x, d1.y); ctx.lineTo(d2.x, d2.y); ctx.lineTo(d3.x, d3.y); ctx.closePath(); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = cWarn;
+        ctx.font = '11px ui-monospace, monospace';
+        ctx.fillText(`Port: r2 baseline  |  Starboard: r${app.foil.rev} current`, d3.x - 86, Math.max(54, d3.y - 6));
+      }
+
+      // Outer-tip wall-shear reversal streaks in 3D space (both wingtips when !m.sepCleared)
+      if ((app.flowPreset === 'shear' || app.flowPreset === 'suction') && !m.sepCleared) {
+        ctx.strokeStyle = cDang;
+        ctx.lineWidth = 1.8;
+        for (const sign of [-1, 1]) {
+          for (const sPos of [0.87, 0.90, 0.93]) {
+            const vA = wingPt(sign * sPos, 0.74, true, false);
+            const vB = wingPt(sign * (sPos + 0.015), 0.96, true, false);
+            const pA = proj(vA[0], vA[1], vA[2] + 0.005);
+            const pB = proj(vB[0], vB[1], vB[2] + 0.005);
+            ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
+          }
+        }
+      }
+
+      // 3D Streamlines + 3D Helical Q-Criterion Tip-Vortex Cores
+      if (app.flowPreset === 'wake' || app.flowPreset === 'suction') {
+        ctx.strokeStyle = cFoil;
+        ctx.lineWidth = 1.25;
+        ctx.globalAlpha = 0.82;
+        ctx.setLineDash([13, 8]);
+        ctx.lineDashOffset = app.reducedMotion ? 0 : -phase * 1.3;
+        for (const sSeed of [-0.84, -0.56, -0.28, 0.0, 0.28, 0.56, 0.84]) {
+          const aS = Math.abs(sSeed);
+          const circ = Math.sqrt(Math.max(0, 1 - aS * aS));
+          ctx.beginPath();
+          for (let st = 0; st <= 18; st++) {
+            const wx = -0.56 + (st / 18) * 1.42;
+            let wz, wy = sSeed * bHalf;
+            if (wx >= -0.10 && wx <= 0.28) {
+              const xcApprox = Math.max(0, Math.min(1, (wx + 0.10) / 0.38));
+              const surf = wingPt(sSeed, xcApprox, true, false);
+              wz = surf[2] + 0.032 * circ + 0.012;
+            } else if (wx < -0.10) {
+              const base = wingPt(sSeed, 0.0, true, false);
+              const upwash = 0.024 * circ * Math.exp((wx + 0.10) * 3.5);
+              wz = base[2] - 0.018 + upwash;
+            } else {
+              const te = wingPt(sSeed, 1.0, true, false);
+              const dx = wx - te[0];
+              wz = te[2] + 0.012 - 0.075 * circ * Math.min(1.1, Math.max(0, dx));
+              wy += Math.sign(sSeed) * (-0.025 * Math.max(0, dx)); // subtle inboard wake contraction
+            }
+            const pr = proj(wx, wy, wz);
+            if (st === 0) ctx.moveTo(pr.x, pr.y); else ctx.lineTo(pr.x, pr.y);
+          }
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+
+        // Counter-rotating 3D helical tip-vortex cores (Q > 5e4 s^-2) from both tips
+        for (const sign of [-1, 1]) {
+          const tipTE = wingPt(sign * 0.985, 0.90, true, false);
+          // Translucent Q-isosurface core tube
+          ctx.strokeStyle = cGuid;
+          ctx.globalAlpha = 0.38;
+          ctx.lineWidth = 7;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          for (let k = 0; k <= 16; k++) {
+            const dx = (k / 16) * 0.72;
+            const pr = proj(tipTE[0] + dx, tipTE[1] - sign * 0.022 * dx, tipTE[2] + 0.014 * dx);
+            if (k === 0) ctx.moveTo(pr.x, pr.y); else ctx.lineTo(pr.x, pr.y);
+          }
+          ctx.stroke();
+
+          // Helical vortex filament wrapping around core
+          ctx.globalAlpha = 0.92;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          const phShift = app.reducedMotion ? 0 : phase * 0.18;
+          for (let k = 0; k <= 28; k++) {
+            const dx = (k / 28) * 0.72;
+            const rad = 0.014 + 0.024 * Math.sqrt(dx);
+            const ang = sign * (k * 0.68 - phShift);
+            const vy = tipTE[1] - sign * 0.022 * dx + rad * Math.cos(ang);
+            const vz = tipTE[2] + 0.014 * dx + rad * Math.sin(ang);
+            const pr = proj(tipTE[0] + dx, vy, vz);
+            if (k === 0) ctx.moveTo(pr.x, pr.y); else ctx.lineTo(pr.x, pr.y);
+          }
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+
+    // 3D Station Cutting Plane + Interactive 3D Drag Handle + Exact 3D Section Contour at wy = app.eta * bHalf
+    const wyCut = app.eta * bHalf;
+    const sliceActive = app.sliceHover || app.sliceDragging;
+    const pl0 = proj(-0.26, wyCut, -0.17), pl1 = proj(0.36, wyCut, -0.17);
+    const pl2 = proj(0.36, wyCut, 0.145), pl3 = proj(-0.26, wyCut, 0.145);
+    ctx.fillStyle = cStat;
+    ctx.globalAlpha = sliceActive ? 0.18 : 0.10;
+    ctx.beginPath(); ctx.moveTo(pl0.x, pl0.y); ctx.lineTo(pl1.x, pl1.y); ctx.lineTo(pl2.x, pl2.y); ctx.lineTo(pl3.x, pl3.y); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = sliceActive ? 0.96 : 0.78;
+    ctx.strokeStyle = cStat;
+    ctx.lineWidth = sliceActive ? 1.8 : 1.25;
+    ctx.setLineDash([5, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 3D spanwise guide rail shown while hovering or dragging the 3D slice handle
+    if (sliceActive) {
+      const rPort = proj(0.04, -0.96 * bHalf, 0.145);
+      const rStbd = proj(0.04, 0.96 * bHalf, 0.145);
+      ctx.globalAlpha = 0.65;
+      ctx.strokeStyle = cStat;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(rPort.x, rPort.y); ctx.lineTo(rStbd.x, rStbd.y); ctx.stroke();
+      ctx.setLineDash([]);
+      for (const stTick of [-0.91, 0, 0.28, 0.91]) {
+        const pt = proj(0.04, stTick * bHalf, 0.145);
+        ctx.fillStyle = cStat;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // Highlighted 3D airfoil section loop at station eta
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = cStat;
+    ctx.lineWidth = sliceActive ? 2.6 : 2.1;
+    ctx.beginPath();
+    for (let j = 0; j <= 12; j++) {
+      const v = wingPt(app.eta, j / 12, true, false);
+      const pr = proj(v[0], v[1], v[2] + 0.002);
+      if (j === 0) ctx.moveTo(pr.x, pr.y); else ctx.lineTo(pr.x, pr.y);
+    }
+    for (let j = 12; j >= 0; j--) {
+      const v = wingPt(app.eta, j / 12, false, false);
+      const pr = proj(v[0], v[1], v[2] - 0.002);
+      ctx.lineTo(pr.x, pr.y);
+    }
+    ctx.closePath();
+    ctx.stroke();
+
+    // Interactive 3D Slice Handle Pill anchored directly to top edge of cutting plane
+    const pHandle = proj(0.04, wyCut, 0.145);
+    const pSpanM = proj(0.04, -0.5 * bHalf, 0.145);
+    const pSpanP = proj(0.04, 0.5 * bHalf, 0.145);
+    const spanDx = pSpanP.x - pSpanM.x, spanDy = pSpanP.y - pSpanM.y;
+    const hx = Math.max(64, Math.min(w - 64, pHandle.x));
+    const hy = Math.max(50, Math.min(h - 52, pHandle.y));
+    app._sliceHit = {
+      hx, hy,
+      topAx: pl3.x, topAy: pl3.y, topBx: pl2.x, topBy: pl2.y,
+      frAx: pl0.x, frAy: pl0.y, frBx: pl3.x, frBy: pl3.y,
+      spanDx, spanDy, spanLen2: spanDx * spanDx + spanDy * spanDy
+    };
+
+    const sgnEta = app.eta >= -0.004 ? '+' : '\u2212';
+    const sliceLbl = `\u21C4 Slice \u03B7 ${sgnEta}${Math.abs(app.eta).toFixed(2)}`;
+    ctx.font = '600 10.5px ui-monospace, monospace';
+    const pillW = Math.max(98, ctx.measureText(sliceLbl).width + 16);
+    const pillH = 22;
+    const rx = hx - pillW / 2, ry = hy - pillH / 2;
+    ctx.fillStyle = sliceActive ? cStat : cs.getPropertyValue('--viewport-soft').trim();
+    ctx.strokeStyle = cStat;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(rx, ry, pillW, pillH, 11);
+    else ctx.rect(rx, ry, pillW, pillH);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = sliceActive ? cs.getPropertyValue('--on-station').trim() : cStat;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(sliceLbl, hx, hy + 0.5);
+    ctx.textAlign = 'start';
+    ctx.textBaseline = 'alphabetic';
+
+    // Update 3D-projected screen positions of Causality Hotspot Pins (#pin-1, #pin-2)
+    if (app.lens === 'flow') {
+      const pin1El = document.getElementById('pin-1');
+      if (pin1El) {
+        const v1 = wingPt(0.28, 0.14, true, false);
+        const p1 = proj(v1[0], v1[1], v1[2] + 0.012);
+        pin1El.style.left = Math.max(22, Math.min(w - 22, p1.x)) + 'px';
+        pin1El.style.top = Math.max(22, Math.min(h - 46, p1.y)) + 'px';
+      }
+      const pin2El = document.getElementById('pin-2');
+      if (pin2El) {
+        const v2 = wingPt(0.91, 0.86, true, false);
+        const p2 = proj(v2[0], v2[1], v2[2] + 0.012);
+        pin2El.style.left = Math.max(22, Math.min(w - 22, p2.x)) + 'px';
+        pin2El.style.top = Math.max(22, Math.min(h - 46, p2.y)) + 'px';
+      }
+    }
+
+    // Compact 3D Orientation Triad + View HUD (top-left)
+    const ox = 32, oy = 28, axL = 17;
+    const axes = [
+      { vec: [1, 0, 0], col: cWarn, lbl: 'X' },
+      { vec: [0, 1, 0], col: cStat, lbl: 'Y' },
+      { vec: [0, 0, 1], col: cGuid, lbl: 'Z' }
+    ];
+    ctx.font = '10px ui-monospace, monospace';
+    for (const ax of axes) {
+      const ex = ox + (ax.vec[0] * R[0] + ax.vec[1] * R[1]) * axL;
+      const ey = oy - (ax.vec[0] * U[0] + ax.vec[1] * U[1] + ax.vec[2] * U[2]) * axL;
+      ctx.strokeStyle = ax.col;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.fillStyle = ax.col;
+      ctx.fillText(ax.lbl, ex + (ex >= ox ? 3 : -9), ey + (ey >= oy ? 8 : -3));
+    }
+    const presetNames = {
+      iso: 'ISO PERSPECTIVE',
+      top: 'TOP PLANFORM',
+      side: 'SIDE PROFILE',
+      front: 'FRONT ELEVATION',
+      back: 'BACK / WAKE VIEW',
+      orbit: 'FREE 3D ORBIT'
+    };
+    ctx.fillStyle = cStat;
+    ctx.font = '600 10.5px ui-monospace, monospace';
+    ctx.fillText(presetNames[app.cam.preset] || 'FREE 3D ORBIT', 62, 22);
+    ctx.fillStyle = cMute;
+    ctx.font = '10.5px ui-monospace, monospace';
+    ctx.fillText(`az ${Math.round(app.cam.yaw)}\u00B0 \u00B7 el ${Math.round(app.cam.pitch)}\u00B0 \u00B7 drag Slice pill or orbit view`, 62, 36);
+    return;
+  }
+
+  if (app.lens === 'polars') {
+    const padL = 62, padB = 46, padT = 36, padR = 36;
+    ctx.strokeStyle = cGrid;
+    ctx.beginPath(); ctx.moveTo(padL, padT); ctx.lineTo(padL, h - padB); ctx.lineTo(w - padR, h - padB); ctx.stroke();
+
+    // Unit-bearing axis ticks (TQ2 / TQ7)
+    ctx.fillStyle = cMute;
+    ctx.font = '11px ui-monospace, monospace';
+    ctx.fillText('L/D (-)', 12, padT + 6);
+    for (const [val, frac] of [['28', 0.1], ['22', 0.48], ['16', 0.85]]) {
+      const y = padT + frac * (h - padT - padB);
+      ctx.fillText(val, 34, y + 4);
+    }
+    for (const [knLbl, frac] of [['10 kn', 0.04], ['15 kn', 0.34], ['20 kn', 0.62], ['25 kn', 0.86]]) {
+      const x = padL + frac * (w - padL - padR);
+      ctx.fillText(knLbl, x - 14, h - 24);
+    }
+
+    ctx.strokeStyle = cFoil;
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(padL + 18, h - 82);
+    ctx.quadraticCurveTo(w * 0.38, padT + 16, w - 50, h - 98);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const x15 = padL + 0.34 * (w - padL - padR), y15 = padT + 0.36 * (h - padT - padB);
+    const x25 = padL + 0.86 * (w - padL - padR), y25 = padT + 0.82 * (h - padT - padB);
+    ctx.fillStyle = cSucc;
+    ctx.beginPath(); ctx.arc(x15, y15, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x25, y25, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = cSucc;
+    ctx.fillText(`3D RANS ${m.ldCfd.toFixed(1)}`, x15 + 9, y15 + 4);
+    ctx.fillText('3D RANS 16.4', x25 - 88, y25 - 8);
+    ctx.fillStyle = cFoil;
+    ctx.fillText('-- Local VLM (1,050 N load)', padL + 14, padT + 10);
+    return;
+  }
+
+  if (app.lens === 'sim') {
+    // Not-by-color-alone: p = solid + circle markers, U = dashed + square markers + unit-bearing axes
+    const padL = 68, padB = 46, padT = 36, padR = 36;
+    ctx.strokeStyle = cGrid;
+    ctx.beginPath(); ctx.moveTo(padL, padT); ctx.lineTo(padL, h - padB); ctx.lineTo(w - padR, h - padB); ctx.stroke();
+
+    ctx.fillStyle = cMute;
+    ctx.font = '11px ui-monospace, monospace';
+    ctx.fillText('log10 res', 8, padT + 6);
+    for (const [lbl, frac] of [['1e-1', 0.08], ['1e-3', 0.50], ['1e-5', 0.90]]) {
+      ctx.fillText(lbl, 28, padT + frac * (h - padT - padB) + 4);
+    }
+    for (const [itLbl, frac] of [['0', 0.0], ['400', 0.31], ['800', 0.62], ['1240 iter', 0.92]]) {
+      ctx.fillText(itLbl, padL + frac * (w - padL - padR) - 8, h - 24);
+    }
+
+    const maxIt = app.state === 'streaming' ? app.streamIter : 1240;
+    const series = [
+      { col: cWarn, rate: 290, off: 0.1, dash: [], shape: 'circle', label: '—● p initial residual' },
+      { col: cStat, rate: 240, off: -0.25, dash: [6, 4], shape: 'square', label: '--■ U initial residual' }
+    ];
+    series.forEach((s, sIdx) => {
+      ctx.strokeStyle = s.col;
+      ctx.fillStyle = s.col;
+      ctx.lineWidth = 2;
+      ctx.setLineDash(s.dash);
+      ctx.beginPath();
+      const markerPts = [];
+      for (let it = 0; it <= maxIt; it += 40) {
+        const x = padL + (it / 1300) * (w - padL - padR);
+        const val = Math.max(-5.2, -1.1 - it / s.rate + Math.sin(it * 0.04) * 0.07 + s.off);
+        const y = padT + ((-val - 0.8) / 4.8) * (h - padT - padB);
+        if (it === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        if (it % 240 === 0) markerPts.push([x, y]);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (const [mx, my] of markerPts) {
+        if (s.shape === 'circle') { ctx.beginPath(); ctx.arc(mx, my, 3.5, 0, Math.PI * 2); ctx.fill(); }
+        else { ctx.fillRect(mx - 3.5, my - 3.5, 7, 7); }
+      }
+      ctx.fillText(s.label, w - padR - 175, padT + 14 + sIdx * 16);
+    });
+  }
+}
+
+function syncManualControls() {
+  document.getElementById('mw-rev').textContent = 'r' + app.foil.rev;
+  document.getElementById('mw-span').value = app.foil.spanMm;
+  document.getElementById('mw-span-lbl').textContent = app.foil.spanMm.toFixed(1) + ' mm';
+  document.getElementById('mw-tc').value = app.foil.rootTc;
+  document.getElementById('mw-tc-lbl').textContent = app.foil.rootTc.toFixed(1) + '%';
+  document.getElementById('mw-tip').value = app.foil.tipCornerMm;
+  document.getElementById('mw-tip-lbl').textContent = app.foil.tipCornerMm.toFixed(1) + ' mm';
+  document.getElementById('mw-wash').value = app.foil.washoutDeg;
+  document.getElementById('mw-wash-lbl').textContent = app.foil.washoutDeg.toFixed(1) + '\u00B0';
+}
+
+function applyManualTweak(patch, desc) {
+  commitFoilMutation(patch, desc, 'Manual CAD');
+  syncManualControls();
+  renderManualCanvas();
+}
+
+function renderManualCanvas() {
+  const c = document.getElementById('mw-canvas');
+  if (!c || app.workspace !== 'manual') return;
+  const p = prepCanvas(c);
+  if (!p) return;
+  const { ctx, w, h } = p;
+  const cs = getComputedStyle(document.documentElement);
+  ctx.clearRect(0, 0, w, h);
+  const cx = w * 0.5, cy = h * 0.48;
+  const hs = Math.min(w * 0.42, (app.foil.spanMm / 1050) * w * 0.43);
+  ctx.strokeStyle = cs.getPropertyValue('--foil-edge').trim();
+  ctx.fillStyle = cs.getPropertyValue('--bat-1').trim();
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 42);
+  ctx.bezierCurveTo(cx + hs * 0.5, cy - 38, cx + hs, cy - 16, cx + hs, cy + 4);
+  ctx.bezierCurveTo(cx + hs, cy + 20, cx + hs * 0.5, cy + 32, cx, cy + 38);
+  ctx.bezierCurveTo(cx - hs * 0.5, cy + 32, cx - hs, cy + 20, cx - hs, cy + 4);
+  ctx.bezierCurveTo(cx - hs, cy - 16, cx - hs * 0.5, cy - 38, cx, cy - 42);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = cs.getPropertyValue('--guided').trim();
+  for (const [px, py] of [[cx, cy - 42], [cx + hs * 0.5, cy - 38], [cx + hs, cy + 4], [cx - hs * 0.5, cy - 38], [cx - hs, cy + 4]]) {
+    ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+/* ==========================================================================
+   WCAG 2.2 SC 1.4.13 Compliant Tooltip (Hoverable + aria-describedby + Escape) & Modals
+   ========================================================================== */
+let tipTarget = null;
+let tipHideTimer = null;
+let modalReturnFocus = null;
+
+function showTip(target) {
+  cancelHideTip();
+  if (tipTarget && tipTarget !== target) tipTarget.removeAttribute('aria-describedby');
+  tipTarget = target;
+  target.setAttribute('aria-describedby', 'precision-tooltip');
+  const tip = document.getElementById('precision-tooltip');
+  document.getElementById('tt-title').textContent = target.getAttribute('data-tt-title') || '';
+  document.getElementById('tt-sub').textContent = target.getAttribute('data-tt-body') || '';
+  tip.classList.add('visible');
+  const r = target.getBoundingClientRect();
+  const tw = Math.min(315, window.innerWidth - 20);
+  const left = Math.max(10, Math.min(window.innerWidth - tw - 10, r.left));
+  let top = r.bottom + 6;
+  if (top + 110 > window.innerHeight) top = Math.max(10, r.top - 96);
+  tip.style.left = left + 'px';
+  tip.style.top = top + 'px';
+}
+function scheduleHideTip() {
+  cancelHideTip();
+  tipHideTimer = setTimeout(hideTip, 160);
+}
+function cancelHideTip() {
+  if (tipHideTimer) { clearTimeout(tipHideTimer); tipHideTimer = null; }
+}
+function hideTip() {
+  cancelHideTip();
+  if (tipTarget) { tipTarget.removeAttribute('aria-describedby'); tipTarget = null; }
+  document.getElementById('precision-tooltip').classList.remove('visible');
+}
+
+function openPayloadModal(trigger) {
+  modalReturnFocus = trigger || document.activeElement;
+  document.getElementById('payload-modal').classList.add('open');
+  document.getElementById('pm-close-x').focus();
+}
+function closePayloadModal() {
+  document.getElementById('payload-modal').classList.remove('open');
+  if (modalReturnFocus && modalReturnFocus.focus) modalReturnFocus.focus();
+}
+
+function openKeyModal(trigger) {
+  modalReturnFocus = trigger || document.activeElement;
+  document.getElementById('key-modal').classList.add('open');
+  document.getElementById('key-field').focus();
+}
+function closeKeyModal() {
+  document.getElementById('key-modal').classList.remove('open');
+  if (modalReturnFocus && modalReturnFocus.focus) modalReturnFocus.focus();
+}
+function saveApiKey() {
+  app.offline = false;
+  if (app.state === 'offline') {
+    app.state = 'flow-ready';
+    document.getElementById('rh-state').value = 'flow-ready';
+  }
+  closeKeyModal();
+  app.extraEvents.push({
+    id: 'ev-key-' + Date.now(),
+    summary: `Model endpoint key saved to local OS credential store`,
+    detail: `Natural-language instructions enabled on single configured endpoint.`
+  });
+  renderStudio();
+}
+
+/* ==========================================================================
+   Toolbar Sync + Complete Mechanical Self-Audit (Chrome + Invariant Side Pane)
+   ========================================================================== */
+function syncToolbar() {
+  const pill = document.getElementById('project-pill');
+  document.getElementById('project-name').textContent = app.projectName;
+  document.getElementById('rev-label').textContent = app.state === 'empty' ? 'new' : 'r' + app.foil.rev;
+  pill.setAttribute('data-tt-title', 'Project · ' + app.projectName);
+
+  document.getElementById('btn-undo').disabled = app.undoStack.length === 0;
+  document.getElementById('btn-redo').disabled = app.redoStack.length === 0;
+
+  const sDot = document.getElementById('summary-dot');
+  const sTxt = document.getElementById('summary-text');
+  if (app.state === 'empty') {
+    sDot.className = 'dot'; sTxt.textContent = 'Ready for design targets';
+  } else if (app.cfdStale) {
+    sDot.className = 'dot stale'; sTxt.textContent = 'OpenFOAM out of date · r' + app.foil.rev;
+  } else if (app.state === 'clarifying') {
+    sDot.className = 'dot live'; sTxt.textContent = 'Clarifying 1 target tension';
+  } else if (app.state === 'streaming') {
+    sDot.className = 'dot live'; sTxt.textContent = 'Streaming OpenFOAM · iter ' + app.streamIter;
+  } else {
+    sDot.className = 'dot met'; sTxt.textContent = 'All 5 proof gates settled';
+  }
+
+  for (const id of LENS_ORDER) {
+    const ld = document.getElementById('ldot-' + id);
+    if (app.state === 'empty') { ld.className = 'dot'; continue; }
+    if ((id === 'sim' || id === 'flow' || id === 'verdict') && app.cfdStale) ld.className = 'dot stale';
+    else if (id === 'sim' && app.state === 'streaming') ld.className = 'dot live';
+    else ld.className = 'dot met';
+  }
+}
+
+function lum(hex) {
+  const c = hex.replace('#', '').trim();
+  const rgb = [0, 2, 4].map(i => {
+    const v = parseInt(c.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+}
+function ratio(a, b) {
+  const l1 = lum(a), l2 = lum(b);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+let lastAudit = { ok: true, summary: '' };
+function runMechanicalAudit() {
+  const win = document.getElementById('studio-window');
+  const box = win.getBoundingClientRect();
+  if (box.width === 0 || box.height === 0) {
+    lastAudit = { ok: false, summary: 'FAIL: .studio-window frame box is 0 (page not rendered)' };
+    updateAuditPill(); return;
+  }
+  const cs = getComputedStyle(document.documentElement);
+  // Audits BOTH outer chrome pairs AND invariant .side-pane pairs across every theme
+  const textPairs = [
+    ['ink/bg', ratio(cs.getPropertyValue('--ink'), cs.getPropertyValue('--bg')), 4.5],
+    ['mute/bg', ratio(cs.getPropertyValue('--ink-mute'), cs.getPropertyValue('--bg')), 4.5],
+    ['ink/surface', ratio(cs.getPropertyValue('--ink'), cs.getPropertyValue('--surface')), 4.5],
+    ['primary/on-primary', ratio(cs.getPropertyValue('--primary'), cs.getPropertyValue('--on-primary')), 4.5],
+    ['vp-ink/vp', ratio(cs.getPropertyValue('--viewport-ink'), cs.getPropertyValue('--viewport')), 4.5],
+    ['vp-mute/vp', ratio(cs.getPropertyValue('--viewport-mute'), cs.getPropertyValue('--viewport')), 4.5],
+    ['vp-ink/vp-selection', ratio(cs.getPropertyValue('--viewport-ink'), cs.getPropertyValue('--vp-selection')), 4.5],
+    ['on-station/station', ratio(cs.getPropertyValue('--on-station'), cs.getPropertyValue('--station')), 4.5],
+    ['vp-warn/vp-soft', ratio(cs.getPropertyValue('--vp-warning'), cs.getPropertyValue('--viewport-soft')), 4.5],
+    ['vp-warn/vp', ratio(cs.getPropertyValue('--vp-warning'), cs.getPropertyValue('--viewport')), 4.5],
+    ['station/vp', ratio(cs.getPropertyValue('--station'), cs.getPropertyValue('--viewport')), 4.5],
+    ['station/vp-sel', ratio(cs.getPropertyValue('--station'), cs.getPropertyValue('--vp-selection')), 4.5]
+  ];
+  const uiPairs = [
+    ['control/bg', ratio(cs.getPropertyValue('--control-line'), cs.getPropertyValue('--bg')), 3.0],
+    ['focus-vp/vp', ratio(cs.getPropertyValue('--focus-ring-vp'), cs.getPropertyValue('--viewport')), 3.0],
+    ['vp-danger/vp', ratio(cs.getPropertyValue('--vp-danger'), cs.getPropertyValue('--viewport')), 3.0],
+    ['vp-success/vp', ratio(cs.getPropertyValue('--vp-success'), cs.getPropertyValue('--viewport')), 3.0]
+  ];
+  const badContrast = [...textPairs, ...uiPairs].filter(p => p[1] < p[2]);
+  const overflowPx = Math.max(0, win.scrollWidth - win.clientWidth);
+  const text = win.innerText || '';
+  const bannedWords = (text.match(/\b(optimized|best|recommended|validated|certified|cavitation-free|ventilation-safe)\b/gi) || []);
+  const cleanText = text.replace(/UTF-8|SHA-256/g, '');
+  const internalIds = (cleanText.match(/\b[A-Z]{2,}-\d[A-Za-z0-9-]*/g) || []);
+  const jargon = (cleanText.match(/grill-me|accepted source bytes/gi) || []);
+
+  const minText = Math.min(...textPairs.map(p => p[1])).toFixed(2);
+  const minUi = Math.min(...uiPairs.map(p => p[1])).toFixed(2);
+  const ok = badContrast.length === 0 && overflowPx === 0 && bannedWords.length === 0 && internalIds.length === 0 && jargon.length === 0;
+  lastAudit = {
+    ok,
+    summary: `Frame ${Math.round(box.width)}x${Math.round(box.height)} px · Min text ${minText}:1 (>=4.5 across 12 pairs) · Min UI ${minUi}:1 (>=3.0 across 4 pairs) · Overflow ${overflowPx} px · Superlatives ${bannedWords.length} · Internal IDs ${internalIds.length}`
+  };
+  updateAuditPill();
+}
+
+function updateAuditPill() {
+  const pill = document.getElementById('audit-pill');
+  pill.textContent = lastAudit.ok ? 'AA & Craft PASS' : 'Audit Check';
+  pill.style.borderColor = lastAudit.ok ? 'var(--success)' : 'var(--danger)';
+  pill.style.color = lastAudit.ok ? 'var(--success)' : 'var(--danger)';
+}
+function showAuditReport() {
+  runMechanicalAudit();
+  alert('In-Artifact Mechanical Self-Audit:\n' + lastAudit.summary);
+}
+
+function renderStudio() {
+  syncToolbar();
+  renderCliStream();
+  renderSidePane();
+  renderBottomReadouts();
+  syncEtaDom();
+  requestAnimationFrame(runMechanicalAudit);
+}
+
+setInterval(() => {
+  if (app.reducedMotion) return;
+  if (app.workspace === 'studio' && app.state !== 'empty' && app.lens === 'flow' && !app.tableMode && (app.flowPreset === 'wake' || app.flowPreset === 'suction')) {
+    phase = (phase + 1) % 240;
+    renderSideCanvas();
+  }
+  if (app.workspace === 'studio' && app.state === 'streaming' && app.lens === 'sim' && !app.tableMode) {
+    app.streamIter = app.streamIter >= 1200 ? 240 : app.streamIter + 40;
+    renderCliStream();
+    renderSideCanvas();
+  }
+}, 160);
+
+window.addEventListener('resize', () => { renderSideCanvas(); renderManualCanvas(); runMechanicalAudit(); });
+renderStudio();
+</script>
+</body>
+</html>
