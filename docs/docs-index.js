@@ -7211,7 +7211,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a87a0c75afc3a7c08e40abc85df45e8086dcb9bfaf4e8b488594ab1be137b52e"
+      "sourceSha256": "b75bb23fb94adad581b89e01087c713fde7425749513de5924ecc140538a8e68"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -23945,6 +23945,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "fe82c3b9609b64e4b37026cacc10db601e32c5e367e7c115ebd32d61a30cf908"
     },
     {
+      "id": "proof-w6f-wing-from-product",
+      "path": "docs/proof/w6f-wing-from-product/README.md",
+      "title": "The Run area runs the 3D wing: live cancel and live run to Converged",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w6-openfoam",
+      "phase": "W6, OpenFOAM work before the Studio v2 merge",
+      "reviewBy": "2027-03-13",
+      "reviewSuggested": [],
+      "summary": "The Run area's real Run button ran the 3D half wing on the structured mesh. Cancel during the 16-process solve left no solver process after 2.8 s. A second run passed the mesh gate with y+ and is Converged: window mean Cl 0.190895 and Cd 0.01346005, within 7.2e-5 and 1.2e-5 of the same mesh solved much further. One mesh, one speed, no independent reference.",
+      "tags": [
+        "w6",
+        "openfoam",
+        "3d-wing",
+        "desktop",
+        "cancel"
+      ],
+      "links": [
+        {
+          "to": "proof-w6d-run-from-product",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr057-structured-wing",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "80799784afe8108ae7a21cbf4e51054d0d91b7089461b58842be6aed5bf267b5"
+    },
+    {
       "id": "proof-wdf-red-first",
       "path": "docs/proof/wdf/red-first.md",
       "title": "WDF: red-first record for the Windows fractional-scale fixes",
@@ -29569,5 +29600,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "be4ee1f6143e13e9d3a7317bb50b6eeeb6c2cafbd777b5024197e495d9ab559c"
+  "graphSha256": "a24a7b3f03ed2e2cbe17a7a64f1d4b00f33c7da1c5e2c5b8da8b23d750b17da2"
 };

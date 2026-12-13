@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-13T18:04:43Z",
+  "generated": "2026-12-13T20:35:50Z",
   "audit": [
     {
       "actor": null,
@@ -50716,6 +50716,32 @@ window.AUDIT_DATA = {
         "branch": "main",
         "pushed": true
       }
+    },
+    {
+      "id": "al-01M9RHWW84FVNHFC2NFQAYQ3WV",
+      "shortname": "w6f-wing-from-app",
+      "datetime": "2026-12-13T20:35:50Z",
+      "session": "claude-fr075-owner",
+      "prompt": "#1: you restart wsl and validate / then finish the converged side / finally - Studio v2 is the future experience i want to close on, I want to use this session to focus on ensuring we get where we need on the OpenFoam/WSL work and then we can merge and move forward",
+      "summary": "The 3D wing from the app. The Run area runs the 3D half wing on the structured mesh, shows state and iteration, keeps the display on until the record, asks before the foil is left, and records a cancel during in-process meshing. Run keys name the emitter's revision and each mesher's text is pinned to its own (FR-070, FR-076). Live on the real Run button: Cancel left 0 of 16 solver processes after 2.8 s; run 2c242f1a is Converged, Cl 0.190895 and Cd 0.01346005, within 7.2e-5 and 1.2e-5 of the same mesh solved much further (limits 2e-4 and 3e-5). Reviews: CFD lens PASS-WITH-CONDITIONS, C# PASS-WITH-CONDITIONS; findings applied except the 16-core check (FR-079). File > Open now picks first and then asks; a full suite run caught the check that pinned the old order. FR-077 (speeds above about 9 m/s) was probed and backed out: thinning the first cell alone breaks the cap's layers or its aspect ratio. Raised FR-077 to FR-081. Mistake: another session's uncommitted line in .agents/log/anon.jsonl was reset and then restored from a saved diff. A dry-run merge of studio/v2-cli-centric has one conflict, in docs/lessons/defect-classes.md.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/w6f-wing-from-product/README.md",
+        "docs/design/cfd-run-pipeline.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Close the remaining OpenFOAM/WSL gaps so Studio v2 can merge onto a sound base.",
+      "done_when": "The 3D wing runs from the app to Converged and cancels cleanly, live; remaining items closed or named; suite and CI green.",
+      "tier": "T2",
+      "fan_out": 2,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-13T18:50:00Z",
+      "duration_seconds": 6350.0
     }
   ],
   "changes": [

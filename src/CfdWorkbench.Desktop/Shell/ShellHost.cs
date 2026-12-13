@@ -111,7 +111,8 @@ public sealed class ShellHost : Grid
     private readonly Border paletteOverlay;
     private Control? paletteOrigin;
     private CancellationTokenSource? opening;
-    private readonly Func<Task<string?>>? pickOpenFile;
+    /// <summary>Stands in for the system's Open picker (checks).</summary>
+    public Func<Task<string?>>? PickOpenFileOverride { get; set; }
 
     /// <summary>Guard on replacing or closing a foil with work to lose (F-02): wired by MainWindow to MayReplaceAsync.</summary>
     public Func<Task<bool>>? ConfirmReplaceAsync { get; set; }
@@ -233,7 +234,7 @@ public sealed class ShellHost : Grid
         Controller = controller;
         Controller.PreviewChanged += OnCatalogPreview;
         Preferences = preferences;
-        this.pickOpenFile = pickOpenFile;
+        PickOpenFileOverride = pickOpenFile;
 
         ColumnDefinitions = new ColumnDefinitions("Auto,*");
         RowDefinitions = new RowDefinitions("*,Auto,Auto");
@@ -719,11 +720,12 @@ public sealed class ShellHost : Grid
         finally { opening = null; }
     }
 
+    /// <summary>Picks the file first, then asks about unsaved work or a running solve: backing out of the picker costs nothing.</summary>
     public async Task OpenFileInteractiveAsync()
     {
-        if (pickOpenFile is not null)
+        if (PickOpenFileOverride is not null)
         {
-            var selected = await pickOpenFile();
+            var selected = await PickOpenFileOverride();
             if (selected is not null) await OpenFileAsync(selected, origin: ModelView.StartCardView.StartOpenButton);
             return;
         }
@@ -2275,7 +2277,7 @@ public sealed class ShellHost : Grid
 
     private async Task<string?> PickDatFileAsync(string title)
     {
-        if (pickOpenFile is not null) return await pickOpenFile();
+        if (PickOpenFileOverride is not null) return await PickOpenFileOverride();
         if (TopLevel.GetTopLevel(this) is { } top)
         {
             var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = false });
