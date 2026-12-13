@@ -95,7 +95,8 @@ public sealed record TypedCaseModel(
     double ResidualDropTarget = 1e-3,
     double TeFloorMm = 0.3,
     PhysicsFlags? Physics = null,
-    SectionCase? Section = null)
+    SectionCase? Section = null,
+    int? InSituSurfaceWriteInterval = null)
 {
     public DomainExtents EffectiveDomain => Domain ?? new DomainExtents();
     public MeshSettings EffectiveMesh => Mesh ?? new MeshSettings();
@@ -137,6 +138,8 @@ public sealed record TypedCaseModel(
         Guard.Require((Section is null) == (mesh.Mesher != MeshGenerator.SectionCGrid), "CFD-CASE-SECTION");
         if (Section is { } section)
             Guard.Require(section.ChordMeters > 0 && section.DepthMeters > 0 && double.IsFinite(section.ChordMeters) && double.IsFinite(section.DepthMeters), "CFD-CASE-SECTION");
+        if (InSituSurfaceWriteInterval is { } inSituInterval)
+            Guard.Require(inSituInterval >= 1, "CFD-CASE-NONFINITE");
     }
 
     /// <summary>Inflow velocity vector U_inf = (V cos α, 0, V sin α) in body axes (+x aft, +y starboard, +z up).</summary>
@@ -254,6 +257,7 @@ public sealed record TypedCaseModel(
             }
         };
         if (Section is { } s) manifest["section"] = SectionManifest(s);
+        if (InSituSurfaceWriteInterval is { } inSituInterval) manifest["inSituSurfaceWriteInterval"] = inSituInterval;
         return CfdRunRecords.Blake3Jcs(manifest);
     }
 

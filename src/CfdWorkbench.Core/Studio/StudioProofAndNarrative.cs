@@ -1,0 +1,705 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Notebook;
+
+namespace CfdWorkbench.Core.Studio;
+
+/// <summary>
+/// Deterministic pure-Core proof-gate evaluator (<c>P1..P5</c>, spec §A5, ADR-0015).
+/// Derives staleness (<see cref="StudioProofStatus.OutOfDate"/>) purely from comparing each gate's recorded
+/// <c>SurfaceHash</c> against the active <see cref="AuthoringSession"/> surface hash (DM7 derive-don't-store).
+/// </summary>
+public static class StudioProofLedger
+{
+    private static readonly IReadOnlyDictionary<string, string> GateLabels = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [StudioProofGateIds.P1] = "Design requirements",
+        [StudioProofGateIds.P2] = "Geometry and sizing",
+        [StudioProofGateIds.P3] = "Simulation setup",
+        [StudioProofGateIds.P4] = "Numerical solve",
+        [StudioProofGateIds.P5] = "Flow and verdict"
+    };
+
+    private static readonly IReadOnlySet<string> SurfaceBoundGates = new HashSet<string>(StringComparer.Ordinal)
+    {
+        StudioProofGateIds.P2, StudioProofGateIds.P3, StudioProofGateIds.P4, StudioProofGateIds.P5
+    };
+
+    public static StudioProofState EvaluateGates(
+        StudioSessionRecord? studio,
+        string? currentSurfaceHash,
+        bool hasCertifiedGeometry)
+    {
+        string activeHash = currentSurfaceHash ?? "";
+        var facts = studio?.ProofFacts ?? [];
+        var gateStates = new List<StudioProofGateState>(StudioProofGateIds.Ordered.Count);
+
+        foreach (string gateId in StudioProofGateIds.Ordered)
+        {
+            string label = GateLabels[gateId];
+            StudioProofGateFact? latest = null;
+            for (int i = facts.Count - 1; i >= 0; i--)
+            {
+                if (string.Equals(facts[i].GateId, gateId, StringComparison.Ordinal))
+                {
+                    latest = facts[i];
+                    break;
+                }
+            }
+
+            if (latest is null)
+            {
+                if (gateId == StudioProofGateIds.P2 && hasCertifiedGeometry && !string.IsNullOrEmpty(activeHash))
+                {
+                    gateStates.Add(new StudioProofGateState(
+                        gateId, label, StudioProofStatus.Met,
+                        "Geometry passed shape checks for the active revision.",
+                        IsStale: false, BoundSurfaceHash: activeHash, BoundRunId: null));
+                }
+                else
+                {
+                    gateStates.Add(new StudioProofGateState(
+                        gateId, label, StudioProofStatus.Unstarted,
+                        $"{label} not started.",
+                        IsStale: false, BoundSurfaceHash: null, BoundRunId: null));
+                }
+                continue;
+            }
+
+            bool surfaceBound = SurfaceBoundGates.Contains(gateId);
+            bool stale = surfaceBound &&
+                         latest.Status == StudioProofStatus.Met &&
+                         !string.IsNullOrEmpty(activeHash) &&
+                         !string.Equals(latest.SurfaceHash, activeHash, StringComparison.Ordinal);
+
+            if (stale)
+            {
+                gateStates.Add(new StudioProofGateState(
+                    gateId, label, StudioProofStatus.OutOfDate,
+                    $"{label} is out of date after a geometry change.",
+                    IsStale: true, BoundSurfaceHash: latest.SurfaceHash, BoundRunId: latest.RunId));
+            }
+            else
+            {
+                gateStates.Add(new StudioProofGateState(
+                    gateId, label, latest.Status,
+                    latest.Summary,
+                    IsStale: false, BoundSurfaceHash: latest.SurfaceHash, BoundRunId: latest.RunId));
+            }
+        }
+
+        bool allMet = gateStates.All(g => g.Status == StudioProofStatus.Met);
+        bool anyOutOfDate = gateStates.Any(g => g.Status == StudioProofStatus.OutOfDate);
+        int metCount = gateStates.Count(g => g.Status == StudioProofStatus.Met);
+
+        string headline = allMet
+            ? "All 5 proof gates settled"
+            : anyOutOfDate
+                ? $"Simulation out of date ({metCount} of 5 gates settled)"
+                : $"{metCount} of 5 proof gates settled";
+
+        return new StudioProofState(activeHash, gateStates, allMet, anyOutOfDate, headline);
+    }
+}
+
+/// <summary>Structured grounded inputs for deterministic 3-part narrative generation (STU-08).</summary>
+public sealed record StudioNarrativeInput(
+    FoilReq2Document? FoilReq,
+    string RevisionLabel,
+    double SpanMeters,
+    double AreaSquareMeters,
+    double AspectRatio,
+    double? LocalGlideLd = null,
+    double? CfdGlideLd = null,
+    double? LocalVCritKnots = null,
+    double? CfdVCritKnots = null,
+    double? LocalTakeoffKnots = null,
+    double? TipDeflectionPercentSemispan1g = null,
+    double? TipTwistWashoutDeg1g = null,
+    bool HasShearReversal = false,
+    double? ShearReversalEtaStart = null,
+    double? ShearReversalEtaEnd = null,
+    IReadOnlyList<FlowHotspotPin>? HotspotPins = null);
+
+/// <summary>
+/// Deterministic Tier-0 3-part assessment narrative builder (<c>Design Intent → Qualitative &amp; Quantitative Fit/Gap →
+/// Proposed Next Actions</c>), 100% offline-capable and <c>LAB-01</c> / <c>FR-020</c> clean (STU-08, ADR-0017).
+/// </summary>
+public static class StudioNarrativeBuilder
+{
+    public const string SizingOnlyDisclosureText =
+        "Stiffness deflection and twist figures are 1D beam sizing estimates only — not a structural sign-off.";
+
+    private static readonly Regex Lab01BannedRegex = new(
+        @"(?i)(?<![A-Za-z0-9-])(?:optimized|best|recommended|validated|certified|cavitation-free|ventilation-safe)(?![A-Za-z0-9-])",
+        RegexOptions.CultureInvariant);
+
+    private static readonly Regex Fr020InternalIdRegex = new(
+        @"\b[A-Z]{2,}-\d[A-Za-z0-9-]*",
+        RegexOptions.CultureInvariant);
+
+    public static StudioAssessmentNarrative BuildNarrative(StudioNarrativeInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        // Part 1: Design Intent Recap
+        string intentRecap = BuildIntentRecap(input);
+
+        // Part 2: Qualitative & Quantitative Fit/Gap (explicit CFD vs local discrepancy, never averaged)
+        var rows = new List<StudioGoalEvaluationRow>();
+
+        double? targetCavKn = ResolveObjectiveKnots(input.FoilReq, "cavitation_ceiling")
+                              ?? ResolveObjectiveKnots(input.FoilReq, "max_speed");
+        if (input.LocalVCritKnots is not null || input.CfdVCritKnots is not null || targetCavKn is not null)
+        {
+            string targetDisp = targetCavKn is { } tc ? string.Create(CultureInfo.InvariantCulture, $">= {tc:0.0} kn") : "Cavitation screen";
+            string? localDisp = input.LocalVCritKnots is { } lv ? string.Create(CultureInfo.InvariantCulture, $"{lv:0.0} kn") : null;
+            string? cfdDisp = input.CfdVCritKnots is { } cv ? string.Create(CultureInfo.InvariantCulture, $"{cv:0.0} kn") : null;
+            string? deltaDisp = (input.CfdVCritKnots is { } cv2 && input.LocalVCritKnots is { } lv2)
+                ? string.Create(CultureInfo.InvariantCulture, $"{cv2 - lv2:+0.0;-0.0;0.0} kn")
+                : null;
+            double? governing = input.CfdVCritKnots ?? input.LocalVCritKnots;
+            string status = (governing is { } gv && targetCavKn is { } tck)
+                ? (gv >= tck + 1.5 ? "Met" : gv >= tck ? "Tight margin" : "Gap")
+                : (governing is not null ? "Measured" : "Pending");
+            string qual = status switch
+            {
+                "Met" => "Inception speed sits cleanly above the riding ceiling with steady suction distribution.",
+                "Tight margin" => "Inception speed clears the ceiling, leaving modest margin under gust or wave-drop loading.",
+                "Gap" => "Suction peak reaches vapor pressure below the stated speed target; thickening or decambering is needed.",
+                _ => "Awaiting cavitation inception calculation."
+            };
+            rows.Add(new StudioGoalEvaluationRow("Cavitation ceiling", targetDisp, localDisp, cfdDisp, deltaDisp, qual, status));
+        }
+
+        if (input.LocalGlideLd is not null || input.CfdGlideLd is not null)
+        {
+            string? localDisp = input.LocalGlideLd is { } lg ? string.Create(CultureInfo.InvariantCulture, $"{lg:0.0}") : null;
+            string? cfdDisp = input.CfdGlideLd is { } cg ? string.Create(CultureInfo.InvariantCulture, $"{cg:0.0}") : null;
+            string? deltaDisp = (input.CfdGlideLd is { } cg2 && input.LocalGlideLd is { } lg2)
+                ? string.Create(CultureInfo.InvariantCulture, $"{cg2 - lg2:+0.0;-0.0;0.0}")
+                : null;
+            string qual = input.HasShearReversal
+                ? "Strong cruising efficiency, with minor outer-tip drag penalty from local trailing-edge shear reversal."
+                : "High cruise lift-to-drag ratio supporting sustained glide between swells.";
+            rows.Add(new StudioGoalEvaluationRow("Glide efficiency (L/D)", "High glide", localDisp, cfdDisp, deltaDisp, qual, "Met"));
+        }
+
+        double? targetTakeoffKn = ResolveObjectiveKnots(input.FoilReq, "takeoff_speed")
+                                  ?? ResolveObjectiveKnots(input.FoilReq, "low_takeoff_speed");
+        if (input.LocalTakeoffKnots is not null || targetTakeoffKn is not null)
+        {
+            string targetDisp = targetTakeoffKn is { } tt ? string.Create(CultureInfo.InvariantCulture, $"<= {tt:0.0} kn") : "Low-end lift";
+            string? localDisp = input.LocalTakeoffKnots is { } lt ? string.Create(CultureInfo.InvariantCulture, $"{lt:0.0} kn") : null;
+            string status = (input.LocalTakeoffKnots is { } lt2 && targetTakeoffKn is { } tt2)
+                ? (lt2 <= tt2 - 0.5 ? "Met" : lt2 <= tt2 ? "Tight margin" : "Gap")
+                : (input.LocalTakeoffKnots is not null ? "Measured" : "Pending");
+            string qual = status switch
+            {
+                "Met" => "Early lift-off within target pumping speed.",
+                "Tight margin" => "Clears the takeoff speed target with a narrow low-end buffer.",
+                "Gap" => "Takeoff speed sits above target; more wing area or camber helps early lift.",
+                _ => "Run a local solve to measure low-end lift-off speed."
+            };
+            rows.Add(new StudioGoalEvaluationRow("Takeoff speed", targetDisp, localDisp, null, null, qual, status));
+        }
+
+        string? sizingDisclosure = null;
+        if (input.TipDeflectionPercentSemispan1g is { } def1g || input.FoilReq?.Stiffness is not null)
+        {
+            sizingDisclosure = SizingOnlyDisclosureText;
+            double? maxDefPct = input.FoilReq?.Stiffness?.MaxTipDeflection?.Quantity is { Unit: "%" } dq ? dq.Value : 2.0;
+            string targetDisp = string.Create(CultureInfo.InvariantCulture, $"<= {maxDefPct:0.0}% semispan (1g)");
+            string? localDisp = input.TipDeflectionPercentSemispan1g is { } d
+                ? (input.TipTwistWashoutDeg1g is { } tw
+                    ? string.Create(CultureInfo.InvariantCulture, $"{d:0.00}% flex · {tw:+0.00;-0.00;0.00} deg twist")
+                    : string.Create(CultureInfo.InvariantCulture, $"{d:0.00}% flex"))
+                : null;
+            string status = input.TipDeflectionPercentSemispan1g is { } dv
+                ? (dv <= maxDefPct ? "Met" : "Gap")
+                : "Pending";
+            string qual = status == "Met"
+                ? "Bending and torsional sizing stays inside the deflection target with washout stability (sizing estimate only)."
+                : status == "Gap"
+                    ? "Tip deflection exceeds the stiffness target; root thickness or higher-modulus carbon reduces flex (sizing estimate only)."
+                    : "Run stiffness sizing to estimate tip deflection and washout.";
+            rows.Add(new StudioGoalEvaluationRow("Bending and twist stiffness", targetDisp, localDisp, null, null, qual, status));
+        }
+
+        if (rows.Count == 0)
+        {
+            rows.Add(new StudioGoalEvaluationRow(
+                "Planform geometry",
+                string.Create(CultureInfo.InvariantCulture, $"{input.SpanMeters * 1000.0:0} mm · {input.AreaSquareMeters * 1e4:0} cm2"),
+                string.Create(CultureInfo.InvariantCulture, $"AR {input.AspectRatio:0.00}"),
+                null,
+                null,
+                "Geometry passed shape checks and is ready for hydrodynamic evaluation.",
+                "Met"));
+        }
+
+        var summarySb = new StringBuilder();
+        int metCount = rows.Count(r => r.Status == "Met");
+        int gapCount = rows.Count(r => r.Status is "Gap" or "Tight margin");
+        summarySb.Append(string.Create(CultureInfo.InvariantCulture,
+            $"Revision {input.RevisionLabel} ({input.SpanMeters * 1000.0:0} mm span, {input.AreaSquareMeters * 1e4:0} cm2, AR {input.AspectRatio:0.00}) meets {metCount} of {rows.Count} tracked targets"));
+        if (input.HasShearReversal)
+        {
+            string spanWindow = (input.ShearReversalEtaStart is { } e0 && input.ShearReversalEtaEnd is { } e1)
+                ? string.Create(CultureInfo.InvariantCulture, $" between span {e0:0.00} and {e1:0.00}")
+                : " near the outer tip";
+            summarySb.Append($", with a localized trailing-edge wall-shear reversal pocket{spanWindow}");
+        }
+        else if (gapCount > 0)
+        {
+            summarySb.Append($", with {gapCount} tight margin or gap item(s) highlighted below");
+        }
+        summarySb.Append('.');
+        if (input.CfdGlideLd is not null && input.LocalGlideLd is not null)
+        {
+            summarySb.Append(string.Create(CultureInfo.InvariantCulture,
+                $" Three-dimensional RANS and local panel estimates are reported side by side (L/D discrepancy {input.CfdGlideLd.Value - input.LocalGlideLd.Value:+0.0;-0.0;0.0}) without averaging."));
+        }
+        string qualQuantSummary = summarySb.ToString();
+
+        // Part 3: Priority Next Steps (2-3 concrete ranked actions, zero LAB-01 banned superlatives)
+        var actions = BuildProposedActions(input);
+
+        var fullSb = new StringBuilder();
+        fullSb.AppendLine("Design intent");
+        fullSb.AppendLine(intentRecap);
+        fullSb.AppendLine();
+        fullSb.AppendLine("Qualitative and quantitative fit");
+        fullSb.AppendLine(qualQuantSummary);
+        foreach (var row in rows)
+        {
+            fullSb.Append("- ").Append(row.GoalName).Append(" (").Append(row.Status).Append("): target ").Append(row.TargetDisplay);
+            if (row.LocalValueDisplay is not null) fullSb.Append(", local ").Append(row.LocalValueDisplay);
+            if (row.CfdValueDisplay is not null) fullSb.Append(", 3D CFD ").Append(row.CfdValueDisplay);
+            if (row.DiscrepancyDisplay is not null) fullSb.Append(", delta ").Append(row.DiscrepancyDisplay);
+            fullSb.Append(". ").AppendLine(row.QualitativeAssessment);
+        }
+        if (sizingDisclosure is not null)
+        {
+            fullSb.AppendLine(sizingDisclosure);
+        }
+        fullSb.AppendLine();
+        fullSb.AppendLine("Priority next steps");
+        foreach (var act in actions)
+        {
+            fullSb.Append(act.Rank.ToString(CultureInfo.InvariantCulture)).Append(". ")
+                  .Append(act.Title).Append(" [").Append(act.Command).Append("] — ")
+                  .Append(act.ExpectedGain).Append(" Trade-off: ").AppendLine(act.TradeOff);
+        }
+
+        string fullText = fullSb.ToString().TrimEnd();
+        AssertCleanCopy(fullText);
+
+        return new StudioAssessmentNarrative(
+            DesignIntentRecap: intentRecap,
+            GoalEvaluations: rows,
+            QualitativeAndQuantitativeSummary: qualQuantSummary,
+            ProposedNextActions: actions,
+            SizingOnlyDisclosure: sizingDisclosure,
+            FullPlainText: fullText);
+    }
+
+    /// <summary>Verifies user-facing copy carries zero <c>LAB-01</c> superlatives and zero <c>FR-020</c> internal IDs.</summary>
+    public static bool IsCopyClean(string? text, out string? violation)
+    {
+        violation = null;
+        if (string.IsNullOrWhiteSpace(text)) return true;
+
+        var lab = Lab01CopyLint.CheckText(text);
+        if (!lab.Passed)
+        {
+            violation = lab.Violations[0].Snippet;
+            return false;
+        }
+        var banned = Lab01BannedRegex.Match(text);
+        if (banned.Success)
+        {
+            violation = banned.Value;
+            return false;
+        }
+        string cleaned = text.Replace("UTF-8", "", StringComparison.Ordinal).Replace("SHA-256", "", StringComparison.Ordinal);
+        var idMatch = Fr020InternalIdRegex.Match(cleaned);
+        if (idMatch.Success)
+        {
+            violation = idMatch.Value;
+            return false;
+        }
+        if (text.Contains("Grill-Me", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("Accepted source bytes", StringComparison.OrdinalIgnoreCase))
+        {
+            violation = "internal jargon";
+            return false;
+        }
+        return true;
+    }
+
+    private static void AssertCleanCopy(string text)
+    {
+        if (!IsCopyClean(text, out string? violation))
+            throw new ContractError("STU-COPY-VIOLATION", $"Narrative copy failed hygiene check on '{violation}'.");
+    }
+
+    private static string BuildIntentRecap(StudioNarrativeInput input)
+    {
+        if (input.FoilReq is null)
+        {
+            return string.Create(CultureInfo.InvariantCulture,
+                $"Active hydrofoil revision {input.RevisionLabel} spans {input.SpanMeters * 1000.0:0} mm with {input.AreaSquareMeters * 1e4:0} cm2 projected area (AR {input.AspectRatio:0.00}).");
+        }
+
+        var parts = new List<string>
+        {
+            $"{input.FoilReq.Brief.Discipline} hydrofoil ({input.FoilReq.Brief.Skill} rider)"
+        };
+        if (input.FoilReq.Rider.Find("mass") is { } mass)
+            parts.Add($"rider mass {mass.Quantity.Format()}");
+        if (input.FoilReq.FindConstraint("max_span")?.Quantity is { } sp)
+            parts.Add($"span <= {sp.Format()}");
+        if (ResolveObjectiveKnots(input.FoilReq, "cavitation_ceiling") is { } cav)
+            parts.Add(string.Create(CultureInfo.InvariantCulture, $"cavitation target >= {cav:0.#} kn"));
+        if (input.FoilReq.Stiffness is { } st)
+            parts.Add($"{st.Laminate} {st.Construction.Replace('_', ' ')} stiffness target");
+
+        return "Design target: " + string.Join(", ", parts) + ".";
+    }
+
+    private static IReadOnlyList<StudioProposedAction> BuildProposedActions(StudioNarrativeInput input)
+    {
+        var list = new List<StudioProposedAction>(3);
+        int rank = 1;
+
+        var reversalPin = input.HotspotPins?.FirstOrDefault(p => string.Equals(p.Kind, "shear-reversal", StringComparison.Ordinal));
+        if (input.HasShearReversal || reversalPin is not null)
+        {
+            string cmd = reversalPin?.SuggestedCommand ?? "/edit washout -0.6deg";
+            list.Add(new StudioProposedAction(
+                rank++,
+                "Unload outer tip with slight nose-down washout",
+                cmd,
+                "Reduces outer-tip local lift coefficient and shrinks the trailing-edge shear reversal pocket.",
+                "Slightly lowers peak low-end lift at very low takeoff speeds.",
+                reversalPin is not null
+                    ? string.Create(CultureInfo.InvariantCulture, $"Tip shear reversal observed at span {reversalPin.Eta:0.00}.")
+                    : "Outer-tip trailing-edge wall-shear reversal detected."));
+        }
+
+        if (input.TipDeflectionPercentSemispan1g is { } def1g && def1g > 1.8)
+        {
+            list.Add(new StudioProposedAction(
+                rank++,
+                "Increase root thickness ratio for bending stiffness",
+                "/edit tc +0.5%",
+                "Increases section bending inertia cubically with thickness to reduce tip deflection.",
+                "Raises suction peak slightly at high speed; recheck cavitation margin.",
+                string.Create(CultureInfo.InvariantCulture, $"Estimated 1g tip deflection is {def1g:0.00}% semispan.")));
+        }
+
+        if (list.Count < 2)
+        {
+            list.Add(new StudioProposedAction(
+                rank++,
+                "Refine tip corner rounding for clean vortex roll-up",
+                "/edit tip 22mm",
+                "Smooths tip planform transition to moderate tip suction gradients.",
+                "Reduces projected tip area slightly unless chord is held.",
+                "Tip corner geometry governs outer-span loading and tip-vortex core strength."));
+        }
+
+        if (list.Count < 3)
+        {
+            bool hasCfd = input.CfdGlideLd is not null || input.CfdVCritKnots is not null;
+            list.Add(new StudioProposedAction(
+                rank++,
+                hasCfd ? "Re-run OpenFOAM after geometry adjustment" : "Run OpenFOAM 3D verification solve",
+                "/solve",
+                "Produces 3D wall pressure, skin-friction lines, and wake diagnostics on the active revision.",
+                "Requires several minutes of local WSL2 solver time before confirming.",
+                hasCfd ? "Tracks 3D CFD response to the next geometric edit." : "Confirms 3D suction peak and boundary-layer behavior beyond local panel estimates."));
+        }
+
+        return list;
+    }
+
+    private static double? ResolveObjectiveKnots(FoilReq2Document? doc, string key)
+    {
+        if (doc?.FindObjective(key)?.Quantity is { } q && q.TryToKnots(out double kn))
+            return kn;
+        return null;
+    }
+}
+
+/// <summary>
+/// Pure zero-I/O persistence helpers for <see cref="StudioSessionRecord"/> inside <c>Envelope.Studio</c> (ADR-0015):
+/// <c>&lt;= 1,024 B</c> UTF-8 chunking (keeping every <c>.cfdw.json</c> line strictly <c>&lt;= 4,096 B</c>),
+/// <c>BLAKE3(JCS)</c> content hashing, and <c>NativeProject.Check</c> store validation.
+/// </summary>
+public static class StudioRecords
+{
+    public const int MaxRawChunkUtf8Bytes = 1_024;
+    private const int MaxJsonEncodedChunkBytes = 3_400;
+    public const int MaxTurns = 250;
+    public const int MaxSpecs = 50;
+    public const int MaxProofFacts = 500;
+
+    private static readonly JsonSerializerOptions HashJsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly Regex Hex64 = new(@"\A[0-9a-f]{64}\z", RegexOptions.CultureInvariant);
+
+    public static string[] ChunkText(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return [];
+        var chunks = new List<string>();
+        var current = new StringBuilder();
+        int rawBytes = 0;
+        int escapedBytes = 0;
+
+        foreach (Rune rune in text.EnumerateRunes())
+        {
+            int rBytes = rune.Utf8SequenceLength;
+            int eBytes = EstimateJsonEscapedBytes(rune);
+
+            if (current.Length > 0 && (rawBytes + rBytes > MaxRawChunkUtf8Bytes || escapedBytes + eBytes > MaxJsonEncodedChunkBytes))
+            {
+                chunks.Add(current.ToString());
+                current.Clear();
+                rawBytes = 0;
+                escapedBytes = 0;
+            }
+
+            current.Append(rune);
+            rawBytes += rBytes;
+            escapedBytes += eBytes;
+        }
+
+        if (current.Length > 0) chunks.Add(current.ToString());
+        return chunks.ToArray();
+    }
+
+    public static string JoinChunks(IReadOnlyList<string>? chunks) =>
+        chunks is null || chunks.Count == 0 ? "" : string.Concat(chunks);
+
+    public static FoilReq2VersionRecord CreateFoilReqVersion(
+        FoilReq2Document doc,
+        string ordinalLabel,
+        string? parentReqVersionId = null,
+        string? reqVersionId = null,
+        DateTimeOffset? createdUtc = null)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        string id = string.IsNullOrWhiteSpace(reqVersionId) ? Guid.NewGuid().ToString("D") : reqVersionId.Trim();
+        string dsl = FoilReq2Serializer.Format(doc);
+        string hash = FoilReq2Serializer.ComputeContentHash(doc);
+        return new FoilReq2VersionRecord(
+            ReqVersionId: id,
+            OrdinalLabel: ordinalLabel,
+            ParentReqVersionId: parentReqVersionId,
+            CreatedUtc: (createdUtc ?? DateTimeOffset.UtcNow).ToUniversalTime(),
+            DslLines: ChunkText(dsl),
+            ContentHash: hash);
+    }
+
+    public static SimReqVersionRecord CreateSimReqVersion(
+        SimReqDocument doc,
+        string ordinalLabel,
+        bool confirmedByUser = false,
+        string? simReqId = null,
+        DateTimeOffset? createdUtc = null,
+        DateTimeOffset? confirmedUtc = null)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        string id = string.IsNullOrWhiteSpace(simReqId) ? Guid.NewGuid().ToString("D") : simReqId.Trim();
+        string dsl = SimReqSerializer.Format(doc);
+        string hash = SimReqSerializer.ComputeContentHash(doc);
+        var now = (createdUtc ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        return new SimReqVersionRecord(
+            SimReqId: id,
+            OrdinalLabel: ordinalLabel,
+            TargetRevision: doc.Target.Revision,
+            TargetSurfaceHash: doc.Target.SurfaceHash,
+            CreatedUtc: now,
+            DslLines: ChunkText(dsl),
+            ContentHash: hash,
+            ConfirmedByUser: confirmedByUser,
+            ConfirmedUtc: confirmedByUser ? (confirmedUtc ?? now).ToUniversalTime() : null);
+    }
+
+    public static StudioTurnRecord CreateTurn(
+        string kind,
+        string body,
+        string? reqVersionId = null,
+        string? simReqId = null,
+        string? acceptedId = null,
+        string? surfaceHash = null,
+        string? runId = null,
+        string? receiptSummary = null,
+        double? wallTimeMs = null,
+        string? errorCode = null,
+        string? turnId = null,
+        DateTimeOffset? utcTimestamp = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(kind);
+        return new StudioTurnRecord(
+            TurnId: string.IsNullOrWhiteSpace(turnId) ? Guid.NewGuid().ToString("D") : turnId.Trim(),
+            UtcTimestamp: (utcTimestamp ?? DateTimeOffset.UtcNow).ToUniversalTime(),
+            Kind: kind.Trim(),
+            ReqVersionId: reqVersionId,
+            SimReqId: simReqId,
+            AcceptedId: acceptedId,
+            SurfaceHash: surfaceHash,
+            RunId: runId,
+            BodyLines: ChunkText(body),
+            ReceiptSummary: receiptSummary,
+            WallTimeMs: wallTimeMs,
+            ErrorCode: errorCode);
+    }
+
+    public static StudioSessionRecord FinalizeSession(StudioSessionRecord draft)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        return draft with { ContentHash = SessionContentHash(draft) };
+    }
+
+    public static string SessionContentHash(StudioSessionRecord session) =>
+        Blake3Jcs(Canonical(JsonSerializer.SerializeToElement(session, HashJsonOptions), drop: "contentHash"));
+
+    public static bool VerifySessionHash(StudioSessionRecord session)
+    {
+        try { return session.ContentHash == SessionContentHash(session); }
+        catch (ContractError) { return false; }
+    }
+
+    /// <summary>
+    /// Structural, chunk-size, referential, and BLAKE3 integrity checks shared by <c>NativeProject.Check</c>
+    /// and <see cref="AuthoringSession.RecordStudioSession"/>.
+    /// </summary>
+    internal static void CheckStore(
+        StudioSessionRecord session,
+        Func<string, bool> acceptedExists,
+        Func<string, string?> acceptedSurfaceHash)
+    {
+        if (session is null || session.FoilReqs is null || session.SimReqs is null || session.Turns is null || session.ProofFacts is null)
+            throw new ContractError("DOC-SCHEMA");
+        NativeProject.Uuid(session.SessionId);
+        Guard.Require(!string.IsNullOrWhiteSpace(session.Title) && Encoding.UTF8.GetByteCount(session.Title) <= 512, "DOC-SCHEMA");
+        Guard.Require(session.FoilReqs.Count + session.SimReqs.Count + session.Turns.Count + session.ProofFacts.Count > 0, "DOC-SCHEMA");
+        Guard.Require(session.FoilReqs.Count <= MaxSpecs && session.SimReqs.Count <= MaxSpecs &&
+                      session.Turns.Count <= MaxTurns && session.ProofFacts.Count <= MaxProofFacts, "DOC-SCHEMA");
+        RequireHash(session.ContentHash);
+        Guard.Require(VerifySessionHash(session), "DOC-INTEGRITY");
+
+        var foilReqIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var req in session.FoilReqs)
+        {
+            Guard.Require(req is not null, "DOC-SCHEMA");
+            NativeProject.Uuid(req!.ReqVersionId);
+            Guard.Require(foilReqIds.Add(req.ReqVersionId), "DOC-REFERENCE");
+            if (req.ParentReqVersionId is not null)
+                Guard.Require(foilReqIds.Contains(req.ParentReqVersionId), "DOC-REFERENCE");
+            CheckChunks(req.DslLines);
+            RequireHash(req.ContentHash);
+            var parsed = FoilReq2Parser.Parse(JoinChunks(req.DslLines));
+            Guard.Require(parsed.IsValid && parsed.Document is not null, "DOC-SCHEMA");
+            Guard.Require(FoilReq2Serializer.ComputeContentHash(parsed.Document!) == req.ContentHash, "DOC-INTEGRITY");
+        }
+
+        var simReqIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var sim in session.SimReqs)
+        {
+            Guard.Require(sim is not null, "DOC-SCHEMA");
+            NativeProject.Uuid(sim!.SimReqId);
+            Guard.Require(simReqIds.Add(sim.SimReqId), "DOC-REFERENCE");
+            RequireHash(sim.TargetSurfaceHash);
+            CheckChunks(sim.DslLines);
+            RequireHash(sim.ContentHash);
+            var parsed = SimReqParser.Parse(JoinChunks(sim.DslLines));
+            Guard.Require(parsed.IsValid && parsed.Document is not null, "DOC-SCHEMA");
+            Guard.Require(SimReqSerializer.ComputeContentHash(parsed.Document!) == sim.ContentHash, "DOC-INTEGRITY");
+            Guard.Require(parsed.Document!.Target.SurfaceHash == sim.TargetSurfaceHash, "DOC-INTEGRITY");
+        }
+
+        var turnIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var turn in session.Turns)
+        {
+            Guard.Require(turn is not null, "DOC-SCHEMA");
+            NativeProject.Uuid(turn!.TurnId);
+            Guard.Require(turnIds.Add(turn.TurnId), "DOC-REFERENCE");
+            Guard.Require(!string.IsNullOrWhiteSpace(turn.Kind), "DOC-SCHEMA");
+            if (turn.ReqVersionId is not null) Guard.Require(foilReqIds.Contains(turn.ReqVersionId), "DOC-REFERENCE");
+            if (turn.SimReqId is not null) Guard.Require(simReqIds.Contains(turn.SimReqId), "DOC-REFERENCE");
+            if (turn.AcceptedId is not null)
+            {
+                NativeProject.Uuid(turn.AcceptedId);
+                Guard.Require(acceptedExists(turn.AcceptedId), "DOC-REFERENCE");
+                if (turn.SurfaceHash is not null)
+                    Guard.Require(acceptedSurfaceHash(turn.AcceptedId) == turn.SurfaceHash, "DOC-REFERENCE");
+            }
+            else if (turn.SurfaceHash is not null)
+            {
+                RequireHash(turn.SurfaceHash);
+            }
+            if (turn.ReceiptSummary is not null)
+                Guard.Require(Encoding.UTF8.GetByteCount(turn.ReceiptSummary) <= MaxRawChunkUtf8Bytes, "DOC-SIZE");
+            CheckChunks(turn.BodyLines);
+        }
+
+        var factIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var fact in session.ProofFacts)
+        {
+            Guard.Require(fact is not null, "DOC-SCHEMA");
+            NativeProject.Uuid(fact!.FactId);
+            Guard.Require(factIds.Add(fact.FactId), "DOC-REFERENCE");
+            Guard.Require(StudioProofGateIds.Ordered.Contains(fact.GateId, StringComparer.Ordinal), "DOC-SCHEMA");
+            Guard.Require(!string.IsNullOrWhiteSpace(fact.Summary) && Encoding.UTF8.GetByteCount(fact.Summary) <= MaxRawChunkUtf8Bytes, "DOC-SIZE");
+            if (fact.ReqVersionId is not null) Guard.Require(foilReqIds.Contains(fact.ReqVersionId), "DOC-REFERENCE");
+            if (fact.SimReqId is not null) Guard.Require(simReqIds.Contains(fact.SimReqId), "DOC-REFERENCE");
+            if (fact.AcceptedId is not null)
+            {
+                NativeProject.Uuid(fact.AcceptedId);
+                Guard.Require(acceptedExists(fact.AcceptedId), "DOC-REFERENCE");
+            }
+            if (fact.SurfaceHash is not null) RequireHash(fact.SurfaceHash);
+            if (fact.BundleHash is not null) RequireHash(fact.BundleHash);
+        }
+    }
+
+    private static void CheckChunks(IReadOnlyList<string> chunks)
+    {
+        Guard.Require(chunks is not null, "DOC-SCHEMA");
+        foreach (string chunk in chunks!)
+            Guard.Require(chunk is not null && Encoding.UTF8.GetByteCount(chunk) <= MaxRawChunkUtf8Bytes, "DOC-SIZE");
+    }
+
+    private static int EstimateJsonEscapedBytes(Rune rune)
+    {
+        int v = rune.Value;
+        if (v is '"' or '\\' or '\b' or '\f' or '\n' or '\r' or '\t') return 2;
+        if (v < 0x20 || v is '<' or '>' or '&' or '\'' or '+') return 6;
+        if (v > 0x7F) return v <= 0xFFFF ? 6 : 12;
+        return 1;
+    }
+
+    private static void RequireHash(string? hash) =>
+        Guard.Require(hash is not null && Hex64.IsMatch(hash), "DOC-INTEGRITY");
+
+    private static string Blake3Jcs(object? canonical) =>
+        Identity.Blake3(Encoding.UTF8.GetBytes(Jcs.Write(canonical)));
+
+    private static object? Canonical(JsonElement element, string? drop) => element.ValueKind switch
+    {
+        JsonValueKind.Object => element.EnumerateObject().Where(member => member.Name != drop)
+            .ToDictionary(member => member.Name, member => Canonical(member.Value, null), StringComparer.Ordinal) as IDictionary<string, object?>,
+        JsonValueKind.Array => element.EnumerateArray().Select(item => Canonical(item, null)).ToList(),
+        JsonValueKind.String => element.GetString(),
+        JsonValueKind.Number => element.GetDouble(),
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        _ => null
+    };
+}

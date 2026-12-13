@@ -1,0 +1,198 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using CfdWorkbench.Cli;
+using CfdWorkbench.Core.Assistant;
+
+/// <summary>
+/// Wave 1 (`w1a-studio-core`) CLI walking-skeleton checks for <c>cfd-workbench studio</c>:
+/// <c>cmd</c> (<c>/seed</c>, <c>/edit</c>, refusal + repair, <c>/undo</c>), <c>parse-foilreq</c>,
+/// <c>compile-simreq</c> (M4-linted OpenFOAM with <c>in_situ_interval</c>), and <c>inspect</c> (<c>P1..P5</c> + 3-part narrative).
+/// </summary>
+internal static class StudioCliTests
+{
+    private static readonly Regex Lab01BannedRegex = new(
+        @"(?i)(?<![A-Za-z0-9-])(?:optimized|best|recommended|validated|certified|cavitation-free|ventilation-safe)(?![A-Za-z0-9-])",
+        RegexOptions.CultureInvariant);
+
+    public static async Task<int> RunAsync()
+    {
+        int failures = 0;
+        failures += await RunOne("StudioCli_SeedEditRefusalUndoAndInspect_RoundTrips", TestSeedEditRefusalUndoAndInspectAsync);
+        failures += await RunOne("StudioCli_ParseFoilReqAndCompileSimReq_M4Clean", TestParseFoilReqAndCompileSimReqAsync);
+        return failures;
+    }
+
+    private static async Task<int> RunOne(string name, Func<Task> check)
+    {
+        try
+        {
+            await check();
+            Console.WriteLine("PASS " + name);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"FAIL {name} {ex.GetType().Name}: {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static async Task TestSeedEditRefusalUndoAndInspectAsync()
+    {
+        string workDir = TestTemp.NewDirectory("studio-cli-");
+        string projectPath = Path.Combine(workDir, "wave920.cfdw.json");
+        try
+        {
+            // 1. Seed a new project via `cfd-workbench studio cmd new --exec "/seed wingfoil-surf --acknowledge-flagged" --out <path> --json`
+            var outSeed = new StringWriter();
+            int exit = await Cli.RunAsync(["studio", "cmd", "new", "--exec", "/seed wingfoil-surf --acknowledge-flagged", "--out", projectPath, "--json"], outSeed);
+            if (exit != 0) throw new Exception($"studio seed exited {exit}: {outSeed}");
+            string r1Hash;
+            using (var doc = JsonDocument.Parse(outSeed.ToString()))
+            {
+                var root = doc.RootElement;
+                if (!root.GetProperty("succeeded").GetBoolean()) throw new Exception($"seed not succeeded: {outSeed}");
+                r1Hash = root.GetProperty("surfaceHash").GetString()!;
+            }
+
+            // 2. Apply /edit washout -0.6deg -> updates surfaceHash and persists Envelope.Studio.
+            var outEdit = new StringWriter();
+            exit = await Cli.RunAsync(["studio", "cmd", projectPath, "--exec", "/edit washout -0.6deg", "--out", projectPath, "--json"], outEdit);
+            if (exit != 0) throw new Exception($"studio edit exited {exit}: {outEdit}");
+            string r2Hash;
+            using (var doc = JsonDocument.Parse(outEdit.ToString()))
+            {
+                var root = doc.RootElement;
+                if (!root.GetProperty("succeeded").GetBoolean()) throw new Exception($"edit not succeeded: {outEdit}");
+                r2Hash = root.GetProperty("surfaceHash").GetString()!;
+                if (r2Hash == r1Hash) throw new Exception("washout edit did not change surfaceHash");
+            }
+
+            // 3. Infeasible /edit tip 95mm -> refused with exit 2 and a feasible repair command; file unchanged.
+            var outRefuse = new StringWriter();
+            exit = await Cli.RunAsync(["studio", "cmd", projectPath, "--exec", "/edit tip 95mm", "--json"], outRefuse);
+            if (exit != 2) throw new Exception($"expected exit 2 on infeasible tip edit, got {exit}: {outRefuse}");
+            using (var doc = JsonDocument.Parse(outRefuse.ToString()))
+            {
+                var root = doc.RootElement;
+                if (root.GetProperty("succeeded").GetBoolean()) throw new Exception("infeasible tip edit must fail");
+                string? repair = root.GetProperty("repairCommand").GetString();
+                if (string.IsNullOrWhiteSpace(repair) || !repair.StartsWith("/edit tip ", StringComparison.Ordinal))
+                    throw new Exception($"missing feasible repairCommand: {outRefuse}");
+            }
+
+            // 4. /undo restores r1Hash byte-for-byte.
+            var outUndo = new StringWriter();
+            exit = await Cli.RunAsync(["studio", "cmd", projectPath, "--exec", "/undo", "--out", projectPath, "--json"], outUndo);
+            if (exit != 0) throw new Exception($"studio undo exited {exit}: {outUndo}");
+            using (var doc = JsonDocument.Parse(outUndo.ToString()))
+            {
+                if (doc.RootElement.GetProperty("surfaceHash").GetString() != r1Hash)
+                    throw new Exception($"undo did not restore r1Hash ({r1Hash}): {outUndo}");
+            }
+
+            // 5. studio inspect <project> --json verifies Envelope.Studio, P1..P5 ledger, and LAB-01 clean 3-part narrative.
+            var outInspect = new StringWriter();
+            exit = await Cli.RunAsync(["studio", "inspect", projectPath, "--json"], outInspect);
+            if (exit != 0) throw new Exception($"studio inspect exited {exit}: {outInspect}");
+            using (var doc = JsonDocument.Parse(outInspect.ToString()))
+            {
+                var root = doc.RootElement;
+                if (!root.GetProperty("hasStudio").GetBoolean() || !root.GetProperty("valid").GetBoolean())
+                    throw new Exception($"studio inspect expected valid=true: {outInspect}");
+                if (root.GetProperty("proof").GetProperty("gates").GetArrayLength() != 5)
+                    throw new Exception("studio inspect must report all 5 proof gates P1..P5");
+                string narrativeText = root.GetProperty("narrative").GetProperty("fullPlainText").GetString() ?? "";
+                if (string.IsNullOrWhiteSpace(narrativeText) || !Lab01CopyLint.CheckText(narrativeText).Passed || Lab01BannedRegex.IsMatch(narrativeText))
+                    throw new Exception($"studio inspect narrative failed LAB-01 check: {narrativeText}");
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(workDir)) Directory.Delete(workDir, recursive: true);
+        }
+    }
+
+    private static async Task TestParseFoilReqAndCompileSimReqAsync()
+    {
+        string workDir = TestTemp.NewDirectory("studio-cli-req-");
+        string foilReqPath = Path.Combine(workDir, "wave.foilreq");
+        string simReqPath = Path.Combine(workDir, "wave.simreq");
+        string emitDir = Path.Combine(workDir, "case-out");
+        string projectPath = Path.Combine(workDir, "wave.cfdw.json");
+        try
+        {
+            const string foilReqText = """
+                foilreq "2.0" {
+                  brief { discipline: wingfoil-surf; skill: advanced; }
+                  rider { mass: 90 kg @stated; }
+                  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @stated; }
+                  stiffness {
+                    construction: monolithic_spar @stated;
+                    laminate: ud-sm-carbon-135 @stated;
+                    fiber_bias_deg: 10 deg @stated;
+                    load_factor: 1.0 @stated;
+                    scope: "sizing-only-not-structural-signoff";
+                  }
+                }
+                """;
+            await File.WriteAllTextAsync(foilReqPath, foilReqText);
+
+            var outParse = new StringWriter();
+            int exit = await Cli.RunAsync(["studio", "parse-foilreq", foilReqPath, "--json"], outParse);
+            if (exit != 0) throw new Exception($"parse-foilreq exited {exit}: {outParse}");
+            using (var doc = JsonDocument.Parse(outParse.ToString()))
+            {
+                if (!doc.RootElement.GetProperty("valid").GetBoolean() ||
+                    doc.RootElement.GetProperty("version").GetString() != "2.0")
+                    throw new Exception($"unexpected parse-foilreq payload: {outParse}");
+            }
+
+            // Seed project to get exact SurfaceHash, then compile SimReq 1.0 and emit case files.
+            var outSeed = new StringWriter();
+            exit = await Cli.RunAsync(["studio", "cmd", "new", "--exec", "/seed wingfoil-surf --acknowledge-flagged", "--out", projectPath, "--json"], outSeed);
+            if (exit != 0) throw new Exception($"seed for simreq exited {exit}: {outSeed}");
+            string surfaceHash;
+            using (var doc = JsonDocument.Parse(outSeed.ToString()))
+                surfaceHash = doc.RootElement.GetProperty("surfaceHash").GetString()!;
+
+            string simReqText = $$"""
+                simreq "1.0" {
+                  target { revision: r1; surface_hash: "{{surfaceHash}}"; }
+                  scenarios {
+                    point drop_25kn {
+                      intent: "25 kn steep drop";
+                      speed: 25 kn @stated;
+                      trim: hold_load(1050 N) @stated;
+                      depth_ref: 0.45 m @stated;
+                    }
+                  }
+                  physics { regime: steady_rans_kOmegaSST; water: ittc_seawater(15 C); cavitation_mode: single_phase_cp_screen; }
+                  verification { mesher: structured @defaulted; density: standard @defaulted; yplus_p95_max: 1.0; cl_half_band: 0.001; cd_half_band: 0.0002; max_iterations: 2000; }
+                  execution { pressure_arm: cpu_gamg @defaulted; in_situ_interval: 200; est_wall_minutes: 15; }
+                }
+                """;
+            await File.WriteAllTextAsync(simReqPath, simReqText);
+
+            var outCompile = new StringWriter();
+            exit = await Cli.RunAsync(["studio", "compile-simreq", projectPath, "--simreq", simReqPath, "--emit-dir", emitDir, "--json"], outCompile);
+            if (exit != 0) throw new Exception($"compile-simreq exited {exit}: {outCompile}");
+            using (var doc = JsonDocument.Parse(outCompile.ToString()))
+            {
+                var root = doc.RootElement;
+                if (!root.GetProperty("m4LintPassed").GetBoolean() || root.GetProperty("cases").GetArrayLength() != 1)
+                    throw new Exception($"unexpected compile-simreq payload: {outCompile}");
+                if (root.GetProperty("cases")[0].GetProperty("inSituSurfaceWriteInterval").GetInt32() != 200)
+                    throw new Exception($"missing inSituSurfaceWriteInterval=200: {outCompile}");
+            }
+
+            string emittedControl = await File.ReadAllTextAsync(Path.Combine(emitDir, "drop_25kn", "system", "controlDict"));
+            if (!emittedControl.Contains("writeInterval   200;", StringComparison.Ordinal))
+                throw new Exception("Emitted controlDict missing in-situ writeInterval 200");
+        }
+        finally
+        {
+            if (Directory.Exists(workDir)) Directory.Delete(workDir, recursive: true);
+        }
+    }
+}
