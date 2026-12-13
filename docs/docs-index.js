@@ -6968,7 +6968,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "39526014f46f56e7f9ad72421853d81c82308bc8eabdc55510e4e63b6f076f2b"
+      "sourceSha256": "594ae244beecbdad36f914c6efb5744786d15938b163f0ed72e82ba711efcd85"
     },
     {
       "id": "domain-experts",
@@ -29569,5 +29569,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "061191abbb22920cd8294ed8091e7d989e5228745db0764dd34854421e344803"
+  "graphSha256": "8ccd69f0963632027cf7925583061478f4133eb578e829877458f214b6863a2f"
 };

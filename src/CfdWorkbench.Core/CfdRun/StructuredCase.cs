@@ -22,10 +22,11 @@ public static class StructuredCase
     public const int Ranks = 16;
 
     /// <summary>
-    /// The parallel solve's cap (the 30-minute default is a 2D figure). A circuit breaker, not an estimate: the first live
-    /// run's measured time per iteration (docs/proof/fr057-structured-wing) is the figure to hold it against.
+    /// The parallel solve's cap (the 30-minute default is a 2D figure). A circuit breaker, not an estimate: at 11.6 M cells
+    /// an iteration took 10.3 s, so the study's 4000-iteration limit is 11.5 h, more when the laptop goes into standby. The
+    /// 8 h this was cut that mesh's run off 20 s after it met its stop rule (FR-074).
     /// </summary>
-    public static readonly TimeSpan SolveTimeout = TimeSpan.FromHours(8);
+    public static readonly TimeSpan SolveTimeout = TimeSpan.FromHours(24);
 
     private static readonly Regex Entry = new(@"^\s*(\w+)\s+([-+0-9.eE]+);\s*$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
 

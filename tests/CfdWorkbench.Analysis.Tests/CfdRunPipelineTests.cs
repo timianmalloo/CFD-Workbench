@@ -20,6 +20,7 @@ internal static class CfdRunPipelineTests
         Check("OpenFoamEmitter_RealFoamDictLint_CleanExit0_HostileExit3", RealFoamDictLint_CleanAndHostile);
         Check("Pipeline_CancelEscalation_OrphanScan_And_ValidatedCheckpointResume", CancelEscalation_And_CheckpointResume);
         Check("Pipeline_ExitZeroMissingOutputs_FailedNoOutputs", ExitZeroMissingOutputs_FailedNoOutputs);
+        Check("Pipeline_SolveReachesItsTimeLimit_FailedNamingTheLimit", SolveTimedOut_NamesTheLimit);
         Check("Pipeline_MeshGateFail_StopsBeforeSolving", MeshGateFail_StopsBeforeSolving);
         Check("Pipeline_Resources_CellsMeasured_CpuNotRecorded", Resources_CellsMeasured_CpuNotRecorded);
         Check("Pipeline_MissingMeshMetrics_FailsClosedBeforeSolving", MissingMeshMetrics_FailsClosedBeforeSolving);
@@ -168,6 +169,29 @@ internal static class CfdRunPipelineTests
 
             Equal(CfdRunState.Failed, outcome.Run.CurrentState);
             Equal("CFD-NO-OUTPUTS", outcome.Run.Events[^1].Code);
+            Equal<string?>(null, outcome.ConvergedLabel);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    // FR-074: the 11.6 M-cell run met its stop rule and was then stopped by the solve's time limit; its record said only
+    // "Solver exited with code -1.", which reads as a solver crash.
+    private static void SolveTimedOut_NamesTheLimit()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-limit-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = OpenDefault();
+            var substrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { SolveTimesOut = true };
+            var outcome = new CfdCasePipelineService(session, substrate)
+                .ExecuteAsync(BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512, ct: CancellationToken.None).GetAwaiter().GetResult();
+
+            Equal(CfdRunState.Failed, outcome.Run.CurrentState);
+            Equal("CFD-SOLVE-FAILED", outcome.Run.Events[^1].Code);
+            Equal("The solve was stopped at its time limit after 8.0 h; its partial outputs are kept.", outcome.Run.Events[^1].Reason);
             Equal<string?>(null, outcome.ConvergedLabel);
         }
         finally
@@ -382,6 +406,8 @@ internal static class CfdRunPipelineTests
         public CheckMeshSummary? CheckMesh { get; init; }
         /// <summary>False: the steps report no CPU time, as the WSL substrate does today.</summary>
         public bool StepsRecordCpu { get; init; } = true;
+        /// <summary>True: the solve is stopped at its time limit, as the launcher reports it (code -1, TimedOut).</summary>
+        public bool SolveTimesOut { get; init; }
 
         public async Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct)
         {
@@ -418,6 +444,11 @@ internal static class CfdRunPipelineTests
                     OnSolveStarted?.Invoke();
                     return Task.FromResult(new SubstrateProcessResult(-1, "Build  : _bd2b6720-20260127\nDisallowing\n", "",
                         Cancelled: true, TimedOut: false, DurationMs: 25, Ranks: 2));
+                }
+                if (SolveTimesOut)
+                {
+                    return Task.FromResult(new SubstrateProcessResult(-1, "Build  : _bd2b6720-20260127\nDisallowing\nEnd\n", "",
+                        Cancelled: false, TimedOut: true, DurationMs: 28_800_000, Ranks: 16));
                 }
                 if (writeValidOutputsOnSolve)
                 {

@@ -3874,5 +3874,20 @@ not added to every-push checks. This register remains an always-loaded control.
     their stop points match); the 2D section case (6000 iterations, the same rule: under FR-075).
   - **Control (rung: the study's own script):** `gci.py` estimates each level's creep still to come from a geometric fit to
     three consecutive window means and refuses to report a grid uncertainty when it exceeds a tenth of the fine-medium
-    difference; the study's levels run at bands 1e-5 and 2e-6 up to 4000 iterations (`--max-iterations`). The product
+    difference; the study's levels run at bands 3e-6 and 6e-7 up to 4000 iterations (`--max-iterations`). The product
     control is FR-075.
+- **LIMIT-LEFT-BEHIND: one limit raised, the limit beside it not.** `--max-iterations 4000` was added for the study while the
+  parallel solve kept its 8 h wall-clock cap. At 11.6 M cells an iteration takes 10.3 s, so the cap held 2 800 of the 4 000.
+  The fine run met its stop rule at iteration 2787 (28 780 s on the solver's clock) and was stopped while it shut down; the
+  record said "Solver exited with code -1.", which reads as a crash, and the finished fields were neither rebuilt nor harvested.
+  - **Signature:** two bounds on one loop (count and time, rows and bytes) and a change or a bigger input that moves one; a
+    failure text built from the exit code when the result also carries `TimedOut` or `Cancelled`.
+  - **Sweep:** the other steps of a case share the 30-minute default: at 11.6 M cells decomposePar took 6.4 min and the whole
+    mesh stage under 10, so they have room; `SolverLauncher` already names its own 60 s limit. The mesh step's failure text
+    was not changed.
+  - **Control (rung: automated check):** the cap is 24 h (4000 iterations at 10.3 s are 11.5 h), and a pipeline check
+    requires a timed-out solve to say so with its hours (red before: "Solver exited with code -1."). Nothing ties the
+    cap to the cell count and the iteration limit; scaled linearly, a mesh past about 24 M cells at 4000 iterations would pass it.
+- **EXIT-STATUS-OF-ANOTHER-COMMAND: `echo "$(date) ... exit $?"`.** The study's chain script logged "exit 0" for the failed run
+  and for its failed span loads: the command substitution runs first, so `$?` was `date`'s. **Prevent:** `rc=$?` on the
+  line after the command, then the message. The script is scratch; `tools/` and `docs/proof/` were searched for the shape.

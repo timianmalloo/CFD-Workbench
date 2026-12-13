@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
@@ -374,7 +375,10 @@ public sealed class CfdCasePipelineService
 
         if (solveStep.ExitCode != 0)
         {
-            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-SOLVE-FAILED", $"Solver exited with code {solveStep.ExitCode}.");
+            string reason = solveStep.TimedOut
+                ? string.Create(CultureInfo.InvariantCulture, $"The solve was stopped at its time limit after {solveStep.DurationMs / 3.6e6:0.0} h; its partial outputs are kept.")
+                : $"Solver exited with code {solveStep.ExitCode}.";
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-SOLVE-FAILED", reason);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                 preSolveMeshGate, null, resources, null, events, [], null);
         }
