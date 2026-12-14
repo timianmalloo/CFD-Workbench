@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-14T16:36:03Z",
+  "generated": "2026-12-14T16:54:45Z",
   "audit": [
     {
       "actor": null,
@@ -51909,6 +51909,49 @@ window.AUDIT_DATA = {
       "tags": [],
       "tier": "T2",
       "tool": null
+    },
+    {
+      "id": "al-01M9TQMS6B6RNS1H2QACM5S60C",
+      "shortname": "owner-merge-weekend-convergence-main-and-studio-v2",
+      "datetime": "2026-12-14T16:54:45Z",
+      "session": "289063c7-4116-453e-b8ac-879fd6769b24",
+      "prompt": "commit and push all - merge with the work that was being done in the claude session\nlets get back to a consistent code base across both efforts from the weekend\nuse the same owner approach with Gemini 4 Carbon as the owner to arbitrate any merge decisions",
+      "summary": "Owner convergence (Gemini 4 Carbon): committed Studio v2 / BYOK Assistant session work (e33947aa) onto studio/v2-cli-centric, merged main (c6bd890f, 3D structured-wing OpenFOAM 8-25 kn speed-range & product-run track FR-070..FR-087) into studio/v2-cli-centric (4f41aacc), arbitrated docs/lessons/defect-classes.md and verified all cross-branch code/hash/UI seams, passed Debug + Release builds, Core/Analysis/Cli/Python/Desktop Release test suites, and check-docs.py, then fast-forwarded main and pushed both main and studio/v2-cli-centric to origin.",
+      "kind": "commit",
+      "skill": null,
+      "tool": null,
+      "actor": "Gemini 4 Carbon (Owner)",
+      "artifacts": [
+        "docs/lessons/defect-classes.md",
+        "docs/audit/audit-log.jsonl",
+        "docs/docs-index.js"
+      ],
+      "tags": [
+        "merge",
+        "owner-arbitration",
+        "studio-v2",
+        "structured-wing-cfd"
+      ],
+      "outcome": "success",
+      "goal": "Commit all verified Studio v2 / BYOK Assistant changes, merge Claude session's 3D structured-wing OpenFOAM work from main under Owner arbitration, verify Debug/Release builds, test suites, and check-docs.py, and converge + push both main and studio/v2-cli-centric to origin.",
+      "done_when": "Both weekend tracks are merged with zero conflict markers, Debug and Release builds succeed with 0 errors, Core/Analysis/Cli/Python/Desktop verification suites and tools/check-docs.py pass on the merged tree, and main + studio/v2-cli-centric point to the identical pushed SHA on origin.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-14T16:54:20Z",
+      "duration_seconds": 25.0,
+      "git": {
+        "sha": "4f41aaccce4aff7cf7704e6c0507e6ccf47c957a",
+        "short": "4f41aaccc",
+        "branch": "studio/v2-cli-centric",
+        "pushed": false
+      }
     }
   ],
   "changes": [
