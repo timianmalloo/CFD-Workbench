@@ -357,6 +357,59 @@ public sealed class WorkbenchController : IDisposable
         : WorkbenchArea.Cad;
     /// <summary>Current open session for read-only Area 5/6 projections and append-only CFD records.</summary>
     public AuthoringSession ActiveSession => session;
+
+    private readonly Dictionary<CancellationTokenSource, Task> cfdRuns = [];
+
+    /// <summary>A CFD run started from this workbench has not ended. Its record goes into <see cref="ActiveSession"/>, so replacing
+    /// or closing the foil would lose it.</summary>
+    public bool CfdRunInProgress => cfdRuns.Count > 0;
+
+    /// <summary>The open foil has something a close would lose: unsaved changes, or a CFD run still going.</summary>
+    public bool HasWorkToLose => IsDirty || CfdRunInProgress;
+
+    /// <summary>CFD runs recorded in the open foil, and how many of them the last save holds.</summary>
+    private int cfdRecords, savedCfdRecords, uncertainCfdRecords;
+
+    /// <summary>The one way the app starts a CFD run (the Run area, the guided check): the case of the open foil at the Analysis
+    /// conditions, or <paramref name="priorRun"/>'s again, known here until it ends.</summary>
+    public async Task<CfdWorkbench.Analysis.CfdRun.CfdPipelineOutcome> RunCfdCaseAsync(
+        CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrate substrate,
+        CfdWorkbench.Analysis.CfdRun.CfdCaseKind kind,
+        CfdRunRecord? priorRun = null,
+        IProgress<CfdWorkbench.Analysis.CfdRun.CfdRunProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var run = ExecuteAsync(stop.Token);
+        cfdRuns.Add(stop, run);
+        try { return await run; }
+        finally { cfdRuns.Remove(stop); }
+
+        async Task<CfdWorkbench.Analysis.CfdRun.CfdPipelineOutcome> ExecuteAsync(CancellationToken stopped)
+        {
+            var (open, op, water) = (session, AnalysisOperatingPoint, AnalysisWater);
+            var model = await Task.Run(() => CfdWorkbench.Analysis.CfdRun.CfdCaseRun.Model(open, kind, op, water, priorRun), CancellationToken.None);
+            var outcome = await CfdWorkbench.Analysis.CfdRun.CfdCaseRun.ExecuteAsync(open, substrate, model, priorRun, progress, stopped);
+            if (ReferenceEquals(session, open)) cfdRecords++;
+            return outcome;
+        }
+    }
+
+    /// <summary>Stops every CFD run and waits until each has ended: the solver's processes are gone and the cancelled run is recorded.</summary>
+    public async Task StopCfdRunsAsync()
+    {
+        var ending = cfdRuns.Values.ToArray();
+        CancelCfdRuns();
+        // Each run's own caller reports how it ended; here only its end matters.
+        await Task.WhenAll(ending).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+    }
+
+    /// <summary>Also the backstop where the session goes without the question: a run that can no longer be recorded must not solve on.</summary>
+    private void CancelCfdRuns()
+    {
+        foreach (var stop in cfdRuns.Keys.ToArray()) stop.Cancel();
+    }
+
     /// <summary>Typed CAD draft opened from Area 6 Candidate Ladder Accept as draft / Rebase (COMMIT-01; never mutates accepted geometry directly).</summary>
     public CandidateGeometryDraft? ActiveCandidateDraft { get; private set; }
     /// <summary>Current accepted revision ordinal (1-based) when a foil is open, else 0.</summary>
@@ -4351,7 +4404,7 @@ public sealed class WorkbenchController : IDisposable
             var view = ReadView();
             if (uncertainImage is not null || !draftInputValid) return true;
             return view.Draft is { } active
-                ? savedDraftId != active.Id || savedDraftGeneration != active.Generation || savedAcceptedId != view.AcceptedId
+                ? savedDraftId != active.Id || savedDraftGeneration != active.Generation || savedAcceptedId != view.AcceptedId || savedCfdRecords != cfdRecords
                 : view.Dirty;
         }
     }
@@ -4887,6 +4940,7 @@ public sealed class WorkbenchController : IDisposable
             if (capturedSession.Snapshot().Draft is not null) capturedSession.CaptureRecovery();
             var capturedView = capturedSession.Snapshot();
             byte[] image = capturedSession.SaveImage();
+            int capturedCfdRecords = cfdRecords;
             var result = await capturedStore.SaveAsync(path, new SaveRequest(image, path == NativePath ? expectedDiskSha : null,
                 Guid.NewGuid().ToString("D")), cancellation);
             if (!ReferenceEquals(session, capturedSession)) return result;
@@ -4898,6 +4952,7 @@ public sealed class WorkbenchController : IDisposable
                 Origin = DocumentOrigin.Local; // a successful Save As to a local folder makes the document an ordinary local one
                 expectedDiskSha = hash;
                 MarkSavedDraft(capturedView);
+                savedCfdRecords = capturedCfdRecords;
                 Status = "Saved and durability confirmed.";
             }
             else
@@ -4909,6 +4964,7 @@ public sealed class WorkbenchController : IDisposable
                     uncertainDraftId = capturedView.Draft?.Id;
                     uncertainDraftGeneration = capturedView.Draft?.Generation ?? 0;
                     uncertainAcceptedId = capturedView.AcceptedId;
+                    uncertainCfdRecords = capturedCfdRecords;
                 }
                 SetStatus(uncertainImage is null ? Labels.SaveRefusal(result.Code, path, result.UnsupportedReason)
                     : Labels.SaveUncertain, // COPY-421
@@ -4966,6 +5022,7 @@ public sealed class WorkbenchController : IDisposable
         savedDraftId = uncertainDraftId;
         savedDraftGeneration = uncertainDraftGeneration;
         savedAcceptedId = uncertainAcceptedId;
+        savedCfdRecords = uncertainCfdRecords;
         uncertainImage = null;
         uncertainPath = null;
         uncertainDraftId = uncertainAcceptedId = null;
@@ -5017,6 +5074,8 @@ public sealed class WorkbenchController : IDisposable
     public void CloseFoil()
     {
         if (disposed || Inspection is null) return;
+        CancelCfdRuns();
+        savedCfdRecords = cfdRecords;
         bool hadSection = Section is not null;
         CancelSectionAssessment();
         ClearReplacePreview();
@@ -5218,6 +5277,8 @@ public sealed class WorkbenchController : IDisposable
             next.Dispose();
             return false;
         }
+        CancelCfdRuns();
+        savedCfdRecords = cfdRecords;
         CancelSampling();
         CancelAnalysis();
         analysisCancellation = null;
@@ -5458,6 +5519,7 @@ public sealed class WorkbenchController : IDisposable
         disposed = true;
         Sweeps.Changed -= OnSweepsChanged;
         Setup.Changed -= OnSetupChanged;
+        CancelCfdRuns();
         AssistantComponent.Dispose();
         Sweeps.CancelRun();
         Sweeps.CancelOptimization();
@@ -5536,10 +5598,7 @@ public sealed class WorkbenchController : IDisposable
 
         public CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrateFactory CfdSubstrateFactory => owner.CfdSubstrateFactory;
 
-        public async Task<CfdWorkbench.Core.CfdRun.CfdRunRecord> RunSectionCaseAsync(CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrate substrate, CancellationToken ct)
-        {
-            var model = CfdWorkbench.Analysis.CfdRun.CfdSectionCaseRun.Model(owner.session, owner.AnalysisOperatingPoint, owner.AnalysisWater);
-            return (await CfdWorkbench.Analysis.CfdRun.CfdSectionCaseRun.ExecuteAsync(owner.session, substrate, model, ct: ct)).Run;
-        }
+        public async Task<CfdWorkbench.Core.CfdRun.CfdRunRecord> RunSectionCaseAsync(CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrate substrate, CancellationToken ct) =>
+            (await owner.RunCfdCaseAsync(substrate, CfdWorkbench.Analysis.CfdRun.CfdCaseKind.Section, ct: ct)).Run;
     }
 }

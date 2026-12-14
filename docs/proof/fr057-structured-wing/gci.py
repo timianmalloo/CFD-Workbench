@@ -8,10 +8,10 @@ global ones, not the nominal refinement factor.
 
 Per quantity it prints one of:
 - "quantified": R = e21/e32 in (0, 1), the iterative noise of every level at most 0.1 |e21|, and an uncertainty:
-  0.5 <= p < 2.1: Roache's GCI, Fs 1.25; p >= 2.1 (above the scheme's formal order of about 2): p = 2 with Fs 3; p < 0.5:
-  3 times the spread of the three results. (assume: the p >= 2.1 and p < 0.5 rules are the conservative forms of Roache's
-  and Eca & Hoekstra's practice as recalled, not checked against their text; what breaks if wrong: the band is wider or
-  narrower than they would give, never omitted.)
+  0.5 <= p < 2.1: Roache's GCI, Fs 1.25; p >= 2.1: p = 2 with Fs 3; p < 0.5: 3 times the spread of the three results.
+  The last two rules are this study's own conservative choice: Celik et al. set no cap on p. The formal order is mixed
+  (momentum second-order upwind, nuTilda first-order upwind), so p = 2 is an assumption: where it is used, the band at
+  p = 1 is printed beside it and is part of the result.
 - "not quantified: <reason>": divergent (R >= 1), oscillatory (R < 0), iterative noise, or a level that fails the gate or
   is not Converged. Exit 1 when Cl or Cd is not quantified.
 The outer 5 % span band sits on the singular tip edge, so its rows are a diagnostic and never a label.
@@ -135,6 +135,8 @@ def main(fine, medium, coarse):
             asym = f"{g['asym']:.3f}" if g["asym"] is not None else "-"
             print(f"        observed p {p}  {g.get('rule', '')}  extrapolated {ext}  U fine {100 * g['u']:.3f} %  "
                   f"asymptotic check GCI32/(r^p GCI21) {asym}")
+            if g.get("fs") == 3.0:
+                print(f"        U fine {100 * 3.0 * abs(g['e21'] / f[0]) / (r21 - 1):.3f} % if first order governs")
         elif q in ("Cl", "Cd"):
             failed = True
     return 1 if failed else 0

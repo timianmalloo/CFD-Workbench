@@ -142,9 +142,10 @@ public sealed class ShellHost : Grid
     private readonly Border paletteOverlay;
     private Control? paletteOrigin;
     private CancellationTokenSource? opening;
-    private readonly Func<Task<string?>>? pickOpenFile;
+    /// <summary>Stands in for the system's Open picker (checks).</summary>
+    public Func<Task<string?>>? PickOpenFileOverride { get; set; }
 
-    /// <summary>Dirty-document replacement guard (F-02): wired by MainWindow to MayReplaceAsync.</summary>
+    /// <summary>Guard on replacing or closing a foil with work to lose (F-02): wired by MainWindow to MayReplaceAsync.</summary>
     public Func<Task<bool>>? ConfirmReplaceAsync { get; set; }
 
     /// <summary>DLG shows the catalog. Null runs the command as a status count and draws no dialog.</summary>
@@ -265,7 +266,7 @@ public sealed class ShellHost : Grid
         Controller = controller;
         Controller.PreviewChanged += OnCatalogPreview;
         Preferences = preferences;
-        this.pickOpenFile = pickOpenFile;
+        PickOpenFileOverride = pickOpenFile;
 
         ColumnDefinitions = new ColumnDefinitions("Auto,*");
         RowDefinitions = new RowDefinitions("*,Auto,Auto");
@@ -670,7 +671,7 @@ public sealed class ShellHost : Grid
     public async Task OpenExampleAsync()
     {
         if (opening is not null) return;
-        if (Controller.IsDirty && ConfirmReplaceAsync is not null && !await ConfirmReplaceAsync()) return;
+        if (Controller.HasWorkToLose && ConfirmReplaceAsync is not null && !await ConfirmReplaceAsync()) return;
         using var cancellation = new CancellationTokenSource();
         opening = cancellation;
         ModelView.StartCardView.ShowOpening("example.foil", ModelView.StartCardView.StartExampleButton);
@@ -700,7 +701,7 @@ public sealed class ShellHost : Grid
     public async Task CloseFoilAsync()
     {
         if (Controller.Inspection is null) return;
-        if (Controller.IsDirty && ConfirmReplaceAsync is not null && !await ConfirmReplaceAsync()) return;
+        if (Controller.HasWorkToLose && ConfirmReplaceAsync is not null && !await ConfirmReplaceAsync()) return;
         Controller.CloseFoil();
         RefreshPanes();
         FocusStartWhenReady();
@@ -724,7 +725,7 @@ public sealed class ShellHost : Grid
     public async Task OpenNewFoilAsync()
     {
         if (opening is not null) return;
-        if (Controller.IsDirty && ConfirmReplaceAsync is not null && !await ConfirmReplaceAsync()) return;
+        if (Controller.HasWorkToLose && ConfirmReplaceAsync is not null && !await ConfirmReplaceAsync()) return;
         using var cancellation = new CancellationTokenSource();
         opening = cancellation;
         ModelView.StartCardView.ShowOpening("new foil", ModelView.StartCardView.StartNewButton);
@@ -736,10 +737,10 @@ public sealed class ShellHost : Grid
         finally { opening = null; }
     }
 
-    public async Task OpenFileAsync(string path, bool fromRecent = false, Control? origin = null, bool replaceConfirmed = false)
+    public async Task OpenFileAsync(string path, bool fromRecent = false, Control? origin = null)
     {
         if (opening is not null) return;
-        if (!replaceConfirmed && Controller.IsDirty && ConfirmReplaceAsync is not null && !await ConfirmReplaceAsync()) return;
+        if (Controller.HasWorkToLose && ConfirmReplaceAsync is not null && !await ConfirmReplaceAsync()) return;
         using var cancellation = new CancellationTokenSource();
         opening = cancellation;
         ModelView.StartCardView.ShowOpening(System.IO.Path.GetFileName(path), origin);
@@ -751,13 +752,13 @@ public sealed class ShellHost : Grid
         finally { opening = null; }
     }
 
+    /// <summary>Picks the file first, then asks about unsaved work or a running solve: backing out of the picker costs nothing.</summary>
     public async Task OpenFileInteractiveAsync()
     {
-        if (Controller.IsDirty && ConfirmReplaceAsync is not null && !await ConfirmReplaceAsync()) return;
-        if (pickOpenFile is not null)
+        if (PickOpenFileOverride is not null)
         {
-            var selected = await pickOpenFile();
-            if (selected is not null) await OpenFileAsync(selected, origin: ModelView.StartCardView.StartOpenButton, replaceConfirmed: true);
+            var selected = await PickOpenFileOverride();
+            if (selected is not null) await OpenFileAsync(selected, origin: ModelView.StartCardView.StartOpenButton);
             return;
         }
         var top = TopLevel.GetTopLevel(this);
@@ -769,7 +770,7 @@ public sealed class ShellHost : Grid
         });
         if (files.Count == 0) return;
         using var file = files[0];
-        await OpenFileAsync(file.Path.LocalPath, origin: ModelView.StartCardView.StartOpenButton, replaceConfirmed: true);
+        await OpenFileAsync(file.Path.LocalPath, origin: ModelView.StartCardView.StartOpenButton);
     }
 
     public void HandleOpenOutcome(OpenOutcome outcome, string path, bool recordRecent = true, bool fromRecent = false)
@@ -839,6 +840,7 @@ public sealed class ShellHost : Grid
 
     private async Task AcceptCandidateAsync()
     {
+        if (Controller.HasWorkToLose && ConfirmReplaceAsync is not null && !await ConfirmReplaceAsync()) return;
         try
         {
             await Controller.AcceptCandidateAsync();
@@ -2362,7 +2364,7 @@ public sealed class ShellHost : Grid
 
     private async Task<string?> PickDatFileAsync(string title)
     {
-        if (pickOpenFile is not null) return await pickOpenFile();
+        if (PickOpenFileOverride is not null) return await PickOpenFileOverride();
         if (TopLevel.GetTopLevel(this) is { } top)
         {
             var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = false });

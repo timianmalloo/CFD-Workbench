@@ -246,11 +246,22 @@ public static class UiP0HardeningTests
                 if (prompts != 2 || !controller.IsDirty)
                     throw new InvalidOperationException($"file.new-example prompts={prompts} isDirty={controller.IsDirty}");
 
-                // 3. file.open must prompt BEFORE picking and preserve dirty edits on Cancel.
+                // 3. file.open picks first (2026-12-13): backing out of the picker asks nothing and changes nothing, so it cannot cost
+                // a running solve; a picked file must prompt and preserve dirty edits on Cancel.
+                string dirtySource = controller.AcceptedSource;
+                int picks = 0;
+                string? picked = null;
+                host.PickOpenFileOverride = () => { picks++; return Task.FromResult(picked); };
+                FindMenuItem(window, "File", "Open…").Command!.Execute(null);   // settle-only: a cancelled picker returns before any open or write
+                PumpUntil(() => picks >= 1, window, TimeSpan.FromSeconds(2));
+                Settle(window);
+                if (picks != 1 || prompts != 2 || !controller.IsDirty || controller.AcceptedSource != dirtySource)
+                    throw new InvalidOperationException($"file.open backed out: picks={picks} prompts={prompts} isDirty={controller.IsDirty}");
+                picked = otherPath;
                 FindMenuItem(window, "File", "Open…").Command!.Execute(null);   // settle-only: Cancel on the unsaved prompt returns before any open or write
                 PumpUntil(() => prompts >= 3, window, TimeSpan.FromSeconds(2));
                 Settle(window);
-                if (prompts != 3 || !controller.IsDirty)
+                if (picks != 2 || prompts != 3 || !controller.IsDirty || controller.AcceptedSource != dirtySource)
                     throw new InvalidOperationException($"file.open prompts={prompts} isDirty={controller.IsDirty}");
 
                 // 4. Open Recent menu item must prompt and preserve dirty edits on Cancel.

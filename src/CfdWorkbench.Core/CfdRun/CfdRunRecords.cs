@@ -80,7 +80,11 @@ public sealed record ResidualSummary(
     int AveragingWindowIterations,
     int TurbulenceBoundingCountInWindow,
     bool RanToIterationLimit,
-    bool CriterionMet);
+    bool CriterionMet,
+    // How far Cl and Cd still are from the value they are settling to, with its margin (FR-075). Null: not settling, too short a
+    // history, or a record saved before the check (one that met its criterion; its label says so).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? ClDriftToCome = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? CdDriftToCome = null);
 
 public sealed record CfdRunResources(
     long? Cells,
@@ -394,7 +398,7 @@ public static class CfdRunRecords
         if (run.ResidualSummary is { } rs)
         {
             RequireFinite(rs.MaxInitialResidualRatio, rs.ClWindowMean, rs.CdWindowMean, rs.CmWindowMean,
-                rs.ClHalfBandUi, rs.CdHalfBandUi, rs.ClHalfBandCap, rs.CdHalfBandCap);
+                rs.ClHalfBandUi, rs.CdHalfBandUi, rs.ClHalfBandCap, rs.CdHalfBandCap, rs.ClDriftToCome, rs.CdDriftToCome);
             Guard.Require(rs.AveragingWindowIterations >= 0 && rs.TurbulenceBoundingCountInWindow >= 0, "DOC-SCHEMA");
         }
 

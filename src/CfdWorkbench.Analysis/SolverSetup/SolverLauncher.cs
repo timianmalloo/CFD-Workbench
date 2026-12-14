@@ -67,7 +67,8 @@ public sealed class SystemProcessRunner : IProcessRunner
         bool timedOut = false;
         try
         {
-            await proc.WaitForExitAsync(linked.Token);
+            // Off the caller's thread: the kill below waits up to the grace period, and the app calls this from its window.
+            await proc.WaitForExitAsync(linked.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

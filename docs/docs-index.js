@@ -3529,7 +3529,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2a692ffefdbbf1f3a52669ac1f1d30c93a43ac6760a2b4a52a4551145fbb4813"
+      "sourceSha256": "26a1264a34ddd99ae1e93da2681e1cf7569874234b3790479b84eccd5e1da235"
     },
     {
       "id": "design-compatible-fit",
@@ -7241,7 +7241,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "379ac319bf33da85a6b3599af8c00fc1e2f550cc20c24a8ba740ef5187d337fa"
+      "sourceSha256": "6205e3ea04bbe23a713a2cf9e86bd96b9dc88dc90bee5612e8281cea5670a3cd"
     },
     {
       "id": "domain-experts",
@@ -7484,7 +7484,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a5aca75c6f34850e279f3919e7b979d6a5edfc1d9a1be5218423a8456d1250aa"
+      "sourceSha256": "8eb9c412ccb889619b80e7c3d79c90c3b8586a3d9b6b77f9e87354013f81c317"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -19437,7 +19437,7 @@ window.DOCS_INDEX = {
       "phase": "W6 (Ruling 327 D2)",
       "reviewBy": "2027-01-11",
       "reviewSuggested": [],
-      "summary": "One 3D half-wing case of the example design (4.8 M hexahedral cells) ran through the product pipeline: run 78ea94dc passed the unchanged R1-R5 gate and the y+ limits (area-weighted p95 0.513, max 1.478), stopped on the product's own rule at iteration 521 and carries the Converged label. Cl 0.1902, Cd 0.01342. Three sensitivity runs (far field, tip-edge spacing, the core beyond the tip) each moved Cl, Cd and the outer 5 % span load by under 0.5 % (FR-063, FR-064); the main mesh was not refined, so there is still no error bar.",
+      "summary": "One 3D half-wing case of the example design (4.8 M hexahedral cells) ran through the product pipeline: run 78ea94dc passed the unchanged R1-R5 gate and the y+ limits (area-weighted p95 0.513, max 1.478), stopped on the product's own rule at iteration 521 and carries the Converged label. Cl 0.1902, Cd 0.01342. Three sensitivity runs (far field, tip-edge spacing, the core beyond the tip) each moved Cl, Cd and the outer 5 % span load by under 0.5 % (FR-063, FR-064). A three-level grid study (FR-074) gives Cd 0.0133140 on 11.6 M cells with a grid uncertainty of +/- 3.7 % assuming second-order convergence, 7.9 % if first order governs; Cl's is not quantified (the three grids lie within 0.052 %, a spread, not an uncertainty). That study used the capped correction and mesh revision 3, not the current case (FR-086).",
       "tags": [
         "w6",
         "openfoam",
@@ -19462,7 +19462,39 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c20636ceb579f0e6f80d1cdb0684b1e7a204358795f3600a14187226544f3558"
+      "sourceSha256": "3f2a1dafa7e5c178bd1b0e1e86b883de3d4033ec37643210e93161d49c340aca"
+    },
+    {
+      "id": "proof-fr077-speed-range",
+      "path": "docs/proof/fr077-speed-range/README.md",
+      "title": "FR-077: the 3D wing case from 8 to 25 knots",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w6-openfoam",
+      "phase": "W6, OpenFOAM work before the Studio v2 merge",
+      "reviewBy": "2027-03-14",
+      "reviewSuggested": [],
+      "summary": "The example wing at 8 knots, 7 m/s and 25 knots, and a tapered swept wing at 25 knots, each pass the mesh gate with y+ and are Converged on mesh revision 4 with the full non-orthogonal correction. The old, capped correction stalled the tapered wing's pressure and read Cd 0.8 to 1.1 % higher, so FR-074's grid uncertainty for Cd does not carry over. 3 degrees, salt water at 15 C, no grid error, no independent reference.",
+      "tags": [
+        "w6",
+        "openfoam",
+        "3d-wing",
+        "y-plus",
+        "mesh-gate",
+        "speed-range"
+      ],
+      "links": [
+        {
+          "to": "proof-fr057-structured-wing",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w6f-wing-from-product",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "d4750e710e34da8ec31400e56fed5db1ff16779298cf68cba0e9832fb85442ff"
     },
     {
       "id": "proof-frz-red-first",
@@ -24764,7 +24796,38 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b1d88ce24c75d358c02ac58f7600ca79ae78eab790742eac5cf6809fc32107f2"
+      "sourceSha256": "fe82c3b9609b64e4b37026cacc10db601e32c5e367e7c115ebd32d61a30cf908"
+    },
+    {
+      "id": "proof-w6f-wing-from-product",
+      "path": "docs/proof/w6f-wing-from-product/README.md",
+      "title": "The Run area runs the 3D wing: live cancel and live run to Converged",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w6-openfoam",
+      "phase": "W6, OpenFOAM work before the Studio v2 merge",
+      "reviewBy": "2027-03-13",
+      "reviewSuggested": [],
+      "summary": "The Run area's real Run button ran the 3D half wing on the structured mesh. Cancel during the 16-process solve left no solver process after 2.8 s. A second run passed the mesh gate with y+ and is Converged: window mean Cl 0.190895 and Cd 0.01346005, within 7.2e-5 and 1.2e-5 of the same mesh solved much further. One mesh, one speed, no independent reference.",
+      "tags": [
+        "w6",
+        "openfoam",
+        "3d-wing",
+        "desktop",
+        "cancel"
+      ],
+      "links": [
+        {
+          "to": "proof-w6d-run-from-product",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr057-structured-wing",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "7381b445673c01497d9e36373f1794646a6e4a07e1706fb57738f4b4ce5cd0dd"
     },
     {
       "id": "proof-wdf-red-first",
@@ -29317,7 +29380,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\nA[Workspace preset: Planform, Precision or Review] --> B[Pane in a dock]\nA -->|At launch a float's monitor is gone| L[Float clamped onto a connected monitor]\nL --> F\nB -->|Maximize| X[Pane fills the window; the rest inert]\nX -->|Escape or restore| B\nB -->|Close a pane| J2[Pane closed; Window menu Panes lists it to show again]\nJ2 --> B\nB -->|Move to, or drag to a drop zone| C[Pane in another dock or tab group]\nB -->|Float| F[Float over the model area]\nC --> B\nF -->|Escape or dock back| B\nF -->|Alt and arrows or Position menu| F\nF -->|A control under the float takes focus| G{A corner of the model area clears it?}\nG -->|Yes| H[Float moves to the nearest clear corner and says so]\nG -->|No| I[Float docks back where it came from and says so]\nH --> F\nI --> B\nB -->|Close the last pane of a dock| J[Dock closes; toggle shows it again]\nJ --> B\nB -->|Switch workspace| K[That workspace's remembered layout]\nK --> B\nB -->|Reset layout| A"
         }
       ],
-      "sourceSha256": "b4bee8fd45891dedd5e6f8864090ab7623b54dd4e870f81229ce7b660d7f93d5"
+      "sourceSha256": "289c898f4e0108cce9c9dda43bd3a22479c00727eee1eb962d2f01c26ec2e984"
     },
     {
       "id": "spec-cli-centric-cfd-studio",
@@ -30483,5 +30546,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "2c5fe727f471a76a80030ecdd6cc50b5342b0908721bb064d63f094c4d6ed2be"
+  "graphSha256": "79e6b80adca1cdeb9ec207718dc618a5ab3c457b7441e8da8953675284771102"
 };

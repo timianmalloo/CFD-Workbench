@@ -239,6 +239,12 @@ internal static class IdentityTests
             throw new InvalidOperationException($"Expected {expected}; actual {actual}");
     }
 
+    internal static void Equal<T>(T expected, T actual, string what)
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual))
+            throw new InvalidOperationException($"{what}: expected {expected}; actual {actual}");
+    }
+
     internal static void Refuses(string code, Action action)
     {
         try { action(); }

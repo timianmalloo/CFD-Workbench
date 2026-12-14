@@ -89,18 +89,15 @@ public static class CfdOutputHarvester
             filesParsed++;
         }
 
-        // 5. Evaluate DR-F2-1 three-part residual criterion
-        int windowLen = Math.Min(model.AveragingWindowIterations, clSeries.Count);
-        var clWindow = clSeries.Skip(clSeries.Count - windowLen).ToArray();
-        var cdWindow = cdSeries.Skip(cdSeries.Count - windowLen).ToArray();
-        var cmWindow = cmSeries.Skip(cmSeries.Count - windowLen).ToArray();
+        // 5. Evaluate the DR-F2-1 residual criterion over the whole force history
         int boundingCount = CountTurbulenceBounding(solverLog);
 
         var summary = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(
             EquationInitialResiduals: eqResiduals,
-            ClWindow: clWindow,
-            CdWindow: cdWindow,
-            CmWindow: cmWindow,
+            ClSeries: clSeries,
+            CdSeries: cdSeries,
+            CmSeries: cmSeries,
+            AveragingWindowIterations: model.AveragingWindowIterations,
             ResidualDropTarget: model.ResidualDropTarget,
             ClHalfBandCap: model.ClHalfBandCap,
             CdHalfBandCap: model.CdHalfBandCap,
@@ -199,12 +196,12 @@ public static class CfdOutputHarvester
                 eqResiduals[name] = (firstVal, finalVal);
         }
 
-        int windowLen = Math.Min(model.AveragingWindowIterations, clList.Count);
         var summary = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(
             EquationInitialResiduals: eqResiduals,
-            ClWindow: clList.Skip(clList.Count - windowLen).ToArray(),
-            CdWindow: cdList.Skip(cdList.Count - windowLen).ToArray(),
-            CmWindow: cmList.Skip(cmList.Count - windowLen).ToArray(),
+            ClSeries: clList,
+            CdSeries: cdList,
+            CmSeries: cmList,
+            AveragingWindowIterations: model.AveragingWindowIterations,
             ResidualDropTarget: model.ResidualDropTarget,
             ClHalfBandCap: model.ClHalfBandCap,
             CdHalfBandCap: model.CdHalfBandCap,
@@ -557,7 +554,7 @@ public static class CfdOutputHarvester
         return bestName;
     }
 
-    private static string? FindLatestPostProcessingFile(string caseDir, string objectName, string fileName)
+    internal static string? FindLatestPostProcessingFile(string caseDir, string objectName, string fileName)
     {
         string objDir = Path.Combine(caseDir, "postProcessing", objectName);
         if (!Directory.Exists(objDir)) return null;

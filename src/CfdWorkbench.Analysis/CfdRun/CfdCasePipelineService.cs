@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
@@ -30,10 +31,16 @@ public sealed class CfdCasePipelineService
     private readonly AuthoringSession session;
     private readonly ICfdRunSubstrate substrate;
     private readonly TimeProvider clock;
+    private readonly IProgress<CfdRunProgress>? progress;
     private SubstrateProcessResult? lastMeshStep;
+    private string? caseDirectoryNow;
 
-    public CfdCasePipelineService(AuthoringSession session, ICfdRunSubstrate substrate, TimeProvider? clock = null)
+    /// <summary>How often a running solve's force file is read for <see cref="CfdRunProgress"/>.</summary>
+    internal TimeSpan ProgressInterval { get; init; } = TimeSpan.FromSeconds(2);
+
+    public CfdCasePipelineService(AuthoringSession session, ICfdRunSubstrate substrate, TimeProvider? clock = null, IProgress<CfdRunProgress>? progress = null)
     {
+        this.progress = progress;
         this.session = session ?? throw new ArgumentNullException(nameof(session));
         this.substrate = substrate ?? throw new ArgumentNullException(nameof(substrate));
         this.clock = clock ?? TimeProvider.System;
@@ -91,6 +98,7 @@ public sealed class CfdCasePipelineService
         ArgumentNullException.ThrowIfNull(capability);
         model.ValidateInputs();
 
+        using var awake = StayAwake.Hold("A CFD run is in progress");
         string runId = Guid.NewGuid().ToString("D");
         string caseModelHash = model.ComputeCaseModelHash();
         string runKey = model.ComputeCaseKey();
@@ -120,6 +128,8 @@ public sealed class CfdCasePipelineService
         // 2. Readiness: emit deterministic files, run pure M4 pre-flight lint, stage into runs/<runKey>/ with the
         // product's own half-wing STL as constant/triSurface/wing.stl (G1: snappyHexMeshDict refers to it).
         events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Readiness, clock.GetUtcNow());
+        Report(CfdRunState.Readiness);
+        void Report(CfdRunState state) => progress?.Report(new CfdRunProgress(runId, runKey, state, caseDirectoryNow, model.MaxIterations));
         var files = OpenFoamCaseEmitter.EmitCaseFiles(model);
         OpenFoamCaseEmitter.ValidateNoUnsafeTokens(files);
         var geometry = new Dictionary<string, byte[]>(StringComparer.Ordinal);
@@ -142,7 +152,7 @@ public sealed class CfdCasePipelineService
         }
         else
         {
-            wingStl = BuildWingStl(session).Bytes;
+            wingStl = await Task.Run(() => BuildWingStl(session).Bytes, CancellationToken.None);   // off the app's window thread
             geometry[WingStlPath] = wingStl;
         }
         if (model.EffectiveMesh.Mesher == MeshGenerator.Gmsh)
@@ -162,7 +172,7 @@ public sealed class CfdCasePipelineService
             geometry[OpenFoamCaseEmitter.CfMeshSurfacePath] = Encoding.UTF8.GetBytes(CfMeshSurface.Build(wingStl, xMin, xMax, yMax, zMin, zMax));
         }
 
-        var stage = await substrate.StageCaseAsync(model, files, geometry, ct);
+        var stage = await Task.Run(() => substrate.StageCaseAsync(model, files, geometry, ct), CancellationToken.None);   // it flushes every file to disk
         if (!stage.Succeeded)
         {
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), stage.ErrorCode ?? "CFD-STAGE-FAILED", stage.ErrorReason ?? "Case staging failed.");
@@ -171,7 +181,9 @@ public sealed class CfdCasePipelineService
         }
 
         // 3. Meshing
+        caseDirectoryNow = stage.CaseDirectory;
         events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Meshing, clock.GetUtcNow());
+        Report(CfdRunState.Meshing);
         var meshWatch = Stopwatch.StartNew();
         var meshStep = await substrate.ExecuteStepAsync(
             new SubstrateStepRequest(runKey, stage.CaseDirectory, stage.HomeDirectory, capability.Backend, SubstrateStepKind.Mesh),
@@ -198,6 +210,7 @@ public sealed class CfdCasePipelineService
 
         // 4. MeshGate (DR-F3-1 A / DR-F2-3 / DR-F2-6) — strictly fail-closed before Solving!
         events = CfdRunStateMachine.AppendEvent(events, CfdRunState.MeshGate, clock.GetUtcNow());
+        Report(CfdRunState.MeshGate);
         if (meshStep.ObservedMeshMetrics is not { } observedMetrics)
         {
             session.RecordCfdEvent("mesh.generate", "failed", meshWatch.Elapsed.TotalMilliseconds, new CfdTelemetry
@@ -294,6 +307,8 @@ public sealed class CfdCasePipelineService
         IReadOnlyList<CfdRunStateEvent> events = [CfdRunStateMachine.CreatePending(runId, clock.GetUtcNow())];
         events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Readiness, clock.GetUtcNow());
 
+        using var awake = StayAwake.Hold("A CFD run is in progress");
+        caseDirectoryNow = caseDirectory;
         string homeDir = Path.Combine(caseDirectory, ".home");
         return await ExecuteSolveAndHarvestAsync(
             model, capability, runId, priorRun.RunId, priorRun.ExperimentId, priorRun.CaseIndex,
@@ -345,10 +360,14 @@ public sealed class CfdCasePipelineService
         CancellationToken ct)
     {
         events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Solving, clock.GetUtcNow());
+        var now = new CfdRunProgress(runId, runKey, CfdRunState.Solving, caseDirectory, model.MaxIterations);
+        progress?.Report(now);
         var solveWatch = Stopwatch.StartNew();
-        var solveStep = await substrate.ExecuteStepAsync(
+        var solving = substrate.ExecuteStepAsync(
             new SubstrateStepRequest(runKey, caseDirectory, homeDirectory, capability.Backend, SubstrateStepKind.Solve, StartFromLatestTime: startFromLatestTime),
             ct);
+        if (progress is not null) await FollowAsync(solving, now);
+        var solveStep = await solving;
         solveWatch.Stop();
 
         var resources = new CfdRunResources(cells, solveStep.Ranks, solveWatch.Elapsed.TotalMilliseconds, solveStep.CpuSeconds, solveStep.PeakRssBytes);
@@ -374,20 +393,25 @@ public sealed class CfdCasePipelineService
 
         if (solveStep.ExitCode != 0)
         {
-            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-SOLVE-FAILED", $"Solver exited with code {solveStep.ExitCode}.");
+            string reason = solveStep.TimedOut
+                ? string.Create(CultureInfo.InvariantCulture, $"The solve was stopped at its time limit after {solveStep.DurationMs / 3.6e6:0.0} h; its partial outputs are kept.")
+                : $"Solver exited with code {solveStep.ExitCode}.";
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-SOLVE-FAILED", reason);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                 preSolveMeshGate, null, resources, null, events, [], null);
         }
 
         // Harvesting & completion oracle (COMMIT-05, RUN-03): exit 0 alone NEVER promotes to Completed!
         events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Harvesting, clock.GetUtcNow());
+        progress?.Report(now with { State = CfdRunState.Harvesting });
         var harvestWatch = Stopwatch.StartNew();
         HarvestResult harvested;
         try
         {
-            harvested = capability.Backend == CfdBackendKind.OpenFoamEsi
+            // Off the caller's thread: the app calls this from its window, and a 3D case's files take a while to read.
+            harvested = await Task.Run(() => capability.Backend == CfdBackendKind.OpenFoamEsi
                 ? CfdOutputHarvester.HarvestOpenFoam(caseDirectory, runId, meshHash, model, solveStep.StandardOutput)
-                : CfdOutputHarvester.HarvestSu2(caseDirectory, runId, meshHash, model, solveStep.StandardOutput);
+                : CfdOutputHarvester.HarvestSu2(caseDirectory, runId, meshHash, model, solveStep.StandardOutput), CancellationToken.None);
         }
         catch (ContractError err)
         {
@@ -416,7 +440,7 @@ public sealed class CfdCasePipelineService
                 postOpts);
         }
 
-        var cpCheck = CfdOutputHarvester.ValidateCheckpoint(caseDirectory, manifestHash, capability.Backend);
+        var cpCheck = await Task.Run(() => CfdOutputHarvester.ValidateCheckpoint(caseDirectory, manifestHash, capability.Backend), CancellationToken.None);
         CfdCheckpointRecord? checkpoint = cpCheck.Valid && cpCheck.TimeDirectory is not null
             ? new CfdCheckpointRecord(cpCheck.TimeDirectory, cpCheck.ManifestHash!, HarvesterValidated: true)
             : null;
@@ -424,7 +448,8 @@ public sealed class CfdCasePipelineService
         var terminalState = harvested.ResidualSummary.CriterionMet
             ? CfdRunState.Completed
             : CfdRunState.CompletedResidualNotMet;
-        events = CfdRunStateMachine.AppendEvent(events, terminalState, clock.GetUtcNow());
+        events = CfdRunStateMachine.AppendEvent(events, terminalState, clock.GetUtcNow(),
+            reason: CfdRunStateMachine.CriterionShortfall(harvested.ResidualSummary));
 
         session.RecordCfdEvent("solver.process", terminalState == CfdRunState.Completed ? "completed" : "residual-not-met",
             solveWatch.Elapsed.TotalMilliseconds, new CfdTelemetry
@@ -451,6 +476,17 @@ public sealed class CfdCasePipelineService
 
         return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
             finalMeshGate, harvested.ResidualSummary, resources, checkpoint, events, harvested.FieldEvidence, null);
+    }
+
+    /// <summary>Reports the solver's last finished iteration whenever it has moved, until <paramref name="solving"/> ends.</summary>
+    private async Task FollowAsync(Task solving, CfdRunProgress now)
+    {
+        while (await Task.WhenAny(solving, Task.Delay(ProgressInterval)) != solving)
+        {
+            if (await Task.Run(() => CfdForceTail.Read(now.CaseDirectory!)) is not { } last || last.Iteration == now.Iteration) continue;
+            now = now with { Iteration = last.Iteration, Cl = last.Cl, Cd = last.Cd };
+            progress!.Report(now);
+        }
     }
 
     private async Task<SubstrateCancelResult> ExecuteCancelEscalationAsync(string runKey, TimeSpan boundedWait)
@@ -492,6 +528,8 @@ public sealed class CfdCasePipelineService
         session.RecordCfdRun(record);
         foreach (var ev in evidence)
             session.RecordFieldEvidence(ev);
+
+        progress?.Report(new CfdRunProgress(runId, runKey, record.CurrentState, caseDirectoryNow, model.MaxIterations));
 
         bool outputsComplete = record.CurrentState is CfdRunState.Completed or CfdRunState.CompletedResidualNotMet;
         string? convergedLabel = CfdRunStateMachine.FormatConvergedLabel(residualSummary, outputsComplete, meshGate);

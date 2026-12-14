@@ -516,6 +516,8 @@ public static class Wave10UiTests
                 $"MeshGate non-orthogonality readout missing observed/threshold: '{nonOrtho}'");
             string clText = NeedText(runView, "ForcesClText");
             Require(clText.Contains("0.412", StringComparison.Ordinal), $"Forces CL readout missing value: '{clText}'");
+            string driftText = NeedText(runView, "DriftToComeText");
+            Require(driftText == "Drift to come: CL 2.4e-04 / CD 3.1e-05 (limits 1.0e-03 / 2.0e-04)", $"Drift readout (FR-075): '{driftText}'");
 
             // Select failed MeshGate run -> verify semantic terminal badge + failure breakdown + offline key-free Explain this failure & Preview case diff.
             runView.SelectRun(failedMeshRun.RunId);
@@ -1369,7 +1371,9 @@ public static class Wave10UiTests
                 AveragingWindowIterations: 200,
                 TurbulenceBoundingCountInWindow: 0,
                 RanToIterationLimit: !converged,
-                CriterionMet: converged);
+                CriterionMet: converged,
+                ClDriftToCome: converged ? 2.4e-4 : null,
+                CdDriftToCome: converged ? 3.1e-5 : null);
 
         IReadOnlyList<CfdRunStateEvent> events = [CfdRunStateMachine.CreatePending(runId, now)];
         events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Readiness, now.AddSeconds(1));

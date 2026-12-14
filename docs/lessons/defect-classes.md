@@ -3874,8 +3874,117 @@ not added to every-push checks. This register remains an always-loaded control.
     their stop points match); the 2D section case (6000 iterations, the same rule: under FR-075).
   - **Control (rung: the study's own script):** `gci.py` estimates each level's creep still to come from a geometric fit to
     three consecutive window means and refuses to report a grid uncertainty when it exceeds a tenth of the fine-medium
-    difference; the study's levels run at bands 1e-5 and 2e-6 up to 4000 iterations (`--max-iterations`). The product
+    difference; the study's levels run at bands 3e-6 and 6e-7 up to 4000 iterations (`--max-iterations`). The product
     control is FR-075.
+- **LIMIT-LEFT-BEHIND: one limit raised, the limit beside it not.** `--max-iterations 4000` was added for the study while the
+  parallel solve kept its 8 h wall-clock cap. At 11.6 M cells an iteration takes 10.3 s, so the cap held 2 800 of the 4 000.
+  The fine run met its stop rule at iteration 2787 (28 780 s on the solver's clock) and was stopped while it shut down; the
+  record said "Solver exited with code -1.", which reads as a crash, and the finished fields were neither rebuilt nor harvested.
+  - **Signature:** two bounds on one loop (count and time, rows and bytes) and a change or a bigger input that moves one; a
+    failure text built from the exit code when the result also carries `TimedOut` or `Cancelled`.
+  - **Sweep:** the other steps of a case share the 30-minute default: at 11.6 M cells decomposePar took 6.4 min and the whole
+    mesh stage under 10, so they have room; `SolverLauncher` already names its own 60 s limit. The mesh step's failure text
+    was not changed.
+  - **Control (rung: automated check):** the cap is 24 h (4000 iterations at 10.3 s are 11.5 h), and a pipeline check
+    requires a timed-out solve to say so with its hours (red before: "Solver exited with code -1."). Nothing ties the
+    cap to the cell count and the iteration limit; scaled linearly, a mesh past about 24 M cells at 4000 iterations would pass it.
+- **EXIT-STATUS-OF-ANOTHER-COMMAND: `echo "$(date) ... exit $?"`.** The study's chain script logged "exit 0" for the failed run
+  and for its failed span loads: the command substitution runs first, so `$?` was `date`'s. **Prevent:** `rc=$?` on the
+  line after the command, then the message. The script is scratch; `tools/` and `docs/proof/` were searched for the shape.
+- **FORMAL-ORDER-ASSUMED: an uncertainty computed at an order the schemes do not all have.** The grid study's first text gave Cd
+  "+/- 3.7 %" from "the scheme's formal order of about 2". The case's own `fvSchemes` advects nuTilda with first-order upwind,
+  and at order 1 the same rule gives 7.9 %. The CFD lens found it in review.
+  - **Signature:** a formal order written as a property of "the scheme" with no `divSchemes` entry cited; one uncertainty figure
+    where the equations have different orders.
+  - **Sweep:** `docs/`, `src/` searched for "formal order", "second order" and "observed order": the other studies (`spike-04`, `sfv`)
+    report an observed order or refuse a GCI; only this study turns an assumed order into a number.
+  - **Control (rung: the study's own script):** `gci.py` prints the order-1 band beside every result that falls back on order 2.
+- **BAND-NOT-LIMIT, follow-up.** The creep estimate that replaced the half-band also reads low: by 2.5 times on the medium level and
+  1.2 times on the fine one, against where those levels went when solved further. It is a detector of creep, not a bound; FR-075 now
+  asks for a margin.
+- **BAND-NOT-LIMIT, closed in the product (FR-075, 2026-12-13).** The criterion now estimates the drift still to come and the stop rule
+  waits for it. The first version of that estimate had the same fault one level up: it read the steps between window means at one
+  point, and near the turn of an overshoot those steps are small too.
+  - **Signature:** a settling test evaluated at a single moment, paired with a stop rule that fires where the signal crosses its own
+    mean; a test of it that uses only monotone histories.
+  - **Sweep:** `EvaluateResiduals` is the only place that decides convergence (`ResultsService`, `CfdRunVerb` and the Run area read its
+    record); `gci.py` reads one estimate on histories solved far past their stop, and is left as it is. The SU2 emitter still
+    stops on residuals alone, and has no live path (FR-067).
+  - **Control (rung: automated check):** `Criterion_ForcesStillDrifting_NotMet_SettledOnesMet` stops a synthetic overshoot where the
+    emitted rule would and requires a refusal 13 caps out (red with one estimate); `Harvester_Fr074History_...` does it on a real history.
+- **RATE-FROM-NEIGHBOURS: a false-accept rate counted over adjacent iterations.** The first text of FR-075 gave "0.01 %, 2 of 16,100" from
+  every iteration of four histories, one of which repeated another. The two accepts were iterations 850 and 851 of one run, so the
+  sample was three histories of one wing, not 16,100 trials. Its stop points also left out the residual conditions of the same rule.
+  - **Signature:** a percentage whose denominator is time steps, rows or pixels of a few runs; a replay of a rule that drops one of its
+    conditions.
+  - **Sweep:** the FR-075 comments, design text and backlog row were rewritten with the number of histories; `docs/proof` and
+    `docs/design` were searched: their other percentages are shares of a mesh's faces, not rates over samples.
+  - **Control (rung: review):** the CFD lens re-ran the scripts. Nothing automated catches this class.
+
+## 2026-12-13 round - the 3D wing from the app (docs/proof/w6f-wing-from-product)
+
+- **GUARD-ON-MOST-PATHS: a question put on the known ways out, not on the exit.** Leaving the foil during a CFD run was guarded at close, new,
+  example and open; Accept IDs reaches the same `Adopt` and had no guard, so the run would have solved on for hours with nowhere to
+  record. The unsaved-changes question had the same hole before.
+  - **Signature:** a precondition repeated at each caller of one state change; a new caller compiles without it.
+  - **Sweep:** every caller of `Adopt`, `CloseFoil` and `Dispose` in `WorkbenchController` was read: Accept IDs was the only one unasked.
+  - **Control (rung: automated check):** `RunFromProduct_AcceptIdsWhileRunning_AsksFirst` (red without the guard), and the state change
+    itself now cancels the runs, so a missed path costs the run but leaves no solver behind.
+- **CANCEL-AS-EXCEPTION: an in-process step reports a cancel by throwing where its siblings return a result.** Every solver app is a process, and a
+  killed one comes back as a cancelled result, which the pipeline records. The structured mesh is built in this process, so Cancel
+  threw past the pipeline and the run left no record. Nobody saw it while only tests and the command line used that mesher.
+  - **Signature:** `OperationCanceledException` reaching a caller that branches on a `Cancelled` field; a test stub that throws on cancel.
+  - **Sweep:** `ICfdRunSubstrate.ExecuteStepAsync` is the one place the steps return through, and now turns it into the result for all.
+  - **Control (rung: automated check):** `CfdSubstrate_MeshStep_Structured_CancelWhileBuilding_IsACancelledStep`, and the live check
+    cancels a real 16-rank solve.
+- **REFERENCE-RUN-OUTDATED: an acceptance limit taken from a run the product can no longer make.** The live check compared the app's wing run with
+  78ea94dc, an older mesh revision under an older stop rule, within 1 %. The known offset was 0.4 %, and doubling the far field moves
+  Cl by 0.06 %, so the limit would have passed a wrong domain.
+  - **Signature:** a reference constant with no mesh revision or stop rule beside it; a limit borrowed from another question.
+  - **Sweep:** `CfdSectionReferences` keys its reference on the case recipe (CFD lens C2), so it fails closed; no other live check holds one.
+  - **Control (rung: review):** the CFD lens found it and set the limits before the run ended. The check now names the run, its mesh and
+    why the limits are what they are.
+- **LIMIT-SHOWN-NOT-APPLIED: a card that prints a limit the gate dropped.** Ruling 315 made the cell determinant report-only; the mesh card still said
+  "limit >= 0.001" beside "Passed", and printed every wing mesh's 1e-10 as 0.000.
+  - **Signature:** a threshold typed into display text instead of read from the gate.
+  - **Sweep:** the card's other three limits (70 degrees, 4, 20) match `MeshGateEvaluator`'s constants today; they are still typed.
+  - **Control (rung: automated check):** `RunArea_MeshCard_DeterminantIsNotALimit_ListNamesTheCase`.
+
+## 2026-12-13 round - the 3D wing's speed range (FR-077, docs/proof/fr077-speed-range)
+
+- **ONE-EXAMPLE-GATE: a general builder proven on one input that hides its assumptions.** The structured wing mesher's checks and every live run used
+  the example wing, whose chord is 120 mm from root to tip. Lengths past the tip were fixed in metres for that chord, so an 80 mm tip gave an
+  aspect ratio of 2426 (limit 1000) and failed the gate. Nothing said so until a tapered wing was tried for another reason.
+  - **Signature:** a constant in metres (or a count tuned to one size) in code that takes any size; a test suite with one fixture whose
+    parameters are equal where the general case has them different.
+  - **Sweep:** the mesher's options were read for lengths in metres: the past-tip layer cap and largest step now follow the tip chord. The
+    chordwise and trailing-edge spacings and the core cell count were chords or counts that had the same fault, and follow the wing too.
+    The section meshers (`SectionCase`, `GmshCase`) were not re-tested on other chords.
+  - **Control (rung: automated check):** `StructuredWingMesh_SweptTaperedDihedral_...`, `..._LongRoot_...` and `..._ThinSection_...` hold three other wings
+    to the same limits. They sample the range and do not prove it: 4 of 32 random wings still fail (FR-083).
+- **FIXTURE-PRODUCT-REFUSES: a test input the product would never accept.** The survey's wings, and the first version of the three checks above, tapered in a
+  straight line from the root. That is a kink on the mirror plane, and the product refuses it (`DSL-LOCK`). The mesher is called below that check, so
+  all of it ran, and "28 of 32 wings pass" was reported for shapes nobody can run. A live run through the product's own path was refused at once. On
+  corrected wings the count is the same, 28 of 32, and the same four fail.
+  - **Signature:** a fixture made by editing text or building a record by hand, handed to a component below the product's own validation.
+  - **Sweep:** all 51 survey wings were rebuilt and each passes `inspect` as GEOMETRY-CERTIFIED. Other Core tests that edit a foil's text were not swept.
+  - **Control (rung: automated check):** `StructuredWingMeshTests.Quality` requires `Geometry.Assess` to certify its source before it meshes it.
+- **GATE-PASS-READ-AS-SETTLES: a mesh that passes its gate taken as a case that will converge.** Two wings passed every mesh limit. The example converged
+  and the tapered one stalled at a pressure residual of 1.4e-4 for 1800 iterations, because the emitted correction for slanted cells was capped. The
+  test comment that the tapered wing "solved without a stall" was written before its run ended, and was false.
+  - **Signature:** "passes the gate" offered as evidence of convergence; a comment or note that states a result whose run is still going.
+  - **Sweep:** the comment was removed. Run 47d0be24's stall of 2026-12-11 had been put down to another cause; its entry now names this one as open. The other
+    meshers keep the cap and were not tried without it (FR-085).
+  - **Control (rung: automated check):** `StructuredWing_NonOrthogonalCorrection_NotCapped` holds the setting. The run's own label is what catches any other
+    stall: it said "ran to limit" and not Converged. Nothing mechanical catches a claim written early.
+- **STALE-BINARY-SURVEY: numbers printed by the build before the edit.** A survey ran after a failed build and reported the old program's results as
+  the new setting's. The build's error was above the numbers, and the numbers looked plausible.
+  - **Signature:** `build; run` with the build's exit status unread; a parameter change that moves no number at all.
+  - **Sweep:** the numbers were discarded and measured again. The committed `run-speeds.sh` builds under `set -e` and runs a copy.
+  - **Control (rung: the script):** `set -euo pipefail` in the proof's script. Nothing catches it in scratch work.
+
+## 2026-12-12 to 2026-12-14 round - CFD Studio v2 & BYOK Assistant
+
 - **RECEIPT-REOPEN: a persisted receipt field written by Save that Open refuses to reload.** During CFD Studio v2 Wave 1
   (`w1a-studio-core`), saving a `.cfdw.json` carrying an `assistant-edit` receipt rail succeeded, while `NativeProject`
   refused to reopen the same file because its rail-allowlist did not admit the emitted receipt rail.

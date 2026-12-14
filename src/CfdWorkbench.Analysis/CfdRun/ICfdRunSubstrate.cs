@@ -167,6 +167,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
 
         using var runCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         activeRuns[request.RunKey] = runCts;
+        var watch = Stopwatch.StartNew();
         try
         {
             return request.Step switch
@@ -177,6 +178,11 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
                     ? await ParallelSolveAsync(request, runCts.Token).ConfigureAwait(false)
                     : await RunAppAsync(request, OpenFoamApp.SimpleFoam, request.TypedArgs, runCts.Token).ConfigureAwait(false)
             };
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelled while this process built or read the mesh: the step ends as it does when the solver's process is killed.
+            return new SubstrateProcessResult(-1, "", "", Cancelled: true, TimedOut: false, watch.ElapsedMilliseconds);
         }
         finally
         {
@@ -280,7 +286,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             string poly = Path.Combine(dir, "constant", "polyMesh");
             Directory.CreateDirectory(poly);
             await Task.Run(() => StructuredWingMesh.Write(mesh, name =>
-                new StreamWriter(Path.Combine(poly, name), false, new UTF8Encoding(false), 1 << 20) { NewLine = "\n" }), ct).ConfigureAwait(false);
+                new StreamWriter(Path.Combine(poly, name), false, new UTF8Encoding(false), 1 << 20) { NewLine = "\n" }, ct), ct).ConfigureAwait(false);
             summary = string.Create(CultureInfo.InvariantCulture,
                 $"structured wing mesh: cells {mesh.Cells} points {mesh.Points} faces {mesh.Faces} stations {mesh.Stations} (wing {mesh.WingStations})\n");
         }
@@ -339,7 +345,12 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         try { summary = OpenFoamMeshLog.ParseCheckMesh(step.StandardOutput); }
         catch (ContractError) { return combined; }   // no parse -> no metrics -> the pipeline fails closed (MESH-GATE-FAIL)
 
-        string dir = request.CaseDirectory;
+        // Reading the mesh back only reads, so a cancel does not wait for it.
+        return await Task.Run(() => Measure(request.CaseDirectory, combined, summary), ct).WaitAsync(ct).ConfigureAwait(false);
+    }
+
+    private static SubstrateProcessResult Measure(string dir, SubstrateProcessResult combined, CheckMeshSummary summary)
+    {
         // Streamed from disk: read whole into strings, the 11.6 M-cell faces file (1.23 GB) threw an OverflowException (FR-074).
         PolyMeshData? poly = ReadPolyMesh(Path.Combine(dir, "constant", "polyMesh"));
         WallLayerReport? layers = poly is null ? null : PolyMeshProbe.MeasureWallLayers(poly, ReadIfExists(dir, "0", "cellDeterminant"));

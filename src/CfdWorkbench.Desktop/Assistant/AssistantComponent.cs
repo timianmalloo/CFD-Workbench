@@ -48,7 +48,7 @@ public interface IAssistantHost
     ICfdRunSubstrateFactory CfdSubstrateFactory { get; }
 
     /// <summary>Runs the root 2D-section case of the open revision at the Analysis conditions on <paramref name="substrate"/>, by the
-    /// Run area's path (<see cref="CfdSectionCaseRun"/>), and returns the sealed record the run left in the ledger.</summary>
+    /// Run area's path (<see cref="CfdCaseRun"/>), and returns the sealed record the run left in the ledger.</summary>
     Task<CfdRunRecord> RunSectionCaseAsync(ICfdRunSubstrate substrate, CancellationToken ct);
 }
 
