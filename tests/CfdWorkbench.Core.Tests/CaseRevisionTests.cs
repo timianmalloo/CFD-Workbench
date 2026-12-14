@@ -19,6 +19,7 @@ internal static partial class CaseRevisionTests
     {
         Check("CaseRevision_EmittedText_PinnedToItsRevision", TextPinned);
         Check("CaseRevision_RunKeyNamesTheEmitter_MeshHashTheMesher", HashesNameTheRevision);
+        Check("StructuredWing_NonOrthogonalCorrection_NotCapped", CorrectionNotCapped);
     }
 
     private static readonly string[] MeshFiles = ["system/blockMeshDict", "system/snappyHexMeshDict", OpenFoamCaseEmitter.CfMeshDictPath,
@@ -46,17 +47,32 @@ internal static partial class CaseRevisionTests
         }
         string[] pinned =
         [
-            "solve r2 3aac81107e2dc444",
+            "solve r3 717f751669fc78bf",
             "SnappyHexMesh r1 fbe8ee3b46341f21",
             "CfMesh r1 0ef83ed3882c1bf2",
             "Gmsh r1 f18d4abd31cc34c9",
             "SectionCGrid r1 86aa5f58b1e332ee",
-            "Structured r3 a746d93787d088d6"
+            "Structured r4 a746d93787d088d6"
         ];
         var changed = found.Except(pinned).ToArray();
         if (changed.Length > 0)
             throw new InvalidOperationException("the emitted text is not its revision's: bump the revision, then renew the pin. Now: " + string.Join(" | ", changed));
         Equal(pinned.Length, found.Count);
+    }
+
+    /// <summary>
+    /// The cap (limited corrected 0.5) held a tapered wing's pressure residual at 1.4e-4 from iteration 200 to 2000 (run 76b94d00,
+    /// docs/proof/fr077-speed-range). The other meshers keep it because they were not tried without it (FR-085).
+    /// </summary>
+    private static void CorrectionNotCapped()
+    {
+        foreach (var mesher in Enum.GetValues<MeshGenerator>())
+        {
+            var model = mesher == MeshGenerator.SectionCGrid ? SectionCaseTests.SectionModel() : Wing(mesher);
+            string schemes = OpenFoamCaseEmitter.EmitCaseFiles(model)["system/fvSchemes"];
+            int capped = schemes.Split("limited corrected 0.5;").Length - 1, full = schemes.Split(" corrected;").Length - 1;
+            Equal(mesher == MeshGenerator.Structured ? (0, 2) : (2, 0), (capped, full), $"{mesher}: capped and full corrections");
+        }
     }
 
     private static string Pin(string name, int revision, string text) =>

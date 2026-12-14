@@ -13,10 +13,10 @@ public static class OpenFoamCaseEmitter
 {
     /// <summary>
     /// Part of the run key: bump it when the emitted text changes, so two runs under different stop rules or solver settings never
-    /// share a key (FR-076). 1: no revision in the key; the text changed under it with FR-066 and FR-075. 2: today's text.
-    /// A check pins the text to the revision.
+    /// share a key (FR-076). 1: no revision in the key; the text changed under it with FR-066 and FR-075. 2: until the
+    /// structured wing's non-orthogonal correction lost its cap (FR-077). 3: today's text. A check pins the text to the revision.
     /// </summary>
-    public const int Revision = 2;
+    public const int Revision = 3;
 
     public static readonly IReadOnlySet<string> TypesAllowed = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -83,7 +83,7 @@ public static class OpenFoamCaseEmitter
         var files = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
             ["system/controlDict"] = BuildControlDict(model, startFrom, liftDir, dragDir, turbSolverFields),
-            ["system/fvSchemes"] = BuildFvSchemes(model.TurbulenceModel),
+            ["system/fvSchemes"] = BuildFvSchemes(model.TurbulenceModel, model.EffectiveMesh.Mesher),
             ["system/fvSolution"] = BuildFvSolution(model.TurbulenceModel),
             ["constant/transportProperties"] = BuildTransportProperties(model.Water.Nu),
             ["constant/turbulenceProperties"] = BuildTurbulenceProperties(rasModel),
@@ -466,8 +466,12 @@ public static class OpenFoamCaseEmitter
         return sb.ToString();
     }
 
-    private static string BuildFvSchemes(TurbulenceModelKind turb)
+    private static string BuildFvSchemes(TurbulenceModelKind turb, MeshGenerator mesher)
     {
+        // The cap drops part of the correction where it exceeds the orthogonal part, so it depends on the solution. On a tapered wing the
+        // pressure residual stalled at 1.4e-4 with it (run 76b94d00) and reached 4e-7 without it on the same mesh (run 44bd2d67;
+        // docs/proof/fr077-speed-range). The other meshers keep the cap because they were not tried without it (FR-085).
+        string correction = mesher == MeshGenerator.Structured ? "corrected" : "limited corrected 0.5";
         string divTurb = turb == TurbulenceModelKind.KOmegaSst
             ? "    div(phi,k)          bounded Gauss upwind;\n    div(phi,omega)      bounded Gauss upwind;\n"
             : "    div(phi,nuTilda)    bounded Gauss upwind;\n";
@@ -479,9 +483,9 @@ public static class OpenFoamCaseEmitter
             "    div(phi,U)          bounded Gauss linearUpwind grad(U);\n" +
             divTurb +
             "    div((nuEff*dev2(T(grad(U))))) Gauss linear;\n}\n\n" +
-            "laplacianSchemes\n{\n    default             Gauss linear limited corrected 0.5;\n}\n\n" +
+            "laplacianSchemes\n{\n    default             Gauss linear " + correction + ";\n}\n\n" +
             "interpolationSchemes\n{\n    default             linear;\n}\n\n" +
-            "snGradSchemes\n{\n    default             limited corrected 0.5;\n}\n\n" +
+            "snGradSchemes\n{\n    default             " + correction + ";\n}\n\n" +
             "wallDist\n{\n    method              meshWave;\n}\n";
     }
 

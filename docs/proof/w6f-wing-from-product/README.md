@@ -49,10 +49,12 @@ about 1 h 45 min. Run nothing heavy beside it.
 ## What this does not show
 
 - **The checks inside the test ran with older, wider limits.** The program was copied before the review set the limits in the table, and
-  it accepted 1 %. The table compares the printed values with the new limits by hand. The committed check holds the new limits.
-- **The run key has changed since.** The key now names the emitter's revision (FR-076). The case files and the mesh did not change, and a
-  check pins both.
-- **One speed and angle.** Above about 9 m/s the near-wall check is likely to fail after the solve (FR-077).
+  it accepted 1 %. The table compares the printed values with the new limits by hand. The committed check held the new limits until FR-077
+  changed the case. It now compares with the command line's run of the current case at the same limits, and has not been run live since.
+- **The case has changed since.** FR-077 changed the mesh (revision 4) and the non-orthogonal correction (emitter revision 3), which lowers
+  this case's Cd by 0.85 %. The numbers above belong to the older case.
+- **One speed and angle.** This run's mesh was good to about 9 m/s. The current case is checked from 8 to 25 knots
+  (`docs/proof/fr077-speed-range`), by the command line and not from the Run button.
 - **One tip shape.** The mesher takes only a flat tip; any other is refused by name (FR-078).
 - **Disk.** This run's folder holds 3.8 GB, and nothing cleans old ones yet (FR-080).
 - **No independent reference** for the 3D wing exists, and no grid uncertainty is attached to a single run.

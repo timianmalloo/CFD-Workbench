@@ -18,7 +18,7 @@ summary: >-
   spacing, the core beyond the tip) each moved Cl, Cd and the outer 5 % span load by under 0.5 % (FR-063, FR-064). A
   three-level grid study (FR-074) gives Cd 0.0133140 on 11.6 M cells with a grid uncertainty of +/- 3.7 % assuming
   second-order convergence, 7.9 % if first order governs; Cl's is not quantified (the three grids lie within 0.052 %, a
-  spread, not an uncertainty).
+  spread, not an uncertainty). That study used the capped correction and mesh revision 3, not the current case (FR-086).
 ---
 
 # FR-057: the 3D wing case
@@ -93,6 +93,11 @@ passes the gate with y+ and is Converged.
 order governs). Cl is 0.191066; its grid uncertainty is not quantified. The three grids' Cl lie within 0.052 %, a spread, not an
 uncertainty.** Neither number is a validation against an experiment.
 
+**Scope.** The study used mesh revision 3 and emitter revision 2, whose non-orthogonal correction was capped
+(`limited corrected 0.5`), at 7 m/s. The product now solves this case with mesh revision 4 and the full correction, which
+lowers its Cd by 0.85 % at equal iterations (`docs/proof/fr077-speed-range`). Do not attach this uncertainty to a current run; the study
+has not been repeated (FR-086).
+
 | | Coarse, r = 1 | Medium, r = 1.15 | Fine, r = 1.3225 |
 |---|---|---|---|
 | Run | 804cfd8e | 20faa3ff | 37750b66 |
@@ -151,7 +156,7 @@ stop at the same tolerance.
 |---|---|---|
 | 29e6393f | e0922959 | stopped on residuals at 453 with Cl still rising (FR-066) |
 | 4a45403d | e0922959 | criterion met at 521; y+ max 2.064 on the wing's last 20 um strip by the leading edge (FR-068) |
-| 47d0be24 (stopped by hand at 660) | first tip-edge layer | y+ max 1.478; the pressure residual stalled at 4e-5, because the ease moved the outer grid |
+| 47d0be24 (stopped by hand at 660) | first tip-edge layer | y+ max 1.478; the pressure residual stalled at 4e-5, put down then to the ease moving the outer grid. The capped correction is a rival cause since FR-077; not settled |
 | 78ea94dc | tip-edge layer, outer grid fixed | passed |
 
 The y+ p95 was read as the max until FR-069. The design defines it by wall area, so the gate is now as written; it was

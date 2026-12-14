@@ -3256,7 +3256,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "65625cb96b67927dd00e1755ea71f71a49accd31fcba8d652fce1d5c4260ac5d"
+      "sourceSha256": "26a1264a34ddd99ae1e93da2681e1cf7569874234b3790479b84eccd5e1da235"
     },
     {
       "id": "design-compatible-fit",
@@ -6968,7 +6968,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "575d39e74ea8332293cbd623e71b73e6c7aad951cc380f4d0fa28c0efe6eeaf0"
+      "sourceSha256": "04e77c4b8bb4a1f05f46107527fc2bfe7a48533d7716c5aa1d59b960a157ee68"
     },
     {
       "id": "domain-experts",
@@ -7211,7 +7211,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b75bb23fb94adad581b89e01087c713fde7425749513de5924ecc140538a8e68"
+      "sourceSha256": "23f96eeb3871dc5009c8595032c49682b956ae725d64ca64d67d642e558d2f65"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -18615,7 +18615,7 @@ window.DOCS_INDEX = {
       "phase": "W6 (Ruling 327 D2)",
       "reviewBy": "2027-01-11",
       "reviewSuggested": [],
-      "summary": "One 3D half-wing case of the example design (4.8 M hexahedral cells) ran through the product pipeline: run 78ea94dc passed the unchanged R1-R5 gate and the y+ limits (area-weighted p95 0.513, max 1.478), stopped on the product's own rule at iteration 521 and carries the Converged label. Cl 0.1902, Cd 0.01342. Three sensitivity runs (far field, tip-edge spacing, the core beyond the tip) each moved Cl, Cd and the outer 5 % span load by under 0.5 % (FR-063, FR-064). A three-level grid study (FR-074) gives Cd 0.0133140 on 11.6 M cells with a grid uncertainty of +/- 3.7 % assuming second-order convergence, 7.9 % if first order governs; Cl's is not quantified (the three grids lie within 0.052 %, a spread, not an uncertainty).",
+      "summary": "One 3D half-wing case of the example design (4.8 M hexahedral cells) ran through the product pipeline: run 78ea94dc passed the unchanged R1-R5 gate and the y+ limits (area-weighted p95 0.513, max 1.478), stopped on the product's own rule at iteration 521 and carries the Converged label. Cl 0.1902, Cd 0.01342. Three sensitivity runs (far field, tip-edge spacing, the core beyond the tip) each moved Cl, Cd and the outer 5 % span load by under 0.5 % (FR-063, FR-064). A three-level grid study (FR-074) gives Cd 0.0133140 on 11.6 M cells with a grid uncertainty of +/- 3.7 % assuming second-order convergence, 7.9 % if first order governs; Cl's is not quantified (the three grids lie within 0.052 %, a spread, not an uncertainty). That study used the capped correction and mesh revision 3, not the current case (FR-086).",
       "tags": [
         "w6",
         "openfoam",
@@ -18640,7 +18640,39 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ccb173751319c2d708e59ac28d474e2a9791696a5f5e4e495f34975238cdb146"
+      "sourceSha256": "3f2a1dafa7e5c178bd1b0e1e86b883de3d4033ec37643210e93161d49c340aca"
+    },
+    {
+      "id": "proof-fr077-speed-range",
+      "path": "docs/proof/fr077-speed-range/README.md",
+      "title": "FR-077: the 3D wing case from 8 to 25 knots",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w6-openfoam",
+      "phase": "W6, OpenFOAM work before the Studio v2 merge",
+      "reviewBy": "2027-03-14",
+      "reviewSuggested": [],
+      "summary": "The example wing at 8 knots, 7 m/s and 25 knots, and a tapered swept wing at 25 knots, each pass the mesh gate with y+ and are Converged on mesh revision 4 with the full non-orthogonal correction. The old, capped correction stalled the tapered wing's pressure and read Cd 0.8 to 1.1 % higher, so FR-074's grid uncertainty for Cd does not carry over. 3 degrees, salt water at 15 C, no grid error, no independent reference.",
+      "tags": [
+        "w6",
+        "openfoam",
+        "3d-wing",
+        "y-plus",
+        "mesh-gate",
+        "speed-range"
+      ],
+      "links": [
+        {
+          "to": "proof-fr057-structured-wing",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w6f-wing-from-product",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "d4750e710e34da8ec31400e56fed5db1ff16779298cf68cba0e9832fb85442ff"
     },
     {
       "id": "proof-frz-red-first",
@@ -23973,7 +24005,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "80799784afe8108ae7a21cbf4e51054d0d91b7089461b58842be6aed5bf267b5"
+      "sourceSha256": "7381b445673c01497d9e36373f1794646a6e4a07e1706fb57738f4b4ce5cd0dd"
     },
     {
       "id": "proof-wdf-red-first",
@@ -29600,5 +29632,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "a24a7b3f03ed2e2cbe17a7a64f1d4b00f33c7da1c5e2c5b8da8b23d750b17da2"
+  "graphSha256": "b7fd4d6532d048570ad2585233b38cbcd1ac83c0969d8b917f45df9a27ad1221"
 };

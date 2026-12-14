@@ -905,12 +905,12 @@ public static class RunFromProductTests
     /// <summary>
     /// The 3D wing from the real Run button, at the conditions of run 78ea94dc (the command line's, docs/proof/fr057-structured-wing).
     /// First a run cancelled while its 16 ranks solve: no solver process may be left 5 s after the click. Then a run to the end:
-    /// Converged, at the Cl and Cd of run 804cfd8e, the same mesh solved much further (the grid study's coarse level, FR-074), within
-    /// 2e-4 and 3e-5 and within the run's own drift estimates. 78ea94dc itself is an older mesh under the older stop rule.
+    /// Converged, within 2e-4 and 3e-5 of the Cl and Cd of run 5de4c923, the command line's run of the same case under the same stop rule
+    /// (docs/proof/fr077-speed-range). 78ea94dc itself is an older mesh under the older stop rule.
     /// </summary>
     private static void CheckLiveWing()
     {
-        const double settledCl = 0.190967, settledCd = 0.0134723;
+        const double commandLineCl = 0.191044, commandLineCd = 0.0133458;
         var (controller, _, window, view) = Open();
         try
         {
@@ -975,9 +975,8 @@ public static class RunFromProductTests
             Console.WriteLine("LIVE-WING converged-label: " + Text(view, "ConvergedLabelText"));
             Require(run.CurrentState == CfdRunState.Completed && run.Section is null, $"the wing run must complete ({run.CurrentState}, {run.Events[^1].Code}: {run.Events[^1].Reason})");
             Require(run.MeshGate is { Passed: true } && r is { CriterionMet: true, RanToIterationLimit: false }, "it passes the gate and converges before its limit");
-            double clOff = Math.Abs(r!.ClWindowMean - settledCl), cdOff = Math.Abs(r.CdWindowMean - settledCd);
-            Require(clOff <= 2e-4 && cdOff <= 3e-5, $"Cl and Cd at the settled run's values (off by {clOff:0.0e+00} and {cdOff:0.0e+00})");
-            Require(clOff <= r.ClDriftToCome && cdOff <= r.CdDriftToCome, "and the run's own drift estimates cover what is left");
+            double clOff = Math.Abs(r!.ClWindowMean - commandLineCl), cdOff = Math.Abs(r.CdWindowMean - commandLineCd);
+            Require(clOff <= 2e-4 && cdOff <= 3e-5, $"Cl and Cd at the command line run's values (off by {clOff:0.0e+00} and {cdOff:0.0e+00})");
             Require(SolverProcesses() == 0, "no solver process is left");
         }
         finally

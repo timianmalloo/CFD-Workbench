@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-13T20:35:50Z",
+  "generated": "2026-12-14T15:36:45Z",
   "audit": [
     {
       "actor": null,
@@ -50742,6 +50742,39 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-13T18:50:00Z",
       "duration_seconds": 6350.0
+    },
+    {
+      "id": "al-01M9TK5YY9MA23G3WVVR5WENJD",
+      "shortname": "fr077-speed-range",
+      "datetime": "2026-12-14T15:36:45Z",
+      "session": "claude-fr075-owner",
+      "prompt": "1: work on a copy for now I am working through some ux iterations / 2: the target ranges will be from 8kts to 25 kts ... might as well continnue to work on that before the merge (then: note for now the range is 8-25 knots once we are post merge we will expand again)",
+      "summary": "FR-077 closed for 8 to 25 knots. Mesh revision 4 thins the first cell at the tip's leading-edge corner and follows the wing's chords; emitter revision 3 gives the structured wing the full non-orthogonal correction. Four runs through the product pipeline at 3 degrees, 15 C salt water pass the gate with y+ and are Converged: example at 8 knots, 7 m/s and 25 knots, and a tapered swept wing at 25 knots (p95 at most 0.903, max at most 1.831). The tapered wing first stalled at a pressure residual of 1.4e-4; the capped correction was the cause, and it also read Cd 0.8 to 0.9 % high on the example wing. So FR-074's Cd uncertainty is scoped to the capped case (FR-086). Mistakes: a test comment stated a converged run before it had finished, and was false; the survey and test wings first had a root the product refuses; the stated reason for the other meshers keeping the cap was wrong and was corrected by the CFD review. Raised FR-082 to FR-086. Full suite green: 2862 C# checks passed, 0 failed, 12 skipped.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/fr077-speed-range/README.md",
+        "docs/design/cfd-run-pipeline.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The app's 3D wing run works from 8 to 25 knots with the mesh gate and the y+ gate passing.",
+      "done_when": "Wing meshes pass the gate across the range; live solves at 25 and 8 knots pass mesh and y+ gates; reviewed, pushed and CI-green.",
+      "tier": "T2",
+      "fan_out": 2,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-14T15:35:19Z",
+      "duration_seconds": 86.0,
+      "persona_yield": [
+        {
+          "persona": "cfd-numerical-verification-expert",
+          "raised": 14,
+          "accepted": 14
+        }
+      ]
     }
   ],
   "changes": [

@@ -3949,3 +3949,36 @@ not added to every-push checks. This register remains an always-loaded control.
   - **Signature:** a threshold typed into display text instead of read from the gate.
   - **Sweep:** the card's other three limits (70 degrees, 4, 20) match `MeshGateEvaluator`'s constants today; they are still typed.
   - **Control (rung: automated check):** `RunArea_MeshCard_DeterminantIsNotALimit_ListNamesTheCase`.
+
+## 2026-12-13 round - the 3D wing's speed range (FR-077, docs/proof/fr077-speed-range)
+
+- **ONE-EXAMPLE-GATE: a general builder proven on one input that hides its assumptions.** The structured wing mesher's checks and every live run used
+  the example wing, whose chord is 120 mm from root to tip. Lengths past the tip were fixed in metres for that chord, so an 80 mm tip gave an
+  aspect ratio of 2426 (limit 1000) and failed the gate. Nothing said so until a tapered wing was tried for another reason.
+  - **Signature:** a constant in metres (or a count tuned to one size) in code that takes any size; a test suite with one fixture whose
+    parameters are equal where the general case has them different.
+  - **Sweep:** the mesher's options were read for lengths in metres: the past-tip layer cap and largest step now follow the tip chord. The
+    chordwise and trailing-edge spacings and the core cell count were chords or counts that had the same fault, and follow the wing too.
+    The section meshers (`SectionCase`, `GmshCase`) were not re-tested on other chords.
+  - **Control (rung: automated check):** `StructuredWingMesh_SweptTaperedDihedral_...`, `..._LongRoot_...` and `..._ThinSection_...` hold three other wings
+    to the same limits. They sample the range and do not prove it: 4 of 32 random wings still fail (FR-083).
+- **FIXTURE-PRODUCT-REFUSES: a test input the product would never accept.** The survey's wings, and the first version of the three checks above, tapered in a
+  straight line from the root. That is a kink on the mirror plane, and the product refuses it (`DSL-LOCK`). The mesher is called below that check, so
+  all of it ran, and "28 of 32 wings pass" was reported for shapes nobody can run. A live run through the product's own path was refused at once. On
+  corrected wings the count is the same, 28 of 32, and the same four fail.
+  - **Signature:** a fixture made by editing text or building a record by hand, handed to a component below the product's own validation.
+  - **Sweep:** all 51 survey wings were rebuilt and each passes `inspect` as GEOMETRY-CERTIFIED. Other Core tests that edit a foil's text were not swept.
+  - **Control (rung: automated check):** `StructuredWingMeshTests.Quality` requires `Geometry.Assess` to certify its source before it meshes it.
+- **GATE-PASS-READ-AS-SETTLES: a mesh that passes its gate taken as a case that will converge.** Two wings passed every mesh limit. The example converged
+  and the tapered one stalled at a pressure residual of 1.4e-4 for 1800 iterations, because the emitted correction for slanted cells was capped. The
+  test comment that the tapered wing "solved without a stall" was written before its run ended, and was false.
+  - **Signature:** "passes the gate" offered as evidence of convergence; a comment or note that states a result whose run is still going.
+  - **Sweep:** the comment was removed. Run 47d0be24's stall of 2026-12-11 had been put down to another cause; its entry now names this one as open. The other
+    meshers keep the cap and were not tried without it (FR-085).
+  - **Control (rung: automated check):** `StructuredWing_NonOrthogonalCorrection_NotCapped` holds the setting. The run's own label is what catches any other
+    stall: it said "ran to limit" and not Converged. Nothing mechanical catches a claim written early.
+- **STALE-BINARY-SURVEY: numbers printed by the build before the edit.** A survey ran after a failed build and reported the old program's results as
+  the new setting's. The build's error was above the numbers, and the numbers looked plausible.
+  - **Signature:** `build; run` with the build's exit status unread; a parameter change that moves no number at all.
+  - **Sweep:** the numbers were discarded and measured again. The committed `run-speeds.sh` builds under `set -e` and runs a copy.
+  - **Control (rung: the script):** `set -euo pipefail` in the proof's script. Nothing catches it in scratch work.

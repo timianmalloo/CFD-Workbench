@@ -56,11 +56,16 @@ public static class StructuredWingMesh
     /// Part of the mesh hash: runs with one mesh hash are compared sample by sample. Bump it on any change that moves a node.
     /// 1 (no revision in the hash): e0922959. 2: the first cell thins at the tip edge (FR-068). 3: the seams beside the LE
     /// pole are graded, the far points are the root's at every station, and the tip's coarse station group is a whole step
-    /// (FR-074: the mesh refines uniformly and passes the gate at every level).
+    /// (FR-074: the mesh refines uniformly and passes the gate at every level). 4: the first cell thins further at the tip's
+    /// leading-edge corner (FR-077, for 8 to 25 knots on one mesh), and the lengths follow the wing's chords (Options.ForWing: a
+    /// tapered wing failed the gate).
     /// </summary>
-    public const int Revision = 3;
+    public const int Revision = 4;
 
-    /// <summary>The knobs, in chords unless named otherwise. Flagged: engineering choices measured by the gate, not derived.</summary>
+    /// <summary>
+    /// The knobs, in chords unless named otherwise, for a wing of 0.12 m chords; <see cref="ForWing"/> fits them to another. Flagged:
+    /// engineering choices measured by the gate, not derived.
+    /// </summary>
     public sealed record Options
     {
         public double NoseSpacingChords { get; init; } = 0.002;
@@ -110,6 +115,22 @@ public static class StructuredWingMesh
         /// </summary>
         public double TipEdgeLayerFraction { get; init; } = 0.7;
         public double TipEdgeLayerSpanMeters { get; init; } = 0.008;
+        /// <summary>
+        /// The wall cell at the tip's leading-edge corner, as a fraction of the one its surface has without this (the wing's last strips
+        /// and the cap), easing back to 1 within <see cref="TipCornerExtentChords"/> of the corner in the section's plane and
+        /// <see cref="TipCornerSpanMeters"/> either side of the tip. At 7 m/s the wall shear peaks there (y+ 1.48, against 0.95 on the rest of
+        /// the cap and 0.89 inboard), so scaled to 25 knots these 28 faces alone were over the gate's 2 (FR-077). The corner's cells are
+        /// 0.2 to 0.6 mm long, so they take a thinner layer; over the whole cap it broke the aspect limit. Not a resolved corner: see above.
+        /// At 0.5, or eased over 1 mm of span (where the step past the tip sets the first cell), a 1.15 refinement passed 70 degrees.
+        /// </summary>
+        public double TipCornerLayerFraction { get; init; } = 0.6;
+        public double TipCornerExtentChords { get; init; } = 0.06;
+        public double TipCornerSpanMeters { get; init; } = 5.0e-4;
+        /// <summary>
+        /// The part of the wall layers, from the wall, over which the corner's thinning fades to none. Carried to the layers' end
+        /// (1.18 raised to 1.21 all the way) it slid nodes 5 mm off the wall by 0.35 mm over the 0.5 mm ease: cells tilted 47 degrees.
+        /// </summary>
+        public double TipCornerLayerDepth { get; init; } = 0.75;
         public int CapFineLayers { get; init; } = 14;
         public double CapFineGrowth { get; init; } = 1.05;
         public double BeyondTipCoarseSizeMeters { get; init; } = 4.0e-4;
@@ -156,6 +177,30 @@ public static class StructuredWingMesh
                 Refinement = Refinement * r
             };
         }
+
+        /// <summary>
+        /// The settings for a wing of these chords and this tip thickness (a fraction of the chord). The values above are the example
+        /// wing's, whose root and tip chords are both <see cref="ReferenceChordMeters"/>; used unchanged on another wing they broke the
+        /// gate. Past the tip the first layer's cap and the largest step follow the tip chord: the teardrop's lines shrink with the
+        /// tip, and 16 core cells of 0.5 mm squeezed into 2.8 mm gave an aspect ratio of 2426 on an 80 mm tip. The TE spacings keep
+        /// their length on a narrower tip (the cap's faces there are measured against a layer that does not shrink), less on a tip
+        /// thinner than 12 %, whose flatter TE fan sits further along its faces. The chordwise spacing stays under 1000 first layers:
+        /// 1.8 mm at the tip, where the layer is thinned, and 2.6 mm at the root. Not every wing passes: 28 of 32 random ones do, with roots
+        /// of 100 to 200 mm, tips of 50 to 120 mm and 9 to 15 % thickness (FR-083).
+        /// </summary>
+        internal Options ForWing(double rootChord, double tipChord, double tipThickness)
+        {
+            double tip = tipChord / ReferenceChordMeters;
+            double te = Math.Max(1, 1 / tip) * Math.Sqrt(Math.Min(1, tipThickness / 0.12));
+            return this with
+            {
+                BeyondTipLayerStepCapMeters = BeyondTipLayerStepCapMeters * tip, BeyondTipMaxSpacingMeters = BeyondTipMaxSpacingMeters * tip,
+                TrailingEdgeSpacingChords = TrailingEdgeSpacingChords * te, TrailingEdgeFirstSpacingChords = TrailingEdgeFirstSpacingChords * te,
+                MaxSpacingChords = MaxSpacingChords * Math.Min(1, Math.Min(ReferenceChordMeters / tipChord, 1.44 * ReferenceChordMeters / rootChord))
+            };
+        }
+
+        internal const double ReferenceChordMeters = 0.12;
     }
 
     private enum Patch : byte { Internal, Wing, Symmetry, FarField }
@@ -176,9 +221,12 @@ public static class StructuredWingMesh
         double h1 = 2.0 * firstLayerHeightMeters / o.Refinement;
 
         // 1. Chord fractions from the root section's upper-surface arc length (one set for every station and both surfaces).
-        var fine = Placement.PlacedSections(source, [0.0], Placement.ChordGrid(2001), cancellation)[0];
-        double rootChord = fine.Upper[^1].X - fine.Upper[0].X;
+        var ends = Placement.PlacedSections(source, [0.0, 1.0], Placement.ChordGrid(2001), cancellation);
+        var fine = ends[0];
+        double rootChord = fine.Upper[^1].X - fine.Upper[0].X, tipChord = ends[1].Upper[^1].X - ends[1].Upper[0].X;
         Guard.Require(rootChord > 0, "CFD-CASE-NONFINITE");
+        if (!(tipChord > 0)) throw new ContractError("CFD-MESH-TIP", "The structured wing mesh needs a tip chord above zero.");
+        o = o.ForWing(rootChord, tipChord, Enumerable.Range(0, Math.Min(ends[1].Upper.Count, ends[1].Lower.Count)).Max(i => ends[1].Upper[i].Z - ends[1].Lower[i].Z) / tipChord);
         double[] xs = ChordFractions(fine, rootChord, o);
         int ns = xs.Length, le = ns - 1, tw = 2 * le + 1;
 
@@ -189,8 +237,6 @@ public static class StructuredWingMesh
         var tip = wingSections[^1];
         CheckSection(tip, "tip");
         CheckSection(wingSections[0], "root");
-        double tipChord = tip.Upper[^1].X - tip.Upper[0].X;
-        if (!(tipChord > 0)) throw new ContractError("CFD-MESH-TIP", "The structured wing mesh needs a tip chord above zero.");
         int kTip = wingY.Count - 1;
         int M = CoreCellsFor(tip, h1, o);
         // Refined, the far beyond-tip step shrinks by the core count, not by R: the TE fan's last core cell is about the line
@@ -312,6 +358,7 @@ public static class StructuredWingMesh
         var ix = new double[tCount];
         var iz = new double[tCount];
         var hFirst = new double[tCount];
+        var hLayer = new double[tCount];
         var nx = new double[tCount];
         var nz = new double[tCount];
         var fX = new double[tCount];
@@ -322,6 +369,10 @@ public static class StructuredWingMesh
         double tipTeGap = Math.Sqrt((tx[1] - tx[0]) * (tx[1] - tx[0]) + (tz[1] - tz[0]) * (tz[1] - tz[0]));
         // The wake starts at the wall's last spacing (the TE cluster), so the junction cell matches the TE cell.
         var tipWake = WakeStations(tx[0], xOut, nw, tipTeGap);
+        // How far a point of the tip plane is inside the leading-edge corner's thinned region: 1 at the corner, 0 at its extent.
+        double Corner(double x, double z) => 1 - SmoothStep(Math.Sqrt((x - tx[le]) * (x - tx[le]) + (z - tz[le]) * (z - tz[le])) / (o.TipCornerExtentChords * tipChord));
+        // The thinning at a distance from the tip plane for a point that far inside the corner.
+        double CornerThinning(double corner, double fromTip) => 1 - (1 - o.TipCornerLayerFraction) * corner * (1 - SmoothStep(fromTip / o.TipCornerSpanMeters));
         double layerStack = h1 * (Math.Pow(o.LayerGrowth, j1) - 1) / (o.LayerGrowth - 1);
         for (int k = 0; k < S; k++)
         {
@@ -336,7 +387,6 @@ public static class StructuredWingMesh
             // follow the last layer slid them 7.5 mm over the 8 mm ease, and the pressure residual stalled there (run 47d0be24).
             double hWall = h1 * (1 - (1 - o.TipEdgeLayerFraction) * (1 - SmoothStep(Math.Abs(y[k] - y[kTip]) / o.TipEdgeLayerSpanMeters)));
             double wallGrowth = hWall < h1 ? RatioFor(hWall, layerStack, j1Of(h1)) : o.LayerGrowth;
-            double hMin = Math.Max(hWall, stepHeight), coreFirst = Math.Max(h1, stepHeight);
             // The morph runs with the distance past the tip, done MorphSpanMeters out, and the shape then holds: cells thin against
             // the step (aspect 300-500 out there) tilt by any difference in how their neighbours change between stations (a morph
             // still running at the last station tilted the core 75-89 degrees), and every step moves a node by its distance to
@@ -403,11 +453,16 @@ public static class StructuredWingMesh
                 // station term one station apart, and the j distribution carries the first height about 11 times over by j 17: one
                 // line moved 0.5 mm while the next held, and its 0.3 mm cells twisted inside out (face tets). A hard maximum on
                 // the wing against the soft one past the tip jumped the outlet lines at the first step (non-orthogonal 78 degrees).
-                hw = Math.Pow(Math.Pow(hw, 4) + Math.Pow(hMin, 4) + Math.Pow(cellLength / o.AspectTarget, 4), 0.25);
-                ix[i] = x; iz[i] = zTe; hFirst[i] = hw;
-                ix[tCount - 1 - i] = x; iz[tCount - 1 - i] = zTe; hFirst[tCount - 1 - i] = hw;
+                hw = Math.Pow(Math.Pow(hw, 4) + Math.Pow(Math.Max(hWall, stepHeight), 4) + Math.Pow(cellLength / o.AspectTarget, 4), 0.25);
+                ix[i] = x; iz[i] = zTe; hFirst[i] = hw; hLayer[i] = hWall;
+                ix[tCount - 1 - i] = x; iz[tCount - 1 - i] = zTe; hFirst[tCount - 1 - i] = hw; hLayer[tCount - 1 - i] = hWall;
             }
-            for (int t = 0; t < tw; t++) { ix[teCol + t] = wx[t]; iz[teCol + t] = wz[t]; hFirst[teCol + t] = hMin; }
+            for (int t = 0; t < tw; t++)
+            {
+                ix[teCol + t] = wx[t]; iz[teCol + t] = wz[t];
+                hLayer[teCol + t] = hWall * CornerThinning(Corner(tx[t], tz[t]), Math.Abs(y[k] - y[kTip]));
+                hFirst[teCol + t] = Math.Max(hLayer[teCol + t], stepHeight);
+            }
             // Outward normals: the loop runs clockwise, so the outward normal is the tangent turned +90 degrees.
             for (int tau = 0; tau < tCount; tau++)
             {
@@ -454,12 +509,15 @@ public static class StructuredWingMesh
                 // thin cells. A band max(d, j h) changed that ratio in one step (cell centres tilted past 70 degrees); an integer
                 // layer count per h jumped the outer levels by 13 mm between stations.
                 var d = Distribution(h1, length, j1Of(h1), o.LayerGrowth, J);
+                double hLine = hLayer[tau], thinned = hLine / hWall;
                 if (hWall < h1)
                     for (int j = 1; j < j1 && layerStack < length; j++) d[j] = hWall * (Math.Pow(wallGrowth, j) - 1) / (wallGrowth - 1);
-                if (hFirst[tau] > hWall)
+                if (thinned < 1)
+                    for (int j = 1; j < j1 && layerStack < length; j++) d[j] *= 1 - (1 - thinned) * (1 - SmoothStep(j / (o.TipCornerLayerDepth * j1)));
+                if (hFirst[tau] > hLine)
                 {
                     const double Saturate = 20.0;
-                    for (int j = 1; j < J; j++) d[j] += (hFirst[tau] - hWall) * Saturate * (1 - Math.Exp(-j / Saturate)) * (1 - d[j] / length);
+                    for (int j = 1; j < J; j++) d[j] += (hFirst[tau] - hLine) * Saturate * (1 - Math.Exp(-j / Saturate)) * (1 - d[j] / length);
                 }
                 // The line is the curve C(q) = I + q e(q), e turning from the normal to the far target over the bend; the nodes sit
                 // at arc lengths d (scaled to the curve's length), not at q = d: at q = d the term q e'(q) stretched the steps through
@@ -491,6 +549,9 @@ public static class StructuredWingMesh
                     // So does a line from a node the thickening moved more than the section's own half-thickness: by the TE its
                     // normal lies along the chord, and its curve bulged across the next line. That turn is blended in as the
                     // thickening passes the half-thickness: a switch turned one line and not its neighbour (cap cells 71 degrees).
+                    // The core thins with the wing at the corner: a first cell that changed along the wall on one side of it only put
+                    // the two centres along the face from each other (75 degrees at a 1.15 refinement).
+                    double coreFirst = Math.Max(h1 * CornerThinning(Corner(tx[t], tz[t]), y[k] - y[kTip]), stepHeight);
                     double fan = pair >= pole ? 1 : grownPair[pair];
                     var (anx, anz) = Turn((knx[t], knz[t]), Toward(tx[t], kz[t], stx[pair], stz[pair]), fan);
                     CoreLine(tx[t], kz[t], anx, anz, stx[pair], stz[pair], coreFirst, M, o.LayerGrowth, lineA);
@@ -629,6 +690,10 @@ public static class StructuredWingMesh
             }
         var node = new int[(long)nL * S];
         Array.Fill(node, -1);
+        // Off the cap the stations themselves close in on the tip plane at the corner: the cap's first cell is the first step.
+        var cornerOf = new double[nL];
+        for (int line = 0; line < nL; line++)
+            if (canon[line] == line) cornerOf[line] = Corner(px[(long)line * S + kTip], pz[(long)line * S + kTip]);
         var outX = new List<double>(1 << 22);
         var outY = new List<double>(1 << 22);
         var outZ = new List<double>(1 << 22);
@@ -640,7 +705,7 @@ public static class StructuredWingMesh
                 if (!has) continue;
                 long at = (long)line * S + s;
                 node[at] = outX.Count;
-                outX.Add(px[at]); outY.Add(y[s]); outZ.Add(pz[at]);
+                outX.Add(px[at]); outY.Add(s > kTip ? y[kTip] + (y[s] - y[kTip]) * CornerThinning(cornerOf[line], y[s] - y[kTip]) : y[s]); outZ.Add(pz[at]);
             }
         var ptX = outX.ToArray();
         var ptY = outY.ToArray();
@@ -954,11 +1019,11 @@ public static class StructuredWingMesh
         var d = Distribution(first, length, cells, growth, cells);
         if (cells * first >= length && cells > 1)
         {
-            // Too short for the first height (by the TE at the cap): up to 0.3 of it in the first cell, the cells after it
+            // Too short for the first height (by the TE at the cap): up to 0.2 of it in the first cell, the cells after it
             // shrinking geometrically. Even cells put the TE fan's centre 0.05 um off its face beside a C cell 1.4 um off it
             // (interpolation weight 0.03); a lead followed by even cells halved the second cell against its neighbouring line's
             // (one first-height-long line beside a shorter one), and that cell's centre slid 27 um across 6 um (71 degrees).
-            double lead = Math.Min(first, 0.3 * length);
+            double lead = Math.Min(first, 0.2 * length);
             double r = RatioFor(lead, length, cells), cell = lead, s = 0;
             for (int m = 1; m <= cells; m++) { s += cell; d[m] = s; cell *= r; }
             d[cells] = length;
@@ -1142,7 +1207,9 @@ public static class StructuredWingMesh
         }
         double half = 0.5 * Math.Sqrt((wx[nose] - wx[tw - 1 - nose]) * (wx[nose] - wx[tw - 1 - nose])
             + (wz[nose] - wz[tw - 1 - nose]) * (wz[nose] - wz[tw - 1 - nose])) / chord;
-        double a = Math.Clamp(half, 0.002, 0.03);
+        // At least 0.024: a thin nose put the fan's first line 30 degrees off the chord, and the cells either side of the seam there
+        // skewed 4.4 (limit 4) on a 9 % section, 3.75 on the example's 12 %.
+        double a = Math.Clamp(half, 0.024, 0.03);
         var sx = new double[le + 1];
         var sz = new double[le + 1];
         int pole = le - 1;
@@ -1250,20 +1317,19 @@ public static class StructuredWingMesh
     }
 
     /// <summary>
-    /// Cells on each core line. Unrefined, <see cref="Options.CoreCells"/>. Refined by R (FR-074), the fewest cells whose last
-    /// cell on the longest line (the tip's half-thickness) is at most as many first layers long as the unrefined mesh's: the cap's
+    /// Cells on each core line: the fewest, from <see cref="Options.CoreCells"/>, whose last cell on the longest line (the tip's
+    /// half-thickness) is at most as many first layers long as it is unrefined on the example's 14.4 mm tip. The cap's
     /// seam cells set when a column is coarsened (<see cref="Options.CoarsenAbove"/> first layers), and a count scaled by R
     /// (18 at R = 1.15) left 26 wing faces on the cap under 10 prism layers, against none with the count from here (19).
     /// </summary>
     private static int CoreCellsFor(PlacedSection tip, double h1, Options o)
     {
-        if (o.Refinement == 1.0) return o.CoreCells;
         double half = 0;
         for (int i = 0; i < tip.Upper.Count && i < tip.Lower.Count; i++) half = Math.Max(half, 0.5 * (tip.Upper[i].Z - tip.Lower[i].Z));
-        double Last(double first, int n) => first * Math.Pow(RatioFor(first, half, n), n - 1);
-        double h1Base = h1 * o.Refinement, limit = Last(h1Base, o.CoreCells) / h1Base;
+        static double Last(double first, int n, double length) => first * Math.Pow(RatioFor(first, length, n), n - 1);
+        double h1Base = h1 * o.Refinement, limit = Last(h1Base, o.CoreCells, 0.06 * Options.ReferenceChordMeters) / h1Base;
         int m = o.CoreCells;
-        while (Last(h1, m) / h1 > limit && m < 200) m++;
+        while (Last(h1, m, half) / h1 > limit && m < 200) m++;
         return m;
     }
 
