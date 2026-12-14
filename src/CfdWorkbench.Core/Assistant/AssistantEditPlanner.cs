@@ -30,7 +30,41 @@ public static class AssistantEditPlanner
     // Point and station etas are written to 7 decimals; a proposal's eta names a point when it is within this of one.
     internal const double EtaTolerance = 1e-6;
 
+    private static readonly (string Channel, string Curve)[] EditableChannels =
+    [
+        ("elevation", "dihedral"),
+        ("leading", "leading"),
+        ("thickness", "thickness"),
+        ("trailing", "trailing"),
+        ("twist", "twist")
+    ];
+
     public static AssistantEditPlan Plan(byte[] baseSource, GeometryEditDraftSpec draft) => Plan(baseSource, draft, null);
+
+    public static IReadOnlyList<double> StationEtas(byte[] baseSource)
+    {
+        ArgumentNullException.ThrowIfNull(baseSource);
+        return FoilSource.Parse(baseSource).Definition?.Assignments.Select(a => a.Eta).ToArray() ?? [];
+    }
+
+    public static IReadOnlyDictionary<string, IReadOnlyList<double>> MovableChannelEtas(byte[] baseSource)
+    {
+        ArgumentNullException.ThrowIfNull(baseSource);
+        var result = new Dictionary<string, IReadOnlyList<double>>(StringComparer.Ordinal);
+        if (FoilSource.Parse(baseSource).Definition is null)
+            return result;
+        foreach (var (channel, curve) in EditableChannels)
+        {
+            double[] etas = Channels.View(baseSource, curve, "Accepted", 0).Points
+                .Where(p => p.Freedom is PointFreedom.Free or PointFreedom.ValueOnly &&
+                            p.Role is not (PointRole.AnchorHandle or PointRole.RootHandle or PointRole.TipHandle))
+                .Select(p => p.Eta)
+                .ToArray();
+            if (etas.Length > 0)
+                result[channel] = etas;
+        }
+        return result;
+    }
 
     internal static AssistantEditPlan Plan(byte[] baseSource, GeometryEditDraftSpec draft, StationGrid? grid)
     {

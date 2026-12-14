@@ -111,6 +111,16 @@ internal static class StudioCoreTests
         Check("Studio_ProofLedger_StalenessDerivedFromSurfaceHash", TestProofLedgerStaleness);
         Check("Studio_Narrative_ThreePartAndLab01Fr020Clean", TestNarrativeAndCopyClean);
         Check("Studio_Envelope_FormatChunkingReopenAndTamperRefusal", TestEnvelopeStudioRoundTrip);
+        Check("Studio_SeedMaxSpan_EnforcesStatedUpperBoundAcrossPresets", TestSeedMaxSpanEnforcement);
+        Check("Studio_BriefExtractor_PlainEnglishDisciplinesConstraintsAndSeedCommand", TestBriefExtractorAndSeedCompiler);
+        Check("Studio_SlashEdit_PlanformParityDualRailDeltaAndFlagValidation", TestSlashEditPlanformParityAndSiblings);
+        Check("Studio_BriefExtractor_OpenWingGuardComparatorsAndRanges", TestBriefExtractorComparatorsRangesAndOpenWingGuard);
+        Check("Studio_EditIntentExtractor_ComparativeGrillingQuantifiedAutoRunAnd4StageOrder", TestEditIntentExtractorAndComparativeGrilling);
+        Check("Studio_SetChordDimension_ValidatorSchemaEvalSuiteAnd4StagePlanning", TestSetChordDimensionValidatorSchemaAndPlanning);
+        Check("Studio_SlashCommandAst_EveryFieldHasAuthoritativePerturbationCoverage", TestSlashCommandAstAuthoritativePerturbation);
+        Check("Studio_SlashExplain_TopicFocusSectionPlanformStiffnessEmptyDocAndCopyHygiene", TestSlashExplainTopicFocusAndCopyHygiene);
+        Check("Studio_CreateWingBriefReset_GeometryEditContractExcludesUnsupportedOps_AndGuidedCompilerNormalizesSectionAndMovableEtas",
+            TestCreateWingBriefResetAndGeometryEditSectionParity);
     }
 
     private static void TestFoilReq2RoundTrip()
@@ -390,14 +400,14 @@ internal static class StudioCoreTests
 
             # Root thickness update
             /edit tc 11.4%
-            /edit span 920mm \
+            /edit tip 18mm \
               --rail trailing
             """;
         var scriptLines = StudioSlashCommandParser.SplitBatchCommands(script);
         Equal(3, scriptLines.Count);
         Equal("/edit washout -0.6deg", scriptLines[0]);
         Equal("/edit tc 11.4%", scriptLines[1]);
-        Equal("/edit span 920mm --rail trailing", scriptLines[2]);
+        Equal("/edit tip 18mm --rail trailing", scriptLines[2]);
         var scriptParsed = StudioSlashCommandParser.ParseBatch(script);
         Equal(3, scriptParsed.Count);
         Must(scriptParsed.All(r => r.IsValid), "All 3 commands in script should parse cleanly");
@@ -650,6 +660,947 @@ internal static class StudioCoreTests
         // Tampering with ContentHash is refused on NativeProject.Read with DOC-INTEGRITY.
         string tamperedText = text.Replace(studio.ContentHash, new string('0', 64), StringComparison.Ordinal);
         Refuses("DOC-INTEGRITY", () => NativeProject.Read(Encoding.UTF8.GetBytes(tamperedText)));
+    }
+
+    private static void TestSeedMaxSpanEnforcement()
+    {
+        using var raceSession = new AuthoringSession();
+        var raceSeed = StudioSlashCommandParser.Parse("/seed wingfoil-race --max-span 920mm --acknowledge-flagged");
+        Must(raceSeed.IsValid && raceSeed.Command is not null, raceSeed.ErrorMessage ?? "Parse race /seed failed");
+        var raceRes = StudioEditExecutor.ExecuteCommand(raceSession, raceSeed.Command!);
+        Must(raceRes.Succeeded && raceRes.MutatedGeometry, raceRes.ReceiptLine);
+        var raceEst = WingEstimates.From(raceSession.Snapshot().Source, "accepted", 0);
+        Must(raceEst.SpanMeters <= 0.9205, $"Expected seeded race span <= 0.9205 m when --max-span 920mm is stated, got {raceEst.SpanMeters:F4} m.");
+
+        using var freerideSession = new AuthoringSession();
+        var freeSeed = StudioSlashCommandParser.Parse("/seed wingfoil-freeride --max-span 950mm --acknowledge-flagged");
+        Must(freeSeed.IsValid && freeSeed.Command is not null, freeSeed.ErrorMessage ?? "Parse freeride /seed failed");
+        var freeRes = StudioEditExecutor.ExecuteCommand(freerideSession, freeSeed.Command!);
+        Must(freeRes.Succeeded && freeRes.MutatedGeometry, freeRes.ReceiptLine);
+        var freeEst = WingEstimates.From(freerideSession.Snapshot().Source, "accepted", 0);
+        Must(freeEst.SpanMeters <= 0.9505, $"Expected seeded freeride span <= 0.9505 m when --max-span 950mm is stated, got {freeEst.SpanMeters:F4} m.");
+    }
+
+    private static void TestBriefExtractorAndSeedCompiler()
+    {
+        const string waveFreerideBrief = """
+            create a new wingfoil foil, target requirements - 90KG rider, wind range 12kts to 30kts, foiling velocity range 8kts to 25 kts, min cavitation speed 30kts, purpose free-ride bump and jump as well as wave riding (waist high to double overhead sizes). Some goals:
+            - pitch stable
+            - low stall speed and good glide for transitions moreso than for pure downwind ability
+            - strong acceleration moreso than topend speed
+            - resilient to ventilation (tip breaches)
+            - stiff AND strong ... can be jumped high
+            - must be under 950mm in span
+            - targetr for tight turns and loose rail-to-rail ability
+            """;
+
+        var extracted = StudioBriefExtractor.ExtractFromPlainText(waveFreerideBrief);
+        Must(extracted.MatchedAnyField, "Wave/freeride brief must match deterministic fields");
+        Must(extracted.RequestsImmediateSeed, "'create a new wingfoil foil...' must request immediate seed");
+        Equal("wingfoil-freeride", extracted.Document.Brief.Discipline);
+
+        var mass = extracted.Document.Rider.Find("mass");
+        Must(mass is not null && mass.Tag.Kind == "@stated" && mass.Quantity.TryToKg(out double kg) && Math.Abs(kg - 90.0) < 1e-6,
+            "Rider mass 90 kg @stated missing");
+
+        var maxSpan = extracted.Document.FindConstraint("max_span");
+        Must(maxSpan?.Quantity is { } sq && maxSpan.Tag.Kind == "@stated" && sq.TryToMeters(out double sm) && Math.Abs(sm - 0.95) < 1e-6,
+            "max_span <= 950 mm @stated missing");
+
+        var cav = extracted.Document.FindObjective("cavitation_ceiling");
+        Must(cav?.Quantity is { } cq && cav.Tag.Kind == "@stated" && cq.TryToKnots(out double ckn) && Math.Abs(ckn - 30.0) < 1e-6,
+            "cavitation_ceiling >= 30 kn @stated missing");
+
+        var takeoff = extracted.Document.FindObjective("takeoff_speed");
+        Must(takeoff?.Quantity is { } tq && takeoff.Tag.Kind == "@stated" && tq.TryToKnots(out double tkn) && Math.Abs(tkn - 8.0) < 1e-6,
+            "takeoff_speed <= 8 kn @stated missing");
+
+        Must(extracted.Document.Stiffness?.Laminate == "ud-hm-carbon-175", "Expected HM carbon laminate on stiff jump brief");
+
+        string seedCmd = StudioBriefExtractor.BuildSeedCommand(extracted.Document);
+        Must(seedCmd.Contains("/seed wingfoil-freeride", StringComparison.Ordinal) &&
+             seedCmd.Contains("--max-span 950mm", StringComparison.Ordinal) &&
+             seedCmd.Contains("--rider-kg 90", StringComparison.Ordinal),
+            $"Unexpected compiled seed command: '{seedCmd}'");
+
+        var parsedSeed = StudioSlashCommandParser.Parse(seedCmd);
+        Must(parsedSeed.IsValid && parsedSeed.Command is StudioSlashCommand.Seed, parsedSeed.ErrorMessage ?? "Compiled seed command failed to parse");
+
+        // Pure wingfoil wave brief (no freeride) maps to wingfoil-surf (never wingfoil-race or downwind).
+        var pureWave = StudioBriefExtractor.ExtractFromPlainText("wingfoil wave carving for 82 kg rider, span < 880 mm, not for racing");
+        Must(pureWave.MatchedAnyField && !pureWave.RequestsImmediateSeed, "Pure wave note should match without immediate seed");
+        Equal("wingfoil-surf", pureWave.Document.Brief.Discipline);
+
+        // RF-4 regression guards:
+        // (a) non-discipline "does not cavitate" must not swallow trailing "for wave carving"
+        var nonDiscNot = StudioBriefExtractor.ExtractFromPlainText("create a wingfoil foil that does not cavitate under 30 kn for wave carving");
+        Must(nonDiscNot.MatchedAnyField && nonDiscNot.RequestsImmediateSeed, "Expected wave carving seed brief to match");
+        Equal("wingfoil-surf", nonDiscNot.Document.Brief.Discipline);
+        Must(nonDiscNot.Document.FindConstraint("max_span")?.Tag.Kind != "@stated", "Must not invent max_span from 'under 30 kn'");
+
+        // (b) "not for racing but for wave riding" strips only "not for racing" and keeps "wave riding"
+        var contrastNot = StudioBriefExtractor.ExtractFromPlainText("wingfoil foil not for racing but for wave riding");
+        Equal("wingfoil-surf", contrastNot.Document.Brief.Discipline);
+
+        // (c) Non-span lengths ("depth under 0.5 m", "mast under 85 cm"), small equipment masses ("6 kg board"),
+        //     and large hand-wing areas ("5.0 m2 wing") must not clobber foil span, rider mass, or Unicode cm² foil area.
+        var multiQty = StudioBriefExtractor.ExtractFromPlainText(
+            "riding depth under 0.5 m, mast under 85 cm, 6 kg board, 90 kg rider, 5.0 m2 wing, 1150 cm\u00B2 foil, must not exceed 910mm in span");
+        Must(multiQty.MatchedAnyField, "Multi-quantity brief must match");
+        var mqMass = multiQty.Document.Rider.Find("mass");
+        Must(mqMass is not null && mqMass.Quantity.TryToKg(out double mqKg) && Math.Abs(mqKg - 90.0) < 1e-6,
+            $"Expected 90 kg rider (skipping 6 kg board), got {mqMass?.Quantity.Format()}");
+        var mqArea = multiQty.Document.FindConstraint("target_area");
+        Must(mqArea?.Quantity is { } mqa && mqa.TryToSquareMeters(out double mqAm2) && Math.Abs(mqAm2 - 0.115) < 1e-6,
+            $"Expected 1150 cm2 foil area (skipping 5.0 m2 wing, supporting Unicode cm²), got {mqArea?.Quantity?.Format()}");
+        var mqSpan = multiQty.Document.FindConstraint("max_span");
+        Must(mqSpan?.Quantity is { } mqs && mqs.TryToMeters(out double mqSm) && Math.Abs(mqSm - 0.91) < 1e-6,
+            $"Expected 910 mm max_span (ignoring 0.5 m depth and 85 cm mast), got {mqSpan?.Quantity?.Format()}");
+
+        // (d) Depth-only note without "span" must NOT state max_span.
+        var depthOnly = StudioBriefExtractor.ExtractFromPlainText("riding depth under 0.5 m, 88 kg rider");
+        Must(depthOnly.Document.FindConstraint("max_span")?.Tag.Kind != "@stated",
+            "Depth 'under 0.5 m' without 'span' keyword must not mutate max_span to @stated");
+    }
+
+    private static void TestSlashEditPlanformParityAndSiblings()
+    {
+        using var session = new AuthoringSession();
+        var seedCmd = StudioSlashCommandParser.Parse("/seed wingfoil-freeride --max-span 950mm --area 800cm2 --rider-kg 90 --acknowledge-flagged");
+        Must(seedCmd.IsValid && seedCmd.Command is not null, "Seed parse failed");
+        Must(StudioEditExecutor.ExecuteCommand(session, seedCmd.Command!).Succeeded, "Seed execution failed");
+
+        var r1 = session.Snapshot();
+        var r1Guide = GuidedNextActions.Snapshot(r1.Source, r1.AcceptedId, false, false, null);
+        double r1SpanMm = r1Guide.SpanMeters * 1000.0;
+        double r1TipMm = r1Guide.TipFlatEdgeMeters * 1000.0;
+
+        // S3: /edit tip 6mm --rail both MUST set BOTH leading and trailing corner radii to 6.0 mm atomically.
+        var bothCmd = StudioSlashCommandParser.Parse("/edit tip 6mm --rail both");
+        Must(bothCmd.IsValid && bothCmd.Command is not null, bothCmd.ErrorMessage ?? "Parse --rail both failed");
+        var bothRes = StudioEditExecutor.ExecuteCommand(session, bothCmd.Command!);
+        Must(bothRes.Succeeded && bothRes.MutatedGeometry, bothRes.ReceiptLine);
+        var afterBoth = GuidedNextActions.Snapshot(session.Snapshot().Source, session.CurrentAcceptedId!, false, false, null);
+        Must(Math.Abs(afterBoth.LeadingCornerRadiusMeters * 1000.0 - 6.0) < 0.05 &&
+             Math.Abs(afterBoth.TrailingCornerRadiusMeters * 1000.0 - 6.0) < 0.05,
+            $"Expected both LE and TE corners = 6.0 mm on '--rail both', got LE={afterBoth.LeadingCornerRadiusMeters * 1000.0:F2} mm, TE={afterBoth.TrailingCornerRadiusMeters * 1000.0:F2} mm.");
+        Must(StudioEditExecutor.RevertLast(session).Succeeded, "Undo --rail both failed");
+
+        // /edit tip-chord, /edit taper, /edit ar, /edit sweep, /edit straighten, /edit tip radius|round|sharp
+        var sweepCmd = StudioSlashCommandParser.Parse("/edit sweep +3deg --rail leading");
+        Must(sweepCmd.IsValid && sweepCmd.Command is not null, sweepCmd.ErrorMessage ?? "Parse /edit sweep failed");
+        var sweepRes = StudioEditExecutor.ExecuteCommand(session, sweepCmd.Command!);
+        Must(sweepRes.Succeeded && sweepRes.MutatedGeometry, sweepRes.ReceiptLine);
+
+        var tipChordCmd = StudioSlashCommandParser.Parse("/edit tip-chord 35mm");
+        Must(tipChordCmd.IsValid && tipChordCmd.Command is not null, tipChordCmd.ErrorMessage ?? "Parse /edit tip-chord failed");
+        var tipChordRes = StudioEditExecutor.ExecuteCommand(session, tipChordCmd.Command!);
+        Must(tipChordRes.Succeeded && tipChordRes.MutatedGeometry, tipChordRes.ReceiptLine);
+        var afterTipChord = GuidedNextActions.Snapshot(session.Snapshot().Source, session.CurrentAcceptedId!, false, false, null);
+        Must(Math.Abs(afterTipChord.TipFlatEdgeMeters * 1000.0 - 35.0) < 0.1,
+            $"Expected tip chord 35.0 mm, got {afterTipChord.TipFlatEdgeMeters * 1000.0:F2} mm.");
+
+        // Below minimum tip chord (< 5 mm) must refuse cleanly via AdmitRailEdit without mutating bytes.
+        byte[] beforeBadTipChord = session.Snapshot().Source;
+        var badTipChord = StudioEditExecutor.ExecuteCommand(session, StudioSlashCommandParser.Parse("/edit tip-chord 2mm").Command!);
+        Must(!badTipChord.Succeeded && !badTipChord.MutatedGeometry && session.Snapshot().Source.AsSpan().SequenceEqual(beforeBadTipChord),
+            "Infeasible /edit tip-chord 2mm must refuse and preserve bytes.");
+
+        var straightenCmd = StudioSlashCommandParser.Parse("/edit straighten 85% --rail trailing");
+        Must(straightenCmd.IsValid && straightenCmd.Command is not null, straightenCmd.ErrorMessage ?? "Parse /edit straighten failed");
+        var straightenRes = StudioEditExecutor.ExecuteCommand(session, straightenCmd.Command!);
+        Must(straightenRes.Succeeded && straightenRes.MutatedGeometry, straightenRes.ReceiptLine);
+
+        var tipRadiusShapeCmd = StudioSlashCommandParser.Parse("/edit tip radius");
+        Must(tipRadiusShapeCmd.IsValid && tipRadiusShapeCmd.Command is not null, tipRadiusShapeCmd.ErrorMessage ?? "Parse /edit tip radius failed");
+        var tipRadiusShapeRes = StudioEditExecutor.ExecuteCommand(session, tipRadiusShapeCmd.Command!);
+        Must(tipRadiusShapeRes.Succeeded && tipRadiusShapeRes.MutatedGeometry, tipRadiusShapeRes.ReceiptLine);
+        var afterShape = GuidedNextActions.Snapshot(session.Snapshot().Source, session.CurrentAcceptedId!, false, false, null);
+        Equal("radius", afterShape.TipCornerShape);
+
+        // S7b: IsDelta (+/-) on span, area, tip, tip-chord
+        double spanBeforeDelta = afterShape.SpanMeters * 1000.0;
+        var deltaSpanRes = StudioEditExecutor.ExecuteCommand(session, StudioSlashCommandParser.Parse("/edit span +25mm").Command!);
+        Must(deltaSpanRes.Succeeded && deltaSpanRes.MutatedGeometry, deltaSpanRes.ReceiptLine);
+        double spanAfterDelta = WingEstimates.From(session.Snapshot().Source, "accepted", 0).SpanMeters * 1000.0;
+        Must(Math.Abs(spanAfterDelta - (spanBeforeDelta + 25.0)) < 0.5,
+            $"Expected /edit span +25mm to add 25 mm ({spanBeforeDelta + 25.0:F1} mm), got {spanAfterDelta:F1} mm.");
+
+        // /edit taper and /edit ar
+        var taperCmd = StudioSlashCommandParser.Parse("/edit taper 0.30");
+        Must(taperCmd.IsValid && taperCmd.Command is not null, taperCmd.ErrorMessage ?? "Parse /edit taper failed");
+        Must(StudioEditExecutor.ExecuteCommand(session, taperCmd.Command!).Succeeded, "Execute /edit taper failed");
+
+        var arCmd = StudioSlashCommandParser.Parse("/edit ar 8.6");
+        Must(arCmd.IsValid && arCmd.Command is not null, arCmd.ErrorMessage ?? "Parse /edit ar failed");
+        Must(StudioEditExecutor.ExecuteCommand(session, arCmd.Command!).Succeeded, "Execute /edit ar failed");
+
+        // S7a & S8: Inapplicable --rail/--sweep on span/area/washout/tc and unknown trailing /tweak flags MUST be rejected.
+        Must(!StudioSlashCommandParser.Parse("/edit span 920mm --rail trailing").IsValid, "Inapplicable --rail on /edit span must fail syntax/option validation (S7a)");
+        Must(!StudioSlashCommandParser.Parse("/edit area 800cm2 --sweep +2deg").IsValid, "Inapplicable --sweep on /edit area must fail validation (S7a)");
+        Must(!StudioSlashCommandParser.Parse("/tweak sweep +2deg --bogus 1").IsValid, "Unknown /tweak flag must fail validation (S8)");
+        Must(!StudioSlashCommandParser.Parse("/tweak sweep +2deg --rail sideways").IsValid, "Invalid /tweak --rail value must fail validation (S8)");
+        Must(StudioSlashCommandParser.Parse("/flow yplus").IsValid, "/flow yplus must parse cleanly (S9)");
+    }
+
+    private static void TestBriefExtractorComparatorsRangesAndOpenWingGuard()
+    {
+        const string operatorTurn1Brief = """
+            create a new foil for wingfoiling in free-ride (bump and jump) and wave-riding
+            target conditions
+            - 90KG rider
+            - wind speeds 12kts-30kts
+            - board/foil speeds (when at foil) 8kts to 20+ kts
+            - cavitation speed ~30kts
+            - Constraints
+              - Limit span to under 950mm
+              - AR > 8
+              - Area in range of 600-800 cm2
+            """;
+
+        var ex = StudioBriefExtractor.ExtractFromPlainText(operatorTurn1Brief);
+        Must(ex.MatchedAnyField && ex.RequestsImmediateSeed, "Operator Turn 1 brief must extract fields and request seed");
+        var arC = ex.Document.FindConstraint("target_ar");
+        Must(arC is not null && arC.Tag.Kind == "@stated" && arC.Comparator == ">=" && arC.Quantity is { } arq && Math.Abs(arq.Value - 8.0) < 1e-6,
+            $"Expected target_ar >= 8 @stated from 'AR > 8' (S2), got comparator='{arC?.Comparator}' val='{arC?.Quantity?.Value}' tag='{arC?.Tag.Kind}'.");
+        var areaC = ex.Document.FindConstraint("target_area");
+        Must(areaC is not null && areaC.Tag.Kind == "@stated" && areaC.Quantity is { } am && Math.Abs(am.Value - 700.0) < 1e-6,
+            $"Expected target_area ~ 700 cm2 @stated midpoint from '600-800 cm2' (S2), got '{areaC?.Quantity?.Format()}'.");
+
+        // S1: "make the foil tip chord smaller and rounder" MUST NOT set RequestsImmediateSeed!
+        var editLike = StudioBriefExtractor.ExtractFromPlainText("make the foil tip chord smaller and rounder");
+        Must(!editLike.RequestsImmediateSeed, "'make the foil tip chord smaller and rounder' must not trigger RequestsImmediateSeed (S1).");
+    }
+
+    private static void TestEditIntentExtractorAndComparativeGrilling()
+    {
+        using var session = new AuthoringSession();
+        StudioEditExecutor.ExecuteCommand(
+            session,
+            StudioSlashCommandParser.Parse("/seed wingfoil-freeride --max-span 950mm --area 800cm2 --rider-kg 90 --acknowledge-flagged").Command!);
+        var r1 = session.Snapshot();
+        var r1Guide = GuidedNextActions.Snapshot(r1.Source, r1.AcceptedId, false, false, null);
+
+        // 1. Exact operator Turn 2 prompt uses comparative words ("smaller", "more rounded", "more ... sweep", "straighter")
+        //    -> Ruling #2: comparative words MUST enter NeedsGrilling (never silently guess numbers, never return None).
+        const string turn2 = "make the tip chord smaller and more rounded, add more leading edge sweep and straighter trailing edge";
+        var analysis = StudioEditIntentExtractor.AnalyzePrompt(turn2, r1.Source);
+        Equal(StudioEditAnalysisKind.NeedsGrilling, analysis.Kind);
+        Must(analysis.GrillSession is { ActiveQuestion: not null } grill && grill.TotalComparativeQuestions == 4,
+            $"Expected 4 comparative grilling questions on Turn 2, got Kind={analysis.Kind}, Total={analysis.GrillSession?.TotalComparativeQuestions}");
+
+        // Answer all 4 comparative questions serially (picking option "1" or custom values) and verify canonical 4-stage execution produces Certified r2!
+        var curSession = analysis.GrillSession!;
+        StudioEditExecutionPlan? finalPlan = null;
+        int steps = 0;
+        while (!curSession.IsComplete && steps < 8)
+        {
+            AssertCopyClean(curSession.ActiveQuestion!.Prompt, $"grill Q{steps + 1} prompt");
+            foreach (var opt in curSession.ActiveQuestion.Options)
+                AssertCopyClean(opt.Label, $"grill Q{steps + 1} option");
+            var stepOut = StudioEditIntentExtractor.ResolveGrillStep(curSession, "1");
+            Must(stepOut.Succeeded, $"Grill step {steps + 1} failed: {stepOut.ReceiptLine}");
+            AssertCopyClean(stepOut.ReceiptLine, $"grill step {steps + 1} receipt");
+            curSession = stepOut.Session;
+            finalPlan = stepOut.ReadyPlan;
+            steps++;
+        }
+        Equal(4, steps);
+        Must(curSession.IsComplete && finalPlan is not null, "Completing all 4 grill questions must emit ReadyPlan");
+
+        // Verify Canonical 4-Stage Order: Stage 1 (Sweep) -> Stage 2 (Chord/Dimension) -> Stage 3 (Straighten) -> Stage 4 (Corners/Cap)
+        var stages = finalPlan!.OrderedClauses.Select(c => c.CanonicalStage).ToArray();
+        for (int i = 1; i < stages.Length; i++)
+            Must(stages[i] >= stages[i - 1], $"Clauses must execute in non-decreasing canonical stage order 1..4, got [{string.Join(", ", stages)}]");
+
+        var execOut = StudioEditIntentExtractor.ExecutePlan(session, finalPlan);
+        Must(execOut.Succeeded && execOut.MutatedGeometry, $"ExecutePlan failed: {execOut.ReceiptLine}");
+        var r2 = session.Snapshot();
+        Must(!r1.Source.AsSpan().SequenceEqual(r2.Source), "r2 bytes must differ from r1");
+        Equal(GeometryStatus.Certified, Geometry.Assess(FoilSource.Parse(r2.Source)).Status);
+        var r2Guide = GuidedNextActions.Snapshot(r2.Source, r2.AcceptedId, false, false, null);
+        Must(r2Guide.TipFlatEdgeMeters < r1Guide.TipFlatEdgeMeters, "r2 effective tip chord must be smaller than r1");
+        Must(r2Guide.TipCornerShape is "radius" or "round" && r2Guide.LeadingCornerRadiusMeters > 0.0, "r2 tip corners must be rounded");
+
+        // 2. Fully quantified multi-clause NL prompt has 0 comparative ambiguity -> ReadyToExecute immediately (auto-run on Return!).
+        const string quantified = "set tip chord to 34mm, add 3 deg leading edge sweep, straighten trailing edge 80%, set tip corners to 8mm";
+        var quantAnalysis = StudioEditIntentExtractor.AnalyzePrompt(quantified, r1.Source);
+        Equal(StudioEditAnalysisKind.ReadyToExecute, quantAnalysis.Kind);
+        Must(quantAnalysis.ReadyPlan is not null && quantAnalysis.ReadyPlan.OrderedClauses.Count == 4, "Quantified 4-clause prompt must build 4-clause ReadyPlan");
+
+        // 3. All-or-nothing clause segmentation: mixed recognized + unrecognized clause MUST fail closed as UnresolvedClause (never partial drop!).
+        var mixed = StudioEditIntentExtractor.AnalyzePrompt("make the tip chord smaller and attach fuselage torpedo", r1.Source);
+        Equal(StudioEditAnalysisKind.UnresolvedClause, mixed.Kind);
+        Must(!string.IsNullOrWhiteSpace(mixed.UnresolvedClause), "UnresolvedClause must identify the unhandled clause");
+    }
+
+    private static void TestSetChordDimensionValidatorSchemaAndPlanning()
+    {
+        using var session = new AuthoringSession();
+        StudioEditExecutor.ExecuteCommand(
+            session,
+            StudioSlashCommandParser.Parse("/seed wingfoil-freeride --max-span 950mm --area 800cm2 --rider-kg 90 --acknowledge-flagged").Command!);
+        var r1 = session.Snapshot();
+        var input = new AssistantValidationInput(AssistantArea.Cad, AssistantProposalKind.GeometryEdit, CurrentAcceptedId: r1.AcceptedId);
+
+        // 1. Validate SetChordDimension combined with AdjustRailSweep and SetTipCornerShape.
+        string validJson = $$"""
+            {
+              "kind": "geometry-edit",
+              "baseAcceptedId": "{{r1.AcceptedId}}",
+              "edits": [
+                { "op": "AdjustRailSweep", "rail": "leading", "sweepDeltaDeg": 2.5, "straightenFactor": 0.0 },
+                { "op": "SetChordDimension", "chord": "tip-chord", "targetMm": 30.0 },
+                { "op": "AdjustRailSweep", "rail": "trailing", "sweepDeltaDeg": 0.0, "straightenFactor": 0.7 },
+                { "op": "SetTipCornerShape", "shape": "radius" }
+              ],
+              "provenance": [
+                { "fieldName": "edits[1]", "tag": "Stated", "valueDisplay": "30.0 mm tip chord", "reason": "Smaller tip chord" }
+              ]
+            }
+            """;
+        var validated = AssistantValidators.ValidateResponse(validJson, input);
+        Must(validated.Verdict == CfdWorkbench.Core.SolverSetup.AssistantVerdict.Shown && validated.GeometryEdit is not null,
+            $"Expected SetChordDimension proposal Shown, got {validated.Verdict}: {validated.Reason} ({validated.Message})");
+        Equal(4, validated.GeometryEdit!.Operations.Count);
+
+        // 2. Out-of-bounds targetMm (< 5 mm) and invalid chord name are Refused (never clamped).
+        string tooSmallJson = $$"""
+            {
+              "kind": "geometry-edit",
+              "baseAcceptedId": "{{r1.AcceptedId}}",
+              "edits": [{ "op": "SetChordDimension", "chord": "tip-chord", "targetMm": 2.0 }],
+              "provenance": [{ "fieldName": "edits[0]", "tag": "Stated", "valueDisplay": "2 mm", "reason": "Too small" }]
+            }
+            """;
+        Equal(CfdWorkbench.Core.SolverSetup.AssistantVerdict.Refused, AssistantValidators.ValidateResponse(tooSmallJson, input).Verdict);
+
+        string badChordJson = $$"""
+            {
+              "kind": "geometry-edit",
+              "baseAcceptedId": "{{r1.AcceptedId}}",
+              "edits": [{ "op": "SetChordDimension", "chord": "mid-chord", "targetMm": 30.0 }],
+              "provenance": [{ "fieldName": "edits[0]", "tag": "Stated", "valueDisplay": "30 mm", "reason": "Invalid chord" }]
+            }
+            """;
+        Equal(CfdWorkbench.Core.SolverSetup.AssistantVerdict.Refused, AssistantValidators.ValidateResponse(badChordJson, input).Verdict);
+
+        // 3. Schema & Inventory & V3 Eval Suite integrity (SEC-4).
+        string schema = AssistantResponseContracts.For(AssistantProposalKind.GeometryEdit).RenderJsonSchema() ?? "";
+        Must(schema.Contains("\"SetChordDimension\"", StringComparison.Ordinal) &&
+             schema.Contains("\"tip-chord\"", StringComparison.Ordinal) &&
+             schema.Contains("\"targetMm\"", StringComparison.Ordinal),
+            "GeometryEdit JSON schema must advertise SetChordDimension, tip-chord, and targetMm");
+        foreach (string banned in new[] { "\"minimum\"", "\"maximum\"", "\"minLength\"", "\"maxLength\"", "\"minItems\"" })
+            Must(!schema.Contains(banned, StringComparison.Ordinal), $"GeometryEdit JSON schema emitted banned keyword {banned}");
+        Equal(0, AssistantContractInventory.Unread(AssistantResponseContracts.All).Count);
+
+        var suite = AssistantEvalSuite.GetSuiteDefinition();
+        Equal(15, suite.Count);
+        var item13 = suite.Single(i => i.ItemId == "eval-13-guided-cad-edit");
+        Must(item13.Cases.Any(c => c.ExpectedRawResponse.Contains("\"SetChordDimension\"", StringComparison.Ordinal)),
+            "eval-13-guided-cad-edit must include a SetChordDimension case");
+        foreach (var c in item13.Cases)
+            Must(AssistantEvalSuite.ScoreCaseResponse(c, c.ExpectedRawResponse).Passed, $"eval-13 case {c.CaseId} failed self-check");
+
+        // 4. GuidedAssistantCompiler compiles the 4-op draft to Certified geometry with 30.0 mm corner tip chord (rounded corners carve flat tip edge below 30 mm) and Stated diff badge.
+        var preview = GuidedAssistantCompiler.Preview(r1.Source, r1.AcceptedId, validated.GeometryEdit);
+        Must(preview.Succeeded && preview.CandidateSourceBytes is not null, $"GuidedAssistantCompiler failed: {preview.ErrorCode} {preview.ErrorMessage}");
+        var candParsed = FoilSource.Parse(preview.CandidateSourceBytes!);
+        Equal(GeometryStatus.Certified, Geometry.Assess(candParsed).Status);
+        double cornerTipMm = TipCornerMath.CornerChordMeters(candParsed.Definition!) * 1000.0;
+        double flatTipMm = GuidedEditCompiler.TipFlatEdgeMeters(preview.CandidateSourceBytes!) * 1000.0;
+        Must(Math.Abs(cornerTipMm - 30.0) < 0.25 && flatTipMm < cornerTipMm,
+            $"Expected 30.0 mm planform corner tip chord with rounded corner blend (flat < 30 mm), got corner={cornerTipMm:F2} mm, flat={flatTipMm:F2} mm");
+        var tipRow = preview.DiffRows.Single(r => r.Field == "Tip chord (flat edge)");
+        Equal(GuidedDiffBadge.Stated, tipRow.Badge);
+
+        // 5. English-clause-ordered multi-op BYOK proposal [SetChordDimension, SetTipCornerShape, AdjustRailSweep]
+        //    is canonicalized by GuidedAssistantCompiler into 4-stage order without sweep chord collapse or DSL-LOCK (HOLD-4b).
+        string englishOrderJson = $$"""
+            {
+              "kind": "geometry-edit",
+              "baseAcceptedId": "{{r1.AcceptedId}}",
+              "edits": [
+                { "op": "SetChordDimension", "chord": "tip-chord", "targetMm": 30.0 },
+                { "op": "SetTipCornerShape", "shape": "radius" },
+                { "op": "AdjustRailSweep", "rail": "leading", "sweepDeltaDeg": 2.5 }
+              ],
+              "provenance": [
+                { "fieldName": "edits[0]", "tag": "Stated", "valueDisplay": "30.0 mm tip chord", "reason": "English clause order" }
+              ]
+            }
+            """;
+        var englishValidated = AssistantValidators.ValidateResponse(englishOrderJson, input);
+        var englishPreview = GuidedAssistantCompiler.Preview(r1.Source, r1.AcceptedId, englishValidated.GeometryEdit!);
+        Must(englishPreview.Succeeded && englishPreview.CandidateSourceBytes is not null,
+            $"English-ordered multi-op proposal failed: {englishPreview.ErrorCode} {englishPreview.ErrorMessage}");
+        var englishParsed = FoilSource.Parse(englishPreview.CandidateSourceBytes!);
+        Equal(GeometryStatus.Certified, Geometry.Assess(englishParsed).Status);
+        double englishCornerMm = TipCornerMath.CornerChordMeters(englishParsed.Definition!) * 1000.0;
+        Must(Math.Abs(englishCornerMm - 30.0) < 0.25,
+            $"Expected canonicalized English-ordered BYOK proposal to preserve 30.0 mm corner tip chord, got {englishCornerMm:F2} mm");
+    }
+
+    private static void TestSlashCommandAstAuthoritativePerturbation()
+    {
+        // Discover every concrete StudioSlashCommand subtype and every public parameter property (excluding RawCommand/EqualityContract).
+        var subtypes = typeof(StudioSlashCommand).Assembly.GetTypes()
+            .Where(t => !t.IsAbstract && typeof(StudioSlashCommand).IsAssignableFrom(t))
+            .OrderBy(t => t.Name, StringComparer.Ordinal)
+            .ToArray();
+        var discoveredKeys = new List<string>();
+        foreach (var st in subtypes)
+        {
+            var props = st.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
+                .Where(p => p.Name is not ("RawCommand" or "EqualityContract"))
+                .OrderBy(p => p.Name, StringComparer.Ordinal)
+                .ToArray();
+            if (props.Length == 0)
+                discoveredKeys.Add(st.Name);
+            else
+                foreach (var p in props)
+                    discoveredKeys.Add($"{st.Name}.{p.Name}");
+        }
+
+        static AuthoringSession SeededSession(string seedCmd = "/seed wingfoil-freeride --max-span 920mm --area 820cm2 --rider-kg 88 --acknowledge-flagged")
+        {
+            var s = new AuthoringSession();
+            var res = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse(seedCmd).Command!);
+            Must(res.Succeeded, $"Fixture seed failed: {res.ReceiptLine}");
+            return s;
+        }
+
+        // View-owned fields (Solve.*, Flow.Field) whose primary authoritative state is StudioWorkspaceView/StudioOrchestrator
+        // are proven in StudioDesktopTests.StudioDesktop_SlashCommandAst_EveryAstFieldPerturbsAuthoritativeStudioState
+        // and cross-checked here at the AST/StudioOrchestrator level so zero field can ever hide in Core either.
+        var perturbations = new Dictionary<string, Action>(StringComparer.Ordinal)
+        {
+            ["Seed.PresetOrPurpose"] = () =>
+            {
+                using var a = SeededSession("/seed wingfoil-surf --acknowledge-flagged");
+                using var b = SeededSession("/seed wingfoil-race --acknowledge-flagged");
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Seed.PresetOrPurpose did not perturb SurfaceHash");
+            },
+            ["Seed.MaxSpanMeters"] = () =>
+            {
+                using var a = SeededSession("/seed wingfoil-freeride --max-span 840mm --acknowledge-flagged");
+                using var b = SeededSession("/seed wingfoil-freeride --max-span 960mm --acknowledge-flagged");
+                Must(Math.Abs(WingEstimates.From(a.Snapshot().Source, "a", 0).SpanMeters - WingEstimates.From(b.Snapshot().Source, "b", 0).SpanMeters) > 0.05,
+                    "Seed.MaxSpanMeters did not perturb SpanMeters");
+            },
+            ["Seed.TargetAreaSquareMeters"] = () =>
+            {
+                using var a = SeededSession("/seed wingfoil-freeride --area 700cm2 --acknowledge-flagged");
+                using var b = SeededSession("/seed wingfoil-freeride --area 940cm2 --acknowledge-flagged");
+                Must(Math.Abs(WingEstimates.From(a.Snapshot().Source, "a", 0).AreaSquareMeters - WingEstimates.From(b.Snapshot().Source, "b", 0).AreaSquareMeters) > 0.01,
+                    "Seed.TargetAreaSquareMeters did not perturb AreaSquareMeters");
+            },
+            ["Seed.TargetAspectRatio"] = () =>
+            {
+                using var a = SeededSession("/seed wingfoil-freeride --ar 7.4 --acknowledge-flagged");
+                using var b = SeededSession("/seed wingfoil-freeride --ar 10.6 --acknowledge-flagged");
+                Must(Math.Abs(WingEstimates.From(a.Snapshot().Source, "a", 0).AspectRatio - WingEstimates.From(b.Snapshot().Source, "b", 0).AspectRatio) > 1.0,
+                    "Seed.TargetAspectRatio did not perturb AspectRatio");
+            },
+            ["Seed.Taper"] = () =>
+            {
+                using var a = SeededSession("/seed wingfoil-freeride --taper 0.24 --acknowledge-flagged");
+                using var b = SeededSession("/seed wingfoil-freeride --taper 0.48 --acknowledge-flagged");
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Seed.Taper did not perturb SurfaceHash");
+            },
+            ["Seed.RootThicknessRatio"] = () =>
+            {
+                using var a = SeededSession("/seed wingfoil-freeride --tc 9.5% --acknowledge-flagged");
+                using var b = SeededSession("/seed wingfoil-freeride --tc 12.8% --acknowledge-flagged");
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Seed.RootThicknessRatio did not perturb SurfaceHash");
+            },
+            ["Seed.RiderMassKg"] = () =>
+            {
+                using var a = SeededSession("/seed wingfoil-freeride --rider-kg 68 --acknowledge-flagged");
+                using var b = SeededSession("/seed wingfoil-freeride --rider-kg 104 --acknowledge-flagged");
+                Must(Math.Abs(a.Envelope().Setup!.GoalStates[^1].SystemMassKg - b.Envelope().Setup!.GoalStates[^1].SystemMassKg) > 20.0,
+                    "Seed.RiderMassKg did not perturb Envelope.Setup.GoalStates.SystemMassKg");
+            },
+            ["Seed.AcknowledgeFlagged"] = () =>
+            {
+                using var a = new AuthoringSession();
+                using var b = new AuthoringSession();
+                var unack = StudioEditExecutor.ExecuteCommand(a, StudioSlashCommandParser.Parse("/seed surf").Command!);
+                var ack = StudioEditExecutor.ExecuteCommand(b, StudioSlashCommandParser.Parse("/seed surf --acknowledge-flagged").Command!);
+                Must(!unack.Succeeded && ack.Succeeded && b.CurrentAcceptedId is not null,
+                    "Seed.AcknowledgeFlagged did not perturb flagged preset admission");
+            },
+            ["Edit.Target"] = () =>
+            {
+                using var a = SeededSession();
+                using var b = SeededSession();
+                StudioEditExecutor.ExecuteCommand(a, StudioSlashCommandParser.Parse("/edit tip-chord 32mm").Command!);
+                StudioEditExecutor.ExecuteCommand(b, StudioSlashCommandParser.Parse("/edit root-chord 132mm").Command!);
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Edit.Target did not perturb SurfaceHash");
+            },
+            ["Edit.Value"] = () =>
+            {
+                using var a = SeededSession();
+                using var b = SeededSession();
+                StudioEditExecutor.ExecuteCommand(a, StudioSlashCommandParser.Parse("/edit tip-chord 28mm").Command!);
+                StudioEditExecutor.ExecuteCommand(b, StudioSlashCommandParser.Parse("/edit tip-chord 36mm").Command!);
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Edit.Value did not perturb SurfaceHash");
+            },
+            ["Edit.Unit"] = () =>
+            {
+                using var a = SeededSession();
+                using var b = SeededSession();
+                StudioEditExecutor.ExecuteCommand(a, StudioSlashCommandParser.Parse("/edit area 850cm2").Command!);
+                StudioEditExecutor.ExecuteCommand(b, StudioSlashCommandParser.Parse("/edit area 0.092m2").Command!);
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Edit.Unit did not perturb SurfaceHash");
+            },
+            ["Edit.IsDelta"] = () =>
+            {
+                using var a = SeededSession();
+                using var b = SeededSession();
+                StudioEditExecutor.ExecuteCommand(a, StudioSlashCommandParser.Parse("/edit span 880mm").Command!);
+                StudioEditExecutor.ExecuteCommand(b, StudioSlashCommandParser.Parse("/edit span +30mm").Command!);
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Edit.IsDelta did not perturb SurfaceHash");
+            },
+            ["Edit.Rail"] = () =>
+            {
+                using var a = SeededSession();
+                using var b = SeededSession();
+                StudioEditExecutor.ExecuteCommand(a, StudioSlashCommandParser.Parse("/edit tip 9mm --rail leading").Command!);
+                StudioEditExecutor.ExecuteCommand(b, StudioSlashCommandParser.Parse("/edit tip 9mm --rail trailing").Command!);
+                var da = FoilSource.Parse(a.Snapshot().Source).Definition!.Corners;
+                var db = FoilSource.Parse(b.Snapshot().Source).Definition!.Corners;
+                Must(da.Leading != db.Leading && da.Trailing != db.Trailing, "Edit.Rail did not perturb distinct rail corner radii");
+            },
+            ["Edit.SweepDeltaDeg"] = () =>
+            {
+                using var a = SeededSession();
+                using var b = SeededSession();
+                StudioEditExecutor.ExecuteCommand(a, StudioSlashCommandParser.Parse("/edit tip 8mm --rail leading --sweep +1.5deg").Command!);
+                StudioEditExecutor.ExecuteCommand(b, StudioSlashCommandParser.Parse("/edit tip 8mm --rail leading --sweep +4.5deg").Command!);
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Edit.SweepDeltaDeg did not perturb SurfaceHash");
+            },
+            ["Edit.TipShape"] = () =>
+            {
+                using var a = SeededSession();
+                using var b = SeededSession();
+                StudioEditExecutor.ExecuteCommand(a, StudioSlashCommandParser.Parse("/edit tip radius").Command!);
+                StudioEditExecutor.ExecuteCommand(b, StudioSlashCommandParser.Parse("/edit tip round").Command!);
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Edit.TipShape did not perturb SurfaceHash");
+            },
+            ["Edit.StraightenFactor"] = () =>
+            {
+                using var a = SeededSession();
+                using var b = SeededSession();
+                StudioEditExecutor.ExecuteCommand(a, StudioSlashCommandParser.Parse("/edit straighten 20% --rail trailing").Command!);
+                StudioEditExecutor.ExecuteCommand(b, StudioSlashCommandParser.Parse("/edit straighten 95% --rail trailing").Command!);
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Edit.StraightenFactor did not perturb SurfaceHash");
+            },
+            ["Tweak.Target"] = () =>
+            {
+                using var a = SeededSession();
+                using var b = SeededSession();
+                StudioEditExecutor.ExecuteCommand(a, StudioSlashCommandParser.Parse("/tweak tip-chord 32mm").Command!);
+                StudioEditExecutor.ExecuteCommand(b, StudioSlashCommandParser.Parse("/tweak washout -0.8deg").Command!);
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Tweak.Target did not perturb SurfaceHash");
+            },
+            ["Tweak.Value"] = () =>
+            {
+                using var a = SeededSession();
+                using var b = SeededSession();
+                StudioEditExecutor.ExecuteCommand(a, StudioSlashCommandParser.Parse("/tweak washout -0.5deg").Command!);
+                StudioEditExecutor.ExecuteCommand(b, StudioSlashCommandParser.Parse("/tweak washout -1.5deg").Command!);
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Tweak.Value did not perturb SurfaceHash");
+            },
+            ["Tweak.Unit"] = () =>
+            {
+                using var a = SeededSession();
+                using var b = SeededSession();
+                StudioEditExecutor.ExecuteCommand(a, StudioSlashCommandParser.Parse("/tweak span 880mm").Command!);
+                StudioEditExecutor.ExecuteCommand(b, StudioSlashCommandParser.Parse("/tweak span 0.94m").Command!);
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Tweak.Unit did not perturb SurfaceHash");
+            },
+            ["Tweak.IsDelta"] = () =>
+            {
+                using var a = SeededSession();
+                using var b = SeededSession();
+                StudioEditExecutor.ExecuteCommand(a, StudioSlashCommandParser.Parse("/tweak tc 10.5%").Command!);
+                StudioEditExecutor.ExecuteCommand(b, StudioSlashCommandParser.Parse("/tweak tc +0.8%").Command!);
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Tweak.IsDelta did not perturb SurfaceHash");
+            },
+            ["Tweak.Rail"] = () =>
+            {
+                using var a = SeededSession();
+                using var b = SeededSession();
+                StudioEditExecutor.ExecuteCommand(a, StudioSlashCommandParser.Parse("/tweak sweep +2deg --rail leading").Command!);
+                StudioEditExecutor.ExecuteCommand(b, StudioSlashCommandParser.Parse("/tweak sweep +2deg --rail trailing").Command!);
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Tweak.Rail did not perturb SurfaceHash");
+            },
+            ["Tweak.TipShape"] = () =>
+            {
+                using var a = SeededSession();
+                using var b = SeededSession();
+                StudioEditExecutor.ExecuteCommand(a, StudioSlashCommandParser.Parse("/tweak tip radius").Command!);
+                StudioEditExecutor.ExecuteCommand(b, StudioSlashCommandParser.Parse("/tweak tip round").Command!);
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Tweak.TipShape did not perturb SurfaceHash");
+            },
+            ["Tweak.SweepDeltaDeg"] = () =>
+            {
+                using var a = SeededSession();
+                using var b = SeededSession();
+                StudioEditExecutor.ExecuteCommand(a, StudioSlashCommandParser.Parse("/tweak tip 8mm --rail leading --sweep +1deg").Command!);
+                StudioEditExecutor.ExecuteCommand(b, StudioSlashCommandParser.Parse("/tweak tip 8mm --rail leading --sweep +4deg").Command!);
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Tweak.SweepDeltaDeg did not perturb SurfaceHash");
+            },
+            ["Tweak.StraightenFactor"] = () =>
+            {
+                using var a = SeededSession();
+                using var b = SeededSession();
+                StudioEditExecutor.ExecuteCommand(a, StudioSlashCommandParser.Parse("/tweak straighten 25% --rail trailing").Command!);
+                StudioEditExecutor.ExecuteCommand(b, StudioSlashCommandParser.Parse("/tweak straighten 90% --rail trailing").Command!);
+                Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Tweak.StraightenFactor did not perturb SurfaceHash");
+            },
+            ["Revert"] = () =>
+            {
+                using var s = SeededSession();
+                string h1 = s.Snapshot().SurfaceHash;
+                StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/edit washout -1deg").Command!);
+                Must(s.Snapshot().SurfaceHash != h1, "Precondition edit must change SurfaceHash");
+                StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/undo").Command!);
+                Equal(h1, s.Snapshot().SurfaceHash);
+            },
+            ["Slice.Eta"] = () =>
+            {
+                using var s = SeededSession();
+                var o1 = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/slice 0.25").Command!);
+                var o2 = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/slice 0.75").Command!);
+                Must(o1.RequestedSliceEta == 0.25 && o2.RequestedSliceEta == 0.75, "Slice.Eta did not perturb RequestedSliceEta");
+            },
+            ["Flow.Field"] = () =>
+            {
+                using var s = SeededSession();
+                var o1 = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/flow cp").Command!);
+                var o2 = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/flow yplus").Command!);
+                Must(o1.RequestedFlowField == "cp" && o2.RequestedFlowField == "yplus", "Flow.Field did not perturb RequestedFlowField");
+            },
+            ["Flow.SliceEta"] = () =>
+            {
+                using var s = SeededSession();
+                var o1 = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/flow shear --eta 0.30").Command!);
+                var o2 = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/flow shear --eta 0.80").Command!);
+                Must(o1.RequestedSliceEta == 0.30 && o2.RequestedSliceEta == 0.80, "Flow.SliceEta did not perturb RequestedSliceEta");
+            },
+            ["Flow.TableView"] = () =>
+            {
+                using var s = SeededSession();
+                var o1 = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/flow cp").Command!);
+                var o2 = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/flow cp --table").Command!);
+                Must(o1.RequestedLens != o2.RequestedLens, "Flow.TableView did not perturb RequestedLens in Core");
+            },
+            ["Solve.Action"] = () =>
+            {
+                var c1 = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve").Command!;
+                var c2 = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve status").Command!;
+                Must(c1.Action == "prepare" && c2.Action == "status", $"Solve.Action parse mismatch: got '{c1.Action}' and '{c2.Action}'");
+            },
+            ["Solve.PointCount"] = () =>
+            {
+                var c1 = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve --points 1").Command!;
+                var c2 = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve --points 3").Command!;
+                Must(c1.PointCount == 1 && c2.PointCount == 3, "Solve.PointCount parse mismatch");
+            },
+            ["Solve.PressureArm"] = () =>
+            {
+                var c1 = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve --arm cpu").Command!;
+                var c2 = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve --arm gpu").Command!;
+                Must(c1.PressureArm == "cpu_gamg" && c2.PressureArm == "gpu_petsc4foam", "Solve.PressureArm parse mismatch");
+            },
+            ["Compare.BaseRevision"] = () =>
+            {
+                using var s = SeededSession();
+                var ok = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/compare r1 r1").Command!);
+                var bad = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/compare r99 r1").Command!);
+                Must(ok.Succeeded && !bad.Succeeded, "Compare.BaseRevision must validate against session history");
+            },
+            ["Compare.ComparedRevision"] = () =>
+            {
+                using var s = SeededSession();
+                StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/edit washout -1deg").Command!);
+                var cmpR1 = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/compare r1 r1").Command!);
+                var cmpR2 = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/compare r1 r2").Command!);
+                var bad = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/compare r1 r99").Command!);
+                Must(cmpR1.Succeeded && cmpR2.Succeeded && !bad.Succeeded &&
+                     cmpR1.AcceptedId != cmpR2.AcceptedId &&
+                     cmpR2.SurfaceHash == s.Snapshot().SurfaceHash,
+                    "Compare.ComparedRevision must validate against session history and emit true 3D SurfaceHash");
+            },
+            ["Explain.Topic"] = () =>
+            {
+                using var s = SeededSession();
+                var sec = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/explain the foil section choice").Command!);
+                var plan = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/explain planform").Command!);
+                Must(sec.Succeeded && plan.Succeeded && sec.ReceiptLine != plan.ReceiptLine &&
+                     sec.ReceiptLine.Contains("camber", StringComparison.OrdinalIgnoreCase) &&
+                     plan.ReceiptLine.Contains("taper", StringComparison.OrdinalIgnoreCase),
+                    "Explain.Topic must perturb authoritative StudioExplainBuilder section vs planform analysis");
+            },
+            ["Explain.ForceOffline"] = () =>
+            {
+                using var s = SeededSession();
+                var ai = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/explain section").Command!);
+                var off = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/explain section --offline").Command!);
+                Must(ai.Succeeded && off.Succeeded && ai.CommandKind == "explain" && off.CommandKind == "explain-offline",
+                    "Explain.ForceOffline must perturb StudioCommandOutcome.CommandKind ('explain' vs 'explain-offline')");
+            }
+        };
+
+        var uncovered = discoveredKeys.Where(k => !perturbations.ContainsKey(k)).ToArray();
+        Must(uncovered.Length == 0, $"Uncovered StudioSlashCommand AST field(s) (ACCEPTED-FIELD-NEVER-CONSUMED gate): {string.Join(", ", uncovered)}");
+        var staleKeys = perturbations.Keys.Where(k => !discoveredKeys.Contains(k, StringComparer.Ordinal)).ToArray();
+        Must(staleKeys.Length == 0, $"Stale perturbation key(s) not present on StudioSlashCommand AST: {string.Join(", ", staleKeys)}");
+
+        foreach (var (key, check) in perturbations)
+            check();
+    }
+
+    private static void TestSlashExplainTopicFocusAndCopyHygiene()
+    {
+        var bare = StudioSlashCommandParser.Parse("/explain");
+        Must(bare.IsValid && bare.Command is not null, bare.ErrorMessage ?? "Expected /explain to parse");
+
+        var sectionCmd = StudioSlashCommandParser.Parse("/explain the foil section choice");
+        Must(sectionCmd.IsValid && sectionCmd.Command is not null, sectionCmd.ErrorMessage ?? "Expected '/explain the foil section choice' to parse");
+
+        var offlinePlanform = StudioSlashCommandParser.Parse("/explain planform --offline");
+        Must(offlinePlanform.IsValid && offlinePlanform.Command is not null, offlinePlanform.ErrorMessage ?? "Expected '/explain planform --offline' to parse");
+
+        var badFlag = StudioSlashCommandParser.Parse("/explain section --bogus");
+        Must(!badFlag.IsValid && badFlag.ErrorCode == StudioSlashCommandParser.SyntaxErrorCode,
+            "Unknown --flag on /explain must fail closed with STU-CMD-SYNTAX");
+
+        using var emptySession = new AuthoringSession();
+        var emptyOut = StudioEditExecutor.ExecuteCommand(emptySession, sectionCmd.Command!);
+        Must(!emptyOut.Succeeded && !emptyOut.MutatedGeometry && emptyOut.RefusalCode == "DOC-EMPTY",
+            $"Expected DOC-EMPTY refusal on empty session /explain, got Succeeded={emptyOut.Succeeded}, Code={emptyOut.RefusalCode}");
+
+        using var session = new AuthoringSession();
+        session.Seed(new SetupSeedRequest("wingfoil-surf", AcknowledgeAllFlagged: true), Guid.NewGuid().ToString("D"));
+        string hashBefore = session.Snapshot().SurfaceHash;
+        string acceptedBefore = session.Snapshot().AcceptedId;
+
+        var secOut = StudioEditExecutor.ExecuteCommand(session, sectionCmd.Command!);
+        Must(secOut.Succeeded && !secOut.MutatedGeometry && secOut.CommandKind == "explain",
+            $"Expected /explain section to succeed with 0 geometry mutation, got {secOut.CommandKind}: {secOut.ReceiptLine}");
+        Equal(hashBefore, session.Snapshot().SurfaceHash);
+        Equal(acceptedBefore, session.Snapshot().AcceptedId);
+        Must(secOut.ReceiptLine.Contains("cfdw-surf-118", StringComparison.OrdinalIgnoreCase) &&
+             secOut.ReceiptLine.Contains("16.2 mm physical root depth", StringComparison.OrdinalIgnoreCase) &&
+             secOut.ReceiptLine.Contains("camber", StringComparison.OrdinalIgnoreCase) &&
+             secOut.ReceiptLine.Contains("thickness", StringComparison.OrdinalIgnoreCase),
+            $"Section explanation must cite active catalog section profile, decimal physical root depth, thickness, and camber rationale: {secOut.ReceiptLine}");
+        AssertCopyClean(secOut.ReceiptLine, "/explain section");
+
+        var planOut = StudioEditExecutor.ExecuteCommand(session, offlinePlanform.Command!);
+        Must(planOut.Succeeded && !planOut.MutatedGeometry && planOut.CommandKind == "explain-offline",
+            $"Expected /explain planform --offline to emit explain-offline outcome, got {planOut.CommandKind}");
+        Must(planOut.ReceiptLine != secOut.ReceiptLine &&
+             planOut.ReceiptLine.Contains("aspect ratio", StringComparison.OrdinalIgnoreCase) &&
+             planOut.ReceiptLine.Contains("taper", StringComparison.OrdinalIgnoreCase),
+            $"Planform explanation must differ from section explanation and discuss aspect ratio & taper: {planOut.ReceiptLine}");
+        AssertCopyClean(planOut.ReceiptLine, "/explain planform");
+
+        var stiffCmd = StudioSlashCommandParser.Parse("/explain stiffness");
+        var stiffOut = StudioEditExecutor.ExecuteCommand(session, stiffCmd.Command!);
+        Must(stiffOut.Succeeded &&
+             stiffOut.ReceiptLine.Contains("1D beam", StringComparison.OrdinalIgnoreCase) &&
+             stiffOut.ReceiptLine.Contains("structural sign-off", StringComparison.OrdinalIgnoreCase),
+            $"Stiffness explanation must include Ruling 329 D1 preliminary 1D beam disclosure: {stiffOut.ReceiptLine}");
+        AssertCopyClean(stiffOut.ReceiptLine, "/explain stiffness");
+
+        // HOLD-3: LooksLikeDesignQuestion routes interrogative/explanatory questions (even when mentioning geometry verbs)
+        // to /explain while keeping polite imperatives ("can you make the tip rounder?") on the geometry-edit path.
+        Must(StudioExplainBuilder.LooksLikeDesignQuestion("why did you round the tip corners?"), "Expected 'why did you round...' to classify as design question");
+        Must(StudioExplainBuilder.LooksLikeDesignQuestion("explain how to reduce cavitation"), "Expected 'explain how to reduce...' to classify as design question");
+        Must(StudioExplainBuilder.LooksLikeDesignQuestion("how does sweep change pitch trim?"), "Expected 'how does sweep change...' to classify as design question");
+        Must(StudioExplainBuilder.LooksLikeDesignQuestion("what section is at the tip?"), "Expected 'what section...' to classify as design question");
+        Must(!StudioExplainBuilder.LooksLikeDesignQuestion("can you make the tip rounder?"), "Polite edit imperative must not misroute to /explain");
+        Must(!StudioExplainBuilder.LooksLikeDesignQuestion("set span to 900mm"), "Direct edit command must not misroute to /explain");
+        Must(!StudioExplainBuilder.LooksLikeDesignQuestion("/explain section"), "Slash commands are handled by slash dispatcher, not LooksLikeDesignQuestion");
+
+        // CSHARP-CUSTOM-FORMAT-NONZERO-DECIMAL-DIGIT gate: reject ':0.<1-9>}' custom numeric format bugs in src/**/*.cs.
+        string repoDir = PlacementTests.RepoRoot();
+        var badFormatSpec = new Regex(@"(?<!""):0\.[1-9]\}", RegexOptions.CultureInvariant);
+        var offenders = Directory.EnumerateFiles(Path.Combine(repoDir, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(p => !p.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal) &&
+                        !p.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            .Where(p => badFormatSpec.IsMatch(File.ReadAllText(p)))
+            .Select(p => Path.GetRelativePath(repoDir, p))
+            .ToArray();
+        Must(offenders.Length == 0, $"CSHARP-CUSTOM-FORMAT-NONZERO-DECIMAL-DIGIT found ':0.<1-9>}}' in: {string.Join(", ", offenders)}");
+    }
+
+    private static void TestCreateWingBriefResetAndGeometryEditSectionParity()
+    {
+        // 1. Exact user Eppler + moustache dihedral wing-creation brief (starting with 'Create a wing for wing foiling...',
+        //    without the word 'new') MUST classify as an explicit new-wing creation brief even when a wing is already open!
+        const string operatorCreateWingBrief = """
+            Create a wing for wing foiling with the following focus:
+            - Freeride (bump and jump) and wave riding (waist high to double overhead waves as goal)
+            - 90kg rider (advanced rider)
+            - assume default board is 85L and sea water (maui)
+            - wind range 12kts to 30kts
+            - foiling velocity range 8kts to 25kts
+            - optimize for the following
+              - pitch stability
+              - low stall speed
+              - acceleration over top-end velocity
+              - maneuverability (roll and carve radius for wave riding and bump linking)
+              - keep total span under 950mm
+              - keep AR above 8.5 but no more than 11
+              - target surface area between 600cm2 and 800 cm2 the smaller the better
+            - take inspiration from the following foils:
+              - F4 foils Orca and Piranha
+              - F-one foils Sk8
+              - KT Halo and KT Solus
+            - I want you to focus on an optimized foil section first then the outline
+              - I am partial to Eppler pressure recovery foil sections - consider a derivative/evolution from that
+                - must consider range of motion and aoa etc for a wingfoil
+                - must consider pitch stability
+                - must optimize for ability to get maximal stiffness (manufacturing constraint.. will imply thickness constraints)
+                - i care less about pumpability and more about lift, drag, acceleration, control and overall efficiency
+            - I want tapered outline with tip chord less than 50% of max chord
+                - consider sheered elliptical as a starting point for geometry but then evolve from there
+                - leading edge should have more rake than the trailing edge
+                - trailing edge should be straighter than the leading edge
+            - I want a "w" or "moustache" in terms of dihedral start by thinking of an anhedral shape with the tip "flipped" up at the optimal distance from tip chord to help minimize ventilation - particularly on large tip breaches
+            """;
+
+        Must(StudioBriefExtractor.RequestsExplicitNewWingReset(operatorCreateWingBrief),
+            "Expected 'Create a wing for wing foiling...' brief to set RequestsExplicitNewWingReset == true so open-wing sessions route to InitialDecomp + InitialCandidate rather than CadEdit.");
+        Must(StudioBriefExtractor.RequestsExplicitNewWingReset("Design a hydrofoil for 85 kg wave riding"),
+            "Expected 'Design a hydrofoil...' to set RequestsExplicitNewWingReset == true.");
+        Must(StudioBriefExtractor.RequestsExplicitNewWingReset("Build me a surf foil under 900 mm span"),
+            "Expected 'Build me a surf foil...' to set RequestsExplicitNewWingReset == true.");
+        Must(!StudioBriefExtractor.RequestsExplicitNewWingReset("make the foil tip chord smaller and rounder"),
+            "Open-wing edit 'make the foil tip chord smaller...' must NOT set RequestsExplicitNewWingReset.");
+        Must(!StudioBriefExtractor.RequestsExplicitNewWingReset("design the tip corners rounder"),
+            "Open-wing edit 'design the tip corners rounder' must NOT set RequestsExplicitNewWingReset.");
+        Must(!StudioBriefExtractor.RequestsExplicitNewWingReset("create a station on the wing"),
+            "HOLD-1: 'create a station on the wing' must NOT set RequestsExplicitNewWingReset.");
+        Must(!StudioBriefExtractor.RequestsExplicitNewWingReset("create a station at 40% span"),
+            "HOLD-1: 'create a station at 40% span' must NOT set RequestsExplicitNewWingReset.");
+        Must(!StudioBriefExtractor.RequestsExplicitNewWingReset("create a rounder foil tip"),
+            "HOLD-1: 'create a rounder foil tip' must NOT set RequestsExplicitNewWingReset.");
+        Must(!StudioBriefExtractor.RequestsExplicitNewWingReset("design a thinner wing section"),
+            "HOLD-1: 'design a thinner wing section' must NOT set RequestsExplicitNewWingReset.");
+        Must(!StudioBriefExtractor.RequestsExplicitNewWingReset("use a new foil section at the tip"),
+            "HOLD-1: 'use a new foil section at the tip' must NOT set RequestsExplicitNewWingReset.");
+        Must(!StudioBriefExtractor.RequestsExplicitNewWingReset("do not create a new wing, make the tip rounder"),
+            "HOLD-1: negated 'do not create a new wing...' must NOT set RequestsExplicitNewWingReset.");
+
+        var extracted = StudioBriefExtractor.ExtractFromPlainText(operatorCreateWingBrief);
+        Must(extracted.MatchedAnyField && extracted.RequestsImmediateSeed,
+            "Expected operatorCreateWingBrief to extract deterministic fields and set RequestsImmediateSeed == true.");
+        Equal("salt", extracted.Document.Water.Kind);
+        Equal("@stated", extracted.Document.Water.KindTag.Kind);
+        var areaConstraint = extracted.Document.FindConstraint("target_area");
+        Must(areaConstraint?.Quantity is { } aq && Math.Abs(aq.Value - 700.0) < 1e-6,
+            $"Expected 'between 600cm2 and 800 cm2' to extract midpoint 700 cm2, got '{areaConstraint?.Quantity?.Format()}'.");
+
+        // HOLD-3: 'AR 9.5 and 800 cm2' (bare 'and' without 'between') must extract target_ar ~ 9.5 and target_area ~ 800 cm2 (never 404.8 cm2!),
+        // while 'between 600 and 800 cm2' extracts midpoint 700 cm2.
+        var arAndArea = StudioBriefExtractor.ExtractFromPlainText("wingfoil freeride for 85 kg rider, AR 9.5 and 800 cm2");
+        var ar95 = arAndArea.Document.FindConstraint("target_ar");
+        var area800 = arAndArea.Document.FindConstraint("target_area");
+        Must(ar95?.Quantity is { } ar95q && Math.Abs(ar95q.Value - 9.5) < 1e-6,
+            $"HOLD-3: Expected target_ar ~ 9.5, got '{ar95?.Quantity?.Format()}'.");
+        Must(area800?.Quantity is { } a800q && Math.Abs(a800q.Value - 800.0) < 1e-6,
+            $"HOLD-3: Expected target_area ~ 800 cm2 (not averaged with AR 9.5), got '{area800?.Quantity?.Format()}'.");
+        var betweenNoFirstUnit = StudioBriefExtractor.ExtractFromPlainText("target area between 600 and 800 cm2");
+        var area700 = betweenNoFirstUnit.Document.FindConstraint("target_area");
+        Must(area700?.Quantity is { } a700q && Math.Abs(a700q.Value - 700.0) < 1e-6,
+            $"HOLD-3: Expected 'between 600 and 800 cm2' -> 700 cm2, got '{area700?.Quantity?.Format()}'.");
+
+        // 2. GeometryEdit contract JSON Schema & prompt rules MUST NOT advertise unsupported AssignProfile or LockChange variants
+        //    (preventing LLM-CONTRACT-ENFORCED-NOT-SENT refusal 'Assigning a section from the assistant isn't available yet'),
+        //    and MUST instruct models to use TuneSectionProfile instead.
+        var geomContract = AssistantResponseContracts.For(AssistantProposalKind.GeometryEdit);
+        string geomSchemaJson = geomContract.RenderJsonSchema() ?? "";
+        string geomPromptText = geomContract.RenderPromptText();
+        Must(!geomSchemaJson.Contains("\"AssignProfile\"", StringComparison.Ordinal),
+            "GeometryEdit JSON Schema must not advertise unsupported AssignProfile op variant.");
+        Must(!geomSchemaJson.Contains("\"LockChange\"", StringComparison.Ordinal),
+            "GeometryEdit JSON Schema must not advertise unsupported LockChange op variant.");
+        Must(geomSchemaJson.Contains("\"TuneSectionProfile\"", StringComparison.Ordinal),
+            "GeometryEdit JSON Schema must include supported TuneSectionProfile op variant.");
+        Must(geomPromptText.Contains("TuneSectionProfile", StringComparison.Ordinal) &&
+             geomPromptText.Contains("AssignProfile", StringComparison.Ordinal),
+            "GeometryEdit contract rules must explicitly direct section edits to TuneSectionProfile and note AssignProfile is refused.");
+
+        // 3. Defense-in-depth in GuidedAssistantCompiler.Preview: if a non-schema-constrained model still emits AssignProfile
+        //    with an admitted catalog section at a station eta (even on a shared single-profile seeded wing!), GuidedAssistantCompiler
+        //    normalizes and separates it cleanly instead of failing with 'Assigning a section from the assistant isn't available yet'!
+        using var session = new AuthoringSession();
+        StudioEditExecutor.ExecuteCommand(
+            session,
+            StudioSlashCommandParser.Parse("/seed wingfoil-freeride --max-span 930mm --area 740cm2 --rider-kg 90 --acknowledge-flagged").Command!);
+        var snap = session.Snapshot();
+
+        var assignTipDraft = new GeometryEditDraftSpec(
+            "prop-assign-norm",
+            snap.AcceptedId,
+            [new GeometryEditOp(GeometryEditOpKind.AssignProfile, null, 1.0, null, null, "cfdw-surf-105", null, null, null)],
+            [],
+            false,
+            true,
+            null);
+        var assignPreview = GuidedAssistantCompiler.Preview(snap.Source, snap.AcceptedId, assignTipDraft);
+        Must(assignPreview.Succeeded && assignPreview.CandidateSourceBytes is not null,
+            $"GuidedAssistantCompiler.Preview must normalize AssignProfile('cfdw-surf-105', eta=1.0) on a shared seeded wing, got {assignPreview.ErrorCode}: {assignPreview.ErrorMessage}");
+        var afterTipAssign = FoilSource.Parse(assignPreview.CandidateSourceBytes!).Definition!;
+        Must(afterTipAssign.Profiles.Length == 2 && afterTipAssign.Assignments[0].Profile != afterTipAssign.Assignments[1].Profile,
+            "Separating and replacing tip station on a shared 2-station wing must leave 2 independent profile blocks.");
+
+        // 4. Movable channel point etas in validation-context enable exact ChannelDelta 'w' / 'moustache' dihedral sculpting without AI-NO-POINT-AT-ETA!
+        var movableMap = AssistantEditPlanner.MovableChannelEtas(snap.Source);
+        var valInput = new AssistantValidationInput(
+            AssistantArea.Cad,
+            AssistantProposalKind.GeometryEdit,
+            CurrentAcceptedId: snap.AcceptedId,
+            ExistingStationEtas: [0.0, 1.0],
+            MovableChannelEtas: movableMap);
+        string renderedCtx = AssistantResponseContracts.RenderValidationContext(valInput) ?? "";
+        Must(renderedCtx.Contains("Movable elevation point etas (ChannelDelta):", StringComparison.Ordinal),
+            $"Validation context must expose movable elevation point etas for ChannelDelta dihedral sculpting, got:\n{renderedCtx}");
+
+        // 5. HOLD-2: Combining TuneSectionProfile + ChannelDelta('elevation') with out-of-order planform/tip ops
+        //    [SetTipCornerRadius(22 mm), SetChordDimension('tip-chord', 25 mm), AdjustRailSweep('leading', 4 deg)]
+        //    MUST canonicalize the planform/tip ops into 4-stage order (Sweep -> Chord -> Corner) rather than bailing out
+        //    on DSL-TIP-CORNER-BOUNDS when tip chord shrinks from default to 25 mm!
+        double midElevEta = movableMap["elevation"][movableMap["elevation"].Count / 2];
+        var mixedOutOfOrderDraft = new GeometryEditDraftSpec(
+            "prop-mixed-4stage",
+            snap.AcceptedId,
+            [
+                new GeometryEditOp(GeometryEditOpKind.TuneSectionProfile, null, null, null, null, "cfdw-dw-105", null, null, null, EtaStart: 0.0, EtaEnd: 1.0, HoldSpanAndAr: true),
+                new GeometryEditOp(GeometryEditOpKind.SetTipCornerRadius, null, null, null, "mm", null, null, null, null, Rail: "leading", RadiusMm: 16.0),
+                new GeometryEditOp(GeometryEditOpKind.SetChordDimension, null, null, null, "m", null, null, null, null, TargetValue: 0.025, ChordKind: "tip-chord"),
+                new GeometryEditOp(GeometryEditOpKind.AdjustRailSweep, null, null, null, "deg", null, null, null, null, Rail: "leading", SweepDeltaDeg: 4.0),
+                new GeometryEditOp(GeometryEditOpKind.ChannelDelta, "elevation", midElevEta, -10.0, "mm", null, null, null, null)
+            ],
+            [],
+            false,
+            true,
+            null);
+        var mixedPreview = GuidedAssistantCompiler.Preview(snap.Source, snap.AcceptedId, mixedOutOfOrderDraft);
+        Must(mixedPreview.Succeeded && mixedPreview.CandidateSourceBytes is not null,
+            $"HOLD-2: Mixed TuneSectionProfile + ChannelDelta + out-of-order planform/tip ops failed preview: {mixedPreview.ErrorCode} {mixedPreview.ErrorMessage}");
+        Equal(GeometryEditOpKind.TuneSectionProfile, mixedPreview.Operations[0].Kind);
+        Equal(GeometryEditOpKind.AdjustRailSweep, mixedPreview.Operations[1].Kind);
+        Equal(GeometryEditOpKind.SetChordDimension, mixedPreview.Operations[2].Kind);
+        Equal(GeometryEditOpKind.SetTipCornerRadius, mixedPreview.Operations[3].Kind);
+        Equal(GeometryEditOpKind.ChannelDelta, mixedPreview.Operations[4].Kind);
     }
 
     private static void AssertCopyClean(string text, string label)

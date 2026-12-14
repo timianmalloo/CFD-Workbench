@@ -16,6 +16,9 @@ public static class GuidedCopy
     /// <summary>The status badge once guided help is ready: the configured model's name (COPY-1021).</summary>
     public static string Ready(string modelId) => "Ready · " + modelId;
 
+    /// <summary>The status badge when an older eval v2.0 receipt enables legacy proposals while Guided still needs eval v3.0.</summary>
+    public static string ProposalsOnlyStatus(string modelId) => $"Proposals ready · eval v3.0 needed ({modelId})";
+
     public const string GuidedLocked =
         "Guided help needs a current evaluation of this model. Proposals still work. Run the evaluation in Assistant settings.";
 

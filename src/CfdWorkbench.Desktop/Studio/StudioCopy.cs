@@ -23,11 +23,18 @@ public static class StudioCopy
     public const string PromptWatermark = "Write a multi-line brief or /command (Shift+Enter newline, Enter run)\u2026";
     // COPY-STU-STATUS-IDLE (DESIGN.md section 14)
     public const string TerminalStatusIdle = "Enter run \u00B7 Shift+Enter newline \u00B7 \\ continue \u00B7 \u2191\u2193 history \u00B7 / commands";
+    public const string TerminalStatusEmptyPrompt = "Prompt is empty \u2014 enter a brief or /command, or press \u2191 to recall previous input.";
     // COPY-STU-SESSION-HEADER (DESIGN.md section 14)
     public const string SessionHeaderLead = "Type or paste a multi-line riding brief below, press Shift+Enter for new lines, or run a slash command:";
     // COPY-STU-JUMP-TAIL (DESIGN.md section 14)
     public const string JumpToActivePrompt = "\u2193 Active prompt";
     public const string RunPromptAction = "\u21B5 Run";
+    public const string WaitingPromptAction = "Waiting\u2026";
+    public const string ConsentHeaderActionRequired = "ACTION REQUIRED \u2014 CONFIRM SEND TO CALL MODEL";
+    public const string BusyHeaderWaitingForModel = "WAITING FOR ASSISTANT MODEL";
+    public const string BusyHeaderPreparingPreview = "PREPARING ASSISTANT PREVIEW";
+    public const string BusyHeaderEvaluatingLocal = "EVALUATING 3D HYDRODYNAMICS";
+    public const string BusyCancelAction = "Cancel request";
     public const string CommandPlaceholder = PromptWatermark;
     public const string RunButton = "Run";
     public const string TableToggle = "Table";
@@ -102,6 +109,34 @@ public static class StudioCopy
             ? string.Create(CultureInfo.InvariantCulture, $"1 line \u00B7 {chars} chars \u00B7 Enter run \u00B7 Shift+Enter newline \u00B7 Esc clear")
             : string.Create(CultureInfo.InvariantCulture, $"{lines} lines \u00B7 {chars} chars \u00B7 Enter run \u00B7 Shift+Enter newline \u00B7 Esc clear");
     }
+
+    public static string SanitizeModelDisplay(string? modelId) =>
+        string.IsNullOrWhiteSpace(modelId) ? "assistant model" : modelId.Trim().ToLowerInvariant();
+
+    public static string FormatConsentPendingStatus(string? modelId) =>
+        $"Paused for approval above \u2014 click Send (or press Enter on Send) to call {SanitizeModelDisplay(modelId)}, or Cancel.";
+
+    public static string FormatConsentRunNudgeStatus(string? modelId) =>
+        $"Approval needed above \u2014 review the redacted request and click Send to call {SanitizeModelDisplay(modelId)} (or Cancel).";
+
+    public static string FormatBusyNetworkDetail(double elapsedSeconds, int timeoutSeconds) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"Elapsed: {Math.Max(0.0, elapsedSeconds):0.0} s / {timeoutSeconds} s timeout \u00B7 1 request in flight \u00B7 Esc or Cancel to abort");
+
+    public static string FormatBusyLocalDetail(double elapsedSeconds) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"Elapsed: {Math.Max(0.0, elapsedSeconds):0.0} s \u00B7 running local deterministic checks");
+
+    public static string FormatTerminalStatusBusy(string phaseText, string? modelId, double elapsedSeconds, int? timeoutSeconds) =>
+        modelId is not null && timeoutSeconds is { } tSec
+            ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"Waiting for {SanitizeModelDisplay(modelId)} ({Math.Max(0.0, elapsedSeconds):0.0} s / {tSec} s) \u2014 {phaseText}")
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"{phaseText} ({Math.Max(0.0, elapsedSeconds):0.0} s)");
 
     public static string FormatColorbarRange(double minValue, double maxValue, string unit)
     {

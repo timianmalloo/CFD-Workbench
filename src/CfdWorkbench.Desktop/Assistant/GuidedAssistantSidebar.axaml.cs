@@ -310,6 +310,11 @@ public partial class GuidedAssistantSidebar : UserControl
             StatusDetailText.Text = AssistantCopy.UnevaluatedDetail(AssistantEvalSuite.EvalThresholdsVersion);
             StatusDetailText.IsVisible = true;
         }
+        else if (!guided)
+        {
+            StatusBadgeText.Text = GuidedCopy.ProposalsOnlyStatus(hub!.CurrentSettings.ModelId);
+            StatusDetailText.IsVisible = false;
+        }
         else
         {
             StatusBadgeText.Text = GuidedCopy.Ready(hub!.CurrentSettings.ModelId);
@@ -471,7 +476,16 @@ public partial class GuidedAssistantSidebar : UserControl
         SetBusy(true);
         try
         {
-            if (await PrepareAndConsentAsync(assistant, GuidedAssistantService.CadEdit(prompt, baseId)) is not { } consented) return;
+            var guideSnap = assistant.GuideSnapshot();
+            string? liveCtx = guideSnap is null ? null : AssistantComponent.LiveContext(guideSnap, assistant.AnalysisReadouts);
+            var stationEtas = AssistantEditPlanner.StationEtas(baseBytes);
+            var movableEtas = AssistantEditPlanner.MovableChannelEtas(baseBytes);
+            if (await PrepareAndConsentAsync(assistant, GuidedAssistantService.CadEdit(
+                    prompt,
+                    baseId,
+                    sharedContextText: liveCtx,
+                    existingStationEtas: stationEtas.Count > 0 ? stationEtas : null,
+                    movableChannelEtas: movableEtas.Count > 0 ? movableEtas : null)) is not { } consented) return;
             ShowState(GuidedCopy.Waiting, canRetry: false);
             var edit = await assistant.Guided.SendCadEditAsync(consented.Prepared, consented.Sha256, baseBytes, baseId);
             if (edit.Preview is { } compiled && edit.Outcome.Validation?.GeometryEdit is { } draft)

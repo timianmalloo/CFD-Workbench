@@ -331,6 +331,18 @@ public static class AssistantResponseContracts
             sb.Append("Hard maximum span (m): ").Append(hardSpan.ToString("0.###", CultureInfo.InvariantCulture)).Append('\n');
         if (input.ExistingStationEtas is { Count: > 0 } etas)
             List("Existing station etas", etas.Select(e => e.ToString("0.####", CultureInfo.InvariantCulture)));
+        if (input.MovableChannelEtas is { Count: > 0 } chEtas)
+        {
+            foreach (var kv in chEtas.OrderBy(k => k.Key, StringComparer.Ordinal))
+            {
+                if (kv.Value is { Count: > 0 } pts)
+                {
+                    sb.Append("Movable ").Append(kv.Key).Append(" point etas (ChannelDelta): ")
+                      .Append(string.Join(", ", pts.Select(e => e.ToString("0.#######", CultureInfo.InvariantCulture))))
+                      .Append('\n');
+                }
+            }
+        }
         if (input.ProposalKind is AssistantProposalKind.SetupSeed or AssistantProposalKind.GeometryEdit or AssistantProposalKind.CandidateIntentDelta)
             List("Admitted profile ids", AdmittedProfileIds(input.AdmittedMySectionIds));
         Line("Shared context (the only numerals you may quote, besides cited lines)", input.SharedContextText);
@@ -464,13 +476,6 @@ public static class AssistantResponseContracts
                             Req("eta", Num(), "strictly inside 0 to 1")),
                         Obj(Req("op", Const("RemoveStation"), "remove a station"),
                             Req("eta", Num(), "strictly inside 0 to 1; root and tip cannot be removed")),
-                        Obj(Req("op", Const("AssignProfile"), "assign a section"),
-                            Req("eta", Num(), "span station 0 to 1"),
-                            Req("profileId", Str(), "an admitted profile id from the validation context")),
-                        Obj(Req("op", Const("LockChange"), "lock or unlock a vertex"),
-                            Req("channel", Enum("leading", "trailing", "elevation", "twist", "thickness"), "the channel"),
-                            Req("vertexIndex", Int(), "0 to 32"),
-                            Req("locked", Bool(), "true to lock")),
                         Obj(Req("op", Const("SetTipCornerRadius"), "round one tip corner (FoilDSL 4.3)"),
                             Req("rail", Enum("leading", "trailing"), "the corner's edge"),
                             Req("radiusMm", Num(), "corner radius in mm, 0 (sharp) to 500")),
@@ -492,14 +497,19 @@ public static class AssistantResponseContracts
                         Obj(Req("op", Const("AdjustRailSweep"), "sweep or straighten one planform edge"),
                             Req("rail", Enum("leading", "trailing"), "the planform edge"),
                             Req("sweepDeltaDeg", Num(), "sweep change in degrees, -25 to 25; positive sweeps the tip aft"),
-                            Opt("straightenFactor", Num(), "0 keeps the curve, 1 makes the edge straight")))),
+                            Opt("straightenFactor", Num(), "0 keeps the curve, 1 makes the edge straight")),
+                        Obj(Req("op", Const("SetChordDimension"), "set root chord or flat tip chord"),
+                            Req("chord", Enum("root-chord", "tip-chord"), "which chord to set"),
+                            Req("targetMm", Num(), "target chord in mm, 5 to 2000")))),
                         "non-empty list of typed edits"),
                     Provenance
                 ],
                 """{"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetTipCornerRadius","rail":"leading","radiusMm":24.0},{"op":"SetTipCornerRadius","rail":"trailing","radiusMm":10.0}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"24 mm leading tip corner","reason":"User asked for a rounder tip"}]}""")
             ],
             ["Never send coordinates, points, control vertices, meshes, forces or lift/drag values.",
-             "Round a tip only with SetTipCornerRadius or SetTipCornerShape; SetTipTangent and SetTipRadius are refused."]),
+             "Round a tip only with SetTipCornerRadius or SetTipCornerShape; SetTipTangent and SetTipRadius are refused.",
+             "Change a section profile only with TuneSectionProfile (etaStart 0 to etaEnd 1 for the whole wing, or a station span range); AssignProfile and LockChange are refused.",
+             "When combining rail sweep, chord/dimension scaling, and tip corner rounding in one proposal, order edits: AdjustRailSweep first, SetChordDimension or SetDrivingDimension second, and SetTipCornerShape or SetTipCornerRadius last."]),
 
             new AssistantResponseContract(AssistantProposalKind.ContextualQa,
             [
@@ -651,7 +661,7 @@ public static class AssistantResponseContracts
                 "Rider mass is in (0, 200] kg; board, foil and kit masses in [0, 100] kg; water temp in [0, 50] C; depth_ref in (0, 10] m; spans need a length unit.",
                 "Name a reference product only by traits, with the policy \"conceptual-only-no-proprietary-geometry\"; never send coordinate tables, section points or control vertices.",
                 "Never claim cavitation-free, ventilation-safe, optimized, best, recommended, certified, validated or converged, in summary or foilReq.",
-                "Record each unclear or contradictory requirement as an open_questions entry rather than guessing."
+                "Encode explicit numeric bounds ('less than', 'at most', 'under', 'at least') as hard envelope constraints; when a stated unit looks implausible or contradictory (such as cm instead of mm on a foil span), keep the hard envelope constraint line (either the stated quantity or '?' tagged @flagged(\"...\")) and record an @open entry in open_questions rather than guessing."
             ],
             "FoilReq 1.0 grammar (EBNF):\n" + FoilReqEbnf),
 

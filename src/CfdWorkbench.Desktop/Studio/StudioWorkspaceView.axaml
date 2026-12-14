@@ -141,12 +141,21 @@
                      VerticalAlignment="Center"
                      TextWrapping="Wrap"
                      Text="Offline deterministic mode active without an assistant key. All wing edits, local checks, and structured verdicts run locally." />
-          <Button x:Name="DismissOfflineButton"
-                  Grid.Column="1"
-                  Margin="{StaticResource StatusActionGap}"
-                  MinHeight="{StaticResource CompactTargetSize}"
-                  Padding="{StaticResource ModeBarButtonPadding}"
-                  Content="Dismiss" />
+          <StackPanel Grid.Column="1"
+                      Orientation="Horizontal"
+                      VerticalAlignment="Center"
+                      Spacing="{StaticResource StackGap1}">
+            <Button x:Name="ConfigureOfflineButton"
+                    Margin="{StaticResource StatusActionGap}"
+                    MinHeight="{StaticResource CompactTargetSize}"
+                    Padding="{StaticResource ModeBarButtonPadding}"
+                    Content="Configure assistant" />
+            <Button x:Name="DismissOfflineButton"
+                    Margin="{StaticResource StatusActionGap}"
+                    MinHeight="{StaticResource CompactTargetSize}"
+                    Padding="{StaticResource ModeBarButtonPadding}"
+                    Content="Dismiss" />
+          </StackPanel>
         </Grid>
       </Border>
 
@@ -296,6 +305,120 @@
                 </StackPanel>
               </Border>
 
+              <!-- Inline Left-Rail Gate: Comparative Geometry Refinement Grilling (zero 4-sided borders) -->
+              <Border x:Name="EditGrillCard"
+                      IsVisible="False"
+                      Classes="cli-inline-gate">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock x:Name="EditGrillHeaderText"
+                             Classes="caption"
+                             FontFamily="{StaticResource MonoFontFamily}"
+                             Text="REFINEMENT CLARIFICATION" />
+                  <TextBlock x:Name="EditGrillQuestionText"
+                             Classes="prop-title"
+                             TextWrapping="Wrap"
+                             Text="Choose target value for comparative edit." />
+                  <StackPanel x:Name="EditGrillOptionsPanel"
+                              Spacing="{StaticResource StackGap1}" />
+                  <TextBlock x:Name="EditGrillHintText"
+                             Classes="pnl-note"
+                             TextWrapping="Wrap"
+                             Text="Pick 1-3 or enter a value with units and press Enter." />
+                  <WrapPanel Classes="toolbar-wrap">
+                    <Button x:Name="EditGrillCancelButton"
+                            Classes="cli-term-action"
+                            Content="Cancel refinement" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+
+              <!-- Inline Left-Rail Activity Card: Live Assistant & Local Solve Progress (zero 4-sided borders) -->
+              <Border x:Name="StudioBusyCard"
+                      IsVisible="False"
+                      Classes="cli-inline-gate">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock x:Name="StudioBusyHeaderText"
+                             Classes="caption"
+                             FontFamily="{StaticResource MonoFontFamily}"
+                             Text="WAITING FOR ASSISTANT MODEL" />
+                  <TextBlock x:Name="StudioBusyPhaseText"
+                             Classes="prop-title"
+                             TextWrapping="Wrap"
+                             Text="" />
+                  <ProgressBar x:Name="StudioBusyProgressBar"
+                               Minimum="0"
+                               Maximum="100"
+                               Value="50"
+                               IsIndeterminate="False"
+                               BorderThickness="{StaticResource NoInset}"
+                               AutomationProperties.Name="Active Studio operation progress" />
+                  <TextBlock x:Name="StudioBusyDetailText"
+                             Classes="pnl-cell"
+                             FontFamily="{StaticResource MonoFontFamily}"
+                             TextWrapping="Wrap"
+                             Text="" />
+                  <WrapPanel Classes="toolbar-wrap">
+                    <Button x:Name="StudioBusyCancelButton"
+                            Classes="cli-term-action"
+                            Content="Cancel request"
+                            AutomationProperties.Name="Cancel active assistant request" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+
+              <!-- Inline Left-Rail Gate: Redacted Assistant Consent Preview (zero 4-sided borders) -->
+              <Border x:Name="ByokConsentCard"
+                      IsVisible="False"
+                      Classes="cli-inline-gate">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock x:Name="ByokConsentHeaderText"
+                             Classes="caption"
+                             FontFamily="{StaticResource MonoFontFamily}"
+                             Text="ACTION REQUIRED — CONFIRM SEND TO CALL MODEL" />
+                  <TextBlock x:Name="ByokConsentSummaryText"
+                             Classes="prop-title"
+                             TextWrapping="Wrap"
+                             Text="Review redacted request details before sending once." />
+                  <TextBlock x:Name="ByokPayloadSizeText"
+                             Classes="pnl-cell"
+                             FontFamily="{StaticResource MonoFontFamily}"
+                             Text="" />
+                  <TextBlock x:Name="ByokPayloadHashText"
+                             Classes="pnl-note"
+                             FontFamily="{StaticResource MonoFontFamily}"
+                             TextWrapping="Wrap"
+                             Text="" />
+                  <TextBlock x:Name="ByokRedactionText"
+                             Classes="pnl-note"
+                             TextWrapping="Wrap"
+                             Text="" />
+                  <TextBox x:Name="ByokPayloadPreviewBox"
+                           IsVisible="False"
+                           IsReadOnly="True"
+                           Classes="cli-prompt"
+                           TextWrapping="Wrap"
+                           MaxHeight="{StaticResource GuidedPayloadMaxHeight}"
+                           AutomationProperties.Name="Redacted assistant wire payload" />
+                  <WrapPanel Classes="toolbar-wrap">
+                    <Button x:Name="ByokConsentSendButton"
+                            Classes="primary"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Padding="{StaticResource ModeBarButtonPadding}"
+                            Content="Send" />
+                    <Button x:Name="ByokInspectPayloadButton"
+                            Classes="cli-term-action"
+                            Content="Inspect payload" />
+                    <Button x:Name="ByokOfflineFallbackButton"
+                            IsVisible="False"
+                            Classes="cli-term-action"
+                            Content="Apply offline /edit" />
+                    <Button x:Name="ByokConsentCancelButton"
+                            Classes="cli-term-action"
+                            Content="Cancel" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+
               <!-- Live Inline Tail Prompt + Inline De-Boxed Slash Completion Menu -->
               <StackPanel x:Name="LiveTailPrompt"
                           Spacing="{StaticResource StackGap1}">
@@ -383,23 +506,23 @@
                         Padding="{StaticResource NavbarPadding}">
                   <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}">
                     <Button x:Name="CameraIsoButton"
-                            Classes="navbar"
+                            Classes="viewport-cam"
                             Content="Iso"
                             ToolTip.Tip="Isometric perspective (1)" />
                     <Button x:Name="CameraTopButton"
-                            Classes="navbar"
+                            Classes="viewport-cam"
                             Content="Top"
                             ToolTip.Tip="Top planform (2)" />
                     <Button x:Name="CameraSideButton"
-                            Classes="navbar"
+                            Classes="viewport-cam"
                             Content="Side"
                             ToolTip.Tip="Side profile (3)" />
                     <Button x:Name="CameraFrontButton"
-                            Classes="navbar"
+                            Classes="viewport-cam"
                             Content="Front"
                             ToolTip.Tip="Front elevation (4)" />
                     <Button x:Name="CameraBackButton"
-                            Classes="navbar"
+                            Classes="viewport-cam"
                             Content="Back"
                             ToolTip.Tip="Back wake view (5)" />
                   </StackPanel>
@@ -407,27 +530,27 @@
 
                 <!-- Flow & Structural Layer Toggles -->
                 <ToggleButton x:Name="LayerSurfaceCpToggle"
-                              Classes="sweep-chip"
+                              Classes="viewport-chip"
                               IsChecked="True"
                               Content="Surface Cp" />
                 <ToggleButton x:Name="LayerWallShearToggle"
-                              Classes="sweep-chip"
+                              Classes="viewport-chip"
                               IsChecked="False"
                               Content="Wall Shear" />
                 <ToggleButton x:Name="LayerStreamlinesToggle"
-                              Classes="sweep-chip"
+                              Classes="viewport-chip"
                               IsChecked="True"
                               Content="Streamlines" />
                 <ToggleButton x:Name="LayerTipVortexToggle"
-                              Classes="sweep-chip"
+                              Classes="viewport-chip"
                               IsChecked="True"
                               Content="Tip Vortex" />
                 <ToggleButton x:Name="LayerYPlusWallToggle"
-                              Classes="sweep-chip"
+                              Classes="viewport-chip"
                               IsChecked="False"
                               Content="y+ Wall" />
                 <ToggleButton x:Name="LayerDeflectionGhostToggle"
-                              Classes="sweep-chip"
+                              Classes="viewport-chip"
                               IsChecked="True"
                               Content="2g Deflection Ghost" />
               </WrapPanel>
@@ -600,7 +723,16 @@
                       CornerRadius="{StaticResource SolverCardRadius}"
                       Padding="{StaticResource SolverCardPadding}">
                 <StackPanel Spacing="{StaticResource StackGap2}">
-                  <TextBlock Classes="caption" Text="2 · QUALITATIVE &amp; QUANTITATIVE ASSESSMENT" />
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0"
+                               VerticalAlignment="Center"
+                               Classes="caption"
+                               Text="2 · QUALITATIVE &amp; QUANTITATIVE ASSESSMENT" />
+                    <Button x:Name="VerdictAssistantRewriteButton"
+                            Grid.Column="1"
+                            Classes="cli-term-action"
+                            Content="Explain with assistant" />
+                  </Grid>
                   <TextBlock x:Name="VerdictSummaryText"
                              TextWrapping="Wrap"
                              Text="No evaluation data available yet." />

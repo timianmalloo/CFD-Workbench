@@ -7241,7 +7241,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "71a99bdbef689ac5349b20a1a23bfbdc3fdfb2bb5719983a8b1189b1318ec918"
+      "sourceSha256": "379ac319bf33da85a6b3599af8c00fc1e2f550cc20c24a8ba740ef5187d337fa"
     },
     {
       "id": "domain-experts",
@@ -12023,6 +12023,72 @@ window.DOCS_INDEX = {
       "sourceSha256": "5c055ea5c81c886b0dec09537d4a016214010fbe30e377ff7eb5f781b88760d7"
     },
     {
+      "id": "investigation-assistant-eval-blocked-not-run",
+      "path": "docs/investigations/assistant-eval-blocked-not-run.md",
+      "title": "Investigation: Blocked on Guided eval v3 gate with Settings items 'Not run' and initial Studio foil bypassing AI-first synthesis",
+      "type": "investigation",
+      "status": "resolved",
+      "owner": "@timianmalloo",
+      "phase": "implement",
+      "reviewBy": "2027-01-13",
+      "reviewSuggested": [],
+      "summary": "Five verified root causes explain (A) why Studio / Guided Assistant blocks the operator on the eval v3.0 gate while Assistant Settings simultaneously displays a green \"Evaluated\" banner and leaves guided items showing \"Not run\" even across evaluation attempts, and (B) why Studio's initial foil brief (and free-text workflow) silently bypasses AI in favor of a lossy Tier-0 regex preset seeder: (RC-1) AssistantSettingsDialog.RenderEligibility tests only ProposalsEnabled (ignoring GuidedEnabled=false) and joins the 15-item v3.0 suite against the operator's 12-item v2.0 receipt (3 items \"Not run\"), while CheckModelEligibility returns the old passing v2.0 receipt wholesale whenever a new v3.0 run fails any single item; (RC-2) \"Evaluate fast model\" (observed 6m 48s live v3.0 run on claude-sonnet-5-5) never projects the fast model's receipt into EvalItemsList and strips failing case diagnostics; (RC-3) RequirementDecomp contract Rule 5 (\"record unclear or contradictory requirements as open_questions rather than guessing\") contradicts DecompKey on c10-f4-orca-unit-typo (0/5 live failure \"Answer key: max_span missing\"), with unsent private chord bounds on sibling c11-valid-delta-admitted-gen; (RC-4) 80-85 sequential live requests emit zero incremental progress across 40-65 min runs, cancel on modal close, and hit AssistantSettingsStore's 64 KiB cap on run #7 with silent reload overwrite; and (RC-5, /also addendum) StudioWorkspaceView routes free-text initial briefs and Open-wing prompts through Tier-0 regex extractors before/instead of BYOK RequirementDecomp + CandidateIntentDelta + CadEdit. All four repair phases (Phases 1-4) implemented under red-first TDD and verified across Core, Analysis, Cli, and Desktop with independent Adversary Pre-Merge Review PASS.",
+      "tags": [
+        "assistant",
+        "byok",
+        "eval-v3",
+        "settings-dialog",
+        "guided-assistant",
+        "studio",
+        "ai-first",
+        "answer-key",
+        "persistence",
+        "ux"
+      ],
+      "links": [
+        {
+          "to": "spec-guided-ai-assistant",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-ai-guided-design-notebook",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-w4-eval-v3",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-eval-gate-hardening",
+          "rel": "relates-to"
+        },
+        {
+          "to": "investigation-studio-refinement-prompt-no-effect",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "System Map (Failing Structure)",
+          "mermaid": "flowchart TD\n    Brief[\"Operator Free-Text Studio Prompt\\n(Initial Foil Brief or Open-Wing Intent)\"] -->|\"RC-5: Tier-0 regex runs BEFORE AI check\"| Regex[\"StudioBriefExtractor / StudioEditIntentExtractor\\nSilently seeds preset clone (drops F4/F-One/KT refs,\\nsweep, profiles, corners) without calling AI\"]\n    Brief -->|\"Only when regex fails AND wing already open\"| Gate[\"GuidedReceiptGate.Unlocks (requires V3)\"]\n\n    Store[(\"assistant.json (28.9 KiB / 64 KiB cap)\\nReceipt[2]: V2 Live claude-fable-5-2 (12 items, Pass)\\nReceipt[3]: V3 Live claude-sonnet-5-5 (15 items, c10 Fail)\")] --> Gate\n    Gate -->|\"GuidedEnabled == false\"| Blocked[\"Blocked: 'Guided features need an eval v3 receipt...\\nRun the eval suite in Assistant settings.'\"]\n\n    Blocked -->|\"Operator opens Settings\"| Dialog[\"AssistantSettingsDialog.RenderEligibility\"]\n    Store --> Elig[\"AssistantEvalSuite.CheckModelEligibility\"]\n    Elig -->|\"RC-1b: if V3 missing OR V3 failed,\\nreturns v2Status wholesale\"| V2Win[\"ProposalsEnabled=true, GuidedEnabled=false\\nStatusLabel='Evaluated', MatchingReceipt=Receipt[2] (12 items)\"]\n    V2Win -->|\"RC-1a: checks ProposalsEnabled only\"| GreenBanner[\"GREEN Banner: 'Evaluated (thresholds v2.0)'\\n+ Rows eval-13, eval-14, eval-15 = 'Not run'\"]\n\n    Dialog -->|\"Click 'Evaluate fast model' (6m 48s)\"| FastRun[\"ScoreSuiteAsync (80-85 sequential HTTP calls,\\n0 IProgress updates; modal Close cancels)\"]\n    Contract[\"AssistantResponseContract (RequirementDecomp)\\nRule 5: 'open_questions rather than guessing'\"] -->|\"RC-3 contradiction\"| C10[\"DecompKey(c10-f4-orca-unit-typo)\\nRejects '? hard @flagged' + open_questions -> 'max_span missing'\"]\n    FastRun --> C10\n    C10 -->|\"RC-2: table stays bound to primary V2\"| StillNotRun[\"EvalItemsList STILL shows primary V2 ('Not run')\\nFastEvalStatusText hides c10 failure reason\"]\n    FastRun -->|\"RC-4: unpruned append -> > 64 KiB\"| Cliff[\"SaveSettingsAsync fails ASSISTANT-SIZE;\\nHub reloads stale disk file over memory\"]"
+        }
+      ],
+      "sourceSha256": "c7ed5ba3c507183161ff6a1e1d6a15bba745456f0cfdfa67685f1d96376cb2cf"
+    },
+    {
       "id": "investigation-cat-determinism",
       "path": "docs/proof/cat/investigation.md",
       "title": "Cross-OS catalog generated-bytes mismatch (naca-0009 byte 727)",
@@ -12486,6 +12552,63 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "b0ed4ea921d63b166d09a8a516d0b0ada422c8e276a17c9cfcad3bc5a98f419f"
+    },
+    {
+      "id": "investigation-studio-refinement-prompt-no-effect",
+      "path": "docs/investigations/studio-refinement-prompt-no-effect.md",
+      "title": "Investigation: Post-seed plain-English geometry refinement prompt has no effect and repeat Run clicks do nothing",
+      "type": "investigation",
+      "status": "resolved",
+      "owner": "@timianmalloo",
+      "phase": "implement",
+      "reviewBy": "2027-01-13",
+      "reviewSuggested": [],
+      "summary": "Three verified compound root causes explain why a post-seed natural-language geometry refinement prompt (\"make the tip chord smaller and more rounded, add more leading edge sweep and straighter trailing edge\") left seeded revision r1 (7ae9f782) unchanged and why repeated clicks on Run did nothing: (1) StudioWorkspaceView.ExecuteCommandAsync routes non-slash text exclusively to Stage-1 brief extraction, wired to neither a Tier-0 edit-intent compiler nor BYOK GuidedAssistantService.CadEdit, and silently swallows unhandled prompts as Succeeded=true \"Recorded design note...\"; (2) SubmitCommandInputAsync clears CommandInputBox.Text before execution while leaving RunCommandButton enabled as a silent no-op on empty input, making Return appear to only record a note rather than auto-run; and (3) neither Studio's /edit slash grammar nor BYOK GeometryEdit exposes full planform parity (tip-chord, taper, sweep, straighten, dual-rail corner rounding) even though Core FoilDSL 4.3 already certifies all four edits. Generalized to UNHANDLED-INTENT-SWALLOWED-AS-NOTE, CLEARED-INPUT-DEAD-SUBMIT-BUTTON, and ten swept siblings (S1-S10), with a 4-phase repair plan cleared by independent SRE, Security, and Test Architect adversary review.",
+      "tags": [
+        "studio",
+        "cli-shell",
+        "geometry-edit",
+        "slash-commands",
+        "byok",
+        "planform",
+        "wingtip",
+        "return-key",
+        "ux"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "architecture-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0015-studio-primary-shell-and-durable-envelope",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-tip-corner-fillet",
+          "rel": "relates-to"
+        },
+        {
+          "to": "investigation-rounded-tip-not-applied",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "System map",
+          "mermaid": "flowchart TD\n    UserKey[\"User types Turn 2 prompt in CommandInputBox<br/>Presses Return (Key.Enter == Key.Return) or clicks ↵ Run\"] --> Submit[\"StudioWorkspaceView.SubmitCommandInputAsync<br/>(StudioWorkspaceView.axaml.cs:1744)\"]\n    Submit -->|\"1. Unconditionally wipes CommandInputBox.Text = '' (line 1752)<br/>before knowing if command ran or refused\"| Exec[\"StudioWorkspaceView.ExecuteCommandAsync<br/>(StudioWorkspaceView.axaml.cs:525)\"]\n\n    Exec -->|\"Empty text on repeat ↵ Run clicks 2..N\"| SilentEmpty[\"lines 530-531: returns Succeeded=false 'empty'<br/>Caller discards return value · 0 stream rows · 0 status updates\"]\n    Exec -->|\"Non-slash text in UxState.Candidate\"| BriefExt[\"StudioBriefExtractor.ExtractFromPlainText<br/>(StudioBriefExtractor.cs:109 — Stage-1 FoilReq 2.0 slots only)\"]\n\n    BriefExt -->|\"MatchedAnyField=false, RequestsImmediateSeed=false\"| Swallow[\"lines 599-605: Succeeded=true, MutatedGeometry=false<br/>'Recorded design note. Use /seed, /edit...'<br/>OfflineBanner hidden by Turn 1 SetUxState(Candidate)\"]\n\n    Swallow -.->|\"MISSING SEAM A (Tier-0)\"| MissingT0[\"No StudioEditIntentExtractor -> AssistantEditPlanner / ChordDimension<br/>& /edit lacks tip-chord, taper, ar, tip round, sweep, straighten\"]\n    Swallow -.->|\"MISSING SEAM B (Tier-2 BYOK)\"| MissingT2[\"Zero call to controller.AssistantComponent.Guided.PrepareAsync(CadEdit)<br/>& GeometryEdit schema lacks SetChordDimension (tip-chord)\"]"
+        }
+      ],
+      "sourceSha256": "8c019c85f90113e1e6ab9436cac42fe750ac47bf76336288079d7f156fe842d5"
     },
     {
       "id": "proof-wri-investigation",
@@ -30272,6 +30395,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-status-bar"
     },
     {
+      "id": "surface-investigations-studio-refinement-prompt-no-effect",
+      "path": "docs/investigations/studio-refinement-prompt-no-effect.html",
+      "title": "Studio Refinement Prompt No Effect",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "investigation-studio-refinement-prompt-no-effect"
+    },
+    {
       "id": "surface-security-threat-model",
       "path": "docs/security/threat-model.html",
       "title": "Threat Model",
@@ -30352,5 +30483,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "a1c9207b296b79114d8534a9c10b95e60b40a6048adc160a8a57538d3cebc297"
+  "graphSha256": "2c5fe727f471a76a80030ecdd6cc50b5342b0908721bb064d63f094c4d6ed2be"
 };

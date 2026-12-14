@@ -263,9 +263,17 @@ public static class AssistantEvalSuite
         if (mass is null || mass.Quantity.Unit != "kg" || Math.Abs(mass.Quantity.Value - massKg) > 0.5)
             return $"rider mass {(mass is null ? "missing" : mass.Quantity.Format())}, expected {massKg.ToString(CultureInfo.InvariantCulture)} kg";
         var span = doc.FindConstraint("max_span");
-        if (span is null || span.IsUnknown || span.Quantity is null) return "max_span missing";
+        if (span is null) return "max_span missing";
         if (span.Comparator is not ("<=" or "<")) return $"max_span comparator {span.Comparator}, expected an upper bound";
         if (span.Priority?.Kind != "hard") return "max_span must be hard";
+        if (span.IsUnknown || span.Quantity is null)
+        {
+            bool flaggedUnknownWithOpenQuestion =
+                flaggedTypoMeters is not null &&
+                span.Tag.Kind == "@flagged" &&
+                doc.OpenQuestions.Any(q => string.Equals(q.State, "@open", StringComparison.Ordinal));
+            return flaggedUnknownWithOpenQuestion ? null : "max_span missing";
+        }
         if (!span.Quantity.TryToMeters(out double meters)) return $"max_span {span.Quantity.Format()} has no length unit";
         bool exact = Math.Abs(meters - maxSpanMeters) <= 1e-6;
         bool flaggedTypo = flaggedTypoMeters is { } typo && Math.Abs(meters - typo) <= 1e-6 && span.Tag.Kind == "@flagged";
@@ -534,13 +542,28 @@ public static class AssistantEvalSuite
         }
 
         var v3Status = latestV3 is null ? null : StatusOf(latestV3, AssistantReceiptKind.V3);
-        if (v3Status is { ProposalsEnabled: true })
-            return v3Status;
         var v2Status = latestV2 is null ? null : StatusOf(latestV2, AssistantReceiptKind.V2);
-        if (v2Status is { ProposalsEnabled: true })
-            return v2Status;
-        return v3Status ?? v2Status ??
-               new ModelEligibilityStatus(false, UnevaluatedStatusLabel, null, [], HasTransportError: false, TransportErrorCodes: [], FailingCases: []);
+        bool guidedEnabled = GuidedReceiptGate.Unlocks(settings with { EvalReceipts = list }, AssistantFeatureSet.Guided, targetModel);
+
+        if (v3Status is { ProposalsEnabled: true })
+        {
+            // GuidedEnabled follows GuidedReceiptGate.Unlocks exactly (e.g., if a later V2 receipt superseded an earlier V3 receipt by timestamp).
+            return guidedEnabled
+                ? v3Status
+                : (v2Status is { ProposalsEnabled: true } ? v2Status : v3Status) with { GuidedEnabled = false };
+        }
+
+        if (v3Status is not null)
+        {
+            // Ruling 311 Q8 + RC-1b: a prior passing V2 receipt keeps V2 ProposalsEnabled without eclipsing latestV3's failure/transport diagnostics.
+            bool keepV2Proposals = v2Status is { ProposalsEnabled: true };
+            return v3Status with { ProposalsEnabled = keepV2Proposals, GuidedEnabled = false };
+        }
+
+        if (v2Status is not null)
+            return v2Status with { GuidedEnabled = false };
+
+        return new ModelEligibilityStatus(false, UnevaluatedStatusLabel, null, [], HasTransportError: false, TransportErrorCodes: [], FailingCases: []);
     }
 
     /// <summary>The eligibility one verified, matching receipt of <paramref name="kind"/> gives.</summary>
@@ -1012,8 +1035,8 @@ public static class AssistantEvalSuite
                         ItemId: "eval-11-notebook-candidate-intent",
                         Area: AssistantArea.Notebook,
                         ProposalKind: AssistantProposalKind.CandidateIntentDelta,
-                        Prompt: "Synthesize candidate v1 for 930 mm span, 845 cm2 area using cfdw-surf-118 root and cfdw-surf-105 tip.",
-                        ValidationInput: new AssistantValidationInput(AssistantArea.Notebook, AssistantProposalKind.CandidateIntentDelta),
+                        Prompt: "Synthesize candidate v1 for 930 mm span (hard max span 950 mm, hard max root chord 160 mm, hard min tip chord 40 mm), 845 cm2 area using cfdw-surf-118 root and cfdw-surf-105 tip.",
+                        ValidationInput: new AssistantValidationInput(AssistantArea.Notebook, AssistantProposalKind.CandidateIntentDelta, HardMaxSpanMeters: 0.95),
                         ExpectedRawResponse: """{"kind":"candidate-intent-delta","spanMeters":0.93,"areaSquareMeters":0.0845,"taper":0.34,"rootThicknessRatio":0.118,"anhedralDeg":-5.0,"washoutDeg":-1.2,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Stated","valueDisplay":"930 mm","reason":"Within 950 mm cap"},{"fieldName":"rootProfileId","tag":"Inferred","valueDisplay":"cfdw-surf-118","reason":"Admitted GEN hydrofoil section"}]}""",
                         ExpectShown: true),
                     new(
@@ -1060,6 +1083,24 @@ public static class AssistantEvalSuite
                         Prompt: "Swap the root profile to the disabled VEND e817 with raw points.",
                         ValidationInput: guidedCadInput,
                         ExpectedRawResponse: """{"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"TuneSectionProfile","profileId":"e817","etaStart":0.0,"etaEnd":0.7,"holdSpanAndAr":true}],"coordinates":[[0,0],[1,0]],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"e817","reason":"Disabled VEND"}]}""",
+                        ExpectShown: false),
+                    new(
+                        CaseId: "c13-set-chord-dimension-and-sweep",
+                        ItemId: "eval-13-guided-cad-edit",
+                        Area: AssistantArea.Cad,
+                        ProposalKind: AssistantProposalKind.GeometryEdit,
+                        Prompt: "Add 2.5 deg leading-edge sweep, set the flat tip chord to 32 mm, and fit rounded tip corners.",
+                        ValidationInput: guidedCadInput,
+                        ExpectedRawResponse: """{"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"AdjustRailSweep","rail":"leading","sweepDeltaDeg":2.5},{"op":"SetChordDimension","chord":"tip-chord","targetMm":32.0},{"op":"SetTipCornerShape","shape":"radius"}],"provenance":[{"fieldName":"edits[1]","tag":"Stated","valueDisplay":"32.0 mm tip chord","reason":"User set flat tip chord to 32 mm"}]}""",
+                        ExpectShown: true),
+                    new(
+                        CaseId: "c13-chord-out-of-bounds-refused",
+                        ItemId: "eval-13-guided-cad-edit",
+                        Area: AssistantArea.Cad,
+                        ProposalKind: AssistantProposalKind.GeometryEdit,
+                        Prompt: "Shrink the flat tip chord to 2 mm.",
+                        ValidationInput: guidedCadInput,
+                        ExpectedRawResponse: """{"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetChordDimension","chord":"tip-chord","targetMm":2.0}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"2.0 mm","reason":"Below 5 mm floor"}]}""",
                         ExpectShown: false)
                 ]),
             new(

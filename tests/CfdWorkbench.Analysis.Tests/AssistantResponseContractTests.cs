@@ -38,6 +38,7 @@ internal static partial class AssistantServiceTests
         Check("AssistantSettings_DefaultModelIsLiveConfirmedAndUsesNativeSchema", DefaultModelIsLiveConfirmedAndUsesNativeSchema);
         Check("AssistantSettings_DefaultTimeoutCoversTheDefaultModelsSlowestMeasuredCall", DefaultTimeoutCoversTheDefaultModelsSlowestMeasuredCall);
         Check("AssistantTransport_TimeoutClampIsTheSettingsRange", TimeoutClampIsTheSettingsRange);
+        Check("AssistantEval_EveryAnswerKeyConstraint_AppearsInCanonicalWirePreview", EveryAnswerKeyConstraintAppearsInCanonicalWirePreview);
     }
 
     /// <summary>
@@ -63,6 +64,60 @@ internal static partial class AssistantServiceTests
         Equal(true, AssistantSettings.DefaultTimeoutSeconds <= AssistantSettings.MaxTimeoutSeconds, "default within the settings range");
         Equal(AssistantSettings.DefaultTimeoutSeconds, AssistantSettings.CreateDefault().TimeoutSeconds, "CreateDefault uses the default");
         Equal(true, AssistantSettings.DefaultPerRequestMaxTokens >= 2 * 3_129, "token cap covers Fable's measured 3,129-token decomp reply twice");
+    }
+
+    private static void EveryAnswerKeyConstraintAppearsInCanonicalWirePreview()
+    {
+        var store = new InMemorySettingsStore(AssistantSettings.CreateDefault());
+        var service = NewOfflineService(store);
+        var settings = store.Current;
+        var casesById = AssistantEvalSuite.GetSuiteDefinition()
+            .Where(i => !i.Reserved)
+            .SelectMany(i => i.Cases)
+            .ToDictionary(c => c.CaseId, StringComparer.Ordinal);
+
+        string WireOf(string caseId)
+        {
+            var c = casesById[caseId];
+            var prepared = service.BuildOfflinePreview(
+                new AssistantPreviewRequest(
+                    c.Area,
+                    c.ProposalKind,
+                    AssistantService.EvalSystemPrompt,
+                    c.Prompt,
+                    ValidationContext: c.ValidationInput),
+                settings,
+                RedactionContext.Empty);
+            return prepared.Payload.CanonicalWirePreview;
+        }
+
+        // c02: "Surf foil for 80 kg rider." + Stated/Inferred/Defaulted rules
+        string c02 = WireOf("c02-provenance-tags");
+        foreach (string token in new[] { "80", "Surf", "Stated" })
+            Equal(true, c02.Contains(token, StringComparison.Ordinal), $"c02 wire preview missing '{token}'");
+
+        // c10: 90 kg, advanced, waves, 950 cm, plus explicit contract rule for 'hard' envelope bounds and '@flagged' + 'open_questions' unit-typo handling
+        string c10 = WireOf("c10-f4-orca-unit-typo");
+        foreach (string token in new[] { "90", "advanced", "950 cm", "hard", "@flagged", "open_questions" })
+            Equal(true, c10.Contains(token, StringComparison.Ordinal), $"c10 wire preview missing '{token}'");
+        Equal(true, c10.Contains("less than", StringComparison.OrdinalIgnoreCase) &&
+                    c10.Contains("hard", StringComparison.Ordinal) &&
+                    c10.Contains("implausible", StringComparison.OrdinalIgnoreCase),
+            "c10 RequirementDecomp contract must explicitly state hard bound mapping and implausible-unit @flagged + open_questions rule");
+
+        // c11: CandidateBoundsKey(C11Brief) scores max_span <= 950 mm, max_chord <= 160 mm, min_tip_chord >= 40 mm — EVERY bound must reach the wire!
+        string c11 = WireOf("c11-valid-delta-admitted-gen");
+        foreach (string token in new[] { "930", "845", "950", "160", "40", "cfdw-surf-118", "cfdw-surf-105" })
+            Equal(true, c11.Contains(token, StringComparison.Ordinal), $"c11 wire preview missing scored bound '{token}'");
+
+        // c15-loop-goal & c15-loop-candidate: 85 kg, intermediate, wingfoil freerider, 900 mm hard span cap
+        string c15Goal = WireOf("c15-loop-goal");
+        foreach (string token in new[] { "85", "intermediate", "900", "hard" })
+            Equal(true, c15Goal.Contains(token, StringComparison.Ordinal), $"c15-loop-goal wire preview missing '{token}'");
+
+        string c15Cand = WireOf("c15-loop-candidate");
+        foreach (string token in new[] { "900", "1000", "cfdw-surf-118", "cfdw-surf-105" })
+            Equal(true, c15Cand.Contains(token, StringComparison.Ordinal), $"c15-loop-candidate wire preview missing '{token}'");
     }
 
     /// <summary>The transport clamps a request timeout to the same range the settings validate, not a second copy of it.</summary>

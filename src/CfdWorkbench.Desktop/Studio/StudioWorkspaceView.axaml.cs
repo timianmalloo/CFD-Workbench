@@ -11,6 +11,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
@@ -52,7 +53,9 @@ public sealed record StudioStreamEntry(
     string? HashOrDelta = null,
     bool CanUndo = false,
     string? RepairCommand = null,
-    string? RepairLabel = null);
+    string? RepairLabel = null,
+    bool ShowConfigureAssistant = false,
+    StudioEditExecutionPlan? OfflineEditPlan = null);
 
 /// <summary>One slash-command autocomplete entry shown in the live `/` palette.</summary>
 public sealed record StudioSlashPaletteItem(string Verb, string Usage, string Summary);
@@ -68,17 +71,25 @@ public sealed partial class StudioWorkspaceView : UserControl
     private static readonly IReadOnlyList<StudioSlashPaletteItem> SlashCatalog =
     [
         new("/seed", "/seed wingfoil-race", "Seed a starting hydrofoil from a discipline preset"),
-        new("/edit", "/edit washout -0.6deg", "Edit washout, root thickness, tip corner, area, or span"),
+        new("/edit", "/edit washout -0.6deg", "Edit washout, thickness, tip, tip-chord, taper, sweep, straighten, ar, area, or span"),
         new("/edit washout", "/edit washout -0.6deg", "Adjust tip twist washout in degrees"),
         new("/edit tc", "/edit tc 11.4%", "Set or delta root thickness ratio"),
-        new("/edit tip", "/edit tip 24mm", "Set leading or trailing tip corner radius"),
+        new("/edit tip", "/edit tip 12mm --rail both", "Set tip corner radius or shape (sharp, radius, round)"),
+        new("/edit tip-chord", "/edit tip-chord 35mm", "Set or delta flat tip chord"),
+        new("/edit root-chord", "/edit root-chord 115mm", "Set or delta root chord"),
+        new("/edit taper", "/edit taper 0.30", "Set planform taper ratio"),
+        new("/edit sweep", "/edit sweep +3deg --rail leading", "Adjust leading or trailing edge sweep angle"),
+        new("/edit straighten", "/edit straighten 85% --rail trailing", "Straighten leading or trailing rail toward linear taper"),
+        new("/edit ar", "/edit ar 8.8", "Rescale aspect ratio"),
         new("/edit area", "/edit area 830cm2", "Rescale projected wing area"),
         new("/edit span", "/edit span 920mm", "Rescale wing span"),
+        new("/tweak", "/tweak sweep +2deg --rail leading", "Quick delta adjustment to a geometry parameter"),
         new("/grill", "/grill", "Open plain-English design brief questions"),
         new("/solve", "/solve", "Configure and run a 3D OpenFOAM verification solve"),
         new("/slice", "/slice 0.38", "Move the 3D spanwise section plane to a normalized span"),
-        new("/flow", "/flow shear", "Switch 3D flow field (cp, vcrit, shear, wake)"),
-        new("/compare", "/compare", "Inspect side-by-side local and 3D CFD comparison rows"),
+        new("/flow", "/flow shear", "Switch 3D flow field (cp, vcrit, shear, wake, yplus)"),
+        new("/compare", "/compare", "Inspect side-by-side local, 3D CFD, or revision comparison rows"),
+        new("/explain", "/explain the foil section choice", "Explain active section, planform, twist, tip, stiffness, or hydro choices"),
         new("/verdict", "/verdict", "Open the 3-part assessment verdict and proposed actions"),
         new("/manual", "/manual", "Switch to the full Manual Workbench"),
         new("/undo", "/undo", "Undo the previous geometry change")
@@ -92,15 +103,14 @@ public sealed partial class StudioWorkspaceView : UserControl
             skill: advanced;
           }
           rider {
-            mass: 85 kg @stated;
+            mass: 85 kg @defaulted("Standard 85 kg rider baseline");
           }
           water {
             kind: salt @defaulted("Standard coastal seawater assumption");
             temp: 15 C @defaulted("Standard 15 C water temperature");
-            depth_ref: 0.45 m @stated;
           }
           envelope {
-            max_span: <= 1050 mm hard @stated;
+            max_span: <= 1050 mm soft(0.8) @defaulted("Default span envelope");
           }
           stiffness {
             construction: skin_over_core @defaulted("Standard carbon skin over foam core");
@@ -136,35 +146,61 @@ public sealed partial class StudioWorkspaceView : UserControl
     private readonly List<StudioStreamEntry> streamEntries = [];
     private readonly List<GrillResolution> stage1History = [];
     private readonly Dictionary<string, StudioLocalEvaluation> localEvalCache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SurfaceView> candidateSurfaceCache = new(StringComparer.Ordinal);
     private readonly StudioTerminalHistory terminalHistory = new();
     private long localEvalGeneration;
 
     private IReadOnlyList<StudioSlashPaletteItem> activePaletteMatches = [];
     private int selectedPaletteIndex;
+    private bool paletteNavigatedByUser;
     private bool applyingHistoryNavigation;
     private bool executingStudioMutation;
+    private bool isSubmittingCommand;
+    private bool showingEmptyPromptNotice;
+    private KeyModifiers lastObservedKeyModifiers;
     private WorkbenchController? controller;
     private FoilReq2Document? activeFoilReq;
     private StudioSimReqGrillStep? activeSimReqStep;
+    private StudioEditGrillSession? activeEditGrill;
+    private PendingStudioByokConsent? pendingByokConsent;
+    private (string SurfaceHash, string Summary)? assistantVerdictOverride;
+    private (string LabelA, byte[] BytesA, string LabelB, byte[] BytesB)? activeRevisionComparison;
     private StudioLocalEvaluation? latestLocalEval;
     private FlowArtifactBundle? latestFlowBundle;
     private StudioAssessmentNarrative? latestNarrative;
     private StudioProofState? latestProofState;
     private CancellationTokenSource? liveStreamCts;
+    private readonly DispatcherTimer busyHeartbeatTimer;
+    private ActiveStudioBusyOperation? activeBusyOp;
+    private CancellationTokenSource? activeBusyCts;
     private bool syncingControls;
     private bool offlineDismissed;
     private string? lastObservedSurfaceHash;
     private string? lastStudioCommittedHash;
+    private string? activeNotebookReqVersionId;
+    private string? pendingAiInitialBriefPrompt;
+    private string? pendingAiOfflineSeedCommand;
+    private bool pendingAiCandidateAfterStage1;
 
     /// <summary>Parameterless constructor required by Avalonia XAML loader (zero AVLN3001 warnings).</summary>
     public StudioWorkspaceView()
     {
         InitializeComponent();
+        busyHeartbeatTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        busyHeartbeatTimer.Tick += (_, _) => RefreshStudioBusyTick();
         BindStaticDisclosures();
         WireInteractions();
         activeFoilReq = DefaultFoilReq2.Value;
         SetUxState(StudioUxState.Empty);
         SetRightSurface(StudioRightSurface.Flow3D);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        CancelActiveStudioBusyOperation();
+        busyHeartbeatTimer.Stop();
+        StopLiveStream();
+        base.OnDetachedFromVisualTree(e);
     }
 
     public TextBox CommandInput => CommandInputBox;
@@ -180,6 +216,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     // Callback properties (zero C# event declarations — check-event-subscribers.py compliant).
     public Action<StatusReport>? OnStatusReported { get; set; }
     public Action? OnToggleManualWorkbench { get; set; }
+    public Action? OnConfigureAssistant { get; set; }
     public Action<StudioUxState>? OnUxStateChanged { get; set; }
     public Action<StudioCommandOutcome>? OnCommandExecuted { get; set; }
 
@@ -192,7 +229,9 @@ public sealed partial class StudioWorkspaceView : UserControl
     public StudioProofState? LatestProofState => latestProofState;
     public FoilReq2Document? ActiveFoilReq => activeFoilReq;
     public StudioSimReqGrillStep? ActiveSimReqStep => activeSimReqStep;
+    public StudioEditGrillSession? ActiveEditGrill => activeEditGrill;
     public bool IsSlashPaletteOpen => SlashPalettePopup.IsVisible;
+    public bool IsSubmittingCommand => isSubmittingCommand;
     public bool IsLiveRunActive => liveStreamCts is not null && !liveStreamCts.IsCancellationRequested;
     public string ActiveSliceMetricsText => SliceMetricsText.Text ?? "";
     public string ActiveStatusIndicator => StatusIndicatorText.Text ?? "";
@@ -228,6 +267,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             latestLocalEval = null;
             latestNarrative = null;
             lastObservedSurfaceHash = null;
+            FlowViewport.CandidateSurface = null;
             latestProofState = StudioProofLedger.EvaluateGates(null, null, false);
             if (UxState is not (StudioUxState.Grilling or StudioUxState.Error or StudioUxState.Offline))
                 SetUxState(StudioUxState.Empty);
@@ -295,6 +335,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         bool bundleStale = latestFlowBundle is not null &&
                            !string.Equals(latestFlowBundle.Provenance.SurfaceHash, surfaceHash, StringComparison.Ordinal);
         FlowViewport.IsFlowStale = bundleStale;
+        FlowViewport.CandidateSurface = ResolveCandidateSurface(inspection.Authored.Binding.SourceHash, surfaceHash, ord);
 
         if (geometryChanged || latestLocalEval is null || !string.Equals(latestLocalEval.SurfaceHash, surfaceHash, StringComparison.Ordinal))
         {
@@ -305,9 +346,13 @@ public sealed partial class StudioWorkspaceView : UserControl
                     FlowViewport.StiffnessGhost = cachedEval.Stiffness;
                 RebuildNarrative();
             }
-            else if (IsVisible)
+            else
             {
-                ScheduleLocalEvaluation(surfaceHash);
+                latestLocalEval = null;
+                latestNarrative = null;
+                FlowViewport.StiffnessGhost = null;
+                if (IsVisible && !executingStudioMutation)
+                    ScheduleLocalEvaluation(surfaceHash);
             }
         }
 
@@ -342,6 +387,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         EmptyWelcomeCard.IsVisible = state == StudioUxState.Empty && streamEntries.Count == 0 && !hasWing;
         Stage1GrillCard.IsVisible = state == StudioUxState.Grilling;
         Stage2GrillCard.IsVisible = state == StudioUxState.CfdGrilling;
+        EditGrillCard.IsVisible = activeEditGrill is not null && state is not (StudioUxState.Grilling or StudioUxState.CfdGrilling);
 
         FlowViewport.IsLoading = state == StudioUxState.Running;
         FlowViewport.IsFlowStale = state == StudioUxState.Stale ||
@@ -462,6 +508,9 @@ public sealed partial class StudioWorkspaceView : UserControl
         {
             latestFlowBundle = snap;
             FlowViewport.Bundle = snap;
+            bool staleSnap = controller?.Inspection is { } insp &&
+                             !string.Equals(snap.Provenance.SurfaceHash, insp.Authored.Binding.SurfaceHash, StringComparison.Ordinal);
+            FlowViewport.IsFlowStale = staleSnap;
             UpdateSliceCardReadout(FlowViewport.SliceEta);
             RebuildNarrative();
         }
@@ -512,9 +561,39 @@ public sealed partial class StudioWorkspaceView : UserControl
             SetUxState(latestFlowBundle is not null ? StudioUxState.Complete : StudioUxState.Candidate);
     }
 
+    private bool TryRejectWhileStudioBusy(out string busyStatus)
+    {
+        if (activeBusyOp is not { } busy)
+        {
+            busyStatus = "";
+            return false;
+        }
+
+        busyStatus = StudioCopy.FormatTerminalStatusBusy(
+            busy.PhaseText,
+            busy.ModelId,
+            busy.Clock.Elapsed.TotalSeconds,
+            busy.TimeoutSeconds);
+        TerminalStatusText.Text = busyStatus;
+        OnStatusReported?.Invoke(new StatusReport(busyStatus));
+        return true;
+    }
+
+    private async Task<StudioCommandOutcome> ExecuteUiSecondaryCommandAsync(string command)
+    {
+        if (TryRejectWhileStudioBusy(out string busyMsg))
+            return new StudioCommandOutcome(false, false, "busy", busyMsg, RefusalCode: "STUDIO-BUSY");
+        if (pendingByokConsent is not null)
+            await DeclineByokConsentAsync();
+        return await ExecuteCommandAsync(command);
+    }
+
     /// <summary>Executes one slash command, multi-line fail-fast slash batch, or cohesive plain-English brief.</summary>
     public async Task<StudioCommandOutcome> ExecuteCommandAsync(string? rawInput)
     {
+        if (TryRejectWhileStudioBusy(out string busyMsg))
+            return new StudioCommandOutcome(false, false, "busy", busyMsg, RefusalCode: "STUDIO-BUSY");
+
         string normalized = (rawInput ?? "").Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
         HideSlashPalette();
         var batchCommands = StudioSlashCommandParser.SplitBatchCommands(normalized);
@@ -523,22 +602,138 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         var sw = Stopwatch.StartNew();
 
-        // Cohesive plain-English brief or Stage 1 / Stage 2 inline reply (single or multi-line).
+        // Cohesive plain-English brief, comparative edit grilling reply, or Stage 1 / Stage 2 inline reply.
         if (batchCommands.Count == 1 && !batchCommands[0].StartsWith('/'))
         {
             string briefText = batchCommands[0];
             if (UxState == StudioUxState.CfdGrilling)
                 return HandleStage2Answer(briefText, sw);
             if (UxState == StudioUxState.Grilling)
-                return HandleStage1CustomAnswer(briefText, sw);
+                return await HandleStage1CustomAnswerAsync(briefText, sw);
+            if (activeEditGrill is not null)
+                return await HandleEditGrillAnswerAsync(briefText, sw);
 
-            var plainOutcome = new StudioCommandOutcome(
-                true, false, "prompt",
-                "Recorded design note. Use /seed, /edit, /grill, /solve, /slice, /compare, or /verdict for deterministic actions.");
-            AppendStreamEntry("prompt", briefText, plainOutcome.ReceiptLine);
-            PersistTurnToEnvelope("prompt", briefText, plainOutcome.ReceiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
-            OnCommandExecuted?.Invoke(plainOutcome);
-            return plainOutcome;
+            // Open-wing free-text refinement or design question (S11): route explanatory questions to /explain,
+            // otherwise grill comparative ambiguity first (Ruling #2), then route AI-first!
+            if (controller?.Inspection is not null && !StudioBriefExtractor.RequestsExplicitNewWingReset(briefText))
+            {
+                if (StudioExplainBuilder.LooksLikeDesignQuestion(briefText))
+                {
+                    string qTopic = StripNaturalExplainPrefix(briefText);
+                    return await ExecuteExplainSlashCommandAsync(
+                        new StudioSlashCommand.Explain(briefText, qTopic, ForceOffline: false),
+                        briefText,
+                        sw);
+                }
+
+                byte[] activeBytes = controller.ActiveSession.Snapshot().Source;
+                var editAnalysis = StudioEditIntentExtractor.AnalyzePrompt(briefText, activeBytes);
+
+                if (editAnalysis.Kind == StudioEditAnalysisKind.NeedsGrilling && editAnalysis.GrillSession is not null)
+                {
+                    activeEditGrill = editAnalysis.GrillSession;
+                    EditGrillCard.IsVisible = true;
+                    RefreshEditGrillCard();
+                    UpdatePromptChrome();
+                    int totalQ = activeEditGrill.TotalComparativeQuestions;
+                    string grillIntro = string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Clarify {totalQ} comparative target(s) below (question 1 of {totalQ}) to run this refinement.");
+                    var grillOutcome = new StudioCommandOutcome(true, false, "edit-grill", grillIntro);
+                    AppendStreamEntry("edit-grill", briefText, grillIntro);
+                    PersistTurnToEnvelope("edit-grill", briefText, grillIntro, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+                    OnStatusReported?.Invoke(new StatusReport(grillIntro));
+                    OnCommandExecuted?.Invoke(grillOutcome);
+                    return grillOutcome;
+                }
+
+                if (editAnalysis.Kind == StudioEditAnalysisKind.ReadyToExecute && editAnalysis.ReadyPlan is not null)
+                {
+                    if (IsGuidedByokReady())
+                    {
+                        return await PrepareOpenWingAiCadEditOrFailAsync(
+                            briefText,
+                            offlineEditCommand: editAnalysis.ReadyPlan.CommandBatchText,
+                            offlineEditPlan: editAnalysis.ReadyPlan);
+                    }
+
+                    return FailNaturalLanguageTurn(
+                        briefText,
+                        OfflineGateCode(),
+                        OfflineEditGateMessage(),
+                        showCfg: true,
+                        repairCommand: editAnalysis.ReadyPlan.CommandBatchText,
+                        repairLabel: "Run offline edit",
+                        offlineEditPlan: editAnalysis.ReadyPlan);
+                }
+
+                if (editAnalysis.Kind == StudioEditAnalysisKind.UnresolvedClause ||
+                    StudioBriefExtractor.LooksLikeOpenWingEditAttempt(briefText) ||
+                    IsGuidedByokReady())
+                {
+                    return await HandleUnresolvedNaturalLanguageTurnAsync(
+                        briefText,
+                        editAnalysis.ErrorCode ?? "STU-NL-UNRESOLVED",
+                        editAnalysis.ErrorMessage ?? "Could not map prompt to a deterministic wing parameter. Use /edit commands or configure an assistant model.");
+                }
+            }
+
+            // Greenfield / explicit new-wing free-text brief (RC-5): AI-first synthesis when BYOK V3 is ready;
+            // NEVER silently stamp out a regex preset clone when offline or V2-locked!
+            var extracted = StudioBriefExtractor.ExtractFromPlainText(briefText, activeFoilReq);
+            bool requestsCreation = extracted.RequestsImmediateSeed || StudioBriefExtractor.RequestsExplicitNewWingReset(briefText);
+            string offlineSeedCommand = StudioBriefExtractor.BuildSeedCommand(
+                extracted.MatchedAnyField ? extracted.Document : (activeFoilReq ?? DefaultFoilReq2.Value),
+                acknowledgeFlagged: true);
+
+            if (IsGuidedByokReady())
+            {
+                return await StartAiInitialBriefDecompAsync(briefText, offlineSeedCommand);
+            }
+
+            if (extracted.MatchedAnyField)
+                activeFoilReq = extracted.Document;
+
+            if (requestsCreation)
+            {
+                return FailNaturalLanguageTurn(
+                    briefText,
+                    OfflineGateCode(),
+                    OfflineInitialBriefGateMessage(),
+                    showCfg: true,
+                    repairCommand: offlineSeedCommand,
+                    repairLabel: "Run offline preset");
+            }
+
+            if (extracted.MatchedAnyField && activeFoilReq is not null)
+            {
+                string summaryJoin = extracted.SummaryParts.Count > 0
+                    ? string.Join(", ", extracted.SummaryParts)
+                    : activeFoilReq.Brief.Discipline;
+                PersistFoilReqVersion(activeFoilReq);
+                string briefReceipt = SanitizeUserText(
+                    $"Recorded local brief targets ({summaryJoin}). Configure assistant for synthesis, or use /grill or Run offline preset.");
+                var briefOutcome = new StudioCommandOutcome(true, false, "prompt", briefReceipt);
+                AppendStreamEntry(
+                    "prompt",
+                    briefText,
+                    briefOutcome.ReceiptLine,
+                    repairCommand: offlineSeedCommand,
+                    repairLabel: "Run offline preset",
+                    showConfigureAssistant: true);
+                PersistTurnToEnvelope("prompt", briefText, briefOutcome.ReceiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+                RefreshAllSurfaces();
+                OnStatusReported?.Invoke(new StatusReport(briefOutcome.ReceiptLine));
+                OnCommandExecuted?.Invoke(briefOutcome);
+                return briefOutcome;
+            }
+
+            return await HandleUnresolvedNaturalLanguageTurnAsync(
+                briefText,
+                "STU-NL-UNRESOLVED",
+                controller?.Inspection is not null
+                    ? "Could not resolve plain-English edit offline. Use /edit (tip-chord, tip, sweep, straighten, washout, tc, span, area, ar, taper) or configure an assistant model."
+                    : "Could not extract riding brief parameters. State a discipline, rider mass, span, or speed target, or use /seed or /grill.");
         }
 
         // Single slash command or multi-line slash batch: execute sequentially, fail-fast on first refusal.
@@ -581,11 +776,21 @@ public sealed partial class StudioWorkspaceView : UserControl
             EvaluateCurrentWingLocally();
             RebuildNarrative();
             SetRightSurface(StudioRightSurface.Verdict);
+            bool forceOffline = text.Contains("--offline", StringComparison.OrdinalIgnoreCase);
+            bool forceAssistant = text.Contains("--assistant", StringComparison.OrdinalIgnoreCase);
+            if (!forceOffline && (forceAssistant || IsGuidedByokReady()))
+                return await StartVerdictAssistantRewriteAsync(text);
+
             var outcome = new StudioCommandOutcome(true, false, "verdict", "Updated 3-part assessment verdict.", RequestedLens: "Verdict");
             AppendStreamEntry("slash-command", text, outcome.ReceiptLine);
             PersistTurnToEnvelope("slash-command", text, outcome.ReceiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
             OnCommandExecuted?.Invoke(outcome);
             return outcome;
+        }
+
+        if (lowerVerb == "/seed" && text.Trim().Equals("/seed", StringComparison.OrdinalIgnoreCase))
+        {
+            text = StudioBriefExtractor.BuildSeedCommand(activeFoilReq ?? DefaultFoilReq2.Value, acknowledgeFlagged: true);
         }
 
         var parsed = StudioSlashCommandParser.Parse(text);
@@ -598,6 +803,9 @@ public sealed partial class StudioWorkspaceView : UserControl
             OnCommandExecuted?.Invoke(failOutcome);
             return failOutcome;
         }
+
+        if (parsed.Command is StudioSlashCommand.Explain explainCmd)
+            return await ExecuteExplainSlashCommandAsync(explainCmd, text, sw);
 
         StudioCommandOutcome result = parsed.Command switch
         {
@@ -645,6 +853,8 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     public bool ExecuteUndo()
     {
+        if (TryRejectWhileStudioBusy(out _))
+            return false;
         if (controller is null || !controller.CanUndo)
         {
             OnStatusReported?.Invoke(new StatusReport("Nothing to undo on the active foil."));
@@ -677,6 +887,9 @@ public sealed partial class StudioWorkspaceView : UserControl
                 texts.Add(tb.Text);
             else if (node is TextBox tbox)
             {
+                // Skip raw canonical JSON wire preview box (protocol schema text, not authored UI copy; SEC-6).
+                if (ReferenceEquals(tbox, ByokPayloadPreviewBox))
+                    return;
                 if (!string.IsNullOrWhiteSpace(tbox.Watermark))
                     texts.Add(tbox.Watermark);
                 if (!string.IsNullOrWhiteSpace(tbox.Text))
@@ -706,7 +919,11 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         var setup = controller.Setup;
         setup.SelectPurpose(seed.PresetOrPurpose);
-        if (seed.MaxSpanMeters is { } maxSpan) setup.MaxSpanMeters = maxSpan;
+        if (seed.MaxSpanMeters is { } maxSpan)
+        {
+            setup.MaxSpanMeters = maxSpan;
+            setup.WeightSpan = 8.0;
+        }
         if (seed.TargetAreaSquareMeters is { } area) setup.TargetAreaCm2 = area * 1e4;
         if (seed.TargetAspectRatio is { } ar) setup.TargetAspectRatio = ar;
         if (seed.Taper is { } taper) setup.Taper = taper;
@@ -740,6 +957,15 @@ public sealed partial class StudioWorkspaceView : UserControl
             ? string.Create(CultureInfo.InvariantCulture,
                 $"Seeded {seedOutcome.Brief.DisciplinePresetId} revision r{seedOutcome.RevisionOrdinal} ({est.SpanMeters * 1000.0:0} mm span, {est.AreaSquareMeters * 1e4:0} cm2, AR {est.AspectRatio:0.00}).")
             : $"Seeded {seedOutcome.Brief.DisciplinePresetId} revision r{seedOutcome.RevisionOrdinal}.";
+
+        if (activeFoilReq is not null)
+        {
+            StudioSessionRecord? existingStudio = null;
+            try { existingStudio = controller.ActiveSession.ReadStudioSession(); }
+            catch (ContractError) { existingStudio = null; }
+            if (existingStudio is null || existingStudio.FoilReqs.Count == 0)
+                PersistFoilReqVersion(activeFoilReq);
+        }
 
         EvaluateCurrentWingLocally();
         SetUxState(StudioUxState.Candidate);
@@ -880,28 +1106,74 @@ public sealed partial class StudioWorkspaceView : UserControl
             return new StudioCommandOutcome(true, false, "solve", "Stopped active simulation monitor.");
         }
 
+        if (solve.Action == "status")
+        {
+            if (IsLiveRunActive)
+                return new StudioCommandOutcome(true, false, "solve", $"Simulation is running ({RunIterationText.Text}).");
+            if (activeSimReqStep is { Ready: true, Document: { } readyDoc })
+            {
+                string statusMsg = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Simulation setup is ready to confirm ({readyDoc.Scenarios.Count} point(s), {readyDoc.Execution.PressureArm}).");
+                return new StudioCommandOutcome(true, false, "solve", statusMsg, RequestedLens: "Sim");
+            }
+            if (activeSimReqStep is not null)
+            {
+                return new StudioCommandOutcome(
+                    true,
+                    false,
+                    "solve",
+                    $"Simulation setup awaiting {activeSimReqStep.MissingSlot ?? "details"}: {activeSimReqStep.NextQuestion}",
+                    RequestedLens: "Sim");
+            }
+            string headline = latestProofState?.Headline ?? "No simulation configured yet.";
+            return new StudioCommandOutcome(true, false, "solve", $"Simulation status: {headline}.", RequestedLens: "Sim");
+        }
+
         if (solve.Action == "confirm")
             return ConfirmSimReqSetup();
 
         if (controller?.Inspection is null)
             return new StudioCommandOutcome(false, false, "solve", "Open or seed a foil before configuring a simulation.", RefusalCode: "DOC-EMPTY");
 
+        activeEditGrill = null;
+        EditGrillCard.IsVisible = false;
         string rev = $"r{Math.Max(1, controller.CurrentRevisionOrdinal)}";
         string hash = controller.Inspection.Authored.Binding.SurfaceHash ?? new string('0', 64);
-        activeSimReqStep = StudioOrchestrator.StartSimReqGrill(rev, hash);
+        activeSimReqStep = StudioOrchestrator.StartSimReqGrill(rev, hash, solve.PointCount, solve.PressureArm);
         SetUxState(StudioUxState.CfdGrilling);
         return new StudioCommandOutcome(true, false, "solve", activeSimReqStep.NextQuestion ?? "Simulation setup ready for review.", RequestedLens: "Sim");
     }
 
     private StudioCommandOutcome ExecuteFlowCommand(StudioSlashCommand.Flow flow)
     {
-        var mode = flow.Field switch
+        if (flow.Field == "wake")
         {
-            "shear" => StudioFlowFieldMode.WallShear,
-            "vcrit" => StudioFlowFieldMode.SurfaceCp,
-            _ => StudioFlowFieldMode.SurfaceCp
-        };
-        ApplyFieldModeSelection(mode, showSurface: true);
+            FlowViewport.ShowStreamlines = true;
+            FlowViewport.ShowTipVortex = true;
+            syncingControls = true;
+            try
+            {
+                LayerStreamlinesToggle.IsChecked = true;
+                LayerTipVortexToggle.IsChecked = true;
+            }
+            finally
+            {
+                syncingControls = false;
+            }
+        }
+        else
+        {
+            var mode = flow.Field switch
+            {
+                "shear" => StudioFlowFieldMode.WallShear,
+                "vcrit" => StudioFlowFieldMode.CavitationVCrit,
+                "yplus" => StudioFlowFieldMode.YPlusWall,
+                _ => StudioFlowFieldMode.SurfaceCp
+            };
+            ApplyFieldModeSelection(mode, showSurface: true);
+        }
+
         if (flow.SliceEta is { } eta)
             SetSliceEta(eta);
         SetRightSurface(flow.TableView ? StudioRightSurface.Table : StudioRightSurface.Flow3D);
@@ -934,15 +1206,1364 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private StudioCommandOutcome ExecuteCompareCommand(StudioSlashCommand.Compare cmp)
     {
+        if (cmp.BaseRevision is not null && cmp.ComparedRevision is not null)
+        {
+            if (controller?.Inspection is null)
+                return new StudioCommandOutcome(false, false, "compare", "Open or seed a foil before comparing revisions.", RefusalCode: "DOC-EMPTY");
+
+            var revA = controller.ActiveSession.AcceptedByLabel(cmp.BaseRevision);
+            if (revA is null)
+                return new StudioCommandOutcome(false, false, "compare", $"Revision '{cmp.BaseRevision}' was not found in this session.", RefusalCode: "DOC-REFERENCE");
+            var revB = controller.ActiveSession.AcceptedByLabel(cmp.ComparedRevision);
+            if (revB is null)
+                return new StudioCommandOutcome(false, false, "compare", $"Revision '{cmp.ComparedRevision}' was not found in this session.", RefusalCode: "DOC-REFERENCE");
+
+            activeRevisionComparison = ($"r{revA.Value.Ordinal}", revA.Value.Source, $"r{revB.Value.Ordinal}", revB.Value.Source);
+        }
+        else
+        {
+            activeRevisionComparison = null;
+        }
+
         EvaluateCurrentWingLocally();
         RebuildNarrative();
         SetRightSurface(StudioRightSurface.Table);
         return new StudioCommandOutcome(
             true, false, "compare",
-            cmp.BaseRevision is not null && cmp.ComparedRevision is not null
-                ? $"Comparing {cmp.BaseRevision} against {cmp.ComparedRevision}."
+            activeRevisionComparison is { } pair
+                ? $"Comparing {pair.LabelA} against {pair.LabelB}."
                 : "Opened local vs 3D CFD comparison table.",
             RequestedLens: "Table");
+    }
+
+    private async Task<StudioCommandOutcome> ExecuteEditPlanAsync(StudioEditExecutionPlan plan)
+    {
+        if (controller is null || controller.Inspection is null)
+            return new StudioCommandOutcome(false, false, "edit", "Open or seed a foil before editing.", RefusalCode: "DOC-EMPTY");
+
+        if (controller.IsAnalysis)
+            controller.ToggleAnalysis();
+
+        string baseAcceptedId = controller.Inspection.Authored.Binding.AcceptedId
+            ?? controller.ActiveSession.CurrentAcceptedId
+            ?? throw new InvalidOperationException("Accepted revision ID is unavailable.");
+        byte[] baseBytes = controller.ActiveSession.Snapshot().Source;
+        string opId = Guid.NewGuid().ToString("D");
+
+        StudioCommandOutcome stagedOutcome;
+        byte[]? candidateBytes = null;
+        string? candidateHash = null;
+        using (var staging = new AuthoringSession())
+        {
+            staging.Open(baseBytes, Guid.NewGuid().ToString("D"), false);
+            stagedOutcome = StudioEditIntentExtractor.ExecutePlan(staging, plan, opId);
+            if (stagedOutcome.Succeeded && stagedOutcome.MutatedGeometry)
+            {
+                var snap = staging.Snapshot();
+                candidateBytes = snap.Source;
+                candidateHash = snap.SurfaceHash;
+            }
+        }
+
+        if (!stagedOutcome.Succeeded || !stagedOutcome.MutatedGeometry || candidateBytes is null)
+            return stagedOutcome;
+
+        var preview = new CadEditPreview(
+            ProposalId: opId,
+            BaseAcceptedId: baseAcceptedId,
+            Succeeded: true,
+            BaseDriftDetected: false,
+            AcceptAllowed: true,
+            ErrorCode: null,
+            ErrorMessage: null,
+            MaxFeasibleLimitMm: null,
+            RepairDraft: null,
+            CandidateSourceBytes: candidateBytes,
+            CandidateSurfaceHash: candidateHash,
+            CandidateFoilDslVersion: null,
+            BeforeEstimates: controller.Estimates,
+            AfterEstimates: null,
+            ActiveHoldPolicy: null,
+            HoldPolicyOptions: [],
+            DiffRows: [],
+            Disclosures: [],
+            Operations: []);
+
+        CommitOutcome commit;
+        executingStudioMutation = true;
+        try
+        {
+            commit = await controller.AssistantComponent.ApplyCadPreviewAsync(preview);
+            if (commit is not CommitOutcome.Refused)
+                lastStudioCommittedHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? candidateHash;
+        }
+        finally
+        {
+            executingStudioMutation = false;
+        }
+
+        if (commit is CommitOutcome.Refused refused)
+        {
+            return new StudioCommandOutcome(
+                false,
+                false,
+                "edit",
+                SanitizeUserText(refused.Copy),
+                RefusalCode: refused.Code,
+                RepairCommand: stagedOutcome.RepairCommand,
+                RepairLabel: stagedOutcome.RepairLabel);
+        }
+
+        string committedId = commit is CommitOutcome.Committed c
+            ? c.AcceptedId
+            : (controller.Inspection.Authored.Binding.AcceptedId ?? baseAcceptedId);
+        string nextHash = controller.Inspection.Authored.Binding.SurfaceHash ?? candidateHash ?? "";
+        SetUxState(latestFlowBundle is not null ? StudioUxState.Stale : StudioUxState.Candidate);
+        return stagedOutcome with { AcceptedId = committedId, SurfaceHash = nextHash };
+    }
+
+    private async Task<StudioCommandOutcome> HandleEditGrillAnswerAsync(string answerText, Stopwatch sw)
+    {
+        if (activeEditGrill is null)
+            return new StudioCommandOutcome(false, false, "edit-grill", "No comparative refinement question is active.");
+
+        string trimmed = answerText.Trim();
+        if (trimmed.Equals("cancel", StringComparison.OrdinalIgnoreCase))
+        {
+            activeEditGrill = null;
+            EditGrillCard.IsVisible = false;
+            UpdatePromptChrome();
+            const string cancelReceipt = "Cancelled comparative refinement.";
+            AppendStreamEntry("edit-grill", answerText, cancelReceipt);
+            PersistTurnToEnvelope("edit-grill", answerText, cancelReceipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+            OnStatusReported?.Invoke(new StatusReport(cancelReceipt));
+            var cancelOut = new StudioCommandOutcome(true, false, "edit-grill", cancelReceipt);
+            OnCommandExecuted?.Invoke(cancelOut);
+            return cancelOut;
+        }
+
+        var step = StudioEditIntentExtractor.ResolveGrillStep(activeEditGrill, answerText);
+        if (!step.Succeeded)
+        {
+            string err = SanitizeUserText(step.ReceiptLine);
+            AppendStreamEntry("refusal", answerText, err);
+            OnStatusReported?.Invoke(new StatusReport(err, ReportKind.Warning));
+            var fail = new StudioCommandOutcome(false, false, "edit-grill", err, RefusalCode: step.ErrorCode);
+            OnCommandExecuted?.Invoke(fail);
+            return fail;
+        }
+
+        activeEditGrill = step.Session.IsComplete ? null : step.Session;
+        EditGrillCard.IsVisible = activeEditGrill is not null;
+        if (activeEditGrill is not null)
+        {
+            RefreshEditGrillCard();
+            UpdatePromptChrome();
+            string nextReceipt = SanitizeUserText(step.ReceiptLine);
+            AppendStreamEntry("edit-grill", answerText, nextReceipt);
+            PersistTurnToEnvelope("edit-grill", answerText, nextReceipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+            OnStatusReported?.Invoke(new StatusReport(nextReceipt));
+            var nextOut = new StudioCommandOutcome(true, false, "edit-grill", nextReceipt);
+            OnCommandExecuted?.Invoke(nextOut);
+            return nextOut;
+        }
+
+        UpdatePromptChrome();
+        if (step.ReadyPlan is not null)
+        {
+            if (IsGuidedByokReady())
+            {
+                string clarifiedPrompt = $"{step.Session.OriginalPrompt} (clarified targets: {string.Join("; ", step.ReadyPlan.OrderedClauses.Select(c => c.ClauseSummary))})";
+                return await PrepareOpenWingAiCadEditOrFailAsync(
+                    clarifiedPrompt,
+                    offlineEditCommand: step.ReadyPlan.CommandBatchText,
+                    streamPromptDisplay: answerText,
+                    offlineEditPlan: step.ReadyPlan);
+            }
+
+            return FailNaturalLanguageTurn(
+                answerText,
+                OfflineGateCode(),
+                OfflineEditGateMessage(),
+                showCfg: true,
+                repairCommand: step.ReadyPlan.CommandBatchText,
+                repairLabel: "Run offline edit",
+                offlineEditPlan: step.ReadyPlan);
+        }
+
+        var doneOut = new StudioCommandOutcome(true, false, "edit-grill", SanitizeUserText(step.ReceiptLine));
+        OnCommandExecuted?.Invoke(doneOut);
+        return doneOut;
+    }
+
+    private bool IsGuidedByokReady() =>
+        controller is not null && controller.Assistant.IsReadyForGuided;
+
+    private string OfflineGateCode() =>
+        !(controller?.Assistant.HasApiKey ?? false) ? "ASSISTANT-NO-KEY" : "ASSISTANT-EVAL-REQUIRED";
+
+    private string OfflineInitialBriefGateMessage() =>
+        !(controller?.Assistant.HasApiKey ?? false)
+            ? "Assistant key is not configured — initial wing synthesis is assistant-first. Configure an assistant key, or click Run offline preset."
+            : "Assistant model needs a passing eval v3.0 evaluation before initial wing synthesis. Open Settings to run evaluation, or click Run offline preset.";
+
+    private string OfflineEditGateMessage() =>
+        !(controller?.Assistant.HasApiKey ?? false)
+            ? "Assistant key is not configured — free-text refinements are assistant-first. Configure an assistant key, or click Run offline edit."
+            : "Assistant model needs a passing eval v3.0 evaluation before assistant-driven refinements. Open Settings to run evaluation, or click Run offline edit.";
+
+    private CfdWorkbench.Analysis.Notebook.NotebookOrchestrator CreateStudioNotebookOrchestrator() =>
+        new(
+            controller!.Assistant.Service,
+            new CfdWorkbench.Analysis.Notebook.NotebookCandidateRunner(geometryCertificationOnly: true));
+
+    private async Task<StudioCommandOutcome> StartAiInitialBriefDecompAsync(string briefText, string? offlineSeedCommand)
+    {
+        if (controller is null)
+            return FailNaturalLanguageTurn(briefText, "STU-NO-SESSION", "No active workbench session.", showCfg: false);
+
+        var notebookOrchestrator = CreateStudioNotebookOrchestrator();
+        var existingNb = controller.ActiveSession.ReadNotebookSession();
+        AssistantPreviewResult prep;
+        StartStudioBusy(
+            StudioCopy.BusyHeaderPreparingPreview,
+            "Preparing and redacting design-brief request preview\u2026",
+            modelId: null,
+            timeoutSeconds: null,
+            isNetworkCall: false,
+            cts: null);
+        try
+        {
+            prep = await notebookOrchestrator.PrepareDecompPreviewAsync(
+                briefText,
+                existingSession: existingNb,
+                redaction: BuildStudioRedactionContext());
+        }
+        finally
+        {
+            StopStudioBusy();
+        }
+
+        if (!prep.Allowed || prep.Prepared is not { } call)
+        {
+            return FailNaturalLanguageTurn(
+                briefText,
+                prep.BlockCode ?? OfflineGateCode(),
+                prep.Message ?? OfflineInitialBriefGateMessage(),
+                showCfg: true,
+                repairCommand: offlineSeedCommand,
+                repairLabel: "Run offline preset");
+        }
+
+        if (pendingByokConsent is not null)
+            await DeclineByokConsentAsync();
+
+        ShowByokConsentCard(
+            new PendingStudioByokConsent.InitialDecomp(briefText, call, offlineSeedCommand),
+            "Step 1 of 2: Review redacted design-brief decomposition request before sending once.");
+        const string consentReceipt = "Prepared redacted design-brief request. Review byte count and hash below, then confirm Send.";
+        AppendStreamEntry("assistant-consent", briefText, consentReceipt);
+        OnStatusReported?.Invoke(new StatusReport(consentReceipt));
+        var outcome = new StudioCommandOutcome(true, false, "assistant-consent", consentReceipt);
+        OnCommandExecuted?.Invoke(outcome);
+        return outcome;
+    }
+
+    private async Task<StudioCommandOutcome> StartAiCandidateSynthesisFromActiveBriefAsync(string triggerLabel)
+    {
+        if (TryRejectWhileStudioBusy(out string busyMsg))
+            return new StudioCommandOutcome(false, false, "busy", busyMsg, RefusalCode: "STUDIO-BUSY");
+        if (pendingByokConsent is not null)
+            await DeclineByokConsentAsync();
+        if (controller is null)
+            return FailNaturalLanguageTurn(triggerLabel, "STU-NO-SESSION", "No active workbench session.", showCfg: false);
+
+        activeFoilReq ??= DefaultFoilReq2.Value;
+        var req1 = activeFoilReq.ToFoilReq1Document();
+        string offlineSeedCommand = StudioBriefExtractor.BuildSeedCommand(activeFoilReq, acknowledgeFlagged: true);
+
+        // Ensure Envelope.Notebook / in-memory session carries the active requirement version so HandoffNotebookCandidate resolves it!
+        string reqVerId = EnsureNotebookRequirementVersionRecorded(req1);
+        return await PrepareInitialCandidateConsentAsync(triggerLabel, req1, reqVerId, offlineSeedCommand);
+    }
+
+    private string EnsureNotebookRequirementVersionRecorded(CfdWorkbench.Core.Notebook.FoilReqDocument req1)
+    {
+        if (controller is null)
+            throw new InvalidOperationException("No active controller.");
+
+        var existing = controller.ActiveSession.ReadNotebookSession();
+        if (!string.IsNullOrWhiteSpace(activeNotebookReqVersionId) &&
+            existing?.Requirements.Any(r => string.Equals(r.ReqVersionId, activeNotebookReqVersionId, StringComparison.Ordinal)) == true)
+        {
+            // Keep latest resolved FoilReq synced if Stage-1 grilling modified it!
+            var latestReqVer = CfdWorkbench.Core.Notebook.NotebookRecords.CreateRequirementVersion(
+                req1,
+                $"v1.{existing.Requirements.Count}",
+                activeNotebookReqVersionId,
+                createdUtc: DateTimeOffset.UtcNow);
+            if (!string.Equals(latestReqVer.ContentHash, existing.Requirements[^1].ContentHash, StringComparison.Ordinal))
+            {
+                var updated = CfdWorkbench.Core.Notebook.NotebookRecords.FinalizeSession(existing with
+                {
+                    Requirements = [.. existing.Requirements, latestReqVer]
+                });
+                controller.ActiveSession.RecordNotebookSession(updated);
+                activeNotebookReqVersionId = latestReqVer.ReqVersionId;
+            }
+            return activeNotebookReqVersionId!;
+        }
+
+        int nextOrd = (existing?.Requirements.Count ?? 0) + 1;
+        string? parentId = existing?.Requirements.Count > 0 ? existing.Requirements[^1].ReqVersionId : null;
+        var createdVer = CfdWorkbench.Core.Notebook.NotebookRecords.CreateRequirementVersion(
+            req1,
+            $"v1.{nextOrd - 1}",
+            parentId,
+            createdUtc: DateTimeOffset.UtcNow);
+        var nextSession = CfdWorkbench.Core.Notebook.NotebookRecords.FinalizeSession(existing is null
+            ? new CfdWorkbench.Core.Notebook.NotebookSessionRecord(
+                Guid.NewGuid().ToString("D"),
+                CfdWorkbench.Core.Notebook.NotebookRecords.DeterministicSessionTitle(req1),
+                DateTimeOffset.UtcNow,
+                [createdVer],
+                [],
+                [],
+                [],
+                "")
+            : existing with { Requirements = [.. existing.Requirements, createdVer] });
+        controller.ActiveSession.RecordNotebookSession(nextSession);
+        activeNotebookReqVersionId = createdVer.ReqVersionId;
+        return createdVer.ReqVersionId;
+    }
+
+    private async Task<StudioCommandOutcome> PrepareInitialCandidateConsentAsync(
+        string briefLabel,
+        CfdWorkbench.Core.Notebook.FoilReqDocument req1,
+        string reqVersionId,
+        string? offlineSeedCommand)
+    {
+        if (controller is null)
+            return FailNaturalLanguageTurn(briefLabel, "STU-NO-SESSION", "No active workbench session.", showCfg: false);
+
+        var notebookOrchestrator = CreateStudioNotebookOrchestrator();
+        var mySections = controller.AdmittedMySectionIds();
+        AssistantPreviewResult prep;
+        StartStudioBusy(
+            StudioCopy.BusyHeaderPreparingPreview,
+            "Preparing and redacting wing synthesis request preview\u2026",
+            modelId: null,
+            timeoutSeconds: null,
+            isNetworkCall: false,
+            cts: null);
+        try
+        {
+            prep = await notebookOrchestrator.PrepareCandidateDeltaPreviewAsync(
+                req1,
+                refinementPrompt: briefLabel,
+                existingSession: controller.ActiveSession.ReadNotebookSession(),
+                redaction: BuildStudioRedactionContext(),
+                admittedMySectionIds: mySections.Count > 0 ? mySections : null);
+        }
+        finally
+        {
+            StopStudioBusy();
+        }
+
+        if (!prep.Allowed || prep.Prepared is not { } call)
+        {
+            return FailNaturalLanguageTurn(
+                briefLabel,
+                prep.BlockCode ?? OfflineGateCode(),
+                prep.Message ?? OfflineInitialBriefGateMessage(),
+                showCfg: true,
+                repairCommand: offlineSeedCommand,
+                repairLabel: "Run offline preset");
+        }
+
+        if (pendingByokConsent is not null)
+            await DeclineByokConsentAsync();
+
+        ShowByokConsentCard(
+            new PendingStudioByokConsent.InitialCandidate(briefLabel, req1, reqVersionId, 0, call, offlineSeedCommand),
+            "Step 2 of 2: Review redacted candidate wing synthesis request before sending once.");
+        const string consentReceipt = "Prepared redacted candidate synthesis request. Review byte count and hash below, then confirm Send.";
+        AppendStreamEntry("assistant-consent", briefLabel, consentReceipt);
+        OnStatusReported?.Invoke(new StatusReport(consentReceipt));
+        var outcome = new StudioCommandOutcome(true, false, "assistant-consent", consentReceipt);
+        OnCommandExecuted?.Invoke(outcome);
+        return outcome;
+    }
+
+    private static FoilReq2Document MergeFoilReq1IntoFoilReq2(
+        CfdWorkbench.Core.Notebook.FoilReqDocument req1,
+        FoilReqStiffnessBlock? stiffness) => new(
+            Version: FoilReq2Document.CurrentVersion,
+            Brief: req1.Brief,
+            Rider: req1.Rider,
+            Water: req1.Water,
+            Envelope: req1.Envelope,
+            Stiffness: stiffness,
+            References: req1.References,
+            Objectives: req1.Objectives,
+            Maneuvers: req1.Maneuvers,
+            OpenQuestions: req1.OpenQuestions);
+
+    private async Task<StudioCommandOutcome> PrepareOpenWingAiCadEditOrFailAsync(
+        string promptText,
+        string? offlineEditCommand = null,
+        string? streamPromptDisplay = null,
+        string refusalCode = "STU-NL-UNRESOLVED",
+        string fallbackMessage = "Could not prepare assistant geometry edit.",
+        StudioEditExecutionPlan? offlineEditPlan = null)
+    {
+        string displayPrompt = streamPromptDisplay ?? promptText;
+        if (controller is null || controller.Inspection is null)
+            return FailNaturalLanguageTurn(displayPrompt, "DOC-EMPTY", "Open or seed a foil before editing.", showCfg: false);
+
+        SessionView snap;
+        try { snap = controller.ActiveSession.Snapshot(); }
+        catch (ContractError ex)
+        {
+            return FailNaturalLanguageTurn(displayPrompt, ex.Code, ex.Reason ?? ex.Message, showCfg: false);
+        }
+
+        var guideSnap = controller.AssistantComponent.GuideSnapshot();
+        string? liveCtx = guideSnap is null
+            ? null
+            : CfdWorkbench.Desktop.Assistant.AssistantComponent.LiveContext(guideSnap, controller.AssistantComponent.AnalysisReadouts);
+        double[] stationEtas = BuildProfileStations().Select(s => s.Eta).ToArray();
+        var movableEtas = AssistantEditPlanner.MovableChannelEtas(snap.Source);
+        var mySections = controller.AdmittedMySectionIds();
+        var req = GuidedAssistantService.CadEdit(
+            promptText,
+            snap.AcceptedId,
+            admittedMySectionIds: mySections.Count > 0 ? mySections : null,
+            sharedContextText: liveCtx,
+            existingStationEtas: stationEtas.Length > 0 ? stationEtas : null,
+            movableChannelEtas: movableEtas.Count > 0 ? movableEtas : null);
+
+        GuidedPrepared prepared;
+        StartStudioBusy(
+            StudioCopy.BusyHeaderPreparingPreview,
+            "Preparing and redacting geometry-edit request preview\u2026",
+            modelId: null,
+            timeoutSeconds: null,
+            isNetworkCall: false,
+            cts: null);
+        try
+        {
+            prepared = await controller.AssistantComponent.Guided.PrepareAsync(req, BuildStudioRedactionContext());
+        }
+        finally
+        {
+            StopStudioBusy();
+        }
+        if (prepared.Blocked is not null || prepared.Call is not { } call)
+        {
+            return FailNaturalLanguageTurn(
+                displayPrompt,
+                prepared.Blocked?.Code ?? refusalCode,
+                prepared.Blocked?.Message ?? fallbackMessage,
+                showCfg: true,
+                repairCommand: offlineEditCommand,
+                repairLabel: string.IsNullOrWhiteSpace(offlineEditCommand) ? null : "Run offline edit",
+                offlineEditPlan: offlineEditPlan);
+        }
+
+        if (pendingByokConsent is not null)
+            await DeclineByokConsentAsync();
+
+        ShowByokConsentCard(
+            new PendingStudioByokConsent.CadEdit(promptText, snap.AcceptedId, prepared, call, offlineEditCommand, offlineEditPlan),
+            "Review redacted geometry-edit request details before sending once.");
+        const string consentReceipt = "Prepared redacted assistant request. Review byte count and hash below, then confirm Send.";
+        AppendStreamEntry("assistant-consent", displayPrompt, consentReceipt);
+        OnStatusReported?.Invoke(new StatusReport(consentReceipt));
+        var readyOutcome = new StudioCommandOutcome(true, false, "assistant-consent", consentReceipt);
+        OnCommandExecuted?.Invoke(readyOutcome);
+        return readyOutcome;
+    }
+
+    private async Task<StudioCommandOutcome> HandleUnresolvedNaturalLanguageTurnAsync(
+        string promptText,
+        string refusalCode,
+        string fallbackMessage)
+    {
+        if (controller is not null && controller.Inspection is not null && IsGuidedByokReady())
+        {
+            return await PrepareOpenWingAiCadEditOrFailAsync(
+                promptText,
+                offlineEditCommand: null,
+                streamPromptDisplay: promptText,
+                refusalCode: refusalCode,
+                fallbackMessage: fallbackMessage);
+        }
+
+        bool showConfigure = !IsGuidedByokReady() || OnConfigureAssistant is not null;
+        return FailNaturalLanguageTurn(promptText, refusalCode, fallbackMessage, showConfigure);
+    }
+
+    private RedactionContext BuildStudioRedactionContext()
+    {
+        if (controller is null)
+            return RedactionContext.Empty;
+        string[] attributions = [];
+        try
+        {
+            attributions = controller.ActiveSession.Envelope().Setup?.DrcExclusions
+                .Select(e => e.Attribution)
+                .Where(a => !string.IsNullOrWhiteSpace(a))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray() ?? [];
+        }
+        catch (ContractError)
+        {
+        }
+        return RedactionContext.Empty with { DrcAttributions = attributions };
+    }
+
+    private StudioCommandOutcome FailNaturalLanguageTurn(
+        string promptText,
+        string refusalCode,
+        string message,
+        bool showCfg,
+        string? repairCommand = null,
+        string? repairLabel = null,
+        StudioEditExecutionPlan? offlineEditPlan = null)
+    {
+        string cleanMsg = SanitizeUserText(message);
+        AppendStreamEntry(
+            "refusal",
+            promptText,
+            cleanMsg,
+            repairCommand: repairCommand,
+            repairLabel: repairLabel,
+            showConfigureAssistant: showCfg,
+            offlineEditPlan: offlineEditPlan);
+        OnStatusReported?.Invoke(new StatusReport(cleanMsg, ReportKind.Warning));
+        var outcome = new StudioCommandOutcome(
+            false,
+            false,
+            "refusal",
+            cleanMsg,
+            RefusalCode: refusalCode,
+            RepairCommand: repairCommand,
+            RepairLabel: repairLabel);
+        OnCommandExecuted?.Invoke(outcome);
+        return outcome;
+    }
+
+    private void ShowByokConsentCard(PendingStudioByokConsent pending, string summary)
+    {
+        pendingByokConsent = pending;
+        var payload = pending.Call.Payload;
+        string cleanModel = StudioCopy.SanitizeModelDisplay(pending.Call.ResolvedModelId);
+        ByokConsentHeaderText.Text = StudioCopy.ConsentHeaderActionRequired;
+        ByokConsentSummaryText.Text = summary.Contains(cleanModel, StringComparison.OrdinalIgnoreCase)
+            ? summary
+            : $"{summary} Target model: {cleanModel}.";
+        ByokPayloadSizeText.Text = CfdWorkbench.Desktop.Assistant.GuidedCopy.PayloadSize(payload.PromptUtf8Bytes);
+        ByokPayloadHashText.Text = CfdWorkbench.Desktop.Assistant.GuidedCopy.PayloadHash(payload.PayloadSha256);
+        ByokRedactionText.Text = CfdWorkbench.Desktop.Assistant.AssistantCopy.RedactionSummaryLine(payload.Summary);
+        ByokPayloadPreviewBox.Text = "";
+        ByokPayloadPreviewBox.IsVisible = false;
+        ByokInspectPayloadButton.Content = CfdWorkbench.Desktop.Assistant.GuidedCopy.InspectPayload;
+        bool hasOfflineFallback = !string.IsNullOrWhiteSpace(pending.OfflineFallbackCommand);
+        ByokOfflineFallbackButton.IsVisible = hasOfflineFallback;
+        ByokOfflineFallbackButton.Content = pending.OfflineFallbackLabel ?? "Apply offline /edit";
+        ByokConsentCard.IsVisible = true;
+        UpdatePromptChrome();
+        if (IsVisible)
+            Dispatcher.UIThread.Post(() => { if (ByokConsentCard.IsVisible) ByokConsentSendButton.Focus(); }, DispatcherPriority.Loaded);
+    }
+
+    private void StartStudioBusy(
+        string header,
+        string phaseText,
+        string? modelId,
+        int? timeoutSeconds,
+        bool isNetworkCall,
+        CancellationTokenSource? cts)
+    {
+        var clock = Stopwatch.StartNew();
+        string? cleanModel = modelId is null ? null : StudioCopy.SanitizeModelDisplay(modelId);
+        activeBusyOp = new ActiveStudioBusyOperation(header, phaseText, cleanModel, timeoutSeconds, clock, isNetworkCall);
+
+        bool reducedMotion = OsAccessibility.IsReducedMotion();
+        StudioBusyProgressBar.IsIndeterminate = !reducedMotion;
+        if (reducedMotion)
+            StudioBusyProgressBar.Value = 50;
+
+        StudioBusyHeaderText.Text = header;
+        StudioBusyPhaseText.Text = phaseText;
+        StudioBusyDetailText.Text = isNetworkCall && timeoutSeconds is { } tSec
+            ? StudioCopy.FormatBusyNetworkDetail(0.0, tSec)
+            : StudioCopy.FormatBusyLocalDetail(0.0);
+        StudioBusyCancelButton.IsVisible = cts is not null;
+        StudioBusyCard.IsVisible = true;
+        busyHeartbeatTimer.Start();
+        UpdatePromptChrome();
+
+        if (IsVisible)
+        {
+            CliScrollViewer.ScrollToEnd();
+            StudioBusyCard.BringIntoView();
+            JumpTailButton.IsVisible = false;
+        }
+    }
+
+    private void UpdateStudioBusyPhase(
+        string header,
+        string phaseText,
+        string? modelId,
+        int? timeoutSeconds,
+        bool isNetworkCall,
+        bool showCancel)
+    {
+        if (activeBusyOp is not { } existing)
+            return;
+        string? cleanModel = modelId is null ? null : StudioCopy.SanitizeModelDisplay(modelId);
+        activeBusyOp = existing with
+        {
+            Header = header,
+            PhaseText = phaseText,
+            ModelId = cleanModel,
+            TimeoutSeconds = timeoutSeconds,
+            IsNetworkCall = isNetworkCall
+        };
+        StudioBusyHeaderText.Text = header;
+        StudioBusyPhaseText.Text = phaseText;
+        StudioBusyCancelButton.IsVisible = showCancel;
+        RefreshStudioBusyTick();
+    }
+
+    private void RefreshStudioBusyTick()
+    {
+        if (activeBusyOp is not { } busy)
+        {
+            busyHeartbeatTimer.Stop();
+            return;
+        }
+
+        double elapsed = busy.Clock.Elapsed.TotalSeconds;
+        StudioBusyDetailText.Text = busy.IsNetworkCall && busy.TimeoutSeconds is { } tSec
+            ? StudioCopy.FormatBusyNetworkDetail(elapsed, tSec)
+            : StudioCopy.FormatBusyLocalDetail(elapsed);
+        UpdatePromptChrome();
+    }
+
+    private void StopStudioBusy()
+    {
+        busyHeartbeatTimer.Stop();
+        activeBusyOp = null;
+        StudioBusyProgressBar.IsIndeterminate = false;
+        StudioBusyProgressBar.Value = 50;
+        StudioBusyCancelButton.IsVisible = false;
+        StudioBusyCard.IsVisible = false;
+        UpdatePromptChrome();
+    }
+
+    private void CancelActiveStudioBusyOperation()
+    {
+        if (activeBusyCts is { IsCancellationRequested: false } cts)
+        {
+            try
+            {
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+    }
+
+    private void ToggleByokPayloadInspection()
+    {
+        if (pendingByokConsent is null)
+            return;
+        bool nextVisible = !ByokPayloadPreviewBox.IsVisible;
+        ByokPayloadPreviewBox.IsVisible = nextVisible;
+        ByokPayloadPreviewBox.Text = nextVisible ? pendingByokConsent.Call.Payload.CanonicalWirePreview : "";
+        ByokInspectPayloadButton.Content = nextVisible ? "Hide payload" : CfdWorkbench.Desktop.Assistant.GuidedCopy.InspectPayload;
+    }
+
+    private async Task ApplyByokOfflineFallbackAsync()
+    {
+        if (pendingByokConsent is not { } pending || string.IsNullOrWhiteSpace(pending.OfflineFallbackCommand))
+            return;
+
+        string fallbackCommand = pending.OfflineFallbackCommand;
+        var editPlan = pending.OfflineEditPlan;
+        pendingByokConsent = null;
+        ByokPayloadPreviewBox.Text = "";
+        ByokPayloadPreviewBox.IsVisible = false;
+        ByokOfflineFallbackButton.IsVisible = false;
+        ByokConsentCard.IsVisible = false;
+        UpdatePromptChrome();
+
+        if (controller is not null)
+            await controller.Assistant.RecordDeclinedAsync(pending.Call);
+
+        if (editPlan is not null)
+            await ExecuteOfflineEditPlanChipAsync(editPlan);
+        else
+            await ExecuteCommandAsync(fallbackCommand);
+
+        if (IsVisible)
+            CommandInputBox.Focus();
+    }
+
+    private async Task<StudioCommandOutcome> ExecuteOfflineEditPlanChipAsync(StudioEditExecutionPlan plan)
+    {
+        if (TryRejectWhileStudioBusy(out string busyMsg))
+            return new StudioCommandOutcome(false, false, "busy", busyMsg, RefusalCode: "STUDIO-BUSY");
+        if (pendingByokConsent is not null)
+            await DeclineByokConsentAsync();
+
+        var sw = Stopwatch.StartNew();
+        var planOutcome = await ExecuteEditPlanAsync(plan);
+        sw.Stop();
+        string? hashTag = planOutcome.SurfaceHash is { Length: >= 8 } psh && controller is not null
+            ? $"r{Math.Max(1, controller.CurrentRevisionOrdinal)} · {psh[..8]}"
+            : null;
+        string cleanReceipt = SanitizeUserText(planOutcome.ReceiptLine);
+        AppendStreamEntry(
+            planOutcome.Succeeded ? "slash-command" : "refusal",
+            plan.CommandBatchText,
+            cleanReceipt,
+            hashTag,
+            canUndo: planOutcome.Succeeded && planOutcome.MutatedGeometry && (controller?.CanUndo ?? false),
+            repairCommand: planOutcome.RepairCommand,
+            repairLabel: planOutcome.RepairLabel);
+        if (planOutcome.Succeeded)
+        {
+            PersistTurnToEnvelope("slash-command", plan.CommandBatchText, cleanReceipt, sw.Elapsed.TotalMilliseconds, planOutcome.MutatedGeometry);
+            if (planOutcome.MutatedGeometry)
+                SyncFromController();
+            else
+                RefreshAllSurfaces();
+        }
+        OnStatusReported?.Invoke(new StatusReport(cleanReceipt, planOutcome.Succeeded ? ReportKind.Info : ReportKind.Warning));
+        OnCommandExecuted?.Invoke(planOutcome);
+        return planOutcome;
+    }
+
+    private async Task DeclineByokConsentAsync()
+    {
+        if (pendingByokConsent is not { } pending)
+            return;
+        pendingByokConsent = null;
+        ByokPayloadPreviewBox.Text = "";
+        ByokPayloadPreviewBox.IsVisible = false;
+        ByokOfflineFallbackButton.IsVisible = false;
+        ByokConsentCard.IsVisible = false;
+        UpdatePromptChrome();
+
+        if (controller is not null)
+            await controller.Assistant.RecordDeclinedAsync(pending.Call);
+
+        const string msg = "Cancelled assistant request before sending.";
+        AppendStreamEntry("assistant-consent", pending.PromptLabel, msg);
+        OnStatusReported?.Invoke(new StatusReport(msg));
+        if (IsVisible)
+            CommandInputBox.Focus();
+    }
+
+    private async Task ConfirmByokConsentAsync()
+    {
+        if (isSubmittingCommand || pendingByokConsent is not { } pending || controller is null)
+            return;
+
+        isSubmittingCommand = true;
+        pendingByokConsent = null;
+        ByokPayloadPreviewBox.Text = "";
+        ByokPayloadPreviewBox.IsVisible = false;
+        ByokOfflineFallbackButton.IsVisible = false;
+        ByokConsentCard.IsVisible = false;
+
+        string cleanModel = StudioCopy.SanitizeModelDisplay(pending.Call.ResolvedModelId);
+        int timeoutSec = Math.Clamp(
+            pending.Call.SettingsSnapshot.TimeoutSeconds,
+            AssistantSettings.MinTimeoutSeconds,
+            AssistantSettings.MaxTimeoutSeconds);
+        string phaseLabel = pending switch
+        {
+            PendingStudioByokConsent.InitialDecomp => $"Step 1 of 2: Decomposing riding brief with {cleanModel}\u2026",
+            PendingStudioByokConsent.InitialCandidate ic when ic.RepairAttemptIndex > 0 =>
+                $"Step 2 of 2 (adjustment {ic.RepairAttemptIndex}): Synthesizing 3D wing geometry with {cleanModel}\u2026",
+            PendingStudioByokConsent.InitialCandidate => $"Step 2 of 2: Synthesizing 3D wing geometry with {cleanModel}\u2026",
+            PendingStudioByokConsent.CadEdit => $"Requesting geometry refinement from {cleanModel}\u2026",
+            PendingStudioByokConsent.VerdictNarrative => $"Requesting assessment narrative from {cleanModel}\u2026",
+            PendingStudioByokConsent.ExplainQuestion => $"Requesting design explanation from {cleanModel}\u2026",
+            _ => $"Waiting for reply from {cleanModel}\u2026"
+        };
+
+        using var busyCts = new CancellationTokenSource();
+        var busySw = Stopwatch.StartNew();
+        activeBusyCts = busyCts;
+        StartStudioBusy(
+            StudioCopy.BusyHeaderWaitingForModel,
+            phaseLabel,
+            cleanModel,
+            timeoutSec,
+            isNetworkCall: true,
+            cts: busyCts);
+        OnStatusReported?.Invoke(new StatusReport($"Waiting for {cleanModel} \u2014 {phaseLabel}"));
+
+        try
+        {
+            if (pending is PendingStudioByokConsent.InitialDecomp decompPending)
+            {
+                var notebookOrchestrator = CreateStudioNotebookOrchestrator();
+                var decomp = await notebookOrchestrator.ExecuteDecompAsync(
+                    decompPending.Call,
+                    decompPending.Call.Payload.PayloadSha256,
+                    authoringSession: controller.ActiveSession,
+                    rawUserPromptForTurn: decompPending.BriefText,
+                    ct: busyCts.Token);
+
+                if (!decomp.Succeeded || decomp.Document is not { } req1 || decomp.RequirementVersion is not { } reqVer)
+                {
+                    string failMsg = SanitizeUserText(decomp.ErrorMessage ?? "Design-brief decomposition was not admitted.");
+                    AppendStreamEntry(
+                        "refusal",
+                        decompPending.BriefText,
+                        failMsg,
+                        repairCommand: decompPending.OfflineSeedCommand,
+                        repairLabel: "Run offline preset");
+                    OnStatusReported?.Invoke(new StatusReport(failMsg, ReportKind.Warning));
+                    OnCommandExecuted?.Invoke(new StudioCommandOutcome(
+                        false, false, "assistant-decomp", failMsg,
+                        RefusalCode: decomp.ErrorCode ?? "NB-DECOMP-REFUSED",
+                        RepairCommand: decompPending.OfflineSeedCommand,
+                        RepairLabel: "Run offline preset"));
+                    return;
+                }
+
+                var stiffnessExtract = StudioBriefExtractor.ExtractFromPlainText(decompPending.BriefText, activeFoilReq);
+                var mergedStiffness = stiffnessExtract.MatchedAnyField && stiffnessExtract.Document.Stiffness is not null
+                    ? stiffnessExtract.Document.Stiffness
+                    : (activeFoilReq?.Stiffness ?? DefaultFoilReq2.Value.Stiffness);
+                activeFoilReq = MergeFoilReq1IntoFoilReq2(req1, mergedStiffness);
+                activeNotebookReqVersionId = reqVer.ReqVersionId;
+                pendingAiInitialBriefPrompt = decompPending.BriefText;
+                pendingAiOfflineSeedCommand = decompPending.OfflineSeedCommand;
+                stage1History.Clear();
+
+                if (decomp.GrillState is { OpenCount: > 0 })
+                {
+                    pendingAiCandidateAfterStage1 = true;
+                    SetUxState(StudioUxState.Grilling);
+                    RefreshStage1GrillCard();
+                    string grillMsg = SanitizeUserText(
+                        $"Extracted design brief ({decomp.GrillState.OpenCount} clarification question(s) open below before wing synthesis).");
+                    AppendStreamEntry("assistant-decomp", decompPending.BriefText, grillMsg);
+                    OnStatusReported?.Invoke(new StatusReport(grillMsg));
+                    OnCommandExecuted?.Invoke(new StudioCommandOutcome(true, false, "assistant-decomp", grillMsg));
+                    return;
+                }
+
+                pendingAiCandidateAfterStage1 = false;
+                StopStudioBusy();
+                await PrepareInitialCandidateConsentAsync(
+                    decompPending.BriefText,
+                    req1,
+                    reqVer.ReqVersionId,
+                    decompPending.OfflineSeedCommand);
+                return;
+            }
+
+            if (pending is PendingStudioByokConsent.InitialCandidate candPending)
+            {
+                var notebookOrchestrator = CreateStudioNotebookOrchestrator();
+                var mySections = controller.AdmittedMySectionIds();
+                var candOut = await notebookOrchestrator.ExecuteCandidateSynthesisAsync(
+                    candPending.Call,
+                    candPending.Call.Payload.PayloadSha256,
+                    candPending.Req1,
+                    candPending.ReqVersionId,
+                    candPending.RepairAttemptIndex,
+                    authoringSession: controller.ActiveSession,
+                    admittedMySectionIds: mySections.Count > 0 ? mySections : null,
+                    ct: busyCts.Token);
+
+                if (!candOut.Succeeded || candOut.Candidate is not { GeometryStatus: "Certified" } certified)
+                {
+                    string failMsg = SanitizeUserText(candOut.ErrorMessage ?? "Candidate wing synthesis was refused by deterministic geometry checks.");
+                    if (candOut.Candidate is not null &&
+                        candPending.RepairAttemptIndex < CfdWorkbench.Analysis.Notebook.NotebookOrchestrator.MaxRepairAttempts)
+                    {
+                        var repairPrep = await notebookOrchestrator.PrepareRepairPreviewAsync(
+                            candPending.Req1,
+                            candPending.RepairAttemptIndex,
+                            candOut.ErrorCode ?? "GEOM-REFUSED",
+                            candOut.ErrorMessage ?? failMsg,
+                            existingSession: controller.ActiveSession.ReadNotebookSession(),
+                            redaction: BuildStudioRedactionContext(),
+                            admittedMySectionIds: mySections.Count > 0 ? mySections : null,
+                            ct: busyCts.Token);
+                        if (repairPrep.Allowed && repairPrep.Prepared is { } repairCall)
+                        {
+                            StopStudioBusy();
+                            ShowByokConsentCard(
+                                new PendingStudioByokConsent.InitialCandidate(
+                                    candPending.BriefText,
+                                    candPending.Req1,
+                                    candPending.ReqVersionId,
+                                    candPending.RepairAttemptIndex + 1,
+                                    repairCall,
+                                    candPending.OfflineSeedCommand),
+                                "Candidate geometry needed adjustment — review redacted repair request before sending once.");
+                            AppendStreamEntry("refusal", candPending.BriefText, failMsg);
+                            OnStatusReported?.Invoke(new StatusReport(failMsg, ReportKind.Warning));
+                            OnCommandExecuted?.Invoke(new StudioCommandOutcome(
+                                false, false, "assistant-seed", failMsg, RefusalCode: candOut.ErrorCode));
+                            return;
+                        }
+                    }
+
+                    AppendStreamEntry(
+                        "refusal",
+                        candPending.BriefText,
+                        failMsg,
+                        repairCommand: candPending.OfflineSeedCommand,
+                        repairLabel: "Run offline preset");
+                    OnStatusReported?.Invoke(new StatusReport(failMsg, ReportKind.Warning));
+                    OnCommandExecuted?.Invoke(new StudioCommandOutcome(
+                        false, false, "assistant-seed", failMsg,
+                        RefusalCode: candOut.ErrorCode ?? "NB-CANDIDATE-REFUSED",
+                        RepairCommand: candPending.OfflineSeedCommand,
+                        RepairLabel: "Run offline preset"));
+                    return;
+                }
+
+                CfdWorkbench.Core.Notebook.CadHandoffOutcome handoff;
+                executingStudioMutation = true;
+                try
+                {
+                    handoff = controller.CommitStudioNotebookCandidate(certified.CandidateId);
+                    lastStudioCommittedHash = handoff.SeedOutcome.SurfaceHash;
+                }
+                finally
+                {
+                    executingStudioMutation = false;
+                }
+
+                if (activeFoilReq is not null)
+                    PersistFoilReqVersion(activeFoilReq);
+
+                UpdateStudioBusyPhase(
+                    StudioCopy.BusyHeaderEvaluatingLocal,
+                    "Evaluating local 3D hydrodynamics and 1D beam stiffness\u2026",
+                    modelId: null,
+                    timeoutSeconds: null,
+                    isNetworkCall: false,
+                    showCancel: false);
+                await EvaluateCurrentWingLocallyOffThreadAsync();
+                SetUxState(StudioUxState.Candidate);
+
+                var est = controller.Estimates;
+                int revOrd = handoff.SeedOutcome.RevisionOrdinal;
+                string nextHash = handoff.SeedOutcome.SurfaceHash;
+                string? hashTag = nextHash.Length >= 8 ? $"r{revOrd} · {nextHash[..8]}" : null;
+                string receipt = est is not null
+                    ? string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Synthesized initial wing revision r{revOrd} ({est.SpanMeters * 1000.0:0} mm span, {est.AreaSquareMeters * 1e4:0} cm2, AR {est.AspectRatio:0.00}).")
+                    : $"Synthesized initial wing revision r{revOrd}.";
+                string cleanReceipt = SanitizeUserText(receipt);
+                AppendStreamEntry("assistant-seed", candPending.BriefText, cleanReceipt, hashTag, canUndo: controller.CanUndo);
+                PersistTurnToEnvelope("assistant-seed", candPending.BriefText, cleanReceipt, busySw.Elapsed.TotalMilliseconds, mutatedGeometry: true);
+                SyncFromController();
+                OnStatusReported?.Invoke(new StatusReport(cleanReceipt));
+                OnCommandExecuted?.Invoke(new StudioCommandOutcome(
+                    true, true, "assistant-seed", cleanReceipt,
+                    AcceptedId: handoff.SeedOutcome.AcceptedId,
+                    SurfaceHash: nextHash,
+                    RequestedLens: "Foil"));
+                return;
+            }
+            if (pending is PendingStudioByokConsent.CadEdit cad)
+            {
+                string? currentAccepted = controller.Inspection?.Authored.Binding.AcceptedId;
+                if (currentAccepted is null || !string.Equals(currentAccepted, cad.BaseAcceptedId, StringComparison.Ordinal) ||
+                    controller.AssistantComponent.AcceptedSourceOf(cad.BaseAcceptedId) is not { } baseBytes)
+                {
+                    string driftMsg = SanitizeUserText(CfdWorkbench.Desktop.Assistant.AssistantCopy.BaseRevisionDriftNotice);
+                    AppendStreamEntry("refusal", cad.PromptText, driftMsg);
+                    OnStatusReported?.Invoke(new StatusReport(driftMsg, ReportKind.Warning));
+                    OnCommandExecuted?.Invoke(new StudioCommandOutcome(false, false, "assistant-edit", driftMsg, RefusalCode: "AI-BASE-DRIFT"));
+                    return;
+                }
+
+                var edit = await controller.AssistantComponent.Guided.SendCadEditAsync(
+                    cad.Prepared,
+                    cad.Call.Payload.PayloadSha256,
+                    baseBytes,
+                    cad.BaseAcceptedId,
+                    ct: busyCts.Token);
+
+                if (edit.Preview is not { Succeeded: true } preview)
+                {
+                    string failMsg = SanitizeUserText(
+                        edit.Preview?.ErrorMessage ?? edit.Outcome.Message ?? "Assistant geometry proposal was not admitted. Nothing changed.");
+                    string? failCode = edit.Preview?.ErrorCode ?? edit.Outcome.Code;
+                    AppendStreamEntry("refusal", cad.PromptText, failMsg);
+                    OnStatusReported?.Invoke(new StatusReport(failMsg, ReportKind.Warning));
+                    OnCommandExecuted?.Invoke(new StudioCommandOutcome(false, false, "assistant-edit", failMsg, RefusalCode: failCode));
+                    return;
+                }
+
+                CommitOutcome commit;
+                executingStudioMutation = true;
+                try
+                {
+                    commit = await controller.AssistantComponent.ApplyCadPreviewAsync(preview);
+                    if (commit is not CommitOutcome.Refused)
+                        lastStudioCommittedHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? preview.CandidateSurfaceHash;
+                }
+                finally
+                {
+                    executingStudioMutation = false;
+                }
+
+                if (commit is CommitOutcome.Refused refused)
+                {
+                    string refMsg = SanitizeUserText(refused.Copy);
+                    AppendStreamEntry("refusal", cad.PromptText, refMsg);
+                    OnStatusReported?.Invoke(new StatusReport(refMsg, ReportKind.Warning));
+                    OnCommandExecuted?.Invoke(new StudioCommandOutcome(false, false, "assistant-edit", refMsg, RefusalCode: refused.Code));
+                    return;
+                }
+
+                string nextHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? preview.CandidateSurfaceHash ?? "";
+                string? hashTag = nextHash.Length >= 8
+                    ? $"r{Math.Max(1, controller.CurrentRevisionOrdinal)} · {nextHash[..8]}"
+                    : null;
+                string opSummary = string.Join(", ", preview.Operations.Select(op => op.Kind.ToString()));
+                string receipt = SanitizeUserText($"Applied assistant geometry edit ({preview.Operations.Count} change(s): {opSummary}).");
+                AppendStreamEntry("assistant-edit", cad.PromptText, receipt, hashTag, canUndo: controller.CanUndo);
+                PersistTurnToEnvelope("assistant-edit", cad.PromptText, receipt, busySw.Elapsed.TotalMilliseconds, mutatedGeometry: true);
+                SyncFromController();
+                OnStatusReported?.Invoke(new StatusReport(receipt));
+                OnCommandExecuted?.Invoke(new StudioCommandOutcome(
+                    true, true, "assistant-edit", receipt,
+                    AcceptedId: controller.Inspection?.Authored.Binding.AcceptedId,
+                    SurfaceHash: nextHash));
+                return;
+            }
+
+            if (pending is PendingStudioByokConsent.VerdictNarrative verdict)
+            {
+                var orchestrator = new StudioOrchestrator(controller.AssistantComponent.Guided);
+                var reply = await orchestrator.SendNarrativeAsync(
+                    verdict.Prepared,
+                    verdict.Call.Payload.PayloadSha256,
+                    verdict.Ledger,
+                    cancellation: busyCts.Token);
+                if (string.Equals(reply.Mode, "assistant", StringComparison.Ordinal))
+                {
+                    string cleanProse = SanitizeUserText(reply.Text);
+                    string curHash = latestLocalEval?.SurfaceHash ?? "";
+                    assistantVerdictOverride = (curHash, cleanProse);
+                    if (latestNarrative is not null)
+                        latestNarrative = latestNarrative with { QualitativeAndQuantitativeSummary = cleanProse };
+                    RefreshVerdictSurface();
+                    const string vMsg = "Updated assessment summary with grounded assistant explanation.";
+                    AppendStreamEntry("assistant-verdict", verdict.PromptLabel, vMsg);
+                    OnStatusReported?.Invoke(new StatusReport(vMsg));
+                    OnCommandExecuted?.Invoke(new StudioCommandOutcome(true, false, "verdict", vMsg, RequestedLens: "Verdict"));
+                }
+                else
+                {
+                    const string withheldMsg = "Assistant narrative reply was withheld or unavailable; kept deterministic assessment.";
+                    AppendStreamEntry("refusal", verdict.PromptLabel, withheldMsg);
+                    OnStatusReported?.Invoke(new StatusReport(withheldMsg, ReportKind.Warning));
+                    OnCommandExecuted?.Invoke(new StudioCommandOutcome(false, false, "verdict", withheldMsg, RefusalCode: reply.ErrorCode ?? "AI-WITHHELD"));
+                }
+            }
+
+            if (pending is PendingStudioByokConsent.ExplainQuestion explainPending)
+            {
+                var orchestrator = new StudioOrchestrator(controller.AssistantComponent.Guided);
+                var reply = await orchestrator.SendExplainAsync(
+                    explainPending.Prepared,
+                    explainPending.Call.Payload.PayloadSha256,
+                    cancellation: busyCts.Token);
+                string curHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? "";
+                string? hashTag = curHash.Length >= 8
+                    ? $"r{Math.Max(1, controller.CurrentRevisionOrdinal)} · {curHash[..8]}"
+                    : null;
+
+                if (string.Equals(reply.Mode, "assistant", StringComparison.Ordinal))
+                {
+                    string cleanProse = SanitizeUserText(reply.Text);
+                    AppendStreamEntry("assistant-explain", explainPending.PromptLabel, cleanProse, hashTag);
+                    PersistTurnToEnvelope("assistant-explain", explainPending.PromptLabel, cleanProse, busySw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+                    OnStatusReported?.Invoke(new StatusReport("Answered design question with grounded assistant explanation."));
+                    OnCommandExecuted?.Invoke(new StudioCommandOutcome(
+                        true,
+                        false,
+                        "explain",
+                        cleanProse,
+                        AcceptedId: controller.Inspection?.Authored.Binding.AcceptedId,
+                        SurfaceHash: curHash));
+                }
+                else
+                {
+                    string fallbackProse = SanitizeUserText(
+                        "Assistant reply was withheld or unavailable; showing deterministic design rationale:\n" +
+                        explainPending.Report.ExplanationText);
+                    AppendStreamEntry("explain-offline", explainPending.PromptLabel, fallbackProse, hashTag);
+                    PersistTurnToEnvelope("explain-offline", explainPending.PromptLabel, fallbackProse, busySw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+                    OnStatusReported?.Invoke(new StatusReport("Assistant reply withheld; showed deterministic design rationale.", ReportKind.Warning));
+                    OnCommandExecuted?.Invoke(new StudioCommandOutcome(
+                        true,
+                        false,
+                        "explain-offline",
+                        fallbackProse,
+                        AcceptedId: controller.Inspection?.Authored.Binding.AcceptedId,
+                        SurfaceHash: curHash));
+                }
+            }
+        }
+        catch (OperationCanceledException) when (busyCts.IsCancellationRequested)
+        {
+            string cancelMsg = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Cancelled assistant request to {cleanModel} after {busySw.Elapsed.TotalSeconds:0.0} s. Nothing changed.");
+            AppendStreamEntry("assistant-consent", pending.PromptLabel, cancelMsg);
+            OnStatusReported?.Invoke(new StatusReport(cancelMsg));
+            OnCommandExecuted?.Invoke(new StudioCommandOutcome(
+                false,
+                false,
+                "cancelled",
+                cancelMsg,
+                RefusalCode: "ASSISTANT-CANCELLED"));
+        }
+        finally
+        {
+            activeBusyCts = null;
+            isSubmittingCommand = false;
+            StopStudioBusy();
+            UpdatePromptChrome();
+            if (IsVisible)
+            {
+                if (ByokConsentCard.IsVisible)
+                {
+                    CliScrollViewer.ScrollToEnd();
+                    ByokConsentCard.BringIntoView();
+                    JumpTailButton.IsVisible = false;
+                    ByokConsentSendButton.Focus();
+                }
+                else
+                {
+                    CommandInputBox.Focus();
+                }
+            }
+        }
+    }
+
+    private static string StripNaturalExplainPrefix(string prompt)
+    {
+        string trimmed = (prompt ?? "").Trim();
+        if (trimmed.StartsWith("explain ", StringComparison.OrdinalIgnoreCase))
+        {
+            string rest = trimmed[8..].Trim();
+            return rest.Length > 0 ? rest : "overview";
+        }
+        return trimmed.Length > 0 ? trimmed : "overview";
+    }
+
+    private static string BuildOfflineExplainCommand(string topic)
+    {
+        string t = (topic ?? "").Trim();
+        if (string.IsNullOrEmpty(t) || string.Equals(t, "overview", StringComparison.OrdinalIgnoreCase))
+            return "/explain --offline";
+        string escaped = t.Replace("\"", "", StringComparison.Ordinal);
+        return escaped.Contains(' ')
+            ? $"/explain \"{escaped}\" --offline"
+            : $"/explain {escaped} --offline";
+    }
+
+    private async Task<StudioCommandOutcome> ExecuteExplainSlashCommandAsync(
+        StudioSlashCommand.Explain explain,
+        string displayCommand,
+        Stopwatch sw)
+    {
+        if (controller is null || controller.Inspection is null)
+        {
+            const string emptyMsg = "Open or seed a hydrofoil before running /explain.";
+            var emptyFail = new StudioCommandOutcome(false, false, "explain", emptyMsg, RefusalCode: "DOC-EMPTY");
+            AppendStreamEntry("refusal", displayCommand, emptyMsg);
+            OnStatusReported?.Invoke(new StatusReport(emptyMsg, ReportKind.Warning));
+            OnCommandExecuted?.Invoke(emptyFail);
+            return emptyFail;
+        }
+
+        EvaluateCurrentWingLocally();
+        var snap = controller.ActiveSession.Snapshot();
+        string revLabel = $"r{Math.Max(1, controller.CurrentRevisionOrdinal)}";
+        var report = StudioExplainBuilder.BuildFromBytes(
+            snap.Source,
+            explain.Topic,
+            activeFoilReq,
+            revLabel);
+
+        if (!explain.ForceOffline && IsGuidedByokReady())
+        {
+            var flow = ActiveFreshFlowBundle();
+            var ledger = StudioOrchestrator.BuildExplainLedger(report, latestLocalEval, flow, latestProofState);
+            var orchestrator = new StudioOrchestrator(controller.AssistantComponent.Guided);
+            StudioExplainPrepared prepared;
+            StartStudioBusy(
+                StudioCopy.BusyHeaderPreparingPreview,
+                "Preparing and redacting design explanation preview\u2026",
+                modelId: null,
+                timeoutSeconds: null,
+                isNetworkCall: false,
+                cts: null);
+            try
+            {
+                prepared = await orchestrator.PrepareExplainAsync(
+                    report,
+                    ledger,
+                    redaction: BuildStudioRedactionContext());
+            }
+            finally
+            {
+                StopStudioBusy();
+            }
+
+            if (prepared.Guided?.Call is { } call)
+            {
+                if (pendingByokConsent is not null)
+                    await DeclineByokConsentAsync();
+
+                string offlineCmd = BuildOfflineExplainCommand(explain.Topic);
+                ShowByokConsentCard(
+                    new PendingStudioByokConsent.ExplainQuestion(displayCommand, report, prepared, call, offlineCmd),
+                    "Review redacted design explanation request before sending once.");
+                const string consentMsg = "Prepared redacted design explanation request. Confirm Send or click Show offline /explain.";
+                AppendStreamEntry("assistant-consent", displayCommand, consentMsg);
+                OnStatusReported?.Invoke(new StatusReport(consentMsg));
+                var consentOut = new StudioCommandOutcome(
+                    true,
+                    false,
+                    "explain",
+                    consentMsg,
+                    AcceptedId: snap.AcceptedId,
+                    SurfaceHash: snap.SurfaceHash);
+                OnCommandExecuted?.Invoke(consentOut);
+                return consentOut;
+            }
+        }
+
+        sw.Stop();
+        string kind = explain.ForceOffline ? "explain-offline" : "explain";
+        bool v2LockedNotice = !explain.ForceOffline && controller.Assistant.HasApiKey && !IsGuidedByokReady();
+        string explanationText = report.ExplanationText;
+        if (v2LockedNotice)
+        {
+            explanationText += "\n(Assistant model needs a passing eval v3.0 receipt in Assistant settings for assistant-synthesized explanations; showing deterministic local rationale.)";
+        }
+
+        string cleanText = SanitizeUserText(explanationText);
+        string? hashTag = snap.SurfaceHash is { Length: >= 8 } sh ? $"{revLabel} · {sh[..8]}" : null;
+        AppendStreamEntry(
+            kind,
+            displayCommand,
+            cleanText,
+            hashTag,
+            showConfigureAssistant: v2LockedNotice);
+        PersistTurnToEnvelope(kind, displayCommand, cleanText, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+        OnStatusReported?.Invoke(new StatusReport($"Explained {report.Headline.ToLowerInvariant()}."));
+        var outcome = new StudioCommandOutcome(
+            true,
+            false,
+            kind,
+            cleanText,
+            AcceptedId: snap.AcceptedId,
+            SurfaceHash: snap.SurfaceHash);
+        OnCommandExecuted?.Invoke(outcome);
+        return outcome;
+    }
+
+    private async Task<StudioCommandOutcome> StartVerdictAssistantRewriteAsync(string commandLabel)
+    {
+        if (TryRejectWhileStudioBusy(out string busyMsg))
+            return new StudioCommandOutcome(false, false, "busy", busyMsg, RefusalCode: "STUDIO-BUSY");
+        if (pendingByokConsent is not null)
+            await DeclineByokConsentAsync();
+        if (controller is null || controller.Inspection is null)
+            return FailNaturalLanguageTurn(commandLabel, "DOC-EMPTY", "Open or seed a hydrofoil before requesting an assistant explanation.", showCfg: false);
+        if (!controller.Assistant.HasApiKey)
+            return FailNaturalLanguageTurn(commandLabel, "ASSISTANT-NO-KEY", "Configure an assistant key to request an optional narrative rewrite.", showCfg: true);
+
+        EvaluateCurrentWingLocally();
+        if (latestLocalEval is null)
+            return FailNaturalLanguageTurn(commandLabel, "STU-NO-EVAL", "Local wing evaluation is unavailable.", showCfg: false);
+
+        string revLabel = $"r{Math.Max(1, controller.CurrentRevisionOrdinal)}";
+        var flow = ActiveFreshFlowBundle();
+        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, activeFoilReq, revLabel);
+        var ledger = StudioOrchestrator.BuildLedger(latestLocalEval, flow, latestProofState);
+        var orchestrator = new StudioOrchestrator(controller.AssistantComponent.Guided);
+        StudioNarrativePrepared prepared;
+        StartStudioBusy(
+            StudioCopy.BusyHeaderPreparingPreview,
+            "Preparing and redacting assessment narrative preview\u2026",
+            modelId: null,
+            timeoutSeconds: null,
+            isNetworkCall: false,
+            cts: null);
+        try
+        {
+            prepared = await orchestrator.PrepareNarrativeAsync(input, ledger, redaction: BuildStudioRedactionContext());
+        }
+        finally
+        {
+            StopStudioBusy();
+        }
+
+        if (prepared.Guided?.Call is not { } call)
+        {
+            string blockMsg = prepared.Guided?.Blocked?.Message ?? "Assistant model is not evaluated or eligible yet.";
+            string blockCode = prepared.Guided?.Blocked?.Code ?? "ASSISTANT-LOCKED";
+            return FailNaturalLanguageTurn(commandLabel, blockCode, blockMsg, showCfg: true);
+        }
+
+        ShowByokConsentCard(
+            new PendingStudioByokConsent.VerdictNarrative(commandLabel, input, ledger, prepared, call),
+            "Review redacted assessment summary request before sending once.");
+        const string msg = "Prepared redacted verdict explanation request. Confirm Send in the left stream.";
+        AppendStreamEntry("assistant-consent", commandLabel, msg);
+        OnStatusReported?.Invoke(new StatusReport(msg));
+        var outcome = new StudioCommandOutcome(true, false, "verdict", msg, RequestedLens: "Verdict");
+        OnCommandExecuted?.Invoke(outcome);
+        return outcome;
+    }
+
+    private async Task<StudioCommandOutcome> HandleStage1CustomAnswerAsync(string text, Stopwatch sw)
+    {
+        var outcome = HandleStage1CustomAnswer(text, sw);
+        if (outcome.Succeeded &&
+            pendingAiCandidateAfterStage1 &&
+            IsGuidedByokReady() &&
+            activeFoilReq is not null &&
+            StudioOrchestrator.NextFoilReqQuestion(activeFoilReq, stage1History) is null)
+        {
+            pendingAiCandidateAfterStage1 = false;
+            SetUxState(controller?.Inspection is not null ? StudioUxState.Candidate : StudioUxState.Empty);
+            string reqVerId = EnsureNotebookRequirementVersionRecorded(activeFoilReq.ToFoilReq1Document());
+            return await PrepareInitialCandidateConsentAsync(
+                pendingAiInitialBriefPrompt ?? "Synthesize initial wing",
+                activeFoilReq.ToFoilReq1Document(),
+                reqVerId,
+                pendingAiOfflineSeedCommand);
+        }
+        return outcome;
     }
 
     private StudioCommandOutcome HandleStage1CustomAnswer(string text, Stopwatch sw)
@@ -970,10 +2591,24 @@ public sealed partial class StudioWorkspaceView : UserControl
             }
             else
             {
-                activeFoilReq = StudioOrchestrator.ResolveFoilReqQuestion(activeFoilReq, nextQ.QuestionId, null, text);
-                stage1History.Add(new GrillResolution(nextQ.QuestionId, "answer", null, text, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
-                RefreshStage1GrillCard();
-                PersistFoilReqVersion(activeFoilReq);
+                try
+                {
+                    var resolved = StudioOrchestrator.ResolveFoilReqQuestion(activeFoilReq, nextQ.QuestionId, null, text);
+                    var extracted = StudioBriefExtractor.ExtractFromPlainText(text, resolved);
+                    activeFoilReq = extracted.MatchedAnyField ? extracted.Document : resolved;
+                    stage1History.Add(new GrillResolution(nextQ.QuestionId, "answer", null, text, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
+                    RefreshStage1GrillCard();
+                    PersistFoilReqVersion(activeFoilReq);
+                }
+                catch (ContractError ex)
+                {
+                    string refusalMsg = SanitizeUserText(ex.Reason ?? ex.Message);
+                    AppendStreamEntry("refusal", text, refusalMsg);
+                    OnStatusReported?.Invoke(new StatusReport(refusalMsg, ReportKind.Warning));
+                    var fail = new StudioCommandOutcome(false, false, "grill", refusalMsg, RefusalCode: ex.Code);
+                    OnCommandExecuted?.Invoke(fail);
+                    return fail;
+                }
             }
         }
 
@@ -1064,6 +2699,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                 {
                     if (Volatile.Read(ref localEvalGeneration) != gen) return;
                     if (!string.Equals(controller?.Inspection?.Authored.Binding.SurfaceHash, expectedSurfaceHash, StringComparison.Ordinal)) return;
+                    if (localEvalCache.Count >= 64)
+                        localEvalCache.Clear();
                     localEvalCache[expectedSurfaceHash] = eval;
                     latestLocalEval = eval;
                     if (eval.Stiffness is not null)
@@ -1077,6 +2714,53 @@ public sealed partial class StudioWorkspaceView : UserControl
                 // Keep UI responsive; explicit Re-evaluate surfaces any contract error.
             }
         });
+    }
+
+    private async Task EvaluateCurrentWingLocallyOffThreadAsync()
+    {
+        if (controller?.Inspection is null)
+        {
+            latestLocalEval = null;
+            latestNarrative = null;
+            return;
+        }
+
+        string surfaceHash = controller.Inspection.Authored.Binding.SurfaceHash ?? "";
+        if (localEvalCache.TryGetValue(surfaceHash, out var cached))
+        {
+            latestLocalEval = cached;
+            if (cached.Stiffness is not null)
+                FlowViewport.StiffnessGhost = cached.Stiffness;
+            RebuildNarrative();
+            return;
+        }
+
+        try
+        {
+            var snap = controller.ActiveSession.Snapshot();
+            var brief = activeFoilReq;
+            var eval = await Task.Run(() =>
+            {
+                var req = new StudioLocalRequest(snap.Source, snap.AcceptedId, 12.86, 2.5, 1026.02)
+                {
+                    FoilReq = brief,
+                    DepthRefMeters = 0.45,
+                    WaterTempC = 15.0
+                };
+                return StudioOrchestrator.EvaluateLocal(req);
+            });
+            if (localEvalCache.Count >= 64)
+                localEvalCache.Clear();
+            localEvalCache[eval.SurfaceHash] = eval;
+            latestLocalEval = eval;
+            if (eval.Stiffness is not null)
+                FlowViewport.StiffnessGhost = eval.Stiffness;
+            RebuildNarrative();
+        }
+        catch (ContractError ex)
+        {
+            SetUxState(StudioUxState.Error, ex.Reason ?? ex.Message);
+        }
     }
 
     private void EvaluateCurrentWingLocally()
@@ -1111,6 +2795,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                 WaterTempC = 15.0
             };
             latestLocalEval = StudioOrchestrator.EvaluateLocal(req);
+            if (localEvalCache.Count >= 64)
+                localEvalCache.Clear();
             localEvalCache[latestLocalEval.SurfaceHash] = latestLocalEval;
             if (latestLocalEval.Stiffness is not null)
                 FlowViewport.StiffnessGhost = latestLocalEval.Stiffness;
@@ -1131,9 +2817,18 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
 
         string revLabel = $"r{Math.Max(1, controller?.CurrentRevisionOrdinal ?? 1)}";
-        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, latestFlowBundle, activeFoilReq, revLabel);
-        latestNarrative = StudioNarrativeBuilder.BuildNarrative(input);
+        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, ActiveFreshFlowBundle(), activeFoilReq, revLabel);
+        var built = StudioNarrativeBuilder.BuildNarrative(input);
+        if (assistantVerdictOverride is { } over &&
+            string.Equals(over.SurfaceHash, latestLocalEval.SurfaceHash, StringComparison.Ordinal))
+        {
+            built = built with { QualitativeAndQuantitativeSummary = over.Summary };
+        }
+        latestNarrative = built;
     }
+
+    private FlowArtifactBundle? ActiveFreshFlowBundle() =>
+        latestFlowBundle is not null && !FlowViewport.IsFlowStale ? latestFlowBundle : null;
 
     // ---------------------------------------------------------------- Envelope.Studio persistence
 
@@ -1147,12 +2842,16 @@ public sealed partial class StudioWorkspaceView : UserControl
             var existing = session.ReadStudioSession();
             var now = DateTimeOffset.UtcNow;
 
+            string persistedSummary = Encoding.UTF8.GetByteCount(receipt) > 960
+                ? PromptRedactor.TruncateUtf8RuneSafe(receipt, 960, "…").Text
+                : receipt;
+
             var turn = StudioRecords.CreateTurn(
                 kind: kind,
                 body: body,
                 acceptedId: snap.AcceptedId,
                 surfaceHash: snap.SurfaceHash,
-                receiptSummary: receipt,
+                receiptSummary: persistedSummary,
                 wallTimeMs: wallTimeMs);
 
             var turns = (existing?.Turns ?? []).ToList();
@@ -1207,6 +2906,9 @@ public sealed partial class StudioWorkspaceView : UserControl
             var existing = session.ReadStudioSession();
             var reqs = (existing?.FoilReqs ?? []).ToList();
             if (reqs.Count >= StudioRecords.MaxSpecs) return;
+            string docHash = FoilReq2Serializer.ComputeContentHash(doc);
+            if (reqs.Count > 0 && string.Equals(reqs[^1].ContentHash, docHash, StringComparison.Ordinal))
+                return;
             string? parent = reqs.Count > 0 ? reqs[^1].ReqVersionId : null;
             var ver = StudioRecords.CreateFoilReqVersion(doc, $"v{reqs.Count + 1}", parent);
             reqs.Add(ver);
@@ -1292,6 +2994,9 @@ public sealed partial class StudioWorkspaceView : UserControl
         TerminalStatusText.Text = StudioCopy.TerminalStatusIdle;
         JumpTailButton.Content = StudioCopy.JumpToActivePrompt;
         RunCommandButton.Content = StudioCopy.RunPromptAction;
+        ByokConsentHeaderText.Text = StudioCopy.ConsentHeaderActionRequired;
+        StudioBusyHeaderText.Text = StudioCopy.BusyHeaderWaitingForModel;
+        StudioBusyCancelButton.Content = StudioCopy.BusyCancelAction;
     }
 
     private void WireInteractions()
@@ -1316,6 +3021,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             SetUxState(controller?.Inspection is not null ? StudioUxState.Candidate : StudioUxState.Empty);
             RefreshAllSurfaces();
         };
+        ConfigureOfflineButton.Click += (_, _) => OnConfigureAssistant?.Invoke();
         DismissOfflineButton.Click += (_, _) =>
         {
             offlineDismissed = true;
@@ -1323,20 +3029,72 @@ public sealed partial class StudioWorkspaceView : UserControl
         };
         StopRunButton.Click += (_, _) => StopLiveStream();
 
-        StarterSeedRaceButton.Click += async (_, _) => await ExecuteCommandAsync("/seed wingfoil-race");
-        StarterSeedSurfButton.Click += async (_, _) => await ExecuteCommandAsync("/seed surf");
-        StarterGrillButton.Click += async (_, _) => await ExecuteCommandAsync("/grill");
+        StarterSeedRaceButton.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync("/seed wingfoil-race");
+        StarterSeedSurfButton.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync("/seed surf --acknowledge-flagged");
+        StarterGrillButton.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync("/grill");
 
         Stage1SeedFromBriefButton.Click += async (_, _) =>
         {
-            string purpose = activeFoilReq?.Brief.Discipline.Replace('_', '-') ?? "wingfoil-race";
-            await ExecuteCommandAsync($"/seed {purpose}");
+            if (TryRejectWhileStudioBusy(out _))
+                return;
+            pendingAiCandidateAfterStage1 = false;
+            if (IsGuidedByokReady())
+            {
+                SetUxState(controller?.Inspection is not null ? StudioUxState.Candidate : StudioUxState.Empty);
+                await StartAiCandidateSynthesisFromActiveBriefAsync("Seed wing from brief");
+                return;
+            }
+
+            string seedCommand = StudioBriefExtractor.BuildSeedCommand(activeFoilReq ?? DefaultFoilReq2.Value, acknowledgeFlagged: true);
+            await ExecuteUiSecondaryCommandAsync(seedCommand);
         };
         Stage1DismissButton.Click += (_, _) => SetUxState(controller?.Inspection is not null ? StudioUxState.Candidate : StudioUxState.Empty);
 
         Stage2QuickAnswerButton.Click += async (_, _) =>
-            await ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C");
-        Stage2ConfirmRunButton.Click += (_, _) => _ = ConfirmSimReqSetup();
+            await ExecuteUiSecondaryCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C");
+        Stage2ConfirmRunButton.Click += (_, _) =>
+        {
+            if (TryRejectWhileStudioBusy(out _))
+                return;
+            _ = ConfirmSimReqSetup();
+        };
+
+        EditGrillCancelButton.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync("cancel");
+
+        StudioBusyCancelButton.Click += (_, _) => CancelActiveStudioBusyOperation();
+        AddHandler(
+            InputElement.KeyDownEvent,
+            (_, args) =>
+            {
+                if (args.Key == Key.Escape && !args.Handled && activeBusyCts is not null)
+                {
+                    args.Handled = true;
+                    CancelActiveStudioBusyOperation();
+                }
+            },
+            Avalonia.Interactivity.RoutingStrategies.Tunnel);
+
+        ByokConsentSendButton.Click += async (_, _) => await ConfirmByokConsentAsync();
+        ByokConsentSendButton.KeyDown += async (_, args) =>
+        {
+            if (args.Key is Key.Enter or Key.Return && !args.Handled)
+            {
+                args.Handled = true;
+                await ConfirmByokConsentAsync();
+            }
+        };
+        ByokInspectPayloadButton.Click += (_, _) => ToggleByokPayloadInspection();
+        ByokOfflineFallbackButton.Click += async (_, _) => await ApplyByokOfflineFallbackAsync();
+        ByokConsentCancelButton.Click += async (_, _) => await DeclineByokConsentAsync();
+        ByokConsentCard.KeyDown += async (_, args) =>
+        {
+            if (args.Key == Key.Escape)
+            {
+                args.Handled = true;
+                await DeclineByokConsentAsync();
+            }
+        };
+        VerdictAssistantRewriteButton.Click += async (_, _) => await StartVerdictAssistantRewriteAsync("/verdict --assistant");
 
         CommandInputBox.PropertyChanged += (_, args) =>
         {
@@ -1348,6 +3106,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         CommandInputBox.GotFocus += (_, _) => UpdatePromptChrome();
         CommandInputBox.LostFocus += (_, _) => UpdatePromptChrome();
         CommandInputBox.AddHandler(InputElement.KeyDownEvent, OnCommandInputKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        CommandInputBox.AddHandler(InputElement.TextInputEvent, OnCommandInputTextInput, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         CommandInputBox.KeyBindings.Add(new KeyBinding
         {
             Gesture = new KeyGesture(Key.Z, KeyModifiers.Control),
@@ -1415,6 +3174,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 RefreshTableSurface();
         };
         FlowViewport.OnCameraPresetChanged = UpdateCameraPresetButtons;
+        FlowViewport.OnCameraViewChanged = () => UpdateCameraPresetButtons(FlowViewport.CameraPreset);
         FlowViewport.OnRenderFailed = ex => SetUxState(StudioUxState.Error, StudioCopy.ErrorViewportCaption);
         FlowViewport.OnHotspotSelected = pin =>
         {
@@ -1428,6 +3188,8 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private void OnCommandInputTextUpdated()
     {
+        if (!string.IsNullOrEmpty(CommandInputBox.Text))
+            showingEmptyPromptNotice = false;
         if (!applyingHistoryNavigation)
             terminalHistory.NotifyUserEdited();
         UpdateSlashPalette(CommandInputBox.Text);
@@ -1463,8 +3225,19 @@ public sealed partial class StudioWorkspaceView : UserControl
     {
         bool hasWing = controller?.Inspection is not null;
         string revBase = hasWing ? $"r{Math.Max(1, controller!.CurrentRevisionOrdinal)}" : "new";
-        bool isGrilling = UxState is StudioUxState.Grilling or StudioUxState.CfdGrilling;
-        PromptPrefixText.Text = isGrilling ? $"{revBase} ? \u276F" : $"{revBase} \u276F";
+        if (activeBusyOp is not null)
+        {
+            PromptPrefixText.Text = $"{revBase} \u2026 \u276F";
+            RunCommandButton.IsEnabled = false;
+            RunCommandButton.Content = StudioCopy.WaitingPromptAction;
+        }
+        else
+        {
+            bool isGrilling = activeEditGrill is not null || pendingByokConsent is not null || UxState is StudioUxState.Grilling or StudioUxState.CfdGrilling;
+            PromptPrefixText.Text = isGrilling ? $"{revBase} ? \u276F" : $"{revBase} \u276F";
+            RunCommandButton.IsEnabled = true;
+            RunCommandButton.Content = StudioCopy.RunPromptAction;
+        }
 
         string text = CommandInputBox.Text ?? "";
         bool isMultiline = text.Contains('\n') || text.Contains('\r');
@@ -1472,9 +3245,26 @@ public sealed partial class StudioWorkspaceView : UserControl
         LiveTailRail.Classes.Set("multiline", isMultiline);
         LiveTailRail.Classes.Set("focused", isFocused);
 
-        if (string.IsNullOrEmpty(text))
+        if (activeBusyOp is { } activeBusy)
         {
-            TerminalStatusText.Text = StudioCopy.TerminalStatusIdle;
+            TerminalStatusText.Text = StudioCopy.FormatTerminalStatusBusy(
+                activeBusy.PhaseText,
+                activeBusy.ModelId,
+                activeBusy.Clock.Elapsed.TotalSeconds,
+                activeBusy.TimeoutSeconds);
+        }
+        else if (string.IsNullOrEmpty(text))
+        {
+            if (pendingByokConsent is { } pendingConsent)
+            {
+                TerminalStatusText.Text = StudioCopy.FormatConsentPendingStatus(pendingConsent.Call.ResolvedModelId);
+            }
+            else
+            {
+                TerminalStatusText.Text = showingEmptyPromptNotice
+                    ? StudioCopy.TerminalStatusEmptyPrompt
+                    : StudioCopy.TerminalStatusIdle;
+            }
         }
         else
         {
@@ -1537,10 +3327,22 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         if (e.Key == Key.Escape)
         {
+            if (activeBusyCts is not null)
+            {
+                e.Handled = true;
+                CancelActiveStudioBusyOperation();
+                return;
+            }
             if (SlashPalettePopup.IsVisible)
             {
                 HideSlashPalette();
                 e.Handled = true;
+                return;
+            }
+            if (ByokConsentCard.IsVisible && string.IsNullOrEmpty(CommandInputBox.Text))
+            {
+                e.Handled = true;
+                _ = DeclineByokConsentAsync();
                 return;
             }
             if (!string.IsNullOrEmpty(CommandInputBox.Text))
@@ -1570,12 +3372,14 @@ public sealed partial class StudioWorkspaceView : UserControl
             return;
         }
 
+        lastObservedKeyModifiers = e.KeyModifiers;
         if (e.Key is Key.Up or Key.Down)
         {
             if (SlashPalettePopup.IsVisible && activePaletteMatches.Count > 0 && !e.KeyModifiers.HasFlag(KeyModifiers.Alt))
             {
                 int delta = e.Key == Key.Up ? -1 : 1;
                 selectedPaletteIndex = (selectedPaletteIndex + delta + activePaletteMatches.Count) % activePaletteMatches.Count;
+                paletteNavigatedByUser = true;
                 HighlightSelectedPaletteRow();
                 e.Handled = true;
                 return;
@@ -1609,7 +3413,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             }
         }
 
-        if (e.Key == Key.Enter)
+        if (e.Key is Key.Enter or Key.Return)
         {
             if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
                 return; // Let native AcceptsReturn="True" insert the newline.
@@ -1617,6 +3421,14 @@ public sealed partial class StudioWorkspaceView : UserControl
             if (e.KeyModifiers.HasFlag(KeyModifiers.Alt))
             {
                 InsertNewlineAtCaret();
+                e.Handled = true;
+                return;
+            }
+
+            if (SlashPalettePopup.IsVisible && paletteNavigatedByUser && activePaletteMatches.Count > 0)
+            {
+                int idx = Math.Clamp(selectedPaletteIndex, 0, activePaletteMatches.Count - 1);
+                CompleteActiveLineFromPalette(activePaletteMatches[idx]);
                 e.Handled = true;
                 return;
             }
@@ -1634,26 +3446,122 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
     }
 
+    private void OnCommandInputTextInput(object? sender, TextInputEventArgs e)
+    {
+        if (e.Handled || e.Text is not ("\r" or "\n" or "\r\n"))
+            return;
+        if (lastObservedKeyModifiers.HasFlag(KeyModifiers.Shift) || lastObservedKeyModifiers.HasFlag(KeyModifiers.Alt))
+            return;
+        string currentText = CommandInputBox.Text ?? "";
+        if (HasTrailingBackslashBeforeCaret(currentText, CommandInputBox.CaretIndex))
+            return;
+
+        e.Handled = true;
+        _ = SubmitCommandInputAsync();
+    }
+
     private async Task SubmitCommandInputAsync()
     {
+        if (isSubmittingCommand)
+        {
+            if (activeBusyOp is { } busy)
+            {
+                string busyNotice = StudioCopy.FormatTerminalStatusBusy(
+                    busy.PhaseText,
+                    busy.ModelId,
+                    busy.Clock.Elapsed.TotalSeconds,
+                    busy.TimeoutSeconds);
+                TerminalStatusText.Text = busyNotice;
+                OnStatusReported?.Invoke(new StatusReport(busyNotice));
+            }
+            return;
+        }
+
         string text = CommandInputBox.Text ?? "";
-        if (!string.IsNullOrWhiteSpace(text))
-            terminalHistory.RecordSubmitted(text);
-        applyingHistoryNavigation = true;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            if (pendingByokConsent is { } pendingConsent && ByokConsentCard.IsVisible)
+            {
+                showingEmptyPromptNotice = false;
+                string nudge = StudioCopy.FormatConsentRunNudgeStatus(pendingConsent.Call.ResolvedModelId);
+                TerminalStatusText.Text = nudge;
+                OnStatusReported?.Invoke(new StatusReport(nudge));
+                if (IsVisible)
+                {
+                    CliScrollViewer.ScrollToEnd();
+                    ByokConsentCard.BringIntoView();
+                    JumpTailButton.IsVisible = false;
+                    ByokConsentSendButton.Focus();
+                }
+                return;
+            }
+
+            showingEmptyPromptNotice = true;
+            TerminalStatusText.Text = StudioCopy.TerminalStatusEmptyPrompt;
+            OnStatusReported?.Invoke(new StatusReport(StudioCopy.TerminalStatusEmptyPrompt));
+            if (IsVisible)
+                CommandInputBox.Focus();
+            return;
+        }
+
+        if (pendingByokConsent is not null)
+            await DeclineByokConsentAsync();
+
+        showingEmptyPromptNotice = false;
+        isSubmittingCommand = true;
         try
         {
-            CommandInputBox.Text = "";
-            CommandInputBox.CaretIndex = 0;
+            terminalHistory.RecordSubmitted(text);
+            applyingHistoryNavigation = true;
+            try
+            {
+                CommandInputBox.Text = "";
+                CommandInputBox.CaretIndex = 0;
+            }
+            finally
+            {
+                applyingHistoryNavigation = false;
+            }
+            HideSlashPalette();
+            UpdatePromptChrome();
+
+            var outcome = await ExecuteCommandAsync(text);
+            if (!outcome.Succeeded && string.IsNullOrEmpty(CommandInputBox.Text))
+            {
+                applyingHistoryNavigation = true;
+                try
+                {
+                    CommandInputBox.Text = text;
+                    CommandInputBox.SelectionStart = text.Length;
+                    CommandInputBox.SelectionEnd = text.Length;
+                    CommandInputBox.CaretIndex = text.Length;
+                }
+                finally
+                {
+                    applyingHistoryNavigation = false;
+                }
+                UpdatePromptChrome();
+            }
+
+            if (IsVisible)
+            {
+                if (ByokConsentCard.IsVisible)
+                {
+                    CliScrollViewer.ScrollToEnd();
+                    ByokConsentCard.BringIntoView();
+                    JumpTailButton.IsVisible = false;
+                    ByokConsentSendButton.Focus();
+                }
+                else
+                {
+                    ScrollToTailAndFocus();
+                }
+            }
         }
         finally
         {
-            applyingHistoryNavigation = false;
+            isSubmittingCommand = false;
         }
-        HideSlashPalette();
-        UpdatePromptChrome();
-        await ExecuteCommandAsync(text);
-        if (IsVisible)
-            ScrollToTailAndFocus();
     }
 
     private void UpdateSlashPalette(string? input)
@@ -1687,6 +3595,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         activePaletteMatches = matches;
         selectedPaletteIndex = 0;
+        paletteNavigatedByUser = false;
 
         SlashPaletteItems.Children.Clear();
         for (int i = 0; i < matches.Length; i++)
@@ -1748,6 +3657,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         SlashPalettePopup.IsVisible = false;
         activePaletteMatches = [];
         selectedPaletteIndex = 0;
+        paletteNavigatedByUser = false;
     }
 
     private void AppendStreamEntry(
@@ -1757,7 +3667,9 @@ public sealed partial class StudioWorkspaceView : UserControl
         string? hashOrDelta = null,
         bool canUndo = false,
         string? repairCommand = null,
-        string? repairLabel = null)
+        string? repairLabel = null,
+        bool showConfigureAssistant = false,
+        StudioEditExecutionPlan? offlineEditPlan = null)
     {
         var entry = new StudioStreamEntry(
             Guid.NewGuid().ToString("D"),
@@ -1767,7 +3679,9 @@ public sealed partial class StudioWorkspaceView : UserControl
             hashOrDelta,
             canUndo,
             repairCommand,
-            repairLabel);
+            repairLabel,
+            showConfigureAssistant,
+            offlineEditPlan);
         streamEntries.Add(entry);
         EmptyWelcomeCard.IsVisible = false;
         RebuildStreamLog();
@@ -1832,9 +3746,24 @@ public sealed partial class StudioWorkspaceView : UserControl
             if (!string.IsNullOrWhiteSpace(entry.RepairCommand))
             {
                 var repairBtn = new Button { Content = entry.RepairLabel ?? "Apply repair", Classes = { "cli-term-action" } };
-                string repairCmd = entry.RepairCommand;
-                repairBtn.Click += async (_, _) => await ExecuteCommandAsync(repairCmd);
+                string repairCommand = entry.RepairCommand;
+                var editPlan = entry.OfflineEditPlan;
+                repairBtn.Click += async (_, _) =>
+                {
+                    if (editPlan is not null)
+                        await ExecuteOfflineEditPlanChipAsync(editPlan);
+                    else
+                        await ExecuteUiSecondaryCommandAsync(repairCommand);
+                };
                 actionStack.Children.Add(repairBtn);
+            }
+
+            if (entry.ShowConfigureAssistant)
+            {
+                var cfgBtn = new Button { Content = "Configure assistant", Classes = { "cli-term-action" } };
+                AutomationProperties.SetName(cfgBtn, "Configure assistant model and key");
+                cfgBtn.Click += (_, _) => OnConfigureAssistant?.Invoke();
+                actionStack.Children.Add(cfgBtn);
             }
 
             Grid.SetColumn(actionStack, 1);
@@ -1853,8 +3782,39 @@ public sealed partial class StudioWorkspaceView : UserControl
         UpdateSliceCardReadout(FlowViewport.SliceEta);
         if (Stage1GrillCard.IsVisible) RefreshStage1GrillCard();
         if (Stage2GrillCard.IsVisible) RefreshStage2GrillCard();
+        if (EditGrillCard.IsVisible) RefreshEditGrillCard();
         if (ActiveRightSurface == StudioRightSurface.Table) RefreshTableSurface();
         if (ActiveRightSurface == StudioRightSurface.Verdict) RefreshVerdictSurface();
+    }
+
+    private void RefreshEditGrillCard()
+    {
+        if (activeEditGrill?.ActiveQuestion is not { } q)
+        {
+            EditGrillCard.IsVisible = false;
+            return;
+        }
+
+        EditGrillHeaderText.Text = string.Create(
+            CultureInfo.InvariantCulture,
+            $"REFINEMENT CLARIFICATION · QUESTION {q.QuestionOrdinal} OF {q.TotalQuestions}");
+        EditGrillQuestionText.Text = SanitizeUserText(q.Prompt);
+        EditGrillHintText.Text = SanitizeUserText(q.CustomHint);
+
+        EditGrillOptionsPanel.Children.Clear();
+        foreach (var opt in q.Options)
+        {
+            int num = opt.Number;
+            var btn = new Button
+            {
+                Content = $"[{num}] {SanitizeUserText(opt.Label)}",
+                Classes = { "cli-term-action" },
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left
+            };
+            btn.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync(num.ToString(CultureInfo.InvariantCulture));
+            EditGrillOptionsPanel.Children.Add(btn);
+        }
     }
 
     private void UpdateCameraPresetButtons(StudioCameraPreset active)
@@ -1867,10 +3827,10 @@ public sealed partial class StudioWorkspaceView : UserControl
             (CameraFrontButton, StudioCameraPreset.Front),
             (CameraBackButton, StudioCameraPreset.Back)
         ];
+        bool isFreeOrbit = FlowViewport.Camera.IsFreeOrbit;
         foreach (var (btn, preset) in pairs)
         {
-            if (preset == active) btn.Classes.Add("primary");
-            else btn.Classes.Remove("primary");
+            btn.Classes.Set("primary", !isFreeOrbit && preset == active);
         }
     }
 
@@ -1956,6 +3916,16 @@ public sealed partial class StudioWorkspaceView : UserControl
         var slice = ResolveSlice(eta);
         if (slice is null)
         {
+            if (TryDescribeCandidateStation(eta, out double chordMm, out string profileId))
+            {
+                SliceMetricsText.Text = latestLocalEval is { } loc
+                    ? string.Create(CultureInfo.InvariantCulture,
+                        $"Station η {eta:+0.00;-0.00;0.00} · chord {chordMm:0.0} mm · {profileId} · span {loc.SpanMeters * 1000.0:0} mm · Cl {loc.Cl:0.00} · AR {loc.AspectRatio:0.00}")
+                    : string.Create(CultureInfo.InvariantCulture,
+                        $"Station η {eta:+0.00;-0.00;0.00} · chord {chordMm:0.0} mm · {profileId}");
+                return;
+            }
+
             SliceMetricsText.Text = latestLocalEval is { } local
                 ? string.Create(CultureInfo.InvariantCulture,
                     $"Local wing: span {local.SpanMeters * 1000.0:0} mm · Cl {local.Cl:0.00} · AR {local.AspectRatio:0.00}")
@@ -1974,26 +3944,27 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private FlowSectionSlice? ResolveSlice(double eta)
     {
-        if (latestFlowBundle is null) return null;
-        if (latestFlowBundle.SectionSlices.Count > 0)
+        var activeBundle = ActiveFreshFlowBundle();
+        if (activeBundle is null) return null;
+        if (activeBundle.SectionSlices.Count > 0)
         {
-            var preset = latestFlowBundle.SectionSlices.MinBy(s => Math.Abs(s.Eta - eta));
+            var preset = activeBundle.SectionSlices.MinBy(s => Math.Abs(s.Eta - eta));
             if (preset is not null && Math.Abs(preset.Eta - eta) <= 1e-3)
                 return preset;
         }
-        if (latestFlowBundle.SurfaceSamples.Count > 0)
+        if (activeBundle.SurfaceSamples.Count > 0)
         {
             try
             {
-                return FlowArtifactExtractor.SliceAt(latestFlowBundle, eta, BuildProfileStations());
+                return FlowArtifactExtractor.SliceAt(activeBundle, eta, BuildProfileStations());
             }
             catch (ContractError)
             {
                 // Fall back to nearest pre-baked slice when samples lack off-root coordinates.
             }
         }
-        return latestFlowBundle.SectionSlices.Count > 0
-            ? latestFlowBundle.SectionSlices.MinBy(s => Math.Abs(s.Eta - eta))
+        return activeBundle.SectionSlices.Count > 0
+            ? activeBundle.SectionSlices.MinBy(s => Math.Abs(s.Eta - eta))
             : null;
     }
 
@@ -2007,6 +3978,77 @@ public sealed partial class StudioWorkspaceView : UserControl
                 .Select(g => new FlowProfileStation(Math.Abs(g.First().Eta), g.First().ProfileId))
                 .ToArray();
         return [new FlowProfileStation(0.0, "root")];
+    }
+
+    private SurfaceView? ResolveCandidateSurface(string? sourceHash, string surfaceHash, int ordinal)
+    {
+        if (controller is null)
+            return null;
+
+        if (controller.Surface is { } ctrlSurface &&
+            !string.IsNullOrEmpty(sourceHash) &&
+            string.Equals(ctrlSurface.SourceHash, sourceHash, StringComparison.Ordinal))
+        {
+            if (!string.IsNullOrEmpty(surfaceHash))
+            {
+                if (candidateSurfaceCache.Count >= 64) candidateSurfaceCache.Clear();
+                candidateSurfaceCache[surfaceHash] = ctrlSurface;
+            }
+            return ctrlSurface;
+        }
+
+        if (!string.IsNullOrEmpty(surfaceHash) && candidateSurfaceCache.TryGetValue(surfaceHash, out var cached))
+            return cached;
+
+        try
+        {
+            var snap = controller.ActiveSession.Snapshot();
+            var built = Placement.Surface(snap.Source, string.IsNullOrEmpty(surfaceHash) ? "accepted" : surfaceHash, ordinal, CancellationToken.None, stations: 33, chordSamples: 51);
+            if (!string.IsNullOrEmpty(surfaceHash))
+            {
+                if (candidateSurfaceCache.Count >= 64) candidateSurfaceCache.Clear();
+                candidateSurfaceCache[surfaceHash] = built;
+            }
+            return built;
+        }
+        catch (ContractError)
+        {
+            return null;
+        }
+    }
+
+    private bool TryDescribeCandidateStation(double eta, out double chordMm, out string profileId)
+    {
+        chordMm = 0.0;
+        profileId = "root";
+        if (FlowViewport.CandidateSurface is not { Sections.Count: >= 2 } surface)
+            return false;
+
+        double absEta = Math.Clamp(Math.Abs(eta), 0.0, 1.0);
+        int lo = 0;
+        while (lo + 1 < surface.Sections.Count && surface.Sections[lo + 1].Eta <= absEta)
+            lo++;
+        int hi = Math.Min(surface.Sections.Count - 1, lo + 1);
+
+        var secLo = surface.Sections[lo];
+        var secHi = surface.Sections[hi];
+        if (secLo.Upper.Count < 2 || secHi.Upper.Count < 2)
+            return false;
+
+        double denom = secHi.Eta - secLo.Eta;
+        double frac = denom > 1e-9 ? Math.Clamp((absEta - secLo.Eta) / denom, 0.0, 1.0) : 0.0;
+        double chordLo = Math.Abs(secLo.Upper[^1].X - secLo.Upper[0].X);
+        double chordHi = Math.Abs(secHi.Upper[^1].X - secHi.Upper[0].X);
+        chordMm = (chordLo + (chordHi - chordLo) * frac) * 1000.0;
+
+        var stations = BuildProfileStations();
+        if (stations.Count > 0)
+        {
+            var nearest = stations.MinBy(s => Math.Abs(s.Eta - absEta));
+            if (nearest is not null)
+                profileId = nearest.ProfileId;
+        }
+        return chordMm > 0.0;
     }
 
     private void RefreshStage1GrillCard()
@@ -2049,13 +4091,26 @@ public sealed partial class StudioWorkspaceView : UserControl
                 };
                 string qId = question.QuestionId;
                 string oId = opt.OptionId;
-                optBtn.Click += (_, _) =>
+                optBtn.Click += async (_, _) =>
                 {
                     activeFoilReq = StudioOrchestrator.ResolveFoilReqQuestion(activeFoilReq, qId, oId);
                     stage1History.Add(new GrillResolution(qId, "answer", oId, null, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
                     PersistFoilReqVersion(activeFoilReq);
                     AppendStreamEntry("grill-choice", label, "Updated design brief.");
                     RefreshStage1GrillCard();
+                    if (pendingAiCandidateAfterStage1 &&
+                        IsGuidedByokReady() &&
+                        StudioOrchestrator.NextFoilReqQuestion(activeFoilReq, stage1History) is null)
+                    {
+                        pendingAiCandidateAfterStage1 = false;
+                        SetUxState(controller?.Inspection is not null ? StudioUxState.Candidate : StudioUxState.Empty);
+                        string reqVerId = EnsureNotebookRequirementVersionRecorded(activeFoilReq.ToFoilReq1Document());
+                        await PrepareInitialCandidateConsentAsync(
+                            pendingAiInitialBriefPrompt ?? "Synthesize initial wing",
+                            activeFoilReq.ToFoilReq1Document(),
+                            reqVerId,
+                            pendingAiOfflineSeedCommand);
+                    }
                 };
                 Stage1OptionsPanel.Children.Add(optBtn);
             }
@@ -2098,7 +4153,19 @@ public sealed partial class StudioWorkspaceView : UserControl
         var slice = ResolveSlice(FlowViewport.SliceEta);
         if (slice is null)
         {
-            TableSliceRows.Children.Add(new TextBlock { Text = "No 3D section slice loaded yet.", Classes = { "pnl-note" } });
+            if (TryDescribeCandidateStation(FlowViewport.SliceEta, out double candChordMm, out string candProfile))
+            {
+                double halfSpanM = latestLocalEval?.HalfSpanMeters ?? (controller?.Estimates?.SpanMeters ?? 0.0) * 0.5;
+                AddKeyValueRow(TableSliceRows, "Normalized span η", string.Create(CultureInfo.InvariantCulture, $"{FlowViewport.SliceEta:+0.00;-0.00;0.00}"));
+                AddKeyValueRow(TableSliceRows, "Span coordinate", string.Create(CultureInfo.InvariantCulture, $"{FlowViewport.SliceEta * halfSpanM * 1000.0:0.0} mm"));
+                AddKeyValueRow(TableSliceRows, "Local chord", string.Create(CultureInfo.InvariantCulture, $"{candChordMm:0.0} mm"));
+                AddKeyValueRow(TableSliceRows, "Governing profile", candProfile);
+                AddKeyValueRow(TableSliceRows, "3D CFD surface fields", FlowViewport.IsFlowStale ? "Out of date for active revision" : "Not run yet");
+            }
+            else
+            {
+                TableSliceRows.Children.Add(new TextBlock { Text = "No 3D section slice loaded yet.", Classes = { "pnl-note" } });
+            }
         }
         else
         {
@@ -2114,21 +4181,39 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         // 2. Causality Hotspot Pins
         TableHotspotRows.Children.Clear();
-        if (latestFlowBundle is not { HotspotPins.Count: > 0 })
+        var freshBundle = ActiveFreshFlowBundle();
+        if (freshBundle is not { HotspotPins.Count: > 0 })
         {
-            TableHotspotRows.Children.Add(new TextBlock { Text = "No 3D flow causality hotspots loaded.", Classes = { "pnl-note" } });
+            string hotspotNote = FlowViewport.IsFlowStale && latestFlowBundle is not null
+                ? StudioCopy.StaleFlowCaption
+                : "No 3D flow causality hotspots loaded.";
+            TableHotspotRows.Children.Add(new TextBlock { Text = hotspotNote, Classes = { "pnl-note" } });
         }
         else
         {
-            foreach (var pin in latestFlowBundle.HotspotPins)
+            foreach (var pin in freshBundle.HotspotPins)
             {
                 string metric = string.Create(CultureInfo.InvariantCulture, $"{pin.Value:0.00} {pin.Unit} at η {pin.Eta:+0.00;-0.00;0.00}, x/c {pin.XOverC * 100.0:0}%");
                 AddKeyValueRow(TableHotspotRows, SanitizeUserText(pin.Title), $"{metric} · {pin.SuggestedCommand}");
             }
         }
 
-        // 3. Local vs 3D CFD Comparison (explicit delta = f_CFD - f_local, never averaged)
+        // 3. Local vs 3D CFD Comparison (and optional /compare rA rB revision planform diff)
         TableComparisonRows.Children.Clear();
+        if (activeRevisionComparison is { } revPair)
+        {
+            var gA = GuidedNextActions.Snapshot(revPair.BytesA, revPair.LabelA, false, false, null);
+            var gB = GuidedNextActions.Snapshot(revPair.BytesB, revPair.LabelB, false, false, null);
+            AddKeyValueRow(TableComparisonRows, $"Revision span ({revPair.LabelA} vs {revPair.LabelB})",
+                string.Create(CultureInfo.InvariantCulture, $"{revPair.LabelA}: {gA.SpanMeters * 1000.0:0} mm | {revPair.LabelB}: {gB.SpanMeters * 1000.0:0} mm (\u0394 {(gB.SpanMeters - gA.SpanMeters) * 1000.0:+0.0;-0.0;0.0} mm)"));
+            AddKeyValueRow(TableComparisonRows, $"Projected area ({revPair.LabelA} vs {revPair.LabelB})",
+                string.Create(CultureInfo.InvariantCulture, $"{revPair.LabelA}: {gA.AreaSquareMeters * 1e4:0.0} cm2 | {revPair.LabelB}: {gB.AreaSquareMeters * 1e4:0.0} cm2 (\u0394 {(gB.AreaSquareMeters - gA.AreaSquareMeters) * 1e4:+0.0;-0.0;0.0} cm2)"));
+            AddKeyValueRow(TableComparisonRows, $"Aspect ratio ({revPair.LabelA} vs {revPair.LabelB})",
+                string.Create(CultureInfo.InvariantCulture, $"{revPair.LabelA}: {gA.AspectRatio:0.00} | {revPair.LabelB}: {gB.AspectRatio:0.00} (\u0394 {gB.AspectRatio - gA.AspectRatio:+0.00;-0.00;0.00})"));
+            AddKeyValueRow(TableComparisonRows, $"Tip chord ({revPair.LabelA} vs {revPair.LabelB})",
+                string.Create(CultureInfo.InvariantCulture, $"{revPair.LabelA}: {gA.TipFlatEdgeMeters * 1000.0:0.0} mm ({gA.TipCornerShape}) | {revPair.LabelB}: {gB.TipFlatEdgeMeters * 1000.0:0.0} mm ({gB.TipCornerShape})"));
+        }
+
         if (latestNarrative is { GoalEvaluations.Count: > 0 })
         {
             foreach (var row in latestNarrative.GoalEvaluations)
@@ -2256,7 +4341,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             applyBtn.Bind(Button.MarginProperty, this.GetResourceObservable("StatusActionGap"));
             AutomationProperties.SetName(applyBtn, $"Apply {action.Command}");
             string cmd = action.Command;
-            applyBtn.Click += async (_, _) => await ExecuteCommandAsync(cmd);
+            applyBtn.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync(cmd);
             Grid.SetColumn(applyBtn, 1);
             grid.Children.Add(applyBtn);
 
@@ -2304,5 +4389,61 @@ public sealed partial class StudioWorkspaceView : UserControl
     {
         if (string.IsNullOrWhiteSpace(text)) return "";
         return StudioNarrativeBuilder.IsCopyClean(text, out _) ? text : "Updated Studio state.";
+    }
+
+    private sealed record ActiveStudioBusyOperation(
+        string Header,
+        string PhaseText,
+        string? ModelId,
+        int? TimeoutSeconds,
+        Stopwatch Clock,
+        bool IsNetworkCall);
+
+    private abstract record PendingStudioByokConsent(
+        string PromptLabel,
+        PreparedAssistantCall Call,
+        string? OfflineFallbackCommand = null,
+        string? OfflineFallbackLabel = null,
+        StudioEditExecutionPlan? OfflineEditPlan = null)
+    {
+        public sealed record InitialDecomp(
+            string BriefText,
+            PreparedAssistantCall Call,
+            string? OfflineSeedCommand)
+            : PendingStudioByokConsent(BriefText, Call, OfflineSeedCommand, "Run offline preset");
+
+        public sealed record InitialCandidate(
+            string BriefText,
+            CfdWorkbench.Core.Notebook.FoilReqDocument Req1,
+            string ReqVersionId,
+            int RepairAttemptIndex,
+            PreparedAssistantCall Call,
+            string? OfflineSeedCommand)
+            : PendingStudioByokConsent(BriefText, Call, OfflineSeedCommand, "Run offline preset");
+
+        public sealed record CadEdit(
+            string PromptText,
+            string BaseAcceptedId,
+            CfdWorkbench.Analysis.Assistant.GuidedPrepared Prepared,
+            PreparedAssistantCall Call,
+            string? OfflineEditCommand = null,
+            StudioEditExecutionPlan? EditPlan = null)
+            : PendingStudioByokConsent(PromptText, Call, OfflineEditCommand, "Apply offline /edit", EditPlan);
+
+        public sealed record VerdictNarrative(
+            string CommandLabel,
+            StudioNarrativeInput Input,
+            IReadOnlyList<StudioGroundedFact> Ledger,
+            StudioNarrativePrepared Prepared,
+            PreparedAssistantCall Call)
+            : PendingStudioByokConsent(CommandLabel, Call);
+
+        public sealed record ExplainQuestion(
+            string CommandLabel,
+            StudioExplainReport Report,
+            StudioExplainPrepared Prepared,
+            PreparedAssistantCall Call,
+            string OfflineExplainCommand)
+            : PendingStudioByokConsent(CommandLabel, Call, OfflineExplainCommand, "Show offline /explain");
     }
 }

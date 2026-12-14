@@ -25,7 +25,9 @@ public abstract record StudioSlashCommand(string RawCommand)
         string Unit,
         bool IsDelta,
         string? Rail = null,
-        double? SweepDeltaDeg = null) : StudioSlashCommand(RawCommand);
+        double? SweepDeltaDeg = null,
+        string? TipShape = null,
+        double? StraightenFactor = null) : StudioSlashCommand(RawCommand);
 
     public sealed record Slice(string RawCommand, double Eta) : StudioSlashCommand(RawCommand);
 
@@ -35,7 +37,10 @@ public abstract record StudioSlashCommand(string RawCommand)
         double Value,
         string Unit,
         bool IsDelta,
-        string? Rail = null) : StudioSlashCommand(RawCommand);
+        string? Rail = null,
+        string? TipShape = null,
+        double? SweepDeltaDeg = null,
+        double? StraightenFactor = null) : StudioSlashCommand(RawCommand);
 
     public sealed record Solve(
         string RawCommand,
@@ -53,6 +58,11 @@ public abstract record StudioSlashCommand(string RawCommand)
         string RawCommand,
         string? BaseRevision = null,
         string? ComparedRevision = null) : StudioSlashCommand(RawCommand);
+
+    public sealed record Explain(
+        string RawCommand,
+        string Topic = "overview",
+        bool ForceOffline = false) : StudioSlashCommand(RawCommand);
 
     public sealed record Revert(string RawCommand) : StudioSlashCommand(RawCommand);
 }
@@ -212,6 +222,7 @@ public static class StudioSlashCommandParser
             "/solve" => ParseSolve(raw, tokens),
             "/flow" => ParseFlow(raw, tokens),
             "/compare" => ParseCompare(raw, tokens),
+            "/explain" => ParseExplain(raw, tokens),
             "/undo" => ParseUndo(raw, tokens),
             _ => Fail(SyntaxErrorCode, $"Unknown slash command '{tokens[0]}'.")
         };
@@ -273,10 +284,14 @@ public static class StudioSlashCommandParser
         return Ok(new StudioSlashCommand.Seed(raw, preset, maxSpanM, areaM2, ar, taper, tc, riderKg, ack));
     }
 
-    private static StudioCommandParseResult ParseEdit(string raw, List<string> tokens)
+    private static StudioCommandParseResult ParseEdit(string raw, List<string> tokens) =>
+        ParseGeometryMutation(raw, tokens, isTweak: false);
+
+    private static StudioCommandParseResult ParseGeometryMutation(string raw, List<string> tokens, bool isTweak)
     {
+        string verb = isTweak ? "/tweak" : "/edit";
         if (tokens.Count < 3)
-            return Fail(SyntaxErrorCode, "Usage: /edit washout|tc|tip|area|span <value> [options]");
+            return Fail(SyntaxErrorCode, $"Usage: {verb} washout|tc|tip|tip-chord|root-chord|taper|ar|area|span|sweep|straighten <value> [options]");
 
         string rawTarget = tokens[1].ToLowerInvariant();
         string target = rawTarget switch
@@ -284,18 +299,38 @@ public static class StudioSlashCommandParser
             "washout" or "twist" => "washout",
             "tc" or "root-tc" or "thickness" => "tc",
             "tip" or "tip-corner" => "tip",
+            "tip-chord" or "tipchord" => "tip-chord",
+            "root-chord" or "rootchord" => "root-chord",
+            "taper" => "taper",
+            "ar" or "aspect-ratio" => "ar",
             "area" => "area",
             "span" => "span",
+            "sweep" => "sweep",
+            "straighten" => "straighten",
             _ => ""
         };
         if (string.IsNullOrEmpty(target))
-            return Fail(SyntaxErrorCode, $"Unsupported /edit target '{tokens[1]}'. Expected washout, tc, tip, area, or span.");
+            return Fail(SyntaxErrorCode, $"Unsupported {verb} target '{tokens[1]}'. Expected washout, tc, tip, tip-chord, root-chord, taper, ar, area, span, sweep, or straighten.");
 
-        if (!TryParseNumberAndUnit(tokens[2], out double value, out string unit, out bool isDelta))
-            return Fail(RangeErrorCode, $"Invalid numeric value '{tokens[2]}' for /edit {target}.");
+        string? tipShape = null;
+        double value = 0.0;
+        string unit = "";
+        bool isDelta = false;
+
+        string rawVal = tokens[2].ToLowerInvariant();
+        if (target == "tip" && rawVal is "sharp" or "radius" or "round")
+        {
+            tipShape = rawVal;
+            unit = "shape";
+        }
+        else if (!TryParseNumberAndUnit(tokens[2], out value, out unit, out isDelta))
+        {
+            return Fail(RangeErrorCode, $"Invalid numeric value '{tokens[2]}' for {verb} {target}.");
+        }
 
         string? rail = null;
         double? sweepDeg = null;
+        double? straightenFactor = null;
         for (int i = 3; i < tokens.Count; i++)
         {
             string flag = tokens[i].ToLowerInvariant();
@@ -304,22 +339,52 @@ public static class StudioSlashCommandParser
             switch (flag)
             {
                 case "--rail":
+                    if (target is not ("tip" or "sweep" or "straighten"))
+                        return Fail(SyntaxErrorCode, $"Option '--rail' is not supported for {verb} {target}.");
                     string r = opt.ToLowerInvariant();
-                    if (r is not ("leading" or "trailing" or "both"))
-                        return Fail(RangeErrorCode, $"--rail must be leading, trailing, or both; got '{opt}'.");
+                    if (target == "tip")
+                    {
+                        if (r is not ("leading" or "trailing" or "both"))
+                            return Fail(RangeErrorCode, $"--rail must be leading, trailing, or both; got '{opt}'.");
+                    }
+                    else
+                    {
+                        if (r is not ("leading" or "trailing"))
+                            return Fail(RangeErrorCode, $"--rail for {verb} {target} must be leading or trailing; got '{opt}'.");
+                    }
                     rail = r;
                     break;
                 case "--sweep":
+                    if (target != "tip")
+                        return Fail(SyntaxErrorCode, $"Option '--sweep' is only supported on {verb} tip.");
                     if (!TryParseNumberAndUnit(opt, out double sw, out _, out _))
                         return Fail(RangeErrorCode, $"Invalid sweep angle '{opt}'.");
                     sweepDeg = sw;
                     break;
+                case "--straighten":
+                    if (target is not ("sweep" or "tip"))
+                        return Fail(SyntaxErrorCode, $"Option '--straighten' is only supported on {verb} sweep or tip.");
+                    if (!TryParseStraightenFactor(opt, out double sf))
+                        return Fail(RangeErrorCode, $"Invalid straighten factor '{opt}'. Expected 0..1 or 0%..100%.");
+                    straightenFactor = sf;
+                    break;
                 default:
-                    return Fail(SyntaxErrorCode, $"Unknown /edit option '{tokens[i - 1]}'.");
+                    return Fail(SyntaxErrorCode, $"Unknown {verb} option '{tokens[i - 1]}'.");
             }
         }
 
-        return Ok(new StudioSlashCommand.Edit(raw, target, value, unit, isDelta, rail, sweepDeg));
+        return isTweak
+            ? Ok(new StudioSlashCommand.Tweak(raw, target, value, unit, isDelta, rail, tipShape, sweepDeg, straightenFactor))
+            : Ok(new StudioSlashCommand.Edit(raw, target, value, unit, isDelta, rail, sweepDeg, tipShape, straightenFactor));
+    }
+
+    private static bool TryParseStraightenFactor(string token, out double factor)
+    {
+        factor = 0.0;
+        if (!TryParseNumberAndUnit(token, out double val, out string u, out _))
+            return false;
+        factor = (u == "%" || val > 1.0) ? val / 100.0 : val;
+        return double.IsFinite(factor) && factor is >= 0.0 and <= 1.0;
     }
 
     private static StudioCommandParseResult ParseSlice(string raw, List<string> tokens)
@@ -337,34 +402,8 @@ public static class StudioSlashCommandParser
         return Ok(new StudioSlashCommand.Slice(raw, eta));
     }
 
-    private static StudioCommandParseResult ParseTweak(string raw, List<string> tokens)
-    {
-        if (tokens.Count < 3)
-            return Fail(SyntaxErrorCode, "Usage: /tweak washout|tc|tip|area|span|sweep <value>");
-
-        string rawTarget = tokens[1].ToLowerInvariant();
-        string target = rawTarget switch
-        {
-            "washout" or "twist" => "washout",
-            "tc" or "root-tc" or "thickness" => "tc",
-            "tip" or "tip-corner" => "tip",
-            "area" => "area",
-            "span" => "span",
-            "sweep" => "sweep",
-            _ => ""
-        };
-        if (string.IsNullOrEmpty(target))
-            return Fail(SyntaxErrorCode, $"Unsupported /tweak target '{tokens[1]}'.");
-
-        if (!TryParseNumberAndUnit(tokens[2], out double value, out string unit, out bool isDelta))
-            return Fail(RangeErrorCode, $"Invalid numeric value '{tokens[2]}' for /tweak {target}.");
-
-        string? rail = null;
-        if (tokens.Count >= 5 && tokens[3].Equals("--rail", StringComparison.OrdinalIgnoreCase))
-            rail = tokens[4].ToLowerInvariant();
-
-        return Ok(new StudioSlashCommand.Tweak(raw, target, value, unit, isDelta, rail));
-    }
+    private static StudioCommandParseResult ParseTweak(string raw, List<string> tokens) =>
+        ParseGeometryMutation(raw, tokens, isTweak: true);
 
     private static StudioCommandParseResult ParseSolve(string raw, List<string> tokens)
     {
@@ -416,17 +455,17 @@ public static class StudioSlashCommandParser
         if (i < tokens.Count && !tokens[i].StartsWith("--", StringComparison.Ordinal))
         {
             field = tokens[i++].ToLowerInvariant();
-            if (field is not ("cp" or "vcrit" or "shear" or "wake"))
-                return Fail(SyntaxErrorCode, $"Unknown /flow field '{field}'. Expected cp, vcrit, shear, or wake.");
+            if (field is not ("cp" or "vcrit" or "shear" or "wake" or "yplus"))
+                return Fail(SyntaxErrorCode, $"Unknown /flow field '{field}'. Expected cp, vcrit, shear, wake, or yplus.");
         }
 
         for (; i < tokens.Count; i++)
         {
             string flag = tokens[i].ToLowerInvariant();
             if (flag == "--table") { table = true; continue; }
-            if (flag == "--slice")
+            if (flag is "--slice" or "--eta")
             {
-                if (i + 1 >= tokens.Count) return Fail(SyntaxErrorCode, "Missing value after '--slice'.");
+                if (i + 1 >= tokens.Count) return Fail(SyntaxErrorCode, $"Missing value after '{tokens[i]}'.");
                 if (!TryParseNumberAndUnit(tokens[++i], out double v, out string u, out _))
                     return Fail(RangeErrorCode, $"Invalid slice eta '{tokens[i]}'.");
                 double eta = u == "%" ? v / 100.0 : v;
@@ -445,6 +484,31 @@ public static class StudioSlashCommandParser
         if (tokens.Count == 1) return Ok(new StudioSlashCommand.Compare(raw));
         if (tokens.Count == 3) return Ok(new StudioSlashCommand.Compare(raw, tokens[1], tokens[2]));
         return Fail(SyntaxErrorCode, "Usage: /compare [<revA> <revB>]");
+    }
+
+    private static StudioCommandParseResult ParseExplain(string raw, List<string> tokens)
+    {
+        bool forceOffline = false;
+        var topicWords = new List<string>();
+        for (int i = 1; i < tokens.Count; i++)
+        {
+            string tok = tokens[i];
+            if (tok.StartsWith("--", StringComparison.Ordinal))
+            {
+                if (string.Equals(tok, "--offline", StringComparison.OrdinalIgnoreCase))
+                {
+                    forceOffline = true;
+                    continue;
+                }
+                return Fail(SyntaxErrorCode, $"Unknown /explain option '{tok}'. Usage: /explain [<topic>] [--offline]");
+            }
+            topicWords.Add(tok);
+        }
+
+        string topic = topicWords.Count == 0 ? "overview" : string.Join(" ", topicWords).Trim();
+        if (string.IsNullOrWhiteSpace(topic))
+            topic = "overview";
+        return Ok(new StudioSlashCommand.Explain(raw, topic, forceOffline));
     }
 
     private static StudioCommandParseResult ParseUndo(string raw, List<string> tokens)
@@ -571,15 +635,49 @@ public static class StudioEditExecutor
             StudioSlashCommand.Flow flow => new StudioCommandOutcome(
                 true, false, "flow",
                 $"Flow view switched to {DescribeFlowField(flow.Field)}" + (flow.SliceEta is { } sEta ? string.Create(CultureInfo.InvariantCulture, $" at span {sEta:0.00}.") : "."),
-                RequestedSliceEta: flow.SliceEta, RequestedLens: "Flow", RequestedFlowField: flow.Field),
-            StudioSlashCommand.Compare cmp => new StudioCommandOutcome(
-                true, false, "compare",
-                cmp.BaseRevision is not null && cmp.ComparedRevision is not null
-                    ? $"Comparing {cmp.BaseRevision} against {cmp.ComparedRevision}."
-                    : "Revision comparison view opened.",
-                RequestedLens: "Verdict"),
+                RequestedSliceEta: flow.SliceEta, RequestedLens: flow.TableView ? "Table" : "Flow", RequestedFlowField: flow.Field),
+            StudioSlashCommand.Compare cmp => ExecuteCompare(session, cmp),
+            StudioSlashCommand.Explain explain => ExecuteExplain(session, explain),
             _ => new StudioCommandOutcome(false, false, "unknown", "Unsupported studio command.", RefusalCode: StudioSlashCommandParser.SyntaxErrorCode)
         };
+    }
+
+    private static StudioCommandOutcome ExecuteExplain(AuthoringSession session, StudioSlashCommand.Explain explain)
+    {
+        if (session.CurrentAcceptedId is null)
+            return new StudioCommandOutcome(false, false, "explain", "Open or seed a hydrofoil before running /explain.", RefusalCode: "DOC-EMPTY");
+
+        var snap = session.Snapshot();
+        var report = StudioExplainBuilder.BuildFromSession(session, explain.Topic);
+        return new StudioCommandOutcome(
+            true,
+            false,
+            explain.ForceOffline ? "explain-offline" : "explain",
+            report.ExplanationText,
+            AcceptedId: snap.AcceptedId,
+            SurfaceHash: snap.SurfaceHash);
+    }
+
+    private static StudioCommandOutcome ExecuteCompare(AuthoringSession session, StudioSlashCommand.Compare cmp)
+    {
+        if (cmp.BaseRevision is not null && cmp.ComparedRevision is not null)
+        {
+            if (session.CurrentAcceptedId is null)
+                return new StudioCommandOutcome(false, false, "compare", "Open or seed a foil before comparing revisions.", RefusalCode: "DOC-EMPTY");
+            var revA = session.AcceptedByLabel(cmp.BaseRevision);
+            if (revA is null)
+                return new StudioCommandOutcome(false, false, "compare", $"Revision '{cmp.BaseRevision}' was not found in this session.", RefusalCode: "DOC-REFERENCE");
+            var revB = session.AcceptedByLabel(cmp.ComparedRevision);
+            if (revB is null)
+                return new StudioCommandOutcome(false, false, "compare", $"Revision '{cmp.ComparedRevision}' was not found in this session.", RefusalCode: "DOC-REFERENCE");
+            return new StudioCommandOutcome(
+                true, false, "compare",
+                $"Comparing r{revA.Value.Ordinal} against r{revB.Value.Ordinal}.",
+                AcceptedId: revB.Value.AcceptedId,
+                SurfaceHash: revB.Value.SurfaceHash,
+                RequestedLens: "Table");
+        }
+        return new StudioCommandOutcome(true, false, "compare", "Revision comparison view opened.", RequestedLens: "Table");
     }
 
     public static StudioCommandOutcome ExecuteEdit(
@@ -598,9 +696,15 @@ public static class StudioEditExecutor
         {
             "washout" => ExecuteWashoutEdit(session, edit.Value, opId),
             "tc" => ExecuteThicknessEdit(session, edit.Value, edit.Unit, edit.IsDelta, opId),
-            "tip" => ExecuteTipCornerEdit(session, edit.Value, edit.Unit, edit.Rail ?? "leading", edit.SweepDeltaDeg, opId),
-            "area" => ExecuteDrivingDimensionEdit(session, DrivingDimension.Area, edit.Value, edit.Unit, opId),
-            "span" => ExecuteDrivingDimensionEdit(session, DrivingDimension.Span, edit.Value, edit.Unit, opId),
+            "tip" => ExecuteTipCornerEdit(session, edit.Value, edit.Unit, edit.IsDelta, edit.Rail ?? "leading", edit.SweepDeltaDeg, edit.TipShape, edit.StraightenFactor, opId),
+            "tip-chord" => ExecuteChordDimensionEdit(session, "tip-chord", edit.Value, edit.Unit, edit.IsDelta, opId),
+            "root-chord" => ExecuteChordDimensionEdit(session, "root-chord", edit.Value, edit.Unit, edit.IsDelta, opId),
+            "taper" => ExecuteTaperEdit(session, edit.Value, edit.Unit, edit.IsDelta, opId),
+            "ar" => ExecuteDrivingDimensionEdit(session, DrivingDimension.AspectRatio, edit.Value, edit.Unit, edit.IsDelta, opId),
+            "area" => ExecuteDrivingDimensionEdit(session, DrivingDimension.Area, edit.Value, edit.Unit, edit.IsDelta, opId),
+            "span" => ExecuteDrivingDimensionEdit(session, DrivingDimension.Span, edit.Value, edit.Unit, edit.IsDelta, opId),
+            "sweep" => ExecuteSweepEdit(session, edit.Rail ?? "leading", edit.Value, edit.StraightenFactor, opId),
+            "straighten" => ExecuteStraightenEdit(session, edit.Rail ?? "trailing", edit.Value, edit.Unit, edit.IsDelta, opId),
             _ => new StudioCommandOutcome(false, false, "edit", $"Unknown edit target '{edit.Target}'.", RefusalCode: StudioSlashCommandParser.SyntaxErrorCode)
         };
     }
@@ -636,13 +740,15 @@ public static class StudioEditExecutor
             if (seed.MaxSpanMeters.HasValue || seed.TargetAreaSquareMeters.HasValue || seed.TargetAspectRatio.HasValue || seed.Taper.HasValue)
             {
                 var def = DisciplinePresets.DefaultSoftTargets(resolution.Preset);
+                double spanWeight = seed.MaxSpanMeters.HasValue ? 8.0 : def.MaxSpanMeters!.Weight;
+                string weightBasis = seed.MaxSpanMeters.HasValue ? "custom" : def.WeightBasis;
                 targets = new SoftTargetSet(
-                    new SoftTargetScalar(seed.MaxSpanMeters ?? def.MaxSpanMeters!.Value, def.MaxSpanMeters!.Weight, seed.MaxSpanMeters.HasValue ? "Stated" : def.MaxSpanMeters!.Provenance, "Studio /seed"),
+                    new SoftTargetScalar(seed.MaxSpanMeters ?? def.MaxSpanMeters!.Value, spanWeight, seed.MaxSpanMeters.HasValue ? "Stated" : def.MaxSpanMeters!.Provenance, "Studio /seed"),
                     def.MaxChordMeters,
                     new SoftTargetScalar(seed.TargetAreaSquareMeters ?? def.TargetAreaSquareMeters!.Value, def.TargetAreaSquareMeters!.Weight, seed.TargetAreaSquareMeters.HasValue ? "Stated" : def.TargetAreaSquareMeters!.Provenance, "Studio /seed"),
                     new SoftTargetScalar(seed.TargetAspectRatio ?? def.TargetAspectRatio!.Value, def.TargetAspectRatio!.Weight, seed.TargetAspectRatio.HasValue ? "Stated" : def.TargetAspectRatio!.Provenance, "Studio /seed"),
                     new SoftTargetTaper(seed.Taper ?? def.Taper.Value, seed.Taper.HasValue ? "Stated" : def.Taper.Provenance, "Studio /seed"),
-                    def.WeightBasis);
+                    weightBasis);
             }
 
             var req = new SetupSeedRequest(
@@ -670,12 +776,20 @@ public static class StudioEditExecutor
         }
     }
 
-    private static StudioCommandOutcome ExecuteTweak(AuthoringSession session, StudioSlashCommand.Tweak tweak, string opId)
-    {
-        if (tweak.Target == "sweep")
-            return ExecuteSweepEdit(session, tweak.Rail ?? "leading", tweak.Value, opId);
-        return ExecuteEdit(session, new StudioSlashCommand.Edit(tweak.RawCommand, tweak.Target, tweak.Value, tweak.Unit, tweak.IsDelta, tweak.Rail), opId);
-    }
+    private static StudioCommandOutcome ExecuteTweak(AuthoringSession session, StudioSlashCommand.Tweak tweak, string opId) =>
+        ExecuteEdit(
+            session,
+            new StudioSlashCommand.Edit(
+                tweak.RawCommand,
+                tweak.Target,
+                tweak.Value,
+                tweak.Unit,
+                tweak.IsDelta,
+                tweak.Rail,
+                tweak.SweepDeltaDeg,
+                tweak.TipShape,
+                tweak.StraightenFactor),
+            opId);
 
     private static StudioCommandOutcome ExecuteWashoutEdit(AuthoringSession session, double deltaDeg, string opId)
     {
@@ -751,14 +865,87 @@ public static class StudioEditExecutor
         }
     }
 
-    private static StudioCommandOutcome ExecuteTipCornerEdit(AuthoringSession session, double value, string unit, string rail, double? sweepDeltaDeg, string opId)
+    private static StudioCommandOutcome ExecuteTipCornerEdit(
+        AuthoringSession session,
+        double value,
+        string unit,
+        bool isDelta,
+        string rail,
+        double? sweepDeltaDeg,
+        string? tipShape,
+        double? straightenFactor,
+        string opId)
     {
-        double radiusMeters = unit switch
+        var baseSnap = session.Snapshot();
+
+        if (!string.IsNullOrEmpty(tipShape))
+        {
+            var shapeOps = new List<GeometryEditOp>();
+            if (sweepDeltaDeg is { } shapeSw && Math.Abs(shapeSw) > 1e-9 || straightenFactor is > 0.0)
+            {
+                string swRail = rail == "trailing" ? "trailing" : "leading";
+                shapeOps.Add(new GeometryEditOp(GeometryEditOpKind.AdjustRailSweep, null, null, null, "deg", null, null, null, null,
+                    Rail: swRail, SweepDeltaDeg: sweepDeltaDeg ?? 0.0, StraightenFactor: straightenFactor));
+            }
+            shapeOps.Add(new GeometryEditOp(GeometryEditOpKind.SetTipCornerShape, null, null, null, null, null, null, null, null, CornerShape: tipShape));
+            shapeOps.Add(new GeometryEditOp(GeometryEditOpKind.SetTipCap, null, null, null, null, null, null, null, null,
+                TipMode: tipShape == "sharp" ? "open" : "rounded", CapRatio: tipShape == "sharp" ? null : 1.0));
+            return CommitPlannedEdit(
+                session,
+                baseSnap,
+                shapeOps,
+                opId,
+                $"Updated tip corner shape to {tipShape}.");
+        }
+
+        double rawMeters = unit switch
         {
             "m" => value,
             "cm" => value * 0.01,
             _ => value * 0.001 // mm default for /edit tip 24 or /edit tip 24mm
         };
+
+        var curState = TipCornerState.Of(baseSnap.Source);
+        double curLe = curState?.LeadingRadiusMeters ?? 0.0;
+        double curTe = curState?.TrailingRadiusMeters ?? 0.0;
+
+        if (rail == "both")
+        {
+            double leMeters = isDelta ? curLe + rawMeters : rawMeters;
+            double teMeters = isDelta ? curTe + rawMeters : rawMeters;
+            if (!double.IsFinite(leMeters) || leMeters < 0.0 || !double.IsFinite(teMeters) || teMeters < 0.0)
+            {
+                return new StudioCommandOutcome(
+                    false, false, "edit",
+                    "Tip corner radius must be non-negative. Nothing changed.",
+                    RefusalCode: StudioSlashCommandParser.RangeErrorCode,
+                    RepairCommand: "/edit tip 10.0mm --rail both",
+                    RepairLabel: "Use 10.0 mm");
+            }
+
+            var bothOps = new List<GeometryEditOp>();
+            if (sweepDeltaDeg is { } swBoth && Math.Abs(swBoth) > 1e-9 || straightenFactor is > 0.0)
+            {
+                bothOps.Add(new GeometryEditOp(GeometryEditOpKind.AdjustRailSweep, null, null, null, "deg", null, null, null, null,
+                    Rail: "leading", SweepDeltaDeg: sweepDeltaDeg ?? 0.0, StraightenFactor: straightenFactor));
+            }
+            bothOps.Add(new GeometryEditOp(GeometryEditOpKind.SetTipCornerRadius, null, null, null, "mm", null, null, null, null, Rail: "leading", RadiusMm: leMeters * 1000.0));
+            bothOps.Add(new GeometryEditOp(GeometryEditOpKind.SetTipCornerRadius, null, null, null, "mm", null, null, null, null, Rail: "trailing", RadiusMm: teMeters * 1000.0));
+            if (leMeters > 0.0 || teMeters > 0.0)
+            {
+                bothOps.Add(new GeometryEditOp(GeometryEditOpKind.SetTipCap, null, null, null, null, null, null, null, null, TipMode: "rounded", CapRatio: 1.0));
+            }
+            return CommitPlannedEdit(
+                session,
+                baseSnap,
+                bothOps,
+                opId,
+                string.Create(CultureInfo.InvariantCulture, $"Updated leading and trailing tip corners to {leMeters * 1000.0:0.0} mm / {teMeters * 1000.0:0.0} mm."));
+        }
+
+        string effectiveRail = rail == "trailing" ? "trailing" : "leading";
+        double curRailM = effectiveRail == "trailing" ? curTe : curLe;
+        double radiusMeters = isDelta ? curRailM + rawMeters : rawMeters;
 
         if (!double.IsFinite(radiusMeters) || radiusMeters < 0.0)
         {
@@ -770,18 +957,18 @@ public static class StudioEditExecutor
                 RepairLabel: "Use 12.0 mm");
         }
 
-        string effectiveRail = rail == "both" ? "leading" : rail;
-        var baseSnap = session.Snapshot();
-
-        if (sweepDeltaDeg is { } sw && Math.Abs(sw) > 1e-9)
+        if ((sweepDeltaDeg is { } sw && Math.Abs(sw) > 1e-9) || straightenFactor is > 0.0)
         {
             var ops = new List<GeometryEditOp>
             {
-                new(GeometryEditOpKind.SetTipCornerRadius, null, null, null, "mm", null, null, null, null, Rail: effectiveRail, RadiusMm: radiusMeters * 1000.0),
-                new(GeometryEditOpKind.AdjustRailSweep, null, null, null, "deg", null, null, null, null, Rail: effectiveRail, SweepDeltaDeg: sw)
+                new(GeometryEditOpKind.AdjustRailSweep, null, null, null, "deg", null, null, null, null, Rail: effectiveRail, SweepDeltaDeg: sweepDeltaDeg ?? 0.0, StraightenFactor: straightenFactor),
+                new(GeometryEditOpKind.SetTipCornerRadius, null, null, null, "mm", null, null, null, null, Rail: effectiveRail, RadiusMm: radiusMeters * 1000.0)
             };
+            string sweepSuffix = sweepDeltaDeg is { } swd && Math.Abs(swd) > 1e-9
+                ? string.Create(CultureInfo.InvariantCulture, $" with {swd:+0.0;-0.0;0.0} deg sweep.")
+                : ".";
             return CommitPlannedEdit(session, baseSnap, ops, opId,
-                string.Create(CultureInfo.InvariantCulture, $"Updated {effectiveRail} tip corner to {radiusMeters * 1000.0:0.0} mm with {sw:+0.0;-0.0;0.0} deg sweep."));
+                string.Create(CultureInfo.InvariantCulture, $"Updated {effectiveRail} tip corner to {radiusMeters * 1000.0:0.0} mm{sweepSuffix}"));
         }
 
         var tipOutcome = session.SetTipCornerRadius(opId, effectiveRail, radiusMeters);
@@ -797,9 +984,8 @@ public static class StudioEditExecutor
         double? limitM = tipOutcome.LimitMeters;
         if (limitM is null or <= 0.0)
         {
-            var state = TipCornerState.Of(baseSnap.Source);
-            if (state is not null)
-                limitM = effectiveRail == "trailing" ? state.TrailingMaxRadiusMeters : state.LeadingMaxRadiusMeters;
+            if (curState is not null)
+                limitM = effectiveRail == "trailing" ? curState.TrailingMaxRadiusMeters : curState.LeadingMaxRadiusMeters;
         }
 
         string? repairCmd = null;
@@ -825,31 +1011,185 @@ public static class StudioEditExecutor
             RepairLabel: repairLabel);
     }
 
-    private static StudioCommandOutcome ExecuteDrivingDimensionEdit(AuthoringSession session, DrivingDimension dimension, double value, string unit, string opId)
+    private static StudioCommandOutcome ExecuteChordDimensionEdit(
+        AuthoringSession session,
+        string chordKind,
+        double value,
+        string unit,
+        bool isDelta,
+        string opId)
     {
+        var baseSnap = session.Snapshot();
+        var guide = GuidedNextActions.Snapshot(baseSnap.Source, baseSnap.AcceptedId, false, false, null);
+        double currentMeters = chordKind == "root-chord" ? guide.RootChordMeters : guide.TipFlatEdgeMeters;
+        double targetMeters;
+        if (unit == "%")
+        {
+            targetMeters = isDelta ? currentMeters * (1.0 + value / 100.0) : currentMeters * (value / 100.0);
+        }
+        else
+        {
+            double meters = unit switch
+            {
+                "m" => value,
+                "cm" => value * 0.01,
+                "mm" => value * 0.001,
+                _ => Math.Abs(value) > 2.0 ? value * 0.001 : value
+            };
+            targetMeters = isDelta ? currentMeters + meters : meters;
+        }
+
+        string label = chordKind == "root-chord" ? "Root chord" : "Tip chord";
+        string receipt = string.Create(CultureInfo.InvariantCulture, $"{label} updated to {targetMeters * 1000.0:F1} mm.");
+        return CommitChordBytes(session, baseSnap, guide, chordKind, targetMeters, opId, receipt);
+    }
+
+    private static StudioCommandOutcome ExecuteTaperEdit(
+        AuthoringSession session,
+        double value,
+        string unit,
+        bool isDelta,
+        string opId)
+    {
+        var baseSnap = session.Snapshot();
+        var guide = GuidedNextActions.Snapshot(baseSnap.Source, baseSnap.AcceptedId, false, false, null);
+        double currentTaper = guide.TipFlatEdgeMeters / Math.Max(1e-6, guide.RootChordMeters);
+        double rawRatio = (unit == "%" || Math.Abs(value) > 1.5) ? value / 100.0 : value;
+        double targetTaper = isDelta ? currentTaper + rawRatio : rawRatio;
+
+        if (!double.IsFinite(targetTaper) || targetTaper is <= 0.03 or > 1.0)
+        {
+            double clamped = Math.Clamp(targetTaper, 0.20, 0.90);
+            return new StudioCommandOutcome(
+                false, false, "edit",
+                "Taper ratio must lie between 0.04 and 1.00. Nothing changed.",
+                RefusalCode: StudioSlashCommandParser.RangeErrorCode,
+                RepairCommand: string.Create(CultureInfo.InvariantCulture, $"/edit taper {clamped:0.00}"),
+                RepairLabel: string.Create(CultureInfo.InvariantCulture, $"Use {clamped:0.00}"));
+        }
+
+        double targetTipMeters = guide.RootChordMeters * targetTaper;
+        string receipt = string.Create(CultureInfo.InvariantCulture,
+            $"Taper ratio updated to {targetTaper:0.00} (tip chord {targetTipMeters * 1000.0:F1} mm).");
+        return CommitChordBytes(session, baseSnap, guide, "tip-chord", targetTipMeters, opId, receipt);
+    }
+
+    private static StudioCommandOutcome CommitChordBytes(
+        AuthoringSession session,
+        SessionView baseSnap,
+        GuideContextSnapshot guide,
+        string chordKind,
+        double targetMeters,
+        string opId,
+        string successReceipt)
+    {
+        if (!double.IsFinite(targetMeters) || targetMeters <= 0.0)
+        {
+            double minFeasibleMm = Math.Ceiling(Math.Max(0.005, guide.MinTipChordMeters) * 10000.0) / 10.0;
+            return new StudioCommandOutcome(
+                false, false, "edit",
+                "Chord target must be positive. Nothing changed.",
+                RefusalCode: StudioSlashCommandParser.RangeErrorCode,
+                RepairCommand: string.Create(CultureInfo.InvariantCulture, $"/edit {chordKind} {minFeasibleMm:F1}mm"),
+                RepairLabel: string.Create(CultureInfo.InvariantCulture, $"Use {minFeasibleMm:F1} mm"));
+        }
+
+        try
+        {
+            byte[] candidate = GuidedEditCompiler.ChordBytes(baseSnap.Source, chordKind, targetMeters);
+            string acceptedId = session.CommitAssistantEdit(opId, baseSnap.AcceptedId, candidate);
+            var next = session.Snapshot();
+            return new StudioCommandOutcome(
+                true, true, "edit", successReceipt,
+                AcceptedId: acceptedId, SurfaceHash: next.SurfaceHash, RequestedLens: "Foil");
+        }
+        catch (ContractError ex)
+        {
+            string? repairCmd = null;
+            string? repairLabel = null;
+            if (ex.Data[GuidedEditCompiler.LimitKey] is double lm && lm > 0.0)
+            {
+                double feasibleMm = Math.Floor(lm * 10000.0) / 10.0;
+                if (feasibleMm > 0.0)
+                {
+                    string r = (ex.Data[GuidedEditCompiler.RailKey] as string) ?? "leading";
+                    string railSuffix = r == "leading" ? "" : $" --rail {r}";
+                    repairCmd = string.Create(CultureInfo.InvariantCulture, $"/edit tip {feasibleMm:0.0}mm{railSuffix}");
+                    repairLabel = string.Create(CultureInfo.InvariantCulture, $"Use {feasibleMm:0.0} mm");
+                }
+            }
+            else if (chordKind == "tip-chord" && guide.MinTipChordMeters > 0.0)
+            {
+                double minTipMm = Math.Ceiling(guide.MinTipChordMeters * 10000.0) / 10.0;
+                repairCmd = string.Create(CultureInfo.InvariantCulture, $"/edit tip-chord {minTipMm:F1}mm");
+                repairLabel = string.Create(CultureInfo.InvariantCulture, $"Use {minTipMm:F1} mm");
+            }
+            return new StudioCommandOutcome(
+                false, false, "edit",
+                SanitizeReason(ex.Reason ?? ex.Message ?? "Chord edit could not be applied. Nothing changed."),
+                RefusalCode: ex.Code,
+                RepairCommand: repairCmd,
+                RepairLabel: repairLabel);
+        }
+    }
+
+    private static StudioCommandOutcome ExecuteDrivingDimensionEdit(
+        AuthoringSession session,
+        DrivingDimension dimension,
+        double value,
+        string unit,
+        bool isDelta,
+        string opId)
+    {
+        var baseSnap = session.Snapshot();
+        var est = WingEstimates.From(baseSnap.Source, "accepted", 0);
         double targetSi;
         string siUnit;
         string receipt;
         if (dimension == DrivingDimension.Span)
         {
-            targetSi = unit switch
+            if (unit == "%")
             {
-                "m" => value,
-                "cm" => value * 0.01,
-                "mm" => value * 0.001,
-                _ => value > 10.0 ? value * 0.001 : value
-            };
+                targetSi = isDelta ? est.SpanMeters * (1.0 + value / 100.0) : est.SpanMeters * (value / 100.0);
+            }
+            else
+            {
+                double parsedM = unit switch
+                {
+                    "m" => value,
+                    "cm" => value * 0.01,
+                    "mm" => value * 0.001,
+                    _ => Math.Abs(value) > 10.0 ? value * 0.001 : value
+                };
+                targetSi = isDelta ? est.SpanMeters + parsedM : parsedM;
+            }
             siUnit = "m";
             receipt = string.Create(CultureInfo.InvariantCulture, $"Span updated to {targetSi * 1000.0:0} mm.");
         }
+        else if (dimension == DrivingDimension.AspectRatio)
+        {
+            targetSi = unit == "%"
+                ? (isDelta ? est.AspectRatio * (1.0 + value / 100.0) : est.AspectRatio * (value / 100.0))
+                : (isDelta ? est.AspectRatio + value : value);
+            siUnit = "ratio";
+            receipt = string.Create(CultureInfo.InvariantCulture, $"Aspect ratio updated to {targetSi:0.00}.");
+        }
         else
         {
-            targetSi = unit switch
+            if (unit == "%")
             {
-                "m2" => value,
-                "cm2" => value * 1e-4,
-                _ => value > 5.0 ? value * 1e-4 : value
-            };
+                targetSi = isDelta ? est.AreaSquareMeters * (1.0 + value / 100.0) : est.AreaSquareMeters * (value / 100.0);
+            }
+            else
+            {
+                double parsedM2 = unit switch
+                {
+                    "m2" => value,
+                    "cm2" => value * 1e-4,
+                    _ => Math.Abs(value) > 5.0 ? value * 1e-4 : value
+                };
+                targetSi = isDelta ? est.AreaSquareMeters + parsedM2 : parsedM2;
+            }
             siUnit = "m2";
             receipt = string.Create(CultureInfo.InvariantCulture, $"Projected area updated to {targetSi * 1e4:0} cm2.");
         }
@@ -857,7 +1197,6 @@ public static class StudioEditExecutor
         if (!double.IsFinite(targetSi) || targetSi <= 0.0)
             return new StudioCommandOutcome(false, false, "edit", "Target dimension must be positive. Nothing changed.", RefusalCode: StudioSlashCommandParser.RangeErrorCode);
 
-        var baseSnap = session.Snapshot();
         var op = new GeometryEditOp(
             GeometryEditOpKind.SetDrivingDimension,
             null, null, null, siUnit, null, null, null, null,
@@ -868,16 +1207,75 @@ public static class StudioEditExecutor
         return CommitPlannedEdit(session, baseSnap, [op], opId, receipt);
     }
 
-    private static StudioCommandOutcome ExecuteSweepEdit(AuthoringSession session, string rail, double deltaDeg, string opId)
+    private static StudioCommandOutcome ExecuteSweepEdit(
+        AuthoringSession session,
+        string rail,
+        double deltaDeg,
+        double? straightenFactor,
+        string opId)
     {
+        if (!double.IsFinite(deltaDeg) || Math.Abs(deltaDeg) > 25.0)
+        {
+            double clamped = Math.Clamp(deltaDeg, -15.0, 15.0);
+            return new StudioCommandOutcome(
+                false, false, "edit",
+                "Sweep adjustment exceeds the +/-25 deg per-step bound. Nothing changed.",
+                RefusalCode: StudioSlashCommandParser.RangeErrorCode,
+                RepairCommand: string.Create(CultureInfo.InvariantCulture, $"/edit sweep {clamped:+0.0;-0.0;0.0}deg --rail {rail}"),
+                RepairLabel: string.Create(CultureInfo.InvariantCulture, $"Use {clamped:+0.0;-0.0;0.0} deg"));
+        }
+
         var baseSnap = session.Snapshot();
+        string effectiveRail = rail == "trailing" ? "trailing" : "leading";
         var op = new GeometryEditOp(
             GeometryEditOpKind.AdjustRailSweep,
             null, null, null, "deg", null, null, null, null,
-            Rail: rail == "trailing" ? "trailing" : "leading",
-            SweepDeltaDeg: deltaDeg);
+            Rail: effectiveRail,
+            SweepDeltaDeg: deltaDeg,
+            StraightenFactor: straightenFactor);
+        string straightNote = straightenFactor is > 0.0
+            ? string.Create(CultureInfo.InvariantCulture, $" and straightened {straightenFactor.Value * 100.0:0}%")
+            : "";
         return CommitPlannedEdit(session, baseSnap, [op], opId,
-            string.Create(CultureInfo.InvariantCulture, $"Adjusted {op.Rail} sweep by {deltaDeg:+0.0;-0.0;0.0} deg."));
+            string.Create(CultureInfo.InvariantCulture, $"Adjusted {effectiveRail} sweep by {deltaDeg:+0.0;-0.0;0.0} deg{straightNote}."));
+    }
+
+    private static StudioCommandOutcome ExecuteStraightenEdit(
+        AuthoringSession session,
+        string rail,
+        double value,
+        string unit,
+        bool isDelta,
+        string opId)
+    {
+        double factor = (unit == "%" || Math.Abs(value) > 1.0) ? value / 100.0 : value;
+        if (isDelta && factor < 0.0)
+            factor = 0.0;
+        if (!double.IsFinite(factor) || factor < 0.0 || factor > 1.0)
+        {
+            string effectiveR = rail == "leading" ? "leading" : "trailing";
+            return new StudioCommandOutcome(
+                false, false, "edit",
+                "Straighten factor must lie between 0% and 100%. Nothing changed.",
+                RefusalCode: StudioSlashCommandParser.RangeErrorCode,
+                RepairCommand: $"/edit straighten 85% --rail {effectiveR}",
+                RepairLabel: "Use 85%");
+        }
+
+        var baseSnap = session.Snapshot();
+        string effectiveRail = rail == "leading" ? "leading" : "trailing";
+        var op = new GeometryEditOp(
+            GeometryEditOpKind.AdjustRailSweep,
+            null, null, null, "deg", null, null, null, null,
+            Rail: effectiveRail,
+            SweepDeltaDeg: 0.0,
+            StraightenFactor: factor);
+        return CommitPlannedEdit(
+            session,
+            baseSnap,
+            [op],
+            opId,
+            string.Create(CultureInfo.InvariantCulture, $"Straightened {effectiveRail} edge by {factor * 100.0:0}% toward linear taper."));
     }
 
     private static StudioCommandOutcome CommitPlannedEdit(
@@ -935,6 +1333,7 @@ public static class StudioEditExecutor
         "vcrit" => "cavitation inception speed",
         "shear" => "wall skin-friction lines",
         "wake" => "wake streamlines and vortex core",
+        "yplus" => "wall y+ resolution bands",
         _ => "suction pressure coefficient"
     };
 

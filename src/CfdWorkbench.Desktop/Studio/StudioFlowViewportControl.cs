@@ -9,6 +9,7 @@ using Avalonia.Platform;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
 using Avalonia.Threading;
+using CfdWorkbench.Core;
 using CfdWorkbench.Core.Studio;
 using SkiaSharp;
 
@@ -19,7 +20,8 @@ public enum StudioFlowFieldMode
 {
     SurfaceCp,
     WallShear,
-    YPlusWall
+    YPlusWall,
+    CavitationVCrit
 }
 
 /// <summary>Deterministic frame telemetry &amp; hit-target summary for <see cref="StudioFlowViewportControl"/>.</summary>
@@ -56,6 +58,9 @@ public sealed class StudioFlowViewportControl : Control
 {
     public static readonly StyledProperty<FlowArtifactBundle?> BundleProperty =
         AvaloniaProperty.Register<StudioFlowViewportControl, FlowArtifactBundle?>(nameof(Bundle));
+
+    public static readonly StyledProperty<SurfaceView?> CandidateSurfaceProperty =
+        AvaloniaProperty.Register<StudioFlowViewportControl, SurfaceView?>(nameof(CandidateSurface));
 
     public static readonly StyledProperty<StiffnessSizingResult?> StiffnessGhostProperty =
         AvaloniaProperty.Register<StudioFlowViewportControl, StiffnessSizingResult?>(nameof(StiffnessGhost));
@@ -158,7 +163,15 @@ public sealed class StudioFlowViewportControl : Control
         double MaxAbsCp,
         double MinCfX,
         double MaxCfX,
-        double MaxYPlus);
+        double MaxYPlus,
+        double MinVCrit,
+        double MaxVCrit);
+
+    private sealed record CandidateMeshTopology(
+        IReadOnlyList<Point3> Vertices,
+        IReadOnlyList<(int A, int B, int C)> Triangles,
+        IReadOnlyList<(int A, int B)> EdgePairs,
+        ViewportBounds3D Bounds3D);
 
     private sealed record ViewportPalette(
         SKColor? Viewport,
@@ -167,6 +180,7 @@ public sealed class StudioFlowViewportControl : Control
         SKColor? Soft,
         SKColor? Mute,
         SKColor? Foil,
+        SKColor? FoilShadeLit,
         SKColor? FoilEdge,
         SKColor? Station,
         SKColor? OnPrimary,
@@ -229,6 +243,8 @@ public sealed class StudioFlowViewportControl : Control
 
     private FlowArtifactBundle? cachedBundle;
     private SurfaceMeshTopology? cachedTopology;
+    private SurfaceView? cachedCandidateSurface;
+    private CandidateMeshTopology? cachedCandidateTopology;
     private SliceHitGeometry? lastSliceHit;
     private IReadOnlyList<ProjectedHotspot> lastHotspots = [];
     private ViewportBounds3D lastBounds3D = new(-0.08, 0.14, -0.46, 0.46, -0.05, 0.05);
@@ -237,6 +253,7 @@ public sealed class StudioFlowViewportControl : Control
     {
         AffectsRender<StudioFlowViewportControl>(
             BundleProperty,
+            CandidateSurfaceProperty,
             StiffnessGhostProperty,
             SliceEtaProperty,
             CameraPresetProperty,
@@ -277,6 +294,7 @@ public sealed class StudioFlowViewportControl : Control
     }
 
     public FlowArtifactBundle? Bundle { get => GetValue(BundleProperty); set => SetValue(BundleProperty, value); }
+    public SurfaceView? CandidateSurface { get => GetValue(CandidateSurfaceProperty); set => SetValue(CandidateSurfaceProperty, value); }
     public StiffnessSizingResult? StiffnessGhost { get => GetValue(StiffnessGhostProperty); set => SetValue(StiffnessGhostProperty, value); }
     public double SliceEta { get => GetValue(SliceEtaProperty); set => SetValue(SliceEtaProperty, value); }
     public StudioCameraPreset CameraPreset { get => GetValue(CameraPresetProperty); set => SetValue(CameraPresetProperty, value); }
@@ -302,6 +320,7 @@ public sealed class StudioFlowViewportControl : Control
     // Callback properties (zero C# event declarations — check-event-subscribers.py compliant).
     public Action<double>? OnSliceEtaChanged { get; set; }
     public Action<StudioCameraPreset>? OnCameraPresetChanged { get; set; }
+    public Action? OnCameraViewChanged { get; set; }
     public Action<FlowHotspotPin?>? OnHotspotSelected { get; set; }
     public Action<StudioViewportRenderStats>? OnFrameRendered { get; set; }
     public Action<Exception>? OnRenderFailed { get; set; }
@@ -314,13 +333,29 @@ public sealed class StudioFlowViewportControl : Control
         {
             cachedBundle = null;
             cachedTopology = null;
-            var topo = EnsureTopology();
-            if (topo is not null)
+            var bounds = EnsureTopology()?.Bounds3D ?? EnsureCandidateTopology()?.Bounds3D;
+            if (bounds is not null)
             {
-                lastBounds3D = topo.Bounds3D;
+                lastBounds3D = bounds;
                 Camera = Camera.FitToBounds(
-                    new FlowPoint3D(topo.Bounds3D.MinX, topo.Bounds3D.MinY, topo.Bounds3D.MinZ),
-                    new FlowPoint3D(topo.Bounds3D.MaxX, topo.Bounds3D.MaxY, topo.Bounds3D.MaxZ));
+                    new FlowPoint3D(bounds.MinX, bounds.MinY, bounds.MinZ),
+                    new FlowPoint3D(bounds.MaxX, bounds.MaxY, bounds.MaxZ));
+            }
+        }
+        else if (change.Property == CandidateSurfaceProperty)
+        {
+            cachedCandidateSurface = null;
+            cachedCandidateTopology = null;
+            if (!UseFlowBundleTopology())
+            {
+                var candTopo = EnsureCandidateTopology();
+                if (candTopo is not null)
+                {
+                    lastBounds3D = candTopo.Bounds3D;
+                    Camera = Camera.FitToBounds(
+                        new FlowPoint3D(candTopo.Bounds3D.MinX, candTopo.Bounds3D.MinY, candTopo.Bounds3D.MinZ),
+                        new FlowPoint3D(candTopo.Bounds3D.MaxX, candTopo.Bounds3D.MaxY, candTopo.Bounds3D.MaxZ));
+                }
             }
         }
         else if (change.Property == CameraPresetProperty && !syncingPresetProperty)
@@ -364,6 +399,7 @@ public sealed class StudioFlowViewportControl : Control
             syncingPresetProperty = false;
         }
         OnCameraPresetChanged?.Invoke(preset);
+        OnCameraViewChanged?.Invoke();
         InvalidateVisual();
     }
 
@@ -372,6 +408,7 @@ public sealed class StudioFlowViewportControl : Control
     public void OrbitCamera(double deltaYawDeg, double deltaPitchDeg)
     {
         Camera = Camera.Orbit(deltaYawDeg, deltaPitchDeg);
+        OnCameraViewChanged?.Invoke();
         InvalidateVisual();
     }
 
@@ -385,6 +422,7 @@ public sealed class StudioFlowViewportControl : Control
     {
         var sz = EffectiveViewportSize();
         Camera = Camera.PanByPointerDelta(deltaPx, deltaPy, sz.Width, sz.Height);
+        OnCameraViewChanged?.Invoke();
         InvalidateVisual();
     }
 
@@ -466,7 +504,7 @@ public sealed class StudioFlowViewportControl : Control
 
     public double ProjectScreenToSliceEta(Point screenPoint, Size viewportSize)
     {
-        var bounds = EnsureTopology()?.Bounds3D ?? lastBounds3D;
+        var bounds = ActiveBounds3D();
         return Camera.ScreenToSpanEta(
             screenPoint.X,
             screenPoint.Y,
@@ -479,7 +517,7 @@ public sealed class StudioFlowViewportControl : Control
 
     public Point GetProjectedSliceAnchor(double eta, Size viewportSize)
     {
-        var bounds = EnsureTopology()?.Bounds3D ?? lastBounds3D;
+        var bounds = ActiveBounds3D();
         double y = ClampEta(eta) * bounds.HalfSpanMeters;
         var projected = Camera.Project(bounds.MidX, y, bounds.SliceTopZ, viewportSize.Width, viewportSize.Height);
         return new Point(projected.ScreenX, projected.ScreenY);
@@ -643,6 +681,7 @@ public sealed class StudioFlowViewportControl : Control
         if (activeDrag == DragMode.Pan)
         {
             Camera = Camera.PanByPointerDelta(dx, dy, size.Width, size.Height);
+            OnCameraViewChanged?.Invoke();
             InvalidateVisual();
             e.Handled = true;
             return;
@@ -651,6 +690,7 @@ public sealed class StudioFlowViewportControl : Control
         if (activeDrag == DragMode.Orbit)
         {
             Camera = Camera.OrbitByPointerDelta(dx, dy);
+            OnCameraViewChanged?.Invoke();
             InvalidateVisual();
             e.Handled = true;
         }
@@ -783,16 +823,18 @@ public sealed class StudioFlowViewportControl : Control
         string? propFont = CanvasTypography.ResolveFontFamily(this).Name;
         string? monoFont = ResolveFontFamilyName("MonoFontFamily") ?? propFont;
 
-        var topo = EnsureTopology();
-        var bounds3d = topo?.Bounds3D ?? DeriveBoundsFromStiffness(StiffnessGhost) ?? lastBounds3D;
+        bool useFlowBundle = UseFlowBundleTopology();
+        var topo = useFlowBundle ? EnsureTopology() : null;
+        var candTopo = !useFlowBundle || !ShowSurfaceField ? EnsureCandidateTopology() : null;
+        var bounds3d = topo?.Bounds3D ?? candTopo?.Bounds3D ?? DeriveBoundsFromStiffness(StiffnessGhost) ?? lastBounds3D;
         lastBounds3D = bounds3d;
 
-        bool hasContent = topo is not null || StiffnessGhost is not null;
+        bool hasContent = topo is not null || candTopo is not null || StiffnessGhost is not null;
 
         // 1. Reference horizon grid
         var gridSegs = BuildHorizonGrid(bounds3d, w, h);
 
-        // 2. Painter-sorted Crameri vik/batlow wing surface triangles
+        // 2. Painter-sorted Crameri vik/batlow wing surface triangles (or neutral CAD-shaded candidate SurfaceView before OpenFOAM)
         SKPoint[] triPts = [];
         SKColor[] triCols = [];
         var edgeSegs = new List<SKPoint>();
@@ -888,14 +930,78 @@ public sealed class StudioFlowViewportControl : Control
                 StudioFlowFieldMode.SurfaceCp => StudioCopy.FormatColorbarRange(-topo.MaxAbsCp, topo.MaxAbsCp, "Cp"),
                 StudioFlowFieldMode.WallShear => StudioCopy.FormatColorbarRange(topo.MinCfX, topo.MaxCfX, "Cf,x"),
                 StudioFlowFieldMode.YPlusWall => StudioCopy.YPlusBandsLegend,
+                StudioFlowFieldMode.CavitationVCrit => StudioCopy.FormatColorbarRange(topo.MinVCrit, topo.MaxVCrit, "Vcrit kn"),
                 _ => null
             };
+        }
+        else if (candTopo is not null)
+        {
+            var litCol = palette.Foil ?? SKColors.Transparent;
+            bool isHighContrast = palette.Viewport == SKColors.Black;
+            var grazingCol = !isHighContrast && palette.FoilShadeLit is { } shadeLit
+                ? shadeLit
+                : ApplyShade(litCol, 0.56f);
+
+            int vertCount = candTopo.Vertices.Count;
+            var projected = new StudioProjectedPoint[vertCount];
+            for (int i = 0; i < vertCount; i++)
+            {
+                var v = candTopo.Vertices[i];
+                projected[i] = Camera.Project(v.X, v.Y, v.Z, w, h);
+            }
+
+            int totalTris = candTopo.Triangles.Count;
+            var triDepths = new double[totalTris];
+            var triIndices = new int[totalTris];
+            var triColors = new SKColor[totalTris];
+            int visibleCount = 0;
+
+            for (int t = 0; t < totalTris; t++)
+            {
+                var (a, b, c) = candTopo.Triangles[t];
+                if (!projected[a].IsInFront || !projected[b].IsInFront || !projected[c].IsInFront)
+                    continue;
+                triDepths[visibleCount] = (projected[a].EyeDepth + projected[b].EyeDepth + projected[c].EyeDepth) * (1.0 / 3.0);
+                triIndices[visibleCount] = t;
+                float ndot = ComputePoint3NormalDot(candTopo.Vertices[a], candTopo.Vertices[b], candTopo.Vertices[c], Camera.EyeDirection);
+                triColors[t] = BlendColors(grazingCol, litCol, 0.22f + 0.78f * ndot);
+                visibleCount++;
+            }
+
+            Array.Sort(triDepths, triIndices, 0, visibleCount);
+
+            triangleCount = visibleCount;
+            triPts = new SKPoint[visibleCount * 3];
+            triCols = new SKColor[visibleCount * 3];
+
+            int outIdx = 0;
+            for (int k = 0; k < visibleCount; k++)
+            {
+                int tIdx = triIndices[k];
+                var (a, b, c) = candTopo.Triangles[tIdx];
+                var col = triColors[tIdx];
+                triPts[outIdx] = new SKPoint((float)projected[a].ScreenX, (float)projected[a].ScreenY);
+                triPts[outIdx + 1] = new SKPoint((float)projected[b].ScreenX, (float)projected[b].ScreenY);
+                triPts[outIdx + 2] = new SKPoint((float)projected[c].ScreenX, (float)projected[c].ScreenY);
+                triCols[outIdx] = col;
+                triCols[outIdx + 1] = col;
+                triCols[outIdx + 2] = col;
+                outIdx += 3;
+            }
+
+            foreach (var (ea, eb) in candTopo.EdgePairs)
+            {
+                if (!projected[ea].IsInFront || !projected[eb].IsInFront)
+                    continue;
+                edgeSegs.Add(new SKPoint((float)projected[ea].ScreenX, (float)projected[ea].ScreenY));
+                edgeSegs.Add(new SKPoint((float)projected[eb].ScreenX, (float)projected[eb].ScreenY));
+            }
         }
 
         // 3. 3D Streamlines
         var streamlines = new List<SKPoint[]>();
         int streamlineSegCount = 0;
-        if (ShowStreamlines && Bundle?.Streamlines is { Count: > 0 } rawLines)
+        if (useFlowBundle && ShowStreamlines && Bundle?.Streamlines is { Count: > 0 } rawLines)
         {
             foreach (var line in rawLines)
             {
@@ -919,7 +1025,7 @@ public sealed class StudioFlowViewportControl : Control
         // 4. Helical tip-vortex ribbons
         var vortexCores = new List<SKPoint[]>();
         var vortexHelices = new List<SKPoint[]>();
-        if (ShowTipVortex && Bundle?.VortexRibbons is { Count: > 0 } ribbons)
+        if (useFlowBundle && ShowTipVortex && Bundle?.VortexRibbons is { Count: > 0 } ribbons)
         {
             double phaseRad = (StreamlineAnimationActive && !ReducedMotion) ? animationPhase * 0.25 : 0.0;
             foreach (var ribbon in ribbons)
@@ -1036,14 +1142,16 @@ public sealed class StudioFlowViewportControl : Control
                 }
             }
 
-            if (Bundle is not null)
+            if (useFlowBundle && Bundle is not null)
                 sliceLoop = BuildSliceContourLoop(Bundle, eta, w, h);
+            else if (CandidateSurface is { } candSurface)
+                sliceLoop = BuildCandidateSliceContourLoop(candSurface, eta, w, h);
         }
 
         // 7. Clickable causality hotspot pins
         var hotspots = new List<ProjectedHotspot>();
         var hotspotMarkers = new List<(Point Center, int Ordinal, bool Selected)>();
-        if (ShowHotspots && Bundle?.HotspotPins is { Count: > 0 } pins)
+        if (useFlowBundle && ShowHotspots && Bundle?.HotspotPins is { Count: > 0 } pins)
         {
             for (int i = 0; i < pins.Count; i++)
             {
@@ -1139,6 +1247,16 @@ public sealed class StudioFlowViewportControl : Control
         return new BuiltFrame(stats, sliceHit, hotspots, drawData);
     }
 
+    private bool UseFlowBundleTopology() =>
+        Bundle is { SurfaceSamples.Count: >= 4 } && (!IsFlowStale || CandidateSurface is null);
+
+    private ViewportBounds3D ActiveBounds3D() =>
+        (UseFlowBundleTopology() ? EnsureTopology()?.Bounds3D : null)
+        ?? EnsureCandidateTopology()?.Bounds3D
+        ?? EnsureTopology()?.Bounds3D
+        ?? DeriveBoundsFromStiffness(StiffnessGhost)
+        ?? lastBounds3D;
+
     private SurfaceMeshTopology? EnsureTopology()
     {
         var bundle = Bundle;
@@ -1150,6 +1268,128 @@ public sealed class StudioFlowViewportControl : Control
         cachedBundle = bundle;
         cachedTopology = BuildTopology(bundle.SurfaceSamples);
         return cachedTopology;
+    }
+
+    private CandidateMeshTopology? EnsureCandidateTopology()
+    {
+        var surface = CandidateSurface;
+        if (surface is null || surface.Sections.Count < 2)
+            return null;
+        if (ReferenceEquals(cachedCandidateSurface, surface) && cachedCandidateTopology is not null)
+            return cachedCandidateTopology;
+
+        cachedCandidateSurface = surface;
+        cachedCandidateTopology = BuildCandidateTopology(surface);
+        return cachedCandidateTopology;
+    }
+
+    private static CandidateMeshTopology? BuildCandidateTopology(SurfaceView surface)
+    {
+        int rowCount = surface.Sections.Count;
+        if (rowCount < 2)
+            return null;
+
+        int chordCount = surface.Sections[0].Upper.Count;
+        for (int r = 0; r < rowCount; r++)
+        {
+            chordCount = Math.Min(chordCount, Math.Min(surface.Sections[r].Upper.Count, surface.Sections[r].Lower.Count));
+        }
+        if (chordCount < 2)
+            return null;
+
+        var vertices = new List<Point3>(rowCount * chordCount * 4);
+        var triangles = new List<(int A, int B, int C)>(rowCount * chordCount * 8);
+        var edges = new List<(int A, int B)>(rowCount * 16);
+
+        double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
+        double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
+        double minZ = double.PositiveInfinity, maxZ = double.NegativeInfinity;
+
+        int AddVertex(Point3 p)
+        {
+            if (p.X < minX) minX = p.X;
+            if (p.X > maxX) maxX = p.X;
+            if (p.Y < minY) minY = p.Y;
+            if (p.Y > maxY) maxY = p.Y;
+            if (p.Z < minZ) minZ = p.Z;
+            if (p.Z > maxZ) maxZ = p.Z;
+            int idx = vertices.Count;
+            vertices.Add(p);
+            return idx;
+        }
+
+        foreach (bool mirrorPort in new[] { false, true })
+        {
+            var upperIdx = new int[rowCount, chordCount];
+            var lowerIdx = new int[rowCount, chordCount];
+
+            for (int r = 0; r < rowCount; r++)
+            {
+                var sec = surface.Sections[r];
+                for (int c = 0; c < chordCount; c++)
+                {
+                    var pu = mirrorPort ? sec.Upper[c].Port() : sec.Upper[c];
+                    var pl = mirrorPort ? sec.Lower[c].Port() : sec.Lower[c];
+                    upperIdx[r, c] = AddVertex(pu);
+                    lowerIdx[r, c] = AddVertex(pl);
+                }
+            }
+
+            for (int r = 0; r + 1 < rowCount; r++)
+            {
+                for (int c = 0; c + 1 < chordCount; c++)
+                {
+                    int u00 = upperIdx[r, c];
+                    int u01 = upperIdx[r, c + 1];
+                    int u10 = upperIdx[r + 1, c];
+                    int u11 = upperIdx[r + 1, c + 1];
+                    triangles.Add((u00, u10, u01));
+                    triangles.Add((u01, u10, u11));
+
+                    int l00 = lowerIdx[r, c];
+                    int l01 = lowerIdx[r, c + 1];
+                    int l10 = lowerIdx[r + 1, c];
+                    int l11 = lowerIdx[r + 1, c + 1];
+                    triangles.Add((l00, l01, l10));
+                    triangles.Add((l01, l11, l10));
+                }
+
+                // Spanwise leading & trailing edge silhouettes
+                edges.Add((upperIdx[r, 0], upperIdx[r + 1, 0]));
+                edges.Add((upperIdx[r, chordCount - 1], upperIdx[r + 1, chordCount - 1]));
+            }
+
+            // Close wingtip end-cap triangles between upper and lower tip curves
+            int tipRow = rowCount - 1;
+            for (int c = 0; c + 1 < chordCount; c++)
+            {
+                triangles.Add((upperIdx[tipRow, c], lowerIdx[tipRow, c], upperIdx[tipRow, c + 1]));
+                triangles.Add((upperIdx[tipRow, c + 1], lowerIdx[tipRow, c], lowerIdx[tipRow, c + 1]));
+            }
+
+            // Authored station ribs & wingtip outline loops
+            for (int r = 0; r < rowCount; r++)
+            {
+                if (mirrorPort && r == 0)
+                    continue;
+                bool isAuthoredOrTip = surface.Sections[r].Assignment is not null || r == tipRow;
+                if (!isAuthoredOrTip)
+                    continue;
+
+                for (int c = 0; c + 1 < chordCount; c++)
+                {
+                    edges.Add((upperIdx[r, c], upperIdx[r, c + 1]));
+                    edges.Add((lowerIdx[r, c], lowerIdx[r, c + 1]));
+                }
+                edges.Add((upperIdx[r, chordCount - 1], lowerIdx[r, chordCount - 1]));
+            }
+        }
+
+        if (!double.IsFinite(minX))
+            return null;
+
+        var bounds = new ViewportBounds3D(minX, maxX, minY, maxY, minZ, maxZ);
+        return new CandidateMeshTopology(vertices, triangles, edges, bounds);
     }
 
     private static SurfaceMeshTopology? BuildTopology(IReadOnlyList<FlowSurfaceSample> rawSamples)
@@ -1187,6 +1427,7 @@ public sealed class StudioFlowViewportControl : Control
         double maxAbsCp = 1.0;
         double minCfX = 0.0, maxCfX = 0.004;
         double maxYPlus = 1.0;
+        double minVCrit = double.PositiveInfinity, maxVCrit = double.NegativeInfinity;
 
         for (int i = 0; i < samples.Count; i++)
         {
@@ -1205,7 +1446,13 @@ public sealed class StudioFlowViewportControl : Control
             }
             if (s.YPlus is { } yp && double.IsFinite(yp))
                 maxYPlus = Math.Max(maxYPlus, yp);
+            if (s.VCritKnots is { } vc && double.IsFinite(vc))
+            {
+                minVCrit = Math.Min(minVCrit, vc);
+                maxVCrit = Math.Max(maxVCrit, vc);
+            }
         }
+        if (!double.IsFinite(minVCrit)) { minVCrit = 15.0; maxVCrit = 35.0; }
 
         foreach (bool isUpper in new[] { false, true })
         {
@@ -1256,7 +1503,7 @@ public sealed class StudioFlowViewportControl : Control
             return null;
 
         var bounds = new ViewportBounds3D(minX, maxX, minY, maxY, minZ, maxZ);
-        return new SurfaceMeshTopology(samples, triangles, leIndices, teIndices, bounds, maxAbsCp, minCfX, maxCfX, maxYPlus);
+        return new SurfaceMeshTopology(samples, triangles, leIndices, teIndices, bounds, maxAbsCp, minCfX, maxCfX, maxYPlus, minVCrit, maxVCrit);
     }
 
     private SKPoint[] BuildHorizonGrid(ViewportBounds3D bounds, double w, double h)
@@ -1430,6 +1677,55 @@ public sealed class StudioFlowViewportControl : Control
         return pts.Count >= 3 ? pts.ToArray() : null;
     }
 
+    private SKPoint[]? BuildCandidateSliceContourLoop(SurfaceView surface, double eta, double w, double h)
+    {
+        if (surface.Sections.Count == 0)
+            return null;
+
+        double absEta = Math.Clamp(Math.Abs(eta), 0.0, 1.0);
+        double signY = eta < 0.0 ? -1.0 : 1.0;
+
+        int lo = 0;
+        while (lo + 1 < surface.Sections.Count && surface.Sections[lo + 1].Eta <= absEta)
+            lo++;
+        int hi = Math.Min(surface.Sections.Count - 1, lo + 1);
+
+        var secLo = surface.Sections[lo];
+        var secHi = surface.Sections[hi];
+        double denom = secHi.Eta - secLo.Eta;
+        double frac = denom > 1e-9 ? Math.Clamp((absEta - secLo.Eta) / denom, 0.0, 1.0) : 0.0;
+
+        int n = Math.Min(Math.Min(secLo.Upper.Count, secHi.Upper.Count), Math.Min(secLo.Lower.Count, secHi.Lower.Count));
+        if (n < 2)
+            return null;
+
+        var pts = new List<SKPoint>(n * 2);
+        for (int c = 0; c < n; c++)
+        {
+            var a = secLo.Upper[c];
+            var b = secHi.Upper[c];
+            double x = a.X + (b.X - a.X) * frac;
+            double y = signY * (a.Y + (b.Y - a.Y) * frac);
+            double z = a.Z + (b.Z - a.Z) * frac + 0.0005;
+            var pr = Camera.Project(x, y, z, w, h);
+            if (pr.IsInFront)
+                pts.Add(new SKPoint((float)pr.ScreenX, (float)pr.ScreenY));
+        }
+        for (int c = n - 1; c >= 0; c--)
+        {
+            var a = secLo.Lower[c];
+            var b = secHi.Lower[c];
+            double x = a.X + (b.X - a.X) * frac;
+            double y = signY * (a.Y + (b.Y - a.Y) * frac);
+            double z = a.Z + (b.Z - a.Z) * frac - 0.0005;
+            var pr = Camera.Project(x, y, z, w, h);
+            if (pr.IsInFront)
+                pts.Add(new SKPoint((float)pr.ScreenX, (float)pr.ScreenY));
+        }
+
+        return pts.Count >= 3 ? pts.ToArray() : null;
+    }
+
     private SKPoint[] BuildOrientationTriad()
     {
         const float ox = 32f;
@@ -1479,6 +1775,19 @@ public sealed class StudioFlowViewportControl : Control
             color = batlowStops.Length > 0
                 ? batlowStops[Math.Clamp(band, 0, batlowStops.Length - 1)]
                 : fallback;
+            return true;
+        }
+
+        if (FieldMode == StudioFlowFieldMode.CavitationVCrit)
+        {
+            if (sample.VCritKnots is not { } vc || !double.IsFinite(vc))
+            {
+                color = default;
+                return false;
+            }
+            double vcSpan = Math.Max(0.5, topo.MaxVCrit - topo.MinVCrit);
+            double tVc = Math.Clamp((vc - topo.MinVCrit) / vcSpan, 0.0, 1.0);
+            color = SampleRamp(batlowStops, tVc, fallback);
             return true;
         }
 
@@ -1544,6 +1853,26 @@ public sealed class StudioFlowViewportControl : Control
         return (float)(0.74 + 0.26 * Math.Clamp(ndot, 0.0, 1.0));
     }
 
+    private static float ComputePoint3NormalDot(Point3 a, Point3 b, Point3 c, FlowPoint3D eyeDir)
+    {
+        double ux = b.X - a.X, uy = b.Y - a.Y, uz = b.Z - a.Z;
+        double vx = c.X - a.X, vy = c.Y - a.Y, vz = c.Z - a.Z;
+        double nx = uy * vz - uz * vy;
+        double ny = uz * vx - ux * vz;
+        double nz = ux * vy - uy * vx;
+        double len = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+        if (len < 1e-12)
+            return 0.65f;
+        return (float)Math.Clamp(Math.Abs((nx * eyeDir.X + ny * eyeDir.Y + nz * eyeDir.Z) / len), 0.0, 1.0);
+    }
+
+    private static SKColor BlendColors(SKColor a, SKColor b, float t)
+    {
+        float f = Math.Clamp(t, 0f, 1f);
+        byte Mix(byte x, byte y) => (byte)Math.Clamp((int)Math.Round(x + (y - x) * f), 0, 255);
+        return new SKColor(Mix(a.Red, b.Red), Mix(a.Green, b.Green), Mix(a.Blue, b.Blue), Mix(a.Alpha, b.Alpha));
+    }
+
     private static SKColor ApplyShade(SKColor color, float shade)
     {
         byte Scale(byte ch) => (byte)Math.Clamp((int)Math.Round(ch * shade), 0, 255);
@@ -1590,6 +1919,7 @@ public sealed class StudioFlowViewportControl : Control
             Soft: ToSkColor(ResolveBrush("PlanSoftBrush")),
             Mute: ToSkColor(ResolveBrush("PlanMuteBrush")),
             Foil: ToSkColor(ResolveBrush("FoilBrush")),
+            FoilShadeLit: ToSkColor(ResolveBrush("FoilShadeLitBrush")),
             FoilEdge: ToSkColor(ResolveBrush("FoilEdgeBrush")),
             Station: ToSkColor(ResolveBrush("StationBrush")),
             OnPrimary: ToSkColor(ResolveBrush("OnPrimaryBrush")),

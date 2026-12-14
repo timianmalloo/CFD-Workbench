@@ -21,6 +21,7 @@ internal static class StudioCliTests
         failures += await RunOne("StudioCli_MultiLineExecBatch_ContinuationAndFailFast", TestMultiLineExecBatchAndFailFastAsync);
         failures += await RunOne("StudioCli_ParseFoilReqAndCompileSimReq_M4Clean", TestParseFoilReqAndCompileSimReqAsync);
         failures += await RunOne("StudioCli_OversizeFoilReq_ReturnsExit4DslLimit", TestOversizeFoilReqReturnsExit4Async);
+        failures += await RunOne("StudioCli_ExplainFoilSectionChoice_OfflineZeroMutationAndJsonParity", TestExplainFoilSectionChoiceAsync);
         return failures;
     }
 
@@ -274,6 +275,52 @@ internal static class StudioCliTests
             using var doc = JsonDocument.Parse(outBig.ToString());
             if (doc.RootElement.GetProperty("code").GetString() != "DSL-LIMIT")
                 throw new Exception($"Expected code DSL-LIMIT, got: {outBig}");
+        }
+        finally
+        {
+            if (Directory.Exists(workDir)) Directory.Delete(workDir, recursive: true);
+        }
+    }
+
+    private static async Task TestExplainFoilSectionChoiceAsync()
+    {
+        var outEmpty = new StringWriter();
+        int exitEmpty = await Cli.RunAsync(["studio", "cmd", "new", "--exec", "/explain the foil section choice", "--json"], outEmpty);
+        if (exitEmpty != 2)
+            throw new Exception($"Expected exit 2 (DOC-EMPTY) on /explain without foil, got {exitEmpty}: {outEmpty}");
+
+        string workDir = TestTemp.NewDirectory("studio-cli-explain-");
+        string projectPath = Path.Combine(workDir, "explain-surf.cfdw.json");
+        try
+        {
+            var outSeed = new StringWriter();
+            int exitSeed = await Cli.RunAsync(["studio", "cmd", "new", "--exec", "/seed wingfoil-surf --acknowledge-flagged", "--out", projectPath, "--json"], outSeed);
+            if (exitSeed != 0)
+                throw new Exception($"Seed failed ({exitSeed}): {outSeed}");
+            string seedHash;
+            using (var seedDoc = JsonDocument.Parse(outSeed.ToString()))
+                seedHash = seedDoc.RootElement.GetProperty("surfaceHash").GetString()!;
+
+            var outExplain = new StringWriter();
+            int exitExplain = await Cli.RunAsync(["studio", "cmd", projectPath, "--exec", "/explain the foil section choice", "--json"], outExplain);
+            if (exitExplain != 0)
+                throw new Exception($"Expected exit 0 on /explain, got {exitExplain}: {outExplain}");
+
+            using var doc = JsonDocument.Parse(outExplain.ToString());
+            var root = doc.RootElement;
+            if (!root.GetProperty("succeeded").GetBoolean() || root.GetProperty("mutatedGeometry").GetBoolean())
+                throw new Exception($"Expected succeeded=true and mutatedGeometry=false: {outExplain}");
+            if (root.GetProperty("surfaceHash").GetString() != seedHash)
+                throw new Exception("Running /explain must leave surfaceHash byte-identical.");
+            string receipt = root.GetProperty("receipt").GetString() ?? "";
+            if (!receipt.Contains("cfdw-surf-118", StringComparison.OrdinalIgnoreCase) ||
+                !receipt.Contains("16.2 mm physical root depth", StringComparison.OrdinalIgnoreCase) ||
+                !receipt.Contains("camber", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new Exception($"CLI /explain receipt missing section profile, physical root depth, and camber rationale: {receipt}");
+            }
+            if (Lab01BannedRegex.IsMatch(receipt))
+                throw new Exception($"CLI /explain receipt tripped LAB-01 banned superlative: {receipt}");
         }
         finally
         {

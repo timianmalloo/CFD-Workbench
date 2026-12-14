@@ -3210,6 +3210,34 @@ public sealed class AuthoringSession : IDisposable
         }
     });
 
+    /// <summary>Resolves an accepted revision by <c>rN</c> ordinal label (for example <c>r1</c>, <c>2</c>) or exact <c>AcceptedId</c>.</summary>
+    public (string AcceptedId, int Ordinal, string SurfaceHash, byte[] Source)? AcceptedByLabel(string? label) => Run("accepted-by-label", () =>
+    {
+        if (string.IsNullOrWhiteSpace(label)) return ((string, int, string, byte[])?)null;
+        string trimmed = label.Trim();
+        lock (sync)
+        {
+            Guard.Require(!closed, "DOC-CLOSED");
+            int byId = accepted.FindIndex(row => string.Equals(row.Id, trimmed, StringComparison.OrdinalIgnoreCase));
+            if (byId >= 0)
+            {
+                var found = accepted[byId];
+                string surfHash = designs.FirstOrDefault(d => d.Id == found.DesignId)?.SurfaceHash ?? "";
+                return (found.Id, byId + 1, surfHash, BaseBytes(found.Id));
+            }
+
+            string ordToken = trimmed.StartsWith("r", StringComparison.OrdinalIgnoreCase) ? trimmed[1..] : trimmed;
+            if (int.TryParse(ordToken, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int ord) &&
+                ord >= 1 && ord <= accepted.Count)
+            {
+                var row = accepted[ord - 1];
+                string surfHash = designs.FirstOrDefault(d => d.Id == row.DesignId)?.SurfaceHash ?? "";
+                return (row.Id, ord, surfHash, BaseBytes(row.Id));
+            }
+            return null;
+        }
+    });
+
     /// <summary>
     /// The Analysis entry to the session's event queue (design §11, G-T10): <c>analysis.run</c>, <c>.toggle</c> and
     /// <c>.project</c> arrive here because <c>Record</c> is private. A closed session drops the event (no measurement).

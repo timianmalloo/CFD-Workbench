@@ -4,9 +4,11 @@
         x:Class="CfdWorkbench.Desktop.Assistant.AssistantSettingsDialog"
         Title="Assistant settings (BYOK)"
         Width="{StaticResource SettingsDialogWidth}"
-        SizeToContent="Height"
-        MaxHeight="{StaticResource DialogMaxHeight}"
-        CanResize="False"
+        Height="{StaticResource SettingsDialogDefaultHeight}"
+        MinWidth="{StaticResource SettingsDialogMinWidth}"
+        MinHeight="{StaticResource SettingsDialogMinHeight}"
+        SizeToContent="Manual"
+        CanResize="True"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource SurfaceBrush}"
         Foreground="{DynamicResource InkBrush}">
@@ -20,7 +22,15 @@
                     Grid.Row="1"
                     VerticalScrollBarVisibility="Auto"
                     HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Spacing="{StaticResource DialogSpacing}">
+        <Grid x:Name="SettingsColumnsGrid"
+              ColumnDefinitions="*"
+              RowDefinitions="Auto,Auto"
+              ColumnSpacing="{StaticResource DialogSpacing}"
+              RowSpacing="{StaticResource DialogSpacing}">
+          <StackPanel x:Name="ConfigColumnPanel"
+                      Grid.Row="0"
+                      Grid.Column="0"
+                      Spacing="{StaticResource DialogSpacing}">
           <!-- Section 1: API key (OS credential store) -->
           <Border Background="{DynamicResource CanvasBrush}"
                   BorderBrush="{DynamicResource LineBrush}"
@@ -172,7 +182,12 @@
                          Foreground="{DynamicResource InkBrush}" />
             </StackPanel>
           </Border>
+          </StackPanel>
 
+          <StackPanel x:Name="EvalAndAuditColumnPanel"
+                      Grid.Row="1"
+                      Grid.Column="0"
+                      Spacing="{StaticResource DialogSpacing}">
           <!-- Section 4: Model evaluation (eval v3.0, Ruling 311 Q8) -->
           <Border Background="{DynamicResource CanvasBrush}"
                   BorderBrush="{DynamicResource LineBrush}"
@@ -219,6 +234,24 @@
                          FontSize="{StaticResource CaptionSize}"
                          Foreground="{DynamicResource MutedBrush}"
                          TextWrapping="Wrap" />
+              <WrapPanel x:Name="EvalTargetSelectorPanel"
+                         IsVisible="False"
+                         Classes="toolbar-wrap"
+                         Orientation="Horizontal">
+                <Button x:Name="InspectPrimaryModelButton"
+                        Content="Primary model"
+                        MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Inspect primary model evaluation items" />
+                <Button x:Name="InspectFastModelButton"
+                        Content="Fast model"
+                        MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Inspect fast model evaluation items" />
+              </WrapPanel>
+              <TextBlock x:Name="EvalFeedbackText"
+                         IsVisible="False"
+                         FontSize="{StaticResource CaptionSize}"
+                         Foreground="{DynamicResource InkBrush}"
+                         TextWrapping="Wrap" />
               <Border x:Name="EvalBusyBanner"
                       IsVisible="False"
                       Background="{DynamicResource SurfaceSoftBrush}"
@@ -252,50 +285,46 @@
                       BorderBrush="{DynamicResource LineBrush}"
                       BorderThickness="{StaticResource HairlineThickness}"
                       Padding="{StaticResource Space2}">
-                <ScrollViewer MaxHeight="{StaticResource AssistantListMaxHeight}"
-                              VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled">
-                  <ItemsControl x:Name="EvalItemsList">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="assistant:EvalRowItem">
-                        <Border BorderBrush="{DynamicResource LineBrush}"
-                                BorderThickness="{StaticResource PropRuleBottom}"
-                                Padding="{StaticResource Space1}">
-                          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource StackGap2}">
-                            <TextBlock Grid.Column="0"
-                                       Text="{Binding ItemId}"
+                <ItemsControl x:Name="EvalItemsList">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="assistant:EvalRowItem">
+                      <Border BorderBrush="{DynamicResource LineBrush}"
+                              BorderThickness="{StaticResource PropRuleBottom}"
+                              Padding="{StaticResource Space1}">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource StackGap2}">
+                          <TextBlock Grid.Column="0"
+                                     Text="{Binding ItemId}"
+                                     Classes="pnl-cell"
+                                     FontFamily="{StaticResource MonoFontFamily}"
+                                     FontWeight="SemiBold"
+                                     VerticalAlignment="Top" />
+                          <StackPanel Grid.Column="1" Spacing="{StaticResource ActivityRailBadgeGap}">
+                            <TextBlock Text="{Binding Title}"
+                                       FontSize="{StaticResource CaptionSize}"
+                                       Foreground="{DynamicResource InkBrush}"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding ScoreText}"
                                        Classes="pnl-cell"
                                        FontFamily="{StaticResource MonoFontFamily}"
-                                       FontWeight="SemiBold"
-                                       VerticalAlignment="Top" />
-                            <StackPanel Grid.Column="1" Spacing="{StaticResource ActivityRailBadgeGap}">
-                              <TextBlock Text="{Binding Title}"
-                                         FontSize="{StaticResource CaptionSize}"
-                                         Foreground="{DynamicResource InkBrush}"
-                                         TextWrapping="Wrap" />
-                              <TextBlock Text="{Binding ScoreText}"
-                                         Classes="pnl-cell"
-                                         FontFamily="{StaticResource MonoFontFamily}"
-                                         Foreground="{DynamicResource MutedBrush}"
-                                         TextWrapping="Wrap" />
-                              <TextBlock Text="{Binding DiagnosticText}"
-                                         IsVisible="{Binding HasDiagnostic}"
-                                         Classes="pnl-cell"
-                                         Foreground="{DynamicResource DangerBrush}"
-                                         TextWrapping="Wrap" />
-                            </StackPanel>
-                            <TextBlock Grid.Column="2"
-                                       Text="{Binding StatusText}"
+                                       Foreground="{DynamicResource MutedBrush}"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding DiagnosticText}"
+                                       IsVisible="{Binding HasDiagnostic}"
                                        Classes="pnl-cell"
-                                       FontWeight="SemiBold"
-                                       VerticalAlignment="Top"
-                                       Foreground="{DynamicResource InkBrush}" />
-                          </Grid>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </ScrollViewer>
+                                       Foreground="{DynamicResource DangerBrush}"
+                                       TextWrapping="Wrap" />
+                          </StackPanel>
+                          <TextBlock Grid.Column="2"
+                                     Text="{Binding StatusText}"
+                                     Classes="pnl-cell"
+                                     FontWeight="SemiBold"
+                                     VerticalAlignment="Top"
+                                     Foreground="{DynamicResource InkBrush}" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
               </Border>
             </StackPanel>
           </Border>
@@ -316,42 +345,39 @@
                          FontSize="{StaticResource CaptionSize}"
                          Foreground="{DynamicResource MutedBrush}"
                          Text="No assistant requests recorded yet." />
-              <ScrollViewer MaxHeight="{StaticResource AssistantListMaxHeight}"
-                            VerticalScrollBarVisibility="Auto"
-                            HorizontalScrollBarVisibility="Disabled">
-                <ItemsControl x:Name="AuditEntriesList">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="assistant:AuditRowItem">
-                      <Border BorderBrush="{DynamicResource LineBrush}"
-                              BorderThickness="{StaticResource PropRuleBottom}"
-                              Padding="{StaticResource Space1}">
-                        <StackPanel Spacing="{StaticResource ActivityRailBadgeGap}">
-                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap2}">
-                            <TextBlock Grid.Column="0"
-                                       Text="{Binding HeaderLine}"
-                                       FontSize="{StaticResource CaptionSize}"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource InkBrush}"
-                                       TextWrapping="Wrap" />
-                            <TextBlock Grid.Column="1"
-                                       Text="{Binding OutcomeText}"
-                                       Classes="pnl-cell"
-                                       Foreground="{DynamicResource MutedBrush}" />
-                          </Grid>
-                          <TextBlock Text="{Binding MetricsLine}"
-                                     Classes="pnl-cell"
-                                     FontFamily="{StaticResource MonoFontFamily}"
-                                     Foreground="{DynamicResource MutedBrush}"
+              <ItemsControl x:Name="AuditEntriesList">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="assistant:AuditRowItem">
+                    <Border BorderBrush="{DynamicResource LineBrush}"
+                            BorderThickness="{StaticResource PropRuleBottom}"
+                            Padding="{StaticResource Space1}">
+                      <StackPanel Spacing="{StaticResource ActivityRailBadgeGap}">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap2}">
+                          <TextBlock Grid.Column="0"
+                                     Text="{Binding HeaderLine}"
+                                     FontSize="{StaticResource CaptionSize}"
+                                     FontWeight="SemiBold"
+                                     Foreground="{DynamicResource InkBrush}"
                                      TextWrapping="Wrap" />
-                        </StackPanel>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </ScrollViewer>
+                          <TextBlock Grid.Column="1"
+                                     Text="{Binding OutcomeText}"
+                                     Classes="pnl-cell"
+                                     Foreground="{DynamicResource MutedBrush}" />
+                        </Grid>
+                        <TextBlock Text="{Binding MetricsLine}"
+                                   Classes="pnl-cell"
+                                   FontFamily="{StaticResource MonoFontFamily}"
+                                   Foreground="{DynamicResource MutedBrush}"
+                                   TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </StackPanel>
           </Border>
-        </StackPanel>
+          </StackPanel>
+        </Grid>
       </ScrollViewer>
 
       <StackPanel x:Name="FooterButtons"

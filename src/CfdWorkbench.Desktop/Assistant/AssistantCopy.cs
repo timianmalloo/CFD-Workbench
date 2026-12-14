@@ -19,6 +19,7 @@ public static class AssistantCopy
     public const string BadgeKeySet = "Key set";
     public const string BadgeNoKey = "No key";
     public const string BadgeEvalNeeded = "Eval needed";
+    public const string BadgeGuidedEvalNeeded = "Eval v3 needed";
 
     // COPY-868
     public const string SettingsDialogTitle = "Assistant settings (BYOK)";
@@ -150,6 +151,62 @@ public static class AssistantCopy
     public const string EvalCaseFailureHeading = "Failed cases";
 
     public const string EvalItemTransportErrorStatus = "Transport error";
+    public const string EvalItemNeedsV3Status = "Needs eval v3.0";
+    public const string EvalItemRunningStatus = "Running…";
+    public const string EvalItemQueuedStatus = "Queued";
+    public const string EvalUpgradeNeededBadge = "Proposals enabled (eval v2.0) — run eval v3.0 for guided assistant";
+    public const string EvalV3FailedKeepV2ProposalsNote =
+        "Prior eval v2.0 proposals remain enabled; guided assistant stays locked until eval v3.0 passes.";
+
+    public static string EvalUpgradeNeededDetail(string modelId, DateTimeOffset evaluatedAtUtc) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"Proposals remain enabled on {modelId} from an earlier eval v2.0 receipt ({evaluatedAtUtc.ToUniversalTime():yyyy-MM-dd}). Run the {ActiveEvalItemCount}-item eval v3.0 suite to unlock guided assistant and design notebook workflows.");
+
+    public static string InspectPrimaryModelTab(string modelId) => $"Primary ({modelId})";
+
+    public static string InspectFastModelTab(string fastModelId) => $"Fast ({fastModelId})";
+
+    public static string FormatLiveEvalProgress(AssistantEvalProgress progress)
+    {
+        ArgumentNullException.ThrowIfNull(progress);
+        if (progress.TotalLiveRequests > 0)
+        {
+            return string.Create(CultureInfo.InvariantCulture,
+                $"Running evaluation on {progress.ModelId}: {progress.CompletedLiveRequests}/{progress.TotalLiveRequests} requests ({progress.ItemId} · {progress.CaseId} sample {progress.SampleIndex}/{progress.TotalSamples})…");
+        }
+
+        return string.Create(CultureInfo.InvariantCulture,
+            $"Running offline self-test on {progress.ModelId}: {progress.CompletedCases}/{progress.TotalCases} cases ({progress.ItemId})…");
+    }
+
+    public static string FormatFastModelStatus(string fastModelId, ModelEligibilityStatus fastElig)
+    {
+        ArgumentNullException.ThrowIfNull(fastElig);
+        if (fastElig.ProposalsEnabled && fastElig.GuidedEnabled && fastElig.MatchingReceipt is { } fr)
+            return $"Fast model ({fr.ModelId}): evaluation passed (thresholds v{fr.EvalThresholdsVersion}).";
+
+        if (fastElig.ProposalsEnabled && !fastElig.GuidedEnabled && !fastElig.HasTransportError && fastElig.FailingItemIds.Count == 0)
+            return $"Fast model ({fastModelId}): proposals enabled (eval v2.0); run eval v3.0 to unlock guided fast-model turns.";
+
+        if (fastElig.HasTransportError)
+        {
+            string caseSummary = FormatFailingCasesSummary(fastElig.FailingCases);
+            return string.IsNullOrEmpty(caseSummary)
+                ? $"Fast model ({fastModelId}): {fastElig.StatusLabel}."
+                : $"Fast model ({fastModelId}): {fastElig.StatusLabel} — {caseSummary}";
+        }
+
+        if (fastElig.FailingItemIds.Count > 0)
+        {
+            string items = string.Join(", ", fastElig.FailingItemIds);
+            string caseSummary = FormatFailingCasesSummary(fastElig.FailingCases);
+            return string.IsNullOrEmpty(caseSummary)
+                ? $"Fast model ({fastModelId}): {fastElig.StatusLabel} on {items}."
+                : $"Fast model ({fastModelId}): {fastElig.StatusLabel} on {items} — {caseSummary}";
+        }
+
+        return $"Fast model ({fastModelId}): {fastElig.StatusLabel} (run fast-model evaluation to enable).";
+    }
 
     public static string FormatFailingCasesSummary(IReadOnlyList<AssistantEvalCaseResult>? failingCases)
     {
@@ -482,6 +539,9 @@ public sealed class InMemoryAssistantSettingsStore : IAssistantSettingsStore
 public sealed class AssistantRuntimeHub : IDisposable
 {
     private readonly ByokLlmTransport transport;
+    private readonly object evalStateGate = new();
+    private CancellationTokenSource? activeEvalCts;
+    private Task<AssistantEvalRunResult?>? activeEvalTask;
     private bool disposed;
 
     public AssistantRuntimeHub(
@@ -515,12 +575,49 @@ public sealed class AssistantRuntimeHub : IDisposable
     /// <summary>True only when a live key is present AND the current provider/endpoint/model/thresholds passed the active eval suite.</summary>
     public bool IsReadyForProposals => HasApiKey && Eligibility.ProposalsEnabled;
 
+    /// <summary>True only when a live key is present AND the current model passed eval v3.0 (unlocking Guided &amp; Notebook).</summary>
+    public bool IsReadyForGuided => HasApiKey && Eligibility.GuidedEnabled;
+
+    public bool IsEvaluationRunning
+    {
+        get
+        {
+            lock (evalStateGate)
+                return activeEvalCts is not null;
+        }
+    }
+
+    public Task<AssistantEvalRunResult?>? ActiveEvaluationTask
+    {
+        get
+        {
+            lock (evalStateGate)
+                return activeEvalTask;
+        }
+    }
+
+    public string? ActiveEvaluationModelId { get; private set; }
+    public AssistantEvalProgress? LatestEvalProgress { get; private set; }
+    public string? LastEvalSaveError { get; private set; }
+    public string? LastEvalOutcomeNotice { get; private set; }
+
     public string RailSettingsBadge =>
         !HasApiKey ? AssistantCopy.BadgeNoKey
         : !Eligibility.ProposalsEnabled ? AssistantCopy.BadgeEvalNeeded
+        : !Eligibility.GuidedEnabled ? AssistantCopy.BadgeGuidedEvalNeeded
         : AssistantCopy.BadgeKeySet;
 
     public event Action? StateChanged;
+    public event Action<AssistantEvalProgress?>? EvalProgressChanged;
+
+    public void CancelActiveEvaluation()
+    {
+        CancellationTokenSource? cts;
+        lock (evalStateGate)
+            cts = activeEvalCts;
+        try { cts?.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
 
     public async Task<AssistantStatusSnapshot> RefreshStatusAsync(CancellationToken ct = default)
     {
@@ -578,13 +675,120 @@ public sealed class AssistantRuntimeHub : IDisposable
         string? targetModelId,
         CancellationToken ct = default)
     {
-        var res = await Service.RunEvaluationAsync(liveWire, targetModelId, ct).ConfigureAwait(false);
-        var loaded = await SettingsStore.LoadSettingsAsync(ct).ConfigureAwait(false);
-        CurrentSettings = loaded.Settings;
-        Eligibility = AssistantEvalSuite.CheckModelEligibility(CurrentSettings, CurrentSettings.EvalReceipts);
-        FastModelEligibility = ComputeFastModelEligibility(CurrentSettings);
-        StateChanged?.Invoke();
-        return res;
+        string effectiveModel = string.IsNullOrWhiteSpace(targetModelId)
+            ? CurrentSettings.ModelId
+            : targetModelId.Trim();
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        lock (evalStateGate)
+        {
+            activeEvalCts = linkedCts;
+            ActiveEvaluationModelId = effectiveModel;
+            LatestEvalProgress = null;
+            LastEvalSaveError = null;
+            LastEvalOutcomeNotice = null;
+        }
+
+        var progressReporter = new DirectEvalProgress(p =>
+        {
+            LatestEvalProgress = p;
+            EvalProgressChanged?.Invoke(p);
+        });
+
+        try
+        {
+            var res = await Service.RunEvaluationAsync(
+                liveWire,
+                targetModelId,
+                progress: progressReporter,
+                maxConcurrentCases: null,
+                ct: linkedCts.Token).ConfigureAwait(false);
+
+            if (res.SaveResult.Succeeded)
+            {
+                var loaded = await SettingsStore.LoadSettingsAsync(linkedCts.Token).ConfigureAwait(false);
+                CurrentSettings = loaded.Settings;
+                LastEvalSaveError = null;
+            }
+            else
+            {
+                var retained = AssistantService.PruneEvalReceipts(
+                    CurrentSettings,
+                    [.. CurrentSettings.EvalReceipts, res.Receipt],
+                    preserveNewestForModel: res.Receipt);
+                CurrentSettings = CurrentSettings with { EvalReceipts = retained };
+                LastEvalSaveError = res.SaveResult.Message
+                    ?? $"Could not persist evaluation receipt ({res.SaveResult.Code ?? res.SaveResult.Outcome}).";
+            }
+
+            if (!res.LiveWire)
+                LastEvalOutcomeNotice = AssistantCopy.OfflineSelfTestNotice;
+
+            Eligibility = AssistantEvalSuite.CheckModelEligibility(CurrentSettings, CurrentSettings.EvalReceipts);
+            FastModelEligibility = ComputeFastModelEligibility(CurrentSettings);
+            StateChanged?.Invoke();
+            return res;
+        }
+        catch (OperationCanceledException)
+        {
+            LastEvalOutcomeNotice = AssistantCopy.EvaluationCancelledNotice;
+            throw;
+        }
+        finally
+        {
+            lock (evalStateGate)
+            {
+                if (ReferenceEquals(activeEvalCts, linkedCts))
+                {
+                    activeEvalCts = null;
+                    ActiveEvaluationModelId = null;
+                    LatestEvalProgress = null;
+                }
+            }
+            EvalProgressChanged?.Invoke(null);
+        }
+    }
+
+    /// <summary>
+    /// Starts a hub-owned background evaluation that survives modal close, or joins the already-running evaluation task.
+    /// Returns <c>null</c> if cancelled via <see cref="CancelActiveEvaluation"/> or <paramref name="ct"/>.
+    /// </summary>
+    public Task<AssistantEvalRunResult?> StartOrJoinEvaluationAsync(
+        bool liveWire,
+        string? targetModelId,
+        CancellationToken ct = default)
+    {
+        lock (evalStateGate)
+        {
+            if (activeEvalTask is { IsCompleted: false } existing)
+                return existing;
+
+            activeEvalTask = RunManagedAsync();
+            return activeEvalTask;
+        }
+
+        async Task<AssistantEvalRunResult?> RunManagedAsync()
+        {
+            try
+            {
+                return await RunEvaluationAsync(liveWire, targetModelId, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                LastEvalOutcomeNotice = AssistantCopy.EvaluationCancelledNotice;
+                StateChanged?.Invoke();
+                return null;
+            }
+            finally
+            {
+                lock (evalStateGate)
+                    activeEvalTask = null;
+            }
+        }
+    }
+
+    private sealed class DirectEvalProgress(Action<AssistantEvalProgress> handler) : IProgress<AssistantEvalProgress>
+    {
+        public void Report(AssistantEvalProgress value) => handler(value);
     }
 
     private static ModelEligibilityStatus? ComputeFastModelEligibility(AssistantSettings settings) =>
@@ -639,6 +843,7 @@ public sealed class AssistantRuntimeHub : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        CancelActiveEvaluation();
         Service.TelemetryEmitted -= OnTelemetryEmitted;
         transport.Dispose();
     }

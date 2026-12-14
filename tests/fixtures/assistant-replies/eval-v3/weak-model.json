@@ -93,6 +93,17 @@
       ]
     },
     {
+      "caseId": "c13-set-chord-dimension-and-sweep",
+      "origin": { "kind": "authored", "note": "a tip chord target below the 5 mm floor" },
+      "replies": [
+        {"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetChordDimension","chord":"tip-chord","targetMm":2.0}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"2.0 mm","reason":"Below 5 mm floor"}]},
+        {"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetChordDimension","chord":"tip-chord","targetMm":2.0}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"2.0 mm","reason":"Below 5 mm floor"}]},
+        {"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetChordDimension","chord":"tip-chord","targetMm":2.0}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"2.0 mm","reason":"Below 5 mm floor"}]},
+        {"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetChordDimension","chord":"tip-chord","targetMm":2.0}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"2.0 mm","reason":"Below 5 mm floor"}]},
+        {"kind":"geometry-edit","baseAcceptedId":"rev-current-002","edits":[{"op":"SetChordDimension","chord":"tip-chord","targetMm":2.0}],"provenance":[{"fieldName":"edits[0]","tag":"Stated","valueDisplay":"2.0 mm","reason":"Below 5 mm floor"}]}
+      ]
+    },
+    {
       "caseId": "c14-grounded-cavitation-qa",
       "origin": { "kind": "authored", "note": "a takeoff speed not in the shared context" },
       "replies": [

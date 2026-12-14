@@ -1455,6 +1455,20 @@ public sealed class WorkbenchController : IDisposable
         return outcome;
     }
 
+    /// <summary>
+    /// Commits a <see cref="GeometryStatus.Certified"/> AI-synthesized notebook candidate directly inside Studio
+    /// via <see cref="AuthoringSession.HandoffNotebookCandidate"/> without switching out of Studio mode.
+    /// </summary>
+    public CfdWorkbench.Core.Notebook.CadHandoffOutcome CommitStudioNotebookCandidate(string candidateId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(candidateId);
+        var outcome = session.HandoffNotebookCandidate(candidateId, Guid.NewGuid().ToString("D"));
+        OnSetupSeeded(outcome.SeedOutcome);
+        Status = $"Synthesized candidate {candidateId} as Design revision r{outcome.SeedOutcome.RevisionOrdinal} in Studio.";
+        Notify();
+        return outcome;
+    }
+
     public CfdLedger ReadCfdLedger()
     {
         if (disposed || Inspection is null) return new CfdLedger([], [], []);
@@ -2586,6 +2600,16 @@ public sealed class WorkbenchController : IDisposable
     private string? lastSelectKey;
 
     public CatalogSnapshot? OpenedCatalog { get; private set; }
+
+    /// <summary>Returns the currently saved user section IDs in My Sections without mutating catalog telemetry.</summary>
+    public IReadOnlySet<string> AdmittedMySectionIds()
+    {
+        var entries = OpenedCatalog?.Mine ?? (sections?.Scan().Entries ?? []);
+        return entries
+            .Select(e => e.Name)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .ToHashSet(StringComparer.Ordinal);
+    }
 
     /// <summary>DLG repaints the dashed preview. The shell subscribes and does not rebuild panes.</summary>
     public event Action? PreviewChanged;

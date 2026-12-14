@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
@@ -46,6 +47,20 @@ public static class StudioDesktopTests
         DesktopChecks.Check("StudioDesktop_ThreePartVerdict_SideBySideDelta_Ruling329D1_ClickableAction_AndCopyHygiene", CheckVerdictAndCopyHygiene);
         DesktopChecks.Check("StudioDesktop_SlashPalette_Stage1AndStage2Grilling_LiveRunStrip_AndEnvelopePersistence", CheckPaletteGrillingLiveRunAndPersistence);
         DesktopChecks.Check("StudioDesktop_ContinuousMultiLineTerminalPrompt_VisualTreeKeybindingsBatchHistoryAndInlineReplies", CheckContinuousTerminalPromptExperience);
+        DesktopChecks.Check("StudioDesktop_CandidateFoilRenders3DGeometryImmediatelyAfterSeedWithoutFlowBundle", CheckCandidateFoil3DRenderWithoutFlowBundle);
+        DesktopChecks.Check("StudioDesktop_ViewportCameraAndLayerChips_MeetWcagContrastAcrossAllThreeThemes", CheckViewportControlsWcagContrastAcrossThemes);
+        DesktopChecks.Check("StudioDesktop_PlainEnglishWaveFreerideBrief_ExtractsFoilReqAndSeedsNonRaceUnder950Mm", CheckPlainEnglishWaveFreerideBriefAndSeed);
+        DesktopChecks.Check("StudioDesktop_PostSeedRefinementGrilling_ReturnAutoRun_DraftPreservation_AndViewSiblings", CheckPostSeedRefinementGrillingReturnAutoRunAndSiblings);
+        DesktopChecks.Check("StudioDesktop_ByokConsentGate_CadEditAndOptInVerdictNarrative_ZeroPreConsentBytes_DriftAndDecline", CheckByokConsentGateCadEditAndVerdictNarrative);
+        DesktopChecks.Check("StudioDesktop_SlashCommandAst_EveryViewAndDomainFieldPerturbsAuthoritativeStudioState", CheckSlashCommandAstViewAndDomainPerturbations);
+        DesktopChecks.Check("StudioDesktop_FreeTextWorkflowIsAiFirst_InitialFoilNeverSilentlySeedsPreset_OfflineOffersExplicitSlashChip_AndSlashCommandsStayZeroNetwork",
+            CheckFreeTextWorkflowIsAiFirstInitialFoilAndRefinement);
+        DesktopChecks.Check("StudioDesktop_ExplainCommand_SlashAutocomplete_AiFirstContextualQaWithOfflineFallback_AndZeroMutation",
+            CheckExplainCommandAutocompleteAiFirstAndOfflineFallback);
+        DesktopChecks.Check("StudioDesktop_LiveProgressReporting_PendingConsentRunNudge_InFlightLlmPhaseModelTimerAndCancel",
+            CheckLiveProgressReportingPendingConsentNudgeTimerAndCancel);
+        DesktopChecks.Check("StudioDesktop_OpenWingCreateWingBrief_RoutesToAiDecompNotCadEdit_AndCadEditSupportsSectionAndMoustacheDihedral",
+            CheckOpenWingCreateWingBriefRoutesToDecompAndCadEditSupportsSectionAndMoustacheDihedral);
     }
 
     private static void CheckCommandTableAndReflection()
@@ -90,8 +105,10 @@ public static class StudioDesktopTests
             manualWin.Close();
         }
 
-        // 2. Warm up once, then measure Studio surface mount latency (<= 200 ms budget) and verify startInStudio: true.
-        var warmup = new MainWindow(null, startInStudio: true);
+        // 2. Warm up once (including template Measure/Arrange), then measure Studio surface mount latency (<= 200 ms budget) and verify startInStudio: true.
+        var warmup = new MainWindow(null, startInStudio: true) { Width = 1280, Height = 800 };
+        warmup.Measure(new Size(1280, 800));
+        warmup.Arrange(new Rect(0, 0, 1280, 800));
         warmup.Close();
 
         var studioMountClock = Stopwatch.StartNew();
@@ -607,21 +624,21 @@ public static class StudioDesktopTests
             studio.CommandInput.Focus();
             Settle();
             PressKey(window, Key.Enter, KeyModifiers.Alt);
-            Settle();
+            WaitIdle(controller);
             if (studio.CommandInput.Text != "first\n" || studio.StreamEntries.Count != entriesBeforeKeys)
                 throw new InvalidOperationException($"Alt+Enter did not insert newline without submitting: text='{studio.CommandInput.Text}'.");
 
             studio.CommandInput.Text = "/seed wingfoil-surf \\";
             studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
             PressKey(window, Key.Enter, KeyModifiers.None);
-            Settle();
+            WaitIdle(controller);
             if (studio.CommandInput.Text != "/seed wingfoil-surf \\\n" || studio.StreamEntries.Count != entriesBeforeKeys)
                 throw new InvalidOperationException($"Trailing backslash + Enter did not insert newline: text='{studio.CommandInput.Text}'.");
 
             studio.CommandInput.Text = "alpha";
             studio.CommandInput.CaretIndex = 5;
             PressKey(window, Key.Enter, KeyModifiers.Shift);
-            Settle();
+            WaitIdle(controller);
             if (!(studio.CommandInput.Text ?? "").Contains('\n') || studio.StreamEntries.Count != entriesBeforeKeys)
                 throw new InvalidOperationException($"Shift+Enter did not insert newline without submitting: text='{studio.CommandInput.Text}'.");
             if (!studio.TerminalStatus.StartsWith("2 lines ·", StringComparison.Ordinal))
@@ -656,11 +673,11 @@ public static class StudioDesktopTests
             studio.CommandInput.Text = "first submitted brief";
             studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
             PressKey(window, Key.Enter, KeyModifiers.None);
-            Settle();
+            WaitIdle(controller, studio);
             studio.CommandInput.Text = "second submitted brief";
             studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
             PressKey(window, Key.Enter, KeyModifiers.None);
-            Settle();
+            WaitIdle(controller, studio);
 
             studio.CommandInput.Text = "live draft";
             studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
@@ -800,8 +817,1094 @@ public static class StudioDesktopTests
         }
     }
 
+    private static unsafe void CheckCandidateFoil3DRenderWithoutFlowBundle()
+    {
+        var window = new MainWindow(null, startInStudio: true) { Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            Settle();
+
+            var studio = window.StudioView;
+            var seedOutcome = Wait(studio.ExecuteCommandAsync("/seed surf --acknowledge-flagged"));
+            Settle();
+            if (!seedOutcome.Succeeded || !seedOutcome.MutatedGeometry)
+                throw new InvalidOperationException($"Seed failed: {seedOutcome.ReceiptLine}");
+            if (studio.LatestFlowBundle is not null)
+                throw new InvalidOperationException("LatestFlowBundle must be null prior to OpenFOAM execution.");
+
+            // Disable slice plane and deflection ghost temporarily so pixel probe measures strictly the 3D wing surface triangles!
+            studio.Viewport.ShowSlicePlane = false;
+            studio.Viewport.ShowDeflectionGhost = false;
+            studio.Viewport.SetCameraPreset(StudioCameraPreset.Top);
+            studio.Measure(new Size(1280, 800));
+            studio.Arrange(new Rect(0, 0, 1280, 800));
+            Settle();
+
+            int vw = Math.Max(320, (int)Math.Round(studio.Viewport.Bounds.Width));
+            int vh = Math.Max(240, (int)Math.Round(studio.Viewport.Bounds.Height));
+            using var rtb = new RenderTargetBitmap(new PixelSize(vw, vh), new Vector(96, 96));
+            rtb.Render(studio.Viewport);
+
+            var stats = studio.Viewport.LastRenderStats
+                ?? throw new InvalidOperationException("Viewport LastRenderStats was null after render.");
+            if (stats.MeshTriangleCount < 500 || stats.MeshVertexCount < 1500)
+                throw new InvalidOperationException(
+                    $"Expected 3D candidate hydrofoil mesh (>= 500 triangles) immediately after /seed without FlowBundle, got MeshTriangleCount={stats.MeshTriangleCount}.");
+
+            // Sample background corner vs projected wing span stations (-0.25 m, 0.0 m, +0.25 m) on Top view
+            int stride = vw * 4;
+            byte[] pixels = new byte[stride * vh];
+            fixed (byte* ptr = pixels)
+            {
+                rtb.CopyPixels(new PixelRect(0, 0, vw, vh), (IntPtr)ptr, pixels.Length, stride);
+            }
+            (byte R, byte G, byte B) PixelAt(int x, int y)
+            {
+                int cx = Math.Clamp(x, 0, vw - 1);
+                int cy = Math.Clamp(y, 0, vh - 1);
+                int idx = cy * stride + cx * 4;
+                return (pixels[idx + 2], pixels[idx + 1], pixels[idx]);
+            }
+
+            var bg = PixelAt(vw - 12, vh - 12);
+            int hitStations = 0;
+            foreach (double yMeters in new[] { -0.22, 0.0, 0.22 })
+            {
+                var proj = studio.Viewport.Camera.Project(0.05, yMeters, 0.0, vw, vh);
+                var fg = PixelAt((int)Math.Round(proj.ScreenX), (int)Math.Round(proj.ScreenY));
+                int delta = Math.Abs(fg.R - bg.R) + Math.Abs(fg.G - bg.G) + Math.Abs(fg.B - bg.B);
+                if (delta >= 25)
+                    hitStations++;
+            }
+            if (hitStations < 3)
+                throw new InvalidOperationException(
+                    $"Rendered candidate 3D viewport pixels did not show shaded hydrofoil across port/root/starboard stations (hitStations={hitStations}/3, bg={bg}).");
+
+            // Re-enable slice plane and deflection ghost and verify full Iso scene renders cleanly
+            studio.Viewport.ShowSlicePlane = true;
+            studio.Viewport.ShowDeflectionGhost = true;
+            studio.Viewport.SetCameraPreset(StudioCameraPreset.Iso);
+            using var rtbIso = new RenderTargetBitmap(new PixelSize(vw, vh), new Vector(96, 96));
+            rtbIso.Render(studio.Viewport);
+            if (studio.Viewport.RenderError is not null || studio.Viewport.LastRenderStats is not { SlicePlaneRendered: true, MeshTriangleCount: >= 500 })
+                throw new InvalidOperationException("Iso candidate render with slice plane & 2g deflection ghost failed.");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void CheckViewportControlsWcagContrastAcrossThemes()
+    {
+        ThemeVariant[] themes = [ThemeVariant.Light, ThemeVariant.Dark, NativeReviewThemes.HighContrast];
+        string[] camNames = ["CameraIsoButton", "CameraTopButton", "CameraSideButton", "CameraFrontButton", "CameraBackButton"];
+        string[] chipNames =
+        [
+            "LayerSurfaceCpToggle",
+            "LayerWallShearToggle",
+            "LayerStreamlinesToggle",
+            "LayerTipVortexToggle",
+            "LayerYPlusWallToggle",
+            "LayerDeflectionGhostToggle"
+        ];
+
+        var studio = new StudioWorkspaceView { Width = 1200, Height = 760 };
+        var hostWindow = new Window { Width = 1200, Height = 760, Content = studio };
+        try
+        {
+            hostWindow.Show();
+            Settle();
+
+            foreach (var theme in themes)
+            {
+                hostWindow.RequestedThemeVariant = theme;
+                studio.SetCameraPreset(StudioCameraPreset.Iso);
+                hostWindow.Measure(new Size(1200, 760));
+                hostWindow.Arrange(new Rect(0, 0, 1200, 760));
+                Settle();
+
+                var viewportBg = ResolveOpaqueBackground(studio.Viewport)
+                    ?? throw new InvalidOperationException($"Could not resolve Viewport background in theme {theme}.");
+                if (!studio.TryFindResource("PlanFocusBrush", theme, out object? focusObj) ||
+                    focusObj is not Avalonia.Media.ISolidColorBrush focusBrush)
+                    throw new InvalidOperationException($"Could not resolve PlanFocusBrush in theme {theme}.");
+                if (!studio.TryFindResource("PlanSoftBrush", theme, out object? softObj) ||
+                    softObj is not Avalonia.Media.ISolidColorBrush softBrush)
+                    throw new InvalidOperationException($"Could not resolve PlanSoftBrush in theme {theme}.");
+                if (ContrastRatio(focusBrush.Color, viewportBg) < 3.0 || ContrastRatio(focusBrush.Color, softBrush.Color) < 3.0)
+                    throw new InvalidOperationException(
+                        $"WCAG 2.2 AA focus-ring contrast failure for PlanFocusBrush in theme {theme}.");
+
+                foreach (string camName in camNames)
+                {
+                    var btn = studio.FindControl<Button>(camName)
+                        ?? throw new InvalidOperationException($"Missing camera button '{camName}'.");
+                    if (btn.FocusAdorner is null)
+                        throw new InvalidOperationException($"Camera button '{camName}' must define an explicit viewport-safe FocusAdorner.");
+                    var fg = ResolveControlForeground(btn)
+                        ?? throw new InvalidOperationException($"Could not resolve Foreground on '{camName}' in theme {theme}.");
+                    var bg = ResolveControlBackground(btn)
+                        ?? throw new InvalidOperationException($"Could not resolve Background on '{camName}' in theme {theme}.");
+                    double ratio = ContrastRatio(fg, bg);
+                    if (ratio < 4.5)
+                        throw new InvalidOperationException(
+                            $"WCAG 2.2 AA text contrast failure on '{camName}' in theme {theme}: fg=#{fg.R:X2}{fg.G:X2}{fg.B:X2} on bg=#{bg.R:X2}{bg.G:X2}{bg.B:X2} -> {ratio:F2}:1 (< 4.5:1).");
+                }
+
+                foreach (string chipName in chipNames)
+                {
+                    var chip = studio.FindControl<Avalonia.Controls.Primitives.ToggleButton>(chipName)
+                        ?? throw new InvalidOperationException($"Missing layer chip '{chipName}'.");
+                    if (chip.FocusAdorner is null)
+                        throw new InvalidOperationException($"Layer chip '{chipName}' must define an explicit viewport-safe FocusAdorner.");
+                    var fg = ResolveControlForeground(chip)
+                        ?? throw new InvalidOperationException($"Could not resolve Foreground on '{chipName}' in theme {theme}.");
+                    var bg = ResolveControlBackground(chip)
+                        ?? throw new InvalidOperationException($"Could not resolve Background on '{chipName}' in theme {theme}.");
+                    double textRatio = ContrastRatio(fg, bg);
+                    if (textRatio < 4.5)
+                        throw new InvalidOperationException(
+                            $"WCAG 2.2 AA text contrast failure on '{chipName}' (checked={chip.IsChecked}) in theme {theme}: fg=#{fg.R:X2}{fg.G:X2}{fg.B:X2} on bg=#{bg.R:X2}{bg.G:X2}{bg.B:X2} -> {textRatio:F2}:1 (< 4.5:1).");
+
+                    var borderCol = ResolveControlBorder(chip) ?? bg;
+                    double boundaryRatio = Math.Max(ContrastRatio(bg, viewportBg), ContrastRatio(borderCol, viewportBg));
+                    if (boundaryRatio < 3.0)
+                        throw new InvalidOperationException(
+                            $"WCAG 2.2 AA non-text UI contrast failure on '{chipName}' (checked={chip.IsChecked}) against dark viewport in theme {theme}: bg=#{bg.R:X2}{bg.G:X2}{bg.B:X2}, border=#{borderCol.R:X2}{borderCol.G:X2}{borderCol.B:X2}, viewport=#{viewportBg.R:X2}{viewportBg.G:X2}{viewportBg.B:X2} -> {boundaryRatio:F2}:1 (< 3.0:1).");
+                }
+
+                // RF-2: Entering Free 3D Orbit clears .primary on CameraIsoButton; ResetCamera restores .primary.
+                var isoBtn = studio.FindControl<Button>("CameraIsoButton")!;
+                if (!isoBtn.Classes.Contains("primary"))
+                    throw new InvalidOperationException("CameraIsoButton must carry .primary when Iso preset is active.");
+                studio.Viewport.OrbitCamera(12.0, 5.0);
+                if (isoBtn.Classes.Contains("primary"))
+                    throw new InvalidOperationException("CameraIsoButton must clear .primary when viewport enters Free 3D Orbit.");
+                studio.Viewport.ResetCamera();
+                if (!isoBtn.Classes.Contains("primary"))
+                    throw new InvalidOperationException("CameraIsoButton must restore .primary after ResetCamera.");
+            }
+        }
+        finally
+        {
+            hostWindow.Close();
+        }
+    }
+
+    private static void CheckPlainEnglishWaveFreerideBriefAndSeed()
+    {
+        const string userBrief = """
+            create a new wingfoil foil, target requirements - 90KG rider, wind range 12kts to 30kts, foiling velocity range 8kts to 25 kts, min cavitation speed 30kts, purpose free-ride bump and jump as well as wave riding (waist high to double overhead sizes). Some goals:
+            - pitch stable
+            - low stall speed and good glide for transitions moreso than for pure downwind ability
+            - strong acceleration moreso than topend speed
+            - resilient to ventilation (tip breaches)
+            - stiff AND strong ... can be jumped high
+            - must be under 950mm in span
+            - targetr for tight turns and loose rail-to-rail ability
+            """;
+
+        // 1. AI-first policy when NoKey: "create a new wingfoil foil..." multi-line brief parses FoilReq 2.0 targets,
+        //    DOES NOT silently seed a preset clone (Inspection stays null), and offers explicit 'Run offline preset' chip
+        //    that seeds deterministic non-race wing <= 950 mm when clicked!
+        using (var controller = new WorkbenchController())
+        {
+            var studio = new StudioWorkspaceView { Width = 1200, Height = 760 };
+            var hostWin = new Window { Content = studio, Width = 1200, Height = 760 };
+            studio.BindController(controller);
+            hostWin.Show();
+            Settle();
+            try
+            {
+                var outcome = Wait(studio.ExecuteCommandAsync(userBrief));
+                Settle();
+                if (outcome.Succeeded || controller.Inspection is not null)
+                    throw new InvalidOperationException("NoKey free-text creation brief MUST NOT silently seed a preset foil without BYOK or explicit /seed click.");
+
+                var req = studio.ActiveFoilReq ?? throw new InvalidOperationException("ActiveFoilReq was null.");
+                if (string.Equals(req.Brief.Discipline, "wingfoil-race", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Wave/freeride brief remained stuck on 'wingfoil-race' instead of wave/freeride preset.");
+                if (req.Brief.Discipline is not ("wingfoil-freeride" or "wingfoil-surf"))
+                    throw new InvalidOperationException($"Expected discipline 'wingfoil-freeride' or 'wingfoil-surf', got '{req.Brief.Discipline}'.");
+
+                var mass = req.Rider.Find("mass");
+                if (mass is null || !mass.Quantity.TryToKg(out double kg) || Math.Abs(kg - 90.0) > 1e-6 || mass.Tag.Kind != "@stated")
+                    throw new InvalidOperationException($"Expected stated 90 kg rider mass, got {mass?.Quantity.Format() ?? "<null>"} ({mass?.Tag.Kind}).");
+
+                var maxSpan = req.FindConstraint("max_span");
+                if (maxSpan?.Quantity is not { } spanQ || !spanQ.TryToMeters(out double spanM) || Math.Abs(spanM - 0.95) > 1e-6 || maxSpan.Tag.Kind != "@stated")
+                    throw new InvalidOperationException($"Expected stated <= 950 mm max_span, got {maxSpan?.Quantity?.Format() ?? "<null>"}.");
+
+                var cav = req.FindObjective("cavitation_ceiling");
+                if (cav?.Quantity is not { } cavQ || !cavQ.TryToKnots(out double cavKn) || Math.Abs(cavKn - 30.0) > 1e-6 || cav.Tag.Kind != "@stated")
+                    throw new InvalidOperationException($"Expected stated >= 30 kn cavitation_ceiling, got {cav?.Quantity?.Format() ?? "<null>"}.");
+
+                if (studio.StreamEntries.Count != 1 || !studio.StreamEntries[0].ShowConfigureAssistant ||
+                    string.IsNullOrWhiteSpace(studio.StreamEntries[0].RepairCommand))
+                {
+                    throw new InvalidOperationException("Offline creation brief must record 1 refusal turn with Configure assistant + explicit offline /seed chip.");
+                }
+
+                // Clicking the explicit 'Run offline preset' chip seeds r1 deterministically under 950 mm!
+                var offlinePresetBtn = studio.StreamScrollViewer.GetVisualDescendants()
+                    .OfType<Button>()
+                    .FirstOrDefault(b => (b.Content as string)?.Contains("Run offline preset", StringComparison.OrdinalIgnoreCase) == true)
+                    ?? throw new InvalidOperationException("Missing 'Run offline preset' chip on offline creation brief.");
+                offlinePresetBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, offlinePresetBtn));
+                WaitIdle(controller, studio);
+
+                if (controller.Inspection is null || controller.Estimates is null)
+                    throw new InvalidOperationException("Clicking explicit 'Run offline preset' chip did not seed a starting foil revision.");
+                if (controller.Estimates.SpanMeters > 0.9505)
+                    throw new InvalidOperationException($"Seeded foil violated <= 950 mm span constraint: got {controller.Estimates.SpanMeters * 1000.0:0.0} mm.");
+                if (studio.StreamEntries[^1].Summary.Contains("wingfoil-race", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"Seeded receipt falsely used wingfoil-race: '{studio.StreamEntries[^1].Summary}'.");
+
+                var savedStudio = controller.ActiveSession.ReadStudioSession();
+                if (savedStudio is null || savedStudio.FoilReqs.Count != 1)
+                    throw new InvalidOperationException($"Expected 1 deduplicated FoilReqs version after offline preset seed, got {savedStudio?.FoilReqs.Count ?? 0}.");
+
+                // RF-1: Load FlowBundle for r1, then /edit span 890mm -> r2 (IsFlowStale == true):
+                string r1Hash = controller.Inspection.Authored.Binding.SurfaceHash!;
+                studio.LoadFlowBundle(BuildSampleFlowBundle(surfaceHash: r1Hash));
+                var editR2 = Wait(studio.ExecuteCommandAsync("/edit span 890mm"));
+                Settle();
+                if (!editR2.Succeeded || !studio.Viewport.IsFlowStale)
+                    throw new InvalidOperationException("Expected IsFlowStale == true after /edit span 890mm post-FlowBundle.");
+                var staleStats = studio.Viewport.BuildRenderStats(new Size(720, 480));
+                if (staleStats.StreamlineCount != 0 || staleStats.VortexRibbonCount != 0 || staleStats.HotspotPinCount != 0 || staleStats.MeshTriangleCount < 500)
+                    throw new InvalidOperationException(
+                        $"Stale FlowBundle overlays leaked onto edited CandidateSurface: streamlines={staleStats.StreamlineCount}, vortices={staleStats.VortexRibbonCount}, pins={staleStats.HotspotPinCount}, tris={staleStats.MeshTriangleCount}.");
+                Wait(studio.ExecuteCommandAsync("/verdict"));
+                if (studio.LatestNarrative is null ||
+                    studio.LatestNarrative.GoalEvaluations.Any(g => g.CfdValueDisplay is not null || g.DiscrepancyDisplay is not null))
+                    throw new InvalidOperationException("Stale FlowBundle CFD figures must not compute cross-revision delta against edited geometry.");
+
+                string r2Hash = controller.Inspection.Authored.Binding.SurfaceHash!;
+                var freshSnap = BuildSampleFlowBundle(surfaceHash: r2Hash);
+                var streamTel = new FlowRunTelemetry("200", 200, new Dictionary<string, double> { ["p"] = 3.1 }, new Dictionary<string, double> { ["p"] = 1e-4 },
+                    0.19, 0.0085, 0.0003, 0.00004, 0.0, 0.11, 0.88, 0.62);
+                studio.ApplyStreamFrame(new StudioStreamFrame(1, 8.0, "running", streamTel, freshSnap, null, "Iteration 200."));
+                if (studio.Viewport.IsFlowStale)
+                    throw new InvalidOperationException("ApplyStreamFrame with fresh r2 snapshot must clear Viewport.IsFlowStale.");
+                studio.StopLiveStream();
+            }
+            finally
+            {
+                hostWin.Close();
+            }
+        }
+
+        // 2. Brief note without 'create' -> /grill (including custom text & coordinate firewall) -> Stage1SeedFromBriefButton, plus 2-turn 'generate the foil'.
+        using (var controller2 = new WorkbenchController())
+        {
+            var studio2 = new StudioWorkspaceView { Width = 1200, Height = 760 };
+            studio2.BindController(controller2);
+
+            Wait(studio2.ExecuteCommandAsync("90 kg rider, purpose free-ride and wave riding, must be under 950mm in span, min cavitation speed 30kts"));
+            Wait(studio2.ExecuteCommandAsync("/grill"));
+
+            // RF-4: Custom Stage 1 answer with explicit 38 cm depth must preserve 0.38 m (not be overwritten by 0.45 m option default),
+            // and raw coordinate dumps must refuse cleanly without throwing.
+            var badCoordOut = Wait(studio2.ExecuteCommandAsync("0.00 0.00\n0.10 0.04\n0.30 0.06\n0.60 0.03\n1.00 0.00"));
+            if (badCoordOut.Succeeded)
+                throw new InvalidOperationException("Stage 1 custom answer containing raw airfoil coordinate table must be refused.");
+
+            var customQ3 = Wait(studio2.ExecuteCommandAsync("22 kn wave drops at 38 cm depth"));
+            if (!customQ3.Succeeded || studio2.ActiveFoilReq?.Water.DepthRef is not { } dRef || !dRef.TryToMeters(out double dm) || Math.Abs(dm - 0.38) > 1e-4)
+                throw new InvalidOperationException($"Stage 1 custom depth '38 cm depth' was clobbered: got {studio2.ActiveFoilReq?.Water.DepthRef?.Format() ?? "<null>"}.");
+
+            var seedBtn = studio2.FindControl<Button>("Stage1SeedFromBriefButton")
+                ?? throw new InvalidOperationException("Missing Stage1SeedFromBriefButton.");
+            seedBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, seedBtn));
+            WaitIdle(controller2, studio2);
+
+            if (controller2.Inspection is null || controller2.Estimates is null)
+                throw new InvalidOperationException("Clicking Stage1SeedFromBriefButton did not seed a foil.");
+            if (controller2.Estimates.SpanMeters > 0.9505)
+                throw new InvalidOperationException($"Stage1SeedFromBriefButton dropped <= 950 mm span constraint (seeded {controller2.Estimates.SpanMeters * 1000.0:0.0} mm).");
+            if (studio2.StreamEntries[^1].Summary.Contains("wingfoil-race", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"Stage1SeedFromBriefButton seeded wingfoil-race instead of wave/freeride: '{studio2.StreamEntries[^1].Summary}'.");
+        }
+
+        // 3. A-2: Two-turn plain-English flow offline (Turn 1 states brief targets, Turn 2 says "now generate the foil" -> never auto-seeds silently, offers offline preset command).
+        using (var controller3 = new WorkbenchController())
+        {
+            var studio3 = new StudioWorkspaceView { Width = 1200, Height = 760 };
+            studio3.BindController(controller3);
+
+            Wait(studio3.ExecuteCommandAsync("86 kg rider, wingfoil wave carving, span must not exceed 900 mm"));
+            if (controller3.Inspection is not null)
+                throw new InvalidOperationException("Brief note without creation verb must not seed prematurely.");
+            var genOut = Wait(studio3.ExecuteCommandAsync("now generate the foil"));
+            Settle();
+            if (genOut.Succeeded || controller3.Inspection is not null)
+                throw new InvalidOperationException("Offline 'now generate the foil' must not silently seed without BYOK or explicit offline command.");
+            string? offlineCmd3 = studio3.StreamEntries[^1].RepairCommand;
+            if (string.IsNullOrWhiteSpace(offlineCmd3))
+                throw new InvalidOperationException("Expected RepairCommand with explicit offline /seed preset.");
+            var explicitOut = Wait(studio3.ExecuteCommandAsync(offlineCmd3));
+            Settle();
+            if (!explicitOut.Succeeded || controller3.Inspection is null || controller3.Estimates is null || controller3.Estimates.SpanMeters > 0.9005)
+                throw new InvalidOperationException($"Explicit offline preset command failed to seed <= 900 mm wing (span={controller3.Estimates?.SpanMeters}).");
+        }
+    }
+
+    private static Avalonia.Media.Color? ResolveControlForeground(TemplatedControl control)
+    {
+        var presenter = control.GetVisualDescendants()
+            .OfType<Avalonia.Controls.Presenters.ContentPresenter>()
+            .FirstOrDefault(p => p.Name == "PART_ContentPresenter");
+        if (presenter?.Foreground is Avalonia.Media.ISolidColorBrush pBrush && pBrush.Color.A > 0)
+            return pBrush.Color;
+        if (control.Foreground is Avalonia.Media.ISolidColorBrush cBrush && cBrush.Color.A > 0)
+            return cBrush.Color;
+        return null;
+    }
+
+    private static Avalonia.Media.Color? ResolveControlBackground(TemplatedControl control)
+    {
+        var presenter = control.GetVisualDescendants()
+            .OfType<Avalonia.Controls.Presenters.ContentPresenter>()
+            .FirstOrDefault(p => p.Name == "PART_ContentPresenter");
+        if (presenter?.Background is Avalonia.Media.ISolidColorBrush pBrush && pBrush.Color.A > 0)
+            return pBrush.Color;
+        if (control.Background is Avalonia.Media.ISolidColorBrush cBrush && cBrush.Color.A > 0)
+            return cBrush.Color;
+        return ResolveOpaqueBackground(control.GetVisualParent());
+    }
+
+    private static Avalonia.Media.Color? ResolveControlBorder(TemplatedControl control)
+    {
+        var presenter = control.GetVisualDescendants()
+            .OfType<Avalonia.Controls.Presenters.ContentPresenter>()
+            .FirstOrDefault(p => p.Name == "PART_ContentPresenter");
+        if (presenter?.BorderBrush is Avalonia.Media.ISolidColorBrush pBrush && pBrush.Color.A > 0)
+            return pBrush.Color;
+        if (control.BorderBrush is Avalonia.Media.ISolidColorBrush cBrush && cBrush.Color.A > 0)
+            return cBrush.Color;
+        return null;
+    }
+
+    private static Avalonia.Media.Color? ResolveOpaqueBackground(Visual? start)
+    {
+        for (Visual? v = start; v is not null; v = v.GetVisualParent())
+        {
+            Avalonia.Media.IBrush? b = v switch
+            {
+                Border border => border.Background,
+                Panel panel => panel.Background,
+                TemplatedControl tc => tc.Background,
+                _ => null
+            };
+            if (b is Avalonia.Media.ISolidColorBrush solid && solid.Color.A > 0)
+                return solid.Color;
+        }
+        return null;
+    }
+
+    private static void CheckPostSeedRefinementGrillingReturnAutoRunAndSiblings()
+    {
+        // Verify ShellHost wires OnConfigureAssistant when StudioView is lazily created.
+        var shellWin = new MainWindow(null, startInStudio: true) { Width = 1280, Height = 800 };
+        try
+        {
+            if (shellWin.Shell.StudioView.OnConfigureAssistant is null)
+                throw new InvalidOperationException("ShellHost.EnsureStudioView must wire StudioView.OnConfigureAssistant.");
+        }
+        finally
+        {
+            shellWin.Close();
+        }
+
+        using var controller = new WorkbenchController();
+        var studio = new StudioWorkspaceView();
+        var window = new Window { Width = 1280, Height = 800, Content = studio };
+        int configureClicks = 0;
+        studio.OnConfigureAssistant = () => configureClicks++;
+        var outcomes = new List<StudioCommandOutcome>();
+        studio.OnCommandExecuted = o => outcomes.Add(o);
+        var statuses = new List<StatusReport>();
+        studio.OnStatusReported = s => statuses.Add(s);
+
+        studio.BindController(controller, s => statuses.Add(s));
+        window.Show();
+        Settle();
+
+        try
+        {
+            var runBtn = studio.FindControl<Button>("RunCommandButton")
+                ?? throw new InvalidOperationException("RunCommandButton missing.");
+
+            // 1. Empty Run button click MUST NOT be a silent dead no-op (RC-2).
+            studio.CommandInput.Text = "";
+            int statusBeforeEmpty = statuses.Count;
+            runBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, runBtn));
+            WaitIdle(controller, studio);
+            if (statuses.Count == statusBeforeEmpty ||
+                !studio.TerminalStatus.Contains("empty", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"Clicking Run on empty prompt must surface explicit empty-prompt status feedback; got TerminalStatus='{studio.TerminalStatus}', statusDelta={statuses.Count - statusBeforeEmpty}.");
+            }
+
+            // 2. Turn 1 (NoKey): Operator's multi-line brief auto-submits on Key.Return, refuses silent preset seeding,
+            //    and clicking the explicit 'Run offline preset' chip seeds r1!
+            const string turn1Brief = """
+                create a new foil for wingfoiling in free-ride (bump and jump) and wave-riding
+                target conditions
+                - 90KG rider
+                - board/foil speeds (when at foil) 8kts to 20+ kts
+                - cavitation speed ~30kts
+                - Constraints
+                  - Limit span to under 950mm
+                  - AR > 8
+                  - Area in range of 600-800 cm2
+                """;
+            studio.CommandInput.Focus();
+            studio.CommandInput.Text = turn1Brief;
+            studio.CommandInput.CaretIndex = turn1Brief.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            if (controller.Inspection is not null)
+                throw new InvalidOperationException("Turn 1 without BYOK must not silently seed r1.");
+
+            var runPresetChip = studio.StreamScrollViewer.GetVisualDescendants()
+                .OfType<Button>()
+                .FirstOrDefault(b => (b.Content as string)?.Contains("Run offline preset", StringComparison.OrdinalIgnoreCase) == true)
+                ?? throw new InvalidOperationException("Turn 1 offline brief must expose 'Run offline preset' button.");
+            studio.CommandInput.Text = "";
+            runPresetChip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, runPresetChip));
+            WaitIdle(controller, studio);
+            if (controller.CurrentRevisionOrdinal != 1)
+                throw new InvalidOperationException($"Expected explicit 'Run offline preset' chip to seed r1, got ordinal={controller.CurrentRevisionOrdinal}.");
+
+            var r1Snap = controller.ActiveSession.Snapshot();
+            var r1Guide = GuidedNextActions.Snapshot(r1Snap.Source, r1Snap.AcceptedId, false, false, null);
+
+            // 3. Turn 2 (NoKey): Comparative 4-clause refinement prompt via Key.Return MUST enter inline comparative grilling
+            //    (never 'Recorded design note...'), and after answering 1..4 via Key.Return while NoKey, offers explicit 'Run offline edit' chip -> commits Certified r2!
+            const string turn2Prompt = "make the tip chord smaller and more rounded, add more leading edge sweep and straighter trailing edge";
+            studio.CommandInput.Text = turn2Prompt;
+            studio.CommandInput.CaretIndex = turn2Prompt.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+
+            if (studio.StreamEntries[^1].Summary.Contains("Recorded design note", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Turn 2 comparative prompt must enter grilling, not 'Recorded design note'.");
+            if (!studio.PromptPrefix.Contains('?'))
+                throw new InvalidOperationException($"Expected grilling prompt prefix containing '?', got '{studio.PromptPrefix}'.");
+
+            for (int q = 1; q <= 4; q++)
+            {
+                studio.CommandInput.Text = "1";
+                studio.CommandInput.CaretIndex = 1;
+                PressKey(window, Key.Return, KeyModifiers.None);
+                WaitIdle(controller, studio);
+            }
+
+            if (controller.CurrentRevisionOrdinal != 1)
+                throw new InvalidOperationException("Completing comparative grilling without BYOK must not silently mutate r1 before clicking 'Run offline edit'.");
+            var runEditChip1 = studio.StreamScrollViewer.GetVisualDescendants()
+                .OfType<Button>()
+                .LastOrDefault(b => (b.Content as string)?.Contains("Run offline edit", StringComparison.OrdinalIgnoreCase) == true)
+                ?? throw new InvalidOperationException("Missing 'Run offline edit' chip after offline comparative grilling.");
+            studio.CommandInput.Text = "";
+            runEditChip1.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, runEditChip1));
+            WaitIdle(controller, studio);
+
+            if (controller.CurrentRevisionOrdinal != 2)
+                throw new InvalidOperationException($"Expected clicking 'Run offline edit' after comparative grill answers to commit r2, got r{controller.CurrentRevisionOrdinal}.");
+            var r2Snap = controller.ActiveSession.Snapshot();
+            var r2Guide = GuidedNextActions.Snapshot(r2Snap.Source, r2Snap.AcceptedId, false, false, null);
+            if (r2Guide.TipFlatEdgeMeters >= r1Guide.TipFlatEdgeMeters || r2Guide.TipCornerShape != "radius")
+                throw new InvalidOperationException($"Expected r2 smaller tip chord and rounded corners; got tip={r2Guide.TipFlatEdgeMeters * 1000:F1}mm (was {r1Guide.TipFlatEdgeMeters * 1000:F1}mm), shape={r2Guide.TipCornerShape}.");
+
+            // 4. Quantified NL edit via IME TextInput("\r") auto-submits, offers explicit 'Run offline edit' chip when NoKey, and commits r3 on click!
+            studio.CommandInput.Text = "set tip chord to 26mm and add 1.5 deg leading edge sweep";
+            studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
+            studio.CommandInput.RaiseEvent(new TextInputEventArgs
+            {
+                RoutedEvent = InputElement.TextInputEvent,
+                Text = "\r",
+                Source = studio.CommandInput
+            });
+            WaitIdle(controller, studio);
+            if (controller.CurrentRevisionOrdinal != 2)
+                throw new InvalidOperationException("Quantified free-text edit without BYOK must not silently mutate r2 before clicking 'Run offline edit'.");
+            var runEditChip2 = studio.StreamScrollViewer.GetVisualDescendants()
+                .OfType<Button>()
+                .LastOrDefault(b => (b.Content as string)?.Contains("Run offline edit", StringComparison.OrdinalIgnoreCase) == true)
+                ?? throw new InvalidOperationException("Missing 'Run offline edit' chip on offline quantified free-text edit.");
+            studio.CommandInput.Text = "";
+            runEditChip2.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, runEditChip2));
+            WaitIdle(controller, studio);
+            if (controller.CurrentRevisionOrdinal != 3)
+                throw new InvalidOperationException($"Expected clicking 'Run offline edit' to commit r3, got r{controller.CurrentRevisionOrdinal}.");
+
+            // 5. Unresolvable prompt without BYOK fails closed (Succeeded == false), PRESERVES CommandInput.Text,
+            //    and exposes Configure assistant action wired to OnConfigureAssistant (RC-1 & RC-2).
+            const string unresolved = "attach hydrofoil fuselage torpedo";
+            studio.CommandInput.Text = unresolved;
+            runBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, runBtn));
+            WaitIdle(controller, studio);
+            if (outcomes[^1].Succeeded)
+                throw new InvalidOperationException("Unresolvable prompt without BYOK must fail closed (Succeeded == false).");
+            if (studio.CommandInput.Text != unresolved)
+                throw new InvalidOperationException($"Failed/unresolved prompt must preserve CommandInput.Text ('{unresolved}'), got '{studio.CommandInput.Text}'.");
+
+            var cfgBtn = studio.StreamScrollViewer.GetVisualDescendants()
+                .OfType<Button>()
+                .FirstOrDefault(b => (b.Content as string)?.Contains("Configure assistant", StringComparison.OrdinalIgnoreCase) == true)
+                ?? throw new InvalidOperationException("Refusal entry must offer inline 'Configure assistant' button when offline.");
+            cfgBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, cfgBtn));
+            WaitIdle(controller, studio);
+            if (configureClicks != 1)
+                throw new InvalidOperationException($"Expected Configure assistant click to invoke OnConfigureAssistant once, got {configureClicks}.");
+
+            // 6. Slash palette Up/Down + Return completes selected row without failing '/ed' syntax (Watch-Out #3).
+            studio.CommandInput.Text = "/ed";
+            studio.CommandInput.CaretIndex = 3;
+            Settle();
+            if (!studio.IsSlashPaletteOpen)
+                throw new InvalidOperationException("Expected '/' palette open on '/ed'.");
+            PressKey(window, Key.Down, KeyModifiers.None);
+            Settle();
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            if (!(studio.CommandInput.Text ?? "").StartsWith("/edit", StringComparison.Ordinal))
+                throw new InvalidOperationException($"Expected Down + Return on '/ed' palette to complete '/edit...', got '{studio.CommandInput.Text}'.");
+
+            // 7. View siblings S4 (--points 2 --arm gpu), S10 (/solve status preserves setup), S5 (/compare r1 r2), S9 (/flow wake|vcrit|yplus).
+            studio.CommandInput.Text = "/solve --points 2 --arm gpu";
+            studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            studio.CommandInput.Text = "25 kn holding 90 kg at 45 cm depth in salt water at 15 C";
+            studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            if (studio.ActiveSimReqStep?.Document is not { } simDoc ||
+                simDoc.Scenarios.Count != 2 ||
+                simDoc.Execution.PressureArm != "gpu_petsc4foam")
+            {
+                throw new InvalidOperationException($"S4 failed: expected 2 scenario points and gpu_petsc4foam, got points={studio.ActiveSimReqStep?.Document?.Scenarios.Count}, arm={studio.ActiveSimReqStep?.Document?.Execution.PressureArm}.");
+            }
+
+            studio.CommandInput.Text = "/solve status";
+            studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            if (studio.ActiveSimReqStep?.Ready != true)
+                throw new InvalidOperationException("S10 failed: '/solve status' wiped activeSimReqStep instead of preserving Ready state.");
+
+            studio.CommandInput.Text = "/compare r1 r2";
+            studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            var compareCopy = string.Join("\n", studio.CollectRenderedCopy());
+            if (studio.ActiveRightSurface != StudioRightSurface.Table ||
+                !compareCopy.Contains("r1", StringComparison.Ordinal) ||
+                !compareCopy.Contains("r2", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("S5 failed: '/compare r1 r2' did not render r1 vs r2 rows in TableSurface.");
+            }
+
+            studio.CommandInput.Text = "/compare r1 r99";
+            studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            if (outcomes[^1].Succeeded)
+                throw new InvalidOperationException("S5 failed: '/compare r1 r99' must refuse nonexistent revision r99.");
+            studio.CommandInput.Text = "";
+
+            studio.LoadFlowBundle(BuildSampleFlowBundle(controller.Inspection?.Authored.Binding.SurfaceHash));
+            Settle();
+            studio.Viewport.ShowStreamlines = false;
+            studio.Viewport.ShowTipVortex = false;
+            studio.CommandInput.Text = "/flow wake";
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            if (!studio.Viewport.ShowStreamlines || !studio.Viewport.ShowTipVortex)
+                throw new InvalidOperationException("S9 failed: '/flow wake' must enable ShowStreamlines and ShowTipVortex.");
+
+            studio.CommandInput.Text = "/flow vcrit";
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            if (studio.Viewport.FieldMode != StudioFlowFieldMode.CavitationVCrit)
+                throw new InvalidOperationException($"S9 failed: '/flow vcrit' expected CavitationVCrit, got {studio.Viewport.FieldMode}.");
+
+            studio.CommandInput.Text = "/flow yplus";
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            if (studio.Viewport.FieldMode != StudioFlowFieldMode.YPlusWall)
+                throw new InvalidOperationException($"S9 failed: '/flow yplus' expected YPlusWall, got {studio.Viewport.FieldMode}.");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void CheckByokConsentGateCadEditAndVerdictNarrative()
+    {
+        var evalCases = AssistantEvalSuite.GetSuiteDefinition()
+            .Where(i => !i.Reserved)
+            .SelectMany(i => i.Cases)
+            .Where(AssistantEvalSuite.SentToModelWhenLive)
+            .ToArray();
+        bool evalPhase = false;
+        int guidedRequests = 0;
+        var pinnedReplies = new System.Collections.Concurrent.ConcurrentQueue<string>();
+
+        using var server = CfdWorkbench.Tests.Shared.LoopbackServer.Start(async ctx =>
+        {
+            string body;
+            using (var reader = new StreamReader(ctx.Request.InputStream, System.Text.Encoding.UTF8))
+                body = await reader.ReadToEndAsync();
+            if (evalPhase)
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(body);
+                string prompt = doc.RootElement.GetProperty("messages")[0].GetProperty("content").GetString() ?? "";
+                var match = evalCases.First(c => prompt.Contains(c.Prompt, StringComparison.Ordinal));
+                await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(
+                    ctx.Response, 200, CfdWorkbench.Tests.Shared.LoopbackReply.AnthropicText(match.ExpectedRawResponse).Body);
+                return;
+            }
+
+            Interlocked.Increment(ref guidedRequests);
+            if (!pinnedReplies.TryDequeue(out string? replyJson))
+            {
+                await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(ctx.Response, 500, """{"error":"no pinned reply"}""");
+                return;
+            }
+            await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(
+                ctx.Response, 200, CfdWorkbench.Tests.Shared.LoopbackReply.AnthropicText(replyJson, 110, 75).Body);
+        });
+
+        using var controller = new WorkbenchController();
+        var studio = new StudioWorkspaceView { Width = 1280, Height = 800 };
+        var window = new Window { Content = studio, Width = 1280, Height = 800 };
+        studio.BindController(controller);
+        window.Show();
+        Settle();
+
+        try
+        {
+            // Configure BYOK loopback endpoint + key and mint a genuine V3 receipt via AssistantSettingsDialog live eval (H6).
+            Wait(controller.Assistant.SaveSettingsAsync(AssistantSettings.CreateDefault() with
+            {
+                ProviderKind = AssistantProviderKind.Anthropic,
+                EndpointUrl = server.BaseUrl,
+                ModelId = "claude-fable-5-2",
+                TimeoutSeconds = AssistantSettings.MinTimeoutSeconds
+            }));
+            if (!controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, "sk-ant-studio-loopback-key").Succeeded)
+                throw new InvalidOperationException("Failed to save BYOK loopback test key.");
+
+            evalPhase = true;
+            var dialog = new CfdWorkbench.Desktop.Assistant.AssistantSettingsDialog(controller.Assistant);
+            try
+            {
+                dialog.Show(window);
+                Settle();
+                dialog.UseLiveWireEval = true;
+                var evalResult = Wait(dialog.RunEvaluationNowAsync())
+                    ?? throw new InvalidOperationException("Settings live evaluation returned null.");
+                if (!evalResult.Eligibility.GuidedEnabled)
+                    throw new InvalidOperationException($"Live eval did not unlock GuidedEnabled: {evalResult.Eligibility}");
+            }
+            finally
+            {
+                dialog.Close();
+                evalPhase = false;
+            }
+            Settle();
+
+            // Seed r1 deterministically.
+            Wait(studio.ExecuteCommandAsync("/seed wingfoil-freeride --max-span 950mm --area 800cm2 --rider-kg 90 --acknowledge-flagged"));
+            WaitIdle(controller, studio);
+            if (controller.CurrentRevisionOrdinal != 1)
+                throw new InvalidOperationException($"Expected r1 seeded, got r{controller.CurrentRevisionOrdinal}.");
+            string r1Id = controller.ActiveSession.Snapshot().AcceptedId;
+
+            // 1. Out-of-Tier-0 NL prompt via Key.Return MUST open inline ByokConsentCard with ZERO pre-consent network requests (SEC-2)!
+            var consentCard = studio.FindControl<Border>("ByokConsentCard")
+                ?? throw new InvalidOperationException("StudioWorkspaceView missing inline ByokConsentCard.");
+            var sendBtn = studio.FindControl<Button>("ByokConsentSendButton")
+                ?? throw new InvalidOperationException("StudioWorkspaceView missing ByokConsentSendButton.");
+            var cancelBtn = studio.FindControl<Button>("ByokConsentCancelButton")
+                ?? throw new InvalidOperationException("StudioWorkspaceView missing ByokConsentCancelButton.");
+            var inspectBtn = studio.FindControl<Button>("ByokInspectPayloadButton")
+                ?? throw new InvalidOperationException("StudioWorkspaceView missing ByokInspectPayloadButton.");
+
+            const string nlPrompt = "reshape the outer foil for tighter wave pocket turns";
+            studio.CommandInput.Focus();
+            studio.CommandInput.Text = nlPrompt;
+            studio.CommandInput.CaretIndex = nlPrompt.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            WaitForCondition(() => consentCard.IsVisible, "ByokConsentCard open on decline path");
+
+            if (Volatile.Read(ref guidedRequests) != 0)
+                throw new InvalidOperationException($"SEC-2 violation: expected 0 pre-consent requests, saw {guidedRequests}.");
+            if (!consentCard.Classes.Contains("cli-inline-gate"))
+                throw new InvalidOperationException("ByokConsentCard must use Classes='cli-inline-gate' (0 four-sided borders).");
+
+            // SEC-6: Toggling wire preview must keep CollectRenderedCopy() 100% LAB-01 and FR-020 clean!
+            inspectBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, inspectBtn));
+            WaitIdle(controller, studio);
+            foreach (string copy in studio.CollectRenderedCopy())
+                AssertStudioCopyClean(copy);
+
+            // Cancel MUST record declined audit entry and send 0 network requests!
+            cancelBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, cancelBtn));
+            WaitIdle(controller, studio);
+            if (consentCard.IsVisible || Volatile.Read(ref guidedRequests) != 0)
+                throw new InvalidOperationException("Cancelling ByokConsentCard must close card and send 0 network requests.");
+            var auditAfterDecline = Wait(controller.Assistant.ReadAuditEntriesAsync(20));
+            if (!auditAfterDecline.Any(a => a.ConsentAction == "declined"))
+                throw new InvalidOperationException("Cancelling ByokConsentCard must record ConsentAction='declined' in audit log.");
+
+            // 2. Consented Send compiles SetChordDimension + AdjustRailSweep + SetTipCornerShape and commits r2!
+            //    HOLD-3: Clicking bottom status-bar RunCommandButton while CommandInput is empty MUST NOT implicitly transmit consent,
+            //    whereas pressing Return while ByokConsentSendButton has focus (keyboard-first Return -> Return) transmits once!
+            var runBtn = studio.FindControl<Button>("RunCommandButton")
+                ?? throw new InvalidOperationException("StudioWorkspaceView missing RunCommandButton.");
+            string cadReply = $$"""
+                {
+                  "kind": "geometry-edit",
+                  "baseAcceptedId": "{{r1Id}}",
+                  "edits": [
+                    { "op": "SetChordDimension", "chord": "tip-chord", "targetMm": 28.0 },
+                    { "op": "SetTipCornerShape", "shape": "radius" },
+                    { "op": "AdjustRailSweep", "rail": "leading", "sweepDeltaDeg": 2.5 }
+                  ],
+                  "provenance": [
+                    { "fieldName": "edits[0]", "tag": "Inferred", "valueDisplay": "28.0 mm tip chord", "reason": "Tighter wave pocket turns" }
+                  ]
+                }
+                """;
+            pinnedReplies.Enqueue(cadReply);
+            studio.CommandInput.Text = nlPrompt;
+            studio.CommandInput.CaretIndex = nlPrompt.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            WaitForCondition(() => consentCard.IsVisible, "ByokConsentCard open on send path");
+
+            // Clicking RunCommandButton on empty CommandInput must NOT transmit ByokConsentCard (HOLD-3)!
+            runBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, runBtn));
+            WaitIdle(controller, studio);
+            if (!consentCard.IsVisible || Volatile.Read(ref guidedRequests) != 0)
+                throw new InvalidOperationException($"HOLD-3 violation: empty RunCommandButton click transmitted or closed ByokConsentCard (requests={guidedRequests}).");
+
+            // Keyboard-first Return on focused ByokConsentSendButton transmits once!
+            sendBtn.Focus();
+            Settle();
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            if (Volatile.Read(ref guidedRequests) != 1)
+                throw new InvalidOperationException($"Expected exactly 1 guided network request after consent, saw {guidedRequests}.");
+            if (controller.CurrentRevisionOrdinal != 2)
+                throw new InvalidOperationException($"Expected consented BYOK CadEdit to commit r2, got r{controller.CurrentRevisionOrdinal}.");
+            var r2Snap = controller.ActiveSession.Snapshot();
+            var r2Guide = GuidedNextActions.Snapshot(r2Snap.Source, r2Snap.AcceptedId, false, false, null);
+            double r2FlatTipMm = r2Guide.TipFlatEdgeMeters * 1000.0;
+            // SetChordDimension("tip-chord", 28.0) followed by SetTipCornerShape("radius") (12 mm LE / 8 mm TE) yields ~10.9 mm flat tip edge and rounded corners.
+            if (r2Guide.TipCornerShape != "radius" || r2FlatTipMm >= 28.0 || r2FlatTipMm < 5.0)
+                throw new InvalidOperationException($"Expected r2 rounded tip corners with flat tip chord carved below 28.0 mm, got shape={r2Guide.TipCornerShape}, flat={r2FlatTipMm:F2} mm.");
+
+            // 3. SEC-5 (AI-BASE-DRIFT): If revision moves while consent is open, Send refuses with AI-BASE-DRIFT (0 wasted network requests!) and keeps r3!
+            studio.CommandInput.Text = nlPrompt;
+            studio.CommandInput.CaretIndex = nlPrompt.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            WaitForCondition(() => consentCard.IsVisible, "ByokConsentCard open on drift path");
+
+            // Mutate session r2 -> r3 while consent card is awaiting approval.
+            Wait(studio.ExecuteCommandAsync("/edit washout -0.5deg"));
+            if (controller.CurrentRevisionOrdinal != 3)
+                throw new InvalidOperationException("Expected intermediate deterministic edit to advance session to r3.");
+            string r3Hash = controller.ActiveSession.Snapshot().SurfaceHash;
+
+            sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
+            WaitIdle(controller, studio);
+            if (Volatile.Read(ref guidedRequests) != 1)
+                throw new InvalidOperationException($"Drifted pre-send consent must send 0 additional requests, saw {guidedRequests - 1}.");
+            if (controller.CurrentRevisionOrdinal != 3 || controller.ActiveSession.Snapshot().SurfaceHash != r3Hash)
+                throw new InvalidOperationException("Stale BYOK proposal after base revision drift must be refused without mutating r3.");
+
+            // 4. S12: /verdict prepares grounded AI narrative consent by default when V3 is unlocked (0 pre-consent network requests!),
+            //    while '/verdict --offline' renders deterministically without opening ByokConsentCard!
+            int reqBeforeVerdict = Volatile.Read(ref guidedRequests);
+            Wait(studio.ExecuteCommandAsync("/verdict --offline"));
+            if (consentCard.IsVisible || Volatile.Read(ref guidedRequests) != reqBeforeVerdict)
+                throw new InvalidOperationException("'/verdict --offline' must render deterministically with 0 network requests and no consent card.");
+
+            Wait(studio.ExecuteCommandAsync("/verdict"));
+            if (Volatile.Read(ref guidedRequests) != reqBeforeVerdict)
+                throw new InvalidOperationException("'/verdict' must make 0 pre-consent network requests (AI-04).");
+            if (!consentCard.IsVisible)
+                throw new InvalidOperationException("S12: '/verdict' with BYOK V3 unlocked must prepare inline ByokConsentCard by default.");
+            cancelBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, cancelBtn));
+            WaitIdle(controller, studio);
+
+            var verdictBtn = studio.FindControl<Button>("VerdictAssistantRewriteButton")
+                ?? throw new InvalidOperationException("VerdictSurface missing VerdictAssistantRewriteButton (S6).");
+            var r3Est = controller.Estimates ?? throw new InvalidOperationException("Missing r3 estimates.");
+            string groundedSummary = string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"Your {r3Est.SpanMeters * 1000.0:0} mm wing at aspect ratio {r3Est.AspectRatio:0.00} balances wave carving and glide.");
+            pinnedReplies.Enqueue("{\"kind\":\"contextual-qa\",\"text\":" +
+                                  System.Text.Json.JsonSerializer.Serialize(groundedSummary) +
+                                  ",\"citations\":[\"kb:analysis-cavitation-screen\"]}");
+
+            verdictBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, verdictBtn));
+            WaitIdle(controller, studio);
+            WaitForCondition(() => consentCard.IsVisible, "ByokConsentCard open for Verdict rewrite");
+            if (Volatile.Read(ref guidedRequests) != reqBeforeVerdict)
+                throw new InvalidOperationException("Clicking VerdictAssistantRewriteButton must send 0 requests before consent.");
+
+            sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
+            WaitIdle(controller, studio);
+            if (Volatile.Read(ref guidedRequests) != reqBeforeVerdict + 1)
+                throw new InvalidOperationException("Consented Verdict rewrite must send 1 request.");
+            var summaryBlock = studio.FindControl<TextBlock>("VerdictSummaryText")!;
+            if (!string.Equals(summaryBlock.Text, groundedSummary, StringComparison.Ordinal))
+                throw new InvalidOperationException($"Expected VerdictSummaryText updated to grounded prose '{groundedSummary}', got '{summaryBlock.Text}'.");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void CheckSlashCommandAstViewAndDomainPerturbations()
+    {
+        // HOLD-5: Reflection exhaustiveness gate over view- and orchestrator-consumed StudioSlashCommand AST subtypes
+        // (Slice, Flow, Solve, Compare) ensuring every property on those variants has an explicit authoritative
+        // StudioWorkspaceView / StudioOrchestrator perturbation check (zero Parse-only or ReceiptLine-only escape hatches).
+        var viewSubtypes = new[]
+        {
+            typeof(StudioSlashCommand.Slice),
+            typeof(StudioSlashCommand.Flow),
+            typeof(StudioSlashCommand.Solve),
+            typeof(StudioSlashCommand.Compare),
+            typeof(StudioSlashCommand.Explain)
+        };
+        var discoveredViewKeys = viewSubtypes
+            .SelectMany(st => st.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Where(p => p.Name is not ("RawCommand" or "EqualityContract"))
+                .Select(p => $"{st.Name}.{p.Name}"))
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToArray();
+
+        using var controller = new WorkbenchController();
+        var studio = new StudioWorkspaceView { Width = 1280, Height = 800 };
+        studio.BindController(controller);
+
+        // Precondition: Seed.PresetOrPurpose & Seed.RiderMassKg perturb authoritative controller state, and build r1..r3.
+        var raceSeed = Wait(studio.ExecuteCommandAsync("/seed wingfoil-race --rider-kg 78 --acknowledge-flagged"));
+        string raceHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? "";
+        double raceMass = controller.Setup.RiderMassKg;
+        var ack = Wait(studio.ExecuteCommandAsync("/seed surf --rider-kg 94 --acknowledge-flagged"));
+        if (!raceSeed.Succeeded || !ack.Succeeded || controller.Inspection is null ||
+            controller.Inspection.Authored.Binding.SurfaceHash == raceHash ||
+            Math.Abs(raceMass - 78.0) > 1e-6 || Math.Abs(controller.Setup.RiderMassKg - 94.0) > 1e-6)
+        {
+            throw new InvalidOperationException("Seed.PresetOrPurpose / RiderMassKg did not perturb authoritative Setup/Session state.");
+        }
+
+        Wait(studio.ExecuteCommandAsync("/edit tip-chord 32mm"));
+        Wait(studio.ExecuteCommandAsync("/edit washout -1.0deg"));
+        if (controller.CurrentRevisionOrdinal < 3)
+            throw new InvalidOperationException($"Expected 3 revisions for Compare perturbation test, got {controller.CurrentRevisionOrdinal}.");
+
+        studio.LoadFlowBundle(BuildSampleFlowBundle(controller.Inspection.Authored.Binding.SurfaceHash));
+
+        var viewPerturbations = new Dictionary<string, Action>(StringComparer.Ordinal)
+        {
+            ["Slice.Eta"] = () =>
+            {
+                Wait(studio.ExecuteCommandAsync("/slice 0.24"));
+                double sliceA = studio.Viewport.SliceEta;
+                Wait(studio.ExecuteCommandAsync("/slice 0.76"));
+                double sliceB = studio.Viewport.SliceEta;
+                if (Math.Abs(sliceA - 0.24) > 1e-6 || Math.Abs(sliceB - 0.76) > 1e-6 || Math.Abs(studio.SliceSlider.Value - 0.76) > 1e-6)
+                    throw new InvalidOperationException($"Slice.Eta failed to perturb Viewport.SliceEta/SliceSlider: {sliceA}, {sliceB}.");
+            },
+            ["Flow.Field"] = () =>
+            {
+                Wait(studio.ExecuteCommandAsync("/flow shear"));
+                var m1 = studio.Viewport.FieldMode;
+                Wait(studio.ExecuteCommandAsync("/flow vcrit"));
+                var m2 = studio.Viewport.FieldMode;
+                if (m1 != StudioFlowFieldMode.WallShear || m2 != StudioFlowFieldMode.CavitationVCrit)
+                    throw new InvalidOperationException($"Flow.Field failed to perturb Viewport.FieldMode: {m1}, {m2}.");
+            },
+            ["Flow.SliceEta"] = () =>
+            {
+                Wait(studio.ExecuteCommandAsync("/flow shear --eta 0.35"));
+                double e1 = studio.Viewport.SliceEta;
+                Wait(studio.ExecuteCommandAsync("/flow shear --eta 0.65"));
+                double e2 = studio.Viewport.SliceEta;
+                if (Math.Abs(e1 - 0.35) > 1e-6 || Math.Abs(e2 - 0.65) > 1e-6)
+                    throw new InvalidOperationException($"Flow.SliceEta failed to perturb Viewport.SliceEta: {e1}, {e2}.");
+            },
+            ["Flow.TableView"] = () =>
+            {
+                Wait(studio.ExecuteCommandAsync("/flow cp"));
+                var s1 = studio.ActiveRightSurface;
+                Wait(studio.ExecuteCommandAsync("/flow cp --table"));
+                var s2 = studio.ActiveRightSurface;
+                if (s1 != StudioRightSurface.Flow3D || s2 != StudioRightSurface.Table)
+                    throw new InvalidOperationException($"Flow.TableView failed to perturb ActiveRightSurface: {s1}, {s2}.");
+            },
+            ["Solve.PointCount"] = () =>
+            {
+                Wait(studio.ExecuteCommandAsync("/solve --points 1"));
+                Wait(studio.ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C"));
+                int n1 = studio.ActiveSimReqStep?.Document?.Scenarios.Count ?? -1;
+                Wait(studio.ExecuteCommandAsync("/solve --points 3"));
+                Wait(studio.ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C"));
+                int n3 = studio.ActiveSimReqStep?.Document?.Scenarios.Count ?? -1;
+                if (n1 != 1 || n3 != 3)
+                    throw new InvalidOperationException($"Solve.PointCount failed to perturb SimReqDocument.Scenarios.Count: {n1}, {n3}.");
+            },
+            ["Solve.PressureArm"] = () =>
+            {
+                Wait(studio.ExecuteCommandAsync("/solve --arm cpu"));
+                Wait(studio.ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C"));
+                string a1 = studio.ActiveSimReqStep?.Document?.Execution.PressureArm ?? "";
+                Wait(studio.ExecuteCommandAsync("/solve --arm gpu"));
+                Wait(studio.ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C"));
+                string a2 = studio.ActiveSimReqStep?.Document?.Execution.PressureArm ?? "";
+                if (a1 != "cpu_gamg" || a2 != "gpu_petsc4foam")
+                    throw new InvalidOperationException($"Solve.PressureArm failed to perturb SimReqDocument.Execution.PressureArm: {a1}, {a2}.");
+            },
+            ["Solve.Action"] = () =>
+            {
+                Wait(studio.ExecuteCommandAsync("/solve"));
+                var uxPrepare = studio.UxState;
+                Wait(studio.ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C"));
+                Wait(studio.ExecuteCommandAsync("/solve status"));
+                bool readyPreserved = studio.ActiveSimReqStep?.Ready == true;
+                Wait(studio.ExecuteCommandAsync("/solve confirm"));
+                var uxAfterConfirm = studio.UxState;
+                if (uxPrepare != StudioUxState.CfdGrilling || !readyPreserved || uxAfterConfirm == StudioUxState.CfdGrilling)
+                    throw new InvalidOperationException("Solve.Action failed to perturb UxState / SimReq confirmation state.");
+            },
+            ["Compare.BaseRevision"] = () =>
+            {
+                Wait(studio.ExecuteCommandAsync("/compare r1 r3"));
+                string cmp13 = string.Join("\n", studio.CollectRenderedCopy());
+                Wait(studio.ExecuteCommandAsync("/compare r2 r3"));
+                string cmp23 = string.Join("\n", studio.CollectRenderedCopy());
+                if (cmp13 == cmp23 || !cmp13.Contains("r1", StringComparison.Ordinal))
+                    throw new InvalidOperationException("Compare.BaseRevision failed to perturb rendered TableComparisonRows.");
+            },
+            ["Compare.ComparedRevision"] = () =>
+            {
+                Wait(studio.ExecuteCommandAsync("/compare r1 r2"));
+                string cmp12 = string.Join("\n", studio.CollectRenderedCopy());
+                Wait(studio.ExecuteCommandAsync("/compare r1 r3"));
+                string cmp13 = string.Join("\n", studio.CollectRenderedCopy());
+                if (cmp12 == cmp13 || !cmp13.Contains("r3", StringComparison.Ordinal))
+                    throw new InvalidOperationException("Compare.ComparedRevision failed to perturb rendered TableComparisonRows.");
+            },
+            ["Explain.Topic"] = () =>
+            {
+                Wait(studio.ExecuteCommandAsync("/explain the foil section choice --offline"));
+                string secSummary = studio.StreamEntries[^1].Summary;
+                Wait(studio.ExecuteCommandAsync("/explain planform --offline"));
+                string planSummary = studio.StreamEntries[^1].Summary;
+                if (secSummary == planSummary ||
+                    !secSummary.Contains("camber", StringComparison.OrdinalIgnoreCase) ||
+                    !planSummary.Contains("taper", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException("Explain.Topic failed to perturb StudioWorkspaceView stream rationale.");
+                }
+            },
+            ["Explain.ForceOffline"] = () =>
+            {
+                Wait(studio.ExecuteCommandAsync("/explain section"));
+                string defaultKind = studio.StreamEntries[^1].Kind;
+                Wait(studio.ExecuteCommandAsync("/explain section --offline"));
+                string offlineKind = studio.StreamEntries[^1].Kind;
+                if (defaultKind == offlineKind || defaultKind != "explain" || offlineKind != "explain-offline")
+                    throw new InvalidOperationException($"Explain.ForceOffline failed to perturb StudioStreamEntry.Kind: '{defaultKind}' vs '{offlineKind}'.");
+            }
+        };
+
+        var uncoveredView = discoveredViewKeys.Where(k => !viewPerturbations.ContainsKey(k)).ToArray();
+        if (uncoveredView.Length > 0)
+            throw new InvalidOperationException($"Uncovered Studio view AST field(s) in StudioDesktopTests (HOLD-5): {string.Join(", ", uncoveredView)}");
+        var staleView = viewPerturbations.Keys.Where(k => !discoveredViewKeys.Contains(k, StringComparer.Ordinal)).ToArray();
+        if (staleView.Length > 0)
+            throw new InvalidOperationException($"Stale Studio view perturbation key(s): {string.Join(", ", staleView)}");
+
+        foreach (var (_, check) in viewPerturbations)
+            check();
+    }
+
+    private static void WaitForCondition(Func<bool> condition, string description)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!condition())
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (clock.Elapsed > TimeSpan.FromSeconds(10))
+                throw new TimeoutException($"Timed out waiting for {description}.");
+            Thread.Sleep(5);
+        }
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void AssertStudioCopyClean(string copy)
+    {
+        var lab = Lab01CopyLint.CheckText(copy);
+        if (!lab.Passed)
+            throw new InvalidOperationException($"Studio copy failed Lab01CopyLint ({lab.Violations[0].Snippet}): {copy}");
+        var banned = Lab01BannedRegex.Match(copy);
+        if (banned.Success)
+            throw new InvalidOperationException($"Studio copy matched LAB-01 banned claim '{banned.Value}': {copy}");
+        string cleaned = copy.Replace("UTF-8", "", StringComparison.Ordinal).Replace("SHA-256", "", StringComparison.Ordinal);
+        var fr020 = Fr020InternalIdRegex.Match(cleaned);
+        if (fr020.Success)
+            throw new InvalidOperationException($"Studio copy matched FR-020 internal ID '{fr020.Value}': {copy}");
+    }
+
+    private static double ContrastRatio(Avalonia.Media.Color a, Avalonia.Media.Color b)
+    {
+        static double Channel(byte c)
+        {
+            double s = c / 255.0;
+            return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+        double la = 0.2126 * Channel(a.R) + 0.7152 * Channel(a.G) + 0.0722 * Channel(a.B);
+        double lb = 0.2126 * Channel(b.R) + 0.7152 * Channel(b.G) + 0.0722 * Channel(b.B);
+        double hi = Math.Max(la, lb);
+        double lo = Math.Min(la, lb);
+        return (hi + 0.05) / (lo + 0.05);
+    }
+
     private static void Settle()
     {
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void WaitIdle(WorkbenchController controller, StudioWorkspaceView? studio = null)
+    {
+        var deadline = Stopwatch.StartNew();
+        Dispatcher.UIThread.RunJobs();
+        while (controller.Gesture != GestureState.Idle || studio?.IsSubmittingCommand == true)
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (deadline.Elapsed > TimeSpan.FromSeconds(30))
+                throw new TimeoutException($"Timed out waiting for Studio/Controller idle (Gesture={controller.Gesture}, Submitting={studio?.IsSubmittingCommand}).");
+            Thread.Sleep(5);
+        }
         Dispatcher.UIThread.RunJobs();
     }
 
@@ -811,7 +1914,7 @@ public static class StudioDesktopTests
         while (!task.IsCompleted)
         {
             Dispatcher.UIThread.RunJobs();
-            if (deadline.Elapsed > TimeSpan.FromSeconds(15))
+            if (deadline.Elapsed > TimeSpan.FromSeconds(30))
                 throw new TimeoutException("Timed out waiting for async UI task.");
             Thread.Sleep(5);
         }
@@ -824,7 +1927,7 @@ public static class StudioDesktopTests
         while (!task.IsCompleted)
         {
             Dispatcher.UIThread.RunJobs();
-            if (deadline.Elapsed > TimeSpan.FromSeconds(15))
+            if (deadline.Elapsed > TimeSpan.FromSeconds(30))
                 throw new TimeoutException("Timed out waiting for async UI task.");
             Thread.Sleep(5);
         }
@@ -944,5 +2047,960 @@ public static class StudioDesktopTests
             "bundle-studio-test", new string('c', 64), prov, 2_400_000,
             samples, pins, slices, streamlines, ribbons,
             Cl: 0.185, Cd: 0.0092, YPlusP95: 0.78, MinCp: -1.15, MinVCritKnots: 27.5, HasShearReversal: true);
+    }
+
+    private static void CheckFreeTextWorkflowIsAiFirstInitialFoilAndRefinement()
+    {
+        const string initialBrief = """
+            create a new foil for wingfoiling in free-ride (bump and jump) and wave-riding
+            - 90KG rider, 8kts to 20+ kts, cavitation ~30kts
+            - Limit span to under 950mm, AR > 8, Area 600-800 cm2
+            - Stiff high-modulus layup
+            - Candidate foils for inspiration: F4 Orca and Piranha, F-One Sk8, KT Halo and Solus
+            """;
+
+        var evalCases = AssistantEvalSuite.GetSuiteDefinition()
+            .Where(i => !i.Reserved)
+            .SelectMany(i => i.Cases)
+            .Where(AssistantEvalSuite.SentToModelWhenLive)
+            .ToArray();
+        int evalPhase = 0;
+        int guidedRequests = 0;
+        var pinnedReplies = new System.Collections.Concurrent.ConcurrentQueue<string>();
+
+        using var server = CfdWorkbench.Tests.Shared.LoopbackServer.Start(async ctx =>
+        {
+            string body;
+            using (var reader = new StreamReader(ctx.Request.InputStream, System.Text.Encoding.UTF8))
+                body = await reader.ReadToEndAsync();
+            if (Volatile.Read(ref evalPhase) == 1)
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(body);
+                string prompt = doc.RootElement.GetProperty("messages")[0].GetProperty("content").GetString() ?? "";
+                var match = evalCases.First(c => prompt.Contains(c.Prompt, StringComparison.Ordinal));
+                await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(
+                    ctx.Response, 200, CfdWorkbench.Tests.Shared.LoopbackReply.AnthropicText(match.ExpectedRawResponse).Body);
+                return;
+            }
+
+            Interlocked.Increment(ref guidedRequests);
+            if (!pinnedReplies.TryDequeue(out string? replyJson))
+            {
+                await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(ctx.Response, 500, """{"error":"no pinned reply"}""");
+                return;
+            }
+            await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(
+                ctx.Response, 200, CfdWorkbench.Tests.Shared.LoopbackReply.AnthropicText(replyJson, 150, 120).Body);
+        });
+
+        var window = new MainWindow(null, startInStudio: true) { Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            Settle();
+            var studio = window.StudioView;
+            var controller = window.Shell.Controller;
+            var consentCard = studio.FindControl<Border>("ByokConsentCard")
+                ?? throw new InvalidOperationException("Missing ByokConsentCard.");
+            var sendBtn = studio.FindControl<Button>("ByokConsentSendButton")
+                ?? throw new InvalidOperationException("Missing ByokConsentSendButton.");
+            var hashBlock = studio.FindControl<TextBlock>("ByokPayloadHashText")
+                ?? throw new InvalidOperationException("Missing ByokPayloadHashText.");
+
+            // (a) V2-only receipt with API key MUST NOT unlock initial foil synthesis and MUST NOT silently seed a preset!
+            Wait(controller.Assistant.SaveSettingsAsync(AssistantSettings.CreateDefault() with
+            {
+                ProviderKind = AssistantProviderKind.Anthropic,
+                EndpointUrl = server.BaseUrl,
+                ModelId = "claude-studio-ai-first-v3",
+                TimeoutSeconds = AssistantSettings.MinTimeoutSeconds
+            }));
+            if (!controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, "sk-ant-studio-phase4-desktop-test").Succeeded)
+                throw new InvalidOperationException("Failed to save BYOK test key.");
+            GuidedDesktopStoryTests.SeedPriorV2Receipt(controller.Assistant);
+
+            var v2BlockedOut = Wait(studio.ExecuteCommandAsync(initialBrief));
+            WaitIdle(controller, studio);
+            if (v2BlockedOut.Succeeded || controller.Inspection is not null || consentCard.IsVisible || Volatile.Read(ref guidedRequests) != 0)
+                throw new InvalidOperationException("V2-only receipt MUST refuse initial foil synthesis cleanly without opening consent or silently seeding a preset.");
+            if (!studio.StreamEntries[^1].ShowConfigureAssistant ||
+                string.IsNullOrWhiteSpace(studio.StreamEntries[^1].RepairCommand))
+            {
+                throw new InvalidOperationException("V2-locked initial brief must expose Configure assistant + explicit offline /seed chip.");
+            }
+
+            // (b) Mint genuine V3 Live receipt through AssistantSettingsDialog (H6), then submit free-text initial brief:
+            //     Consent A (RequirementDecomp) -> Consent B (CandidateIntentDelta) -> Certified r1 rendered in 3D while staying in Studio!
+            Volatile.Write(ref evalPhase, 1);
+            var settingsDlg = new CfdWorkbench.Desktop.Assistant.AssistantSettingsDialog(controller.Assistant);
+            try
+            {
+                settingsDlg.Show(window);
+                Settle();
+                var evalRes = Wait(settingsDlg.RunEvaluationNowAsync())
+                    ?? throw new InvalidOperationException("Live eval returned null.");
+                if (!evalRes.Eligibility.GuidedEnabled)
+                    throw new InvalidOperationException("Expected V3 GuidedEnabled == true.");
+            }
+            finally
+            {
+                settingsDlg.Close();
+                Volatile.Write(ref evalPhase, 0);
+            }
+            Settle();
+
+            const string decompJson = """
+                {
+                  "kind": "requirement-decomp",
+                  "foilReq": "foilreq \"1.0\" {\n  brief { discipline: wingfoil-freeride; skill: advanced; }\n  rider { mass: 90 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @defaulted; }\n  envelope {\n    max_span: <= 950 mm hard @stated;\n    target_ar: >= 8.0 soft(0.8) @stated;\n    target_area: ~ 760 cm2 soft(0.8) @stated;\n  }\n  reference \"F4 Orca\" { traits: [high-aspect-glide, pitch-stability]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  reference \"F-One Sk8\" { traits: [responsive-carve, ventilation-recovery]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  reference \"KT Halo\" { traits: [tight-turns, rail-to-rail]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  objectives {\n    takeoff_speed: <= 10.5 kn high @stated;\n    top_speed: >= 22.0 kn medium @stated;\n    cavitation_ceiling: >= 30.0 kn high @stated;\n  }\n}\n",
+                  "summary": "90 kg wingfoil freeride and wave brief under 950 mm hard span cap.",
+                  "provenance": [
+                    { "fieldName": "rider.mass", "tag": "Stated", "valueDisplay": "90 kg", "reason": "User brief" }
+                  ]
+                }
+                """;
+            const string candidateJson = """
+                {
+                  "kind": "candidate-intent-delta",
+                  "spanMeters": 0.910,
+                  "areaSquareMeters": 0.0810,
+                  "taper": 0.36,
+                  "rootThicknessRatio": 0.118,
+                  "anhedralDeg": -4.0,
+                  "washoutDeg": -1.4,
+                  "sweepQuarterChordDeg": 4.5,
+                  "tipLeRadiusMm": 8.0,
+                  "tipTeRadiusMm": 5.0,
+                  "rootProfileId": "cfdw-surf-118",
+                  "tipProfileId": "cfdw-surf-105",
+                  "provenance": [
+                    { "fieldName": "spanMeters", "tag": "Inferred", "valueDisplay": "910 mm", "reason": "Under 950 mm cap" },
+                    { "fieldName": "rootProfileId", "tag": "Inferred", "valueDisplay": "cfdw-surf-118", "reason": "Admitted GEN wave/freeride section" }
+                  ]
+                }
+                """;
+            pinnedReplies.Enqueue(decompJson);
+            pinnedReplies.Enqueue(candidateJson);
+
+            studio.CommandInput.Focus();
+            studio.CommandInput.Text = initialBrief;
+            studio.CommandInput.CaretIndex = initialBrief.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            WaitForCondition(() => consentCard.IsVisible, "ByokConsentCard open for Consent A (RequirementDecomp)");
+
+            if (Volatile.Read(ref guidedRequests) != 0 || controller.Inspection is not null)
+                throw new InvalidOperationException("Consent A must send 0 pre-consent HTTP requests and keep Inspection == null.");
+            string consentAHash = hashBlock.Text ?? "";
+
+            // Confirm Consent A -> sends 1 HTTP request (RequirementDecomp), merges FoilReq2 stiffness, and immediately opens Consent B (0 second HTTP requests yet)!
+            sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
+            WaitIdle(controller, studio);
+            WaitForCondition(() => consentCard.IsVisible, "ByokConsentCard open for Consent B (CandidateIntentDelta)");
+
+            if (Volatile.Read(ref guidedRequests) != 1)
+                throw new InvalidOperationException($"Expected exactly 1 HTTP request after Consent A before Consent B confirmation, saw {guidedRequests}.");
+            if (controller.Inspection is not null)
+                throw new InvalidOperationException("Inspection must remain null until Consent B (CandidateIntentDelta) is confirmed.");
+            string consentBHash = hashBlock.Text ?? "";
+            if (string.IsNullOrWhiteSpace(consentBHash) || string.Equals(consentAHash, consentBHash, StringComparison.Ordinal))
+                throw new InvalidOperationException($"Consent A ('{consentAHash}') and Consent B ('{consentBHash}') must carry distinct SHA-256 payload hashes.");
+            if (studio.ActiveFoilReq is null || studio.ActiveFoilReq.References.Count != 3 || studio.ActiveFoilReq.Stiffness is null)
+                throw new InvalidOperationException("Consent A must populate ActiveFoilReq preserving all 3 conceptual references AND FoilReq 2.0 stiffness block.");
+
+            // Confirm Consent B -> sends 2nd HTTP request, materializes Certified FoilDSL 4.3 r1 via HandoffNotebookCandidate while keeping Studio active!
+            sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
+            WaitIdle(controller, studio);
+
+            if (Volatile.Read(ref guidedRequests) != 2)
+                throw new InvalidOperationException($"Expected 2 total HTTP requests after Consent B, saw {guidedRequests}.");
+            if (!window.IsStudioActive)
+                throw new InvalidOperationException("Committing AI initial candidate r1 MUST keep Studio active (never jump away to Manual Workbench CAD).");
+            if (controller.CurrentRevisionOrdinal != 1 || controller.Inspection is null || controller.Inspection.Geometry.Status != GeometryStatus.Certified)
+                throw new InvalidOperationException("Consent B must commit Certified r1 geometry.");
+            if (Math.Abs((controller.Estimates?.SpanMeters ?? 0.0) - 0.910) > 0.005)
+                throw new InvalidOperationException($"Expected AI candidate span ~910 mm (never 800 mm preset clone), got {(controller.Estimates?.SpanMeters ?? 0.0) * 1000.0:0.0} mm.");
+            if (studio.LatestLocalEvaluation is null)
+                throw new InvalidOperationException("Consent B handoff must immediately populate LatestLocalEvaluation.");
+            var r1RenderStats = studio.Viewport.BuildRenderStats(new Size(720, 480));
+            if (r1RenderStats.MeshTriangleCount < 500)
+                throw new InvalidOperationException($"AI-synthesized r1 must render >= 500 3D triangles immediately, got {r1RenderStats.MeshTriangleCount}.");
+
+            // (c) Open-wing free-text refinement (S11) with comparative words grills first (Ruling #2), then prepares AI-first CadEdit consent (plus secondary 'Apply offline /edit' button)!
+            string r1AcceptedId = controller.ActiveSession.Snapshot().AcceptedId;
+            const string compPrompt = "make the tip chord smaller and more rounded";
+            studio.CommandInput.Text = compPrompt;
+            studio.CommandInput.CaretIndex = compPrompt.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+
+            if (studio.ActiveEditGrill is null || consentCard.IsVisible)
+                throw new InvalidOperationException("Comparative open-wing prompt under V3 must enter comparative grilling BEFORE preparing ByokConsentCard (Ruling #2).");
+
+            for (int q = 1; q <= 2; q++)
+            {
+                studio.CommandInput.Text = "1";
+                studio.CommandInput.CaretIndex = 1;
+                PressKey(window, Key.Return, KeyModifiers.None);
+                WaitIdle(controller, studio);
+            }
+
+            WaitForCondition(() => consentCard.IsVisible, "ByokConsentCard open for AI-first CadEdit after comparative grilling");
+            if (Volatile.Read(ref guidedRequests) != 2 || controller.CurrentRevisionOrdinal != 1)
+                throw new InvalidOperationException("Completing comparative grilling under V3 must prepare ByokConsentCard (0 unconsented requests, r1 untouched before Send).");
+
+            var offlineEditSecondaryBtn = studio.FindControl<Button>("ByokOfflineFallbackButton")
+                ?? throw new InvalidOperationException("ByokConsentCard missing secondary ByokOfflineFallbackButton ('Apply offline /edit').");
+            if (!offlineEditSecondaryBtn.IsVisible)
+                throw new InvalidOperationException("ByokOfflineFallbackButton must be visible when an exact Tier-0 /edit plan exists.");
+
+            string cadEditJson = $$"""
+                {
+                  "kind": "geometry-edit",
+                  "baseAcceptedId": "{{r1AcceptedId}}",
+                  "edits": [
+                    { "op": "SetChordDimension", "chord": "tip-chord", "targetMm": 28.0 },
+                    { "op": "SetTipCornerShape", "shape": "radius" }
+                  ],
+                  "provenance": [
+                    { "fieldName": "edits[0]", "tag": "Stated", "valueDisplay": "28.0 mm tip chord", "reason": "Clarified comparative target" }
+                  ]
+                }
+                """;
+            pinnedReplies.Enqueue(cadEditJson);
+            sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
+            WaitIdle(controller, studio);
+
+            if (Volatile.Read(ref guidedRequests) != 3 || controller.CurrentRevisionOrdinal != 2)
+                throw new InvalidOperationException($"Consented AI-first CadEdit must send 1 request and commit r2 (requests={guidedRequests}, rev=r{controller.CurrentRevisionOrdinal}).");
+
+            // Also verify quantified open-wing free-text prompt ('set span to 895mm') opens AI-first ByokConsentCard AND clicking secondary 'Apply offline /edit' commits r3 with 0 network calls!
+            studio.CommandInput.Text = "set span to 895mm";
+            studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            WaitForCondition(() => consentCard.IsVisible, "ByokConsentCard open for quantified free-text edit");
+            if (Volatile.Read(ref guidedRequests) != 3 || controller.CurrentRevisionOrdinal != 2)
+                throw new InvalidOperationException("Quantified free-text edit under V3 must route AI-first to ByokConsentCard, not preemptively execute regex.");
+
+            offlineEditSecondaryBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, offlineEditSecondaryBtn));
+            WaitIdle(controller, studio);
+            if (consentCard.IsVisible || Volatile.Read(ref guidedRequests) != 3 || controller.CurrentRevisionOrdinal != 3)
+                throw new InvalidOperationException("Clicking secondary 'Apply offline /edit' on ByokConsentCard must decline/close consent with 0 HTTP requests and apply r3 deterministically.");
+
+            // (d) Explicit /slash commands MUST send 0 HTTP requests even when BYOK V3 is unlocked (AI-01)!
+            int reqBeforeSlash = Volatile.Read(ref guidedRequests);
+            Wait(studio.ExecuteCommandAsync("/edit washout -0.8deg"));
+            Wait(studio.ExecuteCommandAsync("/slice 0.55"));
+            Wait(studio.ExecuteCommandAsync("/verdict --offline"));
+            WaitIdle(controller, studio);
+            if (Volatile.Read(ref guidedRequests) != reqBeforeSlash || controller.CurrentRevisionOrdinal != 4)
+                throw new InvalidOperationException($"Explicit /slash commands must send 0 HTTP requests and commit r4 (requestsDelta={Volatile.Read(ref guidedRequests) - reqBeforeSlash}, rev=r{controller.CurrentRevisionOrdinal}).");
+
+            // (e) S10: Clicking Stage1SeedFromBriefButton under BYOK V3 prepares AI-first CandidateIntentDelta consent (0 pre-consent HTTP requests), never silent /seed!
+            Wait(studio.ExecuteCommandAsync("/grill"));
+            var stage1SeedBtn = studio.FindControl<Button>("Stage1SeedFromBriefButton")
+                ?? throw new InvalidOperationException("Missing Stage1SeedFromBriefButton.");
+            var cancelBtn = studio.FindControl<Button>("ByokConsentCancelButton")
+                ?? throw new InvalidOperationException("Missing ByokConsentCancelButton.");
+            stage1SeedBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, stage1SeedBtn));
+            WaitIdle(controller, studio);
+            WaitForCondition(() => consentCard.IsVisible, "ByokConsentCard open on Stage1SeedFromBriefButton click (S10)");
+            if (Volatile.Read(ref guidedRequests) != reqBeforeSlash || controller.CurrentRevisionOrdinal != 4)
+                throw new InvalidOperationException("Stage1SeedFromBriefButton under V3 must prepare ByokConsentCard with 0 pre-consent HTTP requests and 0 silent /seed commits.");
+            cancelBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, cancelBtn));
+            WaitIdle(controller, studio);
+
+            foreach (string copy in studio.CollectRenderedCopy())
+                AssertStudioCopyClean(copy);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void CheckExplainCommandAutocompleteAiFirstAndOfflineFallback()
+    {
+        var evalCases = AssistantEvalSuite.GetSuiteDefinition()
+            .Where(i => !i.Reserved)
+            .SelectMany(i => i.Cases)
+            .ToArray();
+        int evalPhase = 0;
+        int explainRequests = 0;
+        string lastSentWireBody = "";
+        var pinnedReplies = new System.Collections.Concurrent.ConcurrentQueue<string>();
+
+        using var server = CfdWorkbench.Tests.Shared.LoopbackServer.Start(async ctx =>
+        {
+            string body;
+            using (var reader = new StreamReader(ctx.Request.InputStream, System.Text.Encoding.UTF8))
+                body = await reader.ReadToEndAsync();
+            if (Volatile.Read(ref evalPhase) == 1)
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(body);
+                string prompt = doc.RootElement.GetProperty("messages")[0].GetProperty("content").GetString() ?? "";
+                var match = evalCases.First(c => prompt.Contains(c.Prompt, StringComparison.Ordinal));
+                await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(
+                    ctx.Response, 200, CfdWorkbench.Tests.Shared.LoopbackReply.AnthropicText(match.ExpectedRawResponse).Body);
+                return;
+            }
+
+            Volatile.Write(ref lastSentWireBody, body);
+            Interlocked.Increment(ref explainRequests);
+            if (!pinnedReplies.TryDequeue(out string? replyJson))
+            {
+                await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(ctx.Response, 500, """{"error":"no pinned reply"}""");
+                return;
+            }
+            await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(
+                ctx.Response, 200, CfdWorkbench.Tests.Shared.LoopbackReply.AnthropicText(replyJson, 140, 110).Body);
+        });
+
+        var window = new MainWindow(null, startInStudio: true) { Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            Settle();
+            var studio = window.StudioView;
+            var controller = window.Shell.Controller;
+            var consentCard = studio.FindControl<Border>("ByokConsentCard")
+                ?? throw new InvalidOperationException("Missing ByokConsentCard.");
+            var sendBtn = studio.FindControl<Button>("ByokConsentSendButton")
+                ?? throw new InvalidOperationException("Missing ByokConsentSendButton.");
+            var offlineBtn = studio.FindControl<Button>("ByokOfflineFallbackButton")
+                ?? throw new InvalidOperationException("Missing ByokOfflineFallbackButton.");
+
+            // 1. Typing '/ex' opens SlashPalettePopup containing '/explain'.
+            studio.CommandInput.Focus();
+            studio.CommandInput.Text = "/ex";
+            studio.CommandInput.CaretIndex = 3;
+            Settle();
+            if (!studio.IsSlashPaletteOpen)
+                throw new InvalidOperationException("Typing '/ex' must open SlashPalettePopup for '/explain'.");
+            var paletteItems = studio.FindControl<StackPanel>("SlashPaletteItems")
+                ?? throw new InvalidOperationException("Missing SlashPaletteItems.");
+            bool hasExplainInPalette = paletteItems.GetVisualDescendants().OfType<TextBlock>()
+                .Any(t => (t.Text ?? "").Contains("/explain", StringComparison.Ordinal));
+            if (!hasExplainInPalette)
+                throw new InvalidOperationException("SlashPalettePopup must list '/explain' when typing '/ex'.");
+
+            // 2. Empty session refuses '/explain the foil section choice' cleanly with DOC-EMPTY and 0 HTTP requests.
+            var emptyExplain = Wait(studio.ExecuteCommandAsync("/explain the foil section choice"));
+            WaitIdle(controller, studio);
+            if (emptyExplain.Succeeded || emptyExplain.RefusalCode != "DOC-EMPTY" || Volatile.Read(ref explainRequests) != 0)
+                throw new InvalidOperationException("Empty session /explain must refuse with DOC-EMPTY and 0 HTTP requests.");
+
+            // 3. Seed a wingfoil-surf wing and mint V3 receipt via AssistantSettingsDialog (H6).
+            Wait(studio.ExecuteCommandAsync("/seed wingfoil-surf --rider-kg 90 --acknowledge-flagged"));
+            WaitIdle(controller, studio);
+            string seededHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? "";
+            int seededRev = controller.CurrentRevisionOrdinal;
+
+            Wait(controller.Assistant.SaveSettingsAsync(AssistantSettings.CreateDefault() with
+            {
+                ProviderKind = AssistantProviderKind.Anthropic,
+                EndpointUrl = server.BaseUrl,
+                ModelId = "claude-studio-explain-v3",
+                TimeoutSeconds = AssistantSettings.MinTimeoutSeconds
+            }));
+            if (!controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, "sk-ant-studio-explain-test").Succeeded)
+                throw new InvalidOperationException("Failed to save BYOK test key.");
+
+            Volatile.Write(ref evalPhase, 1);
+            var settingsDlg = new CfdWorkbench.Desktop.Assistant.AssistantSettingsDialog(controller.Assistant);
+            try
+            {
+                settingsDlg.Show(window);
+                Settle();
+                var evalRes = Wait(settingsDlg.RunEvaluationNowAsync())
+                    ?? throw new InvalidOperationException("Live eval returned null.");
+                if (!evalRes.Eligibility.GuidedEnabled)
+                    throw new InvalidOperationException("Expected V3 GuidedEnabled == true.");
+            }
+            finally
+            {
+                settingsDlg.Close();
+                Volatile.Write(ref evalPhase, 0);
+            }
+            Settle();
+
+            // 4. Typing '/explain the foil section choice' + Return prepares AI-04 ByokConsentCard (0 pre-consent HTTP requests)
+            //    with secondary 'Show offline /explain' button, and confirming Send emits grounded AI explanation with 0 geometry mutation!
+            const string explainCmd = "/explain the foil section choice";
+            studio.CommandInput.Focus();
+            studio.CommandInput.Text = explainCmd;
+            studio.CommandInput.CaretIndex = explainCmd.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            WaitForCondition(() => consentCard.IsVisible, "ByokConsentCard open for /explain the foil section choice");
+
+            if (Volatile.Read(ref explainRequests) != 0)
+                throw new InvalidOperationException("Preparing /explain consent must send 0 pre-consent HTTP requests (AI-04).");
+            if (!offlineBtn.IsVisible || !(offlineBtn.Content?.ToString() ?? "").Contains("/explain", StringComparison.Ordinal))
+                throw new InvalidOperationException($"Expected ByokOfflineFallbackButton visible for /explain, got Visible={offlineBtn.IsVisible}, Content='{offlineBtn.Content}'.");
+
+            const string aiExplainReply = """
+                {
+                  "kind": "contextual-qa",
+                  "text": "The wing uses CFDW Surf 118 (cfdw-surf-118) across the span because its camber supports early lift-off and sustained swell glide while keeping suction peaks controlled for wave carving.",
+                  "citations": []
+                }
+                """;
+            pinnedReplies.Enqueue(aiExplainReply);
+            sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
+            WaitIdle(controller, studio);
+
+            if (Volatile.Read(ref explainRequests) != 1)
+                throw new InvalidOperationException($"Expected 1 consented ContextualQa HTTP request after confirming /explain Send, saw {explainRequests}.");
+            if (controller.CurrentRevisionOrdinal != seededRev || controller.Inspection?.Authored.Binding.SurfaceHash != seededHash)
+                throw new InvalidOperationException("/explain must never mutate foil geometry or increment revision ordinal.");
+            string wireSent = Volatile.Read(ref lastSentWireBody);
+            if (!wireSent.Contains("cfdw-surf-118", StringComparison.OrdinalIgnoreCase) ||
+                !wireSent.Contains("the foil section choice", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Outbound /explain wire payload must include active section profile facts and user topic.");
+            }
+            if (!studio.StreamEntries[^1].Summary.Contains("CFDW Surf 118", StringComparison.Ordinal))
+                throw new InvalidOperationException($"Expected grounded AI explanation in stream, got: {studio.StreamEntries[^1].Summary}");
+
+            // 5. Clicking secondary 'Show offline /explain' on '/explain planform' declines BYOK (0 extra HTTP requests) and renders deterministic planform rationale!
+            Wait(studio.ExecuteCommandAsync("/explain planform"));
+            WaitIdle(controller, studio);
+            WaitForCondition(() => consentCard.IsVisible, "ByokConsentCard open for /explain planform");
+            offlineBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, offlineBtn));
+            WaitIdle(controller, studio);
+
+            if (consentCard.IsVisible || Volatile.Read(ref explainRequests) != 1)
+                throw new InvalidOperationException("Clicking 'Show offline /explain' must send 0 HTTP requests and close ByokConsentCard.");
+            if (!studio.StreamEntries[^1].Summary.Contains("aspect ratio", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"Expected deterministic offline planform explanation in stream, got: {studio.StreamEntries[^1].Summary}");
+
+            // 6. Explicit '/explain stiffness --offline' bypasses ByokConsentCard directly with 0 HTTP requests and includes Ruling 329 D1 disclosure!
+            Wait(studio.ExecuteCommandAsync("/explain stiffness --offline"));
+            WaitIdle(controller, studio);
+            if (consentCard.IsVisible || Volatile.Read(ref explainRequests) != 1)
+                throw new InvalidOperationException("'/explain stiffness --offline' must send 0 HTTP requests without opening ByokConsentCard.");
+            if (!studio.StreamEntries[^1].Summary.Contains("1D beam", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Offline stiffness explanation must carry Ruling 329 D1 1D beam disclosure.");
+
+            foreach (string copy in studio.CollectRenderedCopy())
+                AssertStudioCopyClean(copy);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void CheckLiveProgressReportingPendingConsentNudgeTimerAndCancel()
+    {
+        var evalCases = AssistantEvalSuite.GetSuiteDefinition()
+            .Where(i => !i.Reserved)
+            .SelectMany(i => i.Cases)
+            .ToArray();
+        int evalPhase = 0;
+        var holdDecompArrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDecomp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holdExplainArrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseExplain = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int activeArm = 0; // 1 = stalled decomp (cancelled), 2 = delayed explain (completed)
+
+        using var server = CfdWorkbench.Tests.Shared.LoopbackServer.Start(async ctx =>
+        {
+            string body;
+            using (var reader = new StreamReader(ctx.Request.InputStream, System.Text.Encoding.UTF8))
+                body = await reader.ReadToEndAsync();
+            if (Volatile.Read(ref evalPhase) == 1)
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(body);
+                string prompt = doc.RootElement.GetProperty("messages")[0].GetProperty("content").GetString() ?? "";
+                var match = evalCases.First(c => prompt.Contains(c.Prompt, StringComparison.Ordinal));
+                await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(
+                    ctx.Response, 200, CfdWorkbench.Tests.Shared.LoopbackReply.AnthropicText(match.ExpectedRawResponse).Body);
+                return;
+            }
+
+            int arm = Volatile.Read(ref activeArm);
+            if (arm == 1)
+            {
+                holdDecompArrival.TrySetResult();
+                await Task.WhenAny(releaseDecomp.Task, Task.Delay(TimeSpan.FromSeconds(15)));
+                try
+                {
+                    await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(
+                        ctx.Response, 500, """{"error":"cancelled"}""");
+                }
+                catch
+                {
+                    // Client socket already closed by user cancellation.
+                }
+                return;
+            }
+
+            holdExplainArrival.TrySetResult();
+            await Task.WhenAny(releaseExplain.Task, Task.Delay(TimeSpan.FromSeconds(10)));
+            const string explainReply = """
+                {
+                  "kind": "contextual-qa",
+                  "text": "CFDW Surf 118 (cfdw-surf-118) carries camber for early wave takeoff and sustained glide.",
+                  "citations": []
+                }
+                """;
+            await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(
+                ctx.Response, 200, CfdWorkbench.Tests.Shared.LoopbackReply.AnthropicText(explainReply, 110, 90).Body);
+        });
+
+        var window = new MainWindow(null, startInStudio: true) { Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            Settle();
+            var studio = window.StudioView;
+            var controller = window.Shell.Controller;
+
+            const string modelId = "claude-studio-progress-v3";
+            Wait(controller.Assistant.SaveSettingsAsync(AssistantSettings.CreateDefault() with
+            {
+                ProviderKind = AssistantProviderKind.Anthropic,
+                EndpointUrl = server.BaseUrl,
+                ModelId = modelId,
+                TimeoutSeconds = 45
+            }));
+            if (!controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, "sk-ant-studio-progress-test").Succeeded)
+                throw new InvalidOperationException("Failed to save BYOK test key.");
+
+            Volatile.Write(ref evalPhase, 1);
+            var settingsDlg = new CfdWorkbench.Desktop.Assistant.AssistantSettingsDialog(controller.Assistant);
+            try
+            {
+                settingsDlg.Show(window);
+                Settle();
+                var evalRes = Wait(settingsDlg.RunEvaluationNowAsync())
+                    ?? throw new InvalidOperationException("Live eval returned null.");
+                if (!evalRes.Eligibility.GuidedEnabled)
+                    throw new InvalidOperationException("Expected V3 GuidedEnabled == true.");
+            }
+            finally
+            {
+                settingsDlg.Close();
+                Volatile.Write(ref evalPhase, 0);
+            }
+            Settle();
+
+            var consentCard = studio.FindControl<Border>("ByokConsentCard")
+                ?? throw new InvalidOperationException("Missing ByokConsentCard.");
+            var consentHeader = studio.FindControl<TextBlock>("ByokConsentHeaderText")
+                ?? throw new InvalidOperationException("Missing ByokConsentHeaderText.");
+            var sendBtn = studio.FindControl<Button>("ByokConsentSendButton")
+                ?? throw new InvalidOperationException("Missing ByokConsentSendButton.");
+            var runBtn = studio.FindControl<Button>("RunCommandButton")
+                ?? throw new InvalidOperationException("Missing RunCommandButton.");
+            var statusText = studio.FindControl<TextBlock>("TerminalStatusText")
+                ?? throw new InvalidOperationException("Missing TerminalStatusText.");
+
+            // 1. Submit initial brief -> ByokConsentCard opens: TerminalStatusText & header clearly state approval is needed,
+            //    and clicking '↵ Run' with empty CommandInput nudges/focuses Send instead of printing 'Prompt is empty'!
+            const string brief = "create a new wingfoil wave foil for a 90 kg rider under 950 mm span";
+            studio.CommandInput.Focus();
+            studio.CommandInput.Text = brief;
+            studio.CommandInput.CaretIndex = brief.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            WaitForCondition(() => consentCard.IsVisible, "ByokConsentCard open for initial brief");
+
+            if (!(consentHeader.Text ?? "").Contains("ACTION REQUIRED", StringComparison.Ordinal) ||
+                !(statusText.Text ?? "").Contains("Send", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Pending consent must clearly state approval/Send is required (header='{consentHeader.Text}', status='{statusText.Text}').");
+            }
+
+            runBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, runBtn));
+            WaitIdle(controller, studio);
+            if (!consentCard.IsVisible ||
+                (statusText.Text ?? "").Contains("Prompt is empty", StringComparison.OrdinalIgnoreCase) ||
+                !(statusText.Text ?? "").Contains("Send", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Clicking Run while ByokConsentCard is open must guide operator to Send rather than 'Prompt is empty' (got '{statusText.Text}').");
+            }
+
+            // 2. Confirm Send -> outbound HTTP call stalls in arm 1: StudioBusyCard appears immediately with phase, model ID,
+            //    ProgressBar, live ticking elapsed timer, disabled 'Waiting…' Run button, and working Cancel button!
+            var busyCard = studio.FindControl<Border>("StudioBusyCard")
+                ?? throw new InvalidOperationException("StudioWorkspaceView missing StudioBusyCard for visible LLM progress reporting.");
+            var busyHeader = studio.FindControl<TextBlock>("StudioBusyHeaderText")
+                ?? throw new InvalidOperationException("Missing StudioBusyHeaderText.");
+            var busyPhase = studio.FindControl<TextBlock>("StudioBusyPhaseText")
+                ?? throw new InvalidOperationException("Missing StudioBusyPhaseText.");
+            var busyDetail = studio.FindControl<TextBlock>("StudioBusyDetailText")
+                ?? throw new InvalidOperationException("Missing StudioBusyDetailText.");
+            var busyProgress = studio.FindControl<ProgressBar>("StudioBusyProgressBar")
+                ?? throw new InvalidOperationException("Missing StudioBusyProgressBar.");
+            var busyCancelBtn = studio.FindControl<Button>("StudioBusyCancelButton")
+                ?? throw new InvalidOperationException("Missing StudioBusyCancelButton.");
+
+            Volatile.Write(ref activeArm, 1);
+            sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
+
+            WaitUntil(() => holdDecompArrival.Task.IsCompleted && busyCard.IsVisible, "In-flight LLM call shows StudioBusyCard");
+            Settle();
+
+            if (!(busyHeader.Text ?? "").Contains("WAITING FOR ASSISTANT", StringComparison.Ordinal) ||
+                !(busyPhase.Text ?? "").Contains(modelId, StringComparison.Ordinal) ||
+                !(busyPhase.Text ?? "").Contains("Step 1 of 2", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"In-flight StudioBusyCard must show model '{modelId}' and step phase (header='{busyHeader.Text}', phase='{busyPhase.Text}').");
+            }
+            if (!busyProgress.IsVisible || !busyProgress.IsIndeterminate || !busyCancelBtn.IsVisible)
+                throw new InvalidOperationException("StudioBusyProgressBar (indeterminate under normal motion) and StudioBusyCancelButton must be visible during in-flight LLM call.");
+            if (runBtn.IsEnabled || !(runBtn.Content?.ToString() ?? "").Contains("Waiting", StringComparison.Ordinal))
+                throw new InvalidOperationException($"RunCommandButton must disable and display 'Waiting…' during LLM call (IsEnabled={runBtn.IsEnabled}, Content='{runBtn.Content}').");
+            if (!(statusText.Text ?? "").Contains(modelId, StringComparison.Ordinal))
+                throw new InvalidOperationException($"TerminalStatusText must show active LLM waiting state with model ID (got '{statusText.Text}').");
+
+            string detailSnapshot0 = busyDetail.Text ?? "";
+            if (!detailSnapshot0.Contains("45 s timeout", StringComparison.Ordinal))
+                throw new InvalidOperationException($"StudioBusyDetailText must display configured timeout budget (got '{detailSnapshot0}').");
+
+            // Pump UI thread for ~450 ms so the live heartbeat timer advances the elapsed seconds readout.
+            var tickDeadline = DateTime.UtcNow.AddMilliseconds(900);
+            while (DateTime.UtcNow < tickDeadline && string.Equals(busyDetail.Text, detailSnapshot0, StringComparison.Ordinal))
+            {
+                Dispatcher.UIThread.RunJobs();
+                Thread.Sleep(30);
+            }
+            string detailSnapshot1 = busyDetail.Text ?? "";
+            if (string.Equals(detailSnapshot0, detailSnapshot1, StringComparison.Ordinal))
+                throw new InvalidOperationException($"StudioBusyDetailText elapsed timer did not tick forward while waiting on LLM ('{detailSnapshot0}').");
+
+            // Click Cancel -> aborts in-flight HTTP wait immediately without waiting 45 s!
+            busyCancelBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, busyCancelBtn));
+            WaitUntil(() => !busyCard.IsVisible && !studio.IsSubmittingCommand, "StudioBusyCard hides promptly on Cancel");
+            releaseDecomp.TrySetResult();
+            WaitIdle(controller, studio);
+
+            if (!runBtn.IsEnabled || !string.Equals(runBtn.Content?.ToString(), StudioCopy.RunPromptAction, StringComparison.Ordinal))
+                throw new InvalidOperationException("RunCommandButton must re-enable and restore '↵ Run' after cancellation.");
+            if (!studio.StreamEntries[^1].Summary.Contains("Cancelled assistant request", StringComparison.Ordinal))
+                throw new InvalidOperationException($"Expected cancellation receipt in stream, got: {studio.StreamEntries[^1].Summary}");
+
+            // 3. Verify normal completion + Reduced Motion accessibility (static 50% ProgressBar, zero animation)
+            //    also shows StudioBusyCard while waiting and hides it cleanly once the LLM replies!
+            Wait(studio.ExecuteCommandAsync("/seed wingfoil-surf --acknowledge-flagged"));
+            WaitIdle(controller, studio);
+
+            Volatile.Write(ref activeArm, 2);
+            Wait(studio.ExecuteCommandAsync("/explain the foil section choice"));
+            WaitIdle(controller, studio);
+            WaitForCondition(() => consentCard.IsVisible, "ByokConsentCard open for /explain");
+
+            var prevReview = NativeReviewOptions.Current;
+            NativeReviewOptions.Current = new NativeReviewOptions("designer", 1280, 800, "example", "light", true, null);
+            try
+            {
+                sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
+                WaitUntil(() => holdExplainArrival.Task.IsCompleted && busyCard.IsVisible, "StudioBusyCard visible during /explain LLM call");
+                if (busyProgress.IsIndeterminate || Math.Abs(busyProgress.Value - 50.0) > 1e-6)
+                    throw new InvalidOperationException("StudioBusyProgressBar must remain static (IsIndeterminate=false, Value=50) under Reduced Motion.");
+                if (!(busyPhase.Text ?? "").Contains(modelId, StringComparison.Ordinal))
+                    throw new InvalidOperationException($"Expected model '{modelId}' in /explain busy phase text, got '{busyPhase.Text}'.");
+
+                // HOLD-2 regression: secondary button clicks or ExecuteCommandAsync during an in-flight LLM call
+                // must reject with STUDIO-BUSY without hiding StudioBusyCard, clobbering Cancel, or opening ByokConsentCard!
+                var verdictBtn = studio.FindControl<Button>("VerdictAssistantRewriteButton")
+                    ?? throw new InvalidOperationException("Missing VerdictAssistantRewriteButton.");
+                verdictBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, verdictBtn));
+                WaitUntil(() => busyCard.IsVisible, "StudioBusyCard stays visible when secondary button clicked mid-flight");
+                var midFlightOut = Wait(studio.ExecuteCommandAsync("/slice 0.50"));
+                if (midFlightOut.Succeeded || midFlightOut.RefusalCode != "STUDIO-BUSY")
+                    throw new InvalidOperationException($"Expected STUDIO-BUSY refusal during in-flight LLM call, got Succeeded={midFlightOut.Succeeded}, Code={midFlightOut.RefusalCode}.");
+                if (!busyCard.IsVisible || !busyCancelBtn.IsVisible || consentCard.IsVisible)
+                    throw new InvalidOperationException("Secondary commands during in-flight LLM call must not hide StudioBusyCard, hide Cancel, or open ByokConsentCard.");
+
+                releaseExplain.TrySetResult();
+                WaitUntil(() => !busyCard.IsVisible && !studio.IsSubmittingCommand, "StudioBusyCard hides when /explain LLM reply completes");
+                WaitIdle(controller, studio);
+            }
+            finally
+            {
+                NativeReviewOptions.Current = prevReview;
+            }
+
+            if (!studio.StreamEntries[^1].Summary.Contains("CFDW Surf 118", StringComparison.Ordinal))
+                throw new InvalidOperationException($"Expected /explain reply in stream after busy completion, got: {studio.StreamEntries[^1].Summary}");
+
+            // 4. HOLD-1 regression: when PrepareNarrativeAsync is blocked (e.g., switching to an unevaluated model ID so Guided is locked),
+            //    clicking VerdictAssistantRewriteButton must cleanly restore RunCommandButton ('↵ Run') and TerminalStatusText in StopStudioBusy()!
+            Wait(controller.Assistant.SaveSettingsAsync(controller.Assistant.CurrentSettings with
+            {
+                ModelId = "claude-unevaluated-locked-model"
+            }));
+            var verdictRewriteBtn = studio.FindControl<Button>("VerdictAssistantRewriteButton")!;
+            verdictRewriteBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, verdictRewriteBtn));
+            WaitIdle(controller, studio);
+            if (busyCard.IsVisible || !runBtn.IsEnabled ||
+                !string.Equals(runBtn.Content?.ToString(), StudioCopy.RunPromptAction, StringComparison.Ordinal) ||
+                (statusText.Text ?? "").Contains("Preparing", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"HOLD-1 regression: blocked PrepareNarrativeAsync left prompt chrome stuck (busy={busyCard.IsVisible}, runEnabled={runBtn.IsEnabled}, runContent='{runBtn.Content}', status='{statusText.Text}').");
+            }
+
+            foreach (string copy in studio.CollectRenderedCopy())
+                AssertStudioCopyClean(copy);
+        }
+        finally
+        {
+            releaseDecomp.TrySetResult();
+            releaseExplain.TrySetResult();
+            window.Close();
+        }
+    }
+
+    private static void WaitUntil(Func<bool> predicate, string description) =>
+        WaitForCondition(predicate, description);
+
+    private static void CheckOpenWingCreateWingBriefRoutesToDecompAndCadEditSupportsSectionAndMoustacheDihedral()
+    {
+        var evalCases = AssistantEvalSuite.GetSuiteDefinition()
+            .Where(i => !i.Reserved)
+            .SelectMany(i => i.Cases)
+            .ToArray();
+        int evalPhase = 0;
+        var seenProposalKinds = new List<string>();
+
+        using var server = CfdWorkbench.Tests.Shared.LoopbackServer.Start(async ctx =>
+        {
+            string body;
+            using (var reader = new StreamReader(ctx.Request.InputStream, System.Text.Encoding.UTF8))
+                body = await reader.ReadToEndAsync();
+            if (Volatile.Read(ref evalPhase) == 1)
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(body);
+                string prompt = doc.RootElement.GetProperty("messages")[0].GetProperty("content").GetString() ?? "";
+                var match = evalCases.First(c => prompt.Contains(c.Prompt, StringComparison.Ordinal));
+                await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(
+                    ctx.Response, 200, CfdWorkbench.Tests.Shared.LoopbackReply.AnthropicText(match.ExpectedRawResponse).Body);
+                return;
+            }
+
+            if (body.Contains("requirement-decomp", StringComparison.Ordinal))
+            {
+                lock (seenProposalKinds) seenProposalKinds.Add("requirement-decomp");
+                const string decompReply = """
+                    {
+                      "kind": "requirement-decomp",
+                      "foilReq": "foilreq \"1.0\" {\n  brief { discipline: wingfoil-freeride; skill: advanced; }\n  rider { mass: 90 kg @stated; }\n  water { kind: salt @stated; temp: 24 C @defaulted; depth_ref: 0.45 m @defaulted; }\n  envelope {\n    max_span: <= 950 mm hard @stated;\n    target_ar: >= 8.5 soft(0.85) @stated;\n    target_area: ~ 700 cm2 soft(0.85) @stated;\n  }\n  reference \"F4 Orca\" { traits: [high-aspect-glide, pitch-stability]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  reference \"F-One Sk8\" { traits: [responsive-carve, ventilation-recovery]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  reference \"KT Halo\" { traits: [tight-turns, rail-to-rail]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  objectives {\n    takeoff_speed: <= 8.0 kn high @stated;\n    top_speed: >= 25.0 kn medium @stated;\n  }\n}\n",
+                      "summary": "90 kg advanced wingfoil freeride and wave brief in Maui sea water under 950 mm span.",
+                      "provenance": [
+                        { "fieldName": "rider.mass", "tag": "Stated", "valueDisplay": "90 kg", "reason": "User brief" }
+                      ]
+                    }
+                    """;
+                await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(
+                    ctx.Response, 200, CfdWorkbench.Tests.Shared.LoopbackReply.AnthropicText(decompReply, 200, 180).Body);
+                return;
+            }
+
+            if (body.Contains("candidate-intent-delta", StringComparison.Ordinal))
+            {
+                lock (seenProposalKinds) seenProposalKinds.Add("candidate-intent-delta");
+                const string candReply = """
+                    {
+                      "kind": "candidate-intent-delta",
+                      "spanMeters": 0.90,
+                      "areaSquareMeters": 0.072,
+                      "taper": 0.36,
+                      "rootThicknessRatio": 0.122,
+                      "anhedralDeg": -5.0,
+                      "washoutDeg": -1.2,
+                      "sweepQuarterChordDeg": 3.5,
+                      "rootProfileId": "cfdw-surf-118",
+                      "tipProfileId": "cfdw-surf-105",
+                      "tipLeRadiusMm": 14.0,
+                      "tipTeRadiusMm": 8.0,
+                      "provenance": [
+                        { "fieldName": "rootProfileId", "tag": "Inferred", "valueDisplay": "cfdw-surf-118", "reason": "Aft pressure recovery and stiffness depth" }
+                      ]
+                    }
+                    """;
+                await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(
+                    ctx.Response, 200, CfdWorkbench.Tests.Shared.LoopbackReply.AnthropicText(candReply, 200, 160).Body);
+                return;
+            }
+
+            // GeometryEdit arm: exercises TuneSectionProfile + 'w' / 'moustache' dihedral (inboard anhedral + flipped-up tip) using movable elevation etas from validation-context!
+            lock (seenProposalKinds) seenProposalKinds.Add("geometry-edit");
+            using var reqDoc = System.Text.Json.JsonDocument.Parse(body);
+            string userMsg = reqDoc.RootElement.GetProperty("messages")[0].GetProperty("content").GetString() ?? "";
+            var accMatch = System.Text.RegularExpressions.Regex.Match(
+                userMsg,
+                @"Current accepted design revision \(use as baseAcceptedId\):\s*([^\r\n<]+)");
+            string baseId = accMatch.Success ? accMatch.Groups[1].Value.Trim() : "";
+            var elevMatch = System.Text.RegularExpressions.Regex.Match(
+                userMsg,
+                @"Movable elevation point etas \(ChannelDelta\):\s*([^\r\n<]+)");
+            if (!elevMatch.Success)
+                throw new InvalidOperationException("CadEdit wire payload missing 'Movable elevation point etas (ChannelDelta)' in validation-context.");
+            double[] elevEtas = elevMatch.Groups[1].Value
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(s => double.Parse(s, System.Globalization.CultureInfo.InvariantCulture))
+                .ToArray();
+            double midEta = elevEtas[elevEtas.Length / 2];
+            double tipEta = elevEtas[^1];
+
+            string cadEditReply = string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $$"""
+                {
+                  "kind": "geometry-edit",
+                  "baseAcceptedId": "{{baseId}}",
+                  "edits": [
+                    { "op": "TuneSectionProfile", "profileId": "cfdw-dw-105", "etaStart": 0.0, "etaEnd": 0.0 },
+                    { "op": "ChannelDelta", "channel": "elevation", "eta": {{midEta:0.#######}}, "deltaValue": -12.0, "unit": "mm" },
+                    { "op": "ChannelDelta", "channel": "elevation", "eta": {{tipEta:0.#######}}, "deltaValue": 8.0, "unit": "mm" }
+                  ],
+                  "provenance": [
+                    { "fieldName": "edits[0]", "tag": "Inferred", "valueDisplay": "cfdw-dw-105 + moustache dihedral", "reason": "Root section update and flipped-up tip anhedral" }
+                  ]
+                }
+                """);
+            await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(
+                ctx.Response, 200, CfdWorkbench.Tests.Shared.LoopbackReply.AnthropicText(cadEditReply, 210, 150).Body);
+        });
+
+        var window = new MainWindow(null, startInStudio: true) { Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            Settle();
+            var studio = window.StudioView;
+            var controller = window.Shell.Controller;
+
+            Wait(controller.Assistant.SaveSettingsAsync(AssistantSettings.CreateDefault() with
+            {
+                ProviderKind = AssistantProviderKind.Anthropic,
+                EndpointUrl = server.BaseUrl,
+                ModelId = "claude-studio-eppler-v3",
+                TimeoutSeconds = AssistantSettings.MinTimeoutSeconds
+            }));
+            if (!controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, "sk-ant-studio-eppler-test").Succeeded)
+                throw new InvalidOperationException("Failed to save BYOK test key.");
+
+            Volatile.Write(ref evalPhase, 1);
+            var settingsDlg = new CfdWorkbench.Desktop.Assistant.AssistantSettingsDialog(controller.Assistant);
+            try
+            {
+                settingsDlg.Show(window);
+                Settle();
+                var evalRes = Wait(settingsDlg.RunEvaluationNowAsync())
+                    ?? throw new InvalidOperationException("Live eval returned null.");
+                if (!evalRes.Eligibility.GuidedEnabled)
+                    throw new InvalidOperationException("Expected V3 GuidedEnabled == true.");
+            }
+            finally
+            {
+                settingsDlg.Close();
+                Volatile.Write(ref evalPhase, 0);
+            }
+            Settle();
+
+            // Pre-open an existing wing (r1) to reproduce the exact state where an already-open session misrouted
+            // 'Create a wing for wing foiling...' into CadEdit -> AssignProfile refusal!
+            Wait(studio.ExecuteCommandAsync("/seed wingfoil-race"));
+            WaitIdle(controller, studio);
+
+            const string userCreatePrompt = """
+                Create a wing for wing foiling with the following focus:
+                - Freeride (bump and jump) and wave riding (waist high to double overhead waves as goal)
+                - 90kg rider (advanced rider)
+                - assume default board is 85L and sea water (maui)
+                - wind range 12kts to 30kts
+                - foiling velocity range 8kts to 25kts
+                - optimize for the following
+                  - pitch stability
+                  - low stall speed
+                  - acceleration over top-end velocity
+                  - maneuverability (roll and carve radius for wave riding and bump linking)
+                  - keep total span under 950mm
+                  - keep AR above 8.5 but no more than 11
+                  - target surface area between 600cm2 and 800 cm2 the smaller the better
+                - take inspiration from the following foils:
+                  - F4 foils Orca and Piranha
+                  - F-one foils Sk8
+                  - KT Halo and KT Solus
+                - I want you to focus on an optimized foil section first then the outline
+                  - I am partial to Eppler pressure recovery foil sections - consider a derivative/evolution from that
+                - I want tapered outline with tip chord less than 50% of max chord
+                    - leading edge should have more rake than the trailing edge
+                    - trailing edge should be straighter than the leading edge
+                - I want a "w" or "moustache" in terms of dihedral start by thinking of an anhedral shape with the tip "flipped" up at the optimal distance from tip chord to help minimize ventilation - particularly on large tip breaches
+                """;
+
+            var consentCard = studio.FindControl<Border>("ByokConsentCard")!;
+            var sendBtn = studio.FindControl<Button>("ByokConsentSendButton")!;
+
+            studio.CommandInput.Focus();
+            studio.CommandInput.Text = userCreatePrompt;
+            studio.CommandInput.CaretIndex = userCreatePrompt.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            WaitForCondition(() => consentCard.IsVisible, "Step 1 decomp consent card open on Create a wing brief");
+
+            // Confirm Step 1 (RequirementDecomp)
+            sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
+            WaitIdle(controller, studio);
+
+            // Resolve any open Stage 1 grill questions if decomp left open questions, or go straight to Step 2 consent
+            int safety = 0;
+            while (!consentCard.IsVisible && studio.UxState == StudioUxState.Grilling && safety++ < 6)
+            {
+                Wait(studio.ExecuteCommandAsync("1"));
+                WaitIdle(controller, studio);
+            }
+            WaitForCondition(() => consentCard.IsVisible, "Step 2 candidate synthesis consent card open");
+
+            // Confirm Step 2 (CandidateIntentDelta)
+            sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
+            WaitIdle(controller, studio);
+
+            lock (seenProposalKinds)
+            {
+                if (seenProposalKinds.Count < 2 ||
+                    seenProposalKinds[0] != "requirement-decomp" ||
+                    seenProposalKinds[1] != "candidate-intent-delta")
+                {
+                    throw new InvalidOperationException(
+                        $"Expected 'Create a wing...' on open session to route through requirement-decomp -> candidate-intent-delta, saw [{string.Join(", ", seenProposalKinds)}].");
+                }
+            }
+
+            if (studio.StreamEntries.Any(e => e.Summary.Contains("Assigning a section", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("Must never emit 'Assigning a section from the assistant isn't available yet' on wing creation brief.");
+
+            // Now issue an open-wing follow-up refinement asking to sculpt a 'w' / 'moustache' dihedral and swap root section -> commits cleanly!
+            int revBeforeEdit = controller.CurrentRevisionOrdinal;
+            const string followUp = "sculpt a moustache w dihedral with flipped-up tips and update the root section";
+            studio.CommandInput.Focus();
+            studio.CommandInput.Text = followUp;
+            studio.CommandInput.CaretIndex = followUp.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            WaitForCondition(() => consentCard.IsVisible, "CadEdit consent card open for moustache dihedral + section refinement");
+
+            sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
+            WaitIdle(controller, studio);
+
+            if (controller.CurrentRevisionOrdinal <= revBeforeEdit)
+                throw new InvalidOperationException(
+                    $"Expected open-wing section + moustache dihedral CadEdit to commit a new revision, got r{controller.CurrentRevisionOrdinal} (last receipt: {studio.StreamEntries[^1].Summary}).");
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 }

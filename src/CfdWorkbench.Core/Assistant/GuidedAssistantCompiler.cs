@@ -23,6 +23,8 @@ public static class GuidedAssistantCompiler
         if (!string.Equals(draft.BaseAcceptedId, currentAcceptedId, StringComparison.Ordinal))
             return Refused(draft, "AI-BASE-DRIFT", "The foil changed after this proposal was made. Nothing changed.", before, drift: true);
 
+        draft = NormalizeGuidedOps(draft);
+        draft = CanonicalizePlanformOps(baseBytes, draft);
         var plan = AssistantEditPlanner.Plan(baseBytes, draft);
         var options = HoldOptions(baseBytes, draft);
         if (plan.Refused is { } refused)
@@ -72,6 +74,108 @@ public static class GuidedAssistantCompiler
             Operations: draft.Operations);
     }
 
+    /// <summary>
+    /// Canonicalizes multi-operation planform/tip drafts into the 4-stage geometric order
+    /// (<c>1: AdjustRailSweep (SweepDeltaDeg != 0) -&gt; 2: SetDrivingDimension / SetChordDimension -&gt;
+    /// 3: AdjustRailSweep (pure StraightenFactor) -&gt; 4: SetTipCornerShape / SetTipCornerRadius / SetTipCap</c>)
+    /// when every operation is a planform/tip verb and no operation relaxes an already-larger stored corner radius on
+    /// <paramref name="baseBytes"/> (preserving <c>RepairDraft</c> corner-relaxation ordering).
+    /// </summary>
+    private static GeometryEditDraftSpec NormalizeGuidedOps(GeometryEditDraftSpec draft)
+    {
+        if (!draft.Operations.Any(op => op.Kind == GeometryEditOpKind.AssignProfile && op.Eta is not null && !string.IsNullOrWhiteSpace(op.ProfileId)))
+            return draft;
+
+        var normalized = draft.Operations.Select(op =>
+            op.Kind == GeometryEditOpKind.AssignProfile && op.Eta is { } eta && !string.IsNullOrWhiteSpace(op.ProfileId)
+                ? new GeometryEditOp(
+                    GeometryEditOpKind.TuneSectionProfile,
+                    null,
+                    null,
+                    null,
+                    null,
+                    op.ProfileId,
+                    null,
+                    null,
+                    null,
+                    EtaStart: eta,
+                    EtaEnd: eta,
+                    HoldSpanAndAr: true)
+                : op).ToArray();
+        return draft with { Operations = normalized };
+    }
+
+    private static GeometryEditDraftSpec CanonicalizePlanformOps(byte[] baseBytes, GeometryEditDraftSpec draft)
+    {
+        if (draft.Operations.Count <= 1 || draft.ProposalId.EndsWith("-repair", StringComparison.Ordinal))
+            return draft;
+
+        var baseDef = FoilSource.Parse(baseBytes).Definition;
+        if (baseDef is null)
+            return draft;
+
+        static bool IsPlanformStageOp(GeometryEditOp op) => op.Kind is
+            GeometryEditOpKind.AdjustRailSweep or
+            GeometryEditOpKind.SetDrivingDimension or
+            GeometryEditOpKind.SetChordDimension or
+            GeometryEditOpKind.SetTipCornerRadius or
+            GeometryEditOpKind.SetTipCornerShape or
+            GeometryEditOpKind.SetTipCap;
+
+        var planformIndices = new List<int>(draft.Operations.Count);
+        for (int idx = 0; idx < draft.Operations.Count; idx++)
+        {
+            var op = draft.Operations[idx];
+            if (op.Kind == GeometryEditOpKind.ChannelDelta && op.Channel is "leading" or "trailing")
+                return draft;
+
+            if (!IsPlanformStageOp(op))
+                continue;
+
+            if (op.Kind == GeometryEditOpKind.SetTipCornerShape &&
+                string.Equals(op.CornerShape, "sharp", StringComparison.Ordinal) &&
+                !baseDef.Corners.IsSharp)
+            {
+                return draft;
+            }
+
+            if (op.Kind == GeometryEditOpKind.SetTipCornerRadius &&
+                !baseDef.Corners.IsSharp && !baseDef.Corners.Round &&
+                op.Rail is "leading" or "trailing" &&
+                op.RadiusMm is { } nextMm &&
+                nextMm < baseDef.Corners.For(op.Rail) * 1000.0 - 1e-6)
+            {
+                return draft;
+            }
+
+            planformIndices.Add(idx);
+        }
+
+        if (planformIndices.Count <= 1)
+            return draft;
+
+        static int StageOf(GeometryEditOp op) => op.Kind switch
+        {
+            GeometryEditOpKind.AdjustRailSweep when Math.Abs(op.SweepDeltaDeg ?? 0.0) > 1e-9 => 1,
+            GeometryEditOpKind.SetDrivingDimension or GeometryEditOpKind.SetChordDimension => 2,
+            GeometryEditOpKind.AdjustRailSweep => 3,
+            _ => 4
+        };
+
+        var sortedPlanform = planformIndices.Select(i => draft.Operations[i]).OrderBy(StageOf).ToArray();
+        var reordered = draft.Operations.ToArray();
+        bool changed = false;
+        for (int k = 0; k < planformIndices.Count; k++)
+        {
+            int targetIdx = planformIndices[k];
+            if (!ReferenceEquals(sortedPlanform[k], draft.Operations[targetIdx]))
+                changed = true;
+            reordered[targetIdx] = sortedPlanform[k];
+        }
+
+        return changed ? draft with { Operations = reordered } : draft;
+    }
+
     // The radius the refusal turned down, in mm: the refused corner op's own radius, or the stored corner a rail edit broke.
     private static double? RefusedRadiusMm(byte[] baseBytes, GeometryEditDraftSpec draft, AssistantOpOutcome refused, string rail) =>
         refused.Kind == GeometryEditOpKind.SetTipCornerRadius
@@ -118,6 +222,8 @@ public static class GuidedAssistantCompiler
             if (op.Kind == GeometryEditOpKind.SetTipCornerRadius) stated.Add(op.Rail == "leading" ? "Leading tip corner" : "Trailing tip corner");
             if (op.Kind == GeometryEditOpKind.SetDrivingDimension)
                 stated.Add(op.Dimension switch { DrivingDimension.AspectRatio => "Aspect ratio", DrivingDimension.Span => "Span", _ => "Area" });
+            if (op.Kind == GeometryEditOpKind.SetChordDimension)
+                stated.Add(op.ChordKind == "root-chord" ? "Root chord" : "Tip chord (flat edge)");
         }
         var oldDefinition = FoilSource.Parse(baseBytes).Definition!;
         var newDefinition = FoilSource.Parse(candidate).Definition!;

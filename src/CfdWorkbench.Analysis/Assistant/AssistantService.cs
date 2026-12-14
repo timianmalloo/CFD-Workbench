@@ -110,6 +110,21 @@ public sealed record AssistantEvalRunResult(
     AssistantSettingsSaveResult SaveResult,
     bool LiveWire);
 
+/// <summary>Live streaming evaluation telemetry snapshot emitted per sample and per completed item/case (Phase 3, RC-4).</summary>
+public sealed record AssistantEvalProgress(
+    string ModelId,
+    string ItemId,
+    string CaseId,
+    int CompletedLiveRequests,
+    int TotalLiveRequests,
+    int CompletedCases,
+    int TotalCases,
+    int SampleIndex,
+    int TotalSamples,
+    IReadOnlyList<AssistantEvalItemResult> CompletedItems,
+    IReadOnlyList<AssistantEvalCaseResult> CompletedCaseResults,
+    long ElapsedMs);
+
 /// <summary>
 /// Cross-area BYOK assistant orchestrator (docs/design/byok-assistants.md §3.4, C3).
 /// Enforces Area 7 Export refusal, live OS key presence (<c>AI-01</c>), <c>AI-06</c> model evaluation gate,
@@ -125,12 +140,26 @@ public sealed class AssistantService
     public const string EvalSystemPrompt = "CFD-Workbench assistant evaluation. Answer the request using the response contract below.";
     /// <summary>Maximum bounded retries for a transient transport timeout during live evaluation (first-use schema compilation).</summary>
     public const int MaxTransientTimeoutRetries = 1;
+    /// <summary>Maximum bounded retries for HTTP 429 rate limits during live evaluation (GO6 termination variant).</summary>
+    public const int MaxTransientRateLimitRetries = 2;
+    /// <summary>Default bounded concurrent live evaluation cases on remote HTTPS endpoints (`1` on loopback/replay).</summary>
+    public const int DefaultLiveEvalConcurrentCases = 3;
+    /// <summary>Target upper bound on serialized receipt JSON bytes (`< 65,536 B` `AssistantSettingsStore.MaxSettingsBytes`).</summary>
+    public const int MaxRetainedSettingsBytes = 48_000;
+
+    private static readonly System.Text.Json.JsonSerializerOptions IndentedSizeJsonOptions = new()
+    {
+        WriteIndented = true,
+        NewLine = "\n",
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+    };
 
     private readonly ICredentialStore credentials;
     private readonly IAssistantSettingsStore settingsStore;
     private readonly ByokLlmTransport transport;
     private readonly KnowledgeRetriever knowledge;
     private readonly Func<DateTimeOffset> clock;
+    private readonly SemaphoreSlim evalSaveLock = new(1, 1);
 
     public AssistantService(
         ICredentialStore credentials,
@@ -528,35 +557,59 @@ public sealed class AssistantService
         CancellationToken ct = default) =>
         RunEvaluationAsync(liveWire, targetModelId: null, ct: ct);
 
+    public Task<AssistantEvalRunResult> RunEvaluationAsync(
+        bool liveWire,
+        string? targetModelId,
+        CancellationToken ct = default) =>
+        RunEvaluationAsync(liveWire, targetModelId, progress: null, maxConcurrentCases: null, ct: ct);
+
     public async Task<AssistantEvalRunResult> RunEvaluationAsync(
         bool liveWire,
         string? targetModelId,
+        IProgress<AssistantEvalProgress>? progress,
+        int? maxConcurrentCases = null,
         CancellationToken ct = default)
     {
         var loaded = await settingsStore.LoadSettingsAsync(ct).ConfigureAwait(false);
-        var settings = loaded.Settings;
+        var initialSettings = loaded.Settings;
         string effectiveModelId = string.IsNullOrWhiteSpace(targetModelId)
-            ? settings.ModelId
+            ? initialSettings.ModelId
             : targetModelId.Trim();
 
-        string? liveApiKey = liveWire ? ReadLiveKey(settings) : null;
-        var (itemResults, caseResults) = await ScoreSuiteAsync(settings, effectiveModelId, liveApiKey, ct).ConfigureAwait(false);
+        int concurrency = maxConcurrentCases is { } explicitConcurrency
+            ? Math.Clamp(explicitConcurrency, 1, 8)
+            : DefaultEvalConcurrency(liveWire, initialSettings.EndpointUrl);
+
+        string? liveApiKey = liveWire ? ReadLiveKey(initialSettings) : null;
+        var (itemResults, caseResults) = await ScoreSuiteAsync(
+            initialSettings, effectiveModelId, liveApiKey, concurrency, progress, ct).ConfigureAwait(false);
 
         var receipt = AssistantEvalSuite.BuildReceipt(
-            providerKind: settings.ProviderKind,
-            endpointOrigin: settings.EndpointUrl,
+            providerKind: initialSettings.ProviderKind,
+            endpointOrigin: initialSettings.EndpointUrl,
             modelId: effectiveModelId,
             evaluatedAtUtc: clock(),
             items: itemResults,
             mode: liveWire ? AssistantEvalMode.Live : AssistantEvalMode.Offline,
             caseResults: caseResults);
 
-        var updatedReceipts = new List<AssistantModelEvalReceipt>(settings.EvalReceipts ?? []) { receipt };
-        var updatedSettings = settings with { EvalReceipts = updatedReceipts };
-        var saveResult = await settingsStore.SaveSettingsAsync(updatedSettings, ct).ConfigureAwait(false);
-        var eligibility = AssistantEvalSuite.CheckModelEligibility(updatedSettings, updatedSettings.EvalReceipts, effectiveModelId);
-
-        return new AssistantEvalRunResult(receipt, eligibility, saveResult, liveWire);
+        await evalSaveLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            // HOLD-4: reload fresh settings after ScoreSuiteAsync so background eval runs never clobber mid-run settings edits.
+            var latestLoaded = await settingsStore.LoadSettingsAsync(ct).ConfigureAwait(false);
+            var latestSettings = latestLoaded.Settings;
+            var mergedReceipts = new List<AssistantModelEvalReceipt>(latestSettings.EvalReceipts ?? []) { receipt };
+            var prunedReceipts = PruneEvalReceipts(latestSettings, mergedReceipts, receipt);
+            var updatedSettings = latestSettings with { EvalReceipts = prunedReceipts };
+            var saveResult = await settingsStore.SaveSettingsAsync(updatedSettings, ct).ConfigureAwait(false);
+            var eligibility = AssistantEvalSuite.CheckModelEligibility(updatedSettings, updatedSettings.EvalReceipts, effectiveModelId);
+            return new AssistantEvalRunResult(receipt, eligibility, saveResult, liveWire);
+        }
+        finally
+        {
+            evalSaveLock.Release();
+        }
     }
 
     /// <summary>
@@ -564,12 +617,143 @@ public sealed class AssistantService
     /// no receipt and saves nothing. This is the pinned-reply replay (H6): the endpoint is a loopback provider serving committed
     /// replies, so its score certifies the scoring path, never a model.
     /// </summary>
-    public async Task<AssistantEvalScore> ScoreEvaluationAsync(string? targetModelId = null, CancellationToken ct = default)
+    public async Task<AssistantEvalScore> ScoreEvaluationAsync(
+        string? targetModelId = null,
+        CancellationToken ct = default)
     {
         var settings = (await settingsStore.LoadSettingsAsync(ct).ConfigureAwait(false)).Settings;
         string effectiveModelId = string.IsNullOrWhiteSpace(targetModelId) ? settings.ModelId : targetModelId.Trim();
-        var (items, cases) = await ScoreSuiteAsync(settings, effectiveModelId, ReadLiveKey(settings), ct).ConfigureAwait(false);
+        var (items, cases) = await ScoreSuiteAsync(
+            settings, effectiveModelId, ReadLiveKey(settings), concurrency: 1, progress: null, ct).ConfigureAwait(false);
         return new AssistantEvalScore(items, cases, items.All(i => i.Reserved || i.MetThreshold));
+    }
+
+    private static int DefaultEvalConcurrency(bool liveWire, string? endpointUrl)
+    {
+        if (!liveWire)
+            return 1;
+        if (Uri.TryCreate((endpointUrl ?? "").Trim(), UriKind.Absolute, out var uri) && uri.IsLoopback)
+            return 1;
+        return DefaultLiveEvalConcurrentCases;
+    }
+
+    /// <summary>
+    /// Two-stage receipt retention (`HOLD-4`):
+    /// 1. Keeps at most 1 newest receipt per `(ProviderKind, CanonicalOrigin, ModelId, ReceiptKind, Mode)` — NEVER dropping a newer
+    ///    failing receipt while retaining an older passing receipt of that tuple (`AI-06` non-resurrection).
+    /// 2. Enforces `< 48,000 B` serialized budget by evicting `Offline` receipts first, redundant `V2` receipts superseded by a newer
+    ///    passing `V3` receipt second, and oldest inactive `(ProviderKind, CanonicalOrigin, ModelId)` tuples atomically third.
+    /// </summary>
+    public static IReadOnlyList<AssistantModelEvalReceipt> PruneEvalReceipts(
+        AssistantSettings latestSettings,
+        IReadOnlyList<AssistantModelEvalReceipt> candidates,
+        AssistantModelEvalReceipt? preserveNewestForModel = null)
+    {
+        ArgumentNullException.ThrowIfNull(latestSettings);
+        ArgumentNullException.ThrowIfNull(candidates);
+
+        var deduplicated = candidates
+            .Where(r => r is not null)
+            .Select((r, idx) => (Receipt: r, Index: idx))
+            .GroupBy(x => (
+                x.Receipt.ProviderKind,
+                Origin: AssistantEvalSuite.CanonicalizeEndpointOrigin(x.Receipt.EndpointOrigin),
+                ModelId: (x.Receipt.ModelId ?? "").Trim(),
+                Kind: AssistantEvalThresholds.KindOf(x.Receipt.EvalThresholdsVersion),
+                x.Receipt.Mode))
+            .Select(g => g.OrderBy(x => x.Receipt.EvaluatedAtUtc).ThenBy(x => x.Index).Last())
+            .OrderBy(x => x.Receipt.EvaluatedAtUtc)
+            .ThenBy(x => x.Index)
+            .Select(x => x.Receipt)
+            .ToList();
+
+        int EstimateBytes(IReadOnlyList<AssistantModelEvalReceipt> list) =>
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(latestSettings with { EvalReceipts = list }, IndentedSizeJsonOptions).Length + 1_024;
+
+        string activeOrigin = AssistantEvalSuite.CanonicalizeEndpointOrigin(latestSettings.EndpointUrl ?? "");
+        string primaryModel = (latestSettings.ModelId ?? "").Trim();
+        string? fastModel = string.IsNullOrWhiteSpace(latestSettings.OptionalFastModelId)
+            ? null
+            : latestSettings.OptionalFastModelId.Trim();
+        string? pinnedOrigin = preserveNewestForModel is null
+            ? null
+            : AssistantEvalSuite.CanonicalizeEndpointOrigin(preserveNewestForModel.EndpointOrigin);
+        string? pinnedModel = preserveNewestForModel?.ModelId.Trim();
+
+        bool IsProtectedTuple(AssistantProviderKind provider, string origin, string model)
+        {
+            if (provider == latestSettings.ProviderKind &&
+                string.Equals(origin, activeOrigin, StringComparison.OrdinalIgnoreCase) &&
+                (string.Equals(model, primaryModel, StringComparison.Ordinal) ||
+                 (fastModel is not null && string.Equals(model, fastModel, StringComparison.Ordinal))))
+            {
+                return true;
+            }
+            if (preserveNewestForModel is not null &&
+                provider == preserveNewestForModel.ProviderKind &&
+                string.Equals(origin, pinnedOrigin, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(model, pinnedModel, StringComparison.Ordinal))
+            {
+                return true;
+            }
+            return false;
+        }
+
+        while (EstimateBytes(deduplicated) > MaxRetainedSettingsBytes)
+        {
+            // Rung 1: evict oldest Offline self-test receipt.
+            int offlineIdx = deduplicated.FindIndex(r => r.Mode == AssistantEvalMode.Offline);
+            if (offlineIdx >= 0)
+            {
+                deduplicated.RemoveAt(offlineIdx);
+                continue;
+            }
+
+            // Rung 2: evict oldest V2 Live receipt whose (Provider, Origin, Model) already has a newer passing V3 Live receipt.
+            int redundantV2Idx = deduplicated.FindIndex(r =>
+            {
+                if (AssistantEvalThresholds.KindOf(r.EvalThresholdsVersion) != AssistantReceiptKind.V2)
+                    return false;
+                string rOrigin = AssistantEvalSuite.CanonicalizeEndpointOrigin(r.EndpointOrigin);
+                return deduplicated.Any(other =>
+                    other.Mode == AssistantEvalMode.Live &&
+                    other.ProviderKind == r.ProviderKind &&
+                    string.Equals(AssistantEvalSuite.CanonicalizeEndpointOrigin(other.EndpointOrigin), rOrigin, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(other.ModelId, r.ModelId, StringComparison.Ordinal) &&
+                    AssistantEvalThresholds.KindOf(other.EvalThresholdsVersion) == AssistantReceiptKind.V3 &&
+                    other.AllActiveItemsMetThreshold &&
+                    other.EvaluatedAtUtc >= r.EvaluatedAtUtc &&
+                    other.CaseResults?.Any(c => c.OutcomeKind == AssistantEvalCaseOutcomeKind.TransportError) != true);
+            });
+            if (redundantV2Idx >= 0)
+            {
+                deduplicated.RemoveAt(redundantV2Idx);
+                continue;
+            }
+
+            // Rung 3: evict oldest inactive (Provider, Origin, ModelId) tuple atomically so inactive models reset cleanly to Unevaluated.
+            var oldestInactiveTuple = deduplicated
+                .GroupBy(r => (
+                    r.ProviderKind,
+                    Origin: AssistantEvalSuite.CanonicalizeEndpointOrigin(r.EndpointOrigin),
+                    ModelId: (r.ModelId ?? "").Trim()))
+                .Where(g => !IsProtectedTuple(g.Key.ProviderKind, g.Key.Origin, g.Key.ModelId))
+                .OrderBy(g => g.Max(r => r.EvaluatedAtUtc))
+                .FirstOrDefault();
+
+            if (oldestInactiveTuple is not null)
+            {
+                deduplicated.RemoveAll(r =>
+                    r.ProviderKind == oldestInactiveTuple.Key.ProviderKind &&
+                    string.Equals(AssistantEvalSuite.CanonicalizeEndpointOrigin(r.EndpointOrigin), oldestInactiveTuple.Key.Origin, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals((r.ModelId ?? "").Trim(), oldestInactiveTuple.Key.ModelId, StringComparison.Ordinal));
+                continue;
+            }
+
+            break;
+        }
+
+        return deduplicated;
     }
 
     /// <summary>The measured cost per task on the settings' model: the mean token usage of its audited requests that recorded usage.
@@ -599,28 +783,31 @@ public sealed class AssistantService
         return keyRes.Secret;
     }
 
-    /// <summary>Scores every active item. With <paramref name="liveApiKey"/> each case a correct model passes is sent
-    /// <see cref="AssistantEvalSuite.SamplesPerCase"/> times and folded by <see cref="AssistantEvalSuite.ScoreSampledCase"/>;
-    /// without it every case is scored on its fixture (the offline self-test).</summary>
+    /// <summary>Scores every active item into pre-allocated deterministic indexed arrays (`HOLD-3`). With <paramref name="liveApiKey"/>
+    /// each case a correct model passes is sent <see cref="AssistantEvalSuite.SamplesPerCase"/> times and folded by
+    /// <see cref="AssistantEvalSuite.ScoreSampledCase"/>; without it every case is scored on its fixture (the offline self-test).</summary>
     private async Task<(List<AssistantEvalItemResult> Items, List<AssistantEvalCaseResult> Cases)> ScoreSuiteAsync(
-        AssistantSettings settings, string effectiveModelId, string? liveApiKey, CancellationToken ct)
+        AssistantSettings settings,
+        string effectiveModelId,
+        string? liveApiKey,
+        int concurrency,
+        IProgress<AssistantEvalProgress>? progress,
+        CancellationToken ct)
     {
         bool liveWire = liveApiKey is not null;
         var suite = AssistantEvalSuite.GetSuiteDefinition();
-        var itemResults = new List<AssistantEvalItemResult>(suite.Count);
-        var caseResults = new List<AssistantEvalCaseResult>();
-        var evalRedaction = new RedactionContext(
-            ActiveApiKey: liveApiKey,
-            AdditionalSecrets: [],
-            DrcAttributions: [],
-            KnownUserNames: BuildNonEmptyToken(Environment.UserName),
-            KnownHostNames: BuildNonEmptyToken(Environment.MachineName));
+        var itemResultsArray = new AssistantEvalItemResult?[suite.Count];
+        var casePlan = new List<(int ItemIndex, int FlatCaseIndex, int ItemCaseOffset, int ItemCaseCount, AssistantEvalItemDefinition Item, AssistantEvalCase Case)>();
+        var itemStartOffsets = new int[suite.Count];
 
-        foreach (var item in suite)
+        int flatIdx = 0;
+        for (int i = 0; i < suite.Count; i++)
         {
+            var item = suite[i];
+            itemStartOffsets[i] = flatIdx;
             if (item.Reserved)
             {
-                itemResults.Add(new AssistantEvalItemResult(
+                itemResultsArray[i] = new AssistantEvalItemResult(
                     ItemId: item.ItemId,
                     Title: item.Title,
                     PassedCases: 0,
@@ -628,49 +815,163 @@ public sealed class AssistantService
                     PassRate: 0.0,
                     Threshold: item.Threshold,
                     Reserved: true,
-                    MetThreshold: false));
+                    MetThreshold: false);
                 continue;
             }
 
-            int passed = 0;
-            foreach (var evalCase in item.Cases)
+            for (int c = 0; c < item.Cases.Count; c++)
             {
-                ct.ThrowIfCancellationRequested();
-                // A case a correct model passes goes to the model, through the same payload builder the product uses
-                // (contract + validation context). A case only the validator can fail (ExpectShown == false) is the
-                // validator self-test and is scored on its fixture in both modes: a good model would answer it
-                // correctly and "fail" it. EVAL-GATE-SCORES-OWN-FIXTURES.
-                var caseResult = !liveWire || !AssistantEvalSuite.SentToModelWhenLive(evalCase)
-                    ? AssistantEvalSuite.ScoreCaseWithResult(evalCase, evalCase.ExpectedRawResponse, sentToModel: false, durationMs: null, redaction: evalRedaction)
-                    : await ScoreSampledLiveCaseAsync(evalCase, settings, effectiveModelId, liveApiKey!, evalRedaction, ct).ConfigureAwait(false);
-                caseResults.Add(caseResult);
-                if (caseResult.Passed)
-                    passed++;
+                casePlan.Add((i, flatIdx, c, item.Cases.Count, item, item.Cases[c]));
+                flatIdx++;
             }
-
-            int total = item.Cases.Count;
-            double rate = total > 0 ? (double)passed / total : 0.0;
-            bool met = total > 0 && rate + 1e-12 >= item.Threshold;
-
-            itemResults.Add(new AssistantEvalItemResult(
-                ItemId: item.ItemId,
-                Title: item.Title,
-                PassedCases: passed,
-                TotalCases: total,
-                PassRate: rate,
-                Threshold: item.Threshold,
-                Reserved: false,
-                MetThreshold: met));
         }
 
-        return (itemResults, caseResults);
+        var caseResultsArray = new AssistantEvalCaseResult?[flatIdx];
+        int totalCases = flatIdx;
+        int totalLiveRequests = liveWire ? AssistantEvalSuite.LiveRequestCount : 0;
+        int completedLiveRequests = 0;
+        int completedCases = 0;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var sync = new object();
+        var cooldown = new RateLimitCooldownGate();
+
+        var evalRedaction = new RedactionContext(
+            ActiveApiKey: liveApiKey,
+            AdditionalSecrets: [],
+            DrcAttributions: [],
+            KnownUserNames: BuildNonEmptyToken(Environment.UserName),
+            KnownHostNames: BuildNonEmptyToken(Environment.MachineName));
+
+        void EmitProgress(string itemId, string caseId, int sampleIndex, int totalSamples)
+        {
+            if (progress is null)
+                return;
+            AssistantEvalItemResult[] snapItems;
+            AssistantEvalCaseResult[] snapCases;
+            int snapReqs, snapCompletedCases;
+            lock (sync)
+            {
+                snapItems = itemResultsArray.Where(x => x is not null).Select(x => x!).ToArray();
+                snapCases = caseResultsArray.Where(x => x is not null).Select(x => x!).ToArray();
+                snapReqs = Volatile.Read(ref completedLiveRequests);
+                snapCompletedCases = Volatile.Read(ref completedCases);
+            }
+            progress.Report(new AssistantEvalProgress(
+                ModelId: effectiveModelId,
+                ItemId: itemId,
+                CaseId: caseId,
+                CompletedLiveRequests: snapReqs,
+                TotalLiveRequests: totalLiveRequests,
+                CompletedCases: snapCompletedCases,
+                TotalCases: totalCases,
+                SampleIndex: sampleIndex,
+                TotalSamples: totalSamples,
+                CompletedItems: snapItems,
+                CompletedCaseResults: snapCases,
+                ElapsedMs: sw.ElapsedMilliseconds));
+        }
+
+        async Task ExecutePlannedCaseAsync(
+            (int ItemIndex, int FlatCaseIndex, int ItemCaseOffset, int ItemCaseCount, AssistantEvalItemDefinition Item, AssistantEvalCase Case) entry)
+        {
+            ct.ThrowIfCancellationRequested();
+            bool sendLive = liveWire && AssistantEvalSuite.SentToModelWhenLive(entry.Case);
+            AssistantEvalCaseResult caseResult = !sendLive
+                ? AssistantEvalSuite.ScoreCaseWithResult(entry.Case, entry.Case.ExpectedRawResponse, sentToModel: false, durationMs: null, redaction: evalRedaction)
+                : await ScoreSampledLiveCaseAsync(
+                    entry.Case,
+                    settings,
+                    effectiveModelId,
+                    liveApiKey!,
+                    evalRedaction,
+                    cooldown,
+                    sampleCompleted: sampleNumber =>
+                    {
+                        Interlocked.Increment(ref completedLiveRequests);
+                        EmitProgress(entry.Item.ItemId, entry.Case.CaseId, sampleNumber, AssistantEvalSuite.SamplesPerCase);
+                    },
+                    ct).ConfigureAwait(false);
+
+            lock (sync)
+            {
+                caseResultsArray[entry.FlatCaseIndex] = caseResult;
+                completedCases++;
+                int start = itemStartOffsets[entry.ItemIndex];
+                bool allItemCasesDone = true;
+                int passed = 0;
+                for (int k = 0; k < entry.ItemCaseCount; k++)
+                {
+                    if (caseResultsArray[start + k] is not { } doneCase)
+                    {
+                        allItemCasesDone = false;
+                        break;
+                    }
+                    if (doneCase.Passed)
+                        passed++;
+                }
+
+                if (allItemCasesDone && itemResultsArray[entry.ItemIndex] is null)
+                {
+                    int total = entry.ItemCaseCount;
+                    double rate = total > 0 ? (double)passed / total : 0.0;
+                    bool met = total > 0 && rate + 1e-12 >= entry.Item.Threshold;
+                    itemResultsArray[entry.ItemIndex] = new AssistantEvalItemResult(
+                        ItemId: entry.Item.ItemId,
+                        Title: entry.Item.Title,
+                        PassedCases: passed,
+                        TotalCases: total,
+                        PassRate: rate,
+                        Threshold: entry.Item.Threshold,
+                        Reserved: false,
+                        MetThreshold: met);
+                }
+            }
+
+            if (!sendLive)
+                EmitProgress(entry.Item.ItemId, entry.Case.CaseId, 1, 1);
+            else
+                EmitProgress(entry.Item.ItemId, entry.Case.CaseId, AssistantEvalSuite.SamplesPerCase, AssistantEvalSuite.SamplesPerCase);
+        }
+
+        if (concurrency <= 1)
+        {
+            foreach (var entry in casePlan)
+                await ExecutePlannedCaseAsync(entry).ConfigureAwait(false);
+        }
+        else
+        {
+            using var gate = new SemaphoreSlim(concurrency, concurrency);
+            var tasks = casePlan.Select(async entry =>
+            {
+                await gate.WaitAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    await ExecutePlannedCaseAsync(entry).ConfigureAwait(false);
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            }).ToArray();
+            await Task.WhenAll(tasks).ConfigureAwait(false);
+        }
+
+        var orderedItems = itemResultsArray.Select(i => i ?? throw new InvalidOperationException("Unscored evaluation item slot.")).ToList();
+        var orderedCases = caseResultsArray.Select(c => c ?? throw new InvalidOperationException("Unscored evaluation case slot.")).ToList();
+        return (orderedItems, orderedCases);
     }
 
     /// <summary>Sends one case <see cref="AssistantEvalSuite.SamplesPerCase"/> times, each its own request. A transport error ends
     /// the sampling (the case fails closed as a transport error; sending more would bill for a verdict already decided).</summary>
     private async Task<AssistantEvalCaseResult> ScoreSampledLiveCaseAsync(
-        AssistantEvalCase evalCase, AssistantSettings settings, string effectiveModelId, string liveApiKey,
-        RedactionContext evalRedaction, CancellationToken ct)
+        AssistantEvalCase evalCase,
+        AssistantSettings settings,
+        string effectiveModelId,
+        string liveApiKey,
+        RedactionContext evalRedaction,
+        RateLimitCooldownGate cooldown,
+        Action<int>? sampleCompleted,
+        CancellationToken ct)
     {
         var prepared = BuildOfflinePreview(
             new AssistantPreviewRequest(
@@ -687,15 +988,17 @@ public sealed class AssistantService
         // Termination variant (GO6): one iteration per sample, at most SamplesPerCase, and the loop ends on a transport error.
         for (int sample = 0; sample < AssistantEvalSuite.SamplesPerCase; sample++)
         {
-            // Explicit termination variant (GO6): retriesRemaining starts at MaxTransientTimeoutRetries (1)
-            // and decrements by 1 on each timeout retry, guaranteeing <= 2 attempts. Non-timeout errors
-            // (HTTP 404/401/403/429/500, truncation, refusal, network) never retry.
+            // Explicit termination variants (GO6):
+            // - timeoutRetriesRemaining starts at MaxTransientTimeoutRetries (1) and decrements strictly on timeout.
+            // - rateLimitRetriesRemaining starts at MaxTransientRateLimitRetries (2) and decrements strictly on HTTP 429 after Retry-After pause.
             LlmTransportResponse resp;
-            int retriesRemaining = MaxTransientTimeoutRetries;
+            int timeoutRetriesRemaining = MaxTransientTimeoutRetries;
+            int rateLimitRetriesRemaining = MaxTransientRateLimitRetries;
             long totalDurationMs = 0;
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
+                await cooldown.WaitIfCoolingDownAsync(ct).ConfigureAwait(false);
                 resp = await transport.SendAsync(
                     new LlmTransportRequest(
                         ProviderKind: settings.ProviderKind,
@@ -709,25 +1012,64 @@ public sealed class AssistantService
                     ct).ConfigureAwait(false);
                 totalDurationMs += Math.Max(0, resp.DurationMs);
 
-                if (resp.Succeeded ||
-                    resp.ErrorKind != AssistantTransportErrorKind.Timeout ||
-                    retriesRemaining <= 0)
-                {
+                if (resp.Succeeded)
                     break;
+
+                if (resp.ErrorKind == AssistantTransportErrorKind.Timeout && timeoutRetriesRemaining > 0)
+                {
+                    timeoutRetriesRemaining--;
+                    continue;
                 }
-                retriesRemaining--;
+
+                if (resp.ErrorKind == AssistantTransportErrorKind.RateLimitedOrQuota && rateLimitRetriesRemaining > 0)
+                {
+                    rateLimitRetriesRemaining--;
+                    int waitSeconds = Math.Clamp(resp.RetryAfterSeconds ?? 5, 1, 60);
+                    cooldown.ExtendCooldown(TimeSpan.FromSeconds(waitSeconds));
+                    await cooldown.WaitIfCoolingDownAsync(ct).ConfigureAwait(false);
+                    continue;
+                }
+
+                break;
             }
 
             if (!resp.Succeeded)
             {
                 string scrubbedMsg = ByokLlmTransport.ScrubSecrets(resp.ErrorMessage, liveApiKey);
                 samples.Add(AssistantEvalSuite.ScoreTransportFailure(evalCase, resp.ErrorCode, scrubbedMsg, totalDurationMs, evalRedaction));
+                sampleCompleted?.Invoke(sample + 1);
                 break;
             }
             samples.Add(AssistantEvalSuite.ScoreCaseWithResult(evalCase, resp.RawText ?? "", sentToModel: true, totalDurationMs, evalRedaction));
+            sampleCompleted?.Invoke(sample + 1);
         }
 
         return AssistantEvalSuite.ScoreSampledCase(evalCase, samples);
+    }
+
+    private sealed class RateLimitCooldownGate
+    {
+        private long cooldownUntilUtcTicks;
+
+        public void ExtendCooldown(TimeSpan duration)
+        {
+            long target = DateTimeOffset.UtcNow.Add(duration).UtcTicks;
+            long current;
+            while (target > (current = Volatile.Read(ref cooldownUntilUtcTicks)))
+                Interlocked.CompareExchange(ref cooldownUntilUtcTicks, target, current);
+        }
+
+        public async Task WaitIfCoolingDownAsync(CancellationToken ct)
+        {
+            while (true)
+            {
+                long until = Volatile.Read(ref cooldownUntilUtcTicks);
+                long now = DateTimeOffset.UtcNow.UtcTicks;
+                if (until <= now)
+                    return;
+                await Task.Delay(TimeSpan.FromTicks(until - now), ct).ConfigureAwait(false);
+            }
+        }
     }
 
     private static string? ResponseSchemaFor(AssistantProposalKind kind) =>
@@ -739,14 +1081,36 @@ public sealed class AssistantService
     private RedactionContext BuildEffectiveRedactionContext(AssistantProviderKind providerKind, RedactionContext? callerContext)
     {
         var baseCtx = callerContext ?? RedactionContext.Empty;
-        if (!string.IsNullOrEmpty(baseCtx.ActiveApiKey))
-            return baseCtx;
+        string? activeKey = baseCtx.ActiveApiKey;
+        if (string.IsNullOrEmpty(activeKey))
+        {
+            var keyRes = credentials.ReadKey(providerKind);
+            if (keyRes.Succeeded && !string.IsNullOrWhiteSpace(keyRes.Secret))
+                activeKey = keyRes.Secret;
+        }
 
-        var keyRes = credentials.ReadKey(providerKind);
-        if (!keyRes.Succeeded || string.IsNullOrWhiteSpace(keyRes.Secret))
-            return baseCtx;
+        var userNames = MergeTokens(baseCtx.KnownUserNames, BuildNonEmptyToken(Environment.UserName));
+        var hostNames = MergeTokens(baseCtx.KnownHostNames, BuildNonEmptyToken(Environment.MachineName));
+        return new RedactionContext(
+            ActiveApiKey: activeKey,
+            AdditionalSecrets: baseCtx.AdditionalSecrets ?? [],
+            DrcAttributions: baseCtx.DrcAttributions ?? [],
+            KnownUserNames: userNames,
+            KnownHostNames: hostNames);
+    }
 
-        return baseCtx with { ActiveApiKey = keyRes.Secret };
+    private static IReadOnlyList<string> MergeTokens(IReadOnlyList<string>? primary, IReadOnlyList<string> extra)
+    {
+        if (primary is not { Count: > 0 }) return extra;
+        if (extra.Count == 0) return primary;
+        var merged = new List<string>(primary.Count + extra.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string token in primary.Concat(extra))
+        {
+            if (!string.IsNullOrWhiteSpace(token) && seen.Add(token.Trim()))
+                merged.Add(token.Trim());
+        }
+        return merged;
     }
 
     private async Task<AssistantExecutionResult> RecordBlockedAsync(

@@ -390,10 +390,18 @@ public static class AssistantVerb
         }
     }
 
-    public static string DefaultStoreDirectory()
+    public static string DefaultStoreDirectory(string? localAppDataOverride = null)
     {
-        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return Path.Combine(local, "CfdWorkbench");
+        string local = string.IsNullOrWhiteSpace(localAppDataOverride)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+            : localAppDataOverride;
+        string canonical = Path.Combine(local, "CFD Workbench");
+        if (Directory.Exists(Path.Combine(canonical, "assistant")))
+            return canonical;
+        string legacy = Path.Combine(local, "CfdWorkbench");
+        if (Directory.Exists(Path.Combine(legacy, "assistant")))
+            return legacy;
+        return canonical;
     }
 
     private static IReadOnlyList<string> BuildKnownTokens(string? raw)

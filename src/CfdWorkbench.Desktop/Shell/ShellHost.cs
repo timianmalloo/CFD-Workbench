@@ -104,6 +104,7 @@ public sealed class ShellHost : Grid
         int paletteIndex = paletteBackdrop is not null ? Children.IndexOf(paletteBackdrop) : -1;
         if (paletteIndex >= 0) Children.Insert(paletteIndex, studioView);
         else Children.Add(studioView);
+        studioView.OnConfigureAssistant = () => _ = RunCommand("view.settings");
         studioView.BindController(Controller, Report, ToggleStudioMode);
         return studioView;
     }

@@ -65,6 +65,10 @@ public static class Wave11AiUiTests
         DesktopChecks.Check("W12B_SettingsLayoutNoBlowout_WrappedTemplates_AndVerdictBorder", CheckW12BSettingsLayoutAndVerdict);
         DesktopChecks.Check("W12B_UnifiedAreas_SetupLiveRefresh_ResultsLiveTitle_MeteredCapChip", CheckW12BUnifiedAreasAndCapChip);
         DesktopChecks.Check("EvalGate_SettingsDialog_ShowsTransportErrorAndPerCaseReasons_Lab01Clean", CheckEvalGateSettingsDialogDiagnostics);
+        DesktopChecks.Check("AssistantSettings_V2UpgradeBanner_V3DiagnosticsNotEclipsed_FastModelTable_LiveProgress_ModalReconnect_AndSaveError",
+            CheckSettingsV2UpgradeFastTableLiveProgressModalReconnectAndSaveError);
+        DesktopChecks.Check("AssistantSettings_ResizableExpandable_EliminatesNestedScrollTraps_AndReflowsTwoColumnWhenWide",
+            CheckSettingsResizableExpandableAndResponsiveColumns);
     }
 
     private static void CheckSettingsDialogAndAi06()
@@ -1198,7 +1202,10 @@ public static class Wave11AiUiTests
 
     private static void VerifyDialogChrome200Pct(string name, Window dlg, Window owner)
     {
-        bool bounded = !double.IsInfinity(dlg.MaxHeight) && dlg.MaxHeight <= 700 && dlg.Bounds.Height <= 700.5;
+        bool isUserResizableManual = dlg.CanResize && dlg.SizeToContent == SizeToContent.Manual;
+        bool bounded = isUserResizableManual
+            ? double.IsPositiveInfinity(dlg.MaxHeight) && dlg.Bounds.Height <= 700.5
+            : !double.IsInfinity(dlg.MaxHeight) && dlg.MaxHeight <= 700 && dlg.Bounds.Height <= 700.5;
         var scroller = dlg.GetVisualDescendants().OfType<ScrollViewer>()
             .FirstOrDefault(s => s.VerticalScrollBarVisibility == ScrollBarVisibility.Auto);
         var footerButtons = dlg.GetVisualDescendants().OfType<Button>()
@@ -1398,6 +1405,390 @@ public static class Wave11AiUiTests
             try { listener.Close(); } catch { }
             try { serverTask.Wait(TimeSpan.FromSeconds(1)); } catch { }
         }
+    }
+
+    private static void CheckSettingsV2UpgradeFastTableLiveProgressModalReconnectAndSaveError()
+    {
+        var suite = AssistantEvalSuite.GetSuiteDefinition();
+        var allCases = suite.Where(i => !i.Reserved).SelectMany(i => i.Cases).ToArray();
+        var sentCases = allCases.Where(AssistantEvalSuite.SentToModelWhenLive).ToArray();
+
+        using var controller = new WorkbenchController();
+        var host = new ShellHost(controller);
+        var window = new Window { Content = host, Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            Settle(window);
+            Pump(controller.OpenExampleAsync());
+            Settle(window);
+
+            Require(controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, "sk-ant-phase13-desktop-test-001122").Succeeded,
+                "SaveKey failed");
+            var v2OnlyElig = GuidedDesktopStoryTests.SeedPriorV2Receipt(controller.Assistant);
+            Require(v2OnlyElig is { ProposalsEnabled: true, GuidedEnabled: false },
+                $"Expected V2-only Proposals=true, Guided=false, got {v2OnlyElig}");
+            Settle(window);
+
+            // 1. Phase 1: ActivityRail Settings badge and GuidedAssistantSidebar StatusBadgeText must NOT look unqualifiedly green/Ready on V2-only!
+            string railBadgeV2 = NeedText(host.ActivityRail, "BadgeSettingsText");
+            Require(railBadgeV2 != AssistantCopy.BadgeKeySet &&
+                    railBadgeV2.Contains("v3", StringComparison.OrdinalIgnoreCase),
+                $"V2-only ActivityRail badge must signal eval v3 needed instead of '{AssistantCopy.BadgeKeySet}', got '{railBadgeV2}'");
+
+            Click(Need<Button>(host.ModelView, "NavCadAssistantButton"));
+            WaitIdle(controller, window);
+            var sidebar = host.ModelView.GuidedSidebar;
+            string sidebarBadgeV2 = NeedText(sidebar, "StatusBadgeText");
+            Require(!sidebarBadgeV2.StartsWith("Ready · ", StringComparison.Ordinal) &&
+                    sidebarBadgeV2.Contains("eval v3.0", StringComparison.OrdinalIgnoreCase),
+                $"V2-only GuidedAssistantSidebar badge must indicate proposals ready + eval v3.0 needed, got '{sidebarBadgeV2}'");
+
+            var dlg = new AssistantSettingsDialog(controller.Assistant);
+            try
+            {
+                dlg.Show(window);
+                Settle(dlg);
+
+                var banner = Need<Border>(dlg, "EvalStatusBanner");
+                Require(!banner.Classes.Contains("eval-pass") && !banner.Classes.Contains("eval-fail"),
+                    $"V2-only EvalStatusBanner must use neutral/warning upgrade class (neither eval-pass nor eval-fail), got [{string.Join(",", banner.Classes)}]");
+                string badgeV2 = NeedText(dlg, "EvalStatusBadgeText");
+                Require(badgeV2 != AssistantEvalSuite.EvaluatedStatusLabel &&
+                        badgeV2.Contains("eval v2.0", StringComparison.OrdinalIgnoreCase) &&
+                        badgeV2.Contains("eval v3.0", StringComparison.OrdinalIgnoreCase),
+                    $"V2-only EvalStatusBadgeText must mention eval v2.0 proposals + eval v3.0 needed, got '{badgeV2}'");
+
+                var v2Rows = (Need<ItemsControl>(dlg, "EvalItemsList").ItemsSource?.Cast<EvalRowItem>() ?? []).ToArray();
+                var unrunActiveV2Rows = v2Rows.Where(r => !r.IsReserved && !r.HasRun).ToArray();
+                Require(unrunActiveV2Rows.Length == 3 &&
+                        unrunActiveV2Rows.All(r => r.StatusText == "Needs eval v3.0"),
+                    $"Expected 3 V3-only items marked 'Needs eval v3.0' (never 'Not run'), got [{string.Join(" | ", unrunActiveV2Rows.Select(r => $"{r.ItemId}:{r.StatusText}"))}]");
+                AssertLab01Clean(dlg, "AssistantSettingsDialog(V2Upgrade)");
+
+                // 2. Phase 1: Prior V2 passing receipt + newer V3 failing receipt must show eval-fail + failing V3 diagnostics + 0 'Not run' rows!
+                var v3FailCases = allCases.Select(c => c.CaseId == "c10-f4-orca-unit-typo"
+                    ? new AssistantEvalCaseResult(c.CaseId, c.ItemId, true, AssistantEvalCaseOutcomeKind.ModelFailure, false,
+                        "schema-mismatch", "Missing required flagged max_span constraint.", 140)
+                    : new AssistantEvalCaseResult(c.CaseId, c.ItemId, AssistantEvalSuite.SentToModelWhenLive(c),
+                        AssistantEvalCaseOutcomeKind.Passed, true, null, "Validated as Shown.", 80)).ToArray();
+                var v3FailItems = suite.Select(i =>
+                {
+                    if (i.Reserved)
+                        return new AssistantEvalItemResult(i.ItemId, i.Title, 0, 0, 0.0, i.Threshold, true, false);
+                    var ic = v3FailCases.Where(c => c.ItemId == i.ItemId).ToArray();
+                    int p = ic.Count(c => c.Passed);
+                    double r = ic.Length > 0 ? (double)p / ic.Length : 0.0;
+                    return new AssistantEvalItemResult(i.ItemId, i.Title, p, ic.Length, r, i.Threshold, false, ic.Length > 0 && r + 1e-12 >= i.Threshold);
+                }).ToArray();
+                var v3FailReceipt = AssistantEvalSuite.BuildReceipt(
+                    controller.Assistant.CurrentSettings.ProviderKind,
+                    controller.Assistant.CurrentSettings.EndpointUrl,
+                    controller.Assistant.CurrentSettings.ModelId,
+                    DateTimeOffset.UtcNow.AddSeconds(10),
+                    v3FailItems,
+                    AssistantEvalMode.Live,
+                    caseResults: v3FailCases);
+                Pump(controller.Assistant.SaveSettingsAsync(controller.Assistant.CurrentSettings with
+                {
+                    EvalReceipts = [.. controller.Assistant.CurrentSettings.EvalReceipts, v3FailReceipt]
+                }));
+                Pump(dlg.RefreshFromStoreAsync());
+                Settle(dlg);
+
+                Require(controller.Assistant.Eligibility is { ProposalsEnabled: true, GuidedEnabled: false },
+                    "V2 pass + V3 fail must preserve ProposalsEnabled=true and GuidedEnabled=false");
+                Require(banner.Classes.Contains("eval-fail") && !banner.Classes.Contains("eval-pass"),
+                    $"V2 pass + V3 fail must render eval-fail banner (never eclipsed by V2 eval-pass), got [{string.Join(",", banner.Classes)}]");
+                Require(NeedText(dlg, "EvalStatusBadgeText") == AssistantEvalSuite.FailedThresholdStatusLabel,
+                    $"Expected '{AssistantEvalSuite.FailedThresholdStatusLabel}', got '{NeedText(dlg, "EvalStatusBadgeText")}'");
+                string v3FailDetail = NeedText(dlg, "EvalStatusDetailText");
+                Require(v3FailDetail.Contains("c10-f4-orca-unit-typo", StringComparison.Ordinal) &&
+                        v3FailDetail.Contains("eval v2.0", StringComparison.OrdinalIgnoreCase),
+                    $"V2+V3fail detail must show failing case AND note eval v2.0 proposals remain enabled, got '{v3FailDetail}'");
+                var v3FailRows = (Need<ItemsControl>(dlg, "EvalItemsList").ItemsSource?.Cast<EvalRowItem>() ?? []).ToArray();
+                Require(v3FailRows.Where(r => !r.IsReserved).All(r => r.HasRun && r.StatusText != "Not run"),
+                    "All 14 active rows must show V3 run results (0 'Not run' rows)");
+
+                // 3. Phase 3: Optional fast model table view + FastEvalStatusText failing case diagnostics!
+                var fastFailCases = allCases.Select(c => c.CaseId == "c11-valid-delta-admitted-gen"
+                    ? new AssistantEvalCaseResult(c.CaseId, c.ItemId, true, AssistantEvalCaseOutcomeKind.ModelFailure, false,
+                        "span-cap", "Candidate span 1.02 m exceeded 0.95 m hard cap.", 190)
+                    : new AssistantEvalCaseResult(c.CaseId, c.ItemId, AssistantEvalSuite.SentToModelWhenLive(c),
+                        AssistantEvalCaseOutcomeKind.Passed, true, null, "Validated as Shown.", 75)).ToArray();
+                var fastFailItems = suite.Select(i =>
+                {
+                    if (i.Reserved)
+                        return new AssistantEvalItemResult(i.ItemId, i.Title, 0, 0, 0.0, i.Threshold, true, false);
+                    var ic = fastFailCases.Where(c => c.ItemId == i.ItemId).ToArray();
+                    int p = ic.Count(c => c.Passed);
+                    double r = ic.Length > 0 ? (double)p / ic.Length : 0.0;
+                    return new AssistantEvalItemResult(i.ItemId, i.Title, p, ic.Length, r, i.Threshold, false, ic.Length > 0 && r + 1e-12 >= i.Threshold);
+                }).ToArray();
+                var fastFailReceipt = AssistantEvalSuite.BuildReceipt(
+                    controller.Assistant.CurrentSettings.ProviderKind,
+                    controller.Assistant.CurrentSettings.EndpointUrl,
+                    "claude-haiku-fast-pin",
+                    DateTimeOffset.UtcNow.AddSeconds(20),
+                    fastFailItems,
+                    AssistantEvalMode.Live,
+                    caseResults: fastFailCases);
+                Pump(controller.Assistant.SaveSettingsAsync(controller.Assistant.CurrentSettings with
+                {
+                    OptionalFastModelId = "claude-haiku-fast-pin",
+                    EvalReceipts = [.. controller.Assistant.CurrentSettings.EvalReceipts, fastFailReceipt]
+                }));
+                Pump(dlg.RefreshFromStoreAsync());
+                Settle(dlg);
+
+                string fastSummary = NeedText(dlg, "FastEvalStatusText");
+                Require(fastSummary.Contains("eval-11-notebook-candidate-intent", StringComparison.Ordinal) &&
+                        fastSummary.Contains("c11-valid-delta-admitted-gen", StringComparison.Ordinal),
+                    $"FastEvalStatusText must include failing fast-model item and case diagnostic, got '{fastSummary}'");
+
+                var inspectFastBtn = dlg.FindControl<Button>("InspectFastModelButton")
+                    ?? throw new InvalidOperationException("AssistantSettingsDialog missing InspectFastModelButton");
+                var inspectPrimaryBtn = dlg.FindControl<Button>("InspectPrimaryModelButton")
+                    ?? throw new InvalidOperationException("AssistantSettingsDialog missing InspectPrimaryModelButton");
+                Require(inspectFastBtn.IsEffectivelyVisible && inspectPrimaryBtn.IsEffectivelyVisible,
+                    "InspectPrimaryModelButton and InspectFastModelButton must be visible when OptionalFastModelId is set");
+
+                Click(inspectFastBtn);
+                WaitIdle(controller, dlg);
+                var fastTableRows = (Need<ItemsControl>(dlg, "EvalItemsList").ItemsSource?.Cast<EvalRowItem>() ?? []).ToArray();
+                Require(fastTableRows.Where(r => !r.IsReserved).All(r => r.HasRun && r.StatusText != "Not run"),
+                    "Fast model table view must display all 14 scored rows (0 'Not run')");
+                var fastRow11 = fastTableRows.Single(r => r.ItemId == "eval-11-notebook-candidate-intent");
+                Require(fastRow11.StatusText == "FAIL" && fastRow11.HasDiagnostic &&
+                        fastRow11.DiagnosticText!.Contains("c11-valid-delta-admitted-gen", StringComparison.Ordinal),
+                    $"Fast model eval-11 row must show FAIL + diagnostic, got {fastRow11}");
+
+                Click(inspectPrimaryBtn);
+                WaitIdle(controller, dlg);
+                string c10ItemId = allCases.Single(c => c.CaseId == "c10-f4-orca-unit-typo").ItemId;
+                var backToPrimaryRow10 = (Need<ItemsControl>(dlg, "EvalItemsList").ItemsSource?.Cast<EvalRowItem>() ?? [])
+                    .Single(r => r.ItemId == c10ItemId);
+                Require(backToPrimaryRow10.StatusText == "FAIL" && backToPrimaryRow10.HasDiagnostic &&
+                        backToPrimaryRow10.DiagnosticText!.Contains("c10-f4-orca-unit-typo", StringComparison.Ordinal),
+                    "Clicking InspectPrimaryModelButton must switch EvalItemsList back to primary model diagnostics");
+                AssertLab01Clean(dlg, "AssistantSettingsDialog(FastTable)");
+            }
+            finally
+            {
+                dlg.Close();
+                Settle(window);
+            }
+
+            // 4. Phase 3 + Default #1: Live streaming progress, background survival across modal close, reopen reattach, and explicit Cancel button!
+            int liveReqCounter = 0;
+            var holdGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var pausedAtHold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            int pauseAtRequestNumber = 11;
+            using var loopServer = CfdWorkbench.Tests.Shared.LoopbackServer.Start(async ctx =>
+            {
+                int reqNo = Interlocked.Increment(ref liveReqCounter);
+                int targetPause = Volatile.Read(ref pauseAtRequestNumber);
+                if (targetPause > 0 && reqNo == targetPause)
+                {
+                    pausedAtHold.TrySetResult();
+                    await holdGate.Task.ConfigureAwait(false);
+                }
+
+                string body;
+                using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                    body = await reader.ReadToEndAsync();
+                using var doc = JsonDocument.Parse(body);
+                string prompt = doc.RootElement.GetProperty("messages")[0].GetProperty("content").GetString() ?? "";
+                var match = sentCases.First(c => prompt.Contains(c.Prompt, StringComparison.Ordinal));
+                await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(
+                    ctx.Response,
+                    200,
+                    CfdWorkbench.Tests.Shared.LoopbackReply.AnthropicText(match.ExpectedRawResponse).Body);
+            });
+
+            Pump(controller.Assistant.SaveSettingsAsync(AssistantSettings.CreateDefault() with
+            {
+                ProviderKind = AssistantProviderKind.Anthropic,
+                EndpointUrl = loopServer.BaseUrl,
+                ModelId = "claude-live-stream-model",
+                TimeoutSeconds = 15
+            }));
+
+            var dlgRun1 = new AssistantSettingsDialog(controller.Assistant);
+            Task<AssistantEvalRunResult?> activeRunTask;
+            try
+            {
+                dlgRun1.Show(window);
+                Settle(dlgRun1);
+                activeRunTask = dlgRun1.RunEvaluationNowAsync();
+
+                // Pump UI jobs until request #11 pauses after eval-01's 2 cases (10 samples) have completed!
+                var waitDeadline = DateTime.UtcNow.AddSeconds(10);
+                while (!pausedAtHold.Task.IsCompleted && DateTime.UtcNow < waitDeadline)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(10);
+                }
+                Require(pausedAtHold.Task.IsCompleted, "Loopback eval did not reach request #11 hold gate");
+                Settle(dlgRun1);
+
+                Require(Need<Border>(dlgRun1, "EvalBusyBanner").IsVisible, "EvalBusyBanner must be visible while running");
+                string busyLine = NeedText(dlgRun1, "EvalBusyStatusText");
+                Require(busyLine.Contains($"/{AssistantEvalSuite.LiveRequestCount}", StringComparison.Ordinal),
+                    $"EvalBusyStatusText must stream live request progress '/{AssistantEvalSuite.LiveRequestCount}', got '{busyLine}'");
+                var partialRows = (Need<ItemsControl>(dlgRun1, "EvalItemsList").ItemsSource?.Cast<EvalRowItem>() ?? []).ToArray();
+                Require(partialRows.Any(r => !r.IsReserved && r.HasRun && r.StatusText == "PASS"),
+                    "At least one completed item row must transition to PASS live while evaluation is still running");
+            }
+            finally
+            {
+                // Close modal while evaluation is STILL running — approved default #1 requires background evaluation to continue!
+                dlgRun1.Close();
+                Settle(window);
+            }
+
+            Thread.Sleep(60);
+            Dispatcher.UIThread.RunJobs();
+            Require(!activeRunTask.IsCompleted,
+                "Closing AssistantSettingsDialog MUST NOT cancel an in-flight evaluation owned by AssistantRuntimeHub");
+
+            // Reopen Settings modal and verify it reattaches to the in-flight evaluation!
+            var dlgRun2 = new AssistantSettingsDialog(controller.Assistant);
+            try
+            {
+                dlgRun2.Show(window);
+                Settle(dlgRun2);
+                Require(Need<Border>(dlgRun2, "EvalBusyBanner").IsVisible &&
+                        Need<Button>(dlgRun2, "CancelEvalButton").IsVisible,
+                    "Reopened AssistantSettingsDialog must reattach EvalBusyBanner and CancelEvalButton to in-flight evaluation");
+
+                holdGate.TrySetResult();
+                var finishedRes = Pump(activeRunTask);
+                Settle(dlgRun2);
+                Settle(window);
+
+                Require(finishedRes is not null && finishedRes.Eligibility.GuidedEnabled,
+                    "Background evaluation must complete and unlock GuidedEnabled after modal close + reopen");
+                Require(!Need<Border>(dlgRun2, "EvalBusyBanner").IsVisible,
+                    "EvalBusyBanner must hide once reattached evaluation finishes");
+                Require(NeedText(dlgRun2, "EvalStatusBadgeText") == AssistantEvalSuite.EvaluatedStatusLabel,
+                    $"Reopened modal must display '{AssistantEvalSuite.EvaluatedStatusLabel}' on completion, got '{NeedText(dlgRun2, "EvalStatusBadgeText")}'");
+                Require(NeedText(host.ActivityRail, "BadgeSettingsText") == AssistantCopy.BadgeKeySet,
+                    $"ActivityRail badge must become '{AssistantCopy.BadgeKeySet}' after V3 passes, got '{NeedText(host.ActivityRail, "BadgeSettingsText")}'");
+
+                // Now verify explicit CancelEvalButton DOES cancel an active evaluation!
+                Interlocked.Exchange(ref liveReqCounter, 0);
+                holdGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                pausedAtHold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                Volatile.Write(ref pauseAtRequestNumber, 1);
+
+                var cancelRunTask = dlgRun2.RunEvaluationNowAsync();
+                var cancelWait = DateTime.UtcNow.AddSeconds(10);
+                while (!pausedAtHold.Task.IsCompleted && DateTime.UtcNow < cancelWait)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(10);
+                }
+                Require(pausedAtHold.Task.IsCompleted, "Second run did not reach hold gate before Cancel click");
+                Click(Need<Button>(dlgRun2, "CancelEvalButton"));
+                holdGate.TrySetResult();
+                var cancelledRes = Pump(cancelRunTask);
+                Settle(dlgRun2);
+
+                Require(cancelledRes is null, "Explicit CancelEvalButton click must cancel active evaluation and return null");
+                var evalFeedback = dlgRun2.FindControl<TextBlock>("EvalFeedbackText")
+                    ?? throw new InvalidOperationException("AssistantSettingsDialog Section 4 missing EvalFeedbackText");
+                Require(evalFeedback.IsVisible && evalFeedback.Text == AssistantCopy.EvaluationCancelledNotice,
+                    $"CancelEvalButton must show '{AssistantCopy.EvaluationCancelledNotice}' in Section 4 EvalFeedbackText, got visible={evalFeedback.IsVisible} text='{evalFeedback.Text}'");
+            }
+            finally
+            {
+                holdGate.TrySetResult();
+                dlgRun2.Close();
+                Settle(window);
+            }
+
+            // 5. Phase 3 / S2: SaveSettingsAsync failure (ASSISTANT-SIZE) during eval must NOT clobber in-memory eligibility and must surface error in Section 4!
+            Volatile.Write(ref pauseAtRequestNumber, 0);
+            var failingStore = new SaveFailOnEvalSettingsStore(AssistantSettings.CreateDefault() with
+            {
+                ProviderKind = AssistantProviderKind.Anthropic,
+                EndpointUrl = loopServer.BaseUrl,
+                ModelId = "claude-save-fail-model",
+                TimeoutSeconds = 15
+            });
+            var creds2 = new InMemoryCredentialStore();
+            creds2.WriteKey(AssistantProviderKind.Anthropic, "sk-ant-save-fail-test-998877");
+            using var hub2 = new AssistantRuntimeHub(creds2, failingStore);
+            Pump(hub2.RefreshStatusAsync());
+
+            var dlgFailSave = new AssistantSettingsDialog(hub2);
+            try
+            {
+                dlgFailSave.Show(window);
+                Settle(dlgFailSave);
+                failingStore.FailReceiptSaves = true;
+                var saveFailRun = Pump(dlgFailSave.RunEvaluationNowAsync());
+                Settle(dlgFailSave);
+
+                Require(saveFailRun is not null && !saveFailRun.SaveResult.Succeeded,
+                    "Expected simulated SaveSettingsAsync failure on receipt save");
+                Require(hub2.Eligibility.GuidedEnabled && hub2.Eligibility.ProposalsEnabled,
+                    "AssistantRuntimeHub MUST NOT overwrite in-memory passing evaluation receipt with stale disk settings when SaveSettingsAsync fails");
+                var failFeedback = dlgFailSave.FindControl<TextBlock>("EvalFeedbackText")
+                    ?? throw new InvalidOperationException("Missing EvalFeedbackText");
+                Require(failFeedback.IsVisible &&
+                        (failFeedback.Text ?? "").Contains("64 KiB", StringComparison.OrdinalIgnoreCase),
+                    $"Section 4 EvalFeedbackText must surface SaveSettingsAsync failure message, got visible={failFeedback.IsVisible} text='{failFeedback.Text}'");
+            }
+            finally
+            {
+                dlgFailSave.Close();
+                Settle(window);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private sealed class SaveFailOnEvalSettingsStore(AssistantSettings initial) : IAssistantSettingsStore
+    {
+        private AssistantSettings persisted = initial;
+        private readonly List<AssistantAuditEntry> audit = [];
+
+        public bool FailReceiptSaves { get; set; }
+
+        public Task<AssistantSettingsLoadResult> LoadSettingsAsync(CancellationToken ct = default) =>
+            Task.FromResult(new AssistantSettingsLoadResult(persisted, "restored", [], false, false));
+
+        public Task<AssistantSettingsSaveResult> SaveSettingsAsync(AssistantSettings settings, CancellationToken ct = default)
+        {
+            if (FailReceiptSaves && settings.EvalReceipts.Count > 0)
+            {
+                return Task.FromResult(new AssistantSettingsSaveResult(
+                    false,
+                    "rejected",
+                    "ASSISTANT-SIZE",
+                    "Serialized assistant settings exceed the 64 KiB cap."));
+            }
+
+            persisted = settings;
+            return Task.FromResult(new AssistantSettingsSaveResult(true, "saved", null, null));
+        }
+
+        public Task<bool> AppendAuditEntryAsync(AssistantAuditEntry entry, CancellationToken ct = default)
+        {
+            audit.Add(entry);
+            return Task.FromResult(true);
+        }
+
+        public Task<IReadOnlyList<AssistantAuditEntry>> ReadAuditEntriesAsync(int maxEntries = 200, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AssistantAuditEntry>>(audit.ToArray());
+
+        public Task<int> CountDailyRequestsUtcAsync(DateOnly utcDate, CancellationToken ct = default) =>
+            Task.FromResult(0);
     }
 
     private static void AssertLab01Clean(Control root, string surface)
@@ -1617,6 +2008,102 @@ public static class Wave11AiUiTests
         }
         Dispatcher.UIThread.RunJobs();
         return task.GetAwaiter().GetResult();
+    }
+
+    private static void CheckSettingsResizableExpandableAndResponsiveColumns()
+    {
+        using var controller = new WorkbenchController();
+        var host = new ShellHost(controller);
+        var owner = new Window { Content = host, Width = 1440, Height = 960 };
+        try
+        {
+            owner.Show();
+            Settle(owner);
+
+            var dlg = new AssistantSettingsDialog(controller.Assistant);
+            try
+            {
+                dlg.Show(owner);
+                Settle(dlg);
+
+                Require(dlg.CanResize,
+                    "AssistantSettingsDialog must allow user resizing and maximizing (CanResize == true)");
+                Require(dlg.SizeToContent == SizeToContent.Manual,
+                    $"AssistantSettingsDialog must use SizeToContent.Manual so user expansion is not overridden (got {dlg.SizeToContent})");
+                Require(double.IsPositiveInfinity(dlg.MaxHeight) && double.IsPositiveInfinity(dlg.MaxWidth),
+                    $"AssistantSettingsDialog must not clamp user expansion via MaxHeight/MaxWidth (got MaxWidth={dlg.MaxWidth}, MaxHeight={dlg.MaxHeight})");
+                Require(dlg.MinWidth >= 520 && dlg.MinHeight >= 340,
+                    $"AssistantSettingsDialog must declare protective MinWidth/MinHeight floors (got MinWidth={dlg.MinWidth}, MinHeight={dlg.MinHeight})");
+
+                // On a roomy 1440x960 owner window, initial open scales generously beyond the legacy 720x620 box while staying inside owner bounds.
+                Require(dlg.Bounds.Width >= 960 && dlg.Bounds.Width <= owner.Bounds.Width - 32 &&
+                        dlg.Bounds.Height >= 760 && dlg.Bounds.Height <= owner.Bounds.Height - 32,
+                    $"AssistantSettingsDialog should open scaled to roomy owner bounds (got {dlg.Bounds.Width:F1}x{dlg.Bounds.Height:F1} inside {owner.Bounds.Width:F1}x{owner.Bounds.Height:F1})");
+
+                // Eliminate nested 160 px scroll-traps: BodyScrollViewer is the single logical ScrollViewer and the direct
+                // ScrollViewer ancestor of both EvalItemsList and AuditEntriesList (no inner ScrollViewer between them).
+                var logicalScrollers = dlg.GetLogicalDescendants().OfType<ScrollViewer>().ToArray();
+                var bodyScroller = Need<ScrollViewer>(dlg, "BodyScrollViewer");
+                var evalList = Need<ItemsControl>(dlg, "EvalItemsList");
+                var auditList = Need<ItemsControl>(dlg, "AuditEntriesList");
+                Require(logicalScrollers.Length == 1 &&
+                        ReferenceEquals(logicalScrollers[0], bodyScroller) &&
+                        ReferenceEquals(evalList.FindAncestorOfType<ScrollViewer>(), bodyScroller) &&
+                        ReferenceEquals(auditList.FindAncestorOfType<ScrollViewer>(), bodyScroller),
+                    $"AssistantSettingsDialog must have a single unified BodyScrollViewer with zero nested 160 px ScrollViewer traps (logicalScrollers={logicalScrollers.Length})");
+                Require(evalList.Bounds.Height > 350,
+                    $"All 15 EvalItemsList rows must render at full natural height instead of a 160 px keyhole (got {evalList.Bounds.Height:F1} px)");
+
+                var configCol = Need<Control>(dlg, "ConfigColumnPanel");
+                var evalCol = Need<Control>(dlg, "EvalAndAuditColumnPanel");
+
+                // Compact width (720 x 560): 1-column stack with scrollable body and visible sticky footer.
+                dlg.Width = 720;
+                dlg.Height = 560;
+                Settle(dlg);
+                double compactOverflow = Math.Max(0, bodyScroller.Extent.Height - bodyScroller.Viewport.Height);
+                var compactConfigOrigin = configCol.TranslatePoint(default, bodyScroller) ?? default;
+                var compactEvalOrigin = evalCol.TranslatePoint(default, bodyScroller) ?? default;
+                Require(compactEvalOrigin.Y > compactConfigOrigin.Y + 200 && Math.Abs(compactEvalOrigin.X - compactConfigOrigin.X) < 4,
+                    $"At compact width (720 px), sections must stack vertically in one column (config=({compactConfigOrigin.X:F1},{compactConfigOrigin.Y:F1}), eval=({compactEvalOrigin.X:F1},{compactEvalOrigin.Y:F1}))");
+                Require(compactOverflow > 100,
+                    $"Expected vertical scroll overflow at compact 720x560 size, got {compactOverflow:F1} px");
+
+                // User scales/expands dialog to 1240 x 980: window grows freely, reflows into two side-by-side columns,
+                // places Section 4 evaluation table at the top beside configuration, and drastically reduces/eliminates scrolling.
+                dlg.Width = 1240;
+                dlg.Height = 980;
+                Settle(dlg);
+                Require(dlg.Bounds.Width >= 1200 && dlg.Bounds.Height >= 940,
+                    $"AssistantSettingsDialog failed to expand when resized to 1240x980 (actual Bounds={dlg.Bounds.Width:F1}x{dlg.Bounds.Height:F1})");
+
+                var wideConfigOrigin = configCol.TranslatePoint(default, bodyScroller) ?? default;
+                var wideEvalOrigin = evalCol.TranslatePoint(default, bodyScroller) ?? default;
+                Require(wideEvalOrigin.X > wideConfigOrigin.X + 300 && Math.Abs(wideEvalOrigin.Y - wideConfigOrigin.Y) < 4,
+                    $"At expanded width (1240 px), configuration and evaluation columns must sit side-by-side at top (config=({wideConfigOrigin.X:F1},{wideConfigOrigin.Y:F1}), eval=({wideEvalOrigin.X:F1},{wideEvalOrigin.Y:F1}))");
+
+                double expandedOverflow = Math.Max(0, bodyScroller.Extent.Height - bodyScroller.Viewport.Height);
+                Require(expandedOverflow < compactOverflow * 0.25 && bodyScroller.Viewport.Height >= 820,
+                    $"Expanding Settings to 1240x980 must expand BodyScrollViewer viewport (>=820 px) and cut scroll overflow (<25% of compact), got viewport={bodyScroller.Viewport.Height:F1}, compactOverflow={compactOverflow:F1}, expandedOverflow={expandedOverflow:F1}");
+
+                var saveBtn = Need<Button>(dlg, "SaveSettingsButton");
+                var closeBtn = Need<Button>(dlg, "CloseButton");
+                foreach (var btn in new[] { saveBtn, closeBtn })
+                {
+                    var pos = btn.TranslatePoint(default, dlg);
+                    Require(pos is { } p && p.Y >= 0 && p.Y + btn.Bounds.Height <= dlg.Bounds.Height + 0.5,
+                        $"Sticky footer button '{btn.Name}' must stay visible inside resized dialog bounds");
+                }
+            }
+            finally
+            {
+                dlg.Close();
+            }
+        }
+        finally
+        {
+            owner.Close();
+        }
     }
 
     private static string NeedText(Control root, string name) => Need<TextBlock>(root, name).Text ?? "";

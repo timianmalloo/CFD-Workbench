@@ -322,7 +322,15 @@ public sealed class AssistantComponent : IDisposable
                 DailyCap: 0), null);
         }
 
-        var context = new AssistantValidationInput(AssistantArea.Cad, AssistantProposalKind.GeometryEdit, CurrentAcceptedId: currentAcceptedId);
+        byte[]? baseBytes = host.AcceptedSourceOf(currentAcceptedId);
+        var stationEtas = baseBytes is null ? null : AssistantEditPlanner.StationEtas(baseBytes);
+        var movableEtas = baseBytes is null ? null : AssistantEditPlanner.MovableChannelEtas(baseBytes);
+        var context = new AssistantValidationInput(
+            AssistantArea.Cad,
+            AssistantProposalKind.GeometryEdit,
+            CurrentAcceptedId: currentAcceptedId,
+            ExistingStationEtas: stationEtas is { Count: > 0 } ? stationEtas : null,
+            MovableChannelEtas: movableEtas is { Count: > 0 } ? movableEtas : null);
         var preview = await Hub.PreparePreviewAsync(
             new AssistantPreviewRequest(AssistantArea.Cad, AssistantProposalKind.GeometryEdit, CadSystemPrompt, prompt, ValidationContext: context),
             ct: cancellationToken);

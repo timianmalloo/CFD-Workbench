@@ -16,10 +16,12 @@ namespace CfdWorkbench.Analysis.Notebook;
 public sealed class NotebookCandidateRunner : INotebookSolverRunner
 {
     private readonly ProductWingMethod wingMethod;
+    private readonly bool geometryCertificationOnly;
 
-    public NotebookCandidateRunner(ProductWingMethod? wingMethod = null)
+    public NotebookCandidateRunner(ProductWingMethod? wingMethod = null, bool geometryCertificationOnly = false)
     {
         this.wingMethod = wingMethod ?? new ProductWingMethod();
+        this.geometryCertificationOnly = geometryCertificationOnly;
     }
 
     public Task<NotebookCandidateRunResult> EvaluateCandidateAsync(
@@ -131,6 +133,21 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
                     TotalWallMs: totalSw.Elapsed.TotalMilliseconds);
             }
         }
+
+        if (geometryCertificationOnly)
+        {
+            totalSw.Stop();
+            progress?.Report(new NotebookProgressUpdate("done", "Candidate geometry certified.", 1.0));
+            return new NotebookCandidateRunResult(
+                Certified: true,
+                SurfaceHash: parsed.SurfaceHash,
+                GeometryStatus: nameof(GeometryStatus.Certified),
+                RefusalCode: null,
+                FoilDslBytes: foilBytes,
+                OperatingPoints: [],
+                TotalWallMs: totalSw.Elapsed.TotalMilliseconds);
+        }
+
         var reference = wingMethod.Reference(foilBytes);
 
         // Resolve water record from ITTC WaterTable.

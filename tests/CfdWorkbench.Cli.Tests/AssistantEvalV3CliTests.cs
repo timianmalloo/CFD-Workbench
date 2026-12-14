@@ -21,6 +21,7 @@ internal static class AssistantEvalV3CliTests
         failures += await RunOne("Cli_AssistantEvalLive_NoKeyInTheStore_KeyShapedEnvVarsSet_RefusedWithNoRequest", NoKeyWithEnvVarsAsync);
         failures += await RunOne("Cli_AssistantStatus_ShowsTheCostPerTask_NotRecordedWithoutUsage", CostPerTaskStatusAsync);
         failures += await RunOne("AssistantSettingsStore_ShowContextualTooltips_RoundTrips_OlderFileDefaultsOn_WrongTypeRefused", TooltipPreferenceAsync);
+        failures += await RunOne("AssistantEval_10LiveV3RunsAcross5ModelsStayUnder64KiB_NeverResurrectFailedModel_AndCliDefaultStoreMatchesDesktop", TenRunsFiveModelsPruningAndStoreParityAsync);
         failures += await CertifyingLiveEvalAsync();
         return failures;
     }
@@ -161,6 +162,103 @@ internal static class AssistantEvalV3CliTests
         File.WriteAllText(file, text.Replace("\"showContextualTooltips\": false", "\"showContextualTooltips\": \"no\"", StringComparison.Ordinal));
         var wrong = await new AssistantSettingsStore(dir).LoadSettingsAsync();
         Require(wrong.Outcome == "rejected", "a non-boolean preference is refused, not guessed: " + wrong.Outcome);
+    }
+
+    private static async Task TenRunsFiveModelsPruningAndStoreParityAsync()
+    {
+        // 1. S4 / E6 / ADVISORY-1: CLI default store leaf must match Desktop ("CFD Workbench"), with legacy fallback when only "CfdWorkbench\assistant" exists.
+        string freshLocalAppData = TestTemp.NewDirectory("eval-v3-app-fresh-");
+        Require(Path.GetFileName(AssistantVerb.DefaultStoreDirectory(freshLocalAppData).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) == "CFD Workbench",
+            $"Expected CLI DefaultStoreDirectory leaf 'CFD Workbench', got '{AssistantVerb.DefaultStoreDirectory(freshLocalAppData)}'");
+        Directory.CreateDirectory(Path.Combine(freshLocalAppData, "CfdWorkbench", "assistant"));
+        Require(Path.GetFileName(AssistantVerb.DefaultStoreDirectory(freshLocalAppData).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) == "CfdWorkbench",
+            "Expected CLI DefaultStoreDirectory to fall back to legacy 'CfdWorkbench' when only legacy assistant dir exists");
+        Directory.CreateDirectory(Path.Combine(freshLocalAppData, "CFD Workbench", "assistant"));
+        Require(Path.GetFileName(AssistantVerb.DefaultStoreDirectory(freshLocalAppData).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) == "CFD Workbench",
+            "Expected CLI DefaultStoreDirectory to prefer 'CFD Workbench' once canonical assistant dir exists");
+
+        // 2. HOLD-4 / HOLD-5 / E5: 10 full v3.0 live evaluations across 5 distinct models on real AssistantSettingsStore (64 KiB cap)
+        // must all persist cleanly (< 65,536 B) and NEVER resurrect a failed model over an older passing receipt (AI-06).
+        bool failC10 = false;
+        var sent = SentCases();
+        using var server = LoopbackServer.Start(async ctx =>
+        {
+            string body;
+            using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                body = await reader.ReadToEndAsync();
+            using var doc = JsonDocument.Parse(body);
+            string prompt = doc.RootElement.GetProperty("messages")[0].GetProperty("content").GetString() ?? "";
+            var match = sent.First(c => prompt.Contains(c.Prompt, StringComparison.Ordinal));
+            string reply = failC10 && match.CaseId == "c10-f4-orca-unit-typo"
+                ? """{"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-race; skill: advanced; }\n  rider { mass: 80 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; }\n}\n","summary":"Wrong.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"80 kg","reason":"Wrong"}]}"""
+                : match.ExpectedRawResponse;
+            await LoopbackServer.WriteJsonAsync(ctx.Response, 200, LoopbackReply.AnthropicText(reply).Body);
+        });
+
+        string dir = TestTemp.NewDirectory("eval-v3-pruning-");
+        var store = new AssistantSettingsStore(dir);
+        var creds = new MemoryCredentials();
+        creds.WriteKey(AssistantProviderKind.Anthropic, "sk-ant-pruning-test-not-a-real-key-0000");
+
+        await store.SaveSettingsAsync(AssistantSettings.CreateDefault() with
+        {
+            ProviderKind = AssistantProviderKind.Anthropic,
+            EndpointUrl = server.BaseUrl,
+            ModelId = "claude-model-5",
+            OptionalFastModelId = "claude-model-4",
+            TimeoutSeconds = 10
+        });
+
+        using var transport = new CfdWorkbench.Analysis.Assistant.ByokLlmTransport();
+        int tick = 0;
+        var service = new CfdWorkbench.Analysis.Assistant.AssistantService(
+            creds,
+            store,
+            transport,
+            KnowledgeRetriever.LoadEmbedded(),
+            clock: () => new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero).AddMinutes(++tick));
+
+        // 10 full V3 runs across 5 distinct models: models 1..4 x 2 runs each = 8 runs, then model-5 pass (run 9) + model-5 fail (run 10).
+        string[] schedule =
+        [
+            "claude-model-1", "claude-model-1",
+            "claude-model-2", "claude-model-2",
+            "claude-model-3", "claude-model-3",
+            "claude-model-4", "claude-model-4",
+            "claude-model-5", "claude-model-5"
+        ];
+
+        for (int i = 0; i < schedule.Length; i++)
+        {
+            failC10 = i == schedule.Length - 1; // Run 10 on active primary model-5 FAILS after Run 9 PASSED!
+            var run = await service.RunEvaluationAsync(liveWire: true, targetModelId: schedule[i]);
+            Require(run.SaveResult.Succeeded,
+                $"Run {i + 1}/10 on {schedule[i]} failed SaveSettingsAsync: code={run.SaveResult.Code} outcome={run.SaveResult.Outcome} msg={run.SaveResult.Message}");
+        }
+
+        string settingsFile = Path.Combine(dir, "assistant", "assistant.json");
+        long fileBytes = new FileInfo(settingsFile).Length;
+        Require(fileBytes <= 48_000 && fileBytes < AssistantSettingsStore.MaxSettingsBytes,
+            $"Expected pruned assistant.json <= 48,000 B (< 65,536 B), got {fileBytes} B");
+
+        var reloaded = (await new AssistantSettingsStore(dir).LoadSettingsAsync()).Settings;
+        var primaryElig = AssistantEvalSuite.CheckModelEligibility(reloaded, reloaded.EvalReceipts, "claude-model-5");
+        Require(!primaryElig.ProposalsEnabled && !primaryElig.GuidedEnabled,
+            $"AI-06 violation: failed run 10 on claude-model-5 was resurrected to Proposals={primaryElig.ProposalsEnabled}, Guided={primaryElig.GuidedEnabled}");
+        Require(primaryElig.StatusLabel == AssistantEvalSuite.FailedThresholdStatusLabel,
+            $"Expected FailedThresholdStatusLabel on claude-model-5, got '{primaryElig.StatusLabel}'");
+
+        var fastElig = AssistantEvalSuite.CheckModelEligibility(reloaded, reloaded.EvalReceipts, "claude-model-4");
+        Require(fastElig.ProposalsEnabled && fastElig.GuidedEnabled,
+            $"Active OptionalFastModelId claude-model-4 receipt must be preserved by pruning, got {fastElig.StatusLabel}");
+
+        foreach (string inactive in new[] { "claude-model-1", "claude-model-2", "claude-model-3" })
+        {
+            var elig = AssistantEvalSuite.CheckModelEligibility(reloaded, reloaded.EvalReceipts, inactive);
+            if (!elig.ProposalsEnabled)
+                Require(!elig.GuidedEnabled && elig.StatusLabel == AssistantEvalSuite.UnevaluatedStatusLabel,
+                    $"Evicted inactive model {inactive} must reset cleanly to Unevaluated, got {elig.StatusLabel}");
+        }
     }
 
     /// <summary>The certifying live eval: runs only with a key in the OS credential store and the operator's opt-in

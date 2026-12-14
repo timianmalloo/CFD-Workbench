@@ -25,14 +25,16 @@ internal static class DesktopHarness
     /// <summary>The parallel suite modes, longest first (the order notes are at the spawn).</summary>
     internal static readonly string[] SuiteModes =
     [
+        "--wave11-ai --part=1/4", "--wave11-ai --part=2/4", "--wave11-ai --part=3/4", "--wave11-ai --part=4/4",
+        "--studio-desktop --part=1/3", "--studio-desktop --part=2/3", "--studio-desktop --part=3/3",
         "--shell-window --part=2/2", "--shell-window --part=1/2", "--controller-shell",
         "--plan-canvas --part=1/3", "--plan-canvas --part=2/3", "--plan-canvas --part=3/3",
         "--properties-view --part=2/2", "--properties-view --part=1/2", "--analysis", "--notebook",
         "--section-editor --part=1/3", "--section-editor --part=2/3", "--section-editor --part=3/3",
         "--views --part=2/2", "--views --part=1/2", "--rounded-tips", "--ui-p0", "--ui-w7-analysis",
-        "--properties-cells --part=2/2", "--ui-w7-cad", "--wave11-ai", "--wave10-ui", "--sweeps", "--properties-cells --part=1/2",
+        "--properties-cells --part=2/2", "--ui-w7-cad", "--wave10-ui", "--sweeps", "--properties-cells --part=1/2",
         "--optimize", "--status-strip --part=1/3", "--status-strip --part=2/3", "--setup", "--ui-w7-shell",
-        "--status-strip --part=3/3", "--solver-setup", "--export-cad", "--shell-model", "--studio-viewport", "--studio-desktop",
+        "--status-strip --part=3/3", "--solver-setup", "--export-cad", "--shell-model", "--studio-viewport",
     ];
 
     /// <summary>The mode that runs the wall-clock ceiling check T_TC_Perf_PlanHeldDragFrameMeasured (Ruling 291).</summary>

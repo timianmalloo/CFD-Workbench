@@ -52,19 +52,21 @@ public sealed class NotebookWing3dControl : UserControl
         shadedButton = new ToggleButton
         {
             Name = "Wing3dShadedButton",
+            Classes = { "viewport-chip" },
             Content = "Shaded",
             IsChecked = true
         };
         wireframeButton = new ToggleButton
         {
             Name = "Wing3dWireframeButton",
+            Classes = { "viewport-chip" },
             Content = "Wireframe",
             IsChecked = false
         };
-        var isoButton = new Button { Name = "Wing3dIsoButton", Content = "Iso" };
-        var topButton = new Button { Name = "Wing3dTopButton", Content = "Top" };
-        var frontButton = new Button { Name = "Wing3dFrontButton", Content = "Front" };
-        var sideButton = new Button { Name = "Wing3dSideButton", Content = "Side" };
+        var isoButton = new Button { Name = "Wing3dIsoButton", Classes = { "viewport-cam" }, Content = "Iso" };
+        var topButton = new Button { Name = "Wing3dTopButton", Classes = { "viewport-cam" }, Content = "Top" };
+        var frontButton = new Button { Name = "Wing3dFrontButton", Classes = { "viewport-cam" }, Content = "Front" };
+        var sideButton = new Button { Name = "Wing3dSideButton", Classes = { "viewport-cam" }, Content = "Side" };
 
         shadedButton.Click += (_, _) => SetDisplayMode(DisplayMode.Shaded);
         wireframeButton.Click += (_, _) => SetDisplayMode(DisplayMode.Wireframe);

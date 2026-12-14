@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
+using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Desktop.Studio;
@@ -44,6 +45,7 @@ public static class StudioViewportTests
         DesktopChecks.Check("StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget", CheckFiftyThousandTriangleBudget);
         DesktopChecks.Check("StudioCopy_AllPublicStrings_PassLab01Fr020WindowsOnlyAndRuling329D1Disclosures", CheckStudioCopyHygiene);
         DesktopChecks.Check("StudioViewport_ZeroDeclaredEvents_EventSubscriberGuardCompliant", CheckZeroDeclaredEvents);
+        DesktopChecks.Check("StudioViewport_CandidateSurface_RendersShaded3DWingAndSliceContourWithoutFlowBundle", CheckCandidateSurfaceHeadlessRender);
     }
 
     private static void CheckCameraPresets()
@@ -895,5 +897,43 @@ public static class StudioViewportTests
             FiberBiasDeg: 10.0,
             TotalLoadNewtons: 1050.0);
         return StiffnessSizingEngine.Evaluate(foilBytes, spec);
+    }
+
+    private static void CheckCandidateSurfaceHeadlessRender()
+    {
+        string examplePath = Path.Combine(AppContext.BaseDirectory, "Assets", "example.foil");
+        byte[] foilBytes = File.ReadAllBytes(examplePath);
+        var candidateSurface = Placement.Surface(foilBytes, "candidate-test", 1, CancellationToken.None, stations: 29, chordSamples: 45);
+        var stiffness = BuildRealStiffnessResult();
+
+        var viewport = new StudioFlowViewportControl
+        {
+            Width = 720,
+            Height = 480,
+            Bundle = null,
+            CandidateSurface = candidateSurface,
+            StiffnessGhost = stiffness,
+            SliceEta = 0.35,
+            ShowSurfaceField = true,
+            ShowDeflectionGhost = true,
+            ShowSlicePlane = true
+        };
+        viewport.Measure(new Size(720, 480));
+        viewport.Arrange(new Rect(0, 0, 720, 480));
+
+        using var rtb = new RenderTargetBitmap(new PixelSize(720, 480), new Vector(96, 96));
+        rtb.Render(viewport);
+
+        if (viewport.RenderError is not null)
+            throw new Exception($"CandidateSurface headless render failed with RenderError={viewport.RenderError}.");
+        var stats = viewport.LastRenderStats
+            ?? throw new Exception("CandidateSurface headless render did not record LastRenderStats.");
+        if (stats.MeshTriangleCount < 1000 || !stats.SlicePlaneRendered || stats.DeflectionGhostSegmentCount < 20)
+            throw new Exception(
+                $"CandidateSurface stats incomplete: tris={stats.MeshTriangleCount}, slice={stats.SlicePlaneRendered}, ghostSegs={stats.DeflectionGhostSegmentCount}.");
+        if (stats.ColorbarLabel is not null)
+            throw new Exception($"CandidateSurface without FlowBundle must not display a fake CFD colorbar ('{stats.ColorbarLabel}').");
+        if (CountDistinctSampledColors(rtb) < 4)
+            throw new Exception("CandidateSurface headless render appears visually blank.");
     }
 }

@@ -47,12 +47,13 @@ internal static class GuidedContractTests
     {
         string names = string.Join(",", Enum.GetNames<GeometryEditOpKind>());
         Equal("ChannelDelta,AddStation,RemoveStation,AssignProfile,LockChange,SetTipCornerRadius,SetTipCornerShape,SetTipCap," +
-              "SetDrivingDimension,TuneSectionProfile,AdjustRailSweep", names);
+              "SetDrivingDimension,TuneSectionProfile,AdjustRailSweep,SetChordDimension", names);
         string schema = AssistantResponseContracts.For(AssistantProposalKind.GeometryEdit).RenderPromptText();
         // The 4.2 tip verbs appear once each, in the rule that refuses them, and never as an op.
         Equal(1, System.Text.RegularExpressions.Regex.Matches(schema, "SetTipTangent").Count);
         Equal(1, System.Text.RegularExpressions.Regex.Matches(schema, "SetTipRadius").Count);
         Equal(true, schema.Contains("SetTipCornerRadius", StringComparison.Ordinal));
+        Equal(true, schema.Contains("SetChordDimension", StringComparison.Ordinal));
         Equal(true, AssistantSettings.CreateDefault().ShowContextualTooltips);
         Equal(false, (AssistantSettings.CreateDefault() with { ShowContextualTooltips = false }).ShowContextualTooltips);
     }

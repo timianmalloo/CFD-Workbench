@@ -46,6 +46,11 @@ internal static class StudioAnalysisTests
         Check("Studio_Orchestrator_ByokLoopbackPassesGroundedProse", OrchestratorByokGrounded);
         Check("Studio_Orchestrator_OfflineWithoutKeyUsesGroundedNarrative", OrchestratorOffline);
         Check("Studio_Architecture_AnalysisNeverReferencesEditExecutorOrSession", ArchitectureNoEditExecutor);
+        Check("Studio_GuidedCadEdit_CarriesLiveScalarContextAndStationEtasWithZeroCoordinates", GuidedCadEditCarriesLiveContextAndStationEtas);
+        Check("Studio_InitialBrief_AiFirstDecompAndCandidateSynthesis_PreservesReferencesFencesUntrustedBriefAndMaterializesCertifiedFoilDsl43",
+            InitialBriefAiFirstDecompAndCandidateSynthesis);
+        Check("Studio_Orchestrator_ExplainSectionChoice_ByokContextualQaGroundsSectionFactsWithholdsInventedNumeralsAndEnforcesZeroCoords",
+            OrchestratorExplainSectionChoice);
     }
 
     // ---------------------------------------------------------------- fixture
@@ -878,5 +883,239 @@ internal static class StudioAnalysisTests
             if (typeName == "AuthoringSession" && mutators.Contains(name, StringComparer.Ordinal)) offenders.Add(name);
         }
         Must(offenders.Count == 0, "AuthoringSession mutators referenced by Analysis: " + string.Join(",", offenders));
+    }
+
+    private static void GuidedCadEditCarriesLiveContextAndStationEtas()
+    {
+        const string liveCtx = "Wing: S = 800.0 cm2, span b = 800.0 mm, AR = 8.00, root chord = 128.0 mm, flat tip edge = 42.0 mm. Analysis: no current result.";
+        var admitted = new HashSet<string>(StringComparer.Ordinal) { "my-custom-surf-110" };
+        double[] stationEtas = [0.0, 0.45, 1.0];
+        var req = GuidedAssistantService.CadEdit(
+            "reshape the outer foil for tighter wave pocket turns",
+            "rev-studio-01",
+            admittedMySectionIds: admitted,
+            sharedContextText: liveCtx,
+            existingStationEtas: stationEtas);
+
+        var service = new AssistantService(
+            new AssistantServiceTests.InMemoryCredentialStore(),
+            new AssistantServiceTests.InMemorySettingsStore(AssistantSettings.CreateDefault()),
+            new ByokLlmTransport(),
+            KnowledgeRetriever.LoadEmbedded());
+        var offline = service.BuildOfflinePreview(
+            new AssistantPreviewRequest(req.Validation.Area, req.Validation.ProposalKind, "sys", req.UserPrompt,
+                ValidationContext: req.Validation, Features: AssistantFeatureSet.Guided),
+            AssistantSettings.CreateDefault());
+
+        string userWire = offline.Payload.UserPrompt;
+        Must(userWire.Contains("kind=\"validation-context\"", StringComparison.Ordinal), "Validation context block missing from wire user prompt");
+        Must(userWire.Contains("flat tip edge = 42.0 mm", StringComparison.Ordinal), "Live scalar wing context missing from CadEdit validation context");
+        Must(userWire.Contains("my-custom-surf-110", StringComparison.Ordinal), "Admitted MySection ID missing from CadEdit validation context");
+        Must(userWire.Contains("Existing station etas: 0, 0.45, 1", StringComparison.Ordinal), "Existing station etas missing from CadEdit validation context");
+
+        // HOLD-2 (SEC-3 / AI-03): PrepareAsync must scrub standalone Environment.UserName, MachineName, and DRC attributions in CanonicalWirePreview!
+        var creds = new AssistantServiceTests.InMemoryCredentialStore();
+        creds.WriteKey(AssistantProviderKind.Anthropic, "sk-ant-redaction-probe-key");
+        var store = new AssistantServiceTests.InMemorySettingsStore(AssistantSettings.CreateDefault());
+        AssistantServiceTests.SeedPassingLiveReceiptAsync(store).GetAwaiter().GetResult();
+        var liveReadyService = new AssistantService(creds, store, new ByokLlmTransport(new LoopbackOnlyHandler(), disposeHandler: true), KnowledgeRetriever.LoadEmbedded());
+        var guided = new GuidedAssistantService(liveReadyService);
+
+        string osUser = Environment.UserName;
+        const string drcAttr = "DrcReviewerJaneDoe";
+        string piiPrompt = $"reshape tip for {osUser} cleared by {drcAttr}";
+        var piiReq = GuidedAssistantService.CadEdit(piiPrompt, "rev-studio-01", admitted, liveCtx, stationEtas);
+        var prepared = guided.PrepareAsync(piiReq, RedactionContext.Empty with { DrcAttributions = [drcAttr] }).GetAwaiter().GetResult();
+        Must(prepared.Call is not null, $"Expected PrepareAsync allowed, got {prepared.Blocked?.Code}: {prepared.Blocked?.Message}");
+        string canonicalWire = prepared.Call!.Payload.CanonicalWirePreview;
+        if (osUser.Trim().Length >= 2)
+            Must(!canonicalWire.Contains(osUser, StringComparison.OrdinalIgnoreCase) && canonicalWire.Contains("[REDACTED_USER]", StringComparison.Ordinal),
+                "Standalone OS username was not redacted to [REDACTED_USER] in CanonicalWirePreview");
+        Must(!canonicalWire.Contains(drcAttr, StringComparison.Ordinal) && canonicalWire.Contains("[REDACTED_ATTRIBUTION]", StringComparison.Ordinal),
+            "DRC attribution was not redacted to [REDACTED_ATTRIBUTION] in CanonicalWirePreview");
+    }
+
+    private static void InitialBriefAiFirstDecompAndCandidateSynthesis()
+    {
+        const string userBrief = """
+            create a new foil for wingfoiling in free-ride (bump and jump) and wave-riding
+            - 90KG rider, 8kts to 20+ kts, cavitation ~30kts
+            - Limit span to under 950mm, AR > 8, Area 600-800 cm2
+            - Some candidate foils for inspiration: F4 foils Orca and Piranha, F-One foils Sk8, KT Halo and Solus
+            """;
+
+        // 1. HOLD-2: NotebookOrchestrator requests MUST stamp AssistantFeatureSet.Guided so a V2-only receipt is blocked
+        //    at BOTH PrepareDecompPreviewAsync AND ExecuteConsentedAsync (never slipping through on legacy Proposals).
+        var decompReq = CfdWorkbench.Analysis.Notebook.NotebookOrchestrator.BuildDecompRequest(userBrief, existingSession: null);
+        Must(decompReq.Features == AssistantFeatureSet.Guided,
+            $"Expected BuildDecompRequest.Features == AssistantFeatureSet.Guided, got {decompReq.Features}");
+
+        using var loopServer = LoopbackServer.Start(async ctx =>
+        {
+            string body;
+            using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                body = await reader.ReadToEndAsync();
+
+            if (body.Contains("requirement-decomp", StringComparison.Ordinal))
+            {
+                const string decompReply = """
+                    {
+                      "kind": "requirement-decomp",
+                      "foilReq": "foilreq \"1.0\" {\n  brief { discipline: wingfoil-freeride; skill: advanced; }\n  rider { mass: 90 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @defaulted; }\n  envelope {\n    max_span: <= 950 mm hard @stated;\n    target_ar: >= 8.0 soft(0.8) @stated;\n    target_area: ~ 760 cm2 soft(0.8) @stated;\n  }\n  reference \"F4 Orca\" { traits: [high-aspect-glide, pitch-stability]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  reference \"F-One Sk8\" { traits: [responsive-carve, ventilation-recovery]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  reference \"KT Halo\" { traits: [tight-turns, rail-to-rail]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  objectives {\n    takeoff_speed: <= 10.5 kn high @stated;\n    top_speed: >= 22.0 kn medium @stated;\n    cavitation_ceiling: >= 30.0 kn high @stated;\n  }\n}\n",
+                      "summary": "90 kg wingfoil freeride and wave brief with <= 950 mm hard span cap and conceptual inspiration traits.",
+                      "provenance": [
+                        { "fieldName": "rider.mass", "tag": "Stated", "valueDisplay": "90 kg", "reason": "User brief" },
+                        { "fieldName": "envelope.max_span", "tag": "Stated", "valueDisplay": "<= 950 mm", "reason": "User brief" },
+                        { "fieldName": "references", "tag": "Stated", "valueDisplay": "F4 Orca, F-One Sk8, KT Halo", "reason": "Conceptual inspiration only" }
+                      ]
+                    }
+                    """;
+                await LoopbackServer.WriteJsonAsync(ctx.Response, 200, LoopbackReply.AnthropicText(decompReply, 220, 180).Body);
+                return;
+            }
+
+            const string deltaReply = """
+                {
+                  "kind": "candidate-intent-delta",
+                  "spanMeters": 0.910,
+                  "areaSquareMeters": 0.0810,
+                  "taper": 0.36,
+                  "rootThicknessRatio": 0.118,
+                  "anhedralDeg": -4.0,
+                  "washoutDeg": -1.4,
+                  "sweepQuarterChordDeg": 4.5,
+                  "tipLeRadiusMm": 8.0,
+                  "tipTeRadiusMm": 5.0,
+                  "rootProfileId": "cfdw-surf-118",
+                  "tipProfileId": "cfdw-surf-105",
+                  "provenance": [
+                    { "fieldName": "spanMeters", "tag": "Inferred", "valueDisplay": "910 mm", "reason": "Under 950 mm hard span cap" },
+                    { "fieldName": "rootProfileId", "tag": "Inferred", "valueDisplay": "cfdw-surf-118", "reason": "Admitted GEN wave/freeride section" }
+                  ]
+                }
+                """;
+            await LoopbackServer.WriteJsonAsync(ctx.Response, 200, LoopbackReply.AnthropicText(deltaReply, 240, 150).Body);
+        });
+
+        var baseSettings = AssistantSettings.CreateDefault() with
+        {
+            ProviderKind = AssistantProviderKind.Anthropic,
+            EndpointUrl = loopServer.BaseUrl,
+            ModelId = "claude-studio-ai-first",
+            TimeoutSeconds = 15
+        };
+
+        var creds = new AssistantServiceTests.InMemoryCredentialStore();
+        creds.WriteKey(AssistantProviderKind.Anthropic, "sk-ant-studio-phase4-analysis-test");
+        var store = new AssistantServiceTests.InMemorySettingsStore(baseSettings);
+
+        // Seed a V2-only receipt first and verify NotebookOrchestrator refuses PrepareDecompPreviewAsync cleanly (AI-06 / HOLD-2)!
+        var v2Items = AssistantEvalSuite.GetSuiteDefinition()
+            .Where(d => AssistantEvalSuite.V2ItemIds.Contains(d.ItemId))
+            .Select(d => d.Reserved
+                ? new AssistantEvalItemResult(d.ItemId, d.Title, 0, 0, 0.0, d.Threshold, true, false)
+                : new AssistantEvalItemResult(d.ItemId, d.Title, d.Cases.Count, d.Cases.Count, 1.0, d.Threshold, false, true))
+            .ToArray();
+        var v2Receipt = AssistantEvalSuite.BuildReceipt(
+            baseSettings.ProviderKind, baseSettings.EndpointUrl, baseSettings.ModelId,
+            DateTimeOffset.UtcNow, v2Items, AssistantEvalMode.Live, "v2-only-studio", AssistantEvalThresholds.V2);
+        store.SaveSettingsAsync(baseSettings with { EvalReceipts = [v2Receipt] }).GetAwaiter().GetResult();
+
+        using var transport = new ByokLlmTransport();
+        var service = new AssistantService(creds, store, transport, KnowledgeRetriever.LoadEmbedded());
+        var orchestrator = new CfdWorkbench.Analysis.Notebook.NotebookOrchestrator(service);
+
+        var blockedByV2 = orchestrator.PrepareDecompPreviewAsync(userBrief).GetAwaiter().GetResult();
+        Must(!blockedByV2.Allowed && blockedByV2.BlockKind == AssistantGateBlockKind.UnevaluatedModel,
+            $"V2-only receipt MUST block NotebookOrchestrator.PrepareDecompPreviewAsync under AssistantFeatureSet.Guided, got Allowed={blockedByV2.Allowed}");
+
+        // Now mint V3 passing receipt and verify Consent A -> Consent B fences untrusted brief, preserves conceptual references, and materializes Certified FoilDSL 4.3!
+        AssistantServiceTests.SeedPassingLiveReceiptAsync(store).GetAwaiter().GetResult();
+
+        var prepA = orchestrator.PrepareDecompPreviewAsync(userBrief).GetAwaiter().GetResult();
+        Must(prepA.Allowed && prepA.Prepared is not null, $"Expected Consent A allowed on V3 receipt, got {prepA.BlockCode}: {prepA.Message}");
+        Must(prepA.Prepared!.Payload.UserPrompt.Contains("<<<CFDW_QUOTED_DATA", StringComparison.Ordinal) &&
+             prepA.Prepared.Payload.UserPrompt.Contains("F4 foils Orca", StringComparison.Ordinal),
+            "Untrusted user brief and inspiration references must be fenced inside <<<CFDW_QUOTED_DATA");
+
+        var decompOut = orchestrator.ExecuteDecompAsync(
+            prepA.Prepared,
+            prepA.Prepared.Payload.PayloadSha256,
+            rawUserPromptForTurn: userBrief).GetAwaiter().GetResult();
+        Must(decompOut.Succeeded && decompOut.Document is not null && decompOut.RequirementVersion is not null,
+            $"ExecuteDecompAsync failed: {decompOut.ErrorCode} {decompOut.ErrorMessage}");
+        Equal(3, decompOut.Document!.References.Count, "All 3 conceptual inspiration references preserved in FoilReq");
+        Must(decompOut.Document.References.All(r => r.Policy == CfdWorkbench.Core.Notebook.FoilReqDocument.ConceptualReferencePolicy),
+            "All references must enforce policy: conceptual-only-no-proprietary-geometry");
+
+        var prepB = orchestrator.PrepareCandidateDeltaPreviewAsync(decompOut.Document, userBrief).GetAwaiter().GetResult();
+        Must(prepB.Allowed && prepB.Prepared is not null && prepB.Prepared.Features == AssistantFeatureSet.Guided,
+            "Expected Consent B allowed with Features == AssistantFeatureSet.Guided");
+        Must(prepB.Prepared!.Payload.PayloadSha256 != prepA.Prepared.Payload.PayloadSha256,
+            "Consent A and Consent B must carry distinct byte-exact SHA-256 payload hashes (AI-04)");
+
+        var candOut = orchestrator.ExecuteCandidateSynthesisAsync(
+            prepB.Prepared,
+            prepB.Prepared.Payload.PayloadSha256,
+            decompOut.Document,
+            decompOut.RequirementVersion!.ReqVersionId).GetAwaiter().GetResult();
+        Must(candOut.Succeeded && candOut.Candidate is { GeometryStatus: "Certified" },
+            $"Expected Certified candidate synthesis, got {candOut.ErrorCode}: {candOut.ErrorMessage}");
+
+        byte[] dslBytes = CfdWorkbench.Core.Notebook.NotebookRecords.MaterializeCandidateDsl(candOut.Candidate!.Delta, "Studio AI Candidate");
+        string dslText = Encoding.UTF8.GetString(dslBytes);
+        Must(dslText.Contains("foildsl \"4.3\"", StringComparison.Ordinal) && dslText.Contains("corners {", StringComparison.Ordinal),
+            "Synthesized candidate must materialize FoilDSL 4.3 rounded-tip geometry without raw coordinates");
+    }
+
+    private static void OrchestratorExplainSectionChoice()
+    {
+        var foilBytes = Foil();
+        var req = FoilReq();
+        var localEval = Local();
+
+        var report = StudioExplainBuilder.BuildFromBytes(foilBytes, "the foil section choice", req, "r1");
+        Must(report.Focus == StudioExplainFocus.Section && report.Stations.Count >= 2,
+            $"Expected Section focus with >=2 stations, got {report.Focus} ({report.Stations.Count} stations)");
+
+        var ledger = StudioOrchestrator.BuildExplainLedger(report, localEval);
+        var rootTc = ledger.First(f => f.Name == "root thickness ratio (%)");
+        string groundedProse = string.Create(
+            CultureInfo.InvariantCulture,
+            $"Section {report.Stations[0].Designation} ({report.Stations[0].ProfileId}) uses {rootTc.Value:0.0} % root thickness to balance low-end wave lift against cavitation suction peaks.");
+        string inventedNumeralProse = string.Create(
+            CultureInfo.InvariantCulture,
+            $"Section {report.Stations[0].Designation} has {rootTc.Value:0.0} % thickness and cavitates at 53.9 kn.");
+
+        using var rig = StartByok("sk-ant-explain-loopback-001",
+            LoopbackReply.AnthropicText(QaJson(groundedProse)),
+            LoopbackReply.AnthropicText(QaJson(inventedNumeralProse)));
+
+        var prep1 = rig.Orchestrator.PrepareExplainAsync(report, ledger).GetAwaiter().GetResult();
+        Equal(0, rig.Server.RequestCount, "PrepareExplainAsync sends 0 pre-consent HTTP requests (AI-04)");
+        Must(prep1.Final is null && prep1.Guided?.Call is not null, "Expected prepared ContextualQa call");
+        string previewWire = prep1.Guided!.Call!.Payload.UserPrompt;
+        Must(previewWire.Contains(report.Stations[0].ProfileId, StringComparison.Ordinal) &&
+             previewWire.Contains("the foil section choice", StringComparison.Ordinal),
+            "Prepared wire payload must include active section profile ID and user topic");
+        // COMMIT-04: verify zero raw coordinate pairs (e.g. '1.000000 0.000000') in wire prompt.
+        Must(!System.Text.RegularExpressions.Regex.IsMatch(previewWire, @"\b0\.\d{5,}\s+[-+]?0\.\d{5,}\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant),
+            "COMMIT-04: /explain wire payload must never transmit raw airfoil coordinate tables");
+
+        var reply1 = rig.Orchestrator.SendExplainAsync(prep1, prep1.Guided.Call.Payload.PayloadSha256).GetAwaiter().GetResult();
+        Equal(1, rig.Server.RequestCount, "SendExplainAsync transmits exactly 1 consented HTTP request");
+        Equal("assistant", reply1.Mode, $"Expected grounded section explanation to pass, got {reply1.Mode} ({reply1.ErrorCode} {reply1.CopyViolation})");
+        Equal(groundedProse, reply1.Text);
+
+        var prep2 = rig.Orchestrator.PrepareExplainAsync(report, ledger).GetAwaiter().GetResult();
+        var reply2 = rig.Orchestrator.SendExplainAsync(prep2, prep2.Guided!.Call!.Payload.PayloadSha256).GetAwaiter().GetResult();
+        Equal("withheld", reply2.Mode, "Invented numeral 53.9 in /explain reply must be withheld (AI-03)");
+        Must(reply2.UngroundedNumerals.Contains("53.9") && !reply2.Text.Contains("53.9", StringComparison.Ordinal),
+            "Withheld /explain reply must fall back to deterministic report without leaking 53.9");
+
+        var offlineOrch = new StudioOrchestrator();
+        var offlinePrep = offlineOrch.PrepareExplainAsync(report, ledger).GetAwaiter().GetResult();
+        Must(offlinePrep.Final is { Mode: "offline" } && offlinePrep.Final.Text == report.ExplanationText,
+            "Offline orchestrator must return deterministic section rationale with 0 network calls");
     }
 }

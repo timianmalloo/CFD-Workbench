@@ -29,6 +29,8 @@ internal static class EvalV3ReplayTests
             () => WeakReplayAsync().GetAwaiter().GetResult());
         Check("EvalV3Replay_RecordedOriginNeedsProviderModelDateAndMatchingRawHash", PinnedOrigins);
         Check("EvalV3CostPerTask_MeanMeasuredTokensForTheModel_NotRecordedWithoutUsage", CostPerTask);
+        Check("AssistantEval_Concurrency1Vs3ProducesIdenticalOrderAndHash_429BoundedRetryFailsClosed_AndPostEvalSettingsReload",
+            () => ConcurrencyProgressRateLimitAndReloadAsync().GetAwaiter().GetResult());
     }
 
     private static AssistantEvalCase[] SentCases() =>
@@ -191,6 +193,137 @@ internal static class EvalV3ReplayTests
         Equal("Cost per task: not recorded yet for model-a.", none.Describe(), "not-recorded text");
     }
 
+    private static async Task ConcurrencyProgressRateLimitAndReloadAsync()
+    {
+        var sent = SentCases();
+        int inFlight = 0, peakInFlight = 0;
+        var caseIndices = sent.Select((c, idx) => (c.CaseId, idx)).ToDictionary(x => x.CaseId, x => x.idx, StringComparer.Ordinal);
+
+        using var server = LoopbackServer.Start(async ctx =>
+        {
+            int cur = Interlocked.Increment(ref inFlight);
+            int prevPeak;
+            while (cur > (prevPeak = Volatile.Read(ref peakInFlight)))
+                Interlocked.CompareExchange(ref peakInFlight, cur, prevPeak);
+            try
+            {
+                string prompt = await ReadPromptAsync(ctx);
+                var match = sent.First(c => prompt.Contains(c.Prompt, StringComparison.Ordinal));
+                // Reverse delay so earlier cases take longer than adjacent cases under concurrency, forcing out-of-order completion.
+                int delayMs = (3 - (caseIndices[match.CaseId] % 3)) * 6;
+                await Task.Delay(delayMs);
+                await LoopbackServer.WriteJsonAsync(ctx.Response, 200, LoopbackReply.AnthropicText(match.ExpectedRawResponse).Body);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref inFlight);
+            }
+        });
+
+        var fixedTime = new DateTimeOffset(2026, 12, 13, 23, 30, 0, TimeSpan.Zero);
+        (AssistantService Svc, MemoryStore Store) NewFixedService()
+        {
+            var creds = new MemoryCredentials();
+            creds.WriteKey(AssistantProviderKind.Anthropic, ReplayKey);
+            var store = new MemoryStore(AssistantSettings.CreateDefault() with
+            {
+                ProviderKind = AssistantProviderKind.Anthropic,
+                EndpointUrl = server.BaseUrl,
+                ModelId = "claude-concurrency-test",
+                TimeoutSeconds = 10
+            });
+            var transport = new ByokLlmTransport(new LoopbackOnlyHandler(), disposeHandler: true);
+            return (new AssistantService(creds, store, transport, KnowledgeRetriever.LoadEmbedded(), clock: () => fixedTime), store);
+        }
+
+        var (svc1, store1) = NewFixedService();
+        var progress1 = new List<AssistantEvalProgress>();
+        var syncProgress1 = new SynchronousProgress(progress1);
+        var run1 = await svc1.RunEvaluationAsync(liveWire: true, targetModelId: null, progress: syncProgress1, maxConcurrentCases: 1);
+
+        Volatile.Write(ref peakInFlight, 0);
+        var (svc3, store3) = NewFixedService();
+        var progress3 = new List<AssistantEvalProgress>();
+        bool mutatedMidRun = false;
+        var syncProgress3 = new SynchronousProgress(progress3, onReport: p =>
+        {
+            if (!mutatedMidRun && p.CompletedLiveRequests >= 5)
+            {
+                mutatedMidRun = true;
+                // Simulate operator saving DailyRequestCap + ShowContextualTooltips while eval runs in background (HOLD-4).
+                store3.SaveSettingsAsync(store3.Current with { DailyRequestCap = 175, ShowContextualTooltips = false }).GetAwaiter().GetResult();
+            }
+        });
+        var run3 = await svc3.RunEvaluationAsync(liveWire: true, targetModelId: null, progress: syncProgress3, maxConcurrentCases: 3);
+
+        Equal(true, Volatile.Read(ref peakInFlight) >= 2, $"maxConcurrentCases=3 must run >=2 concurrent requests (peak={peakInFlight})");
+        Equal(true, progress1.Count >= AssistantEvalSuite.LiveRequestCount, $"progress must emit per live sample (count={progress1.Count})");
+        Equal(true, progress3.Count >= AssistantEvalSuite.LiveRequestCount, $"concurrent progress must emit per live sample (count={progress3.Count})");
+        Equal(175, store3.Current.DailyRequestCap, "post-eval save must reload fresh settings and preserve mid-run DailyRequestCap");
+        Equal(false, store3.Current.ShowContextualTooltips, "post-eval save must preserve mid-run ShowContextualTooltips");
+        Equal(0, store3.AuditCount, "eval requests must not append to assistant-audit.jsonl or consume DailyRequestCap");
+
+        // Exact deterministic item & case order + canonical receipt hash parity (with DurationMs normalized).
+        Equal(string.Join("|", run1.Receipt.Items.Select(i => i.ItemId)),
+            string.Join("|", run3.Receipt.Items.Select(i => i.ItemId)), "item order identical under concurrency 1 vs 3");
+        Equal(string.Join("|", run1.Receipt.CaseResults!.Select(c => c.CaseId)),
+            string.Join("|", run3.Receipt.CaseResults!.Select(c => c.CaseId)), "case order identical under concurrency 1 vs 3");
+
+        var norm1 = AssistantEvalSuite.BuildReceipt(
+            run1.Receipt.ProviderKind, run1.Receipt.EndpointOrigin, run1.Receipt.ModelId, fixedTime,
+            run1.Receipt.Items, AssistantEvalMode.Live, receiptId: "fixed-id",
+            caseResults: run1.Receipt.CaseResults!.Select(c => c with { DurationMs = 10 }).ToArray());
+        var norm3 = AssistantEvalSuite.BuildReceipt(
+            run3.Receipt.ProviderKind, run3.Receipt.EndpointOrigin, run3.Receipt.ModelId, fixedTime,
+            run3.Receipt.Items, AssistantEvalMode.Live, receiptId: "fixed-id",
+            caseResults: run3.Receipt.CaseResults!.Select(c => c with { DurationMs = 10 }).ToArray());
+        Equal(norm1.ContentHash, norm3.ContentHash, "normalized ContentHash identical under concurrency 1 vs 3");
+
+        // HTTP 429 bounded retry (GO6: MaxTransientRateLimitRetries = 2): 2 x 429 succeeds, 3 x 429 fails closed as TransportError.
+        async Task<AssistantEvalRunResult> RunWith429CountAsync(int rateLimitFailures)
+        {
+            int remaining429 = rateLimitFailures;
+            using var rlServer = LoopbackServer.Start(async ctx =>
+            {
+                string prompt = await ReadPromptAsync(ctx);
+                if (Interlocked.Decrement(ref remaining429) >= 0)
+                {
+                    await LoopbackServer.WriteJsonAsync(
+                        ctx.Response,
+                        429,
+                        """{"error":{"type":"rate_limit_error","message":"Rate limited"}}""",
+                        new Dictionary<string, string> { ["Retry-After"] = "1" });
+                    return;
+                }
+                var match = sent.First(c => prompt.Contains(c.Prompt, StringComparison.Ordinal));
+                await LoopbackServer.WriteJsonAsync(ctx.Response, 200, LoopbackReply.AnthropicText(match.ExpectedRawResponse).Body);
+            });
+            var (rlSvc, _) = Service(rlServer.BaseUrl);
+            return await rlSvc.RunEvaluationAsync(liveWire: true, targetModelId: null, progress: null, maxConcurrentCases: 1);
+        }
+
+        var within429Cap = await RunWith429CountAsync(2);
+        Equal(true, within429Cap.Eligibility.ProposalsEnabled && within429Cap.Eligibility.GuidedEnabled,
+            "2 transient HTTP 429s within MaxTransientRateLimitRetries=2 must recover and pass");
+
+        var exhausted429 = await RunWith429CountAsync(3);
+        Equal(false, exhausted429.Eligibility.ProposalsEnabled || exhausted429.Eligibility.GuidedEnabled,
+            "3 HTTP 429s exceeding MaxTransientRateLimitRetries=2 must fail closed");
+        Equal(true, exhausted429.Eligibility.HasTransportError, "exhausted HTTP 429 must classify as TransportError");
+        Equal(true, exhausted429.Eligibility.TransportErrorCodes?.Contains("ASSISTANT-RATE-LIMITED") == true,
+            "exhausted HTTP 429 must carry ASSISTANT-RATE-LIMITED");
+    }
+
+    private sealed class SynchronousProgress(List<AssistantEvalProgress> sink, Action<AssistantEvalProgress>? onReport = null)
+        : IProgress<AssistantEvalProgress>
+    {
+        public void Report(AssistantEvalProgress value)
+        {
+            lock (sink) sink.Add(value);
+            onReport?.Invoke(value);
+        }
+    }
+
     /// <summary>One pinned reply set (tests/fixtures/assistant-replies). Every case records its origin: <c>authored</c> for a reply
     /// written by hand, or <c>recorded</c> with the provider, model, date and the SHA-256 of the raw reply.</summary>
     private sealed record PinnedReplySet(IReadOnlyList<PinnedCase> Cases)
@@ -258,7 +391,12 @@ internal static class EvalV3ReplayTests
             Current = settings;
             return Task.FromResult(new AssistantSettingsSaveResult(true, "saved", null, null));
         }
-        public Task<bool> AppendAuditEntryAsync(AssistantAuditEntry entry, CancellationToken ct = default) => Task.FromResult(true);
+        public int AuditCount { get; private set; }
+        public Task<bool> AppendAuditEntryAsync(AssistantAuditEntry entry, CancellationToken ct = default)
+        {
+            AuditCount++;
+            return Task.FromResult(true);
+        }
         public Task<IReadOnlyList<AssistantAuditEntry>> ReadAuditEntriesAsync(int maxEntries = 200, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<AssistantAuditEntry>>([]);
         public Task<int> CountDailyRequestsUtcAsync(DateOnly utcDate, CancellationToken ct = default) => Task.FromResult(0);

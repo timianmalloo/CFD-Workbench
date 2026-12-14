@@ -56,6 +56,7 @@ public static class GuidedAssistantValidators
         ["SetDrivingDimension"] = ["op", "dimension", "targetValue", "unit", "holdPolicy"],
         ["TuneSectionProfile"] = ["op", "profileId", "etaStart", "etaEnd", "holdSpanAndAr"],
         ["AdjustRailSweep"] = ["op", "rail", "sweepDeltaDeg", "straightenFactor"],
+        ["SetChordDimension"] = ["op", "chord", "targetMm"],
     };
 
     /// <summary>
@@ -105,6 +106,14 @@ public static class GuidedAssistantValidators
             }
             case "SetDrivingDimension":
                 return TryParseDrivingDimension(item, none, out op, out reason, out message);
+            case "SetChordDimension":
+            {
+                if (!TryEnum(item, "chord", ["root-chord", "tip-chord"], out string chord, out reason, out message)) return false;
+                if (!Bounded(item, "targetMm", 5, 2000, out double targetMm, out reason, out message)) return false;
+                double si = double.Parse((targetMm * 1e-3).ToString("G12", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture);
+                op = none with { Kind = GeometryEditOpKind.SetChordDimension, ChordKind = chord, TargetValue = si, Unit = "m" };
+                return true;
+            }
             case "TuneSectionProfile":
             {
                 if (!AssistantValidators.TryGetRequiredString(item, "profileId", out string profileId) ||

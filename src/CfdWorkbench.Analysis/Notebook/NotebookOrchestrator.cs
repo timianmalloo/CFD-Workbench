@@ -458,7 +458,8 @@ public sealed class NotebookOrchestrator
             UserPrompt: trustedDirective,
             Excerpts: excerpts,
             KnowledgeQuery: knowledgeQuery,
-            ValidationContext: validationContext);
+            ValidationContext: validationContext,
+            Features: AssistantFeatureSet.Guided);
 
     /// <summary>The validation input of a decomposition turn; the preview sends it to the model, the execute checks against it.</summary>
     public static AssistantValidationInput DecompValidationInput() => new(

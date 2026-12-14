@@ -184,7 +184,8 @@ public sealed record AssistantValidationInput(
     IReadOnlyDictionary<string, string>? MySectionDatSnapshots = null,
     double? HardMaxSpanMeters = null,
     // FR-038's CFD step (Ruling 311 Q9 lifted for it): the reply proposes the guided loop's one-point 2D-section check.
-    bool GuidedSectionCfdCheck = false);
+    bool GuidedSectionCfdCheck = false,
+    IReadOnlyDictionary<string, IReadOnlyList<double>>? MovableChannelEtas = null);
 
 public sealed record AssistantResponseValidation(
     AssistantVerdict Verdict,

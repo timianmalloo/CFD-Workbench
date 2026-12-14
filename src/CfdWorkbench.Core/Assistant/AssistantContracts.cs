@@ -52,7 +52,9 @@ public enum GeometryEditOpKind
     /// <summary>A catalog section over an eta range (<see cref="GeometryEditOp.ProfileId"/>, <see cref="GeometryEditOp.EtaStart"/>..<see cref="GeometryEditOp.EtaEnd"/>).</summary>
     TuneSectionProfile,
     /// <summary>A rail's sweep and straightness (<see cref="GeometryEditOp.Rail"/>, <see cref="GeometryEditOp.SweepDeltaDeg"/>).</summary>
-    AdjustRailSweep
+    AdjustRailSweep,
+    /// <summary>Root chord or flat tip chord (<see cref="GeometryEditOp.ChordKind"/>: <c>root-chord</c> or <c>tip-chord</c>, <see cref="GeometryEditOp.TargetValue"/> in metres).</summary>
+    SetChordDimension
 }
 
 /// <summary>One typed geometry edit. Each kind reads only its own fields; the rest stay null. Lengths are in the unit the field
@@ -79,7 +81,8 @@ public sealed record GeometryEditOp(
     double? EtaEnd = null,
     bool? HoldSpanAndAr = null,
     double? SweepDeltaDeg = null,
-    double? StraightenFactor = null);
+    double? StraightenFactor = null,
+    string? ChordKind = null);
 
 public sealed record GeometryEditDraftSpec(
     string ProposalId,

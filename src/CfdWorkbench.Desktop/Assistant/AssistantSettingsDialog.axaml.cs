@@ -1,4 +1,5 @@
 using System.Globalization;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Threading;
@@ -15,9 +16,15 @@ namespace CfdWorkbench.Desktop.Assistant;
 /// </summary>
 public partial class AssistantSettingsDialog : Window
 {
+    private const double TwoColumnBreakpointDip = 980.0;
+    private const double LargeScaleFontThreshold = 22.0;
+
     private readonly AssistantRuntimeHub hub;
-    private CancellationTokenSource? activeEvalCts;
     private bool syncing;
+    private bool inspectFastModel;
+    private bool hubSubscribed;
+    private bool initialBoundsApplied;
+    private bool? isTwoColumnMode;
 
     public AssistantSettingsDialog()
         : this(new AssistantRuntimeHub())
@@ -65,25 +72,156 @@ public partial class AssistantSettingsDialog : Window
         RunEvalButton.Click += async (_, _) => await RunEvaluationNowAsync();
         RunFastEvalButton.Click += async (_, _) => await RunFastEvaluationNowAsync();
         CancelEvalButton.Click += (_, _) => CancelEvaluation();
-        CloseButton.Click += (_, _) =>
+        InspectPrimaryModelButton.Click += (_, _) =>
         {
-            CancelEvaluation();
-            Close();
+            inspectFastModel = false;
+            RenderCurrentFormEligibility();
         };
+        InspectFastModelButton.Click += (_, _) =>
+        {
+            inspectFastModel = true;
+            RenderCurrentFormEligibility();
+        };
+        CloseButton.Click += (_, _) => Close();
 
         ProviderPicker.SelectionChanged += (_, _) => OnProviderChanged();
         EndpointUrlBox.TextChanged += (_, _) => OnModelOrEndpointEdited();
         ModelIdBox.TextChanged += (_, _) => OnModelOrEndpointEdited();
         OptionalFastModelIdBox.TextChanged += (_, _) => OnModelOrEndpointEdited();
 
+        SubscribeHub();
+        SizeChanged += (_, _) => UpdateResponsiveColumns();
         Opened += (_, _) =>
         {
-            MaxHeight = DialogChrome.BoundedMaxHeight(Owner as Window);
+            SubscribeHub();
+            if (!initialBoundsApplied)
+            {
+                initialBoundsApplied = true;
+                ApplyInitialBounds(Owner as Window);
+            }
+            UpdateResponsiveColumns();
             _ = RefreshFromStoreAsync();
         };
-        Closed += (_, _) => CancelEvaluation();
+        Closed += (_, _) => UnsubscribeHub();
 
         BindSettings(hub.CurrentSettings, hub.Eligibility, hub.DailyRequestsUsedUtc);
+        UpdateResponsiveColumns();
+    }
+
+    private void ApplyInitialBounds(Window? owner)
+    {
+        double minW = MinWidth > 0 ? MinWidth : 560.0;
+        double minH = MinHeight > 0 ? MinHeight : 380.0;
+
+        if (owner is { Bounds.Width: > 0, Bounds.Height: > 0 })
+        {
+            double availW = Math.Max(280.0, owner.Bounds.Width - 48.0);
+            double availH = Math.Max(240.0, owner.Bounds.Height - 48.0);
+            if (availW < minW) MinWidth = availW;
+            if (availH < minH) MinHeight = availH;
+
+            Width = Math.Clamp(Math.Round(owner.Bounds.Width * 0.86), MinWidth, Math.Min(1240.0, availW));
+            Height = Math.Clamp(Math.Round(owner.Bounds.Height * 0.88), MinHeight, Math.Min(980.0, availH));
+
+            if (WindowStartupLocation == WindowStartupLocation.CenterOwner)
+            {
+                double scale = DesktopScaling > 0 ? DesktopScaling : 1.0;
+                int dx = (int)Math.Round(((owner.Bounds.Width - Width) * 0.5) * scale);
+                int dy = (int)Math.Round(((owner.Bounds.Height - Height) * 0.5) * scale);
+                Position = new PixelPoint(
+                    Math.Max(0, owner.Position.X + dx),
+                    Math.Max(0, owner.Position.Y + dy));
+            }
+            return;
+        }
+
+        if (Screens?.Primary is { WorkingArea: var work } && work.Width > 0 && work.Height > 0)
+        {
+            double scale = DesktopScaling > 0 ? DesktopScaling : 1.0;
+            double screenDipW = work.Width / scale;
+            double screenDipH = work.Height / scale;
+            double availW = Math.Max(minW, screenDipW - 64.0);
+            double availH = Math.Max(minH, screenDipH - 64.0);
+            Width = Math.Clamp(Math.Round(screenDipW * 0.72), minW, Math.Min(1200.0, availW));
+            Height = Math.Clamp(Math.Round(screenDipH * 0.82), minH, Math.Min(960.0, availH));
+        }
+    }
+
+    private void UpdateResponsiveColumns()
+    {
+        double effectiveWidth = ClientSize.Width > 0 ? ClientSize.Width : Width;
+        bool wantTwoColumns = effectiveWidth >= TwoColumnBreakpointDip && FontSize < LargeScaleFontThreshold;
+        if (isTwoColumnMode == wantTwoColumns)
+            return;
+
+        isTwoColumnMode = wantTwoColumns;
+        if (wantTwoColumns)
+        {
+            SettingsColumnsGrid.ColumnDefinitions = new ColumnDefinitions("11*,13*");
+            SettingsColumnsGrid.RowDefinitions = new RowDefinitions("Auto");
+            Grid.SetRow(ConfigColumnPanel, 0);
+            Grid.SetColumn(ConfigColumnPanel, 0);
+            Grid.SetRow(EvalAndAuditColumnPanel, 0);
+            Grid.SetColumn(EvalAndAuditColumnPanel, 1);
+        }
+        else
+        {
+            SettingsColumnsGrid.ColumnDefinitions = new ColumnDefinitions("*");
+            SettingsColumnsGrid.RowDefinitions = new RowDefinitions("Auto,Auto");
+            Grid.SetRow(ConfigColumnPanel, 0);
+            Grid.SetColumn(ConfigColumnPanel, 0);
+            Grid.SetRow(EvalAndAuditColumnPanel, 1);
+            Grid.SetColumn(EvalAndAuditColumnPanel, 0);
+        }
+    }
+
+    private void SubscribeHub()
+    {
+        if (hubSubscribed) return;
+        hubSubscribed = true;
+        hub.EvalProgressChanged += OnHubEvalProgressChanged;
+        hub.StateChanged += OnHubStateChanged;
+    }
+
+    private void UnsubscribeHub()
+    {
+        if (!hubSubscribed) return;
+        hubSubscribed = false;
+        hub.EvalProgressChanged -= OnHubEvalProgressChanged;
+        hub.StateChanged -= OnHubStateChanged;
+    }
+
+    private void OnHubEvalProgressChanged(AssistantEvalProgress? progress)
+    {
+        Dispatcher.UIThread.Post(async () =>
+        {
+            if (!hubSubscribed) return;
+            if (progress is null)
+            {
+                var audit = await hub.ReadAuditEntriesAsync(50);
+                if (!hubSubscribed) return;
+                BindSettings(hub.CurrentSettings, hub.Eligibility, hub.DailyRequestsUsedUtc);
+                RenderAudit(audit);
+                if (!string.IsNullOrWhiteSpace(hub.LastEvalSaveError))
+                    ShowEvalFeedback(hub.LastEvalSaveError, isError: true);
+                else if (!string.IsNullOrWhiteSpace(hub.LastEvalOutcomeNotice))
+                    ShowEvalFeedback(hub.LastEvalOutcomeNotice, isError: false);
+            }
+            else
+            {
+                RenderEligibility(hub.CurrentSettings, hub.Eligibility);
+            }
+        });
+    }
+
+    private void OnHubStateChanged()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!hubSubscribed) return;
+            UpdateCredentialChrome();
+            DailyUsageText.Text = AssistantCopy.DailyUsageSummary(hub.DailyRequestsUsedUtc, hub.CurrentSettings.DailyRequestCap);
+        });
     }
 
     /// <summary>
@@ -92,14 +230,21 @@ public partial class AssistantSettingsDialog : Window
     /// </summary>
     public bool UseLiveWireEval { get; set; } = true;
 
-    public void CancelEvaluation()
-    {
-        try { activeEvalCts?.Cancel(); }
-        catch (ObjectDisposedException) { }
-    }
+    public void CancelEvaluation() => hub.CancelActiveEvaluation();
 
     public async Task RefreshFromStoreAsync()
     {
+        if (hub.IsEvaluationRunning || !string.IsNullOrWhiteSpace(hub.LastEvalSaveError))
+        {
+            var currentAudit = await hub.ReadAuditEntriesAsync(50);
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                BindSettings(hub.CurrentSettings, hub.Eligibility, hub.DailyRequestsUsedUtc);
+                RenderAudit(currentAudit);
+            });
+            return;
+        }
+
         var status = await hub.RefreshStatusAsync();
         var audit = await hub.ReadAuditEntriesAsync(50);
         await Dispatcher.UIThread.InvokeAsync(() =>
@@ -148,57 +293,96 @@ public partial class AssistantSettingsDialog : Window
 
     private async Task<AssistantEvalRunResult?> RunEvaluationForTargetAsync(string? targetModelId, CancellationToken ct)
     {
-        if (activeEvalCts is not null)
-            return null;
+        if (hub.IsEvaluationRunning)
+            return await (hub.ActiveEvaluationTask ?? Task.FromResult<AssistantEvalRunResult?>(null));
 
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        activeEvalCts = linkedCts;
-        RunEvalButton.IsEnabled = false;
-        RunFastEvalButton.IsEnabled = false;
-        CancelEvalButton.IsVisible = true;
-        CancelEvalButton.IsEnabled = true;
-        EvalBusyBanner.IsVisible = true;
-        EvalBusyStatusText.Text = string.IsNullOrWhiteSpace(targetModelId)
-            ? AssistantCopy.RunningEvaluationStatus
-            : $"Running evaluation on {targetModelId}…";
+        string? normalizedFast = NormalizeOptionalModelId(OptionalFastModelIdBox.Text);
+        inspectFastModel = !string.IsNullOrWhiteSpace(targetModelId) &&
+            string.Equals(targetModelId.Trim(), normalizedFast, StringComparison.Ordinal);
+        ClearEvalFeedback();
+
         try
         {
             if (TryBuildCandidateSettings(out var candidate, out _))
             {
-                await hub.SaveSettingsAsync(candidate!, linkedCts.Token);
+                var saveBeforeRun = await hub.SaveSettingsAsync(candidate!, ct);
+                if (!saveBeforeRun.Succeeded)
+                {
+                    ShowEvalFeedback(saveBeforeRun.Message ?? "Failed to save settings before evaluation.", isError: true);
+                }
             }
 
             if (UseLiveWireEval && !hub.HasApiKey)
             {
-                SettingsFeedbackText.Text = AssistantCopy.LiveEvaluationNeedsKeyNotice;
-                SettingsFeedbackText.IsVisible = true;
+                ShowEvalFeedback(AssistantCopy.LiveEvaluationNeedsKeyNotice, isError: true);
                 return null;
             }
 
-            var res = await hub.RunEvaluationAsync(liveWire: UseLiveWireEval, targetModelId: targetModelId, ct: linkedCts.Token);
-            var audit = await hub.ReadAuditEntriesAsync(50, linkedCts.Token);
+            string displayModel = string.IsNullOrWhiteSpace(targetModelId)
+                ? hub.CurrentSettings.ModelId
+                : targetModelId.Trim();
+            RunEvalButton.IsEnabled = false;
+            RunFastEvalButton.IsEnabled = false;
+            CancelEvalButton.IsVisible = true;
+            CancelEvalButton.IsEnabled = true;
+            EvalBusyBanner.IsVisible = true;
+            EvalBusyStatusText.Text = string.IsNullOrWhiteSpace(targetModelId)
+                ? AssistantCopy.RunningEvaluationStatus
+                : $"Running evaluation on {displayModel}…";
+
+            var res = await hub.StartOrJoinEvaluationAsync(liveWire: UseLiveWireEval, targetModelId: targetModelId, ct: ct);
+            if (!hubSubscribed)
+                return res;
+
+            if (res is null)
+            {
+                BindSettings(hub.CurrentSettings, hub.Eligibility, hub.DailyRequestsUsedUtc);
+                ShowEvalFeedback(hub.LastEvalOutcomeNotice ?? AssistantCopy.EvaluationCancelledNotice, isError: false);
+                return null;
+            }
+
+            var audit = await hub.ReadAuditEntriesAsync(50, ct);
             BindSettings(hub.CurrentSettings, hub.Eligibility, hub.DailyRequestsUsedUtc);
             RenderAudit(audit);
-            if (!res.LiveWire)
+            if (!res.SaveResult.Succeeded)
             {
-                SettingsFeedbackText.Text = AssistantCopy.OfflineSelfTestNotice;
-                SettingsFeedbackText.IsVisible = true;
+                ShowEvalFeedback(
+                    hub.LastEvalSaveError ?? res.SaveResult.Message ?? "Failed to save evaluation receipt.",
+                    isError: true);
+            }
+            else if (!res.LiveWire)
+            {
+                ShowEvalFeedback(AssistantCopy.OfflineSelfTestNotice, isError: false);
             }
             return res;
         }
         catch (OperationCanceledException)
         {
-            SettingsFeedbackText.Text = AssistantCopy.EvaluationCancelledNotice;
-            SettingsFeedbackText.IsVisible = true;
+            if (hubSubscribed)
+            {
+                BindSettings(hub.CurrentSettings, hub.Eligibility, hub.DailyRequestsUsedUtc);
+                ShowEvalFeedback(AssistantCopy.EvaluationCancelledNotice, isError: false);
+            }
+            return null;
+        }
+        catch (Exception ex)
+        {
+            if (hubSubscribed)
+            {
+                BindSettings(hub.CurrentSettings, hub.Eligibility, hub.DailyRequestsUsedUtc);
+                ShowEvalFeedback(ex.Message, isError: true);
+            }
             return null;
         }
         finally
         {
-            activeEvalCts = null;
-            EvalBusyBanner.IsVisible = false;
-            CancelEvalButton.IsVisible = false;
-            RunEvalButton.IsEnabled = true;
-            RunFastEvalButton.IsEnabled = !string.IsNullOrWhiteSpace(OptionalFastModelIdBox.Text);
+            if (hubSubscribed && !hub.IsEvaluationRunning)
+            {
+                EvalBusyBanner.IsVisible = false;
+                CancelEvalButton.IsVisible = false;
+                RunEvalButton.IsEnabled = true;
+                RunFastEvalButton.IsEnabled = !string.IsNullOrWhiteSpace(OptionalFastModelIdBox.Text);
+            }
         }
     }
 
@@ -269,6 +453,12 @@ public partial class AssistantSettingsDialog : Window
 
         // AI-06: immediately evaluate eligibility for the edited provider/endpoint/model so any model change
         // immediately shows "Unevaluated on this model" before even closing Settings.
+        RenderCurrentFormEligibility();
+    }
+
+    private void RenderCurrentFormEligibility()
+    {
+        string endpoint = (EndpointUrlBox.Text ?? "").Trim();
         string? fastModelId = NormalizeOptionalModelId(OptionalFastModelIdBox.Text);
         var candidate = hub.CurrentSettings with
         {
@@ -322,44 +512,116 @@ public partial class AssistantSettingsDialog : Window
         SetAutomationState(RemoveKeyButton, hasKey ? null : "disabled");
     }
 
-    private void RenderEligibility(AssistantSettings settings, ModelEligibilityStatus eligibility)
+    private void RenderEligibility(AssistantSettings settings, ModelEligibilityStatus primaryEligibility)
     {
-        EvalStatusBadgeText.Text = eligibility.StatusLabel;
-        bool passed = eligibility.ProposalsEnabled && eligibility.MatchingReceipt is not null;
-        bool hasTransportErr = !passed && eligibility.HasTransportError;
-        bool failed = !passed && (hasTransportErr || eligibility.FailingItemIds.Count > 0);
-        EvalStatusBanner.Classes.Set("eval-pass", passed);
+        bool running = hub.IsEvaluationRunning;
+        bool hasFast = !string.IsNullOrWhiteSpace(settings.OptionalFastModelId);
+        if (!hasFast)
+            inspectFastModel = false;
+
+        RunEvalButton.IsEnabled = !running;
+        RunFastEvalButton.IsVisible = hasFast;
+        RunFastEvalButton.IsEnabled = hasFast && !running;
+        CancelEvalButton.IsVisible = running;
+        CancelEvalButton.IsEnabled = running;
+        EvalBusyBanner.IsVisible = running;
+
+        if (running)
+        {
+            EvalBusyStatusText.Text = hub.LatestEvalProgress is { } prog
+                ? AssistantCopy.FormatLiveEvalProgress(prog)
+                : string.IsNullOrWhiteSpace(hub.ActiveEvaluationModelId)
+                    ? AssistantCopy.RunningEvaluationStatus
+                    : $"Running evaluation on {hub.ActiveEvaluationModelId}…";
+        }
+
+        EvalTargetSelectorPanel.IsVisible = hasFast;
+        FastEvalStatusText.IsVisible = hasFast;
+        ModelEligibilityStatus? fastElig = null;
+        if (hasFast)
+        {
+            string fastId = settings.OptionalFastModelId!.Trim();
+            fastElig = AssistantEvalSuite.CheckModelEligibility(settings, settings.EvalReceipts, fastId);
+            FastEvalStatusText.Text = AssistantCopy.FormatFastModelStatus(fastId, fastElig);
+            InspectPrimaryModelButton.Content = AssistantCopy.InspectPrimaryModelTab(settings.ModelId);
+            InspectFastModelButton.Content = AssistantCopy.InspectFastModelTab(fastId);
+            InspectPrimaryModelButton.Classes.Set("primary", !inspectFastModel);
+            InspectFastModelButton.Classes.Set("primary", inspectFastModel);
+        }
+
+        string inspectedModelId = inspectFastModel && hasFast
+            ? settings.OptionalFastModelId!.Trim()
+            : settings.ModelId;
+        ModelEligibilityStatus eligibility = inspectFastModel && hasFast && fastElig is not null
+            ? fastElig
+            : primaryEligibility;
+
+        bool passedFull = eligibility.ProposalsEnabled && eligibility.GuidedEnabled && eligibility.MatchingReceipt is not null;
+        bool v2UpgradeOnly = eligibility.ProposalsEnabled && !eligibility.GuidedEnabled &&
+                             !eligibility.HasTransportError && eligibility.FailingItemIds.Count == 0 &&
+                             eligibility.MatchingReceipt is not null;
+        bool hasTransportErr = !passedFull && !v2UpgradeOnly && eligibility.HasTransportError;
+        bool failed = !passedFull && !v2UpgradeOnly && (hasTransportErr || eligibility.FailingItemIds.Count > 0);
+
+        EvalStatusBanner.Classes.Set("eval-pass", passedFull);
         EvalStatusBanner.Classes.Set("eval-fail", failed);
 
-        if (passed && eligibility.MatchingReceipt is { } receipt)
+        if (passedFull && eligibility.MatchingReceipt is { } receipt)
         {
+            EvalStatusBadgeText.Text = eligibility.StatusLabel;
             EvalStatusDetailText.Text = AssistantCopy.EvalPassedStatus(
                 receipt.ModelId, receipt.EvaluatedAtUtc, receipt.EvalThresholdsVersion);
         }
+        else if (v2UpgradeOnly && eligibility.MatchingReceipt is { } v2Receipt)
+        {
+            EvalStatusBadgeText.Text = AssistantCopy.EvalUpgradeNeededBadge;
+            EvalStatusDetailText.Text = AssistantCopy.EvalUpgradeNeededDetail(
+                v2Receipt.ModelId, v2Receipt.EvaluatedAtUtc);
+        }
         else if (hasTransportErr)
         {
+            EvalStatusBadgeText.Text = eligibility.StatusLabel;
             var codes = eligibility.TransportErrorCodes ?? [];
             string detail = AssistantCopy.EvalTransportErrorDetail(codes);
             if (codes.Contains("ASSISTANT-TIMEOUT", StringComparer.Ordinal))
                 detail = $"{detail} {AssistantCopy.EvalTimeoutRetryHint}";
             string caseSummary = AssistantCopy.FormatFailingCasesSummary(eligibility.FailingCases);
-            EvalStatusDetailText.Text = string.IsNullOrEmpty(caseSummary)
+            string combined = string.IsNullOrEmpty(caseSummary)
                 ? detail
                 : $"{detail} {AssistantCopy.EvalCaseFailureHeading}: {caseSummary}";
+            EvalStatusDetailText.Text = eligibility.ProposalsEnabled
+                ? $"{combined} {AssistantCopy.EvalV3FailedKeepV2ProposalsNote}"
+                : combined;
         }
         else if (failed)
         {
-            EvalStatusDetailText.Text = AssistantCopy.EvalFailedStatus(eligibility.FailingItemIds, eligibility.FailingCases);
+            EvalStatusBadgeText.Text = eligibility.StatusLabel;
+            string detail = AssistantCopy.EvalFailedStatus(eligibility.FailingItemIds, eligibility.FailingCases);
+            EvalStatusDetailText.Text = eligibility.ProposalsEnabled
+                ? $"{detail} {AssistantCopy.EvalV3FailedKeepV2ProposalsNote}"
+                : detail;
         }
         else
         {
+            EvalStatusBadgeText.Text = eligibility.StatusLabel;
             EvalStatusDetailText.Text = AssistantCopy.UnevaluatedDetail(AssistantEvalSuite.EvalThresholdsVersion);
         }
 
+        AssistantEvalProgress? liveForModel = running &&
+            hub.LatestEvalProgress is { } lp &&
+            string.Equals(lp.ModelId, inspectedModelId, StringComparison.Ordinal)
+                ? lp
+                : null;
+
         var rows = new List<EvalRowItem>();
         var suite = AssistantEvalSuite.GetSuiteDefinition();
-        var byId = eligibility.MatchingReceipt?.Items.ToDictionary(i => i.ItemId, StringComparer.Ordinal);
-        var failingCasesByItem = (eligibility.MatchingReceipt?.CaseResults ?? [])
+        var byId = liveForModel is not null
+            ? liveForModel.CompletedItems.Where(i => !i.Reserved).ToDictionary(i => i.ItemId, StringComparer.Ordinal)
+            : eligibility.MatchingReceipt?.Items.ToDictionary(i => i.ItemId, StringComparer.Ordinal);
+        var sourceCases = liveForModel is not null
+            ? liveForModel.CompletedCaseResults
+            : (eligibility.MatchingReceipt?.CaseResults ?? []);
+        var failingCasesByItem = sourceCases
             .Where(c => !c.Passed)
             .GroupBy(c => c.ItemId, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
@@ -384,6 +646,19 @@ public partial class AssistantSettingsDialog : Window
                     : null;
                 rows.Add(new EvalRowItem(res.ItemId, def.Title, score, status, IsReserved: false, HasRun: true, DiagnosticText: diag));
             }
+            else if (liveForModel is not null)
+            {
+                string threshold = string.Create(CultureInfo.InvariantCulture, $"threshold >= {def.Threshold * 100:0.#}%");
+                bool itemActive = string.Equals(liveForModel.ItemId, def.ItemId, StringComparison.Ordinal) ||
+                    liveForModel.CompletedCaseResults.Any(c => string.Equals(c.ItemId, def.ItemId, StringComparison.Ordinal));
+                string liveStatus = itemActive ? AssistantCopy.EvalItemRunningStatus : AssistantCopy.EvalItemQueuedStatus;
+                rows.Add(new EvalRowItem(def.ItemId, def.Title, threshold, liveStatus, IsReserved: false, HasRun: false));
+            }
+            else if (v2UpgradeOnly)
+            {
+                string threshold = string.Create(CultureInfo.InvariantCulture, $"threshold >= {def.Threshold * 100:0.#}%");
+                rows.Add(new EvalRowItem(def.ItemId, def.Title, threshold, AssistantCopy.EvalItemNeedsV3Status, IsReserved: false, HasRun: false));
+            }
             else
             {
                 string threshold = string.Create(CultureInfo.InvariantCulture, $"threshold >= {def.Threshold * 100:0.#}%");
@@ -391,18 +666,6 @@ public partial class AssistantSettingsDialog : Window
             }
         }
         EvalItemsList.ItemsSource = rows;
-
-        bool hasFast = !string.IsNullOrWhiteSpace(settings.OptionalFastModelId);
-        RunFastEvalButton.IsVisible = hasFast;
-        RunFastEvalButton.IsEnabled = hasFast && activeEvalCts is null;
-        FastEvalStatusText.IsVisible = hasFast;
-        if (hasFast)
-        {
-            var fastElig = AssistantEvalSuite.CheckModelEligibility(settings, settings.EvalReceipts, settings.OptionalFastModelId);
-            FastEvalStatusText.Text = fastElig.ProposalsEnabled && fastElig.MatchingReceipt is { } fr
-                ? $"Fast model ({fr.ModelId}): evaluation passed (thresholds v{fr.EvalThresholdsVersion})."
-                : $"Fast model ({settings.OptionalFastModelId}): {fastElig.StatusLabel} (run fast-model evaluation to enable).";
-        }
     }
 
     private void RenderAudit(IReadOnlyList<AssistantAuditEntry> entries)
@@ -535,6 +798,25 @@ public partial class AssistantSettingsDialog : Window
         ShowEndpointError(message);
         SettingsFeedbackText.Text = message;
         SettingsFeedbackText.IsVisible = true;
+    }
+
+    private void ShowEvalFeedback(string message, bool isError)
+    {
+        SettingsFeedbackText.Text = message;
+        SettingsFeedbackText.IsVisible = true;
+        EvalFeedbackText.Text = message;
+        EvalFeedbackText.IsVisible = true;
+        if (this.TryFindResource(isError ? "DangerBrush" : "InkBrush", ActualThemeVariant, out var brush) &&
+            brush is Avalonia.Media.IBrush resolved)
+        {
+            EvalFeedbackText.Foreground = resolved;
+        }
+    }
+
+    private void ClearEvalFeedback()
+    {
+        EvalFeedbackText.Text = "";
+        EvalFeedbackText.IsVisible = false;
     }
 
     private static void SetAutomationState(Control control, string? status)

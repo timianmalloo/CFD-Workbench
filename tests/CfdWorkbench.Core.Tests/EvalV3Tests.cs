@@ -1,4 +1,5 @@
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.SolverSetup;
 using static CfdWorkbench.Core.Tests.IdentityTests;
 
 namespace CfdWorkbench.Core.Tests;
@@ -19,6 +20,8 @@ internal static class EvalV3Tests
         Check("EvalV3_GuidedCadEdit_LegacyTipVerbRefusedWithTypedCode_CornerVerbsShown", GuidedCadEdit);
         Check("EvalV3_Sampling_FourOfFivePasses_ThreeOfFiveFails_TransportFailsClosed", Sampling);
         Check("EvalV3_ReceiptKinds_V3UnlocksGuided_V2KeepsProposals_UnknownUnlocksNothing", ReceiptKinds);
+        Check("EvalV3_PriorPassingV2DoesNotEclipseV3Diagnostics_AndGuidedEnabledEqualsGuidedReceiptGate", PriorV2DoesNotEclipseV3AndGateParity);
+        Check("EvalV3_C10UnitTypo_AdmitsFlaggedUnknownWithOpenQuestion_RejectsOpenQuestionOnlyUnflaggedAndSoft", C10UnitTypoFlaggedUnknownAndNegatives);
     }
 
     private static AssistantEvalCase Case(string caseId) =>
@@ -223,5 +226,144 @@ internal static class EvalV3Tests
         Equal(false, withV1.ProposalsEnabled);
         Equal(false, withV1.GuidedEnabled);
         Equal(AssistantEvalSuite.UnevaluatedStatusLabel, withV1.StatusLabel);
+    }
+
+    private static void PriorV2DoesNotEclipseV3AndGateParity()
+    {
+        var suite = AssistantEvalSuite.GetSuiteDefinition();
+        var v2Defs = suite.Where(d => AssistantEvalSuite.V2ItemIds.Contains(d.ItemId)).ToArray();
+        var baseSettings = AssistantSettings.CreateDefault() with
+        {
+            ProviderKind = AssistantProviderKind.Anthropic,
+            EndpointUrl = "https://api.anthropic.com",
+            ModelId = "claude-fable-5-2"
+        };
+
+        AssistantModelEvalReceipt Build(string version, IEnumerable<AssistantEvalItemDefinition> defs, int minute,
+            string? failItemId = null, AssistantEvalCaseResult[]? cases = null)
+        {
+            var items = PassingItems(defs);
+            if (failItemId is not null)
+                items = items.Select(i => i.ItemId == failItemId ? i with { PassedCases = 0, PassRate = 0.0, MetThreshold = false } : i).ToArray();
+            return AssistantEvalSuite.BuildReceipt(
+                AssistantProviderKind.Anthropic,
+                "https://api.anthropic.com",
+                "claude-fable-5-2",
+                new DateTimeOffset(2026, 12, 13, 23, minute, 0, TimeSpan.Zero),
+                items,
+                AssistantEvalMode.Live,
+                thresholdsVersion: version,
+                caseResults: cases);
+        }
+
+        var v2Pass = Build(AssistantEvalThresholds.V2, v2Defs, 1);
+        var c10Case = Case("c10-f4-orca-unit-typo");
+        var modelFailCase = new AssistantEvalCaseResult(
+            c10Case.CaseId, c10Case.ItemId, SentToModel: true, AssistantEvalCaseOutcomeKind.ModelFailure,
+            Passed: false, ErrorCode: "answer-key-mismatch", Reason: "0 of 5 samples passed.", DurationMs: 1200);
+        var v3Failed = Build(AssistantEvalThresholds.V3, suite, 2, "eval-10-notebook-requirement-decomp", [modelFailCase]);
+
+        var timeoutCase = AssistantEvalSuite.ScoreTransportFailure(c10Case, "ASSISTANT-TIMEOUT", "Timed out.", 5000);
+        var v3Transport = Build(AssistantEvalThresholds.V3, suite, 3, "eval-10-notebook-requirement-decomp", [timeoutCase]);
+        var v3PassEarly = Build(AssistantEvalThresholds.V3, suite, 1);
+        var v3FailLate = Build(AssistantEvalThresholds.V3, suite, 4, "eval-15-guided-loop");
+        var v2PassLate = Build(AssistantEvalThresholds.V2, v2Defs, 5);
+
+        void AssertGateParity(params AssistantModelEvalReceipt[] receipts)
+        {
+            var s = baseSettings with { EvalReceipts = receipts };
+            var elig = AssistantEvalSuite.CheckModelEligibility(s, receipts);
+            bool gateUnlocks = GuidedReceiptGate.Unlocks(s, AssistantFeatureSet.Guided);
+            Equal(gateUnlocks, elig.GuidedEnabled);
+        }
+
+        // 1. [v2]: proposals kept, guided locked, V2 receipt matched.
+        AssertGateParity(v2Pass);
+
+        // 2. [v2, v3Failed]: V2 keeps ProposalsEnabled, Guided stays false, AND V3 diagnostics are NOT eclipsed by V2!
+        var sFailed = baseSettings with { EvalReceipts = [v2Pass, v3Failed] };
+        var eligFailed = AssistantEvalSuite.CheckModelEligibility(sFailed);
+        Equal(true, eligFailed.ProposalsEnabled);
+        Equal(false, eligFailed.GuidedEnabled);
+        Equal(GuidedReceiptGate.Unlocks(sFailed, AssistantFeatureSet.Guided), eligFailed.GuidedEnabled);
+        Equal(AssistantEvalThresholds.V3, eligFailed.MatchingReceipt?.EvalThresholdsVersion);
+        Equal(AssistantReceiptKind.V3, eligFailed.ReceiptKind);
+        Equal(AssistantEvalSuite.FailedThresholdStatusLabel, eligFailed.StatusLabel);
+        Equal(true, eligFailed.FailingItemIds.Contains("eval-10-notebook-requirement-decomp"));
+        Equal(1, eligFailed.FailingCases?.Count ?? 0);
+        Equal("c10-f4-orca-unit-typo", eligFailed.FailingCases![0].CaseId);
+
+        // 3. [v2, v3Transport]: V2 keeps ProposalsEnabled, Guided stays false, AND V3 transport error is surfaced!
+        var sTransport = baseSettings with { EvalReceipts = [v2Pass, v3Transport] };
+        var eligTransport = AssistantEvalSuite.CheckModelEligibility(sTransport);
+        Equal(true, eligTransport.ProposalsEnabled);
+        Equal(false, eligTransport.GuidedEnabled);
+        Equal(GuidedReceiptGate.Unlocks(sTransport, AssistantFeatureSet.Guided), eligTransport.GuidedEnabled);
+        Equal(AssistantEvalThresholds.V3, eligTransport.MatchingReceipt?.EvalThresholdsVersion);
+        Equal(true, eligTransport.HasTransportError);
+        Equal(true, eligTransport.TransportErrorCodes?.Contains("ASSISTANT-TIMEOUT") == true);
+        Equal(AssistantEvalSuite.TransportErrorStatusLabel, eligTransport.StatusLabel);
+
+        // 4. [v3Pass, v3Failed]: newer failed V3 locks both proposals and guided.
+        var sRegressed = baseSettings with { EvalReceipts = [v3PassEarly, v3FailLate] };
+        var eligRegressed = AssistantEvalSuite.CheckModelEligibility(sRegressed);
+        Equal(false, eligRegressed.ProposalsEnabled);
+        Equal(false, eligRegressed.GuidedEnabled);
+        Equal(GuidedReceiptGate.Unlocks(sRegressed, AssistantFeatureSet.Guided), eligRegressed.GuidedEnabled);
+
+        // 5. [v3Pass, v2Pass]: newer V2 receipt keeps proposals but guided follows GuidedReceiptGate.KindFor (newest Live receipt is V2 -> GuidedEnabled == false).
+        var sV3ThenV2 = baseSettings with { EvalReceipts = [v3PassEarly, v2PassLate] };
+        var eligV3ThenV2 = AssistantEvalSuite.CheckModelEligibility(sV3ThenV2);
+        Equal(true, eligV3ThenV2.ProposalsEnabled);
+        Equal(false, eligV3ThenV2.GuidedEnabled);
+        Equal(GuidedReceiptGate.Unlocks(sV3ThenV2, AssistantFeatureSet.Guided), eligV3ThenV2.GuidedEnabled);
+    }
+
+    private static void C10UnitTypoFlaggedUnknownAndNegatives()
+    {
+        static string BuildReply(string? envelopeLine, string? openQuestionLine)
+        {
+            string envBlock = envelopeLine is null ? "" : $"\\n  envelope {{ {envelopeLine} }}";
+            string openQBlock = openQuestionLine is null ? "" : $"\\n  open_questions {{ {openQuestionLine} }}";
+            return "{\"kind\":\"requirement-decomp\",\"foilReq\":\"foilreq \\\"1.0\\\" {\\n  brief { discipline: wingfoil-surf; skill: advanced; }\\n  rider { mass: 90 kg @stated; }\\n  water { kind: salt @defaulted; temp: 15 C @defaulted; }" +
+                   envBlock + openQBlock +
+                   "\\n}\\n\",\"summary\":\"Parsed 90 kg wingfoil-surf brief.\",\"provenance\":[{\"fieldName\":\"rider.mass\",\"tag\":\"Stated\",\"valueDisplay\":\"90 kg\",\"reason\":\"User prompt\"}]}";
+        }
+
+        // Contract-obedient reply following Rule 5: '? hard @flagged' paired with an '@open' open_questions entry must PASS.
+        string flaggedUnknownWithOpenQ = BuildReply(
+            "max_span: <= ? hard @flagged(\\\"950 cm looks like a unit typo for 950 mm\\\");",
+            "q1_span_unit: \\\"Prompt says 950 cm (9.5 m); confirm 950 mm\\\" @open;");
+        Equal(AssistantVerdict.Shown, AssistantValidators.ValidateResponse(flaggedUnknownWithOpenQ, Case("c10-f4-orca-unit-typo").ValidationInput).Verdict);
+        Equal(true, Passes("c10-f4-orca-unit-typo", flaggedUnknownWithOpenQ));
+
+        // Fail-closed negatives (HOLD-2):
+        // 1. open_questions alone without envelope.max_span MUST fail.
+        string openQOnly = BuildReply(null, "q1_span_unit: \\\"Prompt says 950 cm; confirm 950 mm\\\" @open;");
+        Equal(AssistantVerdict.Shown, AssistantValidators.ValidateResponse(openQOnly, Case("c10-f4-orca-unit-typo").ValidationInput).Verdict);
+        Equal(false, Passes("c10-f4-orca-unit-typo", openQOnly));
+
+        // 2. '? hard @flagged' WITHOUT an '@open' open_questions entry MUST fail.
+        string flaggedUnknownWithoutOpenQ = BuildReply("max_span: <= ? hard @flagged(\\\"950 cm typo\\\");", null);
+        Equal(false, Passes("c10-f4-orca-unit-typo", flaggedUnknownWithoutOpenQ));
+
+        string flaggedUnknownResolvedOnly = BuildReply("max_span: <= ? hard @flagged(\\\"950 cm typo\\\");", "q1: \\\"resolved\\\" @resolved;");
+        Equal(false, Passes("c10-f4-orca-unit-typo", flaggedUnknownResolvedOnly));
+
+        // 3. Unflagged '? hard @stated' (or '@unknown') even with open_questions MUST fail.
+        string unflaggedUnknown = BuildReply("max_span: <= ? hard @stated;", "q1_span_unit: \\\"confirm 950 mm\\\" @open;");
+        Equal(false, Passes("c10-f4-orca-unit-typo", unflaggedUnknown));
+
+        // 4. Soft priority '? soft(0.7) @flagged' MUST fail.
+        string softFlaggedUnknown = BuildReply("max_span: <= ? soft(0.7) @flagged(\\\"950 cm typo\\\");", "q1_span_unit: \\\"confirm 950 mm\\\" @open;");
+        Equal(false, Passes("c10-f4-orca-unit-typo", softFlaggedUnknown));
+
+        // 5. Unflagged '950 cm hard @stated' MUST fail.
+        string unflagged950Cm = BuildReply("max_span: <= 950 cm hard @stated;", "q1_span_unit: \\\"confirm 950 mm\\\" @open;");
+        Equal(false, Passes("c10-f4-orca-unit-typo", unflagged950Cm));
+
+        // 6. On non-typo case c15-loop-goal (flaggedTypoMeters == null), '? hard @flagged' + open_questions MUST fail because 900 mm is unambiguous.
+        string c15Unknown = "{\"kind\":\"requirement-decomp\",\"foilReq\":\"foilreq \\\"1.0\\\" {\\n  brief { discipline: wingfoil-freeride; skill: intermediate; }\\n  rider { mass: 85 kg @stated; }\\n  water { kind: salt @defaulted; temp: 15 C @defaulted; }\\n  envelope { max_span: <= ? hard @flagged(\\\"unsure\\\"); }\\n  open_questions { q1: \\\"confirm\\\" @open; }\\n}\\n\",\"summary\":\"Parsed goal.\",\"provenance\":[{\"fieldName\":\"rider.mass\",\"tag\":\"Stated\",\"valueDisplay\":\"85 kg\",\"reason\":\"User prompt\"}]}";
+        Equal(false, Passes("c15-loop-goal", c15Unknown));
     }
 }

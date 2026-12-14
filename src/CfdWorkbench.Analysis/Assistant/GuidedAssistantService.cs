@@ -84,15 +84,30 @@ public sealed class GuidedAssistantService(AssistantService assistant, GuidedPhy
     /// <summary>Raised once per guided call or local step (zero PII).</summary>
     public event Action<GuidedActionTelemetry>? ActionRecorded;
 
-    public static GuidedRequest CadEdit(string prompt, string currentAcceptedId, IReadOnlySet<string>? admittedMySectionIds = null) =>
-        new(GuidedStep.CadEdit, prompt, new AssistantValidationInput(AssistantArea.Cad, AssistantProposalKind.GeometryEdit,
-            CurrentAcceptedId: currentAcceptedId, AdmittedMySectionIds: admittedMySectionIds, UserPrompt: prompt));
+    public static GuidedRequest CadEdit(
+        string prompt,
+        string currentAcceptedId,
+        IReadOnlySet<string>? admittedMySectionIds = null,
+        string? sharedContextText = null,
+        IReadOnlyList<double>? existingStationEtas = null,
+        IReadOnlyDictionary<string, IReadOnlyList<double>>? movableChannelEtas = null) =>
+        new(GuidedStep.CadEdit, prompt, new AssistantValidationInput(
+            AssistantArea.Cad,
+            AssistantProposalKind.GeometryEdit,
+            CurrentAcceptedId: currentAcceptedId,
+            AdmittedMySectionIds: admittedMySectionIds,
+            ExistingStationEtas: existingStationEtas,
+            SharedContextText: sharedContextText,
+            UserPrompt: prompt,
+            MovableChannelEtas: movableChannelEtas));
 
     /// <summary>Contextual Q&amp;A (GAI-03): <paramref name="liveAnalysisContext"/> is the live readouts' text; the model sees it as
     /// data and the reply may quote only its numerals.</summary>
-    public static GuidedRequest Ask(string question, string liveAnalysisContext, IReadOnlySet<string>? knowledgeIds = null) =>
+    public static GuidedRequest Ask(string question, string liveAnalysisContext, IReadOnlySet<string>? knowledgeIds = null,
+        IReadOnlyList<UntrustedExcerpt>? excerpts = null) =>
         new(GuidedStep.Ask, question, new AssistantValidationInput(AssistantArea.Cad, AssistantProposalKind.ContextualQa,
-            KnownKnowledgeIds: knowledgeIds, SharedContextText: liveAnalysisContext, UserPrompt: question));
+            KnownKnowledgeIds: knowledgeIds, SharedContextText: liveAnalysisContext, UserPrompt: question),
+            Excerpts: excerpts);
 
     /// <summary>The explanation step: a grounded explanation of the runs in <paramref name="runIds"/>.</summary>
     public static GuidedRequest Explain(string prompt, IReadOnlySet<string> runIds, string liveAnalysisContext, IReadOnlySet<string>? knowledgeIds = null) =>

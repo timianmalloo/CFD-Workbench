@@ -68,7 +68,9 @@ public sealed record StudioSimReqDraft(
     FoilReqQty? Depth,
     bool DepthUnknown,
     string? WaterKind,
-    FoilReqQty? WaterTemp);
+    FoilReqQty? WaterTemp,
+    int? RequestedPointCount = null,
+    string? RequestedPressureArm = null);
 
 /// <summary>One grilling step: the next plain-English question, or the validated SimReq 1.0 text once every slot is filled.</summary>
 public sealed record StudioSimReqGrillStep(
@@ -119,6 +121,28 @@ public sealed record StudioNarrativeReply(
 /// daily cap), and is the reply to show.
 /// </summary>
 public sealed record StudioNarrativePrepared(StudioAssessmentNarrative Grounded, string SharedContext, GuidedPrepared? Guided, StudioNarrativeReply? Final);
+
+/// <summary>
+/// Grounded reply for <c>/explain [&lt;topic&gt;]</c>. <see cref="Mode"/> is <c>offline</c>, <c>assistant</c>, <c>withheld</c>, or <c>fallback</c>.
+/// </summary>
+public sealed record StudioExplainReply(
+    string Text,
+    string Mode,
+    StudioExplainReport Grounded,
+    IReadOnlyList<string> UngroundedNumerals,
+    string? CopyViolation,
+    string? ErrorCode,
+    long DurationMs);
+
+/// <summary>
+/// Prepared <c>AI-04</c> consent-gated <c>ContextualQa</c> call for <c>/explain [&lt;topic&gt;]</c>.
+/// </summary>
+public sealed record StudioExplainPrepared(
+    StudioExplainReport Grounded,
+    string SharedContext,
+    IReadOnlyList<StudioGroundedFact> Ledger,
+    GuidedPrepared? Guided,
+    StudioExplainReply? Final);
 
 /// <summary>
 /// The end-to-end Studio coordinator in Analysis. It reads the accepted revision (bytes and identity) and never edits it: local
@@ -388,9 +412,13 @@ public sealed class StudioOrchestrator
         return StudioNarrativeBuilder.IsCopyClean(cleaned, out _) ? cleaned : fallback;
     }
 
-    /// <summary>Opens a SimReq grilling for the accepted revision.</summary>
-    public static StudioSimReqGrillStep StartSimReqGrill(string revision, string surfaceHash) =>
-        Step(new StudioSimReqDraft(revision, surfaceHash, null, null, null, null, false, null, null));
+    /// <summary>Opens a SimReq grilling for the accepted revision, carrying optional <c>--points</c> and <c>--arm</c> overrides.</summary>
+    public static StudioSimReqGrillStep StartSimReqGrill(
+        string revision,
+        string surfaceHash,
+        int? pointCount = null,
+        string? pressureArm = null) =>
+        Step(new StudioSimReqDraft(revision, surfaceHash, null, null, null, null, false, null, null, pointCount, pressureArm));
 
     /// <summary>Folds one plain-English answer into the draft (every slot it names, in any order) and asks for the next missing slot.</summary>
     public static StudioSimReqGrillStep AnswerSimReq(StudioSimReqDraft draft, string text)
@@ -432,13 +460,37 @@ public sealed class StudioOrchestrator
         var stated = new FoilReqTag("@stated");
         var defaulted = new FoilReqTag("@defaulted");
         string trimText = draft.TrimKind == "hold_load" ? "holding " + draft.Trim!.Format() : "at " + draft.Trim!.Format();
-        var point = new SimReqScenarioPoint("studio_point", draft.Speed!.Format() + " " + trimText, draft.Speed, stated, draft.TrimKind!, draft.Trim, stated,
-            draft.Depth, draft.DepthUnknown, draft.DepthUnknown ? new FoilReqTag("@unknown") : stated);
+        var depthTag = draft.DepthUnknown ? new FoilReqTag("@unknown") : stated;
+        int requestedPoints = Math.Clamp(draft.RequestedPointCount ?? 1, 1, 3);
+        var points = new List<SimReqScenarioPoint>(requestedPoints)
+        {
+            new("studio_point", draft.Speed!.Format() + " " + trimText, draft.Speed, stated, draft.TrimKind!, draft.Trim, stated,
+                draft.Depth, draft.DepthUnknown, depthTag)
+        };
+        if (requestedPoints >= 2)
+        {
+            var carveSpeed = new FoilReqQty(Math.Round(Math.Max(4.0, draft.Speed.Value * 0.72), 1), draft.Speed.Unit);
+            points.Add(new("carve_point", carveSpeed.Format() + " " + trimText, carveSpeed, stated, draft.TrimKind!, draft.Trim, stated,
+                draft.Depth, draft.DepthUnknown, depthTag));
+        }
+        if (requestedPoints == 3)
+        {
+            var highSpeed = new FoilReqQty(Math.Round(Math.Min(55.0, draft.Speed.Value * 1.15), 1), draft.Speed.Unit);
+            points.Add(new("high_speed_point", highSpeed.Format() + " " + trimText, highSpeed, stated, draft.TrimKind!, draft.Trim, stated,
+                draft.Depth, draft.DepthUnknown, depthTag));
+        }
+
+        string resolvedArm = draft.RequestedPressureArm is "gpu_petsc4foam" or "cpu_gamg"
+            ? draft.RequestedPressureArm
+            : "cpu_gamg";
+        var armTag = draft.RequestedPressureArm is "gpu_petsc4foam" or "cpu_gamg" ? stated : defaulted;
+        int estMinutes = (resolvedArm == "gpu_petsc4foam" ? 9 : 18) * requestedPoints;
+
         // The verification and execution settings the rider was not asked about: tagged @defaulted in the SimReq and listed for the reader.
-        var doc = new SimReqDocument(SimReqDocument.CurrentVersion, new SimReqTarget(draft.Revision, draft.SurfaceHash), [point],
+        var doc = new SimReqDocument(SimReqDocument.CurrentVersion, new SimReqTarget(draft.Revision, draft.SurfaceHash), points,
             new SimReqPhysics(SimReqDocument.SteadyRansKOmegaSst, draft.WaterKind!, draft.WaterTemp!, SimReqDocument.SinglePhaseCpScreen),
             new SimReqVerification("structured", defaulted, "standard", defaulted, 1.0, 0.001, 0.0002, 2000),
-            new SimReqExecution("cpu_gamg", defaulted, 200, 18));
+            new SimReqExecution(resolvedArm, armTag, 200, estMinutes));
         string[] defaults =
         [
             "Mesh: structured, standard density (default).",
@@ -602,7 +654,7 @@ public sealed class StudioOrchestrator
     /// request may go out, <see cref="StudioNarrativePrepared.Final"/> is the grounded reply.
     /// </summary>
     public async Task<StudioNarrativePrepared> PrepareNarrativeAsync(StudioNarrativeInput input, IReadOnlyList<StudioGroundedFact> ledger,
-        IReadOnlySet<string>? knowledgeIds = null, CancellationToken cancellation = default)
+        IReadOnlySet<string>? knowledgeIds = null, CancellationToken cancellation = default, RedactionContext? redaction = null)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(ledger);
@@ -617,7 +669,7 @@ public sealed class StudioOrchestrator
         if (guided is null)
             return new StudioNarrativePrepared(grounded, shared, null, Reply(grounded, grounded.FullPlainText, "offline", clock));
         var resolvedKnowledge = knowledgeIds ?? DefaultKnowledgeIds.Value;
-        var prepared = await guided.PrepareAsync(GuidedAssistantService.Ask(NarrativeQuestion, shared, resolvedKnowledge), null, cancellation).ConfigureAwait(false);
+        var prepared = await guided.PrepareAsync(GuidedAssistantService.Ask(NarrativeQuestion, shared, resolvedKnowledge), redaction, cancellation).ConfigureAwait(false);
         if (prepared.Blocked is { } blocked)
         {
             string mode = blocked.State == GuidedCallState.NoKey ? "offline" : "fallback";
@@ -663,5 +715,126 @@ public sealed class StudioOrchestrator
 
     private static StudioNarrativeReply Reply(StudioAssessmentNarrative grounded, string text, string mode, Stopwatch clock,
         IReadOnlyList<string>? numerals = null, string? violation = null, string? error = null) =>
+        new(text, mode, grounded, numerals ?? [], violation, error, clock.ElapsedMilliseconds);
+
+    /// <summary>
+    /// Builds the merged grounding ledger for <c>/explain</c>, uniting station section facts (<c>eta</c>, chord, <c>t/c</c>, camber,
+    /// twist, tip corner radii, physical root beam depth) with local hydro/stiffness and 3D CFD facts.
+    /// </summary>
+    public static IReadOnlyList<StudioGroundedFact> BuildExplainLedger(
+        StudioExplainReport report,
+        StudioLocalEvaluation? localEval = null,
+        FlowArtifactBundle? flow = null,
+        StudioProofState? proof = null)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        var combined = new List<StudioGroundedFact>(report.Facts.Count + 32);
+        foreach (var f in report.Facts)
+            combined.Add(new StudioGroundedFact(f.Name, f.Value, f.Unit, f.Source));
+        if (localEval is not null || flow is not null || proof is not null)
+            combined.AddRange(BuildLedger(localEval, flow, proof));
+        return combined;
+    }
+
+    /// <summary>
+    /// Prepares one <c>AI-04</c> consent-gated <c>ContextualQa</c> request for <c>/explain</c> without transmitting any network bytes.
+    /// </summary>
+    public async Task<StudioExplainPrepared> PrepareExplainAsync(
+        StudioExplainReport report,
+        IReadOnlyList<StudioGroundedFact> ledger,
+        IReadOnlySet<string>? knowledgeIds = null,
+        CancellationToken cancellation = default,
+        RedactionContext? redaction = null)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(ledger);
+        var clock = Stopwatch.StartNew();
+
+        var context = new StringBuilder();
+        foreach (var fact in ledger)
+        {
+            context.Append(fact.Name).Append(' ')
+                   .Append(fact.Value.ToString("G6", CultureInfo.InvariantCulture))
+                   .Append(fact.Unit.Length > 0 ? " " + fact.Unit : "")
+                   .Append(" (").Append(fact.Source).Append(")\n");
+        }
+        context.Append('\n').Append(report.ExplanationText);
+        string shared = context.ToString();
+
+        if (guided is null)
+            return new StudioExplainPrepared(report, shared, ledger, null, ExplainReply(report, report.ExplanationText, "offline", clock));
+
+        const string question =
+            "Explain the requested aspect of the active hydrofoil design (quoted in the explain-topic excerpt below) in clear plain English. " +
+            "Ground your explanation in the station section profiles, thickness, camber, planform geometry, rider brief, and evaluation facts in the shared context. " +
+            "Quote only numbers that appear in the shared context, never invent or convert numbers, and never use superlatives.";
+
+        var resolvedKnowledge = knowledgeIds ?? DefaultKnowledgeIds.Value;
+        var topicExcerpts = new[] { new UntrustedExcerpt("explain-topic", "topic-0", report.Topic) };
+        var prepared = await guided.PrepareAsync(GuidedAssistantService.Ask(question, shared, resolvedKnowledge, topicExcerpts), redaction, cancellation).ConfigureAwait(false);
+        if (prepared.Blocked is { } blocked)
+        {
+            string mode = blocked.State == GuidedCallState.NoKey ? "offline" : "fallback";
+            return new StudioExplainPrepared(report, shared, ledger, prepared, ExplainReply(report, report.ExplanationText, mode, clock, error: blocked.Code));
+        }
+
+        return new StudioExplainPrepared(report, shared, ledger, prepared, null);
+    }
+
+    /// <summary>
+    /// Sends the consented <c>/explain</c> <c>ContextualQa</c> call (1 HTTP request) and enforces numeral grounding, <c>LAB-01</c>
+    /// copy hygiene, and Ruling 329 D1 stiffness disclosure.
+    /// </summary>
+    public async Task<StudioExplainReply> SendExplainAsync(
+        StudioExplainPrepared prepared,
+        string consentedPayloadSha256,
+        CancellationToken cancellation = default)
+    {
+        ArgumentNullException.ThrowIfNull(prepared);
+        if (prepared.Final is { } final)
+            return final;
+        if (guided is null || prepared.Guided is null)
+            throw new InvalidOperationException("An explain call without an assistant was not prepared by this orchestrator.");
+
+        var clock = Stopwatch.StartNew();
+        var report = prepared.Grounded;
+        var outcome = await guided.SendAsync(prepared.Guided, consentedPayloadSha256, cancellation).ConfigureAwait(false);
+        if (outcome.State == GuidedCallState.Withheld)
+        {
+            string? reason = outcome.Validation?.Reason ?? outcome.Code;
+            string message = outcome.Validation?.Message ?? "";
+            IReadOnlyList<string> withheldNumerals = reason == "unsupported-numeral" && WithheldNumeralRegex.Match(message) is { Success: true } m
+                ? [m.Groups[1].Value]
+                : [];
+            string? copyViolation = reason == "lab01-forbidden-claim" ? message : null;
+            return ExplainReply(report, report.ExplanationText, "withheld", clock, withheldNumerals, copyViolation, reason);
+        }
+        if (outcome.State != GuidedCallState.Shown || outcome.Validation?.ContextualQa?.Text is not { } text || string.IsNullOrWhiteSpace(text))
+            return ExplainReply(report, report.ExplanationText, "fallback", clock, error: outcome.Code ?? outcome.State.ToString());
+
+        string prose = text.Trim();
+        if ((report.Focus == StudioExplainFocus.Stiffness ||
+             prose.Contains("deflection", StringComparison.OrdinalIgnoreCase) ||
+             prose.Contains("stiffness", StringComparison.OrdinalIgnoreCase)) &&
+            !prose.Contains("structural sign-off", StringComparison.OrdinalIgnoreCase))
+        {
+            prose = prose + "\n" + StudioNarrativeBuilder.SizingOnlyDisclosureText;
+        }
+
+        var numerals = FindUngroundedNumerals(prose, prepared.Ledger, report.ExplanationText);
+        bool clean = StudioNarrativeBuilder.IsCopyClean(prose, out string? violation);
+        return numerals.Count > 0 || !clean
+            ? ExplainReply(report, report.ExplanationText, "withheld", clock, numerals, clean ? null : violation)
+            : ExplainReply(report, prose, "assistant", clock);
+    }
+
+    private static StudioExplainReply ExplainReply(
+        StudioExplainReport grounded,
+        string text,
+        string mode,
+        Stopwatch clock,
+        IReadOnlyList<string>? numerals = null,
+        string? violation = null,
+        string? error = null) =>
         new(text, mode, grounded, numerals ?? [], violation, error, clock.ElapsedMilliseconds);
 }

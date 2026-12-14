@@ -29,6 +29,9 @@ internal static class GuidedEditCompiler
         GeometryEditOpKind.SetTipCornerShape => (AuthoringSession.PlanCornerBytes(bytes, null, 0, op.CornerShape ?? ""), $"tip corners {op.CornerShape}"),
         GeometryEditOpKind.SetTipCap => (FoilSource.PatchTipCap(bytes, op.TipMode ?? "", op.CapRatio), $"tip cap {op.TipMode}"),
         GeometryEditOpKind.SetDrivingDimension => (SetDimension(bytes, op), DimensionDetail(op)),
+        GeometryEditOpKind.SetChordDimension => (
+            ChordBytes(bytes, op.ChordKind ?? throw new ContractError("DSL-TARGET", "The chord edit has no target chord. Nothing changed."), Required(op.TargetValue)),
+            $"{(op.ChordKind == "root-chord" ? "root chord" : "tip chord")} {Mm(Required(op.TargetValue))}"),
         GeometryEditOpKind.AdjustRailSweep => (AdmitRailEdit(SweepBytes(bytes, op)),
             $"{op.Rail} edge tip moved {(Required(op.SweepDeltaDeg) >= 0 ? "aft" : "forward")} by tan({Required(op.SweepDeltaDeg).ToString("0.##", CultureInfo.InvariantCulture)} deg) of the half span"),
         GeometryEditOpKind.TuneSectionProfile => (ProfileBytes(bytes, op), $"section {op.ProfileId} from {Pct(op.EtaStart)} to {Pct(op.EtaEnd)}"),
@@ -37,6 +40,40 @@ internal static class GuidedEditCompiler
 
     /// <summary>The flat tip edge the tip-chord minimum reads (Ruling 93): the corner chord less both corner blends.</summary>
     internal static double TipFlatEdgeMeters(byte[] bytes) => AuthoringSession.TipChordMeters(Definition(bytes));
+
+    /// <summary>
+    /// Evaluates <c>root-chord</c> or <c>tip-chord</c> via <see cref="ChordDimension.Evaluate"/> and enforces
+    /// <see cref="AdmitRailEdit"/> (<c>TipChord.MinimumMeters</c> and <c>DSL-TIP-CORNER-BOUNDS</c> with <c>LimitKey</c>/<c>RailKey</c>)
+    /// so preview/planning never admits a chord that <c>Commit</c> would refuse.
+    /// </summary>
+    internal static byte[] ChordBytes(byte[] bytes, string chordKind, double targetMeters)
+    {
+        if (!double.IsFinite(targetMeters) || targetMeters <= 0)
+            throw new ContractError(TipChord.RefusalCode, "Chord target must be positive. Nothing changed.");
+
+        string mmText = (targetMeters * 1000.0).ToString("0.###", CultureInfo.InvariantCulture);
+        byte[] patched;
+        try
+        {
+            (_, patched) = ChordDimension.Evaluate(bytes, new DimensionCommand(chordKind, mmText));
+        }
+        catch (ContractError error) when (chordKind == "tip-chord" &&
+                                          error.Code is "DSL-NOT-ASSESSED" or TipCornerMath.BoundsCode &&
+                                          !error.Data.Contains(LimitKey))
+        {
+            var def = Definition(bytes);
+            if (!def.Corners.IsSharp && !def.Corners.Round)
+            {
+                (_, byte[] cornerScaled) = ChordDimension.Evaluate(bytes, new DimensionCommand("corner-chord", mmText));
+                AdmitRailEdit(cornerScaled);
+            }
+            throw;
+        }
+
+        byte[] admitted = AdmitRailEdit(patched);
+        ChordDimension.RequireCertified(FoilSource.Parse(admitted));
+        return admitted;
+    }
 
     /// <summary>The ops a hold policy changes; the default is <see cref="ArHoldPolicy.HoldSpan"/> for aspect ratio and area, and the
     /// manual span verb's rule (<see cref="ArHoldPolicy.HoldRootChord"/>) for span.</summary>
@@ -143,15 +180,25 @@ internal static class GuidedEditCompiler
         if (stations.Length == 0)
             throw new ContractError("AI-NO-STATION-AT-ETA", $"There is no station from {Pct(start)} to {Pct(end)} of the span. Add one first. Nothing changed.");
         var step = new SectionStep.Replace(new ReplaceSource.Coordinates(entry.Designation, new Provenance("gen:" + entry.Id, false), entry.Coordinates!), ReplaceScope.Draft);
-        // One replace per profile the range uses, at the shared scope: every station that profile serves must be in the range,
-        // otherwise the change would reach a station outside it.
+        // One replace per profile the range uses: when every station that profile serves falls inside [start, end], replace at shared
+        // scope; otherwise make the targeted station(s) independent first so single-station / tip-only section swaps succeed cleanly.
         foreach (var group in stations.GroupBy(i => definition.Assignments[i].Profile))
         {
             int serving = definition.Assignments.Count(a => a.Profile == group.Key);
-            if (serving != group.Count())
-                throw new ContractError("AI-PROFILE-SHARED", $"The section at {Pct(definition.Assignments[group.First()].Eta)} is shared with a station outside " +
-                    $"{Pct(start)} to {Pct(end)}. Separate it in the section editor first. Nothing changed.");
-            bytes = SectionReplace.Patch(bytes, group.First(), SectionScope.Shared, step).Bytes;
+            if (serving == group.Count())
+            {
+                bytes = SectionReplace.Patch(bytes, group.First(), SectionScope.Shared, step).Bytes;
+            }
+            else
+            {
+                foreach (int stationIndex in group)
+                {
+                    var curDef = Definition(bytes);
+                    string profileName = curDef.Profiles[curDef.Assignments[stationIndex].Profile].Name;
+                    bytes = FoilSource.MakeIndependent(bytes, profileName, stationIndex).Source;
+                    bytes = SectionReplace.Patch(bytes, stationIndex, SectionScope.Independent, step).Bytes;
+                }
+            }
         }
         return bytes;
     }
