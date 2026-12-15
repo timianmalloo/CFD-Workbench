@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-15T17:01:11Z",
+  "generated": "2026-12-15T18:45:26Z",
   "audit": [
     {
       "actor": null,
@@ -52015,6 +52015,34 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-15T16:57:21Z",
       "duration_seconds": 230.0
+    },
+    {
+      "id": "al-01M9XGC4G92BQEH14MCB2FP6DY",
+      "shortname": "t1-studio-loop-items-3-6-11",
+      "datetime": "2026-12-15T18:45:25Z",
+      "session": "t1-studio-loop",
+      "prompt": "T1 studio-loop track brief: plan rows 3 and 6-11 of docs/coordination/cli-solver-e2e.md under Ruling 333 (D1 speed rule, multi-point, per-point results, FR-090 flow with its run, FR-089 off the window thread, hotspot tip stages its command, verdict actions stage).",
+      "summary": "T1 studio-loop (Ruling 333, plan rows 3 and 6-11): all seven items done, each with a check seen red first. D1 speed rule: 8-25 kn plain, 25-30 kn only with /solve --experiment and a call-out before confirmation, 6-8 kn with a note, under 6 or over 30 refused by name, tested on the shown knots. Verdict next actions and flow hotspots put their command in the command line and run nothing; /solve says about two hours a point. Lattice solves (Studio plan, notebook spanwise loading) run off the window thread (FR-089). Multi-point: up to three stated speeds with one trim or one per point, no invented points; a solved study shows a chip per point and P4/P5 keep each point's run id and flow hash. FR-090: StudioPlanRunner is the one plan runner and StudioFlowStore the one bundle writer (run folder/flow); a reopened foil shows its newest converged run's flow. Harnesses green: Core 1189/0/3, Analysis 456/0/4, Cli 60/0/2, Desktop --studio-desktop 34/0/1, --notebook 9/0/0; --studio-viewport 11/1/0 with the 50k-triangle frame budget failing on a control this branch does not touch.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Plan rows 3 and 6-11 of the CLI and solver end-to-end plan (Ruling 333), each with a named check that failed first",
+      "done_when": "Each item has a red-first check; Core, Analysis and Cli harnesses and the Studio Desktop flags are green in the T1 tree; a stubbed 3-point /solve shows 3 points and keeps 3 run ids; a reopened solved foil shows its flow; /solve at 28 kn is refused without --experiment and shows the call-out with it",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-15T17:03:50Z",
+      "duration_seconds": 6095.0,
+      "git": {
+        "sha": "177122c26b64a986cb7ce722fbe46deb9071f786",
+        "short": "177122c26",
+        "branch": "e2e/t1-studio-loop",
+        "pushed": null
+      }
     }
   ],
   "changes": [
