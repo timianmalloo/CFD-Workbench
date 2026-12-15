@@ -51,6 +51,7 @@ internal static class StudioSolveTests
         DesktopChecks.Check("StudioMount_SectionCp_FollowsTheSlice_LoadingThenLocal_EachEmptyStateSaid", CheckSectionCpMounted);
         DesktopChecks.Check("StudioMount_SectionCp_LocalRefused_CfdLinesStay_ReasonSaid", CheckSectionCpLocalRefused);
         DesktopChecks.Check("StudioMount_RetentionNote_InTheRunStream_OnlyWhenRunsWereTrimmed", CheckRetentionNote);
+        DesktopChecks.Check("StudioMount_SidePane_HasItsOwnWidthToken", CheckSidePaneToken);
         if (string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_STUDIO"), "1", StringComparison.Ordinal) && OperatingSystem.IsWindows())
             DesktopChecks.Check("StudioSolve_LiveWing_StopThenConverge", CheckLive);
         else if (DesktopChecks.FirstPartOrWhole)   // --studio-desktop runs in parts: the SKIP is printed once across them
@@ -673,7 +674,7 @@ internal static class StudioSolveTests
         Require(Confirm(studio, Answer).Succeeded, "the first run starts");
         pump(() => studio.ActiveSolve.IsCompleted);
         Require(!studio.StreamEntries.Any(e => e.Kind == "retention"), "a run that trimmed nothing says nothing of it");
-        controller.CfdSubstrateFactory = new RetentionNoteFactory(new StubSubstrateFactory(new StagingStubSubstrate()), freed);
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(new StagingStubSubstrate()) { RetentionNote = freed };
         Require(Confirm(studio, Answer).Succeeded, "the second run starts");
         pump(() => studio.ActiveSolve.IsCompleted);
         var said = studio.StreamEntries.Where(e => e.Kind == "retention").ToArray();
@@ -684,12 +685,24 @@ internal static class StudioSolveTests
     private static T Pane<T>(StudioWorkspaceView studio, string name) where T : Control =>
         studio.FindControl<T>(name) ?? throw new InvalidOperationException($"The side pane has no {name}.");
 
-    /// <summary>A factory whose choice carries the line retention wrote when it trimmed earlier runs.</summary>
-    private sealed class RetentionNoteFactory(ICfdRunSubstrateFactory inner, string note) : ICfdRunSubstrateFactory
+    /// <summary>
+    /// Ruling 338: the side pane's width is its own token, in Styles.axaml and DESIGN.md's spacing tokens, so a change to another
+    /// surface's token (the tip card's) never moves the pane.
+    /// </summary>
+    private static void CheckSidePaneToken() => With((_, studio, _, _) =>
     {
-        public CfdSubstrateRefusal? Qualify() => inner.Qualify();
-        public CfdSubstrateChoice Create() => inner.Create() with { RetentionNote = note };
-    }
+        var pane = Pane<Border>(studio, "FlowSidePane");
+        Require(studio.TryFindResource("StudioSidePaneWidth", out object? token) && token is double width && pane.Width == width,
+            $"the pane's width is the StudioSidePaneWidth token ({pane.Width}, token {token ?? "missing"})");
+        string root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(SourcePath())!, "..", ".."));
+        string view = File.ReadAllText(Path.Combine(root, "src", "CfdWorkbench.Desktop", "Studio", "StudioWorkspaceView.axaml"));
+        int at = view.IndexOf("x:Name=\"FlowSidePane\"", StringComparison.Ordinal);
+        string paneTag = at < 0 ? "" : view[at..view.IndexOf('>', at)];
+        Require(paneTag.Contains("{StaticResource StudioSidePaneWidth}", StringComparison.Ordinal), "the pane names its own token: " + paneTag);
+        Require(File.ReadAllText(Path.Combine(root, "DESIGN.md")).Contains("  studio-side-pane: ", StringComparison.Ordinal), "DESIGN.md's spacing tokens hold studio-side-pane");
+    });
+
+    private static string SourcePath([System.Runtime.CompilerServices.CallerFilePath] string self = "") => self;
 
     /// <summary>Types the setup and confirms it.</summary>
     private static StudioCommandOutcome Confirm(StudioWorkspaceView studio, string answer, string solve = "/solve")

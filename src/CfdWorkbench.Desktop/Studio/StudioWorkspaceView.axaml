@@ -571,7 +571,7 @@
               <!-- The side pane (US-6a, US-7a): each part says what it waits for when it has nothing to show -->
               <Border x:Name="FlowSidePane"
                       Grid.Column="1"
-                      Width="{StaticResource GuidedTipCardMaxWidth}"
+                      Width="{StaticResource StudioSidePaneWidth}"
                       Background="{DynamicResource SurfaceBrush}"
                       BorderBrush="{DynamicResource ViewportGridBrush}"
                       BorderThickness="{StaticResource HairlineThickness}">
