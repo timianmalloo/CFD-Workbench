@@ -43,6 +43,7 @@ internal static class StudioSolveTests
         DesktopChecks.Check("StudioSolve_ThreePoints_ShowsEachPoint_PicksOne_P4KeepsEveryRunId", CheckThreePoints);
         DesktopChecks.Check("StudioSolve_FlowWrittenWithItsRun_ReopenedFoilShowsIt", CheckReopen);
         DesktopChecks.Check("StudioFlow_HotspotClick_TipShowsStation_StagesItsCommand_RunsNothing", CheckHotspotStages);
+        DesktopChecks.Check("StudioSolve_LiveRunsRoot_NeverTheUsersRunsFolder_FlowReadWhereRunsStage", CheckLiveRunsRoot);
         if (string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_STUDIO"), "1", StringComparison.Ordinal) && OperatingSystem.IsWindows())
             DesktopChecks.Check("StudioSolve_LiveWing_StopThenConverge", CheckLive);
         else if (DesktopChecks.FirstPartOrWhole)   // --studio-desktop runs in parts: the SKIP is printed once across them
@@ -412,7 +413,6 @@ internal static class StudioSolveTests
     private static void CheckLive() => With((controller, studio, _, _) =>
     {
         string Setting(string name, string fallback) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } v ? v : fallback;
-        if (Setting("CFDW_LIVE_RUNS_ROOT", "") is { Length: > 0 } runsRoot) controller.CfdSubstrateFactory = new LocalCfdRunSubstrateFactory(runsRoot: runsRoot);
         string answer = Setting("CFDW_LIVE_STUDIO_KNOTS", "30") + " kn at 3 degrees, 45 cm deep, salt water at 15 C";
         var strip = studio.FindControl<TextBlock>("RunIterationText")!;
         double slowestMs = 0;
@@ -468,6 +468,39 @@ internal static class StudioSolveTests
         }
     });
 
+    /// <summary>
+    /// Ruling 335: a live check stages its runs under CFDW_LIVE_RUNS_ROOT when set, else under a fresh folder of the check's own, never under
+    /// the user's runs folder, which retention trims at the start of each run. Without a live solver, the check asserts the root the live path
+    /// uses; and the product's controller reads flow from the root its factory stages under.
+    /// </summary>
+    private static void CheckLiveRunsRoot()
+    {
+        string scratch = TestTemp.NewDirectory("studio-live-root-");
+        string? before = Environment.GetEnvironmentVariable("CFDW_LIVE_RUNS_ROOT");
+        string users = Path.GetFullPath(LocalCfdRunSubstrateFactory.DefaultRunsRoot());
+        try
+        {
+            Environment.SetEnvironmentVariable("CFDW_LIVE_RUNS_ROOT", null);
+            string fresh = Path.GetFullPath(LiveRunsRoot(scratch));
+            Require(fresh.StartsWith(Path.GetFullPath(scratch), StringComparison.OrdinalIgnoreCase) && !fresh.StartsWith(users, StringComparison.OrdinalIgnoreCase),
+                "without CFDW_LIVE_RUNS_ROOT the live check stages in its own folder: " + fresh);
+            string named = Path.Combine(scratch, "named-root");
+            Environment.SetEnvironmentVariable("CFDW_LIVE_RUNS_ROOT", named);
+            Require(LiveRunsRoot(scratch) == named, "CFDW_LIVE_RUNS_ROOT names the live root");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("CFDW_LIVE_RUNS_ROOT", before);
+            Directory.Delete(scratch, recursive: true);
+        }
+        using var product = new WorkbenchController();
+        Require(Path.GetFullPath(product.FlowRunsRoot) == users, "the product reads flow where its factory stages runs: " + product.FlowRunsRoot);
+    }
+
+    /// <summary>Where a live check stages its runs (Ruling 335): CFDW_LIVE_RUNS_ROOT, or a fresh folder inside the check's own.</summary>
+    private static string LiveRunsRoot(string scratch) =>
+        Environment.GetEnvironmentVariable("CFDW_LIVE_RUNS_ROOT") is { Length: > 0 } named ? named : Path.Combine(scratch, "cfd-runs");
+
     /// <summary>Types the setup and confirms it.</summary>
     private static StudioCommandOutcome Confirm(StudioWorkspaceView studio, string answer, string solve = "/solve")
     {
@@ -514,7 +547,12 @@ internal static class StudioSolveTests
             Wait(controller.OpenExampleAsync());
             studio.BindController(controller);
             Dispatcher.UIThread.RunJobs();
-            if (Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_STUDIO") == "1") controller.CfdSubstrateFactory = new LocalCfdRunSubstrateFactory();
+            if (Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_STUDIO") == "1")
+            {
+                string runsRoot = LiveRunsRoot(root);
+                controller.CfdSubstrateFactory = new LocalCfdRunSubstrateFactory(runsRoot: runsRoot);
+                controller.FlowRunsRoot = runsRoot;
+            }
             body(controller, studio, done =>
             {
                 var deadline = DateTime.UtcNow.AddSeconds(30);
