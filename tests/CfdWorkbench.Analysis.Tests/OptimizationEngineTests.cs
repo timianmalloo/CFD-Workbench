@@ -27,6 +27,7 @@ internal static class OptimizationEngineTests
         Check("OptimizationValidator_BendingLimit_OnByDefault", T_BendingOnByDefault);
         Check("OptimizationService_Estimator_BendingNotJudged_StatedInSetupAndResult_StatedLimitRefused", T_EstimatorBendingNotJudged);
         Check("OptimizationEngine_DefaultNewWing_RanksAtDefaultPoints_SectionDragOnEveryStrip", T_DefaultNewWingRanks);
+        Check("OptimizationValidator_Estimator_FreeThickness_UnjudgedBendingStated_StatedLimitRefused", T_EstimatorFreeThickness);
         Check("OptimizationEngine_StallMargin_BindsOnSourcedClMax", T_Fr092_StallMarginBinds);
         Check("OptimizationEngine_StallMargin_UnsourcedReynolds_RefusedByName", T_Fr092_UnsourcedReynolds);
     }
@@ -111,6 +112,36 @@ internal static class OptimizationEngineTests
         Require(outcome.NotJudgedStatement == statement, "the result says the limit was not judged");
         Require(messages.Count > 0 && messages.All(m => m.Contains(statement, StringComparison.Ordinal)), $"every progress line carries the statement: {messages.FirstOrDefault(m => !m.Contains(statement, StringComparison.Ordinal))}");
         Require(outcome.Experiment.Candidates.All(c => c.ProvenanceSummary.Contains(statement, StringComparison.Ordinal)), "every candidate's provenance carries it");
+    }
+
+    /// <summary>Ruling 338 (b), the FR-088 class: free thickness passes the frozen-thickness rule only through a bending limit. The Estimator
+    /// does not judge one, so with the default limit the setup and the result say thickness is not held; with a stated limit the run is
+    /// refused by name. VLM + strip judges the limit and states nothing.</summary>
+    private static void T_EstimatorFreeThickness()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        var freeThickness = OptimizationValidator.BuildDefaultVariables(session.Snapshot().Source)
+            .Select(v => v.Channel == "thickness" ? v with { Frozen = false } : v).ToArray();
+        Require(freeThickness.Any(v => v.Channel == "thickness" && !v.Frozen), "fixture: the example wing has thickness controls to free");
+        OptimizationDraftRequest Draft(string tier, IReadOnlyList<OptimizationConstraintRow> rows) =>
+            Request(water, pts, rows, session) with { Tier = tier, Variables = freeThickness };
+        string held = OptimizationCopy.ThicknessNotHeldStatement;
+
+        var estimator = OptimizationValidator.BuildPreview(session, method, Draft(SweepRecords.TierEstimator, OptimizationValidator.BuildDefaultConstraints()));
+        Require(estimator.CanQueue, $"the default limit lets the run go ahead: {estimator.RefusalCode}");
+        Require(estimator.TierEnvelopeNote.Contains(held, StringComparison.Ordinal), $"and its setup says thickness is not held: '{estimator.TierEnvelopeNote}'");
+        var def = estimator.Definition!;
+        Require(OptimizationCopy.NotJudgedStatement(def.Tier, def.Constraints, def.Variables)?.Contains(held, StringComparison.Ordinal) == true,
+            "the result statement (progress, outcome, candidates) carries it too");
+        var frozen = OptimizationValidator.BuildPreview(session, method, Request(water, pts, OptimizationValidator.BuildDefaultConstraints(), session) with { Tier = SweepRecords.TierEstimator });
+        Require(!frozen.TierEnvelopeNote.Contains(held, StringComparison.Ordinal), "with thickness frozen there is nothing to state about it");
+        var vlm = OptimizationValidator.BuildPreview(session, method, Draft(SweepRecords.TierVlmStrip, OptimizationValidator.BuildDefaultConstraints()));
+        Require(vlm.CanQueue && !vlm.TierEnvelopeNote.Contains(held, StringComparison.Ordinal), $"VLM + strip judges the limit: {vlm.RefusalCode}");
+        var stated = OptimizationValidator.BuildPreview(session, method, Draft(SweepRecords.TierEstimator, OptimizationValidator.BuildDefaultConstraints(rootBendingStated: true)));
+        Require(!stated.CanQueue && stated.RefusalCode == OptimizationValidator.StructuralUnmodelledCode, $"a stated limit is refused by name: {stated.RefusalCode}");
     }
 
     /// <summary>Ruling 334, open line: the default new wing's lowest strip is at Re 69,737 at 6.5 m/s (README section 2). With Re 5e4 admitted,

@@ -933,7 +933,7 @@ public sealed class OptimizationEngine
                 : "A_cav Unavailable";
             string summary = $"Eval #{eval.EvaluationIndex} · {definition.Tier} · {definition.Algorithm} · " +
                              $"J={eval.ObjectiveScalar!.Value.ToString("0.0000", CultureInfo.InvariantCulture)} · {vcText} · {acavText} · {terminationReason}";
-            if (OptimizationCopy.NotJudgedStatement(definition.Tier, definition.Constraints) is { } notJudged)
+            if (OptimizationCopy.NotJudgedStatement(definition.Tier, definition.Constraints, definition.Variables) is { } notJudged)
                 summary = $"{summary} · {notJudged}";
 
             candidates.Add(new OptimizationCandidate(

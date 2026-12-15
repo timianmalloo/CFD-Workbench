@@ -123,7 +123,7 @@ public sealed class OptimizationService
         double? cancelLatencyMs = null;
         int feasible = 0;
         int recorded = 0;
-        string? notJudged = OptimizationCopy.NotJudgedStatement(exp.Definition.Tier, exp.Definition.Constraints);
+        string? notJudged = OptimizationCopy.NotJudgedStatement(exp.Definition.Tier, exp.Definition.Constraints, exp.Definition.Variables);
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
 
         OptimizationSearchResult result = await Task.Run(() =>

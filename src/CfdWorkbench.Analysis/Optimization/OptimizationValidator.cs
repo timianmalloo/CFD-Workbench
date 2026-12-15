@@ -234,7 +234,7 @@ public static class OptimizationValidator
         string tierNote = request.Tier == SweepRecords.TierEstimator
             ? OptimizationCopy.EstimatorEnvelopeNote
             : OptimizationCopy.VlmEnvelopeNote;
-        if (OptimizationCopy.NotJudgedStatement(request.Tier, request.Constraints) is { } notJudged)
+        if (OptimizationCopy.NotJudgedStatement(request.Tier, request.Constraints, request.Variables) is { } notJudged)
             tierNote = $"{tierNote} {notJudged}";
 
         bool anyDepthUnset = request.OperatingPoints.Any(p => p.HRefMeters is null);

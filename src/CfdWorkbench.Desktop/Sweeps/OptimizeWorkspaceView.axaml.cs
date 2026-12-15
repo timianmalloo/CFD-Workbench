@@ -291,7 +291,7 @@ public partial class OptimizeWorkspaceView : UserControl
             OptRunStatusText.Text = running
                 ? (controller.OptLiveProgress?.Message ?? "Running…")
                 : (controller.OptimizationLastBanner ?? $"{done} evaluations · {exp.Evaluations.Count(e => e.Feasible)} feasible · {exp.Candidates.Count} Pareto candidates" +
-                    (OptimizationCopy.NotJudgedStatement(exp.Definition.Tier, exp.Definition.Constraints) is { } notJudged ? $". {notJudged}" : ""));
+                    (OptimizationCopy.NotJudgedStatement(exp.Definition.Tier, exp.Definition.Constraints, exp.Definition.Variables) is { } notJudged ? $". {notJudged}" : ""));
         }
 
         OptEvalRowsHost.Children.Clear();

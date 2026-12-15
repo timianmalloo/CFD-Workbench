@@ -52,9 +52,17 @@ public static class OptimizationCopy
     public const string BendingNotJudgedStatement =
         "The bending limit is not judged in the Estimator tier, which has no strips: a design it keeps may bend the root more than the starting wing."; // COPY-1164
 
-    /// <summary>Ruling 334 T3-4: the statement an Estimator setup or result carries while a bending limit is on; null otherwise.</summary>
-    public static string? NotJudgedStatement(string tier, IEnumerable<Core.OptimizationConstraintRow> constraints) =>
-        tier == Core.SweepRecords.TierEstimator && constraints.Any(OptimizationValidator.IsBendingRow) ? BendingNotJudgedStatement : null;
+    public const string ThicknessNotHeldStatement =
+        "Thickness is free, and the bending limit that holds it is not judged here, so thickness may fall to its floor."; // COPY-1165
+
+    /// <summary>Ruling 334 T3-4: the statement an Estimator setup or result carries while a bending limit is on; null otherwise.
+    /// Ruling 338 (b): with thickness free, the frozen-thickness rule rests on that unjudged limit, and the statement says so too.</summary>
+    public static string? NotJudgedStatement(string tier, IEnumerable<Core.OptimizationConstraintRow> constraints, IEnumerable<Core.OptimizationVariable> variables)
+    {
+        if (tier != Core.SweepRecords.TierEstimator || !constraints.Any(OptimizationValidator.IsBendingRow)) return null;
+        bool thicknessFree = variables.Any(v => !v.Frozen && v.Channel == "thickness");
+        return thicknessFree ? $"{BendingNotJudgedStatement} {ThicknessNotHeldStatement}" : BendingNotJudgedStatement;
+    }
 
     public static string DepthUnsetCavitationNote =>
         "Reference depth h_ref is unset — free surface not modelled; cavitation area A_cav and V_cav,min read Unavailable.";
