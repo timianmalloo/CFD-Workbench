@@ -30,6 +30,7 @@ internal static class CfdRunPipelineTests
         CfdSubstrateFactoryTests.Run();
         CfdRunRetentionTests.Run();
         CfdRunProgressTests.Run();
+        FlowSamplingTests.Run();
     }
 
     private static void RealFoamDictLint_CleanAndHostile()

@@ -35,7 +35,7 @@ public sealed record CfdRetentionReport(IReadOnlyList<CfdRunTrim> Trimmed, long 
 
 /// <summary>
 /// Applies <see cref="CfdRetentionPolicy"/> to a runs root. It removes only the mesh and field directories of a case
-/// (<c>constant/polyMesh</c>, <c>processor*</c> and numbered time directories); the manifest, the logs, <c>postProcessing</c>, the
+/// (<c>constant/polyMesh</c>, <c>processor*</c>, numbered time directories and the raw velocity sample); the manifest, the logs, the rest of <c>postProcessing</c>, the
 /// staged inputs and the flow bundle stay. The root is a parameter: checks pass a temporary one and never the real
 /// <c>%LOCALAPPDATA%</c> root.
 /// </summary>
@@ -185,11 +185,17 @@ public static class CfdRunRetention
         catch (UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>Mesh and field directories of a case: <c>constant/polyMesh</c>, <c>processor*</c>, and directories named by a time (0, 100, 1e-05).</summary>
-    private static IEnumerable<string> HeavyDirectories(string caseDir)
+    /// <summary>
+    /// Mesh and field directories of a case: <c>constant/polyMesh</c>, <c>processor*</c>, directories named by a time (0, 100, 1e-05),
+    /// and the raw velocity sample <c>postProcessing/flowField</c>, which the flow bundle holds reduced (Ruling 334, Ruling 335). The
+    /// rest of <c>postProcessing</c> stays.
+    /// </summary>
+    internal static IEnumerable<string> HeavyDirectories(string caseDir)
     {
         string poly = System.IO.Path.Combine(caseDir, "constant", "polyMesh");
         if (Directory.Exists(poly) && !IsLink(poly)) yield return poly;
+        string sample = System.IO.Path.Combine(caseDir, "postProcessing", FlowFieldSampling.SampleObject);
+        if (Directory.Exists(sample) && !IsLink(sample)) yield return sample;
         foreach (string dir in Directory.EnumerateDirectories(caseDir))
         {
             string name = System.IO.Path.GetFileName(dir);
