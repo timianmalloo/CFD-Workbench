@@ -73,7 +73,7 @@ Every open step found on 2026-12-15. The inventory comes from:
 | 19 | Stall model: a sourced maximum lift per section, so a stall margin binds | FR-092 | `Labels.ClMaxLimit`, optimizer | T3 | W1 |
 | 20 | 3D runs at 8 deg / 10 kn and 6 deg / 25 kn, judged by the gate (the backlog row says "8 knots and 8 degrees"; T5 runs 8 deg at 10 kn, the load-holding angle the proposal names, and says why in the row) | FR-084 | proof runs | T5 | W1 |
 | 21 | 25 kn at 25 C on the thin cell: does p95 stay under 1? | FR-082 | proof run | T5 | W1 |
-| 22 | Grid uncertainty of the current wing case (three meshes, both first cells) | FR-086 | proof runs (about 12 h) | T5 | W1 |
+| 22 | Grid uncertainty of the current wing case (three meshes, the standard first cell; the thin first cell used above 25 kn has no grid study, Ruling 338) | FR-086 | proof runs (about 14.5 h, estimated) | T5 | W1 |
 | 23 | Wing case asks for 16 ranks on any machine | FR-079 | `StructuredCase.Ranks` | T2a | W1 |
 | 24 | A run records how its y+ p95 was measured | FR-072 | gate record, CLI output | T2a | W1 |
 | 25 | Sweep: study record, queue (pause, resume, skip done), `/solve sweep`, speed curves | proposal step 1 | new; Studio | T1 (W2) | W2 |

@@ -11993,7 +11993,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "bb31c1e42b6f418e59b210fb8429e70e04fcf6b29979a46add82930fa5ce795b"
+      "sourceSha256": "caa84526f3b8ee162ab4007beb14abb1cd883f4205bc0e0d378be0c84dee90d7"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -14128,7 +14128,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9d094c1b5fa2d9f2d1d6e8f3df4fdfbf235d9597928c2a9968d3c5d265f47684"
+      "sourceSha256": "ffa3713aab40022419955d8c0721ea7605503066e3f25c9838a3fa2d778fb389"
     },
     {
       "id": "coordination-contract-b-core",
@@ -30772,5 +30772,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "1ef44bbcb0bb717bdd84bb7831f2735094302e580117e34b07de21a25e7b416e"
+  "graphSha256": "607cad59d29d7b3c95a440fc489baa234ad78c2907fa741d47ee6212f1ca6a64"
 };
