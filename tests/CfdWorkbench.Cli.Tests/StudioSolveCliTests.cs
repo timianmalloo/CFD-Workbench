@@ -24,6 +24,7 @@ internal static class StudioSolveCliTests
         failures += await RunOne("StudioSolveCli_SpeedPolicy_PlainExperimentNoteAndRefusalsByName", CheckSpeedPolicyAsync);
         failures += await RunOne("StudioSolveCli_ProductRunsRoot_RetentionNotePrinted_NamedRunsFolderNeverTrimmed", CheckRetentionAsync);
         failures += await RunOne("StudioSolveCli_Water_FreshAtTwentyReachesTheRunRecord_OutOfRangeRefusedByName", CheckWaterAsync);
+        failures += await RunOne("StudioSolveCli_DefaultedWaterAndDepth_SaidInTheOutput_NothingSaidWhenStated", CheckDefaultsSaidAsync);
         failures += await RunOne("CfdRunCli_Water_ChangesTheCaseHash_OutOfRangeRefusedByName", CheckCfdRunWaterAsync);
         failures += await RunOne("StudioSolveCli_OneRunner_NoSecondPipelineNoSecondBundleWriter", CheckOneRunner);
         return failures;
@@ -190,6 +191,23 @@ internal static class StudioSolveCliTests
         // These flags are the command line's: Studio's own parser refuses them as unknown, so its window never ignores them silently.
         foreach (string flag in new[] { "--water fresh", "--water-temp 20", "--depth 45cm" })
             Require(!CfdWorkbench.Core.Studio.StudioSlashCommandParser.Parse("/solve " + flag).IsValid, $"Studio's parser does not take {flag}");
+    }
+
+    private static async Task CheckDefaultsSaidAsync()
+    {
+        var (_, _) = await StubAsync();
+        var (exit, text) = await CommandAsync("/solve confirm --points 15kn@3deg");
+        int said = text.IndexOf("Assumed because it was not stated: salt water at 15 C; depth unknown.", StringComparison.Ordinal);
+        Require(exit == 0 && said >= 0 && said < text.IndexOf("Point 1 of 1", StringComparison.Ordinal), $"both defaults are said before the run ({exit}): {text}");
+        (exit, text) = await CommandAsync("/solve --points 15kn@3deg");
+        Require(text.Contains("Assumed because it was not stated: salt water at 15 C; depth unknown.", StringComparison.Ordinal), "the prepare step says it too: " + text);
+        (exit, text) = await CommandAsync("/solve confirm --points 15kn@3deg --depth 45cm --water-temp 20");
+        Require(exit == 0 && text.Contains("Assumed because it was not stated: salt water.", StringComparison.Ordinal) && !text.Contains("depth unknown", StringComparison.Ordinal),
+            $"only the water kind was assumed ({exit}): {text}");
+        (exit, text) = await CommandAsync("/solve confirm --points 15kn@3deg --depth 45cm --water fresh --water-temp 20");
+        Require(exit == 0 && !text.Contains("Assumed", StringComparison.Ordinal), $"nothing is said when everything is stated ({exit}): {text}");
+        (exit, text) = await CommandAsync("/solve confirm --points 15kn@3deg --water-temp 20 --depth 45cm", "--json");
+        Require(text.Contains("\"assumed\"", StringComparison.Ordinal), "the JSON result carries what was assumed: " + text);
     }
 
     private static async Task CheckCfdRunWaterAsync()

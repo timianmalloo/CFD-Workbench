@@ -10,13 +10,13 @@ using CfdWorkbench.Core.Studio;
 namespace CfdWorkbench.Cli;
 
 /// <summary>The answers only a command line states, as flags of <c>/solve</c>: the water (fresh, or salt when null), its temperature and the depth. Studio's window asks for them instead.</summary>
-internal sealed record ConsoleSolveOptions(bool Fresh = false, double? WaterTempC = null, double? DepthMeters = null)
+internal sealed record ConsoleSolveOptions(bool? Fresh = null, double? WaterTempC = null, double? DepthMeters = null)
 {
-    public bool Stated => Fresh || WaterTempC is not null || DepthMeters is not null;
+    public bool Stated => Fresh is not null || WaterTempC is not null || DepthMeters is not null;
 }
 
 /// <summary>What one console <c>/solve</c> did: the receipt the command line prints, and what ended (null when nothing ran).</summary>
-internal sealed record StudioSolveStep(StudioCommandOutcome Outcome, object? Report, bool AllConverged, string? RetentionNote = null);
+internal sealed record StudioSolveStep(StudioCommandOutcome Outcome, object? Report, bool AllConverged, string? RetentionNote = null, string? Assumed = null);
 
 /// <summary>
 /// <c>/solve</c> on the command line (<c>studio cmd</c>): the same setup, plan and runner Studio uses. The setup is made by
@@ -28,6 +28,9 @@ internal sealed record StudioSolveStep(StudioCommandOutcome Outcome, object? Rep
 internal sealed class StudioSolveConsole
 {
     private StudioSimReqDraft? draft;
+
+    /// <summary>What the setup in <see cref="draft"/> took for want of a flag, said again by each command that shows or runs it; null when nothing was assumed.</summary>
+    private string? assumed;
 
     /// <summary>Make the substrate factory a checks injects; null is the product's own, which stages under the product runs root.</summary>
     internal static ICfdRunSubstrateFactory? SubstrateFactory { get; set; }
@@ -48,7 +51,7 @@ internal sealed class StudioSolveConsole
             return StudioSlashCommandParser.Parse(raw);
 
         var kept = new List<string>(tokens.Length);
-        (bool fresh, double? celsius, double? meters) = (false, null, null);
+        (bool? fresh, double? celsius, double? meters) = (null, null, null);
         for (int i = 0; i < tokens.Length; i++)
         {
             string flag = tokens[i].ToLowerInvariant();
@@ -111,7 +114,7 @@ internal sealed class StudioSolveConsole
         if (solve.Action != "confirm")
         {
             string ready = $"Simulation setup ready: {points} point{(points == 1 ? "" : "s")}. Type /solve confirm to run it."; // COPY-1154
-            return Done(notes.Length == 0 ? ready : ready + " " + notes);
+            return Done(string.Join(" ", new[] { ready, assumed, notes }.Where(t => !string.IsNullOrEmpty(t))), assumed);
         }
         return await ConfirmAsync(session, step.Document, step.Draft.Experiment, live, print, ct).ConfigureAwait(false);
     }
@@ -128,7 +131,17 @@ internal sealed class StudioSolveConsole
         var first = StudioOrchestrator.StartSimReqGrill($"r{session.RevisionOf(snapshot.AcceptedId).Ordinal}", snapshot.SurfaceHash, solve.PointCount, solve.PressureArm, solve.Experiment, solve.Points);
         // assume: a command line that states no water means the salt water at 15 C the run command has always used, and no depth means unknown;
         // confirmed when the Owner rules on the console defaults (decision request); if wrong, only these two defaults change.
-        string water = (options.Fresh ? "fresh" : "salt") + string.Create(CultureInfo.InvariantCulture,
+        var assumes = new List<string>(2);
+        if (options.Fresh is null || options.WaterTempC is null)
+            assumes.Add((options.Fresh is null, options.WaterTempC is null) switch
+            {
+                (true, true) => string.Create(CultureInfo.InvariantCulture, $"salt water at {OperatingPoints.DefaultTemperatureC:0.#} C"),
+                (true, false) => "salt water",
+                _ => string.Create(CultureInfo.InvariantCulture, $"a water temperature of {OperatingPoints.DefaultTemperatureC:0.#} C"),
+            });
+        if (options.DepthMeters is null) assumes.Add("depth unknown");
+        assumed = assumes.Count == 0 ? null : "Assumed because it was not stated: " + string.Join("; ", assumes) + "."; // COPY-1158
+        string water = (options.Fresh == true ? "fresh" : "salt") + string.Create(CultureInfo.InvariantCulture,
             $" water at {options.WaterTempC ?? OperatingPoints.DefaultTemperatureC:R} C");
         string depth = options.DepthMeters is { } meters ? string.Create(CultureInfo.InvariantCulture, $"{meters:R} m deep") : "the depth is unknown";
         return StudioOrchestrator.AnswerSimReq(first.Draft, water + ", " + depth);
@@ -147,6 +160,7 @@ internal sealed class StudioSolveConsole
         // The call-out and the checked-on note are said before the first point starts, as Studio says them before it confirms.
         if (print)
         {
+            if (assumed is not null) await live.WriteLineAsync(assumed).ConfigureAwait(false);
             await live.WriteLineAsync(plan.CheckedOn()).ConfigureAwait(false);
             if (choice.RetentionNote is { } trimmed) await live.WriteLineAsync(trimmed).ConfigureAwait(false);
         }
@@ -176,13 +190,13 @@ internal sealed class StudioSolveConsole
             flowPath = r.FlowPath,
             flowError = r.FlowError
         }).ToArray();
-        return new StudioSolveStep(new StudioCommandOutcome(true, false, "solve-confirm", summary, plan.AcceptedId, plan.SurfaceHash), report, all, choice.RetentionNote);
+        return new StudioSolveStep(new StudioCommandOutcome(true, false, "solve-confirm", summary, plan.AcceptedId, plan.SurfaceHash), report, all, choice.RetentionNote, assumed);
     }
 
     private static string Label(StudioSolvePlan plan, int index) =>
         string.Create(CultureInfo.InvariantCulture, $"Point {index + 1} of {plan.Points.Count}: {plan.Points[index].SpeedKnots:0.#} kn at {plan.Points[index].Op.AlphaDeg:0.0} deg");
 
-    private static StudioSolveStep Done(string receipt) => new(new StudioCommandOutcome(true, false, "solve", receipt, RequestedLens: "Sim"), null, true);
+    private static StudioSolveStep Done(string receipt, string? assumed = null) => new(new StudioCommandOutcome(true, false, "solve", receipt, RequestedLens: "Sim"), null, true, null, assumed);
 
     private static StudioSolveStep Refuse(string code, string reason) =>
         new(new StudioCommandOutcome(false, false, "solve", $"Error {code}: {reason}", RefusalCode: code), null, false);
@@ -208,7 +222,7 @@ internal sealed class StudioSolveConsole
             {
                 var last = outcome.Run.Events[^1];
                 Write(outcome.ConvergedLabel is { } label
-                    ? $"  {label}" // COPY-1158
+                    ? $"  {label}"
                     : $"  Not converged: {CfdRunStateMachine.DisplayString(outcome.Run.CurrentState)} ({last.Code}) {last.Reason}");
             }
             else if (result.Stopped) Write("  Stopped before this point became a run.");
@@ -231,7 +245,7 @@ internal sealed class StudioSolveConsole
                 if (stage != now.State)
                 {
                     stage = now.State;
-                    Write("  " + CfdRunStateMachine.DisplayString(now.State)); // COPY-1157
+                    Write("  " + CfdRunStateMachine.DisplayString(now.State));
                 }
                 if (now.Iteration is { } iteration && iteration >= lastIteration + IterationStep)
                 {

@@ -118,6 +118,7 @@ internal static class StudioCoreTests
         Check("Studio_EditIntentExtractor_ComparativeGrillingQuantifiedAutoRunAnd4StageOrder", TestEditIntentExtractorAndComparativeGrilling);
         Check("Studio_SetChordDimension_ValidatorSchemaEvalSuiteAnd4StagePlanning", TestSetChordDimensionValidatorSchemaAndPlanning);
         Check("Studio_SlashCommandAst_EveryFieldHasAuthoritativePerturbationCoverage", TestSlashCommandAstAuthoritativePerturbation);
+        Check("Studio_SolveConsoleFlags_RefusedByNameInTheWindowsParser_PointToTheWords", TestSolveConsoleFlagsRefusedInTheWindow);
         Check("Studio_SlashExplain_TopicFocusSectionPlanformStiffnessEmptyDocAndCopyHygiene", TestSlashExplainTopicFocusAndCopyHygiene);
         Check("Studio_CreateWingBriefReset_GeometryEditContractExcludesUnsupportedOps_AndGuidedCompilerNormalizesSectionAndMovableEtas",
             TestCreateWingBriefResetAndGeometryEditSectionParity);
@@ -1013,6 +1014,19 @@ internal static class StudioCoreTests
         double englishCornerMm = TipCornerMath.CornerChordMeters(englishParsed.Definition!) * 1000.0;
         Must(Math.Abs(englishCornerMm - 30.0) < 0.25,
             $"Expected canonicalized English-ordered BYOK proposal to preserve 30.0 mm corner tip chord, got {englishCornerMm:F2} mm");
+    }
+
+    private static void TestSolveConsoleFlagsRefusedInTheWindow()
+    {
+        foreach (var (flag, words) in new[] { ("--water fresh", "in fresh water at 20 C"), ("--water-temp 20", "in fresh water at 20 C"), ("--depth 45cm", "45 cm deep") })
+        {
+            var parsed = StudioSlashCommandParser.Parse("/solve confirm " + flag);
+            string name = flag.Split(' ')[0];
+            Must(!parsed.IsValid && parsed.ErrorCode == StudioSlashCommandParser.SyntaxErrorCode, $"{flag} is refused in the window");
+            Must(parsed.ErrorMessage!.StartsWith(name + " works in the console.", StringComparison.Ordinal) && parsed.ErrorMessage.Contains(words, StringComparison.Ordinal),
+                $"{flag} is refused by name and points to the words: {parsed.ErrorMessage}");
+        }
+        Must(StudioSlashCommandParser.Parse("/solve --bogus 1").ErrorMessage!.Contains("Unknown /solve option", StringComparison.Ordinal), "another flag is still unknown");
     }
 
     private static void TestSlashCommandAstAuthoritativePerturbation()

@@ -104,7 +104,7 @@ public static class StudioVerb
             StudioCommandOutcome? lastOutcome = null;
             var solveConsole = new StudioSolveConsole();
             var solveReports = new List<object>();
-            string? retentionNote = null;
+            string? retentionNote = null, assumedNote = null;
             bool solveFell = false;
             string? surfaceHash = null;
             string? acceptedId = null;
@@ -170,6 +170,7 @@ public static class StudioVerb
                     outcome = solved.Outcome;
                     if (solved.Report is not null) solveReports.Add(solved.Report);
                     retentionNote ??= solved.RetentionNote;
+                    assumedNote = solved.Assumed ?? assumedNote;
                     solveFell |= !solved.AllConverged && outcome.Succeeded;
                 }
                 else outcome = StudioEditExecutor.ExecuteCommand(session, parsedCmd.Command);
@@ -335,6 +336,7 @@ public static class StudioVerb
                         requestedFlowField = finalOutcome.RequestedFlowField,
                         solve = solveReports.Count == 0 ? null : solveReports,
                         retentionNote,
+                        assumed = assumedNote,
                         executedCount = stepResults.Count,
                         totalCount = batchLines.Count,
                         results = stepResults
@@ -355,7 +357,8 @@ public static class StudioVerb
                         requestedSliceEta = finalOutcome.RequestedSliceEta,
                         requestedFlowField = finalOutcome.RequestedFlowField,
                         solve = solveReports.Count == 0 ? null : solveReports,
-                        retentionNote
+                        retentionNote,
+                        assumed = assumedNote
                     }).ConfigureAwait(false);
                 }
             }
