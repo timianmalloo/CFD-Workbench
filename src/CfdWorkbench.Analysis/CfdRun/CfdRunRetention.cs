@@ -174,7 +174,8 @@ public static class CfdRunRetention
         if (!File.Exists(marker)) return false;
         try
         {
-            using var doc = JsonDocument.Parse(File.ReadAllBytes(marker));
+            using var stream = new FileStream(marker, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            using var doc = JsonDocument.Parse(stream);
             return !(doc.RootElement.ValueKind == JsonValueKind.Object
                 && doc.RootElement.TryGetProperty("finished", out var finished) && finished.ValueKind == JsonValueKind.True);
         }

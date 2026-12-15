@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-15T17:01:11Z",
+  "generated": "2026-12-15T18:38:05Z",
   "audit": [
     {
       "actor": null,
@@ -52015,6 +52015,28 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-15T16:57:21Z",
       "duration_seconds": 230.0
+    },
+    {
+      "id": "al-01M9XFYQJYQ61GF9YS5Z9R9SJD",
+      "shortname": "t2a-run-infra",
+      "datetime": "2026-12-15T18:38:05Z",
+      "session": "t2a-run-infra",
+      "prompt": "T2a run-infra track: items 4, 5, 23, 24, 36 of the CLI and solver end-to-end plan",
+      "summary": "Runs-root guard in run-tests.sh, retention (D6), core-count refusal, y+ p95 basis, drag-check cause removed",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Items 4, 5, 23, 24, 36",
+      "done_when": "Each item has a red-first check; Core, Analysis, Cli, rounded-tips green",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-15T17:04:06Z",
+      "duration_seconds": 5639.0
     }
   ],
   "changes": [
