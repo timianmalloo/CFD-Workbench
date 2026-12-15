@@ -1422,7 +1422,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TB\n    subgraph Desktop[\"CfdWorkbench.Desktop (Avalonia 11.3.14 + SkiaSharp 2.88)\"]\n        Toolbar[\"StudioTopToolbar (44 px)\\nProject/Rev · Proof Pill · Studio <-> Manual Toggle (Ctrl+\\\\)\"]\n        CliPane[\"StudioCliStreamView\\nBorderless Turns · 1-Line Receipts · Focal Gate · / Palette\"]\n        SidePane[\"StudioSidePaneView (#17272c Invariant Viewport)\\nLens Tabs: Foil | Polars | Sim | Flow | Verdict\"]\n        Viewport3D[\"StudioFlowViewportControl (Skia DrawVertices)\\nIso·Top·Side·Front·Back (1-5) · Free Orbit · Direct 3D ⇄ Slice η Drag\"]\n        ManualWB[\"Existing 7-Area Manual Workbench (DockHost + ActivityRail)\"]\n    end\n\n    subgraph Analysis[\"CfdWorkbench.Analysis (Read-Only Compute & Orchestration)\"]\n        Orch[\"Studio/StudioOrchestrator\\nBYOK AI-03..06 + Local Hydro + Live Solve Loop\"]\n        Streamer[\"Studio/StudioInSituStreamer\\n1 Hz FileShare.Read|Delete WSL2 Tailer\"]\n        Extractor[\"Studio/FlowArtifactExtractor\\nwingSurface .raw -> 3D Cp/Cf,x + RK4 Streamlines + Q Helices + Pins\"]\n        ExistingAna[\"ProductWingMethod · PanelMethod · NeuralFoil · CfdCasePipelineService · AssistantService\"]\n    end\n\n    subgraph Core[\"CfdWorkbench.Core (Pure Zero-I/O STORE-SUBSET)\"]\n        AuthSess[\"AuthoringSession (FoilDSL 4.3 Sole Authority)\"]\n        Grammars[\"Studio/FoilReq2Parser + SimReqParser + StudioSlashCommandParser\"]\n        Beam[\"Studio/StiffnessSizingEngine (Tier-0 Polygon + Tier-1 20-Elem Coupled Beam)\"]\n        Ledger[\"Studio/StudioProofLedger (P1-P5) + StudioNarrativeBuilder (LAB-01/FR-020 Clean)\"]\n        CaseEmit[\"CfdRun/OpenFoamCaseEmitter + MeshGateEvaluator + CfdRunStateMachine\"]\n    end\n\n    subgraph Persistence[\"CfdWorkbench.Persistence & WSL2\"]\n        Store[\"WindowsProjectStore (.cfdw.json Envelope.Studio?) + OsCredentialStore (DPAPI)\"]\n        Wsl[\"WSL2 cfdw-openfoam2512-arm64 (env -i, allowSystemOperations 0, simpleFoam)\"]\n    end\n\n    Toolbar --> ManualWB\n    Toolbar --> CliPane\n    CliPane --> Orch\n    CliPane --> AuthSess\n    ManualWB --> AuthSess\n    SidePane --> Viewport3D\n    Orch --> Grammars\n    Orch --> Beam\n    Orch --> Ledger\n    Orch --> ExistingAna\n    Orch --> Streamer\n    Streamer --> Extractor\n    ExistingAna --> CaseEmit\n    ExistingAna --> Wsl\n    AuthSess --> Store"
         }
       ],
-      "sourceSha256": "78dbfe44a4e0dc37c184e76c0197a10aeac409bc44810ae077b515cb7bf5097e"
+      "sourceSha256": "6daff1b0b1ca94b2acbd24317d64e2b7ca08c353044b5d6f0eb87e79bd13b3c4"
     },
     {
       "id": "cad-editing-views",
@@ -3529,7 +3529,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "26a1264a34ddd99ae1e93da2681e1cf7569874234b3790479b84eccd5e1da235"
+      "sourceSha256": "fbc555bbcdca6a361c23dd20b0c59ac9cdff1a0c8830be8efe5dd448d74d36a3"
     },
     {
       "id": "design-compatible-fit",
@@ -7241,7 +7241,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "6205e3ea04bbe23a713a2cf9e86bd96b9dc88dc90bee5612e8281cea5670a3cd"
+      "sourceSha256": "7e40ccc1dc70e601abc844f9d15c6ce5cb813800dd18f79c518071ab0a9f2ebd"
     },
     {
       "id": "domain-experts",
@@ -7484,7 +7484,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8eb9c412ccb889619b80e7c3d79c90c3b8586a3d9b6b77f9e87354013f81c317"
+      "sourceSha256": "3b5dbdd3ae1cf1f49f964db03b8eec3b713c582a0ed141c6f958c2dc93a9d224"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -9511,6 +9511,52 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "48d1d2108b3aef5e8b8873a78e8dfef3896afc89227eb2ad06435a2800202486"
+    },
+    {
+      "id": "proposal-solve-sweeps-and-optimization",
+      "path": "docs/proposals/solve-sweeps-and-optimization.md",
+      "title": "Proposal: sweeps and optimization runs from Studio's /solve",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
+      "reviewBy": "2027-06-14",
+      "reviewSuggested": [],
+      "summary": "What Studio's /solve needs before it can configure a set of 3D wing runs: a sweep over speed, angle or a wing dimension, or an optimization. Recommends three steps: a queue that runs a 3D sweep overnight; then an optimization that searches with the fast lattice method and solves only the starting wing and the two leading candidates in 3D; then, if wanted, OpenFOAM's own adjoint optimizer. Names four faults in today's fast optimizer to repair first. Nothing here is built.",
+      "tags": [
+        "proposal",
+        "studio",
+        "solve",
+        "sweep",
+        "optimization",
+        "openfoam",
+        "wing",
+        "simreq"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "architecture-cfd-studio",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-local-sweeps",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-local-optimization",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "7f81433d57b4d24ea304f1123d586074233e36919deb7594d163f2d4f5d7748d"
     },
     {
       "id": "receipt-windows-store-implementation",
@@ -19467,14 +19513,14 @@ window.DOCS_INDEX = {
     {
       "id": "proof-fr077-speed-range",
       "path": "docs/proof/fr077-speed-range/README.md",
-      "title": "FR-077: the 3D wing case from 8 to 25 knots",
+      "title": "FR-077: the 3D wing case from 6 to 30 knots",
       "type": "proof-pack",
       "status": "active",
       "owner": "@w6-openfoam",
-      "phase": "W6, OpenFOAM work before the Studio v2 merge",
+      "phase": "W6, OpenFOAM work before and after the Studio v2 merge",
       "reviewBy": "2027-03-14",
       "reviewSuggested": [],
-      "summary": "The example wing at 8 knots, 7 m/s and 25 knots, and a tapered swept wing at 25 knots, each pass the mesh gate with y+ and are Converged on mesh revision 4 with the full non-orthogonal correction. The old, capped correction stalled the tapered wing's pressure and read Cd 0.8 to 1.1 % higher, so FR-074's grid uncertainty for Cd does not carry over. 3 degrees, salt water at 15 C, no grid error, no independent reference.",
+      "summary": "The example wing at 6, 8 and 25 knots, 7 m/s and 30 knots, and a tapered swept wing at 25 and 30 knots, each pass the mesh gate with y+ and are Converged on mesh revision 4 with the full non-orthogonal correction. Above 25 knots the first cell is thinner. The old, capped correction stalled the tapered wing's pressure and read Cd 0.8 to 1.1 % higher, so FR-074's grid uncertainty for Cd does not carry over. 3 degrees, salt water at 15 C, no grid error, no independent reference.",
       "tags": [
         "w6",
         "openfoam",
@@ -19494,7 +19540,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d4750e710e34da8ec31400e56fed5db1ff16779298cf68cba0e9832fb85442ff"
+      "sourceSha256": "a305c72664c6ef47315979d738c382c27278a2f8be56e50ebaaebc0248fd1a76"
     },
     {
       "id": "proof-frz-red-first",
@@ -24827,7 +24873,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7381b445673c01497d9e36373f1794646a6e4a07e1706fb57738f4b4ce5cd0dd"
+      "sourceSha256": "4b109119655421dff4c57bcbf7911048ad7f08bf9e5b7b308f405bf6749ee642"
     },
     {
       "id": "proof-wdf-red-first",
@@ -29472,7 +29518,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    start([Launch CFD-Workbench<br/>Studio Default Workspace]) --> keyCheck{BYOK Key &<br/>Eval Gate Ready?}\n\n    keyCheck -->|No Key: Offline Mode| offline[Slash Commands + Inline Handles<br/>+ Manual Workbench + WSL2 OpenFOAM<br/>100% Active · Free-Text AI Disabled]\n    offline -->|Configure Key| keyCfg[Settings Popover: DPAPI Key + Eval] --> keyCheck\n\n    keyCheck -->|Ready| intake[Submit Riding + Stiffness Brief<br/>or /seed Command]\n    intake --> p1Check{FoilReq 2.0 Valid &<br/>Tensions Resolved?}\n\n    p1Check -->|Tension / Unit Flagged| clarify1[Render Single Inline Clarification<br/>1 Question at a Time · Collapses on Answer]\n    clarify1 -->|Answer or Skip+Flag| p1Check\n    p1Check -->|Invalid / Banned AI Output| withheld[Inline Withheld Notice + Retry/Manual Edit<br/>Zero Session Corruption]\n\n    p1Check -->|P1 Met| synth[Synthesize FoilDSL 4.3 Candidate rN<br/>Run Fast Hydro + Tier-0/1 Coupled Beam<br/>Focus Side Pane on Foil Lens]\n\n    synth --> refineChoice{Designer Action}\n    refineChoice -->|CLI /edit or NL Turn| compileEdit[Compile TypedCadOperation<br/>Validate Geometry & Tip Floors]\n    refineChoice -->|Inline Handle or<br/>Toggle Manual Workbench| directEdit[Direct B-Spline / Corner / Station Edit<br/>on Shared AuthoringSession]\n\n    compileEdit -->|Refused: Out of Bounds| refuseEdit[Keep rN Byte-Identical<br/>Offer 1-Click Max-Feasible Repair Chip]\n    refuseEdit -->|Accept Repair| compileEdit\n    compileEdit -->|Geometry Checked| commitRev[Commit rN+1 · 1-Step Undo<br/>Append 1-Line Receipt in CLI<br/>Mark Existing P3-P5 Out of Date]\n    directEdit --> commitRev\n    commitRev --> synth\n\n    refineChoice -->|Verify in OpenFOAM /solve| simClarify{SimReq 1.0 Complete?}\n    simClarify -->|Missing Scenario/Budget| clarify2[Single Plain-English CFD Prompt<br/>1-3 Points · Trim · CPU/GPU Arm] --> simClarify\n    simClarify -->|P3 Compiled & M4 Linted| consentGate{Explicit User<br/>Start Confirmation}\n    consentGate -->|Edit / Cancel| synth\n    consentGate -->|Confirmed| liveSolve[Launch WSL2 OpenFOAM v2512<br/>Stream Residuals, Cl/Cd, y+ & In-Situ .vtp]\n\n    liveSolve --> runEvent{Run Outcome}\n    runEvent -->|User Clicks Stop Run| cleanCancel[Terminate WSL2 Tree <= 5s<br/>Verify 0 Orphans · Keep Partial Logs] --> synth\n    runEvent -->|MeshGate or Convergence Failed| failedGate[Label Run Unconverged / Mesh Refused<br/>Offer Mesh/Domain Adjustment Chip] --> simClarify\n    runEvent -->|P4 Met: MeshGate + DR-F2-1| flowStudio[WSL2 Emits <=35 MB FlowArtifactBundle<br/>Auto-Reveal Flow Lens + Grounded Verdict]\n\n    flowStudio --> inspectFlow[Click Suction Peak or Shear Pocket<br/>Tooltip Shows Governing FoilDSL Station<br/>1-Click CLI Refinement Command] --> compileEdit"
         }
       ],
-      "sourceSha256": "2af81196d4c04c4a18ebe5aac957b63c37ecafecf012cbf4c2dfcd2c99cd91d8"
+      "sourceSha256": "f28ddc1cd9aba65833627d4dc18de921178cf3923bb1162c559d7f974c9fb6a5"
     },
     {
       "id": "spec-foildsl",
@@ -30346,14 +30392,6 @@ window.DOCS_INDEX = {
       "artifactId": "proof-track-ab-values-arrays"
     },
     {
-      "id": "surface-proof-track-k-readiness-readme",
-      "path": "docs/proof/track-k-readiness/README.html",
-      "title": "Readme",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "proof-track-k-readiness"
-    },
-    {
       "id": "surface-proof-track-s-planform-broadcast-readme",
       "path": "docs/proof/track-s-planform-broadcast/README.html",
       "title": "Readme",
@@ -30440,6 +30478,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "review-setup-seeding-native"
+    },
+    {
+      "id": "surface-proposals-solve-sweeps-and-optimization",
+      "path": "docs/proposals/solve-sweeps-and-optimization.html",
+      "title": "Solve Sweeps And Optimization",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-solve-sweeps-and-optimization"
     },
     {
       "id": "surface-mockups-solver-setup",
@@ -30546,5 +30592,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "79e6b80adca1cdeb9ec207718dc618a5ab3c457b7441e8da8953675284771102"
+  "graphSha256": "76cc49851f718550837afcf0f65e32d5ba88c47be82420d33ceaf1200e0d3d8f"
 };

@@ -83,18 +83,27 @@ public static class Loads
             : new(null, "ANA-PROFILE-DRAG-NONFINITE");
     }
 
-    public static StripValue InducedDrag(AnalysisRun run)
+    public static StripValue InducedDrag(AnalysisRun run) => InducedDrag(run.Strips, run.Water.Rho, strip => StripWidth(run, strip));
+
+    internal static StripValue InducedDrag(IReadOnlyList<StripLoad> strips, double rho, Func<StripLoad, double> widthOf)
     {
-        if (run.Strips.Count == 0) return new(null, "ANA-INDUCED-DRAG-MISSING-STRIPS");
+        if (strips.Count == 0) return new(null, "ANA-INDUCED-DRAG-MISSING-STRIPS");
         double sum = 0;
-        foreach (StripLoad strip in run.Strips)
+        foreach (StripLoad strip in strips)
         {
-            double width = StripWidth(run, strip);
+            double width = widthOf(strip);
             if (!(width > 0)) return new(null, "ANA-INDUCED-DRAG-MISSING-WIDTH");
             sum += strip.Gamma * -strip.DownwashTrefftz * width;
         }
-        double drag = 0.5 * run.Water.Rho * sum;
+        double drag = 0.5 * rho * sum;
         return double.IsFinite(drag) && drag >= 0 ? new(drag, null) : new(null, "ANA-INDUCED-DRAG-NONFINITE");
+    }
+
+    /// <summary>Lift of a body-axis force at an angle: the part across the stream.</summary>
+    internal static double Lift(double fx, double fz, double alphaDeg)
+    {
+        double a = VortexLattice.ToRadians(alphaDeg);
+        return -fx * Math.Sin(a) + fz * Math.Cos(a);
     }
 
     /// <summary>The stored span edges are authoritative; only older complete lattices use the spacing-law fallback.</summary>

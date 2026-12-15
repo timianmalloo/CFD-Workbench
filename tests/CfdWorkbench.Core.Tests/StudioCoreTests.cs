@@ -12,7 +12,7 @@ namespace CfdWorkbench.Core.Tests;
 /// Wave 1 (`w1a-studio-core`) pure zero-I/O verification suite for <c>CfdWorkbench.Core.Studio</c>:
 /// <list type="bullet">
 ///   <item><c>FoilReq 2.0</c> EBNF parse/round-trip, mandatory <c>StiffnessBlock</c> sizing-only scope (ADR-0017), and cavitation/stiffness tension detection.</item>
-///   <item><c>SimReq 1.0</c> EBNF parse/round-trip, <c>SimReqCompiler</c> → <c>TypedCaseModel[]</c>, and <c>OpenFoamCaseEmitter</c> <c>InSituSurfaceWriteInterval</c> inside <c>TYPES_ALLOWED</c>.</item>
+///   <item><c>SimReq 1.0</c> EBNF parse/round-trip and refusals;</item>
 ///   <item>Deterministic slash commands &amp; <c>StudioEditExecutor</c> over <c>AuthoringSession</c> including feasible-bound repair on refusal and 1-step Undo.</item>
 ///   <item><c>StudioProofLedger</c> (<c>P1..P5</c> staleness derivation from <c>SurfaceHash</c>) and <c>StudioNarrativeBuilder</c> 3-part narrative with explicit <c>LAB-01</c> &amp; <c>FR-020</c> assertions.</item>
 ///   <item><c>Envelope.Studio</c> <c>RunRecord.Format(..., hasStudio)</c>, <c>&lt;= 1,024 B</c> chunking, <c>NativeProject.Read</c> / <c>Reopen</c> round-trip, and tamper refusal.</item>
@@ -104,7 +104,7 @@ internal static class StudioCoreTests
     {
         Check("Studio_FoilReq2_ParseFormatRoundTripAndHash", TestFoilReq2RoundTrip);
         Check("Studio_FoilReq2_StiffnessScopeAndTensionDetection", TestFoilReq2StiffnessValidation);
-        Check("Studio_SimReq1_ParseCompileAndInSituEmitterLint", TestSimReqCompileAndEmitter);
+        Check("Studio_SimReq1_ParseRoundTripAndRefusals", TestSimReqParse);
         Check("Studio_SlashCommands_ExecuteRefusalRepairAndUndo", TestSlashCommandsAndExecutor);
         Check("Studio_SlashBatch_SplitContinueCommentsAndPlainBrief", TestSlashBatchSplitAndParse);
         Check("Studio_TerminalHistory_LineAwareNavigationDraftAndEscStash", TestTerminalHistory);
@@ -206,7 +206,7 @@ internal static class StudioCoreTests
             "Missing root_tc must yield null screening deflection");
     }
 
-    private static void TestSimReqCompileAndEmitter()
+    private static void TestSimReqParse()
     {
         using var session = new AuthoringSession();
         session.Seed(new SetupSeedRequest("wingfoil-surf", AcknowledgeAllFlagged: true), Guid.NewGuid().ToString("D"));
@@ -233,7 +233,7 @@ internal static class StudioCoreTests
                 }
               }
               physics {
-                regime: steady_rans_kOmegaSST;
+                regime: steady_rans_SpalartAllmaras;
                 water: ittc_seawater(15 C);
                 cavitation_mode: single_phase_cp_screen;
               }
@@ -247,7 +247,7 @@ internal static class StudioCoreTests
               }
               execution {
                 pressure_arm: cpu_gamg @defaulted;
-                in_situ_interval: 200;
+                in_situ_interval: 500;
                 est_wall_minutes: 18;
               }
             }
@@ -257,7 +257,7 @@ internal static class StudioCoreTests
         Must(parsed.IsValid && parsed.Document is not null, parsed.ErrorMessage ?? "SimReq 1.0 parse failed");
         var doc = parsed.Document!;
         Equal(2, doc.Scenarios.Count);
-        Equal(200, doc.Execution.InSituInterval);
+        Equal(500, doc.Execution.InSituInterval);
 
         string formatted = SimReqSerializer.Format(doc);
         var reparsed = SimReqParser.Parse(formatted);
@@ -269,36 +269,9 @@ internal static class StudioCoreTests
         Must(staleCheck.HasBlockingError && staleCheck.Findings.Any(f => f.Code == SimReqValidator.StaleSurfaceCode),
             "Mismatched surface_hash must trigger STU-SIMREQ-STALE");
 
-        // Compile into TypedCaseModel[] + verify M4 lint & InSituSurfaceWriteInterval in controlDict.
-        var compiled = SimReqCompiler.Compile(doc, snap.Source, snap.AcceptedId);
-        Must(compiled.Succeeded && compiled.Cases.Count == 2, compiled.ErrorMessage ?? "SimReq compile failed");
-        var firstCase = compiled.Cases[0];
-        Equal(200, firstCase.InSituSurfaceWriteInterval);
-        Equal(TurbulenceModelKind.KOmegaSst, firstCase.TurbulenceModel);
-        Equal(MeshGenerator.Structured, firstCase.EffectiveMesh.Mesher);
-
-        var files = OpenFoamCaseEmitter.EmitCaseFiles(firstCase);
-        OpenFoamCaseEmitter.ValidateNoUnsafeTokens(files);
-        string controlDict = files["system/controlDict"];
-        int wingSurfaceIdx = controlDict.IndexOf("wingSurface", StringComparison.Ordinal);
-        int wingYPlusIdx = controlDict.IndexOf("wingYPlus", StringComparison.Ordinal);
-        Must(wingSurfaceIdx > 0 && wingYPlusIdx > wingSurfaceIdx, "wingSurface block missing");
-        string wingSurfaceBlock = controlDict[wingSurfaceIdx..wingYPlusIdx];
-        Must(wingSurfaceBlock.Contains("writeControl    timeStep;", StringComparison.Ordinal) &&
-             wingSurfaceBlock.Contains("writeInterval   200;", StringComparison.Ordinal),
-            "wingSurface must emit writeControl timeStep; writeInterval 200; when InSituSurfaceWriteInterval is set");
-
-        // Null InSituSurfaceWriteInterval preserves legacy writeTime behavior.
-        var legacyCase = firstCase with { InSituSurfaceWriteInterval = null };
-        var legacyFiles = OpenFoamCaseEmitter.EmitCaseFiles(legacyCase);
-        OpenFoamCaseEmitter.ValidateNoUnsafeTokens(legacyFiles);
-        string legacyControl = legacyFiles["system/controlDict"];
-        int lwIdx = legacyControl.IndexOf("wingSurface", StringComparison.Ordinal);
-        int lyIdx = legacyControl.IndexOf("wingYPlus", StringComparison.Ordinal);
-        Must(legacyControl[lwIdx..lyIdx].Contains("writeControl    writeTime;", StringComparison.Ordinal),
-            "Legacy null InSituSurfaceWriteInterval must preserve writeControl writeTime;");
-        Must(firstCase.ComputeCaseModelHash() != legacyCase.ComputeCaseModelHash(),
-            "InSituSurfaceWriteInterval must distinguish case model hash when set");
+        // A setup saved before the wing run's own turbulence model was named still reads; a model no one wrote does not.
+        Must(SimReqParser.Parse(simReqText.Replace("steady_rans_SpalartAllmaras", "steady_rans_kOmegaSST", StringComparison.Ordinal)).IsValid, "an older setup still reads");
+        Must(!SimReqParser.Parse(simReqText.Replace("steady_rans_SpalartAllmaras", "steady_rans_other", StringComparison.Ordinal)).IsValid, "an unknown regime is refused");
 
         // 4 scenario points refused by grammar.
         int scenEnd = simReqText.IndexOf("  physics {", StringComparison.Ordinal);
@@ -608,9 +581,9 @@ internal static class StudioCoreTests
                   depth_ref: 0.45 m @stated;
                 }
               }
-              physics { regime: steady_rans_kOmegaSST; water: ittc_seawater(15 C); cavitation_mode: single_phase_cp_screen; }
+              physics { regime: steady_rans_SpalartAllmaras; water: ittc_seawater(15 C); cavitation_mode: single_phase_cp_screen; }
               verification { mesher: structured @defaulted; density: standard @defaulted; yplus_p95_max: 1.0; cl_half_band: 0.001; cd_half_band: 0.0002; max_iterations: 2000; }
-              execution { pressure_arm: cpu_gamg @defaulted; in_situ_interval: 200; est_wall_minutes: 12; }
+              execution { pressure_arm: cpu_gamg @defaulted; in_situ_interval: 500; est_wall_minutes: 12; }
             }
             """;
         var simReq = SimReqParser.Parse(simText).Document!;

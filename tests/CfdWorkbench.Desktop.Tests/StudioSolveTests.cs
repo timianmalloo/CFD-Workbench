@@ -1,0 +1,381 @@
+using System.Globalization;
+using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using CfdWorkbench.Analysis;
+using CfdWorkbench.Analysis.CfdRun;
+using CfdWorkbench.Analysis.Studio;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Desktop.CfdRun;
+using CfdWorkbench.Desktop.Studio;
+using CfdWorkbench.Tests.Shared;
+
+namespace CfdWorkbench.Desktop.Tests;
+
+/// <summary>Studio's <c>/solve confirm</c> runs the solver: it starts, shows, stops and records the 3D wing run of the confirmed setup.</summary>
+internal static class StudioSolveTests
+{
+    private const string Answer = "15 kn at 3 degrees, 45 cm deep, salt water at 15 C";
+
+    internal static void Run()
+    {
+        DesktopChecks.Check("StudioSolve_Converged_LoadsFlow_RecordsRunAndProof", CheckConverged);
+        DesktopChecks.Check("StudioSolve_Stop_CancelsTheRunItself_NoResultLeft", CheckStop);
+        DesktopChecks.Check("StudioSolve_Failed_SaysSo_ProofRefused", CheckFailed);
+        DesktopChecks.Check("StudioSolve_RefusedSetup_StartsNothing_RecordsNoConfirm", CheckRefusedSetup);
+        DesktopChecks.Check("StudioSolve_FoilEditedBetweenPoints_NextPointNotRun", CheckEditedBetweenPoints);
+        DesktopChecks.Check("StudioSolve_SecondRunWhileOneSolves_Refused", CheckBusy);
+        DesktopChecks.Check("StudioSolve_Solving_FollowedLive_BesideOtherWork", CheckFollowed);
+        DesktopChecks.Check("StudioSolve_NextSetup_StartsWithoutTheLastOnesProof", CheckProofOfAnotherSetup);
+        DesktopChecks.Check("StudioSolve_StopAllRuns_EndsThePlan", CheckStopAllRuns);
+        DesktopChecks.Check("StudioSolve_HarnessDefault_NeverThisComputersSolver", CheckHarnessDefault);
+        if (string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_STUDIO"), "1", StringComparison.Ordinal) && OperatingSystem.IsWindows())
+            DesktopChecks.Check("StudioSolve_LiveWing_StopThenConverge", CheckLive);
+        else if (DesktopChecks.FirstPartOrWhole)   // --studio-desktop runs in parts: the SKIP is printed once across them
+            Console.WriteLine("SKIP StudioSolve_LiveWing_StopThenConverge live-wsl-only, hours (set CFDW_LIVE_WSL_STUDIO=1)");
+    }
+
+    private static void CheckConverged() => With((controller, studio, pump, root) =>
+    {
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        var solver = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnSolveOutputs = dir => WriteFlow(dir, halfSpan) };
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(solver);
+        var confirm = Confirm(studio, Answer);
+        Require(confirm.Succeeded && confirm.ReceiptLine.Contains("15 knots at 3.0°", StringComparison.Ordinal), "the confirm says what runs: " + confirm.ReceiptLine);
+        Require(studio.IsSolveRunning && studio.UxState == StudioUxState.Running, $"Studio shows the run ({studio.UxState})");
+        pump(() => studio.ActiveSolve.IsCompleted);
+
+        var run = controller.ReadCfdLedger().Runs.Single().Run;
+        Require(run.CurrentState == CfdRunState.Completed, $"the run completed ({run.CurrentState}: {run.Events[^1].Reason})");
+        var water = WaterTable.At(15, OperatingPoints.SaltSalinityGPerKg);
+        Require(run.Section is null && run.Water == water && run.Op.AlphaDeg == 3 && Math.Abs(run.Op.Speed - 15 * DisciplinePresets.KnotsToMps) < 1e-9 && run.Op.HRef == 0.45,
+            "it is the wing at the confirmed speed, angle, depth and water");
+        Require(studio.UxState == StudioUxState.Complete && !studio.IsSolveRunning, $"Studio is done ({studio.UxState})");
+        Require(studio.Viewport.Bundle?.Provenance.RunId == run.RunId && studio.Viewport.Bundle.Provenance.MeshHash == run.MeshHash, "the flow shown is this run's");
+        Require(Gate(studio, StudioProofGateIds.P4) == StudioProofStatus.Met && Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Met, "the solve and its flow are proved");
+        var turn = controller.ActiveSession.ReadStudioSession()!.Turns[^1];
+        Require(turn.RunId == run.RunId && turn.Kind == "sim-result" && turn.ReceiptSummary!.Contains("lift coefficient 0.412", StringComparison.Ordinal) &&
+            turn.ReceiptSummary.Contains("no cavitation", StringComparison.Ordinal), "the turn names the run, its result and what it leaves out: " + turn.ReceiptSummary);
+        Require(studio.StreamEntries.All(e => StudioNarrativeBuilder.IsCopyClean(e.Summary, out _)), "the copy is clean");
+        Require(studio.StreamEntries[^1].Summary == turn.ReceiptSummary, "the stream shows the same line: " + studio.StreamEntries[^1].Summary);
+    });
+
+    private static void CheckStop() => With((controller, studio, pump, root) =>
+    {
+        var solver = new GatedStagingSubstrate();
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(solver);
+        Require(Confirm(studio, Answer).Succeeded, "the run starts");
+        pump(() => solver.Entered.Task.IsCompleted);
+        Require(Wait(studio.ExecuteCommandAsync("/solve status")).ReceiptLine.Contains("running", StringComparison.Ordinal), "the status says it runs");
+        // A picture of the running solve is shown while it runs, and goes with a run that has no result.
+        var snap = controller.ActiveSession.Snapshot();
+        double halfSpan = Placement.TipOf(snap.Source).HalfSpanMeters;
+        WriteFlow(root, halfSpan);
+        var picture = FlowArtifactExtractor.Extract(new FlowExtractionRequest(root, Guid.NewGuid().ToString("D"), snap.AcceptedId, snap.SurfaceHash,
+            new string('a', 64), halfSpan, 7.717, 3, 1026, 1705, 0.45, 2, [new(0, "root"), new(1, "tip")], "v2512", "Spalart-Allmaras"));
+        studio.ApplyStreamFrame(new StudioStreamFrame(1, 5400, "running", new FlowRunTelemetry("500", 500, new Dictionary<string, double>(),
+            new Dictionary<string, double>(), 0.2, 0.01, null, null, null, null, null, null), picture, null, ""));
+        Require(studio.Viewport.Bundle is not null, "the picture of iteration 500 is shown");
+        Require(studio.FindControl<TextBlock>("RunIterationText")!.Text == "Iteration 500 · 90 min", "the time of a long run is in minutes");
+        studio.FindControl<Button>("StopRunButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // settle-only: the next line pumps until the solve itself has ended
+        pump(() => studio.ActiveSolve.IsCompleted);
+        Require(solver.Cancelling.Task.IsCompleted, "the solver was told to stop, not only its monitor");
+        Require(controller.ReadCfdLedger().Runs.Single().Run.CurrentState == CfdRunState.Cancelled, "the run is recorded as cancelled");
+        Require(studio.UxState == StudioUxState.Candidate && studio.Viewport.Bundle is null, "no flow of it is left");
+        Require(Gate(studio, StudioProofGateIds.P4) == StudioProofStatus.Unstarted, "and no proof of it");
+        Require(studio.StreamEntries[^1].Summary.Contains("Cancelled", StringComparison.OrdinalIgnoreCase), studio.StreamEntries[^1].Summary);
+        Require(Wait(studio.ExecuteCommandAsync("/solve stop")).ReceiptLine == StudioCopy.SolveNothingToStop, "nothing is left to stop");
+    });
+
+    /// <summary>The strip and the picture follow the solver's files; a brief typed meanwhile keeps the screen, and the run keeps its Stop.</summary>
+    private static void CheckFollowed() => With((controller, studio, pump, root) =>
+    {
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+            { OnSolveOutputs = dir => WriteFlow(dir, halfSpan), HoldSolve = hold });
+        Require(Confirm(studio, Answer).Succeeded, "the run starts");
+        var strip = studio.FindControl<TextBlock>("RunIterationText")!;
+        pump(() => strip.Text!.StartsWith("Iteration 500", StringComparison.Ordinal) && studio.Viewport.Bundle is not null);
+        Require(studio.FindControl<TextBlock>("RunAeroTrendText")!.Text!.Contains("Cl 0.41", StringComparison.Ordinal) && studio.IsSolveRunning, "the solver's own coefficients, while it solves");
+        Wait(studio.ExecuteCommandAsync("/grill"));
+        Require(studio.UxState == StudioUxState.Grilling, $"a brief can be answered ({studio.UxState})");
+        var until = DateTime.UtcNow.AddSeconds(1.5);
+        pump(() => DateTime.UtcNow > until);   // the monitor reads once a second
+        Require(studio.UxState == StudioUxState.Grilling && studio.FindControl<Border>("LiveRunStrip")!.IsVisible, $"the next reading does not take the screen ({studio.UxState}), and the run still has its Stop");
+        hold.SetResult();
+        pump(() => studio.ActiveSolve.IsCompleted);
+        Require(studio.UxState == StudioUxState.Grilling && !studio.FindControl<Border>("LiveRunStrip")!.IsVisible, $"nor does its end ({studio.UxState}); the strip goes with the run");
+        Require(Gate(studio, StudioProofGateIds.P4) == StudioProofStatus.Met && studio.Viewport.Bundle is { Provenance.IsInSituCheckpoint: false }, "the result is kept");
+    });
+
+    /// <summary>A second setup on the same foil is not proved by the first one's run; stopped, it shows the first one's flow, out of date after an edit.</summary>
+    private static void CheckProofOfAnotherSetup() => With((controller, studio, pump, root) =>
+    {
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnSolveOutputs = dir => WriteFlow(dir, halfSpan) });
+        Confirm(studio, Answer);
+        pump(() => studio.ActiveSolve.IsCompleted);
+        Require(Gate(studio, StudioProofGateIds.P4) == StudioProofStatus.Met, "the first run is proved");
+        var first = studio.Viewport.Bundle!;
+        Require(Wait(studio.ExecuteCommandAsync("/edit washout -0.5deg")).Succeeded, "the foil is edited");
+        var solver = new GatedStagingSubstrate();
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(solver);
+        Confirm(studio, Answer.Replace("15 kn", "20 kn", StringComparison.Ordinal));
+        pump(() => solver.Entered.Task.IsCompleted);
+        Require(Gate(studio, StudioProofGateIds.P4) == StudioProofStatus.Unstarted && Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Unstarted, "the second is not, while it solves");
+        int lines = studio.StreamEntries.Count;
+        Wait(studio.ExecuteCommandAsync("/solve confirm"));
+        Require(studio.StreamEntries.Count == lines + 1, "a typed confirm answers once");
+        Wait(studio.ExecuteCommandAsync("/solve stop"));
+        pump(() => studio.ActiveSolve.IsCompleted);
+        Require(studio.Viewport.Bundle == first && studio.UxState == StudioUxState.Stale && studio.Viewport.IsFlowStale, $"the flow of the wing before the edit is shown as out of date ({studio.UxState})");
+        Require(Gate(studio, StudioProofGateIds.P4) == StudioProofStatus.Unstarted, "and the stopped run proves nothing");
+    });
+
+    /// <summary>Closing the window stops every run. A point that ends at that moment is not followed by the next.</summary>
+    /// <summary>CFD-TEST-REAL-SOLVER: a controller made in this harness without a stub refuses to build a solver, by name, and a
+    /// confirm through it starts nothing.</summary>
+    private static void CheckHarnessDefault()
+    {
+        if (NoRealSolverFactory.LiveRunsAllowed) return;
+        using var controller = new WorkbenchController();
+        Require(controller.CfdSubstrateFactory is NoRealSolverFactory, $"the harness default is {controller.CfdSubstrateFactory.GetType().Name}");
+        var thrown = Record(() => controller.CfdSubstrateFactory.Create());
+        Require(thrown is InvalidOperationException { Message: NoRealSolverFactory.Message }, "a forgotten stub fails by name: " + thrown?.Message);
+    }
+
+    private static Exception? Record(Action action)
+    {
+        try { action(); return null; }
+        catch (Exception ex) { return ex; }
+    }
+
+    private static void CheckStopAllRuns() => With((controller, studio, pump, root) =>
+    {
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        Task? stopping = null;
+        // The run is past its last wait, so it completes whatever the stop says.
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+            { OnSolveOutputs = dir => { WriteFlow(dir, halfSpan); } });
+        Require(Confirm(studio, Answer, "/solve --points 2").Succeeded, "the run starts");
+        studio.OnStatusReported += _ => stopping ??= controller.StopCfdRunsAsync();   // the first point's result is said
+        pump(() => studio.ActiveSolve.IsCompleted);
+        Require(stopping is not null && controller.ReadCfdLedger().Runs.Count == 1, $"the second point does not start ({controller.ReadCfdLedger().Runs.Count} runs)");
+    });
+
+    private static void CheckFailed() => With((controller, studio, pump, _) =>
+    {
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(new StagingStubSubstrate());
+        Require(Confirm(studio, Answer).Succeeded, "the run starts");
+        pump(() => studio.ActiveSolve.IsCompleted);
+        string said = studio.StreamEntries[^1].Summary;
+        Require(controller.ReadCfdLedger().Runs.Single().Run.CurrentState == CfdRunState.Failed, "the run is recorded as failed");
+        Require(said.Contains("no result to use", StringComparison.Ordinal) || said.Contains(StudioCopy.SolveSeeRunArea, StringComparison.Ordinal), "the failure is said: " + said);
+        Require(Gate(studio, StudioProofGateIds.P4) == StudioProofStatus.Refused, "the solve gate is not met");
+        Require(studio.UxState == StudioUxState.Candidate, $"Studio does not show a finished run ({studio.UxState})");
+    });
+
+    private static void CheckRefusedSetup() => With((controller, studio, _, _) =>
+    {
+        var factory = new StubSubstrateFactory(new StagingStubSubstrate());
+        controller.CfdSubstrateFactory = factory;
+        var gpu = Confirm(studio, Answer, "/solve --arm gpu");
+        Require(!gpu.Succeeded && gpu.ReceiptLine.Contains("/solve --arm cpu", StringComparison.Ordinal), "the graphics card is refused with the way on: " + gpu.ReceiptLine);
+        Require(factory.CreateCalls == 0 && !studio.IsSolveRunning && controller.ReadCfdLedger().Runs.Count == 0, "nothing started");
+        Require(Gate(studio, StudioProofGateIds.P3) != StudioProofStatus.Met, "and the setup is not confirmed");
+    });
+
+    private static void CheckEditedBetweenPoints() => With((controller, studio, pump, _) =>
+    {
+        var solver = new GatedStagingSubstrate();
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(solver);
+        Require(Confirm(studio, Answer, "/solve --points 2").Succeeded, "the run starts");
+        Require(studio.StreamEntries.Any(e => e.Summary.Contains("Point 2 of 2", StringComparison.Ordinal)), "it has two points");
+        pump(() => solver.Entered.Task.IsCompleted);
+        Require(Wait(studio.ExecuteCommandAsync("/edit washout -0.5deg")).Succeeded, "the foil can be edited while a run solves");
+        solver.Release.SetResult();
+        pump(() => studio.ActiveSolve.IsCompleted);
+        Require(controller.ReadCfdLedger().Runs.Count == 1, "the second point is not a run of another wing");
+        Require(studio.StreamEntries[^1].Summary.Contains("changed since", StringComparison.Ordinal), "and Studio says why: " + studio.StreamEntries[^1].Summary);
+    });
+
+    private static void CheckBusy() => With((controller, studio, pump, _) =>
+    {
+        var solver = new GatedStagingSubstrate();
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(solver);
+        Require(Confirm(studio, Answer).Succeeded, "the run starts");
+        pump(() => solver.Entered.Task.IsCompleted);
+        foreach (string again in new[] { "/solve", "/solve confirm" })
+            Require(Wait(studio.ExecuteCommandAsync(again)) is { Succeeded: false } refused && refused.ReceiptLine == StudioCopy.SolveAlreadyRunning, again + " is refused while one runs");
+        var area = new RunWorkspaceView();
+        area.Bind(controller, true);
+        area.FindControl<Button>("RunButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // settle-only: the refusal is set before the handler's first await
+        Require(area.FindControl<TextBlock>("RunRefusalText")!.Text == RunCopy.AlreadyRunning, "the Run area starts none beside it");
+        Wait(studio.ExecuteCommandAsync("/solve stop"));
+        pump(() => studio.ActiveSolve.IsCompleted);
+        Require(controller.ReadCfdLedger().Runs.Count == 1, "one run in all");
+
+        // The other way round: Studio cannot stop a run of the Run area, so it says where to.
+        solver = new GatedStagingSubstrate();
+        var other = controller.RunCfdCaseAsync(solver, CfdCaseKind.Section);
+        pump(() => solver.Entered.Task.IsCompleted);
+        Require(Confirm(studio, Answer) is { Succeeded: false } elsewhere && elsewhere.ReceiptLine == StudioCopy.SolveRunningElsewhere, "Studio says where the other run is stopped");
+        Wait(controller.StopCfdRunsAsync());
+        Wait(other);
+    });
+
+    /// <summary>
+    /// The whole path on this computer's solver, from typed commands: one run stopped while its 16 ranks solve, then one to its end. The
+    /// environment gives the speed (CFDW_LIVE_STUDIO_KNOTS, 30 by default) and the command line's Cl and Cd at the same conditions
+    /// (CFDW_LIVE_STUDIO_CL, _CD), which the run must repeat within 2e-4 and 3e-5: it is the same case.
+    /// </summary>
+    private static void CheckLive() => With((controller, studio, _, _) =>
+    {
+        string Setting(string name, string fallback) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } v ? v : fallback;
+        if (Setting("CFDW_LIVE_RUNS_ROOT", "") is { Length: > 0 } runsRoot) controller.CfdSubstrateFactory = new LocalCfdRunSubstrateFactory(runsRoot: runsRoot);
+        string answer = Setting("CFDW_LIVE_STUDIO_KNOTS", "30") + " kn at 3 degrees, 45 cm deep, salt water at 15 C";
+        var strip = studio.FindControl<TextBlock>("RunIterationText")!;
+        double slowestMs = 0;
+        string printed = "";
+        void Follow(Func<bool> done, TimeSpan limit, string failure)
+        {
+            var deadline = DateTime.UtcNow + limit;
+            while (!done())
+            {
+                Require(DateTime.UtcNow < deadline, failure);
+                var turn = System.Diagnostics.Stopwatch.StartNew();
+                Dispatcher.UIThread.RunJobs();
+                slowestMs = Math.Max(slowestMs, turn.Elapsed.TotalMilliseconds);
+                string state = strip.Text ?? "", key = state.StartsWith("Iteration ", StringComparison.Ordinal) ? "Iteration" : state.Split(" · ").ElementAtOrDefault(1) ?? "";
+                if (key != printed) Console.WriteLine("LIVE-STUDIO " + state);
+                printed = key;
+                Thread.Sleep(50);
+            }
+        }
+
+        Require(Confirm(studio, answer).Succeeded, studio.StreamEntries[^1].Summary);
+        Follow(() => (strip.Text ?? "").StartsWith("Iteration ", StringComparison.Ordinal), TimeSpan.FromMinutes(30), "no iteration within 30 minutes");
+        int solving = RunFromProductTests.SolverProcesses();
+        Require(solving >= 16, $"positive control: 16 ranks solve before the stop (saw {solving})");
+        Wait(studio.ExecuteCommandAsync("/solve stop"));
+        Follow(() => studio.ActiveSolve.IsCompleted, TimeSpan.FromSeconds(60), "the stop did not end the run within 60 s");
+        Require(RunFromProductTests.SolverProcesses() == 0, "no solver process is left after the stop");
+        Require(controller.ReadCfdLedger().Runs.Single().Run.CurrentState == CfdRunState.Cancelled, "the stopped run is recorded as cancelled");
+        Console.WriteLine("LIVE-STUDIO stopped: " + studio.StreamEntries[^1].Summary);
+
+        Require(Confirm(studio, answer).Succeeded, studio.StreamEntries[^1].Summary);
+        bool pictured = false;
+        Follow(() =>
+        {
+            pictured |= studio.IsSolveRunning && studio.Viewport.Bundle is not null;
+            return studio.ActiveSolve.IsCompleted;
+        }, TimeSpan.FromHours(6), "no end within 6 hours");
+        var run = controller.ReadCfdLedger().Runs[^1].Run;
+        var flow = studio.Viewport.Bundle;
+        Console.WriteLine("LIVE-STUDIO result: " + studio.StreamEntries[^1].Summary);
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"LIVE-STUDIO run={run.RunId} key={run.RunKey} state={run.CurrentState} yPlusP95={run.MeshGate?.YPlusP95:0.###} yPlusMax={run.MeshGate?.YPlusMax:0.###} cells={run.Resources.Cells} wallMs={run.Resources.WallMs:0} cl={run.ResidualSummary?.ClWindowMean:0.000000} cd={run.ResidualSummary?.CdWindowMean:0.00000000} pictureWhileSolving={pictured} pins={string.Join(",", flow?.HotspotPins.Select(h => h.Kind) ?? [])} minCp={flow?.SurfaceSamples.Min(s => s.Cp):0.000} slowestUiMs={slowestMs:0}"));
+        Require(run.CurrentState == CfdRunState.Completed && run.MeshGate is { Passed: true }, $"the run completes on a mesh that passes ({run.Events[^1].Reason})");
+        Require(flow is not null && flow.Provenance.RunId == run.RunId && studio.UxState == StudioUxState.Complete, "its flow is shown");
+        Require(Gate(studio, StudioProofGateIds.P4) == StudioProofStatus.Met && Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Met, "its proof is recorded");
+        if (Setting("CFDW_LIVE_STUDIO_CL", "") is { Length: > 0 } cl && Setting("CFDW_LIVE_STUDIO_CD", "") is { Length: > 0 } cd)
+        {
+            double clOff = Math.Abs(run.ResidualSummary!.ClWindowMean - double.Parse(cl, CultureInfo.InvariantCulture)),
+                cdOff = Math.Abs(run.ResidualSummary.CdWindowMean - double.Parse(cd, CultureInfo.InvariantCulture));
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"LIVE-STUDIO off the command line by {clOff:0.0e+00} in Cl and {cdOff:0.0e+00} in Cd"));
+            Require(clOff <= 2e-4 && cdOff <= 3e-5, "the command line's coefficients");
+        }
+    });
+
+    /// <summary>Types the setup and confirms it.</summary>
+    private static StudioCommandOutcome Confirm(StudioWorkspaceView studio, string answer, string solve = "/solve")
+    {
+        var opened = Wait(studio.ExecuteCommandAsync(solve));
+        Require(opened.Succeeded, opened.ReceiptLine);
+        Wait(studio.ExecuteCommandAsync(answer));
+        Require(studio.ActiveSimReqStep is { Ready: true }, "the answer settles the setup: " + studio.ActiveSimReqStep?.NextQuestion);
+        return studio.ConfirmSimReqSetup();
+    }
+
+    private static StudioProofStatus? Gate(StudioWorkspaceView studio, string id) => studio.LatestProofState?.Gates.Single(g => g.GateId == id).Status;
+
+    /// <summary>The solver's surface fields on a flat elliptic-section wing of the open foil's span: enough to read a flow from.</summary>
+    private static void WriteFlow(string caseDirectory, double halfSpan)
+    {
+        const double q = 0.5 * 7.717 * 7.717, chord = 0.12;
+        var p = new StringBuilder("# p POINT_DATA\n# x y z p\n");
+        var shear = new StringBuilder("# wallShearStress POINT_DATA\n# x y z wallShearStress_x wallShearStress_y wallShearStress_z\n");
+        for (int s = 0; s <= 40; s++)
+            for (int c = 0; c <= 30; c++)
+                foreach (int side in new[] { 1, -1 })
+                {
+                    double xc = 0.5 * (1 - Math.Cos(Math.PI * c / 30.0)), z = side * 0.12 * chord * Math.Sqrt(xc * (1 - xc));
+                    string at = string.Create(CultureInfo.InvariantCulture, $"{xc * chord:0.########} {halfSpan * s / 40.0:0.########} {z:0.########} ");
+                    p.Append(at).Append((-side * 0.5 * q * (1 - xc)).ToString("0.######", CultureInfo.InvariantCulture)).Append('\n');
+                    shear.Append(at).Append((-0.004 * q).ToString("0.######", CultureInfo.InvariantCulture)).Append(" 0 0\n");
+                }
+        string folder = Directory.CreateDirectory(Path.Combine(caseDirectory, "postProcessing", "wingSurface", "500")).FullName;
+        File.WriteAllText(Path.Combine(folder, "p_wing.raw"), p.ToString());
+        File.WriteAllText(Path.Combine(folder, "wallShearStress_wing.raw"), shear.ToString());
+    }
+
+    /// <summary>The example foil open in a shown Studio; <c>pump</c> runs the window until a condition holds.</summary>
+    private static void With(Action<WorkbenchController, StudioWorkspaceView, Action<Func<bool>>, string> body)
+    {
+        string root = TestTemp.NewDirectory("studio-solve-");
+        using var controller = new WorkbenchController();
+        controller.CfdSubstrateFactory = new ThrowingSubstrateFactory();   // a check that forgets its stub never reaches this computer's solver
+        var studio = new StudioWorkspaceView();
+        var window = new Window { Width = 1440, Height = 900, Content = studio };
+        try
+        {
+            window.Show();
+            Wait(controller.OpenExampleAsync());
+            studio.BindController(controller);
+            Dispatcher.UIThread.RunJobs();
+            if (Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_STUDIO") == "1") controller.CfdSubstrateFactory = new LocalCfdRunSubstrateFactory();
+            body(controller, studio, done =>
+            {
+                var deadline = DateTime.UtcNow.AddSeconds(30);
+                while (!done())
+                {
+                    Require(DateTime.UtcNow < deadline, "Studio did not get there within 30 s");
+                    Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(5);
+                }
+                Dispatcher.UIThread.RunJobs();
+            }, root);
+        }
+        finally
+        {
+            window.Close();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static T Wait<T>(Task<T> task)
+    {
+        Wait((Task)task);
+        return task.Result;
+    }
+
+    private static void Wait(Task task)
+    {
+        while (!task.IsCompleted)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(1);
+        }
+        task.GetAwaiter().GetResult();
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+}

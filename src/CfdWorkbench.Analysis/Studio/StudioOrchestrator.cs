@@ -271,9 +271,10 @@ public sealed class StudioOrchestrator
         var sectionTier = SectionTier.Evaluate(request.FoilDslBytes, etas, strips, op, water, CancellationToken.None);
 
         double qDyn = 0.5 * water.Rho * request.SpeedMps * request.SpeedMps;
-        double lift = strips.Sum(s => s.Fz);
+        double lift = strips.Sum(s => Loads.Lift(s.Fx, s.Fz, request.AlphaDeg));   // the strips' forces are in the wing's axes
         double cl = area > 1e-9 && qDyn > 1e-9 ? lift / (qDyn * area) : 0.0;
-        double inducedDragN = Math.Max(0.0, strips.Sum(s => s.Fx));
+        double inducedDragN = Loads.InducedDrag(strips, water.Rho, s => s.YHigh - s.YLow ?? 0).Value
+            ?? throw new ContractError("STU-LOCAL-INPUT", "The lattice gave no induced drag.");
         double inducedCd = area > 1e-9 && qDyn > 1e-9 ? inducedDragN / (qDyn * area) : 0.0;
         double spanEfficiency = inducedCd > 1e-9 && aspect > 1e-9 && Math.Abs(cl) > 1e-9
             ? (cl * cl) / (Math.PI * aspect * inducedCd)
@@ -301,7 +302,7 @@ public sealed class StudioOrchestrator
             const double takeoffAttitudeDeg = 8.0;
             var takeoffOp = new OperatingPoint(request.SpeedMps, pAtm, depthRef, DisciplinePresets.RootLeadingEdgeDatum, takeoffAttitudeDeg, takeoffLoad);
             var takeoffSolution = wingMethod.Solve(sections, takeoffOp, water, CancellationToken.None);
-            double takeoffCl = area > 1e-9 && qDyn > 1e-9 ? takeoffSolution.Forces.Sum(f => f.Fz) / (qDyn * area) : 0.0;
+            double takeoffCl = area > 1e-9 && qDyn > 1e-9 ? takeoffSolution.Forces.Sum(f => Loads.Lift(f.Fx, f.Fz, takeoffAttitudeDeg)) / (qDyn * area) : 0.0;
             if (takeoffCl > 0.05)
             {
                 double vTakeoffMps = Math.Sqrt(2.0 * takeoffLoad / (water.Rho * area * takeoffCl));
@@ -484,19 +485,18 @@ public sealed class StudioOrchestrator
             ? draft.RequestedPressureArm
             : "cpu_gamg";
         var armTag = draft.RequestedPressureArm is "gpu_petsc4foam" or "cpu_gamg" ? stated : defaulted;
-        int estMinutes = (resolvedArm == "gpu_petsc4foam" ? 9 : 18) * requestedPoints;
 
         // The verification and execution settings the rider was not asked about: tagged @defaulted in the SimReq and listed for the reader.
         var doc = new SimReqDocument(SimReqDocument.CurrentVersion, new SimReqTarget(draft.Revision, draft.SurfaceHash), points,
-            new SimReqPhysics(SimReqDocument.SteadyRansKOmegaSst, draft.WaterKind!, draft.WaterTemp!, SimReqDocument.SinglePhaseCpScreen),
+            new SimReqPhysics(SimReqDocument.SteadyRansSpalartAllmaras, draft.WaterKind!, draft.WaterTemp!, SimReqDocument.SinglePhaseCpScreen),
             new SimReqVerification("structured", defaulted, "standard", defaulted, 1.0, 0.001, 0.0002, 2000),
-            new SimReqExecution(resolvedArm, armTag, 200, estMinutes));
+            new SimReqExecution(resolvedArm, armTag, StudioSolvePlan.SurfaceInterval, StudioSolvePlan.EstimatedMinutesPerPoint * requestedPoints));
         string[] defaults =
         [
             "Mesh: structured, standard density (default).",
             "Wall resolution target: y+ 95th percentile at most 1.0 (default).",
             "Convergence: Cl within 0.001 and Cd within 0.0002, at most 2000 iterations (default).",
-            "Solver: CPU pressure solver, flow snapshot every 200 iterations, about 18 minutes (default).",
+            "Solver: 16 processor cores, about two hours for each point, one point after another; a flow picture every 500 iterations (default).", // COPY-1076
         ];
         string text = SimReqSerializer.Format(doc);
         var reparsed = SimReqParser.Parse(text);
@@ -510,23 +510,51 @@ public sealed class StudioOrchestrator
     // ---------------------------------------------------------------- narrative inputs and candidates
 
     /// <summary>The narrative builder's inputs from the local evaluation and (optionally) a 3D flow result, side by side and never averaged.</summary>
-    public static StudioNarrativeInput BuildNarrativeInput(StudioLocalEvaluation local, FlowArtifactBundle? flow, FoilReq2Document? foilReq, string revisionLabel)
+    /// <param name="localAtFlow">The local estimate at the flow's own point (<see cref="EvaluateAt"/>). A 3D result is compared with no other:
+    /// between two speeds or angles the difference is mostly the change of point.</param>
+    public static StudioNarrativeInput BuildNarrativeInput(StudioLocalEvaluation local, FlowArtifactBundle? flow, FoilReq2Document? foilReq, string revisionLabel,
+        StudioLocalEvaluation? localAtFlow = null)
     {
         ArgumentNullException.ThrowIfNull(local);
-        var reversed = flow?.SurfaceSamples.Where(s => s.CfX <= 0).ToList() ?? [];
+        var beside = flow is null ? local : SamePoint(localAtFlow, flow) ?? SamePoint(local, flow);
+        // A wing's inception speed is for the angle it was solved at. Only a run at the ceiling speed says whether the wing reaches it.
+        double? ceiling = StudioNarrativeBuilder.CavitationTargetKnots(foilReq);
+        bool atCeiling = flow is not null && (ceiling is null || Math.Abs(flow.Provenance.SpeedMps / DisciplinePresets.KnotsToMps - ceiling.Value) <= 0.5);
+        var reversed = flow?.SurfaceSamples.Where(s => FlowArtifactExtractor.IsReversed(s, flow.Cl)).ToList() ?? [];
         double? glide = flow is { Cl: { } cl, Cd: { } cd } && cd > 0 ? cl / cd : null;
         return new StudioNarrativeInput(foilReq, revisionLabel, local.SpanMeters, local.AreaSquareMeters, local.AspectRatio,
-            LocalGlideLd: local.GlideLd,
+            LocalGlideLd: beside?.GlideLd,
             CfdGlideLd: glide,
-            LocalVCritKnots: local.VCritKnots,
-            CfdVCritKnots: flow?.MinVCritKnots,
+            LocalVCritKnots: atCeiling ? beside?.VCritKnots : local.VCritKnots,
+            CfdVCritKnots: atCeiling ? flow!.MinVCritKnots : null,
             LocalTakeoffKnots: local.TakeoffKnots,
             TipDeflectionPercentSemispan1g: local.Stiffness?.OneG.TipDeflectionPercentSemispan,
             TipTwistWashoutDeg1g: local.Stiffness?.OneG.TipTwistDeg,
             HasShearReversal: flow?.HasShearReversal ?? false,
             ShearReversalEtaStart: reversed.Count > 0 ? reversed.Min(s => s.Eta) : null,
             ShearReversalEtaEnd: reversed.Count > 0 ? reversed.Max(s => s.Eta) : null,
-            HotspotPins: flow?.HotspotPins);
+            HotspotPins: flow?.HotspotPins,
+            CfdSpeedKnots: flow?.Provenance.SpeedMps / DisciplinePresets.KnotsToMps,
+            CfdAlphaDeg: flow?.Provenance.AlphaDeg);
+
+        static StudioLocalEvaluation? SamePoint(StudioLocalEvaluation? at, FlowArtifactBundle flow) =>
+            at is not null && at.SurfaceHash == flow.Provenance.SurfaceHash && Math.Abs(at.SpeedMps / flow.Provenance.SpeedMps - 1) < 0.002 &&
+            Math.Abs(at.AlphaDeg - flow.Provenance.AlphaDeg) < 0.01 ? at : null;
+    }
+
+    /// <summary>The local estimate of a foil at the speed, angle, depth and water a 3D result was solved at.</summary>
+    public static StudioLocalEvaluation EvaluateAt(byte[] foilDslBytes, FlowArtifactProvenance at)
+    {
+        ArgumentNullException.ThrowIfNull(at);
+        // The result keeps its water's density and vapour pressure. The vapour pressure rises with the temperature, so it gives that back.
+        double salinity = at.WaterRhoKgPerM3 < 1010.0 ? 0.0 : OperatingPoints.SaltSalinityGPerKg, cold = 0, warm = 50;
+        for (int i = 0; i < 40; i++)
+        {
+            double middle = (cold + warm) / 2;
+            if (WaterTable.At(middle, salinity).Pv < at.WaterPvPa) cold = middle; else warm = middle;
+        }
+        return EvaluateLocal(new StudioLocalRequest(foilDslBytes, at.AcceptedId, at.SpeedMps, at.AlphaDeg, at.WaterRhoKgPerM3)
+            { DepthRefMeters = at.DepthRefMeters, WaterTempC = cold });
     }
 
     /// <summary>The narrative's ranked next steps as typed slash commands (unparseable steps are dropped, ranks renumbered).</summary>
@@ -602,6 +630,7 @@ public sealed class StudioOrchestrator
             Add("minimum inception speed", flow.MinVCritKnots, "kn", source);
             Add("y+ 95th percentile", flow.YPlusP95, "", source);
             Add("3D speed", flow.Provenance.SpeedMps, "m/s", source);
+            Add("3D speed (kn)", flow.Provenance.SpeedMps / DisciplinePresets.KnotsToMps, "kn", source);
             Add("3D angle of attack", flow.Provenance.AlphaDeg, "deg", source);
             Add("reference depth", flow.Provenance.DepthRefMeters, "m", source);
             foreach (var pin in flow.HotspotPins)

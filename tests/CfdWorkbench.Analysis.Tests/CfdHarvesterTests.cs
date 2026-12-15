@@ -3,6 +3,7 @@ using System.Text;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Tests.Shared;
 using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 
 namespace CfdWorkbench.Analysis.Tests;
@@ -34,7 +35,7 @@ internal static class CfdHarvesterTests
         {
             using var session = CfdRunPipelineTests.OpenDefault();
             var model = CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.OpenFoamEsi);
-            WriteValidOpenFoamOutputs(ofDir, "500");
+            CfdRunFakes.WriteValidOpenFoamOutputs(ofDir, "500");
             string surfDir = Path.Combine(ofDir, "postProcessing", "wingSurface", "500");
             File.Delete(Path.Combine(surfDir, "wing.raw"));
             // The headers as v2512 writes them (run f2ced503, wingSurface/1614).
@@ -67,7 +68,7 @@ internal static class CfdHarvesterTests
             using var session = CfdRunPipelineTests.OpenDefault();
             // The stub's last time is 500 (its force rows end there) and the model's limit is 500: the log ends at the limit.
             var model = CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.OpenFoamEsi) with { MaxIterations = 500 };
-            WriteValidOpenFoamOutputs(ofDir, "500");
+            CfdRunFakes.WriteValidOpenFoamOutputs(ofDir, "500");
             var res = CfdOutputHarvester.HarvestOpenFoam(ofDir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model,
                 solverLog: "Time = 499\nTime = 500\n\nEnd\n");
 
@@ -96,7 +97,7 @@ internal static class CfdHarvesterTests
         {
             using var session = CfdRunPipelineTests.OpenDefault();
             var model = CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.OpenFoamEsi) with { MaxIterations = 4000, ClHalfBandCap = 1e-4, CdHalfBandCap = 2e-5 };
-            WriteValidOpenFoamOutputs(dir, "500");
+            CfdRunFakes.WriteValidOpenFoamOutputs(dir, "500");
             string[] history = File.ReadAllLines(Path.Combine(StripFixtureTests.RepoRoot(), "tests", "CfdWorkbench.Analysis.Tests",
                 "Fixtures", "cfd", "forceCoeffs-fr074-medium-v2512.dat"));
             ResidualSummary StoppedAt(int iteration)
@@ -132,7 +133,7 @@ internal static class CfdHarvesterTests
             string meshHash = ofModel.ComputeMeshHash();
 
             // 1. Valid OpenFOAM outputs harvest cleanly.
-            WriteValidOpenFoamOutputs(ofDir, "500");
+            CfdRunFakes.WriteValidOpenFoamOutputs(ofDir, "500");
             var ofResult = CfdOutputHarvester.HarvestOpenFoam(ofDir, runId, meshHash, ofModel, solverLog: "Iteration 500 clean\n");
             Equal(true, ofResult.ResidualSummary.CriterionMet);
             Equal(true, ofResult.HasWallShearStress);
@@ -187,7 +188,7 @@ internal static class CfdHarvesterTests
         {
             using var session = CfdRunPipelineTests.OpenDefault();
             var model = CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.OpenFoamEsi);
-            WriteValidOpenFoamOutputs(ofDir, "500", includeWallShearStress: false);
+            CfdRunFakes.WriteValidOpenFoamOutputs(ofDir, "500", includeWallShearStress: false);
 
             // Turbulence bounding in solver log fails DR-F2-1 part 3!
             string boundingLog = "Time = 490\nbounding nuTilda, min: -1e-6 max: 0.01 average: 0.001\nTime = 500\nEnd\n";
@@ -220,7 +221,7 @@ internal static class CfdHarvesterTests
         {
             using var session = CfdRunPipelineTests.OpenDefault();
             var model = CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.OpenFoamEsi);
-            WriteValidOpenFoamOutputs(ofDir, "500");
+            CfdRunFakes.WriteValidOpenFoamOutputs(ofDir, "500");
             HarvestResult Harvest() => CfdOutputHarvester.HarvestOpenFoam(ofDir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model);
             Equal<double?>(0.95, Harvest().YPlusP95);
 
@@ -252,76 +253,6 @@ internal static class CfdHarvesterTests
         {
             if (Directory.Exists(ofDir)) Directory.Delete(ofDir, recursive: true);
         }
-    }
-
-    internal static void WriteValidOpenFoamCheckpoint(string caseDir, string timeDir)
-    {
-        string tPath = Path.Combine(caseDir, timeDir);
-        Directory.CreateDirectory(tPath);
-        foreach (string field in new[] { "U", "p", "nuTilda" })
-        {
-            File.WriteAllText(Path.Combine(tPath, field),
-                $"FoamFile\n{{\n    version 2.0;\n    format ascii;\n    class volScalarField;\n    object {field};\n}}\ninternalField uniform 0;\n",
-                Encoding.UTF8);
-        }
-    }
-
-    internal static void WriteValidOpenFoamOutputs(string caseDir, string timeDir, bool includeWallShearStress = true)
-    {
-        WriteValidOpenFoamCheckpoint(caseDir, timeDir);
-        if (!File.Exists(Path.Combine(caseDir, "cfdw-manifest.json")))
-            File.WriteAllText(Path.Combine(caseDir, "cfdw-manifest.json"), "[\"system/controlDict\"]\n", Encoding.UTF8);
-
-        // forceCoeffs
-        string fcDir = Path.Combine(caseDir, "postProcessing", "forceCoeffs", "0");
-        Directory.CreateDirectory(fcDir);
-        var fc = new StringBuilder();
-        fc.AppendLine("# Force coefficients");
-        fc.AppendLine("# Time\tCd\tCs\tCl\tCmRoll\tCmPitch\tCmYaw");
-        for (int i = 1; i <= 840; i++)   // the drift check reads four 200-iteration windows
-        {
-            double cl = 0.412 + (i % 2 == 0 ? 1.0e-4 : -1.0e-4);
-            double cd = 0.0184 + (i % 2 == 0 ? 2.0e-5 : -2.0e-5);
-            fc.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{i / 1.68:0.#####}\t{cd:G17}\t0.0\t{cl:G17}\t0.0\t-0.041\t0.0"));
-        }
-        File.WriteAllText(Path.Combine(fcDir, "coefficient.dat"), fc.ToString(), Encoding.UTF8);
-
-        // solverInfo
-        string siDir = Path.Combine(caseDir, "postProcessing", "solverInfo", "0");
-        Directory.CreateDirectory(siDir);
-        var si = new StringBuilder();
-        si.AppendLine("# Solver information");
-        si.AppendLine("# Time\tU_solver\tUx_initial\tUx_final\tUx_iters\tUy_initial\tUy_final\tUy_iters\tUz_initial\tUz_final\tUz_iters\tU_converged\tp_solver\tp_initial\tp_final\tp_iters\tp_converged\tnuTilda_solver\tnuTilda_initial\tnuTilda_final\tnuTilda_iters\tnuTilda_converged");
-        si.AppendLine("1\tsmoothSolver\t0.8\t0.4\t5\t0.5\t0.2\t5\t0.6\t0.3\t5\tfalse\tGAMG\t0.5\t0.2\t10\tfalse\tsmoothSolver\t0.2\t0.1\t5\tfalse");
-        si.AppendLine("500\tsmoothSolver\t2.0e-4\t1.0e-4\t2\t1.0e-4\t5.0e-5\t2\t1.5e-4\t7.0e-5\t2\ttrue\tGAMG\t2.0e-4\t1.0e-4\t3\ttrue\tsmoothSolver\t4.0e-5\t2.0e-5\t2\ttrue");
-        File.WriteAllText(Path.Combine(siDir, "solverInfo.dat"), si.ToString(), Encoding.UTF8);
-
-        // yPlus
-        string ypDir = Path.Combine(caseDir, "postProcessing", "yPlus", "0");
-        Directory.CreateDirectory(ypDir);
-        File.WriteAllText(Path.Combine(ypDir, "yPlus.dat"),
-            // The header as OpenFOAM v2512 writes it (run ee51b577, the 2D-section valid case): no p95 column.
-            "# y+ ()         \n# Time          \tpatch           \tmin             \tmax             \taverage         \n500\twing\t0.12\t0.95\t0.45\n",  // max 0.95: the harvester takes p95 from the max when no p95 column exists
-            Encoding.UTF8);
-
-        // wallShearStress
-        if (includeWallShearStress)
-        {
-            string wssDir = Path.Combine(caseDir, "postProcessing", "wallShearStress", "0");
-            Directory.CreateDirectory(wssDir);
-            File.WriteAllText(Path.Combine(wssDir, "wallShearStress.dat"),
-                // The header as OpenFOAM v2512 writes it (run ee51b577): min and max only, no integral column.
-                "# Wall shear stress\n# Time          \tpatch           \tmin             \tmax             \n500\twing\t(-5 0 0)\t(20 0 0)\n",
-                Encoding.UTF8);
-        }
-
-        // wingSurface sample
-        string surfDir = Path.Combine(caseDir, "postProcessing", "wingSurface", timeDir);
-        Directory.CreateDirectory(surfDir);
-        string surfHeader = includeWallShearStress
-            ? "# x y z p Cp wallShearStress\n0.01 0.1 0.005 -1200.0 -1.84 14.2\n0.05 0.2 0.002 650.0 1.00 8.5\n"
-            : "# x y z p Cp\n0.01 0.1 0.005 -1200.0 -1.84\n0.05 0.2 0.002 650.0 1.00\n";
-        File.WriteAllText(Path.Combine(surfDir, "wing.raw"), surfHeader, Encoding.UTF8);
     }
 
     internal static void WriteValidSu2Outputs(string caseDir)

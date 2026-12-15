@@ -24,6 +24,9 @@ internal static class StructuredWingMeshTests
         Check("StructuredWingMesh_SweptTaperedDihedral_PassesCheckMeshGeometryLimits", () => Quality(null, Wing(120, 72, 80, -24, 0.12)));
         Check("StructuredWingMesh_LongRoot_PassesCheckMeshGeometryLimits", () => Quality(null, Wing(200, 100, 60, 0, 0.12)));
         Check("StructuredWingMesh_ThinSection_PassesCheckMeshGeometryLimits", () => Quality(null, Wing(150, 70, 40, -15, 0.09)));
+        Check("StructuredWingMesh_ThinLayerAbove25Knots_PassesCheckMeshGeometryLimits", () => Quality(null, firstCell: Thin));
+        Check("StructuredWingMesh_ThinLayerAbove25Knots_TaperedWing_PassesCheckMeshGeometryLimits", () => Quality(null, Wing(200, 100, 60, 0, 0.12), Thin));
+        Check("StructuredWingMesh_FirstLayerHeight_StandardTo25KnotsAt15C_ThinnerAbove", FirstLayerHeight);
         Check("StructuredWingMesh_ChordFractions_EveryRefinement_IncreasingZeroToOne", ChordFractionsAcrossRefinement);
         Check("StructuredWingMesh_BeyondStations_EveryRefinement_NoStepAboveTheMaximum", BeyondStationsAcrossRefinement);
     }
@@ -191,19 +194,35 @@ internal static class StructuredWingMeshTests
         return System.Text.Encoding.UTF8.GetBytes(text);
     }
 
-    private static void Quality(double? refinement, byte[]? wingSource = null)
+    /// <summary>The ITTC viscosity of salt water (35 g/kg) at 15 and 20 C, as the product's water table gives it (m2/s).</summary>
+    private const double SaltNu15 = 1.1892e-6, SaltNu20 = 1.0508e-6;
+
+    /// <summary>The product's first-cell height at 30 knots in salt water at 15 C.</summary>
+    private static readonly double Thin = StructuredWingMesh.FirstLayerHeightFor(30 * DisciplinePresets.KnotsToMps, SaltNu15);
+
+    /// <summary>FR-077: the layer follows speed over viscosity, so warm water thins it at a speed cool water does not.</summary>
+    private static void FirstLayerHeight()
+    {
+        static double At(double knots, double nu) => StructuredWingMesh.FirstLayerHeightFor(knots * DisciplinePresets.KnotsToMps, nu);
+        foreach (double knots in new[] { 6.0, 8, 25 }) Equal(1.4e-6, At(knots, SaltNu15), $"{knots} knots at 15 C");
+        foreach (double knots in new[] { 26.0, 30 }) Equal(1.25e-6, At(knots, SaltNu15), $"{knots} knots at 15 C");
+        Equal(1.25e-6, At(25, SaltNu20), "25 knots at 20 C");
+    }
+
+    private static void Quality(double? refinement, byte[]? wingSource = null, double firstCell = 1.4e-6)
     {
         byte[] source = wingSource ?? Example();
         Equal(GeometryStatus.Certified, Geometry.Assess(FoilSource.Parse(source)).Status, "a wing the product accepts");
         var mesh = refinement is { } r
-            ? StructuredWingMesh.Build(source, 1.4e-6, new DomainExtents(), new StructuredWingMesh.Options().Refined(r))
-            : StructuredWingMesh.Build(source, 1.4e-6, new DomainExtents());
+            ? StructuredWingMesh.Build(source, firstCell, new DomainExtents(), new StructuredWingMesh.Options().Refined(r))
+            : StructuredWingMesh.Build(source, firstCell, new DomainExtents());
         // Every node moves one of these sums, whichever option or line of the mesher moved it (FR-070). The tolerance is for the last
         // digits x64 and ARM64 may differ in.
         if (refinement is null && wingSource is null)
         {
-            (int Revision, int Points, int Faces, int Cells, double X, double Y, double Z, double Squares) pin =
-                (4, 4921918, 14575000, 4826688, 984450.9428136193, 2088041.7365149448, 8500.940027037705, 3509658.8064340013);
+            (int Revision, int Points, int Faces, int Cells, double X, double Y, double Z, double Squares) pin = firstCell == Thin
+                ? (4, 5799086, 17179244, 5690234, 1117202.7259631015, 2564866.3505482366, 9904.764798939485, 4413535.361955348)
+                : (4, 4921918, 14575000, 4826688, 984450.9428136193, 2088041.7365149448, 8500.940027037705, 3509658.8064340013);
             var now = (StructuredWingMesh.Revision, mesh.Points, mesh.Faces, mesh.Cells, X: mesh.X.Sum(), Y: mesh.Y.Sum(), Z: mesh.Z.Sum(),
                 Squares: mesh.X.Sum(v => v * v) + mesh.Y.Sum(v => v * v) + mesh.Z.Sum(v => v * v));
             bool Same(double a, double b) => Math.Abs(a - b) <= 1e-10 * pin.Squares;
@@ -243,7 +262,7 @@ internal static class StructuredWingMeshTests
         foreach (var region in layers.Regions)
             True(region.Faces > 0 && region.FractionAtLeast10 >= MeshGateEvaluator.MinLayer10CoverageFraction,
                 $"region {region.Region}: {region.Faces} faces, {region.FractionAtLeast10:0.0000} with 10+ layers");
-        TipEdgeFirstCell(mesh, wing.Start, wing.Count, q.TripleVolumes, refinement ?? 1.0);
+        TipEdgeFirstCell(mesh, wing.Start, wing.Count, q.TripleVolumes, firstCell, refinement ?? 1.0);
         int symmetry = mesh.Patches.Single(p => p.Name == "symmetry").Start;
         for (int f = symmetry; f < symmetry + mesh.Patches.Single(p => p.Name == "symmetry").Count; f++)
             for (int i = mesh.FaceStart[f]; i < mesh.FaceStart[f + 1]; i++)
@@ -254,9 +273,9 @@ internal static class StructuredWingMeshTests
     /// FR-068: run 4a45403d's y+ peak (2.064, limit 2) sat on the wing's own last spanwise strips around the leading edge, not on
     /// the cap (1.501). The wall cell there is thinned; inboard and on the cap it keeps the case's first layer height.
     /// </summary>
-    private static void TipEdgeFirstCell(StructuredWingMeshData mesh, int start, int count, double[] tripleVolumes, double refinement)
+    private static void TipEdgeFirstCell(StructuredWingMeshData mesh, int start, int count, double[] tripleVolumes, double firstCell, double refinement)
     {
-        double h1 = 2 * 1.4e-6 / refinement, tip = 0, leX = double.MaxValue, leZ = 0;
+        double h1 = 2 * firstCell / refinement, tip = 0, leX = double.MaxValue, leZ = 0;
         for (int f = start; f < start + count; f++)
             for (int i = mesh.FaceStart[f]; i < mesh.FaceStart[f + 1]; i++) tip = Math.Max(tip, mesh.Y[mesh.FaceNodes[i]]);
         for (int f = start; f < start + count; f++)

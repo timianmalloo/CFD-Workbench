@@ -649,6 +649,13 @@ public interface ICfdRunSubstrate
   structured mesh, built by the same `CfdCaseModels` builders the command line calls. A Retry is the prior run's case; when the
   foil, the mesh or the stop limits have changed, so that the rebuilt case has another run key, it is refused
   (`CFD-RETRY-CHANGED`).
+- **Studio's runs (2026-12-14).** `/solve confirm` makes a `StudioSolvePlan`: one to three points, each `CfdCaseModels.WingRun`, so the run key is the
+  command line's at the same conditions. The plan refuses a setting the wing run does not have, finds the angle for a held load with the lattice,
+  drops a point that repeats another, and refuses a later point once the foil has changed. Points solve one after another through
+  `WorkbenchController.RunCfdCaseAsync`, the same entry as the Run area, and each area refuses to start while the other's run goes on. Stop ends the
+  solver's processes and the plan. The proof gates P4 and P5 go back to not started at confirm, and are met only when every point converged.
+- **First layer (2026-12-14).** `StructuredWingMesh.FirstLayerHeightFor` gives 1.4 um up to 25 knots in salt water at 15 C (speed over viscosity
+  1.103e7 per metre) and 1.25 um above. The mesh hash holds the height, so the two meshes never pass as one.
 - **What a running case reports.** `CfdCasePipelineService` takes an `IProgress<CfdRunProgress>`: every state change, the case
   folder once staged, and while it solves the last complete row of the newest `forceCoeffs` file, read every 2 s without holding
   the file. These values are never stored; the record comes from the harvester alone.

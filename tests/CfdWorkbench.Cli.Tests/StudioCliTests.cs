@@ -6,7 +6,7 @@ using CfdWorkbench.Core.Assistant;
 /// <summary>
 /// Wave 1 (`w1a-studio-core`) CLI walking-skeleton checks for <c>cfd-workbench studio</c>:
 /// <c>cmd</c> (<c>/seed</c>, <c>/edit</c>, refusal + repair, <c>/undo</c>), <c>parse-foilreq</c>,
-/// <c>compile-simreq</c> (M4-linted OpenFOAM with <c>in_situ_interval</c>), and <c>inspect</c> (<c>P1..P5</c> + 3-part narrative).
+/// <c>compile-simreq</c> (the wing run's own cases, M4-linted), and <c>inspect</c> (<c>P1..P5</c> + 3-part narrative).
 /// </summary>
 internal static class StudioCliTests
 {
@@ -233,9 +233,9 @@ internal static class StudioCliTests
                       depth_ref: 0.45 m @stated;
                     }
                   }
-                  physics { regime: steady_rans_kOmegaSST; water: ittc_seawater(15 C); cavitation_mode: single_phase_cp_screen; }
+                  physics { regime: steady_rans_SpalartAllmaras; water: ittc_seawater(15 C); cavitation_mode: single_phase_cp_screen; }
                   verification { mesher: structured @defaulted; density: standard @defaulted; yplus_p95_max: 1.0; cl_half_band: 0.001; cd_half_band: 0.0002; max_iterations: 2000; }
-                  execution { pressure_arm: cpu_gamg @defaulted; in_situ_interval: 200; est_wall_minutes: 15; }
+                  execution { pressure_arm: cpu_gamg @defaulted; in_situ_interval: 500; est_wall_minutes: 15; }
                 }
                 """;
             await File.WriteAllTextAsync(simReqPath, simReqText);
@@ -248,13 +248,23 @@ internal static class StudioCliTests
                 var root = doc.RootElement;
                 if (!root.GetProperty("m4LintPassed").GetBoolean() || root.GetProperty("cases").GetArrayLength() != 1)
                     throw new Exception($"unexpected compile-simreq payload: {outCompile}");
-                if (root.GetProperty("cases")[0].GetProperty("inSituSurfaceWriteInterval").GetInt32() != 200)
-                    throw new Exception($"missing inSituSurfaceWriteInterval=200: {outCompile}");
+                double alpha = root.GetProperty("cases")[0].GetProperty("alphaDeg").GetDouble();
+                if (alpha is < -4 or > 10) throw new Exception($"the angle that holds the load is out of range: {outCompile}");
             }
 
-            string emittedControl = await File.ReadAllTextAsync(Path.Combine(emitDir, "drop_25kn", "system", "controlDict"));
-            if (!emittedControl.Contains("writeInterval   200;", StringComparison.Ordinal))
-                throw new Exception("Emitted controlDict missing in-situ writeInterval 200");
+            string turbulence = await File.ReadAllTextAsync(Path.Combine(emitDir, "drop_25kn", "constant", "turbulenceProperties"));
+            if (!turbulence.Contains("SpalartAllmaras", StringComparison.Ordinal))
+                throw new Exception("The emitted case has another turbulence model than the wing run.");
+
+            // A setting the wing run does not have is refused, not dropped: an older setup's turbulence model, a finer mesh, the graphics card.
+            foreach (var (from, to) in new[] { ("steady_rans_SpalartAllmaras", "steady_rans_kOmegaSST"), ("density: standard", "density: fine"), ("cpu_gamg", "gpu_petsc4foam") })
+            {
+                await File.WriteAllTextAsync(simReqPath, simReqText.Replace(from, to, StringComparison.Ordinal));
+                var refused = new StringWriter();
+                if (await Cli.RunAsync(["studio", "compile-simreq", projectPath, "--simreq", simReqPath, "--json"], refused) != 2 ||
+                    !refused.ToString().Contains("STU-SOLVE-SETTING", StringComparison.Ordinal))
+                    throw new Exception($"{to} must be refused: {refused}");
+            }
         }
         finally
         {

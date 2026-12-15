@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-14T16:54:45Z",
+  "generated": "2026-12-15T07:37:31Z",
   "audit": [
     {
       "actor": null,
@@ -51951,6 +51951,44 @@ window.AUDIT_DATA = {
         "short": "4f41aaccc",
         "branch": "studio/v2-cli-centric",
         "pushed": false
+      }
+    },
+    {
+      "id": "al-01M9WA55T22K5R35FF2FV9EY12",
+      "shortname": "studio-solve-range-fr088",
+      "datetime": "2026-12-15T07:37:31Z",
+      "session": "claude-studio-solve-owner",
+      "prompt": "do 1 and 2, do a synthetic (that you run) of 3, widen range to be 6kts to 30kts / also build a proposal (html) on what we would need to do in the solve skill to configure for parametric sweep or optimization runs; then: fix FR-088 while the solves run",
+      "summary": "Studio's /solve confirm now runs the 3D wing solve (StudioSolvePlan through WorkbenchController.RunCfdCaseAsync), with progress, /solve stop and the flow loaded. Live at 30 knots: run f1014ab6 stopped one run mid-solve and completed a second, Converged, y+ p95 0.954, max 1.819; Cl and Cd within 2.3e-7 and 7.0e-8 of the command line's run 8c31ebd5. FR-087's notebook check fixed at its cause (one cached grid per section, 19.7 s to 8.9 s). Speed range widened to 6-30 knots: a 1.25 um first cell above 25 knots (StructuredWingMesh.FirstLayerHeightFor); the example wing at 6 and 30 knots and the tapered wing at 30 knots pass the gate with y+ and are Converged (docs/proof/fr077-speed-range). FR-088 fixed in three of four parts: the fast optimizer refuses a point with no section drag, stops when the starting wing fails, and refuses a stall margin; the default cruise point moved from 10.5 to 9.5 m/s; FR-091 and FR-092 logged. Proposal written: docs/proposals/solve-sweeps-and-optimization (nothing built). Body-axis force bug in Studio's local estimate fixed (Loads.Lift, Loads.InducedDrag). New defect classes CMP-POINT, AXES-BODY, DUP-CASE, STATE-PROGRESS, PROOF-OUTLIVES and CFD-TEST-REAL-SOLVER: an older Studio check started this computer's solver after confirm ran solves; the Desktop harness now defaults to NoRealSolverFactory. Full suite green (Core 1209, Desktop 1261, Analysis 456, Cli 61, Python 16), docs check passed.",
+      "kind": "manual",
+      "skill": null,
+      "tool": null,
+      "actor": "claude-opus-5-5",
+      "artifacts": [],
+      "tags": [
+        "studio",
+        "cfd",
+        "fr-088",
+        "fr-077"
+      ],
+      "outcome": "success",
+      "goal": "Studio's /solve confirm runs the 3D wing solve with progress and result; FR-087 notebook check fixed; wing case 6-30 knots; sweeps/optimization proposal; FR-088 fixed",
+      "done_when": "full suite green; 6 and 30 knots pass gate and y+ and converge; live Studio run matches the command line; proposal md+html; FR-088 checks red first then green; committed, pushed, CI green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-14T21:41:50Z",
+      "duration_seconds": 35741.0,
+      "git": {
+        "sha": "9885f46a93841d016ae3e9a236656faa296d3150",
+        "short": "9885f46a9",
+        "branch": "main",
+        "pushed": true
       }
     }
   ],

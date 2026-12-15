@@ -206,7 +206,7 @@ flowchart TB
 
 ## 9. Flagged Risks & Residual Unknowns
 
-1. **In-Situ Surface Write Cadence on Large (> 5M Cell) Grids (`[Inferred]`):** Default `in_situ_interval = 200` iterations keeps `.raw` write overhead `< 2%` on `1.8M`-cell structured meshes; expose `in_situ_interval` in `SimReq 1.0` (`100..500`) so fine grid studies never bottleneck on disk I/O.
+1. **In-situ surface write cadence (settled 2026-12-14).** The wing run writes its surface fields every 500 iterations, with its checkpoints. Studio reads those files, so a picture costs no write of its own. `in_situ_interval` stays in `SimReq 1.0` for older files; a value other than 500 is refused at confirm.
 2. **Existing Desktop Tests Assuming 7-Area Default View on Launch (`[Verified]`):** Existing `CfdWorkbench.Desktop.Tests` suites exercise the 7-area `ShellHost` directly; `ShellHost` will expose a clean `SetStudioMode(bool active)` (`true` by default on product launch, with deterministic `Manual Workbench` access via `Ctrl+\` / `CommandTable` `view.studio.toggle` so all existing 7-area CAD/Analysis/Sweep/Run/Export harness checks remain 100% green alongside the new `StudioDesktopTests` suite!).
 
 ---

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.Studio;
@@ -444,20 +445,20 @@ public static class StudioVerb
             }
 
             using var session = await Cli.OpenAsync(input, cancellation).ConfigureAwait(false);
-            var snap = session.Snapshot();
-            var compiled = SimReqCompiler.Compile(parsed.Document, snap.Source, snap.AcceptedId);
-            if (!compiled.Succeeded)
+            StudioSolvePlan plan;
+            try { plan = StudioSolvePlan.From(session, parsed.Document); }
+            catch (ContractError refusal)
             {
-                if (json) await Cli.WriteAsync(output, new { schemaVersion = 1, valid = false, code = compiled.ErrorCode, message = compiled.ErrorMessage }).ConfigureAwait(false);
-                else await output.WriteLineAsync(compiled.ErrorMessage ?? "SimReq compile failed.").ConfigureAwait(false);
+                if (json) await Cli.WriteAsync(output, new { schemaVersion = 1, valid = false, code = refusal.Code, message = refusal.Reason }).ConfigureAwait(false);
+                else await output.WriteLineAsync(refusal.Reason ?? refusal.Code).ConfigureAwait(false);
                 return 2;
             }
 
-            var caseSummaries = new List<object>(compiled.Cases.Count);
-            for (int i = 0; i < compiled.Cases.Count; i++)
+            var caseSummaries = new List<object>(plan.Points.Count);
+            foreach (var point in plan.Points)
             {
-                var c = compiled.Cases[i];
-                string scenarioId = compiled.ScenarioIds[i];
+                var c = plan.Model(session, point);
+                string scenarioId = point.ScenarioId;
                 var files = OpenFoamCaseEmitter.EmitCaseFiles(c);
                 OpenFoamCaseEmitter.ValidateNoUnsafeTokens(files);
 
@@ -479,7 +480,7 @@ public static class StudioVerb
                     caseKey = c.ComputeCaseKey(),
                     meshHash = c.ComputeMeshHash(),
                     caseModelHash = c.ComputeCaseModelHash(),
-                    inSituSurfaceWriteInterval = c.InSituSurfaceWriteInterval,
+                    alphaDeg = c.Op.AlphaDeg,
                     fileCount = files.Count
                 });
             }
@@ -497,7 +498,7 @@ public static class StudioVerb
             }
             else
             {
-                await output.WriteLineAsync($"SimReq 1.0 compiled {compiled.Cases.Count} OpenFOAM case(s); security lint passed.").ConfigureAwait(false);
+                await output.WriteLineAsync($"SimReq 1.0 compiled {plan.Points.Count} OpenFOAM case(s); security lint passed.").ConfigureAwait(false);
             }
 
             return 0;

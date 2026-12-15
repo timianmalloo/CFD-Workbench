@@ -10,6 +10,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
@@ -498,13 +499,13 @@ public static class StudioDesktopTests
                 if (!answerOut.Succeeded || studio.ActiveSimReqStep?.Ready != true)
                     throw new InvalidOperationException($"SimReq grilling did not settle ready: {answerOut.ReceiptLine}");
 
-                // Confirming fresh SimReq must pass SimReqCompiler + OpenFoamCaseEmitter + M4 lint, stamp P3 = Met,
-                // and stay Candidate/Complete (NOT fake Running at Iteration 0).
+                // Without a solver the confirmed setup stays confirmed (P3 = Met), the answer says why nothing runs, and Studio is not Running.
+                controller.CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing);
                 var confirmOk = studio.ConfirmSimReqSetup();
-                if (!confirmOk.Succeeded)
-                    throw new InvalidOperationException($"ConfirmSimReqSetup failed on fresh revision: {confirmOk.ReceiptLine}");
+                if (confirmOk.Succeeded || confirmOk.RefusalCode != "STU-SOLVER-UNAVAILABLE" || !confirmOk.ReceiptLine.Contains("Solver setup", StringComparison.Ordinal))
+                    throw new InvalidOperationException($"A confirm without a solver must say what to do: {confirmOk.ReceiptLine}");
                 if (studio.UxState == StudioUxState.Running)
-                    throw new InvalidOperationException("ConfirmSimReqSetup must not fake Running state before a live stream starts.");
+                    throw new InvalidOperationException("ConfirmSimReqSetup must not show Running when nothing runs.");
                 var p3AfterConfirm = studio.LatestProofState?.Gates.Single(g => g.GateId == StudioProofGateIds.P3);
                 if (p3AfterConfirm is null || p3AfterConfirm.Status != StudioProofStatus.Met)
                     throw new InvalidOperationException($"Expected P3 = Met after valid ConfirmSimReqSetup, got {p3AfterConfirm?.Status}.");
@@ -804,9 +805,10 @@ public static class StudioDesktopTests
 
             Wait(studio.ExecuteCommandAsync("/solve"));
             Wait(studio.ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C"));
+            controller.CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing);   // 'y' confirms, and a confirm starts a solve
             var confirmRes = Wait(studio.ExecuteCommandAsync("y"));
-            if (!confirmRes.Succeeded)
-                throw new InvalidOperationException($"Stage 2 'y' confirmation failed: {confirmRes.ReceiptLine}");
+            if (confirmRes.RefusalCode != "STU-SOLVER-UNAVAILABLE")
+                throw new InvalidOperationException($"Stage 2 'y' must confirm, and with no solver say so: {confirmRes.ReceiptLine}");
             var p3AfterYes = studio.LatestProofState?.Gates.Single(g => g.GateId == StudioProofGateIds.P3);
             if (p3AfterYes is null || p3AfterYes.Status != StudioProofStatus.Met)
                 throw new InvalidOperationException($"Stage 2 'y' must stamp P3 = Met, got {p3AfterYes?.Status}.");
@@ -1786,6 +1788,7 @@ public static class StudioDesktopTests
             ["Solve.Action"] = () =>
             {
                 Wait(studio.ExecuteCommandAsync("/solve"));
+                controller.CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing);   // never this computer's solver
                 var uxPrepare = studio.UxState;
                 Wait(studio.ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C"));
                 Wait(studio.ExecuteCommandAsync("/solve status"));

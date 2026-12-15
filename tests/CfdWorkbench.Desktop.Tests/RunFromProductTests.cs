@@ -987,7 +987,7 @@ public static class RunFromProductTests
     }
 
     /// <summary>simpleFoam processes in the solver distro, counted from outside the product's own scan.</summary>
-    private static int SolverProcesses()
+    internal static int SolverProcesses()
     {
         var start = new System.Diagnostics.ProcessStartInfo("wsl.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
         foreach (string a in new[] { "-d", LocalCfdRunSubstrate.DefaultDistro, "-u", "root", "-e", "/usr/bin/ps", "-eo", "comm" }) start.ArgumentList.Add(a);
@@ -1051,6 +1051,20 @@ internal sealed class StubSubstrateFactory : ICfdRunSubstrateFactory
         CreateCalls++;
         return new CfdSubstrateChoice(substrate, "stub-distro", refusal);
     }
+}
+
+/// <summary>
+/// The Desktop harness's default factory unless a live flag is set (CFD-TEST-REAL-SOLVER): readiness is read as the product reads it,
+/// with no process started, and a run fails its check. A Studio check that answered y once started this computer's solver.
+/// </summary>
+internal sealed class NoRealSolverFactory : ICfdRunSubstrateFactory
+{
+    public const string Message = "A check reached this computer's solver: give the controller a stub CfdSubstrateFactory before it runs anything.";
+    private readonly LocalCfdRunSubstrateFactory product = new();
+    public static bool LiveRunsAllowed => new[] { "CFDW_LIVE_WSL_SMOKE", "CFDW_LIVE_WSL_WING", "CFDW_LIVE_WSL_STUDIO" }
+        .Any(name => Environment.GetEnvironmentVariable(name) == "1");
+    public CfdSubstrateRefusal? Qualify() => product.Qualify();
+    public CfdSubstrateChoice Create() => throw new InvalidOperationException(Message);
 }
 
 /// <summary>A factory whose Create throws, as a substrate that cannot be built for a reason no refusal names.</summary>

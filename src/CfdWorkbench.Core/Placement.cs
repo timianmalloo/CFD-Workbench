@@ -405,13 +405,16 @@ public static class Placement
         var prepared = new PreparedProfile[definition.Profiles.Length];
         for (int profile = 0; profile < prepared.Length; profile++)
             prepared[profile] = Prepare(definition.Profiles[profile], abscissa);
+        // The camber slope belongs to the profile and the abscissa, not to the station. Each one needs a root solve, so it is solved once
+        // per profile here: solved per station, a wing with different root and tip profiles took 2 s for the product's 129 stations.
+        double[][] slopes = prepared.Select(profile => Array.ConvertAll(abscissa, x => MeanCamberSlope(profile, x))).ToArray();
         double[] stationEtas = definition.Assignments.Select(item => item.Eta).ToArray();
         int[] stationProfiles = definition.Assignments.Select(item => item.Profile).ToArray();
         var samples = new SectionSample[etas.Count];
         for (int index = 0; index < etas.Count; index++)
         {
             cancellation.ThrowIfCancellationRequested();
-            samples[index] = SampleSection(definition, prepared, stationEtas, stationProfiles, etas[index], abscissa);
+            samples[index] = SampleSection(definition, prepared, slopes, stationEtas, stationProfiles, etas[index], abscissa);
         }
         return samples;
     }
@@ -614,7 +617,7 @@ public static class Placement
         return new(eta, station.Assignment, upper, lower);
     }
 
-    private static SectionSample SampleSection(Definition definition, PreparedProfile[] prepared, double[] stationEtas, int[] stationProfiles, double eta, double[] xs)
+    private static SectionSample SampleSection(Definition definition, PreparedProfile[] prepared, double[][] slopes, double[] stationEtas, int[] stationProfiles, double eta, double[] xs)
     {
         var station = ReadStation(definition, prepared, stationEtas, stationProfiles, eta);
         var camber = new double[xs.Length];
@@ -631,7 +634,7 @@ public static class Placement
             Binary64 mean = (zu + zl) * Binary64.Half;
             camber[sample] = mean.Value;
             thickness[sample] = (zu - zl).Value;
-            slope[sample] = CamberSlope(station, prepared, xs[sample]);
+            slope[sample] = CamberSlope(station, slopes, sample);
             // Place of the averaged camber is not the drawn midline's bits (example.foil). The midline is
             // the average of the two Place results, the same calls Surface makes.
             Point3 upper = Place(leading, trailing, elevation, station.Angle, xs[sample], zu, y);
@@ -644,11 +647,11 @@ public static class Placement
     // dz_c/dx of the Section/Blend camber. Shared abscissa uses one parameter, so the slope is
     // (Yt_upper + Yt_lower) / (Xt_upper + Xt_lower). A zero numerator is a flat camber derivative,
     // including the symmetric vertical nose where both Xt are zero.
-    private static double CamberSlope(StationGeometry station, PreparedProfile[] prepared, double x)
+    private static double CamberSlope(StationGeometry station, double[][] slopes, int sample)
     {
-        double left = MeanCamberSlope(prepared[station.Left], x);
+        double left = slopes[station.Left][sample];
         if (station.Right < 0) return left;
-        double right = MeanCamberSlope(prepared[station.Right], x);
+        double right = slopes[station.Right][sample];
         double weight = station.Weight.Value;
         return (1d - weight) * left + weight * right;
     }
@@ -697,6 +700,17 @@ public static class Placement
         internal required double Maximum { get; init; }
         internal required Curve UpperCurve { get; init; }
         internal required Curve LowerCurve { get; init; }
+
+        /// <summary>
+        /// The thickness and its slope on the grid of <see cref="Maximize"/>. They belong to the profile, and each point takes root
+        /// solves, so every station blending this profile reads them: solved per station, the product's 129 stations took 2 s (FR-087).
+        /// </summary>
+        internal (double Thickness, double Slope)[] Grid => grid ??= Enumerable.Range(0, PlacementRule.MaximumGrid)
+            .Select(index => index / (double)(PlacementRule.MaximumGrid - 1))
+            .Select(x => (ProfileEvaluator.OrdinateAt(UpperCurve, x) - ProfileEvaluator.OrdinateAt(LowerCurve, x), ThicknessDerivative(UpperCurve, LowerCurve, x).D1))
+            .ToArray();
+
+        private (double Thickness, double Slope)[]? grid;
     }
 
     private static PreparedProfile Prepare(ProfileDefinition profile, double[] xs)
@@ -745,8 +759,16 @@ public static class Placement
     private static double BlendedMaximum(PreparedProfile a, PreparedProfile b, double weight)
     {
         double complement = 1 - weight;
+        var (gridA, gridB) = (a.Grid, b.Grid);
+        var samples = new double[PlacementRule.MaximumGrid];
+        var slopes = new double[PlacementRule.MaximumGrid];
+        for (int index = 0; index < samples.Length; index++)
+        {
+            samples[index] = complement * gridA[index].Thickness / a.Maximum + weight * gridB[index].Thickness / b.Maximum;
+            slopes[index] = complement * gridA[index].Slope / a.Maximum + weight * gridB[index].Slope / b.Maximum;
+        }
         var knots = KnotImages(a.UpperCurve).Concat(KnotImages(a.LowerCurve)).Concat(KnotImages(b.UpperCurve)).Concat(KnotImages(b.LowerCurve)).ToArray();
-        return Maximize(
+        return Maximize(samples, slopes,
             x => complement * (ProfileEvaluator.OrdinateAt(a.UpperCurve, x) - ProfileEvaluator.OrdinateAt(a.LowerCurve, x)) / a.Maximum
                 + weight * (ProfileEvaluator.OrdinateAt(b.UpperCurve, x) - ProfileEvaluator.OrdinateAt(b.LowerCurve, x)) / b.Maximum,
             x =>
@@ -767,14 +789,22 @@ public static class Placement
         double step = count - 1;
         var samples = new double[count];
         var slopes = new double[count];
-        double best = double.NegativeInfinity;
         for (int index = 0; index < count; index++)
         {
             double x = index / step;
             samples[index] = value(x);
             slopes[index] = derivative(x).D1;
-            best = Math.Max(best, samples[index]);
         }
+        return Maximize(samples, slopes, value, derivative, knots);
+    }
+
+    private static double Maximize(double[] samples, double[] slopes, Func<double, double> value, Func<double, (double D1, double D2)> derivative,
+        IReadOnlyList<double> knots)
+    {
+        int count = samples.Length;
+        double step = count - 1;
+        double best = double.NegativeInfinity;
+        foreach (double sample in samples) best = Math.Max(best, sample);
         foreach (double knot in knots)
         {
             if (knot < 0 || knot > 1 || double.IsNaN(knot)) continue;

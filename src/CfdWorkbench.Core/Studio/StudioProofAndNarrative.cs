@@ -122,7 +122,9 @@ public sealed record StudioNarrativeInput(
     bool HasShearReversal = false,
     double? ShearReversalEtaStart = null,
     double? ShearReversalEtaEnd = null,
-    IReadOnlyList<FlowHotspotPin>? HotspotPins = null);
+    IReadOnlyList<FlowHotspotPin>? HotspotPins = null,
+    double? CfdSpeedKnots = null,
+    double? CfdAlphaDeg = null);
 
 /// <summary>
 /// Deterministic Tier-0 3-part assessment narrative builder (<c>Design Intent → Qualitative &amp; Quantitative Fit/Gap →
@@ -151,8 +153,7 @@ public static class StudioNarrativeBuilder
         // Part 2: Qualitative & Quantitative Fit/Gap (explicit CFD vs local discrepancy, never averaged)
         var rows = new List<StudioGoalEvaluationRow>();
 
-        double? targetCavKn = ResolveObjectiveKnots(input.FoilReq, "cavitation_ceiling")
-                              ?? ResolveObjectiveKnots(input.FoilReq, "max_speed");
+        double? targetCavKn = CavitationTargetKnots(input.FoilReq);
         if (input.LocalVCritKnots is not null || input.CfdVCritKnots is not null || targetCavKn is not null)
         {
             string targetDisp = targetCavKn is { } tc ? string.Create(CultureInfo.InvariantCulture, $">= {tc:0.0} kn") : "Cavitation screen";
@@ -260,8 +261,9 @@ public static class StudioNarrativeBuilder
         summarySb.Append('.');
         if (input.CfdGlideLd is not null && input.LocalGlideLd is not null)
         {
+            string at = input is { CfdSpeedKnots: { } kn, CfdAlphaDeg: { } angle } ? string.Create(CultureInfo.InvariantCulture, $" at {kn:0.0} kn and {angle:0.0#} deg") : "";
             summarySb.Append(string.Create(CultureInfo.InvariantCulture,
-                $" Three-dimensional RANS and local panel estimates are reported side by side (L/D discrepancy {input.CfdGlideLd.Value - input.LocalGlideLd.Value:+0.0;-0.0;0.0}) without averaging."));
+                $" Three-dimensional RANS and local panel estimates{at} are reported side by side (L/D discrepancy {input.CfdGlideLd.Value - input.LocalGlideLd.Value:+0.0;-0.0;0.0}) without averaging."));
         }
         string qualQuantSummary = summarySb.ToString();
 
@@ -427,6 +429,10 @@ public static class StudioNarrativeBuilder
 
         return list;
     }
+
+    /// <summary>The speed the brief asks the wing to reach without cavitation, in knots.</summary>
+    public static double? CavitationTargetKnots(FoilReq2Document? foilReq) =>
+        ResolveObjectiveKnots(foilReq, "cavitation_ceiling") ?? ResolveObjectiveKnots(foilReq, "max_speed");
 
     private static double? ResolveObjectiveKnots(FoilReq2Document? doc, string key)
     {

@@ -4092,3 +4092,36 @@ not added to every-push checks. This register remains an always-loaded control.
   - **Why it survived:** `AssistantDomainTests` tested `AssistantValidators.ValidateResponse` on `AssignProfile`/`LockChange` in isolation while `AssistantEditPlannerTests` tested `AssistantEditPlanner.Plan`'s `AI-OP-UNSUPPORTED` refusal in isolation, with no cross-layer check asserting that every `GeometryEdit` JSON Schema variant advertised to the LLM is actually executable by `GuidedAssistantCompiler` / `AssistantEditPlanner`; and open-wing Studio tests used `"create a new foil..."` (containing `"new"`).
   - **Sweep:** `src/CfdWorkbench.Core/Studio/StudioBriefExtractor.cs` (`ExplicitNewWingResetRegex` with `SubPartLookahead`, `NonPartAdjectiveTokens`, `NegatedNewWingClauseRegex`, `between ... and` `AreaRangeRegex`, two-word `sea water`), `src/CfdWorkbench.Core/Assistant/AssistantResponseContract.cs` (`GeometryEdit` `AnyOf` + `Rules` + 7-decimal `MovableChannelEtas` in `RenderValidationContext`), `src/CfdWorkbench.Core/Assistant/AssistantEditPlanner.cs` (`StationEtas`, `MovableChannelEtas`), `src/CfdWorkbench.Core/Assistant/GuidedAssistantCompiler.cs` (`NormalizeGuidedOps` + mixed-op `CanonicalizePlanformOps`), `src/CfdWorkbench.Core/Assistant/GuidedEditCompiler.cs` (`FoilSource.MakeIndependent` single-station separation in `ProfileBytes`), `src/CfdWorkbench.Analysis/Assistant/GuidedAssistantService.cs`, and all 3 Desktop `GeometryEdit` preview sites (`StudioWorkspaceView.axaml.cs`, `GuidedAssistantSidebar.axaml.cs`, `AssistantComponent.cs`).
   - **Control (rung: automated Core contract/compiler checks + real-window Desktop Studio loopback test — observed RED → GREEN):** `StudioCoreTests` (`Studio_CreateWingBriefReset_GeometryEditContractExcludesUnsupportedOps_AndGuidedCompilerNormalizesSectionAndMovableEtas`) and `StudioDesktopTests` (`StudioDesktop_OpenWingCreateWingBrief_RoutesToAiDecompNotCadEdit_AndCadEditSupportsSectionAndMoustacheDihedral`) assert positive/negative `RequestsExplicitNewWingReset` boundaries (including sub-part and negated prompts), reject `"AssignProfile"` and `"LockChange"` from `GeometryEdit.RenderJsonSchema()`, verify `AssignProfile` defense-in-depth normalization + `MakeIndependent` single-station replacement + mixed 4-stage canonicalization, and prove the operator's exact `"Create a wing for wing foiling..."` brief on an open session routes through `requirement-decomp` → `candidate-intent-delta` followed by a clean `TuneSectionProfile` + moustache `ChannelDelta("elevation")` commit.
+
+## 2026-12-14 round - Studio runs the solver (track claude-studio-solve)
+
+- **CMP-POINT - two results compared at two operating points.** Studio set the 3D result beside a local estimate fixed at 25 knots and 2.5 degrees, so the
+  shown "discrepancy" in lift-to-drag was mostly the change of speed and angle, and a slow run could fail a 25-knot cavitation target.
+  - **Signature:** a delta whose two sides do not name their conditions; a cache key with the wing's hash and not the point.
+  - **Control:** `StudioOrchestrator.BuildNarrativeInput` compares only at one speed, angle and wing; `Studio_Orchestrator_FlowAtAnotherPoint_ComparedOnlyWithTheSamePoint`.
+- **AXES-BODY - a body-axis force used as lift or drag.** `StudioOrchestrator.EvaluateLocal` summed the strips' forces along the wing's chord and called it induced drag.
+  At 3 degrees that sum holds part of the lift, so lift-to-drag was wrong at every angle but zero. The older Analysis code had the right formula already.
+  - **Sweep:** `EvaluateLocal` (lift, drag, takeoff) and the new `StudioSolvePlan` had it; `FindAlpha`, `Compare`, `AnalysisProjection` and the optimizer do not.
+  - **Control:** `Loads.Lift` and `Loads.InducedDrag`; `Studio_Orchestrator_LocalForces_AreTheAnalysisTiers` compares at 3 and 8 degrees.
+- **DUP-CASE - two builders of one case.** The setup compiler built its own solver case with another turbulence model, estimated bounds and one viscosity for every water.
+  It had tests and no user. **Control:** deleted; `Studio_SolvePlan_IsTheWingRunsCase` pins the run key to the command line's.
+- **STATE-PROGRESS - a background run that owns the screen.** Each reading of a running solve set Studio's state, so a question being answered vanished within a second, for hours.
+  - **Signature:** a progress callback that sets a view's mode. **Control:** the strip follows the run, the mode follows the user; `StudioSolve_Solving_FollowedLive_BesideOtherWork`.
+- **PROOF-OUTLIVES - proof that outlives its subject.** A new setup on the same wing kept the earlier setup's "met" gates. The gates were bound to the wing, not to the setup.
+  **Control:** confirm records both solve gates as not started; `StudioSolve_NextSetup_StartsWithoutTheLastOnesProof`.
+- **Two harness controls fired, as designed, only in the full suite.** The new Studio solve checks were run by their group flag, which
+  is neither partitioned nor scanned. (1) TEST-NAME-DUPLICATE: the live check's SKIP line, printed outside `Check`, came out once per
+  `--studio-desktop` part (three times); fixed with `DesktopChecks.FirstPartOrWhole`, as track E8 did. Sweep: every other raw SKIP
+  line is in an unpartitioned group. (2) SETTLE-BEFORE-OFF-THREAD-COMMIT: a Stop click waited by a local `pump(...)` lambda and a
+  synchronous refusal were flagged; both were read and carry a reviewed `settle-only` note (177).
+  - **Mistaken assumption:** "the group passes, so the suite will". A new Desktop check is done when its part runs (`--part=k/n`)
+    and `--controller-shell` (the source scans) pass, not its group alone. The controls exist; no new one is needed.
+- **CFD-TEST-REAL-SOLVER - a check that starts this computer's solver.** Once `/solve confirm` ran a solve, an older Studio check that
+  answers `y` reached the controller's default factory, the production one. Each Studio run of the session staged a real 3D case in
+  `%LOCALAPPDATA%\CFD Workbench\cfd-runs` (10 folders, 9.9 GB) and six ran checkMesh in WSL beside a 30-knot solve; the test process
+  ended before a solver started. It surfaced only when a `wsl` child outlived its part (FAIL DRAIN).
+  - **Signature:** a product default that reaches an external backend, and a check that relies on each test remembering a stub.
+  - **Sweep:** every Desktop check that confirms a Studio setup or presses Run; only the `y` check lacked a stub.
+  - **Control:** `WorkbenchController.NewCfdSubstrateFactory`, set by the Desktop harness to `NoRealSolverFactory` unless a live flag is set:
+    a run fails its check by name. Red first: the `y` check without its stub fails with that message and stages nothing.
+    `StudioSolve_HarnessDefault_NeverThisComputersSolver` pins the default.

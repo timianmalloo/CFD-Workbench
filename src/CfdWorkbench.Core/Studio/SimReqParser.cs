@@ -52,7 +52,8 @@ public sealed record SimReqDocument(
     SimReqExecution Execution)
 {
     public const string CurrentVersion = "1.0";
-    public const string SteadyRansKOmegaSst = "steady_rans_kOmegaSST";
+    /// <summary>The wing run's turbulence model. <see cref="SteadyRansKOmegaSst"/> is read in older setups; no run has it.</summary>
+    public const string SteadyRansSpalartAllmaras = "steady_rans_SpalartAllmaras", SteadyRansKOmegaSst = "steady_rans_kOmegaSST";
     public const string SinglePhaseCpScreen = "single_phase_cp_screen";
 
     public static readonly IReadOnlySet<string> AllowedWaterKinds = new HashSet<string>(StringComparer.Ordinal)
@@ -87,13 +88,6 @@ public sealed record SimReqParseResult(
 public sealed record SimReqFinding(string Code, string Severity, string FieldPath, string Message);
 
 public sealed record SimReqValidationResult(bool IsValid, bool HasBlockingError, IReadOnlyList<SimReqFinding> Findings);
-
-public sealed record SimReqCompileResult(
-    bool Succeeded,
-    IReadOnlyList<TypedCaseModel> Cases,
-    IReadOnlyList<string> ScenarioIds,
-    string? ErrorCode,
-    string? ErrorMessage);
 
 /// <summary>
 /// Strict recursive-descent parser for <c>SimReq 1.0</c> matching <c>docs/specs/cli-centric-cfd-studio.md §A5</c>.
@@ -248,8 +242,8 @@ public static class SimReqParser
         r.ExpectWord("regime");
         r.ExpectSymbol(":");
         var regimeTok = r.ExpectWordToken();
-        if (regimeTok.Value != SimReqDocument.SteadyRansKOmegaSst)
-            throw r.Error($"Unsupported physics.regime '{regimeTok.Value}'; expected '{SimReqDocument.SteadyRansKOmegaSst}'.", regimeTok);
+        if (regimeTok.Value is not (SimReqDocument.SteadyRansSpalartAllmaras or SimReqDocument.SteadyRansKOmegaSst))
+            throw r.Error($"Unsupported physics.regime '{regimeTok.Value}'; expected '{SimReqDocument.SteadyRansSpalartAllmaras}'.", regimeTok);
         r.ExpectSymbol(";");
 
         r.ExpectWord("water");
@@ -707,141 +701,5 @@ public static class SimReqValidator
         }
 
         return new SimReqValidationResult(!blocking, blocking, findings);
-    }
-}
-
-/// <summary>
-/// Pure zero-I/O deterministic compiler translating a validated <see cref="SimReqDocument"/> into M4-linted
-/// <see cref="TypedCaseModel"/> instances ready for <see cref="OpenFoamCaseEmitter"/> (spec §A5, ADR-0016).
-/// </summary>
-public static class SimReqCompiler
-{
-    public static readonly CfdBackendPin DefaultOpenFoamPin =
-        new("openfoam-esi", "v2512", "wsl2", "_bd2b6720-20260127", new string('0', 64), true);
-
-    public static SimReqCompileResult Compile(
-        SimReqDocument doc,
-        byte[] acceptedSourceBytes,
-        string acceptedId,
-        CfdBackendPin? backendPin = null)
-    {
-        ArgumentNullException.ThrowIfNull(doc);
-        ArgumentNullException.ThrowIfNull(acceptedSourceBytes);
-        ArgumentException.ThrowIfNullOrWhiteSpace(acceptedId);
-
-        var parsed = FoilSource.Parse(acceptedSourceBytes);
-        if (!parsed.IsParsed || parsed.SurfaceHash is null)
-            return new SimReqCompileResult(false, [], [], "DSL-INVALID", "Accepted FoilDSL source did not parse.");
-
-        var validation = SimReqValidator.Validate(doc, parsed.SurfaceHash);
-        if (validation.HasBlockingError)
-        {
-            var first = validation.Findings.First(f => f.Severity == "error");
-            return new SimReqCompileResult(false, [], [], first.Code, first.Message);
-        }
-
-        var authored = parsed.Authored();
-        string[] profileHashes = authored.Assignments.Select(a => a.ProfileIdentity).ToArray();
-        string evaluator = Evaluator.IdFor(parsed);
-        var inputs = new RunInputs(acceptedId, parsed.SurfaceHash, profileHashes, evaluator, "rule-a/1");
-
-        var est = WingEstimates.From(acceptedSourceBytes, "accepted", 0);
-        var reference = new RunReference(est.AreaSquareMeters, est.SpanMeters, est.RootChordMeters, "frame origin", "body; wind for lift/drag");
-        double halfSpan = est.SpanMeters * 0.5;
-        var bounds = new WingBounds(0.0, est.RootChordMeters, 0.0, halfSpan, -0.05 * est.RootChordMeters, 0.05 * est.RootChordMeters);
-
-        doc.Physics.WaterTemp.TryToCelsius(out double tempC);
-        bool isSalt = doc.Physics.WaterKind == "ittc_seawater";
-        WaterRecord baseWater = isSalt ? DisciplinePresets.DefaultSaltWater15C : DisciplinePresets.DefaultFreshWater15C;
-        double rho = FoilReqValidator.ComputeWaterDensity(isSalt ? "salt" : "fresh", tempC);
-        var water = baseWater with { TemperatureC = tempC, Rho = rho };
-
-        var mesher = doc.Verification.Mesher switch
-        {
-            "structured" => MeshGenerator.Structured,
-            "gmsh" => MeshGenerator.Gmsh,
-            _ => MeshGenerator.SnappyHexMesh
-        };
-
-        var mesh = BuildMeshSettings(mesher, doc.Verification.Density);
-        var pin = backendPin ?? DefaultOpenFoamPin;
-        var cases = new List<TypedCaseModel>(doc.Scenarios.Count);
-        var ids = new List<string>(doc.Scenarios.Count);
-
-        foreach (var pt in doc.Scenarios)
-        {
-            pt.Speed.TryToMps(out double speedMps);
-            double? hRef = pt.DepthExplicitUnknown || pt.DepthRef is null ? null : (pt.DepthRef.TryToMeters(out double dm) ? dm : null);
-
-            double alphaDeg;
-            double? loadN = null;
-            if (pt.TrimKind == "fixed_alpha")
-            {
-                alphaDeg = pt.TrimValue.Value;
-            }
-            else
-            {
-                loadN = pt.TrimValue.Unit == "N" ? pt.TrimValue.Value : pt.TrimValue.Value * GoalStateVersion.StandardGravity;
-                // Deterministic lifting-line initial trim angle estimate for constant-load point.
-                double clTarget = loadN.Value / (0.5 * water.Rho * speedMps * speedMps * est.AreaSquareMeters);
-                double ar = Math.Max(2.0, est.AspectRatio);
-                double clAlphaRad = 2.0 * Math.PI * ar / (ar + 2.0);
-                alphaDeg = Math.Clamp((clTarget / clAlphaRad) / PlacementRule.RadiansPerDegree, -4.0, 12.0);
-            }
-
-            var op = new OperatingPoint(speedMps, DisciplinePresets.StandardAtmospherePa, hRef, DisciplinePresets.RootLeadingEdgeDatum, alphaDeg, loadN);
-            var model = new TypedCaseModel(
-                Inputs: inputs,
-                Reference: reference,
-                Bounds: bounds,
-                Water: water,
-                Op: op,
-                BackendPin: pin,
-                TurbulenceModel: TurbulenceModelKind.KOmegaSst,
-                WallTreatment: WallTreatmentKind.WallResolved,
-                Mesh: mesh,
-                MaxIterations: doc.Verification.MaxIterations,
-                ClHalfBandCap: doc.Verification.ClHalfBand,
-                CdHalfBandCap: doc.Verification.CdHalfBand,
-                InSituSurfaceWriteInterval: doc.Execution.InSituInterval);
-
-            // Deterministic M4 security pre-flight at compile time (ADR-0014 / ADR-0016).
-            var emitted = OpenFoamCaseEmitter.EmitCaseFiles(model);
-            OpenFoamCaseEmitter.ValidateNoUnsafeTokens(emitted);
-
-            cases.Add(model);
-            ids.Add(pt.Id);
-        }
-
-        return new SimReqCompileResult(true, cases, ids, null, null);
-    }
-
-    private static MeshSettings BuildMeshSettings(MeshGenerator mesher, string density)
-    {
-        if (mesher == MeshGenerator.Structured)
-        {
-            double growth = new StructuredWingMesh.Options().LayerGrowth;
-            StructuredGridStudy? study = density switch
-            {
-                "screening" => new StructuredGridStudy(Refinement: 0.75),
-                "fine" => new StructuredGridStudy(Refinement: 1.25),
-                _ => null
-            };
-            return new MeshSettings(
-                SurfaceLayers: 20,
-                ExpansionRatio: growth,
-                FirstLayerHeightMeters: 1.4e-6,
-                BaseCellSizeMeters: 0.05,
-                RefinementLevel: 0,
-                Mesher: MeshGenerator.Structured,
-                Study: study);
-        }
-
-        return density switch
-        {
-            "screening" => new MeshSettings(SurfaceLayers: 16, ExpansionRatio: 1.20, FirstLayerHeightMeters: 2.0e-6, BaseCellSizeMeters: 0.06, RefinementLevel: 2, Mesher: mesher),
-            "fine" => new MeshSettings(SurfaceLayers: 24, ExpansionRatio: 1.15, FirstLayerHeightMeters: 1.0e-6, BaseCellSizeMeters: 0.04, RefinementLevel: 4, Mesher: mesher),
-            _ => new MeshSettings(SurfaceLayers: 20, ExpansionRatio: 1.18, FirstLayerHeightMeters: 1.4e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 3, Mesher: mesher)
-        };
     }
 }

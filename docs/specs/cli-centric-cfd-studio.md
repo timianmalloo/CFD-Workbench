@@ -88,8 +88,8 @@ Pinned constants (**ITTC 7.5-02-01-03 Rev 03**, 15 °C seawater): `ρ = 1026.02 
    - Studio synthesizes `FoilDSL 4.3` revision `r1`, runs `PanelMethod` + `NeuralFoil` + `VortexLattice` + `Tier-1 Coupled Beam` in `< 2 s`, and renders the clean 3D/2D wing in the right side pane.
    - Designer types `/edit tip-corner 24mm --sweep +1.5deg` (or toggles **`Manual Workbench`** to drag a B-spline CV directly). Both paths commit `r2` onto the **same `AuthoringSession`** (`SurfaceHash` updates atomically; 1-step `Ctrl+Z` reverts either). Proof Gate **P2** holds.
 3. **Plain-English CFD Specification (Spec 2 — `SimReq 1.0`):**
-   - Designer clicks **`Verify in OpenFOAM`** (or types `/solve`). Studio asks two plain-English questions: (1) *Operating points* (`25.0 kn steep drop` + `15.0 kn bottom-turn carve`, constant `1,050 N` trim), (2) *Compute budget* (`Standard wall-resolved RANS k-ω SST, ~18 min, CPU GAMG`).
-   - Core deterministically compiles `SimReq 1.0 → TypedCaseModel[2]`, passes M4 dictionary lint (`allowSystemOperations 0`), and presents a clean inline **Run Confirmation** (`~18 min · ~420 MB disk`). Designer clicks **Start Simulation**. Proof Gate **P3** clears.
+   - Designer clicks **`Verify in OpenFOAM`** (or types `/solve`). Studio asks two plain-English questions: (1) *Operating points* (`25.0 kn steep drop` + `15.0 kn bottom-turn carve`, constant `1,050 N` trim), (2) *Compute budget* (the wing run's own settings: wall-resolved RANS, Spalart-Allmaras, 16 processor cores, about two hours for each point; amended 2026-12-14).
+   - Core deterministically compiles `SimReq 1.0 → TypedCaseModel[2]`, passes M4 dictionary lint (`allowSystemOperations 0`), and presents a clean inline **Run Confirmation** (`about two hours for each point · 4 to 5 GB disk`). Designer clicks **Start Simulation**. Proof Gate **P3** clears.
 4. **Live In-Situ Streaming OpenFOAM Execution:**
    - WSL2 OpenFOAM v2512 meshes via `Gmsh`/`Structured` (`1.84M` cells, `MeshGate R1–R5` passed) and streams `solverInfo`, `forceCoeffs`, `yPlus`, and periodic surface `Cp`/`τ_w` `.vtp` snapshots directly into the side pane. At iteration `1,240`, all three convergence criteria pass (`Cl` half-band `≤ 1e-3`, `Cd` half-band `≤ 2e-4`, zero turbulence bounding). Proof Gate **P4** clears.
 5. **Native Flow Diagnostics & Grounded Next Action:**
@@ -161,7 +161,7 @@ ScenarioPoint    ::= 'point' Ident '{'
                      'depth_ref' ':' (Qty | '?') Tag ';' '}'
 
 PhysicsBlock     ::= 'physics' '{'
-                     'regime' ':' 'steady_rans_kOmegaSST' ';'
+                     'regime' ':' ('steady_rans_SpalartAllmaras' | 'steady_rans_kOmegaSST') ';'  (* the wing run has the first; the second is read in older files and refused at confirm *)
                      'water' ':' ('ittc_seawater' | 'ittc_freshwater') '(' Qty ')' ';'
                      'cavitation_mode' ':' 'single_phase_cp_screen' ';' '}'
 
@@ -438,5 +438,5 @@ Bottom-up Stage-4 adversarial review across all triggered lenses:
 ### Residual Risks & Flagged Items for `/design-slice` and `/implement`
 
 1. **Native GPU Viewport Spike (`Silk.NET` inside Avalonia on `win-arm64` & `win-x64`, `Inferred`):** Run a bounded 1-day native frame-time & resize/DPI probe rendering 300k wing triangles + 200 illuminated RK4 streamlines + isolines inside Avalonia before freezing the shader buffer layout in `/design-slice`.
-2. **OpenFOAM v2512 In-Situ Write Overhead (`Inferred`):** Verify the iteration interval (`in_situ_interval = 100` vs `200` iterations) for `surfaces` `.vtp` output in WSL2 so mid-run visual updates add `< 3%` wall-time overhead to `simpleFoam`.
+2. **OpenFOAM v2512 In-Situ Write Overhead (`Inferred`):** Settled 2026-12-14: the wing run writes its surfaces every 500 iterations, with its own checkpoints, so a flow picture adds no write of its own. Another interval is refused at confirm.
 3. **Native UI Proof Pack (`UI-T4` / `DX9a`, `Flagged` until `/implement`):** HTML mockup clears visual direction, contrast tokens, state completeness, and information economy; Windows UI Automation (`UIA`), `PerMonitorV2` mixed-DPI, and `DockControl` workspace-switch focus restoration must be verified in `CfdWorkbench.Desktop.Tests` during `/implement`.

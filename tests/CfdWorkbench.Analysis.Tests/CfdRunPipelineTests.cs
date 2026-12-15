@@ -3,6 +3,7 @@ using System.Text;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Tests.Shared;
 using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 
 namespace CfdWorkbench.Analysis.Tests;
@@ -119,7 +120,7 @@ internal static class CfdRunPipelineTests
 
             // 3. Harvester-validated checkpoint Resume skips Meshing/MeshGate and goes Readiness -> Solving -> Completed!
             string caseDir = cancelSubstrate.LastCaseDirectory!;
-            CfdHarvesterTests.WriteValidOpenFoamCheckpoint(caseDir, "500");
+            CfdRunFakes.WriteValidOpenFoamCheckpoint(caseDir, "500");
             string manifestHash = CfdOutputHarvester.ComputeFileBlake3(Path.Combine(caseDir, "cfdw-manifest.json"));
             var resumableRun = cancelOutcome.Run with { Checkpoint = new CfdCheckpointRecord("500", manifestHash, true) };
 
@@ -235,7 +236,7 @@ internal static class CfdRunPipelineTests
         {
             using var session = OpenDefault();
             var model = BuildSampleModel(session);
-            var badMetrics = GoodMeshMetrics() with { MaxNonOrthogonalityDeg = 78.5 };
+            var badMetrics = CfdRunFakes.GoodMeshMetrics() with { MaxNonOrthogonalityDeg = 78.5 };
             var substrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true, meshMetrics: badMetrics);
             var pipeline = new CfdCasePipelineService(session, substrate);
             var outcome = pipeline.ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512, ct: CancellationToken.None).GetAwaiter().GetResult();
@@ -334,24 +335,6 @@ internal static class CfdRunPipelineTests
         return new TypedCaseModel(inputs, reference, bounds, water, op, pin);
     }
 
-    internal static MeshMetrics GoodMeshMetrics() => new(
-        MinCellVolume: 1.2e-11, InvalidFaces: 0, ZeroAreaFaces: 0, OpenCells: 0, FailedCheckMeshCount: 0,
-        MaxNonOrthogonalityDeg: 42.3, MaxInternalSkewness: 1.8, MaxBoundarySkewness: 3.4,
-        MinCellDeterminantLayer: 0.042, MinCellDeterminantCore: 0.68,
-        MinStructuredDeterminant: null, MeanStructuredDeterminant: null,
-        UpstreamChords: 12.0, DownstreamChords: 24.0, LayerExpansionRatio: 1.18,
-        LayerCoverage20PlusFraction: 0.985, LayerCoverage10PlusFraction: 1.0,
-        RegionCoverage:
-        [
-            new RegionLayerCoverage("leading-edge", 20, 0.99, 1.0, 1200),
-            new RegionLayerCoverage("trailing-edge", 16, 0.95, 1.0, 1100),
-            new RegionLayerCoverage("tip", 15, 0.96, 1.0, 600),
-            new RegionLayerCoverage("root", 20, 0.99, 1.0, 500)
-        ],
-        YPlusMin: null, YPlusP95: null, YPlusMax: null, WallFunctionLayerPoints: null,
-        MinFaceWeight: 0.2, DeterminantSplitComputed: true,
-        Geometry: new WingGeometryDeviation(0.1109, 0.1110, -0.0009, 0.0001));
-
     private static void AssertContractError(string expectedCode, Action action)
     {
         try { action(); }
@@ -377,106 +360,5 @@ internal static class CfdRunPipelineTests
         string stderr = proc.StandardError.ReadToEnd();
         proc.WaitForExit(15_000);
         return (proc.ExitCode, stdout + stderr);
-    }
-
-    internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
-    {
-        private readonly LocalCfdRunSubstrate stager;
-        private readonly bool cancelDuringSolve;
-        private readonly bool writeValidOutputsOnSolve;
-        private readonly MeshMetrics? meshMetrics;
-
-        public FakeCfdRunSubstrate(string rootDir, bool cancelDuringSolve, bool writeValidOutputsOnSolve, MeshMetrics? meshMetrics = null, bool omitMeshMetrics = false)
-        {
-            RootDir = rootDir;
-            stager = new LocalCfdRunSubstrate(rootDir);
-            this.cancelDuringSolve = cancelDuringSolve;
-            this.writeValidOutputsOnSolve = writeValidOutputsOnSolve;
-            this.meshMetrics = omitMeshMetrics ? null : (meshMetrics ?? GoodMeshMetrics());
-        }
-
-        public string RootDir { get; }
-        public string? LastCaseDirectory { get; private set; }
-        public bool MeshStepExecuted { get; private set; }
-        public bool SolveStepExecuted { get; private set; }
-        public bool LastSolveStartFromLatestTime { get; private set; }
-        public bool CancelCalled { get; private set; }
-        public bool OrphanScanCalled { get; private set; }
-        public Action? OnSolveStarted { get; set; }
-        /// <summary>The mesh step's checkMesh summary, as the WSL substrate returns it; null keeps the older stub shape.</summary>
-        public CheckMeshSummary? CheckMesh { get; init; }
-        /// <summary>False: the steps report no CPU time, as the WSL substrate does today.</summary>
-        public bool StepsRecordCpu { get; init; } = true;
-        /// <summary>True: the solve is stopped at its time limit, as the launcher reports it (code -1, TimedOut).</summary>
-        public bool SolveTimesOut { get; init; }
-
-        public async Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct)
-        {
-            var res = await stager.StageCaseAsync(model, files, ct);
-            LastCaseDirectory = res.CaseDirectory;
-            return res;
-        }
-
-        public async Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files,
-            IReadOnlyDictionary<string, byte[]> binaryFiles, CancellationToken ct)
-        {
-            var res = await stager.StageCaseAsync(model, files, binaryFiles, ct);
-            LastCaseDirectory = res.CaseDirectory;
-            return res;
-        }
-
-        public Task<SubstrateProcessResult> ExecuteStepAsync(SubstrateStepRequest request, CancellationToken ct)
-        {
-            if (request.Step == SubstrateStepKind.Mesh)
-            {
-                MeshStepExecuted = true;
-                return Task.FromResult(new SubstrateProcessResult(0,
-                    "Build  : _bd2b6720-20260127\nDisallowing user-supplied system call operations\n", "",
-                    false, false, 40, Ranks: 2, PeakRssBytes: 128_000_000L, ObservedMeshMetrics: meshMetrics, CheckMesh: CheckMesh)
-                    { CpuSeconds = StepsRecordCpu ? 0.08 : null });
-            }
-            if (request.Step == SubstrateStepKind.Solve)
-            {
-                SolveStepExecuted = true;
-                LastSolveStartFromLatestTime = request.StartFromLatestTime;
-                if (cancelDuringSolve)
-                {
-                    File.WriteAllText(Path.Combine(request.CaseDirectory, "partial.log"), "partial solver log\n", Encoding.UTF8);
-                    OnSolveStarted?.Invoke();
-                    return Task.FromResult(new SubstrateProcessResult(-1, "Build  : _bd2b6720-20260127\nDisallowing\n", "",
-                        Cancelled: true, TimedOut: false, DurationMs: 25, Ranks: 2));
-                }
-                if (SolveTimesOut)
-                {
-                    return Task.FromResult(new SubstrateProcessResult(-1, "Build  : _bd2b6720-20260127\nDisallowing\nEnd\n", "",
-                        Cancelled: false, TimedOut: true, DurationMs: 28_800_000, Ranks: 16));
-                }
-                if (writeValidOutputsOnSolve)
-                {
-                    CfdHarvesterTests.WriteValidOpenFoamOutputs(request.CaseDirectory, "500");
-                }
-                return Task.FromResult(new SubstrateProcessResult(0,
-                    "Build  : _bd2b6720-20260127\nDisallowing user-supplied system call operations\nEnd\n", "",
-                    false, false, 120, Ranks: 4, PeakRssBytes: 512_000_000L) { CpuSeconds = StepsRecordCpu ? 0.45 : null });
-            }
-            return Task.FromResult(new SubstrateProcessResult(0, "Disallowing\n", "", false, false, 10, ObservedMeshMetrics: meshMetrics));
-        }
-
-        public Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct)
-        {
-            CancelCalled = true;
-            OrphanScanCalled = true;
-            return Task.FromResult(new SubstrateCancelResult(
-                SubstrateKillSent: true,
-                TreeKillEscalated: true,
-                WaitDurationMs: 12,
-                OrphanScan: new OrphanScanResult(runKey, [])));
-        }
-
-        public Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct)
-        {
-            OrphanScanCalled = true;
-            return Task.FromResult(new OrphanScanResult(runKey, []));
-        }
     }
 }

@@ -35,7 +35,8 @@ public static class CfdCaseModels
     /// <summary>
     /// The 3D wing case's structured mesh (FR-057, Ruling 327 D2): the product's own hexahedral mesh, a first-cell centre of
     /// 1.4 um (first layer 2.8 um, as the 2D case) growing by <see cref="StructuredWingMesh.Options.LayerGrowth"/>. Its station
-    /// spacing is set from the first layer (aspect ratio), so this height is part of the mesh that passed checkMesh.
+    /// spacing is set from the first layer (aspect ratio), so this height is part of the mesh that passed checkMesh. Above 25 knots
+    /// <see cref="WingRun"/> thins it (<see cref="StructuredWingMesh.FirstLayerHeightFor"/>).
     /// </summary>
     public static readonly MeshSettings StructuredMesh = new(SurfaceLayers: 20, ExpansionRatio: new StructuredWingMesh.Options().LayerGrowth,
         FirstLayerHeightMeters: 1.4e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 0, Mesher: MeshGenerator.Structured);
@@ -70,7 +71,7 @@ public static class CfdCaseModels
         return Wing(session, CfdBackendKind.OpenFoamEsi, op, water) with
         {
             Bounds = new WingBounds(c.MinXMm / 1000.0, c.MaxXMm / 1000.0, c.MinYMm / 1000.0, c.MaxYMm / 1000.0, c.MinZMm / 1000.0, c.MaxZMm / 1000.0),
-            Mesh = mesh ?? StructuredMesh
+            Mesh = mesh ?? StructuredMesh with { FirstLayerHeightMeters = StructuredWingMesh.FirstLayerHeightFor(op.Speed, water.Nu) }
         };
     }
 

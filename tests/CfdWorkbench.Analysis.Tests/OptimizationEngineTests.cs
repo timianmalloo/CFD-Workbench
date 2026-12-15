@@ -20,6 +20,9 @@ internal static class OptimizationEngineTests
         Check("OptimizationEngine_DeterministicSeededVlmAndAcav_ProducesParetoCandidates", T_Opt05_DeterministicVlmAndAcav);
         Check("OptimizationEngine_InfeasibleTipFloor_NeverScoredZero", T_Opt05_InfeasibleNeverZero);
         Check("OptimizationService_CancelMidRun_PreservesPartialEvaluationsAndCandidates", T_Opt06_CancelPreservesPartial);
+        Check("OptimizationEngine_NoSectionDrag_PointRefusedNotRankedOnInducedDrag", T_Fr088_NoSectionDrag);
+        Check("OptimizationEngine_StartingWingFailsALimit_SearchStopsAtIt", T_Fr088_StartingWingFails);
+        Check("OptimizationValidator_StallMargin_RefusedNotIgnored", T_Fr088_StallMargin);
     }
 
     private static void T_Opt02_SinglePointAndDrela()
@@ -93,7 +96,7 @@ internal static class OptimizationEngineTests
         static OptimizationRunOutcome RunOnce(IWingMethod m, int seed)
         {
             using var session = new AuthoringSession();
-            session.Open(FoilSource.NewDefault(), Guid.NewGuid().ToString("D"), false);
+            OpenExample(session);
             var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
             var vars = OptimizationValidator.BuildDefaultVariables(session.Snapshot().Source)
                 .Select((v, i) => i == 0 ? v with { Frozen = false } : v with { Frozen = true })
@@ -112,7 +115,8 @@ internal static class OptimizationEngineTests
         var r1 = RunOnce(method, seed: 42);
         var r2 = RunOnce(method, seed: 42);
 
-        Require(r1.EvaluationsRun == 6 && r2.EvaluationsRun == 6, $"expected 6 evals, got {r1.EvaluationsRun}");
+        var start = r1.Experiment.Evaluations[0];
+        Require(r1.EvaluationsRun == 6 && r2.EvaluationsRun == 6, $"expected 6 evals, got {r1.EvaluationsRun} ({r1.TerminationReason}; starting wing {start.RefusalCode}: {string.Join(", ", start.PointMetrics.Select(p => $"{p.PointId} {p.RefusalCode ?? "ok"}"))})");
         // P0-A2 regression guard: unlocked default variables must produce >= 2 genuinely distinct feasible evaluations (never only baseline eval 0).
         Require(r1.FeasibleCount >= 2, $"expected >= 2 feasible evaluations on unlocked variables, got {r1.FeasibleCount}");
         string baseHash = r1.Experiment.Evaluations[0].SurfaceHash!;
@@ -220,6 +224,80 @@ internal static class OptimizationEngineTests
         Require(outcome.EvaluationsRun is >= 3 and < 40, $"stopped early at {outcome.EvaluationsRun}");
         Require(outcome.CandidateCount >= 1, "partial Pareto candidates preserved on cancel");
         Require(outcome.Experiment.Events.Any(e => e.Kind == OptimizationEventKind.CancelRequested), "CancelRequested recorded");
+    }
+
+    /// <summary>FR-088. At 25 knots the default wing is above the section data's Reynolds range on every strip: its drag is not known, so the
+    /// point is refused by name. The engine once took the induced drag alone and called the design feasible.</summary>
+    private static void T_Fr088_NoSectionDrag()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        var fast = pts[1] with { Id = "P25", Label = "25 kn", SpeedMetersPerSecond = 25 * DisciplinePresets.KnotsToMps };
+        var preview = VlmPreview(session, method, water, [pts[0], fast], OptimizationValidator.BuildDefaultConstraints());
+        var engine = new OptimizationEngine(method);
+        var (eval, _) = engine.EvaluateVector(0, session.Snapshot().Source, preview.Definition!, preview.Definition!.Variables.Select(v => v.BaselineValue).ToArray(), null, null, null);
+        var point = eval.PointMetrics.Single(p => p.PointId == "P25");
+        Require(!point.Feasible, $"a point without section drag is refused, not ranked on {point.DragN} N of induced drag");
+        Require(point.RefusalCode == OptimizationEngine.SectionDragMissingCode, $"by name: {point.RefusalCode}");
+        Require(!eval.Feasible && eval.ObjectiveScalar is null, "and the design with it");
+    }
+
+    /// <summary>FR-088. A starting wing that fails a point or a limit leaves nothing to compare with: its drag sets the scale and its bending the
+    /// limit. The search stops there and says why, instead of scoring every design 1.0.</summary>
+    private static void T_Fr088_StartingWingFails()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        var fast = pts[1] with { Id = "P25", Label = "25 kn", SpeedMetersPerSecond = 25 * DisciplinePresets.KnotsToMps };
+        var preview = VlmPreview(session, method, water, [pts[0], fast], OptimizationValidator.BuildDefaultConstraints());
+        var result = new OptimizationEngine(method).Run(session.Snapshot().Source, preview.Definition!);
+        Require(!result.Evaluations[0].Feasible, "the starting wing fails at 25 knots");
+        Require(result.Evaluations.Count == 1, $"no design is tried against it: {result.Evaluations.Count} evaluations");
+        Require(result.TerminationReason == OptimizationEngine.StartingWingFailsReason, $"and the search says why: {result.TerminationReason}");
+        Require(result.Candidates.Count == 0, "with no candidate");
+        Require(OptimizationCopy.TerminationLabel(result.TerminationReason) != result.TerminationReason, "in words");
+    }
+
+    /// <summary>FR-088. Nothing in the product models stall, so a stall margin cannot be applied. It is refused, where it was accepted and ignored.</summary>
+    private static void T_Fr088_StallMargin()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        var stall = new OptimizationConstraintRow("stall", OptimizationRecords.ConstraintStallMargin, 0.15, "fraction of Cl_max", "test");
+        var constraints = OptimizationValidator.BuildDefaultConstraints().Append(stall).ToArray();
+        var preview = OptimizationValidator.BuildPreview(session, method, Request(water, pts, constraints, session));
+        Require(!preview.CanQueue && preview.RefusalCode == OptimizationValidator.StallUnmodelledCode, $"the setup is refused: {preview.RefusalCode}");
+        Require(preview.RefusalMessage == OptimizationCopy.StallUnmodelledRefusal, "in words");
+        // A definition read from a file never went through the preview: the engine refuses it too.
+        var admitted = VlmPreview(session, method, water, pts, OptimizationValidator.BuildDefaultConstraints()).Definition!;
+        var (eval, _) = new OptimizationEngine(method).EvaluateVector(0, session.Snapshot().Source, admitted with { Constraints = constraints },
+            admitted.Variables.Select(v => v.BaselineValue).ToArray(), null, null, null);
+        Require(!eval.Feasible && eval.RefusalCode == OptimizationValidator.StallUnmodelledCode, $"the engine too: {eval.RefusalCode}");
+    }
+
+    /// <summary>The example wing: a constant 120 mm chord, inside the section data from 6.5 to 9.5 m/s. The default new wing's tip strips are
+    /// below its Reynolds range at every speed, so it has no section drag in this tier.</summary>
+    private static void OpenExample(AuthoringSession session) =>
+        session.Open(FoilSource.MaterializeIds(FoilSource.Parse(File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(), "docs", "examples", "foildsl", "foil-basic.foil")))), Guid.NewGuid().ToString("D"), false);
+
+    private static OptimizationDraftRequest Request(WaterRecord water, IReadOnlyList<OptimizationOperatingPoint> pts,
+        IReadOnlyList<OptimizationConstraintRow> constraints, AuthoringSession session) =>
+        new("FR-088", SweepRecords.TierVlmStrip, water, pts, OptimizationValidator.BuildDefaultObjectives(pts), constraints,
+            OptimizationValidator.BuildDefaultVariables(session.Snapshot().Source).Select((v, i) => i == 0 ? v with { Frozen = false } : v with { Frozen = true }).ToArray(),
+            "nominal", 6, 60.0, 3);
+
+    private static OptimizationPreview VlmPreview(AuthoringSession session, IWingMethod method, WaterRecord water,
+        IReadOnlyList<OptimizationOperatingPoint> pts, IReadOnlyList<OptimizationConstraintRow> constraints)
+    {
+        var preview = OptimizationValidator.BuildPreview(session, method, Request(water, pts, constraints, session));
+        Require(preview.CanQueue && preview.Definition is not null, $"preview refused: {preview.RefusalMessage}");
+        return preview;
     }
 
     private sealed class SyncProgress<T>(Action<T> onReport) : IProgress<T>

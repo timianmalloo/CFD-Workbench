@@ -32,6 +32,9 @@ internal static class StudioAnalysisTests
         Check("Studio_Extractor_CpVcritYPlusAndHotspotsFromRawSurface", ExtractorFieldsAndHotspots);
         Check("Studio_Extractor_SectionSlicesAtPresetsAndMirroredEta", ExtractorSlices);
         Check("Studio_Extractor_StreamlinesAndCounterRotatingQCores", ExtractorStreamlinesAndRibbons);
+        Check("Studio_Extractor_SweptWing_NoseIsNoSeparation_SuctionSideReversalIs", ExtractorSweptNose);
+        Check("Studio_Orchestrator_LocalForces_AreTheAnalysisTiers", LocalForcesMatchAnalysis);
+        Check("Studio_Orchestrator_FlowAtAnotherPoint_ComparedOnlyWithTheSamePoint", FlowComparedAtItsOwnPoint);
         Check("Studio_Extractor_BundleCapRefusedAndCannotBeRaised", ExtractorCapRefusal);
         Check("Studio_Extractor_BundleRoundTripImmutableWriteAndTamperRefusal", ExtractorRoundTrip);
         Check("Studio_Extractor_UnstructuredRawResamplesToUniformGridAndPreservesRawPeakPin", ExtractorUnstructuredResampling);
@@ -49,6 +52,7 @@ internal static class StudioAnalysisTests
         Check("Studio_GuidedCadEdit_CarriesLiveScalarContextAndStationEtasWithZeroCoordinates", GuidedCadEditCarriesLiveContextAndStationEtas);
         Check("Studio_InitialBrief_AiFirstDecompAndCandidateSynthesis_PreservesReferencesFencesUntrustedBriefAndMaterializesCertifiedFoilDsl43",
             InitialBriefAiFirstDecompAndCandidateSynthesis);
+        StudioSolvePlanTests.Register(Check);
         Check("Studio_Orchestrator_ExplainSectionChoice_ByokContextualQaGroundsSectionFactsWithholdsInventedNumeralsAndEnforcesZeroCoords",
             OrchestratorExplainSectionChoice);
     }
@@ -68,7 +72,14 @@ internal static class StudioAnalysisTests
 
     internal static bool InReversalPocket(double eta, double xc, bool upper) => upper && eta >= 0.80 && eta <= 0.90 && xc > 0.85;
 
-    internal static double FixtureCfX(double eta, double xc, bool upper) => InReversalPocket(eta, xc, upper) ? -0.001 : 0.004;
+    /// <summary>
+    /// Where an attached wing's wall flow runs forward, as both FR-077 wing runs show it: between the attachment line on the lower
+    /// side and the nose, and at the tip edge. Stronger than the pocket, so a rule that kept either would also name the wrong one.
+    /// </summary>
+    internal static bool InAttachedForwardFlow(double eta, double xc, bool upper) => !upper && xc < 0.02 || eta > 0.985 && xc > 0.3;
+
+    internal static double FixtureCfX(double eta, double xc, bool upper) =>
+        InAttachedForwardFlow(eta, xc, upper) ? -0.003 : InReversalPocket(eta, xc, upper) ? -0.001 : 0.004;
 
     private static IEnumerable<(double Eta, double Xc, bool Upper, double X, double Y, double Z)> FixturePoints()
     {
@@ -231,6 +242,88 @@ internal static class StudioAnalysisTests
             var noDepth = FlowArtifactExtractor.Extract(Request(dir, depth: null));
             Must(noDepth.MinVCritKnots is null && noDepth.SurfaceSamples.All(s => s.VCritKnots is null), "no depth, no inception speed");
             Must(noDepth.HotspotPins.Any(pin => pin.Kind == "suction-peak") && noDepth.HotspotPins.All(pin => pin.Kind != "cavitation"), "suction peak pin without depth");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    /// <summary>
+    /// A wing swept 30 degrees with samples all along the span: its nose moves aft by 5 % of a chord across one span strip. The flow runs
+    /// forward ahead of the attachment line, here 8 % back on the pressure side. Read from the strip's foremost point that looked like a
+    /// separation; a reversal as far forward on the suction side is one.
+    /// </summary>
+    private static void ExtractorSweptNose()
+    {
+        FlowArtifactBundle Read(bool suctionReversal)
+        {
+            string dir = WriteFixtureCase();
+            try
+            {
+                const double chord = 0.1, half = HalfSpan;
+                double q = 0.5 * Speed * Speed, slope = half * Math.Tan(Math.PI / 6);
+                var p = new StringBuilder("# p POINT_DATA\n# x y z p\n");
+                var shear = new StringBuilder("# wallShearStress POINT_DATA\n# x y z wallShearStress_x wallShearStress_y wallShearStress_z\n");
+                for (int s = 0; s <= 400; s++)
+                    for (int c = 0; c <= 60; c++)
+                        foreach (bool upper in new[] { true, false })
+                        {
+                            double eta = s / 400.0, xc = 0.5 * (1 - Math.Cos(Math.PI * c / 60.0)), z = (upper ? 1 : -1) * 0.1 * chord * Math.Sqrt(xc * (1 - xc));
+                            bool forward = !upper && xc < 0.08 || suctionReversal && upper && xc is > 0.03 and < 0.06 && eta is > 0.4 and < 0.6;
+                            string at = F(slope * eta + xc * chord) + " " + F(eta * half) + " " + F(z) + " ";
+                            p.Append(at).Append(F((upper ? -0.5 : 0.2) * q)).Append('\n');
+                            shear.Append(at).Append(F((forward ? 0.002 : -0.004) * q)).Append(" 0 0\n");
+                        }
+                WriteText(Path.Combine(dir, "postProcessing", "wingSurface", "500", "p_wing.raw"), p.ToString());
+                WriteText(Path.Combine(dir, "postProcessing", "wingSurface", "500", "wallShearStress_wing.raw"), shear.ToString());
+                Directory.Delete(Path.Combine(dir, "postProcessing", "wingYPlus"), true);
+                return FlowArtifactExtractor.Extract(Request(dir));
+            }
+            finally { Cleanup(dir); }
+        }
+        var attached = Read(suctionReversal: false);
+        Must(!attached.HasShearReversal && attached.HotspotPins.All(p => p.Kind != "shear-reversal") && attached.SectionSlices.All(s => !s.HasShearReversal),
+            "an attached swept wing has no separation");
+        var separated = Read(suctionReversal: true);
+        var pin = separated.HotspotPins.Single(p => p.Kind == "shear-reversal");
+        Must(separated.HasShearReversal && pin.Eta is > 0.4 and < 0.6 && pin.XOverC is > 0.03 and < 0.06, $"a reversal 3 to 6 % back on the suction side is named, at span {pin.Eta:0.00}, chord {pin.XOverC:0.000}");
+    }
+
+    /// <summary>The lattice gives forces in the wing's own axes; Studio's lift and drag are across and along the stream, as the Analysis area shows them.</summary>
+    private static void LocalForcesMatchAnalysis()
+    {
+        using var session = CfdRunPipelineTests.OpenDefault();
+        var water = WaterTable.At(15, OperatingPoints.SaltSalinityGPerKg);
+        var snap = session.Snapshot();
+        foreach (double alpha in new[] { 3.0, 8.0 })
+        {
+            var run = new AnalysisService(session, new ProductWingMethod()).EvaluateAsync(OperatingPoints.Custom(Speed, alpha, 0.45), water, Tier.VlmStrip, new Scope.Wing(), default).GetAwaiter().GetResult();
+            var expected = WingCoefficients.Of(run);
+            var local = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(snap.Source, snap.AcceptedId, Speed, alpha, water.Rho) { DepthRefMeters = 0.45, WaterTempC = 15 });
+            Near(expected.Cl!.Value, local.Cl, 1e-9, "lift coefficient at " + F(alpha));
+            Near(expected.Cdi!.Value, local.InducedCd, 1e-9, "induced drag coefficient at " + F(alpha));
+            Must(local.SpanEfficiency is > 0.7 and < 1.1, "span efficiency " + F(local.SpanEfficiency));
+        }
+    }
+
+    private static void FlowComparedAtItsOwnPoint()
+    {
+        string dir = WriteFixtureCase();
+        try
+        {
+            byte[] foil = Foil();
+            var flow = FlowArtifactExtractor.Extract(Request(dir) with { SurfaceHash = FoilSource.Parse(foil).SurfaceHash!, AlphaDeg = 5, WaterPvPa = WaterTable.At(20, OperatingPoints.SaltSalinityGPerKg).Pv });
+            var local = Local();   // 3 degrees
+            var apart = StudioOrchestrator.BuildNarrativeInput(local, flow, FoilReq(), "r1");
+            Must(apart.CfdGlideLd is not null && apart.LocalGlideLd is null, "two angles are not compared");
+            Must(apart.CfdVCritKnots is null && apart.LocalVCritKnots == local.VCritKnots, "a 19-knot run does not answer for a 25-knot ceiling");
+            var beside = StudioOrchestrator.EvaluateAt(foil, flow.Provenance);
+            Must(beside.AlphaDeg == 5 && beside.SpeedMps == Speed, "the estimate is at the flow's point");
+            Equal(StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(foil, "r1", Speed, 5, Rho) { DepthRefMeters = Depth, WaterTempC = 20 }).GlideLd!.Value.ToString("0.0000", CultureInfo.InvariantCulture),
+                beside.GlideLd!.Value.ToString("0.0000", CultureInfo.InvariantCulture), "in the flow's water");
+            var together = StudioOrchestrator.BuildNarrativeInput(local, flow, FoilReq(), "r1", beside);
+            Equal(beside.GlideLd, together.LocalGlideLd, "the same point is compared");
+            Must(StudioNarrativeBuilder.BuildNarrative(together).QualitativeAndQuantitativeSummary.Contains("at 19.4 kn and 5.0 deg", StringComparison.Ordinal), "and the point is named");
+            var fast = flow with { Provenance = flow.Provenance with { SpeedMps = 25 * DisciplinePresets.KnotsToMps } };
+            Equal(flow.MinVCritKnots, StudioOrchestrator.BuildNarrativeInput(local, fast, FoilReq(), "r1").CfdVCritKnots, "a run at the ceiling speed answers for it");
         }
         finally { Cleanup(dir); }
     }
@@ -656,8 +749,10 @@ internal static class StudioAnalysisTests
         string dir = WriteFixtureCase();
         try
         {
-            var flow = FlowArtifactExtractor.Extract(Request(dir));
-            var input = StudioOrchestrator.BuildNarrativeInput(baseline, flow, FoilReq(), "r1");
+            var read = FlowArtifactExtractor.Extract(Request(dir) with { SurfaceHash = baseline.SurfaceHash });
+            var (ceiling, ceilingLocal) = (25 * DisciplinePresets.KnotsToMps, baseline with { SpeedMps = 25 * DisciplinePresets.KnotsToMps });
+            var flow = read with { Provenance = read.Provenance with { SpeedMps = ceiling } };
+            var input = StudioOrchestrator.BuildNarrativeInput(baseline, flow, FoilReq(), "r1", ceilingLocal);
             Must(input.LocalGlideLd is not null && input.CfdGlideLd is not null, "both local and CFD L/D passed to narrative");
             Must(input.LocalVCritKnots is not null && input.CfdVCritKnots is not null, "both local and CFD V_crit passed to narrative");
             Must(input.LocalTakeoffKnots is not null, "local takeoff passed to narrative");
@@ -747,7 +842,7 @@ internal static class StudioAnalysisTests
                 Must(StudioSlashCommandParser.Parse(c.CommandText).Command == c.Command, "typed command is the parse of its text");
                 Must(StudioNarrativeBuilder.IsCopyClean(c.Title + " " + c.ExpectedGain + " " + c.TradeOff, out string? v), "candidate copy clean: " + v);
             }
-            Must(input.HasShearReversal && input.CfdVCritKnots == flow.MinVCritKnots && input.TipDeflectionPercentSemispan1g == local.Stiffness!.OneG.TipDeflectionPercentSemispan,
+            Must(input.HasShearReversal && input.TipDeflectionPercentSemispan1g == local.Stiffness!.OneG.TipDeflectionPercentSemispan,
                 "narrative input binds flow and sizing numbers");
         }
         finally { Cleanup(dir); }

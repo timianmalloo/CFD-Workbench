@@ -5,4 +5,7 @@
   <ItemGroup><Content Include="..\..\DESIGN.md" Link="DESIGN.md" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <!-- The pinned eval v3 reply sets (track F, H6), replayed under LoopbackOnlyHandler. -->
   <ItemGroup><Content Include="..\fixtures\assistant-replies\eval-v3\*.json" LinkBase="fixtures\assistant-replies\eval-v3" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\FakeCfdRunSubstrate.cs" Link="Shared\FakeCfdRunSubstrate.cs" />
+  </ItemGroup>
 </Project>

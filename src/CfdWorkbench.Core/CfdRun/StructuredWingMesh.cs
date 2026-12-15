@@ -57,10 +57,25 @@ public static class StructuredWingMesh
     /// 1 (no revision in the hash): e0922959. 2: the first cell thins at the tip edge (FR-068). 3: the seams beside the LE
     /// pole are graded, the far points are the root's at every station, and the tip's coarse station group is a whole step
     /// (FR-074: the mesh refines uniformly and passes the gate at every level). 4: the first cell thins further at the tip's
-    /// leading-edge corner (FR-077, for 8 to 25 knots on one mesh), and the lengths follow the wing's chords (Options.ForWing: a
+    /// leading-edge corner (FR-077, for 6 to 25 knots on one mesh; above that see FirstLayerHeightFor), and the lengths follow the wing's chords (Options.ForWing: a
     /// tapered wing failed the gate).
     /// </summary>
     public const int Revision = 4;
+
+    /// <summary>
+    /// The first-cell centre of the product's wing mesh (metres) for a speed and a water: one mesh up to 25 knots in salt water at 15 C, and
+    /// a thinner one above that. The gate's y+ p95 (limit 1) sets both: on 1.4 um it was 0.903 at 25 knots (run e79d04ea), and growing as
+    /// speed over viscosity to the power 0.93 (runs at 7 and 12.86 m/s) it is 1.07 at 30 knots; on 1.25 um that is 0.96. The thinner
+    /// mesh is not used throughout: of 32 random wings 23 pass the mesh limits on it, against 28 (FR-083). 1.2 um left two faces of
+    /// the example without ten prism layers.
+    /// </summary>
+    public static double FirstLayerHeightFor(double speed, double nu) =>
+        speed / nu <= StandardLayerMaxUnitReynolds ? Options.ReferenceFirstLayerHeightMeters : ThinFirstLayerHeightMeters;
+
+    internal const double ThinFirstLayerHeightMeters = 1.25e-6;
+
+    /// <summary>Speed over viscosity (1/m) up to which the standard layer is used: 25 knots in salt water at 15 C, 12.861 / 1.1892e-6, and 2 % so a rounded 25 stays on it.</summary>
+    private const double StandardLayerMaxUnitReynolds = 1.103e7;
 
     /// <summary>
     /// The knobs, in chords unless named otherwise, for a wing of 0.12 m chords; <see cref="ForWing"/> fits them to another. Flagged:
@@ -201,6 +216,8 @@ public static class StructuredWingMesh
         }
 
         internal const double ReferenceChordMeters = 0.12;
+        /// <summary>The first-cell centre the lengths above were fitted at (metres), and the product's standard one.</summary>
+        internal const double ReferenceFirstLayerHeightMeters = 1.4e-6;
     }
 
     private enum Patch : byte { Internal, Wing, Symmetry, FarField }
@@ -226,6 +243,10 @@ public static class StructuredWingMesh
         double rootChord = fine.Upper[^1].X - fine.Upper[0].X, tipChord = ends[1].Upper[^1].X - ends[1].Upper[0].X;
         Guard.Require(rootChord > 0, "CFD-CASE-NONFINITE");
         if (!(tipChord > 0)) throw new ContractError("CFD-MESH-TIP", "The structured wing mesh needs a tip chord above zero.");
+        // The wall cells and the far steps beyond the tip sit at the aspect limit, so they shorten with a thinner first layer: kept as they
+        // were, 1.25 um gave an aspect ratio of 1064 in the far TE fan, and more than 1000 where the layer is thinned at the tip.
+        double thin = Math.Min(1, firstLayerHeightMeters / Options.ReferenceFirstLayerHeightMeters);
+        o = o with { MaxSpacingChords = o.MaxSpacingChords * thin, BeyondTipMaxSpacingMeters = o.BeyondTipMaxSpacingMeters * thin };
         o = o.ForWing(rootChord, tipChord, Enumerable.Range(0, Math.Min(ends[1].Upper.Count, ends[1].Lower.Count)).Max(i => ends[1].Upper[i].Z - ends[1].Lower[i].Z) / tipChord);
         double[] xs = ChordFractions(fine, rootChord, o);
         int ns = xs.Length, le = ns - 1, tw = 2 * le + 1;
@@ -1327,7 +1348,7 @@ public static class StructuredWingMesh
         double half = 0;
         for (int i = 0; i < tip.Upper.Count && i < tip.Lower.Count; i++) half = Math.Max(half, 0.5 * (tip.Upper[i].Z - tip.Lower[i].Z));
         static double Last(double first, int n, double length) => first * Math.Pow(RatioFor(first, length, n), n - 1);
-        double h1Base = h1 * o.Refinement, limit = Last(h1Base, o.CoreCells, 0.06 * Options.ReferenceChordMeters) / h1Base;
+        double h1Base = 2 * Options.ReferenceFirstLayerHeightMeters, limit = Last(h1Base, o.CoreCells, 0.06 * Options.ReferenceChordMeters) / h1Base;
         int m = o.CoreCells;
         while (Last(h1, m, half) / h1 > limit && m < 200) m++;
         return m;

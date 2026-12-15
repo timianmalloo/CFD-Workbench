@@ -37,6 +37,9 @@ public static class OptimizationCopy
     public const string EstimatorEnvelopeNote =
         "Tier: Estimator (local · in-process, e = 1 induced-drag screening). Omissions: profile drag, transition, strip Cp / cavitation area, pitching moment, and structural deflection.";
 
+    public const string StallUnmodelledRefusal =
+        "A stall margin cannot be applied. Nothing here models stall: the section data stops at attached flow. Remove the stall margin to continue.";
+
     public static string DepthUnsetCavitationNote =>
         "Reference depth h_ref is unset — free surface not modelled; cavitation area A_cav and V_cav,min read Unavailable.";
 
@@ -50,6 +53,7 @@ public static class OptimizationCopy
         "wall-budget-exhausted" => "Wall-time budget reached",
         "cancelled" => "Cancelled by user (partial results kept)",
         "doc-size" => "Stopped at 32 MB document limit",
+        OptimizationEngine.StartingWingFailsReason => "Stopped: the starting wing fails a point or a limit, so no design can be compared with it",
         _ => reason
     };
 

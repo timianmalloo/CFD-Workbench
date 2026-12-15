@@ -98,6 +98,9 @@ public static class OptimizationValidator
     /// Builds default multipoint operating points from the session's current Area 1 Goal state when present (&gt;= 2 points),
     /// or a standard 2-point takeoff + cruise multipoint set (90 kg rider, 15 C seawater, 0.5 m depth).
     /// </summary>
+    /// <summary>A stall margin was asked for; nothing here models stall (FR-088).</summary>
+    public const string StallUnmodelledCode = "OPT-STALL-UNMODELLED";
+
     public static (IReadOnlyList<OptimizationOperatingPoint> Points, SweepGoalStateRef? GoalRef, WaterRecord Water)
         BuildDefaultOperatingPoints(AuthoringSession session)
     {
@@ -123,7 +126,8 @@ public static class OptimizationValidator
         var fallback = new[]
         {
             new OptimizationOperatingPoint("P1", "Take-off (12.6 kn)", 6.5, 0.5, "root LE", 101325.0, 882.9),
-            new OptimizationOperatingPoint("P2", "Cruise (20.4 kn)", 10.5, 0.5, "root LE", 101325.0, 882.9)
+            // 9.5 m/s keeps the example wing (120 mm chord) under the section data's Reynolds number of 1e6; at 10.5 m/s it had no section drag (FR-088).
+            new OptimizationOperatingPoint("P2", "Cruise (18.5 kn)", 9.5, 0.5, "root LE", 101325.0, 882.9)
         };
         return (fallback, null, water);
     }
@@ -227,6 +231,10 @@ public static class OptimizationValidator
         bool hasStructuralProxy = request.Constraints.Any(c => OptimizationRecords.IsStructuralProxy(c.Kind));
         if (hasUnfrozenThickness && !hasStructuralProxy)
             return Refused(FrozenThicknessCode, OptimizationCopy.FrozenThicknessRefusal);
+
+        // 2b. A stall margin cannot be applied: the lattice has no stall and the section data stops at attached flow (FR-088).
+        if (request.Constraints.Any(c => c.Kind == OptimizationRecords.ConstraintStallMargin))
+            return Refused(StallUnmodelledCode, OptimizationCopy.StallUnmodelledRefusal);
 
         // 3. Free variable count & bounds.
         if (freeCount < 1)

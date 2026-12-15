@@ -83,9 +83,21 @@ public static class FlowArtifactExtractor
     private const int HorseshoeCount = 24;
     private const int MaxPinsPerKind = 5;
 
-    // assume: OpenFOAM's wallShearStress function object writes the stress the wall exerts on the fluid, so it points against
-    // the near-wall flow; attached flow running aft (+x) therefore has a negative x component and Cf,x = -τx / q. Confirm on a
-    // captured v2512 case (a flat-plate run must give Cf,x > 0); if wrong, every reversal pin flips to the attached region.
+    /// <summary>
+    /// Forward wall flow is a separation only aft of the nose and inboard of the tip edge. On an attached wing the water also runs
+    /// forward from the attachment line round the nose and round the tip edge: both 25-knot wing runs of FR-077 had those two regions
+    /// and no other (under 2 % of the chord at 3 degrees), and were reported as separated. The attachment line lies on the pressure
+    /// side and moves aft with the angle, so that side is let off further back; a reversal behind the nose of the suction side is one.
+    /// </summary>
+    private const double PressureSideNose = 0.10, SuctionSideNose = 0.02, TipEdgeEta = 0.98;
+
+    /// <inheritdoc cref="PressureSideNose"/>
+    internal static bool IsReversed(FlowSurfaceSample s, double? cl) =>
+        s.CfX <= 0 && s.XOverC >= (s.IsUpper == cl is not < 0 ? SuctionSideNose : PressureSideNose) && Math.Abs(s.Eta) <= TipEdgeEta;
+
+    // OpenFOAM's wallShearStress function object writes the stress the wall exerts on the fluid, so it points against the near-wall
+    // flow; attached flow running aft (+x) therefore has a negative x component and Cf,x = -τx / q. Confirmed on the two attached
+    // v2512 wing runs of FR-077: Cf,x > 0 everywhere but the nose and the tip edge.
     private const double WallShearToFlowSign = -1.0;
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
@@ -118,14 +130,14 @@ public static class FlowArtifactExtractor
 
         // ADR-0016:54 — preserve exact unsmoothed raw extrema in hotspots and bundle scalars before projecting unstructured
         // gmsh/snappy point clouds onto a regular (eta, x/c) display grid for the 3D viewport and section slicer.
-        var pins = Hotspots(request, rawSamples);
+        var pins = Hotspots(request, rawSamples, cl);
         double rawMinCp = rawSamples.Min(s => s.Cp);
         double? rawMinVcrit = rawSamples.Select(s => s.VCritKnots).Min();
-        bool rawHasShearReversal = rawSamples.Any(s => s.CfX <= 0);
+        bool rawHasShearReversal = rawSamples.Any(s => IsReversed(s, cl));
         var displaySamples = IsRegularDisplayGrid(rawSamples)
             ? rawSamples
             : ResampleToDisplayGrid(rawSamples, request);
-        var slices = PresetSliceEtas.Select(eta => Slice(displaySamples, request.HalfSpanMeters, eta, request.ProfileStations)).ToList();
+        var slices = PresetSliceEtas.Select(eta => Slice(displaySamples, cl, request.HalfSpanMeters, eta, request.ProfileStations)).ToList();
         cancellation.ThrowIfCancellationRequested();
         var field = new VortexField(planform, request.SpeedMps, request.AlphaDeg, liftCoefficient);
         var streamlines = field.Streamlines(Math.Max(MinStreamlines, request.StreamlineCount), cancellation);
@@ -145,7 +157,7 @@ public static class FlowArtifactExtractor
         ArgumentNullException.ThrowIfNull(bundle);
         var reference = bundle.SurfaceSamples.Where(s => Math.Abs(s.Eta) > 0.05 && Math.Abs(s.Eta) < 0.999).MaxBy(s => Math.Abs(s.Eta))
             ?? throw new ContractError("STU-FLOW-INPUT", "The flow result has no samples away from the root to place a slice.");
-        return Slice(bundle.SurfaceSamples, Math.Abs(reference.Y / reference.Eta), eta, stations);
+        return Slice(bundle.SurfaceSamples, bundle.Cl, Math.Abs(reference.Y / reference.Eta), eta, stations);
     }
 
     /// <summary>The bundle's canonical UTF-8 JSON (the bytes that are hashed, measured against the cap and written).</summary>
@@ -342,18 +354,19 @@ public static class FlowArtifactExtractor
         var eta = new double[n];
         for (int i = 0; i < n; i++) eta[i] = Math.Clamp(y[i] / request.HalfSpanMeters, -1.0, 1.0);
         var bin = eta.Select(SignedBin).ToArray();
-        var le = Enumerable.Repeat(double.PositiveInfinity, SignedBins).ToArray();
-        var te = Enumerable.Repeat(double.NegativeInfinity, SignedBins).ToArray();
+        // The edges at a point's own span, not its strip's foremost point: across one strip of a swept wing the nose moves by 5 % of a chord.
+        var le = new (double Eta, double X)?[SignedBins];
+        var te = new (double Eta, double X)?[SignedBins];
         for (int i = 0; i < n; i++)
         {
-            le[bin[i]] = Math.Min(le[bin[i]], x[i]);
-            te[bin[i]] = Math.Max(te[bin[i]], x[i]);
+            if (le[bin[i]] is not { } fore || x[i] < fore.X) le[bin[i]] = (eta[i], x[i]);
+            if (te[bin[i]] is not { } aft || x[i] > aft.X) te[bin[i]] = (eta[i], x[i]);
         }
         var xc = new double[n];
         for (int i = 0; i < n; i++)
         {
-            double chord = te[bin[i]] - le[bin[i]];
-            xc[i] = chord > 0 ? Math.Clamp((x[i] - le[bin[i]]) / chord, 0, 1) : 0;
+            double nose = EdgeAt(le, bin[i], eta[i]), chord = EdgeAt(te, bin[i], eta[i]) - nose;
+            xc[i] = chord > 0 ? Math.Clamp((x[i] - nose) / chord, 0, 1) : 0;
         }
         // Upper or lower: above or below the mid-height of the strip's chord sub-bin (the local mean line).
         var zMin = new Dictionary<int, double>();
@@ -383,6 +396,15 @@ public static class FlowArtifactExtractor
             samples.Add(new FlowSurfaceSample(eta[i], xc[i], upper, x[i], y[i], z[i], cp[i], cfx, tau, yPlus[i], vcrit));
         }
         return samples;
+    }
+
+    /// <summary>An edge at <paramref name="eta"/>, on the line from its strip's extreme point to the next strip's on that side, on the same half.</summary>
+    private static double EdgeAt((double Eta, double X)?[] edge, int strip, double eta)
+    {
+        var own = edge[strip]!.Value;
+        int next = strip + Math.Sign(eta - own.Eta);
+        if (next == strip || next < 0 || next >= SignedBins || next < SignedBins / 2 != strip < SignedBins / 2 || edge[next] is not { } other) return own.X;
+        return own.X + (eta - own.Eta) * (other.X - own.X) / (other.Eta - own.Eta);
     }
 
     private static int SignedBin(double eta) => Math.Clamp((int)Math.Floor((eta + 1) / BinWidth), 0, SignedBins - 1);
@@ -438,7 +460,7 @@ public static class FlowArtifactExtractor
     private static string SliceCommand(double eta) =>
         string.Create(CultureInfo.InvariantCulture, $"/slice {Math.Clamp(eta, -MaxSliceEta, MaxSliceEta):0.00}");
 
-    private static List<FlowHotspotPin> Hotspots(FlowExtractionRequest request, IReadOnlyList<FlowSurfaceSample> samples)
+    private static List<FlowHotspotPin> Hotspots(FlowExtractionRequest request, IReadOnlyList<FlowSurfaceSample> samples, double? cl)
     {
         var pins = new List<FlowHotspotPin>();
         var peak = samples.MinBy(s => s.Cp)!;
@@ -463,7 +485,7 @@ public static class FlowArtifactExtractor
         }
 
         // Wall-shear reversal pockets: reversed samples grouped by adjacent span strips, one pin per pocket at its lowest τ_w.
-        var reversed = samples.Where(s => s.CfX <= 0).OrderBy(s => SignedBin(s.Eta)).ToList();
+        var reversed = samples.Where(s => IsReversed(s, cl)).OrderBy(s => SignedBin(s.Eta)).ToList();
         var zones = new List<List<FlowSurfaceSample>>();
         foreach (var sample in reversed)
         {
@@ -494,7 +516,7 @@ public static class FlowArtifactExtractor
         return pins;
     }
 
-    private static FlowSectionSlice Slice(IReadOnlyList<FlowSurfaceSample> samples, double halfSpan, double eta, IReadOnlyList<FlowProfileStation> stations)
+    private static FlowSectionSlice Slice(IReadOnlyList<FlowSurfaceSample> samples, double? cl, double halfSpan, double eta, IReadOnlyList<FlowProfileStation> stations)
     {
         if (!double.IsFinite(eta) || Math.Abs(eta) > MaxSliceEta)
             throw new ContractError("STU-SLICE-RANGE", "Slice span position must lie within -0.96 to +0.96.");
@@ -512,7 +534,7 @@ public static class FlowArtifactExtractor
         double chord = band.Max(s => s.X) - band.Min(s => s.X);
         double? minVcrit = band.Where(s => s.VCritKnots is not null).Select(s => (double?)s.VCritKnots!.Value).Min();
         return new FlowSectionSlice(eta, eta * halfSpan, chord, Governing(stations, eta), upper, lower, band.Min(s => s.Cp), minVcrit,
-            band.Min(s => s.CfX), band.Any(s => s.CfX <= 0));
+            band.Min(s => s.CfX), band.Any(s => IsReversed(s, cl)));
     }
 
     // ---------------------------------------------------------------- planform and vortex model

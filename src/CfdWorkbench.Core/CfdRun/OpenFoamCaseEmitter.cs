@@ -373,9 +373,7 @@ public static class OpenFoamCaseEmitter
             "    wingSurface\n    {\n" +
             "        type            surfaces;\n" +
             "        libs            (sampling);\n" +
-            (model.InSituSurfaceWriteInterval is > 0
-                ? $"        writeControl    timeStep;\n        writeInterval   {model.InSituSurfaceWriteInterval.Value.ToString(CultureInfo.InvariantCulture)};\n"
-                : "        writeControl    writeTime;\n") +
+            "        writeControl    writeTime;\n" +
             "        surfaceFormat   raw;\n" +
             "        fields          (p wallShearStress);\n" +
             "        interpolationScheme cellPoint;\n" +

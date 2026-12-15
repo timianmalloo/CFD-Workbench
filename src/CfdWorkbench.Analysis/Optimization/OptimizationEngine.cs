@@ -21,6 +21,10 @@ public sealed record OptimizationSearchResult(
 /// </summary>
 public sealed class OptimizationEngine
 {
+    /// <summary>A point where no strip envelope has section drag: the section data's Reynolds number or angle range is left (FR-088).</summary>
+    public const string SectionDragMissingCode = "OPT-SECTION-DRAG-MISSING";
+    /// <summary>The starting wing failed a point or a limit, so no design is compared with it (FR-088).</summary>
+    public const string StartingWingFailsReason = "starting-wing-fails";
     private const double FindAlphaLowerDeg = -4.0;
     private const double FindAlphaUpperDeg = 14.0;
     private const double StepFloor = 1e-4;
@@ -88,7 +92,9 @@ public sealed class OptimizationEngine
         {
             // Evaluation 0: baseline x0 establishes reference drag D_k(x0) and baseline structural proxies.
             var baseEval = EvaluateNext(baselineVec);
-            if (baseEval.Feasible)
+            // Its drag is each point's scale and its bending the structural limit: without them every design would score 1.0.
+            bool searching = baseEval.Feasible;
+            if (searching)
             {
                 baselineDragByPoint = new Dictionary<string, double>(StringComparer.Ordinal);
                 foreach (var pm in baseEval.PointMetrics)
@@ -109,7 +115,7 @@ public sealed class OptimizationEngine
             // Phase 1: Deterministic seeded Latin-Hypercube exploration inside [LowerBound, UpperBound].
             var rng = new Random(definition.Seed);
             int lhsBudget = Math.Min(Math.Max(2, freeIndices.Count + 1), Math.Max(1, (definition.MaxEvaluations - 1) / 3));
-            if (freeIndices.Count > 0 && !BudgetExhausted())
+            if (searching && freeIndices.Count > 0 && !BudgetExhausted())
             {
                 // Stratified permutation per free dimension.
                 var perms = new int[freeIndices.Count][];
@@ -146,7 +152,7 @@ public sealed class OptimizationEngine
 
             // Phase 2: Deterministic coordinate pattern search (Hooke-Jeeves) with strictly decreasing step floor.
             double stepFrac = 0.25;
-            while (!BudgetExhausted() && stepFrac >= StepFloor && freeIndices.Count > 0)
+            while (searching && !BudgetExhausted() && stepFrac >= StepFloor && freeIndices.Count > 0)
             {
                 cancellation.ThrowIfCancellationRequested();
                 bool improved = false;
@@ -214,7 +220,9 @@ public sealed class OptimizationEngine
                 }
             }
 
-            if (stepFrac < StepFloor)
+            if (!searching)
+                terminationReason = StartingWingFailsReason;
+            else if (stepFrac < StepFloor)
                 terminationReason = "converged";
             else if (totalSw.Elapsed.TotalSeconds >= definition.WallBudgetSeconds)
                 terminationReason = "wall-budget-exhausted";
@@ -244,6 +252,10 @@ public sealed class OptimizationEngine
     {
         var sw = Stopwatch.StartNew();
         cancellation.ThrowIfCancellationRequested();
+
+        // Nothing here models stall, so a stall margin cannot hold; a definition read from a file never went through the preview (FR-088).
+        if (definition.Constraints.Any(c => c.Kind == OptimizationRecords.ConstraintStallMargin))
+            return (Infeasible(evaluationIndex, vector, null, OptimizationValidator.StallUnmodelledCode, sw.Elapsed.TotalMilliseconds), null);
 
         // 1. Patch FoilDSL through Core's single geometry authority (ADR-0010).
         var edits = new List<(string Channel, string VertexId, double Value)>(definition.Variables.Count);
@@ -577,16 +589,19 @@ public sealed class OptimizationEngine
         var ind = Loads.InducedDrag(vlmRun);
         double? cd2 = wd2.Value is { } d2 ? d2 / (q * reference.SRef) : null;
         double? cd4 = wd4.Value is { } d4 ? d4 / (q * reference.SRef) : null;
-        // Conservative envelope across Ncrit 2..4 (never silently averaged, Ruling 109); fall back to Trefftz induced if polars unavailable.
+        // Conservative envelope across Ncrit 2..4 (never silently averaged, Ruling 109). Without section drag the point is refused: the
+        // induced drag alone is a fraction of the total, an eighth at 25 knots on the example wing, and ranks wings on it (FR-088).
         double? dragN = (wd2.Value, wd4.Value) switch
         {
             ({ } a, { } b) => Math.Max(a, b),
             ({ } a, null) => a,
             (null, { } b) => b,
-            _ => ind.Value
+            _ => null
         };
-        if (dragN is null || !(dragN.Value > 0))
-            return FailedPoint(opSpec.Id, wd2.UnavailableReason ?? ind.UnavailableReason ?? "ANA-DRAG-UNAVAILABLE");
+        if (dragN is null)
+            return FailedPoint(opSpec.Id, ind.Value is null ? ind.UnavailableReason ?? "ANA-DRAG-UNAVAILABLE" : SectionDragMissingCode);
+        if (!(dragN.Value > 0))
+            return FailedPoint(opSpec.Id, "ANA-DRAG-UNAVAILABLE");
 
         double? lOverD = liftN / dragN.Value;
 

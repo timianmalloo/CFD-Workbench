@@ -53,7 +53,7 @@ about 1 h 45 min. Run nothing heavy beside it.
   changed the case. It now compares with the command line's run of the current case at the same limits, and has not been run live since.
 - **The case has changed since.** FR-077 changed the mesh (revision 4) and the non-orthogonal correction (emitter revision 3), which lowers
   this case's Cd by 0.85 %. The numbers above belong to the older case.
-- **One speed and angle.** This run's mesh was good to about 9 m/s. The current case is checked from 8 to 25 knots
+- **One speed and angle.** This run's mesh was good to about 9 m/s. The current case is checked from 6 to 30 knots
   (`docs/proof/fr077-speed-range`), by the command line and not from the Run button.
 - **One tip shape.** The mesher takes only a flat tip; any other is refused by name (FR-078).
 - **Disk.** This run's folder holds 3.8 GB, and nothing cleans old ones yet (FR-080).

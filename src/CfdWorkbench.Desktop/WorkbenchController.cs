@@ -364,17 +364,32 @@ public sealed class WorkbenchController : IDisposable
     /// or closing the foil would lose it.</summary>
     public bool CfdRunInProgress => cfdRuns.Count > 0;
 
+    /// <summary>How often every run was told to stop: a caller with more points to solve starts none after it.</summary>
+    public int CfdRunStops { get; private set; }
+
     /// <summary>The open foil has something a close would lose: unsaved changes, or a CFD run still going.</summary>
     public bool HasWorkToLose => IsDirty || CfdRunInProgress;
 
     /// <summary>CFD runs recorded in the open foil, and how many of them the last save holds.</summary>
     private int cfdRecords, savedCfdRecords, uncertainCfdRecords;
 
-    /// <summary>The one way the app starts a CFD run (the Run area, the guided check): the case of the open foil at the Analysis
-    /// conditions, or <paramref name="priorRun"/>'s again, known here until it ends.</summary>
-    public async Task<CfdWorkbench.Analysis.CfdRun.CfdPipelineOutcome> RunCfdCaseAsync(
+    /// <summary>A run of the case of the open foil at the Analysis conditions, or <paramref name="priorRun"/>'s again (the Run area, the guided check).</summary>
+    public Task<CfdWorkbench.Analysis.CfdRun.CfdPipelineOutcome> RunCfdCaseAsync(
         CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrate substrate,
         CfdWorkbench.Analysis.CfdRun.CfdCaseKind kind,
+        CfdRunRecord? priorRun = null,
+        IProgress<CfdWorkbench.Analysis.CfdRun.CfdRunProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        var (op, water) = (AnalysisOperatingPoint, AnalysisWater);
+        return RunCfdCaseAsync(substrate, open => CfdWorkbench.Analysis.CfdRun.CfdCaseRun.Model(open, kind, op, water, priorRun), priorRun, progress, ct);
+    }
+
+    /// <summary>The one way the app starts a CFD run: the case <paramref name="build"/> makes of the open foil, off this thread. The run is known
+    /// here until it ends, and its record goes into the foil that was open when it started.</summary>
+    public async Task<CfdWorkbench.Analysis.CfdRun.CfdPipelineOutcome> RunCfdCaseAsync(
+        CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrate substrate,
+        Func<AuthoringSession, CfdWorkbench.Core.CfdRun.TypedCaseModel> build,
         CfdRunRecord? priorRun = null,
         IProgress<CfdWorkbench.Analysis.CfdRun.CfdRunProgress>? progress = null,
         CancellationToken ct = default)
@@ -387,8 +402,8 @@ public sealed class WorkbenchController : IDisposable
 
         async Task<CfdWorkbench.Analysis.CfdRun.CfdPipelineOutcome> ExecuteAsync(CancellationToken stopped)
         {
-            var (open, op, water) = (session, AnalysisOperatingPoint, AnalysisWater);
-            var model = await Task.Run(() => CfdWorkbench.Analysis.CfdRun.CfdCaseRun.Model(open, kind, op, water, priorRun), CancellationToken.None);
+            var open = session;
+            var model = await Task.Run(() => build(open), CancellationToken.None);
             var outcome = await CfdWorkbench.Analysis.CfdRun.CfdCaseRun.ExecuteAsync(open, substrate, model, priorRun, progress, stopped);
             if (ReferenceEquals(session, open)) cfdRecords++;
             return outcome;
@@ -398,6 +413,7 @@ public sealed class WorkbenchController : IDisposable
     /// <summary>Stops every CFD run and waits until each has ended: the solver's processes are gone and the cancelled run is recorded.</summary>
     public async Task StopCfdRunsAsync()
     {
+        CfdRunStops++;
         var ending = cfdRuns.Values.ToArray();
         CancelCfdRuns();
         // Each run's own caller reports how it ended; here only its end matters.
@@ -471,7 +487,12 @@ public sealed class WorkbenchController : IDisposable
 
     /// <summary>The one factory every Desktop CFD run builds its substrate with: the Run area (FR-009) and the guided CFD check (FR-038).
     /// The product default reads Solver setup's facts; checks inject a stub through the Run area.</summary>
-    public CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrateFactory CfdSubstrateFactory { get; set; } = new CfdWorkbench.Analysis.CfdRun.LocalCfdRunSubstrateFactory();
+    public CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrateFactory CfdSubstrateFactory { get; set; } = NewCfdSubstrateFactory();
+
+    /// <summary>Builds each new controller's factory: the production one. The Desktop test harness replaces it, so a check that forgets
+    /// its stub cannot start a solve on this computer (CFD-TEST-REAL-SOLVER).</summary>
+    internal static Func<CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrateFactory> NewCfdSubstrateFactory { get; set; } =
+        () => new CfdWorkbench.Analysis.CfdRun.LocalCfdRunSubstrateFactory();
     public bool AnalysisRunning => analysisCancellation is not null;
     public RunState AnalysisState => AnalysisRunning ? RunState.Running : AnalysisView.State;
 

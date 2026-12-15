@@ -1,4 +1,8 @@
 using System.Globalization;
+using CfdWorkbench.Analysis.CfdRun;
+using CfdWorkbench.Analysis.Studio;
+using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Desktop.CfdRun;
 
 namespace CfdWorkbench.Desktop.Studio;
 
@@ -99,6 +103,43 @@ public static class StudioCopy
     public const string StreamlinesSteadyCaption = "Steady mean flow \u2014 not transient motion";
     public const string NoDataLegendLabel = "No data";
     public const string YPlusBandsLegend = "y+ bands: <1 | 1\u20135 | 5\u201330 | 30\u2013300 | >300";
+
+    // What /solve confirm runs (DESIGN.md section 14, COPY-STU-SOLVE-*)
+    public const string SolveAlreadyRunning = "A simulation is already running. Type /solve stop to cancel it first.";
+    public const string SolveRunningElsewhere = "A simulation started in the Run area is still running. Stop it there, or wait for it to end.";
+    public const string SolveStopping = "Stopping the simulation…";
+    public const string SolveNothingToStop = "No simulation is running.";
+    public const string SolveSeeRunArea = "The Run area shows why.";
+
+    public static string SolvePoint(StudioSolvePlan plan, int index)
+    {
+        var point = plan.Points[index];
+        string at = string.Create(CultureInfo.InvariantCulture, $"{point.SpeedKnots:0.#} knots at {point.Op.AlphaDeg:0.0#}°");
+        return plan.Points.Count == 1 ? at : string.Create(CultureInfo.InvariantCulture, $"Point {index + 1} of {plan.Points.Count}, {at}");
+    }
+
+    public static string SolveStarted(StudioSolvePlan plan)
+    {
+        string points = string.Join("; ", Enumerable.Range(0, plan.Points.Count).Select(i => SolvePoint(plan, i)));
+        string angle = plan.Points.Any(p => p.AngleFromLoad) ? " The lattice method found the angle that holds the load; the simulation's own lift will differ." : "";
+        return $"Simulation started: {points}. Each point takes about two hours on 16 processor cores. Type /solve stop to cancel.{angle} {plan.CheckedOn()}";
+    }
+
+    /// <summary>How a point ended. Coefficients are shown only for a converged run, with what the case leaves out.</summary>
+    public static string SolveEnded(string label, CfdPipelineOutcome outcome)
+    {
+        string state = CfdRunStateMachine.DisplayString(outcome.Run.CurrentState, outcome.Run.Events[^1].Reason);
+        return outcome.ConvergedLabel is { } converged && outcome.Run.ResidualSummary is { } sums
+            ? string.Create(CultureInfo.InvariantCulture, $"{label}: lift coefficient {sums.ClWindowMean:0.0000}, drag coefficient {sums.CdWindowMean:0.00000}. {converged}. {RunCopy.WingCaseLabel}")
+            : $"{label}: {state}. There is no result to use.";
+    }
+
+    public static string SolveCancelled(string label) => $"{label}: cancelled. There is no result.";
+    public static string SolveFailed(string label, string reason) => $"{label}: the simulation did not finish. {reason}";
+    public static string SolveFlowNotRead(string reason) => $"The flow pictures could not be read: {reason}";
+    public static string SolveGate(bool met) => met ? "Every point converged on a mesh that passed its checks." : "A point did not converge or its mesh did not pass.";
+    public const string SolveGatePending = "The confirmed setup has not been solved yet.";
+    public static string FlowGate(bool met) => met ? "Flow read from the converged run." : "No flow from a converged run.";
 
     // COPY-STU-STATUS-DRAFT-1 / COPY-STU-STATUS-DRAFT-N (DESIGN.md section 14)
     public static string FormatTerminalStatusDraft(int lineCount, int charCount)

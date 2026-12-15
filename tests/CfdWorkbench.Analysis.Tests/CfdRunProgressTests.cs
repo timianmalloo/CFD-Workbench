@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Tests.Shared;
 using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 
 namespace CfdWorkbench.Analysis.Tests;
@@ -39,7 +40,7 @@ internal static class CfdRunProgressTests
             Equal("Root", section.Section?.Station, "the section case is the root station");
 
             // A Retry is the same case again, whatever the box and the Analysis conditions say now.
-            var substrate = new CfdRunPipelineTests.FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+            var substrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
             var otherOp = OperatingPoints.Custom(4.0, 1.0, 0.5);
             foreach (var (model, otherKind) in new[] { (wing, CfdCaseKind.Section), (section, CfdCaseKind.Wing) })
             {
@@ -109,7 +110,7 @@ internal static class CfdRunProgressTests
         {
             using var session = CfdRunPipelineTests.OpenDefault();
             bool? during = null;
-            var substrate = new CfdRunPipelineTests.FakeCfdRunSubstrate(root, cancelDuringSolve: true, writeValidOutputsOnSolve: false)
+            var substrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: true, writeValidOutputsOnSolve: false)
                 { OnSolveStarted = () => during = DisplayRequired() };
             new CfdCasePipelineService(session, substrate).ExecuteAsync(CfdRunPipelineTests.BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512)
                 .GetAwaiter().GetResult();
@@ -146,7 +147,7 @@ internal static class CfdRunProgressTests
     /// <summary>A solve that writes an iteration and waits until it has been reported before it writes the next.</summary>
     private sealed class SolvingSubstrate(string root, Recorder seen) : ICfdRunSubstrate
     {
-        private readonly CfdRunPipelineTests.FakeCfdRunSubstrate inner = new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+        private readonly FakeCfdRunSubstrate inner = new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
         public string? CaseDirectory => inner.LastCaseDirectory;
 
         public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct) =>

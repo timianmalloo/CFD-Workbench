@@ -57,6 +57,8 @@ internal static class DesktopHarness
         if (args.Length == 0 && Environment.GetEnvironmentVariable("CFD_DESKTOP_HARNESS_LOG") is { Length: > 0 } harnessLog)
             Console.SetOut(new TeeWriter(Console.Out, new StreamWriter(harnessLog) { AutoFlush = true }));
         CfdWorkbench.Desktop.Tests.DesktopChecks.MarkMainEntry();
+        if (!CfdWorkbench.Desktop.Tests.NoRealSolverFactory.LiveRunsAllowed)
+            WorkbenchController.NewCfdSubstrateFactory = () => new CfdWorkbench.Desktop.Tests.NoRealSolverFactory();
         var failureProbe = args.FirstOrDefault(arg => arg.StartsWith(CfdWorkbench.Desktop.Tests.SelfLaunchTests.FailureProbe, StringComparison.Ordinal));
         // The harness prints a crash's message and frame (the Windows ring died with the type only); the failure probe keeps the product shape.
         StartupFailure.Install(detail: failureProbe is null);
@@ -130,6 +132,7 @@ internal static class DesktopHarness
             AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
             CfdWorkbench.Desktop.Tests.DesktopChecks.PrintScaleContext("studio-desktop");
             CfdWorkbench.Desktop.Tests.StudioDesktopTests.Run();
+            CfdWorkbench.Desktop.Tests.StudioSolveTests.Run();
             Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.ExitCode);
         }
 

@@ -501,6 +501,14 @@ public partial class RunWorkspaceView : UserControl
         {
             return;
         }
+        // Each solve uses 16 cores, and one Studio started is stopped in Studio.
+        if (controller.CfdRunInProgress)
+        {
+            RunRefusalBanner.IsVisible = true;
+            RunRefusalText.Text = RunCopy.AlreadyRunning;
+            StatusReported?.Invoke(new StatusReport(RunCopy.AlreadyRunning, ReportKind.Warning));
+            return;
+        }
         var choice = SubstrateFactory.Create();
         RunRefusalBanner.IsVisible = !choice.Qualified;
         RunRefusalText.Text = choice.Refusal is { } refusal ? RunCopy.Refusal(refusal) : "";

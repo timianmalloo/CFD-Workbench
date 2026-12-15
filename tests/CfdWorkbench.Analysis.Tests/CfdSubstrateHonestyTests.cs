@@ -6,6 +6,7 @@ using CfdWorkbench.Analysis.SolverSetup;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.SolverSetup;
+using CfdWorkbench.Tests.Shared;
 using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 
 namespace CfdWorkbench.Analysis.Tests;
@@ -61,7 +62,7 @@ internal static class CfdSubstrateHonestyTests
         {
             using var session = CfdRunPipelineTests.OpenDefault();
             var model = CfdRunPipelineTests.BuildSampleModel(session);
-            var substrate = new CfdRunPipelineTests.FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+            var substrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
             new CfdCasePipelineService(session, substrate).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
 
             string staged = Path.Combine(substrate.LastCaseDirectory!, "constant", "triSurface", "wing.stl");
@@ -481,7 +482,7 @@ internal static class CfdSubstrateHonestyTests
         {
             using var session = CfdRunPipelineTests.OpenDefault();
             var model = SectionModel(session);
-            var substrate = new CfdRunPipelineTests.FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+            var substrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
             new CfdCasePipelineService(session, substrate).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
 
             // The independent oracle: the product's own .dat of the accepted revision at the root, as Export writes it.
@@ -515,7 +516,7 @@ internal static class CfdSubstrateHonestyTests
         {
             using var session = CfdRunPipelineTests.OpenDefault();
             var model = SectionModel(session);
-            var substrate = new CfdRunPipelineTests.FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+            var substrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
             var run = new CfdCasePipelineService(session, substrate).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
             Equal(model.Section!.Summary, run.Section, "the record names the 2D section");
             Equal(true, CfdRunRecords.VerifyRun(run), "the sealed record verifies with the section");

@@ -41,12 +41,13 @@ public static class RunCopy
     public const string WingCaseChoice = "3D wing (half model)";                                            // COPY-1059
     public const string SectionCaseNote = "One cell deep, at the Analysis conditions. Takes about 5 minutes."; // COPY-1060
     public const string WingCaseNote =
-        "The half wing at the Analysis speed, angle and water; the depth is not used. Needs 16 processor cores and takes one to two hours; the screen stays on while it runs. Checked on the example wing from 8 to 25 knots, at 3° in salt water at 15 °C. Other wings, angles or warmer water can fail the mesh check in the first minutes or the near-wall check at the end."; // COPY-1061
+        "The half wing at the Analysis speed, angle and water; the depth is not used. Needs 16 processor cores and takes about two hours; the screen stays on while it runs. Checked on the example wing from 6 to 30 knots, at 3° in salt water at 15 °C. It leaves out cavitation, which can start near the upper speeds. Other wings, angles or warmer water can fail the mesh check in the first minutes or the near-wall check at the end."; // COPY-1061
 
     public const string StopRunTitle = "A CFD run is in progress";                                          // COPY-1064
     public const string StopRunBody = "The run saves its result in this foil. If you close the foil now, the run stops and there is no result."; // COPY-1065
     public const string StopRunButton = "Stop the run";                                                     // COPY-1066
     public const string KeepRunningButton = "Keep running";                                                 // COPY-1067
+    public const string AlreadyRunning = "A simulation is already running. Stop it, or wait for it to end, before you start another.";
     public const string StoppingRun = "Stopping the CFD run…";                                              // COPY-1069
 
     /// <summary>What the running case is doing. The coefficients are the last iteration's, and the line says they are no result.</summary>
