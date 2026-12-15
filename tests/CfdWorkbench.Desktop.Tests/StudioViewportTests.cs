@@ -140,7 +140,7 @@ public static class StudioViewportTests
     /// </summary>
     private static void CheckLiveCurvesFromStubbedLogTail()
     {
-        string dir = Path.Combine(Path.GetTempPath(), "cfdw-live-curves-" + Guid.NewGuid().ToString("N"));
+        string dir = TestTemp.NewDirectory("cfdw-live-curves-");
         string infoPath = Path.Combine(dir, "postProcessing", "solverInfo", "0", "solverInfo.dat");
         string coeffPath = Path.Combine(dir, "postProcessing", "forceCoeffs", "0", "coefficient.dat");
         Directory.CreateDirectory(Path.GetDirectoryName(infoPath)!);
