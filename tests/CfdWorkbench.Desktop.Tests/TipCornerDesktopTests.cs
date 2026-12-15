@@ -741,7 +741,13 @@ public static class TipCornerDesktopTests
     /// </summary>
     private static void CheckMovingDragWrites()
     {
-        var controller = new WorkbenchController();
+        // FR-073/FR-087, cause: the view plates' text and automation name change with the surface build ("· Updating…" while the
+        // build lags, cleared when it lands). A build that landed inside a measured frame wrote the plates twice (A, B, A), which a
+        // frame's before/after compare reads as an unchanged write; one that landed after it left the frame with its one real change.
+        // Which happened depended on the machine's load, in both directions (also a frame with no change at all). So the builds are
+        // held while a frame is measured and let land, outside the window, before the next frame (a longer wait would not remove it).
+        var held = new HeldSurfaces();
+        var controller = new WorkbenchController(surfaceCompute: held.Compute);
         Pump(controller.OpenExampleAsync());
         var window = new MainWindow(new PreferenceStore(TestTemp.NewDirectory("pane-writes-prefs-"), () => new ProjectStore()), controller);
         var recorder = new WriteRecorder();
@@ -765,17 +771,34 @@ public static class TipCornerDesktopTests
             var pointer = new Pointer(1, PointerType.Mouse, true);
             Press(canvas, pointer, start);
             Settle(window);
+            held.Hold();
+            void LandHeldSurfaces()
+            {
+                held.LetGo();
+                var wait = System.Diagnostics.Stopwatch.StartNew();
+                while (controller.SurfaceBehind)
+                {
+                    if (wait.Elapsed > TimeSpan.FromSeconds(30)) throw new InvalidOperationException("a held surface build did not land within 30 s");
+                    Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(1);
+                }
+                Dispatcher.UIThread.RunJobs();
+                held.Hold();
+            }
+            LandHeldSurfaces();   // a build from before the drag lands before the first measured frame, not inside it
             const int Steps = 16;
             var unchanged = new List<string>();
             var reads = new List<string>();
             var afterWrite = new List<string>();
             int sampled = 0, leastChanged = int.MaxValue;
+            var changedByFrame = new List<string>();
             long Sequence() => controller.LocalEvents.LastOrDefault()?.Sequence ?? 0;
             for (int step = 1; step <= Steps; step++)
             {
                 recorder.Watch(window);
                 long mark = Sequence();
                 recorder.Begin();
+                long panesBefore = host.PaneRefreshes;
                 Move(canvas, pointer, start + (end - start) * (step / (double)Steps));
                 Dispatcher.UIThread.RunJobs();
                 controller.FlushGestureFrame();
@@ -783,10 +806,14 @@ public static class TipCornerDesktopTests
                 window.UpdateLayout();
                 var (same, changed) = recorder.End();
                 capture?.Append(Capture(window, controller, $"frame {step}"));
+                LandHeldSurfaces();
                 if (controller.Gesture != GestureState.Dragging || controller.GestureLimit is not null) continue;
                 sampled++;
                 leastChanged = Math.Min(leastChanged, changed);
+                changedByFrame.Add($"{step}:{changed}@gen{controller.Draft?.Generation}/panes+{host.PaneRefreshes - panesBefore}");
                 unchanged.AddRange(same.Select(item => $"frame {step}: {item}"));
+                // FR-087: a chance failure must name its cause from its own output: the frame, the property, where it was first written.
+                foreach (string detail in recorder.UnchangedDetail) Console.WriteLine($"DIAG moving-drag frame {step} unchanged write: {detail}");
                 // A write starts a new view: the frame that begins the drag reads the accepted state before the begin and once after it,
                 // so only the reads after a frame's last write are counted against the one-read rule.
                 var frameEvents = controller.LocalEvents.Where(item => item.Sequence > mark).ToList();
@@ -811,11 +838,14 @@ public static class TipCornerDesktopTests
             string top = string.Join("; ", unchanged.Select(item => item[(item.IndexOf(':') + 2)..]).GroupBy(key => key)
                 .OrderByDescending(group => group.Count()).Take(12).Select(group => $"{group.Key} ×{group.Count()}"));
             Console.WriteLine($"MEASURE moving-drag writes: {sampled} free frames, unchanged-value writes {unchanged.Count} " +
-                              $"({(sampled == 0 ? 0 : unchanged.Count / (double)sampled):F1} a frame), least changed-value writes in a frame {leastChanged}; top: {top}; " +
+                              $"({(sampled == 0 ? 0 : unchanged.Count / (double)sampled):F1} a frame), least changed-value writes in a frame {leastChanged}, [{string.Join(" ", changedByFrame)}]; top: {top}; " +
                               $"session events in free frames {reads.Count} [{string.Join(",", reads.Select(item => item[(item.IndexOf(':') + 2)..]).GroupBy(op => op).Select(group => $"{group.Key}={group.Count()}"))}], after the release {releaseEvents}");
             if (sampled < Steps / 2) throw new InvalidOperationException($"Only {sampled} of {Steps} frames were free drag frames");
             var failures = new List<string>();
-            if (leastChanged < 1) failures.Add("positive control: a free drag frame changed no value");
+            // Positive control (FR-087, restored by Ruling 335): the recorder saw a changed value in every free frame. Measured under
+            // 24 busy loops: every frame refreshed the panes once (panes+1 in the counts below), so the panes do not batch; a frame
+            // that changes nothing is a refresh that found nothing new to write, and its cause is open (returned to the Owner).
+            if (leastChanged < 1) failures.Add($"positive control: a free drag frame changed no value (changed-value writes by frame: {string.Join(" ", changedByFrame)})");
             if (releaseSetupReads < 1) failures.Add("positive control: the release recorded no Setup read");
             // Every pane, the status strip included (track Q), rewrites nothing unchanged.
             if (unchanged.Count > 0) failures.Add($"{unchanged.Count} unchanged-value writes in {sampled} free frames: {top}");
@@ -831,6 +861,7 @@ public static class TipCornerDesktopTests
         }
         finally
         {
+            held.LetGo();
             recorder.Dispose();
             window.Close();
         }
@@ -1033,7 +1064,11 @@ public static class TipCornerDesktopTests
     {
         private readonly HashSet<AvaloniaObject> watched = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<(AvaloniaObject Owner, AvaloniaProperty Property), (object? Before, object? After)> frame = new();
+        private readonly Dictionary<(AvaloniaObject Owner, AvaloniaProperty Property), string> firstWrite = new();
         private bool open;
+
+        /// <summary>FR-087: for each unchanged-value write of the last frame, its name and the stack of its first write, so a chance failure names its cause.</summary>
+        public List<string> UnchangedDetail { get; } = [];
 
         public void Watch(Window window)
         {
@@ -1045,14 +1080,17 @@ public static class TipCornerDesktopTests
         public void Begin()
         {
             frame.Clear();
+            firstWrite.Clear();
             open = true;
         }
 
         public (List<string> Unchanged, int Changed) End()
         {
             open = false;
-            var same = frame.Where(entry => SameValue(entry.Value.Before, entry.Value.After)).Select(entry => Describe(entry.Key.Owner, entry.Key.Property)).ToList();
-            return (same, frame.Count - same.Count);
+            var unchanged = frame.Where(entry => SameValue(entry.Value.Before, entry.Value.After)).ToList();
+            UnchangedDetail.Clear();
+            UnchangedDetail.AddRange(unchanged.Select(entry => Describe(entry.Key.Owner, entry.Key.Property) + "\n" + firstWrite.GetValueOrDefault(entry.Key, "")));
+            return (unchanged.Select(entry => Describe(entry.Key.Owner, entry.Key.Property)).ToList(), frame.Count - unchanged.Count);
         }
 
         private void OnChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
@@ -1060,6 +1098,8 @@ public static class TipCornerDesktopTests
             // A read-only property is the control's own computed state (a scroll extent), not a write the product made.
             if (!open || e.Property.IsReadOnly || e.Priority != Avalonia.Data.BindingPriority.LocalValue || sender is not AvaloniaObject owner) return;
             var key = (owner, e.Property);
+            if (!frame.ContainsKey(key))
+                firstWrite[key] = string.Join("\n", new System.Diagnostics.StackTrace(1, false).ToString().Split('\n').Take(14).Select(line => "      " + line.Trim()));
             frame[key] = frame.TryGetValue(key, out var seen) ? (seen.Before, e.NewValue) : (e.OldValue, e.NewValue);
         }
 
@@ -1434,8 +1474,10 @@ public static class TipCornerDesktopTests
         public int LetGo()
         {
             holding = false;
+            int opened = gates.Count;
             foreach (var gate in gates) gate.SetResult();
-            return gates.Count;
+            gates.Clear();
+            return opened;
         }
 
         public async Task<SurfaceView> Compute(byte[] source, string basis, long generation, CancellationToken cancellation)

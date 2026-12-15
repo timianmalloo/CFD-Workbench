@@ -224,6 +224,7 @@ internal static class CfdHarvesterTests
             CfdRunFakes.WriteValidOpenFoamOutputs(ofDir, "500");
             HarvestResult Harvest() => CfdOutputHarvester.HarvestOpenFoam(ofDir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model);
             Equal<double?>(0.95, Harvest().YPlusP95);
+            Equal<string?>(YPlusP95Bases.Max, Harvest().YPlusP95Basis);
 
             // The layout v2512 wrote for run 4a45403d's wing. Areas 93, 3, 3 and 1: 94 % of the area is at or below 0.33 and 97 % at
             // or below 0.4, so p95 is 0.4; by face count it would be the max.
@@ -239,6 +240,7 @@ internal static class CfdHarvesterTests
             File.WriteAllText(file, Sample("0.95"), Encoding.UTF8);
             var res = Harvest();
             Equal<double?>(0.4, res.YPlusP95);
+            Equal<string?>(YPlusP95Bases.AreaWeighted, res.YPlusP95Basis);
             Equal<double?>(0.95, res.YPlusMax);
 
             // Fail closed: a sample that misses the peak face, and one without the area vectors.

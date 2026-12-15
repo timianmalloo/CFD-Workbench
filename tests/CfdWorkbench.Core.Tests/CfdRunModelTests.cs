@@ -34,6 +34,8 @@ internal static class CfdRunModelTests
         Check("OpenFoamEmitter_DeterministicAndStrictTypesAllowed", OpenFoamEmitter_DeterministicAndStrictTypesAllowed);
         Check("Su2Emitter_FreeSurfaceOrCavitation_UnsupportedBeforeLeavingPending", Su2Emitter_CapabilityGateAndEmit);
         Check("MeshGate_DrF31A_And_DrF23_ExactBoundaries", MeshGate_ExactBoundaries);
+        Check("MeshGate_YPlusP95Basis_CarriedToTheRecord_AbsentWhenUnknown", MeshGate_YPlusP95Basis);
+        Check("StructuredCase_CoreRefusal_NamesBothCounts_NullWhenEnoughOrUnknown", StructuredCase_CoreRefusal);
         Check("StateMachine_ElevenStates_And_DrF21_ThreePartCriterion", StateMachine_And_DrF21);
         Check("Criterion_ForcesStillDrifting_NotMet_SettledOnesMet", ForcesStillDrifting_NotMet);
         MeshRouteRuling315Tests.Run();
@@ -417,6 +419,35 @@ internal static class CfdRunModelTests
         return new TypedCaseModel(
             inputs, reference, bounds, water, op, pin,
             Physics: new PhysicsFlags(RequiresFreeSurface: freeSurface, RequiresCavitation: cavitation, Transient: false));
+    }
+
+    /// <summary>FR-079: the wing case's 16 ranks are part of the case, so a computer with fewer cores is refused, in words, before it meshes.</summary>
+    private static void StructuredCase_CoreRefusal()
+    {
+        Equal<string?>(null, StructuredCase.CoreRefusal(StructuredCase.Ranks), "exactly enough");
+        Equal<string?>(null, StructuredCase.CoreRefusal(20), "more than enough");
+        Equal<string?>(null, StructuredCase.CoreRefusal(null), "an unread count is not a refusal");
+        string? words = StructuredCase.CoreRefusal(8);
+        Equal(true, words is not null && words.Contains("16", StringComparison.Ordinal) && words.Contains('8'), "names the 16 needed and the 8 found: " + words);
+        Equal(false, Regex.IsMatch(words ?? "", @"\b[A-Z]{2,}-\d"), "no internal code in the words");
+        Equal(true, StructuredCase.CoreRefusal(0) is not null && StructuredCase.CoreRefusal(15) is not null, "0 and 15 are short");
+    }
+
+    /// <summary>FR-072: the gate record says how its y+ p95 was measured; a record without a basis writes no key, so old content hashes hold.</summary>
+    private static void MeshGate_YPlusP95Basis()
+    {
+        var opts = new MeshGateOptions(WallTreatmentKind.WallResolved, MeshKind.UnstructuredOpenFoam, FieldIsStationary: true);
+        var plain = MeshGateEvaluator.EvaluateMeshGate(GoodMetrics(), opts);
+        Equal<string?>(null, plain.YPlusP95Basis);
+        Equal(false, JsonSerializer.Serialize(plain).Contains("YPlusP95Basis", StringComparison.OrdinalIgnoreCase));
+        foreach (string basis in new[] { YPlusP95Bases.AreaWeighted, YPlusP95Bases.Max })
+        {
+            var gate = MeshGateEvaluator.EvaluateMeshGate(GoodMetrics() with { YPlusP95Basis = basis }, opts);
+            Equal<string?>(basis, gate.YPlusP95Basis);
+            Equal(true, JsonSerializer.Serialize(gate).Contains(basis, StringComparison.Ordinal));
+        }
+        Equal("area-weighted", YPlusP95Bases.AreaWeighted);
+        Equal("max", YPlusP95Bases.Max);
     }
 
     internal static MeshMetrics GoodMetrics() => new(

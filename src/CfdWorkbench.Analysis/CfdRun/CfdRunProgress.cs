@@ -17,7 +17,8 @@ public sealed record CfdRunProgress(
     int MaxIterations,
     int? Iteration = null,
     double? Cl = null,
-    double? Cd = null);
+    double? Cd = null,
+    string? Note = null);
 
 /// <summary>Reads the last complete row of a running solve's force file without holding it or reading all of it.</summary>
 internal static class CfdForceTail
