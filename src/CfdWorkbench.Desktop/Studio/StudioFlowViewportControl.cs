@@ -43,7 +43,8 @@ public sealed record StudioViewportRenderStats(
     StudioFlowFieldMode FieldMode,
     string? DeflectionDisclosureCaption,
     int NoDataTriangleCount = 0,
-    string? ColorbarLabel = null);
+    string? ColorbarLabel = null,
+    string? FlowFieldCaption = null);
 
 /// <summary>
 /// Hardware-accelerated SkiaSharp 2.88 3D flow &amp; structural sizing viewport (<c>ICustomDrawOperation</c> +
@@ -223,6 +224,7 @@ public sealed class StudioFlowViewportControl : Control
         string? DeflectionCaption,
         string? ColorbarCaption,
         string? StreamlineCaption,
+        string? FlowFieldCaption,
         string? StatusBanner,
         string? EmptyTitle,
         string? EmptyDetail,
@@ -1001,7 +1003,9 @@ public sealed class StudioFlowViewportControl : Control
         // 3. 3D Streamlines
         var streamlines = new List<SKPoint[]>();
         int streamlineSegCount = 0;
-        if (useFlowBundle && ShowStreamlines && Bundle?.Streamlines is { Count: > 0 } rawLines)
+        // Ruling 333 D5: only lines traced through the solved flow are drawn; a bundle that names no velocity sample draws none.
+        bool fieldTraced = Bundle?.FlowFieldSource is not null;
+        if (useFlowBundle && fieldTraced && ShowStreamlines && Bundle?.Streamlines is { Count: > 0 } rawLines)
         {
             foreach (var line in rawLines)
             {
@@ -1025,7 +1029,7 @@ public sealed class StudioFlowViewportControl : Control
         // 4. Helical tip-vortex ribbons
         var vortexCores = new List<SKPoint[]>();
         var vortexHelices = new List<SKPoint[]>();
-        if (useFlowBundle && ShowTipVortex && Bundle?.VortexRibbons is { Count: > 0 } ribbons)
+        if (useFlowBundle && fieldTraced && ShowTipVortex && Bundle?.VortexRibbons is { Count: > 0 } ribbons)
         {
             double phaseRad = (StreamlineAnimationActive && !ReducedMotion) ? animationPhase * 0.25 : 0.0;
             foreach (var ribbon in ribbons)
@@ -1188,6 +1192,8 @@ public sealed class StudioFlowViewportControl : Control
                 : $"{StudioCopy.StreamlinesSteadyCaption} \u00B7 {StudioCopy.StreamlinesPausedCaption}")
             : null;
 
+        string? flowFieldCaption = FlowFieldCaption(useFlowBundle ? Bundle : null);
+
         double buildMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         var stats = new StudioViewportRenderStats(
             MeshTriangleCount: triangleCount,
@@ -1207,7 +1213,8 @@ public sealed class StudioFlowViewportControl : Control
             FieldMode: FieldMode,
             DeflectionDisclosureCaption: deflectionCaption,
             NoDataTriangleCount: noDataTriangleCount,
-            ColorbarLabel: colorbarCaption);
+            ColorbarLabel: colorbarCaption,
+            FlowFieldCaption: flowFieldCaption);
 
         var drawData = new ViewportFrameDrawData(
             Palette: palette,
@@ -1236,6 +1243,7 @@ public sealed class StudioFlowViewportControl : Control
             DeflectionCaption: deflectionCaption,
             ColorbarCaption: colorbarCaption,
             StreamlineCaption: streamlineCaption,
+            FlowFieldCaption: flowFieldCaption,
             StatusBanner: statusBanner,
             EmptyTitle: emptyTitle,
             EmptyDetail: emptyDetail,
@@ -1911,6 +1919,14 @@ public sealed class StudioFlowViewportControl : Control
         return new ViewportBounds3D(-0.08, 0.14, -half, half, -0.05, maxDef);
     }
 
+    /// <summary>A bundle written before streamlines were read from the solved flow names no velocity sample and no reason.</summary>
+    public const string OlderFlowResultNote =
+        "This flow result was saved before streamlines were read from the solved flow, so none are drawn."; // COPY-1195
+
+    /// <summary>Why the streamlines or the tip vortex are not drawn for <paramref name="bundle"/> (Ruling 333 D5); null when both are.</summary>
+    public static string? FlowFieldCaption(FlowArtifactBundle? bundle) =>
+        bundle is null ? null : bundle.FlowFieldNote ?? (bundle.FlowFieldSource is null ? OlderFlowResultNote : null);
+
     private ViewportPalette ResolvePalette() =>
         new(
             Viewport: ToSkColor(ResolveBrush("ViewportBrush")),
@@ -2332,6 +2348,13 @@ public sealed class StudioFlowViewportControl : Control
 
             // 10. Dynamic unit-bearing colorbar strip & Ruling 329 D1 deflection ghost caption (bottom-left)
             float bottomCursorY = (float)(rect.Height - 12.0);
+            if (d.FlowFieldCaption is not null && pal.Mute is { } noteCol)
+            {
+                using var tfNote = SKTypeface.FromFamilyName(d.PropFontName, SKFontStyle.Normal);
+                using var notePaint = new SKPaint { IsAntialias = true, Color = noteCol, TextSize = Math.Max(11f, d.FontSize), Typeface = tfNote };
+                canvas.DrawText(d.FlowFieldCaption, 14f, bottomCursorY, notePaint);
+                bottomCursorY -= Math.Max(18f, d.FontSize + 7f);
+            }
             if (d.DeflectionCaption is not null && pal.Mute is { } capCol)
             {
                 using var tfCap = SKTypeface.FromFamilyName(d.MonoFontName ?? d.PropFontName, SKFontStyle.Normal);

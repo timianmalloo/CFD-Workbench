@@ -56,7 +56,15 @@ public sealed record FlowHotspotPin(
     double Value,
     string Unit,
     string GoverningProfileId,
-    string SuggestedCommand);
+    string SuggestedCommand)
+{
+    /// <summary>
+    /// The FoilDSL station (η of the governing profile assignment, root 0 to tip 1) the pin and its suggested edit address. Null only in
+    /// a bundle written before pins carried it; left out of the JSON then, so such a bundle keeps its content hash.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? StationEta { get; init; }
+}
 
 /// <summary>One spanwise airfoil section cut at normalized span <paramref name="Eta"/> for 2D <c>-Cp(x/c)</c> and Table parity.</summary>
 public sealed record FlowSectionSlice(
@@ -79,6 +87,8 @@ public sealed record FlowStreamline3D(
     string TerminationCode);
 
 /// <summary>One 3D helical tip-vortex core trajectory filament for wake visualization.</summary>
+/// <param name="CoreStrength">Circulation inside the core (Q &gt; 0), m²/s, signed by the sense of rotation: a measured quantity, never scaled
+/// up to the vortex's total circulation and never presented as its total strength (Ruling 334 T4-3).</param>
 public sealed record FlowVortexRibbon3D(
     string RibbonId,
     double CoreStrength,
@@ -119,7 +129,20 @@ public sealed record FlowArtifactBundle(
     double? YPlusP95,
     double? MinCp,
     double? MinVCritKnots,
-    bool HasShearReversal);
+    bool HasShearReversal)
+{
+    /// <summary>
+    /// Where the streamlines and tip-vortex cores were traced: the solved velocity sample they come from (for example
+    /// <c>postProcessing/flowField/936: near, tip</c>). Null when none were traced, and in a bundle written before they were read from
+    /// the solved flow; either way nothing is drawn (Ruling 333 D5). Left out of the JSON when null, so an older bundle keeps its hash.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FlowFieldSource { get; init; }
+
+    /// <summary>Why the streamlines or the tip-vortex core are not drawn, in plain words; null when both are drawn from the solved flow.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FlowFieldNote { get; init; }
+}
 
 /// <summary>Type-2 immutable <c>FoilReq 2.0</c> snapshot stored inside <c>Envelope.Studio</c> as <c>&lt;= 1,024 B</c> UTF-8 chunks (ADR-0015).</summary>
 public sealed record FoilReq2VersionRecord(

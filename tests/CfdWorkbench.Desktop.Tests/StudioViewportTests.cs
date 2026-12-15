@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
+using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.Studio;
@@ -46,6 +47,171 @@ public static class StudioViewportTests
         DesktopChecks.Check("StudioCopy_AllPublicStrings_PassLab01Fr020WindowsOnlyAndRuling329D1Disclosures", CheckStudioCopyHygiene);
         DesktopChecks.Check("StudioViewport_ZeroDeclaredEvents_EventSubscriberGuardCompliant", CheckZeroDeclaredEvents);
         DesktopChecks.Check("StudioViewport_CandidateSurface_RendersShaded3DWingAndSliceContourWithoutFlowBundle", CheckCandidateSurfaceHeadlessRender);
+        DesktopChecks.Check("StudioLiveCurves_StubbedLogTailDrivesCurves_LiveInProgressUntilTheGatePasses", CheckLiveCurvesFromStubbedLogTail);
+        DesktopChecks.Check("StudioViewport_NoSolvedVelocity_DrawsNoStreamlineOrCoreAndSaysWhy", CheckNoSolvedVelocityDrawsNothing);
+        DesktopChecks.Check("StudioSectionCp_PlotShowsCfdAndLocalAtTheSlice", CheckSectionCpPlotShowsCfdAndLocal);
+    }
+
+    /// <summary>
+    /// Ruling 333 D5 on the pane: a bundle that names no solved velocity sample draws no streamline and no tip core, even when it holds
+    /// lines (a result saved before streamlines were read from the solved flow), and the viewport says why; the extractor's own reason
+    /// is shown when it gives one; a bundle traced through the solved flow draws them and says nothing.
+    /// </summary>
+    private static void CheckNoSolvedVelocityDrawsNothing()
+    {
+        var traced = BuildSampleFlowBundle();
+        StudioViewportRenderStats Render(FlowArtifactBundle bundle)
+        {
+            var viewport = new StudioFlowViewportControl
+            {
+                Width = 720, Height = 480, Bundle = bundle, ShowSurfaceField = true, ShowStreamlines = true, ShowTipVortex = true
+            };
+            viewport.Measure(new Size(720, 480));
+            viewport.Arrange(new Rect(0, 0, 720, 480));
+            using var rtb = new RenderTargetBitmap(new PixelSize(720, 480), new Vector(96, 96));
+            rtb.Render(viewport);
+            if (viewport.RenderError is not null) throw new Exception("Render failed: " + viewport.RenderError);
+            return viewport.LastRenderStats ?? throw new Exception("No render stats.");
+        }
+
+        var older = Render(traced with { FlowFieldSource = null });
+        if (older.StreamlineCount != 0 || older.VortexRibbonCount != 0)
+            throw new Exception($"A bundle with no solved velocity drew {older.StreamlineCount} streamlines and {older.VortexRibbonCount} cores.");
+        if (older.FlowFieldCaption != StudioFlowViewportControl.OlderFlowResultNote)
+            throw new Exception($"The viewport does not say why: '{older.FlowFieldCaption}'.");
+        // Ruling 334 T4-4: solving again does not draw streamlines until runs sample the velocity, so the note does not promise it.
+        if (older.FlowFieldCaption.Contains("Solve again", StringComparison.Ordinal))
+            throw new Exception("The older-result note promises streamlines from a new solve: " + older.FlowFieldCaption);
+
+        const string reason = "This run did not sample the water velocity around the wing, so no streamlines or tip vortex are drawn.";
+        var unsampled = Render(traced with { FlowFieldSource = null, Streamlines = [], VortexRibbons = [], FlowFieldNote = reason });
+        if (unsampled.StreamlineCount != 0 || unsampled.VortexRibbonCount != 0 || unsampled.FlowFieldCaption != reason)
+            throw new Exception($"An unsampled run shows '{unsampled.FlowFieldCaption}' with {unsampled.StreamlineCount} lines.");
+
+        var drawn = Render(traced);
+        if (drawn.StreamlineCount < 2 || drawn.VortexRibbonCount < 2 || drawn.FlowFieldCaption is not null)
+            throw new Exception($"A traced bundle drew {drawn.StreamlineCount} lines, {drawn.VortexRibbonCount} cores, caption '{drawn.FlowFieldCaption}'.");
+        foreach (string copy in new[] { StudioFlowViewportControl.OlderFlowResultNote, reason })
+            if (Lab01BannedRegex.IsMatch(copy) || Fr020InternalIdRegex.IsMatch(copy)) throw new Exception("Unclean copy: " + copy);
+    }
+
+    /// <summary>
+    /// Item 14 (US-7) on the pane: the section pressure plot shows a slice of a flow result with the local section method built for
+    /// that result's own operating point (the example wing): one plot, the CFD and local lines labelled, drawn, with the legend; a
+    /// missing local curve leaves the CFD lines and says why; Clear hides it.
+    /// </summary>
+    private static void CheckSectionCpPlotShowsCfdAndLocal()
+    {
+        var bundle = BuildSampleFlowBundle();
+        var slice = bundle.SectionSlices[0];
+        byte[] foil = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Assets", "example.foil"));
+        var (solver, unavailable) = StudioSectionCpPlotView.CreateLocalSolver(foil, bundle.Provenance).GetAwaiter().GetResult();
+        if (solver is null) throw new Exception("The local solver could not be built: " + unavailable);
+        var (local, why) = StudioSectionCpPlotView.LocalAt(solver, slice.Eta);
+        if (local is null) throw new Exception("No local curve at the slice: " + why);
+
+        var view = new StudioSectionCpPlotView();
+        if (view.IsVisible) throw new Exception("The plot shows before a slice is given.");
+        view.Show(slice, local);
+        view.Measure(new Size(360, 260));
+        view.Arrange(new Rect(0, 0, 360, 260));
+        using var rtb = new RenderTargetBitmap(new PixelSize(360, 260), new Vector(96, 96));
+        rtb.Render(view);
+        var names = view.Model?.Plots.Single().Series.Select(s => s.Name).ToArray() ?? [];
+        if (!view.IsVisible || !names.SequenceEqual([StudioFlowCharts.CfdUpper, StudioFlowCharts.CfdLower, StudioFlowCharts.LocalUpper, StudioFlowCharts.LocalLower]))
+            throw new Exception("The plot does not show the CFD and local lines: " + string.Join(", ", names));
+        if (view.Chart.Drawn.Plots != 1 || view.Chart.Drawn.Points < slice.UpperSamples.Count + local.Upper.Count)
+            throw new Exception("The plot drew too little: " + view.Chart.Drawn);
+        if (!view.LegendText.Contains("panel method", StringComparison.Ordinal) || Lab01BannedRegex.IsMatch(view.LegendText) || Fr020InternalIdRegex.IsMatch(view.LegendText))
+            throw new Exception("Legend: " + view.LegendText);
+
+        view.Show(slice, null, "The foil does not parse.");
+        if (view.Model?.Plots.Single().Series.Count != 2 || !view.LegendText.EndsWith("The foil does not parse.", StringComparison.Ordinal))
+            throw new Exception("Without a local curve: " + view.LegendText);
+        view.Clear();
+        if (view.IsVisible || view.Model is not null) throw new Exception("Clear does not hide the plot.");
+    }
+
+    /// <summary>
+    /// Item 15 (US-6): a stubbed log tail (the solver's solverInfo.dat and coefficient.dat, appended while a writer holds them open,
+    /// the last row half written) drives the live curves through the real 1 Hz streamer. Every frame reads "Live, in progress", even
+    /// once the residuals are far below the convergence criteria: only the run's converged label, which exists only when the mesh
+    /// gate and the convergence check have both passed, ends it. A run that ends without it says so.
+    /// </summary>
+    private static void CheckLiveCurvesFromStubbedLogTail()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "cfdw-live-curves-" + Guid.NewGuid().ToString("N"));
+        string infoPath = Path.Combine(dir, "postProcessing", "solverInfo", "0", "solverInfo.dat");
+        string coeffPath = Path.Combine(dir, "postProcessing", "forceCoeffs", "0", "coefficient.dat");
+        Directory.CreateDirectory(Path.GetDirectoryName(infoPath)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(coeffPath)!);
+        try
+        {
+            using var info = new StreamWriter(new FileStream(infoPath, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete));
+            using var coeff = new StreamWriter(new FileStream(coeffPath, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete));
+            info.Write("# Solver information\n# Time U_solver Ux_initial Ux_final Ux_iters Uy_initial Uy_final Uy_iters Uz_initial Uz_final Uz_iters p_solver p_initial p_final p_iters nuTilda_solver nuTilda_initial nuTilda_final nuTilda_iters\n");
+            coeff.Write("# Force coefficients\n# Time Cd Cd(f) Cd(r) Cl Cl(f) Cl(r) CmPitch\n");
+            int written = 0;
+            void Append(int to, bool halfRow)
+            {
+                for (int it = written + 1; it <= to; it++)
+                {
+                    double r = Math.Pow(10, -7.0 * it / 300.0);
+                    string F(double v) => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+                    info.Write($"{it} smoothSolver {F(r)} {F(r * 0.01)} 2 {F(2 * r)} {F(r * 0.02)} 2 {F(0.5 * r)} {F(r * 0.005)} 2 GAMG {F(3 * r)} {F(r * 0.03)} 5 smoothSolver {F(0.7 * r)} {F(r * 0.007)} 2\n");
+                    coeff.Write($"{it} {F(0.012 + 0.01 * Math.Exp(-it / 40.0))} 0 0 {F(0.19 - 0.1 * Math.Exp(-it / 40.0))} 0 0 -0.01\n");
+                }
+                written = to;
+                if (halfRow) { info.Write($"{to + 1} smoothSolver 1.2"); coeff.Write($"{to + 1} 0.0"); }
+                info.Flush();
+                coeff.Flush();
+            }
+
+            var view = new StudioLiveCurvesView { Width = 360 };
+            if (view.StatusText != StudioFlowCharts.LiveLabel) throw new Exception($"Before the first frame the status reads '{view.StatusText}'.");
+            var streamer = new StudioInSituStreamer(new StudioStreamOptions(dir));
+            int[] steps = [20, 120, 300];
+            foreach (int step in steps)
+            {
+                Append(step, halfRow: step != steps[^1]);
+                view.ApplyFrame(streamer.Poll());
+                if (view.StatusText != StudioFlowCharts.LiveLabel)
+                    throw new Exception($"At iteration {step} the status reads '{view.StatusText}', not '{StudioFlowCharts.LiveLabel}'.");
+                var series = view.Series;
+                if (series.Cl is null || series.Cd is null || series.Cl.Iterations[^1] != step || series.Cd.Iterations[^1] != step)
+                    throw new Exception($"At iteration {step} the Cl and Cd curves end at {series.Cl?.Iterations[^1]} and {series.Cd?.Iterations[^1]} (a half-written row is not read).");
+                var names = series.Residuals.Select(l => l.Name).ToArray();
+                if (!names.SequenceEqual(["U", "p", "nuTilda"]))
+                    throw new Exception("Residual curves are [" + string.Join(", ", names) + "], expected U (its components as one), p and nuTilda.");
+                var u = series.Residuals[0];
+                double expectedU = 2 * Math.Pow(10, -7.0 * u.Iterations[^1] / 300.0);
+                if (Math.Abs(u.Values[^1] - expectedU) > 1e-12 * Math.Max(1, expectedU) || u.Iterations[^1] != step)
+                    throw new Exception($"The U residual is not the largest component at iteration {step}: {u.Values[^1]} vs {expectedU}.");
+                if (series.Cl.Iterations.Count > FlowRunSeries.MaxPoints + 1) throw new Exception("The Cl curve is not thinned.");
+
+                view.Measure(new Size(360, 600));
+                view.Arrange(new Rect(0, 0, 360, 600));
+                using var rtb = new RenderTargetBitmap(new PixelSize(360, 600), new Vector(96, 96));
+                rtb.Render(view);
+                if (view.Charts.Any(c => c.Drawn.Plots != 1 || c.Drawn.Points < 2))
+                    throw new Exception("A live chart drew nothing: " + string.Join(", ", view.Charts.Select(c => $"{c.Name} {c.Drawn}")));
+            }
+            // Residuals are now 1e-7 relative, far below any criterion: still live, because the gate has not been read.
+            if (view.Series.Residuals.Any(l => l.Values[^1] > 1e-5)) throw new Exception("The stub did not reach small residuals.");
+
+            view.Complete(null);
+            if (view.StatusText != StudioFlowCharts.EndedLabel) throw new Exception($"A run that ended unconverged reads '{view.StatusText}'.");
+            view.Reset();
+            if (view.StatusText != StudioFlowCharts.LiveLabel || view.Series.Cl is not null) throw new Exception("Reset does not start a new live run.");
+            const string converged = "Converged: residuals <= 1.0e-05 · outputs complete · single mesh";
+            view.Complete(converged);
+            if (view.StatusText != converged || view.Models.Any(m => m.Label != converged))
+                throw new Exception($"After the gate passed the status reads '{view.StatusText}'.");
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+        }
     }
 
     private static void CheckCameraPresets()
@@ -884,7 +1050,7 @@ public static class StudioViewportTests
             YPlusP95: 0.78,
             MinCp: -1.05,
             MinVCritKnots: 27.6,
-            HasShearReversal: true);
+            HasShearReversal: true) { FlowFieldSource = "postProcessing/flowField/1240: near, tip" };
     }
 
     private static StiffnessSizingResult BuildRealStiffnessResult()

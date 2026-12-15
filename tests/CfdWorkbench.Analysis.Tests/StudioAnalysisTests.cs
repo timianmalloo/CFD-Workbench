@@ -30,8 +30,13 @@ internal static class StudioAnalysisTests
     internal static void Run()
     {
         Check("Studio_Extractor_CpVcritYPlusAndHotspotsFromRawSurface", ExtractorFieldsAndHotspots);
+        Check("Studio_Extractor_PinsCarryTheirFoilDslStationAndStageAnEditForTheCause", ExtractorPinsStationAndEdit);
         Check("Studio_Extractor_SectionSlicesAtPresetsAndMirroredEta", ExtractorSlices);
-        Check("Studio_Extractor_StreamlinesAndCounterRotatingQCores", ExtractorStreamlinesAndRibbons);
+        Check("Studio_FlowField_AnalyticVortex_StreamlineWithinQuarterSpacingAndQCoreOnTheAxis", FlowFieldAnalyticVortex);
+        Check("Studio_Extractor_StreamlinesAndQCoresFromTheSampledVelocityField", ExtractorStreamlinesAndRibbons);
+        Check("Studio_Extractor_NoVelocitySample_NoStreamlinesNoCoreAndSaysWhy", ExtractorNoVelocitySample);
+        Check("Studio_SectionCp_CfdAndLocalAtTheSameStation", SectionCpCfdAndLocal);
+        ExtractorRun8c31();
         Check("Studio_Extractor_SweptWing_NoseIsNoSeparation_SuctionSideReversalIs", ExtractorSweptNose);
         Check("Studio_Orchestrator_LocalForces_AreTheAnalysisTiers", LocalForcesMatchAnalysis);
         Check("Studio_Orchestrator_FlowAtAnotherPoint_ComparedOnlyWithTheSamePoint", FlowComparedAtItsOwnPoint);
@@ -247,6 +252,67 @@ internal static class StudioAnalysisTests
     }
 
     /// <summary>
+    /// Item 10 (US-7c): a pin names the FoilDSL station that governs it (the nearest profile assignment, by its η) and stages the
+    /// geometry edit a designer would make for its cause, in the grammar the command line accepts. The fixture's suction peak sits
+    /// inboard near the nose (span 0.38, 10 % chord): a thicker section. Its reversal pocket sits outboard at the trailing edge: more
+    /// washout. A y+ excursion is the mesh's, so it keeps /slice.
+    /// </summary>
+    private static void ExtractorPinsStationAndEdit()
+    {
+        string dir = WriteFixtureCase();
+        try
+        {
+            FlowProfileStation[] stations = [new(0.0, "root-section"), new(0.35, "mid-section"), new(0.7, "outer-section"), new(1.0, "tip-section")];
+            foreach (double? depth in new double?[] { Depth, null })
+            {
+                var bundle = FlowArtifactExtractor.Extract(Request(dir, depth) with { ProfileStations = stations });
+                foreach (var pin in bundle.HotspotPins)
+                {
+                    var nearest = stations.MinBy(s => Math.Abs(s.Eta - Math.Abs(pin.Eta)))!;
+                    Must(pin.StationEta == nearest.Eta, pin.PinId + " carries its station's eta " + nearest.Eta + ", got " + pin.StationEta);
+                    Must(pin.GoverningProfileId == nearest.ProfileId, pin.PinId + " names its station's profile");
+                    var parsed = StudioSlashCommandParser.Parse(pin.SuggestedCommand);
+                    Must(parsed.IsValid, "pin command parses: " + pin.SuggestedCommand);
+                    if (pin.Kind == "yplus-excursion") Must(parsed.Command is StudioSlashCommand.Slice, "a y+ excursion is the mesh's: it keeps /slice");
+                    if (pin.Kind == "yplus-excursion") Must(pin.Detail.Contains("the mesh's, not a fault in the foil", StringComparison.Ordinal), "the y+ pin says the excursion is the mesh's (Ruling 334 T4-1): " + pin.Detail);
+                    else Must(parsed.Command is StudioSlashCommand.Edit, pin.PinId + " stages an /edit, got " + pin.SuggestedCommand);
+                }
+                var peak = bundle.HotspotPins.Single(p => p.Kind is "cavitation" or "suction-peak");
+                // The fixture's peak sits beside 10 % chord; which side it falls on picks the edit (Ruling 334 T4-2).
+                bool peakAft = peak.XOverC > FlowArtifactExtractor.NoseRegionXOverC;
+                Must(peak.SuggestedCommand == (peakAft ? "/edit tc -0.5%" : "/edit tc +0.5%") && peak.StationEta == 0.35,
+                    $"inboard peak at {peak.XOverC:0.000} chord: a {(peakAft ? "thinner" : "thicker")} section at station 0.35, got {peak.SuggestedCommand} at {peak.StationEta}");
+                Must(peak.Detail.Contains(peakAft ? "Thickness drives" : "rounder nose", StringComparison.Ordinal), "the peak says why the edit helps: " + peak.Detail);
+                var reversal = bundle.HotspotPins.Single(p => p.Kind == "shear-reversal");
+                Must(reversal.SuggestedCommand == "/edit washout -0.6deg", "outboard trailing-edge reversal: more washout, got " + reversal.SuggestedCommand);
+                Must(reversal.Detail.Contains("outer wing", StringComparison.Ordinal), "the reversal says why the edit helps");
+
+                // A bundle written before pins carried a station keeps its bytes, so its content hash still verifies on reopen.
+                var older = bundle with { HotspotPins = bundle.HotspotPins.Select(p => p with { StationEta = null }).ToList() };
+                string json = Encoding.UTF8.GetString(FlowArtifactExtractor.Serialize(older));
+                Must(!json.Contains("StationEta", StringComparison.Ordinal) && !json.Contains("FlowFieldSource\":null", StringComparison.Ordinal),
+                    "an unset station or field source is left out of the bytes");
+            }
+            Must(FlowArtifactExtractor.SuggestedEdit(0.3, 0.9, reversal: true).Command == FlowArtifactExtractor.ThinnerSection,
+                "an inboard reversal near the trailing edge: a thinner section");
+            Must(FlowArtifactExtractor.SuggestedEdit(0.3, 0.2, reversal: true).Command == FlowArtifactExtractor.ThickerSection,
+                "an inboard reversal ahead of mid-chord: a thicker section");
+            Must(FlowArtifactExtractor.SuggestedEdit(-0.75, 0.05, reversal: false).Command == FlowArtifactExtractor.MoreWashout,
+                "an outboard peak on the port side: more washout");
+            // Ruling 334 T4-2: an inboard suction peak behind 10 % chord is driven by thickness, so it stages a thinner section with its own reason.
+            var aft = FlowArtifactExtractor.SuggestedEdit(0.3, 0.25, reversal: false);
+            Must(aft.Command == FlowArtifactExtractor.ThinnerSection && aft.Reason.Contains("Thickness drives", StringComparison.Ordinal),
+                "an inboard suction peak behind 10 % chord: a thinner section, got " + aft.Command + " / " + aft.Reason);
+            Must(aft.Reason != FlowArtifactExtractor.SuggestedEdit(0.3, 0.9, reversal: true).Reason, "the aft peak has its own reason line");
+            Must(FlowArtifactExtractor.SuggestedEdit(0.3, 0.10, reversal: false).Command == FlowArtifactExtractor.ThickerSection,
+                "a suction peak at 10 % chord is still the nose's: a thicker section");
+            Must(FlowArtifactExtractor.SuggestedEdit(0.75, 0.25, reversal: false).Command == FlowArtifactExtractor.MoreWashout,
+                "an outboard suction peak behind 10 % chord: still more washout");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    /// <summary>
     /// A wing swept 30 degrees with samples all along the span: its nose moves aft by 5 % of a chord across one span strip. The flow runs
     /// forward ahead of the attachment line, here 8 % back on the pressure side. Read from the strip's foremost point that looked like a
     /// separation; a reversal as far forward on the suction side is one.
@@ -364,38 +430,245 @@ internal static class StudioAnalysisTests
         finally { Cleanup(dir); }
     }
 
+    // ---------------------------------------------------------------- the solved velocity field (item 13, Ruling 333 D5)
+
+    /// <summary>A uniform stream (U, 0, W) plus a Lamb–Oseen vortex of circulation Γ and core radius rc about the line y = yc, z = zc + (W/U)·x.</summary>
+    private static (double U, double V, double W) AnalyticVortex(double x, double y, double z, double u, double w, double gamma, double rc, double yc, double zc)
+    {
+        double dy = y - yc, dz = z - (zc + w / u * x), r2 = dy * dy + dz * dz;
+        if (r2 < 1e-24) return (u, 0, w);
+        // v_θ / r = Γ (1 − exp(−r²/rc²)) / (2π r²); positive Γ turns +y toward +z (ω_x > 0).
+        double omega = gamma * (1 - Math.Exp(-r2 / (rc * rc))) / (2 * Math.PI * r2);
+        return (u, -omega * dz, w + omega * dy);
+    }
+
+    /// <summary>The rows of one uniform box with OpenFOAM's arraySet spacing (span / (n + 1)), points inside <paramref name="solid"/> left out.</summary>
+    private static List<double[]> BoxRows((double X, double Y, double Z) origin, (double X, double Y, double Z) span, (int X, int Y, int Z) n,
+        Func<double, double, double, (double U, double V, double W)> velocity, Func<double, double, double, bool>? solid = null)
+    {
+        var rows = new List<double[]>(n.X * n.Y * n.Z);
+        double hx = span.X / (n.X + 1), hy = span.Y / (n.Y + 1), hz = span.Z / (n.Z + 1);
+        for (int k = 1; k <= n.Z; k++)
+            for (int j = 1; j <= n.Y; j++)
+                for (int i = 1; i <= n.X; i++)
+                {
+                    double x = origin.X + i * hx, y = origin.Y + j * hy, z = origin.Z + k * hz;
+                    if (solid?.Invoke(x, y, z) == true) continue;
+                    var v = velocity(x, y, z);
+                    rows.Add([x, y, z, v.U, v.V, v.W]);
+                }
+        return rows;
+    }
+
+    /// <summary>
+    /// The tracer against a field whose streamlines are known. Tolerances, stated before the first run (Ruling 333 change 3): sampled
+    /// at spacing h = 5 mm, a streamline seeded 1.5 core radii off a Lamb–Oseen vortex (rc = 20 mm, about one turn over the traced
+    /// 0.9 m) stays within h/4 = 1.25 mm of the exact helix at every kept point and leaves through the outlet. The Q core lies within
+    /// h/2 = 2.5 mm of the vortex axis at every plane; its strength is the circulation inside Q &gt; 0 (r &lt; 1.121 rc, 0.715 Γ for
+    /// Lamb–Oseen) within 10 %; its radius, where Q is half its peak (about 0.5 rc), lies between 0.35 and 0.65 rc. A box that holds
+    /// only y ≥ 0 answers for y &lt; 0 by symmetry.
+    /// </summary>
+    private static void FlowFieldAnalyticVortex()
+    {
+        const double U = 10, W = 0.5, Gamma = 0.42, Rc = 0.02, Yc = 0.30, Zc = 0.02, H = 0.005;
+        var rows = BoxRows((-0.005, 0.195, -0.085), (1.01, 0.21, 0.26), (201, 41, 51),
+            (x, y, z) => AnalyticVortex(x, y, z, U, W, Gamma, Rc, Yc, Zc));
+        var field = FlowVelocityField.FromRows([rows], "analytic");
+
+        double r0 = 1.5 * Rc;
+        var seed = new FlowPoint3D(0.05, Yc + r0, Zc + W / U * 0.05);
+        var line = field.Trace("analytic", 0, seed, U, 0.95);
+        Must(line.TerminationCode == "outlet", "the analytic streamline leaves through the outlet, ended " + line.TerminationCode);
+        double rate = Gamma * (1 - Math.Exp(-r0 * r0 / (Rc * Rc))) / (2 * Math.PI * r0 * r0);
+        Must(rate * (0.9 / U) > 2 * Math.PI * 0.9, "the traced length covers about one turn");
+        double worst = 0;
+        foreach (var pt in line.Points)
+        {
+            double t = (pt.X - seed.X) / U, angle = rate * t;
+            double ey = Yc + r0 * Math.Cos(angle), ez = Zc + W / U * pt.X + r0 * Math.Sin(angle);
+            worst = Math.Max(worst, Math.Sqrt((pt.Y - ey) * (pt.Y - ey) + (pt.Z - ez) * (pt.Z - ez)));
+        }
+        Must(worst <= H / 4, string.Create(CultureInfo.InvariantCulture, $"the traced streamline stays within h/4 = {H / 4 * 1000:0.00} mm of the exact helix; worst {worst * 1000:0.000} mm"));
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"MARGIN Studio_FlowField_AnalyticVortex streamline worst {worst * 1000:0.000} mm of {H / 4 * 1000:0.00} mm"));
+
+        var mirrored = field.Trace("mirror", 0, seed with { Y = -seed.Y }, U, 0.95);
+        Must(mirrored.Points.Zip(line.Points).All(p => Math.Abs(p.First.Y + p.Second.Y) < 1e-12 && Math.Abs(p.First.Z - p.Second.Z) < 1e-12),
+            "a half model's port streamline is the mirror image");
+
+        var cores = field.TipCores(new FlowPoint3D(0.10, Yc, Zc));
+        Equal(2, cores.Count, "a starboard core and its port mirror");
+        var core = cores.Single(c => c.RibbonId == "tip-core-starboard");
+        Must(core.CenterlinePoints.Count >= 100, "the core is followed down the box, got " + core.CenterlinePoints.Count + " planes");
+        double off = core.CenterlinePoints.Max(p => Math.Sqrt((p.Y - Yc) * (p.Y - Yc) + (p.Z - Zc - W / U * p.X) * (p.Z - Zc - W / U * p.X)));
+        Must(off <= H / 2, string.Create(CultureInfo.InvariantCulture, $"the Q core lies within h/2 of the axis; worst {off * 1000:0.000} mm"));
+        double inner = Gamma * (1 - Math.Exp(-1.121 * 1.121));
+        Near(inner, core.CoreStrength, 0.10 * inner, "the core's circulation inside Q > 0");
+        Must(core.RadiusMeters >= 0.35 * Rc && core.RadiusMeters <= 0.65 * Rc, "core radius at half peak Q, got " + core.RadiusMeters);
+        Must(cores.Single(c => c.RibbonId == "tip-core-port").CoreStrength == -core.CoreStrength, "the port core turns the other way");
+    }
+
+    /// <summary>The fixture wing's flow sample: the free stream at 3° and a Lamb–Oseen vortex (rc 10 mm) leaving the tip's trailing edge.</summary>
+    internal static void WriteFieldSample(string dir, string time = "500")
+    {
+        double u = Speed * Math.Cos(3 * Math.PI / 180), w = Speed * Math.Sin(3 * Math.PI / 180);
+        (double, double, double) Velocity(double x, double y, double z) => AnalyticVortex(x, y, z, u, w, 0.3, 0.01, 0.97 * HalfSpan, 0.005);
+        bool Solid(double x, double y, double z) => y <= HalfSpan && x >= 0 && x <= Chord(y / HalfSpan) && Math.Abs(z) <= 0.004;
+        var near = BoxRows((-0.07, 0, -0.10), (1.07, 0.5, 0.24), (106, 49, 23), Velocity, Solid);
+        var tip = BoxRows((0.05, 0.32, -0.03), (0.26, 0.14, 0.08), (64, 34, 19), Velocity, Solid);
+        foreach (var (name, rows) in new[] { ("near", near), ("tip", tip) })
+        {
+            var text = new StringBuilder();
+            foreach (var r in rows) text.Append(string.Join('\t', r.Select(F))).Append('\n');
+            WriteText(Path.Combine(dir, "postProcessing", FlowVelocityField.SampleObject, time, name + "_U.xy"), text.ToString());
+        }
+    }
+
+    /// <summary>
+    /// The extractor traces the streamlines and finds the tip cores in the run's own sampled velocity: both rows of seeds leave through
+    /// the outlet, the port half mirrors the starboard half, and the starboard core sits on the fixture's vortex and turns +y toward +z.
+    /// </summary>
     private static void ExtractorStreamlinesAndRibbons()
     {
         string dir = WriteFixtureCase();
         try
         {
+            WriteFieldSample(dir);
             var bundle = FlowArtifactExtractor.Extract(Request(dir));
+            Must(bundle.FlowFieldSource == "postProcessing/flowField/500: near, tip", "the bundle names the velocity sample, got " + bundle.FlowFieldSource);
+            Must(bundle.FlowFieldNote is null, "nothing to explain: " + bundle.FlowFieldNote);
             Must(bundle.Streamlines.Count >= 24, "at least 24 streamlines, got " + bundle.Streamlines.Count);
-            var allowed = new HashSet<string>(StringComparer.Ordinal) { "outlet", "max-steps", "stagnation" };
             foreach (var line in bundle.Streamlines)
             {
                 Must(line.Points.Count >= 10, line.StreamlineId + " has points");
-                Must(allowed.Contains(line.TerminationCode), "termination code " + line.TerminationCode);
-                Must(line.Points.All(pt => double.IsFinite(pt.X) && double.IsFinite(pt.Y) && double.IsFinite(pt.Z)), "finite points");
+                Must(line.TerminationCode == "outlet", line.StreamlineId + " leaves through the outlet, ended " + line.TerminationCode);
                 Must(line.Points[^1].X > line.Points[0].X, "streamline runs downstream");
             }
-            Must(bundle.Streamlines.Count(line => line.TerminationCode == "outlet") >= 20, "most streamlines leave through the outlet");
-            // Downwash behind the wing: a streamline seeded inboard ends lower than it started (RK4 through the calibrated field).
-            var inboard = bundle.Streamlines.Where(line => Math.Abs(line.SeedEta) < 0.5).ToList();
-            Must(inboard.Count > 0 && inboard.All(line => line.Points[^1].Z - line.Points[0].Z < Math.Sin(3.0 * Math.PI / 180) * (line.Points[^1].X - line.Points[0].X)),
-                "inboard streamlines are deflected down relative to the free stream");
+            Must(bundle.Streamlines.Where(l => l.SeedEta < 0).All(port => bundle.Streamlines.Any(sb => Math.Abs(sb.SeedEta + port.SeedEta) < 1e-12
+                && sb.Points.Count == port.Points.Count && sb.Points.Zip(port.Points).All(p => Math.Abs(p.First.Y + p.Second.Y) < 1e-12))), "port lines mirror starboard lines");
+            Must(bundle.Streamlines.Any(l => l.SeedEta < 0) && bundle.Streamlines.Any(l => l.SeedEta > 0), "seeds on both sides");
 
             Equal(2, bundle.VortexRibbons.Count, "two tip-vortex cores");
-            var starboard = bundle.VortexRibbons.Single(r => r.CenterlinePoints[0].Y > 0);
-            var port = bundle.VortexRibbons.Single(r => r.CenterlinePoints[0].Y < 0);
-            Must(starboard.CoreStrength > 0 && Math.Abs(port.CoreStrength + starboard.CoreStrength) < 1e-12, "counter-rotating equal strength");
-            Must(starboard.CenterlinePoints.Count >= 10 && starboard.RadiusMeters > 0, "core trajectory with radius");
-            Must(starboard.CenterlinePoints.All(pt => pt.Y > 0.6 * HalfSpan && pt.Y < 1.1 * HalfSpan), "core stays near the tip");
-            Must(starboard.CenterlinePoints.Zip(starboard.CenterlinePoints.Skip(1)).All(pair => pair.Second.X > pair.First.X), "core marches downstream");
-            // Circulation calibration: Gamma0 = 2 U S CL / (pi b) with the wing's own area.
-            double area = 2 * HalfSpan * (0.12 + 0.07) / 2;
-            double gamma0 = 2 * Speed * area * bundle.Cl!.Value / (Math.PI * 2 * HalfSpan);
-            Near(gamma0, starboard.CoreStrength, 0.02 * gamma0, "core strength is the calibrated root circulation");
+            var starboard = bundle.VortexRibbons.Single(r => r.RibbonId == "tip-core-starboard");
+            var port = bundle.VortexRibbons.Single(r => r.RibbonId == "tip-core-port");
+            Must(starboard.CoreStrength > 0 && port.CoreStrength == -starboard.CoreStrength, "counter-rotating, equal circulation inside the core (Q > 0)");
+            Must(starboard.CenterlinePoints.Count >= 10, "core trajectory");
+            Must(starboard.CenterlinePoints.All(pt => Math.Abs(pt.Y - 0.97 * HalfSpan) <= 0.004 && Math.Abs(pt.Z - 0.005 - Math.Tan(3 * Math.PI / 180) * pt.X) <= 0.004),
+                "the core follows the sampled vortex");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    /// <summary>
+    /// Item 13 on the kept 30-knot wing run 8c31ebd5 (example wing, 3°, salt water at 15 °C; docs/proof/fr077-speed-range): its
+    /// reconstructed time 936 sampled by cases/tools/flow-field-sample.py, the case's own postProcessing beside it. Set
+    /// CFDW_FLOW_CASE_8C31 to that folder (it is outside git, 59 MB). The streamlines come from the OpenFOAM U field and are pushed
+    /// down behind the wing (downwash), the starboard Q core starts at the tip and turns +y toward +z, and the bundle stays under 35 MB.
+    /// </summary>
+    private static void ExtractorRun8c31()
+    {
+        string? dir = Environment.GetEnvironmentVariable("CFDW_FLOW_CASE_8C31");
+        if (string.IsNullOrWhiteSpace(dir))
+        {
+            Console.WriteLine("SKIP Studio_Extractor_Run8c31ebd5_StreamlinesAndQCoreFromTheOpenFoamField needs the run's sampled case (set CFDW_FLOW_CASE_8C31)");
+            return;
+        }
+        Check("Studio_Extractor_Run8c31ebd5_StreamlinesAndQCoreFromTheOpenFoamField", () =>
+        {
+            const double halfSpan = 0.45, speed = 15.433332999999999, alpha = 3.0;
+            var request = new FlowExtractionRequest(dir, "8c31ebd5", "r1", new string('a', 64), new string('b', 64), halfSpan, speed, alpha, 1026.021, 1705.0,
+                null, 2.0, [new FlowProfileStation(0.0, "root-section"), new FlowProfileStation(1.0, "tip-section")], "v2512", "Spalart-Allmaras");
+            var clock = Stopwatch.StartNew();
+            var bundle = FlowArtifactExtractor.Extract(request);
+            double seconds = clock.Elapsed.TotalSeconds;
+            Must(bundle.FlowFieldSource == "postProcessing/flowField/936: near, tip", "traced through the run's U sample, got " + bundle.FlowFieldSource);
+            Must(bundle.Streamlines.Count >= 24, "24 streamlines, got " + bundle.Streamlines.Count);
+            int outlet = bundle.Streamlines.Count(l => l.TerminationCode == "outlet");
+            Must(outlet >= 20, "most streamlines leave through the outlet, got " + outlet + ": "
+                 + string.Join(", ", bundle.Streamlines.GroupBy(l => l.TerminationCode).Select(g => g.Key + " " + g.Count())));
+            double tan = Math.Tan(alpha * Math.PI / 180);
+            var inboard = bundle.Streamlines.Where(l => Math.Abs(l.SeedEta) < 0.5 && l.TerminationCode == "outlet").ToList();
+            Must(inboard.Count > 0 && inboard.All(l => l.Points[^1].Z - l.Points[0].Z < tan * (l.Points[^1].X - l.Points[0].X)),
+                "inboard streamlines end below the free stream's line (downwash)");
+            var core = bundle.VortexRibbons.Single(r => r.RibbonId == "tip-core-starboard");
+            var first = core.CenterlinePoints[0];
+            Must(core.CoreStrength > 0 && first.Y > 0.85 * halfSpan && first.Y < 1.02 * halfSpan && first.X < 0.12 + 0.02,
+                string.Create(CultureInfo.InvariantCulture, $"the starboard core starts at the tip trailing edge and turns +y toward +z; first point ({first.X:0.000}, {first.Y:0.000}, {first.Z:0.0000}), circulation inside the core (Q > 0) {core.CoreStrength:0.000}"));
+            long bytes = FlowArtifactExtractor.Serialize(bundle).LongLength;
+            Must(bytes <= FlowArtifactExtractor.MaxBundleBytes, "the bundle stays under 35 MB, " + bytes);
+            var last = core.CenterlinePoints[^1];
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"MARGIN Studio_Extractor_Run8c31ebd5 bundle {bytes / 1048576.0:0.00} MB of 35; extract {seconds:0.0} s; outlet {outlet}/{bundle.Streamlines.Count}; core {core.CenterlinePoints.Count} planes from ({first.X:0.000}, {first.Y:0.0000}, {first.Z:0.0000}) to ({last.X:0.000}, {last.Y:0.0000}, {last.Z:0.0000}) m, circulation inside the core (Q > 0) {core.CoreStrength:0.0000} m2/s, radius {core.RadiusMeters * 1000:0.0} mm"));
+        });
+    }
+
+    /// <summary>
+    /// Item 14 (US-7): the section pressure plot at the slice shows the CFD wall pressure and the product's own section method at the
+    /// same station. The local curve is the panel solve of the section at |η| (not a neighbouring station) at the effective angle the
+    /// lattice gives it, the same on either side of the wing; the plot holds exactly the slice's samples and the panel values, each side
+    /// its own labelled line; without a local curve it says why.
+    /// </summary>
+    private static void SectionCpCfdAndLocal()
+    {
+        string dir = WriteFixtureCase();
+        try
+        {
+            var bundle = FlowArtifactExtractor.Extract(Request(dir));
+            var request = Request(dir);
+            var slice = FlowArtifactExtractor.SliceAt(bundle, 0.38, request.ProfileStations);
+            byte[] foil = Foil();
+            var clock = Stopwatch.StartNew();
+            var solver = new StudioFlowCharts.LocalSectionSolver(foil, bundle.Provenance);
+            double build = clock.Elapsed.TotalSeconds;
+            clock.Restart();
+            var station = solver.At(0.38);
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"MARGIN Studio_SectionCp local solver {build:0.00} s once, {clock.Elapsed.TotalMilliseconds:0} ms per slice"));
+            Near(0.38, station.Eta, 1e-12, "the local section is the slice's station");
+            Must(station.AlphaEffDeg < bundle.Provenance.AlphaDeg, "the lattice's downwash lowers the section's angle");
+            var direct = PanelMethod.Solve(PanelMethod.SampleSection(foil, 0.38, PanelMethod.GoverningPanelCount), station.AlphaEffDeg);
+            double gap = direct.Upper.Count != station.Estimate.Panel.Upper.Count ? double.PositiveInfinity
+                : direct.Upper.Zip(station.Estimate.Panel.Upper).Concat(direct.Lower.Zip(station.Estimate.Panel.Lower)).Max(p => Math.Abs(p.First.Cp - p.Second.Cp));
+            Must(gap <= 1e-12, "the panel solve of that section at that angle; largest Cp gap " + gap + ", counts " + direct.Upper.Count + "/" + station.Estimate.Panel.Upper.Count);
+            var port = solver.At(-0.38);
+            Must(port.Estimate.Panel.Upper.Select(p => p.Cp).SequenceEqual(station.Estimate.Panel.Upper.Select(p => p.Cp)), "the port slice has the same local curve");
+
+            var model = StudioFlowCharts.SectionCp(slice, station.Estimate.Panel);
+            Equal(1, model.Plots.Count, "one plot");
+            var plot = model.Plots[0];
+            Must(plot.InvertY && plot.XTitle == "x/c", "Cp against x/c, suction up");
+            var names = plot.Series.Select(s => s.Name).ToArray();
+            Must(names.SequenceEqual([StudioFlowCharts.CfdUpper, StudioFlowCharts.CfdLower, StudioFlowCharts.LocalUpper, StudioFlowCharts.LocalLower]),
+                "four labelled lines: " + string.Join(", ", names));
+            Must(plot.Series[0].Points.SequenceEqual(slice.UpperSamples.OrderBy(s => s.XOverC).Select(s => new ChartPoint(s.XOverC, s.Cp)))
+                 && plot.Series[1].Points.SequenceEqual(slice.LowerSamples.OrderBy(s => s.XOverC).Select(s => new ChartPoint(s.XOverC, s.Cp))), "CFD lines are the slice's samples");
+            Must(plot.Series[2].Points.SequenceEqual(station.Estimate.Panel.Upper.OrderBy(p => p.X).Select(p => new ChartPoint(p.X, p.Cp)))
+                 && plot.Series[3].Points.SequenceEqual(station.Estimate.Panel.Lower.OrderBy(p => p.X).Select(p => new ChartPoint(p.X, p.Cp))), "local lines are the panel values");
+            Must(plot.Series[2].Colour != plot.Series[0].Colour && plot.Series[1].Dashed && !plot.Series[0].Dashed, "CFD and local differ by colour, the sides by dash");
+            Must(model.Title == "Pressure at span 0.38" && model.Legend.Contains("panel method", StringComparison.Ordinal)
+                 && StudioNarrativeBuilder.IsCopyClean(model.Legend, out _), "title and legend: " + model.Title + " / " + model.Legend);
+
+            var cfdOnly = StudioFlowCharts.SectionCp(slice, null, "The foil does not parse.");
+            Equal(2, cfdOnly.Plots[0].Series.Count, "without a local curve only the CFD lines");
+            Must(cfdOnly.Legend.EndsWith("The foil does not parse.", StringComparison.Ordinal), "and the legend says why");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    /// <summary>
+    /// Ruling 333 D5: where the run sampled no velocity, no streamline and no vortex core is drawn, and the bundle says why in plain words.
+    /// </summary>
+    private static void ExtractorNoVelocitySample()
+    {
+        string dir = WriteFixtureCase();
+        try
+        {
+            var bundle = FlowArtifactExtractor.Extract(Request(dir));
+            Must(bundle.Streamlines.Count == 0 && bundle.VortexRibbons.Count == 0, "no velocity sample: no streamlines and no core, got "
+                 + bundle.Streamlines.Count + " and " + bundle.VortexRibbons.Count);
+            Must(bundle.FlowFieldSource is null, "no field source");
+            Must(bundle.FlowFieldNote is { Length: > 0 } note && note.Contains("did not sample the water velocity", StringComparison.Ordinal)
+                 && StudioNarrativeBuilder.IsCopyClean(note, out _), "the bundle says why in clean words: " + bundle.FlowFieldNote);
+            var reread = FlowArtifactExtractor.ReadBundle(FlowArtifactExtractor.WriteBundle(bundle, Path.Combine(dir, "bundles")));
+            Must(reread.FlowFieldNote == bundle.FlowFieldNote, "the reason survives the round trip");
         }
         finally { Cleanup(dir); }
     }
