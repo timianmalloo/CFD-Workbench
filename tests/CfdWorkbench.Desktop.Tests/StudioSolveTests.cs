@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
@@ -21,6 +23,7 @@ namespace CfdWorkbench.Desktop.Tests;
 internal static class StudioSolveTests
 {
     private const string Answer = "15 kn at 3 degrees, 45 cm deep, salt water at 15 C";
+    private const string TwoPoints = "15 and 20 kn at 3 degrees, 45 cm deep, salt water at 15 C";
 
     internal static void Run()
     {
@@ -37,6 +40,9 @@ internal static class StudioSolveTests
         DesktopChecks.Check("StudioSolve_28Knots_RefusedByName_ExperimentFlagShowsCallOutBeforeConfirm", CheckSpeedPolicy);
         DesktopChecks.Check("StudioVerdict_NextAction_StagesTheCommand_RunsNothing_SolveSaysTwoHoursAPoint", CheckVerdictStages);
         DesktopChecks.Check("StudioSolve_HeldLoadPlan_MadeOffTheWindowThread", CheckPlanOffTheWindowThread);
+        DesktopChecks.Check("StudioSolve_ThreePoints_ShowsEachPoint_PicksOne_P4KeepsEveryRunId", CheckThreePoints);
+        DesktopChecks.Check("StudioSolve_FlowWrittenWithItsRun_ReopenedFoilShowsIt", CheckReopen);
+        DesktopChecks.Check("StudioFlow_HotspotClick_TipShowsStation_StagesItsCommand_RunsNothing", CheckHotspotStages);
         if (string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_STUDIO"), "1", StringComparison.Ordinal) && OperatingSystem.IsWindows())
             DesktopChecks.Check("StudioSolve_LiveWing_StopThenConverge", CheckLive);
         else if (DesktopChecks.FirstPartOrWhole)   // --studio-desktop runs in parts: the SKIP is printed once across them
@@ -166,7 +172,7 @@ internal static class StudioSolveTests
         // The run is past its last wait, so it completes whatever the stop says.
         controller.CfdSubstrateFactory = new StubSubstrateFactory(new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
             { OnSolveOutputs = dir => { WriteFlow(dir, halfSpan); } });
-        Require(Confirm(studio, Answer, "/solve --points 2").Succeeded, "the run starts");
+        Require(Confirm(studio, TwoPoints, "/solve --points 2").Succeeded, "the run starts");
         studio.OnStatusReported += _ => stopping ??= controller.StopCfdRunsAsync();   // the first point's result is said
         pump(() => studio.ActiveSolve.IsCompleted);
         Require(stopping is not null && controller.ReadCfdLedger().Runs.Count == 1, $"the second point does not start ({controller.ReadCfdLedger().Runs.Count} runs)");
@@ -196,6 +202,96 @@ internal static class StudioSolveTests
         pump(() => solver.Entered.Task.IsCompleted);
         Wait(studio.ExecuteCommandAsync("/solve stop"));
         pump(() => studio.ActiveSolve.IsCompleted);
+    });
+
+    /// <summary>Item 7 (US-5, P4): a stubbed 3-point solve shows each point, lets one be picked, and P4 and P5 keep every point's run and flow.</summary>
+    private static void CheckThreePoints() => With((controller, studio, pump, root) =>
+    {
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnSolveOutputs = dir => WriteFlow(dir, halfSpan) });
+        Require(Confirm(studio, "15, 20 and 25 kn at 3 degrees, 45 cm deep, salt water at 15 C").Succeeded, "the run starts");
+        pump(() => studio.ActiveSolve.IsCompleted);
+
+        var runs = controller.ReadCfdLedger().Runs.Select(r => r.Run).ToArray();
+        Require(runs.Length == 3 && runs.All(r => r.CurrentState == CfdRunState.Completed), $"three runs completed ({runs.Length})");
+        Require(string.Join(",", runs.Select(r => (r.Op.Speed / DisciplinePresets.KnotsToMps).ToString("0.#", CultureInfo.InvariantCulture))) == "15,20,25", "at the stated speeds, in order");
+        var facts = controller.ActiveSession.ReadStudioSession()!.ProofFacts;
+        foreach (string gate in new[] { StudioProofGateIds.P4, StudioProofGateIds.P5 })
+        {
+            var kept = facts.Where(f => f.GateId == gate && f.RunId is not null).ToArray();
+            Require(kept.Select(f => f.RunId).SequenceEqual(runs.Select(r => r.RunId)) && kept.All(f => f.BundleHash is not null && f.Status == StudioProofStatus.Met),
+                $"{gate} keeps each point's run and flow: {string.Join(",", kept.Select(f => f.RunId?[..8]))}");
+        }
+        Require(Gate(studio, StudioProofGateIds.P4) == StudioProofStatus.Met, "the solve is proved");
+
+        var panel = studio.FindControl<StackPanel>("SolvedPointsPanel")!;
+        ToggleButton[] Chips() => panel.Children.OfType<ToggleButton>().ToArray();
+        Require(panel.IsVisible && Chips().Length == 3 && studio.SolvedPointRunIds.SequenceEqual(runs.Select(r => r.RunId)), $"a chip for each point ({Chips().Length})");
+        Require(studio.Viewport.Bundle?.Provenance.RunId == runs[2].RunId && Chips()[2].IsChecked == true, "the last point is shown");
+        Chips()[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // settle-only: the chip loads its flow in the handler
+        Require(studio.Viewport.Bundle?.Provenance.RunId == runs[0].RunId && Chips()[0].IsChecked == true && Chips()[2].IsChecked != true, "the picked point is shown");
+        foreach (var run in runs)
+            Require(Directory.GetFiles(Path.Combine(root, "runs", run.RunKey, StudioFlowStore.FolderName), "*" + FlowArtifactExtractor.BundleExtension).Length == 1,
+                "each point's flow is written with its run");
+    });
+
+    /// <summary>Item 8 (FR-090, D6): the flow is written inside the run's folder, outside its mesh and field folders, and a foil opened again
+    /// (a new window, as after a restart) shows the flow of its newest converged run.</summary>
+    private static void CheckReopen() => With((controller, studio, pump, root) =>
+    {
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        string runsRoot = Path.Combine(root, "cfd-runs"), runFolder = Path.Combine(runsRoot, "20261215T000000Z-0000t1t1");
+        controller.FlowRunsRoot = runsRoot;
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(new FakeCfdRunSubstrate(runFolder, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnSolveOutputs = dir => WriteFlow(dir, halfSpan) });
+        Require(Confirm(studio, Answer).Succeeded, "the run starts");
+        pump(() => studio.ActiveSolve.IsCompleted);
+        var run = controller.ReadCfdLedger().Runs.Single().Run;
+        string flowFolder = Path.Combine(runFolder, "runs", run.RunKey, StudioFlowStore.FolderName);
+        Require(Directory.GetFiles(flowFolder, "*" + FlowArtifactExtractor.BundleExtension).Length == 1, "the flow is written with its run");
+        string project = Path.Combine(root, "solved.cfdw.json");
+        Require(Wait(controller.SaveAsync(project)).Code == "OK", "the solved foil is saved");
+
+        using var again = new WorkbenchController { FlowRunsRoot = runsRoot, CfdSubstrateFactory = new ThrowingSubstrateFactory() };
+        var reopened = new StudioWorkspaceView();
+        var window = new Window { Width = 1440, Height = 900, Content = reopened };
+        try
+        {
+            window.Show();
+            Require(Wait(again.OpenAsync(project)) is OpenOutcome.Opened, "the foil opens again");
+            reopened.BindController(again);
+            pump(() => reopened.Viewport.Bundle is not null);
+            Require(reopened.Viewport.Bundle!.Provenance.RunId == run.RunId && !reopened.Viewport.IsFlowStale && reopened.UxState == StudioUxState.Complete,
+                $"the reopened foil shows its run's flow ({reopened.UxState})");
+        }
+        finally { window.Close(); }
+    });
+
+    /// <summary>Item 10 (US-7c): clicking a flow hotspot opens its tip with the pin's station in the foil file and puts its suggested command
+    /// in the command line; nothing runs and the foil is unchanged.</summary>
+    private static void CheckHotspotStages() => With((controller, studio, pump, _) =>
+    {
+        string hash = controller.Inspection!.Authored.Binding.SurfaceHash!;
+        studio.LoadFlowBundle(StudioDesktopTests.BuildSampleFlowBundle(hash));
+        studio.SetRightSurface(StudioRightSurface.Flow3D);
+        pump(() => studio.Viewport.Bounds.Width > 0);
+        var viewport = studio.Viewport;
+        var at = viewport.GetProjectedHotspotCenter("pin-shear", viewport.Bounds.Size) ?? throw new InvalidOperationException("the pin is drawn");
+        int turns = studio.StreamEntries.Count;
+        studio.CommandInput.Text = "";
+        var props = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
+        viewport.RaiseEvent(new PointerPressedEventArgs(viewport, new Pointer(7, PointerType.Mouse, true), viewport, at, 10, props, KeyModifiers.None, 1));
+        Dispatcher.UIThread.RunJobs();
+
+        var card = studio.FindControl<Border>("HotspotTipCard")!;
+        string tip = string.Join(" | ", card.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text));
+        Require(card.IsVisible && tip.Contains("Station in the foil file: at 85 %", StringComparison.Ordinal), "the tip names the pin's station: " + tip);
+        Require(tip.Contains("/edit washout -0.6deg", StringComparison.Ordinal), "the tip names the command: " + tip);
+        Require(studio.CommandInput.Text == "/edit washout -0.6deg", "the pin's command is staged in the command line: '" + studio.CommandInput.Text + "'");
+        Require(studio.StreamEntries.Count == turns && controller.Inspection!.Authored.Binding.SurfaceHash == hash, "nothing ran");
+
+        viewport.RaiseEvent(new PointerPressedEventArgs(viewport, new Pointer(7, PointerType.Mouse, true), viewport, at, 20, props, KeyModifiers.None, 1));
+        Dispatcher.UIThread.RunJobs();
+        Require(!card.IsVisible, "clicking the pin again closes its tip");
     });
 
     /// <summary>FR-089: a held load finds its angle with the lattice, about a second a point. The confirm returns to the window before the
@@ -273,7 +369,7 @@ internal static class StudioSolveTests
     {
         var solver = new GatedStagingSubstrate();
         controller.CfdSubstrateFactory = new StubSubstrateFactory(solver);
-        Require(Confirm(studio, Answer, "/solve --points 2").Succeeded, "the run starts");
+        Require(Confirm(studio, TwoPoints, "/solve --points 2").Succeeded, "the run starts");
         Require(studio.StreamEntries.Any(e => e.Summary.Contains("Point 2 of 2", StringComparison.Ordinal)), "it has two points");
         pump(() => solver.Entered.Task.IsCompleted);
         Require(Wait(studio.ExecuteCommandAsync("/edit washout -0.5deg")).Succeeded, "the foil can be edited while a run solves");

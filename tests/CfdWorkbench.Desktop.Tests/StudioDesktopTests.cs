@@ -1383,7 +1383,7 @@ public static class StudioDesktopTests
             studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
             PressKey(window, Key.Return, KeyModifiers.None);
             WaitIdle(controller, studio);
-            studio.CommandInput.Text = "25 kn holding 90 kg at 45 cm depth in salt water at 15 C";
+            studio.CommandInput.Text = "20 and 25 kn holding 90 kg at 45 cm depth in salt water at 15 C";
             studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
             PressKey(window, Key.Return, KeyModifiers.None);
             WaitIdle(controller, studio);
@@ -1770,9 +1770,11 @@ public static class StudioDesktopTests
                 int n1 = studio.ActiveSimReqStep?.Document?.Scenarios.Count ?? -1;
                 Wait(studio.ExecuteCommandAsync("/solve --points 3"));
                 Wait(studio.ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C"));
+                string? asked = studio.ActiveSimReqStep?.MissingSlot;   // three points asked for, one stated: Studio asks, it makes none up
+                Wait(studio.ExecuteCommandAsync("15 and 20 kn"));
                 int n3 = studio.ActiveSimReqStep?.Document?.Scenarios.Count ?? -1;
-                if (n1 != 1 || n3 != 3)
-                    throw new InvalidOperationException($"Solve.PointCount failed to perturb SimReqDocument.Scenarios.Count: {n1}, {n3}.");
+                if (n1 != 1 || asked != "speed" || n3 != 3)
+                    throw new InvalidOperationException($"Solve.PointCount failed to perturb SimReqDocument.Scenarios.Count: {n1}, {asked}, {n3}.");
             },
             ["Solve.PressureArm"] = () =>
             {
@@ -1983,7 +1985,7 @@ public static class StudioDesktopTests
             (focused as Interactive)?.RaiseEvent(down);
     }
 
-    private static FlowArtifactBundle BuildSampleFlowBundle(string? surfaceHash = null, bool presetOnlySlices = false)
+    internal static FlowArtifactBundle BuildSampleFlowBundle(string? surfaceHash = null, bool presetOnlySlices = false)
     {
         const double halfSpan = 0.46;
         const double rootChord = 0.14;

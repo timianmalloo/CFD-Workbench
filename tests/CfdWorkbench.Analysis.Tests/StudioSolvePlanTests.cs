@@ -20,6 +20,41 @@ internal static class StudioSolvePlanTests
         check("Studio_SolvePlan_SaysWhatWasChecked", CheckedOn);
         check("Studio_SolvePlan_TwoScenariosAtOnePoint_AreOneRun", OneRunPerPoint);
         check("Studio_SolvePlan_SpeedPolicy_RefusedByName_OnTheShownKnots", SpeedPolicy);
+        check("Studio_SimReqGrill_StatedPoints_UpToThree_NoInventedPoints", StatedPoints);
+    }
+
+    /// <summary>Item 6: the designer states up to 3 speeds and trims; Studio solves those and no point it made up.</summary>
+    private static void StatedPoints()
+    {
+        using var session = CfdRunPipelineTests.OpenDefault();
+        string hash = session.Snapshot().SurfaceHash;
+        const string Water = ", 45 cm deep, salt water at 15 C";
+        static string Points(StudioSimReqGrillStep step) => string.Join("; ", step.Document!.Scenarios.Select(p => $"{p.Speed.Format()} {p.TrimKind} {p.TrimValue.Format()}"));
+
+        var three = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash).Draft, "15, 20 and 25 kn at 3 degrees" + Water);
+        Must(three.Ready, "three speeds and one angle: " + three.NextQuestion);
+        Equal("15 kn fixed_alpha 3 deg; 20 kn fixed_alpha 3 deg; 25 kn fixed_alpha 3 deg", Points(three), "one angle for every stated speed");
+
+        var paired = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash).Draft, "15 kn at 3 degrees and 22 kn holding 90 kg" + Water);
+        Equal("15 kn fixed_alpha 3 deg; 22 kn hold_load 90 kg", Points(paired), "each speed with its own trim, in order");
+        Equal(2, StudioSolvePlan.From(session, paired.Document!).Points.Count, "and the plan runs both");
+
+        // A count asks for the speeds it lacks; it never makes one up.
+        var asked = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash, 3).Draft, "20 kn at 3 degrees" + Water);
+        Must(asked is { Ready: false, MissingSlot: "speed", Document: null } && asked.NextQuestion!.Contains('2'), "two more speeds are asked for: " + asked.NextQuestion);
+        var filled = StudioOrchestrator.AnswerSimReq(asked.Draft, "15 and 25 kn");
+        Equal("20 kn fixed_alpha 3 deg; 15 kn fixed_alpha 3 deg; 25 kn fixed_alpha 3 deg", Points(filled), "the answer adds the missing speeds");
+
+        var four = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash).Draft, "12, 15, 20 and 25 kn at 3 degrees" + Water);
+        Must(four is { Ready: false, MissingSlot: "speed" } && four.NextQuestion!.Contains('3'), "at most 3 points: " + four.NextQuestion);
+        var unpaired = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash).Draft, "15, 20 and 25 kn at 3 and 4 degrees" + Water);
+        Must(unpaired is { Ready: false, MissingSlot: "trim" }, "two trims for three speeds are asked again: " + unpaired.NextQuestion);
+        // The typed form: /solve --points 15kn@3deg,7m/s@90kg.
+        var typed = StudioSlashCommandParser.Parse("/solve --points 15kn@3deg,7m/s@90kg").Command as StudioSlashCommand.Solve;
+        var fromCommand = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash, typed!.PointCount, points: typed.Points).Draft, Water);
+        Equal("15 kn fixed_alpha 3 deg; 7 m/s hold_load 90 kg", Points(fromCommand), "the typed points, as typed");
+        foreach (var step in new[] { three, paired, asked, filled, four, unpaired, fromCommand })
+            Must(StudioNarrativeBuilder.IsCopyClean(step.NextQuestion ?? "", out string? why), "clean copy: " + why);
     }
 
     /// <summary>Ruling 333 D1: 8 to 25 knots runs plainly, 25 to 30 only as a stated experiment, 6 to 8 with a note, and below 6 or
@@ -141,11 +176,11 @@ internal static class StudioSolvePlanTests
         Must(!Outside("20 kn at 3 degrees, 45 cm deep, fresh water at 25 C"), "20 knots in warm water is not");
     }
 
-    /// <summary>The carve speed the setup derives is never below 4, so at 4 m/s both points are the same one.</summary>
+    /// <summary>Two stated points at one speed and angle are one run.</summary>
     private static void OneRunPerPoint()
     {
         using var session = CfdRunPipelineTests.OpenDefault();
-        var step = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", session.Snapshot().SurfaceHash, 2).Draft, "4 m/s at 3 degrees, 45 cm deep, salt water at 15 C");
+        var step = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", session.Snapshot().SurfaceHash).Draft, "4 m/s and 4 m/s at 3 degrees, 45 cm deep, salt water at 15 C");
         Equal(2, step.Document!.Scenarios.Count, "the setup has two scenarios");
         Equal(1, StudioSolvePlan.From(session, step.Document).Points.Count, "and one run");
     }

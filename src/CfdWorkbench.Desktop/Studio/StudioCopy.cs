@@ -140,6 +140,12 @@ public static class StudioCopy
             : $"{label}: {state}. There is no result to use.";
     }
 
+    public static string SolvedPointChip(int index) => string.Create(CultureInfo.InvariantCulture, $"Point {index + 1}"); // COPY-1114
+    public static string SolvedPointNoFlow(string label) => $"{label}: no flow to show."; // COPY-1115
+
+    public static string HotspotStation(string station) => $"Station in the foil file: {station}"; // COPY-1116
+    public static string HotspotStaged(string command) => $"In the command line: {command}. Press Enter to run it."; // COPY-1117
+
     public static string SolveCancelled(string label) => $"{label}: cancelled. There is no result.";
     public static string SolveFailed(string label, string reason) => $"{label}: the simulation did not finish. {reason}";
     public static string SolveFlowNotRead(string reason) => $"The flow pictures could not be read: {reason}";

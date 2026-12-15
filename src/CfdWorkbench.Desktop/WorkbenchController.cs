@@ -489,6 +489,9 @@ public sealed class WorkbenchController : IDisposable
     /// The product default reads Solver setup's facts; checks inject a stub through the Run area.</summary>
     public CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrateFactory CfdSubstrateFactory { get; set; } = NewCfdSubstrateFactory();
 
+    /// <summary>Where a reopened foil's flow is looked for (FR-090): the folder the Run area and Studio stage their runs in.</summary>
+    public string FlowRunsRoot { get; set; } = CfdWorkbench.Analysis.CfdRun.LocalCfdRunSubstrateFactory.DefaultRunsRoot();
+
     /// <summary>Builds each new controller's factory: the production one. The Desktop test harness replaces it, so a check that forgets
     /// its stub cannot start a solve on this computer (CFD-TEST-REAL-SOLVER).</summary>
     internal static Func<CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrateFactory> NewCfdSubstrateFactory { get; set; } =
