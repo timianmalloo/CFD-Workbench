@@ -18,12 +18,14 @@ internal static class CfdRunVerb
         "Usage: cfd-workbench cfd-run emit <example|path.foil|path.cfdw.json> --backend openfoam|su2 --out <dir> [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
         "       cfd-workbench cfd-run status <path.cfdw.json> [--json]\n" +
         "       cfd-workbench cfd-run harvest <path.cfdw.json> --case <dir> --run-id <uuid> [--backend openfoam|su2] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
-        "       cfd-workbench cfd-run run <example|path.foil|path.cfdw.json> --out <path.cfdw.json> --runs <dir> [--distro <name>] [--mesher gmsh|cfmesh|snappy|structured] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
+        "       cfd-workbench cfd-run run <example|path.foil|path.cfdw.json> --out <path.cfdw.json> --runs <dir> [--distro <name>] [--mesher gmsh|cfmesh|snappy|structured] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--water salt|fresh] [--water-temp <C>] [--json]\n" +
+        "         --water, --water-temp: the water the case is solved in (salt water at 15 C unless stated); a temperature outside the ITTC table (0 to 50 C) is refused as ANA-INPUT-WATER\n" +
         "         --section: the 2D-section case (Ruling 317) of that station: the product .dat extruded one cell deep, a C-grid; labelled a 2D section case, never the wing\n" +
         "         grid study (run, --mesher structured only): [--vertical-chords <n>] [--far-cells <n>] [--core-cells <n>] [--tip-spacing <m>] [--beyond-tip-aspect <n>] [--beyond-tip-step <m>] | [--refine <r>]; each is part of the mesh hash\n" +
         "         [--cl-band <v>] [--cd-band <v>]: the Cl and Cd half-band caps the stop rule and the criterion use (defaults 1e-3, 2e-4)\n" +
         "         [--max-iterations <n>]: the SIMPLE iteration limit (default 2000); a run that reaches it is never labelled Converged\n" +
-        "         run: the product pipeline (CfdCasePipelineService + LocalCfdRunSubstrate) in the WSL2 distro (default " + LocalCfdRunSubstrate.DefaultDistro + "); the run record is saved in --out";
+        "         run: the product pipeline (CfdCasePipelineService + LocalCfdRunSubstrate) in the WSL2 distro (default " + LocalCfdRunSubstrate.DefaultDistro + "); the run record is saved in --out\n" +
+        "         --runs <dir>: the folder you name keeps every run; no run is trimmed there (retention applies only under the product runs root, which `studio cmd \"/solve confirm\"` uses)";
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken cancellation)
     {
@@ -55,6 +57,8 @@ internal static class CfdRunVerb
         StructuredGridStudy? study = null;
         double? clBand = null, cdBand = null;
         int? maxIterations = null;
+        double? waterTempC = null;
+        bool freshWater = false;
 
         for (int i = 3; i < args.Length; i++)
         {
@@ -70,6 +74,8 @@ internal static class CfdRunVerb
                 case "--distro": distro = args[++i]; break;
                 case "--mesher": mesherName = args[++i].ToLowerInvariant(); break;
                 case "--section": sectionName = args[++i]; break;
+                case "--water" when args[i + 1] is "salt" or "fresh": freshWater = args[++i] == "fresh"; break;
+                case "--water-temp" when double.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out double celsius): waterTempC = celsius; i++; break;
                 case "--alpha":
                     if (!double.TryParse(args[++i], NumberStyles.Float, CultureInfo.InvariantCulture, out alphaDeg))
                     { await output.WriteLineAsync("{\"code\":\"CFD-CASE-NONFINITE\"}"); return 2; }
@@ -104,6 +110,7 @@ internal static class CfdRunVerb
             return 2;
         }
 
+        var conditions = new WaterChoice(freshWater ? 0.0 : OperatingPoints.SaltSalinityGPerKg, waterTempC ?? OperatingPoints.DefaultTemperatureC);
         MeshGenerator? mesher = mesherName switch { "gmsh" => MeshGenerator.Gmsh, "cfmesh" => MeshGenerator.CfMesh, "snappy" => MeshGenerator.SnappyHexMesh, "structured" => MeshGenerator.Structured, _ => null };
         if (mesher is null)
         {
@@ -127,12 +134,12 @@ internal static class CfdRunVerb
             if (sub == "run")
             {
                 if (string.IsNullOrWhiteSpace(outDir) || string.IsNullOrWhiteSpace(runsRoot)) { await output.WriteLineAsync(Usage); return 2; }
-                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, sectionName, alphaDeg, speedMs, verticalChords, study, clBand, cdBand, maxIterations, output, cancellation);
+                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, sectionName, alphaDeg, speedMs, conditions, verticalChords, study, clBand, cdBand, maxIterations, output, cancellation);
             }
             if (sub == "emit")
             {
                 if (string.IsNullOrWhiteSpace(outDir)) { await output.WriteLineAsync(Usage); return 2; }
-                return await EmitAsync(input, backend, outDir, sectionName, alphaDeg, speedMs, output, cancellation);
+                return await EmitAsync(input, backend, outDir, sectionName, alphaDeg, speedMs, conditions, output, cancellation);
             }
 
             if (string.IsNullOrWhiteSpace(caseDir) || string.IsNullOrWhiteSpace(runId))
@@ -140,7 +147,7 @@ internal static class CfdRunVerb
                 await output.WriteLineAsync(Usage);
                 return 2;
             }
-            return await HarvestAsync(input, backend, caseDir, runId, alphaDeg, speedMs, output, cancellation);
+            return await HarvestAsync(input, backend, caseDir, runId, alphaDeg, speedMs, conditions, output, cancellation);
         }
         catch (OperationCanceledException) { await output.WriteLineAsync("{\"code\":\"DOC-CANCELLED\"}"); return 130; }
         catch (ContractError error)
@@ -159,11 +166,12 @@ internal static class CfdRunVerb
         string? sectionName,
         double alphaDeg,
         double speedMs,
+        WaterChoice water,
         TextWriter output,
         CancellationToken cancellation)
     {
         using var session = await Cli.OpenAsync(input, cancellation);
-        var model = sectionName is null ? BuildModelFromSession(session, backend, alphaDeg, speedMs) : BuildSectionModel(session, sectionName, alphaDeg, speedMs);
+        var model = sectionName is null ? BuildModelFromSession(session, backend, alphaDeg, speedMs, water) : BuildSectionModel(session, sectionName, alphaDeg, speedMs, water);
         var files = backend == CfdBackendKind.OpenFoamEsi
             ? OpenFoamCaseEmitter.EmitCaseFiles(model)
             : Su2CaseEmitter.EmitConfigFiles(model);
@@ -231,11 +239,12 @@ internal static class CfdRunVerb
         string runId,
         double alphaDeg,
         double speedMs,
+        WaterChoice water,
         TextWriter output,
         CancellationToken cancellation)
     {
         using var session = await Cli.OpenAsync(input, cancellation);
-        var model = BuildModelFromSession(session, backend, alphaDeg, speedMs);
+        var model = BuildModelFromSession(session, backend, alphaDeg, speedMs, water);
         string meshHash = model.ComputeMeshHash();
         string runKey = model.ComputeCaseKey();
         string caseModelHash = model.ComputeCaseModelHash();
@@ -272,17 +281,21 @@ internal static class CfdRunVerb
         return 0;
     }
 
-    /// <summary>The CLI's operating point and water: sea water at the product default temperature, h_ref 0.5 m.</summary>
-    private static (OperatingPoint Op, WaterRecord Water) Conditions(double alphaDeg, double speedMs) =>
-        (OperatingPoints.Custom(speedMs, alphaDeg, hRef: 0.5), WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg));
+    /// <summary>The water a run states: its salinity (salt or fresh) and temperature, which <see cref="WaterTable"/> looks up and refuses out of range.</summary>
+    private readonly record struct WaterChoice(double SalinityGPerKg, double TemperatureC);
+
+    /// <summary>The CLI's operating point and water: sea water at the product default temperature unless stated, h_ref 0.5 m.</summary>
+    private static (OperatingPoint Op, WaterRecord Water) Conditions(double alphaDeg, double speedMs, WaterChoice water) =>
+        (OperatingPoints.Custom(speedMs, alphaDeg, hRef: 0.5), WaterTable.At(water.TemperatureC, water.SalinityGPerKg));
 
     private static TypedCaseModel BuildModelFromSession(
         AuthoringSession session,
         CfdBackendKind backend,
         double alphaDeg,
-        double speedMs)
+        double speedMs,
+        WaterChoice choice)
     {
-        var (op, water) = Conditions(alphaDeg, speedMs);
+        var (op, water) = Conditions(alphaDeg, speedMs, choice);
         return CfdCaseModels.Wing(session, backend, op, water);
     }
 
@@ -301,20 +314,20 @@ internal static class CfdRunVerb
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int v) && v > 0 ? v : null;
 
     /// <summary>The run's case (<see cref="CfdCaseModels.WingRun"/>) on the named mesher's mesh, and the STL it stages.</summary>
-    private static (TypedCaseModel Model, StlExportResult Stl) BuildRunModel(AuthoringSession session, double alphaDeg, double speedMs, MeshGenerator mesher)
+    private static (TypedCaseModel Model, StlExportResult Stl) BuildRunModel(AuthoringSession session, double alphaDeg, double speedMs, MeshGenerator mesher, WaterChoice choice)
     {
         var stl = CfdCasePipelineService.BuildWingStl(session);
-        var (op, water) = Conditions(alphaDeg, speedMs);
+        var (op, water) = Conditions(alphaDeg, speedMs, choice);
         return (CfdCaseModels.WingRun(session, op, water, mesher == MeshGenerator.Structured ? null : ValidCaseMesh with { Mesher = mesher }), stl);
     }
 
     /// <summary>The 2D-section case (Ruling 317) of the named station, built by <see cref="CfdCaseModels.Section"/>.</summary>
-    private static TypedCaseModel BuildSectionModel(AuthoringSession session, string stationName, double alphaDeg, double speedMs)
+    private static TypedCaseModel BuildSectionModel(AuthoringSession session, string stationName, double alphaDeg, double speedMs, WaterChoice choice)
     {
         var etas = session.InspectAccepted().Authored.Assignments.Select(a => a.Eta).ToArray();
         int station = StationNames.Resolve(stationName, etas)
             ?? throw new ContractError("CFD-CASE-SECTION", $"--section {stationName} is not a station of this foil; the stations are {string.Join(", ", StationNames.Choices(etas))}.");
-        var (op, water) = Conditions(alphaDeg, speedMs);
+        var (op, water) = Conditions(alphaDeg, speedMs, choice);
         return CfdCaseModels.Section(session, station, op, water);
     }
 
@@ -328,6 +341,7 @@ internal static class CfdRunVerb
         string? sectionName,
         double alphaDeg,
         double speedMs,
+        WaterChoice water,
         double? verticalChords,
         StructuredGridStudy? study,
         double? clBand,
@@ -337,7 +351,7 @@ internal static class CfdRunVerb
         CancellationToken cancellation)
     {
         using var session = await Cli.OpenAsync(input, cancellation);
-        var (model, stl) = sectionName is null ? BuildRunModel(session, alphaDeg, speedMs, mesher) : (BuildSectionModel(session, sectionName, alphaDeg, speedMs), (StlExportResult?)null);
+        var (model, stl) = sectionName is null ? BuildRunModel(session, alphaDeg, speedMs, mesher, water) : (BuildSectionModel(session, sectionName, alphaDeg, speedMs, water), (StlExportResult?)null);
         if (study is not null) model = model with { Mesh = model.EffectiveMesh with { Study = study } };
         if (verticalChords is { } vertical) model = model with { Domain = model.EffectiveDomain with { VerticalChords = vertical } };
         if (clBand is { } cl) model = model with { ClHalfBandCap = cl };

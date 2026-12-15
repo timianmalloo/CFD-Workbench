@@ -1,0 +1,278 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using CfdWorkbench.Analysis;
+using CfdWorkbench.Analysis.CfdRun;
+using CfdWorkbench.Analysis.Studio;
+using CfdWorkbench.Cli;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Tests.Shared;
+
+/// <summary>
+/// T2b (Ruling 333 change 2): <c>studio cmd --exec "/solve confirm ..."</c> runs the plan Studio builds through
+/// <see cref="StudioPlanRunner"/> and writes each converged run's flow bundle through <see cref="StudioFlowStore"/>. Every check solves on a
+/// stub substrate in a temporary runs root: nothing here starts a solver or touches the product runs root.
+/// </summary>
+internal static class StudioSolveCliTests
+{
+    public static async Task<int> RunAsync()
+    {
+        int failures = 0;
+        failures += await RunOne("StudioSolveCli_ConfirmRunsStubbedPlan_PrintsProgress_WritesBundleThroughT1", CheckConfirmAsync);
+        failures += await RunOne("StudioSolveCli_BatchPrepareThenConfirm_RunsWhatWasSetUp_ThreePointsWriteThreeBundles", CheckBatchAndMultiPointAsync);
+        failures += await RunOne("StudioSolveCli_SpeedPolicy_PlainExperimentNoteAndRefusalsByName", CheckSpeedPolicyAsync);
+        failures += await RunOne("StudioSolveCli_ProductRunsRoot_RetentionNotePrinted_NamedRunsFolderNeverTrimmed", CheckRetentionAsync);
+        failures += await RunOne("StudioSolveCli_Water_FreshAtTwentyReachesTheRunRecord_OutOfRangeRefusedByName", CheckWaterAsync);
+        failures += await RunOne("CfdRunCli_Water_ChangesTheCaseHash_OutOfRangeRefusedByName", CheckCfdRunWaterAsync);
+        failures += await RunOne("StudioSolveCli_OneRunner_NoSecondPipelineNoSecondBundleWriter", CheckOneRunner);
+        return failures;
+    }
+
+    private static async Task<int> RunOne(string name, Func<Task> check)
+    {
+        try
+        {
+            await check();
+            Console.WriteLine("PASS " + name);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"FAIL {name} {ex.GetType().Name}: {ex.Message}");
+            return 1;
+        }
+        finally { StudioSolveConsole.SubstrateFactory = null; }
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+
+    /// <summary>A stub solver in a folder of the check's own, whose converged run leaves the solver's surface fields a flow can be read from.</summary>
+    private static async Task<(StubFactory Factory, string Root)> StubAsync(string? retentionNote = null)
+    {
+        string root = TestTemp.NewDirectory("studio-solve-cli-");
+        using var open = await Cli.OpenAsync("example", CancellationToken.None);
+        double halfSpan = Placement.TipOf(open.Snapshot().Source).HalfSpanMeters;
+        var solver = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnSolveOutputs = dir => WriteFlow(dir, halfSpan) };
+        var factory = new StubFactory(solver, retentionNote);
+        StudioSolveConsole.SubstrateFactory = factory;
+        return (factory, root);
+    }
+
+    private static async Task<(int Exit, string Text)> CommandAsync(string exec, params string[] more)
+    {
+        var output = new StringWriter();
+        int exit = await Cli.RunAsync(["studio", "cmd", "example", "--exec", exec, .. more], output);
+        return (exit, output.ToString());
+    }
+
+    private static string[] Bundles(string root) => Directory.GetFiles(root, "*" + FlowArtifactExtractor.BundleExtension, SearchOption.AllDirectories);
+
+    private static async Task CheckConfirmAsync()
+    {
+        var (factory, root) = await StubAsync();
+        var (exit, text) = await CommandAsync("/solve confirm --points 15kn@3deg --depth 45cm");
+        Require(exit == 0, $"the solve exits 0 ({exit}): {text}");
+        Require(!text.Contains("queued", StringComparison.OrdinalIgnoreCase), "the console no longer says the run is queued: " + text);
+        Require(factory.CreateCalls == 1, $"one substrate was made ({factory.CreateCalls})");
+        Require(text.Contains("Point 1 of 1: 15 kn at 3.0 deg", StringComparison.Ordinal), "the point is named: " + text);
+        Require(text.Contains("Solve ended: 1 of 1 point converged.", StringComparison.Ordinal), "the plan's end is said: " + text);
+        var files = Bundles(root);
+        Require(files.Length == 1, $"one flow bundle was written ({files.Length})");
+        Require(Path.GetFileName(Path.GetDirectoryName(files[0])) == StudioFlowStore.FolderName && text.Contains(files[0], StringComparison.Ordinal),
+            "the bundle is in the run's flow folder, and its path is printed: " + text);
+        var flow = FlowArtifactExtractor.ReadBundle(files[0]);
+        Require(Math.Abs(flow.Provenance.SpeedMps - 15 * CfdWorkbench.Core.DisciplinePresets.KnotsToMps) < 1e-9 && flow.Provenance.AlphaDeg == 3, "the bundle is of the stated point");
+        Require(text.Contains("Converged", StringComparison.Ordinal) || text.Contains("Not converged", StringComparison.Ordinal), "the outcome is printed: " + text);
+    }
+
+    private static async Task CheckBatchAndMultiPointAsync()
+    {
+        var (_, root) = await StubAsync();
+        var (exit, text) = await CommandAsync("/solve --points 15kn@3deg,18kn@4deg,20kn@2deg --depth 45cm\n/solve confirm");
+        Require(exit == 0, $"the batch exits 0 ({exit}): {text}");
+        Require(text.Contains("Simulation setup ready: 3 points.", StringComparison.Ordinal), "the prepare step says what is set up: " + text);
+        foreach (string label in new[] { "Point 1 of 3: 15 kn at 3.0 deg", "Point 2 of 3: 18 kn at 4.0 deg", "Point 3 of 3: 20 kn at 2.0 deg" })
+            Require(text.Contains(label, StringComparison.Ordinal), "missing " + label + ": " + text);
+        Require(Bundles(root).Length == 3, $"three flow bundles were written ({Bundles(root).Length})");
+
+        // Alone, a confirm has no points to run: it asks for them and starts nothing.
+        var (factory2, root2) = await StubAsync();
+        var (exit2, text2) = await CommandAsync("/solve confirm");
+        Require(exit2 == 2 && text2.Contains("STU-SIMREQ-INCOMPLETE", StringComparison.Ordinal) && factory2.CreateCalls == 0 && Bundles(root2).Length == 0,
+            $"a confirm with no setup asks and runs nothing ({exit2}): {text2}");
+    }
+
+    private static async Task CheckSpeedPolicyAsync()
+    {
+        var (factory, root) = await StubAsync();
+        // Above 25 knots: refused by name, with the flag named, and nothing started.
+        var (exit, text) = await CommandAsync("/solve confirm --points 28kn@3deg");
+        Require(exit == 2 && text.Contains(StudioSolvePlan.SpeedCode, StringComparison.Ordinal) && text.Contains(StudioSolvePlan.ExperimentCommand, StringComparison.Ordinal),
+            $"28 kn without the flag is refused by name ({exit}): {text}");
+        // Beyond the range either way: refused by name even with the flag.
+        foreach (string speed in new[] { "5kn", "31kn" })
+        {
+            (exit, text) = await CommandAsync($"/solve confirm --experiment --points {speed}@3deg");
+            Require(exit == 2 && text.Contains(StudioSolvePlan.SpeedCode, StringComparison.Ordinal), $"{speed} is refused by name ({exit}): {text}");
+        }
+        Require(factory.CreateCalls == 0 && Bundles(root).Length == 0, "a refused speed starts no solver");
+
+        // With the flag: the call-out is printed before the first point starts.
+        (exit, text) = await CommandAsync("/solve confirm --experiment --points 28kn@3deg --depth 45cm");
+        int callOut = text.IndexOf("Experiment: above 25 knots", StringComparison.Ordinal), firstPoint = text.IndexOf("Point 1 of 1", StringComparison.Ordinal);
+        Require(exit == 0 && callOut >= 0 && callOut < firstPoint, $"the experiment call-out comes before the run ({exit}): {text}");
+        Require(Bundles(root).Length == 1, "the experiment ran and wrote its bundle");
+
+        // Below 8 knots: it runs, with the note that accuracy there is not a product target.
+        (exit, text) = await CommandAsync("/solve confirm --points 7kn@3deg --depth 45cm");
+        Require(exit == 0 && text.Contains("Accuracy below 8 knots is not a product target", StringComparison.Ordinal), $"7 kn runs with the note ({exit}): {text}");
+        // 25 knots and 15 knots: plain, with no call-out.
+        (exit, text) = await CommandAsync("/solve confirm --points 25kn@3deg --depth 45cm");
+        Require(exit == 0 && !text.Contains("Experiment:", StringComparison.Ordinal), $"25 kn is plain ({exit}): {text}");
+    }
+
+    private static async Task CheckRetentionAsync()
+    {
+        var (_, _) = await StubAsync(retentionNote: "Freed 4.0 GB of disk space by removing the meshes and fields of 2 earlier runs.");
+        var (exit, text) = await CommandAsync("/solve confirm --points 15kn@3deg --depth 45cm");
+        int note = text.IndexOf("Freed 4.0 GB", StringComparison.Ordinal);
+        Require(exit == 0 && note >= 0 && note < text.IndexOf("Point 1 of 1", StringComparison.Ordinal), $"the factory's retention note is printed before the run ({exit}): {text}");
+
+        // With no factory given, /solve makes the product's own: it stages under the product runs root, whose creation applies the retention rule.
+        string source = File.ReadAllText(Path.Combine(SourceRoot(), "CfdWorkbench.Cli", "StudioSolveConsole.cs"));
+        Require(source.Contains("new LocalCfdRunSubstrateFactory()", StringComparison.Ordinal), "the console default is the product's substrate factory with its own runs root");
+
+        // `cfd-run run --runs <folder>` leaves the folder to the user, and its help says so.
+        var help = new StringWriter();
+        await Cli.RunAsync(["cfd-run", "bogus"], help);
+        Require(help.ToString().Contains("no run is trimmed there", StringComparison.Ordinal), "the cfd-run help says a named runs folder is never trimmed");
+        string verb = File.ReadAllText(Path.Combine(SourceRoot(), "CfdWorkbench.Cli", "CfdRunVerb.cs"));
+        Require(!verb.Contains("CfdRunRetention", StringComparison.Ordinal) && !verb.Contains("LocalCfdRunSubstrateFactory", StringComparison.Ordinal),
+            "cfd-run run never applies retention: its folder is the user's");
+    }
+
+    private static async Task CheckWaterAsync()
+    {
+        var (_, _) = await StubAsync();
+        string project = Path.Combine(TestTemp.NewDirectory("studio-solve-water-"), "water.cfdw.json");
+        var (exit, text) = await CommandAsync("/solve confirm --points 15kn@3deg --depth 45cm --water fresh --water-temp 20", "--out", project);
+        Require(exit == 0, $"a fresh water solve exits 0 ({exit}): {text}");
+        using (var saved = await Cli.OpenAsync(project, CancellationToken.None))
+        {
+            var run = saved.ReadCfdLedger().Runs.Single().Run;
+            Require(run.Water == WaterTable.At(20, 0), $"the run record holds fresh water at 20 C ({run.Water.TemperatureC} C, {run.Water.SalinityGPerKg} g/kg)");
+            Require(run.Water != WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg), "it is not the old 15 C salt water");
+        }
+
+        // Without the flags it is the salt water at 15 C the run command has always used.
+        (_, _) = await StubAsync();
+        string plain = Path.Combine(TestTemp.NewDirectory("studio-solve-water-"), "plain.cfdw.json");
+        (exit, text) = await CommandAsync("/solve confirm --points 15kn@3deg --depth 45cm", "--out", plain);
+        using (var saved = await Cli.OpenAsync(plain, CancellationToken.None))
+            Require(exit == 0 && saved.ReadCfdLedger().Runs.Single().Run.Water == WaterTable.At(15, OperatingPoints.SaltSalinityGPerKg), "the default water is salt at 15 C");
+
+        var (factory, root) = await StubAsync();
+        (exit, text) = await CommandAsync("/solve confirm --points 15kn@3deg --depth 45cm --water-temp 60");
+        Require(exit == 2 && text.Contains("STU-SIMREQ-BOUNDS", StringComparison.Ordinal) && factory.CreateCalls == 0 && Bundles(root).Length == 0,
+            $"60 C is refused by name before anything runs ({exit}): {text}");
+        (exit, text) = await CommandAsync("/solve confirm --points 15kn@3deg --water brackish");
+        Require(exit == 2 && text.Contains("--water must be salt or fresh", StringComparison.Ordinal), $"an unknown water is refused ({exit}): {text}");
+        foreach (string bad in new[] { "--depth deep", "--depth 0cm", "--water-temp warm", "--water-temp" })
+        {
+            (exit, text) = await CommandAsync("/solve confirm --points 15kn@3deg " + bad);
+            Require(exit == 2 && factory.CreateCalls == 0, $"'{bad}' is refused and starts nothing ({exit}): {text}");
+        }
+
+        // These flags are the command line's: Studio's own parser refuses them as unknown, so its window never ignores them silently.
+        foreach (string flag in new[] { "--water fresh", "--water-temp 20", "--depth 45cm" })
+            Require(!CfdWorkbench.Core.Studio.StudioSlashCommandParser.Parse("/solve " + flag).IsValid, $"Studio's parser does not take {flag}");
+    }
+
+    private static async Task CheckCfdRunWaterAsync()
+    {
+        string keys(string text) => JsonDocument.Parse(text).RootElement.GetProperty("runKey").GetString()!;
+        string work = TestTemp.NewDirectory("cfd-run-water-");
+        async Task<(int, string)> Emit(string name, params string[] water)
+        {
+            var output = new StringWriter();
+            int exit = await Cli.RunAsync(["cfd-run", "emit", "example", "--backend", "openfoam", "--out", Path.Combine(work, name), "--json", .. water], output);
+            return (exit, output.ToString());
+        }
+        var (e0, plain) = await Emit("plain");
+        var (e1, fresh) = await Emit("fresh", "--water", "fresh", "--water-temp", "20");
+        var (e2, salt15) = await Emit("salt15", "--water", "salt", "--water-temp", "15");
+        Require(e0 == 0 && e1 == 0 && e2 == 0, $"the emits succeed ({e0}, {e1}, {e2}): {plain}{fresh}{salt15}");
+        Require(keys(plain) == keys(salt15) && keys(plain) != keys(fresh), "fresh water at 20 C is another case; salt at 15 C is the default case");
+        var (e3, tooWarm) = await Emit("warm", "--water-temp", "60");
+        Require(e3 == 2 && tooWarm.Contains("ANA-INPUT-WATER", StringComparison.Ordinal), $"60 C is refused by name ({e3}): {tooWarm}");
+        string verb = File.ReadAllText(Path.Combine(SourceRoot(), "CfdWorkbench.Cli", "CfdRunVerb.cs"));
+        Require(verb.Contains("--water salt|fresh", StringComparison.Ordinal) && verb.Contains("[--water-temp <C>]", StringComparison.Ordinal), "cfd-run run documents the water options");
+    }
+
+    /// <summary>One runner, one writer: <c>/solve</c> on the command line calls <see cref="StudioPlanRunner"/> and builds no pipeline of its own, and only the
+    /// runner writes a flow bundle.</summary>
+    private static Task CheckOneRunner()
+    {
+        string src = SourceRoot();
+        string console = File.ReadAllText(Path.Combine(src, "CfdWorkbench.Cli", "StudioSolveConsole.cs"));
+        Require(console.Contains("StudioPlanRunner.RunAsync(", StringComparison.Ordinal), "the console calls the plan runner");
+        Require(!console.Contains("CfdCasePipelineService(", StringComparison.Ordinal) && !console.Contains("SolvePointAsync", StringComparison.Ordinal) &&
+            !console.Contains("ExtractAndWrite", StringComparison.Ordinal) && !console.Contains("WriteBundle", StringComparison.Ordinal),
+            "the console builds no pipeline, solves no point itself and writes no bundle");
+        Require(!File.ReadAllText(Path.Combine(src, "CfdWorkbench.Cli", "StudioVerb.cs")).Contains("CfdCasePipelineService", StringComparison.Ordinal), "StudioVerb has no pipeline of its own");
+
+        // Across the product: one call site of the runner's loop per surface (Studio's window and this one), and one writer of a flow bundle.
+        string[] code = Directory.GetFiles(src, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal)).ToArray();
+        string[] Calling(string text) => code.Where(f => File.ReadAllText(f).Contains(text, StringComparison.Ordinal)).Select(Path.GetFileName).Order().ToArray()!;
+        var runners = Calling("StudioPlanRunner.RunAsync(");
+        Require(runners.SequenceEqual(["StudioSolveConsole.cs", "StudioWorkspaceView.axaml.cs"]), "the plan runner is called from Studio and the command line only: " + string.Join(", ", runners));
+        var writers = Calling("StudioFlowStore.ExtractAndWrite(");
+        Require(writers.SequenceEqual(["StudioPlanRunner.cs"]), "only the runner writes a flow bundle: " + string.Join(", ", writers));
+        var bundleWriters = Calling("FlowArtifactExtractor.WriteBundle(");
+        Require(bundleWriters.SequenceEqual(["StudioPlanRunner.cs"]), "no second bundle writer: " + string.Join(", ", bundleWriters));
+        return Task.CompletedTask;
+    }
+
+    /// <summary>The repo's <c>src</c> folder: the harness runs from the repo root (AGENTS.md); a test of the source says so when it cannot find it.</summary>
+    private static string SourceRoot()
+    {
+        string dir = Path.Combine(Directory.GetCurrentDirectory(), "src");
+        return Directory.Exists(dir) ? dir : throw new InvalidOperationException("run the harness from the repo root: " + dir);
+    }
+
+    /// <summary>The solver's surface fields on a flat elliptic-section wing of the open foil's span: enough to read a flow from.</summary>
+    private static void WriteFlow(string caseDirectory, double halfSpan)
+    {
+        const double q = 0.5 * 7.717 * 7.717, chord = 0.12;
+        var p = new StringBuilder("# p POINT_DATA\n# x y z p\n");
+        var shear = new StringBuilder("# wallShearStress POINT_DATA\n# x y z wallShearStress_x wallShearStress_y wallShearStress_z\n");
+        for (int s = 0; s <= 40; s++)
+            for (int c = 0; c <= 30; c++)
+                foreach (int side in new[] { 1, -1 })
+                {
+                    double xc = 0.5 * (1 - Math.Cos(Math.PI * c / 30.0)), z = side * 0.12 * chord * Math.Sqrt(xc * (1 - xc));
+                    string at = string.Create(CultureInfo.InvariantCulture, $"{xc * chord:0.########} {halfSpan * s / 40.0:0.########} {z:0.########} ");
+                    p.Append(at).Append((-side * 0.5 * q * (1 - xc)).ToString("0.######", CultureInfo.InvariantCulture)).Append('\n');
+                    shear.Append(at).Append((-0.004 * q).ToString("0.######", CultureInfo.InvariantCulture)).Append(" 0 0\n");
+                }
+        string folder = Directory.CreateDirectory(Path.Combine(caseDirectory, "postProcessing", "wingSurface", "500")).FullName;
+        File.WriteAllText(Path.Combine(folder, "p_wing.raw"), p.ToString());
+        File.WriteAllText(Path.Combine(folder, "wallShearStress_wing.raw"), shear.ToString());
+    }
+
+    /// <summary>Hands out one stub substrate, and says what the product factory says after a retention pass.</summary>
+    private sealed class StubFactory(ICfdRunSubstrate substrate, string? retentionNote) : ICfdRunSubstrateFactory
+    {
+        public int CreateCalls { get; private set; }
+        public CfdSubstrateRefusal? Qualify() => null;
+        public CfdSubstrateChoice Create()
+        {
+            CreateCalls++;
+            return new CfdSubstrateChoice(substrate, "stub-distro", null, retentionNote);
+        }
+    }
+}

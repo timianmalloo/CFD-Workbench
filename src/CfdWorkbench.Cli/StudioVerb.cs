@@ -80,7 +80,7 @@ public static class StudioVerb
 
         if (batchLines.Count == 1)
         {
-            var singleParsed = StudioSlashCommandParser.Parse(batchLines[0]);
+            var singleParsed = StudioSolveConsole.Parse(batchLines[0], out _);
             if (!singleParsed.IsValid || singleParsed.Command is null)
             {
                 if (json) await Cli.WriteAsync(output, new { schemaVersion = 1, succeeded = false, code = singleParsed.ErrorCode, message = singleParsed.ErrorMessage }).ConfigureAwait(false);
@@ -102,6 +102,10 @@ public static class StudioVerb
             var plainReceipts = new List<string>(batchLines.Count);
             bool anyMutated = false;
             StudioCommandOutcome? lastOutcome = null;
+            var solveConsole = new StudioSolveConsole();
+            var solveReports = new List<object>();
+            string? retentionNote = null;
+            bool solveFell = false;
             string? surfaceHash = null;
             string? acceptedId = null;
 
@@ -110,7 +114,7 @@ public static class StudioVerb
                 cancellation.ThrowIfCancellationRequested();
                 string rawCmd = batchLines[stepIdx];
                 var stepClock = Stopwatch.StartNew();
-                var parsedCmd = StudioSlashCommandParser.Parse(rawCmd);
+                var parsedCmd = StudioSolveConsole.Parse(rawCmd, out var solveOptions);
                 if (!parsedCmd.IsValid || parsedCmd.Command is null)
                 {
                     stepClock.Stop();
@@ -158,7 +162,17 @@ public static class StudioVerb
                     return 2;
                 }
 
-                var outcome = StudioEditExecutor.ExecuteCommand(session, parsedCmd.Command);
+                StudioCommandOutcome outcome;
+                if (parsedCmd.Command is StudioSlashCommand.Solve solveCommand)
+                {
+                    // /solve is the plan Studio builds, run by the runner Studio uses (StudioSolveConsole); the executor only parses it.
+                    var solved = await solveConsole.RunAsync(session, solveCommand, solveOptions, output, print: !json, cancellation).ConfigureAwait(false);
+                    outcome = solved.Outcome;
+                    if (solved.Report is not null) solveReports.Add(solved.Report);
+                    retentionNote ??= solved.RetentionNote;
+                    solveFell |= !solved.AllConverged && outcome.Succeeded;
+                }
+                else outcome = StudioEditExecutor.ExecuteCommand(session, parsedCmd.Command);
                 stepClock.Stop();
                 lastOutcome = outcome;
 
@@ -319,6 +333,8 @@ public static class StudioVerb
                         requestedLens = finalOutcome.RequestedLens,
                         requestedSliceEta = finalOutcome.RequestedSliceEta,
                         requestedFlowField = finalOutcome.RequestedFlowField,
+                        solve = solveReports.Count == 0 ? null : solveReports,
+                        retentionNote,
                         executedCount = stepResults.Count,
                         totalCount = batchLines.Count,
                         results = stepResults
@@ -337,7 +353,9 @@ public static class StudioVerb
                         surfaceHash,
                         requestedLens = finalOutcome.RequestedLens,
                         requestedSliceEta = finalOutcome.RequestedSliceEta,
-                        requestedFlowField = finalOutcome.RequestedFlowField
+                        requestedFlowField = finalOutcome.RequestedFlowField,
+                        solve = solveReports.Count == 0 ? null : solveReports,
+                        retentionNote
                     }).ConfigureAwait(false);
                 }
             }
@@ -347,7 +365,8 @@ public static class StudioVerb
                     await output.WriteLineAsync(line).ConfigureAwait(false);
             }
 
-            return 0;
+            // A solve in which a point did not converge ends as `cfd-run run` does for a run that did not complete (exit 6).
+            return solveFell ? 6 : 0;
         }
         catch (OperationCanceledException) { await output.WriteLineAsync("{\"code\":\"DOC-CANCELLED\"}").ConfigureAwait(false); return 130; }
         catch (ContractError error)
