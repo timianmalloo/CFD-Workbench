@@ -105,7 +105,7 @@ public static class StudioCopy
     public const string YPlusBandsLegend = "y+ bands: <1 | 1\u20135 | 5\u201330 | 30\u2013300 | >300";
 
     // A verdict's next action is staged, never run (US-8a)
-    public const string VerdictActionStage = "Use"; // COPY-1106
+    public const string VerdictActionStage = "Insert"; // COPY-1106
     public const string VerdictActionStageTip = "Puts the command in the command line. Press Enter to run it."; // COPY-1107
     public static string VerdictActionStageName(string command) => $"Put {command} in the command line"; // COPY-1108
 
@@ -139,6 +139,11 @@ public static class StudioCopy
             ? string.Create(CultureInfo.InvariantCulture, $"{label}: lift coefficient {sums.ClWindowMean:0.0000}, drag coefficient {sums.CdWindowMean:0.00000}. {converged}. {RunCopy.WingCaseLabel}")
             : $"{label}: {state}. There is no result to use.";
     }
+
+    public static string ShownPoint(double knots, double alphaDeg, string runId, int others, bool experiment) =>
+        string.Create(CultureInfo.InvariantCulture, $"Shown: {knots:0.#} knots at {alphaDeg:0.0#}°, run {runId[..Math.Min(8, runId.Length)]}.") // COPY-1118
+        + (experiment ? " This point is an experiment above 25 knots." : "") // COPY-1120
+        + (others > 0 ? string.Create(CultureInfo.InvariantCulture, $" {others} other point{(others == 1 ? "" : "s")} of this setup {(others == 1 ? "has a result" : "have results")} not shown.") : ""); // COPY-1119
 
     public static string SolvedPointChip(int index) => string.Create(CultureInfo.InvariantCulture, $"Point {index + 1}"); // COPY-1114
     public static string SolvedPointNoFlow(string label) => $"{label}: no flow to show."; // COPY-1115

@@ -554,6 +554,11 @@
                               IsChecked="True"
                               Content="2g Deflection Ghost" />
                 <!-- The solved points of a multi-point setup: each chip shows that point's flow (item 7) -->
+                <TextBlock x:Name="ShownPointText"
+                           Classes="caption"
+                           VerticalAlignment="Center"
+                           TextWrapping="Wrap"
+                           IsVisible="False" />
                 <StackPanel x:Name="SolvedPointsPanel"
                             Orientation="Horizontal"
                             Spacing="{StaticResource StackGap1}"

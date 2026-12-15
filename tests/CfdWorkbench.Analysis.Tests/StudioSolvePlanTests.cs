@@ -21,9 +21,25 @@ internal static class StudioSolvePlanTests
         check("Studio_SolvePlan_TwoScenariosAtOnePoint_AreOneRun", OneRunPerPoint);
         check("Studio_SolvePlan_SpeedPolicy_RefusedByName_OnTheShownKnots", SpeedPolicy);
         check("Studio_SimReqGrill_StatedPoints_UpToThree_NoInventedPoints", StatedPoints);
+        check("Studio_SimReqGrill_SpeedStatedWhenThreeAreFull_IsAskedAbout_NeverDropped", FullThenOneMore);
     }
 
     /// <summary>Item 6: the designer states up to 3 speeds and trims; Studio solves those and no point it made up.</summary>
+    /// <summary>Ruling 336 (3): a speed stated when three points are full is asked about (COPY-1111), never dropped silently.</summary>
+    private static void FullThenOneMore()
+    {
+        using var session = CfdRunPipelineTests.OpenDefault();
+        string hash = session.Snapshot().SurfaceHash;
+        var three = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash).Draft, "15, 20 and 25 kn at 3 degrees, 45 cm deep, salt water at 15 C");
+        Must(three.Ready, "three speeds settle the setup: " + three.NextQuestion);
+        var more = StudioOrchestrator.AnswerSimReq(three.Draft, "22 kn");
+        Must(more is { Ready: false, MissingSlot: "speed" } && more.NextQuestion!.Contains("up to 3 points", StringComparison.Ordinal),
+            $"the fourth speed is asked about: ready={more.Ready}, {more.NextQuestion}, {string.Join(",", more.Draft.Speeds.Select(s => s.Format()))}");
+        Equal("15 kn,20 kn,25 kn,22 kn", string.Join(",", more.Draft.Speeds.Select(s => s.Format())), "no stated speed is dropped");
+        var chosen = StudioOrchestrator.AnswerSimReq(more.Draft, "15, 20 and 22 kn");
+        Must(chosen.Ready && chosen.Document!.Scenarios.Count == 3, "the three named are solved: " + chosen.NextQuestion);
+    }
+
     private static void StatedPoints()
     {
         using var session = CfdRunPipelineTests.OpenDefault();

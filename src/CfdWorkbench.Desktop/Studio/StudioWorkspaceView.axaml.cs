@@ -318,6 +318,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         {
             flowRestoredFor = controller.ActiveSession;
             solvedPoints = [];
+            shownPointNote = null;
             ShowSolvedPoints();
             _ = RestoreFlowAsync(controller.ActiveSession, surfaceHash);
         }
@@ -2917,7 +2918,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     // ---------------------------------------------------------------- Envelope.Studio persistence
 
     private void PersistTurnToEnvelope(string kind, string body, string receipt, double wallTimeMs, bool mutatedGeometry,
-        StudioSolvePlan? solved = null, string? runId = null, IReadOnlyList<StudioProofGateFact>? gates = null)
+        StudioSolvePlan? solved = null, string? runId = null, IReadOnlyList<StudioProofGateFact>? gates = null, string? simReqId = null)
     {
         if (controller?.Inspection is null) return;
         try
@@ -2938,7 +2939,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                 surfaceHash: solved?.SurfaceHash ?? snap.SurfaceHash,
                 receiptSummary: persistedSummary,
                 wallTimeMs: wallTimeMs,
-                runId: runId);
+                runId: runId,
+                simReqId: simReqId);
 
             var turns = (existing?.Turns ?? []).ToList();
             turns.Add(turn);
@@ -3026,16 +3028,17 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
     }
 
-    private void PersistSimReqVersion(SimReqDocument doc, bool confirmed)
+    /// <summary>Stores a setup version and returns its id, or null when none was stored.</summary>
+    private string? PersistSimReqVersion(SimReqDocument doc, bool confirmed)
     {
-        if (controller?.Inspection is null) return;
+        if (controller?.Inspection is null) return null;
         try
         {
             var session = controller.ActiveSession;
             var snap = session.Snapshot();
             var existing = session.ReadStudioSession();
             var sims = (existing?.SimReqs ?? []).ToList();
-            if (sims.Count >= StudioRecords.MaxSpecs) return;
+            if (sims.Count >= StudioRecords.MaxSpecs) return null;
             var ver = StudioRecords.CreateSimReqVersion(doc, $"s{sims.Count + 1}", confirmedByUser: confirmed);
             sims.Add(ver);
 
@@ -3061,9 +3064,11 @@ public sealed partial class StudioWorkspaceView : UserControl
                 ContentHash: ""));
             session.RecordStudioSession(next);
             latestProofState = StudioProofLedger.EvaluateGates(next, snap.SurfaceHash, controller.Inspection.Geometry.Status == GeometryStatus.Certified);
+            return ver.SimReqId;
         }
         catch (ContractError)
         {
+            return null;
         }
     }
 
@@ -3947,6 +3952,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         bool experiment = activeSimReqStep.Draft.Experiment;
         StudioSolvePlan plan;
         CfdSubstrateChoice choice;
+        string? simReqId = null;
         confirmingSolve = true;
         try
         {
@@ -3954,7 +3960,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             plan = await Task.Run(() => StudioSolvePlan.From(open, doc, experiment));
             if (!ReferenceEquals(open, controller.ActiveSession))
                 return FailSimReqConfirm(StudioCopy.SolveFoilChanged, StudioSolvePlan.ChangedCode);
-            PersistSimReqVersion(doc, confirmed: true);
+            simReqId = PersistSimReqVersion(doc, confirmed: true);
             choice = controller.CfdSubstrateFactory.Create();
         }
         catch (ContractError ex) { return FailSimReqConfirm(ex.Reason ?? ex.Message, ex.Code); }
@@ -3971,7 +3977,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         // The proof of an earlier setup's run does not carry over to this one.
         PersistTurnToEnvelope("sim-confirm", "/solve confirm", receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false, plan, null,
             [SolveGate(plan, StudioProofGateIds.P4, StudioProofStatus.Unstarted, StudioCopy.SolveGatePending), SolveGate(plan, StudioProofGateIds.P5, StudioProofStatus.Unstarted, StudioCopy.SolveGatePending)]);
-        ActiveSolve = SolvePlanAsync(plan, choice.Substrate!);
+        ActiveSolve = SolvePlanAsync(plan, choice.Substrate!, simReqId);
         RefreshAllSurfaces();
         OnStatusReported?.Invoke(new StatusReport(receipt));
         var outcome = new StudioCommandOutcome(true, false, "solve-confirm", receipt, AcceptedId: plan.AcceptedId, SurfaceHash: plan.SurfaceHash);
@@ -4004,6 +4010,9 @@ public sealed partial class StudioWorkspaceView : UserControl
     /// <summary>One point of a solved plan: its run, whether it converged, and its flow (null when none was read).</summary>
     private sealed record SolvedPoint(int Index, string Label, string RunId, bool Converged, FlowArtifactBundle? Flow);
 
+    /// <summary>Ruling 336 (7): on reopening, which point is shown and how many others of its setup have results not shown.</summary>
+    private string? shownPointNote;
+
     /// <summary>The ended points of this foil's last plan, in order: the point picker shows each (item 7).</summary>
     private IReadOnlyList<SolvedPoint> solvedPoints = [];
 
@@ -4021,7 +4030,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     /// <summary>Solves the plan's points in order on this computer's solver, through the runner the command line uses too, and shows each
     /// while it solves. A stop, another foil or a point that could not start ends the plan.</summary>
-    private async Task SolvePlanAsync(StudioSolvePlan plan, ICfdRunSubstrate substrate)
+    private async Task SolvePlanAsync(StudioSolvePlan plan, ICfdRunSubstrate substrate, string? simReqId)
     {
         using var stop = new CancellationTokenSource();
         solveCts = stop;
@@ -4030,13 +4039,14 @@ public sealed partial class StudioWorkspaceView : UserControl
         int stops = controller.CfdRunStops;
         PointRun? current = null;
         solvedPoints = [];
+        shownPointNote = null;
         ShowSolvedPoints();
         try
         {
             await StudioPlanRunner.RunAsync(plan,
                 (build, progress, ct) => controller.RunCfdCaseAsync(substrate, build, null, progress, ct),
                 index => (current = StartPoint(plan, index, stop.Token)).Progress,
-                async result => await EndPointAsync(plan, result, current!, open, solved) && !stop.IsCancellationRequested && stops == controller.CfdRunStops,
+                async result => await EndPointAsync(plan, result, current!, open, solved, simReqId) && !stop.IsCancellationRequested && stops == controller.CfdRunStops,
                 stop.Token);
         }
         finally
@@ -4070,7 +4080,8 @@ public sealed partial class StudioWorkspaceView : UserControl
     }
 
     /// <summary>Says how a point ended, shows its flow, and records it; true when the next point may start.</summary>
-    private async Task<bool> EndPointAsync(StudioSolvePlan plan, StudioPointResult result, PointRun point, AuthoringSession open, List<SolvedPoint> solved)
+    private async Task<bool> EndPointAsync(StudioSolvePlan plan, StudioPointResult result, PointRun point, AuthoringSession open, List<SolvedPoint> solved,
+        string? simReqId)
     {
         point.Ended = true;
         liveStreamCts?.Cancel();
@@ -4118,8 +4129,10 @@ public sealed partial class StudioWorkspaceView : UserControl
         ShowSolvedPoints();
         // A reason from the solver may hold an internal id; the sentence stays, the reason is in the Run area.
         if (!StudioNarrativeBuilder.IsCopyClean(receipt, out _)) receipt = StudioCopy.SolveFailed(point.Label, StudioCopy.SolveSeeRunArea);
-        AppendStreamEntry(kind, "/solve", receipt, result.RunId?[..8]);
-        PersistTurnToEnvelope(kind, "/solve", receipt, point.Clock.Elapsed.TotalMilliseconds, mutatedGeometry: false, plan, result.RunId, SolveGates(plan, solved));
+        // Ruling 336: the run's turn keeps the command it ran under, so an experiment stays labelled one wherever the run is read.
+        string command = plan.Experiment ? StudioSolvePlan.ExperimentCommand : "/solve";
+        AppendStreamEntry(kind, command, receipt, result.RunId?[..8]);
+        PersistTurnToEnvelope(kind, command, receipt, point.Clock.Elapsed.TotalMilliseconds, mutatedGeometry: false, plan, result.RunId, SolveGates(plan, solved), simReqId);
         RefreshAllSurfaces();
         OnStatusReported?.Invoke(new StatusReport(receipt, report));
         return solved.Count == result.Index + 1;
@@ -4147,6 +4160,8 @@ public sealed partial class StudioWorkspaceView : UserControl
     /// <summary>The point picker: one chip per solved point of a plan of two or more, each showing that point's flow (item 7).</summary>
     private void ShowSolvedPoints()
     {
+        ShownPointText.Text = shownPointNote ?? "";
+        ShownPointText.IsVisible = shownPointNote is not null;
         SolvedPointsPanel.Children.Clear();
         SolvedPointsPanel.IsVisible = solvedPoints.Count > 1;
         if (solvedPoints.Count < 2) return;
@@ -4213,8 +4228,27 @@ public sealed partial class StudioWorkspaceView : UserControl
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }   // the runs folder cannot be read: no flow to show
         if (flow is null || !ReferenceEquals(open, controller.ActiveSession) || IsSolveRunning || latestFlowBundle?.Provenance.SurfaceHash == surfaceHash) return;
         var typing = UxState is StudioUxState.Grilling or StudioUxState.CfdGrilling ? UxState : (StudioUxState?)null;
+        shownPointNote = ShownPoint(ledger, flow.Provenance.RunId);
         LoadFlowBundle(flow);
+        ShowSolvedPoints();
         if (typing is { } asked) SetUxState(asked);
+    }
+
+    /// <summary>
+    /// Names the run shown (speed, trim, run) and counts the other points of its setup whose runs have results: the setup is the one the
+    /// shown run's turn names. The chips themselves come back with the study record (Wave 2, item 25).
+    /// </summary>
+    private string? ShownPoint(CfdLedger ledger, string runId)
+    {
+        var run = ledger.Runs.Select(s => s.Run).LastOrDefault(r => r.RunId == runId);
+        if (run is null) return null;
+        var turns = controller!.ActiveSession.ReadStudioSession()?.Turns ?? [];
+        var shown = turns.LastOrDefault(t => t.RunId == runId);
+        int others = shown?.SimReqId is { } setup
+            ? turns.Where(t => t.SimReqId == setup && t.Kind == "sim-result" && t.RunId is not null && t.RunId != runId).Select(t => t.RunId).Distinct().Count()
+            : 0;
+        bool experiment = shown is not null && StudioRecords.JoinChunks(shown.BodyLines) == StudioSolvePlan.ExperimentCommand;
+        return StudioCopy.ShownPoint(run.Op.Speed / DisciplinePresets.KnotsToMps, run.Op.AlphaDeg, runId, others, experiment);
     }
 
     private StudioCommandOutcome FailSimReqConfirm(string message, string code)

@@ -455,9 +455,10 @@ public sealed class StudioOrchestrator
         text ??= "";
         var next = draft;
         var speeds = Stated(SpeedText, text).Select(m => (m.Index, Value: new FoilReqQty(m.Value, m.Unit.Equals("m/s", StringComparison.OrdinalIgnoreCase) ? "m/s" : "kn"))).ToArray();
-        // A reply to "which other speeds" adds to the stated ones; any other speed answer restates them.
+        // A reply to "which other speeds" adds to the stated ones, and so does a speed stated when three are full (Ruling 336: it is asked
+        // about, never dropped); any other speed answer restates them.
         if (speeds.Length > 0)
-            next = next with { Speeds = draft.Speeds.Count > 0 && draft.Speeds.Count < NeededPoints(draft) ? [.. draft.Speeds, .. speeds.Select(s => s.Value)] : speeds.Select(s => s.Value).ToArray() };
+            next = next with { Speeds = draft.Speeds.Count > 0 && (draft.Speeds.Count < NeededPoints(draft) || draft.Speeds.Count == MaxPoints) ? [.. draft.Speeds, .. speeds.Select(s => s.Value)] : speeds.Select(s => s.Value).ToArray() };
         var trims = Stated(LoadText, text).Select(m => (m.Index, Trim: new StudioSimReqTrim("hold_load", new FoilReqQty(m.Value, m.Unit.StartsWith('N') || m.Unit.StartsWith('n') ? "N" : "kg"))))
             .Concat(Stated(AlphaText, text).Select(m => (m.Index, Trim: new StudioSimReqTrim("fixed_alpha", new FoilReqQty(m.Value, "deg")))))
             .OrderBy(t => t.Index).Select(t => t.Trim).ToArray();

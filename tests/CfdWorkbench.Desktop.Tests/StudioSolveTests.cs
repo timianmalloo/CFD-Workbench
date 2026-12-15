@@ -44,6 +44,8 @@ internal static class StudioSolveTests
         DesktopChecks.Check("StudioSolve_FlowWrittenWithItsRun_ReopenedFoilShowsIt", CheckReopen);
         DesktopChecks.Check("StudioFlow_HotspotClick_TipShowsStation_StagesItsCommand_RunsNothing", CheckHotspotStages);
         DesktopChecks.Check("StudioSolve_LiveRunsRoot_NeverTheUsersRunsFolder_FlowReadWhereRunsStage", CheckLiveRunsRoot);
+        DesktopChecks.Check("StudioSolve_Reopened_NamesThePointShown_CountsTheOthers", CheckReopenNamesThePoint);
+        DesktopChecks.Check("StudioSolve_Experiment_RecordedWithItsRuns_NewSolveStartsWithoutIt", CheckExperimentRecorded);
         if (string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_STUDIO"), "1", StringComparison.Ordinal) && OperatingSystem.IsWindows())
             DesktopChecks.Check("StudioSolve_LiveWing_StopThenConverge", CheckLive);
         else if (DesktopChecks.FirstPartOrWhole)   // --studio-desktop runs in parts: the SKIP is printed once across them
@@ -240,18 +242,67 @@ internal static class StudioSolveTests
     /// (a new window, as after a restart) shows the flow of its newest converged run.</summary>
     private static void CheckReopen() => With((controller, studio, pump, root) =>
     {
+        var (project, runsRoot, runFolder) = SolveAndSave(controller, studio, pump, root, Answer);
+        var run = controller.ReadCfdLedger().Runs.Single().Run;
+        Require(Directory.GetFiles(Path.Combine(runFolder, "runs", run.RunKey, StudioFlowStore.FolderName), "*" + FlowArtifactExtractor.BundleExtension).Length == 1,
+            "the flow is written with its run");
+        Reopened(project, runsRoot, pump, reopened =>
+            Require(reopened.Viewport.Bundle!.Provenance.RunId == run.RunId && !reopened.Viewport.IsFlowStale && reopened.UxState == StudioUxState.Complete,
+                $"the reopened foil shows its run's flow ({reopened.UxState})"));
+    });
+
+    /// <summary>Ruling 336 (7): a reopened two-point setup names the point shown (speed, trim, run) and says one other point has a result not shown.</summary>
+    private static void CheckReopenNamesThePoint() => With((controller, studio, pump, root) =>
+    {
+        var (project, runsRoot, _) = SolveAndSave(controller, studio, pump, root, "15 and 20 kn at 3 degrees, 45 cm deep, salt water at 15 C");
+        var runs = controller.ReadCfdLedger().Runs.Select(r => r.Run).ToArray();
+        Require(runs.Length == 2, "two runs");
+        Reopened(project, runsRoot, pump, reopened =>
+        {
+            var note = reopened.FindControl<TextBlock>("ShownPointText");
+            string said = note?.IsVisible == true ? note.Text ?? "" : "";
+            Require(reopened.Viewport.Bundle!.Provenance.RunId == runs[1].RunId, "the newest point is shown");
+            Require(said == $"Shown: 20 knots at 3.0°, run {runs[1].RunId[..8]}. 1 other point of this setup has a result not shown.", "the view names it: '" + said + "'");
+        });
+    });
+
+    /// <summary>Ruling 336 (2): an experiment's runs are recorded as one, and a new /solve starts without the flag.</summary>
+    private static void CheckExperimentRecorded() => With((controller, studio, pump, root) =>
+    {
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnSolveOutputs = dir => WriteFlow(dir, halfSpan) });
+        Require(Confirm(studio, "26 kn at 3 degrees, 45 cm deep, salt water at 15 C", StudioSolvePlan.ExperimentCommand).Succeeded, "the experiment starts");
+        pump(() => studio.ActiveSolve.IsCompleted);
+        var run = controller.ReadCfdLedger().Runs.Single().Run;
+        var record = controller.ActiveSession.ReadStudioSession()!;
+        var turn = record.Turns.LastOrDefault(t => t.RunId == run.RunId);
+        Require(turn is not null && StudioRecords.JoinChunks(turn.BodyLines) == StudioSolvePlan.ExperimentCommand,
+            "the run's record says it was an experiment: " + (turn is null ? "no turn" : StudioRecords.JoinChunks(turn.BodyLines)));
+        Require(turn!.SimReqId is { } setup && record.SimReqs.Any(s => s.SimReqId == setup && s.ConfirmedByUser), "and names its confirmed setup");
+
+        Require(Wait(studio.ExecuteCommandAsync("/solve")).Succeeded, "a new setup opens");
+        string said = Wait(studio.ExecuteCommandAsync("26 kn at 3 degrees, 45 cm deep, salt water at 15 C")).ReceiptLine;
+        Require(studio.ActiveSimReqStep is { Ready: false } && said.Contains("26 knots", StringComparison.Ordinal), "a new /solve starts without the flag: " + said);
+    });
+
+    /// <summary>Solves an answer on the stub solver in a run folder of the check's own, then saves the foil.</summary>
+    private static (string Project, string RunsRoot, string RunFolder) SolveAndSave(WorkbenchController controller, StudioWorkspaceView studio, Action<Func<bool>> pump,
+        string root, string answer)
+    {
         double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
         string runsRoot = Path.Combine(root, "cfd-runs"), runFolder = Path.Combine(runsRoot, "20261215T000000Z-0000t1t1");
         controller.FlowRunsRoot = runsRoot;
         controller.CfdSubstrateFactory = new StubSubstrateFactory(new FakeCfdRunSubstrate(runFolder, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnSolveOutputs = dir => WriteFlow(dir, halfSpan) });
-        Require(Confirm(studio, Answer).Succeeded, "the run starts");
+        Require(Confirm(studio, answer).Succeeded, "the run starts");
         pump(() => studio.ActiveSolve.IsCompleted);
-        var run = controller.ReadCfdLedger().Runs.Single().Run;
-        string flowFolder = Path.Combine(runFolder, "runs", run.RunKey, StudioFlowStore.FolderName);
-        Require(Directory.GetFiles(flowFolder, "*" + FlowArtifactExtractor.BundleExtension).Length == 1, "the flow is written with its run");
         string project = Path.Combine(root, "solved.cfdw.json");
         Require(Wait(controller.SaveAsync(project)).Code == "OK", "the solved foil is saved");
+        return (project, runsRoot, runFolder);
+    }
 
+    /// <summary>Opens the saved foil again in a new controller and window, as after a restart, and waits for its flow.</summary>
+    private static void Reopened(string project, string runsRoot, Action<Func<bool>> pump, Action<StudioWorkspaceView> body)
+    {
         using var again = new WorkbenchController { FlowRunsRoot = runsRoot, CfdSubstrateFactory = new ThrowingSubstrateFactory() };
         var reopened = new StudioWorkspaceView();
         var window = new Window { Width = 1440, Height = 900, Content = reopened };
@@ -261,11 +312,10 @@ internal static class StudioSolveTests
             Require(Wait(again.OpenAsync(project)) is OpenOutcome.Opened, "the foil opens again");
             reopened.BindController(again);
             pump(() => reopened.Viewport.Bundle is not null);
-            Require(reopened.Viewport.Bundle!.Provenance.RunId == run.RunId && !reopened.Viewport.IsFlowStale && reopened.UxState == StudioUxState.Complete,
-                $"the reopened foil shows its run's flow ({reopened.UxState})");
+            body(reopened);
         }
         finally { window.Close(); }
-    });
+    }
 
     /// <summary>Item 10 (US-7c): clicking a flow hotspot opens its tip with the pin's station in the foil file and puts its suggested command
     /// in the command line; nothing runs and the foil is unchanged.</summary>
