@@ -432,7 +432,7 @@ public sealed class SweepController
     public int OptMaxEvaluations { get; set; } = 12;
     public double OptWallBudgetSeconds { get; set; } = 60.0;
     public int OptSeed { get; set; } = 42;
-    public bool OptIncludeRootBendingProxy { get; set; }
+    public bool OptIncludeRootBendingProxy { get; set; } = OptimizationValidator.RootBendingLimitByDefault;
     public bool OptUnfreezeThickness { get; set; }
     public IReadOnlyList<OptimizationVariable> OptDraftVariables { get; private set; } = [];
     public OptimizationPreview? OptPreview { get; private set; }
@@ -475,7 +475,7 @@ public sealed class SweepController
     {
         OptName = "Multipoint local optimization";
         OptSinglePointMode = false;
-        OptIncludeRootBendingProxy = false;
+        OptIncludeRootBendingProxy = OptimizationValidator.RootBendingLimitByDefault;
         OptUnfreezeThickness = false;
         RefreshOptimizationPreview();
     }

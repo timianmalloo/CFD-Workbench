@@ -217,7 +217,7 @@ internal static class OptimizeVerb
                 WallBudgetSeconds: 60.0,
                 Seed: 42,
                 UnfreezeThickness: false,
-                IncludeRootBendingProxy: false,
+                IncludeRootBendingProxy: OptimizationValidator.RootBendingLimitByDefault,
                 Points: null);
         }
 
@@ -233,7 +233,7 @@ internal static class OptimizeVerb
             double wall = root.TryGetProperty("wallBudgetSeconds", out var wb) ? wb.GetDouble() : 60.0;
             int seed = root.TryGetProperty("seed", out var sd) ? sd.GetInt32() : 42;
             bool unfreeze = root.TryGetProperty("unfreezeThickness", out var ut) && ut.GetBoolean();
-            bool proxy = root.TryGetProperty("includeRootBendingProxy", out var rp) && rp.GetBoolean();
+            bool proxy = root.TryGetProperty("includeRootBendingProxy", out var rp) ? rp.GetBoolean() : OptimizationValidator.RootBendingLimitByDefault;
 
             List<OptimizationOperatingPoint>? pts = null;
             if (root.TryGetProperty("points", out var ptsEl) && ptsEl.ValueKind == JsonValueKind.Array)
