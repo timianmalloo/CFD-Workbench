@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-15T07:37:31Z",
+  "generated": "2026-12-15T17:01:11Z",
   "audit": [
     {
       "actor": null,
@@ -51990,6 +51990,31 @@ window.AUDIT_DATA = {
         "branch": "main",
         "pushed": true
       }
+    },
+    {
+      "id": "al-01M9XAD95F6ADYPTK0GQ1P87GG",
+      "shortname": "coordination-cli-solver-e2e",
+      "datetime": "2026-12-15T17:01:11Z",
+      "session": "claude-e2e-coordinator",
+      "prompt": "default cruise point should be 18kts / clean up all stray run folders including the Dec 14 ones - also ensure that the end-to-end tooling does such clean up moving forward / most cases we dont have to worry about above 25kts for now so assume base case is 8kts to 25kts and then there can be an explicit call out if a designer wants an experiment that exceeds 25 kts / i am not super worried about the sub 8 kts accuracy / build an inventory of all the next steps (including FR-089 and FR-090) then /prepare-for-coordination and /execute-with-coordination using Fable as Owner, Opus as coordinate and then choose between Sonnet and Opus for executing tasks / continue as autonomously as you can to minimize human in the loop / the goal is to get the whole CLI AND Solver end-to-end feature complete",
+      "summary": "Inventory of 39 steps (spec survey, backlog, sweep proposal); tracks T1 studio-loop (Opus), T2a run-infra (Sonnet), T2b console-solve (Sonnet, after T1), T3 fast-optimizer (Opus), T4 flow-fidelity (Opus), T5 cfd-validation (Opus, owns the solver queue); serial spine: solver computer, full suite at joins, shared docs; struck: split Studio surface track, FR-078 in W1, sweep in W1, process rows. Ruling 333 (Fable Owner) accepted with seven changes. Cruise default 18 kn; 10 stray run folders (9.9 GB) deleted; two finished plans' HTML views retired for the 100-page cap.",
+      "kind": "skill",
+      "skill": "prepare-for-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/cli-solver-e2e.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Studio CLI and 3D solver end-to-end feature complete",
+      "done_when": "every inventory step is on main with CI green or recorded blocked with its reason",
+      "tier": "T2",
+      "fan_out": 5,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-15T16:57:21Z",
+      "duration_seconds": 230.0
     }
   ],
   "changes": [

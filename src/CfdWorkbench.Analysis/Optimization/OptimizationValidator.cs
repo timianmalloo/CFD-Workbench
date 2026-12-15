@@ -126,8 +126,9 @@ public static class OptimizationValidator
         var fallback = new[]
         {
             new OptimizationOperatingPoint("P1", "Take-off (12.6 kn)", 6.5, 0.5, "root LE", 101325.0, 882.9),
-            // 9.5 m/s keeps the example wing (120 mm chord) under the section data's Reynolds number of 1e6; at 10.5 m/s it had no section drag (FR-088).
-            new OptimizationOperatingPoint("P2", "Cruise (18.5 kn)", 9.5, 0.5, "root LE", 101325.0, 882.9)
+            // 18 kn (9.26 m/s, the user's choice of 2026-12-15) keeps the example wing (120 mm chord) under the section data's
+            // Reynolds number of 1e6; at 10.5 m/s it had no section drag (FR-088).
+            new OptimizationOperatingPoint("P2", "Cruise (18 kn)", 9.26, 0.5, "root LE", 101325.0, 882.9)
         };
         return (fallback, null, water);
     }

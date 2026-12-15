@@ -11879,7 +11879,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "18a83ed4e9771ffa040a386678744b514c5cf3472aa0b81d405619aa6600d434"
+      "sourceSha256": "84938d0a045518c93ef5d3727a09d8eba02ff7ae8e67d2d3c582840a8703b0de"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -13984,6 +13984,37 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "f3aab018b9a18f96e756797adaf5a27c355435b984ca853599a43a0b39132e98"
+    },
+    {
+      "id": "coordination-cli-solver-e2e",
+      "path": "docs/coordination/cli-solver-e2e.md",
+      "title": "Coordination plan - Studio CLI and 3D solver, end to end",
+      "type": "plan",
+      "status": "accepted",
+      "owner": "@claude-e2e-coordinator",
+      "phase": "",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Inventory of every open step to make the Studio command line and the OpenFOAM 3D wing solve feature complete, and the division of that work into five tracks under a Fable Owner and an Opus coordinator, with the one solver computer as the serial resource.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "parallelism",
+        "studio",
+        "cfd"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "implements"
+        },
+        {
+          "to": "proposal-solve-sweeps-and-optimization",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "9d094c1b5fa2d9f2d1d6e8f3df4fdfbf235d9597928c2a9968d3c5d265f47684"
     },
     {
       "id": "coordination-contract-b-core",
@@ -29994,22 +30025,6 @@ window.DOCS_INDEX = {
       "artifactId": "architecture-cfd-studio"
     },
     {
-      "id": "surface-coordination-cfd-studio-terminal-prompt",
-      "path": "docs/coordination/cfd-studio-terminal-prompt.html",
-      "title": "Cfd Studio Terminal Prompt",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-cfd-studio-terminal-prompt"
-    },
-    {
-      "id": "surface-coordination-cfd-studio-v2",
-      "path": "docs/coordination/cfd-studio-v2.html",
-      "title": "Cfd Studio V2",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "coordination-cfd-studio-v2"
-    },
-    {
       "id": "surface-guides-cfd-studio-v2-testing-walkthrough",
       "path": "docs/guides/cfd-studio-v2-testing-walkthrough.html",
       "title": "CFD Studio v2 — Interactive Testing & Walkthrough Guide",
@@ -30191,6 +30206,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "spec-cli-centric-cfd-studio"
+    },
+    {
+      "id": "surface-coordination-cli-solver-e2e",
+      "path": "docs/coordination/cli-solver-e2e.html",
+      "title": "Cli Solver E2E",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-cli-solver-e2e"
     },
     {
       "id": "surface-mockups-export",
@@ -30456,6 +30479,14 @@ window.DOCS_INDEX = {
       "artifactId": "spec-rounded-wing-tips"
     },
     {
+      "id": "surface-notes-rulings",
+      "path": "docs/notes/rulings.html",
+      "title": "Rulings",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "rulings"
+    },
+    {
       "id": "surface-mockups-section-force-vectors",
       "path": "docs/mockups/section-force-vectors.html",
       "title": "Section force vectors",
@@ -30592,5 +30623,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "76cc49851f718550837afcf0f65e32d5ba88c47be82420d33ceaf1200e0d3d8f"
+  "graphSha256": "c7a0ab02cd5697a58e2799ba33957120ff78c777951af881fc0f2d02bfa8e0f8"
 };
