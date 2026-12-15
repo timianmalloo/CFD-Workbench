@@ -19574,6 +19574,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "a305c72664c6ef47315979d738c382c27278a2f8be56e50ebaaebc0248fd1a76"
     },
     {
+      "id": "proof-fr084-angles",
+      "path": "docs/proof/fr084-angles/README.md",
+      "title": "FR-084: the 3D wing case away from 3 degrees",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t5-cfd-validation",
+      "phase": "CLI and solver end-to-end wave 1 (Ruling 333), item 20",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "The example wing at 8 degrees and 10 knots, and at 6 degrees and 25 knots, salt water at 15 C, through the product pipeline on mesh revision 4 with the full non-orthogonal correction. Each run's gate result, y+, Cl, Cd and label are measured.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "y-plus",
+        "mesh-gate",
+        "angle"
+      ],
+      "links": [
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr086-grid-study",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ef1a3100d8f56a8737440913ee61c841e42419833783d447fd15eec1561e02fc"
+    },
+    {
       "id": "proof-fr086-grid-study",
       "path": "docs/proof/fr086-grid-study/README.md",
       "title": "FR-086: grid uncertainty of the current 3D wing case",
@@ -30646,5 +30677,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "38636cb2aba03df84bbe5e2171bf402d44390b0dabba48efd83f34531d9b2c6a"
+  "graphSha256": "a8b7f2e14768dbaa0a0b03f217a38e7c26c79573dbf327642977d42eee9790d6"
 };

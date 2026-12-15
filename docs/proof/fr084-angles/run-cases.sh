@@ -65,5 +65,5 @@ for name in "$@"; do
     fi
     release
   fi
-  py -3.15 docs/proof/fr077-speed-range/y-plus.py "$dir" || echo "$name: no y+ sample"
+  py -3.15 docs/proof/fr077-speed-range/y-plus.py "$(cygpath -w "$dir")" || echo "$name: no y+ sample"
 done
