@@ -195,12 +195,14 @@ public sealed class AssistantComponent : IDisposable
     /// <summary>
     /// FR-038's CFD step (W6 round 3; Ruling 311 Q9 lifted for it): the root 2D-section case of the open revision at the Analysis
     /// conditions, through the Run area's factory, builder and pipeline. It sends no model request. A refusal records no run; the
-    /// step's outcome and duration join the guided actions (<c>cfd-check</c>).
+    /// step's outcome and duration join the guided actions (<c>cfd-check</c>). <paramref name="trimmed"/> hears the retention line
+    /// (Ruling 333 D6) when this start trimmed earlier runs, before the run starts.
     /// </summary>
-    public async Task<GuidedCfdCheck> RunCfdCheckAsync(CancellationToken ct = default)
+    public async Task<GuidedCfdCheck> RunCfdCheckAsync(CancellationToken ct = default, Action<string>? trimmed = null)
     {
         long start = Stopwatch.GetTimestamp();
         var choice = host.CfdSubstrateFactory.Create();
+        if (choice.RetentionNote is { Length: > 0 } freed) trimmed?.Invoke(freed);
         if (!choice.Qualified)
         {
             RecordCfdCheck("refused", choice.Refusal?.ToString(), start);

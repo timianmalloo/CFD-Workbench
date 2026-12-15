@@ -37,6 +37,7 @@ public static class RunFromProductTests
         DesktopChecks.Check("RunArea_ResourcesLine_SecondsShowOneDecimal", CheckResourcesLine);
         DesktopChecks.Check("GuidedCfdCheck_Refused_ShowsRunRefusal_NoRunRecorded", CheckGuidedRefused);
         DesktopChecks.Check("GuidedCfdCheck_Qualified_RunAreaFactoryBuilderPipeline_SealedSectionRecord", CheckGuidedQualified);
+        DesktopChecks.Check("GuidedCfdCheck_RetentionNote_StatedWhenTheStartTrimmed_NotRepeated", CheckGuidedRetentionNote);
         DesktopChecks.Check("GuidedCfdCheck_Result_LensLabelConvergedState_ReferenceOnlyWhenCompared", CheckGuidedResult);
         DesktopChecks.Check("GuidedCfdCheck_Running_CancelFocused_CancelEndsIdle", CheckGuidedCancel);
         DesktopChecks.Check("GuidedCfdCheck_FactoryThrows_ShowsFailed_StepIdle", CheckGuidedFailed);
@@ -113,6 +114,38 @@ public static class RunFromProductTests
             Require(actions.Count == guidedBefore + 1 && actions[^1] is { ActionKind: "cfd-check", Outcome: "refused", ErrorCode: "DistroMissing" },
                 $"the step records one cfd-check action and no model call (last: {(actions.Count > 0 ? actions[^1] : null)})");
             RequireHonestWords(CfdCheckTexts(sidebar));
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Ruling 333 D6 / Ruling 338: the guided CFD check states what its start trimmed, as the Run area and Studio do; the next check
+    /// that trimmed nothing does not repeat the last one's line.
+    /// </summary>
+    private static void CheckGuidedRetentionNote()
+    {
+        var (controller, _, window, view, sidebar) = OpenGuided();
+        try
+        {
+            const string freed = "Freed 3.1 GB by removing the mesh and flow fields of 4 earlier runs. Their records, logs and results stay. Run folders now hold 18.2 GB (limit 20 GB).";
+            void CheckOnce(string? note)
+            {
+                view.SubstrateFactory = new StubSubstrateFactory(new StagingStubSubstrate()) { RetentionNote = note };
+                sidebar.Refresh();
+                Settle(window);
+                Click(Need<Button>(sidebar, "CfdCheckButton"));
+                Pump(sidebar.PendingCfdCheck ?? Task.CompletedTask);
+                Settle(window);
+            }
+            CheckOnce(freed);
+            var shown = Need<TextBlock>(sidebar, "CfdCheckRetentionText");
+            Require(shown.IsVisible && shown.Text == freed, $"the trim is stated in the guided step: '{shown.Text}' (visible {shown.IsVisible})");
+            CheckOnce(null);
+            Require(!shown.IsVisible, $"a check that trimmed nothing does not repeat the last trim: '{shown.Text}'");
         }
         finally
         {
