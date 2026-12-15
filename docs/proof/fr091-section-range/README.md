@@ -303,8 +303,8 @@ written, after the data, with no change.
   Two build changes from SPIKE-ANA-1's macOS script, neither in the solver: plotlib is built without `-m64` (ARM64 gfortran has no
   such flag), and the binary is copied into `bin/` (the NTFS checkout is case-insensitive, so `xfoil` beside `Xfoil/` collides).
 - The runs: `xfoil/run_xfoil.py`, SPIKE-ANA-1's command deck unchanged (built-in NACA 0012, `PANE`, Mach 0, `ITER 200`,
-  `ASEQ -6 6 1`, `PACC`), at Re 5e4, 7e4, 1e5, 1.5e5, 1.5e6, 2e6 and 3e6, Ncrit 2, 4 and 9, on one core (the run time was not
-  recorded). The input decks are `xfoil/run-*.in`; the polars, XFOIL's own `PWRT` files with trailing blanks removed, are
+  `ASEQ -6 6 1`, `PACC`), at Re 5e4, 7e4, 1e5, 1.5e5, 1.5e6, 2e6 and 3e6, Ncrit 2, 4 and 9, on one core. A second run of all
+  27 took 23 s of wall time (beside a dotnet build) and left `git diff` clean. The input decks are `xfoil/run-*.in`; the polars, XFOIL's own `PWRT` files with trailing blanks removed, are
   `xfoil-polars/`. A point that did not converge has no row.
 - **The build is checked first.** The same script also ran SPIKE-ANA-1's six polars (Re 2e5 and 1e6, Ncrit 2, 4, 9). All six are
   identical, row for row, to `docs/proof/spike-ana-1/data` (another compiler, on another computer):
