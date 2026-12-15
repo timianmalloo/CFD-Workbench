@@ -368,21 +368,45 @@ public static class StatusStripTests
     }
 
     // Four holds on the dispatcher clock, started while the toast is open and before the dispatcher
-    // runs again. Load delays this timer and the toast's own hold alike. Eight seconds only fails
+    // runs again. Load delays this timer and the toast's own hold alike, but the OS pointer can pause the hold
+    // and not this timer (below). Eight seconds only fails
     // when neither the hide nor this bound ever arrives. It is not the hold.
     private static readonly TimeSpan HoldDeadline = TimeSpan.FromSeconds(8);
     private const int HoldBoundFactor = 4;
+    // GUI-AMBIENT-INPUT (Ruling 337): when the toast first renders, Avalonia hit-tests the OS pointer's last position
+    // (PointerOverPreProcessor.SceneInvalidated). A cursor parked where the toast lands enters it and pauses the hold,
+    // as the product should. The check needs the pointer off the toast, so it establishes that with a synthetic exit,
+    // which restarts the hold in full, and restarts its own bound with it. A pointer that keeps entering fails by name.
+    private const int AmbientEntriesAllowed = 2;
 
     private static void WaitUntilHidden(Control toast, TimeSpan hold, string failure)
     {
         bool outlived = false;
+        int ambient = 0;
         var timer = new DispatcherTimer { Interval = hold * HoldBoundFactor };
-        PumpUntil(toast, () => outlived || !toast.IsVisible, stop =>
+        void OnAmbientEnter(object? sender, PointerEventArgs args)
         {
-            timer.Tick += (_, _) => { outlived = true; timer.Stop(); stop(); };
+            if (++ambient > AmbientEntriesAllowed) return;
+            timer.Stop();
+            Hover(toast, entered: false);
             timer.Start();
-        });
-        timer.Stop();
+        }
+        toast.PointerEntered += OnAmbientEnter;
+        try
+        {
+            PumpUntil(toast, () => outlived || !toast.IsVisible, stop =>
+            {
+                timer.Tick += (_, _) => { outlived = true; timer.Stop(); stop(); };
+                timer.Start();
+            });
+        }
+        finally
+        {
+            toast.PointerEntered -= OnAmbientEnter;
+            timer.Stop();
+        }
+        if (ambient > AmbientEntriesAllowed)
+            throw new InvalidOperationException($"{failure}: the OS pointer entered the toast {ambient} times; move it off the window");
         if (toast.IsVisible) throw new InvalidOperationException(failure);
     }
 
