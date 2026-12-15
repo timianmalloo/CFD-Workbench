@@ -4147,3 +4147,30 @@ not added to every-push checks. This register remains an always-loaded control.
     (`ElevationTests.cs:679`), with no shared harness step. This check judged a hover-pausing timer and was never one of the
     `ProbeStates` rows the earlier sweep covered. Finding (not built in this join): a shared "establish pointer rest after first
     render" step in the Desktop harness, so the class is a control rather than a memoir.
+
+## 2026-12-15 round - the CLI and solver end-to-end wave, W1 tracks (docs/coordination/cli-solver-e2e.md)
+
+Six classes from the W1 survey and track reports (T1, T2a, T3, T4). Each names its control; a class without one is marked open.
+
+- **ONE-RECORD-MANY-RUNS - one record stands for many runs.** Studio's multi-point `/solve` was faked from one speed: the solve
+  ran once and its record was shown for each point (survey, item 6). **Control:** `StudioPlanRunner` runs each point and keeps one fact
+  per point (Ruling 336, P4 and P5 checks in `StudioSolveTests`). **Sweep:** every place a run record is shown beside a point list.
+- **UNCALLED-WRITER - a writer that nothing calls, or a reader that nothing feeds.** The flow bundle had a writer but no step saved it,
+  so a reopened foil lost its flow (FR-090); T4's velocity-field reader has no pipeline step that writes its sample (FR-094); T4's
+  live-curve and -Cp controls had no mount (track T1b). **Control:** a track's done-when names the caller as well as the callee, and the
+  join checks that each new public writer or view has a call site outside tests. Open: no automated check yet.
+- **MODEL-SHOWN-AS-SOLVED - a flow picture drawn from a model, shown as if solved.** Streamlines and the tip-vortex core came from a
+  horseshoe-vortex model while the view said they came from the 3D run (survey, item 13). **Control:** T4 deleted the model; the bundle
+  carries `FlowFieldSource`, and with no sample the view shows its `FlowFieldNote` instead of a picture.
+- **RANGE-BEYOND-REFERENCE - a "validated range" that claims axes its reference never covered.** COPY-318 would have claimed section
+  drag validated from Re 1e5 while the reference checked Ncrit 5 and 9 only and the product samples 2 and 4 (Ruling 334 T3-1).
+  **Control:** admission is by the README's section 4 rule, point by point, per Ncrit; an absent point keeps its Re refused.
+- **RULE-AFTER-RESULT - a rule checked only after its results were seen.** A proposal relaxed the admission rule once the data showed
+  which points failed, and a second tip rule was shaped on the data that failed the first (Ruling 334 T3-2, T3-3). **Control:** a
+  proof's pass rule is committed before its runs (FR-086's README was committed before any run, 5f891b91).
+- **NET-ZERO-WRITE-MISREAD - an A->B->A write misread as a wasted write.** FR-087's control was loosened to "at least half the free
+  frames changed a value", on the belief that unchanged-value writes were waste; the pane refresh does not batch writes, so a value set
+  and set back in one frame is a real write (Ruling 335). **Control:** the strict control was restored; the cause stays with the Owner.
+- **Recurrence of the 2026-12-14 assumption "the group passes, so the suite will".** T4 ran its own suite flags; the whole harness's
+  SelfLaunch scan stopped its join on a raw temp path (join repair 9d769dfb). **Control:** every later brief runs the parent harness's
+  scans once (`CFD_TEST_ONLY=<check> ... --harness`) before it reports.

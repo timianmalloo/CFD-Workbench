@@ -7241,7 +7241,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "460bd945e6d1a25572d6546ac5d620cc24de15189e5f7e30baac99642dc9ac03"
+      "sourceSha256": "4b4ddf2a90011cd9082ce2ea3e6018ff54c19cea002a8c13a61bd6a8dcd7bbc9"
     },
     {
       "id": "domain-experts",
@@ -7484,7 +7484,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3b5dbdd3ae1cf1f49f964db03b8eec3b713c582a0ed141c6f958c2dc93a9d224"
+      "sourceSha256": "96633f229248b4a289c637c33669ae49681f10b0eeef30e87f06883b7eca1892"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -30650,5 +30650,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "9ab7f71d7c04ce5a33a8e7aa3ae36c8af99e3ea8e543e1f6bedb693036ba48ed"
+  "graphSha256": "cb908b8aa17460caf7e7ca4f30b7244bb05c3580ddbfc24d70b7bd876fa7dfb9"
 };
