@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-15T20:59:40Z",
+  "generated": "2026-12-15T21:26:56Z",
   "audit": [
     {
       "actor": null,
@@ -51911,155 +51911,204 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01M9TQMS6B6RNS1H2QACM5S60C",
-      "shortname": "owner-merge-weekend-convergence-main-and-studio-v2",
-      "datetime": "2026-12-14T16:54:45Z",
-      "session": "289063c7-4116-453e-b8ac-879fd6769b24",
-      "prompt": "commit and push all - merge with the work that was being done in the claude session\nlets get back to a consistent code base across both efforts from the weekend\nuse the same owner approach with Gemini 4 Carbon as the owner to arbitrate any merge decisions",
-      "summary": "Owner convergence (Gemini 4 Carbon): committed Studio v2 / BYOK Assistant session work (e33947aa) onto studio/v2-cli-centric, merged main (c6bd890f, 3D structured-wing OpenFOAM 8-25 kn speed-range & product-run track FR-070..FR-087) into studio/v2-cli-centric (4f41aacc), arbitrated docs/lessons/defect-classes.md and verified all cross-branch code/hash/UI seams, passed Debug + Release builds, Core/Analysis/Cli/Python/Desktop Release test suites, and check-docs.py, then fast-forwarded main and pushed both main and studio/v2-cli-centric to origin.",
-      "kind": "commit",
-      "skill": null,
-      "tool": null,
       "actor": "Gemini 4 Carbon (Owner)",
       "artifacts": [
         "docs/lessons/defect-classes.md",
         "docs/audit/audit-log.jsonl",
         "docs/docs-index.js"
       ],
+      "datetime": "2026-12-14T16:54:45Z",
+      "done_when": "Both weekend tracks are merged with zero conflict markers, Debug and Release builds succeed with 0 errors, Core/Analysis/Cli/Python/Desktop verification suites and tools/check-docs.py pass on the merged tree, and main + studio/v2-cli-centric point to the identical pushed SHA on origin.",
+      "duration_seconds": 25.0,
+      "duration_source": "session-start-hook",
+      "fan_out": 0,
+      "git": {
+        "branch": "studio/v2-cli-centric",
+        "pushed": false,
+        "sha": "4f41aaccce4aff7cf7704e6c0507e6ccf47c957a",
+        "short": "4f41aaccc"
+      },
+      "goal": "Commit all verified Studio v2 / BYOK Assistant changes, merge Claude session's 3D structured-wing OpenFOAM work from main under Owner arbitration, verify Debug/Release builds, test suites, and check-docs.py, and converge + push both main and studio/v2-cli-centric to origin.",
+      "id": "al-01M9TQMS6B6RNS1H2QACM5S60C",
+      "kind": "commit",
+      "outcome": "success",
+      "prompt": "commit and push all - merge with the work that was being done in the claude session\nlets get back to a consistent code base across both efforts from the weekend\nuse the same owner approach with Gemini 4 Carbon as the owner to arbitrate any merge decisions",
+      "session": "289063c7-4116-453e-b8ac-879fd6769b24",
+      "shortname": "owner-merge-weekend-convergence-main-and-studio-v2",
+      "signals": {
+        "acceptance_met": true,
+        "regression": false,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": null,
+      "started_at": "2026-12-14T16:54:20Z",
+      "summary": "Owner convergence (Gemini 4 Carbon): committed Studio v2 / BYOK Assistant session work (e33947aa) onto studio/v2-cli-centric, merged main (c6bd890f, 3D structured-wing OpenFOAM 8-25 kn speed-range & product-run track FR-070..FR-087) into studio/v2-cli-centric (4f41aacc), arbitrated docs/lessons/defect-classes.md and verified all cross-branch code/hash/UI seams, passed Debug + Release builds, Core/Analysis/Cli/Python/Desktop Release test suites, and check-docs.py, then fast-forwarded main and pushed both main and studio/v2-cli-centric to origin.",
       "tags": [
         "merge",
         "owner-arbitration",
         "studio-v2",
         "structured-wing-cfd"
       ],
-      "outcome": "success",
-      "goal": "Commit all verified Studio v2 / BYOK Assistant changes, merge Claude session's 3D structured-wing OpenFOAM work from main under Owner arbitration, verify Debug/Release builds, test suites, and check-docs.py, and converge + push both main and studio/v2-cli-centric to origin.",
-      "done_when": "Both weekend tracks are merged with zero conflict markers, Debug and Release builds succeed with 0 errors, Core/Analysis/Cli/Python/Desktop verification suites and tools/check-docs.py pass on the merged tree, and main + studio/v2-cli-centric point to the identical pushed SHA on origin.",
       "tier": "T1",
-      "fan_out": 0,
-      "signals": {
-        "verification_path": true,
-        "verification_executed": true,
-        "acceptance_met": true,
-        "regression": false
-      },
-      "duration_source": "session-start-hook",
-      "started_at": "2026-12-14T16:54:20Z",
-      "duration_seconds": 25.0,
-      "git": {
-        "sha": "4f41aaccce4aff7cf7704e6c0507e6ccf47c957a",
-        "short": "4f41aaccc",
-        "branch": "studio/v2-cli-centric",
-        "pushed": false
-      }
+      "tool": null
     },
     {
-      "id": "al-01M9WA55T22K5R35FF2FV9EY12",
-      "shortname": "studio-solve-range-fr088",
-      "datetime": "2026-12-15T07:37:31Z",
-      "session": "claude-studio-solve-owner",
-      "prompt": "do 1 and 2, do a synthetic (that you run) of 3, widen range to be 6kts to 30kts / also build a proposal (html) on what we would need to do in the solve skill to configure for parametric sweep or optimization runs; then: fix FR-088 while the solves run",
-      "summary": "Studio's /solve confirm now runs the 3D wing solve (StudioSolvePlan through WorkbenchController.RunCfdCaseAsync), with progress, /solve stop and the flow loaded. Live at 30 knots: run f1014ab6 stopped one run mid-solve and completed a second, Converged, y+ p95 0.954, max 1.819; Cl and Cd within 2.3e-7 and 7.0e-8 of the command line's run 8c31ebd5. FR-087's notebook check fixed at its cause (one cached grid per section, 19.7 s to 8.9 s). Speed range widened to 6-30 knots: a 1.25 um first cell above 25 knots (StructuredWingMesh.FirstLayerHeightFor); the example wing at 6 and 30 knots and the tapered wing at 30 knots pass the gate with y+ and are Converged (docs/proof/fr077-speed-range). FR-088 fixed in three of four parts: the fast optimizer refuses a point with no section drag, stops when the starting wing fails, and refuses a stall margin; the default cruise point moved from 10.5 to 9.5 m/s; FR-091 and FR-092 logged. Proposal written: docs/proposals/solve-sweeps-and-optimization (nothing built). Body-axis force bug in Studio's local estimate fixed (Loads.Lift, Loads.InducedDrag). New defect classes CMP-POINT, AXES-BODY, DUP-CASE, STATE-PROGRESS, PROOF-OUTLIVES and CFD-TEST-REAL-SOLVER: an older Studio check started this computer's solver after confirm ran solves; the Desktop harness now defaults to NoRealSolverFactory. Full suite green (Core 1209, Desktop 1261, Analysis 456, Cli 61, Python 16), docs check passed.",
-      "kind": "manual",
-      "skill": null,
-      "tool": null,
       "actor": "claude-opus-5-5",
       "artifacts": [],
+      "datetime": "2026-12-15T07:37:31Z",
+      "done_when": "full suite green; 6 and 30 knots pass gate and y+ and converge; live Studio run matches the command line; proposal md+html; FR-088 checks red first then green; committed, pushed, CI green",
+      "duration_seconds": 35741.0,
+      "fan_out": 0,
+      "git": {
+        "branch": "main",
+        "pushed": true,
+        "sha": "9885f46a93841d016ae3e9a236656faa296d3150",
+        "short": "9885f46a9"
+      },
+      "goal": "Studio's /solve confirm runs the 3D wing solve with progress and result; FR-087 notebook check fixed; wing case 6-30 knots; sweeps/optimization proposal; FR-088 fixed",
+      "id": "al-01M9WA55T22K5R35FF2FV9EY12",
+      "kind": "manual",
+      "outcome": "success",
+      "prompt": "do 1 and 2, do a synthetic (that you run) of 3, widen range to be 6kts to 30kts / also build a proposal (html) on what we would need to do in the solve skill to configure for parametric sweep or optimization runs; then: fix FR-088 while the solves run",
+      "session": "claude-studio-solve-owner",
+      "shortname": "studio-solve-range-fr088",
+      "signals": {
+        "acceptance_met": true,
+        "regression": false,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": null,
+      "started_at": "2026-12-14T21:41:50Z",
+      "summary": "Studio's /solve confirm now runs the 3D wing solve (StudioSolvePlan through WorkbenchController.RunCfdCaseAsync), with progress, /solve stop and the flow loaded. Live at 30 knots: run f1014ab6 stopped one run mid-solve and completed a second, Converged, y+ p95 0.954, max 1.819; Cl and Cd within 2.3e-7 and 7.0e-8 of the command line's run 8c31ebd5. FR-087's notebook check fixed at its cause (one cached grid per section, 19.7 s to 8.9 s). Speed range widened to 6-30 knots: a 1.25 um first cell above 25 knots (StructuredWingMesh.FirstLayerHeightFor); the example wing at 6 and 30 knots and the tapered wing at 30 knots pass the gate with y+ and are Converged (docs/proof/fr077-speed-range). FR-088 fixed in three of four parts: the fast optimizer refuses a point with no section drag, stops when the starting wing fails, and refuses a stall margin; the default cruise point moved from 10.5 to 9.5 m/s; FR-091 and FR-092 logged. Proposal written: docs/proposals/solve-sweeps-and-optimization (nothing built). Body-axis force bug in Studio's local estimate fixed (Loads.Lift, Loads.InducedDrag). New defect classes CMP-POINT, AXES-BODY, DUP-CASE, STATE-PROGRESS, PROOF-OUTLIVES and CFD-TEST-REAL-SOLVER: an older Studio check started this computer's solver after confirm ran solves; the Desktop harness now defaults to NoRealSolverFactory. Full suite green (Core 1209, Desktop 1261, Analysis 456, Cli 61, Python 16), docs check passed.",
       "tags": [
         "studio",
         "cfd",
         "fr-088",
         "fr-077"
       ],
-      "outcome": "success",
-      "goal": "Studio's /solve confirm runs the 3D wing solve with progress and result; FR-087 notebook check fixed; wing case 6-30 knots; sweeps/optimization proposal; FR-088 fixed",
-      "done_when": "full suite green; 6 and 30 knots pass gate and y+ and converge; live Studio run matches the command line; proposal md+html; FR-088 checks red first then green; committed, pushed, CI green",
       "tier": "T1",
-      "fan_out": 0,
-      "signals": {
-        "verification_path": true,
-        "verification_executed": true,
-        "acceptance_met": true,
-        "regression": false
-      },
-      "started_at": "2026-12-14T21:41:50Z",
-      "duration_seconds": 35741.0,
-      "git": {
-        "sha": "9885f46a93841d016ae3e9a236656faa296d3150",
-        "short": "9885f46a9",
-        "branch": "main",
-        "pushed": true
-      }
+      "tool": null
     },
     {
-      "id": "al-01M9XAD95F6ADYPTK0GQ1P87GG",
-      "shortname": "coordination-cli-solver-e2e",
-      "datetime": "2026-12-15T17:01:11Z",
-      "session": "claude-e2e-coordinator",
-      "prompt": "default cruise point should be 18kts / clean up all stray run folders including the Dec 14 ones - also ensure that the end-to-end tooling does such clean up moving forward / most cases we dont have to worry about above 25kts for now so assume base case is 8kts to 25kts and then there can be an explicit call out if a designer wants an experiment that exceeds 25 kts / i am not super worried about the sub 8 kts accuracy / build an inventory of all the next steps (including FR-089 and FR-090) then /prepare-for-coordination and /execute-with-coordination using Fable as Owner, Opus as coordinate and then choose between Sonnet and Opus for executing tasks / continue as autonomously as you can to minimize human in the loop / the goal is to get the whole CLI AND Solver end-to-end feature complete",
-      "summary": "Inventory of 39 steps (spec survey, backlog, sweep proposal); tracks T1 studio-loop (Opus), T2a run-infra (Sonnet), T2b console-solve (Sonnet, after T1), T3 fast-optimizer (Opus), T4 flow-fidelity (Opus), T5 cfd-validation (Opus, owns the solver queue); serial spine: solver computer, full suite at joins, shared docs; struck: split Studio surface track, FR-078 in W1, sweep in W1, process rows. Ruling 333 (Fable Owner) accepted with seven changes. Cruise default 18 kn; 10 stray run folders (9.9 GB) deleted; two finished plans' HTML views retired for the 100-page cap.",
-      "kind": "skill",
-      "skill": "prepare-for-coordination",
-      "tool": null,
       "actor": null,
       "artifacts": [
         "docs/coordination/cli-solver-e2e.md"
       ],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "Studio CLI and 3D solver end-to-end feature complete",
+      "datetime": "2026-12-15T17:01:11Z",
       "done_when": "every inventory step is on main with CI green or recorded blocked with its reason",
-      "tier": "T2",
-      "fan_out": 5,
+      "duration_seconds": 230.0,
       "duration_source": "session-start-hook",
+      "fan_out": 5,
+      "goal": "Studio CLI and 3D solver end-to-end feature complete",
+      "id": "al-01M9XAD95F6ADYPTK0GQ1P87GG",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "default cruise point should be 18kts / clean up all stray run folders including the Dec 14 ones - also ensure that the end-to-end tooling does such clean up moving forward / most cases we dont have to worry about above 25kts for now so assume base case is 8kts to 25kts and then there can be an explicit call out if a designer wants an experiment that exceeds 25 kts / i am not super worried about the sub 8 kts accuracy / build an inventory of all the next steps (including FR-089 and FR-090) then /prepare-for-coordination and /execute-with-coordination using Fable as Owner, Opus as coordinate and then choose between Sonnet and Opus for executing tasks / continue as autonomously as you can to minimize human in the loop / the goal is to get the whole CLI AND Solver end-to-end feature complete",
+      "session": "claude-e2e-coordinator",
+      "shortname": "coordination-cli-solver-e2e",
+      "skill": "prepare-for-coordination",
       "started_at": "2026-12-15T16:57:21Z",
-      "duration_seconds": 230.0
+      "summary": "Inventory of 39 steps (spec survey, backlog, sweep proposal); tracks T1 studio-loop (Opus), T2a run-infra (Sonnet), T2b console-solve (Sonnet, after T1), T3 fast-optimizer (Opus), T4 flow-fidelity (Opus), T5 cfd-validation (Opus, owns the solver queue); serial spine: solver computer, full suite at joins, shared docs; struck: split Studio surface track, FR-078 in W1, sweep in W1, process rows. Ruling 333 (Fable Owner) accepted with seven changes. Cruise default 18 kn; 10 stray run folders (9.9 GB) deleted; two finished plans' HTML views retired for the 100-page cap.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
     },
     {
-      "id": "al-01M9XFKDAKRP1VP5CS711XJCNZ",
-      "shortname": "T3 fast optimizer: section range, stall margin, one angle limit",
-      "datetime": "2026-12-15T18:31:54Z",
-      "session": "t3-fast-optimizer",
-      "prompt": "Track T3 fast-optimizer brief (coordinator claude-e2e-coordinator): FR-091 section range, FR-092 stall margin, FR-088 angle limit and bending default, per plan row T3 and inventory items 17-19.",
-      "summary": "T3 fast optimizer. Sources first (f1bf9bab): max lift from NACA Report 586 Table I for NACA 0012 (lower bound, uncertainty about +0.1), 2D reference below 2e5 from Airfoil Tools XFOIL polars, none above 1e6, tolerance DR-ANA-1. Reference agreed with the repo XFOIL; Re 1e5 holds at Ncrit 5 and 9, Re 5e4 is not admitted, the stated tip rule failed its check. ReynoldsMin stays 2e5 (no Ncrit 2/4 reference), so the default new wing is still refused at 6.5 and 9.26 m/s; runs for T5 written in the proof. Optimizer angle search now uses StudioSolvePlan -4..10 deg; bending limit on by default (CLI and Sweeps through a seam commit); stall margin binds on the sourced CLmax and refuses other sections or Re by name (COPY-1160..1162). Checks seen red by mutation. Analysis 462/0/4, Cli 60/0/2, Core 1189/0/3, Desktop optimize 2/0/0, sweeps 5/0/0.",
-      "kind": "skill",
-      "skill": "implement",
-      "tool": null,
       "actor": null,
       "artifacts": [
         "docs/proof/fr091-section-range/README.md",
         "src/CfdWorkbench.Analysis/Optimization/SectionMaxLift.cs"
       ],
-      "tags": [],
-      "outcome": "partial",
       "compiled": false,
-      "goal": "Name the max-lift source and uncertainty, the 2D reference and the tolerance before any comparison; rank the default new wing with section drag on every strip at 6.5 and 9.26 m/s; check drag beyond Re 1e6; bending limit on by default; a stall margin that binds on a sourced CLmax; one angle limit from StudioSolvePlan.MaxHoldAlphaDeg; each check red first.",
+      "datetime": "2026-12-15T18:31:54Z",
       "done_when": "Items 17, 18 and 19 each done with a red-first check, or stated blocked by a missing source.",
-      "tier": "T2",
-      "fan_out": 0,
-      "signals": {
-        "verification_path": true,
-        "verification_executed": true,
-        "acceptance_met": false,
-        "regression": false
-      },
-      "started_at": "2026-12-15T17:04:16Z",
       "duration_seconds": 5258.0,
+      "fan_out": 0,
       "git": {
-        "sha": "447496b102f4f801c75e0847b3bb586928698925",
-        "short": "447496b10",
         "branch": "e2e/t3-fast-optimizer",
-        "pushed": null
-      }
+        "pushed": null,
+        "sha": "447496b102f4f801c75e0847b3bb586928698925",
+        "short": "447496b10"
+      },
+      "goal": "Name the max-lift source and uncertainty, the 2D reference and the tolerance before any comparison; rank the default new wing with section drag on every strip at 6.5 and 9.26 m/s; check drag beyond Re 1e6; bending limit on by default; a stall margin that binds on a sourced CLmax; one angle limit from StudioSolvePlan.MaxHoldAlphaDeg; each check red first.",
+      "id": "al-01M9XFKDAKRP1VP5CS711XJCNZ",
+      "kind": "skill",
+      "outcome": "partial",
+      "prompt": "Track T3 fast-optimizer brief (coordinator claude-e2e-coordinator): FR-091 section range, FR-092 stall margin, FR-088 angle limit and bending default, per plan row T3 and inventory items 17-19.",
+      "session": "t3-fast-optimizer",
+      "shortname": "T3 fast optimizer: section range, stall margin, one angle limit",
+      "signals": {
+        "acceptance_met": false,
+        "regression": false,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "implement",
+      "started_at": "2026-12-15T17:04:16Z",
+      "summary": "T3 fast optimizer. Sources first (f1bf9bab): max lift from NACA Report 586 Table I for NACA 0012 (lower bound, uncertainty about +0.1), 2D reference below 2e5 from Airfoil Tools XFOIL polars, none above 1e6, tolerance DR-ANA-1. Reference agreed with the repo XFOIL; Re 1e5 holds at Ncrit 5 and 9, Re 5e4 is not admitted, the stated tip rule failed its check. ReynoldsMin stays 2e5 (no Ncrit 2/4 reference), so the default new wing is still refused at 6.5 and 9.26 m/s; runs for T5 written in the proof. Optimizer angle search now uses StudioSolvePlan -4..10 deg; bending limit on by default (CLI and Sweeps through a seam commit); stall margin binds on the sourced CLmax and refuses other sections or Re by name (COPY-1160..1162). Checks seen red by mutation. Analysis 462/0/4, Cli 60/0/2, Core 1189/0/3, Desktop optimize 2/0/0, sweeps 5/0/0.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
     },
     {
-      "id": "al-01M9XR1YS6HFDJHFTKC9ARF0X9",
-      "shortname": "join-t3-fast-optimizer",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2026-12-15T20:59:40Z",
+      "done_when": "conductor-join exits 0 with regen, suite, readiness ring, lints and verify gates green",
+      "duration_seconds": 828.0,
+      "fan_out": 0,
+      "goal": "Join T3 of the CLI+solver end-to-end plan onto main with the full suite green",
+      "id": "al-01M9XR1YS6HFDJHFTKC9ARF0X9",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of the resolved merge into main",
+      "session": "claude-e2e-coordinator",
+      "shortname": "join-t3-fast-optimizer",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-15T20:45:52Z",
+      "summary": "T3 joined: one hold-angle limit (-4..10 deg) shared by Studio and optimizer; bending limit on by default; stall from NACA Report 586 CLmax for NACA 0012, else OPT-STALL-UNSOURCED; FR-091 section-range evidence (Airfoil Tools XFOIL polars) under docs/proof; pre-existing readiness failure fixed in the check (Ruling 337, GUI-AMBIENT-INPUT) recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2026-12-15T18:38:05Z",
+      "done_when": "Each item has a red-first check; Core, Analysis, Cli, rounded-tips green",
+      "duration_seconds": 5639.0,
+      "fan_out": 0,
+      "goal": "Items 4, 5, 23, 24, 36",
+      "id": "al-01M9XFYQJYQ61GF9YS5Z9R9SJD",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "T2a run-infra track: items 4, 5, 23, 24, 36 of the CLI and solver end-to-end plan",
+      "session": "t2a-run-infra",
+      "shortname": "t2a-run-infra",
+      "skill": "implement",
+      "started_at": "2026-12-15T17:04:06Z",
+      "summary": "Runs-root guard in run-tests.sh, retention (D6), core-count refusal, y+ p95 basis, drag-check cause removed",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "id": "al-01M9XSKWAE5WXVSPY8P541T6B8",
+      "shortname": "join-t2a-run-infra",
+      "datetime": "2026-12-15T21:26:56Z",
       "session": "claude-e2e-coordinator",
       "prompt": "the join of the resolved merge into main",
-      "summary": "T3 joined: one hold-angle limit (-4..10 deg) shared by Studio and optimizer; bending limit on by default; stall from NACA Report 586 CLmax for NACA 0012, else OPT-STALL-UNSOURCED; FR-091 section-range evidence (Airfoil Tools XFOIL polars) under docs/proof; pre-existing readiness failure fixed in the check (Ruling 337, GUI-AMBIENT-INPUT) recount_seconds=0 (docs_only=False).",
+      "summary": "T2a joined: CfdRunRetention removes only heavy files (mesh, processor dirs, time folders), keeps newest 3 per wing and trims over 20 GB; runs-root guard in run-tests.sh; YPlusP95Basis in the gate record and harvest JSON (FR-072); CFD-CORES-SHORT from nproc (FR-079); FR-073 cause removed; FR-087 strict control kept recount_seconds=0 (docs_only=False).",
       "kind": "skill",
       "skill": "execute-with-coordination",
       "tool": null,
@@ -52068,7 +52117,7 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "Join T3 of the CLI+solver end-to-end plan onto main with the full suite green",
+      "goal": "Join T2a of the CLI+solver end-to-end plan onto main with the full suite green",
       "done_when": "conductor-join exits 0 with regen, suite, readiness ring, lints and verify gates green",
       "tier": "T1",
       "fan_out": 0,
@@ -52077,8 +52126,8 @@ window.AUDIT_DATA = {
         "verification_executed": true,
         "acceptance_met": true
       },
-      "started_at": "2026-12-15T20:45:52Z",
-      "duration_seconds": 828.0
+      "started_at": "2026-12-15T21:12:52Z",
+      "duration_seconds": 844.0
     }
   ],
   "changes": [
