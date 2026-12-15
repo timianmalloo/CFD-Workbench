@@ -81,8 +81,9 @@ public sealed record FlowRunSeries(IReadOnlyList<FlowSeriesLine> Residuals, Flow
 /// ParaView-free OpenFOAM output extractor (ADR-0016): reads <c>postProcessing/wingSurface</c>, <c>wingYPlus</c>,
 /// <c>forceCoeffs</c>, <c>solverInfo</c> and <c>yPlus</c> with delete sharing (READER-SHARE), maps the wall samples onto
 /// span/chord coordinates, derives Cp, Cf,x, τ_w and local inception speed, pins the causal hotspots with their exact sample
-/// coordinates, cuts spanwise slices, integrates RK4 streamlines and extracts Q-criterion tip-vortex cores through a
-/// circulation-calibrated vortex model, and seals the result into a content-hashed bundle of at most 35 MB.
+/// coordinates, cuts spanwise slices, traces RK4 streamlines and finds the Q-criterion tip-vortex cores in the solved velocity
+/// sampled near the wing (<see cref="FlowVelocityField"/>; none, with the reason, when the run did not sample it), and seals the
+/// result into a content-hashed bundle of at most 35 MB.
 /// </summary>
 public static class FlowArtifactExtractor
 {
@@ -98,7 +99,6 @@ public static class FlowArtifactExtractor
     private const int SignedBins = 100;
     private const int ChordSubBins = 10;
     private const double SliceBandHalfWidth = 0.005;
-    private const int HorseshoeCount = 24;
     private const int MaxPinsPerKind = 5;
 
     /// <summary>
@@ -144,7 +144,6 @@ public static class FlowArtifactExtractor
         var telemetry = ReadTelemetry(request.CaseDirectory, 1);
         var planform = Planform.From(rawSamples, request.HalfSpanMeters);
         double? cl = telemetry.Cl;
-        double liftCoefficient = cl ?? planform.SurfaceIntegratedCl(rawSamples);
 
         // ADR-0016:54 — preserve exact unsmoothed raw extrema in hotspots and bundle scalars before projecting unstructured
         // gmsh/snappy point clouds onto a regular (eta, x/c) display grid for the 3D viewport and section slicer.
@@ -157,15 +156,14 @@ public static class FlowArtifactExtractor
             : ResampleToDisplayGrid(rawSamples, request);
         var slices = PresetSliceEtas.Select(eta => Slice(displaySamples, cl, request.HalfSpanMeters, eta, request.ProfileStations)).ToList();
         cancellation.ThrowIfCancellationRequested();
-        var field = new VortexField(planform, request.SpeedMps, request.AlphaDeg, liftCoefficient);
-        var streamlines = field.Streamlines(Math.Max(MinStreamlines, request.StreamlineCount), cancellation);
-        var ribbons = field.TipCores(cancellation);
+        var (streamlines, ribbons, fieldSource, fieldNote) =
+            TraceField(request, timeName, planform, Math.Max(MinStreamlines, request.StreamlineCount), cancellation);
 
         var provenance = new FlowArtifactProvenance(request.RunId, request.AcceptedId, request.SurfaceHash, request.MeshHash, timeName,
             request.SolverVersion, request.TurbulenceModel, request.SpeedMps, request.AlphaDeg, request.WaterRhoKgPerM3, request.WaterPvPa,
             request.DepthRefMeters, request.IsInSituCheckpoint);
         var draft = new FlowArtifactBundle("", "", provenance, 0, displaySamples, pins, slices, streamlines, ribbons, cl, telemetry.Cd,
-            YPlusP95(yPlusTable), rawMinCp, rawMinVcrit, rawHasShearReversal);
+            YPlusP95(yPlusTable), rawMinCp, rawMinVcrit, rawHasShearReversal) { FlowFieldSource = fieldSource, FlowFieldNote = fieldNote };
         return Seal(draft, request.MaxBundleBytes);
     }
 
@@ -622,7 +620,7 @@ public static class FlowArtifactExtractor
             band.Min(s => s.CfX), band.Any(s => IsReversed(s, cl)));
     }
 
-    // ---------------------------------------------------------------- planform and vortex model
+    // ---------------------------------------------------------------- planform and the solved velocity field
 
     /// <summary>Leading edge, trailing edge and mean height per |η| strip, read from the wall samples themselves.</summary>
     // simplify: span/chord coordinates come from the sampled faces, not the certified SurfaceView grid; ceiling: planar, unswept-to-moderately-swept
@@ -661,207 +659,41 @@ public static class FlowArtifactExtractor
         }
 
         public double Chord(double absEta) => At(Trailing, absEta) - At(Leading, absEta);
-
-        /// <summary>Both sides' planform area, trapezoidal over the sampled strips.</summary>
-        public double Area()
-        {
-            double area = 0;
-            for (int i = 1; i < AbsEta.Length; i++)
-                area += (AbsEta[i] - AbsEta[i - 1]) * HalfSpan * ((Trailing[i] - Leading[i]) + (Trailing[i - 1] - Leading[i - 1])) / 2;
-            return 2 * area;
-        }
-
-        /// <summary>CL from the wall pressure when forceCoeffs is not written yet: Σ c·∮(Cp_lower − Cp_upper) d(x/c) / Σ c per strip.</summary>
-        public double SurfaceIntegratedCl(IReadOnlyList<FlowSurfaceSample> samples)
-        {
-            double weighted = 0, weights = 0;
-            foreach (var strip in samples.GroupBy(s => SignedBin(s.Eta)))
-            {
-                double chord = strip.Max(s => s.X) - strip.Min(s => s.X);
-                double Integral(IEnumerable<FlowSurfaceSample> side)
-                {
-                    var sorted = side.OrderBy(s => s.XOverC).ToList();
-                    double sum = 0;
-                    for (int i = 1; i < sorted.Count; i++) sum += (sorted[i].XOverC - sorted[i - 1].XOverC) * (sorted[i].Cp + sorted[i - 1].Cp) / 2;
-                    return sum;
-                }
-                weighted += chord * (Integral(strip.Where(s => !s.IsUpper)) - Integral(strip.Where(s => s.IsUpper)));
-                weights += chord;
-            }
-            return weights > 0 ? weighted / weights : 0;
-        }
     }
+
+    /// <summary>The run did not sample the velocity near the wing, so there is nothing to trace (Ruling 333 D5).</summary>
+    internal const string NoVelocitySampleNote =
+        "This run did not sample the water velocity around the wing, so no streamlines or tip vortex are drawn."; // COPY-1193
+
+    internal const string NoCoreNote = "No tip-vortex core was found in the sampled velocity near the tip, so none is drawn."; // COPY-1194
 
     /// <summary>
-    /// The circulation-calibrated steady vortex model the streamlines and tip cores are integrated through: free stream plus a
-    /// cosine-spaced horseshoe system on the quarter-chord line carrying the elliptic loading Γ(y) = Γ0·sqrt(1 − (y/s)²), with
-    /// Γ0 = 2·U·S·CL / (π·b) from the solved lift coefficient. Segments use a regularized Biot–Savart core.
+    /// Streamlines and tip cores from the solved velocity of the same time as the wall sample (<see cref="FlowVelocityField"/>), or
+    /// none, with the reason, when the run did not sample it. Seeds: two rows of <paramref name="count"/>/2 across η -1.1 to +1.1,
+    /// 0.15 root chord above and below the local mean height, 0.4 root chord ahead of the foremost leading edge; a seed outside the
+    /// sampled boxes draws no line.
     /// </summary>
-    // simplify: frozen straight wake (no roll-up dynamics) through a calibrated lifting-line field, not the solved volume velocity; ceiling:
-    // visual streamline and core placement for steady attached cases; upgrade trigger: reading the solved U field (cell data) for wake studies.
-    private sealed class VortexField
+    private static (List<FlowStreamline3D> Lines, List<FlowVortexRibbon3D> Cores, string? Source, string? Note) TraceField(
+        FlowExtractionRequest request, string timeName, Planform planform, int count, CancellationToken cancellation)
     {
-        private readonly List<(Vec A, Vec B, double Gamma)> segments = [];
-        private readonly Vec freeStream;
-        private readonly double speed;
-        private readonly double core;
-        private readonly double rootChord;
-        private readonly double minLeading;
-        private readonly double maxTrailing;
-        private readonly Planform planform;
-        private readonly double gamma0;
-
-        public VortexField(Planform planform, double speed, double alphaDeg, double liftCoefficient)
+        var field = FlowVelocityField.Read(request.CaseDirectory, timeName);
+        if (field is null) return ([], [], null, NoVelocitySampleNote);
+        double s = planform.HalfSpan, rootChord = planform.Chord(0);
+        double x0 = planform.Leading.Min() - 0.4 * rootChord;
+        int perRow = (count + 1) / 2;
+        var lines = new List<FlowStreamline3D>(count);
+        for (int k = 0; k < count; k++)
         {
-            this.planform = planform;
-            this.speed = speed;
-            var (sinAlpha, cosAlpha) = double.SinCosPi(alphaDeg / 180.0);
-            freeStream = new Vec(speed * cosAlpha, 0, speed * sinAlpha);
-            double s = planform.HalfSpan;
-            rootChord = planform.Chord(0);
-            minLeading = planform.Leading.Min();
-            maxTrailing = planform.Trailing.Max();
-            double area = planform.Area();
-            core = 0.1 * area / (2 * s);
-            gamma0 = 2 * speed * area * liftCoefficient / (Math.PI * 2 * s);
-            double far = maxTrailing + 30 * s;
-            var y = new double[HorseshoeCount + 1];
-            for (int j = 0; j <= HorseshoeCount; j++) y[j] = -s * Math.Cos(Math.PI * j / HorseshoeCount);
-            var gamma = new double[HorseshoeCount];
-            for (int j = 0; j < HorseshoeCount; j++)
-            {
-                double mid = (y[j] + y[j + 1]) / 2;
-                gamma[j] = gamma0 * Math.Sqrt(Math.Max(0, 1 - mid * mid / (s * s)));
-            }
-            Vec Bound(double yy) => new(planform.At(planform.Leading, Math.Abs(yy) / s) + 0.25 * planform.Chord(Math.Abs(yy) / s), yy,
-                planform.At(planform.Height, Math.Abs(yy) / s));
-            for (int j = 0; j < HorseshoeCount; j++) segments.Add((Bound(y[j]), Bound(y[j + 1]), gamma[j]));
-            for (int j = 0; j <= HorseshoeCount; j++)
-            {
-                double shed = (j > 0 ? gamma[j - 1] : 0) - (j < HorseshoeCount ? gamma[j] : 0);
-                var start = Bound(y[j]);
-                segments.Add((start, start with { X = far }, shed));
-            }
+            int column = k % perRow;
+            double seedEta = -1.1 + 2.2 * (column + 0.5) / perRow;
+            double z = planform.At(planform.Height, Math.Min(1, Math.Abs(seedEta))) + (k < perRow ? 0.15 : -0.15) * rootChord;
+            if (!field.TryVelocity(x0, seedEta * s, z, out _)) continue;
+            string id = string.Create(CultureInfo.InvariantCulture, $"streamline-{k + 1:00}");
+            lines.Add(field.Trace(id, seedEta, new FlowPoint3D(x0, seedEta * s, z), request.SpeedMps, field.OutletX, cancellation));
         }
-
-        public Vec Velocity(Vec p)
-        {
-            var v = freeStream;
-            foreach (var (a, b, gamma) in segments)
-            {
-                var r0 = b - a;
-                var r1 = p - a;
-                var r2 = p - b;
-                var cross = Vec.Cross(r1, r2);
-                double l1 = r1.Length, l2 = r2.Length;
-                if (l1 < 1e-12 || l2 < 1e-12) continue;
-                double denominator = cross.Dot(cross) + core * core * r0.Dot(r0);
-                double along = r0.Dot(r1 * (1 / l1) - r2 * (1 / l2));
-                v += cross * (gamma / (4 * Math.PI) * along / denominator);
-            }
-            return v;
-        }
-
-        public List<FlowStreamline3D> Streamlines(int count, CancellationToken cancellation)
-        {
-            double s = planform.HalfSpan;
-            double dt = 0.04 * rootChord / speed;
-            double outlet = maxTrailing + 2.5 * s;
-            int perRow = (count + 1) / 2;
-            var lines = new List<FlowStreamline3D>(count);
-            for (int k = 0; k < count; k++)
-            {
-                cancellation.ThrowIfCancellationRequested();
-                int column = k % perRow;
-                double seedEta = -1.1 + 2.2 * (column + 0.5) / perRow;
-                double height = planform.At(planform.Height, Math.Min(1, Math.Abs(seedEta))) + (k < perRow ? 0.15 : -0.15) * rootChord;
-                var p = new Vec(minLeading - 0.5 * rootChord, seedEta * s, height);
-                var points = new List<FlowPoint3D> { p.Point };
-                string termination = "max-steps";
-                for (int step = 1; step <= 1500; step++)
-                {
-                    var k1 = Velocity(p);
-                    if (k1.Length < 1e-6 * speed) { termination = "stagnation"; break; }
-                    var k2 = Velocity(p + k1 * (dt / 2));
-                    var k3 = Velocity(p + k2 * (dt / 2));
-                    var k4 = Velocity(p + k3 * dt);
-                    p += (k1 + k2 * 2 + k3 * 2 + k4) * (dt / 6);
-                    if (step % 2 == 0) points.Add(p.Point);
-                    if (p.X > outlet) { termination = "outlet"; break; }
-                }
-                if (points[^1] != p.Point) points.Add(p.Point);
-                lines.Add(new FlowStreamline3D(string.Create(CultureInfo.InvariantCulture, $"streamline-{k + 1:00}"), seedEta, points, termination));
-            }
-            return lines;
-        }
-
-        /// <summary>Q = ½(‖Ω‖² − ‖S‖²) of the model field by central differences.</summary>
-        public double Q(Vec p)
-        {
-            double h = 0.25 * core;
-            var gradient = new double[3, 3];
-            for (int j = 0; j < 3; j++)
-            {
-                var offset = j switch { 0 => new Vec(h, 0, 0), 1 => new Vec(0, h, 0), _ => new Vec(0, 0, h) };
-                var plus = Velocity(p + offset);
-                var minus = Velocity(p - offset);
-                gradient[0, j] = (plus.X - minus.X) / (2 * h);
-                gradient[1, j] = (plus.Y - minus.Y) / (2 * h);
-                gradient[2, j] = (plus.Z - minus.Z) / (2 * h);
-            }
-            double rotation = 0, strain = 0;
-            for (int i = 0; i < 3; i++)
-                for (int j = 0; j < 3; j++)
-                {
-                    double sym = (gradient[i, j] + gradient[j, i]) / 2, anti = (gradient[i, j] - gradient[j, i]) / 2;
-                    strain += sym * sym;
-                    rotation += anti * anti;
-                }
-            return 0.5 * (rotation - strain);
-        }
-
-        /// <summary>The starboard Q-maximum core marched downstream from the tip trailing edge, and its counter-rotating port mirror.</summary>
-        public List<FlowVortexRibbon3D> TipCores(CancellationToken cancellation)
-        {
-            double s = planform.HalfSpan;
-            double tipHeight = planform.At(planform.Height, 1);
-            double x0 = planform.At(planform.Trailing, 1);
-            (double Y, double Z, double Q) Search(double x, double y0, double y1, double z0, double z1, int ny, int nz)
-            {
-                (double Y, double Z, double Q) best = (y0, z0, double.NegativeInfinity);
-                for (int i = 0; i < ny; i++)
-                    for (int j = 0; j < nz; j++)
-                    {
-                        double yy = y0 + (y1 - y0) * i / (ny - 1), zz = z0 + (z1 - z0) * j / (nz - 1);
-                        double q = Q(new Vec(x, yy, zz));
-                        if (q > best.Q) best = (yy, zz, q);
-                    }
-                return best;
-            }
-            var points = new List<FlowPoint3D>();
-            var found = Search(x0, 0.6 * s, 1.05 * s, tipHeight - 0.2 * rootChord, tipHeight + 0.2 * rootChord, 31, 11);
-            double dx = 0.1 * rootChord;
-            for (double x = x0; x <= maxTrailing + 2 * s && found.Q > 0; x += dx)
-            {
-                cancellation.ThrowIfCancellationRequested();
-                points.Add(new FlowPoint3D(x, found.Y, found.Z));
-                found = Search(x + dx, found.Y - 2 * core, found.Y + 2 * core, found.Z - 2 * core, found.Z + 2 * core, 7, 7);
-            }
-            var starboard = new FlowVortexRibbon3D("tip-core-starboard", gamma0, points, core);
-            var port = new FlowVortexRibbon3D("tip-core-port", -gamma0, points.Select(pt => pt with { Y = -pt.Y }).ToList(), core);
-            return [starboard, port];
-        }
-    }
-
-    private readonly record struct Vec(double X, double Y, double Z)
-    {
-        public static Vec operator +(Vec a, Vec b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
-        public static Vec operator -(Vec a, Vec b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
-        public static Vec operator *(Vec a, double k) => new(a.X * k, a.Y * k, a.Z * k);
-        public static Vec Cross(Vec a, Vec b) => new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
-        public double Dot(Vec b) => X * b.X + Y * b.Y + Z * b.Z;
-        public double Length => Math.Sqrt(Dot(this));
-        public FlowPoint3D Point => new(X, Y, Z);
+        var tip = new FlowPoint3D(planform.At(planform.Trailing, 1), s, planform.At(planform.Height, 1));
+        var cores = field.TipCores(tip, cancellation).ToList();
+        return (lines, cores, field.Source, cores.Count == 0 ? NoCoreNote : null);
     }
 
     /// <summary>Uniform-grid nearest-point lookup for mapping one surface sample file onto another's points.</summary>

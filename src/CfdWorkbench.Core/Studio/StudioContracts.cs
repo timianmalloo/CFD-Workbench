@@ -137,7 +137,7 @@ public sealed record FlowArtifactBundle(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FlowFieldSource { get; init; }
 
-    /// <summary>Why no streamlines or vortex core are drawn, in plain words; null when they are drawn from the solved flow.</summary>
+    /// <summary>Why the streamlines or the tip-vortex core are not drawn, in plain words; null when both are drawn from the solved flow.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FlowFieldNote { get; init; }
 }

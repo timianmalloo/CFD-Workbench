@@ -48,6 +48,47 @@ public static class StudioViewportTests
         DesktopChecks.Check("StudioViewport_ZeroDeclaredEvents_EventSubscriberGuardCompliant", CheckZeroDeclaredEvents);
         DesktopChecks.Check("StudioViewport_CandidateSurface_RendersShaded3DWingAndSliceContourWithoutFlowBundle", CheckCandidateSurfaceHeadlessRender);
         DesktopChecks.Check("StudioLiveCurves_StubbedLogTailDrivesCurves_LiveInProgressUntilTheGatePasses", CheckLiveCurvesFromStubbedLogTail);
+        DesktopChecks.Check("StudioViewport_NoSolvedVelocity_DrawsNoStreamlineOrCoreAndSaysWhy", CheckNoSolvedVelocityDrawsNothing);
+    }
+
+    /// <summary>
+    /// Ruling 333 D5 on the pane: a bundle that names no solved velocity sample draws no streamline and no tip core, even when it holds
+    /// lines (a result saved before streamlines were read from the solved flow), and the viewport says why; the extractor's own reason
+    /// is shown when it gives one; a bundle traced through the solved flow draws them and says nothing.
+    /// </summary>
+    private static void CheckNoSolvedVelocityDrawsNothing()
+    {
+        var traced = BuildSampleFlowBundle();
+        StudioViewportRenderStats Render(FlowArtifactBundle bundle)
+        {
+            var viewport = new StudioFlowViewportControl
+            {
+                Width = 720, Height = 480, Bundle = bundle, ShowSurfaceField = true, ShowStreamlines = true, ShowTipVortex = true
+            };
+            viewport.Measure(new Size(720, 480));
+            viewport.Arrange(new Rect(0, 0, 720, 480));
+            using var rtb = new RenderTargetBitmap(new PixelSize(720, 480), new Vector(96, 96));
+            rtb.Render(viewport);
+            if (viewport.RenderError is not null) throw new Exception("Render failed: " + viewport.RenderError);
+            return viewport.LastRenderStats ?? throw new Exception("No render stats.");
+        }
+
+        var older = Render(traced with { FlowFieldSource = null });
+        if (older.StreamlineCount != 0 || older.VortexRibbonCount != 0)
+            throw new Exception($"A bundle with no solved velocity drew {older.StreamlineCount} streamlines and {older.VortexRibbonCount} cores.");
+        if (older.FlowFieldCaption != StudioFlowViewportControl.OlderFlowResultNote)
+            throw new Exception($"The viewport does not say why: '{older.FlowFieldCaption}'.");
+
+        const string reason = "This run did not sample the water velocity around the wing, so no streamlines or tip vortex are drawn.";
+        var unsampled = Render(traced with { FlowFieldSource = null, Streamlines = [], VortexRibbons = [], FlowFieldNote = reason });
+        if (unsampled.StreamlineCount != 0 || unsampled.VortexRibbonCount != 0 || unsampled.FlowFieldCaption != reason)
+            throw new Exception($"An unsampled run shows '{unsampled.FlowFieldCaption}' with {unsampled.StreamlineCount} lines.");
+
+        var drawn = Render(traced);
+        if (drawn.StreamlineCount < 2 || drawn.VortexRibbonCount < 2 || drawn.FlowFieldCaption is not null)
+            throw new Exception($"A traced bundle drew {drawn.StreamlineCount} lines, {drawn.VortexRibbonCount} cores, caption '{drawn.FlowFieldCaption}'.");
+        foreach (string copy in new[] { StudioFlowViewportControl.OlderFlowResultNote, reason })
+            if (Lab01BannedRegex.IsMatch(copy) || Fr020InternalIdRegex.IsMatch(copy)) throw new Exception("Unclean copy: " + copy);
     }
 
     /// <summary>
@@ -968,7 +1009,7 @@ public static class StudioViewportTests
             YPlusP95: 0.78,
             MinCp: -1.05,
             MinVCritKnots: 27.6,
-            HasShearReversal: true);
+            HasShearReversal: true) { FlowFieldSource = "postProcessing/flowField/1240: near, tip" };
     }
 
     private static StiffnessSizingResult BuildRealStiffnessResult()
