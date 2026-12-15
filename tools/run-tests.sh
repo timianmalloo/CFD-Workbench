@@ -44,6 +44,10 @@ export CFD_DESKTOP_HARNESS_LOG="$scratch/Desktop-harness.log"
 # with the same lines plus stderr). dotnet test keeps only the last 40 lines of a red run.
 export CFD_HARNESS_LOG_DIR="$scratch"
 
+# The real run-folder root (%LOCALAPPDATA%\CFD Workbench\cfd-runs): tests inject a temporary root, so it must be the same
+# after the suite. The guard only lists and compares; it never deletes (item 4, FR-080).
+bash "$root/tools/runs-root-guard.sh" snapshot "$scratch/runs-root-before.txt"
+
 started=$SECONDS
 if ! dotnet build CFDWorkbench.slnx -c "$configuration" -nologo -v q; then
   echo "TESTS-RED build failed"
@@ -118,6 +122,11 @@ if ls "$root"/tests/test_*.py >/dev/null 2>&1; then
     echo "FAILED: Python unittest"
     failed=1
   fi
+fi
+
+if ! bash "$root/tools/runs-root-guard.sh" compare "$scratch/runs-root-before.txt"; then
+  echo "FAILED: a test left a folder in (or removed one from) the real runs root"
+  failed=1
 fi
 
 if [ "$failed" -eq 0 ]; then
