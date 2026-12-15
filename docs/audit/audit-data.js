@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-15T22:31:51Z",
+  "generated": "2026-12-15T23:07:08Z",
   "audit": [
     {
       "actor": null,
@@ -52282,6 +52282,38 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-15T22:17:52Z",
       "duration_seconds": 839.0
+    },
+    {
+      "id": "al-01M9XZBB6ZW0WN75PA28RRZRR5",
+      "shortname": "T1b studio mount",
+      "datetime": "2026-12-15T23:07:07Z",
+      "session": "t1b-studio-mount",
+      "prompt": "Track T1b studio-mount: mount T4's live curves and section -Cp plot in Studio, show T2a's RetentionNote in the run stream, show the y+ p95 basis in the Run area, with empty/loading/error states.",
+      "summary": "Studio's Flow 3D surface has a side pane: live residual, Cl and Cd curves (Live, in progress, then the run's converged label or the ended line) and the section -Cp plot (CFD and local lines, following the slice; the local solver and each slice's solve run off the window's thread). Each part states its empty, loading and error states; another foil clears the curves. The retention note is in the run stream. The Run area's y+ line names its p95 basis. Six new Desktop checks, each seen red first; studio-desktop 42/0/1, studio-viewport 15/0/0, wave10-ui 29/0/3, controller-shell 162/0/1; SelfLaunchTests 12 of 12.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Mount the live curves and section -Cp plot, the retention note and the y+ p95 basis, with their states",
+      "done_when": "Plan items 14, 15, 24 and the T2a retention seam proven by red-first Desktop checks, and the source scans green",
+      "tier": "T2",
+      "fan_out": 0,
+      "signals": {
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-15T22:33:47Z",
+      "duration_seconds": 2000.0,
+      "git": {
+        "sha": "7dac370ba06afe2a3c3ade79b71485649128ebbe",
+        "short": "7dac370ba",
+        "branch": "e2e/t1b-studio-mount",
+        "pushed": null
+      }
     }
   ],
   "changes": [
