@@ -527,6 +527,10 @@ public partial class RunWorkspaceView : UserControl
             return;
         }
 
+        // Ruling 333 D6: every surface that starts a run states what its start trimmed; a start that trimmed nothing clears the last line.
+        RetentionNoteText.Text = choice.RetentionNote ?? "";
+        RetentionNoteText.IsVisible = choice.RetentionNote is { Length: > 0 };
+
         var priorRun = isRetry ? SelectedStoredRun()?.Run : null;
         var cts = new CancellationTokenSource();
         activeRunCts = cts;
