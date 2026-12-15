@@ -19574,6 +19574,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "a305c72664c6ef47315979d738c382c27278a2f8be56e50ebaaebc0248fd1a76"
     },
     {
+      "id": "proof-fr086-grid-study",
+      "path": "docs/proof/fr086-grid-study/README.md",
+      "title": "FR-086: grid uncertainty of the current 3D wing case",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t5-cfd-validation",
+      "phase": "CLI and solver end-to-end wave 1 (Ruling 333), item 22",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "A three-level grid study of the wing case the product runs now (mesh revision 4, full non-orthogonal correction, the FR-075 stop rule) at one point: the example wing, 7 m/s, 3 degrees, salt water at 15 C, standard first cell. The pass rule, the refinement ratio and how the observed order is treated were written and committed before the first run. Results follow below them.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "grid-study",
+        "gci",
+        "verification"
+      ],
+      "links": [
+        {
+          "to": "proof-fr057-structured-wing",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4971d5ae9f469d400cc2dbb907d942410b0e6e9456720d0ae8d1e109b29e3b8a"
+    },
+    {
       "id": "proof-frz-red-first",
       "path": "docs/proof/frz/red-first.md",
       "title": "FRZ red-first - frozen-paths registry and the Python recovery suite in the ring",
@@ -30615,5 +30646,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "c7a0ab02cd5697a58e2799ba33957120ff78c777951af881fc0f2d02bfa8e0f8"
+  "graphSha256": "38636cb2aba03df84bbe5e2171bf402d44390b0dabba48efd83f34531d9b2c6a"
 };
