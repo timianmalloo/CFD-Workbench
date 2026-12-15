@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-15T18:29:59Z",
+  "generated": "2026-12-15T18:52:01Z",
   "audit": [
     {
       "actor": null,
@@ -52037,6 +52037,28 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-15T17:04:33Z",
       "duration_seconds": 5126.0
+    },
+    {
+      "id": "al-01M9XGR7BS2HJNW214ECXDVMX0",
+      "shortname": "t4-ruling-334",
+      "datetime": "2026-12-15T18:52:01Z",
+      "session": "t4-flow-fidelity",
+      "prompt": "Coordinator to T4: Ruling 334 T4-1..T4-4 (y+ pin text, aft suction peak stages tc -0.5%, core circulation label, drop COPY-1195 second sentence); run Analysis, studio-viewport, studio-desktop, check-docs; commit.",
+      "summary": "Ruling 334 T4-1..T4-4 applied on e2e/t4-flow-fidelity. Red first: pins check failed on the y+ text, then on the aft-peak rule; viewport check failed with the old COPY-1195 sentence. Analysis 458/0/5 skip, studio-viewport 15/0, studio-desktop 27/1 then the mount timing check passed alone (co-load), check-docs passed.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Apply Ruling 334 T4-1..T4-4 with red-first checks",
+      "done_when": "Four changes committed, checks seen red then green, Analysis and both Desktop suites and check-docs pass",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-15T18:34:38Z",
+      "duration_seconds": 1043.0
     }
   ],
   "changes": [
