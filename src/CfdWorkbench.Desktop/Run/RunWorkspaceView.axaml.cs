@@ -394,6 +394,15 @@ public partial class RunWorkspaceView : UserControl
         }
     }
 
+    /// <summary>How a run's y+ p95 was measured (FR-072, plan item 24), in the words shown beside the value; a record older than the field says so.</summary>
+    internal static string YPlusP95BasisWords(string? basis) => basis switch
+    {
+        YPlusP95Bases.AreaWeighted => "p95 area-weighted over the wall", // COPY-1127
+        YPlusP95Bases.Max => "p95 is the maximum: no wall sample was written", // COPY-1128
+        YPlusP95Bases.Table => "p95 from the solver's y+ table", // COPY-1129
+        _ => "how p95 was measured was not recorded", // COPY-1130
+    };
+
     private void RenderMeshGate(MeshGateResult? gate, string label)
     {
         MeshGateStatusText.Text = label;
@@ -425,7 +434,7 @@ public partial class RunWorkspaceView : UserControl
         MeshGateLayerCoverageText.Text = string.Create(CultureInfo.InvariantCulture,
             $"Layer coverage: >=20 on {gate.LayerCoverage20PlusFraction * 100:0.0}% / >=10 on {gate.LayerCoverage10PlusFraction * 100:0.0}%");
         MeshGateYPlusText.Text = gate.YPlusP95 is { } p95 && gate.YPlusMax is { } max
-            ? string.Create(CultureInfo.InvariantCulture, $"y+ (p95 / max): {p95:0.00} / {max:0.00}")
+            ? string.Create(CultureInfo.InvariantCulture, $"y+ (p95 / max): {p95:0.00} / {max:0.00} ({YPlusP95BasisWords(gate.YPlusP95Basis)})")
             : "y+ (p95 / max): Not recorded";
 
         if (gate.Failures.Count > 0)

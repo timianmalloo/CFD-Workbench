@@ -40,6 +40,7 @@ public static class Wave10UiTests
         DesktopChecks.Check("Wave12A_ShellChrome_CommandTable_ControlTokens_TextScale_StatusStripFit", CheckWave12AShellChromeAndTokens);
         DesktopChecks.Check("RunWorkspaceView_ElevenStates_MeshGate_And_OfflineFailureExplain", CheckRunWorkspaceView);
         DesktopChecks.Check("Wave12C_RunWorkspaceView_LiveExecute_SplitStepper_And_ThemeReactivity", CheckWave12CRunWorkspace);
+        DesktopChecks.Check("RunWorkspaceView_YPlusP95_SaysHowItWasMeasured", CheckYPlusP95Basis);
         DesktopChecks.Check("ResultsWorkspaceView_TauWSeparation_ReplayPauseClear_DifferenceFlood_CandidateDraft", CheckResultsWorkspaceView);
         DesktopChecks.Check("Wave12C_Results_AutoReplay_ReadOnlyManifestLayers_ZeroPinnedVik_And_AdaptiveLegend", CheckWave12CResultsScientificTruth);
         DesktopChecks.Check("Wave12D_Reflow_CopySanitization_Units_ExportBadge_AnalysisHeader_And_StartRecent", CheckWave12DPolishAndCopy);
@@ -554,6 +555,48 @@ public static class Wave10UiTests
             Settle(window);
             Require(ReferenceEquals(host.LayoutFactory.MainDocumentDock.ActiveDockable, host.SolverSetupDocument),
                 "RunWorkspaceView 'Set up a solver' must jump to SolverSetupDocument");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>
+    /// Plan item 24 (FR-072): the Run area says how a run's y+ p95 was measured, beside the value: over the wall area, or the maximum
+    /// taken because no wall sample was written, and that a record older than the field does not say.
+    /// </summary>
+    private static void CheckYPlusP95Basis()
+    {
+        using var controller = new WorkbenchController();
+        var host = new ShellHost(controller);
+        var window = new Window { Content = host, Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            Settle(window);
+            Pump(controller.OpenExampleAsync());
+            var snap = controller.ActiveSession.Snapshot();
+            (string? Basis, string Words)[] cases =
+            [
+                (YPlusP95Bases.AreaWeighted, "p95 area-weighted over the wall"),
+                (YPlusP95Bases.Max, "p95 is the maximum: no wall sample was written"),
+                (YPlusP95Bases.Table, "p95 from the solver's y+ table"),
+                (null, "how p95 was measured was not recorded"),
+            ];
+            var runs = cases.Select((c, i) => BuildCfdRunRecord(snap, new string('a', 64), alphaDeg: 2.0 + i, speedMs: 7.2, meshGatePassed: true,
+                screenOnly: false, converged: true, failedCode: null, failedReason: null, yPlusP95Basis: c.Basis)).ToArray();
+            foreach (var run in runs) controller.RecordCfdRun(run);
+            controller.EnterRun();
+            Settle(window);
+            var runView = host.ModelView.RunView;
+            for (int i = 0; i < cases.Length; i++)
+            {
+                runView.SelectRun(runs[i].RunId);
+                Settle(window);
+                string shown = NeedText(runView, "MeshGateYPlusText");
+                Require(shown == $"y+ (p95 / max): 0.62 / 1.38 ({cases[i].Words})", $"basis {cases[i].Basis ?? "none"}: '{shown}'");
+            }
         }
         finally
         {
@@ -1326,7 +1369,8 @@ public static class Wave10UiTests
         bool screenOnly,
         bool converged,
         string? failedCode,
-        string? failedReason)
+        string? failedReason,
+        string? yPlusP95Basis = null)
     {
         string runId = Guid.NewGuid().ToString("D");
         var now = DateTimeOffset.UtcNow;
@@ -1355,7 +1399,8 @@ public static class Wave10UiTests
             YPlusP95: screenOnly ? null : 0.62,
             YPlusMax: screenOnly ? null : 1.38,
             IsScreenOnly: screenOnly,
-            Failures: failures);
+            Failures: failures,
+            YPlusP95Basis: screenOnly ? null : yPlusP95Basis);
 
         ResidualSummary? residuals = failedCode is not null
             ? null
