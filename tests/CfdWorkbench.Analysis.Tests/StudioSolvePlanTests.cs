@@ -3,6 +3,7 @@ using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.Studio;
 
 namespace CfdWorkbench.Analysis.Tests;
@@ -18,12 +19,60 @@ internal static class StudioSolvePlanTests
         check("Studio_SolvePlan_RefusesWhatTheWingRunDoesNotHave", Refusals);
         check("Studio_SolvePlan_SaysWhatWasChecked", CheckedOn);
         check("Studio_SolvePlan_TwoScenariosAtOnePoint_AreOneRun", OneRunPerPoint);
+        check("Studio_SolvePlan_SpeedPolicy_RefusedByName_OnTheShownKnots", SpeedPolicy);
+    }
+
+    /// <summary>Ruling 333 D1: 8 to 25 knots runs plainly, 25 to 30 only as a stated experiment, 6 to 8 with a note, and below 6 or
+    /// above 30 is refused by name. The rule reads the knots as shown (one decimal).</summary>
+    private static void SpeedPolicy()
+    {
+        using var session = CfdRunPipelineTests.OpenDefault();
+        var doc = Setup(session, "20 kn at 3 degrees, 45 cm deep, salt water at 15 C");
+        SimReqDocument At(double knots) => doc with { Scenarios = [doc.Scenarios[0] with { Speed = new FoilReqQty(knots, "kn") }] };
+        foreach (double plain in new[] { 8.0, 20.0, 25.0, 25.04 })
+            Must(StudioSolvePlan.From(session, At(plain)).Points.Count == 1, $"{plain} knots runs plainly");
+        foreach (var (knots, shown) in new[] { (25.06, "25.1"), (28.0, "28"), (30.0, "30") })
+        {
+            var refused = Throws(() => StudioSolvePlan.From(session, At(knots)));
+            Equal(StudioSolvePlan.SpeedCode, refused.Code, $"{knots} knots without the experiment flag");
+            Must(refused.Reason!.Contains(shown + " knots", StringComparison.Ordinal) && refused.Reason.Contains("/solve --experiment", StringComparison.Ordinal),
+                "the refusal names the speed and the flag: " + refused.Reason);
+        }
+        foreach (var (knots, shown) in new[] { (5.94, "5.9"), (3.0, "3"), (30.06, "30.1"), (31.0, "31") })
+        {
+            var refused = Throws(() => StudioSolvePlan.From(session, At(knots)));
+            Equal(StudioSolvePlan.SpeedCode, refused.Code, $"{knots} knots");
+            Must(refused.Reason!.Contains(shown + " knots", StringComparison.Ordinal) && !refused.Reason.Contains("--experiment", StringComparison.Ordinal),
+                "refused by name, with no experiment offered: " + refused.Reason);
+        }
+        Must(StudioSolvePlan.From(session, At(5.96)).Points.Count == 1, "5.96 knots shows as 6");
+        string slow = StudioSolvePlan.From(session, At(7)).CheckedOn();
+        Must(slow.Contains("below 8 knots", StringComparison.Ordinal), "6 to 8 knots runs with its note: " + slow);
+        Must(!StudioSolvePlan.From(session, At(8)).CheckedOn().Contains("below 8 knots", StringComparison.Ordinal), "8 knots has no note");
+
+        // The typed flag runs 25 to 30 knots, with the call-out; nothing runs above 30.
+        var experiment = StudioSolvePlan.From(session, At(28), experiment: true);
+        Must(experiment.Experiment && experiment.CheckedOn().Contains("25.5 knots", StringComparison.Ordinal), "the call-out is said: " + experiment.CheckedOn());
+        Must(!StudioSolvePlan.From(session, At(20), experiment: true).CheckedOn().Contains("25.5 knots", StringComparison.Ordinal), "no call-out at 20 knots");
+        Equal(StudioSolvePlan.SpeedCode, Throws(() => StudioSolvePlan.From(session, At(31), experiment: true)).Code, "31 knots even as an experiment");
+
+        // The setup asks again before there is one to confirm, and only stages the flag: words never set it.
+        var refused28 = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", session.Snapshot().SurfaceHash).Draft,
+            "28 kn at 3 degrees as an experiment, 45 cm deep, salt water at 15 C");
+        Must(refused28 is { Ready: false, Document: null, MissingSlot: "speed" } && refused28.NextQuestion!.Contains("28 knots", StringComparison.Ordinal),
+            "28 knots is asked again by name: " + refused28.NextQuestion);
+        Equal(StudioSolvePlan.ExperimentCommand, refused28.StagedCommand, "the flag is staged");
+        Must(!refused28.Draft.Experiment, "and not set by the words");
+        var flagged = StudioOrchestrator.WithExperiment(refused28.Draft);
+        Must(flagged is { Ready: true, Document: not null } && flagged.Notes!.Any(n => n.Contains("25.5 knots", StringComparison.Ordinal)), "with the flag the call-out comes before the confirm");
+        Must(StudioOrchestrator.WithExperiment(StudioOrchestrator.AnswerSimReq(refused28.Draft, "31 kn").Draft) is { Ready: false, StagedCommand: null },
+            "31 knots is refused with no flag to stage");
     }
 
     private static void IsTheWingRunsCase()
     {
         using var session = CfdRunPipelineTests.OpenDefault();
-        var plan = StudioSolvePlan.From(session, Setup(session, "30 kn at 3 degrees, 45 cm deep, salt water at 15 C"));
+        var plan = StudioSolvePlan.From(session, Setup(session, "30 kn at 3 degrees, 45 cm deep, salt water at 15 C", experiment: true), experiment: true);
         var model = plan.Model(session, plan.Points.Single());
         var water = WaterTable.At(15, OperatingPoints.SaltSalinityGPerKg);
         var op = OperatingPoints.Custom(30 * DisciplinePresets.KnotsToMps, 3, 0.45);
@@ -82,14 +131,12 @@ internal static class StudioSolvePlanTests
         using var session = CfdRunPipelineTests.OpenDefault();
         bool Outside(string answer)
         {
-            string said = StudioSolvePlan.From(session, Setup(session, answer)).CheckedOn();
+            string said = StudioSolvePlan.From(session, Setup(session, answer, experiment: true), experiment: true).CheckedOn();
             Must(said.Contains("salt water at 15 °C", StringComparison.Ordinal), "it names the checked water: " + said);
             return said.Contains("outside", StringComparison.Ordinal);
         }
         Must(!Outside("6 kn at 3 degrees, 45 cm deep, salt water at 15 C"), "the slowest checked speed");
         Must(!Outside("30 kn at 3 degrees, 45 cm deep, salt water at 15 C"), "the fastest checked speed");
-        Must(Outside("31 kn at 3 degrees, 45 cm deep, salt water at 15 C"), "a faster point");
-        Must(Outside("5 kn at 3 degrees, 45 cm deep, salt water at 15 C"), "a slower point");
         Must(Outside("30 kn at 3 degrees, 45 cm deep, salt water at 25 C"), "30 knots in warm water, where the wall layer is thinner");
         Must(!Outside("20 kn at 3 degrees, 45 cm deep, fresh water at 25 C"), "20 knots in warm water is not");
     }
@@ -103,9 +150,9 @@ internal static class StudioSolvePlanTests
         Equal(1, StudioSolvePlan.From(session, step.Document).Points.Count, "and one run");
     }
 
-    private static SimReqDocument Setup(AuthoringSession session, string answer)
+    private static SimReqDocument Setup(AuthoringSession session, string answer, bool experiment = false)
     {
-        var step = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", session.Snapshot().SurfaceHash).Draft, answer);
+        var step = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", session.Snapshot().SurfaceHash, experiment: experiment).Draft, answer);
         Must(step is { Ready: true, Document: not null }, "the answer settles the setup: " + step.NextQuestion);
         return step.Document!;
     }

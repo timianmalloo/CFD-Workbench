@@ -70,7 +70,8 @@ public sealed record StudioSimReqDraft(
     string? WaterKind,
     FoilReqQty? WaterTemp,
     int? RequestedPointCount = null,
-    string? RequestedPressureArm = null);
+    string? RequestedPressureArm = null,
+    bool Experiment = false);
 
 /// <summary>One grilling step: the next plain-English question, or the validated SimReq 1.0 text once every slot is filled.</summary>
 public sealed record StudioSimReqGrillStep(
@@ -81,7 +82,9 @@ public sealed record StudioSimReqGrillStep(
     string? SimReqText,
     SimReqDocument? Document,
     IReadOnlyList<string> Defaulted,
-    IReadOnlyList<SimReqFinding> Findings);
+    IReadOnlyList<SimReqFinding> Findings,
+    IReadOnlyList<string>? Notes = null,
+    string? StagedCommand = null);
 
 /// <summary>
 /// One ranked candidate as a typed command for Desktop or CLI to run through its own edit path; Analysis never applies it.
@@ -413,13 +416,21 @@ public sealed class StudioOrchestrator
         return StudioNarrativeBuilder.IsCopyClean(cleaned, out _) ? cleaned : fallback;
     }
 
-    /// <summary>Opens a SimReq grilling for the accepted revision, carrying optional <c>--points</c> and <c>--arm</c> overrides.</summary>
+    /// <summary>Opens a SimReq grilling for the accepted revision, carrying optional <c>--points</c>, <c>--arm</c> and <c>--experiment</c> overrides.</summary>
     public static StudioSimReqGrillStep StartSimReqGrill(
         string revision,
         string surfaceHash,
         int? pointCount = null,
-        string? pressureArm = null) =>
-        Step(new StudioSimReqDraft(revision, surfaceHash, null, null, null, null, false, null, null, pointCount, pressureArm));
+        string? pressureArm = null,
+        bool experiment = false) =>
+        Step(new StudioSimReqDraft(revision, surfaceHash, null, null, null, null, false, null, null, pointCount, pressureArm, experiment));
+
+    /// <summary>The same answers with the typed <c>--experiment</c> flag set: a refused speed above 25 knots is asked again with it.</summary>
+    public static StudioSimReqGrillStep WithExperiment(StudioSimReqDraft draft)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        return Step(draft with { Experiment = true });
+    }
 
     /// <summary>Folds one plain-English answer into the draft (every slot it names, in any order) and asks for the next missing slot.</summary>
     public static StudioSimReqGrillStep AnswerSimReq(StudioSimReqDraft draft, string text)
@@ -481,6 +492,13 @@ public sealed class StudioOrchestrator
                 draft.Depth, draft.DepthUnknown, depthTag));
         }
 
+        // D1: a speed Studio does not run is asked again, by name, before there is a setup to confirm. The flag is only staged, never set.
+        var knots = points.Select(p => p.Speed.TryToMps(out double mps) ? mps / DisciplinePresets.KnotsToMps : double.NaN).ToArray();
+        if (knots.Select(k => StudioSolvePlan.SpeedRefusal(k, draft.Experiment)).FirstOrDefault(r => r is not null) is { } refused)
+            return new StudioSimReqGrillStep(draft, "speed", refused, false, null, null, [], [],
+                StagedCommand: refused.Contains(StudioSolvePlan.ExperimentCommand, StringComparison.Ordinal) ? StudioSolvePlan.ExperimentCommand : null);
+        var notes = StudioSolvePlan.SpeedNotes(knots, draft.Experiment);
+
         string resolvedArm = draft.RequestedPressureArm is "gpu_petsc4foam" or "cpu_gamg"
             ? draft.RequestedPressureArm
             : "cpu_gamg";
@@ -504,7 +522,7 @@ public sealed class StudioOrchestrator
             return new StudioSimReqGrillStep(draft, null, null, false, text, null, defaults,
                 [new SimReqFinding(reparsed.ErrorCode ?? SimReqParser.SyntaxErrorCode, "error", "simreq", reparsed.ErrorMessage ?? "The simulation request did not parse.")]);
         var validation = SimReqValidator.Validate(reparsed.Document, draft.SurfaceHash);
-        return new StudioSimReqGrillStep(draft, null, null, !validation.HasBlockingError, text, reparsed.Document, defaults, validation.Findings);
+        return new StudioSimReqGrillStep(draft, null, null, !validation.HasBlockingError, text, reparsed.Document, defaults, validation.Findings, notes);
     }
 
     // ---------------------------------------------------------------- narrative inputs and candidates

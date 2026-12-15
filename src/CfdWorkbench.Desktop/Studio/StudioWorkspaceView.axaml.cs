@@ -1152,9 +1152,14 @@ public sealed partial class StudioWorkspaceView : UserControl
         EditGrillCard.IsVisible = false;
         string rev = $"r{Math.Max(1, controller.CurrentRevisionOrdinal)}";
         string hash = controller.Inspection.Authored.Binding.SurfaceHash ?? new string('0', 64);
-        activeSimReqStep = StudioOrchestrator.StartSimReqGrill(rev, hash, solve.PointCount, solve.PressureArm);
+        // The staged /solve --experiment keeps the answers given so far: only the flag is new.
+        activeSimReqStep = solve is { Experiment: true, PointCount: null, PressureArm: null } && activeSimReqStep is { } asked && asked.Draft.SurfaceHash == hash
+            ? StudioOrchestrator.WithExperiment(asked.Draft)
+            : StudioOrchestrator.StartSimReqGrill(rev, hash, solve.PointCount, solve.PressureArm, solve.Experiment);
         SetUxState(StudioUxState.CfdGrilling);
-        return new StudioCommandOutcome(true, false, "solve", activeSimReqStep.NextQuestion ?? "Simulation setup ready for review.", RequestedLens: "Sim");
+        RefreshStage2GrillCard();
+        StageSimReqCommand(activeSimReqStep);
+        return new StudioCommandOutcome(true, false, "solve", SimReqReceipt(activeSimReqStep), RequestedLens: "Sim");
     }
 
     private StudioCommandOutcome ExecuteFlowCommand(StudioSlashCommand.Flow flow)
@@ -2661,10 +2666,9 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         activeSimReqStep = StudioOrchestrator.AnswerSimReq(activeSimReqStep.Draft, text);
         RefreshStage2GrillCard();
+        StageSimReqCommand(activeSimReqStep);
 
-        string receipt = activeSimReqStep.Ready
-            ? "Simulation setup complete and ready to confirm."
-            : activeSimReqStep.NextQuestion ?? "Updated simulation setup.";
+        string receipt = SimReqReceipt(activeSimReqStep);
         AppendStreamEntry("sim-grill", text, receipt);
         PersistTurnToEnvelope("sim-grill", text, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
 
@@ -2674,6 +2678,31 @@ public sealed partial class StudioWorkspaceView : UserControl
         var outcome = new StudioCommandOutcome(true, false, "solve", receipt);
         OnCommandExecuted?.Invoke(outcome);
         return outcome;
+    }
+
+    /// <summary>What a setup step says: the next question, or that it is ready with what it says before the confirm (D1's call-out and notes).</summary>
+    private static string SimReqReceipt(StudioSimReqGrillStep step) => step.Ready
+        ? string.Join(" ", ["Simulation setup complete and ready to confirm.", .. step.Notes ?? []])
+        : step.NextQuestion ?? "Updated simulation setup.";
+
+    /// <summary>Puts a command the setup offers in the command line, to read and run or not: Studio never runs it (D1: words may stage a flag, never set it).</summary>
+    private void StageSimReqCommand(StudioSimReqGrillStep step)
+    {
+        if (step.StagedCommand is { } staged) StageCommand(staged);
+    }
+
+    /// <summary>Puts <paramref name="command"/> in the command line with the caret at its end, without running it.</summary>
+    public void StageCommand(string command)
+    {
+        applyingHistoryNavigation = true;
+        try
+        {
+            CommandInputBox.Text = command;
+            CommandInputBox.SelectionStart = CommandInputBox.SelectionEnd = CommandInputBox.CaretIndex = command.Length;
+        }
+        finally { applyingHistoryNavigation = false; }
+        UpdatePromptChrome();
+        if (IsVisible) CommandInputBox.Focus();
     }
 
     // ---------------------------------------------------------------- local evaluation & narrative
@@ -3906,7 +3935,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         CfdSubstrateChoice choice;
         try
         {
-            plan = StudioSolvePlan.From(controller.ActiveSession, doc);
+            plan = StudioSolvePlan.From(controller.ActiveSession, doc, activeSimReqStep.Draft.Experiment);
             PersistSimReqVersion(doc, confirmed: true);
             choice = controller.CfdSubstrateFactory.Create();
         }
@@ -4334,6 +4363,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             $"Water: {d.WaterKind ?? "pending"} {d.WaterTemp?.Format() ?? ""}".Trim();
 
         Stage2DefaultsPanel.Children.Clear();
+        foreach (string note in activeSimReqStep.Notes ?? [])
+            Stage2DefaultsPanel.Children.Add(new TextBlock { Text = SanitizeUserText(note), Classes = { "pnl-note" }, TextWrapping = TextWrapping.Wrap });
         foreach (string defLine in activeSimReqStep.Defaulted)
         {
             Stage2DefaultsPanel.Children.Add(new TextBlock { Text = "• " + SanitizeUserText(defLine), Classes = { "pnl-note" } });

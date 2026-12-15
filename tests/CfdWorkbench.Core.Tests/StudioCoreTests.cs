@@ -1289,6 +1289,22 @@ internal static class StudioCoreTests
                 var c2 = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve --arm gpu").Command!;
                 Must(c1.PressureArm == "cpu_gamg" && c2.PressureArm == "gpu_petsc4foam", "Solve.PressureArm parse mismatch");
             },
+            ["Solve.Experiment"] = () =>
+            {
+                var c1 = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve").Command!;
+                var c2 = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve --experiment --points 2").Command!;
+                Must(!c1.Experiment && c2.Experiment && c2.PointCount == 2, "Solve.Experiment parse mismatch: the flag takes no value");
+            },
+            ["Solve.Points"] = () =>
+            {
+                var c1 = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve --points 15kn@3deg").Command!;
+                var c2 = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve --points 15kn@3deg,7m/s@90kg,22kn@400N").Command!;
+                Must(c1.Points is [{ Speed: { Value: 15, Unit: "kn" }, TrimKind: "fixed_alpha", Trim.Value: 3 }] && c1.PointCount == 1, "Solve.Points one point");
+                Must(c2.Points is [_, { Speed: { Value: 7, Unit: "m/s" }, TrimKind: "hold_load", Trim: { Value: 90, Unit: "kg" } }, { Trim.Unit: "N" }] && c2.PointCount == 3,
+                    "Solve.Points three stated points");
+                foreach (string bad in new[] { "/solve --points 15kn", "/solve --points 15kn@3deg,16kn@3deg,17kn@3deg,18kn@3deg", "/solve --points 4" })
+                    Must(!StudioSlashCommandParser.Parse(bad).IsValid, "refused: " + bad);
+            },
             ["Compare.BaseRevision"] = () =>
             {
                 using var s = SeededSession();

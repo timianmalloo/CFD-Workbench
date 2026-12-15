@@ -33,6 +33,7 @@ internal static class StudioSolveTests
         DesktopChecks.Check("StudioSolve_NextSetup_StartsWithoutTheLastOnesProof", CheckProofOfAnotherSetup);
         DesktopChecks.Check("StudioSolve_StopAllRuns_EndsThePlan", CheckStopAllRuns);
         DesktopChecks.Check("StudioSolve_HarnessDefault_NeverThisComputersSolver", CheckHarnessDefault);
+        DesktopChecks.Check("StudioSolve_28Knots_RefusedByName_ExperimentFlagShowsCallOutBeforeConfirm", CheckSpeedPolicy);
         if (string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_STUDIO"), "1", StringComparison.Ordinal) && OperatingSystem.IsWindows())
             DesktopChecks.Check("StudioSolve_LiveWing_StopThenConverge", CheckLive);
         else if (DesktopChecks.FirstPartOrWhole)   // --studio-desktop runs in parts: the SKIP is printed once across them
@@ -168,6 +169,32 @@ internal static class StudioSolveTests
         Require(stopping is not null && controller.ReadCfdLedger().Runs.Count == 1, $"the second point does not start ({controller.ReadCfdLedger().Runs.Count} runs)");
     });
 
+    /// <summary>Ruling 333 D1 on the typed path: 28 knots is asked again by name and the flag is staged, not set; run as typed, the flag
+    /// shows the call-out before the confirm, and only then does a run start.</summary>
+    private static void CheckSpeedPolicy() => With((controller, studio, pump, _) =>
+    {
+        var solver = new GatedStagingSubstrate();
+        var factory = new StubSubstrateFactory(solver);
+        controller.CfdSubstrateFactory = factory;
+        Require(Wait(studio.ExecuteCommandAsync("/solve")).Succeeded, "the setup opens");
+        string said = Wait(studio.ExecuteCommandAsync("28 kn at 3 degrees, 45 cm deep, salt water at 15 C, as an experiment")).ReceiptLine;
+        Require(said.Contains("28 knots", StringComparison.Ordinal) && studio.ActiveSimReqStep is { Ready: false }, "28 knots is refused by name: " + said);
+        Require(studio.CommandInput.Text == "/solve --experiment", "the flag is staged in the command line: " + studio.CommandInput.Text);
+        Require(!studio.ConfirmSimReqSetup().Succeeded && factory.CreateCalls == 0, "words do not set it: nothing starts");
+
+        said = Wait(studio.ExecuteCommandAsync(studio.CommandInput.Text)).ReceiptLine;
+        var card = studio.FindControl<StackPanel>("Stage2DefaultsPanel")!.Children.OfType<TextBlock>().Select(t => t.Text ?? "");
+        Require(studio.ActiveSimReqStep is { Ready: true } && said.Contains("25.5 knots", StringComparison.Ordinal), "the typed flag keeps the answers and says the call-out: " + said);
+        Require(card.Any(t => t.Contains("25.5 knots", StringComparison.Ordinal)), "the setup card shows it before the confirm");
+        Require(factory.CreateCalls == 0, "and nothing has started yet");
+        var confirm = studio.ConfirmSimReqSetup();
+        Require(confirm.Succeeded && confirm.ReceiptLine.Contains("28 knots at 3.0°", StringComparison.Ordinal) && confirm.ReceiptLine.Contains("25.5 knots", StringComparison.Ordinal),
+            "confirmed, it runs 28 knots and says the call-out again: " + confirm.ReceiptLine);
+        pump(() => solver.Entered.Task.IsCompleted);
+        Wait(studio.ExecuteCommandAsync("/solve stop"));
+        pump(() => studio.ActiveSolve.IsCompleted);
+    });
+
     private static void CheckFailed() => With((controller, studio, pump, _) =>
     {
         controller.CfdSubstrateFactory = new StubSubstrateFactory(new StagingStubSubstrate());
@@ -258,7 +285,8 @@ internal static class StudioSolveTests
             }
         }
 
-        Require(Confirm(studio, answer).Succeeded, studio.StreamEntries[^1].Summary);
+        string solve = double.Parse(Setting("CFDW_LIVE_STUDIO_KNOTS", "30"), CultureInfo.InvariantCulture) > StudioSolvePlan.MaxPlainKnots ? StudioSolvePlan.ExperimentCommand : "/solve";
+        Require(Confirm(studio, answer, solve).Succeeded, studio.StreamEntries[^1].Summary);
         Follow(() => (strip.Text ?? "").StartsWith("Iteration ", StringComparison.Ordinal), TimeSpan.FromMinutes(30), "no iteration within 30 minutes");
         int solving = RunFromProductTests.SolverProcesses();
         Require(solving >= 16, $"positive control: 16 ranks solve before the stop (saw {solving})");
@@ -268,7 +296,7 @@ internal static class StudioSolveTests
         Require(controller.ReadCfdLedger().Runs.Single().Run.CurrentState == CfdRunState.Cancelled, "the stopped run is recorded as cancelled");
         Console.WriteLine("LIVE-STUDIO stopped: " + studio.StreamEntries[^1].Summary);
 
-        Require(Confirm(studio, answer).Succeeded, studio.StreamEntries[^1].Summary);
+        Require(Confirm(studio, answer, solve).Succeeded, studio.StreamEntries[^1].Summary);
         bool pictured = false;
         Follow(() =>
         {

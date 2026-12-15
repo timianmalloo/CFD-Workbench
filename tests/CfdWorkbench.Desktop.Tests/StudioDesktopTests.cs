@@ -1785,6 +1785,27 @@ public static class StudioDesktopTests
                 if (a1 != "cpu_gamg" || a2 != "gpu_petsc4foam")
                     throw new InvalidOperationException($"Solve.PressureArm failed to perturb SimReqDocument.Execution.PressureArm: {a1}, {a2}.");
             },
+            ["Solve.Experiment"] = () =>
+            {
+                Wait(studio.ExecuteCommandAsync("/solve"));
+                Wait(studio.ExecuteCommandAsync("28 kn holding 90 kg at 45 cm depth in salt water at 15 C"));
+                bool plain = studio.ActiveSimReqStep?.Ready == true;
+                Wait(studio.ExecuteCommandAsync("/solve --experiment"));
+                bool flagged = studio.ActiveSimReqStep?.Ready == true;
+                if (plain || !flagged)
+                    throw new InvalidOperationException($"Solve.Experiment failed to perturb the setup's readiness at 28 knots: {plain}, {flagged}.");
+            },
+            ["Solve.Points"] = () =>
+            {
+                Wait(studio.ExecuteCommandAsync("/solve --points 15kn@3deg"));
+                Wait(studio.ExecuteCommandAsync("45 cm deep in salt water at 15 C"));
+                var one = studio.ActiveSimReqStep?.Document?.Scenarios;
+                Wait(studio.ExecuteCommandAsync("/solve --points 15kn@3deg,20kn@90kg"));
+                Wait(studio.ExecuteCommandAsync("45 cm deep in salt water at 15 C"));
+                var two = studio.ActiveSimReqStep?.Document?.Scenarios;
+                if (one is not [{ Speed.Value: 15 }] || two is not [{ Speed.Value: 15, TrimKind: "fixed_alpha" }, { Speed.Value: 20, TrimKind: "hold_load" }])
+                    throw new InvalidOperationException($"Solve.Points failed to perturb SimReqDocument.Scenarios: {one?.Count}, {two?.Count}.");
+            },
             ["Solve.Action"] = () =>
             {
                 Wait(studio.ExecuteCommandAsync("/solve"));
