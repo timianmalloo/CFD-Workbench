@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-15T21:26:56Z",
+  "generated": "2026-12-15T22:09:05Z",
   "audit": [
     {
       "actor": null,
@@ -52128,6 +52128,30 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-15T21:12:52Z",
       "duration_seconds": 844.0
+    },
+    {
+      "id": "al-01M9XW1271M6HDGGG9HHV7Z0JS",
+      "shortname": "proposal-gpu-accelerated-simulation",
+      "datetime": "2026-12-15T22:09:05Z",
+      "session": "gpu-solver-proposal",
+      "prompt": "in another task explore what benefits we would get from using the GPU for simulation, in my target devices i have high end NVidia GPU's and it seems a loss to not be able to maximally utilize this for offload and for performance and/or paralellism give me an html form of this proposal as well",
+      "summary": "Exploratory GPU proposal: benefit is device-dependent (shared bus on N1X); measure first, then a fair GPU pressure arm at 4.8 M cells; GPU-resident solver later",
+      "kind": "skill",
+      "skill": "create-proposal",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proposals/gpu-accelerated-simulation.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Exploratory proposal on using NVIDIA GPUs for simulation speed, offload and parallelism",
+      "done_when": "md+html proposal committed, check-docs green",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-15T22:01:26Z",
+      "duration_seconds": 459.0
     }
   ],
   "changes": [
