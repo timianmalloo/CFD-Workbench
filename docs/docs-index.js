@@ -11879,7 +11879,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "84938d0a045518c93ef5d3727a09d8eba02ff7ae8e67d2d3c582840a8703b0de"
+      "sourceSha256": "e5953c9d3198ad560a26e8bf88c3ba321a14ddc3689e964c10438b14e039de9c"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -30615,5 +30615,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "c7a0ab02cd5697a58e2799ba33957120ff78c777951af881fc0f2d02bfa8e0f8"
+  "graphSha256": "4a07082097bc91d6341b073de087bc6a496755b606f2c9949c3aef5e976e9610"
 };

@@ -2409,3 +2409,21 @@ D6: Retention removes a case's mesh and field directories only, and never the re
 Risks to watch: co-load on the 4 cores a solve leaves; T1's size (at 300 tool calls it joins what is proven); the stall source may not exist (then the margin stays refused); FR-086's fine mesh may exceed its budget; automatic trimming must never remove a run an open compare or T4 needs, and must state every trim.
 
 - request: stage0-cli-solver-e2e · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-15
+
+### Ruling 334 — T3 section range and stall source; T4 pins, core strength and copy (owner seat)
+
+Owner seat (fable-e2e-owner), on evidence read in the T3 and T4 trees; no checks run by the Owner.
+T3-1: No. Re 1e5 to 2e5 is checked at Ncrit 5 and 9 only, and the product samples 2 and 4, so COPY-318 would claim a validation without evidence. `ReynoldsMin` stays 2e5 until XFOIL polars below it exist.
+T3-2: No. The rule written before the check says an absent reference point does not admit its Re; a rule relaxed after the result is seen is not a rule.
+T3-3: No new tip rule. The stated one failed by up to 19 %, and a second rule shaped on the same data would be a fit. Tip strips below the admitted range stay refused by name.
+T3-4: State it, and refuse only an explicit request, as for the stall margin. With the bending limit on by default an Estimator run goes ahead, and its setup and result say the limit was not judged in this tier. A limit the designer stated refuses the Estimator run by name. No Estimator result reads "feasible" without that statement. T3 adds this in this wave, with a check seen red first.
+Reference runs: the 21 XFOIL polars run in this wave as a T3 follow-on (one core, no machine lease; gfortran and XFOIL in WSL Ubuntu-24.04, not the solver distro). Admission then follows the README's section 4 rule with no further ruling: each Re where every point passes at Ncrit 2, 4 and 9, in an unbroken run from 2e5 downward and from 1e6 upward; COPY-318, 362 and 955 and `DxSectionTests` change with it. Any absent or failed point keeps its Re refused and returns to the Owner. The 16 2D OpenFOAM transition runs wait for Wave 2.
+Stall source: NACA Report 586 Table I as a lower bound, NACA 0012 only, Re 1.13e5 to 8.45e6, `OPT-STALL-UNSOURCED` elsewhere, accepted as provisional. The physical-for-effective Re lookup stays a marked `assume:`.
+T4-1: Yes, the y+ pin keeps `/slice`; its text says the excursion is the mesh's, so it is not read as a fault in the foil.
+T4-2: Accepted as provisional, with one change: an inboard suction peak behind 10 % chord stages `/edit tc -0.5%` with its own reason line. The step sizes (0.6°, 0.5 %), the 0.6 span split and the 10 % split are provisional and staged, never run. The hydrofoil lens reviews the three reason lines at the join.
+T4-3: Yes, as a measured quantity labelled "circulation inside the core (Q > 0)", never scaled by 1/0.715 and never called the vortex's total strength.
+T4-4: COPY-1193 approved as written. COPY-1195's "Solve again to see them" is dropped until the sampling follow-on is on main.
+Coordinator's note: no objection. T4 adds the velocity sampling to the pipeline after T2a joins, in this wave, on three conditions: the 12 minutes and 4.2 GB are measured again with nothing beside the run; the sample is reduced into the bundle and then counts as a heavy file under D6; the "about two hours a point" copy is checked against the new total.
+Open: the default new wing cannot be fast-optimized at 6.5 m/s unless XFOIL admits Re down to 5e4 (lowest strip 69,737), and its stall margin stays refused below 1.13e5. If XFOIL does not converge at 5e4, that gap needs a product decision.
+
+- request: DR-334 (T3-1..T3-4, T3 reference runs, T4-1..T4-4) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-15
