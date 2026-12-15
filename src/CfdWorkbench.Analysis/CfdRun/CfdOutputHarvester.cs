@@ -14,7 +14,8 @@ public sealed record HarvestResult(
     bool HasWallShearStress,
     IReadOnlyList<FieldEvidenceRecord> FieldEvidence,
     string FinalTimeDirectory,
-    int FilesParsed);
+    int FilesParsed,
+    string? YPlusP95Basis = null);
 
 public sealed record CheckpointValidationResult(
     bool Valid,
@@ -72,10 +73,12 @@ public static class CfdOutputHarvester
         string yPlusPath = FindLatestPostProcessingFile(caseDir, "yPlus", "yPlus.dat")
             ?? throw new ContractError("CFD-NO-OUTPUTS", "Missing postProcessing/yPlus/<t>/yPlus.dat.");
         var (yMin, yMax, yMean, yP95, yTime) = ParseYPlus(yPlusPath);
+        string yP95Basis = yP95 is null ? YPlusP95Bases.Max : YPlusP95Bases.Table;
         filesParsed++;
         if (yP95 is null && FindSurfaceSampleAt(caseDir, "wingYPlus", yTime) is { } yPlusFaces)
         {
             yP95 = AreaWeightedYPlusP95(yPlusFaces, yMax, yMean);
+            yP95Basis = YPlusP95Bases.AreaWeighted;
             filesParsed++;
         }
 
@@ -116,7 +119,7 @@ public static class CfdOutputHarvester
         }
 
         // A run without the face sample keeps the max as its p95: it can only fail the gate (FR-069).
-        return new HarvestResult(summary, yP95 ?? yMax, yMax, yMin, hasWallShearStress, evidence, finalTimeDir, filesParsed);
+        return new HarvestResult(summary, yP95 ?? yMax, yMax, yMin, hasWallShearStress, evidence, finalTimeDir, filesParsed, yP95Basis);
     }
 
     /// <summary>Harvests SU2 history.csv (and optional surface_flow.csv), failing closed on unknown column layout.</summary>

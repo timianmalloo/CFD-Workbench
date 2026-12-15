@@ -172,6 +172,15 @@ public sealed class CfdCasePipelineService
             geometry[OpenFoamCaseEmitter.CfMeshSurfacePath] = Encoding.UTF8.GetBytes(CfMeshSurface.Build(wingStl, xMin, xMax, yMax, zMin, zMax));
         }
 
+        // FR-079: the wing case's rank count is part of the case, so a distro with fewer cores is refused before anything is staged.
+        if (model.EffectiveMesh.Mesher == MeshGenerator.Structured && model.Section is null
+            && StructuredCase.CoreRefusal(await substrate.ReadCoreCountAsync(ct).ConfigureAwait(false)) is { } tooFewCores)
+        {
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-CORES-SHORT", tooFewCores);
+            return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
+                null, null, new CfdRunResources(null, 0, 0, null, null), null, events, [], null);
+        }
+
         var stage = await Task.Run(() => substrate.StageCaseAsync(model, files, geometry, ct), CancellationToken.None);   // it flushes every file to disk
         if (!stage.Succeeded)
         {
@@ -436,7 +445,7 @@ public sealed class CfdCasePipelineService
                 FieldIsStationary = harvested.ResidualSummary.CriterionMet
             };
             finalMeshGate = MeshGateEvaluator.EvaluateMeshGate(
-                observedMetrics with { YPlusMin = harvested.YPlusMin, YPlusP95 = harvested.YPlusP95, YPlusMax = harvested.YPlusMax },
+                observedMetrics with { YPlusMin = harvested.YPlusMin, YPlusP95 = harvested.YPlusP95, YPlusMax = harvested.YPlusMax, YPlusP95Basis = harvested.YPlusP95Basis },
                 postOpts);
         }
 

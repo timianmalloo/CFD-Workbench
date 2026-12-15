@@ -263,6 +263,7 @@ internal static class CfdRunVerb
             filesParsed = harvested.FilesParsed,
             hasWallShearStress = harvested.HasWallShearStress,
             yPlusP95 = harvested.YPlusP95,
+            yPlusP95Basis = harvested.YPlusP95Basis,
             yPlusMax = harvested.YPlusMax,
             residualSummary = harvested.ResidualSummary,
             convergedLabel,

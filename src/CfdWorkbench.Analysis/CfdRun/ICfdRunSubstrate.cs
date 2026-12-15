@@ -93,6 +93,12 @@ public interface ICfdRunSubstrate
         return stage;
     }
 
+    /// <summary>
+    /// The processor cores the solver's distro has (<c>nproc</c>), or null when they could not be read. The default is null, so a
+    /// substrate that does not run a solver (a stub) is never refused for its core count (FR-079).
+    /// </summary>
+    Task<int?> ReadCoreCountAsync(CancellationToken ct) => Task.FromResult<int?>(null);
+
     Task<SubstrateProcessResult> ExecuteStepAsync(SubstrateStepRequest request, CancellationToken ct);
     Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct);
     Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct);
@@ -491,6 +497,23 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         }
         sw.Stop();
         return new SubstrateCancelResult(killSent, escalated, sw.ElapsedMilliseconds, scan);
+    }
+
+    /// <summary>The distro's processor count, read with <c>nproc</c> (what WSL's processor limit leaves it); null when it cannot be read.</summary>
+    public async Task<int?> ReadCoreCountAsync(CancellationToken ct)
+    {
+        if (hostOs != SetupOs.Windows) return null;
+        try
+        {
+            var result = await DistroAsync(["/usr/bin/nproc"], ct).ConfigureAwait(false);
+            return result.ExitCode == 0 && int.TryParse(result.StandardOutput.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int cores) && cores > 0
+                ? cores
+                : null;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null;   // assume: an unreadable count lets the solver decide, as before this check; a wrong refusal is worse than none
+        }
     }
 
     /// <summary>Every process in the distro whose command line holds the run key (<c>ps -eo pid,args</c>).</summary>

@@ -16,6 +16,7 @@ internal static class CfdRunProgressTests
     internal static void Run()
     {
         Check("CfdCaseRun_Wing_StructuredMesh_BoundsFromTheStagedStl_RetryKeepsItsCase", WingModel);
+        Check("Pipeline_ShortDistro_WingRefusedInWordsBeforeStaging_SectionAndUnreadCountRun", ShortDistro_RefusedBeforeStaging);
         Check("Pipeline_Progress_EveryState_AndTheSolversLastFinishedIteration", ProgressStatesAndIterations);
         Check("ForceTail_HalfWrittenRow_MissingFile_HeaderOnly", ForceTail);
         if (!OperatingSystem.IsWindows()) Console.WriteLine("SKIP StayAwake_DisplayRequired_WhileARunIsGoing_ReleasedAfter windows-only");
@@ -47,6 +48,39 @@ internal static class CfdRunProgressTests
                 var prior = new CfdCasePipelineService(session, substrate).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
                 var retry = CfdCaseRun.Model(session, otherKind, otherOp, Water, prior);
                 Equal(model.ComputeCaseKey(), retry.ComputeCaseKey(), $"a Retry of the {(model.Section is null ? "wing" : "section")} case");
+            }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>FR-079: a distro with fewer cores than the wing case's ranks is refused before anything is staged; a section case and an unread count are not.</summary>
+    private static void ShortDistro_RefusedBeforeStaging()
+    {
+        string root = NewRoot();
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var wing = CfdCaseRun.Model(session, CfdCaseKind.Wing, Op, Water);
+            var section = CfdCaseRun.Model(session, CfdCaseKind.Section, Op, Water);
+
+            var short8 = new FakeCfdRunSubstrate(NewRoot(), cancelDuringSolve: false, writeValidOutputsOnSolve: true) { DistroCores = 8 };
+            var refused = new CfdCasePipelineService(session, short8).ExecuteAsync(wing, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            Equal(CfdRunState.Failed, refused.CurrentState, "8 cores: refused");
+            Equal("CFD-CORES-SHORT", refused.Events[^1].Code, "the typed code");
+            string reason = refused.Events[^1].Reason ?? "";
+            Equal(true, reason.Contains("16", StringComparison.Ordinal) && reason.Contains('8'), "the words name both counts: " + reason);
+            Equal<string?>(null, short8.LastCaseDirectory, "nothing staged");
+            Equal(false, short8.MeshStepExecuted, "nothing meshed");
+
+            var sectionOn8 = new FakeCfdRunSubstrate(NewRoot(), cancelDuringSolve: false, writeValidOutputsOnSolve: true) { DistroCores = 8 };
+            new CfdCasePipelineService(session, sectionOn8).ExecuteAsync(section, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+            Equal(true, sectionOn8.MeshStepExecuted, "the 2D section needs one rank, so 8 cores run it");
+
+            foreach (int? cores in new int?[] { 16, 20, null })
+            {
+                var enough = new FakeCfdRunSubstrate(NewRoot(), cancelDuringSolve: false, writeValidOutputsOnSolve: true) { DistroCores = cores };
+                new CfdCasePipelineService(session, enough).ExecuteAsync(wing, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+                Equal(true, enough.MeshStepExecuted, $"{cores?.ToString() ?? "unread"} cores: the wing is meshed");
             }
         }
         finally { Directory.Delete(root, recursive: true); }

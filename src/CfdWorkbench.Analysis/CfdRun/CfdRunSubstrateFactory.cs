@@ -22,8 +22,11 @@ public enum CfdSubstrateRefusal
     DistroNotWsl2
 }
 
-/// <summary>What the factory decided: a substrate for one run, or the refusal that says why not.</summary>
-public sealed record CfdSubstrateChoice(ICfdRunSubstrate? Substrate, string Distro, CfdSubstrateRefusal? Refusal)
+/// <summary>
+/// What the factory decided: a substrate for one run, or the refusal that says why not. <paramref name="RetentionNote"/> is the
+/// line to show when starting this run freed disk space (COPY-1141), null when it freed none.
+/// </summary>
+public sealed record CfdSubstrateChoice(ICfdRunSubstrate? Substrate, string Distro, CfdSubstrateRefusal? Refusal, string? RetentionNote = null)
 {
     public bool Qualified => Substrate is not null && Refusal is null;
 }
@@ -79,9 +82,13 @@ public sealed class LocalCfdRunSubstrateFactory : ICfdRunSubstrateFactory
     private readonly string runsRoot;
     private readonly string distro;
     private readonly TimeProvider clock;
+    private readonly CfdRetentionPolicy retention;
 
-    public LocalCfdRunSubstrateFactory(SetupFactStore? store = null, string? runsRoot = null, string? distro = null, TimeProvider? clock = null)
+    /// <param name="runsRoot">Where run folders go. Retention deletes under it, so a check always passes a temporary root.</param>
+    public LocalCfdRunSubstrateFactory(SetupFactStore? store = null, string? runsRoot = null, string? distro = null, TimeProvider? clock = null,
+        CfdRetentionPolicy? retention = null)
     {
+        this.retention = retention ?? new CfdRetentionPolicy();
         this.store = store ?? new SetupFactStore();
         this.runsRoot = runsRoot ?? DefaultRunsRoot();
         this.distro = distro ?? LocalCfdRunSubstrate.DefaultDistro;
@@ -100,11 +107,22 @@ public sealed class LocalCfdRunSubstrateFactory : ICfdRunSubstrateFactory
         var refusal = Qualify();
         if (refusal is not null) return new CfdSubstrateChoice(null, distro, refusal);
 
-        // simplify: one folder per Run, so a second Run of the same case never meets SETUP-RUN-EXISTS (the case folder is keyed by
-        // the case key). Ceiling: disk use grows with every run. Upgrade trigger: a retention rule for old run folders (W6 follow-up).
+        // One folder per Run, so a second Run of the same case never meets SETUP-RUN-EXISTS (the case folder is keyed by the case
+        // key). The disk grows with every run, so the start of a run trims earlier runs by the retention rule (Ruling 333 D6).
+        string? note = TrimEarlierRuns();
         string root = Path.Combine(runsRoot, string.Concat(
             clock.GetUtcNow().UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", System.Globalization.CultureInfo.InvariantCulture),
             "-", Guid.NewGuid().ToString("N")[..8]));
-        return new CfdSubstrateChoice(new LocalCfdRunSubstrate(root, activationPathOrDistro: distro), distro, null);
+        return new CfdSubstrateChoice(new LocalCfdRunSubstrate(root, activationPathOrDistro: distro), distro, null, note);
+    }
+
+    /// <summary>
+    /// Applies the retention rule to the runs root before a new run starts. A folder that cannot be read or removed never stops
+    /// the run: the rule then trims less and says nothing.
+    /// </summary>
+    private string? TrimEarlierRuns()
+    {
+        try { return CfdRunRetention.Apply(runsRoot, retention, clock.GetUtcNow()).Statement; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 }

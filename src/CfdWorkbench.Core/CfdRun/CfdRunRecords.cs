@@ -66,7 +66,21 @@ public sealed record MeshGateResult(
     double? MinFaceWeight = null,
     bool DeterminantSplitComputed = false,
     IReadOnlyList<string>? FailedCheckNames = null,
-    WingGeometryDeviation? Geometry = null);
+    WingGeometryDeviation? Geometry = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? YPlusP95Basis = null);
+
+/// <summary>How a run's y+ p95 was measured (FR-072), written beside <c>YPlusP95</c>. A record without a basis predates the field.</summary>
+public static class YPlusP95Bases
+{
+    /// <summary>The smallest y+ with at least 95 % of the wing's wall area at or below it, from the sampled wall faces.</summary>
+    public const string AreaWeighted = "area-weighted";
+
+    /// <summary>The field's maximum, used when no wall-face sample was written: it can only fail the gate, never pass it falsely.</summary>
+    public const string Max = "max";
+
+    /// <summary>The p95 column of yPlus.dat.</summary>
+    public const string Table = "yplus-dat";
+}
 
 public sealed record ResidualSummary(
     double MaxInitialResidualRatio,

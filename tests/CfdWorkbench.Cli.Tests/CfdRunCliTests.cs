@@ -99,6 +99,9 @@ internal static class CfdRunCliTests
                     throw new Exception($"a harvest without a mesh gate printed a Converged label: {conv}");
                 if (!r.GetProperty("residualSummary").GetProperty("criterionMet").GetBoolean())
                     throw new Exception("expected the residual criterion met on the valid outputs");
+                // FR-072: the y+ p95 says how it was measured; this fixture's yPlus.dat carries a p95 column.
+                if (r.GetProperty("yPlusP95Basis").GetString() != "yplus-dat")
+                    throw new Exception($"yPlusP95Basis {r.GetProperty("yPlusP95Basis")} != yplus-dat");
             }
 
             // 4. `cfd-run status <project> --json` succeeds cleanly.

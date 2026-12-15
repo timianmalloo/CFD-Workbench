@@ -30,7 +30,8 @@ public sealed record MeshMetrics(
     double MinFaceWeight = double.NaN,
     IReadOnlyList<string>? FailedCheckNames = null,
     bool DeterminantSplitComputed = false,
-    WingGeometryDeviation? Geometry = null);
+    WingGeometryDeviation? Geometry = null,
+    string? YPlusP95Basis = null);
 
 public sealed record MeshGateOptions(
     WallTreatmentKind WallTreatment = WallTreatmentKind.WallResolved,
@@ -227,7 +228,8 @@ public static class MeshGateEvaluator
             MinFaceWeight: Measured(metrics.MinFaceWeight),
             DeterminantSplitComputed: metrics.DeterminantSplitComputed,
             FailedCheckNames: metrics.FailedCheckNames,
-            Geometry: metrics.Geometry);
+            Geometry: metrics.Geometry,
+            YPlusP95Basis: metrics.YPlusP95 is null ? null : metrics.YPlusP95Basis);
     }
 
     private static bool IsReportOnlyCheck(string name) =>

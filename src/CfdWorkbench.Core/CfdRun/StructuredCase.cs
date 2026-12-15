@@ -16,10 +16,20 @@ public static class StructuredCase
     public const string DecomposeParDictPath = "system/decomposeParDict";
 
     /// <summary>
-    /// MPI ranks of the solve. simplify: a fixed count (5.6 M cells, about 350 k a rank) on the 20-core development machine;
-    /// upgrade when a machine with fewer than 16 cores runs the case (derive it from the core count then).
+    /// MPI ranks of the solve: part of the case (decomposeParDict, 5.6 M cells at about 350 k a rank), so a computer with fewer
+    /// cores is refused (<see cref="CoreRefusal"/>), not given fewer ranks.
     /// </summary>
     public const int Ranks = 16;
+
+    /// <summary>
+    /// Why a distro with <paramref name="cores"/> processor cores cannot solve this case, in plain words (COPY-1140), or null when
+    /// it has enough. A count that could not be read (null) is not a refusal: the solver then decides, as before.
+    /// </summary>
+    public static string? CoreRefusal(int? cores) =>
+        cores is { } n && n < Ranks
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"The wing solve needs {Ranks} processor cores and this computer's solver has {n}. Nothing was meshed. Give the solver more processors, or run on a computer with {Ranks} cores.")   // COPY-1140
+            : null;
 
     /// <summary>
     /// The parallel solve's cap (the 30-minute default is a 2D figure). A circuit breaker, not an estimate: at 11.6 M cells

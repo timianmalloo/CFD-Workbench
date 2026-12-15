@@ -59,7 +59,7 @@ internal static class CfdSubstrateFactoryTests
         Equal(pinned, fingerprint, $"recipe {CfdCaseModels.SectionRecipe} changed: bump CfdCaseModels.SectionRecipe and pin the new fingerprint");
     }
 
-    private static HostSurveyFact Survey(bool? wsl, params WslDistroInfo[] distros) =>
+    internal static HostSurveyFact Survey(bool? wsl, params WslDistroInfo[] distros) =>
         new("survey-t", DateTimeOffset.UnixEpoch, SetupOs.Windows, "Windows 11", 28000, SetupArch.Arm64, null, false, true, true,
             wsl, 2, distros, [], null, null, null, 1);
 

@@ -40,6 +40,10 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
     public bool StepsRecordCpu { get; init; } = true;
     /// <summary>True: the solve is stopped at its time limit, as the launcher reports it (code -1, TimedOut).</summary>
     public bool SolveTimesOut { get; init; }
+    /// <summary>What <c>nproc</c> would print in the distro; null is a count that could not be read.</summary>
+    public int? DistroCores { get; init; }
+
+    public Task<int?> ReadCoreCountAsync(CancellationToken ct) => Task.FromResult(DistroCores);
 
     public async Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct)
     {
