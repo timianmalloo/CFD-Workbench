@@ -9513,6 +9513,57 @@ window.DOCS_INDEX = {
       "sourceSha256": "48d1d2108b3aef5e8b8873a78e8dfef3896afc89227eb2ad06435a2800202486"
     },
     {
+      "id": "proposal-p2p-solver-offload",
+      "path": "docs/proposals/p2p-solver-offload.md",
+      "title": "Proposal: run solver jobs on other computers on the local network (P2P offload)",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
+      "reviewBy": "2027-06-15",
+      "reviewSuggested": [],
+      "summary": "How one CFD-Workbench laptop could stay the place where you design and view results while other laptops on the same network, with the same CFD-Workbench version installed, run the 2-3 hour OpenFOAM solves. The workers may be x64 or ARM64. Recommends a controller-led star: workers are paired once with a typed code and then talk mutual TLS with pinned keys. The controller sends a typed case, never a command. The worker meshes and solves behind the existing ICfdRunSubstrate seam and streams progress. The controller fetches only the harvest set and keeps the run record. Covers discovery (DNS-SD), security (pairing, mTLS, STRIDE), the message contracts, cross-architecture equivalence, integration, UX, instrumentation and phasing. Nothing here is built.",
+      "tags": [
+        "proposal",
+        "cfd",
+        "openfoam",
+        "offload",
+        "lan",
+        "p2p",
+        "discovery",
+        "mdns",
+        "security",
+        "mtls",
+        "arm64",
+        "x64",
+        "run-substrate"
+      ],
+      "links": [
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0011-analysis-run-storage",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-application-stack",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-cli-solver-e2e",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-solve-sweeps-and-optimization",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "bb2cf9698de32bb6eeadf5caccbc7eb33169b35395e1629133228153e792863f"
+    },
+    {
       "id": "proposal-solve-sweeps-and-optimization",
       "path": "docs/proposals/solve-sweeps-and-optimization.md",
       "title": "Proposal: sweeps and optimization runs from Studio's /solve",
@@ -30354,6 +30405,14 @@ window.DOCS_INDEX = {
       "artifactId": "investigation-notebook-schema-refusal"
     },
     {
+      "id": "surface-proposals-p2p-solver-offload",
+      "path": "docs/proposals/p2p-solver-offload.html",
+      "title": "P2P Solver Offload",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-p2p-solver-offload"
+    },
+    {
       "id": "surface-investigations-perf-budget-sweep-2026-12",
       "path": "docs/investigations/perf-budget-sweep-2026-12.html",
       "title": "Perf Budget Sweep 2026 12",
@@ -30650,5 +30709,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "cb908b8aa17460caf7e7ca4f30b7244bb05c3580ddbfc24d70b7bd876fa7dfb9"
+  "graphSha256": "8604b579f45405fdc91ac240cb34146d93e9be8e1f780e04686f6acf89a0d5be"
 };
