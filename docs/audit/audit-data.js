@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-15T17:01:11Z",
+  "generated": "2026-12-15T18:29:59Z",
   "audit": [
     {
       "actor": null,
@@ -52015,6 +52015,28 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-15T16:57:21Z",
       "duration_seconds": 230.0
+    },
+    {
+      "id": "al-01M9XFFWAXZ8Y628H98WM1B88Z",
+      "shortname": "t4-flow-fidelity",
+      "datetime": "2026-12-15T18:29:59Z",
+      "session": "t4-flow-fidelity",
+      "prompt": "Track T4 flow-fidelity (coordinator claude-e2e-coordinator): Ruling 333 inventory items 10 (pins), 15, 13, 14 per docs/coordination/cli-solver-e2e.md, input run 8c31ebd5, owned paths per the track brief.",
+      "summary": "T4 flow-fidelity: items 10 (pins carry FoilDSL station eta and an /edit for their cause), 15 (live residual and Cl/Cd curves, Live, in progress until the gate passes), 13 (streamlines and Q tip core traced through the solved OpenFOAM U field; horseshoe model deleted per Ruling 333 D5; viewport draws nothing without a velocity sample and says why) and 14 (-Cp(x/c) at the slice, CFD and the local section method at the same station). Analytic vortex: worst 1.087 of 1.25 mm; run 8c31ebd5: 24/24 streamlines to the outlet, starboard core from the tip trailing edge, bundle 0.64 MB of 35. Harnesses: Core 1189/0, Analysis 458/0, Cli 60/0, studio-desktop 28/0, studio-viewport 15/0. Controls not mounted (T1 seam); case emitter does not yet write the flowField sample (seam).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Ruling 333 items 10 (pin half), 15, 13, 14 with red-first checks on the analytic fixture and run 8c31ebd5",
+      "done_when": "Each item has a check seen red then green, the 8c31ebd5 bundle traces through the U field under 35 MB, and the work is committed on e2e/t4-flow-fidelity",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-15T17:04:33Z",
+      "duration_seconds": 5126.0
     }
   ],
   "changes": [
