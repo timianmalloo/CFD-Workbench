@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-15T22:46:14Z",
+  "generated": "2026-12-15T23:18:52Z",
   "audit": [
     {
       "actor": null,
@@ -52308,12 +52308,63 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01M9XY533D0FHBV5NMW275MZ7E",
-      "shortname": "join-proposal-p2p-offload",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2026-12-15T22:46:14Z",
-      "session": "claude-e2e-coordinator",
+      "done_when": "conductor-join --docs-only exits 0 with check-docs and verify gates green",
+      "duration_seconds": 173.0,
+      "fan_out": 0,
+      "goal": "Land the user's P2P offload proposal (md+html) on main",
+      "id": "al-01M9XY533D0FHBV5NMW275MZ7E",
+      "kind": "skill",
+      "outcome": "success",
       "prompt": "the join of proposal/p2p-offload into main",
+      "session": "claude-e2e-coordinator",
+      "shortname": "join-proposal-p2p-offload",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-15T22:43:21Z",
       "summary": "Exploratory proposal joined: controller-led LAN offload of whole runs behind ICfdRunSubstrate; DNS-SD discovery; pairing code plus mutual TLS 1.3 with pinned keys; versioned job, progress, cancel, heartbeat and result contracts; cross-architecture agreement within each run's convergence band recount_seconds=0 (docs_only=True).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proposals/gpu-accelerated-simulation.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-15T22:09:05Z",
+      "done_when": "md+html proposal committed, check-docs green",
+      "duration_seconds": 459.0,
+      "fan_out": 0,
+      "goal": "Exploratory proposal on using NVIDIA GPUs for simulation speed, offload and parallelism",
+      "id": "al-01M9XW1271M6HDGGG9HHV7Z0JS",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "in another task explore what benefits we would get from using the GPU for simulation, in my target devices i have high end NVidia GPU's and it seems a loss to not be able to maximally utilize this for offload and for performance and/or paralellism give me an html form of this proposal as well",
+      "session": "gpu-solver-proposal",
+      "shortname": "proposal-gpu-accelerated-simulation",
+      "skill": "create-proposal",
+      "started_at": "2026-12-15T22:01:26Z",
+      "summary": "Exploratory GPU proposal: benefit is device-dependent (shared bus on N1X); measure first, then a fair GPU pressure arm at 4.8 M cells; GPU-resident solver later",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "id": "al-01M9Y00VKCCAK0PW38NSNRT3PY",
+      "shortname": "join-proposal-gpu-solver",
+      "datetime": "2026-12-15T23:18:52Z",
+      "session": "claude-e2e-coordinator",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Exploratory proposal joined: no measurement yet of where a wing run spends time; options compared (GPU pressure only, GPU-resident solver, LBM, fast tier, throughput, post-processing); recommendation: profile, then a 4.8M-cell petsc/AmgX measurement per device, enabled only at >=1.20x with the same Converged label; rev1 review HTML retired for the page cap recount_seconds=0 (docs_only=True).",
       "kind": "skill",
       "skill": "execute-with-coordination",
       "tool": null,
@@ -52322,7 +52373,7 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "Land the user's P2P offload proposal (md+html) on main",
+      "goal": "Land the user's GPU simulation proposal (md+html) on main",
       "done_when": "conductor-join --docs-only exits 0 with check-docs and verify gates green",
       "tier": "T1",
       "fan_out": 0,
@@ -52331,8 +52382,8 @@ window.AUDIT_DATA = {
         "verification_executed": true,
         "acceptance_met": true
       },
-      "started_at": "2026-12-15T22:43:21Z",
-      "duration_seconds": 173.0
+      "started_at": "2026-12-15T23:16:04Z",
+      "duration_seconds": 168.0
     }
   ],
   "changes": [
