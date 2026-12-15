@@ -1,2 +1,3 @@
 {"action": "add", "agent": "anon", "at": 1796351694.0534925, "deadline_at": 1796355294.0534925, "id": "req-01M8ZEF576AQKJF287STN1G9FC", "kind": "request", "path": "-", "seq": 1, "session": "anon", "to": "claude-tip-corner-owner", "type": "request", "wi": "WI-0"}
 {"action": "add", "agent": "anon", "at": 1796352533.669283, "deadline_at": 1796356133.669283, "id": "req-01M8ZF8S56716GSPECXNHTJBAV", "kind": "request", "path": "-", "seq": 2, "session": "anon", "to": "claude-tip-corner-owner", "type": "request", "wi": "WI-0"}
+{"action": "expire", "agent": "anon", "at": 1797120284.3456366, "deadline_at": 1796835998.3756588, "id": "req-01M9DVFFREDCZ4G3V78GY1DE95", "kind": "request", "outcome": "fallback", "path": "-", "seq": 3, "session": "anon", "type": "request", "wi": "WI-0"}

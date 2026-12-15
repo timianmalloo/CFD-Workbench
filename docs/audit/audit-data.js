@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-15T20:09:27Z",
+  "generated": "2026-12-15T20:59:40Z",
   "audit": [
     {
       "actor": null,
@@ -52052,6 +52052,33 @@ window.AUDIT_DATA = {
         "branch": "e2e/t3-fast-optimizer",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M9XR1YS6HFDJHFTKC9ARF0X9",
+      "shortname": "join-t3-fast-optimizer",
+      "datetime": "2026-12-15T20:59:40Z",
+      "session": "claude-e2e-coordinator",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "T3 joined: one hold-angle limit (-4..10 deg) shared by Studio and optimizer; bending limit on by default; stall from NACA Report 586 CLmax for NACA 0012, else OPT-STALL-UNSOURCED; FR-091 section-range evidence (Airfoil Tools XFOIL polars) under docs/proof; pre-existing readiness failure fixed in the check (Ruling 337, GUI-AMBIENT-INPUT) recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join T3 of the CLI+solver end-to-end plan onto main with the full suite green",
+      "done_when": "conductor-join exits 0 with regen, suite, readiness ring, lints and verify gates green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-15T20:45:52Z",
+      "duration_seconds": 828.0
     }
   ],
   "changes": [
