@@ -24,8 +24,8 @@ public sealed record CfdRetentionPolicy(
     public TimeSpan ActiveWindow => ActiveWithin ?? TimeSpan.FromHours(3);
 }
 
-/// <summary>One run folder that lost its mesh and field directories.</summary>
-public sealed record CfdRunTrim(string Folder, long BytesFreed);
+/// <summary>One run folder that lost its mesh and field directories; <paramref name="WingKept"/> is true when the second pass took a run kept as its wing's newest.</summary>
+public sealed record CfdRunTrim(string Folder, long BytesFreed, bool WingKept = false);
 
 /// <summary>What a retention pass did. <see cref="Statement"/> is the plain-words line a run's stream shows (COPY-1141), null when nothing was removed.</summary>
 public sealed record CfdRetentionReport(IReadOnlyList<CfdRunTrim> Trimmed, long BytesBefore, long BytesAfter, long CapBytes, string? Statement)
@@ -77,32 +77,47 @@ public static class CfdRunRetention
 
         var trimmed = new List<CfdRunTrim>();
         long total = before;
-        foreach (var r in runs)   // oldest first: the folder name starts with its UTC start
+        // First pass: runs nothing protects. Second pass (Ruling 335), only while the root is still above the cap: the runs kept as
+        // their wing's newest too, oldest first, but never a run in progress, a run of an unfinished study, or the newest
+        // FloorNewestRuns runs overall. Every edit of a wing is a new foil hash, so "newest per wing" alone does not bound the disk.
+        var floor = new HashSet<string>(runs.TakeLast(FloorNewestRuns).Select(r => r.Path), StringComparer.Ordinal);
+        foreach (bool secondPass in new[] { false, true })
         {
-            if (total <= policy.CapBytes) break;
-            if (kept.Contains(r.Path) || r.HeavyDirectories.Count == 0) continue;
-            long freed = 0;
-            foreach (string dir in r.HeavyDirectories)
-                freed += TryDelete(dir);
-            if (freed > 0)
+            foreach (var r in runs)   // oldest first: the folder name starts with its UTC start
             {
-                total -= freed;
-                trimmed.Add(new CfdRunTrim(Path.GetFileName(r.Path), freed));
+                if (total <= policy.CapBytes) break;
+                bool protectedNow = secondPass
+                    ? r.Active || r.InUnfinishedStudy || floor.Contains(r.Path)
+                    : kept.Contains(r.Path);
+                if (protectedNow || r.HeavyDirectories.Count == 0 || trimmed.Any(t => t.Folder == Path.GetFileName(r.Path))) continue;
+                long freed = 0;
+                foreach (string dir in r.HeavyDirectories)
+                    freed += TryDelete(dir);
+                if (freed > 0)
+                {
+                    total -= freed;
+                    trimmed.Add(new CfdRunTrim(Path.GetFileName(r.Path), freed, WingKept: secondPass));
+                }
             }
         }
 
         return new CfdRetentionReport(trimmed, before, total, policy.CapBytes, trimmed.Count == 0 ? null : Statement(trimmed, total, policy.CapBytes));
     }
 
-    /// <summary>COPY-1141: the size freed, how many runs, what stays, and the total now.</summary>
+    /// <summary>The runs the second pass never trims, newest overall. Provisional with the 3 and 20 GB rule (Ruling 335).</summary>
+    public const int FloorNewestRuns = 3;
+
+    /// <summary>COPY-1141: the size freed, how many runs, what stays, and the total now; COPY-1143 when kept runs were trimmed too; COPY-1142 when still above.</summary>
     internal static string Statement(IReadOnlyList<CfdRunTrim> trimmed, long totalAfter, long capBytes)
     {
         long freed = trimmed.Sum(t => t.BytesFreed);
         string runs = trimmed.Count == 1 ? "1 earlier run" : string.Create(CultureInfo.InvariantCulture, $"{trimmed.Count} earlier runs");
         string text = string.Create(CultureInfo.InvariantCulture,
             $"Freed {Size(freed)} by removing the mesh and flow fields of {runs}. Their records, logs and results stay. Run folders now hold {Size(totalAfter)} (limit {Size(capBytes)}).");   // COPY-1141
+        if (trimmed.Any(t => t.WingKept))
+            text += " Runs that were the newest of their wing were trimmed too, because the limit was still passed.";   // COPY-1143
         return totalAfter > capBytes
-            ? text + " Still above the limit: the newest runs of each wing, and any run in progress, are kept whole."   // COPY-1142
+            ? text + string.Create(CultureInfo.InvariantCulture, $" Still above the limit: the {FloorNewestRuns} newest runs, and any run in progress, are kept whole.")   // COPY-1142
             : text;
     }
 
@@ -128,11 +143,28 @@ public static class CfdRunRetention
         return new RunFolder(path, Bytes(path), wing, active, study, heavy);
     }
 
-    /// <summary>The staged case folders of a run folder: <c>runs/&lt;runKey&gt;</c> (SolverLauncher.RunsRoot).</summary>
-    private static IEnumerable<string> CaseFolders(string runFolder)
+    /// <summary>
+    /// The staged case folders of a run folder. The launcher stages <c>&lt;run folder&gt;/runs/&lt;runKey&gt;</c> (SolverLauncher.cs:156, 194), and a
+    /// real run has been seen one level deeper (<c>runs/runs/&lt;runKey&gt;</c>), so a case is found by what it holds, not by its depth:
+    /// the first folder below the run folder, at most 4 deep, with a <c>constant</c> or <c>system</c> folder. Dot-folders (<c>.home</c>)
+    /// and links are not entered.
+    /// </summary>
+    private static List<string> CaseFolders(string runFolder)
     {
-        string runs = System.IO.Path.Combine(runFolder, "runs");
-        return Directory.Exists(runs) && !IsLink(runs) ? Directory.EnumerateDirectories(runs).Where(d => !IsLink(d)).ToList() : [];
+        var found = new List<string>();
+        void Walk(string dir, int depth)
+        {
+            if (depth > 0 && (Directory.Exists(System.IO.Path.Combine(dir, "constant")) || Directory.Exists(System.IO.Path.Combine(dir, "system"))))
+            {
+                found.Add(dir);
+                return;
+            }
+            if (depth >= 4) return;
+            foreach (string sub in Directory.EnumerateDirectories(dir))
+                if (!System.IO.Path.GetFileName(sub).StartsWith('.') && !IsLink(sub)) Walk(sub, depth + 1);
+        }
+        Walk(runFolder, 0);
+        return found;
     }
 
     /// <summary>

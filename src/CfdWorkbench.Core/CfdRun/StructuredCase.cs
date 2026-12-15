@@ -21,6 +21,9 @@ public static class StructuredCase
     /// </summary>
     public const int Ranks = 16;
 
+    /// <summary>What a run says when the distro's core count could not be read and the run goes on unchecked (COPY-1144).</summary>
+    public const string CoreCountUnreadNote = "This computer's processor count could not be read, so the wing solve starts without checking that it has 16 cores.";   // COPY-1144
+
     /// <summary>
     /// Why a distro with <paramref name="cores"/> processor cores cannot solve this case, in plain words (COPY-1140), or null when
     /// it has enough. A count that could not be read (null) is not a refusal: the solver then decides, as before.

@@ -79,8 +79,11 @@ internal static class CfdRunProgressTests
             foreach (int? cores in new int?[] { 16, 20, null })
             {
                 var enough = new FakeCfdRunSubstrate(NewRoot(), cancelDuringSolve: false, writeValidOutputsOnSolve: true) { DistroCores = cores };
-                new CfdCasePipelineService(session, enough).ExecuteAsync(wing, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+                var seen = new Recorder();
+                new CfdCasePipelineService(session, enough, progress: seen).ExecuteAsync(wing, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
                 Equal(true, enough.MeshStepExecuted, $"{cores?.ToString() ?? "unread"} cores: the wing is meshed");
+                // Ruling 335: an unreadable count lets the run go on, and the run's reports say it could not be read.
+                Equal(cores is null, seen.All.Any(p => p.Note == StructuredCase.CoreCountUnreadNote), $"{cores?.ToString() ?? "unread"} cores: the stream's note");
             }
         }
         finally { Directory.Delete(root, recursive: true); }

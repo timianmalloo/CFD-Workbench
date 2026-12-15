@@ -790,7 +790,7 @@ public static class TipCornerDesktopTests
             var unchanged = new List<string>();
             var reads = new List<string>();
             var afterWrite = new List<string>();
-            int sampled = 0, leastChanged = int.MaxValue, framesThatChanged = 0;
+            int sampled = 0, leastChanged = int.MaxValue;
             var changedByFrame = new List<string>();
             long Sequence() => controller.LocalEvents.LastOrDefault()?.Sequence ?? 0;
             for (int step = 1; step <= Steps; step++)
@@ -798,6 +798,7 @@ public static class TipCornerDesktopTests
                 recorder.Watch(window);
                 long mark = Sequence();
                 recorder.Begin();
+                long panesBefore = host.PaneRefreshes;
                 Move(canvas, pointer, start + (end - start) * (step / (double)Steps));
                 Dispatcher.UIThread.RunJobs();
                 controller.FlushGestureFrame();
@@ -809,8 +810,7 @@ public static class TipCornerDesktopTests
                 if (controller.Gesture != GestureState.Dragging || controller.GestureLimit is not null) continue;
                 sampled++;
                 leastChanged = Math.Min(leastChanged, changed);
-                if (changed > 0) framesThatChanged++;
-                changedByFrame.Add($"{step}:{changed}@gen{controller.Draft?.Generation}");
+                changedByFrame.Add($"{step}:{changed}@gen{controller.Draft?.Generation}/panes+{host.PaneRefreshes - panesBefore}");
                 unchanged.AddRange(same.Select(item => $"frame {step}: {item}"));
                 // FR-087: a chance failure must name its cause from its own output: the frame, the property, where it was first written.
                 foreach (string detail in recorder.UnchangedDetail) Console.WriteLine($"DIAG moving-drag frame {step} unchanged write: {detail}");
@@ -838,15 +838,14 @@ public static class TipCornerDesktopTests
             string top = string.Join("; ", unchanged.Select(item => item[(item.IndexOf(':') + 2)..]).GroupBy(key => key)
                 .OrderByDescending(group => group.Count()).Take(12).Select(group => $"{group.Key} ×{group.Count()}"));
             Console.WriteLine($"MEASURE moving-drag writes: {sampled} free frames, unchanged-value writes {unchanged.Count} " +
-                              $"({(sampled == 0 ? 0 : unchanged.Count / (double)sampled):F1} a frame), least changed-value writes in a frame {leastChanged}; top: {top}; " +
+                              $"({(sampled == 0 ? 0 : unchanged.Count / (double)sampled):F1} a frame), least changed-value writes in a frame {leastChanged}, [{string.Join(" ", changedByFrame)}]; top: {top}; " +
                               $"session events in free frames {reads.Count} [{string.Join(",", reads.Select(item => item[(item.IndexOf(':') + 2)..]).GroupBy(op => op).Select(group => $"{group.Key}={group.Count()}"))}], after the release {releaseEvents}");
             if (sampled < Steps / 2) throw new InvalidOperationException($"Only {sampled} of {Steps} frames were free drag frames");
             var failures = new List<string>();
-            // Positive control (FR-087). The draft advances every frame, but the panes take its writes in batches: under load a batch
-            // lands one frame later (a frame with none, the next with twice the usual), so "every frame wrote" was a timing claim. The
-            // control is that the recorder saw changes in most frames. assume: the batching is the pane refresh coalescing, not read
-            // from its code; confirm by the changed-value counts by frame printed on a failure.
-            if (framesThatChanged * 2 < sampled) failures.Add($"positive control: only {framesThatChanged} of {sampled} free drag frames changed a value (changed-value writes by frame: {string.Join(" ", changedByFrame)})");
+            // Positive control (FR-087, restored by Ruling 335): the recorder saw a changed value in every free frame. Measured under
+            // 24 busy loops: every frame refreshed the panes once (panes+1 in the counts below), so the panes do not batch; a frame
+            // that changes nothing is a refresh that found nothing new to write, and its cause is open (returned to the Owner).
+            if (leastChanged < 1) failures.Add($"positive control: a free drag frame changed no value (changed-value writes by frame: {string.Join(" ", changedByFrame)})");
             if (releaseSetupReads < 1) failures.Add("positive control: the release recorded no Setup read");
             // Every pane, the status strip included (track Q), rewrites nothing unchanged.
             if (unchanged.Count > 0) failures.Add($"{unchanged.Count} unchanged-value writes in {sampled} free frames: {top}");

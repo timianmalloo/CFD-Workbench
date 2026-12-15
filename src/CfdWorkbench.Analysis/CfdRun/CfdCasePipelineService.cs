@@ -127,9 +127,10 @@ public sealed class CfdCasePipelineService
 
         // 2. Readiness: emit deterministic files, run pure M4 pre-flight lint, stage into runs/<runKey>/ with the
         // product's own half-wing STL as constant/triSurface/wing.stl (G1: snappyHexMeshDict refers to it).
+        string? coreNote = null;   // set when the wing case's core check could not be made (FR-079); every report from then on carries it
         events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Readiness, clock.GetUtcNow());
         Report(CfdRunState.Readiness);
-        void Report(CfdRunState state) => progress?.Report(new CfdRunProgress(runId, runKey, state, caseDirectoryNow, model.MaxIterations));
+        void Report(CfdRunState state) => progress?.Report(new CfdRunProgress(runId, runKey, state, caseDirectoryNow, model.MaxIterations, Note: coreNote));
         var files = OpenFoamCaseEmitter.EmitCaseFiles(model);
         OpenFoamCaseEmitter.ValidateNoUnsafeTokens(files);
         var geometry = new Dictionary<string, byte[]>(StringComparer.Ordinal);
@@ -173,12 +174,21 @@ public sealed class CfdCasePipelineService
         }
 
         // FR-079: the wing case's rank count is part of the case, so a distro with fewer cores is refused before anything is staged.
-        if (model.EffectiveMesh.Mesher == MeshGenerator.Structured && model.Section is null
-            && StructuredCase.CoreRefusal(await substrate.ReadCoreCountAsync(ct).ConfigureAwait(false)) is { } tooFewCores)
+        // A count that cannot be read lets the run go on, and the run says so (Ruling 335).
+        if (model.EffectiveMesh.Mesher == MeshGenerator.Structured && model.Section is null)
         {
-            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-CORES-SHORT", tooFewCores);
-            return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                null, null, new CfdRunResources(null, 0, 0, null, null), null, events, [], null);
+            int? cores = await substrate.ReadCoreCountAsync(ct).ConfigureAwait(false);
+            if (StructuredCase.CoreRefusal(cores) is { } tooFewCores)
+            {
+                events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-CORES-SHORT", tooFewCores);
+                return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
+                    null, null, new CfdRunResources(null, 0, 0, null, null), null, events, [], null);
+            }
+            if (cores is null)
+            {
+                coreNote = StructuredCase.CoreCountUnreadNote;
+                Report(CfdRunState.Readiness);
+            }
         }
 
         var stage = await Task.Run(() => substrate.StageCaseAsync(model, files, geometry, ct), CancellationToken.None);   // it flushes every file to disk
