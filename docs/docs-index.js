@@ -7241,7 +7241,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7e40ccc1dc70e601abc844f9d15c6ce5cb813800dd18f79c518071ab0a9f2ebd"
+      "sourceSha256": "460bd945e6d1a25572d6546ac5d620cc24de15189e5f7e30baac99642dc9ac03"
     },
     {
       "id": "domain-experts",
@@ -11879,7 +11879,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e5953c9d3198ad560a26e8bf88c3ba321a14ddc3689e964c10438b14e039de9c"
+      "sourceSha256": "bb31c1e42b6f418e59b210fb8429e70e04fcf6b29979a46add82930fa5ce795b"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -19572,6 +19572,41 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "a305c72664c6ef47315979d738c382c27278a2f8be56e50ebaaebc0248fd1a76"
+    },
+    {
+      "id": "proof-fr091-section-range",
+      "path": "docs/proof/fr091-section-range/README.md",
+      "title": "FR-091 and FR-092: the section-drag reference, the maximum-lift source and the tolerance, named before any comparison",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t3-fast-optimizer",
+      "phase": "CLI and solver end-to-end, wave 1 (Ruling 333, track T3)",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "Written before any comparison (Ruling 333 change 5). The Re 2e5 to 1e6 limit on section drag is the product's guard, not the surrogate's. Below 2e5 the reference is XFOIL 6.99 polars for NACA 0012 published by airfoiltools.com (Ncrit 5 and 9), first checked against this repo's own XFOIL polars. The tolerance is unchanged: |dCl| <= 0.02 and |d ln Cd| <= 0.03 at every point. Above 1e6 no 2D reference exists here, so that range stays refused and a run is specified for T5. The maximum lift is NACA Report 586, Table I, for NACA 0012 only, with SAND80-2114 as the second tunnel.",
+      "tags": [
+        "fr091",
+        "fr092",
+        "neuralfoil",
+        "xfoil",
+        "section-drag",
+        "reynolds-number",
+        "maximum-lift",
+        "stall-margin",
+        "optimizer"
+      ],
+      "links": [
+        {
+          "to": "proof-spike-ana-1",
+          "rel": "depends-on"
+        },
+        {
+          "to": "coordination-cli-solver-e2e",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ac891f3ca9737befce9031b0cb56fbe79b5bd0267cb75f77d804aabc13cf2409"
     },
     {
       "id": "proof-frz-red-first",
@@ -30615,5 +30650,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "4a07082097bc91d6341b073de087bc6a496755b606f2c9949c3aef5e976e9610"
+  "graphSha256": "9ab7f71d7c04ce5a33a8e7aa3ae36c8af99e3ea8e543e1f6bedb693036ba48ed"
 };

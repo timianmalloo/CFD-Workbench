@@ -4125,3 +4125,25 @@ not added to every-push checks. This register remains an always-loaded control.
   - **Control:** `WorkbenchController.NewCfdSubstrateFactory`, set by the Desktop harness to `NoRealSolverFactory` unless a live flag is set:
     a run fails its check by name. Red first: the `y` check without its stub fails with that message and stages nothing.
     `StudioSolve_HarnessDefault_NeverThisComputersSolver` pins the default.
+
+## 2026-12-15 round - the CLI and solver end-to-end wave, T3 join (Ruling 337)
+
+- **GUI-AMBIENT-INPUT recurrence - a hover-pausing timer judged with the OS cursor parked under it.** At the T3 join the readiness
+  ring failed `Toast_Hold_ClosesAfterHold_PausedWhileHovered` ("the toast outlived its hold"), and pre-merge main 9af44f78 failed it
+  too. It passed alone and failed 2 of 4 after `ThemeMatrix_ShellControls`. Timestamp traces showed the toast's hold start, then stop
+  89 ms later with `hovered=true`, from `PointerOverPreProcessor.SceneInvalidated`: after the toast renders, Avalonia hit-tests the OS
+  pointer's last position, and the parked cursor lay where the toast landed. Window cascade placement made it depend on order.
+  - **Mistaken assumption (the coordinator's, corrected in Ruling 337):** "the check's bound timer races the toast's timer when both
+    are overdue". Running the queued jobs once before judging still failed 2 of 8. The first diagnosis was reasoned from the check's
+    own comment; the trace, not the comment, named the cause. Lesson: instrument the product state at the failure before choosing a fix.
+  - **Control:** `StatusStripTests.WaitUntilHidden` establishes rest. An unprompted `PointerEntered` while it waits gets a synthetic
+    exit, which restarts the hold, and the check restarts its bound with it; a third entry fails by name. Bound factor and deadline
+    unchanged. Proof: the failing pair passed 10 of 10, three with an ambient entry; planted bugs (hold never starts; tick does not
+    hide) both red.
+  - **Sweep:** `new DispatcherTimer` in the Desktop tests: the two toast helpers and the 15 s UIA walk bound (a worker thread, not a
+    product timer, so outside the class). `HoldElapsedWhileOpen` runs with the toast hovered on purpose, so ambient input cannot change
+    it. Other checks that read `IsPointerOver` or `:pointerover` after a first render are the class's open sweep (finding, not fixed here).
+  - **Why the registered control missed it:** GUI-AMBIENT-INPUT's control is per probe, in prose and in one comment
+    (`ElevationTests.cs:679`), with no shared harness step. This check judged a hover-pausing timer and was never one of the
+    `ProbeStates` rows the earlier sweep covered. Finding (not built in this join): a shared "establish pointer rest after first
+    render" step in the Desktop harness, so the class is a control rather than a memoir.
