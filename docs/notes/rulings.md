@@ -2438,3 +2438,17 @@ Retention: accepted as provisional: "running" is a write within the last 3 hours
 For the T4 sampling follow-on: retention keeps `postProcessing` whole, so the velocity sample is reduced into the bundle and then removed, or listed as heavy.
 
 - request: DR-335 (push policy, T2a FR-087, T2a retention) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-15
+
+### Ruling 336 — T1 studio-loop reversible choices (owner seat)
+
+Owner seat (fable-e2e-owner), on `StudioSolvePlan.cs:28-31` and DESIGN.md COPY-1100 to 1117 in the T1 tree; items 2, 3 and 7 ruled on the coordinator's description.
+1. Changed: the verdict next-action button is not "Use", because the repair chips' "Use 42.4 mm" applies at once and one word must not both apply and stage. COPY-1106 becomes "Insert", provisional; COPY-1107 and 1108 stand; the UX lens may rename it at the join.
+2. Accepted with two conditions: `/solve --experiment` alone keeps the answers already given; the flag belongs to one setup (a new `/solve` starts without it) and is written in the run's record, so the verdict and any later compare or sweep can label the point an experiment.
+3. Accepted: trims stated again replace the earlier ones and speeds are added only while points are missing; a speed stated when three are full is never dropped silently (COPY-1111 or a line that says so).
+4. Accepted: `<run folder>/runs/<runKey>/flow/` is outside `CfdRunRetention.HeavyDirectories`; the T4 velocity sample is not written into it unreduced.
+5. Accepted: the 30 kn cap keeps its `assume:` until FR-082's run decides it.
+6. Accepted: the station shows as the foil file writes it (`at root`, `at tip`, `at 85 %`).
+7. Accepted for Wave 1 with a statement: the reopened view names the point shown (speed, trim, run) and says how many other points of that setup have results not shown; restoring the per-point chips moves to Wave 2 with the study record (item 25), with a backlog row.
+Viewport budget: `StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget` is measured alone at the join; neither the check nor its 33 ms budget changes on co-load numbers. Notebook bind: the remaining 0.8 s on the window thread gets its own backlog row, and FR-089's row says what was fixed (the lattice solve) and what remains.
+
+- request: DR-336 (T1 choices 1-7) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-15
