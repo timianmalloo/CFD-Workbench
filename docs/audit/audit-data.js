@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-15T22:31:51Z",
+  "generated": "2026-12-15T23:12:29Z",
   "audit": [
     {
       "actor": null,
@@ -52282,6 +52282,34 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-15T22:17:52Z",
       "duration_seconds": 839.0
+    },
+    {
+      "id": "al-01M9XZN4MYSHQM724E43DPMCSA",
+      "shortname": "t3b-section-admission",
+      "datetime": "2026-12-15T23:12:28Z",
+      "session": "t3b-section-admission",
+      "prompt": "Track T3b section-admission (Ruling 334): T3-4 Estimator bending statement with a red-first check and the GuidedSidebar fix; the 21 XFOIL reference polars in WSL Ubuntu-24.04; admission by the README section 4 rule; report the default new wing open line.",
+      "summary": "T3-4: the default bending limit lets an Estimator run go ahead and its setup, progress, candidates, console result and Desktop banner say it was not judged; a stated limit refuses it by name (OPT-STRUCTURAL-UNMODELLED). GuidedE optimize-seed check can fail again. 21 XFOIL 6.99 polars built and run in WSL Ubuntu-24.04 (hash-pinned; reproduces SPIKE-ANA-1 row for row). Admission: Re 5e4-1.5e5 pass at Ncrit 2,4,9 so ReynoldsMin is 5e4; Re 1.5e6 has absent points at Ncrit 9 so ReynoldsMax stays 1e6. Default new wing now ranks at its default points; its stall margin there stays refused (below 1.13e5).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Ruling 334 T3 follow-on: T3-4 Estimator bending statement, the 21 XFOIL polars, admission by the section 4 rule, report the open line",
+      "done_when": "Items 1-3 done with red-first checks; Analysis, Cli and --wave11-ai green; item 4 reported",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-15T22:33:50Z",
+      "duration_seconds": 2318.0,
+      "git": {
+        "sha": "ab4580c8e3bec73e431555b67882309bb1c2ed8d",
+        "short": "ab4580c8e",
+        "branch": "e2e/t3b-section-admission",
+        "pushed": null
+      }
     }
   ],
   "changes": [
