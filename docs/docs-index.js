@@ -30479,14 +30479,6 @@ window.DOCS_INDEX = {
       "artifactId": "spec-rounded-wing-tips"
     },
     {
-      "id": "surface-notes-rulings",
-      "path": "docs/notes/rulings.html",
-      "title": "Rulings",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "rulings"
-    },
-    {
       "id": "surface-mockups-section-force-vectors",
       "path": "docs/mockups/section-force-vectors.html",
       "title": "Section force vectors",
