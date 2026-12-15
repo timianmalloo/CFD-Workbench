@@ -9513,6 +9513,69 @@ window.DOCS_INDEX = {
       "sourceSha256": "48d1d2108b3aef5e8b8873a78e8dfef3896afc89227eb2ad06435a2800202486"
     },
     {
+      "id": "proposal-gpu-accelerated-simulation",
+      "path": "docs/proposals/gpu-accelerated-simulation.md",
+      "title": "Proposal: using the NVIDIA GPU for simulation speed, offload and parallelism",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
+      "reviewBy": "2027-06-15",
+      "reviewSuggested": [],
+      "summary": "Exploratory proposal (not an accepted specification) on what the NVIDIA GPU in the target laptops could do for simulation. The repo has one measurement: the GPU pressure solve lost to CPU GAMG at 14,336 cells, with a weak preconditioner. Nothing measures where a 4.8 M-cell wing run spends its time. The benefit depends on the device: on the ARM64 RTX Spark N1X the CPU and GPU share one memory bus, so a memory-bound solver gains little; on an x64 laptop with a discrete GPU it may gain more. Recommends measuring first: profile one wing run, then re-run the GPU pressure arm at the real size with a multigrid preconditioner. Wire the arm only if it saves 20 % or more of a whole run and passes the same convergence labels. A fully GPU-resident solver is the later, larger option. GPU for the fast tier, lattice-Boltzmann and meshing is not recommended now. Nothing here is built.",
+      "tags": [
+        "proposal",
+        "gpu",
+        "cuda",
+        "nvidia",
+        "openfoam",
+        "petsc4foam",
+        "amgx",
+        "wsl2",
+        "arm64",
+        "performance",
+        "offload",
+        "sweep",
+        "verification"
+      ],
+      "links": [
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-wsl-area5-build",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr057-structured-wing",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-desktop-native-crash",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-solve-sweeps-and-optimization",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-cli-solver-e2e",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ce64314bd2d688d2043f8af8c60f394e4ddf29f50885297aa0a045345bbef65f"
+    },
+    {
       "id": "proposal-solve-sweeps-and-optimization",
       "path": "docs/proposals/solve-sweeps-and-optimization.md",
       "title": "Proposal: sweeps and optimization runs from Studio's /solve",
@@ -30275,6 +30338,14 @@ window.DOCS_INDEX = {
       "artifactId": "forensic-review-rev2"
     },
     {
+      "id": "surface-proposals-gpu-accelerated-simulation",
+      "path": "docs/proposals/gpu-accelerated-simulation.html",
+      "title": "Gpu Accelerated Simulation",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-gpu-accelerated-simulation"
+    },
+    {
       "id": "surface-mockups-group-move-node-m",
       "path": "docs/mockups/group-move-node-m.html",
       "title": "Group move and typed value",
@@ -30650,5 +30721,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "9ab7f71d7c04ce5a33a8e7aa3ae36c8af99e3ea8e543e1f6bedb693036ba48ed"
+  "graphSha256": "2865dc4eb5509618466235670eff0d8a4b8eafb25c39bc75e5e79fec1a5d6992"
 };
