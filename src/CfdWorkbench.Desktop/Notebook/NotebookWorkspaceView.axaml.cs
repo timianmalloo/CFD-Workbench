@@ -48,7 +48,8 @@ public partial class NotebookWorkspaceView : UserControl
     private readonly Dictionary<string, SurfaceView> surfaceCache = new(StringComparer.Ordinal);
     private readonly Dictionary<(string SurfaceHash, string OpId, double Eta), PanelResult> panelCache = new();
     private readonly Dictionary<(string SurfaceHash, string OpId), IReadOnlyList<LoadingPoint>> loadingCache = new();
-    private readonly ProductWingMethod wingMethod = new();
+    private readonly HashSet<(string SurfaceHash, string OpId)> loadingSolves = new();
+    private (string SurfaceHash, string OpId)? shownLoadingKey;
 
     private WorkbenchController? controller;
     private NotebookOrchestrator? orchestrator;
@@ -1577,9 +1578,7 @@ public partial class NotebookWorkspaceView : UserControl
 
         // Populate reused LoadingChart from real ProductWingMethod (VLM Solve + Couple) spanwise strips.
         var glOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "glide") ?? cand.OperatingPoints.FirstOrDefault();
-        var loadingPts = GetOrSolveSpanwiseLoading(cand, glOp, doc);
-        NotebookLoadingChart.Update(loadingPts, Units.Metric);
-        NotebookLoadingChart.TwinToggle.IsChecked = TableTwinEnabled;
+        ShowSpanwiseLoading(cand, glOp, doc);
 
         PolarsTableTwinPanel.IsVisible = TableTwinEnabled;
         if (TableTwinEnabled)
@@ -1734,18 +1733,38 @@ public partial class NotebookWorkspaceView : UserControl
         return (best, side);
     }
 
-    private IReadOnlyList<LoadingPoint> GetOrSolveSpanwiseLoading(
+    /// <summary>
+    /// Shows the candidate's spanwise loading. The lattice solve takes about a second (FR-089), so it runs off the window's thread: the
+    /// chart is empty until it ends, and then shows it if the same candidate and point are still on screen. One solve per candidate and point.
+    /// </summary>
+    private void ShowSpanwiseLoading(CandidateIterationRecord cand, CandidateOperatingPointSummary? glOp, FoilReqDocument? doc)
+    {
+        var key = (cand.SurfaceHash, glOp?.OpId ?? "glide");
+        shownLoadingKey = key;
+        NotebookLoadingChart.Update(loadingCache.TryGetValue(key, out var cached) ? cached : [], Units.Metric);
+        NotebookLoadingChart.TwinToggle.IsChecked = TableTwinEnabled;
+        if (cached is not null || !loadingSolves.Add(key)) return;
+        _ = ShowWhenSolvedAsync(key, Task.Run(() => SolveSpanwiseLoading(cand, glOp, doc)));
+    }
+
+    private async Task ShowWhenSolvedAsync((string SurfaceHash, string OpId) key, Task<IReadOnlyList<LoadingPoint>> solve)
+    {
+        var points = await solve;   // back on the window's thread
+        loadingSolves.Remove(key);
+        loadingCache[key] = points;
+        if (shownLoadingKey != key) return;
+        NotebookLoadingChart.Update(points, Units.Metric);
+        NotebookLoadingChart.TwinToggle.IsChecked = TableTwinEnabled;
+    }
+
+    private static IReadOnlyList<LoadingPoint> SolveSpanwiseLoading(
         CandidateIterationRecord cand,
         CandidateOperatingPointSummary? glOp,
         FoilReqDocument? doc)
     {
-        string opId = glOp?.OpId ?? "glide";
-        var key = (cand.SurfaceHash, opId);
-        if (loadingCache.TryGetValue(key, out var cached))
-            return cached;
-
         try
         {
+            var wingMethod = new ProductWingMethod();   // one per solve: two candidates may solve at once
             byte[] dsl = NotebookRecords.MaterializeCandidateDsl(cand.Delta, $"Notebook {cand.CandidateId}");
             var settings = wingMethod.Settings;
             var etas = settings.SectionEtas;
@@ -1778,7 +1797,7 @@ public partial class NotebookWorkspaceView : UserControl
             double cl = reference.SRef > 1e-9 && qDyn > 1e-9 ? totalLift / (qDyn * reference.SRef) : (glOp?.Cl ?? 0.0);
             (double sinA, double cosA) = double.SinCosPi(alphaDeg / 180.0);
 
-            var points = strips
+            return strips
                 .Where(s => s.Y >= 0.0)
                 .OrderBy(s => s.Eta)
                 .Select(s =>
@@ -1794,9 +1813,6 @@ public partial class NotebookWorkspaceView : UserControl
                     return new LoadingPoint(s.Eta, clOverCRef, elliptic, s.AlphaEff, liftPerSpan);
                 })
                 .ToArray();
-
-            loadingCache[key] = points;
-            return points;
         }
         catch
         {

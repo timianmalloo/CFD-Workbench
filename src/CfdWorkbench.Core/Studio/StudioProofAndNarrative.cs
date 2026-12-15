@@ -423,7 +423,7 @@ public static class StudioNarrativeBuilder
                 hasCfd ? "Re-run OpenFOAM after geometry adjustment" : "Run OpenFOAM 3D verification solve",
                 "/solve",
                 "Produces 3D wall pressure, skin-friction lines, and wake diagnostics on the active revision.",
-                "Requires several minutes of local WSL2 solver time before confirming.",
+                "Takes about two hours a point on this computer's solver, after you confirm the setup.", // COPY-1105
                 hasCfd ? "Tracks 3D CFD response to the next geometric edit." : "Confirms 3D suction peak and boundary-layer behavior beyond local panel estimates."));
         }
 

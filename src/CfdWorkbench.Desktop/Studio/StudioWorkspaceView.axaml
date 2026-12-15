@@ -553,6 +553,16 @@
                               Classes="viewport-chip"
                               IsChecked="True"
                               Content="2g Deflection Ghost" />
+                <!-- The solved points of a multi-point setup: each chip shows that point's flow (item 7) -->
+                <TextBlock x:Name="ShownPointText"
+                           Classes="caption"
+                           VerticalAlignment="Center"
+                           TextWrapping="Wrap"
+                           IsVisible="False" />
+                <StackPanel x:Name="SolvedPointsPanel"
+                            Orientation="Horizontal"
+                            Spacing="{StaticResource StackGap1}"
+                            IsVisible="False" />
               </WrapPanel>
             </Border>
 
@@ -560,6 +570,27 @@
             <Grid Grid.Row="1">
               <studio:StudioFlowViewportControl x:Name="FlowViewport"
                                                 MinHeight="{StaticResource ResultsFieldCanvasMinHeight}" />
+
+              <!-- A clicked hotspot's tip beside its pin: what it is, its station in the foil file, and the command put in the command line -->
+              <Border x:Name="HotspotTipCard"
+                      HorizontalAlignment="Left"
+                      VerticalAlignment="Top"
+                      MaxWidth="{StaticResource GuidedTipCardMaxWidth}"
+                      IsVisible="False"
+                      IsHitTestVisible="False"
+                      Background="{DynamicResource SurfaceBrush}"
+                      BorderBrush="{DynamicResource ControlLineBrush}"
+                      BorderThickness="{StaticResource HairlineThickness}"
+                      CornerRadius="{StaticResource SolverCardRadius}"
+                      BoxShadow="{StaticResource PopoverShadow}"
+                      Padding="{StaticResource Space3}">
+                <StackPanel Spacing="{StaticResource StackGap1}">
+                  <TextBlock x:Name="HotspotTipTitle" Classes="pnl-head" TextWrapping="Wrap" />
+                  <TextBlock x:Name="HotspotTipDetail" Classes="caption" TextWrapping="Wrap" />
+                  <TextBlock x:Name="HotspotTipStation" Classes="caption" TextWrapping="Wrap" />
+                  <TextBlock x:Name="HotspotTipCommand" Classes="caption" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
 
               <!-- Floating Section Slice Card (Root / Peak / Tip + Bidirectional Slider) -->
               <Border x:Name="SectionSliceCard"

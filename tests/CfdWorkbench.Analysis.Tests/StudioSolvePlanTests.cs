@@ -3,6 +3,7 @@ using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.Studio;
 
 namespace CfdWorkbench.Analysis.Tests;
@@ -18,12 +19,111 @@ internal static class StudioSolvePlanTests
         check("Studio_SolvePlan_RefusesWhatTheWingRunDoesNotHave", Refusals);
         check("Studio_SolvePlan_SaysWhatWasChecked", CheckedOn);
         check("Studio_SolvePlan_TwoScenariosAtOnePoint_AreOneRun", OneRunPerPoint);
+        check("Studio_SolvePlan_SpeedPolicy_RefusedByName_OnTheShownKnots", SpeedPolicy);
+        check("Studio_SimReqGrill_StatedPoints_UpToThree_NoInventedPoints", StatedPoints);
+        check("Studio_SimReqGrill_SpeedStatedWhenThreeAreFull_IsAskedAbout_NeverDropped", FullThenOneMore);
+    }
+
+    /// <summary>Item 6: the designer states up to 3 speeds and trims; Studio solves those and no point it made up.</summary>
+    /// <summary>Ruling 336 (3): a speed stated when three points are full is asked about (COPY-1111), never dropped silently.</summary>
+    private static void FullThenOneMore()
+    {
+        using var session = CfdRunPipelineTests.OpenDefault();
+        string hash = session.Snapshot().SurfaceHash;
+        var three = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash).Draft, "15, 20 and 25 kn at 3 degrees, 45 cm deep, salt water at 15 C");
+        Must(three.Ready, "three speeds settle the setup: " + three.NextQuestion);
+        var more = StudioOrchestrator.AnswerSimReq(three.Draft, "22 kn");
+        Must(more is { Ready: false, MissingSlot: "speed" } && more.NextQuestion!.Contains("up to 3 points", StringComparison.Ordinal),
+            $"the fourth speed is asked about: ready={more.Ready}, {more.NextQuestion}, {string.Join(",", more.Draft.Speeds.Select(s => s.Format()))}");
+        Equal("15 kn,20 kn,25 kn,22 kn", string.Join(",", more.Draft.Speeds.Select(s => s.Format())), "no stated speed is dropped");
+        var chosen = StudioOrchestrator.AnswerSimReq(more.Draft, "15, 20 and 22 kn");
+        Must(chosen.Ready && chosen.Document!.Scenarios.Count == 3, "the three named are solved: " + chosen.NextQuestion);
+    }
+
+    private static void StatedPoints()
+    {
+        using var session = CfdRunPipelineTests.OpenDefault();
+        string hash = session.Snapshot().SurfaceHash;
+        const string Water = ", 45 cm deep, salt water at 15 C";
+        static string Points(StudioSimReqGrillStep step) => string.Join("; ", step.Document!.Scenarios.Select(p => $"{p.Speed.Format()} {p.TrimKind} {p.TrimValue.Format()}"));
+
+        var three = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash).Draft, "15, 20 and 25 kn at 3 degrees" + Water);
+        Must(three.Ready, "three speeds and one angle: " + three.NextQuestion);
+        Equal("15 kn fixed_alpha 3 deg; 20 kn fixed_alpha 3 deg; 25 kn fixed_alpha 3 deg", Points(three), "one angle for every stated speed");
+
+        var paired = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash).Draft, "15 kn at 3 degrees and 22 kn holding 90 kg" + Water);
+        Equal("15 kn fixed_alpha 3 deg; 22 kn hold_load 90 kg", Points(paired), "each speed with its own trim, in order");
+        Equal(2, StudioSolvePlan.From(session, paired.Document!).Points.Count, "and the plan runs both");
+
+        // A count asks for the speeds it lacks; it never makes one up.
+        var asked = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash, 3).Draft, "20 kn at 3 degrees" + Water);
+        Must(asked is { Ready: false, MissingSlot: "speed", Document: null } && asked.NextQuestion!.Contains('2'), "two more speeds are asked for: " + asked.NextQuestion);
+        var filled = StudioOrchestrator.AnswerSimReq(asked.Draft, "15 and 25 kn");
+        Equal("20 kn fixed_alpha 3 deg; 15 kn fixed_alpha 3 deg; 25 kn fixed_alpha 3 deg", Points(filled), "the answer adds the missing speeds");
+
+        var four = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash).Draft, "12, 15, 20 and 25 kn at 3 degrees" + Water);
+        Must(four is { Ready: false, MissingSlot: "speed" } && four.NextQuestion!.Contains('3'), "at most 3 points: " + four.NextQuestion);
+        var unpaired = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash).Draft, "15, 20 and 25 kn at 3 and 4 degrees" + Water);
+        Must(unpaired is { Ready: false, MissingSlot: "trim" }, "two trims for three speeds are asked again: " + unpaired.NextQuestion);
+        // The typed form: /solve --points 15kn@3deg,7m/s@90kg.
+        var typed = StudioSlashCommandParser.Parse("/solve --points 15kn@3deg,7m/s@90kg").Command as StudioSlashCommand.Solve;
+        var fromCommand = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash, typed!.PointCount, points: typed.Points).Draft, Water);
+        Equal("15 kn fixed_alpha 3 deg; 7 m/s hold_load 90 kg", Points(fromCommand), "the typed points, as typed");
+        foreach (var step in new[] { three, paired, asked, filled, four, unpaired, fromCommand })
+            Must(StudioNarrativeBuilder.IsCopyClean(step.NextQuestion ?? "", out string? why), "clean copy: " + why);
+    }
+
+    /// <summary>Ruling 333 D1: 8 to 25 knots runs plainly, 25 to 30 only as a stated experiment, 6 to 8 with a note, and below 6 or
+    /// above 30 is refused by name. The rule reads the knots as shown (one decimal).</summary>
+    private static void SpeedPolicy()
+    {
+        using var session = CfdRunPipelineTests.OpenDefault();
+        var doc = Setup(session, "20 kn at 3 degrees, 45 cm deep, salt water at 15 C");
+        SimReqDocument At(double knots) => doc with { Scenarios = [doc.Scenarios[0] with { Speed = new FoilReqQty(knots, "kn") }] };
+        foreach (double plain in new[] { 8.0, 20.0, 25.0, 25.04 })
+            Must(StudioSolvePlan.From(session, At(plain)).Points.Count == 1, $"{plain} knots runs plainly");
+        foreach (var (knots, shown) in new[] { (25.06, "25.1"), (28.0, "28"), (30.0, "30") })
+        {
+            var refused = Throws(() => StudioSolvePlan.From(session, At(knots)));
+            Equal(StudioSolvePlan.SpeedCode, refused.Code, $"{knots} knots without the experiment flag");
+            Must(refused.Reason!.Contains(shown + " knots", StringComparison.Ordinal) && refused.Reason.Contains("/solve --experiment", StringComparison.Ordinal),
+                "the refusal names the speed and the flag: " + refused.Reason);
+        }
+        foreach (var (knots, shown) in new[] { (5.94, "5.9"), (3.0, "3"), (30.06, "30.1"), (31.0, "31") })
+        {
+            var refused = Throws(() => StudioSolvePlan.From(session, At(knots)));
+            Equal(StudioSolvePlan.SpeedCode, refused.Code, $"{knots} knots");
+            Must(refused.Reason!.Contains(shown + " knots", StringComparison.Ordinal) && !refused.Reason.Contains("--experiment", StringComparison.Ordinal),
+                "refused by name, with no experiment offered: " + refused.Reason);
+        }
+        Must(StudioSolvePlan.From(session, At(5.96)).Points.Count == 1, "5.96 knots shows as 6");
+        string slow = StudioSolvePlan.From(session, At(7)).CheckedOn();
+        Must(slow.Contains("below 8 knots", StringComparison.Ordinal), "6 to 8 knots runs with its note: " + slow);
+        Must(!StudioSolvePlan.From(session, At(8)).CheckedOn().Contains("below 8 knots", StringComparison.Ordinal), "8 knots has no note");
+
+        // The typed flag runs 25 to 30 knots, with the call-out; nothing runs above 30.
+        var experiment = StudioSolvePlan.From(session, At(28), experiment: true);
+        Must(experiment.Experiment && experiment.CheckedOn().Contains("25.5 knots", StringComparison.Ordinal), "the call-out is said: " + experiment.CheckedOn());
+        Must(!StudioSolvePlan.From(session, At(20), experiment: true).CheckedOn().Contains("25.5 knots", StringComparison.Ordinal), "no call-out at 20 knots");
+        Equal(StudioSolvePlan.SpeedCode, Throws(() => StudioSolvePlan.From(session, At(31), experiment: true)).Code, "31 knots even as an experiment");
+
+        // The setup asks again before there is one to confirm, and only stages the flag: words never set it.
+        var refused28 = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", session.Snapshot().SurfaceHash).Draft,
+            "28 kn at 3 degrees as an experiment, 45 cm deep, salt water at 15 C");
+        Must(refused28 is { Ready: false, Document: null, MissingSlot: "speed" } && refused28.NextQuestion!.Contains("28 knots", StringComparison.Ordinal),
+            "28 knots is asked again by name: " + refused28.NextQuestion);
+        Equal(StudioSolvePlan.ExperimentCommand, refused28.StagedCommand, "the flag is staged");
+        Must(!refused28.Draft.Experiment, "and not set by the words");
+        var flagged = StudioOrchestrator.WithExperiment(refused28.Draft);
+        Must(flagged is { Ready: true, Document: not null } && flagged.Notes!.Any(n => n.Contains("25.5 knots", StringComparison.Ordinal)), "with the flag the call-out comes before the confirm");
+        Must(StudioOrchestrator.WithExperiment(StudioOrchestrator.AnswerSimReq(refused28.Draft, "31 kn").Draft) is { Ready: false, StagedCommand: null },
+            "31 knots is refused with no flag to stage");
     }
 
     private static void IsTheWingRunsCase()
     {
         using var session = CfdRunPipelineTests.OpenDefault();
-        var plan = StudioSolvePlan.From(session, Setup(session, "30 kn at 3 degrees, 45 cm deep, salt water at 15 C"));
+        var plan = StudioSolvePlan.From(session, Setup(session, "30 kn at 3 degrees, 45 cm deep, salt water at 15 C", experiment: true), experiment: true);
         var model = plan.Model(session, plan.Points.Single());
         var water = WaterTable.At(15, OperatingPoints.SaltSalinityGPerKg);
         var op = OperatingPoints.Custom(30 * DisciplinePresets.KnotsToMps, 3, 0.45);
@@ -82,30 +182,28 @@ internal static class StudioSolvePlanTests
         using var session = CfdRunPipelineTests.OpenDefault();
         bool Outside(string answer)
         {
-            string said = StudioSolvePlan.From(session, Setup(session, answer)).CheckedOn();
+            string said = StudioSolvePlan.From(session, Setup(session, answer, experiment: true), experiment: true).CheckedOn();
             Must(said.Contains("salt water at 15 °C", StringComparison.Ordinal), "it names the checked water: " + said);
             return said.Contains("outside", StringComparison.Ordinal);
         }
         Must(!Outside("6 kn at 3 degrees, 45 cm deep, salt water at 15 C"), "the slowest checked speed");
         Must(!Outside("30 kn at 3 degrees, 45 cm deep, salt water at 15 C"), "the fastest checked speed");
-        Must(Outside("31 kn at 3 degrees, 45 cm deep, salt water at 15 C"), "a faster point");
-        Must(Outside("5 kn at 3 degrees, 45 cm deep, salt water at 15 C"), "a slower point");
         Must(Outside("30 kn at 3 degrees, 45 cm deep, salt water at 25 C"), "30 knots in warm water, where the wall layer is thinner");
         Must(!Outside("20 kn at 3 degrees, 45 cm deep, fresh water at 25 C"), "20 knots in warm water is not");
     }
 
-    /// <summary>The carve speed the setup derives is never below 4, so at 4 m/s both points are the same one.</summary>
+    /// <summary>Two stated points at one speed and angle are one run.</summary>
     private static void OneRunPerPoint()
     {
         using var session = CfdRunPipelineTests.OpenDefault();
-        var step = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", session.Snapshot().SurfaceHash, 2).Draft, "4 m/s at 3 degrees, 45 cm deep, salt water at 15 C");
+        var step = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", session.Snapshot().SurfaceHash).Draft, "4 m/s and 4 m/s at 3 degrees, 45 cm deep, salt water at 15 C");
         Equal(2, step.Document!.Scenarios.Count, "the setup has two scenarios");
         Equal(1, StudioSolvePlan.From(session, step.Document).Points.Count, "and one run");
     }
 
-    private static SimReqDocument Setup(AuthoringSession session, string answer)
+    private static SimReqDocument Setup(AuthoringSession session, string answer, bool experiment = false)
     {
-        var step = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", session.Snapshot().SurfaceHash).Draft, answer);
+        var step = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", session.Snapshot().SurfaceHash, experiment: experiment).Draft, answer);
         Must(step is { Ready: true, Document: not null }, "the answer settles the setup: " + step.NextQuestion);
         return step.Document!;
     }

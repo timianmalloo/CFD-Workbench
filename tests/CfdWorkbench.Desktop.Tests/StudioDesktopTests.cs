@@ -501,7 +501,7 @@ public static class StudioDesktopTests
 
                 // Without a solver the confirmed setup stays confirmed (P3 = Met), the answer says why nothing runs, and Studio is not Running.
                 controller.CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing);
-                var confirmOk = studio.ConfirmSimReqSetup();
+                var confirmOk = Wait(studio.ConfirmSimReqSetupAsync());
                 if (confirmOk.Succeeded || confirmOk.RefusalCode != "STU-SOLVER-UNAVAILABLE" || !confirmOk.ReceiptLine.Contains("Solver setup", StringComparison.Ordinal))
                     throw new InvalidOperationException($"A confirm without a solver must say what to do: {confirmOk.ReceiptLine}");
                 if (studio.UxState == StudioUxState.Running)
@@ -514,7 +514,7 @@ public static class StudioDesktopTests
                 var driftEdit = Wait(studio.ExecuteCommandAsync("/edit washout -0.5deg"));
                 if (!driftEdit.Succeeded)
                     throw new InvalidOperationException($"Drift edit failed: {driftEdit.ReceiptLine}");
-                var confirmStale = studio.ConfirmSimReqSetup();
+                var confirmStale = Wait(studio.ConfirmSimReqSetupAsync());
                 if (confirmStale.Succeeded)
                     throw new InvalidOperationException("ConfirmSimReqSetup must refuse stale SimReq after geometry moved.");
                 var p3AfterStale = studio.LatestProofState?.Gates.Single(g => g.GateId == StudioProofGateIds.P3);
@@ -1383,7 +1383,7 @@ public static class StudioDesktopTests
             studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
             PressKey(window, Key.Return, KeyModifiers.None);
             WaitIdle(controller, studio);
-            studio.CommandInput.Text = "25 kn holding 90 kg at 45 cm depth in salt water at 15 C";
+            studio.CommandInput.Text = "20 and 25 kn holding 90 kg at 45 cm depth in salt water at 15 C";
             studio.CommandInput.CaretIndex = studio.CommandInput.Text.Length;
             PressKey(window, Key.Return, KeyModifiers.None);
             WaitIdle(controller, studio);
@@ -1770,9 +1770,11 @@ public static class StudioDesktopTests
                 int n1 = studio.ActiveSimReqStep?.Document?.Scenarios.Count ?? -1;
                 Wait(studio.ExecuteCommandAsync("/solve --points 3"));
                 Wait(studio.ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C"));
+                string? asked = studio.ActiveSimReqStep?.MissingSlot;   // three points asked for, one stated: Studio asks, it makes none up
+                Wait(studio.ExecuteCommandAsync("15 and 20 kn"));
                 int n3 = studio.ActiveSimReqStep?.Document?.Scenarios.Count ?? -1;
-                if (n1 != 1 || n3 != 3)
-                    throw new InvalidOperationException($"Solve.PointCount failed to perturb SimReqDocument.Scenarios.Count: {n1}, {n3}.");
+                if (n1 != 1 || asked != "speed" || n3 != 3)
+                    throw new InvalidOperationException($"Solve.PointCount failed to perturb SimReqDocument.Scenarios.Count: {n1}, {asked}, {n3}.");
             },
             ["Solve.PressureArm"] = () =>
             {
@@ -1784,6 +1786,27 @@ public static class StudioDesktopTests
                 string a2 = studio.ActiveSimReqStep?.Document?.Execution.PressureArm ?? "";
                 if (a1 != "cpu_gamg" || a2 != "gpu_petsc4foam")
                     throw new InvalidOperationException($"Solve.PressureArm failed to perturb SimReqDocument.Execution.PressureArm: {a1}, {a2}.");
+            },
+            ["Solve.Experiment"] = () =>
+            {
+                Wait(studio.ExecuteCommandAsync("/solve"));
+                Wait(studio.ExecuteCommandAsync("28 kn holding 90 kg at 45 cm depth in salt water at 15 C"));
+                bool plain = studio.ActiveSimReqStep?.Ready == true;
+                Wait(studio.ExecuteCommandAsync("/solve --experiment"));
+                bool flagged = studio.ActiveSimReqStep?.Ready == true;
+                if (plain || !flagged)
+                    throw new InvalidOperationException($"Solve.Experiment failed to perturb the setup's readiness at 28 knots: {plain}, {flagged}.");
+            },
+            ["Solve.Points"] = () =>
+            {
+                Wait(studio.ExecuteCommandAsync("/solve --points 15kn@3deg"));
+                Wait(studio.ExecuteCommandAsync("45 cm deep in salt water at 15 C"));
+                var one = studio.ActiveSimReqStep?.Document?.Scenarios;
+                Wait(studio.ExecuteCommandAsync("/solve --points 15kn@3deg,20kn@90kg"));
+                Wait(studio.ExecuteCommandAsync("45 cm deep in salt water at 15 C"));
+                var two = studio.ActiveSimReqStep?.Document?.Scenarios;
+                if (one is not [{ Speed.Value: 15 }] || two is not [{ Speed.Value: 15, TrimKind: "fixed_alpha" }, { Speed.Value: 20, TrimKind: "hold_load" }])
+                    throw new InvalidOperationException($"Solve.Points failed to perturb SimReqDocument.Scenarios: {one?.Count}, {two?.Count}.");
             },
             ["Solve.Action"] = () =>
             {
@@ -1962,7 +1985,7 @@ public static class StudioDesktopTests
             (focused as Interactive)?.RaiseEvent(down);
     }
 
-    private static FlowArtifactBundle BuildSampleFlowBundle(string? surfaceHash = null, bool presetOnlySlices = false)
+    internal static FlowArtifactBundle BuildSampleFlowBundle(string? surfaceHash = null, bool presetOnlySlices = false)
     {
         const double halfSpan = 0.46;
         const double rootChord = 0.14;

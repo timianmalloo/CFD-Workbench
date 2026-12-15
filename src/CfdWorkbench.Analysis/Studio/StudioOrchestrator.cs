@@ -58,21 +58,29 @@ public sealed record StudioLocalEvaluation(
     double? VCritKnots = null,
     double? TakeoffKnots = null);
 
-/// <summary>The SimReq slots gathered so far from plain English; null is "not said yet".</summary>
+/// <summary>A stated trim: a fixed angle (<c>fixed_alpha</c>, degrees) or a load the wing holds (<c>hold_load</c>, kg or N).</summary>
+public sealed record StudioSimReqTrim(string Kind, FoilReqQty Value);
+
+/// <summary>
+/// The SimReq slots gathered so far from plain English; null or empty is "not said yet". <see cref="Speeds"/> are the stated points in
+/// order (up to 3); <see cref="Trims"/> is one trim for every point, or one for each point in the same order. Studio makes no point up.
+/// </summary>
 public sealed record StudioSimReqDraft(
     string Revision,
     string SurfaceHash,
-    FoilReqQty? Speed,
-    string? TrimKind,
-    FoilReqQty? Trim,
+    IReadOnlyList<FoilReqQty> Speeds,
+    IReadOnlyList<StudioSimReqTrim> Trims,
     FoilReqQty? Depth,
     bool DepthUnknown,
     string? WaterKind,
     FoilReqQty? WaterTemp,
     int? RequestedPointCount = null,
-    string? RequestedPressureArm = null);
+    string? RequestedPressureArm = null,
+    bool Experiment = false);
 
-/// <summary>One grilling step: the next plain-English question, or the validated SimReq 1.0 text once every slot is filled.</summary>
+/// <summary>One grilling step: the next plain-English question, or the validated SimReq 1.0 text once every slot is filled. <see cref="Notes"/>
+/// are said before the confirm (D1's call-out and the note below 8 knots); <see cref="StagedCommand"/> is a command Studio offers to put in
+/// the command line, never runs.</summary>
 public sealed record StudioSimReqGrillStep(
     StudioSimReqDraft Draft,
     string? MissingSlot,
@@ -81,7 +89,9 @@ public sealed record StudioSimReqGrillStep(
     string? SimReqText,
     SimReqDocument? Document,
     IReadOnlyList<string> Defaulted,
-    IReadOnlyList<SimReqFinding> Findings);
+    IReadOnlyList<SimReqFinding> Findings,
+    IReadOnlyList<string>? Notes = null,
+    string? StagedCommand = null);
 
 /// <summary>
 /// One ranked candidate as a typed command for Desktop or CLI to run through its own edit path; Analysis never applies it.
@@ -167,9 +177,15 @@ public sealed class StudioOrchestrator
     private static readonly Regex OrdinalPrefix = new(@"^\s*$", RegexOptions.CultureInvariant);
     private static readonly Regex InternalParenthetical = new(@"\s*\([^()]*\b[A-Z]{2,}-\d[^()]*\)", RegexOptions.CultureInvariant);
 
-    private static readonly Regex SpeedText = new(@"(\d+(?:\.\d+)?)\s*(kn|kts|knots?|m/s)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    private static readonly Regex LoadText = new(@"(\d+(?:\.\d+)?)\s*(kg|kilos?|N|newtons?)\b", RegexOptions.CultureInvariant);
-    private static readonly Regex AlphaText = new(@"(-?\d+(?:\.\d+)?)\s*(?:deg(?:rees?)?\b(?!\s*C\b)|°(?!\s*C))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // A quantity, or a list of numbers that shares its unit ("15, 20 and 25 kn"): group list holds the leading numbers, last the final one.
+    private const string Listed = @"(?<list>(?:-?\d+(?:\.\d+)?\s*(?:,\s*(?:and\s+)?|and\s+|&\s*))*)(?<last>-?\d+(?:\.\d+)?)\s*";
+    private static readonly Regex ListedNumber = new(@"-?\d+(?:\.\d+)?", RegexOptions.CultureInvariant);
+    private static readonly Regex SpeedText = new(Listed + @"(?<unit>kn|kts|knots?|m/s)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex LoadText = new(Listed + @"(?<unit>kg|kilos?|N|newtons?)\b", RegexOptions.CultureInvariant);
+    private static readonly Regex AlphaText = new(Listed + @"(?:deg(?:rees?)?\b(?!\s*C\b)|°(?!\s*C))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>The most points one setup solves: they run one after another, about two hours each.</summary>
+    public const int MaxPoints = 3;
     private static readonly Regex DepthBefore = new(@"(\d+(?:\.\d+)?)\s*(cm|mm|m)\b(?!/)\s*(?:deep|depth|down|below|under|submerg)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex DepthAfter = new(@"(?:depth|deep|submerg\w*)\D{0,20}?(\d+(?:\.\d+)?)\s*(cm|mm|m)\b(?!/)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex DepthUnknownText = new(@"depth\s+(?:is\s+)?unknown|unknown\s+depth|don'?t\s+know\s+(?:the\s+)?depth|not\s+sure\s+(?:of|about)\s+(?:the\s+)?depth",
@@ -413,13 +429,24 @@ public sealed class StudioOrchestrator
         return StudioNarrativeBuilder.IsCopyClean(cleaned, out _) ? cleaned : fallback;
     }
 
-    /// <summary>Opens a SimReq grilling for the accepted revision, carrying optional <c>--points</c> and <c>--arm</c> overrides.</summary>
+    /// <summary>Opens a SimReq grilling for the accepted revision, carrying optional <c>--points</c> (a count or stated points), <c>--arm</c>
+    /// and <c>--experiment</c> overrides.</summary>
     public static StudioSimReqGrillStep StartSimReqGrill(
         string revision,
         string surfaceHash,
         int? pointCount = null,
-        string? pressureArm = null) =>
-        Step(new StudioSimReqDraft(revision, surfaceHash, null, null, null, null, false, null, null, pointCount, pressureArm));
+        string? pressureArm = null,
+        bool experiment = false,
+        IReadOnlyList<StudioSolvePointSpec>? points = null) =>
+        Step(new StudioSimReqDraft(revision, surfaceHash, points?.Select(p => p.Speed).ToArray() ?? [],
+            points?.Select(p => new StudioSimReqTrim(p.TrimKind, p.Trim)).ToArray() ?? [], null, false, null, null, pointCount, pressureArm, experiment));
+
+    /// <summary>The same answers with the typed <c>--experiment</c> flag set: a refused speed above 25 knots is asked again with it.</summary>
+    public static StudioSimReqGrillStep WithExperiment(StudioSimReqDraft draft)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        return Step(draft with { Experiment = true });
+    }
 
     /// <summary>Folds one plain-English answer into the draft (every slot it names, in any order) and asks for the next missing slot.</summary>
     public static StudioSimReqGrillStep AnswerSimReq(StudioSimReqDraft draft, string text)
@@ -427,12 +454,15 @@ public sealed class StudioOrchestrator
         ArgumentNullException.ThrowIfNull(draft);
         text ??= "";
         var next = draft;
-        if (SpeedText.Match(text) is { Success: true } speed)
-            next = next with { Speed = new FoilReqQty(Number(speed.Groups[1].Value), speed.Groups[2].Value.Equals("m/s", StringComparison.OrdinalIgnoreCase) ? "m/s" : "kn") };
-        if (LoadText.Match(text) is { Success: true } load)
-            next = next with { TrimKind = "hold_load", Trim = new FoilReqQty(Number(load.Groups[1].Value), load.Groups[2].Value.StartsWith('N') || load.Groups[2].Value.StartsWith('n') ? "N" : "kg") };
-        else if (AlphaText.Match(text) is { Success: true } alpha)
-            next = next with { TrimKind = "fixed_alpha", Trim = new FoilReqQty(Number(alpha.Groups[1].Value), "deg") };
+        var speeds = Stated(SpeedText, text).Select(m => (m.Index, Value: new FoilReqQty(m.Value, m.Unit.Equals("m/s", StringComparison.OrdinalIgnoreCase) ? "m/s" : "kn"))).ToArray();
+        // A reply to "which other speeds" adds to the stated ones, and so does a speed stated when three are full (Ruling 336: it is asked
+        // about, never dropped); any other speed answer restates them.
+        if (speeds.Length > 0)
+            next = next with { Speeds = draft.Speeds.Count > 0 && (draft.Speeds.Count < NeededPoints(draft) || draft.Speeds.Count == MaxPoints) ? [.. draft.Speeds, .. speeds.Select(s => s.Value)] : speeds.Select(s => s.Value).ToArray() };
+        var trims = Stated(LoadText, text).Select(m => (m.Index, Trim: new StudioSimReqTrim("hold_load", new FoilReqQty(m.Value, m.Unit.StartsWith('N') || m.Unit.StartsWith('n') ? "N" : "kg"))))
+            .Concat(Stated(AlphaText, text).Select(m => (m.Index, Trim: new StudioSimReqTrim("fixed_alpha", new FoilReqQty(m.Value, "deg")))))
+            .OrderBy(t => t.Index).Select(t => t.Trim).ToArray();
+        if (trims.Length > 0) next = next with { Trims = trims };
         if (DepthUnknownText.IsMatch(text)) next = next with { Depth = null, DepthUnknown = true };
         else if ((DepthBefore.Match(text) is { Success: true } d1 ? d1 : DepthAfter.Match(text)) is { Success: true } depth)
         {
@@ -448,11 +478,26 @@ public sealed class StudioOrchestrator
 
     private static double Number(string token) => double.Parse(token, NumberStyles.Float, CultureInfo.InvariantCulture);
 
+    /// <summary>Every quantity <paramref name="pattern"/> finds, a list such as "15, 20 and 25 kn" as one each, in the order written.</summary>
+    private static IEnumerable<(int Index, double Value, string Unit)> Stated(Regex pattern, string text) =>
+        pattern.Matches(text).SelectMany(m => ListedNumber.Matches(m.Groups["list"].Value).Select(n => (m.Index + n.Index, Number(n.Value), m.Groups["unit"].Value))
+            .Append((m.Groups["last"].Index, Number(m.Groups["last"].Value), m.Groups["unit"].Value)));
+
+    /// <summary>The points the setup has: the stated speeds, or the <c>--points</c> count when more were asked for than stated.</summary>
+    private static int NeededPoints(StudioSimReqDraft draft) => Math.Max(draft.RequestedPointCount ?? 1, draft.Speeds.Count);
+
     private static StudioSimReqGrillStep Step(StudioSimReqDraft draft)
     {
+        int needed = NeededPoints(draft);
         (string Slot, string Question)? missing =
-            draft.Speed is null ? ("speed", "What speed should the simulation check? For example: 25 kn.")
-            : draft.Trim is null ? ("trim", "Should it hold your riding weight (for example 90 kg) or a fixed angle of attack (for example 4.5 degrees)?")
+            draft.Speeds.Count == 0 && needed == 1 ? ("speed", "What speed should the simulation check? For example: 25 kn.")
+            : draft.Speeds.Count == 0 ? ("speed", string.Create(CultureInfo.InvariantCulture, $"What {needed} speeds should the simulation check? For example: 15, 20 and 25 kn.")) // COPY-1110
+            : draft.Speeds.Count > MaxPoints ? ("speed", "Studio solves up to 3 points in one setup. Which 3 speeds should it check?") // COPY-1111
+            : draft.Speeds.Count < needed ? ("speed", string.Create(CultureInfo.InvariantCulture,
+                $"Which {needed - draft.Speeds.Count} more speed{(needed - draft.Speeds.Count == 1 ? "" : "s")} should it check, beside {string.Join(" and ", draft.Speeds.Select(s => s.Format()))}?")) // COPY-1112
+            : draft.Trims.Count == 0 ? ("trim", "Should it hold your riding weight (for example 90 kg) or a fixed angle of attack (for example 4.5 degrees)?")
+            : draft.Trims.Count != 1 && draft.Trims.Count != draft.Speeds.Count ? ("trim", string.Create(CultureInfo.InvariantCulture,
+                $"Give one angle or load for all {draft.Speeds.Count} points, or one for each, in the same order. For example: at 3 degrees.")) // COPY-1113
             : draft.Depth is null && !draft.DepthUnknown ? ("depth", "How deep does the wing ride below the surface? For example 45 cm, or say the depth is unknown.")
             : draft.WaterKind is null || draft.WaterTemp is null ? ("water", "Salt or fresh water, and what temperature? For example: salt water at 15 C.")
             : null;
@@ -460,26 +505,23 @@ public sealed class StudioOrchestrator
 
         var stated = new FoilReqTag("@stated");
         var defaulted = new FoilReqTag("@defaulted");
-        string trimText = draft.TrimKind == "hold_load" ? "holding " + draft.Trim!.Format() : "at " + draft.Trim!.Format();
         var depthTag = draft.DepthUnknown ? new FoilReqTag("@unknown") : stated;
-        int requestedPoints = Math.Clamp(draft.RequestedPointCount ?? 1, 1, 3);
-        var points = new List<SimReqScenarioPoint>(requestedPoints)
+        // Only the stated points: the first keeps the id a one-point setup always had.
+        var points = draft.Speeds.Select((speed, i) =>
         {
-            new("studio_point", draft.Speed!.Format() + " " + trimText, draft.Speed, stated, draft.TrimKind!, draft.Trim, stated,
-                draft.Depth, draft.DepthUnknown, depthTag)
-        };
-        if (requestedPoints >= 2)
-        {
-            var carveSpeed = new FoilReqQty(Math.Round(Math.Max(4.0, draft.Speed.Value * 0.72), 1), draft.Speed.Unit);
-            points.Add(new("carve_point", carveSpeed.Format() + " " + trimText, carveSpeed, stated, draft.TrimKind!, draft.Trim, stated,
-                draft.Depth, draft.DepthUnknown, depthTag));
-        }
-        if (requestedPoints == 3)
-        {
-            var highSpeed = new FoilReqQty(Math.Round(Math.Min(55.0, draft.Speed.Value * 1.15), 1), draft.Speed.Unit);
-            points.Add(new("high_speed_point", highSpeed.Format() + " " + trimText, highSpeed, stated, draft.TrimKind!, draft.Trim, stated,
-                draft.Depth, draft.DepthUnknown, depthTag));
-        }
+            var trim = draft.Trims.Count == 1 ? draft.Trims[0] : draft.Trims[i];
+            string trimText = trim.Kind == "hold_load" ? "holding " + trim.Value.Format() : "at " + trim.Value.Format();
+            return new SimReqScenarioPoint(i == 0 ? "studio_point" : string.Create(CultureInfo.InvariantCulture, $"studio_point_{i + 1}"),
+                speed.Format() + " " + trimText, speed, stated, trim.Kind, trim.Value, stated, draft.Depth, draft.DepthUnknown, depthTag);
+        }).ToList();
+        int requestedPoints = points.Count;
+
+        // D1: a speed Studio does not run is asked again, by name, before there is a setup to confirm. The flag is only staged, never set.
+        var knots = points.Select(p => p.Speed.TryToMps(out double mps) ? mps / DisciplinePresets.KnotsToMps : double.NaN).ToArray();
+        if (knots.Select(k => StudioSolvePlan.SpeedRefusal(k, draft.Experiment)).FirstOrDefault(r => r is not null) is { } refused)
+            return new StudioSimReqGrillStep(draft, "speed", refused, false, null, null, [], [],
+                StagedCommand: refused.Contains(StudioSolvePlan.ExperimentCommand, StringComparison.Ordinal) ? StudioSolvePlan.ExperimentCommand : null);
+        var notes = StudioSolvePlan.SpeedNotes(knots, draft.Experiment);
 
         string resolvedArm = draft.RequestedPressureArm is "gpu_petsc4foam" or "cpu_gamg"
             ? draft.RequestedPressureArm
@@ -504,7 +546,7 @@ public sealed class StudioOrchestrator
             return new StudioSimReqGrillStep(draft, null, null, false, text, null, defaults,
                 [new SimReqFinding(reparsed.ErrorCode ?? SimReqParser.SyntaxErrorCode, "error", "simreq", reparsed.ErrorMessage ?? "The simulation request did not parse.")]);
         var validation = SimReqValidator.Validate(reparsed.Document, draft.SurfaceHash);
-        return new StudioSimReqGrillStep(draft, null, null, !validation.HasBlockingError, text, reparsed.Document, defaults, validation.Findings);
+        return new StudioSimReqGrillStep(draft, null, null, !validation.HasBlockingError, text, reparsed.Document, defaults, validation.Findings, notes);
     }
 
     // ---------------------------------------------------------------- narrative inputs and candidates

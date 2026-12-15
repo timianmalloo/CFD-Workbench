@@ -1,8 +1,13 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Notebook;
 
 namespace CfdWorkbench.Core.Studio;
+
+/// <summary>One point a designer states for <c>/solve</c>: its speed, and the fixed angle (<c>fixed_alpha</c>) or the load it holds (<c>hold_load</c>).</summary>
+public sealed record StudioSolvePointSpec(FoilReqQty Speed, string TrimKind, FoilReqQty Trim);
 
 /// <summary>Typed AST of one deterministic CFD Studio slash command (spec §A3, §A7, §B2).</summary>
 public abstract record StudioSlashCommand(string RawCommand)
@@ -46,7 +51,9 @@ public abstract record StudioSlashCommand(string RawCommand)
         string RawCommand,
         string Action,
         int? PointCount = null,
-        string? PressureArm = null) : StudioSlashCommand(RawCommand);
+        string? PressureArm = null,
+        bool Experiment = false,
+        IReadOnlyList<StudioSolvePointSpec>? Points = null) : StudioSlashCommand(RawCommand);
 
     public sealed record Flow(
         string RawCommand,
@@ -410,6 +417,8 @@ public static class StudioSlashCommandParser
         string action = "prepare";
         int? points = null;
         string? arm = null;
+        bool experiment = false;
+        IReadOnlyList<StudioSolvePointSpec>? specs = null;
 
         int i = 1;
         if (i < tokens.Count && !tokens[i].StartsWith("--", StringComparison.Ordinal))
@@ -422,14 +431,22 @@ public static class StudioSlashCommandParser
         for (; i < tokens.Count; i++)
         {
             string flag = tokens[i].ToLowerInvariant();
+            // A speed above 25 knots runs only as a stated experiment (Ruling 333 D1): the flag takes no value.
+            if (flag == "--experiment") { experiment = true; continue; }
             if (i + 1 >= tokens.Count) return Fail(SyntaxErrorCode, $"Missing value after '{tokens[i]}'.");
             string val = tokens[++i];
             switch (flag)
             {
                 case "--points":
-                    if (!int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int pts) || pts is < 1 or > 3)
-                        return Fail(RangeErrorCode, "--points must be 1, 2, or 3.");
-                    points = pts;
+                    if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int pts))
+                    {
+                        if (pts is < 1 or > 3) return Fail(RangeErrorCode, "--points must be 1, 2, or 3.");
+                        points = pts;
+                    }
+                    else if (ParsePointSpecs(val) is { } stated)
+                        (specs, points) = (stated, stated.Count);
+                    else
+                        return Fail(RangeErrorCode, "--points takes a count (1 to 3) or up to 3 points such as 15kn@3deg,20kn@90kg."); // COPY-1104
                     break;
                 case "--arm":
                     string a = val.ToLowerInvariant();
@@ -442,7 +459,29 @@ public static class StudioSlashCommandParser
             }
         }
 
-        return Ok(new StudioSlashCommand.Solve(raw, action, points, arm));
+        return Ok(new StudioSlashCommand.Solve(raw, action, points, arm, experiment, specs));
+    }
+
+    private static readonly Regex PointSpecText = new(@"^(\d+(?:\.\d+)?)(kn|kts|m/s)@(-?\d+(?:\.\d+)?)(deg|°|kg|n)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>Up to 3 stated points, <c>&lt;speed&gt;&lt;kn|m/s&gt;@&lt;angle deg | load kg|N&gt;</c> joined by commas; null when any is malformed.</summary>
+    private static IReadOnlyList<StudioSolvePointSpec>? ParsePointSpecs(string text)
+    {
+        string[] items = text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (items.Length is < 1 or > 3) return null;
+        var specs = new List<StudioSolvePointSpec>(items.Length);
+        foreach (string item in items)
+        {
+            if (PointSpecText.Match(item) is not { Success: true } m) return null;
+            double speed = double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), trim = double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+            string trimUnit = m.Groups[4].Value.ToLowerInvariant();
+            var speedQty = new FoilReqQty(speed, m.Groups[2].Value.Equals("m/s", StringComparison.OrdinalIgnoreCase) ? "m/s" : "kn");
+            specs.Add(trimUnit is "deg" or "°"
+                ? new StudioSolvePointSpec(speedQty, "fixed_alpha", new FoilReqQty(trim, "deg"))
+                : new StudioSolvePointSpec(speedQty, "hold_load", new FoilReqQty(trim, trimUnit == "n" ? "N" : "kg")));
+        }
+        return specs;
     }
 
     private static StudioCommandParseResult ParseFlow(string raw, List<string> tokens)
