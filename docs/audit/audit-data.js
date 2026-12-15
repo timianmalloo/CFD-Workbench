@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-15T22:31:51Z",
+  "generated": "2026-12-15T23:12:48Z",
   "audit": [
     {
       "actor": null,
@@ -52282,6 +52282,28 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-15T22:17:52Z",
       "duration_seconds": 839.0
+    },
+    {
+      "id": "al-01M9XZNR2HA8D6BRZFS6T7946F",
+      "shortname": "t2b-console-solve",
+      "datetime": "2026-12-15T23:12:48Z",
+      "session": "t2b-console-solve",
+      "prompt": "T2b console-solve: studio cmd /solve runs the Studio plan through StudioPlanRunner",
+      "summary": "Console /solve now builds the Studio plan, runs it through StudioPlanRunner (one runner, one bundle writer, source-scan proved), prints progress and outcome, applies the speed policy and product retention; cfd-run and /solve gain --water/--water-temp (and /solve --depth). Cli/Core harnesses green; --studio-desktop green.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The console CLI solves: studio cmd /solve runs the plan and writes the flow bundle through T1's runner and writer",
+      "done_when": "/solve confirm runs a stubbed plan end to end through T1's runner and writer; a check proves no second runner exists; Cli and Core harnesses green",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-15T22:33:44Z",
+      "duration_seconds": 2344.0
     }
   ],
   "changes": [
