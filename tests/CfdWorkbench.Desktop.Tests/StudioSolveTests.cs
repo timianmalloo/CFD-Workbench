@@ -46,6 +46,11 @@ internal static class StudioSolveTests
         DesktopChecks.Check("StudioSolve_LiveRunsRoot_NeverTheUsersRunsFolder_FlowReadWhereRunsStage", CheckLiveRunsRoot);
         DesktopChecks.Check("StudioSolve_Reopened_NamesThePointShown_CountsTheOthers", CheckReopenNamesThePoint);
         DesktopChecks.Check("StudioSolve_Experiment_RecordedWithItsRuns_NewSolveStartsWithoutIt", CheckExperimentRecorded);
+        DesktopChecks.Check("StudioMount_LiveCurves_LiveWhileSolving_ConvergedLabelAtTheEnd", CheckLiveCurvesMounted);
+        DesktopChecks.Check("StudioMount_LiveCurves_FailedRun_SaysItEndedWithoutConverging", CheckLiveCurvesEnded);
+        DesktopChecks.Check("StudioMount_SectionCp_FollowsTheSlice_LoadingThenLocal_EachEmptyStateSaid", CheckSectionCpMounted);
+        DesktopChecks.Check("StudioMount_SectionCp_LocalRefused_CfdLinesStay_ReasonSaid", CheckSectionCpLocalRefused);
+        DesktopChecks.Check("StudioMount_RetentionNote_InTheRunStream_OnlyWhenRunsWereTrimmed", CheckRetentionNote);
         if (string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_STUDIO"), "1", StringComparison.Ordinal) && OperatingSystem.IsWindows())
             DesktopChecks.Check("StudioSolve_LiveWing_StopThenConverge", CheckLive);
         else if (DesktopChecks.FirstPartOrWhole)   // --studio-desktop runs in parts: the SKIP is printed once across them
@@ -550,6 +555,141 @@ internal static class StudioSolveTests
     /// <summary>Where a live check stages its runs (Ruling 335): CFDW_LIVE_RUNS_ROOT, or a fresh folder inside the check's own.</summary>
     private static string LiveRunsRoot(string scratch) =>
         Environment.GetEnvironmentVariable("CFDW_LIVE_RUNS_ROOT") is { Length: > 0 } named ? named : Path.Combine(scratch, "cfd-runs");
+
+    /// <summary>
+    /// Plan item 15 (US-6a) in the side pane: before a run the pane says what shows there; while a stubbed solve runs, the curves follow
+    /// the solver's files and read "Live, in progress"; at its end they carry the run's own converged label.
+    /// </summary>
+    private static void CheckLiveCurvesMounted() => With((controller, studio, pump, root) =>
+    {
+        var curves = Pane<StudioLiveCurvesView>(studio, "LiveCurves");
+        var empty = Pane<TextBlock>(studio, "LiveCurvesEmptyText");
+        Require(!curves.IsVisible && empty.IsEffectivelyVisible && empty.Text == StudioWorkspaceView.LiveCurvesNoRun, $"before a run the pane says what shows there: '{empty.Text}'");
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+            { OnSolveOutputs = dir => WriteFlow(dir, halfSpan), HoldSolve = hold });
+        Require(Confirm(studio, Answer).Succeeded, "the run starts");
+        pump(() => curves.Series.Cl is not null);
+        Require(curves.IsEffectivelyVisible && !empty.IsVisible && curves.StatusText == StudioFlowCharts.LiveLabel, $"while it solves the curves are live: '{curves.StatusText}'");
+        Require(curves.Series.Residuals.Count > 0 && curves.Series.Cd is not null, "the residuals, lift and drag come from the solver's files");
+        hold.SetResult();
+        pump(() => studio.ActiveSolve.IsCompleted);
+        var run = controller.ReadCfdLedger().Runs.Single().Run;
+        string? label = CfdRunProjection.ConvergedLabel(run, intact: true);
+        Require(label is not null && curves.StatusText == label, $"at the end the curves carry the run's converged label: '{curves.StatusText}' (run's '{label}')");
+        Require(curves.IsEffectivelyVisible, "the curves of the ended run stay in the pane");
+        Wait(controller.OpenExampleAsync());
+        studio.SyncFromController();   // as the shell does when the document changes (ShellHost)
+        pump(() => !curves.IsVisible);
+        Require(empty.IsEffectivelyVisible && curves.Series.Cl is null, "another foil does not show the last foil's run curves");
+    });
+
+    /// <summary>Plan item 15, its error state: a run that ends without the converged label says so above its last curves.</summary>
+    private static void CheckLiveCurvesEnded() => With((controller, studio, pump, _) =>
+    {
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(new StagingStubSubstrate());
+        Require(Confirm(studio, Answer).Succeeded, "the run starts");
+        pump(() => studio.ActiveSolve.IsCompleted);
+        var curves = studio.FindControl<StudioLiveCurvesView>("LiveCurves")!;
+        Require(curves.IsEffectivelyVisible && curves.StatusText == StudioFlowCharts.EndedLabel, $"the failed run's curves say it ended unconverged: '{curves.StatusText}'");
+    });
+
+    /// <summary>
+    /// Plan item 14 (US-7a) beside the flow view: no flow, a solve under way, the local curve still being worked out, then CFD and local
+    /// lines that follow the slice, the flow-field note of a run without a velocity sample, and a flow made out of date by an edit.
+    /// </summary>
+    private static void CheckSectionCpMounted() => With((controller, studio, pump, root) =>
+    {
+        var plot = Pane<StudioSectionCpPlotView>(studio, "SectionCpPlot");
+        var state = Pane<TextBlock>(studio, "SectionCpStateText");
+        var fieldNote = Pane<TextBlock>(studio, "FlowFieldNoteText");
+        Require(!plot.IsVisible && state.IsEffectivelyVisible && state.Text == StudioWorkspaceView.SectionCpNoFlow, $"no flow: '{state.Text}'");
+
+        var built = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        studio.SectionSolverFactory = async (foil, at) =>
+        {
+            await built.Task;
+            return await StudioSectionCpPlotView.CreateLocalSolver(foil, at);
+        };
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+            { OnSolveOutputs = dir => WriteFlow(dir, halfSpan), HoldSolve = hold });
+        Require(Confirm(studio, Answer).Succeeded, "the run starts");
+        pump(() => studio.Viewport.Bundle is not null);
+        Require(!plot.IsVisible && state.Text == StudioWorkspaceView.SectionCpWhileSolving, $"while it solves: '{state.Text}'");
+        hold.SetResult();
+        pump(() => studio.ActiveSolve.IsCompleted);
+
+        int Lines() => plot.Model?.Plots.Single().Series.Count ?? 0;
+        Require(plot.IsEffectivelyVisible && !state.IsVisible && Lines() == 2 && plot.LegendText.EndsWith(StudioWorkspaceView.SectionCpLocalWorking, StringComparison.Ordinal),
+            $"the CFD lines show while the local curve is worked out ({Lines()} lines): '{plot.LegendText}'");
+        string? caption = StudioFlowViewportControl.FlowFieldCaption(studio.Viewport.Bundle);
+        Require(caption is not null && fieldNote.IsEffectivelyVisible && fieldNote.Text == caption, $"a run without a velocity sample says why in the pane: '{fieldNote.Text}' (viewport '{caption}')");
+
+        built.SetResult();
+        pump(() => Lines() == 4);
+        studio.SetSliceEta(0.50);
+        pump(() => Lines() == 4 && plot.Model!.Title == "Pressure at span 0.50");
+        var at50 = plot.Model!;
+        // The local solve runs off the window's thread: the move itself shows the CFD lines at once and says the local curve is coming.
+        var moved = System.Diagnostics.Stopwatch.StartNew();
+        studio.SetSliceEta(0.20);
+        moved.Stop();
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"MEASURE StudioMount_SectionCp slice-move-ms={moved.Elapsed.TotalMilliseconds:0.0}"));
+        // Nothing is pumped since the move, so an off-thread solve cannot have shown yet: 4 lines here would mean it ran on this thread.
+        Require(plot.Model!.Title == "Pressure at span 0.20" && Lines() == 2 && plot.LegendText.EndsWith(StudioWorkspaceView.SectionCpLocalWorking, StringComparison.Ordinal),
+            $"the moved slice shows its CFD lines at once and says the local curve is coming ({Lines()} lines): '{plot.LegendText}'");
+        pump(() => Lines() == 4);
+        var at20 = plot.Model!;
+        Require(at50.Title == "Pressure at span 0.50" && at20.Title == "Pressure at span 0.20", $"the plot follows the slice: '{at50.Title}', '{at20.Title}'");
+        static IReadOnlyList<ChartPoint> LocalUpper(ChartModel m) => m.Plots.Single().Series.Single(s => s.Name == StudioFlowCharts.LocalUpper).Points;
+        Require(at20.Plots.Single().Series.Count == 4 && !LocalUpper(at50).SequenceEqual(LocalUpper(at20)), "the local curve is solved again at the new station");
+
+        Require(Wait(studio.ExecuteCommandAsync("/edit washout -0.5deg")).Succeeded, "the foil is edited");
+        Require(!plot.IsVisible && state.IsEffectivelyVisible && state.Text == StudioWorkspaceView.SectionCpStale, $"a flow of an earlier version is not plotted: '{state.Text}'");
+    });
+
+    /// <summary>Plan item 14, its error state: when the local section cannot be solved, the CFD lines stay and the legend says why.</summary>
+    private static void CheckSectionCpLocalRefused() => With((controller, studio, pump, root) =>
+    {
+        const string why = "The foil does not parse.";
+        studio.SectionSolverFactory = (_, _) => Task.FromResult<(StudioFlowCharts.LocalSectionSolver?, string?)>((null, why));
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnSolveOutputs = dir => WriteFlow(dir, halfSpan) });
+        Require(Confirm(studio, Answer).Succeeded, "the run starts");
+        pump(() => studio.ActiveSolve.IsCompleted);
+        var plot = studio.FindControl<StudioSectionCpPlotView>("SectionCpPlot")!;
+        pump(() => plot.LegendText.EndsWith(why, StringComparison.Ordinal));
+        Require(plot.IsEffectivelyVisible && plot.Model?.Plots.Single().Series.Count == 2, "the CFD lines stay without the local ones");
+    });
+
+    /// <summary>T2a seam (Ruling 333 D6): a run whose start trimmed earlier runs says so in the run stream; one that trimmed none says nothing.</summary>
+    private static void CheckRetentionNote() => With((controller, studio, pump, root) =>
+    {
+        const string freed = "Freed 3.1 GB by removing the mesh and flow fields of 4 earlier runs. Their records, logs and results stay. Run folders now hold 18.2 GB (limit 20 GB).";
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(new StagingStubSubstrate());
+        Require(Confirm(studio, Answer).Succeeded, "the first run starts");
+        pump(() => studio.ActiveSolve.IsCompleted);
+        Require(!studio.StreamEntries.Any(e => e.Kind == "retention"), "a run that trimmed nothing says nothing of it");
+        controller.CfdSubstrateFactory = new RetentionNoteFactory(new StubSubstrateFactory(new StagingStubSubstrate()), freed);
+        Require(Confirm(studio, Answer).Succeeded, "the second run starts");
+        pump(() => studio.ActiveSolve.IsCompleted);
+        var said = studio.StreamEntries.Where(e => e.Kind == "retention").ToArray();
+        Require(said.Length == 1 && said[0].Summary == freed, "the trim is stated once in the run stream: " + string.Join(" | ", said.Select(e => e.Summary)));
+    });
+
+    /// <summary>A control of Studio's side pane, by name; a pane without it fails the check by name.</summary>
+    private static T Pane<T>(StudioWorkspaceView studio, string name) where T : Control =>
+        studio.FindControl<T>(name) ?? throw new InvalidOperationException($"The side pane has no {name}.");
+
+    /// <summary>A factory whose choice carries the line retention wrote when it trimmed earlier runs.</summary>
+    private sealed class RetentionNoteFactory(ICfdRunSubstrateFactory inner, string note) : ICfdRunSubstrateFactory
+    {
+        public CfdSubstrateRefusal? Qualify() => inner.Qualify();
+        public CfdSubstrateChoice Create() => inner.Create() with { RetentionNote = note };
+    }
 
     /// <summary>Types the setup and confirms it.</summary>
     private static StudioCommandOutcome Confirm(StudioWorkspaceView studio, string answer, string solve = "/solve")
