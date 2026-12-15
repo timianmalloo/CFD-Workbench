@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-15T18:45:26Z",
+  "generated": "2026-12-15T19:11:28Z",
   "audit": [
     {
       "actor": null,
@@ -52040,6 +52040,34 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "177122c26b64a986cb7ce722fbe46deb9071f786",
         "short": "177122c26",
+        "branch": "e2e/t1-studio-loop",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01M9XHVVCFXCGTFFRK5KEVTXKR",
+      "shortname": "t1-rulings-335-336",
+      "datetime": "2026-12-15T19:11:28Z",
+      "session": "t1-studio-loop",
+      "prompt": "Coordinator follow-on: Ruling 335 (live Studio check never stages under the user's cfd-runs root) and Ruling 336 (Insert label; experiment flag per setup and recorded with its runs; a fourth speed never dropped; reopened view names its point).",
+      "summary": "Ruling 335: the live Studio check stages under CFDW_LIVE_RUNS_ROOT or a fresh folder of its own, passed to the factory and FlowRunsRoot; a non-live check asserts that root (red with the old rule) and that the product controller reads flow from the root its factory stages under. Ruling 336: COPY-1106 Insert; each run's Studio turn keeps /solve --experiment and its confirmed setup id; a speed stated when three are full is asked about; a reopened foil names the point shown and counts the others (COPY-1118..1120). Three new checks seen red with the source stashed. Core 1189/0/3, Analysis 457/0/4, --studio-desktop 37/0/1, --notebook 9/0/0, check-docs passed.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Apply Rulings 335 and 336 to the T1 tree with red-first checks",
+      "done_when": "Each ruled change has a check seen red; Core, Analysis, --studio-desktop, --notebook and check-docs green; committed",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-15T18:47:52Z",
+      "duration_seconds": 1416.0,
+      "git": {
+        "sha": "bd3a218af0f110c2a6fa7f376c6a62c060fe81d4",
+        "short": "bd3a218af",
         "branch": "e2e/t1-studio-loop",
         "pushed": null
       }
