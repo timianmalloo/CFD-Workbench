@@ -79,6 +79,9 @@ public static class StudioViewportTests
             throw new Exception($"A bundle with no solved velocity drew {older.StreamlineCount} streamlines and {older.VortexRibbonCount} cores.");
         if (older.FlowFieldCaption != StudioFlowViewportControl.OlderFlowResultNote)
             throw new Exception($"The viewport does not say why: '{older.FlowFieldCaption}'.");
+        // Ruling 334 T4-4: solving again does not draw streamlines until runs sample the velocity, so the note does not promise it.
+        if (older.FlowFieldCaption.Contains("Solve again", StringComparison.Ordinal))
+            throw new Exception("The older-result note promises streamlines from a new solve: " + older.FlowFieldCaption);
 
         const string reason = "This run did not sample the water velocity around the wing, so no streamlines or tip vortex are drawn.";
         var unsampled = Render(traced with { FlowFieldSource = null, Streamlines = [], VortexRibbons = [], FlowFieldNote = reason });

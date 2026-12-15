@@ -274,12 +274,15 @@ internal static class StudioAnalysisTests
                     var parsed = StudioSlashCommandParser.Parse(pin.SuggestedCommand);
                     Must(parsed.IsValid, "pin command parses: " + pin.SuggestedCommand);
                     if (pin.Kind == "yplus-excursion") Must(parsed.Command is StudioSlashCommand.Slice, "a y+ excursion is the mesh's: it keeps /slice");
+                    if (pin.Kind == "yplus-excursion") Must(pin.Detail.Contains("the mesh's, not a fault in the foil", StringComparison.Ordinal), "the y+ pin says the excursion is the mesh's (Ruling 334 T4-1): " + pin.Detail);
                     else Must(parsed.Command is StudioSlashCommand.Edit, pin.PinId + " stages an /edit, got " + pin.SuggestedCommand);
                 }
                 var peak = bundle.HotspotPins.Single(p => p.Kind is "cavitation" or "suction-peak");
-                Must(peak.SuggestedCommand == "/edit tc +0.5%" && peak.StationEta == 0.35, "inboard nose peak: a thicker section at station 0.35, got "
-                     + peak.SuggestedCommand + " at " + peak.StationEta);
-                Must(peak.Detail.Contains("rounder nose", StringComparison.Ordinal), "the peak says why the edit helps");
+                // The fixture's peak sits beside 10 % chord; which side it falls on picks the edit (Ruling 334 T4-2).
+                bool peakAft = peak.XOverC > FlowArtifactExtractor.NoseRegionXOverC;
+                Must(peak.SuggestedCommand == (peakAft ? "/edit tc -0.5%" : "/edit tc +0.5%") && peak.StationEta == 0.35,
+                    $"inboard peak at {peak.XOverC:0.000} chord: a {(peakAft ? "thinner" : "thicker")} section at station 0.35, got {peak.SuggestedCommand} at {peak.StationEta}");
+                Must(peak.Detail.Contains(peakAft ? "Thickness drives" : "rounder nose", StringComparison.Ordinal), "the peak says why the edit helps: " + peak.Detail);
                 var reversal = bundle.HotspotPins.Single(p => p.Kind == "shear-reversal");
                 Must(reversal.SuggestedCommand == "/edit washout -0.6deg", "outboard trailing-edge reversal: more washout, got " + reversal.SuggestedCommand);
                 Must(reversal.Detail.Contains("outer wing", StringComparison.Ordinal), "the reversal says why the edit helps");
@@ -296,6 +299,15 @@ internal static class StudioAnalysisTests
                 "an inboard reversal ahead of mid-chord: a thicker section");
             Must(FlowArtifactExtractor.SuggestedEdit(-0.75, 0.05, reversal: false).Command == FlowArtifactExtractor.MoreWashout,
                 "an outboard peak on the port side: more washout");
+            // Ruling 334 T4-2: an inboard suction peak behind 10 % chord is driven by thickness, so it stages a thinner section with its own reason.
+            var aft = FlowArtifactExtractor.SuggestedEdit(0.3, 0.25, reversal: false);
+            Must(aft.Command == FlowArtifactExtractor.ThinnerSection && aft.Reason.Contains("Thickness drives", StringComparison.Ordinal),
+                "an inboard suction peak behind 10 % chord: a thinner section, got " + aft.Command + " / " + aft.Reason);
+            Must(aft.Reason != FlowArtifactExtractor.SuggestedEdit(0.3, 0.9, reversal: true).Reason, "the aft peak has its own reason line");
+            Must(FlowArtifactExtractor.SuggestedEdit(0.3, 0.10, reversal: false).Command == FlowArtifactExtractor.ThickerSection,
+                "a suction peak at 10 % chord is still the nose's: a thicker section");
+            Must(FlowArtifactExtractor.SuggestedEdit(0.75, 0.25, reversal: false).Command == FlowArtifactExtractor.MoreWashout,
+                "an outboard suction peak behind 10 % chord: still more washout");
         }
         finally { Cleanup(dir); }
     }
@@ -538,7 +550,7 @@ internal static class StudioAnalysisTests
             Equal(2, bundle.VortexRibbons.Count, "two tip-vortex cores");
             var starboard = bundle.VortexRibbons.Single(r => r.RibbonId == "tip-core-starboard");
             var port = bundle.VortexRibbons.Single(r => r.RibbonId == "tip-core-port");
-            Must(starboard.CoreStrength > 0 && port.CoreStrength == -starboard.CoreStrength, "counter-rotating, equal strength");
+            Must(starboard.CoreStrength > 0 && port.CoreStrength == -starboard.CoreStrength, "counter-rotating, equal circulation inside the core (Q > 0)");
             Must(starboard.CenterlinePoints.Count >= 10, "core trajectory");
             Must(starboard.CenterlinePoints.All(pt => Math.Abs(pt.Y - 0.97 * HalfSpan) <= 0.004 && Math.Abs(pt.Z - 0.005 - Math.Tan(3 * Math.PI / 180) * pt.X) <= 0.004),
                 "the core follows the sampled vortex");
@@ -580,12 +592,12 @@ internal static class StudioAnalysisTests
             var core = bundle.VortexRibbons.Single(r => r.RibbonId == "tip-core-starboard");
             var first = core.CenterlinePoints[0];
             Must(core.CoreStrength > 0 && first.Y > 0.85 * halfSpan && first.Y < 1.02 * halfSpan && first.X < 0.12 + 0.02,
-                string.Create(CultureInfo.InvariantCulture, $"the starboard core starts at the tip trailing edge and turns +y toward +z; first point ({first.X:0.000}, {first.Y:0.000}, {first.Z:0.0000}), strength {core.CoreStrength:0.000}"));
+                string.Create(CultureInfo.InvariantCulture, $"the starboard core starts at the tip trailing edge and turns +y toward +z; first point ({first.X:0.000}, {first.Y:0.000}, {first.Z:0.0000}), circulation inside the core (Q > 0) {core.CoreStrength:0.000}"));
             long bytes = FlowArtifactExtractor.Serialize(bundle).LongLength;
             Must(bytes <= FlowArtifactExtractor.MaxBundleBytes, "the bundle stays under 35 MB, " + bytes);
             var last = core.CenterlinePoints[^1];
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"MARGIN Studio_Extractor_Run8c31ebd5 bundle {bytes / 1048576.0:0.00} MB of 35; extract {seconds:0.0} s; outlet {outlet}/{bundle.Streamlines.Count}; core {core.CenterlinePoints.Count} planes from ({first.X:0.000}, {first.Y:0.0000}, {first.Z:0.0000}) to ({last.X:0.000}, {last.Y:0.0000}, {last.Z:0.0000}) m, circulation inside Q>0 {core.CoreStrength:0.0000} m2/s, radius {core.RadiusMeters * 1000:0.0} mm"));
+                $"MARGIN Studio_Extractor_Run8c31ebd5 bundle {bytes / 1048576.0:0.00} MB of 35; extract {seconds:0.0} s; outlet {outlet}/{bundle.Streamlines.Count}; core {core.CenterlinePoints.Count} planes from ({first.X:0.000}, {first.Y:0.0000}, {first.Z:0.0000}) to ({last.X:0.000}, {last.Y:0.0000}, {last.Z:0.0000}) m, circulation inside the core (Q > 0) {core.CoreStrength:0.0000} m2/s, radius {core.RadiusMeters * 1000:0.0} mm"));
         });
     }
 

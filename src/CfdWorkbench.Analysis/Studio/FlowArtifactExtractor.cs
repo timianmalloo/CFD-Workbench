@@ -517,6 +517,16 @@ public static class FlowArtifactExtractor
     /// <summary>Outboard of this |η| a pin's cause is the outer load, which more washout lowers; inboard it is the section shape.</summary>
     internal const double OutboardEta = 0.6;
 
+    /// <summary>Why a y+ pin stages no edit: the wall resolution belongs to the mesh (Ruling 334 T4-1).</summary>
+    internal const string MeshNotFoil =
+        "This is the mesh's, not a fault in the foil: the near-wall mesh needs refining there."; // COPY-1196
+
+    /// <summary>Behind this x/c an inboard suction peak is the section's thickness, not its nose (Ruling 334 T4-2).</summary>
+    // assume: provisional split (Ruling 334 T4-2), staged never run: ahead of 10 % chord a suction peak is the nose's curvature, behind it
+    // the thickness's. Confirmed by the hydrofoil lens at the join or by a CFD peak that moves with tc; if wrong, an aft peak stages the
+    // wrong thickness edit.
+    internal const double NoseRegionXOverC = 0.10;
+
     internal const string MoreWashout = "/edit washout -0.6deg";
     internal const string ThickerSection = "/edit tc +0.5%";
     internal const string ThinnerSection = "/edit tc -0.5%";
@@ -525,7 +535,8 @@ public static class FlowArtifactExtractor
     /// The geometry edit a designer would stage for a hotspot, in the slash grammar, and the reason in plain words. The grammar edits
     /// the whole wing (washout moves the tip's twist, tc the root's thickness), so the rule picks by where the hotspot sits:
     /// outboard, its cause is the outer load and more washout lowers it; inboard, a low pressure or a reversal near the nose eases
-    /// with a rounder (thicker) nose, and a reversal near the trailing edge eases with a gentler (thinner) pressure recovery.
+    /// with a rounder (thicker) nose, a suction peak behind the nose region is the thickness's and eases with a thinner section, and a
+    /// reversal near the trailing edge eases with a gentler (thinner) pressure recovery. Steps and splits are provisional (Ruling 334).
     /// </summary>
     internal static (string Command, string Reason) SuggestedEdit(double eta, double xOverC, bool reversal)
     {
@@ -533,6 +544,8 @@ public static class FlowArtifactExtractor
             return (MoreWashout, "More washout lowers the load on the outer wing."); // COPY-1180
         if (reversal && xOverC >= 0.5)
             return (ThinnerSection, "A thinner section eases the pressure rise toward the trailing edge."); // COPY-1181
+        if (!reversal && xOverC > NoseRegionXOverC)
+            return (ThinnerSection, "Thickness drives a suction peak this far back from the nose, so a thinner section lowers it."); // COPY-1197
         return (ThickerSection, "A thicker section has a rounder nose, which lowers the suction peak there."); // COPY-1182
     }
 
@@ -586,14 +599,13 @@ public static class FlowArtifactExtractor
                 worst, worst.TauW, "Pa", Governing(request.ProfileStations, worst.Eta), command));
         }
 
-        // assume: a y+ excursion is the mesh's, not the foil's, so no geometry edit addresses it and the pin keeps /slice to inspect the
-        // section. If the Owner wants every pin to stage an /edit, this is the one to change (decision request, T4 report).
+        // Ruling 334 T4-1: a y+ excursion is the mesh's, not the foil's, so no geometry edit addresses it; the pin keeps /slice and says so.
         var wall = samples.Where(s => s.YPlus is { } v && v > request.YPlusLimit).MaxBy(s => s.YPlus!.Value);
         if (wall is not null)
         {
             pins.Add(Pin("pin-yplus-excursion-1", "yplus-excursion", "Wall resolution above target",
                 string.Create(CultureInfo.InvariantCulture,
-                    $"y+ reaches {wall.YPlus!.Value:0.00} at span {wall.Eta:0.00}, {wall.XOverC * 100:0}% chord, above the {request.YPlusLimit:0.0} target; refine the near-wall mesh there."),
+                    $"y+ reaches {wall.YPlus!.Value:0.00} at span {wall.Eta:0.00}, {wall.XOverC * 100:0}% chord, above the {request.YPlusLimit:0.0} target. {MeshNotFoil}"),
                 wall, wall.YPlus.Value, "y+", Governing(request.ProfileStations, wall.Eta), SliceCommand(wall.Eta)));
         }
         return pins;

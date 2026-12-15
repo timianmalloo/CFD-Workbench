@@ -87,6 +87,8 @@ public sealed record FlowStreamline3D(
     string TerminationCode);
 
 /// <summary>One 3D helical tip-vortex core trajectory filament for wake visualization.</summary>
+/// <param name="CoreStrength">Circulation inside the core (Q &gt; 0), m²/s, signed by the sense of rotation: a measured quantity, never scaled
+/// up to the vortex's total circulation and never presented as its total strength (Ruling 334 T4-3).</param>
 public sealed record FlowVortexRibbon3D(
     string RibbonId,
     double CoreStrength,

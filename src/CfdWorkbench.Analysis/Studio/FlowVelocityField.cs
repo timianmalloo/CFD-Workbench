@@ -129,7 +129,8 @@ public sealed class FlowVelocityField
     /// The tip-vortex core: in the finest box that holds <paramref name="tip"/>, the Q-criterion maximum of each cross-flow plane
     /// from <paramref name="tip"/>'s x downstream, the first plane searched whole and each next one near the last core, until Q at the
     /// core falls under a fiftieth of its first value or the core reaches the box's side. Q = ½(‖Ω‖² − ‖S‖²) from central differences.
-    /// The strength is the circulation Σ ω_x dA over the core's Q &gt; 0 nodes at the first plane; the radius is that of the area where
+    /// CoreStrength is the circulation inside the core (Q &gt; 0), Σ ω_x dA over the core's Q &gt; 0 nodes at the first plane, as measured: not
+    /// the vortex's total circulation and never scaled toward it (Ruling 334 T4-3). The radius is that of the area where
     /// Q exceeds half its peak, at the median plane. Null when no plane has Q &gt; 0 there. On a half model the port core is the mirror.
     /// </summary>
     public IReadOnlyList<FlowVortexRibbon3D> TipCores(FlowPoint3D tip, CancellationToken cancellation = default)

@@ -1921,7 +1921,7 @@ public sealed class StudioFlowViewportControl : Control
 
     /// <summary>A bundle written before streamlines were read from the solved flow names no velocity sample and no reason.</summary>
     public const string OlderFlowResultNote =
-        "This flow result was saved before streamlines were read from the solved flow, so none are drawn. Solve again to see them."; // COPY-1195
+        "This flow result was saved before streamlines were read from the solved flow, so none are drawn."; // COPY-1195
 
     /// <summary>Why the streamlines or the tip vortex are not drawn for <paramref name="bundle"/> (Ruling 333 D5); null when both are.</summary>
     public static string? FlowFieldCaption(FlowArtifactBundle? bundle) =>
