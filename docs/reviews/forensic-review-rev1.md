@@ -34,7 +34,7 @@ Four groups of issues stand between this build and a v1 that matches its own spe
 - **Accessibility.** One WCAG Blocker (FR-004).
 - **The "CFD" in the name is not yet earned.** No real solver run is reachable from the app (FR-009); the acceptance spikes are NO-GO (FR-017).
 
-The visual HTML view is the sibling [`forensic-review-rev1.html`](forensic-review-rev1.html), with the full inventory, the backlog and the proposed waves. The canonical backlog is [`docs/backlog/forensic-review-rev1.md`](../backlog/forensic-review-rev1.md).
+This review is superseded by rev2; its HTML view was retired on 2026-12-15 to keep the docs under the 100-page cap, and this Markdown file is the whole record. The canonical backlog is [`docs/backlog/forensic-review-rev1.md`](../backlog/forensic-review-rev1.md).
 
 ## 1. Scope and baseline
 

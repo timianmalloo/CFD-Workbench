@@ -7365,7 +7365,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "19c9d6aee6c92f475155d87d5c35f887a5fe242b6e05583b08a552738909545e"
+      "sourceSha256": "c2ef4efa8efcd4f90095fcb6b9151bd2c8691c9705e97501adac71617a0c562a"
     },
     {
       "id": "forensic-review-rev1-backlog",
@@ -9511,6 +9511,69 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "48d1d2108b3aef5e8b8873a78e8dfef3896afc89227eb2ad06435a2800202486"
+    },
+    {
+      "id": "proposal-gpu-accelerated-simulation",
+      "path": "docs/proposals/gpu-accelerated-simulation.md",
+      "title": "Proposal: using the NVIDIA GPU for simulation speed, offload and parallelism",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
+      "reviewBy": "2027-06-15",
+      "reviewSuggested": [],
+      "summary": "Exploratory proposal (not an accepted specification) on what the NVIDIA GPU in the target laptops could do for simulation. The repo has one measurement: the GPU pressure solve lost to CPU GAMG at 14,336 cells, with a weak preconditioner. Nothing measures where a 4.8 M-cell wing run spends its time. The benefit depends on the device: on the ARM64 RTX Spark N1X the CPU and GPU share one memory bus, so a memory-bound solver gains little; on an x64 laptop with a discrete GPU it may gain more. Recommends measuring first: profile one wing run, then re-run the GPU pressure arm at the real size with a multigrid preconditioner. Wire the arm only if it saves 20 % or more of a whole run and passes the same convergence labels. A fully GPU-resident solver is the later, larger option. GPU for the fast tier, lattice-Boltzmann and meshing is not recommended now. Nothing here is built.",
+      "tags": [
+        "proposal",
+        "gpu",
+        "cuda",
+        "nvidia",
+        "openfoam",
+        "petsc4foam",
+        "amgx",
+        "wsl2",
+        "arm64",
+        "performance",
+        "offload",
+        "sweep",
+        "verification"
+      ],
+      "links": [
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-wsl-area5-build",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr057-structured-wing",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-desktop-native-crash",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-solve-sweeps-and-optimization",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-cli-solver-e2e",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ce64314bd2d688d2043f8af8c60f394e4ddf29f50885297aa0a045345bbef65f"
     },
     {
       "id": "proposal-p2p-solver-offload",
@@ -30270,14 +30333,6 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-workbench-v7"
     },
     {
-      "id": "surface-reviews-forensic-review-rev1",
-      "path": "docs/reviews/forensic-review-rev1.html",
-      "title": "CFD-Workbench: forensic review rev1 and next-wave inventory (main 6dbc35bb)",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "forensic-review-rev1"
-    },
-    {
       "id": "surface-proposals-cli-centric-cfd-experience",
       "path": "docs/proposals/cli-centric-cfd-experience.html",
       "title": "Cli Centric Cfd Experience",
@@ -30324,6 +30379,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "forensic-review-rev2"
+    },
+    {
+      "id": "surface-proposals-gpu-accelerated-simulation",
+      "path": "docs/proposals/gpu-accelerated-simulation.html",
+      "title": "Gpu Accelerated Simulation",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-gpu-accelerated-simulation"
     },
     {
       "id": "surface-mockups-group-move-node-m",
@@ -30709,5 +30772,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "8604b579f45405fdc91ac240cb34146d93e9be8e1f780e04686f6acf89a0d5be"
+  "graphSha256": "1ef44bbcb0bb717bdd84bb7831f2735094302e580117e34b07de21a25e7b416e"
 };
