@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-15T21:26:56Z",
+  "generated": "2026-12-15T22:03:35Z",
   "audit": [
     {
       "actor": null,
@@ -52128,6 +52128,30 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-15T21:12:52Z",
       "duration_seconds": 844.0
+    },
+    {
+      "id": "al-01M9XVQ041ZB7FX3DC7H81JME9",
+      "shortname": "proposal-p2p-solver-offload",
+      "datetime": "2026-12-15T22:03:35Z",
+      "session": "p2p-offload-proposal",
+      "prompt": "as a separate task (dont interrupt the work we already are doing to finish w0-w5) create a proposal for P2P coordination and \"offload\" between instances of CFD-workbench\nspecifcally allow me to run one laptop for my interaction and visualization but allow me to delegate to other laptops on my network with the same version of CFD-workbench installed to run the heavy lifting simulations, allow the different laptops to also be different processor families, for example x86 vs arm\ngive me an html version of the proposal, include the discovery protocol, security protocol, p2p contracts etc",
+      "summary": "Exploratory proposal: controller-led LAN offload of solver runs behind ICfdRunSubstrate, with DNS-SD discovery, code pairing plus pinned mTLS, typed-case contracts, x64/ARM64 equivalence rule and phasing",
+      "kind": "skill",
+      "skill": "create-proposal",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proposals/p2p-solver-offload.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Exploratory proposal for LAN offload of solver runs between CFD-Workbench instances across x64 and ARM64",
+      "done_when": "md+html proposal committed, check-docs green",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-15T21:52:50Z",
+      "duration_seconds": 645.0
     }
   ],
   "changes": [
