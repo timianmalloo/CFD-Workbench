@@ -174,4 +174,56 @@ strips all lie in 1.13e5 to 8.45e6, for example a less tapered wing.
 
 ## Results
 
-Added after this commit.
+The sections above were committed first, in f1bf9bab. Everything below was added after it.
+
+### R1. The reference, checked (2026-12-15)
+
+The Airfoil Tools polars are copied unchanged into `airfoiltools/`. Against this repo's XFOIL 6.99 (SPIKE-ANA-1), Ncrit 9,
+alpha -6 to 6:
+
+| Re | Points within tolerance | Worst dCl | Worst d ln Cd |
+|---|---|---|---|
+| 2e5 | 13 of 13 | -0.0039 | +0.0026 |
+| 1e6 | 13 of 13 | +0.0009 | +0.0017 |
+
+So Airfoil Tools is used as the reference.
+
+### R2. NeuralFoil against the reference (2026-12-15)
+
+NeuralFoil xxxlarge on SPIKE-ANA-1's NACA 0012 CST fit, alpha -6 to 6 by 1 degree:
+
+| Re | Ncrit | Points within tolerance | Worst dCl | Worst d ln Cd | Reference point absent |
+|---|---|---|---|---|---|
+| 5e4 | 9 | 13 of 13 | +0.0109 | -0.0216 | none |
+| 5e4 | 5 | 12 of 12 | +0.0087 | -0.0054 | alpha 4 |
+| 1e5 | 9 | 13 of 13 | +0.0079 | +0.0239 | none |
+| 1e5 | 5 | 13 of 13 | +0.0032 | -0.0077 | none |
+| 2e5 | 9 | 13 of 13 | +0.0074 | -0.0132 | none |
+| 2e5 | 5 | 13 of 13 | -0.0046 | +0.0115 | none |
+| 1e6 | 9 | 13 of 13 | -0.0056 | +0.0089 | none |
+| 1e6 | 5 | 13 of 13 | +0.0016 | +0.0068 | none |
+
+By the rule in section 4, **Re 1e5 is admitted** and **Re 5e4 is not**: at Ncrit 5 the reference has no point at alpha 4
+(XFOIL did not converge there), and an absent point does not admit its Re. The validated lower limit moves from 2e5 to **1e5**.
+The upper limit stays at 1e6.
+
+What this leaves for the default new wing (section 2): at 9.26 m/s one strip of 64 is below 1e5 (Re 99,348, the outermost); at
+6.5 m/s seven are (Re 69,737 to 94,342, eta above 0.987). So the range alone does not let it rank.
+
+### R3. A rule for the tip strips below the range (stated here before its check)
+
+FR-091 allows "a stated rule for a few tip strips outside it". This rule is a product decision, so it goes to the Owner as a
+decision request; until then it is the reversible choice, used by the optimizer only.
+
+- **Where it applies.** A strip whose Re is below the validated lower limit (1e5) and at or above the lowest reference Re
+  (5e4), with its local angle inside the validated -6 to 6 degrees. Anything else keeps no section drag, and the point is refused
+  as before.
+- **The value.** The strip's drag coefficient at Re 1e5 (same section, angle and Ncrit), times (1e5 / Re)^0.5. The exponent is
+  that of laminar skin friction (Blasius, Cf proportional to Re^-0.5), the steepest fall of attached-flow drag with Re. It is
+  meant as an upper bound, so the rule errs towards more drag at the tip.
+- **The check, written before it is run.** At every alpha from -6 to 6 by 1 degree and Ncrit 5 and 9 where the reference has a
+  point at Re 5e4: NeuralFoil at 1e5 times 2^0.5 must be at least the reference at 5e4 times exp(-0.03). If any point fails, the
+  rule is not used and the default new wing stays refused.
+- **What it does not cover.** Between 5e4 and 1e5 the drag is assumed to fall steadily with Re (Inferred). Ncrit 2 and 4 are
+  inferred from 5 and 9, as in section 3. The Analysis pane still shows these strips without section drag; only the optimizer
+  uses the rule, and its result says so.
