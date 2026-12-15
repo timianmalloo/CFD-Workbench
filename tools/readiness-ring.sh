@@ -18,7 +18,7 @@ READINESS_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
 # The known-failures file's entry count. Changing the file changes this pin in the same reviewed diff (Ruling 297: the
 # file only shrinks, except by an owner ruling).
-READINESS_KNOWN_PIN=1
+READINESS_KNOWN_PIN=0
 READINESS_EXE_DIR="tests/CfdWorkbench.Desktop.Tests/bin/Release/net10.0"
 # The harness's wall-clock limit: about 3x the measured ring walls of 130-135 s (docs/proof/track-v-join-hardening). It
 # is assigned here, never read from the environment, so no inherited variable changes it on a real join.
