@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-15T17:01:11Z",
+  "generated": "2026-12-15T18:31:55Z",
   "audit": [
     {
       "actor": null,
@@ -52015,6 +52015,43 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-15T16:57:21Z",
       "duration_seconds": 230.0
+    },
+    {
+      "id": "al-01M9XFKDAKRP1VP5CS711XJCNZ",
+      "shortname": "T3 fast optimizer: section range, stall margin, one angle limit",
+      "datetime": "2026-12-15T18:31:54Z",
+      "session": "t3-fast-optimizer",
+      "prompt": "Track T3 fast-optimizer brief (coordinator claude-e2e-coordinator): FR-091 section range, FR-092 stall margin, FR-088 angle limit and bending default, per plan row T3 and inventory items 17-19.",
+      "summary": "T3 fast optimizer. Sources first (f1bf9bab): max lift from NACA Report 586 Table I for NACA 0012 (lower bound, uncertainty about +0.1), 2D reference below 2e5 from Airfoil Tools XFOIL polars, none above 1e6, tolerance DR-ANA-1. Reference agreed with the repo XFOIL; Re 1e5 holds at Ncrit 5 and 9, Re 5e4 is not admitted, the stated tip rule failed its check. ReynoldsMin stays 2e5 (no Ncrit 2/4 reference), so the default new wing is still refused at 6.5 and 9.26 m/s; runs for T5 written in the proof. Optimizer angle search now uses StudioSolvePlan -4..10 deg; bending limit on by default (CLI and Sweeps through a seam commit); stall margin binds on the sourced CLmax and refuses other sections or Re by name (COPY-1160..1162). Checks seen red by mutation. Analysis 462/0/4, Cli 60/0/2, Core 1189/0/3, Desktop optimize 2/0/0, sweeps 5/0/0.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/fr091-section-range/README.md",
+        "src/CfdWorkbench.Analysis/Optimization/SectionMaxLift.cs"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Name the max-lift source and uncertainty, the 2D reference and the tolerance before any comparison; rank the default new wing with section drag on every strip at 6.5 and 9.26 m/s; check drag beyond Re 1e6; bending limit on by default; a stall margin that binds on a sourced CLmax; one angle limit from StudioSolvePlan.MaxHoldAlphaDeg; each check red first.",
+      "done_when": "Items 17, 18 and 19 each done with a red-first check, or stated blocked by a missing source.",
+      "tier": "T2",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": false,
+        "regression": false
+      },
+      "started_at": "2026-12-15T17:04:16Z",
+      "duration_seconds": 5258.0,
+      "git": {
+        "sha": "447496b102f4f801c75e0847b3bb586928698925",
+        "short": "447496b10",
+        "branch": "e2e/t3-fast-optimizer",
+        "pushed": null
+      }
     }
   ],
   "changes": [
