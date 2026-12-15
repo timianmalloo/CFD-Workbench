@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
+using CfdWorkbench.Analysis.NeuralFoil;
+using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 
 namespace CfdWorkbench.Analysis.Optimization;
@@ -25,8 +27,9 @@ public sealed class OptimizationEngine
     public const string SectionDragMissingCode = "OPT-SECTION-DRAG-MISSING";
     /// <summary>The starting wing failed a point or a limit, so no design is compared with it (FR-088).</summary>
     public const string StartingWingFailsReason = "starting-wing-fails";
-    private const double FindAlphaLowerDeg = -4.0;
-    private const double FindAlphaUpperDeg = 14.0;
+    // One angle limit for the optimizer and /solve (Ruling 333 change 5): a load that needs more is refused, since the lattice has no stall.
+    private const double FindAlphaLowerDeg = StudioSolvePlan.MinHoldAlphaDeg;
+    private const double FindAlphaUpperDeg = StudioSolvePlan.MaxHoldAlphaDeg;
     private const double StepFloor = 1e-4;
     private const int PanelCountForCavArea = 100;
 
@@ -253,9 +256,13 @@ public sealed class OptimizationEngine
         var sw = Stopwatch.StartNew();
         cancellation.ThrowIfCancellationRequested();
 
-        // Nothing here models stall, so a stall margin cannot hold; a definition read from a file never went through the preview (FR-088).
-        if (definition.Constraints.Any(c => c.Kind == OptimizationRecords.ConstraintStallMargin))
+        // The Estimator tier has no strips, so a stall margin cannot be judged there; a definition read from a file never went through the
+        // preview (FR-088). The VLM + strip tier judges it on every strip against a sourced maximum lift (FR-092).
+        var stallRow = definition.Constraints.FirstOrDefault(c => c.Kind == OptimizationRecords.ConstraintStallMargin);
+        if (stallRow is not null && definition.Tier == SweepRecords.TierEstimator)
             return (Infeasible(evaluationIndex, vector, null, OptimizationValidator.StallUnmodelledCode, sw.Elapsed.TotalMilliseconds), null);
+        if (stallRow is not null && !OptimizationValidator.StallMarginInRange(stallRow.Limit))
+            return (Infeasible(evaluationIndex, vector, null, OptimizationValidator.StallMarginRangeCode, sw.Elapsed.TotalMilliseconds), null);
 
         // 1. Patch FoilDSL through Core's single geometry authority (ADR-0010).
         var edits = new List<(string Channel, string VertexId, double Value)>(definition.Variables.Count);
@@ -337,6 +344,8 @@ public sealed class OptimizationEngine
             estimatorLinear = (e0.Cl, e1.Cl - e0.Cl, aspect);
         }
 
+        // Whether each strip's section is NACA 0012, the one section with a sourced maximum lift; filled once per candidate.
+        var naca0012ByEta = new Dictionary<double, bool>();
         foreach (var opSpec in definition.OperatingPoints)
         {
             cancellation.ThrowIfCancellationRequested();
@@ -351,6 +360,8 @@ public sealed class OptimizationEngine
                 rootDatum,
                 estimatorLinear,
                 baselineDragByPoint,
+                stallRow?.Limit,
+                naca0012ByEta,
                 cancellation);
             pointMetrics.Add(pm);
 
@@ -466,6 +477,8 @@ public sealed class OptimizationEngine
         StationFrame? rootDatum,
         (double Cl0, double SlopePerDeg, double Aspect)? estimatorLinear,
         IReadOnlyDictionary<string, double>? baselineDragByPoint,
+        double? stallMargin,
+        Dictionary<double, bool> naca0012ByEta,
         CancellationToken cancellation)
     {
         double q = 0.5 * definition.Water.Rho * opSpec.SpeedMetersPerSecond * opSpec.SpeedMetersPerSecond;
@@ -580,6 +593,10 @@ public sealed class OptimizationEngine
             strips,
             0,
             new RunPlatform("local", "in-process", "10.0"));
+
+        // A stall margin is judged on the strips' lift before drag: near stall a section's drag can be missing, and stall is the reason to name.
+        if (stallMargin is { } margin && StallRefusal(source, strips, margin, naca0012ByEta, cancellation) is { } stallCode)
+            return FailedPoint(opSpec.Id, stallCode);
 
         double alphaSolvedRad = VortexLattice.ToRadians(alphaSolved);
         double liftN = strips.Sum(s => -s.Fx * Math.Sin(alphaSolvedRad) + s.Fz * Math.Cos(alphaSolvedRad));
@@ -750,6 +767,37 @@ public sealed class OptimizationEngine
             }
         }
         return acc;
+    }
+
+    /// <summary>
+    /// FR-092: every starboard strip's lift coefficient must stay at or below (1 - margin) times the sourced maximum lift at its own
+    /// Reynolds number. A strip with no source (another section, or Re outside the source) refuses the margin by name, never skips it.
+    /// </summary>
+    internal static string? StallRefusal(byte[] source, IReadOnlyList<StripLoad> strips, double margin,
+        Dictionary<double, bool> naca0012ByEta, CancellationToken cancellation)
+    {
+        var starboard = strips.Where(s => s.Y >= 0).ToArray();
+        double[] unknown = starboard.Select(s => Math.Abs(s.Eta)).Distinct().Where(eta => !naca0012ByEta.ContainsKey(eta)).ToArray();
+        if (unknown.Length > 0)
+        {
+            var sections = RunPolarResolver.SectionsAt(source, unknown, cancellation);
+            var byHash = new Dictionary<string, bool>(StringComparer.Ordinal);
+            foreach (double eta in unknown)
+            {
+                NeuralFoilSection section = sections[eta];
+                if (!byHash.TryGetValue(section.ProfileHash, out bool naca))
+                    byHash[section.ProfileHash] = naca = SectionMaxLift.IsNaca0012(section);
+                naca0012ByEta[eta] = naca;
+            }
+        }
+        string? refusal = null;
+        foreach (var strip in starboard)
+        {
+            if (SectionMaxLift.LowerBound(naca0012ByEta[Math.Abs(strip.Eta)], strip.ReLocal) is not { } clMax)
+                return SectionMaxLift.UnsourcedCode;
+            if (Math.Abs(strip.ClLocal) > (1.0 - margin) * clMax) refusal ??= SectionMaxLift.MarginCode;
+        }
+        return refusal;
     }
 
     private static double NearestStripAlphaEff(IReadOnlyList<StripLoad> starboard, double eta, double fallbackAlpha)

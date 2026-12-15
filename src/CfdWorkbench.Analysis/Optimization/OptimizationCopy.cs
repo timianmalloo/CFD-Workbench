@@ -37,8 +37,14 @@ public static class OptimizationCopy
     public const string EstimatorEnvelopeNote =
         "Tier: Estimator (local · in-process, e = 1 induced-drag screening). Omissions: profile drag, transition, strip Cp / cavitation area, pitching moment, and structural deflection.";
 
-    public const string StallUnmodelledRefusal =
-        "A stall margin cannot be applied. Nothing here models stall: the section data stops at attached flow. Remove the stall margin to continue.";
+    public const string StallNeedsStripsRefusal =
+        "A stall margin is checked on each strip of the wing, and the Estimator has none. Choose VLM + strip or remove the stall margin."; // COPY-1160
+
+    public const string StallUnsourcedRefusal =
+        "A stall margin needs a measured maximum lift for every section of the wing. Only NACA 0012 has one here (NACA Report 586). Remove the stall margin to continue."; // COPY-1161
+
+    public const string StallMarginRangeRefusal =
+        "The stall margin is a fraction of the maximum lift: from 0 to less than 1."; // COPY-1162
 
     public static string DepthUnsetCavitationNote =>
         "Reference depth h_ref is unset — free surface not modelled; cavitation area A_cav and V_cav,min read Unavailable.";

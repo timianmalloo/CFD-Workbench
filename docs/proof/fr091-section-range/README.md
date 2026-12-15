@@ -203,9 +203,8 @@ NeuralFoil xxxlarge on SPIKE-ANA-1's NACA 0012 CST fit, alpha -6 to 6 by 1 degre
 | 1e6 | 9 | 13 of 13 | -0.0056 | +0.0089 | none |
 | 1e6 | 5 | 13 of 13 | +0.0016 | +0.0068 | none |
 
-By the rule in section 4, **Re 1e5 is admitted** and **Re 5e4 is not**: at Ncrit 5 the reference has no point at alpha 4
-(XFOIL did not converge there), and an absent point does not admit its Re. The validated lower limit moves from 2e5 to **1e5**.
-The upper limit stays at 1e6.
+By the rule in section 4, **Re 1e5 is admitted at Ncrit 5 and 9** and **Re 5e4 is not**: at Ncrit 5 the reference has no
+point at alpha 4 (XFOIL did not converge there), and an absent point does not admit its Re. The upper limit stays at 1e6.
 
 What this leaves for the default new wing (section 2): at 9.26 m/s one strip of 64 is below 1e5 (Re 99,348, the outermost); at
 6.5 m/s seven are (Re 69,737 to 94,342, eta above 0.987). So the range alone does not let it rank.
@@ -227,3 +226,55 @@ decision request; until then it is the reversible choice, used by the optimizer 
 - **What it does not cover.** Between 5e4 and 1e5 the drag is assumed to fall steadily with Re (Inferred). Ncrit 2 and 4 are
   inferred from 5 and 9, as in section 3. The Analysis pane still shows these strips without section drag; only the optimizer
   uses the rule, and its result says so.
+
+### R4. The tip rule fails its check, so it is not used (2026-12-15)
+
+NeuralFoil at Re 1e5 times 2^0.5, against the reference at 5e4, ln(bound / reference), limit -0.03:
+
+| Ncrit | Points that hold | Points that fail (alpha: ln) |
+|---|---|---|
+| 9 | 7 of 13 | -4: -0.059, -3: -0.131, -2: -0.178, 2: -0.177, 3: -0.131, 4: -0.058 |
+| 5 | 9 of 12 | -1: -0.042, 0: -0.082, 1: -0.042 |
+
+Between 5e4 and 1e5 the reference drag rises faster than laminar skin friction (by up to 19 % at Ncrit 9, 2 degrees), so the
+rule is not an upper bound. As written before the check, **the rule is not used**.
+
+**Outcome for FR-091: the product's range is not changed.**
+
+- At Re 1e5 to 2e5 the surrogate is checked at Ncrit 5 and 9 only. The product samples Ncrit 2 and 4, and its pane would call
+  those points "Inside the validated bracket (... Ncrit 2, 4, 9 ...)" (COPY-318). That would be a validation claim without its
+  evidence, so `NeuralFoilPolarSource.ReynoldsMin` stays at 2e5 until Ncrit 2 and 4 are checked there.
+- Even with 1e5, the default new wing would still have strips below it at both default points (one at 9.26 m/s, Re 99,348;
+  seven at 6.5 m/s, Re 69,737 to 94,342). So its fast optimization **is still refused**, by name (`OPT-SECTION-DRAG-MISSING`).
+- What would close it: the XFOIL run in section 6, item 1 (it has Re 5e4, 7e4 and 1e5 at Ncrit 2 and 4), judged by section 4.
+  Two decision requests go to the Owner instead of a choice here: admit Re 1e5 to 2e5 at Ncrit 2 and 4 on the Ncrit 5 and 9
+  evidence (COPY-318, COPY-362 and COPY-955 then change with it), and admit Re 5e4, where 25 of 25 compared points pass but one
+  reference point is absent, which section 4 does not allow.
+- A check now pins the rule: every corner of the validated bracket (lowest and highest Re, each Ncrit the product samples) must
+  have a committed reference polar. Lowering `ReynoldsMin` to 1e5 without an Ncrit 2 and 4 reference fails it.
+
+Above Re 1e6 nothing changed: no reference, the range stays refused, and section 6 specifies the runs.
+
+### R5. The stall margin binds (FR-092, 2026-12-15)
+
+The optimizer now judges a stall margin on every strip with section 5's lower bound (`SectionMaxLift`, from Report 586 Table
+I), in the VLM + strip tier, before drag. Checked on a NACA 0012 wing from the setup seeder (span 0.9 m, 0.10 m², taper 0.6,
+12 % thick), 882.9 N at 6.0 and 7.5 m/s: the smallest margin that refuses the starting wing is found by halving, then the
+same for the wing with its outer chords cut to 85 %. The cut wing needs more lift from each strip, so it reaches the limit at a
+smaller margin; a margin between the two passes the starting wing and refuses the cut one, `OPT-STALL-MARGIN`
+(`OptimizationEngine_StallMargin_BindsOnSourcedClMax`).
+
+What stays refused, by name:
+
+- A wing with any section that is not NACA 0012: the setup says so (COPY-1161, `OPT-STALL-UNSOURCED`). The example wing is one.
+- A strip outside Re 1.13e5 to 8.45e6: the point is refused with `OPT-STALL-UNSOURCED`
+  (`OptimizationEngine_StallMargin_UnsourcedReynolds_RefusedByName`). Such a strip has no section drag either today (the drag
+  range is 2e5 to 1e6), so the point could not rank in any case; the stall code is the one named, because stall is judged first.
+- The Estimator tier, which has no strips (COPY-1160, `OPT-STALL-UNMODELLED`).
+- The default new wing at its take-off point, as section 5 said: its tip strips are below Re 1.13e5 (`OPT-STALL-UNSOURCED`).
+
+**Reproduce.** R1, R2 and R4 were first produced by a scratch .NET console that called `NeuralFoilNetwork` directly. The same
+comparisons are now checks in the Analysis harness, which read `airfoiltools/` and the SPIKE-ANA-1 polars:
+`NeuralFoil_Fr091_ReferenceAgreesWithRepoXfoil`, `NeuralFoil_Fr091_Admitted1e5Not5e4AtNcrit5And9`,
+`NeuralFoil_Fr091_TipRuleIsNotAnUpperBound` and `NeuralFoil_Fr091_BracketCornersHaveAReference`. Run
+`tests/CfdWorkbench.Analysis.Tests/bin/Release/net10.0/CfdWorkbench.Analysis.Tests.exe --harness` from the repo root.

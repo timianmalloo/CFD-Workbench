@@ -1,4 +1,5 @@
 using System.Globalization;
+using CfdWorkbench.Analysis.NeuralFoil;
 using CfdWorkbench.Core;
 
 namespace CfdWorkbench.Analysis.Optimization;
@@ -98,8 +99,16 @@ public static class OptimizationValidator
     /// Builds default multipoint operating points from the session's current Area 1 Goal state when present (&gt;= 2 points),
     /// or a standard 2-point takeoff + cruise multipoint set (90 kg rider, 15 C seawater, 0.5 m depth).
     /// </summary>
-    /// <summary>A stall margin was asked for; nothing here models stall (FR-088).</summary>
+    /// <summary>A stall margin was asked for in a tier with no strips to judge it on (FR-088, FR-092).</summary>
     public const string StallUnmodelledCode = "OPT-STALL-UNMODELLED";
+
+    /// <summary>A stall margin outside 0 to under 1, as a fraction of the maximum lift.</summary>
+    public const string StallMarginRangeCode = "OPT-STALL-MARGIN-RANGE";
+
+    /// <summary>The structural limit (root bending no higher than the starting wing's) is on unless the user turns it off (proposal step 0).</summary>
+    public const bool RootBendingLimitByDefault = true;
+
+    public static bool StallMarginInRange(double limit) => double.IsFinite(limit) && limit >= 0 && limit < 1;
 
     public static (IReadOnlyList<OptimizationOperatingPoint> Points, SweepGoalStateRef? GoalRef, WaterRecord Water)
         BuildDefaultOperatingPoints(AuthoringSession session)
@@ -152,7 +161,7 @@ public static class OptimizationValidator
         return list;
     }
 
-    public static IReadOnlyList<OptimizationConstraintRow> BuildDefaultConstraints(bool includeRootBendingProxy = false)
+    public static IReadOnlyList<OptimizationConstraintRow> BuildDefaultConstraints(bool includeRootBendingProxy = RootBendingLimitByDefault)
     {
         var list = new List<OptimizationConstraintRow>
         {
@@ -233,9 +242,12 @@ public static class OptimizationValidator
         if (hasUnfrozenThickness && !hasStructuralProxy)
             return Refused(FrozenThicknessCode, OptimizationCopy.FrozenThicknessRefusal);
 
-        // 2b. A stall margin cannot be applied: the lattice has no stall and the section data stops at attached flow (FR-088).
-        if (request.Constraints.Any(c => c.Kind == OptimizationRecords.ConstraintStallMargin))
-            return Refused(StallUnmodelledCode, OptimizationCopy.StallUnmodelledRefusal);
+        // 2b. A stall margin is judged on strips against a sourced maximum lift (FR-092): the Estimator has no strips.
+        var stallRow = request.Constraints.FirstOrDefault(c => c.Kind == OptimizationRecords.ConstraintStallMargin);
+        if (stallRow is not null && request.Tier == SweepRecords.TierEstimator)
+            return Refused(StallUnmodelledCode, OptimizationCopy.StallNeedsStripsRefusal);
+        if (stallRow is not null && !StallMarginInRange(stallRow.Limit))
+            return Refused(StallMarginRangeCode, OptimizationCopy.StallMarginRangeRefusal);
 
         // 3. Free variable count & bounds.
         if (freeCount < 1)
@@ -318,6 +330,14 @@ public static class OptimizationValidator
                 return Refused("OPT-VAR-BOUNDS", $"Design variable '{v.Id}' baseline must lie inside [lower, upper].");
             if (!v.Frozen && !(v.LowerBound < v.UpperBound))
                 return Refused("OPT-VAR-BOUNDS", $"Free design variable '{v.Id}' must have lower < upper.");
+        }
+
+        // 7b. Every section of the wing needs a sourced maximum lift for a stall margin; the Reynolds number is judged per strip in the engine.
+        if (stallRow is not null)
+        {
+            var sections = RunPolarResolver.SectionsAt(snap.Source, method.Settings.SectionEtas ?? [0.0, 1.0]);
+            if (sections.Values.DistinctBy(s => s.ProfileHash).Any(s => !SectionMaxLift.IsNaca0012(s)))
+                return Refused(SectionMaxLift.UnsourcedCode, OptimizationCopy.StallUnsourcedRefusal);
         }
 
         // 8. Build canonical OptimizationDefinition.

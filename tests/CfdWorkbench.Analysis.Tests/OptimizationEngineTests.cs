@@ -23,6 +23,129 @@ internal static class OptimizationEngineTests
         Check("OptimizationEngine_NoSectionDrag_PointRefusedNotRankedOnInducedDrag", T_Fr088_NoSectionDrag);
         Check("OptimizationEngine_StartingWingFailsALimit_SearchStopsAtIt", T_Fr088_StartingWingFails);
         Check("OptimizationValidator_StallMargin_RefusedNotIgnored", T_Fr088_StallMargin);
+        Check("OptimizationEngine_AngleLimit_IsStudioSolvePlanMax", T_OneAngleLimit);
+        Check("OptimizationValidator_BendingLimit_OnByDefault", T_BendingOnByDefault);
+        Check("OptimizationEngine_StallMargin_BindsOnSourcedClMax", T_Fr092_StallMarginBinds);
+        Check("OptimizationEngine_StallMargin_UnsourcedReynolds_RefusedByName", T_Fr092_UnsourcedReynolds);
+    }
+
+    /// <summary>Ruling 333 change 5: one angle limit. The optimizer finds the angle inside StudioSolvePlan's -4 to 10 degrees, as /solve
+    /// does; it searched to 14. The Estimator is linear in load, so two points give the load that needs exactly 9 and 12 degrees.</summary>
+    private static void T_OneAngleLimit()
+    {
+        using var session = new AuthoringSession();
+        session.Open(FoilSource.NewDefault(), Guid.NewGuid().ToString("D"), false);
+        var method = FastVlmMethod();
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        OptimizationPointEvaluation At(double loadN)
+        {
+            var heavy = pts[0] with { RequiredLoadN = loadN };
+            OptimizationOperatingPoint[] points = [heavy, pts[1]];
+            var request = new OptimizationDraftRequest("angle", SweepRecords.TierEstimator, water, points,
+                OptimizationValidator.BuildDefaultObjectives(points), OptimizationValidator.BuildDefaultConstraints(),
+                Request(water, points, [], session).Variables, "nominal", 6, 60.0, 3);
+            var preview = OptimizationValidator.BuildPreview(session, method, request);
+            Require(preview.CanQueue, $"preview refused: {preview.RefusalMessage}");
+            var (eval, _) = new OptimizationEngine(method).EvaluateVector(0, session.Snapshot().Source, preview.Definition!,
+                preview.Definition!.Variables.Select(v => v.BaselineValue).ToArray(), null, null, null);
+            return eval.PointMetrics.Single(p => p.PointId == heavy.Id);
+        }
+        var light = At(400);
+        var medium = At(800);
+        Require(light.SolvedAlphaDeg is { } a1 && medium.SolvedAlphaDeg is { } a2 && a2 > a1, "two loads inside the limit are solved");
+        double LoadFor(double alpha) => 400 + (800 - 400) * (alpha - light.SolvedAlphaDeg!.Value) / (medium.SolvedAlphaDeg!.Value - light.SolvedAlphaDeg!.Value);
+        var inside = At(LoadFor(9));
+        Require(inside.Feasible && Math.Abs(inside.SolvedAlphaDeg!.Value - 9) < 0.2, $"9 degrees is inside: {inside.SolvedAlphaDeg} {inside.RefusalCode}");
+        var past = At(LoadFor(12));
+        Require(!past.Feasible, $"a load that needs 12 degrees is refused, as /solve refuses it: solved at {past.SolvedAlphaDeg}");
+        Require(past.RefusalCode == "ANA-FIND-NO-SIGN-CHANGE", $"by name: {past.RefusalCode}");
+        Require(Studio.StudioSolvePlan.MaxHoldAlphaDeg == 10 && Studio.StudioSolvePlan.MinHoldAlphaDeg == -4, "the shared limit is -4 to 10 degrees");
+    }
+
+    /// <summary>Proposal step 0: the structural limit (root bending no higher than the starting wing's) is on unless turned off.</summary>
+    private static void T_BendingOnByDefault()
+    {
+        var rows = OptimizationValidator.BuildDefaultConstraints();
+        Require(rows.Any(r => r.Kind == OptimizationRecords.ConstraintRootBendingMoment && r.Limit == 1.0), "the bending limit is in the default constraints");
+        Require(!OptimizationValidator.BuildDefaultConstraints(includeRootBendingProxy: false).Any(r => OptimizationRecords.IsStructuralProxy(r.Kind)), "and can be turned off");
+    }
+
+    /// <summary>FR-092. On a NACA 0012 wing, whose sections have a sourced maximum lift (NACA Report 586), a stall margin is judged on every
+    /// strip. The same margin passes the starting wing and refuses the wing with its outer chords cut by 15 %, which needs more lift
+    /// from each strip for the same load.</summary>
+    private static void T_Fr092_StallMarginBinds()
+    {
+        using var session = new AuthoringSession();
+        byte[] wing = Naca0012Wing();
+        session.Open(wing, Guid.NewGuid().ToString("D"), false);
+        var method = FastVlmMethod();
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        OptimizationOperatingPoint[] points = [pts[0] with { SpeedMetersPerSecond = 6.0 }, pts[1] with { SpeedMetersPerSecond = 7.5 }];
+        var stall = new OptimizationConstraintRow("stall", OptimizationRecords.ConstraintStallMargin, 0.1, "fraction of Cl_max", SectionMaxLift.Provenance);
+        var preview = OptimizationValidator.BuildPreview(session, method,
+            Request(water, points, OptimizationValidator.BuildDefaultConstraints().Append(stall).ToArray(), session));
+        Require(preview.CanQueue && preview.Definition is not null, $"a NACA 0012 wing admits a stall margin: {preview.RefusalCode} {preview.RefusalMessage}");
+        var fixedWing = preview.Definition! with { Variables = preview.Definition!.Variables.Select(v => v with { Frozen = true }).ToArray() };
+        var engine = new OptimizationEngine(method);
+        OptimizationEvaluation Evaluate(byte[] source, double margin) => engine.EvaluateVector(0, source,
+            fixedWing with { Constraints = fixedWing.Constraints.Select(c => c.Kind == OptimizationRecords.ConstraintStallMargin ? c with { Limit = margin } : c).ToArray() },
+            fixedWing.Variables.Select(v => v.BaselineValue).ToArray(), null, null, null).Evaluation;
+        // The smallest margin the stall limit refuses, found by halving: the point is refused for stall when margin > 1 - max(cl / cl_max).
+        double Threshold(byte[] source)
+        {
+            double lo = 0, hi = 0.99;
+            Require(Evaluate(source, lo).RefusalCode != SectionMaxLift.MarginCode, "no margin, no stall refusal");
+            Require(Evaluate(source, hi).RefusalCode == SectionMaxLift.MarginCode, $"a 99 % margin is refused for stall: {Evaluate(source, hi).RefusalCode}");
+            for (int i = 0; i < 12; i++)
+            {
+                double mid = 0.5 * (lo + hi);
+                if (Evaluate(source, mid).RefusalCode == SectionMaxLift.MarginCode) hi = mid; else lo = mid;
+            }
+            return hi;
+        }
+        byte[] shrunk = CutOuterChords(wing, 0.85);
+        double start = Threshold(wing), cut = Threshold(shrunk);
+        Require(cut < start - 0.01, $"the cut wing reaches the limit at a smaller margin: {cut:0.000} against {start:0.000}");
+        double margin = 0.5 * (start + cut);
+        var held = Evaluate(wing, margin);
+        Require(held.Feasible, $"the starting wing holds a {margin:0.00} margin: {held.RefusalCode}");
+        var refused = Evaluate(shrunk, margin);
+        Require(!refused.Feasible && refused.RefusalCode == SectionMaxLift.MarginCode, $"the cut wing is refused by name: {refused.RefusalCode}");
+    }
+
+    /// <summary>FR-092. A strip outside the source's Reynolds numbers (1.13e5 to 8.45e6) or on another section has no maximum lift:
+    /// the margin is refused by name for that design, never skipped.</summary>
+    private static void T_Fr092_UnsourcedReynolds()
+    {
+        byte[] wing = Naca0012Wing();
+        StripLoad Strip(double re, double cl) => new(0, 0.2, 0.4, 0.1, 0, 0, 3, re, cl, new StripValue(null, "n/a"), new StripValue(null, "n/a"), 0, 0, 1, 0, 0, 0, 0);
+        Require(OptimizationEngine.StallRefusal(wing, [Strip(5e5, 0.3)], 0.1, [], CancellationToken.None) is null, "a sourced strip under the margin passes");
+        Require(OptimizationEngine.StallRefusal(wing, [Strip(5e5, 0.85)], 0.1, [], CancellationToken.None) == SectionMaxLift.MarginCode, "and over it is refused");
+        Require(OptimizationEngine.StallRefusal(wing, [Strip(1.0e5, 0.3)], 0.1, [], CancellationToken.None) == SectionMaxLift.UnsourcedCode, "below 1.13e5 there is no source");
+        Require(OptimizationEngine.StallRefusal(wing, [Strip(9e6, 0.3)], 0.1, [], CancellationToken.None) == SectionMaxLift.UnsourcedCode, "above 8.45e6 there is no source");
+        Require(Math.Abs(SectionMaxLift.LowerBound(true, 0.449e6)!.Value - 0.89) < 1e-12 && SectionMaxLift.LowerBound(false, 0.449e6) is null, "Report 586's NACA 0012 row, and nothing for another section");
+    }
+
+    /// <summary>A NACA 0012 wing from the setup seeder: span 0.9 m, area 0.10 m², taper 0.6.</summary>
+    private static byte[] Naca0012Wing()
+    {
+        SoftTargetScalar T(double value) => new(value, 1, "Stated", "FR-092 test");
+        var targets = new SoftTargetSet(T(0.9), null, T(0.10), null, new SoftTargetTaper(0.6, "Stated", "FR-092 test"), "custom");
+        var recipe = RecipeSeeder.Solve(new RecipeSolveInput(targets, 0.9, 0.14, RootThicknessRatio: 0.12)).Recipe;
+        byte[] dsl = RecipeSeeder.EmitFoilDsl(recipe, Catalog.Load().Single(c => c.Id == "naca-0012"), "FR-092 NACA 0012 wing");
+        return FoilSource.MaterializeIds(FoilSource.Parse(dsl));
+    }
+
+    /// <summary>Moves each unlocked trailing-edge control towards the leading edge, so the outer chords become <paramref name="fraction"/> as long.</summary>
+    private static byte[] CutOuterChords(byte[] source, double fraction)
+    {
+        var controls = FoilSource.MasterCurveControls(source);
+        var lead = controls.Where(c => c.Channel == "leading").ToArray();
+        var trail = controls.Where(c => c.Channel == "trailing").ToArray();
+        var edits = trail.Select((t, i) => (t, i)).Where(p => !p.t.IsLocked && p.i > 0)
+            .Select(p => ("trailing", p.t.VertexId, lead[p.i].Value + fraction * (p.t.Value - lead[p.i].Value))).ToList();
+        Require(edits.Count > 0, "some trailing-edge controls are free to move");
+        return FoilSource.PatchControlValues(source, edits);
     }
 
     private static void T_Opt02_SinglePointAndDrela()
@@ -262,7 +385,8 @@ internal static class OptimizationEngineTests
         Require(OptimizationCopy.TerminationLabel(result.TerminationReason) != result.TerminationReason, "in words");
     }
 
-    /// <summary>FR-088. Nothing in the product models stall, so a stall margin cannot be applied. It is refused, where it was accepted and ignored.</summary>
+    /// <summary>FR-088, FR-092. The example wing's section is not NACA 0012, the one section with a sourced maximum lift, so a stall margin
+    /// on it is refused by name, where it was once accepted and ignored. The Estimator has no strips to judge one on.</summary>
     private static void T_Fr088_StallMargin()
     {
         using var session = new AuthoringSession();
@@ -272,13 +396,19 @@ internal static class OptimizationEngineTests
         var stall = new OptimizationConstraintRow("stall", OptimizationRecords.ConstraintStallMargin, 0.15, "fraction of Cl_max", "test");
         var constraints = OptimizationValidator.BuildDefaultConstraints().Append(stall).ToArray();
         var preview = OptimizationValidator.BuildPreview(session, method, Request(water, pts, constraints, session));
-        Require(!preview.CanQueue && preview.RefusalCode == OptimizationValidator.StallUnmodelledCode, $"the setup is refused: {preview.RefusalCode}");
-        Require(preview.RefusalMessage == OptimizationCopy.StallUnmodelledRefusal, "in words");
+        Require(!preview.CanQueue && preview.RefusalCode == SectionMaxLift.UnsourcedCode, $"the setup is refused: {preview.RefusalCode}");
+        Require(preview.RefusalMessage == OptimizationCopy.StallUnsourcedRefusal, "in words");
+        var estimator = OptimizationValidator.BuildPreview(session, method, Request(water, pts, constraints, session) with { Tier = SweepRecords.TierEstimator });
+        Require(!estimator.CanQueue && estimator.RefusalCode == OptimizationValidator.StallUnmodelledCode, $"the Estimator setup is refused: {estimator.RefusalCode}");
+        Require(estimator.RefusalMessage == OptimizationCopy.StallNeedsStripsRefusal, "in words");
         // A definition read from a file never went through the preview: the engine refuses it too.
         var admitted = VlmPreview(session, method, water, pts, OptimizationValidator.BuildDefaultConstraints()).Definition!;
         var (eval, _) = new OptimizationEngine(method).EvaluateVector(0, session.Snapshot().Source, admitted with { Constraints = constraints },
             admitted.Variables.Select(v => v.BaselineValue).ToArray(), null, null, null);
-        Require(!eval.Feasible && eval.RefusalCode == OptimizationValidator.StallUnmodelledCode, $"the engine too: {eval.RefusalCode}");
+        Require(!eval.Feasible && eval.RefusalCode == SectionMaxLift.UnsourcedCode, $"the engine too: {eval.RefusalCode}");
+        var (estEval, _) = new OptimizationEngine(method).EvaluateVector(0, session.Snapshot().Source,
+            admitted with { Constraints = constraints, Tier = SweepRecords.TierEstimator }, admitted.Variables.Select(v => v.BaselineValue).ToArray(), null, null, null);
+        Require(!estEval.Feasible && estEval.RefusalCode == OptimizationValidator.StallUnmodelledCode, $"and in the Estimator tier: {estEval.RefusalCode}");
     }
 
     /// <summary>The example wing: a constant 120 mm chord, inside the section data from 6.5 to 9.5 m/s. The default new wing's tip strips are

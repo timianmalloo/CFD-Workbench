@@ -19606,7 +19606,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "79d5f9bd77fadc1dade00b53c300dc66ba36c755a5bc6279e850c28e31311b3f"
+      "sourceSha256": "0a60999f0f53ac4b5fa3e70761112df47a9f676d9c12429d3a4cd69d9b4f2433"
     },
     {
       "id": "proof-frz-red-first",
@@ -30650,5 +30650,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "db8aacb0345a3c37cf1564449a8369eb22f0f65e8d62c8a1ce956081a3728ab5"
+  "graphSha256": "e3a8ad3d8fcd0acf1b3121a45e12ef0cb6d4bb9a7f99a3453a96d0cc4b80af32"
 };

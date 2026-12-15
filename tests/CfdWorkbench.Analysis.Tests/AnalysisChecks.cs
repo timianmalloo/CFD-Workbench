@@ -52,7 +52,7 @@ internal static class AnalysisChecks
             ("Strip", 322, StripFixtureTests.Run), ("Service", 1084, ServiceTests.Run), ("Freshness", 630, FreshnessTests.Run),
             ("Projection", 31, ProjectionTests.Run), ("Labels", 48, LabelsTests.Run), ("LoadsView", 9, LoadsViewTests.Run),
             ("PanelCp", 25, PanelCpTests.Run), ("SectionEstimator", 61, SectionEstimatorTests.Run),
-            ("Cavitation", 6, CavitationTests.Run), ("NeuralFoil", 100, NeuralFoilTests.Run),
+            ("Cavitation", 6, CavitationTests.Run), ("NeuralFoil", 100, NeuralFoilTests.Run), ("SectionRange", 60, SectionRangeTests.Run),
             ("PolarSeam", 14, PolarSeamTests.Run),
             ("SectionSeam", 1299, SectionSeamTests.Run),
             ("ProvenanceSeam", 50, ProvenanceSeamTests.Run),
