@@ -40,6 +40,12 @@ public static class GuidedSidebarDesktopTests
                 IncludeAcavConstraint: true, UnfreezeThickness: true, HasStructuralProxyRow: true,
                 MaxEvaluations: 40, MaxWallMinutes: 10, Seed: 7, Provenance: [], PreviewOnly: true, Queued: false);
             host.ModelView.SweepsView.ExperimentSetup.Bind(sweeps);
+            // The bending limit is on by default (proposal step 0) and seeding starts a new draft, so a proposal with the row reads the
+            // same whether or not it was consumed. A proposal without the row must turn it off: that is the direction that can fail.
+            host.ModelView.SweepsView.ExperimentSetup.ApplyExperimentConfigProposal(proposal with { HasStructuralProxyRow = false });
+            Settle(window);
+            Require(!sweeps.OptIncludeRootBendingProxy && !sweeps.OptUnfreezeThickness,
+                $"a proposal without the structural proxy row left it on (bending {sweeps.OptIncludeRootBendingProxy}, thickness free {sweeps.OptUnfreezeThickness})");
             host.ModelView.SweepsView.ExperimentSetup.ApplyExperimentConfigProposal(proposal);
             Settle(window);
             Require(sweeps.OptMaxEvaluations == 40, $"max evaluations not seeded: {sweeps.OptMaxEvaluations}");
