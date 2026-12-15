@@ -16,7 +16,7 @@ internal static class TipPolarTests
         var (run, _) = ProjectionTests.Data(s => s.J == 0 ? s with
         {
             Provisional = true, ProvisionalReason = StripLoad.TipProvisionalReason,
-            ReLocal = 170000, CdNcrit2 = new StripValue(null, "ANA-POLAR-RE-OUTSIDE")
+            ReLocal = 40000, CdNcrit2 = new StripValue(null, "ANA-POLAR-RE-OUTSIDE")
         } : s);
         var view = ProjectionTests.View(run);
         var rows = AnalysisProjection.StripAt(view, run.Strips[0].Eta).Rows.ToList();

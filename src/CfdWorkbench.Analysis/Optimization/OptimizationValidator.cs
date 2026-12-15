@@ -108,7 +108,29 @@ public static class OptimizationValidator
     /// <summary>The structural limit (root bending no higher than the starting wing's) is on unless the user turns it off (proposal step 0).</summary>
     public const bool RootBendingLimitByDefault = true;
 
+    /// <summary>A bending limit the designer stated, asked for in a tier with no strips to load (Ruling 334 T3-4).</summary>
+    public const string StructuralUnmodelledCode = "OPT-STRUCTURAL-UNMODELLED";
+
+    /// <summary>The id of the default bending row; a bending row with another id or limit is one the designer stated.</summary>
+    public const string DefaultRootBendingRowId = "proxy-mroot";
+
     public static bool StallMarginInRange(double limit) => double.IsFinite(limit) && limit >= 0 && limit < 1;
+
+    /// <summary>A limit on the root or integrated bending moment: both come from strip loads, which the Estimator does not have.</summary>
+    public static bool IsBendingRow(OptimizationConstraintRow row) =>
+        row.Kind is OptimizationRecords.ConstraintRootBendingMoment or OptimizationRecords.ConstraintIntegratedBendingMoment;
+
+    /// <summary>Ruling 334 T3-4: any bending row but the default one, unchanged, is a limit the designer stated.</summary>
+    public static bool IsStatedBendingRow(OptimizationConstraintRow row) =>
+        IsBendingRow(row) && !(row.Id == DefaultRootBendingRowId && row.Kind == OptimizationRecords.ConstraintRootBendingMoment && row.Limit == 1.0);
+
+    /// <summary>The root bending limit as the designer states it (in place of the default row).</summary>
+    public static OptimizationConstraintRow StatedRootBendingLimit(double limit = 1.0) => new(
+        Id: "mroot-stated",
+        Kind: OptimizationRecords.ConstraintRootBendingMoment,
+        Limit: limit,
+        Unit: "M_root / M_root(x0) <= limit",
+        Provenance: "Structural proxy, stated by the designer");
 
     public static (IReadOnlyList<OptimizationOperatingPoint> Points, SweepGoalStateRef? GoalRef, WaterRecord Water)
         BuildDefaultOperatingPoints(AuthoringSession session)
@@ -161,7 +183,9 @@ public static class OptimizationValidator
         return list;
     }
 
-    public static IReadOnlyList<OptimizationConstraintRow> BuildDefaultConstraints(bool includeRootBendingProxy = RootBendingLimitByDefault)
+    /// <summary>The default constraints. <paramref name="rootBendingStated"/> puts the designer's stated bending limit in place of the
+    /// default row (Ruling 334 T3-4: the Estimator refuses a stated limit and states that the default one is not judged).</summary>
+    public static IReadOnlyList<OptimizationConstraintRow> BuildDefaultConstraints(bool includeRootBendingProxy = RootBendingLimitByDefault, bool rootBendingStated = false)
     {
         var list = new List<OptimizationConstraintRow>
         {
@@ -178,10 +202,14 @@ public static class OptimizationValidator
                 Unit: "margin (sigma - (-Cp_min) >= 0)",
                 Provenance: "Cavitation screening (sheet, by -Cp_min)")
         };
-        if (includeRootBendingProxy)
+        if (includeRootBendingProxy && rootBendingStated)
+        {
+            list.Add(StatedRootBendingLimit());
+        }
+        else if (includeRootBendingProxy)
         {
             list.Add(new OptimizationConstraintRow(
-                Id: "proxy-mroot",
+                Id: DefaultRootBendingRowId,
                 Kind: OptimizationRecords.ConstraintRootBendingMoment,
                 Limit: 1.0,
                 Unit: "M_root / M_root(x0) <= 1.0",
@@ -206,6 +234,8 @@ public static class OptimizationValidator
         string tierNote = request.Tier == SweepRecords.TierEstimator
             ? OptimizationCopy.EstimatorEnvelopeNote
             : OptimizationCopy.VlmEnvelopeNote;
+        if (OptimizationCopy.NotJudgedStatement(request.Tier, request.Constraints) is { } notJudged)
+            tierNote = $"{tierNote} {notJudged}";
 
         bool anyDepthUnset = request.OperatingPoints.Any(p => p.HRefMeters is null);
         string cavNote = anyDepthUnset
@@ -248,6 +278,11 @@ public static class OptimizationValidator
             return Refused(StallUnmodelledCode, OptimizationCopy.StallNeedsStripsRefusal);
         if (stallRow is not null && !StallMarginInRange(stallRow.Limit))
             return Refused(StallMarginRangeCode, OptimizationCopy.StallMarginRangeRefusal);
+
+        // 2c. Ruling 334 T3-4: the Estimator has no strips, so it judges no bending limit. A limit the designer stated refuses the run
+        // by name; the default one lets it go ahead, and the tier note above says the limit is not judged.
+        if (request.Tier == SweepRecords.TierEstimator && request.Constraints.Any(IsStatedBendingRow))
+            return Refused(StructuralUnmodelledCode, OptimizationCopy.BendingNeedsStripsRefusal);
 
         // 3. Free variable count & bounds.
         if (freeCount < 1)

@@ -19,7 +19,8 @@ public sealed record OptimizationRunOutcome(
     bool Cancelled,
     bool StoppedAtDocSize,
     double WallMs,
-    double? CancelLatencyMs);
+    double? CancelLatencyMs,
+    string? NotJudgedStatement = null);
 
 /// <summary>
 /// Dedicated local-tier multipoint optimization service (docs/design/local-optimization.md §2-3).
@@ -122,6 +123,7 @@ public sealed class OptimizationService
         double? cancelLatencyMs = null;
         int feasible = 0;
         int recorded = 0;
+        string? notJudged = OptimizationCopy.NotJudgedStatement(exp.Definition.Tier, exp.Definition.Constraints);
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
 
         OptimizationSearchResult result = await Task.Run(() =>
@@ -146,7 +148,7 @@ public sealed class OptimizationService
                     exp.Definition.MaxEvaluations,
                     feasible,
                     true,
-                    OptimizationCopy.RunningProgress(recorded, exp.Definition.MaxEvaluations, feasible)));
+                    OptimizationCopy.RunningProgress(recorded, exp.Definition.MaxEvaluations, feasible, notJudged)));
             }, linkedCts.Token);
         }, CancellationToken.None).ConfigureAwait(false);
 
@@ -182,7 +184,7 @@ public sealed class OptimizationService
             updated.Definition.MaxEvaluations,
             updated.Evaluations.Count(e => e.Feasible),
             false,
-            OptimizationCopy.TerminationLabel(termination)));
+            notJudged is null ? OptimizationCopy.TerminationLabel(termination) : $"{OptimizationCopy.TerminationLabel(termination)}. {notJudged}"));
 
         session.RecordOptimizationEvent("optimize.run", stoppedDocSize ? "DOC-SIZE" : termination, wallMs, new OptimizationTelemetry
         {
@@ -212,7 +214,8 @@ public sealed class OptimizationService
             Cancelled: userCancelled,
             StoppedAtDocSize: stoppedDocSize,
             WallMs: wallMs,
-            CancelLatencyMs: cancelLatencyMs);
+            CancelLatencyMs: cancelLatencyMs,
+            NotJudgedStatement: notJudged);
     }
 
     public OptimizationExperiment Archive(string experimentId, string? reason = null)

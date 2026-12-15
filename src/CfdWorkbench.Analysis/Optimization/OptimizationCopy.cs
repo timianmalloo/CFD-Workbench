@@ -46,11 +46,23 @@ public static class OptimizationCopy
     public const string StallMarginRangeRefusal =
         "The stall margin is a fraction of the maximum lift: from 0 to less than 1."; // COPY-1162
 
+    public const string BendingNeedsStripsRefusal =
+        "A bending limit you set is checked on the wing's strips, and the Estimator has none. Choose VLM + strip or remove the bending limit."; // COPY-1163
+
+    public const string BendingNotJudgedStatement =
+        "The bending limit is not judged in the Estimator tier, which has no strips: a design it keeps may bend the root more than the starting wing."; // COPY-1164
+
+    /// <summary>Ruling 334 T3-4: the statement an Estimator setup or result carries while a bending limit is on; null otherwise.</summary>
+    public static string? NotJudgedStatement(string tier, IEnumerable<Core.OptimizationConstraintRow> constraints) =>
+        tier == Core.SweepRecords.TierEstimator && constraints.Any(OptimizationValidator.IsBendingRow) ? BendingNotJudgedStatement : null;
+
     public static string DepthUnsetCavitationNote =>
         "Reference depth h_ref is unset — free surface not modelled; cavitation area A_cav and V_cav,min read Unavailable.";
 
-    public static string RunningProgress(int done, int budget, int feasible) =>
-        $"Evaluating candidate {done} / {budget} ({feasible} feasible)…";
+    public static string RunningProgress(int done, int budget, int feasible, string? notJudged = null) =>
+        notJudged is null
+            ? $"Evaluating candidate {done} / {budget} ({feasible} feasible)…"
+            : $"Evaluating candidate {done} / {budget} ({feasible} feasible)… {notJudged}";
 
     public static string TerminationLabel(string reason) => reason switch
     {

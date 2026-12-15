@@ -19583,7 +19583,7 @@ window.DOCS_INDEX = {
       "phase": "CLI and solver end-to-end, wave 1 (Ruling 333, track T3)",
       "reviewBy": "2027-03-15",
       "reviewSuggested": [],
-      "summary": "Written before any comparison (Ruling 333 change 5). The Re 2e5 to 1e6 limit on section drag is the product's guard, not the surrogate's. Below 2e5 the reference is XFOIL 6.99 polars for NACA 0012 published by airfoiltools.com (Ncrit 5 and 9), first checked against this repo's own XFOIL polars. The tolerance is unchanged: |dCl| <= 0.02 and |d ln Cd| <= 0.03 at every point. Above 1e6 no 2D reference exists here, so that range stays refused and a run is specified for T5. The maximum lift is NACA Report 586, Table I, for NACA 0012 only, with SAND80-2114 as the second tunnel.",
+      "summary": "Written before any comparison (Ruling 333 change 5). The Re 2e5 to 1e6 limit on section drag is the product's guard, not the surrogate's. Below 2e5 the reference is XFOIL 6.99 polars for NACA 0012 published by airfoiltools.com (Ncrit 5 and 9), first checked against this repo's own XFOIL polars. The tolerance is unchanged: |dCl| <= 0.02 and |d ln Cd| <= 0.03 at every point. Above 1e6 no 2D reference exists here, so that range stays refused and a run is specified for T5. The maximum lift is NACA Report 586, Table I, for NACA 0012 only, with SAND80-2114 as the second tunnel. R6 (Ruling 334): 21 XFOIL 6.99 polars at Ncrit 2, 4 and 9, run in WSL Ubuntu-24.04, admit Re 5e4 to 2e5 at every point; Re 1.5e6 has absent points, so the upper limit stays 1e6.",
       "tags": [
         "fr091",
         "fr092",
@@ -19606,7 +19606,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ac891f3ca9737befce9031b0cb56fbe79b5bd0267cb75f77d804aabc13cf2409"
+      "sourceSha256": "cd333d6cdcab797e0aee4c49e5fba50d78c87ce1f764a8eead2179416c200e4b"
     },
     {
       "id": "proof-frz-red-first",
@@ -30650,5 +30650,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "9ab7f71d7c04ce5a33a8e7aa3ae36c8af99e3ea8e543e1f6bedb693036ba48ed"
+  "graphSha256": "000b8a75a2bf87a15967d9ad8eb5169e03b6bca3271a1cf0468b3f8820806694"
 };

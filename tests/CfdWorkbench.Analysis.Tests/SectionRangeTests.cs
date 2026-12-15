@@ -18,6 +18,61 @@ internal static class SectionRangeTests
         AnalysisChecks.Check("NeuralFoil_Fr091_Admitted1e5Not5e4AtNcrit5And9", Admitted1e5Not5e4);
         AnalysisChecks.Check("NeuralFoil_Fr091_TipRuleIsNotAnUpperBound", TipRuleIsNotAnUpperBound);
         AnalysisChecks.Check("NeuralFoil_Fr091_BracketCornersHaveAReference", BracketCornersHaveAReference);
+        AnalysisChecks.Check("NeuralFoil_Fr091_XfoilBuildReproducesSpikeAna1", XfoilBuildReproducesSpike);
+        AnalysisChecks.Check("NeuralFoil_Fr091_AdmittedRangeIsTheSection4Rule_Ncrit249", AdmittedRangeIsTheRule);
+    }
+
+    // README section 6 item 1: the Re values the 21 XFOIL polars were run at (Ruling 334), each at Ncrit 2, 4 and 9.
+    private static readonly int[] BelowBracket = [150000, 100000, 70000, 50000];
+    private static readonly int[] AboveBracket = [1500000, 2000000, 3000000];
+    private static readonly int[] RulingNcrit = [2, 4, 9];
+
+    /// <summary>The XFOIL built in WSL Ubuntu-24.04 (gfortran 13, ARM64) is the one SPIKE-ANA-1 built: it reproduces SPIKE-ANA-1's six
+    /// polars (another compiler, another computer) at every point, before its 21 new polars are used as a reference.</summary>
+    private static void XfoilBuildReproducesSpike()
+    {
+        foreach (int re in new[] { 200000, 1000000 })
+            foreach (int ncrit in RulingNcrit)
+            {
+                var built = Fr091Xfoil(re, ncrit) ?? throw new Exception($"no polar from this build at Re {re}, Ncrit {ncrit}");
+                var spike = SpikeXfoil(re, ncrit)!;
+                if (built.Count != 13 || spike.Count != 13 || built.Any(p => !spike.TryGetValue(p.Key, out var s) || s != p.Value))
+                    throw new Exception($"Re {re}, Ncrit {ncrit}: this build does not reproduce SPIKE-ANA-1");
+            }
+    }
+
+    /// <summary>
+    /// Ruling 334, applied with no further ruling: a Re is admitted when every point (alpha -6 to 6 by 1) passes the section 4 tolerance at
+    /// Ncrit 2, 4 and 9 against the 21 XFOIL polars; an absent point fails its Re. The range is the unbroken run from 2e5 downward and from
+    /// 1e6 upward. <c>NeuralFoilPolarSource.ReynoldsMin</c> and <c>ReynoldsMax</c> must be exactly what the rule gives.
+    /// </summary>
+    private static void AdmittedRangeIsTheRule()
+    {
+        bool Admitted(int re)
+        {
+            bool all = true;
+            foreach (int ncrit in RulingNcrit)
+            {
+                var reference = Fr091Xfoil(re, ncrit) ?? throw new Exception($"the XFOIL polar at Re {re}, Ncrit {ncrit} is not committed");
+                var candidate = NeuralFoil(re, ncrit);
+                var failures = Compare(candidate, reference);
+                var shared = reference.Keys.Where(candidate.ContainsKey).ToArray();
+                double worstCl = shared.Select(a => candidate[a].Cl - reference[a].Cl).MaxBy(Math.Abs);
+                double worstLn = shared.Select(a => Math.Log(candidate[a].Cd / reference[a].Cd)).MaxBy(Math.Abs);
+                Console.WriteLine($"FR091-ADMISSION Re {re} Ncrit {ncrit}: {13 - failures.Count} of 13 pass, worst dCl {worstCl:+0.0000;-0.0000}, " +
+                    $"worst d ln Cd {worstLn:+0.0000;-0.0000}" + (failures.Count > 0 ? " | " + string.Join("; ", failures) : ""));
+                all &= failures.Count == 0;
+            }
+            return all;
+        }
+        // Every Re is judged and printed (the table in the README); only the unbroken run from the bracket's edge is admitted.
+        var below = BelowBracket.Select(re => (re, ok: Admitted(re))).ToArray();
+        var above = AboveBracket.Select(re => (re, ok: Admitted(re))).ToArray();
+        double min = below.TakeWhile(r => r.ok).Select(r => (double)r.re).DefaultIfEmpty(200000).Min();
+        double max = above.TakeWhile(r => r.ok).Select(r => (double)r.re).DefaultIfEmpty(1000000).Max();
+        Console.WriteLine($"FR091-ADMISSION admitted Re {min} to {max}");
+        if (NeuralFoilPolarSource.ReynoldsMin != min || NeuralFoilPolarSource.ReynoldsMax != max)
+            throw new Exception($"the rule admits Re {min} to {max}; NeuralFoilPolarSource has {NeuralFoilPolarSource.ReynoldsMin} to {NeuralFoilPolarSource.ReynoldsMax}");
     }
 
     /// <summary>R1: the Airfoil Tools polars are used only because they match this repo's own XFOIL 6.99 where both exist.</summary>
@@ -64,7 +119,7 @@ internal static class SectionRangeTests
         foreach (double re in new[] { NeuralFoilPolarSource.ReynoldsMin, NeuralFoilPolarSource.ReynoldsMax })
             foreach (int ncrit in Settings.Default.Ncrit)
             {
-                var reference = SpikeXfoil((int)re, ncrit) ?? AirfoilTools((int)re, ncrit)
+                var reference = SpikeXfoil((int)re, ncrit) ?? Fr091Xfoil((int)re, ncrit) ?? AirfoilTools((int)re, ncrit)
                     ?? throw new Exception($"no committed 2D reference at Re {re.ToString(CultureInfo.InvariantCulture)}, Ncrit {ncrit}: the bracket edge is not validated");
                 var failures = Compare(NeuralFoil(re, ncrit), reference);
                 if (failures.Count > 0) throw new Exception($"Re {re}, Ncrit {ncrit}: " + string.Join("; ", failures));
@@ -112,9 +167,16 @@ internal static class SectionRangeTests
     }
 
     // SPIKE-ANA-1's local XFOIL 6.99 polars, NACA 0012, alpha -6 to 6 by 1.
-    private static Dictionary<int, (double Cl, double Cd)>? SpikeXfoil(int re, double ncrit)
+    private static Dictionary<int, (double Cl, double Cd)>? SpikeXfoil(int re, double ncrit) =>
+        XfoilPolar(Proof("spike-ana-1", "data", $"polar-re{re}-n{ncrit.ToString(CultureInfo.InvariantCulture)}.txt"));
+
+    // The XFOIL 6.99 polars this folder's xfoil/run_xfoil.py wrote (Ruling 334's 21, and the six toolchain checks).
+    private static Dictionary<int, (double Cl, double Cd)>? Fr091Xfoil(int re, double ncrit) =>
+        XfoilPolar(Proof("fr091-section-range", "xfoil-polars", $"polar-re{re}-n{ncrit.ToString(CultureInfo.InvariantCulture)}.txt"));
+
+    // XFOIL's PWRT polar file: a converged point is one row; a point that did not converge has no row.
+    private static Dictionary<int, (double Cl, double Cd)>? XfoilPolar(string path)
     {
-        string path = Proof("spike-ana-1", "data", $"polar-re{re}-n{ncrit.ToString(CultureInfo.InvariantCulture)}.txt");
         if (!File.Exists(path)) return null;
         var rows = new Dictionary<int, (double Cl, double Cd)>();
         foreach (string line in File.ReadLines(path))

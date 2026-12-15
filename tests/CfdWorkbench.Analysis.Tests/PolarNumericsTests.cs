@@ -185,7 +185,7 @@ internal static class PolarNumericsTests
         }).Run;
         ResultRow row = AnalysisProjection.StripAt(AnalysisProjection.Build(run, ProjectionTests.Current(run), Units.Metric),
             run.Strips[0].Eta).Rows.Single(item => item.Label == "Polar Re range");
-        if (!row.Value.Contains("2.00 × 10⁵ to 1.00 × 10⁶", StringComparison.Ordinal))   // COPY-322 names the strip Re and the validated bounds
+        if (!row.Value.Contains("5.00 × 10⁴ to 1.00 × 10⁶", StringComparison.Ordinal))   // COPY-322 names the strip Re and the validated bounds
             throw new InvalidOperationException("polar Re range displayed the strip Re instead of validated bounds: " + row.Value);
     }
 

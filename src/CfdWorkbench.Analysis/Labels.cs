@@ -18,7 +18,7 @@ public static class Labels
     // COPY-218 and COPY-219 are retired (Ruling 92); their rows stay in DESIGN.md and no string survives here.
     public const string TipNotJudged = "Not judged — tip strip"; // COPY-220, approved Ruling 92 (the state of Rulings 78 and 88 D13)
     public const string TipBlendNotJudged = "Not judged — tip blend"; // RTIP2-COPY-13, proposed (hydrodynamics review C1)
-    public const string TipCornersDisclosure = "Rounded tip corners change the planform outline only. VLM follows the rounded outline with a flat wake that does not roll up. Strips inside the corner blends are not judged: the flow there is three-dimensional and strip theory does not hold. Section Re in the blends can fall below the polar's 2 × 10⁵ bracket."; // RTIP2-COPY-10, proposed
+    public const string TipCornersDisclosure = "Rounded tip corners change the planform outline only. VLM follows the rounded outline with a flat wake that does not roll up. Strips inside the corner blends are not judged: the flow there is three-dimensional and strip theory does not hold. Section Re in the blends can fall below the polar's 5 × 10⁴ bracket."; // RTIP2-COPY-10, COPY-955
     /// <summary>A run with fewer strips than this inside any corner blend is outside the verified lattice family (spec A5.5).</summary>
     public const int MinBlendStrips = 6;
     public const string RoundedTipCapNotice = "3D rounded tip cap is geometric fairing only; tip-vortex roll-up and cap drag are not modelled in VLM/strip."; // COPY-941 (RTIP-COPY-07), approved operator 2026-11-27
@@ -190,7 +190,7 @@ public static class Labels
     public const string PolarSurrogate = "surrogate, relative to XFOIL, validated at NACA 0012 pre-stall only"; // COPY-313
     public const string SurrogateAccuracy = "XFOIL-class surrogate; accuracy relative to XFOIL, not experiment"; // COPY-66
     public const string ConfidenceNotRecorded = "analysis_confidence: not recorded"; // spec A5.3
-    public const string BracketInside = "Inside the validated bracket (α −6° to 6°, Re 2 × 10⁵ to 10⁶, Ncrit 2, 4, 9, NACA 0012 family)"; // COPY-318
+    public const string BracketInside = "Inside the validated bracket (α −6° to 6°, Re 5 × 10⁴ to 10⁶, Ncrit 2, 4, 9, NACA 0012 family)"; // COPY-318
     public const string BracketLabel = "Polar bracket:"; // COPY-326
     public const string OverlayMenu = "Overlay a section ▾"; // COPY-327
     public const string ProfileDragNote = "Profile drag from the polar at α_eff, both Ncrit; band, not a prediction"; // COPY-328
@@ -232,7 +232,7 @@ public static class Labels
     public static string NoAlpha(string reason) => $"Find α found no α — {reason}. Nothing was extrapolated."; // COPY-333
     public static string TransitionLegend(string revision, double re) => $"Transition x_tr/c, upper and lower · Ncrit 2 and 4 · {revision} · Re {Sci(re)}"; // COPY-365
     public static string BracketOutsideAlpha(double alpha) => $"Outside the validated bracket — α {Number(alpha, "0.00")}° is beyond ±6°. Computed, not validated."; // COPY-319
-    public static string BracketOutsideRe(double re) => $"Outside the validated bracket — Re {Sci(re)} is beyond 2 × 10⁵ to 10⁶. Computed, not validated."; // COPY-362
+    public static string BracketOutsideRe(double re) => $"Outside the validated bracket — Re {Sci(re)} is beyond 5 × 10⁴ to 10⁶. Computed, not validated."; // COPY-362
     public static string BracketOutsideNcrit(double ncrit) => $"Outside the validated bracket — Ncrit {Number(ncrit, "0.##")} is beyond 2 to 9. Computed, not validated."; // COPY-363
     public const string BracketOutsideFamily = "Outside the validated bracket — the surrogate is validated on NACA 0012 only. Computed, not validated."; // COPY-364
     public static string TrainingAlpha(double alpha) => $"Unavailable — α {Number(alpha, "0.00")}° is outside the surrogate’s training range (−27.9° to 28.6°)"; // COPY-320

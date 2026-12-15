@@ -25,6 +25,8 @@ internal static class OptimizationEngineTests
         Check("OptimizationValidator_StallMargin_RefusedNotIgnored", T_Fr088_StallMargin);
         Check("OptimizationEngine_AngleLimit_IsStudioSolvePlanMax", T_OneAngleLimit);
         Check("OptimizationValidator_BendingLimit_OnByDefault", T_BendingOnByDefault);
+        Check("OptimizationService_Estimator_BendingNotJudged_StatedInSetupAndResult_StatedLimitRefused", T_EstimatorBendingNotJudged);
+        Check("OptimizationEngine_DefaultNewWing_RanksAtDefaultPoints_SectionDragOnEveryStrip", T_DefaultNewWingRanks);
         Check("OptimizationEngine_StallMargin_BindsOnSourcedClMax", T_Fr092_StallMarginBinds);
         Check("OptimizationEngine_StallMargin_UnsourcedReynolds_RefusedByName", T_Fr092_UnsourcedReynolds);
     }
@@ -68,6 +70,64 @@ internal static class OptimizationEngineTests
         var rows = OptimizationValidator.BuildDefaultConstraints();
         Require(rows.Any(r => r.Kind == OptimizationRecords.ConstraintRootBendingMoment && r.Limit == 1.0), "the bending limit is in the default constraints");
         Require(!OptimizationValidator.BuildDefaultConstraints(includeRootBendingProxy: false).Any(r => OptimizationRecords.IsStructuralProxy(r.Kind)), "and can be turned off");
+    }
+
+    /// <summary>Ruling 334 T3-4. The Estimator has no strips, so it judges no bending limit. With the default limit on, an Estimator run goes
+    /// ahead and its setup and result say the limit was not judged; no result reads "feasible" without that. A limit the designer stated
+    /// refuses the Estimator run by name, in the setup and in the engine (a definition read from a file), and still runs in VLM + strip.</summary>
+    private static void T_EstimatorBendingNotJudged()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        OptimizationDraftRequest Estimator(IReadOnlyList<OptimizationConstraintRow> rows) =>
+            Request(water, pts, rows, session) with { Tier = SweepRecords.TierEstimator, MaxEvaluations = 5 };
+        string statement = OptimizationCopy.BendingNotJudgedStatement;
+
+        var setup = OptimizationValidator.BuildPreview(session, method, Estimator(OptimizationValidator.BuildDefaultConstraints()));
+        Require(setup.CanQueue, $"the default bending limit lets an Estimator run go ahead: {setup.RefusalCode}");
+        Require(setup.TierEnvelopeNote.Contains(statement, StringComparison.Ordinal), $"and its setup says the limit is not judged: '{setup.TierEnvelopeNote}'");
+        var off = OptimizationValidator.BuildPreview(session, method, Estimator(OptimizationValidator.BuildDefaultConstraints(includeRootBendingProxy: false)));
+        Require(off.CanQueue && !off.TierEnvelopeNote.Contains(statement, StringComparison.Ordinal), "with the limit off there is nothing to state");
+        var vlm = VlmPreview(session, method, water, pts, OptimizationValidator.BuildDefaultConstraints(rootBendingStated: true));
+        Require(!vlm.TierEnvelopeNote.Contains(statement, StringComparison.Ordinal), "VLM + strip judges the limit, so it states nothing");
+
+        var stated = OptimizationValidator.BuildPreview(session, method, Estimator(OptimizationValidator.BuildDefaultConstraints(rootBendingStated: true)));
+        Require(!stated.CanQueue && stated.RefusalCode == OptimizationValidator.StructuralUnmodelledCode, $"a stated limit refuses the Estimator run by name: {stated.RefusalCode}");
+        Require(stated.RefusalMessage == OptimizationCopy.BendingNeedsStripsRefusal, "in words");
+        var changedDefault = OptimizationValidator.BuildDefaultConstraints().Select(r => OptimizationValidator.IsBendingRow(r) ? r with { Limit = 0.9 } : r).ToArray();
+        Require(OptimizationValidator.BuildPreview(session, method, Estimator(changedDefault)).RefusalCode == OptimizationValidator.StructuralUnmodelledCode,
+            "a default row whose limit the designer changed is a stated limit");
+        var (engineEval, _) = new OptimizationEngine(method).EvaluateVector(0, session.Snapshot().Source,
+            vlm.Definition! with { Tier = SweepRecords.TierEstimator }, vlm.Definition!.Variables.Select(v => v.BaselineValue).ToArray(), null, null, null);
+        Require(!engineEval.Feasible && engineEval.RefusalCode == OptimizationValidator.StructuralUnmodelledCode, $"the engine refuses it too: {engineEval.RefusalCode}");
+
+        var svc = new OptimizationService(session, method);
+        var queued = svc.Queue(setup, "T3-4");
+        var messages = new List<string>();
+        var outcome = svc.RunAsync(queued.Id, CancellationToken.None, new SyncProgress<OptimizationProgress>(p => messages.Add(p.Message))).GetAwaiter().GetResult();
+        Require(outcome.FeasibleCount > 0 && outcome.CandidateCount > 0, $"the Estimator run has feasible designs to state it on: {outcome.FeasibleCount} feasible, {outcome.CandidateCount} candidates");
+        Require(outcome.NotJudgedStatement == statement, "the result says the limit was not judged");
+        Require(messages.Count > 0 && messages.All(m => m.Contains(statement, StringComparison.Ordinal)), $"every progress line carries the statement: {messages.FirstOrDefault(m => !m.Contains(statement, StringComparison.Ordinal))}");
+        Require(outcome.Experiment.Candidates.All(c => c.ProvenanceSummary.Contains(statement, StringComparison.Ordinal)), "every candidate's provenance carries it");
+    }
+
+    /// <summary>Ruling 334, open line: the default new wing's lowest strip is at Re 69,737 at 6.5 m/s (README section 2). With Re 5e4 admitted,
+    /// every strip has section drag at both default points in the product's VLM + strip settings, so the starting wing is feasible and the
+    /// fast optimizer can rank designs against it. With Re 2e5 as the limit it was refused by name (OPT-SECTION-DRAG-MISSING).</summary>
+    private static void T_DefaultNewWingRanks()
+    {
+        using var session = new AuthoringSession();
+        session.Open(FoilSource.NewDefault(), Guid.NewGuid().ToString("D"), false);
+        var method = new ProductWingMethod();
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        Require(pts.Select(p => p.SpeedMetersPerSecond).SequenceEqual([6.5, 9.26]), "the default points are 6.5 and 9.26 m/s");
+        var preview = VlmPreview(session, method, water, pts, OptimizationValidator.BuildDefaultConstraints());
+        var (eval, _) = new OptimizationEngine(method).EvaluateVector(0, session.Snapshot().Source, preview.Definition!,
+            preview.Definition!.Variables.Select(v => v.BaselineValue).ToArray(), null, null, null);
+        Require(eval.Feasible && eval.ObjectiveScalar is not null,
+            $"the default new wing is feasible at its default points: {eval.RefusalCode} ({string.Join(", ", eval.PointMetrics.Select(p => $"{p.PointId} {p.RefusalCode}"))})");
     }
 
     /// <summary>FR-092. On a NACA 0012 wing, whose sections have a sourced maximum lift (NACA Report 586), a stall margin is judged on every

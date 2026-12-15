@@ -550,12 +550,14 @@ internal static class DxSectionTests
     {
         string Row(SectionStationResult s, SectionTierResult t, byte[]? source = null) => Cell(Build(t, s.Eta, source: source), "Polar", "Polar bracket:").Value;
         SectionStationResult at(double alpha, double re) => F.Other with { AlphaEffDeg = alpha, Reynolds = re, PanelUnderread = 0.02 };
-        string inside = "Inside the validated bracket (α −6° to 6°, Re 2 × 10⁵ to 10⁶, Ncrit 2, 4, 9, NACA 0012 family)";
-        foreach ((double a, double re) in new[] { (6.0, 5e5), (-6.0, 5e5), (3.0, 2e5), (3.0, 1e6) })
+        string inside = "Inside the validated bracket (α −6° to 6°, Re 5 × 10⁴ to 10⁶, Ncrit 2, 4, 9, NACA 0012 family)";
+        // Ruling 334: Re 5e4 to 2e5 is admitted by the 21 XFOIL polars, so 1.7e5 is inside and the lower edge is 5e4.
+        foreach ((double a, double re) in new[] { (6.0, 5e5), (-6.0, 5e5), (3.0, 2e5), (3.0, 1.7e5), (3.0, 5e4), (3.0, 1e6) })
             Equal(inside, Row(at(a, re), WithStation(F.Other, at(a, re))), $"inside at α {a}, Re {re}");
         Equal("Outside the validated bracket — α 7.50° is beyond ±6°. Computed, not validated.", Row(at(7.5, 5e5), WithStation(F.Other, at(7.5, 5e5))), "α axis");
         Equal("Outside the validated bracket — α 6.01° is beyond ±6°. Computed, not validated.", Row(at(6.01, 5e5), WithStation(F.Other, at(6.01, 5e5))), "α just past the edge");
-        Equal("Outside the validated bracket — Re 1.70 × 10⁵ is beyond 2 × 10⁵ to 10⁶. Computed, not validated.", Row(at(3, 1.7e5), WithStation(F.Other, at(3, 1.7e5))), "Re axis");
+        Equal("Outside the validated bracket — Re 4.00 × 10⁴ is beyond 5 × 10⁴ to 10⁶. Computed, not validated.", Row(at(3, 4e4), WithStation(F.Other, at(3, 4e4))), "Re axis");
+        Equal("Outside the validated bracket — Re 1.50 × 10⁶ is beyond 5 × 10⁴ to 10⁶. Computed, not validated.", Row(at(3, 1.5e6), WithStation(F.Other, at(3, 1.5e6))), "Re axis, above");
         string family = Row(F.Other, F.Tier, SectionSeamTests.ThicknessSource(_ => 0.06));
         Equal(Copy364Tail, family, "family axis (COPY-364, Ruling 119)");
         // the attached-flow envelope verdict stays beside it, unchanged
@@ -577,10 +579,10 @@ internal static class DxSectionTests
 
     private static void StripRe()
     {
-        Equal("Re_local 5.00 × 10⁵ inside 2.00 × 10⁵ to 1.00 × 10⁶",
+        Equal("Re_local 5.00 × 10⁵ inside 5.00 × 10⁴ to 1.00 × 10⁶",
             ProjectionTests.View(RunWith(s => s with { CdNcrit2 = new StripValue(0.01, null), CdNcrit4 = new StripValue(0.008, null) })).StripDetails[0].Rows.Single(r => r.Label == "Polar Re range").Value, "inside");
-        AnalysisViewModel outside = ProjectionTests.View(RunWith(s => s with { ReLocal = 1.7e5, CdNcrit2 = new StripValue(null, "ANA-POLAR-RE-OUTSIDE"), CdNcrit4 = new StripValue(null, "ANA-POLAR-RE-OUTSIDE") }));
-        Equal("Re_local 1.70 × 10⁵ outside the polar’s Re range 2.00 × 10⁵ to 1.00 × 10⁶ — cd not extrapolated", outside.StripDetails[0].Rows.Single(r => r.Label == "Polar Re range").Value, "outside");
+        AnalysisViewModel outside = ProjectionTests.View(RunWith(s => s with { ReLocal = 4e4, CdNcrit2 = new StripValue(null, "ANA-POLAR-RE-OUTSIDE"), CdNcrit4 = new StripValue(null, "ANA-POLAR-RE-OUTSIDE") }));
+        Equal("Re_local 4.00 × 10⁴ outside the polar’s Re range 5.00 × 10⁴ to 1.00 × 10⁶ — cd not extrapolated", outside.StripDetails[0].Rows.Single(r => r.Label == "Polar Re range").Value, "outside");
         Equal(true, outside.StripDetails[0].Rows.Single(r => r.Label == "cd (profile)").Value.StartsWith("Unavailable"), "cd is not extrapolated");
         var consistency = new PolarConsistencyResult(0.9, [new PolarConsistencyStrip(F.Gov.Eta, 1.0, 0.034, "ANA-POLAR-CONSISTENCY-JUDGED")]);
         ResultRow delta = Cell(Build(F.Tier with { PolarConsistency = consistency }), "Polar", "Δ vs lattice Cl_local");
