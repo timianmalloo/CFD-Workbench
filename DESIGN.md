@@ -1298,6 +1298,16 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-1180 | More washout lowers the load on the outer wing. — proposed — T4, 2026-12-15 (a flow hotspot pin outboard of span 0.6; the reason after its detail, beside the staged `/edit washout -0.6deg`; `FlowArtifactExtractor.SuggestedEdit`) |
 | COPY-1181 | A thinner section eases the pressure rise toward the trailing edge. — proposed — T4, 2026-12-15 (an inboard wall-shear reversal behind mid-chord; staged `/edit tc -0.5%`; `FlowArtifactExtractor.SuggestedEdit`) |
 | COPY-1182 | A thicker section has a rounder nose, which lowers the suction peak there. — proposed — T4, 2026-12-15 (an inboard suction peak, or a reversal ahead of mid-chord; staged `/edit tc +0.5%`; `FlowArtifactExtractor.SuggestedEdit`) |
+| COPY-1183 | Live, in progress — proposed — T4, 2026-12-15 (the live run curves' status while a solve runs, until the run's converged label exists, which needs the mesh gate and the convergence check; `StudioFlowCharts.LiveLabel`, `StudioLiveCurvesView`) |
+| COPY-1184 | The run ended without meeting its convergence check, so these curves are its last values, not a result. — proposed — T4, 2026-12-15 (the live curves' status after an unconverged run; `StudioFlowCharts.EndedLabel`) |
+| COPY-1185 | Waiting for the solver's first iteration. — proposed — T4, 2026-12-15 (under the live curves' status before the residual or force files exist; `StudioFlowCharts.LiveCurves`) |
+| COPY-1186 | CFD, suction side — proposed — T4, 2026-12-15 (series name in the section pressure plot at the slice; `StudioFlowCharts.CfdUpper`) |
+| COPY-1187 | CFD, pressure side — proposed — T4, 2026-12-15 (series name; `StudioFlowCharts.CfdLower`) |
+| COPY-1188 | Local, suction side — proposed — T4, 2026-12-15 (series name; `StudioFlowCharts.LocalUpper`) |
+| COPY-1189 | Local, pressure side — proposed — T4, 2026-12-15 (series name; `StudioFlowCharts.LocalLower`) |
+| COPY-1190 | CFD is the solved wall pressure at the slice. Local is the panel method at the same station: no boundary layer, at the angle the lattice gives that station. — proposed — T4, 2026-12-15 (legend under the section pressure plot; `StudioFlowCharts.SectionCp`, `StudioSectionCpPlotView`) |
+| COPY-1191 | The local curve could not be computed for this wing. — proposed — T4, 2026-12-15 (appended to COPY-1190 when the local section solve refuses and gives no reason; `StudioFlowCharts.SectionCp`) |
+| COPY-1192 | Pressure at span `<η>` — proposed — T4, 2026-12-15 (title of the section pressure plot, η to two decimals; `StudioFlowCharts.SectionCp`) |
 
 <!-- COPY-440 to COPY-457 are the ids Ruling 160 reserved for the Windows save-picker dialogs (`docs/mockups/w2-save-picker.md`). W-2 B2 built S2 (440, 442, 445), S3 (441, 443, 445; Ruling 253), the fail-closed dialog (454, 457) and the silent default folder `%USERPROFILE%\CFD Workbench`; 444, 446 to 449 and 455 stay reserved for the Clear unfinished save flow (Ruling 253); 450 to 453 and 456 are the picker-status lines, which are not built. Ruling 253 W2-Q2 adds a Windows save-refusal sentence later, on the next free id after the A3 build; COPY-31W is known to be false on Windows until then. -->
 

@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
+using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.Studio;
@@ -46,6 +47,89 @@ public static class StudioViewportTests
         DesktopChecks.Check("StudioCopy_AllPublicStrings_PassLab01Fr020WindowsOnlyAndRuling329D1Disclosures", CheckStudioCopyHygiene);
         DesktopChecks.Check("StudioViewport_ZeroDeclaredEvents_EventSubscriberGuardCompliant", CheckZeroDeclaredEvents);
         DesktopChecks.Check("StudioViewport_CandidateSurface_RendersShaded3DWingAndSliceContourWithoutFlowBundle", CheckCandidateSurfaceHeadlessRender);
+        DesktopChecks.Check("StudioLiveCurves_StubbedLogTailDrivesCurves_LiveInProgressUntilTheGatePasses", CheckLiveCurvesFromStubbedLogTail);
+    }
+
+    /// <summary>
+    /// Item 15 (US-6): a stubbed log tail (the solver's solverInfo.dat and coefficient.dat, appended while a writer holds them open,
+    /// the last row half written) drives the live curves through the real 1 Hz streamer. Every frame reads "Live, in progress", even
+    /// once the residuals are far below the convergence criteria: only the run's converged label, which exists only when the mesh
+    /// gate and the convergence check have both passed, ends it. A run that ends without it says so.
+    /// </summary>
+    private static void CheckLiveCurvesFromStubbedLogTail()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "cfdw-live-curves-" + Guid.NewGuid().ToString("N"));
+        string infoPath = Path.Combine(dir, "postProcessing", "solverInfo", "0", "solverInfo.dat");
+        string coeffPath = Path.Combine(dir, "postProcessing", "forceCoeffs", "0", "coefficient.dat");
+        Directory.CreateDirectory(Path.GetDirectoryName(infoPath)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(coeffPath)!);
+        try
+        {
+            using var info = new StreamWriter(new FileStream(infoPath, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete));
+            using var coeff = new StreamWriter(new FileStream(coeffPath, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete));
+            info.Write("# Solver information\n# Time U_solver Ux_initial Ux_final Ux_iters Uy_initial Uy_final Uy_iters Uz_initial Uz_final Uz_iters p_solver p_initial p_final p_iters nuTilda_solver nuTilda_initial nuTilda_final nuTilda_iters\n");
+            coeff.Write("# Force coefficients\n# Time Cd Cd(f) Cd(r) Cl Cl(f) Cl(r) CmPitch\n");
+            int written = 0;
+            void Append(int to, bool halfRow)
+            {
+                for (int it = written + 1; it <= to; it++)
+                {
+                    double r = Math.Pow(10, -7.0 * it / 300.0);
+                    string F(double v) => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+                    info.Write($"{it} smoothSolver {F(r)} {F(r * 0.01)} 2 {F(2 * r)} {F(r * 0.02)} 2 {F(0.5 * r)} {F(r * 0.005)} 2 GAMG {F(3 * r)} {F(r * 0.03)} 5 smoothSolver {F(0.7 * r)} {F(r * 0.007)} 2\n");
+                    coeff.Write($"{it} {F(0.012 + 0.01 * Math.Exp(-it / 40.0))} 0 0 {F(0.19 - 0.1 * Math.Exp(-it / 40.0))} 0 0 -0.01\n");
+                }
+                written = to;
+                if (halfRow) { info.Write($"{to + 1} smoothSolver 1.2"); coeff.Write($"{to + 1} 0.0"); }
+                info.Flush();
+                coeff.Flush();
+            }
+
+            var view = new StudioLiveCurvesView { Width = 360 };
+            if (view.StatusText != StudioFlowCharts.LiveLabel) throw new Exception($"Before the first frame the status reads '{view.StatusText}'.");
+            var streamer = new StudioInSituStreamer(new StudioStreamOptions(dir));
+            int[] steps = [20, 120, 300];
+            foreach (int step in steps)
+            {
+                Append(step, halfRow: step != steps[^1]);
+                view.ApplyFrame(streamer.Poll());
+                if (view.StatusText != StudioFlowCharts.LiveLabel)
+                    throw new Exception($"At iteration {step} the status reads '{view.StatusText}', not '{StudioFlowCharts.LiveLabel}'.");
+                var series = view.Series;
+                if (series.Cl is null || series.Cd is null || series.Cl.Iterations[^1] != step || series.Cd.Iterations[^1] != step)
+                    throw new Exception($"At iteration {step} the Cl and Cd curves end at {series.Cl?.Iterations[^1]} and {series.Cd?.Iterations[^1]} (a half-written row is not read).");
+                var names = series.Residuals.Select(l => l.Name).ToArray();
+                if (!names.SequenceEqual(["U", "p", "nuTilda"]))
+                    throw new Exception("Residual curves are [" + string.Join(", ", names) + "], expected U (its components as one), p and nuTilda.");
+                var u = series.Residuals[0];
+                double expectedU = 2 * Math.Pow(10, -7.0 * u.Iterations[^1] / 300.0);
+                if (Math.Abs(u.Values[^1] - expectedU) > 1e-12 * Math.Max(1, expectedU) || u.Iterations[^1] != step)
+                    throw new Exception($"The U residual is not the largest component at iteration {step}: {u.Values[^1]} vs {expectedU}.");
+                if (series.Cl.Iterations.Count > FlowRunSeries.MaxPoints + 1) throw new Exception("The Cl curve is not thinned.");
+
+                view.Measure(new Size(360, 600));
+                view.Arrange(new Rect(0, 0, 360, 600));
+                using var rtb = new RenderTargetBitmap(new PixelSize(360, 600), new Vector(96, 96));
+                rtb.Render(view);
+                if (view.Charts.Any(c => c.Drawn.Plots != 1 || c.Drawn.Points < 2))
+                    throw new Exception("A live chart drew nothing: " + string.Join(", ", view.Charts.Select(c => $"{c.Name} {c.Drawn}")));
+            }
+            // Residuals are now 1e-7 relative, far below any criterion: still live, because the gate has not been read.
+            if (view.Series.Residuals.Any(l => l.Values[^1] > 1e-5)) throw new Exception("The stub did not reach small residuals.");
+
+            view.Complete(null);
+            if (view.StatusText != StudioFlowCharts.EndedLabel) throw new Exception($"A run that ended unconverged reads '{view.StatusText}'.");
+            view.Reset();
+            if (view.StatusText != StudioFlowCharts.LiveLabel || view.Series.Cl is not null) throw new Exception("Reset does not start a new live run.");
+            const string converged = "Converged: residuals <= 1.0e-05 · outputs complete · single mesh";
+            view.Complete(converged);
+            if (view.StatusText != converged || view.Models.Any(m => m.Label != converged))
+                throw new Exception($"After the gate passed the status reads '{view.StatusText}'.");
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+        }
     }
 
     private static void CheckCameraPresets()

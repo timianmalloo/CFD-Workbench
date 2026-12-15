@@ -57,7 +57,25 @@ public sealed record FlowRunTelemetry(
     double? ClSlopePerIteration,
     double? YPlusMin,
     double? YPlusMax,
-    double? YPlusMean);
+    double? YPlusMean)
+{
+    /// <summary>The history behind the live curves: the residuals and Cl, Cd by iteration, as written so far.</summary>
+    public FlowRunSeries Series { get; init; } = FlowRunSeries.Empty;
+}
+
+/// <summary>One curve of the run monitor: a value by iteration, thinned to at most <see cref="FlowRunSeries.MaxPoints"/> points (the last row is always kept).</summary>
+public sealed record FlowSeriesLine(string Name, IReadOnlyList<double> Iterations, IReadOnlyList<double> Values);
+
+/// <summary>
+/// The live curves' data, read from the files the solver is writing: the initial residual of each equation (the three velocity
+/// components as one line, their largest) and the force coefficients. Empty, never estimated, while a file is not written yet.
+/// </summary>
+public sealed record FlowRunSeries(IReadOnlyList<FlowSeriesLine> Residuals, FlowSeriesLine? Cl, FlowSeriesLine? Cd)
+{
+    public const int MaxPoints = 400;
+
+    public static readonly FlowRunSeries Empty = new([], null, null);
+}
 
 /// <summary>
 /// ParaView-free OpenFOAM output extractor (ADR-0016): reads <c>postProcessing/wingSurface</c>, <c>wingYPlus</c>,
@@ -228,6 +246,8 @@ public static class FlowArtifactExtractor
         int window = Math.Max(1, windowIterations);
         int iteration = 0;
         double? cl = null, cd = null, clBand = null, cdBand = null, clSlope = null;
+        FlowSeriesLine? clLine = null, cdLine = null;
+        var residualLines = new List<FlowSeriesLine>();
         string? coeffPath = LatestFile(caseDirectory, "forceCoeffs", "coefficient.dat") ?? LatestFile(caseDirectory, "forceCoeffs", "forceCoeffs.dat");
         if (coeffPath is not null)
         {
@@ -246,6 +266,8 @@ public static class FlowArtifactExtractor
                 clBand = (clWindow.Max() - clWindow.Min()) / 2;
                 cdBand = (cdWindow.Max() - cdWindow.Min()) / 2;
                 clSlope = Slope(time.Skip(from).ToArray(), clWindow);
+                clLine = Thinned("Cl", time, clColumn);
+                cdLine = Thinned("Cd", time, cdColumn);
             }
         }
 
@@ -262,6 +284,7 @@ public static class FlowArtifactExtractor
                 latest[equation] = values[^1];
                 if (values[0] > 0 && values[^1] > 0) drops[equation] = Math.Log10(values[0] / values[^1]);
             }
+            residualLines = ResidualLines(table);
         }
 
         double? yMin = null, yMax = null, yMean = null;
@@ -275,7 +298,40 @@ public static class FlowArtifactExtractor
         }
 
         string? surfaceTime = LatestTimeDirectoryWith(caseDirectory, "wingSurface", "*.raw") is { } dir ? Path.GetFileName(dir) : null;
-        return new FlowRunTelemetry(surfaceTime, iteration, drops, latest, cl, cd, clBand, cdBand, clSlope, yMin, yMax, yMean);
+        return new FlowRunTelemetry(surfaceTime, iteration, drops, latest, cl, cd, clBand, cdBand, clSlope, yMin, yMax, yMean)
+        {
+            Series = new FlowRunSeries(residualLines, clLine, cdLine),
+        };
+    }
+
+    /// <summary>One residual line per equation; a vector's components (Ux, Uy, Uz) are one line, their largest at each iteration.</summary>
+    private static List<FlowSeriesLine> ResidualLines(RawTable table)
+    {
+        var time = table.Column("Time");
+        var lines = new List<FlowSeriesLine>();
+        if (time.Count == 0) return lines;
+        var equations = table.Columns.Where(c => c.EndsWith("_initial", StringComparison.Ordinal)).Select(c => c[..^"_initial".Length]).ToList();
+        bool IsComponent(string name) => name.Length > 1 && "xyz".Contains(name[^1]) && equations.Contains(name[..^1] + "x") && equations.Contains(name[..^1] + "y");
+        foreach (var group in equations.GroupBy(e => IsComponent(e) ? e[..^1] : e))
+        {
+            var columns = group.Select(e => table.Column(e + "_initial")).Where(c => c.Count == time.Count).ToList();
+            if (columns.Count == 0) continue;
+            var values = new List<double>(time.Count);
+            for (int i = 0; i < time.Count; i++) values.Add(columns.Max(c => c[i]));
+            lines.Add(Thinned(group.Key, time, values));
+        }
+        return lines;
+    }
+
+    /// <summary>Every k-th row so a line has at most <see cref="FlowRunSeries.MaxPoints"/> points, and always the last row.</summary>
+    private static FlowSeriesLine Thinned(string name, IReadOnlyList<double> x, IReadOnlyList<double> y)
+    {
+        int stride = Math.Max(1, (int)Math.Ceiling(x.Count / (double)FlowRunSeries.MaxPoints));
+        var xs = new List<double>();
+        var ys = new List<double>();
+        for (int i = 0; i < x.Count; i += stride) { xs.Add(x[i]); ys.Add(y[i]); }
+        if (xs[^1] != x[^1]) { xs.Add(x[^1]); ys.Add(y[^1]); }
+        return new FlowSeriesLine(name, xs, ys);
     }
 
     // ---------------------------------------------------------------- sealing
