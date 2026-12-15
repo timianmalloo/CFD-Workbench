@@ -19574,6 +19574,41 @@ window.DOCS_INDEX = {
       "sourceSha256": "a305c72664c6ef47315979d738c382c27278a2f8be56e50ebaaebc0248fd1a76"
     },
     {
+      "id": "proof-fr091-section-range",
+      "path": "docs/proof/fr091-section-range/README.md",
+      "title": "FR-091 and FR-092: the section-drag reference, the maximum-lift source and the tolerance, named before any comparison",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t3-fast-optimizer",
+      "phase": "CLI and solver end-to-end, wave 1 (Ruling 333, track T3)",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "Written before any comparison (Ruling 333 change 5). The Re 2e5 to 1e6 limit on section drag is the product's guard, not the surrogate's. Below 2e5 the reference is XFOIL 6.99 polars for NACA 0012 published by airfoiltools.com (Ncrit 5 and 9), first checked against this repo's own XFOIL polars. The tolerance is unchanged: |dCl| <= 0.02 and |d ln Cd| <= 0.03 at every point. Above 1e6 no 2D reference exists here, so that range stays refused and a run is specified for T5. The maximum lift is NACA Report 586, Table I, for NACA 0012 only, with SAND80-2114 as the second tunnel.",
+      "tags": [
+        "fr091",
+        "fr092",
+        "neuralfoil",
+        "xfoil",
+        "section-drag",
+        "reynolds-number",
+        "maximum-lift",
+        "stall-margin",
+        "optimizer"
+      ],
+      "links": [
+        {
+          "to": "proof-spike-ana-1",
+          "rel": "depends-on"
+        },
+        {
+          "to": "coordination-cli-solver-e2e",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "79d5f9bd77fadc1dade00b53c300dc66ba36c755a5bc6279e850c28e31311b3f"
+    },
+    {
       "id": "proof-frz-red-first",
       "path": "docs/proof/frz/red-first.md",
       "title": "FRZ red-first - frozen-paths registry and the Python recovery suite in the ring",
@@ -30615,5 +30650,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "c7a0ab02cd5697a58e2799ba33957120ff78c777951af881fc0f2d02bfa8e0f8"
+  "graphSha256": "db8aacb0345a3c37cf1564449a8369eb22f0f65e8d62c8a1ce956081a3728ab5"
 };
