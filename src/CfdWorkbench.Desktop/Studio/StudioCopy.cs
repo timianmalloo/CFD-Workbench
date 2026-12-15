@@ -104,12 +104,18 @@ public static class StudioCopy
     public const string NoDataLegendLabel = "No data";
     public const string YPlusBandsLegend = "y+ bands: <1 | 1\u20135 | 5\u201330 | 30\u2013300 | >300";
 
+    // A verdict's next action is staged, never run (US-8a)
+    public const string VerdictActionStage = "Use"; // COPY-1106
+    public const string VerdictActionStageTip = "Puts the command in the command line. Press Enter to run it."; // COPY-1107
+    public static string VerdictActionStageName(string command) => $"Put {command} in the command line"; // COPY-1108
+
     // What /solve confirm runs (DESIGN.md section 14, COPY-STU-SOLVE-*)
     public const string SolveAlreadyRunning = "A simulation is already running. Type /solve stop to cancel it first.";
     public const string SolveRunningElsewhere = "A simulation started in the Run area is still running. Stop it there, or wait for it to end.";
     public const string SolveStopping = "Stopping the simulation…";
     public const string SolveNothingToStop = "No simulation is running.";
     public const string SolveSeeRunArea = "The Run area shows why.";
+    public const string SolveFoilChanged = "Another foil was opened while the setup was being confirmed. Nothing was started."; // COPY-1109
 
     public static string SolvePoint(StudioSolvePlan plan, int index)
     {

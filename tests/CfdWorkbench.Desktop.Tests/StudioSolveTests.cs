@@ -3,6 +3,7 @@ using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.CfdRun;
@@ -34,6 +35,8 @@ internal static class StudioSolveTests
         DesktopChecks.Check("StudioSolve_StopAllRuns_EndsThePlan", CheckStopAllRuns);
         DesktopChecks.Check("StudioSolve_HarnessDefault_NeverThisComputersSolver", CheckHarnessDefault);
         DesktopChecks.Check("StudioSolve_28Knots_RefusedByName_ExperimentFlagShowsCallOutBeforeConfirm", CheckSpeedPolicy);
+        DesktopChecks.Check("StudioVerdict_NextAction_StagesTheCommand_RunsNothing_SolveSaysTwoHoursAPoint", CheckVerdictStages);
+        DesktopChecks.Check("StudioSolve_HeldLoadPlan_MadeOffTheWindowThread", CheckPlanOffTheWindowThread);
         if (string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_STUDIO"), "1", StringComparison.Ordinal) && OperatingSystem.IsWindows())
             DesktopChecks.Check("StudioSolve_LiveWing_StopThenConverge", CheckLive);
         else if (DesktopChecks.FirstPartOrWhole)   // --studio-desktop runs in parts: the SKIP is printed once across them
@@ -180,19 +183,68 @@ internal static class StudioSolveTests
         string said = Wait(studio.ExecuteCommandAsync("28 kn at 3 degrees, 45 cm deep, salt water at 15 C, as an experiment")).ReceiptLine;
         Require(said.Contains("28 knots", StringComparison.Ordinal) && studio.ActiveSimReqStep is { Ready: false }, "28 knots is refused by name: " + said);
         Require(studio.CommandInput.Text == "/solve --experiment", "the flag is staged in the command line: " + studio.CommandInput.Text);
-        Require(!studio.ConfirmSimReqSetup().Succeeded && factory.CreateCalls == 0, "words do not set it: nothing starts");
+        Require(!Wait(studio.ConfirmSimReqSetupAsync()).Succeeded && factory.CreateCalls == 0, "words do not set it: nothing starts");
 
         said = Wait(studio.ExecuteCommandAsync(studio.CommandInput.Text)).ReceiptLine;
         var card = studio.FindControl<StackPanel>("Stage2DefaultsPanel")!.Children.OfType<TextBlock>().Select(t => t.Text ?? "");
         Require(studio.ActiveSimReqStep is { Ready: true } && said.Contains("25.5 knots", StringComparison.Ordinal), "the typed flag keeps the answers and says the call-out: " + said);
         Require(card.Any(t => t.Contains("25.5 knots", StringComparison.Ordinal)), "the setup card shows it before the confirm");
         Require(factory.CreateCalls == 0, "and nothing has started yet");
-        var confirm = studio.ConfirmSimReqSetup();
+        var confirm = Wait(studio.ConfirmSimReqSetupAsync());
         Require(confirm.Succeeded && confirm.ReceiptLine.Contains("28 knots at 3.0°", StringComparison.Ordinal) && confirm.ReceiptLine.Contains("25.5 knots", StringComparison.Ordinal),
             "confirmed, it runs 28 knots and says the call-out again: " + confirm.ReceiptLine);
         pump(() => solver.Entered.Task.IsCompleted);
         Wait(studio.ExecuteCommandAsync("/solve stop"));
         pump(() => studio.ActiveSolve.IsCompleted);
+    });
+
+    /// <summary>FR-089: a held load finds its angle with the lattice, about a second a point. The confirm returns to the window before the
+    /// plan is made, and a second confirm meanwhile is refused as busy.</summary>
+    private static void CheckPlanOffTheWindowThread() => With((controller, studio, pump, _) =>
+    {
+        var solver = new GatedStagingSubstrate();
+        var factory = new StubSubstrateFactory(solver);
+        controller.CfdSubstrateFactory = factory;
+        Require(Wait(studio.ExecuteCommandAsync("/solve --points 2")).Succeeded, "the setup opens");
+        Wait(studio.ExecuteCommandAsync("15 and 20 kn holding 90 kg, 45 cm deep, salt water at 15 C"));
+        Require(studio.ActiveSimReqStep is { Ready: true }, "two held-load points are set up: " + studio.ActiveSimReqStep?.NextQuestion);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var confirming = studio.ConfirmSimReqSetupAsync();
+        long returnedMs = clock.ElapsedMilliseconds;
+        Require(!confirming.IsCompleted, $"the confirm returned to the window before its plan was made ({returnedMs} ms)");
+        Require(Wait(studio.ConfirmSimReqSetupAsync()).ReceiptLine == StudioCopy.SolveAlreadyRunning, "a second confirm meanwhile is refused");
+        var confirmed = Wait(confirming);
+        Console.WriteLine($"MARGIN StudioSolve_HeldLoadPlan returned_ms={returnedMs} planned_ms={clock.ElapsedMilliseconds}");
+        Require(confirmed.Succeeded && factory.CreateCalls == 1, "then the run starts: " + confirmed.ReceiptLine);
+        pump(() => solver.Entered.Task.IsCompleted);
+        Wait(studio.ExecuteCommandAsync("/solve stop"));
+        pump(() => studio.ActiveSolve.IsCompleted);
+    });
+
+    /// <summary>Item 11 (US-8a): a verdict's next action puts its command in the command line and runs nothing; the solve's says how long a point takes.</summary>
+    private static void CheckVerdictStages() => With((controller, studio, pump, _) =>
+    {
+        var panel = studio.FindControl<StackPanel>("VerdictActionsPanel")!;
+        studio.SetRightSurface(StudioRightSurface.Verdict);
+        pump(() => panel.Children.Count > 0);
+        var solveRow = panel.Children.OfType<Border>().FirstOrDefault(b => b.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text == "/solve"));
+        Require(solveRow is not null, "the verdict offers a solve");
+        string rowText = string.Join(" ", solveRow!.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+        Require(rowText.Contains("about two hours a point", StringComparison.Ordinal) && !rowText.Contains("several minutes", StringComparison.Ordinal),
+            "the solve says how long it takes: " + rowText);
+        foreach (var row in panel.Children.OfType<Border>().ToArray())
+        {
+            string command = row.GetLogicalDescendants().OfType<TextBlock>().First(t => t.Text?.StartsWith('/') == true).Text!;
+            string hash = controller.ActiveSession.Snapshot().SurfaceHash;
+            int lines = studio.StreamEntries.Count;
+            var ux = studio.UxState;
+            studio.CommandInput.Text = "";
+            row.GetLogicalDescendants().OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // settle-only: staging is synchronous in the handler
+            Dispatcher.UIThread.RunJobs();
+            Require(studio.CommandInput.Text == command, $"{command} is staged in the command line: '{studio.CommandInput.Text}'");
+            Require(controller.ActiveSession.Snapshot().SurfaceHash == hash && studio.StreamEntries.Count == lines && studio.UxState == ux && studio.ActiveSimReqStep is null,
+                command + " did not run");
+        }
     });
 
     private static void CheckFailed() => With((controller, studio, pump, _) =>
@@ -327,7 +379,7 @@ internal static class StudioSolveTests
         Require(opened.Succeeded, opened.ReceiptLine);
         Wait(studio.ExecuteCommandAsync(answer));
         Require(studio.ActiveSimReqStep is { Ready: true }, "the answer settles the setup: " + studio.ActiveSimReqStep?.NextQuestion);
-        return studio.ConfirmSimReqSetup();
+        return Wait(studio.ConfirmSimReqSetupAsync());
     }
 
     private static StudioProofStatus? Gate(StudioWorkspaceView studio, string id) => studio.LatestProofState?.Gates.Single(g => g.GateId == id).Status;

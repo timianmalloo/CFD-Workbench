@@ -501,7 +501,7 @@ public static class StudioDesktopTests
 
                 // Without a solver the confirmed setup stays confirmed (P3 = Met), the answer says why nothing runs, and Studio is not Running.
                 controller.CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing);
-                var confirmOk = studio.ConfirmSimReqSetup();
+                var confirmOk = Wait(studio.ConfirmSimReqSetupAsync());
                 if (confirmOk.Succeeded || confirmOk.RefusalCode != "STU-SOLVER-UNAVAILABLE" || !confirmOk.ReceiptLine.Contains("Solver setup", StringComparison.Ordinal))
                     throw new InvalidOperationException($"A confirm without a solver must say what to do: {confirmOk.ReceiptLine}");
                 if (studio.UxState == StudioUxState.Running)
@@ -514,7 +514,7 @@ public static class StudioDesktopTests
                 var driftEdit = Wait(studio.ExecuteCommandAsync("/edit washout -0.5deg"));
                 if (!driftEdit.Succeeded)
                     throw new InvalidOperationException($"Drift edit failed: {driftEdit.ReceiptLine}");
-                var confirmStale = studio.ConfirmSimReqSetup();
+                var confirmStale = Wait(studio.ConfirmSimReqSetupAsync());
                 if (confirmStale.Succeeded)
                     throw new InvalidOperationException("ConfirmSimReqSetup must refuse stale SimReq after geometry moved.");
                 var p3AfterStale = studio.LatestProofState?.Gates.Single(g => g.GateId == StudioProofGateIds.P3);

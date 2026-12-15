@@ -615,7 +615,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         {
             string briefText = batchCommands[0];
             if (UxState == StudioUxState.CfdGrilling)
-                return HandleStage2Answer(briefText, sw);
+                return await HandleStage2AnswerAsync(briefText, sw);
             if (UxState == StudioUxState.Grilling)
                 return await HandleStage1CustomAnswerAsync(briefText, sw);
             if (activeEditGrill is not null)
@@ -816,7 +816,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             return await ExecuteExplainSlashCommandAsync(explainCmd, text, sw);
 
         if (parsed.Command is StudioSlashCommand.Solve { Action: "confirm" })
-            return ConfirmSimReqSetup();   // it writes its own receipt
+            return await ConfirmSimReqSetupAsync();   // it writes its own receipt
 
         StudioCommandOutcome result = parsed.Command switch
         {
@@ -2636,11 +2636,11 @@ public sealed partial class StudioWorkspaceView : UserControl
         return outcome;
     }
 
-    private StudioCommandOutcome HandleStage2Answer(string text, Stopwatch sw)
+    private async Task<StudioCommandOutcome> HandleStage2AnswerAsync(string text, Stopwatch sw)
     {
         string trimmed = text.Trim().ToLowerInvariant();
         if (trimmed is "y" or "yes" && activeSimReqStep?.Ready == true)
-            return ConfirmSimReqSetup();
+            return await ConfirmSimReqSetupAsync();
 
         if (trimmed is "n" or "no")
         {
@@ -3138,7 +3138,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         {
             if (TryRejectWhileStudioBusy(out _))
                 return;
-            _ = ConfirmSimReqSetup();
+            _ = ConfirmSimReqSetupAsync();
         };
 
         EditGrillCancelButton.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync("cancel");
@@ -3921,26 +3921,33 @@ public sealed partial class StudioWorkspaceView : UserControl
     /// confirmed (P3), and the points then solve one after another (<see cref="SolvePlanAsync"/>). Without a solver the setup stays
     /// confirmed and the answer says what to do; nothing here claims a run that did not start.
     /// </summary>
-    public StudioCommandOutcome ConfirmSimReqSetup()
+    public async Task<StudioCommandOutcome> ConfirmSimReqSetupAsync()
     {
-        if (IsSolveRunning || controller is { CfdRunInProgress: true })
-            return FailSimReqConfirm(IsSolveRunning ? StudioCopy.SolveAlreadyRunning : StudioCopy.SolveRunningElsewhere, "STU-SOLVE-BUSY");
+        if (IsSolveRunning || confirmingSolve || controller is { CfdRunInProgress: true })
+            return FailSimReqConfirm(IsSolveRunning || confirmingSolve ? StudioCopy.SolveAlreadyRunning : StudioCopy.SolveRunningElsewhere, "STU-SOLVE-BUSY");
         if (controller?.Inspection is null)
             return FailSimReqConfirm("Open or seed a foil before confirming simulation setup.", "DOC-EMPTY");
         if (activeSimReqStep?.Document is not { } doc)
             return FailSimReqConfirm("Complete simulation setup questions before confirming.", "STU-SIMREQ-INCOMPLETE");
 
         var sw = Stopwatch.StartNew();
+        var open = controller.ActiveSession;
+        bool experiment = activeSimReqStep.Draft.Experiment;
         StudioSolvePlan plan;
         CfdSubstrateChoice choice;
+        confirmingSolve = true;
         try
         {
-            plan = StudioSolvePlan.From(controller.ActiveSession, doc, activeSimReqStep.Draft.Experiment);
+            // FR-089: a held load finds its angle with the lattice, about a second per point, so the plan is made off the window's thread.
+            plan = await Task.Run(() => StudioSolvePlan.From(open, doc, experiment));
+            if (!ReferenceEquals(open, controller.ActiveSession))
+                return FailSimReqConfirm(StudioCopy.SolveFoilChanged, StudioSolvePlan.ChangedCode);
             PersistSimReqVersion(doc, confirmed: true);
             choice = controller.CfdSubstrateFactory.Create();
         }
         catch (ContractError ex) { return FailSimReqConfirm(ex.Reason ?? ex.Message, ex.Code); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return FailSimReqConfirm(ex.Message, "STU-SOLVE-START"); }
+        finally { confirmingSolve = false; }
         if (!choice.Qualified)
         {
             SetUxState(StateAfterRun());
@@ -3961,6 +3968,9 @@ public sealed partial class StudioWorkspaceView : UserControl
     }
 
     private CancellationTokenSource? solveCts;
+
+    /// <summary>A confirm is making its plan off the window's thread: a second confirm meanwhile is refused as busy.</summary>
+    private bool confirmingSolve;
 
     /// <summary>A run this Studio started has not ended.</summary>
     public bool IsSolveRunning => solveCts is not null;
@@ -4557,18 +4567,20 @@ public sealed partial class StudioWorkspaceView : UserControl
             Grid.SetColumn(details, 0);
             grid.Children.Add(details);
 
+            // US-8a: a next action is staged in the command line to read, change and run; the verdict runs nothing itself.
             var applyBtn = new Button
             {
-                Content = "Apply",
+                Content = StudioCopy.VerdictActionStage,
                 Classes = { "primary" },
                 VerticalAlignment = VerticalAlignment.Center
             };
+            ToolTip.SetTip(applyBtn, StudioCopy.VerdictActionStageTip);
             applyBtn.Bind(Button.MinHeightProperty, this.GetResourceObservable("CompactTargetSize"));
             applyBtn.Bind(Button.PaddingProperty, this.GetResourceObservable("ModeBarButtonPadding"));
             applyBtn.Bind(Button.MarginProperty, this.GetResourceObservable("StatusActionGap"));
-            AutomationProperties.SetName(applyBtn, $"Apply {action.Command}");
+            AutomationProperties.SetName(applyBtn, StudioCopy.VerdictActionStageName(action.Command));
             string cmd = action.Command;
-            applyBtn.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync(cmd);
+            applyBtn.Click += (_, _) => StageCommand(cmd);
             Grid.SetColumn(applyBtn, 1);
             grid.Children.Add(applyBtn);
 

@@ -46,6 +46,7 @@ public static class NotebookDesktopTests
         DesktopChecks.Check("T_NB_08_Copy924To934_VerbatimAndZeroLab01", CheckCopy924To934);
         DesktopChecks.Check("T_NB_08_SevenStates_AcrossLightDarkHighContrast_AndCadHandoffGate", CheckSevenStatesAndThemes);
         DesktopChecks.Check("T_NB_08_FiveArtifactTabs_ArrowKeys_ReuseControls_CompareAndTableTwin", CheckFiveArtifactTabs);
+        DesktopChecks.Check("T_NB_FR089_SpanwiseLoading_SolvedOffTheWindowThread", CheckLoadingOffTheWindowThread);
         DesktopChecks.Check("T_NB_08_GrillMe_SerialSingleCard_AnswerAndReopenMarksStale", CheckGrillMeAndReopenStale);
         DesktopChecks.Check("T_NB_08_ConsentPreviewDialog_EffectiveModelId_And_ExtractProvenance", CheckConsentPreviewEffectiveModelAndProvenance);
         DesktopChecks.Check("T_NB_08_SettingsDialog_OptionalFastModelId_SecretScreen_And_DynamicEvalCount", CheckSettingsDialogFastModelAndEval);
@@ -191,6 +192,41 @@ public static class NotebookDesktopTests
         }
     }
 
+    /// <summary>FR-089: the spanwise loading's lattice solve (about a second) is not on the window's thread. Right after the candidate is
+    /// bound, before the window has run again, the chart is still empty; it fills when the solve ends.</summary>
+    private static void CheckLoadingOffTheWindowThread()
+    {
+        var view = new NotebookWorkspaceView();
+        var window = new Window { Content = view, Width = 1280, Height = 820 };
+        try
+        {
+            window.Show();
+            var loadChart = Need<CfdWorkbench.Desktop.Analysis.LoadingChart>(view, "NotebookLoadingChart");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            view.ApplyPreviewState(NotebookWorkspaceState.Iterated);
+            long bindMs = clock.ElapsedMilliseconds;
+            Require(loadChart.Points.Count == 0, $"the bind returned before the solve: {loadChart.Points.Count} points already, {bindMs} ms");
+            int expected = new ProductWingMethod().Settings.NSpanPerHalf;
+            PumpUntil(() => loadChart.Points.Count == expected, "the solve's points arrive");
+            Console.WriteLine($"MARGIN T_NB_FR089 bind_ms={bindMs} solved_ms={clock.ElapsedMilliseconds}");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void PumpUntil(Func<bool> done, string what)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!done())
+        {
+            Require(DateTime.UtcNow < deadline, what + ": not within 30 s");
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(5);
+        }
+    }
+
     private static void CheckFiveArtifactTabs()
     {
         var view = new NotebookWorkspaceView();
@@ -221,6 +257,7 @@ public static class NotebookDesktopTests
             Require(perfChart.ChartData?.Title == NotebookCopy.WingOnlyLdLabel && perfChart.RenderedSegmentCount >= 1,
                 "PerformanceCurveChart must render Wing-only L/D series");
             int expectedVlmStrips = new ProductWingMethod().Settings.NSpanPerHalf;
+            PumpUntil(() => loadChart.Points.Count == expectedVlmStrips, "the loading solve, off the window's thread");
             Require(loadChart.Points.Count == expectedVlmStrips &&
                     loadChart.Points.All(p => p.ClChordOverMeanChord is { } clc && p.EllipticReference is { } ell && p.LiftPerSpan is { } lift &&
                                               double.IsFinite(clc) && double.IsFinite(ell) && double.IsFinite(p.AlphaEffDeg) && double.IsFinite(lift)),
