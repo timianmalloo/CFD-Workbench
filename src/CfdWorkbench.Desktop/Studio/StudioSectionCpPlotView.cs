@@ -11,7 +11,8 @@ namespace CfdWorkbench.Desktop.Studio;
 /// <summary>
 /// The section pressure at the slice for the Studio side pane (US-7): one plot, Cp against x/c drawn suction up, with the solved
 /// wall pressure (CFD) and the product's own section method at the same station (local), each side its own labelled line, and the
-/// legend under it. Mount it and call <see cref="Show"/> whenever the slice moves; <see cref="ComputeLocal"/> gives the local curve.
+/// legend under it. Mount it and call <see cref="Show"/> whenever the slice moves; build <see cref="CreateLocalSolver"/> once per flow
+/// result and take the local curve at each slice from <see cref="LocalAt"/>.
 /// </summary>
 public sealed class StudioSectionCpPlotView : StackPanel
 {
@@ -55,12 +56,20 @@ public sealed class StudioSectionCpPlotView : StackPanel
         IsVisible = false;
     }
 
-    /// <summary>The local curve for a flow result at a slice, off the UI thread; null with the reason when it cannot be computed.</summary>
-    public static Task<(PanelResult? Local, string? Unavailable)> ComputeLocal(byte[] foilDsl, FlowArtifactProvenance at, double eta,
+    /// <summary>The local solver for a flow result, off the UI thread (the lattice runs once, seconds); null with the reason when it cannot be built.</summary>
+    public static Task<(StudioFlowCharts.LocalSectionSolver? Solver, string? Unavailable)> CreateLocalSolver(byte[] foilDsl, FlowArtifactProvenance at,
         CancellationToken cancellation = default) =>
-        Task.Run<(PanelResult?, string?)>(() =>
+        Task.Run<(StudioFlowCharts.LocalSectionSolver?, string?)>(() =>
         {
-            try { return (StudioFlowCharts.LocalSectionCp(foilDsl, at, eta, cancellation), null); }
+            try { return (new StudioFlowCharts.LocalSectionSolver(foilDsl, at, cancellation), null); }
             catch (CfdWorkbench.Core.ContractError error) { return (null, error.Reason); }
         }, cancellation);
+
+    /// <summary>The local curve at a slice from a built solver; null with the reason when the section cannot be solved.</summary>
+    public static (PanelResult? Local, string? Unavailable) LocalAt(StudioFlowCharts.LocalSectionSolver solver, double eta)
+    {
+        ArgumentNullException.ThrowIfNull(solver);
+        try { return (solver.At(eta).Estimate.Panel, null); }
+        catch (CfdWorkbench.Core.ContractError error) { return (null, error.Reason); }
+    }
 }

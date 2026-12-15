@@ -35,6 +35,7 @@ internal static class StudioAnalysisTests
         Check("Studio_FlowField_AnalyticVortex_StreamlineWithinQuarterSpacingAndQCoreOnTheAxis", FlowFieldAnalyticVortex);
         Check("Studio_Extractor_StreamlinesAndQCoresFromTheSampledVelocityField", ExtractorStreamlinesAndRibbons);
         Check("Studio_Extractor_NoVelocitySample_NoStreamlinesNoCoreAndSaysWhy", ExtractorNoVelocitySample);
+        Check("Studio_SectionCp_CfdAndLocalAtTheSameStation", SectionCpCfdAndLocal);
         ExtractorRun8c31();
         Check("Studio_Extractor_SweptWing_NoseIsNoSeparation_SuctionSideReversalIs", ExtractorSweptNose);
         Check("Studio_Orchestrator_LocalForces_AreTheAnalysisTiers", LocalForcesMatchAnalysis);
@@ -586,6 +587,58 @@ internal static class StudioAnalysisTests
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"MARGIN Studio_Extractor_Run8c31ebd5 bundle {bytes / 1048576.0:0.00} MB of 35; extract {seconds:0.0} s; outlet {outlet}/{bundle.Streamlines.Count}; core {core.CenterlinePoints.Count} planes from ({first.X:0.000}, {first.Y:0.0000}, {first.Z:0.0000}) to ({last.X:0.000}, {last.Y:0.0000}, {last.Z:0.0000}) m, circulation inside Q>0 {core.CoreStrength:0.0000} m2/s, radius {core.RadiusMeters * 1000:0.0} mm"));
         });
+    }
+
+    /// <summary>
+    /// Item 14 (US-7): the section pressure plot at the slice shows the CFD wall pressure and the product's own section method at the
+    /// same station. The local curve is the panel solve of the section at |η| (not a neighbouring station) at the effective angle the
+    /// lattice gives it, the same on either side of the wing; the plot holds exactly the slice's samples and the panel values, each side
+    /// its own labelled line; without a local curve it says why.
+    /// </summary>
+    private static void SectionCpCfdAndLocal()
+    {
+        string dir = WriteFixtureCase();
+        try
+        {
+            var bundle = FlowArtifactExtractor.Extract(Request(dir));
+            var request = Request(dir);
+            var slice = FlowArtifactExtractor.SliceAt(bundle, 0.38, request.ProfileStations);
+            byte[] foil = Foil();
+            var clock = Stopwatch.StartNew();
+            var solver = new StudioFlowCharts.LocalSectionSolver(foil, bundle.Provenance);
+            double build = clock.Elapsed.TotalSeconds;
+            clock.Restart();
+            var station = solver.At(0.38);
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"MARGIN Studio_SectionCp local solver {build:0.00} s once, {clock.Elapsed.TotalMilliseconds:0} ms per slice"));
+            Near(0.38, station.Eta, 1e-12, "the local section is the slice's station");
+            Must(station.AlphaEffDeg < bundle.Provenance.AlphaDeg, "the lattice's downwash lowers the section's angle");
+            var direct = PanelMethod.Solve(PanelMethod.SampleSection(foil, 0.38, PanelMethod.GoverningPanelCount), station.AlphaEffDeg);
+            double gap = direct.Upper.Count != station.Estimate.Panel.Upper.Count ? double.PositiveInfinity
+                : direct.Upper.Zip(station.Estimate.Panel.Upper).Concat(direct.Lower.Zip(station.Estimate.Panel.Lower)).Max(p => Math.Abs(p.First.Cp - p.Second.Cp));
+            Must(gap <= 1e-12, "the panel solve of that section at that angle; largest Cp gap " + gap + ", counts " + direct.Upper.Count + "/" + station.Estimate.Panel.Upper.Count);
+            var port = solver.At(-0.38);
+            Must(port.Estimate.Panel.Upper.Select(p => p.Cp).SequenceEqual(station.Estimate.Panel.Upper.Select(p => p.Cp)), "the port slice has the same local curve");
+
+            var model = StudioFlowCharts.SectionCp(slice, station.Estimate.Panel);
+            Equal(1, model.Plots.Count, "one plot");
+            var plot = model.Plots[0];
+            Must(plot.InvertY && plot.XTitle == "x/c", "Cp against x/c, suction up");
+            var names = plot.Series.Select(s => s.Name).ToArray();
+            Must(names.SequenceEqual([StudioFlowCharts.CfdUpper, StudioFlowCharts.CfdLower, StudioFlowCharts.LocalUpper, StudioFlowCharts.LocalLower]),
+                "four labelled lines: " + string.Join(", ", names));
+            Must(plot.Series[0].Points.SequenceEqual(slice.UpperSamples.OrderBy(s => s.XOverC).Select(s => new ChartPoint(s.XOverC, s.Cp)))
+                 && plot.Series[1].Points.SequenceEqual(slice.LowerSamples.OrderBy(s => s.XOverC).Select(s => new ChartPoint(s.XOverC, s.Cp))), "CFD lines are the slice's samples");
+            Must(plot.Series[2].Points.SequenceEqual(station.Estimate.Panel.Upper.OrderBy(p => p.X).Select(p => new ChartPoint(p.X, p.Cp)))
+                 && plot.Series[3].Points.SequenceEqual(station.Estimate.Panel.Lower.OrderBy(p => p.X).Select(p => new ChartPoint(p.X, p.Cp))), "local lines are the panel values");
+            Must(plot.Series[2].Colour != plot.Series[0].Colour && plot.Series[1].Dashed && !plot.Series[0].Dashed, "CFD and local differ by colour, the sides by dash");
+            Must(model.Title == "Pressure at span 0.38" && model.Legend.Contains("panel method", StringComparison.Ordinal)
+                 && StudioNarrativeBuilder.IsCopyClean(model.Legend, out _), "title and legend: " + model.Title + " / " + model.Legend);
+
+            var cfdOnly = StudioFlowCharts.SectionCp(slice, null, "The foil does not parse.");
+            Equal(2, cfdOnly.Plots[0].Series.Count, "without a local curve only the CFD lines");
+            Must(cfdOnly.Legend.EndsWith("The foil does not parse.", StringComparison.Ordinal), "and the legend says why");
+        }
+        finally { Cleanup(dir); }
     }
 
     /// <summary>

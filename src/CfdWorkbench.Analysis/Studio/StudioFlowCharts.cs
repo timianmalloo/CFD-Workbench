@@ -81,26 +81,41 @@ public static class StudioFlowCharts
     private const string LocalNotComputed = "The local curve could not be computed for this wing."; // COPY-1191
 
     /// <summary>
-    /// The local section pressure at |<paramref name="eta"/>| for the operating point a flow result was solved at: the lattice and its
-    /// coupling give the station's effective angle, then the panel method (200 panels) solves the section, exactly as the local
-    /// estimate does (<see cref="SectionTier.Evaluate"/>).
+    /// The local section pressure for the operating point a flow result was solved at. The lattice and its coupling run once (seconds);
+    /// each slice then evaluates its section from those strip loads (effective angle) with the panel method,
+    /// exactly as the local estimate does for a single station (<see cref="SectionTier.Evaluate"/>: the governing station is re-solved at
+    /// <see cref="PanelMethod.GoverningPanelCount"/> panels). Build one per flow result and call <see cref="At"/> as the slice moves.
     /// </summary>
-    public static PanelResult LocalSectionCp(byte[] foilDsl, FlowArtifactProvenance at, double eta, CancellationToken cancellation = default)
+    public sealed class LocalSectionSolver
     {
-        ArgumentNullException.ThrowIfNull(foilDsl);
-        ArgumentNullException.ThrowIfNull(at);
-        if (!double.IsFinite(eta) || Math.Abs(eta) > FlowArtifactExtractor.MaxSliceEta)
-            throw new ContractError("STU-SLICE-RANGE", "Slice span position must lie within -0.96 to +0.96.");
-        var wingMethod = new ProductWingMethod();
-        var settings = wingMethod.Settings;
-        var etas = settings.SectionEtas ?? throw new ContractError("STU-LOCAL-INPUT", "Wing station grid is unavailable.");
-        var xs = settings.SectionXs ?? throw new ContractError("STU-LOCAL-INPUT", "Section chord grid is unavailable.");
-        var sections = Placement.Sections(foilDsl, etas, xs, cancellation);
-        var water = WaterOf(at);
-        var op = new OperatingPoint(at.SpeedMps, DisciplinePresets.StandardAtmospherePa, at.DepthRefMeters, DisciplinePresets.RootLeadingEdgeDatum, at.AlphaDeg, null);
-        var solution = wingMethod.Solve(sections, op, water, cancellation);
-        var strips = wingMethod.Couple(foilDsl, sections, solution, op, water, cancellation);
-        return SectionTier.Evaluate(foilDsl, [Math.Abs(eta)], strips, op, water, cancellation).Stations[0].Estimate.Panel;
+        private readonly byte[] foilDsl;
+        private readonly IReadOnlyList<StripLoad> strips;
+        private readonly OperatingPoint op;
+        private readonly WaterRecord water;
+
+        public LocalSectionSolver(byte[] foilDsl, FlowArtifactProvenance at, CancellationToken cancellation = default)
+        {
+            ArgumentNullException.ThrowIfNull(foilDsl);
+            ArgumentNullException.ThrowIfNull(at);
+            this.foilDsl = foilDsl;
+            var wingMethod = new ProductWingMethod();
+            var settings = wingMethod.Settings;
+            var etas = settings.SectionEtas ?? throw new ContractError("STU-LOCAL-INPUT", "Wing station grid is unavailable.");
+            var xs = settings.SectionXs ?? throw new ContractError("STU-LOCAL-INPUT", "Section chord grid is unavailable.");
+            var sections = Placement.Sections(foilDsl, etas, xs, cancellation);
+            water = WaterOf(at);
+            op = new OperatingPoint(at.SpeedMps, DisciplinePresets.StandardAtmospherePa, at.DepthRefMeters, DisciplinePresets.RootLeadingEdgeDatum, at.AlphaDeg, null);
+            var solution = wingMethod.Solve(sections, op, water, cancellation);
+            strips = wingMethod.Couple(foilDsl, sections, solution, op, water, cancellation);
+        }
+
+        /// <summary>The section at |<paramref name="eta"/>|: its η, effective angle and panel solve.</summary>
+        public SectionStationResult At(double eta, CancellationToken cancellation = default)
+        {
+            if (!double.IsFinite(eta) || Math.Abs(eta) > FlowArtifactExtractor.MaxSliceEta)
+                throw new ContractError("STU-SLICE-RANGE", "Slice span position must lie within -0.96 to +0.96.");
+            return SectionTier.Evaluate(foilDsl, [Math.Abs(eta)], strips, op, water, cancellation).Stations[0];
+        }
     }
 
     /// <summary>The result's own water: its density and vapour pressure, at the temperature whose vapour pressure that is.</summary>

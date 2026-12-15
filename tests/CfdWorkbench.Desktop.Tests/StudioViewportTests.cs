@@ -49,6 +49,7 @@ public static class StudioViewportTests
         DesktopChecks.Check("StudioViewport_CandidateSurface_RendersShaded3DWingAndSliceContourWithoutFlowBundle", CheckCandidateSurfaceHeadlessRender);
         DesktopChecks.Check("StudioLiveCurves_StubbedLogTailDrivesCurves_LiveInProgressUntilTheGatePasses", CheckLiveCurvesFromStubbedLogTail);
         DesktopChecks.Check("StudioViewport_NoSolvedVelocity_DrawsNoStreamlineOrCoreAndSaysWhy", CheckNoSolvedVelocityDrawsNothing);
+        DesktopChecks.Check("StudioSectionCp_PlotShowsCfdAndLocalAtTheSlice", CheckSectionCpPlotShowsCfdAndLocal);
     }
 
     /// <summary>
@@ -89,6 +90,43 @@ public static class StudioViewportTests
             throw new Exception($"A traced bundle drew {drawn.StreamlineCount} lines, {drawn.VortexRibbonCount} cores, caption '{drawn.FlowFieldCaption}'.");
         foreach (string copy in new[] { StudioFlowViewportControl.OlderFlowResultNote, reason })
             if (Lab01BannedRegex.IsMatch(copy) || Fr020InternalIdRegex.IsMatch(copy)) throw new Exception("Unclean copy: " + copy);
+    }
+
+    /// <summary>
+    /// Item 14 (US-7) on the pane: the section pressure plot shows a slice of a flow result with the local section method built for
+    /// that result's own operating point (the example wing): one plot, the CFD and local lines labelled, drawn, with the legend; a
+    /// missing local curve leaves the CFD lines and says why; Clear hides it.
+    /// </summary>
+    private static void CheckSectionCpPlotShowsCfdAndLocal()
+    {
+        var bundle = BuildSampleFlowBundle();
+        var slice = bundle.SectionSlices[0];
+        byte[] foil = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Assets", "example.foil"));
+        var (solver, unavailable) = StudioSectionCpPlotView.CreateLocalSolver(foil, bundle.Provenance).GetAwaiter().GetResult();
+        if (solver is null) throw new Exception("The local solver could not be built: " + unavailable);
+        var (local, why) = StudioSectionCpPlotView.LocalAt(solver, slice.Eta);
+        if (local is null) throw new Exception("No local curve at the slice: " + why);
+
+        var view = new StudioSectionCpPlotView();
+        if (view.IsVisible) throw new Exception("The plot shows before a slice is given.");
+        view.Show(slice, local);
+        view.Measure(new Size(360, 260));
+        view.Arrange(new Rect(0, 0, 360, 260));
+        using var rtb = new RenderTargetBitmap(new PixelSize(360, 260), new Vector(96, 96));
+        rtb.Render(view);
+        var names = view.Model?.Plots.Single().Series.Select(s => s.Name).ToArray() ?? [];
+        if (!view.IsVisible || !names.SequenceEqual([StudioFlowCharts.CfdUpper, StudioFlowCharts.CfdLower, StudioFlowCharts.LocalUpper, StudioFlowCharts.LocalLower]))
+            throw new Exception("The plot does not show the CFD and local lines: " + string.Join(", ", names));
+        if (view.Chart.Drawn.Plots != 1 || view.Chart.Drawn.Points < slice.UpperSamples.Count + local.Upper.Count)
+            throw new Exception("The plot drew too little: " + view.Chart.Drawn);
+        if (!view.LegendText.Contains("panel method", StringComparison.Ordinal) || Lab01BannedRegex.IsMatch(view.LegendText) || Fr020InternalIdRegex.IsMatch(view.LegendText))
+            throw new Exception("Legend: " + view.LegendText);
+
+        view.Show(slice, null, "The foil does not parse.");
+        if (view.Model?.Plots.Single().Series.Count != 2 || !view.LegendText.EndsWith("The foil does not parse.", StringComparison.Ordinal))
+            throw new Exception("Without a local curve: " + view.LegendText);
+        view.Clear();
+        if (view.IsVisible || view.Model is not null) throw new Exception("Clear does not hide the plot.");
     }
 
     /// <summary>
