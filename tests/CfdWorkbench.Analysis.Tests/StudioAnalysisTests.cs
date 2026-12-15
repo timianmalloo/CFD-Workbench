@@ -243,6 +243,16 @@ internal static class StudioAnalysisTests
                 Must(StudioNarrativeBuilder.IsCopyClean(pin.Title + " " + pin.Detail, out string? violation), "pin copy is clean: " + violation);
             }
 
+            Equal("Lowest cavitation margin", cav.Title, "a positive margin is a margin");
+            // The hydrofoil lens: -Cp_min above sigma on a steady solve is a screen, not a predicted onset (COPY-1199).
+            var below = FlowArtifactExtractor.Extract(Request(dir) with { WaterPvPa = 101325 + Rho * 9.80665 * Depth - 1 });
+            var screened = below.HotspotPins.Single(pin => pin.Kind == "cavitation");
+            Must(screened.Value < 0, "the margin is negative, got " + screened.Value);
+            Equal("Suction above the cavitation number (screen)", screened.Title, "a negative margin is screened, not called an onset");
+            Must(below.HotspotPins.All(pin => !pin.Title.Contains("onset", StringComparison.OrdinalIgnoreCase)), "no pin calls it an onset");
+            string designRows = File.ReadAllText(Path.Combine(StripFixtureTests.RepoRoot(), "DESIGN.md"));
+            Must(designRows.Contains("| COPY-1199 | " + screened.Title + " — ", StringComparison.Ordinal), "COPY-1199 in DESIGN.md is the title shown");
+
             // No depth: no inception speed is invented; the suction peak is still pinned.
             var noDepth = FlowArtifactExtractor.Extract(Request(dir, depth: null));
             Must(noDepth.MinVCritKnots is null && noDepth.SurfaceSamples.All(s => s.VCritKnots is null), "no depth, no inception speed");
@@ -282,7 +292,7 @@ internal static class StudioAnalysisTests
                 bool peakAft = peak.XOverC > FlowArtifactExtractor.NoseRegionXOverC;
                 Must(peak.SuggestedCommand == (peakAft ? "/edit tc -0.5%" : "/edit tc +0.5%") && peak.StationEta == 0.35,
                     $"inboard peak at {peak.XOverC:0.000} chord: a {(peakAft ? "thinner" : "thicker")} section at station 0.35, got {peak.SuggestedCommand} at {peak.StationEta}");
-                Must(peak.Detail.Contains(peakAft ? "Thickness drives" : "rounder nose", StringComparison.Ordinal), "the peak says why the edit helps: " + peak.Detail);
+                Must(peak.Detail.Contains(peakAft ? "comes mostly from thickness" : "rounder nose", StringComparison.Ordinal), "the peak says why the edit helps: " + peak.Detail);
                 var reversal = bundle.HotspotPins.Single(p => p.Kind == "shear-reversal");
                 Must(reversal.SuggestedCommand == "/edit washout -0.6deg", "outboard trailing-edge reversal: more washout, got " + reversal.SuggestedCommand);
                 Must(reversal.Detail.Contains("outer wing", StringComparison.Ordinal), "the reversal says why the edit helps");
@@ -297,11 +307,26 @@ internal static class StudioAnalysisTests
                 "an inboard reversal near the trailing edge: a thinner section");
             Must(FlowArtifactExtractor.SuggestedEdit(0.3, 0.2, reversal: true).Command == FlowArtifactExtractor.ThickerSection,
                 "an inboard reversal ahead of mid-chord: a thicker section");
+            // The hydrofoil lens's review of T4-2: a reversal ahead of mid-chord has its own reason line, not the suction peak's.
+            var forwardReversal = FlowArtifactExtractor.SuggestedEdit(0.3, 0.2, reversal: true).Reason;
+            var nosePeak = FlowArtifactExtractor.SuggestedEdit(0.3, 0.05, reversal: false).Reason;
+            Must(forwardReversal != nosePeak && forwardReversal.Contains("reversal", StringComparison.Ordinal),
+                "a reversal ahead of mid-chord says why for a reversal, got: " + forwardReversal);
+            // Each reason line is its DESIGN.md row's text exactly, and suggests rather than promises.
+            string design = File.ReadAllText(Path.Combine(StripFixtureTests.RepoRoot(), "DESIGN.md"));
+            foreach (var (eta, xc, reversal, id) in new[] { (0.75, 0.5, false, "COPY-1180"), (0.3, 0.9, true, "COPY-1181"), (0.3, 0.05, false, "COPY-1182"),
+                         (0.3, 0.25, false, "COPY-1197"), (0.3, 0.2, true, "COPY-1198") })
+            {
+                string reason = FlowArtifactExtractor.SuggestedEdit(eta, xc, reversal).Reason;
+                string row = design.Split('\n').Single(l => l.StartsWith("| " + id + " |", StringComparison.Ordinal));
+                Must(row.StartsWith("| " + id + " | " + reason + " — ", StringComparison.Ordinal), id + " in DESIGN.md is the line shown: " + reason);
+                Must(!reason.Contains("fixes", StringComparison.OrdinalIgnoreCase), id + " never says an edit fixes");
+            }
             Must(FlowArtifactExtractor.SuggestedEdit(-0.75, 0.05, reversal: false).Command == FlowArtifactExtractor.MoreWashout,
                 "an outboard peak on the port side: more washout");
             // Ruling 334 T4-2: an inboard suction peak behind 10 % chord is driven by thickness, so it stages a thinner section with its own reason.
             var aft = FlowArtifactExtractor.SuggestedEdit(0.3, 0.25, reversal: false);
-            Must(aft.Command == FlowArtifactExtractor.ThinnerSection && aft.Reason.Contains("Thickness drives", StringComparison.Ordinal),
+            Must(aft.Command == FlowArtifactExtractor.ThinnerSection && aft.Reason.Contains("comes mostly from thickness", StringComparison.Ordinal),
                 "an inboard suction peak behind 10 % chord: a thinner section, got " + aft.Command + " / " + aft.Reason);
             Must(aft.Reason != FlowArtifactExtractor.SuggestedEdit(0.3, 0.9, reversal: true).Reason, "the aft peak has its own reason line");
             Must(FlowArtifactExtractor.SuggestedEdit(0.3, 0.10, reversal: false).Command == FlowArtifactExtractor.ThickerSection,
@@ -560,7 +585,7 @@ internal static class StudioAnalysisTests
 
     /// <summary>
     /// Item 13 on the kept 30-knot wing run 8c31ebd5 (example wing, 3°, salt water at 15 °C; docs/proof/fr077-speed-range): its
-    /// reconstructed time 936 sampled by cases/tools/flow-field-sample.py, the case's own postProcessing beside it. Set
+    /// reconstructed time 936 sampled by the pipeline's sampling step (FlowFieldSampling), the case's own postProcessing beside it. Set
     /// CFDW_FLOW_CASE_8C31 to that folder (it is outside git, 59 MB). The streamlines come from the OpenFOAM U field and are pushed
     /// down behind the wing (downwash), the starboard Q core starts at the tip and turns +y toward +z, and the bundle stays under 35 MB.
     /// </summary>
