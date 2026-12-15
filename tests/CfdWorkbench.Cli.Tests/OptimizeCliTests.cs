@@ -14,7 +14,43 @@ internal static class OptimizeCliTests
         int failures = 0;
         failures += await CheckAsync("Cli_OptimizePreviewRunInspect_EndToEndParity", T_Opt08_PreviewRunInspectAsync);
         failures += await CheckAsync("Cli_OptimizeSinglePoint_RefusedWithSpecA59String", T_Opt08_SinglePointRefusedAsync);
+        failures += await CheckAsync("Cli_OptimizeEstimator_BendingNotJudgedStated_StatedLimitRefusedByName", EstimatorBendingStatedAsync);
         return failures;
+    }
+
+    // Ruling 334 T3-4 on the console: the CLI's default tier is the Estimator and its bending limit is on by default, so the preview and
+    // the result say the limit was not judged; a spec that writes the limit in states it, and the Estimator refuses it by name.
+    private static async Task EstimatorBendingStatedAsync()
+    {
+        var method = new ProductWingMethod(Settings.WithStations(Settings.Default with { NSpanPerHalf = 8, NChord = 2 }));
+        var host = new AnalysisHost(method, WaterTable.At);
+        string statement = OptimizationCopy.BendingNotJudgedStatement;
+        string spec = """{"name":"T3-4","maxEvaluations":4,"wallBudgetSeconds":600,"seed":5}""";
+
+        var preview = new StringWriter();
+        Require(await Cli.RunAsync(["optimize", "preview", "example", "--spec", spec], preview, CancellationToken.None, host) == 0, $"default preview: {preview}");
+        using (var doc = JsonDocument.Parse(preview.ToString()))
+        {
+            Require(doc.RootElement.GetProperty("tier").GetString() == CfdWorkbench.Core.SweepRecords.TierEstimator, "the console's default tier is the Estimator");
+            Require(doc.RootElement.GetProperty("tierEnvelope").GetString()!.Contains(statement, StringComparison.Ordinal), $"the setup says the limit is not judged: {preview}");
+        }
+
+        var run = new StringWriter();
+        Require(await Cli.RunAsync(["optimize", "run", "example", "--spec", spec], run, CancellationToken.None, host) == 0, $"default run: {run}");
+        using (var doc = JsonDocument.Parse(run.ToString()))
+        {
+            Require(doc.RootElement.GetProperty("feasibleCount").GetInt32() > 0, $"the run has feasible designs: {run}");
+            Require(doc.RootElement.GetProperty("notJudged").GetString() == statement, $"and its result says the limit was not judged: {run}");
+        }
+
+        var stated = new StringWriter();
+        string statedSpec = """{"name":"T3-4","maxEvaluations":4,"wallBudgetSeconds":600,"seed":5,"includeRootBendingProxy":true}""";
+        Require(await Cli.RunAsync(["optimize", "preview", "example", "--spec", statedSpec], stated, CancellationToken.None, host) == 2, $"stated limit: {stated}");
+        using (var doc = JsonDocument.Parse(stated.ToString()))
+        {
+            Require(doc.RootElement.GetProperty("code").GetString() == OptimizationValidator.StructuralUnmodelledCode, $"refused by name: {stated}");
+            Require(doc.RootElement.GetProperty("reason").GetString() == OptimizationCopy.BendingNeedsStripsRefusal, "in words");
+        }
     }
 
     private static async Task T_Opt08_PreviewRunInspectAsync()

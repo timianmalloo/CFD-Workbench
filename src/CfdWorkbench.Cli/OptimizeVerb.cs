@@ -24,7 +24,8 @@ internal static class OptimizeVerb
         int Seed,
         bool UnfreezeThickness,
         bool IncludeRootBendingProxy,
-        IReadOnlyList<OptimizationOperatingPoint>? Points);
+        IReadOnlyList<OptimizationOperatingPoint>? Points,
+        bool RootBendingStated = false);
 
     internal static async Task<int> RunOptimizeAsync(string[] args, TextWriter output, AnalysisHost? analysis, CancellationToken cancellation)
     {
@@ -60,7 +61,7 @@ internal static class OptimizeVerb
             var (defaultPoints, goalRef, _) = OptimizationValidator.BuildDefaultOperatingPoints(session);
             var points = spec.Points ?? defaultPoints;
             var objectives = OptimizationValidator.BuildDefaultObjectives(points);
-            var constraints = OptimizationValidator.BuildDefaultConstraints(spec.IncludeRootBendingProxy);
+            var constraints = OptimizationValidator.BuildDefaultConstraints(spec.IncludeRootBendingProxy, spec.RootBendingStated);
             var vars = OptimizationValidator.BuildDefaultVariables(session.Snapshot().Source);
             if (spec.UnfreezeThickness)
             {
@@ -141,6 +142,7 @@ internal static class OptimizeVerb
                 terminationReason = outcome.TerminationReason,
                 evaluationsRun = outcome.EvaluationsRun,
                 feasibleCount = outcome.FeasibleCount,
+                notJudged = outcome.NotJudgedStatement,
                 candidateCount = outcome.CandidateCount,
                 candidates = outcome.Experiment.Candidates.Select(c => new
                 {
@@ -234,6 +236,8 @@ internal static class OptimizeVerb
             int seed = root.TryGetProperty("seed", out var sd) ? sd.GetInt32() : 42;
             bool unfreeze = root.TryGetProperty("unfreezeThickness", out var ut) && ut.GetBoolean();
             bool proxy = root.TryGetProperty("includeRootBendingProxy", out var rp) ? rp.GetBoolean() : OptimizationValidator.RootBendingLimitByDefault;
+            // Ruling 334 T3-4: a bending limit written into the spec is one the designer stated; left out, it is the default.
+            bool proxyStated = rp.ValueKind == JsonValueKind.True;
 
             List<OptimizationOperatingPoint>? pts = null;
             if (root.TryGetProperty("points", out var ptsEl) && ptsEl.ValueKind == JsonValueKind.Array)
@@ -255,7 +259,7 @@ internal static class OptimizeVerb
                 }
             }
 
-            return new CliOptimizeSpec(name, tier, temp, sal, maxEvals, wall, seed, unfreeze, proxy, pts);
+            return new CliOptimizeSpec(name, tier, temp, sal, maxEvals, wall, seed, unfreeze, proxy, pts, proxyStated);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException)
         {

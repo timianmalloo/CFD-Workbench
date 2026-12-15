@@ -290,7 +290,8 @@ public partial class OptimizeWorkspaceView : UserControl
             OptRunProgressBar.Value = Math.Clamp(100.0 * done / max, 0.0, 100.0);
             OptRunStatusText.Text = running
                 ? (controller.OptLiveProgress?.Message ?? "Running…")
-                : (controller.OptimizationLastBanner ?? $"{done} evaluations · {exp.Evaluations.Count(e => e.Feasible)} feasible · {exp.Candidates.Count} Pareto candidates");
+                : (controller.OptimizationLastBanner ?? $"{done} evaluations · {exp.Evaluations.Count(e => e.Feasible)} feasible · {exp.Candidates.Count} Pareto candidates" +
+                    (OptimizationCopy.NotJudgedStatement(exp.Definition.Tier, exp.Definition.Constraints) is { } notJudged ? $". {notJudged}" : ""));
         }
 
         OptEvalRowsHost.Children.Clear();
