@@ -278,3 +278,10 @@ comparisons are now checks in the Analysis harness, which read `airfoiltools/` a
 `NeuralFoil_Fr091_ReferenceAgreesWithRepoXfoil`, `NeuralFoil_Fr091_Admitted1e5Not5e4AtNcrit5And9`,
 `NeuralFoil_Fr091_TipRuleIsNotAnUpperBound` and `NeuralFoil_Fr091_BracketCornersHaveAReference`. Run
 `tests/CfdWorkbench.Analysis.Tests/bin/Release/net10.0/CfdWorkbench.Analysis.Tests.exe --harness` from the repo root.
+
+**Seen red.** With `NeuralFoilPolarSource.ReynoldsMin` set to 100,000, `NeuralFoil_Fr091_BracketCornersHaveAReference`
+failed: "no committed 2D reference at Re 100000, Ncrit 2". With the optimizer's angle search at 14 degrees, the bending
+limit off by default and the stall margin ignored, `OptimizationEngine_AngleLimit_IsStudioSolvePlanMax` ("solved at
+12.03125"), `OptimizationValidator_BendingLimit_OnByDefault`, `OptimizationEngine_StallMargin_BindsOnSourcedClMax`,
+`OptimizationEngine_StallMargin_UnsourcedReynolds_RefusedByName` and `OptimizationValidator_StallMargin_RefusedNotIgnored`
+failed. The other three FR-091 checks pin measured comparisons of committed data; they were not run against a mutation.
