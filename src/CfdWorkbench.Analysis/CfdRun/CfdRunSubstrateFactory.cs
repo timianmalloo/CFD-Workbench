@@ -102,6 +102,9 @@ public sealed class LocalCfdRunSubstrateFactory : ICfdRunSubstrateFactory
     public CfdSubstrateRefusal? Qualify() =>
         CfdSubstrateQualification.Qualify(OperatingSystem.IsWindows(), CfdSubstrateQualification.LatestSurvey(store.ReadAll()), distro);
 
+    /// <summary>The one-line record, in a run's folder, of the earlier runs its start trimmed (Ruling 338).</summary>
+    public const string RetentionNoteFile = "retention-note.txt";
+
     public CfdSubstrateChoice Create()
     {
         var refusal = Qualify();
@@ -109,20 +112,40 @@ public sealed class LocalCfdRunSubstrateFactory : ICfdRunSubstrateFactory
 
         // One folder per Run, so a second Run of the same case never meets SETUP-RUN-EXISTS (the case folder is keyed by the case
         // key). The disk grows with every run, so the start of a run trims earlier runs by the retention rule (Ruling 333 D6).
-        string? note = TrimEarlierRuns();
+        var trimmed = TrimEarlierRuns();
         string root = Path.Combine(runsRoot, string.Concat(
             clock.GetUtcNow().UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", System.Globalization.CultureInfo.InvariantCulture),
             "-", Guid.NewGuid().ToString("N")[..8]));
-        return new CfdSubstrateChoice(new LocalCfdRunSubstrate(root, activationPathOrDistro: distro), distro, null, note);
+        if (trimmed is { Statement: { } statement }) RecordTrims(root, trimmed.Trimmed, statement);
+        return new CfdSubstrateChoice(new LocalCfdRunSubstrate(root, activationPathOrDistro: distro), distro, null, trimmed?.Statement);
     }
 
     /// <summary>
     /// Applies the retention rule to the runs root before a new run starts. A folder that cannot be read or removed never stops
     /// the run: the rule then trims less and says nothing.
     /// </summary>
-    private string? TrimEarlierRuns()
+    private CfdRetentionReport? TrimEarlierRuns()
     {
-        try { return CfdRunRetention.Apply(runsRoot, retention, clock.GetUtcNow()).Statement; }
+        try { return CfdRunRetention.Apply(runsRoot, retention, clock.GetUtcNow()); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>The record of what a run's start trimmed: beside its folder in the runs root, named for it (Ruling 338).</summary>
+    public static string RetentionNotePath(string runFolder) => runFolder + "-" + RetentionNoteFile;
+
+    /// <summary>
+    /// Writes one line beside the new run's folder: when, the folders trimmed and the statement the stream shows, so the deletion
+    /// leaves a record (Ruling 338). Every surface that starts a run comes through here (Studio, the Run area, the guided check).
+    /// Beside, not inside: a folder made before its case stages would count among the newest runs the second pass never trims
+    /// (Ruling 335's floor), so a run that never staged would leave an older run unprotected. Retention never touches a file.
+    /// </summary>
+    private void RecordTrims(string runFolder, IReadOnlyList<CfdRunTrim> trims, string statement)
+    {
+        string line = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{clock.GetUtcNow().UtcDateTime:yyyy-MM-dd'T'HH:mm:ss'Z'} trimmed {string.Join(", ", trims.Select(t => t.Folder))}: {statement}");
+        // assume: a record that cannot be written never stops the run (the stream still states the trim); confirm: Owner at the join;
+        // if false, Create returns a refusal here instead.
+        try { File.WriteAllText(RetentionNotePath(runFolder), line + Environment.NewLine); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }
