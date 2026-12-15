@@ -30,6 +30,7 @@ internal static class StudioAnalysisTests
     internal static void Run()
     {
         Check("Studio_Extractor_CpVcritYPlusAndHotspotsFromRawSurface", ExtractorFieldsAndHotspots);
+        Check("Studio_Extractor_PinsCarryTheirFoilDslStationAndStageAnEditForTheCause", ExtractorPinsStationAndEdit);
         Check("Studio_Extractor_SectionSlicesAtPresetsAndMirroredEta", ExtractorSlices);
         Check("Studio_Extractor_StreamlinesAndCounterRotatingQCores", ExtractorStreamlinesAndRibbons);
         Check("Studio_Extractor_SweptWing_NoseIsNoSeparation_SuctionSideReversalIs", ExtractorSweptNose);
@@ -242,6 +243,55 @@ internal static class StudioAnalysisTests
             var noDepth = FlowArtifactExtractor.Extract(Request(dir, depth: null));
             Must(noDepth.MinVCritKnots is null && noDepth.SurfaceSamples.All(s => s.VCritKnots is null), "no depth, no inception speed");
             Must(noDepth.HotspotPins.Any(pin => pin.Kind == "suction-peak") && noDepth.HotspotPins.All(pin => pin.Kind != "cavitation"), "suction peak pin without depth");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    /// <summary>
+    /// Item 10 (US-7c): a pin names the FoilDSL station that governs it (the nearest profile assignment, by its η) and stages the
+    /// geometry edit a designer would make for its cause, in the grammar the command line accepts. The fixture's suction peak sits
+    /// inboard near the nose (span 0.38, 10 % chord): a thicker section. Its reversal pocket sits outboard at the trailing edge: more
+    /// washout. A y+ excursion is the mesh's, so it keeps /slice.
+    /// </summary>
+    private static void ExtractorPinsStationAndEdit()
+    {
+        string dir = WriteFixtureCase();
+        try
+        {
+            FlowProfileStation[] stations = [new(0.0, "root-section"), new(0.35, "mid-section"), new(0.7, "outer-section"), new(1.0, "tip-section")];
+            foreach (double? depth in new double?[] { Depth, null })
+            {
+                var bundle = FlowArtifactExtractor.Extract(Request(dir, depth) with { ProfileStations = stations });
+                foreach (var pin in bundle.HotspotPins)
+                {
+                    var nearest = stations.MinBy(s => Math.Abs(s.Eta - Math.Abs(pin.Eta)))!;
+                    Must(pin.StationEta == nearest.Eta, pin.PinId + " carries its station's eta " + nearest.Eta + ", got " + pin.StationEta);
+                    Must(pin.GoverningProfileId == nearest.ProfileId, pin.PinId + " names its station's profile");
+                    var parsed = StudioSlashCommandParser.Parse(pin.SuggestedCommand);
+                    Must(parsed.IsValid, "pin command parses: " + pin.SuggestedCommand);
+                    if (pin.Kind == "yplus-excursion") Must(parsed.Command is StudioSlashCommand.Slice, "a y+ excursion is the mesh's: it keeps /slice");
+                    else Must(parsed.Command is StudioSlashCommand.Edit, pin.PinId + " stages an /edit, got " + pin.SuggestedCommand);
+                }
+                var peak = bundle.HotspotPins.Single(p => p.Kind is "cavitation" or "suction-peak");
+                Must(peak.SuggestedCommand == "/edit tc +0.5%" && peak.StationEta == 0.35, "inboard nose peak: a thicker section at station 0.35, got "
+                     + peak.SuggestedCommand + " at " + peak.StationEta);
+                Must(peak.Detail.Contains("rounder nose", StringComparison.Ordinal), "the peak says why the edit helps");
+                var reversal = bundle.HotspotPins.Single(p => p.Kind == "shear-reversal");
+                Must(reversal.SuggestedCommand == "/edit washout -0.6deg", "outboard trailing-edge reversal: more washout, got " + reversal.SuggestedCommand);
+                Must(reversal.Detail.Contains("outer wing", StringComparison.Ordinal), "the reversal says why the edit helps");
+
+                // A bundle written before pins carried a station keeps its bytes, so its content hash still verifies on reopen.
+                var older = bundle with { HotspotPins = bundle.HotspotPins.Select(p => p with { StationEta = null }).ToList() };
+                string json = Encoding.UTF8.GetString(FlowArtifactExtractor.Serialize(older));
+                Must(!json.Contains("StationEta", StringComparison.Ordinal) && !json.Contains("FlowFieldSource\":null", StringComparison.Ordinal),
+                    "an unset station or field source is left out of the bytes");
+            }
+            Must(FlowArtifactExtractor.SuggestedEdit(0.3, 0.9, reversal: true).Command == FlowArtifactExtractor.ThinnerSection,
+                "an inboard reversal near the trailing edge: a thinner section");
+            Must(FlowArtifactExtractor.SuggestedEdit(0.3, 0.2, reversal: true).Command == FlowArtifactExtractor.ThickerSection,
+                "an inboard reversal ahead of mid-chord: a thicker section");
+            Must(FlowArtifactExtractor.SuggestedEdit(-0.75, 0.05, reversal: false).Command == FlowArtifactExtractor.MoreWashout,
+                "an outboard peak on the port side: more washout");
         }
         finally { Cleanup(dir); }
     }

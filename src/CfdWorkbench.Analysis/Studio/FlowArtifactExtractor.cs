@@ -454,34 +454,61 @@ public static class FlowArtifactExtractor
 
     // ---------------------------------------------------------------- hotspots and slices
 
-    private static string Governing(IReadOnlyList<FlowProfileStation> stations, double eta) =>
-        stations.MinBy(s => Math.Abs(s.Eta - Math.Abs(eta)))!.ProfileId;
+    private static FlowProfileStation Governing(IReadOnlyList<FlowProfileStation> stations, double eta) =>
+        stations.MinBy(s => Math.Abs(s.Eta - Math.Abs(eta)))!;
 
     private static string SliceCommand(double eta) =>
         string.Create(CultureInfo.InvariantCulture, $"/slice {Math.Clamp(eta, -MaxSliceEta, MaxSliceEta):0.00}");
+
+    /// <summary>Outboard of this |η| a pin's cause is the outer load, which more washout lowers; inboard it is the section shape.</summary>
+    internal const double OutboardEta = 0.6;
+
+    internal const string MoreWashout = "/edit washout -0.6deg";
+    internal const string ThickerSection = "/edit tc +0.5%";
+    internal const string ThinnerSection = "/edit tc -0.5%";
+
+    /// <summary>
+    /// The geometry edit a designer would stage for a hotspot, in the slash grammar, and the reason in plain words. The grammar edits
+    /// the whole wing (washout moves the tip's twist, tc the root's thickness), so the rule picks by where the hotspot sits:
+    /// outboard, its cause is the outer load and more washout lowers it; inboard, a low pressure or a reversal near the nose eases
+    /// with a rounder (thicker) nose, and a reversal near the trailing edge eases with a gentler (thinner) pressure recovery.
+    /// </summary>
+    internal static (string Command, string Reason) SuggestedEdit(double eta, double xOverC, bool reversal)
+    {
+        if (Math.Abs(eta) >= OutboardEta)
+            return (MoreWashout, "More washout lowers the load on the outer wing."); // COPY-1180
+        if (reversal && xOverC >= 0.5)
+            return (ThinnerSection, "A thinner section eases the pressure rise toward the trailing edge."); // COPY-1181
+        return (ThickerSection, "A thicker section has a rounder nose, which lowers the suction peak there."); // COPY-1182
+    }
+
+    private static FlowHotspotPin Pin(string id, string kind, string title, string detail, FlowSurfaceSample at, double value, string unit,
+        FlowProfileStation station, string command) =>
+        new(id, kind, title, detail, at.Eta, at.XOverC, at.X, at.Y, at.Z, value, unit, station.ProfileId, command) { StationEta = station.Eta };
 
     private static List<FlowHotspotPin> Hotspots(FlowExtractionRequest request, IReadOnlyList<FlowSurfaceSample> samples, double? cl)
     {
         var pins = new List<FlowHotspotPin>();
         var peak = samples.MinBy(s => s.Cp)!;
-        string stations = Governing(request.ProfileStations, peak.Eta);
+        var station = Governing(request.ProfileStations, peak.Eta);
+        var (peakEdit, peakReason) = SuggestedEdit(peak.Eta, peak.XOverC, reversal: false);
         if (request.DepthRefMeters is { } depth)
         {
             double sigma = (StandardAtmospherePa + request.WaterRhoKgPerM3 * Gravity * depth - request.WaterPvPa)
                            / (0.5 * request.WaterRhoKgPerM3 * request.SpeedMps * request.SpeedMps);
             double margin = sigma - (-peak.Cp);
             string inception = peak.VCritKnots is { } v ? string.Create(CultureInfo.InvariantCulture, $"; inception near {v:0.0} kn") : "";
-            pins.Add(new FlowHotspotPin("pin-cavitation-1", "cavitation", margin <= 0 ? "Cavitation onset" : "Lowest cavitation margin",
+            pins.Add(Pin("pin-cavitation-1", "cavitation", margin <= 0 ? "Cavitation onset" : "Lowest cavitation margin",
                 string.Create(CultureInfo.InvariantCulture,
-                    $"Peak suction -Cp {-peak.Cp:0.000} at span {peak.Eta:0.00}, {peak.XOverC * 100:0}% chord; cavitation number {sigma:0.000} leaves margin {margin:+0.000;-0.000;0.000}{inception}."),
-                peak.Eta, peak.XOverC, peak.X, peak.Y, peak.Z, margin, "margin", stations, SliceCommand(peak.Eta)));
+                    $"Peak suction -Cp {-peak.Cp:0.000} at span {peak.Eta:0.00}, {peak.XOverC * 100:0}% chord; cavitation number {sigma:0.000} leaves margin {margin:+0.000;-0.000;0.000}{inception}. {peakReason}"),
+                peak, margin, "margin", station, peakEdit));
         }
         else
         {
-            pins.Add(new FlowHotspotPin("pin-suction-peak-1", "suction-peak", "Peak suction",
+            pins.Add(Pin("pin-suction-peak-1", "suction-peak", "Peak suction",
                 string.Create(CultureInfo.InvariantCulture,
-                    $"Peak suction -Cp {-peak.Cp:0.000} at span {peak.Eta:0.00}, {peak.XOverC * 100:0}% chord; set a riding depth to screen cavitation."),
-                peak.Eta, peak.XOverC, peak.X, peak.Y, peak.Z, peak.Cp, "Cp", stations, SliceCommand(peak.Eta)));
+                    $"Peak suction -Cp {-peak.Cp:0.000} at span {peak.Eta:0.00}, {peak.XOverC * 100:0}% chord; set a riding depth to screen cavitation. {peakReason}"),
+                peak, peak.Cp, "Cp", station, peakEdit));
         }
 
         // Wall-shear reversal pockets: reversed samples grouped by adjacent span strips, one pin per pocket at its lowest τ_w.
@@ -498,20 +525,22 @@ public static class FlowArtifactExtractor
             var worst = zone.MinBy(s => s.TauW)!;
             double e0 = zone.Min(s => s.Eta), e1 = zone.Max(s => s.Eta);
             string where = worst.XOverC >= 0.5 ? "near the trailing edge" : "ahead of mid-chord";
-            string command = Math.Abs(worst.Eta) >= 0.6 ? "/edit washout -0.6deg" : "/edit tc +0.5%";
-            pins.Add(new FlowHotspotPin($"pin-shear-reversal-{++shearIndex}", "shear-reversal", "Wall-shear reversal",
+            var (command, reason) = SuggestedEdit(worst.Eta, worst.XOverC, reversal: true);
+            pins.Add(Pin($"pin-shear-reversal-{++shearIndex}", "shear-reversal", "Wall-shear reversal",
                 string.Create(CultureInfo.InvariantCulture,
-                    $"Near-wall flow reverses {where} between span {e0:0.00} and {e1:0.00}; lowest wall shear {worst.TauW:0.00} Pa at {worst.XOverC * 100:0}% chord."),
-                worst.Eta, worst.XOverC, worst.X, worst.Y, worst.Z, worst.TauW, "Pa", Governing(request.ProfileStations, worst.Eta), command));
+                    $"Near-wall flow reverses {where} between span {e0:0.00} and {e1:0.00}; lowest wall shear {worst.TauW:0.00} Pa at {worst.XOverC * 100:0}% chord. {reason}"),
+                worst, worst.TauW, "Pa", Governing(request.ProfileStations, worst.Eta), command));
         }
 
+        // assume: a y+ excursion is the mesh's, not the foil's, so no geometry edit addresses it and the pin keeps /slice to inspect the
+        // section. If the Owner wants every pin to stage an /edit, this is the one to change (decision request, T4 report).
         var wall = samples.Where(s => s.YPlus is { } v && v > request.YPlusLimit).MaxBy(s => s.YPlus!.Value);
         if (wall is not null)
         {
-            pins.Add(new FlowHotspotPin("pin-yplus-excursion-1", "yplus-excursion", "Wall resolution above target",
+            pins.Add(Pin("pin-yplus-excursion-1", "yplus-excursion", "Wall resolution above target",
                 string.Create(CultureInfo.InvariantCulture,
                     $"y+ reaches {wall.YPlus!.Value:0.00} at span {wall.Eta:0.00}, {wall.XOverC * 100:0}% chord, above the {request.YPlusLimit:0.0} target; refine the near-wall mesh there."),
-                wall.Eta, wall.XOverC, wall.X, wall.Y, wall.Z, wall.YPlus.Value, "y+", Governing(request.ProfileStations, wall.Eta), SliceCommand(wall.Eta)));
+                wall, wall.YPlus.Value, "y+", Governing(request.ProfileStations, wall.Eta), SliceCommand(wall.Eta)));
         }
         return pins;
     }
@@ -533,7 +562,7 @@ public static class FlowArtifactExtractor
         var lower = band.Where(s => !s.IsUpper).OrderBy(s => s.XOverC).ThenBy(s => s.X).ToList();
         double chord = band.Max(s => s.X) - band.Min(s => s.X);
         double? minVcrit = band.Where(s => s.VCritKnots is not null).Select(s => (double?)s.VCritKnots!.Value).Min();
-        return new FlowSectionSlice(eta, eta * halfSpan, chord, Governing(stations, eta), upper, lower, band.Min(s => s.Cp), minVcrit,
+        return new FlowSectionSlice(eta, eta * halfSpan, chord, Governing(stations, eta).ProfileId, upper, lower, band.Min(s => s.Cp), minVcrit,
             band.Min(s => s.CfX), band.Any(s => IsReversed(s, cl)));
     }
 
