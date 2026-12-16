@@ -68,6 +68,29 @@ ARM64: the coordinator reviews (the CFD and Security lenses as the change needs)
   (the user's principle: portability between architectures without worrying about builds).
 - The repository is public: no secrets, tokens or host names in a receipt.
 
+## Messages
+
+The pack's own mail (`.agents/mail/`, `.agents/requests.jsonl`) is git-ignored, so it never crosses machines. The two
+laptops talk through `docs/coordination/xmsg.jsonl` instead, with `tools/xmsg.py` (stdlib Python, a plain command that any
+harness or shell runs). Machine names are roles: `arm64` (this plan's coordinator) and `x64-gpu`. Never a host name.
+
+```
+start of every task:   git fetch && git merge origin/main && py -3.15 tools/xmsg.py unread --as <me> --mark
+post:                  py -3.15 tools/xmsg.py post --from <me> --to <arm64|x64-gpu|both> --kind <kind> [--ref <branch or id>] --text "..."
+then:                  git add docs/coordination/xmsg.jsonl && git commit && git push   (x64-gpu: on its gpu/* branch)
+other:                 py -3.15 tools/xmsg.py list --last 10      py -3.15 tools/xmsg.py check
+```
+
+- Kinds: `handoff`, `ready`, `review`, `decision-request`, `ruling`, `blocked`, `done`, `note`. A ruling is announced here, but
+  only the coordinator numbers it in `docs/notes/rulings.md`.
+- The file is append-only and union-merged (`coord-register`), so two laptops appending never conflict. Ids carry the time, the
+  machine and a random suffix, so they never collide. A read mark is its own line (`{"read", "by", "at"}`), one per machine,
+  so the two laptops never rewrite one field. Commit the file after `--mark` so the mark travels.
+- The repository is public: the tool refuses text that looks like a token, key or password, and `check` (run by
+  `tools/check-docs.py`) flags one. Write no secrets and no host names.
+- The x64 laptop commits the file on its `gpu/*` branch. The coordinator merges that branch at the join, so a message from
+  x64-gpu reaches arm64 when the branch is merged or fetched (`git show origin/gpu/<topic>:docs/coordination/xmsg.jsonl`).
+
 ## Ruling 349 notes
 
 - Numbers are not comparable across the two machines yet. Any Cl, Cd or y+ from the x64 laptop carries its processor and
