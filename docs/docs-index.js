@@ -1936,6 +1936,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "04018cb7f4c10afcdceac3190c8ee9624cbd69b9fc47f7ccf6dbabf3d7c5b4d6"
     },
     {
+      "id": "decision-studio-plotted-values-scope",
+      "path": "docs/notes/decision-studio-plotted-values-scope.md",
+      "title": "Studio's plotted-values table covers the flow's plots, the speed curve and the revision compare, not the live run curves",
+      "type": "decision-note",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-03-16",
+      "reviewSuggested": [],
+      "summary": "US-8 asks for a table with exact parity for any active plot; Studio's Table view tables the pressure plot at the slice, the speed curve and the revision compare, and says in the table that the live run curves (residuals, lift and drag by iteration) are not included. A recorded deviation (Ruling 350 A c).",
+      "tags": [
+        "studio",
+        "table",
+        "accessibility",
+        "proof-gates"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "refines"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "335b5d686c2554946ae2c791cfd3dc643e43237b3cd63f98101d56b506e114ae"
+    },
+    {
       "id": "decision-studio-study-record",
       "path": "docs/notes/decision-studio-study-record.md",
       "title": "A 3D sweep is a study ledger beside the run folders, not a new tier of SweepExperiment",
@@ -7543,7 +7569,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a703c5d7be00b75159727af1ca3a6c09ee87fe2c38edfc3a2d84b5beb3a00ace"
+      "sourceSha256": "d27c42dbd8b26d8a25112a1eeb9893bbc634de137becdfea6f149bab1d57697b"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -12052,7 +12078,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1f7de6f066352b0ac8d7a9d1f11df6abde8fed7318be7f6ff3fdde7d10d0dedc"
+      "sourceSha256": "b0118a92ffc53430f3904f183e5c47e6e43641e7fb96b0d08e88824c59d13a2d"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -31304,5 +31330,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "5de821e161ab7cc5d6e12636c11b057de303bf99a7db396857cee15567f74c00"
+  "graphSha256": "26b5b9b1291929fe1045fdbec6259b3bc8e1b1bce652b5dd82c8438ecfe287fa"
 };

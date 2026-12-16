@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T23:30:48Z",
+  "generated": "2026-12-16T23:46:24Z",
   "audit": [
     {
       "actor": null,
@@ -53278,6 +53278,33 @@ window.AUDIT_DATA = {
         "branch": "w2/sb-studio",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01MA0KZZNF41C2Z2FMZ2YS0ZDZ",
+      "shortname": "join-w2sb-followon",
+      "datetime": "2026-12-16T23:46:24Z",
+      "session": "conductor",
+      "prompt": "the join of w2/sb-studio into main",
+      "summary": "Ruling 350 follow-on joined: compare pairs by speed, water and stated trim (0.5 % load flag); P1 never met by a flag the designer did not give; plotted-values scope note; side pane one chart at a time with the designer's pick kept; red then green verified recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join the S-b Ruling 350 follow-on to main",
+      "done_when": "conductor-join passes, main pushed, CI green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-16T23:31:24Z",
+      "duration_seconds": 900.0
     }
   ],
   "changes": [
