@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T01:49:42Z",
+  "generated": "2026-12-16T02:17:52Z",
   "audit": [
     {
       "actor": null,
@@ -52479,12 +52479,61 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01M9Y8N1FXRQRD2GEQET1QMK1S",
-      "shortname": "join-t1b-studio-mount",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2026-12-16T01:49:42Z",
-      "session": "claude-e2e-coordinator",
+      "done_when": "conductor-join exits 0 with the full suite, readiness and verify gates green",
+      "duration_seconds": 851.0,
+      "fan_out": 0,
+      "goal": "Join T1b (plan items 14, 15, 24; Ruling 338 follow-ups)",
+      "id": "al-01M9Y8N1FXRQRD2GEQET1QMK1S",
+      "kind": "skill",
+      "outcome": "success",
       "prompt": "the join of e2e/t1b-studio-mount into main",
+      "session": "claude-e2e-coordinator",
+      "shortname": "join-t1b-studio-mount",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-16T01:35:31Z",
       "summary": "T1b joined: Studio side pane (own token StudioSidePaneWidth) mounts the live run curves and the section -Cp plot (local curve solved off the UI thread, latest slice wins); retention note stated in Studio, the Run area and the guided CFD check, and recorded beside the new run's folder; Run area says how y+ p95 was measured (FR-072); pane-refresh check prints its MARGIN line (Ruling 335 condition) recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2026-12-15T23:12:48Z",
+      "done_when": "/solve confirm runs a stubbed plan end to end through T1's runner and writer; a check proves no second runner exists; Cli and Core harnesses green",
+      "duration_seconds": 2344.0,
+      "fan_out": 0,
+      "goal": "The console CLI solves: studio cmd /solve runs the plan and writes the flow bundle through T1's runner and writer",
+      "id": "al-01M9XZNR2HA8D6BRZFS6T7946F",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "T2b console-solve: studio cmd /solve runs the Studio plan through StudioPlanRunner",
+      "session": "t2b-console-solve",
+      "shortname": "t2b-console-solve",
+      "skill": "implement",
+      "started_at": "2026-12-15T22:33:44Z",
+      "summary": "Console /solve now builds the Studio plan, runs it through StudioPlanRunner (one runner, one bundle writer, source-scan proved), prints progress and outcome, applies the speed policy and product retention; cfd-run and /solve gain --water/--water-temp (and /solve --depth). Cli/Core harnesses green; --studio-desktop green.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "id": "al-01M9YA8K3Q3AWY2TW3Y40SQQXV",
+      "shortname": "join-t2b-console-solve",
+      "datetime": "2026-12-16T02:17:51Z",
+      "session": "claude-e2e-coordinator",
+      "prompt": "the join of e2e/t2b-console-solve into main",
+      "summary": "T2b joined: console /solve runs StudioPlanRunner (one runner, source-scanned), prints stages, iterations, the Converged label or the refusal by name, and the bundle path; speed policy reused (8-25 kn base, >25 kn experiment call-out); retention note printed, named --runs never trimmed; --water/--water-temp/--depth on the console and cfd-run, defaults said in the output; the window refuses the console-only flags by name (Ruling 338) recount_seconds=0 (docs_only=False).",
       "kind": "skill",
       "skill": "execute-with-coordination",
       "tool": null,
@@ -52493,7 +52542,7 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "Join T1b (plan items 14, 15, 24; Ruling 338 follow-ups)",
+      "goal": "Join T2b (plan item 12; Ruling 338 follow-ups)",
       "done_when": "conductor-join exits 0 with the full suite, readiness and verify gates green",
       "tier": "T1",
       "fan_out": 0,
@@ -52502,8 +52551,8 @@ window.AUDIT_DATA = {
         "verification_executed": true,
         "acceptance_met": true
       },
-      "started_at": "2026-12-16T01:35:31Z",
-      "duration_seconds": 851.0
+      "started_at": "2026-12-16T02:03:44Z",
+      "duration_seconds": 847.0
     }
   ],
   "changes": [
