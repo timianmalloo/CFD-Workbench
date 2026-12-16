@@ -1,0 +1,76 @@
+---
+id: proof-setup-refusals
+title: "Setup refusals: a speed too fast for the mesh in the stated water, and a runs folder OpenFOAM cannot name"
+type: proof-pack
+summary: "Rulings 342 and 344: one place (RunSetupRefusals) refuses, before anything is staged, a 3D wing point over 1.29909e7 per metre speed over viscosity and a runs folder holding a character OpenFOAM's fileName::valid refuses; Studio /solve (window and console), the Run area and cfd-run run all read it. The live start under a non-ASCII runs folder decides whether accented letters are refused."
+status: active
+owner: "@t8-setup-refusals"
+phase: implementation
+tags: [cfd, mesh, y-plus, runs-folder, openfoam, refusal]
+links:
+  - { to: rulings, rel: depends-on }
+  - { to: proof-runs-path-space, rel: depends-on }
+---
+
+# Setup refusals (Rulings 342 and 344)
+
+**Question.** Can a person start a run that the mesh cannot pass, or a run under a folder OpenFOAM cannot read? Before this change
+they could: run def899b6 (25 kn, salt water at 25 °C) ran for hours and failed its wall check at the end, and a runs folder with a
+quote failed at the first OpenFOAM program.
+
+**Answer.** Both are now refused by name before anything is staged, from one place, `src/CfdWorkbench.Analysis/RunSetupRefusals.cs`.
+
+## Refusal 1: speed over viscosity (Ruling 342; Ruling 343 item 3)
+
+- The limit has one definition, `RunSetupRefusals.SpeedOverViscosityLimit`: `StudioSolvePlan.MaxKnots` (30 kn) at
+  0.514444 m/s per knot, over the viscosity of salt water at `StudioSolvePlan.CheckedCelsius` (15 °C) from `IttcWater.csv`, times
+  1.001. That is 1.29909e7 per metre. It is not stored as a second number. The checked-on note's own copy of the computation is gone.
+- Readers: Studio's speed rule (`StudioSolvePlan.SpeedRefusal`, used by the setup step in `StudioOrchestrator`, the console's
+  `/solve`, and `StudioSolvePlan.From` at confirm), the Run area's Run and Retry (3D wing only), and `cfd-run run` (3D wing only).
+- The experiment flag does not unlock it. Angle is not in it. A 2D section case has its own mesh and is not held to it.
+- A point above 6° whose speed takes the thin first cell keeps a "can fail its wall check" note (COPY-1203), not a refusal
+  (Ruling 343 item 4).
+
+## Refusal 2: a runs folder OpenFOAM cannot name (Ruling 344)
+
+The set is read from OpenFOAM v2512's own rule in the qualified distro, read-only on 2026-12-16:
+`/usr/lib/openfoam/openfoam2512/src/OpenFOAM/primitives/strings/fileName/fileNameI.H` lines 102-110:
+
+```cpp
+inline bool Foam::fileName::valid(char c)
+{
+    return
+    (
+        c != '"'    // string quote
+     && c != '\''   // string quote
+     && (!isspace(c) || (allowSpaceInFileName && c == ' '))
+    );
+}
+```
+
+`allowSpaceInFileName` defaults to 0 off Windows (`fileName.C` lines 43-49); the run's own controlDict sets it to 1 (T7,
+`SolverLauncherPolicy.EmitUserControlDict`). So a space is admitted, and a quote (`'` or `"`) or any other C-locale white space is
+refused. The rule is byte-wise, so it admits each byte of an accented letter; the live start below decides whether such names run.
+
+Where the folder is chosen: `cfd-run run --runs` names it, and its refusal says so (COPY-1201). Studio and the Run area use the
+product runs root under the Windows user folder and have no folder choice of their own; their refusal says where it is set and
+points to `cfd-run run --runs` (COPY-1202). That gap is a backlog row. Known limit (Ruling 344 item 7): a user folder whose path
+holds a refused character cannot use the default runs folder.
+
+## Live start: a non-ASCII runs folder (Ruling 344 item 3)
+
+`run-live.sh` runs the root 2D-section case for 20 iterations through `cfd-run run` under `.tmp-cfd/.../Zoë/cfd-runs`, in a solver
+lease window the coordinator grants.
+
+**Pass rule (written before the run).** The case stages under the named folder; blockMesh, checkMesh and simpleFoam each leave a
+log in the case folder and none says `fileName::stripInvalid`; checkMesh prints its summary; simpleFoam iterates. Pass: accented
+letters stay admitted (`RunSetupRefusals.RefusesNonAscii = false`). Fail: they join the refused set (`true`), with its check.
+
+**Result.** Not run yet.
+
+## Reproduce
+
+- Checks (no solver): `SetupRefusal_*` and `Studio_SolvePlan_SpeedOverViscosity_*` in the Analysis harness;
+  `SetupRefusalCli_*` in the Cli harness; `StudioSolve_SpeedTooFastForTheWater_*` and `StudioSolve_RunsRootWithAQuote_*`
+  (`--studio-desktop`); `RunArea_SpeedTooFastForTheWater_*` and `RunArea_RunsRootWithAQuote_*` (`--wave10-ui`).
+- Live: `bash docs/proof/setup-refusals/run-live.sh` in a lease window, never beside a solve.

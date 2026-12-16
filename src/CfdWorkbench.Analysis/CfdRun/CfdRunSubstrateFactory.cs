@@ -1,4 +1,5 @@
 using CfdWorkbench.Analysis.SolverSetup;
+using CfdWorkbench.Core;
 using CfdWorkbench.Core.SolverSetup;
 
 namespace CfdWorkbench.Analysis.CfdRun;
@@ -37,7 +38,9 @@ public interface ICfdRunSubstrateFactory
     /// <summary>Why a Run would be refused now, or null when the distro qualifies. Builds nothing.</summary>
     CfdSubstrateRefusal? Qualify();
 
-    /// <summary>Decides from Solver setup's facts and, when the distro qualifies, builds a substrate for one run.</summary>
+    /// <summary>Decides from Solver setup's facts and, when the distro qualifies, builds a substrate for one run. Throws a
+    /// <see cref="ContractError"/> (<see cref="RunSetupRefusals.RunsFolderCode"/>) whose reason names the character and the folder when
+    /// the runs folder holds a character OpenFOAM cannot read (Ruling 344), before anything is trimmed or staged.</summary>
     CfdSubstrateChoice Create();
 }
 
@@ -135,6 +138,9 @@ public sealed class LocalCfdRunSubstrateFactory : ICfdRunSubstrateFactory
     {
         var (refusal, distro) = Decide();
         if (refusal is not null) return new CfdSubstrateChoice(null, distro, refusal);
+        // Before retention: a root the solver cannot read is not one to trim either (Ruling 344).
+        if (RunSetupRefusals.RunsFolderRefusal(runsRoot, RunsFolderChoice.ProductRoot) is { } badFolder)
+            throw new ContractError(RunSetupRefusals.RunsFolderCode, badFolder);
 
         // One folder per Run, so a second Run of the same case never meets SETUP-RUN-EXISTS (the case folder is keyed by the case
         // key). The disk grows with every run, so the start of a run trims earlier runs by the retention rule (Ruling 333 D6).

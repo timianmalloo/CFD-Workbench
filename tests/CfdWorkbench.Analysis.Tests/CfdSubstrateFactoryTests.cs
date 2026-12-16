@@ -22,6 +22,7 @@ internal static class CfdSubstrateFactoryTests
         Check("CfdSectionReferences_MatchesOnlySameDatAlphaAndReynolds", ReferenceMatch);
         Check("CfdSectionRecipe_FingerprintPinnedPerRecipeId_ReferenceRecipeIsLiteral", RecipeFingerprint);
         DistroNameTests.Run();
+        RunSetupRefusalsTests.Run();
     }
 
     /// <summary>

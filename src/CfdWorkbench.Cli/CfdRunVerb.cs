@@ -27,7 +27,8 @@ internal static class CfdRunVerb
         "         [--cl-band <v>] [--cd-band <v>]: the Cl and Cd half-band caps the stop rule and the criterion use (defaults 1e-3, 2e-4)\n" +
         "         [--max-iterations <n>]: the SIMPLE iteration limit (default 2000); a run that reaches it is never labelled Converged\n" +
         "         run: the product pipeline (CfdCasePipelineService + LocalCfdRunSubstrate) in the WSL2 distro (default: the first of " + RouteCatalogue.WslDistroName + ", then " + RouteCatalogue.LegacyArm64WslDistroName + " that Solver setup's survey lists as WSL 2); the run record is saved in --out\n" +
-        "         --runs <dir>: the folder you name keeps every run; no run is trimmed there (retention applies only under the product runs root, which `studio cmd \"/solve confirm\"` uses)";
+        "         --runs <dir>: the folder you name keeps every run; no run is trimmed there (retention applies only under the product runs root, which `studio cmd \"/solve confirm\"` uses)\n" +
+        "         refused before anything is staged: a 3D wing --speed too fast for the mesh in the stated water (CFD-SETUP-SPEED), and a --runs folder with a character OpenFOAM cannot read, such as a quote (CFD-SETUP-RUNS-FOLDER)";
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken cancellation)
     {
@@ -136,6 +137,12 @@ internal static class CfdRunVerb
             if (sub == "run")
             {
                 if (string.IsNullOrWhiteSpace(outDir) || string.IsNullOrWhiteSpace(runsRoot)) { await output.WriteLineAsync(Usage); return 2; }
+                // The two setup refusals (Rulings 342, 344), before the foil is opened or anything is staged. The speed limit is the 3D wing
+                // mesh's; a 2D section case has its own mesh and is not held to it.
+                if (RunSetupRefusals.RunsFolderRefusal(runsRoot, RunsFolderChoice.CfdRunCommand) is { } badFolder)
+                    throw new ContractError(RunSetupRefusals.RunsFolderCode, badFolder);
+                if (sectionName is null && RunSetupRefusals.SpeedRefusal(speedMs, WaterTable.At(conditions.TemperatureC, conditions.SalinityGPerKg), SpeedUnit.MetresPerSecond) is { } tooWarm)
+                    throw new ContractError(RunSetupRefusals.SpeedCode, tooWarm);
                 return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, sectionName, alphaDeg, speedMs, conditions, verticalChords, study, clBand, cdBand, maxIterations, output, cancellation);
             }
             if (sub == "emit")

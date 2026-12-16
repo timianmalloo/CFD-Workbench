@@ -22413,6 +22413,38 @@ window.DOCS_INDEX = {
       "sourceSha256": "bc5ed372df03ce01695e7fe6b24179059a2634b2260d69972b5c2c13fc80baa1"
     },
     {
+      "id": "proof-setup-refusals",
+      "path": "docs/proof/setup-refusals/README.md",
+      "title": "Setup refusals: a speed too fast for the mesh in the stated water, and a runs folder OpenFOAM cannot name",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t8-setup-refusals",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Rulings 342 and 344: one place (RunSetupRefusals) refuses, before anything is staged, a 3D wing point over 1.29909e7 per metre speed over viscosity and a runs folder holding a character OpenFOAM's fileName::valid refuses; Studio /solve (window and console), the Run area and cfd-run run all read it. The live start under a non-ASCII runs folder decides whether accented letters are refused.",
+      "tags": [
+        "cfd",
+        "mesh",
+        "y-plus",
+        "runs-folder",
+        "openfoam",
+        "refusal"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-runs-path-space",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "bed1d2e032858fffe001b42c9b5c14dc0083f94eb1a4baef557b6e2ecfabccb7"
+    },
+    {
       "id": "proof-sfv-captures",
       "path": "docs/proof/sfv/captures.md",
       "title": "SFV captures of the Section force vectors against the approved mockup states A to E",
@@ -30961,5 +30993,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "731fe4353a0a34d4c74435806493467027f4041d81d4cd19d3b6f533851d72e8"
+  "graphSha256": "a522f659f1df5535d03260c87754c436adfd6465972a763b2e6bb6d0d15dd496"
 };
