@@ -20,7 +20,7 @@ using CfdWorkbench.Tests.Shared;
 namespace CfdWorkbench.Desktop.Tests;
 
 /// <summary>Studio's <c>/solve confirm</c> runs the solver: it starts, shows, stops and records the 3D wing run of the confirmed setup.</summary>
-internal static class StudioSolveTests
+internal static partial class StudioSolveTests
 {
     private const string Answer = "15 kn at 3 degrees, 45 cm deep, salt water at 15 C";
     private const string TwoPoints = "15 and 20 kn at 3 degrees, 45 cm deep, salt water at 15 C";
@@ -55,6 +55,7 @@ internal static class StudioSolveTests
         DesktopChecks.Check("StudioMount_RetentionNote_InTheRunStream_OnlyWhenRunsWereTrimmed", CheckRetentionNote);
         DesktopChecks.Check("StudioMount_SidePane_HasItsOwnWidthToken", CheckSidePaneToken);
         DesktopChecks.Check("StudioSweep_TwoSpeeds_PauseAfterAPoint_ResumeFinishes_SpeedCurveDrawn_RunsCarryTheStudy", CheckSweep);
+        RunSbStudio();
         if (string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_STUDIO"), "1", StringComparison.Ordinal) && OperatingSystem.IsWindows())
             DesktopChecks.Check("StudioSolve_LiveWing_StopThenConverge", CheckLive);
         else if (DesktopChecks.FirstPartOrWhole)   // --studio-desktop runs in parts: the SKIP is printed once across them

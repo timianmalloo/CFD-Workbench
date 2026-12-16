@@ -252,4 +252,23 @@ public static class StudioCopy
             StudioCameraPreset.Back => CameraPresetBack,
             _ => CameraPresetOrbit
         };
+
+    // ---------------------------------------------------------------- W2-S S-b (items 16, 30)
+
+    /// <summary>The action on an answered brief question's row that opens it again (UX-STU-3).</summary>
+    public const string ReviseAction = "Revise"; // COPY-1345
+
+    public const string ReviseReceipt = "The question is open again: answer it to revise the brief. Results from before read out of date."; // COPY-1346
+
+    /// <summary>A receipt's accessible name: the receipt, and while it is one line, how to show it whole.</summary>
+    public static string ReceiptName(string summary, bool expanded) =>
+        expanded ? summary : summary + " Press Enter to show it whole."; // COPY-1348
+
+    /// <summary>A shown plot's heading in the Table view.</summary>
+    public static string PlottedHead(string title, string xTitle, string yTitle) => $"{title}: {xTitle} and {yTitle}"; // COPY-1350
+
+    public const string NoPlotShown = "No plot is shown, so there are no plotted values."; // COPY-1351
+
+    /// <summary>The stream line of a revise: the answer being revised.</summary>
+    public static string ReviseCommand(string answered) => "Revise: " + answered; // COPY-1352
 }

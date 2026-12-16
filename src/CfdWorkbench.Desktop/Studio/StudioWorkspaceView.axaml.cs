@@ -58,7 +58,8 @@ public sealed record StudioStreamEntry(
     string? RepairCommand = null,
     string? RepairLabel = null,
     bool ShowConfigureAssistant = false,
-    StudioEditExecutionPlan? OfflineEditPlan = null);
+    StudioEditExecutionPlan? OfflineEditPlan = null,
+    string? AnsweredQuestionId = null);
 
 /// <summary>One slash-command autocomplete entry shown in the live `/` palette.</summary>
 public sealed record StudioSlashPaletteItem(string Verb, string Usage, string Summary);
@@ -167,7 +168,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     private StudioEditGrillSession? activeEditGrill;
     private PendingStudioByokConsent? pendingByokConsent;
     private (string SurfaceHash, string Summary)? assistantVerdictOverride;
-    private (string LabelA, byte[] BytesA, string LabelB, byte[] BytesB)? activeRevisionComparison;
+    private (string LabelA, byte[] BytesA, string SurfaceHashA, string LabelB, byte[] BytesB, string SurfaceHashB)? activeRevisionComparison;
     private StudioLocalEvaluation? latestLocalEval;
     private FlowArtifactBundle? latestFlowBundle;
 
@@ -243,7 +244,8 @@ public sealed partial class StudioWorkspaceView : UserControl
     public StudioLocalEvaluation? LatestLocalEvaluation => latestLocalEval;
     public FlowArtifactBundle? LatestFlowBundle => latestFlowBundle;
     public StudioAssessmentNarrative? LatestNarrative => latestNarrative;
-    public StudioProofState? LatestProofState => latestProofState;
+    /// <summary>The gates as shown: derived from the stored facts on every read (<see cref="ShownProof"/>).</summary>
+    public StudioProofState? LatestProofState => ShownProof();
     public FoilReq2Document? ActiveFoilReq => activeFoilReq;
     public StudioSimReqGrillStep? ActiveSimReqStep => activeSimReqStep;
     public StudioEditGrillSession? ActiveEditGrill => activeEditGrill;
@@ -1170,7 +1172,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                     $"Simulation setup awaiting {activeSimReqStep.MissingSlot ?? "details"}: {activeSimReqStep.NextQuestion}",
                     RequestedLens: "Sim");
             }
-            string headline = latestProofState?.Headline ?? "No simulation configured yet.";
+            string headline = ShownProof()?.Headline ?? "No simulation configured yet.";
             return new StudioCommandOutcome(true, false, "solve", $"Simulation status: {headline}.", RequestedLens: "Sim");
         }
 
@@ -1266,7 +1268,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             if (revB is null)
                 return new StudioCommandOutcome(false, false, "compare", $"Revision '{cmp.ComparedRevision}' was not found in this session.", RefusalCode: "DOC-REFERENCE");
 
-            activeRevisionComparison = ($"r{revA.Value.Ordinal}", revA.Value.Source, $"r{revB.Value.Ordinal}", revB.Value.Source);
+            activeRevisionComparison = ($"r{revA.Value.Ordinal}", revA.Value.Source, revA.Value.SurfaceHash,
+                $"r{revB.Value.Ordinal}", revB.Value.Source, revB.Value.SurfaceHash);
         }
         else
         {
@@ -2462,7 +2465,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (!explain.ForceOffline && IsGuidedByokReady())
         {
             var flow = ActiveFreshFlowBundle();
-            var ledger = StudioOrchestrator.BuildExplainLedger(report, latestLocalEval, flow, latestProofState);
+            var ledger = StudioOrchestrator.BuildExplainLedger(report, latestLocalEval, flow, ShownProof());
             var orchestrator = new StudioOrchestrator(controller.AssistantComponent.Guided);
             StudioExplainPrepared prepared;
             StartStudioBusy(
@@ -2556,7 +2559,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         string revLabel = $"r{Math.Max(1, controller.CurrentRevisionOrdinal)}";
         var flow = ActiveFreshFlowBundle();
         var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, activeFoilReq, revLabel, LocalAtFlow(flow));
-        var ledger = StudioOrchestrator.BuildLedger(latestLocalEval, flow, latestProofState);
+        var ledger = StudioOrchestrator.BuildLedger(latestLocalEval, flow, ShownProof());
         var orchestrator = new StudioOrchestrator(controller.AssistantComponent.Guided);
         StudioNarrativePrepared prepared;
         StartStudioBusy(
@@ -2621,6 +2624,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         string receipt = "Recorded design brief preference.";
         string entryKind = "grill-answer";
+        string? answeredQuestion = null;
 
         var nextQ = activeFoilReq is not null ? StudioOrchestrator.NextFoilReqQuestion(activeFoilReq, stage1History) : null;
         if (activeFoilReq is not null && nextQ is not null)
@@ -2635,6 +2639,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 RefreshStage1GrillCard();
                 PersistFoilReqVersion(activeFoilReq);
                 entryKind = "grill-choice";
+                answeredQuestion = nextQ.QuestionId;
                 receipt = $"Selected option {choice}: {SanitizeUserText(chosen.Label)}.";
             }
             else
@@ -2645,6 +2650,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                     var extracted = StudioBriefExtractor.ExtractFromPlainText(text, resolved);
                     activeFoilReq = extracted.MatchedAnyField ? extracted.Document : resolved;
                     stage1History.Add(new GrillResolution(nextQ.QuestionId, "answer", null, text, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
+                    answeredQuestion = nextQ.QuestionId;
                     RefreshStage1GrillCard();
                     PersistFoilReqVersion(activeFoilReq);
                 }
@@ -2660,7 +2666,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             }
         }
 
-        AppendStreamEntry(entryKind, text, receipt);
+        AppendStreamEntry(entryKind, text, receipt, answeredQuestionId: answeredQuestion);
         PersistTurnToEnvelope(entryKind, text, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
         var outcome = new StudioCommandOutcome(true, false, "grill", receipt);
         OnCommandExecuted?.Invoke(outcome);
@@ -2971,12 +2977,16 @@ public sealed partial class StudioWorkspaceView : UserControl
             var facts = (existing?.ProofFacts ?? []).ToList();
             if (mutatedGeometry)
             {
+                // Item 29: P2 is met only once sizing ran for this revision; the local estimate (with its sizing) is taken first.
+                if (latestLocalEval?.SurfaceHash != snap.SurfaceHash) EvaluateCurrentWingLocally();
+                var (p2, p2Summary) = StudioGateRules.P2(controller.Inspection.Geometry.Status == GeometryStatus.Certified,
+                    latestLocalEval is { Stiffness: not null } sized && sized.SurfaceHash == snap.SurfaceHash);
                 facts.Add(new StudioProofGateFact(
                     Guid.NewGuid().ToString("D"),
                     StudioProofGateIds.P2,
-                    StudioProofStatus.Met,
+                    p2,
                     now,
-                    "Geometry passed shape checks for the active revision.",
+                    p2Summary,
                     AcceptedId: snap.AcceptedId,
                     SurfaceHash: snap.SurfaceHash));
             }
@@ -3024,12 +3034,13 @@ public sealed partial class StudioWorkspaceView : UserControl
             reqs.Add(ver);
 
             var facts = (existing?.ProofFacts ?? []).ToList();
+            var (p1, p1Summary) = StudioGateRules.P1(doc);   // item 29: met only with every tension resolved or kept as flagged
             facts.Add(new StudioProofGateFact(
                 Guid.NewGuid().ToString("D"),
                 StudioProofGateIds.P1,
-                StudioProofStatus.Met,
+                p1,
                 DateTimeOffset.UtcNow,
-                "Design brief recorded.",
+                p1Summary,
                 ReqVersionId: ver.ReqVersionId));
 
             var next = StudioRecords.FinalizeSession(new StudioSessionRecord(
@@ -3789,7 +3800,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         string? repairCommand = null,
         string? repairLabel = null,
         bool showConfigureAssistant = false,
-        StudioEditExecutionPlan? offlineEditPlan = null)
+        StudioEditExecutionPlan? offlineEditPlan = null,
+        string? answeredQuestionId = null)
     {
         var entry = new StudioStreamEntry(
             Guid.NewGuid().ToString("D"),
@@ -3801,7 +3813,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             repairCommand,
             repairLabel,
             showConfigureAssistant,
-            offlineEditPlan);
+            offlineEditPlan,
+            answeredQuestionId);
         streamEntries.Add(entry);
         EmptyWelcomeCard.IsVisible = false;
         RebuildStreamLog();
@@ -3837,20 +3850,23 @@ public sealed partial class StudioWorkspaceView : UserControl
             var receiptStack = new StackPanel();
             receiptStack.Bind(StackPanel.SpacingProperty, this.GetResourceObservable("StackGap1"));
 
-            var summaryText = new TextBlock { Text = "\u25B8 " + entry.Summary, Classes = { "pnl-note" }, TextWrapping = TextWrapping.Wrap };
+            var summaryText = new TextBlock { Text = "\u25B8 " + entry.Summary, Classes = { "pnl-note" } };
             if (entry.Kind == "refusal")
                 summaryText.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("WarningBrush"));
             receiptStack.Children.Add(summaryText);
 
+            TextBlock? hashText = null;
             if (!string.IsNullOrWhiteSpace(entry.HashOrDelta))
             {
-                var hashText = new TextBlock { Text = entry.HashOrDelta, Classes = { "caption" } };
+                hashText = new TextBlock { Text = entry.HashOrDelta, Classes = { "caption" } };
                 hashText.Bind(TextBlock.FontFamilyProperty, this.GetResourceObservable("MonoFontFamily"));
                 receiptStack.Children.Add(hashText);
             }
 
-            Grid.SetColumn(receiptStack, 0);
-            receiptGrid.Children.Add(receiptStack);
+            var receipt = CollapsibleReceipt(entry, summaryText, hashText, receiptStack);
+            Grid.SetColumn(receipt, 0);
+            receiptGrid.Children.Add(receipt);
+            receiptGrid.Classes.Add("studio-receipt-row");
 
             var actionStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
             actionStack.Bind(StackPanel.SpacingProperty, this.GetResourceObservable("StackGap1"));
@@ -3878,6 +3894,15 @@ public sealed partial class StudioWorkspaceView : UserControl
                 actionStack.Children.Add(repairBtn);
             }
 
+            if (entry.AnsweredQuestionId is { } answeredId)
+            {
+                var reviseBtn = new Button { Content = StudioCopy.ReviseAction, Classes = { "cli-term-action" } };
+                AutomationProperties.SetName(reviseBtn, StudioCopy.ReviseCommand(entry.CommandOrPrompt));
+                string answered = entry.CommandOrPrompt;
+                reviseBtn.Click += (_, _) => ReviseAnswer(answeredId, answered);
+                actionStack.Children.Add(reviseBtn);
+            }
+
             if (entry.ShowConfigureAssistant)
             {
                 var cfgBtn = new Button { Content = "Configure assistant", Classes = { "cli-term-action" } };
@@ -3896,7 +3921,9 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private void RefreshAllSurfaces()
     {
-        ProofSummaryText.Text = latestProofState?.Headline ?? "0 of 5 proof gates settled";
+        var shownProof = ShownProof();
+        ProofSummaryText.Text = shownProof?.Headline ?? "0 of 5 proof gates settled";
+        ShowProofTip(shownProof);
         UpdatePromptChrome();
         UpdateCameraPresetButtons(FlowViewport.CameraPreset);
         UpdateSliceCardReadout(FlowViewport.SliceEta);
@@ -4205,8 +4232,10 @@ public sealed partial class StudioWorkspaceView : UserControl
                 IsEnabled = flow is not null,
                 IsChecked = flow is not null && ReferenceEquals(flow, latestFlowBundle),
             };
-            ToolTip.SetTip(chip, flow is null ? StudioCopy.SolvedPointNoFlow(point.Label) : point.Label);
+            string tip = flow is null ? StudioCopy.SolvedPointNoFlow(point.Label) : point.Label + "\n" + StudioProvenanceText.Text(flow.Provenance);
+            ToolTip.SetTip(chip, tip);
             AutomationProperties.SetName(chip, point.Label);
+            AutomationProperties.SetHelpText(chip, tip);
             chip.Click += (_, _) =>
             {
                 if (flow is null) return;
@@ -4411,10 +4440,12 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (waiting is not null || flow is null || slice is null)
         {
             SectionCpPlot.Clear();
+            ShowPlottedValues();
             return;
         }
         var (local, unavailable) = LocalSectionAt(flow, slice.Eta);
         SectionCpPlot.Show(slice, local, unavailable);
+        ShowPlottedValues();
     }
 
     /// <summary>The local curve at <paramref name="eta"/> for <paramref name="flow"/>: the first ask starts the solver off the window's thread and says so.</summary>
@@ -4606,7 +4637,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                     activeFoilReq = StudioOrchestrator.ResolveFoilReqQuestion(activeFoilReq, qId, oId);
                     stage1History.Add(new GrillResolution(qId, "answer", oId, null, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
                     PersistFoilReqVersion(activeFoilReq);
-                    AppendStreamEntry("grill-choice", label, "Updated design brief.");
+                    AppendStreamEntry("grill-choice", label, "Updated design brief.", answeredQuestionId: qId);
                     RefreshStage1GrillCard();
                     if (pendingAiCandidateAfterStage1 &&
                         IsGuidedByokReady() &&
@@ -4730,12 +4761,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         {
             foreach (var row in latestNarrative.GoalEvaluations)
             {
-                string right = $"Target: {row.TargetDisplay}" +
-                               (row.LocalValueDisplay is not null ? $" | Local: {row.LocalValueDisplay}" : "") +
-                               (row.CfdValueDisplay is not null ? $" | 3D CFD: {row.CfdValueDisplay}" : "") +
-                               (row.DiscrepancyDisplay is not null ? $" | δ: {row.DiscrepancyDisplay}" : "") +
-                               $" [{row.Status}]";
-                AddKeyValueRow(TableComparisonRows, row.GoalName, right);
+                AddKeyValueRow(TableComparisonRows, row.GoalName, GoalRowText(row));
             }
         }
         else if (latestLocalEval is { } loc)
@@ -4766,6 +4792,9 @@ public sealed partial class StudioWorkspaceView : UserControl
         {
             TableStiffnessRows.Children.Add(new TextBlock { Text = "No stiffness sizing result calculated yet.", Classes = { "pnl-note" } });
         }
+
+        // 5. Item 28's revision compare, then item 16's plotted values (the compare is one of the plots).
+        ShowRevisionCompare();
     }
 
     private void RefreshVerdictSurface()
