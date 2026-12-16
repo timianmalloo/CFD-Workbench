@@ -23,6 +23,18 @@ for _stream in (sys.stdout, sys.stderr):
 # seen, so an unwired event passed (found by M1.2c PNL).
 DECLARATION = re.compile(r"\bevent\s+[\w<>,.?\[\]() ]+?\s+(\w+)\s*[;{=]")
 
+# A string or char literal is matched first so a "//" inside it is kept; a comment becomes blanks (newlines kept) so line
+# numbers hold (FR-121: a `///` summary that said "event ... cref=" was read as an event named `cref`).
+COMMENT_OR_LITERAL = re.compile(r'@"(?:[^"]|"")*"|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'|//[^\n]*|/\*.*?\*/', re.S)
+
+
+def strip_comments(body):
+    def keep(match):
+        text = match.group(0)
+        return text if text[0] in "@\"'" else re.sub(r"[^\n]", " ", text)
+    return COMMENT_OR_LITERAL.sub(keep, body)
+
+
 ALLOWED = {
     "CanExecuteChanged": "ICommand member; the framework subscribes through command bindings, not src/",
     "VertexSelected": "SectionCanvas: the section editor's canvas is not wired to a commit path until M1.2c",
@@ -37,7 +49,7 @@ def main(argv):
     if not src.is_dir():
         print("check-event-subscribers: no src/ under {0}".format(root), file=sys.stderr)
         return 2
-    text = {path: path.read_text(encoding="utf-8") for path in sorted(src.rglob("*.cs"))}
+    text = {path: strip_comments(path.read_text(encoding="utf-8")) for path in sorted(src.rglob("*.cs"))}
     declared = {}
     for path, body in text.items():
         for number, line in enumerate(body.splitlines(), 1):
