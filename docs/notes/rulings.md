@@ -2643,3 +2643,48 @@ sweep. Item 26 follows the sweep and still needs its pass rule ruled first (Ruli
 FR-086 from its fixed tree.
 
 - request: DR-350 (S-b choices, UX side pane, FR-082 W2-M1, queue) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-16
+
+### Ruling 351 — The speed-over-viscosity limit gets an angle term from 3° to 6° (owner seat)
+
+Owner seat (fable-e2e-owner). The measurements are the coordinator's reading of run ee4eb867's run.json and receipt 99f4a611
+(branch e2e/t5-cfd-validation). The Owner did not open them. The arithmetic in this ruling is the Owner's and is marked.
+
+**What was measured.** The Ruling 343 run (30 kn, 6°, salt at 15 °C, 1.2978e7 per metre, thin first cell with a median of
+2.50 um) failed its pre-registered rule (0cb45ae3).
+- The gate failed on y+ p95: 1.0031 against 1. y+ max was 1.865 against 2.
+- Residuals met at iteration 1124. The run carries no Converged label.
+- The angle factor, 6° over 3° on the thin cell, is 1.0516 on p95 and 1.0253 on max.
+
+**Option A is adopted. B and C are refused.**
+- B knowingly lets a designer spend 2 h 14 min on a run that is measured to fail.
+- C is a mesher change. It belongs to W2-M1's envelope after R1 to R4 read, not to this ruling.
+
+**The rule**
+- Up to 3°: 1.29909e7 per metre, unchanged (Ruling 342).
+- Above 3° and up to 6°: refused beyond 1.29909e7 / 1.06, which is 1.22556e7 per metre.
+- Why this is not the cross-cell inference refused in Ruling 343: it is an interpolation along speed at a measured angle, on the
+  same cell. Run ee4eb867 gives p95 1.0031 at 6°. The 0.93 power law predicted FR-082's failure to within about 0.5 %. By that law
+  the new limit puts 6° at p95 about 0.95 (Owner's arithmetic, Inferred).
+- Angles between 3° and 6° are assumed to lie between the two measured ends. The code carries that as an `assume:`.
+- The 1.06 is provisional. It moves only on a new measured run.
+
+**Above 6°: not refused, still noted, and measured next.**
+- There is no evidence at speed above 6°. The same angle factor carried to 10° suggests that 25 kn at 10° may fail its gate even
+  on the standard cell, inside the user's base range (Inferred, from two factors of about 1.05 per 3°).
+- One proof run is added to T5's queue: 25 kn, 10°, salt at 15 °C, standard cell, about 2 h. It runs after R1 to R4 and before
+  item 26. Its pass rule is written before it starts. A fail comes back to the Owner.
+- Until it reads, a setup above 6° that is fast enough to worry about keeps the "can fail its wall check" note of Ruling 343.
+
+**Conditions on the change**
+- One place, three surfaces: Studio /solve, the Run area and cfd-run run, as in Ruling 342.
+- Checks are seen red first. Run ee4eb867's point is refused. 25 kn at 6° in salt at 15 °C (FR-084's passing run) is allowed.
+- The refusal message gives both ways out: the fastest speed that runs at this angle and water, and, where true, that 3° or less
+  runs at this speed.
+- The cfd-run override of Ruling 345 (ii) still applies, so the limit can be re-measured.
+
+**For the user's summary.** This narrows the range again for angles above 3°. The exact figures from IttcWater.csv are in
+FR-135. Held-load points are little affected: holding 90 kg on the example wing needs under 2° at 30 kn (the sweeps proposal).
+
+**Queue.** FR-086 and R1 to R4 go on unchanged. FR-135 is filed at P2. It carries this rule and the 10° run.
+
+- request: DR-351 (Ruling 343 run failed its rule) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-16
