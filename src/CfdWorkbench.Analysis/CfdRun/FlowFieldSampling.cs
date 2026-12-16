@@ -41,7 +41,7 @@ public static class FlowFieldSampling
     public const string FailedCode = "CFD-FLOW-SAMPLE-FAILED";
 
     /// <summary>
-    /// The step's time limit. simplify: one fixed bound, about five times the serial sampling measured on run 8c31ebd5 (12 min,
+    /// The step's time limit. simplify: one fixed bound, about four times the 14.1 min measured alone on run 8c31ebd5 (5.7 M cells,
     /// docs/proof/flow-sampling-measure); raise it, or scale it with the cell count, if a larger mesh's sampling is stopped by it.
     /// </summary>
     public static readonly TimeSpan Timeout = TimeSpan.FromHours(1);
