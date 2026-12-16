@@ -2582,3 +2582,14 @@ Owner seat (fable-e2e-owner). Read the Wave 2 addendum in `docs/coordination/cli
 Dispatch: W2-S (S-a first), W2-R1 without FR-110, W2-R2, and the FR-110 track, once these changes are in the addendum. Wave 1 rules carry over. The one human step stays the user's clean-computer run on the x64 laptop, after FR-119 joins.
 
 - request: DR-347 (Wave 2 addendum) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-16
+
+### Ruling 348 — Retention: cancelled and abandoned sweep cases lose whole-folder protection (owner seat)
+
+Owner seat (fable-e2e-owner). Ruled on the coordinator's description and the Data & Persistence lens's review of W2-S's study model, as relayed. A further amendment to Ruling 333 D6, provisional. Whole-folder protection exists to keep something a study still needs; neither folder below is needed.
+1. Cancelled case: accepted. The sweep appends ended(cancelled) to the study ledger first, then marks the folder finished; a crash between the two leaves the folder protected.
+2. Abandoned interrupted case: accepted, with two conditions. (a) No live solver: before resume abandons a folder, the product's orphan scan confirms no solver process still writes to it; if one is found, resume stops it or adopts the case by the sweep's own rule, and never marks a running case finished. (b) Ledger first: the abandoned attempt's fact (interrupted, no result, replaced by which run) is appended before the mark flips.
+3. Unchanged: retention removes heavy folders only. The record, the logs, the ledger and any bundle stay.
+4. Revisit trigger: when FR-071 joins and resume can continue from a checkpoint, flip 2 applies only to a case resume chose not to continue. W2-S marks this beside the code with an `assume:` naming FR-071.
+5. The lens's design changes (single-runner lock, torn-line read rule, run key as skip-done identity, Core's sweep vocabulary through an ADR, study-level events, per-mesh disk estimate) need no ruling. The ADR comes to the Owner only if it changes a term the user sees.
+
+- request: DR-348 (sweep retention flips) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-16
