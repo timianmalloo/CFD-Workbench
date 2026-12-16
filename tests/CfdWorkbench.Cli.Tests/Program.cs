@@ -4,5 +4,5 @@ namespace CfdWorkbench.Cli.Tests;
 internal static class Program
 {
     private static Task<int> Main(string[] args) =>
-        CfdWorkbench.Tests.HarnessEntry.Run(args, CliHarness.Run, SelfRegisteredExtensions.AddSelfRegisteredExtensions);
+        CfdWorkbench.Tests.HarnessEntry.Run(args, rest => { CfdWorkbench.Analysis.CfdRun.RealSolverGuard.Arm(); return CliHarness.Run(rest); }, SelfRegisteredExtensions.AddSelfRegisteredExtensions);
 }

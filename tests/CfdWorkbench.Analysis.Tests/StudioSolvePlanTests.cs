@@ -20,6 +20,7 @@ internal static class StudioSolvePlanTests
         check("Studio_SolvePlan_SaysWhatWasChecked", CheckedOn);
         check("Studio_SolvePlan_TwoScenariosAtOnePoint_AreOneRun", OneRunPerPoint);
         check("Studio_SolvePlan_SpeedPolicy_RefusedByName_OnTheShownKnots", SpeedPolicy);
+        check("Studio_SolvePlan_SpeedOverViscosity_RefusedWithOrWithoutExperiment_AtTheSetupStep", SpeedOverViscosity);
         check("Studio_SimReqGrill_StatedPoints_UpToThree_NoInventedPoints", StatedPoints);
         check("Studio_SimReqGrill_SpeedStatedWhenThreeAreFull_IsAskedAbout_NeverDropped", FullThenOneMore);
     }
@@ -138,7 +139,7 @@ internal static class StudioSolvePlanTests
     private static void WarmFreshWater()
     {
         using var session = CfdRunPipelineTests.OpenDefault();
-        var water = StudioSolvePlan.From(session, Setup(session, "25 kn at 3 degrees, 45 cm deep, fresh water at 25 C")).Water;
+        var water = StudioSolvePlan.From(session, Setup(session, "20 kn at 3 degrees, 45 cm deep, fresh water at 25 C")).Water;
         Equal(WaterTable.At(25, 0), water, "the water table's record, viscosity and vapour pressure with it");
     }
 
@@ -188,8 +189,45 @@ internal static class StudioSolvePlanTests
         }
         Must(!Outside("6 kn at 3 degrees, 45 cm deep, salt water at 15 C"), "the slowest checked speed");
         Must(!Outside("30 kn at 3 degrees, 45 cm deep, salt water at 15 C"), "the fastest checked speed");
-        Must(Outside("30 kn at 3 degrees, 45 cm deep, salt water at 25 C"), "30 knots in warm water, where the wall layer is thinner");
         Must(!Outside("20 kn at 3 degrees, 45 cm deep, fresh water at 25 C"), "20 knots in warm water is not");
+        // Ruling 343 item 4: above 6 degrees on the thin wall layer is unmeasured, a note and not a refusal; angle is not in the limit.
+        Must(Outside("28 kn at 8 degrees, 45 cm deep, salt water at 15 C"), "28 knots at 8 degrees takes the thin layer above 6 degrees");
+        Must(!Outside("28 kn at 6 degrees, 45 cm deep, salt water at 15 C"), "6 degrees has evidence");
+        Must(!Outside("20 kn at 8 degrees, 45 cm deep, salt water at 15 C"), "20 knots keeps the standard layer");
+    }
+
+    /// <summary>Ruling 342: a point over the speed-over-viscosity limit is refused by name, with or without the experiment flag, and the
+    /// setup asks again before it is ready (the window's and console's grill); at or under the limit D1 is unchanged.</summary>
+    private static void SpeedOverViscosity()
+    {
+        using var session = CfdRunPipelineTests.OpenDefault();
+        var doc = Setup(session, "20 kn at 3 degrees, 45 cm deep, salt water at 15 C");
+        SimReqDocument At(double knots, string kind, double celsius) => doc with
+        {
+            Scenarios = [doc.Scenarios[0] with { Speed = new FoilReqQty(knots, "kn") }],
+            Physics = doc.Physics with { WaterKind = kind, WaterTemp = new FoilReqQty(celsius, "C") },
+        };
+        foreach (bool experiment in new[] { false, true })
+        {
+            var refused = Throws(() => StudioSolvePlan.From(session, At(25, "ittc_seawater", 25), experiment));
+            Equal(StudioSolvePlan.SpeedCode, refused.Code, $"run def899b6's point, experiment {experiment}");
+            Must(refused.Reason!.Contains("too warm for the mesh", StringComparison.Ordinal) && refused.Reason.Contains("23.66 knots", StringComparison.Ordinal)
+                && !refused.Reason.Contains("--experiment", StringComparison.Ordinal), "the water is too warm, the fastest is given, no flag offered: " + refused.Reason);
+        }
+        Must(Throws(() => StudioSolvePlan.From(session, At(30, "ittc_freshwater", 15), experiment: true)).Reason!.Contains("28.75 knots", StringComparison.Ordinal),
+            "30 knots in fresh water at 15 C, even as an experiment");
+        Must(StudioSolvePlan.From(session, At(30, "ittc_seawater", 15), experiment: true).Points.Count == 1, "the limit point runs as an experiment");
+        Must(StudioSolvePlan.From(session, At(25, "ittc_seawater", 22)).Points.Count == 1, "25 knots at 22 C runs plainly");
+        Must(Throws(() => StudioSolvePlan.From(session, At(25, "ittc_seawater", 22.6))).Code == StudioSolvePlan.SpeedCode, "25 knots at 22.6 C is refused");
+
+        // The grill asks again before there is a setup to confirm, and stages no flag: the flag would not help.
+        string hash = session.Snapshot().SurfaceHash;
+        var grill = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash).Draft, "25 kn at 3 degrees, 45 cm deep, salt water at 25 C");
+        Must(grill is { Ready: false, Document: null, MissingSlot: "speed", StagedCommand: null } && grill.NextQuestion!.Contains("23.66 knots", StringComparison.Ordinal),
+            $"the setup step refuses run def899b6's point before ready: ready={grill.Ready}, {grill.NextQuestion}");
+        var flagged = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash, experiment: true).Draft, "30 kn at 3 degrees, 45 cm deep, fresh water at 15 C");
+        Must(flagged is { Ready: false, MissingSlot: "speed" } && flagged.NextQuestion!.Contains("28.75 knots", StringComparison.Ordinal), "and as an experiment: " + flagged.NextQuestion);
+        Must(StudioNarrativeBuilder.IsCopyClean(grill.NextQuestion, out string? why), "clean copy: " + why);
     }
 
     /// <summary>Two stated points at one speed and angle are one run.</summary>

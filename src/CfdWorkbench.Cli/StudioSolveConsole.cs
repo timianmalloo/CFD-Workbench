@@ -95,8 +95,9 @@ internal sealed class StudioSolveConsole
 
         var snapshot = session.Snapshot();
         var step = Setup(session, snapshot, solve, options);
+        var water = StudioSolvePlan.TryWater(step.Draft.WaterKind, step.Draft.WaterTemp);
         if (step.Draft.Speeds.Select(s => s.TryToMps(out double mps) ? mps / DisciplinePresets.KnotsToMps : double.NaN)
-                .Select(k => StudioSolvePlan.SpeedRefusal(k, step.Draft.Experiment)).FirstOrDefault(r => r is not null) is { } refused)
+                .Select(k => StudioSolvePlan.SpeedRefusal(k, step.Draft.Experiment, water)).FirstOrDefault(r => r is not null) is { } refused)
             return Refuse(StudioSolvePlan.SpeedCode, refused);
         draft = step.Draft;
 
@@ -153,7 +154,9 @@ internal sealed class StudioSolveConsole
         try { plan = await Task.Run(() => StudioSolvePlan.From(session, doc, experiment), ct).ConfigureAwait(false); }
         catch (ContractError refusal) { return Refuse(refusal.Code, refusal.Reason ?? refusal.Message); }
 
-        var choice = (SubstrateFactory ?? new LocalCfdRunSubstrateFactory()).Create();
+        CfdSubstrateChoice choice;
+        try { choice = (SubstrateFactory ?? new LocalCfdRunSubstrateFactory()).Create(); }
+        catch (ContractError refusal) { return Refuse(refusal.Code, refusal.Reason ?? refusal.Message); }
         if (!choice.Qualified)
             return Refuse("STU-SOLVER-UNAVAILABLE", $"This computer's solver is not ready ({choice.Refusal}). Run solver-setup first."); // COPY-1156
 

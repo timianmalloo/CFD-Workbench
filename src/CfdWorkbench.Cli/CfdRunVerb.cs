@@ -27,7 +27,9 @@ internal static class CfdRunVerb
         "         [--cl-band <v>] [--cd-band <v>]: the Cl and Cd half-band caps the stop rule and the criterion use (defaults 1e-3, 2e-4)\n" +
         "         [--max-iterations <n>]: the SIMPLE iteration limit (default 2000); a run that reaches it is never labelled Converged\n" +
         "         run: the product pipeline (CfdCasePipelineService + LocalCfdRunSubstrate) in the WSL2 distro (default: the first of " + RouteCatalogue.WslDistroName + ", then " + RouteCatalogue.LegacyArm64WslDistroName + " that Solver setup's survey lists as WSL 2); the run record is saved in --out\n" +
-        "         --runs <dir>: the folder you name keeps every run; no run is trimmed there (retention applies only under the product runs root, which `studio cmd \"/solve confirm\"` uses)";
+        "         --runs <dir>: the folder you name keeps every run; no run is trimmed there (retention applies only under the product runs root, which `studio cmd \"/solve confirm\"` uses)\n" +
+        "         refused before anything is staged: a 3D wing --speed too fast for the mesh in the stated water (CFD-SETUP-SPEED), and a --runs folder with a character OpenFOAM cannot read, such as a quote (CFD-SETUP-RUNS-FOLDER)\n" +
+        "         [--beyond-checked-limit]: run a 3D wing past the speed limit, to re-measure it; the run record and the result say it ran beyond the checked limit";
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken cancellation)
     {
@@ -61,10 +63,12 @@ internal static class CfdRunVerb
         int? maxIterations = null;
         double? waterTempC = null;
         bool freshWater = false;
+        bool beyondLimit = false;
 
         for (int i = 3; i < args.Length; i++)
         {
             if (args[i] == "--json") continue;
+            if (args[i] == RunSetupRefusals.BeyondLimitFlag && sub == "run") { beyondLimit = true; continue; }
             if (i + 1 >= args.Length) { await output.WriteLineAsync(Usage); return 2; }
             switch (args[i])
             {
@@ -136,7 +140,13 @@ internal static class CfdRunVerb
             if (sub == "run")
             {
                 if (string.IsNullOrWhiteSpace(outDir) || string.IsNullOrWhiteSpace(runsRoot)) { await output.WriteLineAsync(Usage); return 2; }
-                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, sectionName, alphaDeg, speedMs, conditions, verticalChords, study, clBand, cdBand, maxIterations, output, cancellation);
+                // The two setup refusals (Rulings 342, 344), before the foil is opened or anything is staged. The speed limit is the 3D wing
+                // mesh's; a 2D section case has its own mesh and is not held to it.
+                if (RunSetupRefusals.RunsFolderRefusal(runsRoot, RunsFolderChoice.CfdRunCommand) is { } badFolder)
+                    throw new ContractError(RunSetupRefusals.RunsFolderCode, badFolder);
+                if (sectionName is null && !beyondLimit && RunSetupRefusals.SpeedRefusal(speedMs, WaterTable.At(conditions.TemperatureC, conditions.SalinityGPerKg), SpeedUnit.MetresPerSecond) is { } tooWarm)
+                    throw new ContractError(RunSetupRefusals.SpeedCode, tooWarm);
+                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, sectionName, alphaDeg, speedMs, conditions, verticalChords, study, clBand, cdBand, maxIterations, output, cancellation, beyondLimit);
             }
             if (sub == "emit")
             {
@@ -350,7 +360,8 @@ internal static class CfdRunVerb
         double? cdBand,
         int? maxIterations,
         TextWriter output,
-        CancellationToken cancellation)
+        CancellationToken cancellation,
+        bool beyondLimit = false)
     {
         using var session = await Cli.OpenAsync(input, cancellation);
         var (model, stl) = sectionName is null ? BuildRunModel(session, alphaDeg, speedMs, mesher, water) : (BuildSectionModel(session, sectionName, alphaDeg, speedMs, water), (StlExportResult?)null);
@@ -362,7 +373,9 @@ internal static class CfdRunVerb
         var capability = backend == CfdBackendKind.OpenFoamEsi ? BackendCapability.OpenFoamEsiV2512 : BackendCapability.Su2V850;
         string runDistro = distro ?? CfdSubstrateQualification.SetupDistro(new SetupFactStore());
         var substrate = new LocalCfdRunSubstrate(Path.GetFullPath(runsRoot), activationPathOrDistro: runDistro);
-        var outcome = await new CfdCasePipelineService(session, substrate).ExecuteAsync(model, capability, ct: cancellation);
+        // Ruling 345 item 2: a run started past the speed limit with the override says so in its record and beside its result.
+        var startNote = beyondLimit && sectionName is null ? RunSetupRefusals.BeyondLimitNote(speedMs, model.Water) : null;
+        var outcome = await new CfdCasePipelineService(session, substrate).ExecuteAsync(model, capability, startNote: startNote, ct: cancellation);
 
         string fullOut = Path.GetFullPath(outPath);
         byte[] image = session.SaveImage();
@@ -442,6 +455,7 @@ internal static class CfdRunVerb
             resources = run.Resources,
             residualSummary = run.ResidualSummary,
             convergedLabel = outcome.ConvergedLabel,
+            beyondCheckedLimit = run.Events[0].Code == RunSetupRefusals.BeyondLimitCode ? run.Events[0].Reason : null,
             savedTo = fullOut
         });
         return run.CurrentState == CfdRunState.Completed ? 0 : 6;

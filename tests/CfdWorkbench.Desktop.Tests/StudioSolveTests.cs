@@ -31,6 +31,8 @@ internal static class StudioSolveTests
         DesktopChecks.Check("StudioSolve_Stop_CancelsTheRunItself_NoResultLeft", CheckStop);
         DesktopChecks.Check("StudioSolve_Failed_SaysSo_ProofRefused", CheckFailed);
         DesktopChecks.Check("StudioSolve_RefusedSetup_StartsNothing_RecordsNoConfirm", CheckRefusedSetup);
+        DesktopChecks.Check("StudioSolve_SpeedTooFastForTheWater_RefusedAtSetup_ConfirmStartsNothing", CheckSpeedTooFastForTheWater);
+        DesktopChecks.Check("StudioSolve_RunsRootWithAQuote_ConfirmRefusedByName_NothingStaged", CheckRunsRootWithAQuote);
         DesktopChecks.Check("StudioSolve_FoilEditedBetweenPoints_NextPointNotRun", CheckEditedBetweenPoints);
         DesktopChecks.Check("StudioSolve_SecondRunWhileOneSolves_Refused", CheckBusy);
         DesktopChecks.Check("StudioSolve_Solving_FollowedLive_BesideOtherWork", CheckFollowed);
@@ -411,6 +413,48 @@ internal static class StudioSolveTests
         Require(Gate(studio, StudioProofGateIds.P4) == StudioProofStatus.Refused, "the solve gate is not met");
         Require(studio.UxState == StudioUxState.Candidate, $"Studio does not show a finished run ({studio.UxState})");
     });
+
+    /// <summary>Ruling 342: run def899b6's point (25 kn, salt water at 25 C) is asked again at the setup step, with no flag staged, and a
+    /// confirm starts nothing.</summary>
+    private static void CheckSpeedTooFastForTheWater() => With((controller, studio, _, _) =>
+    {
+        var factory = new StubSubstrateFactory(new StagingStubSubstrate());
+        controller.CfdSubstrateFactory = factory;
+        Require(Wait(studio.ExecuteCommandAsync("/solve")).Succeeded, "the setup opens");
+        string said = Wait(studio.ExecuteCommandAsync("25 kn at 3 degrees, 45 cm deep, salt water at 25 C")).ReceiptLine;
+        Require(said.Contains("too warm for the mesh", StringComparison.Ordinal) && said.Contains("23.66 knots", StringComparison.Ordinal)
+            && studio.ActiveSimReqStep is { Ready: false, StagedCommand: null }, "refused at the setup step, by name: " + said);
+        Require(studio.CommandInput.Text != StudioSolvePlan.ExperimentCommand, "no flag is staged: it would not help");
+        Require(!Wait(studio.ConfirmSimReqSetupAsync()).Succeeded && factory.CreateCalls == 0 && controller.ReadCfdLedger().Runs.Count == 0, "a confirm starts nothing");
+    });
+
+    /// <summary>Ruling 344: a runs root OpenFOAM cannot name is refused at the confirm, by the character and the folder, saying where the
+    /// folder is set; nothing is trimmed or staged and no run starts.</summary>
+    private static void CheckRunsRootWithAQuote() => With((controller, studio, _, root) =>
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var store = new CfdWorkbench.Analysis.SolverSetup.SetupFactStore(Path.Combine(root, "setup"));
+        store.Append(CfdWorkbench.Core.SolverSetup.SetupFactEnvelope.ForSurvey(QualifiedSurvey()));
+        string runs = Path.Combine(root, "O'Brien", "cfd-runs");
+        controller.CfdSubstrateFactory = new LocalCfdRunSubstrateFactory(store, runs, StudioSolveTests.NoSuchDistro);
+        var confirm = Confirm(studio, Answer);
+        Require(!confirm.Succeeded && confirm.ReceiptLine == RunSetupRefusals.RunsFolderRefusal(runs, RunsFolderChoice.ProductRoot),
+            "refused by the character and the folder: " + confirm.ReceiptLine);
+        Require(!studio.IsSolveRunning && controller.ReadCfdLedger().Runs.Count == 0 && !Directory.Exists(runs), "nothing started or staged");
+        // Ruling 345 item 4: the setup may be stamped confirmed, but nothing in the stream or the proof ledger reads as started.
+        Require(!studio.StreamEntries.Any(e => e.Summary.Contains("started", StringComparison.OrdinalIgnoreCase)),
+            "no stream entry says started: " + string.Join(" | ", studio.StreamEntries.Select(e => e.Summary)));
+        Require(Gate(studio, StudioProofGateIds.P4) is null or StudioProofStatus.Unstarted, $"the solve gate is not started: {Gate(studio, StudioProofGateIds.P4)}");
+    });
+
+    /// <summary>A distro no computer has: a refusal check that builds the product factory names it, so with the refusal removed (a
+    /// red-first run) the run fails at the first WSL call and never solves (class REFUSAL-CHECK-REACHES-REAL-SOLVER).</summary>
+    internal const string NoSuchDistro = "cfdw-no-such-distro-t8";
+
+    /// <summary>A survey that qualifies <see cref="NoSuchDistro"/> as a WSL 2 distro.</summary>
+    internal static CfdWorkbench.Core.SolverSetup.HostSurveyFact QualifiedSurvey() => new("survey-t", DateTimeOffset.UnixEpoch,
+        CfdWorkbench.Core.SolverSetup.SetupOs.Windows, "Windows 11", 28000, CfdWorkbench.Core.SolverSetup.SetupArch.Arm64, null, false, true, true, true, 2,
+        [new CfdWorkbench.Core.SolverSetup.WslDistroInfo(StudioSolveTests.NoSuchDistro, "Stopped", 2, false)], [], null, null, null, 1);
 
     private static void CheckRefusedSetup() => With((controller, studio, _, _) =>
     {

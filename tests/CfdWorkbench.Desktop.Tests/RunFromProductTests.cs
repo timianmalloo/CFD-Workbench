@@ -22,6 +22,8 @@ public static class RunFromProductTests
     public static void Run()
     {
         DesktopChecks.Check("RunFromProduct_Refused_SaysWhyAndWhatToDo_NoRunRecorded", CheckRefused);
+        DesktopChecks.Check("RunArea_SpeedTooFastForTheWater_WingRefusedBeforeTheFactory_SectionGoesOn", CheckSpeedTooFastForTheWater);
+        DesktopChecks.Check("RunArea_RunsRootWithAQuote_RefusedByNameInTheBanner_NothingStaged", CheckRunsRootWithAQuote);
         DesktopChecks.Check("RunFromProduct_Qualified_FactoryBuildsSubstrate_SealedSectionRecord", CheckQualified);
         DesktopChecks.Check("RunArea_RetentionNote_StatedWhenTheRunTrimmed_NotRepeated", CheckRetentionNote);
         DesktopChecks.Check("RunFromProduct_WingChoice_StagesTheStructuredWing_RecordHasNoSection", CheckWingChoice);
@@ -438,6 +440,91 @@ public static class RunFromProductTests
         controller.EnterRun();
         Settle(window);
         return (controller, host, window, host.ModelView.RunView);
+    }
+
+    /// <summary>Ruling 342: the 3D wing at run def899b6's point (25 kn, salt water at 25 C) is refused before the factory is asked, in the
+    /// person's units; the 2D section at the same conditions has its own mesh and goes on to the factory.</summary>
+    private static void CheckSpeedTooFastForTheWater()
+    {
+        var (controller, _, window, view) = Open();
+        try
+        {
+            var factory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing);
+            view.SubstrateFactory = factory;
+            var water = WaterTable.At(25, OperatingPoints.SaltSalinityGPerKg);
+            // The conditions band rewrites its boxes when the units change and hands them back, so the units go first.
+            void Conditions(Units units)
+            {
+                controller.AnalysisUnits = units;
+                Settle(window);
+                controller.SetAnalysisConditions(OperatingPoints.Custom(25 * DisciplinePresets.KnotsToMps, 3, 0.45), water);
+                Settle(window);
+            }
+            Conditions(Units.Imperial);
+            view.RefreshFromController();
+            Need<ComboBox>(view, "CaseKindBox").SelectedIndex = 1;
+            Settle(window);
+            int before = controller.ReadCfdLedger().Runs.Count;
+
+            Click(Need<Button>(view, "RunButton"));   // settle-only: a run control; the refusal is set before the handler's first await
+            Settle(window);
+            string expected = RunSetupRefusals.SpeedRefusal(25 * DisciplinePresets.KnotsToMps, water, SpeedUnit.Knots)!;
+            Require(Need<Border>(view, "RunRefusalBanner").IsVisible && Text(view, "RunRefusalText") == expected && expected.Contains("23.66 knots", StringComparison.Ordinal),
+                $"the wing is refused by name in knots: '{Text(view, "RunRefusalText")}' (at {controller.AnalysisOperatingPoint.Speed} m/s, {controller.AnalysisWater.TemperatureC} C)");
+            Require(factory.CreateCalls == 0 && controller.ReadCfdLedger().Runs.Count == before, "nothing asked of the factory, no run recorded");
+
+            Conditions(Units.Metric);
+            Click(Need<Button>(view, "RunButton"));   // settle-only: a run control; the refusal is set before the handler's first await
+            Settle(window);
+            Require(Text(view, "RunRefusalText").Contains("12.17 m/s", StringComparison.Ordinal), $"in metric units, m/s: '{Text(view, "RunRefusalText")}'");
+
+            Need<ComboBox>(view, "CaseKindBox").SelectedIndex = 0;
+            Settle(window);
+            Click(Need<Button>(view, "RunButton"));   // settle-only: a run control; the factory's refusal is set before the handler's first await
+            Settle(window);
+            Require(factory.CreateCalls == 1 && Text(view, "RunRefusalText") == RunCopy.Refusal(CfdSubstrateRefusal.DistroMissing),
+                $"the 2D section goes on to the factory: '{Text(view, "RunRefusalText")}'");
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+        }
+    }
+
+    /// <summary>Ruling 344: the product factory under a runs root OpenFOAM cannot name refuses in the Run area's banner, by the character and the
+    /// folder, and nothing is trimmed, staged or recorded.</summary>
+    private static void CheckRunsRootWithAQuote()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var (controller, _, window, view) = Open();
+        string root = TestTemp.NewDirectory("run-area-quote-");
+        try
+        {
+            var store = new CfdWorkbench.Analysis.SolverSetup.SetupFactStore(Path.Combine(root, "setup"));
+            store.Append(CfdWorkbench.Core.SolverSetup.SetupFactEnvelope.ForSurvey(StudioSolveTests.QualifiedSurvey()));
+            string runs = Path.Combine(root, "O'Brien", "cfd-runs");
+            view.SubstrateFactory = new LocalCfdRunSubstrateFactory(store, runs, StudioSolveTests.NoSuchDistro);
+            view.RefreshFromController();
+            Settle(window);
+            int before = controller.ReadCfdLedger().Runs.Count;
+            StatusReport? report = null;
+            view.StatusReported += r => report = r;
+
+            Click(Need<Button>(view, "RunButton"));   // settle-only: a run control; the refusal is set before the handler's first await
+            Settle(window);
+            string expected = RunSetupRefusals.RunsFolderRefusal(runs, RunsFolderChoice.ProductRoot)!;
+            Require(Need<Border>(view, "RunRefusalBanner").IsVisible && Text(view, "RunRefusalText") == expected, $"refused by name: '{Text(view, "RunRefusalText")}'");
+            Require(report is { Kind: ReportKind.Warning } && report.Text == expected, $"status report: '{report?.Text}'");
+            Require(controller.ReadCfdLedger().Runs.Count == before && !Directory.Exists(runs) && Need<Button>(view, "RunButton").IsEnabled,
+                "nothing recorded or staged, and Run stays enabled");
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     private static void CheckRefused()

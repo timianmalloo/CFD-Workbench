@@ -126,7 +126,8 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         string? activationPathOrDistro = null)
     {
         this.appDataRoot = appDataRoot;
-        this.processRunner = processRunner ?? new SystemProcessRunner();
+        // In an armed test harness with no live opt-in, the real runner refuses every process (RealSolverGuard, Ruling 345 item 6).
+        this.processRunner = processRunner ?? RealSolverGuard.Runner();
         launcher = new SolverLauncher(appDataRoot, this.processRunner);
         this.hostOs = hostOs ?? (OperatingSystem.IsWindows() ? SetupOs.Windows : SetupOs.Other);
         // A caller on a real host names the distro it resolved (the factory, cfd-run); unnamed, it is the one the setup imports.

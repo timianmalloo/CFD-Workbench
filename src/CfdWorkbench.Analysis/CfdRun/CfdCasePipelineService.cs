@@ -97,6 +97,7 @@ public sealed class CfdCasePipelineService
         string? priorRunId = null,
         MeshGateOptions? meshGateOptions = null,
         TimeSpan? cancelBoundedWait = null,
+        CfdRunStartNote? startNote = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -110,7 +111,8 @@ public sealed class CfdCasePipelineService
         string meshHash = model.ComputeMeshHash();
         TimeSpan waitCap = cancelBoundedWait ?? TimeSpan.FromSeconds(5);
 
-        IReadOnlyList<CfdRunStateEvent> events = [CfdRunStateMachine.CreatePending(runId, clock.GetUtcNow())];
+        // A run started past a setup refusal says so in its first event, so the record carries it (Ruling 345 item 2).
+        IReadOnlyList<CfdRunStateEvent> events = [CfdRunStateMachine.CreatePending(runId, clock.GetUtcNow()) with { Code = startNote?.Code, Reason = startNote?.Reason }];
 
         // 1. Capability pre-check before leaving Pending (SU2 + free surface/cavitation -> Unsupported).
         var cap = model.CheckCapability(capability);

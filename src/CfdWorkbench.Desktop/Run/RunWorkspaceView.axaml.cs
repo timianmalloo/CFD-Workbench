@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
@@ -518,8 +519,26 @@ public partial class RunWorkspaceView : UserControl
             StatusReported?.Invoke(new StatusReport(RunCopy.AlreadyRunning, ReportKind.Warning));
             return;
         }
-        var choice = SubstrateFactory.Create();
-        RunRefusalBanner.IsVisible = !choice.Qualified;
+        var priorRun = isRetry ? SelectedStoredRun()?.Run : null;
+        // Ruling 342: the 3D wing at a speed too fast for its mesh in this water is refused before anything is staged, a Retry of one too.
+        bool wing = priorRun is null ? SelectedCaseKind == CfdCaseKind.Wing : priorRun.Section is null;
+        var (op, water) = priorRun is null ? (controller.AnalysisOperatingPoint, controller.AnalysisWater) : (priorRun.Op, priorRun.Water);
+        var unit = controller.AnalysisUnits == CfdWorkbench.Analysis.Units.Imperial ? SpeedUnit.Knots : SpeedUnit.MetresPerSecond;
+        string? refused = wing ? RunSetupRefusals.SpeedRefusal(op.Speed, water, unit) : null;
+        CfdSubstrateChoice? choice = null;
+        if (refused is null)
+        {
+            try { choice = SubstrateFactory.Create(); }
+            catch (ContractError folder) when (folder.Code == RunSetupRefusals.RunsFolderCode) { refused = folder.Reason; }
+        }
+        if (refused is not null)
+        {
+            RunRefusalBanner.IsVisible = true;
+            RunRefusalText.Text = refused;
+            StatusReported?.Invoke(new StatusReport(refused, ReportKind.Warning));
+            return;
+        }
+        RunRefusalBanner.IsVisible = !choice!.Qualified;
         RunRefusalText.Text = choice.Refusal is { } refusal ? RunCopy.Refusal(refusal) : "";
         if (!choice.Qualified)
         {
@@ -531,7 +550,6 @@ public partial class RunWorkspaceView : UserControl
         RetentionNoteText.Text = choice.RetentionNote ?? "";
         RetentionNoteText.IsVisible = choice.RetentionNote is { Length: > 0 };
 
-        var priorRun = isRetry ? SelectedStoredRun()?.Run : null;
         var cts = new CancellationTokenSource();
         activeRunCts = cts;
         RunButton.IsEnabled = false;

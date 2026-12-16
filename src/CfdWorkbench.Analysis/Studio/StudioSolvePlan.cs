@@ -2,6 +2,7 @@ using System.Globalization;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.Studio;
 
 namespace CfdWorkbench.Analysis.Studio;
@@ -25,7 +26,8 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
     /// to <see cref="MaxKnots"/> only as a stated experiment; from <see cref="MinKnots"/> to <see cref="MinTargetKnots"/> with a note; any
     /// other speed is refused. The wing run was checked from 6 to 30 knots (FR-077) in salt water at <see cref="CheckedCelsius"/>.
     /// </summary>
-    // assume: the 30 knot cap is provisional (D1). Confirmed when FR-082's warm-water run decides it; if it moves, only MaxKnots moves.
+    // assume: the 30 knot cap is provisional (D1). Confirmed when FR-082's thinner cell or a new passing run decides it; if it moves, only
+    // MaxKnots moves, and the setup limit moves with it (RunSetupRefusals.SpeedOverViscosityLimit is MaxKnots in salt water at CheckedCelsius).
     public const double MinKnots = 6.0, MinTargetKnots = 8.0, MaxPlainKnots = 25.0, MaxKnots = 30.0, CheckedCelsius = 15.0;
 
     /// <summary>The flag that makes a speed above <see cref="MaxPlainKnots"/> a stated experiment. Only the flag sets it; words may only stage it.</summary>
@@ -48,14 +50,14 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
         var snapshot = session.Snapshot();
         if (SimReqValidator.Validate(doc, snapshot.SurfaceHash).Findings.FirstOrDefault(f => f.Severity == "error") is { } finding)
             throw new ContractError(finding.Code, finding.Message);
+        // The validator has refused a temperature outside the table, so the water is there.
+        var water = TryWater(doc.Physics.WaterKind, doc.Physics.WaterTemp)!;
         foreach (var scenario in doc.Scenarios)
-            if (scenario.Speed.TryToMps(out double mps) && SpeedRefusal(mps / DisciplinePresets.KnotsToMps, experiment) is { } refusal)
+            if (scenario.Speed.TryToMps(out double mps) && SpeedRefusal(mps / DisciplinePresets.KnotsToMps, experiment, water) is { } refusal)
                 throw new ContractError(SpeedCode, refusal);
         if (doc.Execution.PressureArm != "cpu_gamg")
             throw new ContractError(SettingCode, "The graphics-card solver is not connected to Studio yet. Type /solve --arm cpu to set the run up for the processor."); // COPY-1071
 
-        doc.Physics.WaterTemp.TryToCelsius(out double celsius);
-        var water = WaterTable.At(celsius, doc.Physics.WaterKind == "ittc_seawater" ? OperatingPoints.SaltSalinityGPerKg : 0.0);
         // Two scenarios at one speed and angle are one case: the second would end hours later as a run that already exists.
         var points = doc.Scenarios.Select(p => Point(snapshot.Source, p, water)).DistinctBy(p => p.Op).ToArray();
         var (v, wing) = (doc.Verification, CfdCaseModels.Wing(session, CfdBackendKind.OpenFoamEsi, points[0].Op, water));
@@ -72,12 +74,23 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
 
     private static string ShownText(double knots) => knots.ToString("0.#", CultureInfo.InvariantCulture);
 
-    /// <summary>Why Studio does not run <paramref name="knots"/>, by name, or null when it does (D1).</summary>
-    public static string? SpeedRefusal(double knots, bool experiment)
+    /// <summary>The water a setup states, from the water table; null when the kind or temperature is missing or outside the table.</summary>
+    public static WaterRecord? TryWater(string? waterKind, FoilReqQty? waterTemp)
+    {
+        if (waterKind is null || waterTemp is null || !waterTemp.TryToCelsius(out double celsius) || celsius is not (>= 0 and <= 50)) return null;
+        return WaterTable.At(celsius, waterKind == "ittc_seawater" ? OperatingPoints.SaltSalinityGPerKg : 0.0);
+    }
+
+    /// <summary>Why Studio does not run <paramref name="knots"/>, by name, or null when it does (D1). With the stated
+    /// <paramref name="water"/>, a speed over the setup limit (<see cref="RunSetupRefusals.SpeedRefusal"/>, Ruling 342) is refused too,
+    /// before the experiment rule, because the flag does not unlock it; null water leaves that refusal to the plan.</summary>
+    public static string? SpeedRefusal(double knots, bool experiment, WaterRecord? water = null)
     {
         double shown = ShownKnots(knots);
         if (shown is < MinKnots or > MaxKnots)
             return $"Studio does not run {ShownText(knots)} knots: the wing run is checked from 6 to 30 knots. Choose a speed in that range."; // COPY-1100
+        if (water is not null && RunSetupRefusals.SpeedRefusal(knots * DisciplinePresets.KnotsToMps, water, SpeedUnit.Knots) is { } tooWarm)
+            return tooWarm;
         return shown > MaxPlainKnots && !experiment
             ? $"Studio does not run {ShownText(knots)} knots as a result: above 25 knots a run is an experiment. Type {ExperimentCommand} to set it up as one." // COPY-1101
             : null;
@@ -115,15 +128,23 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
     /// <summary>What the wing run has been checked on, beside the plan's points: always said, because the open foil is rarely the checked one.</summary>
     public string CheckedOn()
     {
-        // The wall layer is sized for speed over viscosity, so warm or fresh water at 30 knots is further out than 30 knots in the checked
-        // water. This note stays until FR-082's warm-water run decides it (D1).
-        double fastest = MaxKnots * DisciplinePresets.KnotsToMps / WaterTable.At(CheckedCelsius, OperatingPoints.SaltSalinityGPerKg).Nu;
-        bool outside = Points.Any(p => p.Op.Speed / Water.Nu > fastest * 1.001);
-        string checkedOn = outside
-            ? "This is outside the speeds the wing run was checked at: 6 to 30 knots in salt water at 15 °C. It can fail its wall check or not converge, and that shows only at the end." // COPY-1073
+        // A point over the speed-over-viscosity limit never gets here: From refuses it (Ruling 342). Above 6° on the thin wall layer there is
+        // no evidence (Ruling 343 item 4: "A setup above 6° whose speed over viscosity takes the thin cell gets the existing 'can fail its
+        // wall check' note, not a refusal").
+        bool unmeasured = Points.Any(p => p.Op.AlphaDeg > MaxMeasuredThinCellAlphaDeg && TakesThinCell(p.Op.Speed, Water));
+        string checkedOn = unmeasured
+            ? "This is outside what the wing run was checked at: at speeds that take the thinner wall layer it was checked at 3° in salt water at 15 °C, and never above 6°. It can fail its wall check or not converge, and that shows only at the end." // COPY-1203
             : "The wing run was checked on the example wing at 3° in salt water at 15 °C. Another wing, angle or water can fail its checks or not converge."; // COPY-1074
         return string.Join(" ", [.. SpeedNotes(Points.Select(p => p.SpeedKnots), Experiment), checkedOn]);
     }
+
+    /// <summary>The highest angle with evidence on the thin wall layer: FR-084b at 6° (Ruling 343 item 4).</summary>
+    public const double MaxMeasuredThinCellAlphaDeg = 6.0;
+
+    /// <summary>Whether the wing run's mesh takes the thinner first cell at this speed and water (<see cref="StructuredWingMesh.FirstLayerHeightFor"/>):
+    /// its first cell is thinner than the one it takes at rest.</summary>
+    private static bool TakesThinCell(double speed, WaterRecord water) =>
+        StructuredWingMesh.FirstLayerHeightFor(speed, water.Nu) < StructuredWingMesh.FirstLayerHeightFor(0, water.Nu);
 
     private static StudioSolvePoint Point(byte[] source, SimReqScenarioPoint point, WaterRecord water)
     {

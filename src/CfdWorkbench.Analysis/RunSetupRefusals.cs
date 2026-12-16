@@ -1,0 +1,154 @@
+using System.Globalization;
+using CfdWorkbench.Analysis.Studio;
+using CfdWorkbench.Core;
+
+namespace CfdWorkbench.Analysis;
+
+/// <summary>The unit a surface takes a speed in: its refusal gives the fastest speed in the unit the person typed.</summary>
+public sealed record SpeedUnit(string Name, double PerMetrePerSecond)
+{
+    /// <summary>Studio's unit, at <see cref="DisciplinePresets.KnotsToMps"/> (the conversion Studio's speed rule uses).</summary>
+    public static SpeedUnit Knots { get; } = new("knots", 1.0 / DisciplinePresets.KnotsToMps);
+
+    /// <summary><c>cfd-run run --speed</c>'s unit, and the Run area's in metric units.</summary>
+    public static SpeedUnit MetresPerSecond { get; } = new("m/s", 1.0);
+}
+
+/// <summary>Where the person on a surface chooses the folder runs are kept: the refusal says how to choose another one there.</summary>
+public enum RunsFolderChoice
+{
+    /// <summary><c>cfd-run run --runs &lt;dir&gt;</c>: the folder is named on the command line.</summary>
+    CfdRunCommand,
+
+    /// <summary>The product runs root (<see cref="CfdRun.LocalCfdRunSubstrateFactory.DefaultRunsRoot"/>): Studio, the Run area and the guided
+    /// check. Windows sets it from the user folder; the app has no folder choice of its own yet.</summary>
+    ProductRoot
+}
+
+/// <summary>
+/// The two refusals a run gets at setup, before anything is staged, from this one place for every surface that starts a run
+/// (Studio <c>/solve</c> in the window and on the command line, the Run area, <c>cfd-run run</c>):
+/// a speed the mesh cannot resolve in the stated water (Ruling 342), and a runs folder OpenFOAM cannot name (Ruling 344).
+/// </summary>
+public static class RunSetupRefusals
+{
+    /// <summary>The codes of the two refusals where a surface reports a code (<c>cfd-run run</c>, the runs-folder refusal everywhere).</summary>
+    public const string SpeedCode = "CFD-SETUP-SPEED", RunsFolderCode = "CFD-SETUP-RUNS-FOLDER";
+
+    /// <summary>The share above the passed point that still counts as passed: the 1.001 the checked-on note has always used.</summary>
+    public const double Margin = 1.001;
+
+    /// <summary>
+    /// The highest speed over kinematic viscosity, per metre, that a wing run has passed its wall check at: Ruling 342 item 1, "the highest
+    /// speed over viscosity that has passed, not the fitted 1.366e7 per metre: 30 kn in salt water at 15 °C, which passed at y+ p95 0.954
+    /// and 0.934 on two wings", computed as "<c>MaxKnots</c> over the 15 °C salt viscosity, times 1.001". Derived from the water table
+    /// (<c>IttcWater.csv</c>), never stored as a second number: 1.29909e7 per metre (Ruling 342 item 6). Angle is not in it (Ruling 343 item 3).
+    /// </summary>
+    // assume: the limit is provisional (Ruling 342 item 5). Confirmed when FR-082's thinner cell or a new passing run gives evidence; if it
+    // moves, only this definition moves, and the checked-on note and every refusal follow it.
+    public static double SpeedOverViscosityLimit =>
+        StudioSolvePlan.MaxKnots * DisciplinePresets.KnotsToMps / WaterTable.At(StudioSolvePlan.CheckedCelsius, OperatingPoints.SaltSalinityGPerKg).Nu * Margin;
+
+    /// <summary>Whether <paramref name="speedMps"/> in <paramref name="water"/> is over <see cref="SpeedOverViscosityLimit"/>.</summary>
+    public static bool OverLimit(double speedMps, WaterRecord water)
+    {
+        ArgumentNullException.ThrowIfNull(water);
+        return speedMps / water.Nu > SpeedOverViscosityLimit;
+    }
+
+    /// <summary>The fastest speed, in metres per second, that runs in <paramref name="water"/>.</summary>
+    public static double FastestMps(WaterRecord water)
+    {
+        ArgumentNullException.ThrowIfNull(water);
+        return SpeedOverViscosityLimit * water.Nu;
+    }
+
+    /// <summary>
+    /// Why a 3D wing run at <paramref name="speedMps"/> in <paramref name="water"/> is refused, or null when it is not over the limit
+    /// (Ruling 342 item 2). The experiment flag does not unlock it. The speeds are in <paramref name="unit"/>; the fastest is rounded down to
+    /// two decimals, so the speed the message gives runs.
+    /// </summary>
+    public static string? SpeedRefusal(double speedMps, WaterRecord water, SpeedUnit unit)
+    {
+        ArgumentNullException.ThrowIfNull(unit);
+        if (!OverLimit(speedMps, water)) return null;
+        double fastest = Math.Floor(FastestMps(water) * unit.PerMetrePerSecond * 100) / 100;
+        string inWater = WaterText(water);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"The water is too warm for the mesh at {speedMps * unit.PerMetrePerSecond:0.##} {unit.Name}: in {inWater} the fastest speed that runs is {fastest:0.00} {unit.Name}. Choose that speed or slower."); // COPY-1200
+    }
+
+    /// <summary><c>cfd-run run</c>'s one override of the speed refusal (Ruling 345 item 2): console only, never Studio or the Run area.</summary>
+    public const string BeyondLimitFlag = "--beyond-checked-limit";
+
+    /// <summary>The code on the first entry of a run started past the limit with <see cref="BeyondLimitFlag"/>.</summary>
+    public const string BeyondLimitCode = "CFD-SETUP-BEYOND-LIMIT";
+
+    /// <summary>The label of a run started past the limit: in its record's first event and beside its result.</summary>
+    public const string BeyondLimitLabel =
+        "Run beyond the checked limit: no run this fast for the mesh in this water has passed its wall check. Read the result as a test of the limit, not as a checked result."; // COPY-1204
+
+    /// <summary>What a run started past the limit records in its first event; null when <paramref name="speedMps"/> is within it.</summary>
+    public static CfdRun.CfdRunStartNote? BeyondLimitNote(double speedMps, WaterRecord water) =>
+        OverLimit(speedMps, water) ? new(BeyondLimitCode, BeyondLimitLabel) : null;
+
+    /// <summary>The water as the refusal names it: salt or fresh, at its temperature.</summary>
+    private static string WaterText(WaterRecord water)
+    {
+        string kind = water.SalinityGPerKg >= OperatingPoints.SaltSalinityGPerKg - 1e-9 ? "salt water"
+            : water.SalinityGPerKg <= 0 ? "fresh water"
+            : string.Create(CultureInfo.InvariantCulture, $"water of {water.SalinityGPerKg:0.#} g/kg salt");
+        return string.Create(CultureInfo.InvariantCulture, $"{kind} at {water.TemperatureC:0.#} °C");
+    }
+
+    /// <summary>
+    /// Whether a character outside ASCII is refused in a runs folder. OpenFOAM's rule (below) is byte-wise and admits every byte of an
+    /// accented letter; Ruling 344 item 3 has one live start under a folder with an accented letter decide it.
+    /// </summary>
+    // Verified 2026-12-16 by the live start in docs/proof/setup-refusals: the 2D section case meshed, checked and iterated under "Zoë".
+    // assume: the 3D wing's mesher, decomposePar and mpirun take such a folder too (not run); confirmed by a 3D run under one; if one
+    // fails, this becomes true and such folders are refused by name like the quotes.
+    public const bool RefusesNonAscii = false;
+
+    /// <summary>
+    /// The first character of <paramref name="folder"/> OpenFOAM cannot hold in a file name, or null when it can hold them all. The set is
+    /// OpenFOAM v2512's own rule, <c>Foam::fileName::valid(char c)</c> in
+    /// <c>src/OpenFOAM/primitives/strings/fileName/fileNameI.H</c> lines 102-110 (read from the qualified distro's
+    /// <c>/usr/lib/openfoam/openfoam2512</c>): <c>c != '"' &amp;&amp; c != '\'' &amp;&amp; (!isspace(c) || (allowSpaceInFileName &amp;&amp; c == ' '))</c>.
+    /// The run's own controlDict sets <c>allowSpaceInFileName 1</c> (<c>SolverLauncherPolicy.EmitUserControlDict</c>; its default, 0 off
+    /// Windows, is <c>fileName.C</c> lines 43-49), so a space is admitted; a quote never is, nor any other C-locale white space
+    /// (tab, line feed, vertical tab, form feed, carriage return).
+    /// </summary>
+    public static char? RefusedCharacter(string folder)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        foreach (char c in folder)
+            if (c is '"' or '\'' or '\t' or '\n' or '\v' or '\f' or '\r' || (RefusesNonAscii && c > '\u007f'))
+                return c;
+        return null;
+    }
+
+    /// <summary>
+    /// Why runs cannot be kept in <paramref name="folder"/>, by the character and the folder, with how to choose another folder where the
+    /// person is (<paramref name="choice"/>); null when OpenFOAM can name it (Ruling 344 items 2 and 4).
+    /// </summary>
+    public static string? RunsFolderRefusal(string folder, RunsFolderChoice choice)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        string full = Path.GetFullPath(folder);
+        if (RefusedCharacter(full) is not { } c) return null;
+        string named = CharacterName(c);
+        return choice == RunsFolderChoice.CfdRunCommand
+            ? $"The solver cannot keep runs in {full}: OpenFOAM cannot read a path with {named} in it. Name another folder with --runs." // COPY-1201
+            : $"The solver cannot keep runs in {full}: OpenFOAM cannot read a path with {named} in it. The app keeps runs in this folder inside your Windows user folder, and Studio and the Run area cannot change the runs folder yet. To run this case, use the command line: cfd-workbench cfd-run run --runs <folder>, with a folder whose path has no such character."; // COPY-1202
+    }
+
+    private static string CharacterName(char c) => c switch
+    {
+        '\'' => "an apostrophe (')",
+        '"' => "a quotation mark (\")",
+        '\t' => "a tab",
+        '\n' or '\r' or '\v' or '\f' => "a line break",
+        _ => $"the letter {c}"
+    };
+}
