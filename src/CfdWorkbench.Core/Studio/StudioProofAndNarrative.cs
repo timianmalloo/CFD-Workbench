@@ -14,6 +14,9 @@ namespace CfdWorkbench.Core.Studio;
 /// </summary>
 public static class StudioProofLedger
 {
+    /// <summary>P2 while the geometry passed its shape checks and sizing has not run for this revision (item 29).</summary>
+    public const string P2SizingNotRun = "Geometry passed its shape checks; sizing has not run for this revision yet."; // COPY-1340
+
     private static readonly IReadOnlyDictionary<string, string> GateLabels = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         [StudioProofGateIds.P1] = "Design requirements",
@@ -52,11 +55,12 @@ public static class StudioProofLedger
 
             if (latest is null)
             {
+                // Item 29: certified geometry alone is not P2; the gate is met only by a fact written after sizing ran.
                 if (gateId == StudioProofGateIds.P2 && hasCertifiedGeometry && !string.IsNullOrEmpty(activeHash))
                 {
                     gateStates.Add(new StudioProofGateState(
-                        gateId, label, StudioProofStatus.Met,
-                        "Geometry passed shape checks for the active revision.",
+                        gateId, label, StudioProofStatus.Clarifying,
+                        P2SizingNotRun,
                         IsStale: false, BoundSurfaceHash: activeHash, BoundRunId: null));
                 }
                 else
@@ -91,9 +95,16 @@ public static class StudioProofLedger
             }
         }
 
-        bool allMet = gateStates.All(g => g.Status == StudioProofStatus.Met);
-        bool anyOutOfDate = gateStates.Any(g => g.Status == StudioProofStatus.OutOfDate);
-        int metCount = gateStates.Count(g => g.Status == StudioProofStatus.Met);
+        return Of(activeHash, gateStates);
+    }
+
+    /// <summary>The state of <paramref name="gates"/> with its flags and headline: one definition for every surface that derives gates.</summary>
+    public static StudioProofState Of(string surfaceHash, IReadOnlyList<StudioProofGateState> gates)
+    {
+        ArgumentNullException.ThrowIfNull(gates);
+        bool allMet = gates.All(g => g.Status == StudioProofStatus.Met);
+        bool anyOutOfDate = gates.Any(g => g.Status == StudioProofStatus.OutOfDate);
+        int metCount = gates.Count(g => g.Status == StudioProofStatus.Met);
 
         string headline = allMet
             ? "All 5 proof gates settled"
@@ -101,7 +112,7 @@ public static class StudioProofLedger
                 ? $"Simulation out of date ({metCount} of 5 gates settled)"
                 : $"{metCount} of 5 proof gates settled";
 
-        return new StudioProofState(activeHash, gateStates, allMet, anyOutOfDate, headline);
+        return new StudioProofState(surfaceHash, gates, allMet, anyOutOfDate, headline);
     }
 }
 

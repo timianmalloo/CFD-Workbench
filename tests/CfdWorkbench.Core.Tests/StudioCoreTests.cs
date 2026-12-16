@@ -109,6 +109,7 @@ internal static class StudioCoreTests
         Check("Studio_SlashBatch_SplitContinueCommentsAndPlainBrief", TestSlashBatchSplitAndParse);
         Check("Studio_TerminalHistory_LineAwareNavigationDraftAndEscStash", TestTerminalHistory);
         Check("Studio_ProofLedger_StalenessDerivedFromSurfaceHash", TestProofLedgerStaleness);
+        Check("Studio_ProofLedger_CertifiedGeometryWithoutASizedP2Fact_IsNotMet", TestProofLedgerP2NeedsSizing);
         Check("Studio_Narrative_ThreePartAndLab01Fr020Clean", TestNarrativeAndCopyClean);
         Check("Studio_Envelope_FormatChunkingReopenAndTamperRefusal", TestEnvelopeStudioRoundTrip);
         Check("Studio_SeedMaxSpan_EnforcesStatedUpperBoundAcrossPresets", TestSeedMaxSpanEnforcement);
@@ -451,6 +452,20 @@ internal static class StudioCoreTests
 
         var afterEscUp = history.NavigatePrevious(escRestored.Text, 2); // caret on line 1
         Must(afterEscUp.Handled && afterEscUp.Text == "/edit span 940mm", "Up from line 1 after restore must walk history");
+    }
+
+    /// <summary>Item 29: a foil with certified geometry and no P2 fact has not been sized, so P2 is clarifying, never met.</summary>
+    private static void TestProofLedgerP2NeedsSizing()
+    {
+        string hash = new string('a', 64);
+        foreach (var studio in new StudioSessionRecord?[] { null, new(Guid.NewGuid().ToString("D"), "t", DateTimeOffset.UnixEpoch, [], [], [], [], "") })
+        {
+            var p2 = StudioProofLedger.EvaluateGates(studio, hash, hasCertifiedGeometry: true).Gates.Single(g => g.GateId == StudioProofGateIds.P2);
+            Equal(StudioProofStatus.Clarifying, p2.Status);
+            Equal(StudioProofLedger.P2SizingNotRun, p2.Summary);
+            AssertCopyClean(p2.Summary, "P2 before sizing");
+        }
+        Equal(StudioProofStatus.Unstarted, StudioProofLedger.EvaluateGates(null, hash, hasCertifiedGeometry: false).Gates.Single(g => g.GateId == StudioProofGateIds.P2).Status);
     }
 
     private static void TestProofLedgerStaleness()

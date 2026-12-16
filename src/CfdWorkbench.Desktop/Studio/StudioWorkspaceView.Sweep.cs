@@ -166,12 +166,13 @@ public sealed partial class StudioWorkspaceView
         if (run.Count > 0) segments.Add(new SweepSeriesSegment([.. run]));
         string note = StudioSweepCopy.CurveNote(view, points.Count);
         var series = new SweepCurveSeries("sweep", StudioStudyCopy.Short(view.Definition.StudyId), 0, "", 0, segments, [], [], gaps);
-        // simplify: no table rows, so the chart's arrow keys select nothing; the same points are the table in the run stream (COPY-1286/1287).
-        // Upgrade trigger: a sweep results pane with a selectable table.
+        // simplify: no table rows in the chart's own record, so its arrow keys select nothing; the curve's values are in the Table view's
+        // plotted values (item 16) and the run stream (COPY-1286/1287). Upgrade trigger: a sweep results pane with a selectable table.
         SweepCurveChart.Update(new SweepChartData(SweepCurveMetric.LdWing, SweepXAxis.Speed, "L/D", note, "Speed (kn)", "L/D",
             points.Count == 0 ? note : null, [series], [], null), -1);
         SweepCurveHead.IsVisible = SweepCurveText.IsVisible = SweepCurveChart.IsVisible = true;
         SweepCurveText.Text = note;
+        ShowPlottedValues();
     }
 
     /// <summary>A foil change: the last foil's speed curve goes with its run curves.</summary>
@@ -180,5 +181,6 @@ public sealed partial class StudioWorkspaceView
         SweepShown = null;
         SweepCurveChart.Update(null, -1);
         SweepCurveHead.IsVisible = SweepCurveText.IsVisible = SweepCurveChart.IsVisible = false;
+        ShowPlottedValues();
     }
 }

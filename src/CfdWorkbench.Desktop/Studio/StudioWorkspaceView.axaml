@@ -730,6 +730,34 @@
                 </StackPanel>
               </Border>
 
+              <!-- Item 28: two revisions by their converged 3D CFD runs, one chart (one scale), a gap with its reason where a run has no result -->
+              <Border x:Name="TableRevisionCompareCard"
+                      IsVisible="False"
+                      Background="{DynamicResource SurfaceBrush}"
+                      BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="{StaticResource HairlineThickness}"
+                      CornerRadius="{StaticResource SolverCardRadius}"
+                      Padding="{StaticResource SolverCardPadding}">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock x:Name="TableRevisionCompareTitle" Classes="prop-title" />
+                  <TextBlock x:Name="TableRevisionCompareNote" Classes="pnl-note" TextWrapping="Wrap" />
+                  <sweeps:PerformanceCurveChart x:Name="RevisionCompareChart" MinHeight="{StaticResource SweepChartMinHeight}" />
+                  <StackPanel x:Name="TableRevisionCompareRows" Spacing="{StaticResource StackGap1}" />
+                </StackPanel>
+              </Border>
+
+              <!-- Item 16: every shown plot's values, in its order and one rounding (the parity P5 checks) -->
+              <Border Background="{DynamicResource SurfaceBrush}"
+                      BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="{StaticResource HairlineThickness}"
+                      CornerRadius="{StaticResource SolverCardRadius}"
+                      Padding="{StaticResource SolverCardPadding}">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock Classes="prop-title" Text="Plotted values" /> <!-- COPY-1349 -->
+                  <StackPanel x:Name="TablePlottedRows" Spacing="{StaticResource StackGap1}" />
+                </StackPanel>
+              </Border>
+
               <!-- Structural Stiffness Sizing Rows -->
               <Border Background="{DynamicResource SurfaceBrush}"
                       BorderBrush="{DynamicResource LineBrush}"
