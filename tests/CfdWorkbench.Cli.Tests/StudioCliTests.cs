@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using CfdWorkbench.Cli;
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Studio;
 
 /// <summary>
 /// Wave 1 (`w1a-studio-core`) CLI walking-skeleton checks for <c>cfd-workbench studio</c>:
@@ -105,6 +106,14 @@ internal static class StudioCliTests
                     throw new Exception($"studio inspect expected valid=true: {outInspect}");
                 if (root.GetProperty("proof").GetProperty("gates").GetArrayLength() != 5)
                     throw new Exception("studio inspect must report all 5 proof gates P1..P5");
+                // Item 29: the console edits without sizing the wing, so P2 is clarifying ("sizing has not run"), never met.
+                var p2 = root.GetProperty("proof").GetProperty("gates").EnumerateArray().Single(g => g.GetProperty("gateId").GetString() == StudioProofGateIds.P2);
+                var p2Status = p2.GetProperty("status");
+                bool clarifying = p2Status.ValueKind == JsonValueKind.String
+                    ? p2Status.GetString() == nameof(StudioProofStatus.Clarifying)
+                    : p2Status.GetInt32() == (int)StudioProofStatus.Clarifying;
+                if (!clarifying || p2.GetProperty("summary").GetString() != StudioProofLedger.P2SizingNotRun)
+                    throw new Exception($"P2 after a console edit must say sizing has not run: {p2}");
                 string narrativeText = root.GetProperty("narrative").GetProperty("fullPlainText").GetString() ?? "";
                 if (string.IsNullOrWhiteSpace(narrativeText) || !Lab01CopyLint.CheckText(narrativeText).Passed || Lab01BannedRegex.IsMatch(narrativeText))
                     throw new Exception($"studio inspect narrative failed LAB-01 check: {narrativeText}");

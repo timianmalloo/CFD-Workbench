@@ -59,6 +59,7 @@ internal static class StudioAnalysisTests
             InitialBriefAiFirstDecompAndCandidateSynthesis);
         StudioSolvePlanTests.Register(Check);
         StudioStudyStoreTests.Register(Check);
+        StudioCompareGateTests.Register(Check);
         Check("Studio_Orchestrator_ExplainSectionChoice_ByokContextualQaGroundsSectionFactsWithholdsInventedNumeralsAndEnforcesZeroCoords",
             OrchestratorExplainSectionChoice);
     }

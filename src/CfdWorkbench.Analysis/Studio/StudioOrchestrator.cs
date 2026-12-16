@@ -422,6 +422,14 @@ public sealed class StudioOrchestrator
         };
     }
 
+    /// <summary>A new FoilReq 2.0 document with an answered question open again (UX-STU-3 revise); the stiffness block is untouched.</summary>
+    public static FoilReq2Document ReopenFoilReqQuestion(FoilReq2Document doc, string questionId)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        var reopened = GrillTreeEngine.ReopenQuestion(doc.ToFoilReq1Document(), questionId);
+        return doc with { OpenQuestions = reopened.OpenQuestions };
+    }
+
     private static string PlainCopy(string text, string fallback)
     {
         string cleaned = InternalParenthetical.Replace(text, "").Trim();
