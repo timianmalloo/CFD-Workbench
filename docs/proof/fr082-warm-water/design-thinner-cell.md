@@ -281,10 +281,21 @@ the thin mesh's value, under 960.
 - **Cost on y+.** The cap's first cell stays at the thin cell's height, about 2.5 um, against 2.2 um at h3 (14 % taller). The cap
   is about 1 % of the wing's area, so p95 does not move. The cap's y+ does. At 1.25 um in def899b6 the rest of the cap read 1.663
   and the corner region 1.884. At the target X these grow to about 1.74 and 1.97 at 3 deg (Inferred; max is +/- 5 %).
-- **The open point for the lens.** Is the corner-region max on the cap or on the wing's last strips? `y-plus.py` reports the
-  corner as one region. If the cap carries it, B1 needs the cap's corner thinning (today 0.6 of the step, `TipCornerLayerFraction`)
-  set from h3 rather than from the step. Measuring that split needs one solved run, or a per-face read of def899b6's saved y+.
-  The run folder has its y+ sample; I can read it offline.
+- **The corner max is on the cap.** This was measured offline from the saved y+ samples, read only (`y-plus.py`'s faces and
+  corner test, split by whether a face lies in the tip plane):
+
+  | Run | Corner faces | Corner max, on the cap | Corner max, on the wing |
+  |---|---|---|---|
+  | def899b6 (25 kn, 25 C, thin) | 291 | 1.884 (154 faces) | 1.500 (137 faces) |
+  | 8c31ebd5 (30 kn, 15 C, thin) | 291 | 1.819 | 1.439 |
+  | e272b6f4 (25 kn, 6 deg, standard) | 262 | 1.717 | 1.465 |
+
+  The five highest faces in each run are all cap faces at the corner. So B1 as drafted would leave the binding y+ max at about
+  1.97 (3 deg) and about 2.02 (6 deg) at the target (Inferred), which fails.
+- **B1 therefore also thins the cap's corner cells from h3.** The corner cap cell follows h3 / 1.25 um. That is the station
+  compression at the corner (`CornerThinning` applied to the nodes past the tip). The rest of the cap keeps the thin series. This
+  pulls against place 3 (non-orthogonality at the first cap step at the LE corner). The probe measures both, and the lens decides
+  if they conflict.
 
 **B2. A shorter far step past the tip.** For place 1 (the far core behind the TE), the far beyond-tip step is multiplied by
 another h / 1.25 um below 1.25 um. That is 0.88 at 1.10 um, so the aspect ratio goes from about 1063 to about 935 if it scales
