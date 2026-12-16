@@ -88,7 +88,8 @@ internal static class StudioSweepCliTests
     {
         string root = TestTemp.NewDirectory("studio-sweep-restart-");
         var store = new StudioStudyStore(root);
-        var start = new ProcessStartInfo(Environment.ProcessPath!, ["--sweep-child", root])
+        // This harness's own apphost (the launch shape of DiscrepancyCliTests): the same program under `dotnet test`, where the process is the muxer.
+        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "CfdWorkbench.Cli.Tests.exe"), ["--sweep-child", root])
         {
             RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = Directory.GetCurrentDirectory()
         };
