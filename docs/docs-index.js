@@ -19748,6 +19748,99 @@ window.DOCS_INDEX = {
       "sourceSha256": "a305c72664c6ef47315979d738c382c27278a2f8be56e50ebaaebc0248fd1a76"
     },
     {
+      "id": "proof-fr082-warm-water",
+      "path": "docs/proof/fr082-warm-water/README.md",
+      "title": "FR-082: the 3D wing at 25 knots in 25 C salt water",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t5-cfd-validation",
+      "phase": "CLI and solver end-to-end wave 1 (Ruling 333, Ruling 338), item 21",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "Does the example wing at 3 degrees and 25 knots in salt water at 25 C, on the thin first cell, keep y+ p95 under 1? No. Run def899b6 (main's command line, 6b815ba6) fails the gate on y+ p95 1.005 against 1, by 0.5 %; max 1.884 passes. The solve completed its residual criterion, but the run is not labelled Converged because the gate failed. A first attempt through the Studio console failed at checkMesh because the product's runs folder path holds a space.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "y-plus",
+        "mesh-gate",
+        "water-temperature"
+      ],
+      "links": [
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr084-angles",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "701311e7b37949603a7569a435856c7ef1e44cc7d4f274972c881feba9da5515"
+    },
+    {
+      "id": "proof-fr084-angles",
+      "path": "docs/proof/fr084-angles/README.md",
+      "title": "FR-084: the 3D wing case away from 3 degrees",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t5-cfd-validation",
+      "phase": "CLI and solver end-to-end wave 1 (Ruling 333), item 20",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "The example wing at 8 degrees and 10 knots, and at 6 degrees and 25 knots, salt water at 15 C, through the product pipeline on mesh revision 4 with the full non-orthogonal correction. Both pass the mesh gate with y+ and are Converged; at 6 degrees and 25 knots y+ p95 is 0.945 of its limit of 1.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "y-plus",
+        "mesh-gate",
+        "angle"
+      ],
+      "links": [
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr086-grid-study",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e741f05697f933284724dc2de67aa8f7d4f427490c395ff66b7909808f9d7a2b"
+    },
+    {
+      "id": "proof-fr086-grid-study",
+      "path": "docs/proof/fr086-grid-study/README.md",
+      "title": "FR-086: grid uncertainty of the current 3D wing case",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t5-cfd-validation",
+      "phase": "CLI and solver end-to-end wave 1 (Ruling 333), item 22",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "A three-level grid study of the wing case the product runs now (mesh revision 4, full non-orthogonal correction, the FR-075 stop rule) at one point: the example wing, 7 m/s, 3 degrees, salt water at 15 C, standard first cell. The pass rule, the refinement ratio and how the observed order is treated were written and committed before the first run. Results follow below them.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "grid-study",
+        "gci",
+        "verification"
+      ],
+      "links": [
+        {
+          "to": "proof-fr057-structured-wing",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4971d5ae9f469d400cc2dbb907d942410b0e6e9456720d0ae8d1e109b29e3b8a"
+    },
+    {
       "id": "proof-fr091-section-range",
       "path": "docs/proof/fr091-section-range/README.md",
       "title": "FR-091 and FR-092: the section-drag reference, the maximum-lift source and the tolerance, named before any comparison",
@@ -30961,5 +31054,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "731fe4353a0a34d4c74435806493467027f4041d81d4cd19d3b6f533851d72e8"
+  "graphSha256": "89e759fdcfd213f38c080302d6433d5a49fe9d58c51145431c413e8e4d672ea4"
 };

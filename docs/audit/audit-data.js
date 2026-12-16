@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T07:31:16Z",
+  "generated": "2026-12-16T07:46:54Z",
   "audit": [
     {
       "actor": null,
@@ -52780,6 +52780,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-16T07:16:45Z",
       "duration_seconds": 871.0
+    },
+    {
+      "id": "al-01M9YX32ZRBW59Q7V3S1PG1BCT",
+      "shortname": "join-e2e-t5-cfd-validation",
+      "datetime": "2026-12-16T07:46:54Z",
+      "session": "claude-e2e-coordinator",
+      "prompt": "the join of e2e/t5-cfd-validation into main",
+      "summary": "T5 proofs: FR-084 8 deg at 10 kn and 6 deg at 25 kn pass the gate and are Converged; FR-082 run def899b6 fails the gate at y+ p95 1.005 (Rulings 342, 343); FR-086 grid study pre-registered; run scripts recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Proof notes for FR-084, FR-082 and FR-086 on main",
+      "done_when": "Notes and scripts on main; check-docs green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-16T07:45:31Z",
+      "duration_seconds": 83.0
     }
   ],
   "changes": [
