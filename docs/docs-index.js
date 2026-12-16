@@ -19725,7 +19725,7 @@ window.DOCS_INDEX = {
       "phase": "CLI and solver end-to-end, wave 1 (Ruling 333, track T3)",
       "reviewBy": "2027-03-15",
       "reviewSuggested": [],
-      "summary": "Written before any comparison (Ruling 333 change 5). The Re 2e5 to 1e6 limit on section drag is the product's guard, not the surrogate's. Below 2e5 the reference is XFOIL 6.99 polars for NACA 0012 published by airfoiltools.com (Ncrit 5 and 9), first checked against this repo's own XFOIL polars. The tolerance is unchanged: |dCl| <= 0.02 and |d ln Cd| <= 0.03 at every point. Above 1e6 no 2D reference exists here, so that range stays refused and a run is specified for T5. The maximum lift is NACA Report 586, Table I, for NACA 0012 only, with SAND80-2114 as the second tunnel.",
+      "summary": "Written before any comparison (Ruling 333 change 5). The Re 2e5 to 1e6 limit on section drag is the product's guard, not the surrogate's. Below 2e5 the reference is XFOIL 6.99 polars for NACA 0012 published by airfoiltools.com (Ncrit 5 and 9), first checked against this repo's own XFOIL polars. The tolerance is unchanged: |dCl| <= 0.02 and |d ln Cd| <= 0.03 at every point. Above 1e6 no 2D reference exists here, so that range stays refused and a run is specified for T5. The maximum lift is NACA Report 586, Table I, for NACA 0012 only, with SAND80-2114 as the second tunnel. R6 (Ruling 334): 21 XFOIL 6.99 polars at Ncrit 2, 4 and 9, run in WSL Ubuntu-24.04, admit Re 5e4 to 2e5 at every point; Re 1.5e6 has absent points, so the upper limit stays 1e6.",
       "tags": [
         "fr091",
         "fr092",
@@ -19748,7 +19748,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ac891f3ca9737befce9031b0cb56fbe79b5bd0267cb75f77d804aabc13cf2409"
+      "sourceSha256": "18864c29315d318519144f8fb6ffe4619caf77e61f98e6c24fa8eb48b0a6bc04"
     },
     {
       "id": "proof-frz-red-first",
@@ -29917,7 +29917,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  s[\"CAD plan view, sharp corners\"] --> e{\"How?\"}\n  e -- \"Type a radius\" --> f{\"Fits? (flat ≥ min, blend on edge, Certified)\"}\n  e -- \"Drag a radius handle\" --> f\n  e -- \"Corner shape ▾ Round tip\" --> r[\"Radii derived so flat = min\"]\n  e -- \"Drag a corner\" --> c{\"Flat ≥ min with current radii?\"}\n  f -- yes --> ok[\"Commit (1 undo step); outline, comb, 3D refresh\"]\n  f -- no --> no[\"Row error rail: largest that fits + Use max; nothing changed\"]\n  no -- \"Use max\" --> ok\n  no -- \"Escape\" --> s\n  c -- yes --> ok\n  c -- no --> lim[\"Drag stops at the limit (existing limit-in-gesture behaviour)\"]\n  r --> ok"
         }
       ],
-      "sourceSha256": "e6d1e68e8fa760d5565b13faa8c562ddae6898bbfac9dbee23d42b7224171481"
+      "sourceSha256": "cf317ae2b1f164c83b6bdbdda8398b09cd59d22b430a815cc9f4fb2bc391e3dc"
     },
     {
       "id": "threat-model",
@@ -30800,5 +30800,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "5897fa15bee2962c80fa5cb80590562429f02226cc78b2e99c6eef210e4e8900"
+  "graphSha256": "1da28e5fd08fed4cc5fdc1d4f84a5e16f5597351fa7ec06d6009e49cf6a6a8da"
 };

@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T02:17:52Z",
+  "generated": "2026-12-16T04:12:10Z",
   "audit": [
     {
       "actor": null,
@@ -52528,12 +52528,67 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01M9YA8K3Q3AWY2TW3Y40SQQXV",
-      "shortname": "join-t2b-console-solve",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2026-12-16T02:17:51Z",
-      "session": "claude-e2e-coordinator",
+      "done_when": "conductor-join exits 0 with the full suite, readiness and verify gates green",
+      "duration_seconds": 847.0,
+      "fan_out": 0,
+      "goal": "Join T2b (plan item 12; Ruling 338 follow-ups)",
+      "id": "al-01M9YA8K3Q3AWY2TW3Y40SQQXV",
+      "kind": "skill",
+      "outcome": "success",
       "prompt": "the join of e2e/t2b-console-solve into main",
+      "session": "claude-e2e-coordinator",
+      "shortname": "join-t2b-console-solve",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-16T02:03:44Z",
       "summary": "T2b joined: console /solve runs StudioPlanRunner (one runner, source-scanned), prints stages, iterations, the Converged label or the refusal by name, and the bundle path; speed policy reused (8-25 kn base, >25 kn experiment call-out); retention note printed, named --runs never trimmed; --water/--water-temp/--depth on the console and cfd-run, defaults said in the output; the window refuses the console-only flags by name (Ruling 338) recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2026-12-15T23:12:28Z",
+      "done_when": "Items 1-3 done with red-first checks; Analysis, Cli and --wave11-ai green; item 4 reported",
+      "duration_seconds": 2318.0,
+      "fan_out": 0,
+      "git": {
+        "branch": "e2e/t3b-section-admission",
+        "pushed": null,
+        "sha": "ab4580c8e3bec73e431555b67882309bb1c2ed8d",
+        "short": "ab4580c8e"
+      },
+      "goal": "Ruling 334 T3 follow-on: T3-4 Estimator bending statement, the 21 XFOIL polars, admission by the section 4 rule, report the open line",
+      "id": "al-01M9XZN4MYSHQM724E43DPMCSA",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Track T3b section-admission (Ruling 334): T3-4 Estimator bending statement with a red-first check and the GuidedSidebar fix; the 21 XFOIL reference polars in WSL Ubuntu-24.04; admission by the README section 4 rule; report the default new wing open line.",
+      "session": "t3b-section-admission",
+      "shortname": "t3b-section-admission",
+      "skill": "implement",
+      "started_at": "2026-12-15T22:33:50Z",
+      "summary": "T3-4: the default bending limit lets an Estimator run go ahead and its setup, progress, candidates, console result and Desktop banner say it was not judged; a stated limit refuses it by name (OPT-STRUCTURAL-UNMODELLED). GuidedE optimize-seed check can fail again. 21 XFOIL 6.99 polars built and run in WSL Ubuntu-24.04 (hash-pinned; reproduces SPIKE-ANA-1 row for row). Admission: Re 5e4-1.5e5 pass at Ncrit 2,4,9 so ReynoldsMin is 5e4; Re 1.5e6 has absent points at Ncrit 9 so ReynoldsMax stays 1e6. Default new wing now ranks at its default points; its stall margin there stays refused (below 1.13e5).",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "id": "al-01M9YGSX44BFX7H18GEYXERAYX",
+      "shortname": "join-t3b-section-admission",
+      "datetime": "2026-12-16T04:12:10Z",
+      "session": "claude-e2e-coordinator",
+      "prompt": "the join of e2e/t3b-section-admission into main",
+      "summary": "T3b joined: 21 XFOIL 6.99 polars (Ncrit 2/4/9, built in WSL Ubuntu-24.04, reproduces SPIKE-ANA-1); section drag admitted Re 5e4 to 1e6 by the section 4 rule (was 2e5); above 1e6 refused (absent XFOIL points); default new wing now ranks; Estimator states the unjudged bending limit and free thickness, a stated limit refused by name (OPT-STRUCTURAL-UNMODELLED); GoalFeasibility reads the polar source's range (Ruling 338 10a/10b); RTIP2-COPY-10 corrected (10c); DESIGN.md COPY-1180 kept T4b's wording recount_seconds=0 (docs_only=False).",
       "kind": "skill",
       "skill": "execute-with-coordination",
       "tool": null,
@@ -52542,7 +52597,7 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "Join T2b (plan item 12; Ruling 338 follow-ups)",
+      "goal": "Join T3b (FR-091, T3-4; Ruling 338 fixes)",
       "done_when": "conductor-join exits 0 with the full suite, readiness and verify gates green",
       "tier": "T1",
       "fan_out": 0,
@@ -52551,8 +52606,8 @@ window.AUDIT_DATA = {
         "verification_executed": true,
         "acceptance_met": true
       },
-      "started_at": "2026-12-16T02:03:44Z",
-      "duration_seconds": 847.0
+      "started_at": "2026-12-16T03:57:38Z",
+      "duration_seconds": 872.0
     }
   ],
   "changes": [
