@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T12:04:36Z",
+  "generated": "2026-12-16T17:11:46Z",
   "audit": [
     {
       "actor": null,
@@ -52933,6 +52933,28 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-16T11:08:21Z",
       "duration_seconds": 3375.0
+    },
+    {
+      "id": "al-01M9ZXDCRE08MZZWG1FWT4JYVY",
+      "shortname": "w2r2-live-runs-folder",
+      "datetime": "2026-12-16T17:11:46Z",
+      "session": "w2r2-setup-folder",
+      "prompt": "Coordinator GO: run the live chosen-folder start (run-live.sh with CFDW_COORDINATOR_WINDOW=1) and commit the receipt",
+      "summary": "W2-R2 live start passed: RunsFolder_LiveWsl_ChosenInTheRunArea_SectionStagesAndIteratesThere, exit 0, 43 s wall; the run folder 20261216T171021Z-767a06f0 landed under the chosen folder, simpleFoam iterated 13 times before Cancel; no default folder, nothing in the real app folder. Earlier the same day: Security lens C1 (place rule, c567224c) and C2 (two-licence consent check, 53d92444), each seen red.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "the live chosen-folder start runs in the coordinator's window and its receipt is committed",
+      "done_when": "the run stages and iterates under the chosen folder, the script exits, the receipt is committed",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T17:09:56Z",
+      "duration_seconds": 110.0
     }
   ],
   "changes": [
