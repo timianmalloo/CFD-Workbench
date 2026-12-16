@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T19:11:58Z",
+  "generated": "2026-12-16T19:40:22Z",
   "audit": [
     {
       "actor": null,
@@ -53115,12 +53115,61 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MA049F927D2BWJ9S0S0305GG",
-      "shortname": "join-w2s-studio-sa",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2026-12-16T19:11:58Z",
-      "session": "conductor",
+      "done_when": "merged, join gates green, pushed, CI green",
+      "duration_seconds": 878.0,
+      "fan_out": 0,
+      "goal": "Join W2-S S-a to main",
+      "id": "al-01MA049F927D2BWJ9S0S0305GG",
+      "kind": "skill",
+      "outcome": "success",
       "prompt": "the join of the resolved merge into main",
+      "session": "conductor",
+      "shortname": "join-w2s-studio-sa",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-16T18:57:20Z",
       "summary": "Item 25: study ledger with seq-0 commit point, single-runner lock, torn-line rule, pause request, /solve sweep|pause|resume|status, speed curve with gap markers; Data lens LIFTED with conditions; STU-STUDY-* codes recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2026-12-16T13:43:01Z",
+      "done_when": "post/unread/list/check, union-merge test, red-first seen, check-docs green",
+      "duration_seconds": 261.0,
+      "fan_out": 0,
+      "goal": "A message file two laptops use through git",
+      "id": "al-01M9ZHF4MQDGQ3T3N2MXQ3QJ3T",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Track XM: bring back the cross-machine message file",
+      "session": "xm-xmsg",
+      "shortname": "xm-xmsg",
+      "skill": "implement",
+      "started_at": "2026-12-16T13:38:40Z",
+      "summary": "tools/xmsg.py, docs/coordination/xmsg.jsonl, tests/test_xmsg.py, check-docs wiring, Messages section, AGENTS.md line",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "id": "al-01MA05XF2MWW32EEV008BGK4EK",
+      "shortname": "join-xm-xmsg",
+      "datetime": "2026-12-16T19:40:21Z",
+      "session": "conductor",
+      "prompt": "the join of xm/xmsg into main",
+      "summary": "tools/xmsg.py post/unread/list/check; machines arm64 and x64-gpu; append-only register with union merge; secret-looking text refused; torn last line skipped; check-docs runs xmsg check; AGENTS.md line recount_seconds=0 (docs_only=False).",
       "kind": "skill",
       "skill": "execute-with-coordination",
       "tool": null,
@@ -53129,7 +53178,7 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "Join W2-S S-a to main",
+      "goal": "Join the cross-machine message file to main",
       "done_when": "merged, join gates green, pushed, CI green",
       "tier": "T1",
       "fan_out": 0,
@@ -53138,8 +53187,8 @@ window.AUDIT_DATA = {
         "verification_executed": true,
         "acceptance_met": true
       },
-      "started_at": "2026-12-16T18:57:20Z",
-      "duration_seconds": 878.0
+      "started_at": "2026-12-16T19:25:38Z",
+      "duration_seconds": 883.0
     }
   ],
   "changes": [
