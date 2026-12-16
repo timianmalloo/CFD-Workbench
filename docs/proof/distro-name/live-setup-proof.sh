@@ -15,6 +15,20 @@ arch="$(echo "${PROCESSOR_ARCHITEW6432:-$PROCESSOR_ARCHITECTURE}" | tr '[:upper:
 receipt="docs/proof/distro-name/$(date -u +%Y-%m-%d)-${arch}.json"
 log=".tmp-cfd/setupproof.log"
 mkdir -p .tmp-cfd
+
+# The machine's solver lease (Ruling 333): never beside a solve. Take it only in a window the coordinator grants.
+lease_dir=${CFDW_LEASE_DIR:-D:/Projects/CFD-Workbench/.tmp-cfd}
+busy="$lease_dir/SOLVER-BUSY"
+hold="$lease_dir/JOIN-HOLD"
+if [ -e "$busy" ] || [ -e "$hold" ]; then
+  echo "the machine is leased: $(cat "$busy" "$hold" 2>/dev/null)" >&2
+  exit 2
+fi
+owner="t6-distro-name $(date -u +%FT%TZ) live-setup-proof $name"
+echo "$owner" > "$busy"
+# Release only our own line: a lease another owner wrote since is left alone.
+trap 'if [ "$(cat "$busy" 2>/dev/null)" = "$owner" ]; then rm -f "$busy"; fi' EXIT
+
 dotnet build tests/CfdWorkbench.Analysis.Tests -c Release -v q -nologo
 CFDW_LIVE_SETUP_PROOF=1 CFDW_SETUP_PROOF_DISTRO="$name" CFDW_SETUP_PROOF_RECEIPT="$receipt" CFD_TEST_ONLY=DistroSetup_Live \
   tests/CfdWorkbench.Analysis.Tests/bin/Release/net10.0/CfdWorkbench.Analysis.Tests.exe --harness > "$log" 2>&1 || true
