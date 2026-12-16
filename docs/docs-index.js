@@ -7484,7 +7484,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "546d89d78eb5cf737103412b1acd43940d6cb1d0274259cf6d8539fe68e6edd0"
+      "sourceSha256": "ef83631c134bca8217cc4e3119004a9c89d029bf09c0dcb5c675744ab6d16107"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -31117,5 +31117,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "adfb0aa5e62727064195372aa7933b20d4e901d98b1bea6d1fa44d3d9aeaf9d8"
+  "graphSha256": "3ed414c28cadf4b11df3e51679b130d6c8c77b28de43835f1e28e62ef5390390"
 };
