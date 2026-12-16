@@ -19908,6 +19908,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "b48bbdee01a84103a6ebbb06e4c4cd668e78162c5b7d94ec4d6215ae0d4a878d"
     },
     {
+      "id": "proof-fr114-capped-run",
+      "path": "docs/proof/fr114-capped-run/README.md",
+      "title": "FR-114: a capped 3D wing run keeps a time",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w2r1-defects",
+      "phase": "CLI and solver end-to-end wave 2, W2-R1 (FR-114)",
+      "reviewBy": "2027-03-16",
+      "reviewSuggested": [],
+      "summary": "A 3D example-wing run capped at 20 iterations writes time 20, reconstructPar exits 0, and the run ends CompletedResidualNotMet (\"ran to limit\") instead of being blamed on the solver.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "write-interval",
+        "reconstructpar"
+      ],
+      "links": [
+        {
+          "to": "proof-fr084-angles",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "bfa9a12bdc1896f993ec6fe048a3653d95df346122c7bddc15c9777314712a6b"
+    },
+    {
       "id": "proof-frz-red-first",
       "path": "docs/proof/frz/red-first.md",
       "title": "FRZ red-first - frozen-paths registry and the Python recovery suite in the ring",
@@ -31149,5 +31175,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "9be73686961dc5fbbf11655a713c6e9ba55b48cdf1030ccb1e56d28bb5dc8a56"
+  "graphSha256": "505a6a710b07336e4ee25bcd59cc0e977ab44aa4bc2841a0966eb0eb836b6efe"
 };

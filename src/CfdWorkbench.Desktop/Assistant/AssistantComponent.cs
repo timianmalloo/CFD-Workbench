@@ -201,15 +201,16 @@ public sealed class AssistantComponent : IDisposable
     public async Task<GuidedCfdCheck> RunCfdCheckAsync(CancellationToken ct = default, Action<string>? trimmed = null)
     {
         long start = Stopwatch.GetTimestamp();
-        var choice = host.CfdSubstrateFactory.Create();
-        if (choice.RetentionNote is { Length: > 0 } freed) trimmed?.Invoke(freed);
-        if (!choice.Qualified)
-        {
-            RecordCfdCheck("refused", choice.Refusal?.ToString(), start);
-            return new GuidedCfdCheck(choice.Refusal, null);
-        }
         try
         {
+            // FR-118: Create refuses a runs folder the solver cannot read with a ContractError, so it is measured with the run.
+            var choice = host.CfdSubstrateFactory.Create();
+            if (choice.RetentionNote is { Length: > 0 } freed) trimmed?.Invoke(freed);
+            if (!choice.Qualified)
+            {
+                RecordCfdCheck("refused", choice.Refusal?.ToString(), start);
+                return new GuidedCfdCheck(choice.Refusal, null);
+            }
             var run = await host.RunSectionCaseAsync(choice.Substrate!, ct);
             RecordCfdCheck(run.CurrentState.ToString(), run.Events[^1].Code, start);
             host.NotifyChanged();
