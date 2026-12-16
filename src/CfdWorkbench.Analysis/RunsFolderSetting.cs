@@ -69,9 +69,11 @@ public sealed class RunsFolderSetting
         {
             return new RunsFolderState(DefaultFolder, true, e.GetType().Name);
         }
-        return chosen is { Length: > 0 } && Path.IsPathFullyQualified(chosen)
-            ? new RunsFolderState(chosen, string.Equals(Path.GetFullPath(chosen), DefaultFolder, StringComparison.OrdinalIgnoreCase))
-            : new RunsFolderState(DefaultFolder, true, "no folder in " + FileName);
+        if (chosen is not { Length: > 0 } || !Path.IsPathFullyQualified(chosen)) return new RunsFolderState(DefaultFolder, true, "no folder in " + FileName);
+        // The place rule (Security lens C1): a record naming a network, device or WSL path, or one with "..", is not used.
+        string full = Path.GetFullPath(chosen);
+        if (!RunSetupRefusals.IsOnALocalDrive(chosen, full)) return new RunsFolderState(DefaultFolder, true, "the folder in " + FileName + " is not on a drive of this computer");
+        return new RunsFolderState(full, string.Equals(full, DefaultFolder, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -83,8 +85,9 @@ public sealed class RunsFolderSetting
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
         GuardHarness();
         if (!Path.IsPathFullyQualified(folder)) return RunsFolderNotFull;
+        // The folder as given, so the place rule sees a ".." before the full path resolves it.
+        if (RunSetupRefusals.RunsFolderRefusal(folder, RunsFolderChoice.Chosen) is { } refused) return refused;
         string full = Path.GetFullPath(folder);
-        if (RunSetupRefusals.RunsFolderRefusal(full, RunsFolderChoice.Chosen) is { } refused) return refused;
         Write(JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = SchemaVersion, folder = full }));
         return null;
     }

@@ -36,6 +36,11 @@ command line with `cfd-run run --runs`. Can they now choose another folder in th
 - **Checked when chosen.** A chosen folder goes through T8's rule (`RunSetupRefusals.RunsFolderRefusal`, `RunsFolderChoice.Chosen`):
   a refused folder is named with its character and is not remembered. The factory still checks the root at each start, so a record
   edited by hand is refused there by name (COPY-1202).
+- **Only a folder on this computer's own drives** (Security lens C1). The WSL path rule (`SolverLauncherPolicy.ToWslPath`: a drive
+  letter, no `..`) used to refuse a network share, a device path (`\\?\`, `\\.\`) or a `\\wsl$` path only at staging, after retention
+  had run and the run folder was made. `RunSetupRefusals.IsOnALocalDrive` now applies that rule, and refuses a network drive, in three
+  places: when chosen, when the remembered record is read (it falls back to the default and says why) and at the run's start before
+  retention (COPY-1309). Read returns the full, normalised path.
 - **COPY-1202** no longer says the app cannot change the folder. It says where the choice is made in the app, and keeps the command
   line's flag for `cfd-workbench studio` on the console.
 - **Checks never change the real remembered folder.** The Desktop harness points the product setting at a scratch folder at its entry
@@ -76,13 +81,18 @@ Start this step stays for one step at a time.
 4. The restart: setup never restarts Windows. The run stops and asks the person to restart, then continue.
 5. A failure stops the run; what that run made is removed (T9's rule).
 
-If the Security lens objects to combined consent, the window's change is the run-all button and its consent policy; one click per
-step stays available as it was.
+The Security lens accepted combined consent (PASS WITH CONDITIONS, 2026-12-16): the licence acceptance is bound to one step id,
+recorded on its own, and can be declined (COPY-782). Its conditions C1 (the place rule above) and C2 (a unit check that accepting one
+licence never accepts another) are met.
 
 ## Checks
 
 - Analysis: `SetupRefusal_RunsFolder_OpenFoamFileNameRule_NamesCharacterAndFolder` (COPY-1202's new text, COPY-1295),
-  `RunsFolder_Chosen_IsTheFactoryRoot_RetentionThere_RefusedNeverRemembered`, `RunsFolder_ArmedHarness_NeverChangesTheRealRememberedFolder`.
+  `RunsFolder_Chosen_IsTheFactoryRoot_RetentionThere_RefusedNeverRemembered`, `RunsFolder_ArmedHarness_NeverChangesTheRealRememberedFolder`,
+  and for C1 `RunsFolder_PlaceRule_UncDeviceWslNetworkAndDotDot_RefusedByName`,
+  `RunsFolder_PlaceRule_WhenChosenOrRead_NeverRemembered_FallsBackToDefault`, `RunsFolder_PlaceRule_AtTheStart_BeforeRetentionOrARunFolder`.
+- Desktop, C2: `SolverSetup_RunAllConsent_TwoLicences_AcceptingOneNeverAcceptsTheOther` (an accepted licence is bound to its one step id;
+  the run-all view check alone stayed green when any accepted licence accepted them all).
 - Cli: `SetupRefusalCli_StudioSolve_ProductRootWithAQuote_RefusedByName_SaysWhereItIsSet`,
   `SetupRefusalCli_ArmedHarness_NeverChangesTheRealRememberedRunsFolder`.
 - Desktop: `RunsFolder_Harness_ProductSettingIsAScratchFolder`,

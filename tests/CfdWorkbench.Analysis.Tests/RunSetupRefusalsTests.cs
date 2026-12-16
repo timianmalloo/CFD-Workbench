@@ -25,6 +25,106 @@ internal static class RunSetupRefusalsTests
         Check("SetupRefusal_RunsFolder_FactoryRefusesBeforeTrimmingOrStaging", FactoryRefusesFirst);
         Check("RunsFolder_Chosen_IsTheFactoryRoot_RetentionThere_RefusedNeverRemembered", ChosenFolderIsTheRoot);
         Check("RunsFolder_ArmedHarness_NeverChangesTheRealRememberedFolder", ArmedHarnessNeverWritesTheRealFolder);
+        Check("RunsFolder_PlaceRule_UncDeviceWslNetworkAndDotDot_RefusedByName", PlaceRule);
+        Check("RunsFolder_PlaceRule_WhenChosenOrRead_NeverRemembered_FallsBackToDefault", PlaceRuleWhenRead);
+        Check("RunsFolder_PlaceRule_AtTheStart_BeforeRetentionOrARunFolder", PlaceRuleAtStart);
+    }
+
+    /// <summary>Security lens C1 on FR-117: paths off this computer's own drives, which the WSL path rule refuses only at staging.</summary>
+    private static readonly string[] OffDrive = [@"\\server\share\runs", @"\\?\C:\runs", @"\\.\C:\runs", @"\\wsl$\Ubuntu\home\runs", @"\\wsl.localhost\Ubuntu\runs", @"C:\a\..\..\runs"];
+
+    /// <summary>
+    /// The place rule (a drive letter, no "..", not a network drive) refuses each such path by name for every surface's choice.
+    /// </summary>
+    private static void PlaceRule()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-place-" + Guid.NewGuid().ToString("N"));
+        var driveTypeOf = RunSetupRefusals.DriveTypeOf;
+        try
+        {
+            foreach (string folder in OffDrive)
+                foreach (var choice in new[] { RunsFolderChoice.CfdRunCommand, RunsFolderChoice.Chosen, RunsFolderChoice.ProductRoot })
+                {
+                    string? refusal = RunSetupRefusals.RunsFolderRefusal(folder, choice);
+                    Equal(true, refusal is not null && refusal.Contains("drive of this computer", StringComparison.Ordinal) && !InternalCode.IsMatch(refusal),
+                        $"{folder} is refused ({choice}): {refusal}");
+                }
+            Equal<string?>(null, RunSetupRefusals.RunsFolderRefusal(Path.Combine(root, "plain"), RunsFolderChoice.Chosen), "positive control: a local folder is not refused");
+            Equal<string?>(null, RunSetupRefusals.RunsFolderRefusal(@"runs\..\runs", RunsFolderChoice.CfdRunCommand), "a relative --runs is resolved first");
+            RunSetupRefusals.DriveTypeOf = drive => drive.StartsWith("Q", StringComparison.OrdinalIgnoreCase) ? DriveType.Network : DriveType.Fixed;
+            Equal(true, RunSetupRefusals.RunsFolderRefusal(@"Q:\runs", RunsFolderChoice.Chosen) is { } network && network.Contains("drive of this computer", StringComparison.Ordinal),
+                "a mapped network drive is refused");
+            Equal<string?>(null, RunSetupRefusals.RunsFolderRefusal(@"C:\runs", RunsFolderChoice.Chosen), "a fixed drive is not");
+        }
+        finally
+        {
+            RunSetupRefusals.DriveTypeOf = driveTypeOf;
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A remembered record naming such a path (written by hand) is not used: Read falls back to the default and says why; Choose
+    /// refuses it and remembers nothing.
+    /// </summary>
+    private static void PlaceRuleWhenRead()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-place-" + Guid.NewGuid().ToString("N"));
+        var driveTypeOf = RunSetupRefusals.DriveTypeOf;
+        try
+        {
+            var setting = new RunsFolderSetting(Path.Combine(root, "app"));
+            foreach (string folder in OffDrive)
+            {
+                Equal(true, setting.Choose(folder) is { } refused && refused.Contains("drive of this computer", StringComparison.Ordinal), folder + " is refused when chosen");
+                Equal(false, File.Exists(setting.FilePath), folder + " is not remembered");
+                Directory.CreateDirectory(setting.AppRoot);
+                File.WriteAllText(setting.FilePath, "{\"schemaVersion\":1,\"folder\":" + System.Text.Json.JsonSerializer.Serialize(folder) + "}");
+                Equal(true, setting.Read() is { IsDefault: true, Problem: not null } s && s.Folder == setting.DefaultFolder, folder + " written by hand is not used when read");
+                File.Delete(setting.FilePath);
+            }
+        }
+        finally
+        {
+            RunSetupRefusals.DriveTypeOf = driveTypeOf;
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// At the run's start, before retention: a device path to a real local folder holding an earlier run a keep-none policy would
+    /// trim. Without the rule, retention would trim through it and a run would be built there.
+    /// </summary>
+    private static void PlaceRuleAtStart()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-place-" + Guid.NewGuid().ToString("N"));
+        var driveTypeOf = RunSetupRefusals.DriveTypeOf;
+        try
+        {
+            string runs = Path.Combine(root, "device runs");
+            string earlier = Path.Combine(runs, "20200101T000000Z-00000000", "runs", "key");
+            Directory.CreateDirectory(Path.Combine(earlier, "constant", "cfdw"));
+            File.WriteAllText(Path.Combine(earlier, StructuredCase.FoilPath), "wing-A");
+            Directory.CreateDirectory(Path.Combine(earlier, "constant", "polyMesh"));
+            File.WriteAllText(Path.Combine(earlier, "constant", "polyMesh", "points"), "x");
+            var store = new SetupFactStore(Path.Combine(root, "setup"));
+            store.Append(SetupFactEnvelope.ForSurvey(CfdSubstrateFactoryTests.Survey(true, new WslDistroInfo(NoSuchDistro, "Stopped", 2, false))));
+            var factory = new LocalCfdRunSubstrateFactory(store, @"\\?\" + runs, NoSuchDistro,
+                retention: new CfdRetentionPolicy(KeepNewestPerWing: 0, CapBytes: 0, ActiveWithin: TimeSpan.Zero));
+            ContractError? atStart = null;
+            try { factory.Create(); } catch (ContractError e) { atStart = e; }
+            Equal(RunSetupRefusals.RunsFolderCode, atStart?.Code, "a device-path root is refused at the start");
+            Equal(true, File.Exists(Path.Combine(earlier, "constant", "polyMesh", "points")) && Directory.GetFileSystemEntries(runs).Length == 1,
+                "before retention trims and before a run folder is made");
+        }
+        finally
+        {
+            RunSetupRefusals.DriveTypeOf = driveTypeOf;
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
     }
 
     /// <summary>
