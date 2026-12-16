@@ -378,6 +378,47 @@ cap or core cell). The 1.25 um rows give the baseline the lens asked for.
 
 The y+ split above is reproduced by `corner-y-plus.py` in this folder (read only, on saved run folders).
 
+### Option B probe result (2026-12-16, 09:39 to 09:42 PST, lease held and released, 172 s, mesh only)
+
+`probe-b.sh` exited 0.
+- **Red first.** With B ungated, the derived-settings pin failed at 1.4 um. The file was restored and touched, and both builds were
+  `--no-incremental`.
+- **Pins.** `CFD_TEST_ONLY=StructuredWingMesh` gave 13 PASS, 0 FAIL: the derived-settings pin and all 8 node-pinned meshes,
+  unchanged at 1.4 and 1.25 um.
+
+Edge sets are each worst cell's extents: x chordwise, y the station step, z thickness. "Pole" is the core's nose pole past the tip;
+"corner" is the first cap step at the LE corner, a C-grid cell (tau 151 to 159, j 0).
+
+| Wing, cell, arm | Gate | Limits failed | Worst cells (where: x, y, z extents) |
+|---|---|---|---|
+| example, 1.25 um (thin mesh) | PASS | - | non-orthogonality: corner (582 um, 2.02 um, 318 um); skewness: pole +451 mm (11.1 mm, 63.0 mm, 7.0 mm); aspect: far core +901 mm (4.9 mm, 113 mm, 192 um) |
+| example, 1.15, B | PASS | - | corner (589 um, 1.97 um, 320 um); pole +519 mm (9.1 mm, 72.4 mm, 6.0 mm); aspect: far core +1717 mm (4.9 mm, 86.3 mm, 150 um) |
+| example, 1.10, B | FAIL | non-orthogonality 70.15, weight 0.0498 | corner (591 um, 1.94 um, 320 um); weight: TE cap step +0.31 mm (174 um, 47.8 um, 30 um) |
+| example, 1.15, thin M | PASS | - | corner (589 um, 1.97 um, 320 um); aspect moves to the wing's C grid at the tip |
+| example, 1.10, thin M | FAIL | non-orthogonality 70.03 | corner (591 um, 1.94 um, 320 um) |
+| tapered, 1.25 um (thin mesh) | PASS | - | skewness: pole +451 mm (11.4 mm, 63.0 mm, 6.9 mm) |
+| tapered, 1.15, B | FAIL | skewness 4.04 | pole +519 mm (10.0 mm, 72.4 mm, 6.3 mm) |
+| tapered, 1.10, B | FAIL | skewness 4.13 | pole +519 mm (9.4 mm, 72.4 mm, 5.7 mm) |
+| tapered, 1.15, thin M | FAIL | skewness 4.04 | pole +451 mm (11.5 mm, 63.0 mm, 6.7 mm) |
+| tapered, 1.10, thin M | FAIL | skewness 4.13 | pole +597 mm (10.8 mm, 83.3 mm, 6.6 mm) |
+
+What it shows (measured unless marked):
+- **Places 1, 3 and 4 move as intended on the example at 1.15 um.**
+  - The far-core aspect no longer binds.
+  - The tip layers hold 16 or more everywhere.
+  - The weight passes (the example's lowest weight is 0.05 or more at 1.15 um).
+- **The corner (place 3) binds at 1.10 um in both arms.** The cell's x and z hold (589 to 591 um and 320 um) while its station step
+  falls with the cell (2.02 to 1.94 um), and non-orthogonality crosses 70.0.
+- **The pole (place 2) binds the tapered wing at 1.15 and 1.10 um in both arms.** The step at the pole station is longer under B
+  (72.4 mm, against 63.0 mm on the thin mesh). In the thin-M arm at 1.15 um it is 63.0 mm with M = 16, and the skewness is still 4.04.
+  So the skewness does not follow M or the step alone (Inferred from two points).
+- **The weight (place 4)** fails only at 1.10 um in arm B (0.0498). Its station step is 47.8 um against 56.4 um at 1.15 um.
+
+**The decision rule applied.** At 1.10 um the corner reads 70.15 and 70.03 degrees, over 70.0, so h3 = 1.15 um and the pass rule
+takes its fallback target. `ThinnerFirstLayerHeightMeters` is now 1.15e-6. Its `assume:` marker stays open: the tapered wing still
+fails at 1.15 um (pole skewness 4.04), so a run on that wing stops at the mesh gate. No h3 mesh is pinned (not in this window's
+scope), and no arm is deleted until the lens reads this table.
+
 ## Not claimed
 
 - No grid study for the new cell. The proof note says so.

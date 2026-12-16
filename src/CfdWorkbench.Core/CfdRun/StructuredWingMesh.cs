@@ -87,11 +87,12 @@ public static class StructuredWingMesh
 
     internal const double ThinFirstLayerHeightMeters = 1.25e-6;
 
-    // assume: 1.10 um, if option B's probe reads the LE-corner cap step at or under 70.0 degrees and both wings pass every limit there;
-    // else 1.15 um and the fallback target (docs/proof/fr082-warm-water/design-thinner-cell.md, the lens's condition 1). With no other
-    // change (option A) the probe of 2026-12-16 failed both wings at 1.15 and 1.10 um. B is coded (DerivedFor) and not yet measured: until
-    // its probe passes, a run here (only `--beyond-checked-limit` reaches it) stops at the mesh gate.
-    internal const double ThinnerFirstLayerHeightMeters = 1.10e-6;
+    // assume: 1.15 um meshes within the gate's limits on the wings the product meshes. 1.15 um is the decision rule's answer (the lens's
+    // condition 1, docs/proof/fr082-warm-water/design-thinner-cell.md): option B's probe of 2026-12-16 read the LE-corner cap step at
+    // 70.15 and 70.03 degrees at 1.10 um, over 70.0. Not yet true: at 1.15 um the example passes in both arms, but the tapered wing fails
+    // internal skewness 4.04 in the core's nose pole, about 0.5 m past the tip, in both arms. Until that is fixed, a run here (only
+    // `--beyond-checked-limit` reaches it) stops at the mesh gate on that wing, and the pass rule takes its fallback target.
+    internal const double ThinnerFirstLayerHeightMeters = 1.15e-6;
 
     /// <summary>Speed over viscosity (1/m) up to which the standard layer is used: 25 knots in salt water at 15 C, 12.861 / 1.1892e-6, and 2 % so a rounded 25 stays on it.</summary>
     private const double StandardLayerMaxUnitReynolds = 1.103e7;
