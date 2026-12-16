@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T17:51:19Z",
+  "generated": "2026-12-16T17:56:13Z",
   "audit": [
     {
       "actor": null,
@@ -53020,6 +53020,34 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "6fc4d70c3eb4e0669ad1f517781a57e6d1e690c0",
         "short": "6fc4d70c3",
+        "branch": "w2/m1-fr082",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01M9ZZYS6R6FSMMMZ7QTWJHJW6",
+      "shortname": "FR-082 pole-fan probe and h3 pins",
+      "datetime": "2026-12-16T17:56:13Z",
+      "session": "w2m1-fr082",
+      "prompt": "Coordinator: GO for the pole-fix probe; lease, probe-b.sh, report; pin the two h3 meshes in the same window if both wings pass at 1.15 um.",
+      "summary": "Pole-fan probe, mesh only, lease held 09:51:47-09:54:55 and released: red 2/2, 14 pins PASS, both wings PASS at 1.15 um (skew 3.656 and 3.904; non-ortho 68.95 and 67.63). h3 node pins captured; their checks then failed the cap first-cell bound (2.51 um vs 1.05 h1), which predates option B; bound now uses the beyond-tip quantum, not yet run.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "a 25-knot run at 25 C passes the y+ gate (FR-082), with every checked case's mesh unchanged",
+      "done_when": "h3 checks green, survey counted, R1-R4 judged by the pass rule",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T17:51:47Z",
+      "duration_seconds": 266.0,
+      "git": {
+        "sha": "0689d6e209018941abe878f37093cc89ef50e898",
+        "short": "0689d6e20",
         "branch": "w2/m1-fr082",
         "pushed": null
       }
