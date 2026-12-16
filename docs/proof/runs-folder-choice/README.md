@@ -57,7 +57,16 @@ factory reads the choice (the real Solver setup facts, the qualified distro), th
 check presses Cancel at the fifth iteration. Pass: one run folder under the chosen folder, simpleFoam's log there with at least five
 iterations, and no default folder made beside the choice.
 
-Result: pending the coordinator's lease window.
+**Result, 2026-12-16 17:10 UTC (ARM64 laptop, the coordinator's window; the script took and released SOLVER-BUSY): pass.**
+
+- `PASS RunsFolder_LiveWsl_ChosenInTheRunArea_SectionStagesAndIteratesThere`, harness exit 0, script exit 0, 43 s wall (16.6 s of
+  it the build; the check itself 21 s).
+- The run folder landed under the chosen folder:
+  `.tmp-cfd/runs-folder proof 20261216T171016Z/chosen runs/20261216T171021Z-767a06f0/runs/e6fe402c…/`, with `log.blockMesh`,
+  `log.checkMesh` and `log.simpleFoam` there. simpleFoam iterated 13 times before Cancel (the check's line:
+  `LIVE-RUNSFOLDER run=d2371d9d… key=e6fe402c7553 state=Cancelled iterations=13 default-folder-exists=False wall=21s`).
+- No default folder was made beside the choice, no run of that minute is in the real `%LOCALAPPDATA%\CFD Workbench\cfd-runs`, and
+  no `runs-folder.json` was written there.
 
 ## FR-119: one action runs every step still to do
 
@@ -100,6 +109,6 @@ licence never accepts another) are met.
   `RunsFolder_StudioSetupCard_ShowsTheFolder_RefusesAQuotedOneWhenShown` (`--studio-desktop`),
   `SolverSetup_RunAll_ListFirst_OneActionToReady_StopsOnlyAtLicenceElevationRestartFailure` (`--solver-setup`, over T9's stub
   computer `SetupStubWorld`; it never reaches WSL, the network or a real download).
-- Live: `RunsFolder_LiveWsl_ChosenInTheRunArea_SectionStagesAndIteratesThere` (`CFDW_LIVE_WSL_RUNSFOLDER=1`, via `run-live.sh`).
+- Live: `RunsFolder_LiveWsl_ChosenInTheRunArea_SectionStagesAndIteratesThere` (`CFDW_LIVE_WSL_RUNSFOLDER=1`, via `run-live.sh`): passed 2026-12-16.
 
 Not verified on x64 or on a computer without WSL.
