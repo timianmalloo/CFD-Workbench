@@ -14941,6 +14941,38 @@ window.DOCS_INDEX = {
       "sourceSha256": "f15850e050b00672e2a5aad74f8fdf5c402b3f4c6fd000aac883d92b54a79636"
     },
     {
+      "id": "coordination-second-machine-gpu",
+      "path": "docs/coordination/second-machine-gpu.md",
+      "title": "Second machine - the GPU and SU2 session on the x64 NVIDIA laptop, and how it meets this plan in git",
+      "type": "plan",
+      "status": "accepted",
+      "owner": "@claude-e2e-coordinator",
+      "phase": "",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "The user started a GPU-versus-CPU and SU2 session on a second laptop (x64, NVIDIA GPU) on 2026-12-16. This page is the rendezvous: the ARM64 laptop's coordinator alone moves main and numbers rulings; the second machine works on gpu/* branches, uses its own id ranges, and hands work back through git.",
+      "tags": [
+        "coordination",
+        "gpu",
+        "su2",
+        "x64",
+        "git",
+        "rendezvous"
+      ],
+      "links": [
+        {
+          "to": "coordination-cli-solver-e2e",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4edefa5add46173f6fad650ee649b1bfa74db9e2b13b1d1afe52f763fbc1dc62"
+    },
+    {
       "id": "coordination-section-release-and-values-followups",
       "path": "docs/coordination/section-release-and-values-followups.md",
       "title": "Coordination plan - section release under 50 ms, and the Values result arrays",
@@ -31117,5 +31149,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "5e20c7c9ca68d9f5decfd68395633d50530187835ba5f6a641e4a21785d0d4ed"
+  "graphSha256": "e93860d7e4ec0ce31c091df01cdd7306b6e2544ef9caf0028314a36d30e1d884"
 };

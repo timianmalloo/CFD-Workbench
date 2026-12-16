@@ -1,0 +1,69 @@
+---
+id: coordination-second-machine-gpu
+title: "Second machine - the GPU and SU2 session on the x64 NVIDIA laptop, and how it meets this plan in git"
+type: plan
+status: accepted
+owner: "@claude-e2e-coordinator"
+tags: [coordination, gpu, su2, x64, git, rendezvous]
+links:
+  - { to: coordination-cli-solver-e2e, rel: relates-to }
+  - { to: rulings, rel: relates-to }
+review-by: "2027-01-15"
+summary: >-
+  The user started a GPU-versus-CPU and SU2 session on a second laptop (x64, NVIDIA GPU) on 2026-12-16. This page is the
+  rendezvous: the ARM64 laptop's coordinator alone moves main and numbers rulings; the second machine works on gpu/* branches,
+  uses its own id ranges, and hands work back through git.
+---
+
+# Second machine: the GPU and SU2 session
+
+The user started this session on 2026-12-16 on a second laptop: Windows x64, an NVIDIA GPU, 128 GB of memory. The CLI and
+solver end-to-end plan ([cli-solver-e2e.md](cli-solver-e2e.md)) runs on the ARM64 laptop. Both sessions read this page at
+grounding. It revives the shape of the retired [two-machine.md](two-machine.md) (Ruling 106), with lighter tooling.
+
+## Who does what
+
+| | ARM64 laptop (this plan's coordinator) | x64 GPU laptop (the GPU and SU2 session) |
+|---|---|---|
+| Moves `main` | yes, the only one, through `conductor-join.py` | never |
+| Numbers rulings | yes, the only one (two machines would mint the same number) | never: it asks, and the user or the Owner answers |
+| Pushes | `main` and `e2e/*`, `w2/*` branches | only `gpu/*` branches |
+| Machine lease | `.tmp-cfd/SOLVER-BUSY` on this laptop | its own, on its own machine; the two never share a solver |
+
+## Id ranges (no number is minted twice)
+
+| Register | The x64 GPU session uses | Why |
+|---|---|---|
+| Backlog rows (`docs/backlog/forensic-review-rev2.md`) | FR-140 to FR-159 | this plan uses FR-122 upward |
+| Copy ids (`DESIGN.md`) | COPY-1400 to COPY-1499 | this plan holds COPY-1250 to 1329 |
+| Rulings | none: a decision request goes in its branch's `docs/proof/gpu-*/decisions.md` and the coordinator files the ruling | one numbering authority |
+| Defect classes | names prefixed `GPU-` | the register is keyed by name |
+
+## Shared code it must not change without a seam
+
+These are under active edit on the ARM64 laptop in Wave 2. A change here from the GPU branch is a seam: name the file and the
+reason in the branch's `docs/proof/gpu-*/seams.md`, and the coordinator answers before the join.
+
+- `src/CfdWorkbench.Analysis/CfdRun/**`: W2-R1 (resume gate, write interval), W2-S (study record, case-run parameters)
+- `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs`, `TypedCaseModel.cs`, the structured wing mesher: the FR-086 grid study
+  rests on them, and the FR-082 mesher slice is starting
+- `src/CfdWorkbench.Analysis/RunSetupRefusals.cs`, `RunsFolderSetting.cs`: W2-R2
+- `src/CfdWorkbench.Desktop/Studio/**`, `StudioWorkspaceView*`: W2-S
+
+A new SU2 or GPU substrate in its own files, with its own tests and proof under `docs/proof/gpu-*/`, needs no seam.
+
+## The rendezvous
+
+```
+x64:   git fetch && git merge origin/main             (start of every task)
+x64:   work on gpu/<topic>; commit at checkpoints; git push -u origin gpu/<topic>
+x64:   docs/proof/gpu-<topic>/receipt.md: the commit tested, the machine, the commands with exit codes
+x64:   tell the user the branch is ready (or message the coordinator if Remote Control lists it)
+ARM64: the coordinator reviews (the CFD and Security lenses as the change needs), joins with conductor-join.py on a green
+       suite and CI, and pushes main
+```
+
+- A measured GPU or SU2 number is evidence from that machine only. It says so, with the machine, the driver, and the build.
+- The ARM64 laptop has no NVIDIA GPU. Nothing GPU-only becomes a default without a CPU path that still works on ARM64 and x64
+  (the user's principle: portability between architectures without worrying about builds).
+- The repository is public: no secrets, tokens or host names in a receipt.
