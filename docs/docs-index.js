@@ -21443,7 +21443,7 @@ window.DOCS_INDEX = {
       "phase": "CLI and solver end-to-end wave 1, Ruling 343 item 2",
       "reviewBy": "2027-03-15",
       "reviewSuggested": [],
-      "summary": "One run at the speed-over-viscosity limit of Ruling 342 with angle: the example wing at 30 knots and 6 degrees in salt water at 15 C, on the thin first cell. The pass rule below was written and committed before the run started. Results follow it.",
+      "summary": "One run at the speed-over-viscosity limit of Ruling 342 with angle: the example wing at 30 knots and 6 degrees in salt water at 15 C, on the thin first cell. The pass rule was committed before the run (0cb45ae3). Run ee4eb867 fails its gate on y+ p95 1.003 against 1; max 1.865 passes. Under the rule the request returns to the Owner with the measured angle factor on the thin cell: 6 degrees over 3 degrees is 1.052 on p95 and 1.025 on max.",
       "tags": [
         "openfoam",
         "3d-wing",
@@ -21467,7 +21467,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "755785170f96cedb9b2125c503d3575363a79d3e9320da487687a721d7385714"
+      "sourceSha256": "7e8bfa0b61d5818537eb683bdd6992fc5cd616225dbf51458ac1b3872999f070"
     },
     {
       "id": "proof-rcd-red-first",
@@ -30776,5 +30776,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "ba1611121676809f8d4fe6f47638511f34fba4f99359619808939b00bde8b064"
+  "graphSha256": "8acf066910a6e37f9be38f310b9275d77712f8119451b41a48d20271fcf372dc"
 };
