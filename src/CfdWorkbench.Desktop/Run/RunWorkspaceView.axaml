@@ -27,6 +27,9 @@
                    Foreground="{DynamicResource MutedBrush}" />
         <TextBlock x:Name="RunProgressText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                    Foreground="{DynamicResource InkBrush}" />
+        <!-- Ruling 333 D6: the start of the last Run trimmed earlier runs; it says the size freed and what stays -->
+        <TextBlock x:Name="RetentionNoteText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+                   Foreground="{DynamicResource InkBrush}" />
         <Border x:Name="RunRefusalBanner" IsVisible="False" Background="{DynamicResource SurfaceSoftBrush}"
                 BorderBrush="{DynamicResource WarningBrush}" BorderThickness="{StaticResource PropRailThickness}"
                 Padding="{StaticResource Space1}">

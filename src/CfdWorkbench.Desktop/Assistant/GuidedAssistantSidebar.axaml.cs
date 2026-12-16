@@ -656,12 +656,14 @@ public partial class GuidedAssistantSidebar : UserControl
         using var cts = new CancellationTokenSource();
         cfdCheckCts = cts;
         ShowCfdCheckLines(null);
+        SetCfdCheckLine(CfdCheckRetentionText, null);
         SetCfdCheckLine(CfdCheckStatusText, GuidedCopy.CfdCheckRunning);
         Refresh();
         FocusLater(() => CfdCheckCancelButton);
         try
         {
-            ShowCfdCheck(await assistant.RunCfdCheckAsync(cts.Token));
+            // Ruling 333 D6: the trim is stated when it happens, so a check that is then cancelled or fails still says it.
+            ShowCfdCheck(await assistant.RunCfdCheckAsync(cts.Token, freed => SetCfdCheckLine(CfdCheckRetentionText, freed)));
         }
         catch (OperationCanceledException)
         {

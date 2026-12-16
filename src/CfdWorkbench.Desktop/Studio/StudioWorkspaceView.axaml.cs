@@ -11,6 +11,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.Studio;
@@ -169,6 +170,18 @@ public sealed partial class StudioWorkspaceView : UserControl
     private (string LabelA, byte[] BytesA, string LabelB, byte[] BytesB)? activeRevisionComparison;
     private StudioLocalEvaluation? latestLocalEval;
     private FlowArtifactBundle? latestFlowBundle;
+
+    // The side pane's states (plan items 14 and 15): what each part waits for when it has nothing to show.
+    internal const string LiveCurvesNoRun = "No run yet. The residuals, lift and drag show here while a solve runs."; // COPY-1121
+    internal const string SectionCpNoFlow = "No flow result yet. The pressure at the slice shows here when a solve has a result."; // COPY-1122
+    internal const string SectionCpWhileSolving = "The pressure at the slice shows when the run has a result."; // COPY-1123
+    internal const string SectionCpStale = "The flow result is of an earlier version of this wing, so the pressure at the slice is not shown."; // COPY-1124
+    internal const string SectionCpNoSection = "This flow result has no section at this span."; // COPY-1125
+    internal const string SectionCpLocalWorking = "The local curve is still being worked out."; // COPY-1126
+
+    /// <summary>Builds the local section solver for a flow result, off the window's thread; a check swaps in one it holds or refuses.</summary>
+    internal Func<byte[], FlowArtifactProvenance, Task<(StudioFlowCharts.LocalSectionSolver? Solver, string? Unavailable)>> SectionSolverFactory { get; set; } =
+        (foil, at) => StudioSectionCpPlotView.CreateLocalSolver(foil, at);
     private StudioAssessmentNarrative? latestNarrative;
     private StudioProofState? latestProofState;
     private CancellationTokenSource? liveStreamCts;
@@ -192,6 +205,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         busyHeartbeatTimer.Tick += (_, _) => RefreshStudioBusyTick();
         BindStaticDisclosures();
         WireInteractions();
+        LiveCurvesEmptyText.Text = LiveCurvesNoRun;
+        ShowSectionCp(null);
         activeFoilReq = DefaultFoilReq2.Value;
         SetUxState(StudioUxState.Empty);
         SetRightSurface(StudioRightSurface.Flow3D);
@@ -320,6 +335,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             solvedPoints = [];
             shownPointNote = null;
             ShowSolvedPoints();
+            if (!IsSolveRunning) ClearLiveCurves();
             _ = RestoreFlowAsync(controller.ActiveSession, surfaceHash);
         }
 
@@ -501,6 +517,8 @@ public sealed partial class StudioWorkspaceView : UserControl
     {
         ArgumentNullException.ThrowIfNull(frame);
         var tel = frame.Telemetry;
+        LiveCurves.ApplyFrame(frame);
+        ShowLiveCurves();
         RunIterationText.Text = string.Create(CultureInfo.InvariantCulture,
             $"Iteration {tel.Iteration} · {(frame.ElapsedSeconds < 120 ? $"{frame.ElapsedSeconds:0.0} s" : $"{frame.ElapsedSeconds / 60:0} min")}");
         RunResidualsText.Text = tel.ResidualDropOrders.Count > 0
@@ -3973,6 +3991,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
 
         string receipt = StudioCopy.SolveStarted(plan);
+        // Ruling 333 D6: the start of a run trimmed earlier runs, and the stream states it (the size freed, and what stays).
+        if (choice.RetentionNote is { Length: > 0 } freed) AppendStreamEntry("retention", "/solve confirm", freed);
         AppendStreamEntry("sim-confirm", "/solve confirm", receipt);
         // The proof of an earlier setup's run does not carry over to this one.
         PersistTurnToEnvelope("sim-confirm", "/solve confirm", receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false, plan, null,
@@ -4063,6 +4083,10 @@ public sealed partial class StudioWorkspaceView : UserControl
         var point = new PointRun(StudioCopy.SolvePoint(plan, index), latestFlowBundle);
         RunIterationText.Text = point.Label;
         RunResidualsText.Text = RunAeroTrendText.Text = RunYPlusText.Text = "";
+        LiveCurves.Reset();
+        LiveCurvesPointText.Text = point.Label;
+        LiveCurvesPointText.IsVisible = true;
+        ShowLiveCurves();
         // A later point does not take the screen from what is being typed.
         if (index == 0 || UxState == StudioUxState.Complete) SetUxState(StudioUxState.Running);
         // Posted to this thread. The monitor starts with the first iteration, so the strip says what the run does before there is one.
@@ -4086,6 +4110,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         point.Ended = true;
         liveStreamCts?.Cancel();
         await point.Monitor.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+        // The curves stay live until the run's converged label exists (the mesh gate and the convergence check both passed).
+        LiveCurves.Complete(result.Outcome?.ConvergedLabel);
 
         string receipt, kind = "refusal";
         var report = ReportKind.Error;
@@ -4283,6 +4309,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         SliceEtaValueText.Text = string.Create(CultureInfo.InvariantCulture, $"η {sign}{Math.Abs(eta):0.00}");
 
         var slice = ResolveSlice(eta);
+        ShowSectionCp(slice);
         if (slice is null)
         {
             if (TryDescribeCandidateStation(eta, out double chordMm, out string profileId))
@@ -4336,6 +4363,115 @@ public sealed partial class StudioWorkspaceView : UserControl
             ? activeBundle.SectionSlices.MinBy(s => Math.Abs(s.Eta - eta))
             : null;
     }
+
+    /// <summary>The live curves take the pane's run part from its empty line once a run has started.</summary>
+    private void ShowLiveCurves()
+    {
+        LiveCurves.IsVisible = true;
+        LiveCurvesEmptyText.IsVisible = false;
+    }
+
+    /// <summary>Another foil: the last foil's run curves go, and the pane says what shows there again.</summary>
+    private void ClearLiveCurves()
+    {
+        LiveCurves.Reset();
+        LiveCurves.IsVisible = false;
+        LiveCurvesPointText.IsVisible = false;
+        LiveCurvesEmptyText.IsVisible = true;
+    }
+
+    /// <summary>The local section solver of the flow shown: its flow, and once built, the solver or why there is none.</summary>
+    private (string FlowHash, StudioFlowCharts.LocalSectionSolver? Solver, string? Unavailable, bool Built)? sectionSolver;
+
+    /// <summary>The last local curve taken from it, so a refresh at the same slice does not solve the section again.</summary>
+    private (string FlowHash, double Eta, PanelResult? Local, string? Unavailable)? sectionLocal;
+
+    /// <summary>
+    /// The pressure at the slice beside the flow view (plan item 14, US-7a): the CFD lines of the shown slice and the local lines at the
+    /// same station, or the line that says what the plot waits for. It follows every slice change through <see cref="UpdateSliceCardReadout"/>.
+    /// </summary>
+    private void ShowSectionCp(FlowSectionSlice? slice)
+    {
+        var flow = ActiveFreshFlowBundle();
+        string? waiting = latestFlowBundle is null ? SectionCpNoFlow
+            : IsSolveRunning ? SectionCpWhileSolving
+            : flow is null ? SectionCpStale
+            : slice is null ? SectionCpNoSection
+            : null;
+        SectionCpStateText.Text = waiting ?? "";
+        SectionCpStateText.IsVisible = waiting is not null;
+        string? fieldNote = StudioFlowViewportControl.FlowFieldCaption(latestFlowBundle);
+        FlowFieldNoteText.Text = fieldNote ?? "";
+        FlowFieldNoteText.IsVisible = fieldNote is not null;
+        if (waiting is not null || flow is null || slice is null)
+        {
+            SectionCpPlot.Clear();
+            return;
+        }
+        var (local, unavailable) = LocalSectionAt(flow, slice.Eta);
+        SectionCpPlot.Show(slice, local, unavailable);
+    }
+
+    /// <summary>The local curve at <paramref name="eta"/> for <paramref name="flow"/>: the first ask starts the solver off the window's thread and says so.</summary>
+    private (PanelResult? Local, string? Unavailable) LocalSectionAt(FlowArtifactBundle flow, double eta)
+    {
+        if (sectionSolver is not { } known || known.FlowHash != flow.ContentHash)
+        {
+            if (controller is null) return (null, null);   // a flow shown with no foil open: the plot keeps its CFD lines
+            byte[] source;
+            try { source = controller.ActiveSession.Snapshot().Source; }
+            catch (ContractError) { return (null, null); }   // the foil was closed: the plot keeps its CFD lines
+            sectionSolver = (flow.ContentHash, null, null, false);
+            sectionLocal = null;
+            _ = BuildSectionSolverAsync(flow, source);
+            return (null, SectionCpLocalWorking);
+        }
+        if (!known.Built) return (null, SectionCpLocalWorking);
+        if (known.Solver is not { } solver) return (null, known.Unavailable);
+        if (sectionLocal is { } last && last.FlowHash == flow.ContentHash && last.Eta == eta) return (last.Local, last.Unavailable);
+        // A section solve takes about 56 ms alone (measured, StudioMount_SectionCp), over a 33 ms frame: it runs off the window's
+        // thread, one at a time, and a slice that moves meanwhile is solved next.
+        sectionLocalAsked = (flow.ContentHash, eta);
+        if (sectionLocalSolve.IsCompleted) sectionLocalSolve = SolveAskedSectionAsync(solver);
+        return (null, SectionCpLocalWorking);
+    }
+
+    /// <summary>The station the plot last asked for: the one the running section solve takes next when it differs from the one solved.</summary>
+    private (string FlowHash, double Eta)? sectionLocalAsked;
+
+    private Task sectionLocalSolve = Task.CompletedTask;
+
+    /// <summary>
+    /// Solves the asked station off the window's thread until the solved one is the asked one, then shows the slice again. Ends when the
+    /// slice stops moving (each pass solves the station asked when it started) or another flow's solver replaces this one.
+    /// </summary>
+    private async Task SolveAskedSectionAsync(StudioFlowCharts.LocalSectionSolver solver)
+    {
+        while (sectionLocalAsked is { } next && ReferenceEquals(sectionSolver?.Solver, solver) &&
+               (sectionLocal is not { } solved || solved.FlowHash != next.FlowHash || solved.Eta != next.Eta))
+        {
+            var (local, why) = await Task.Run(() => StudioSectionCpPlotView.LocalAt(solver, next.Eta));
+            sectionLocal = (next.FlowHash, next.Eta, local, CleanReason(why));
+        }
+        // Posted, so this solve has ended when the slice is shown again: a station asked by then starts its own.
+        Dispatcher.UIThread.Post(() => UpdateSliceCardReadout(FlowViewport.SliceEta));
+    }
+
+    /// <summary>Builds the solver for <paramref name="flow"/> and shows the slice again when it is there, unless another flow is shown by then.</summary>
+    private async Task BuildSectionSolverAsync(FlowArtifactBundle flow, byte[] source)
+    {
+        (StudioFlowCharts.LocalSectionSolver? Solver, string? Unavailable) built;
+        // Any failure ends in the plot's own "could not be computed" line: the plot never stays on "being worked out".
+        try { built = await SectionSolverFactory(source, flow.Provenance); }
+        catch (Exception ex) when (ex is ContractError or ArgumentException or InvalidOperationException) { built = (null, null); }
+        if (sectionSolver?.FlowHash != flow.ContentHash) return;
+        sectionSolver = (flow.ContentHash, built.Solver, CleanReason(built.Unavailable), true);
+        UpdateSliceCardReadout(FlowViewport.SliceEta);
+    }
+
+    /// <summary>A solver's reason as UI copy, or null (the plot then says the curve could not be computed) when it holds an internal id.</summary>
+    private static string? CleanReason(string? reason) =>
+        reason is not null && StudioNarrativeBuilder.IsCopyClean(reason, out _) ? reason : null;
 
     private IReadOnlyList<FlowProfileStation> BuildProfileStations()
     {

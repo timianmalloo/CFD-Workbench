@@ -840,6 +840,7 @@ public static class TipCornerDesktopTests
             Console.WriteLine($"MEASURE moving-drag writes: {sampled} free frames, unchanged-value writes {unchanged.Count} " +
                               $"({(sampled == 0 ? 0 : unchanged.Count / (double)sampled):F1} a frame), least changed-value writes in a frame {leastChanged}, [{string.Join(" ", changedByFrame)}]; top: {top}; " +
                               $"session events in free frames {reads.Count} [{string.Join(",", reads.Select(item => item[(item.IndexOf(':') + 2)..]).GroupBy(op => op).Select(group => $"{group.Key}={group.Count()}"))}], after the release {releaseEvents}");
+            Console.WriteLine($"MARGIN T_TC_PaneRefresh changed={changedByFrame.Count(f => f[(f.IndexOf(':') + 1)..f.IndexOf('@')] != "0")} free={sampled} limit=every-free-frame-changes-a-value(Ruling-335)");
             if (sampled < Steps / 2) throw new InvalidOperationException($"Only {sampled} of {Steps} frames were free drag frames");
             var failures = new List<string>();
             // Positive control (FR-087, restored by Ruling 335): the recorder saw a changed value in every free frame. Measured under

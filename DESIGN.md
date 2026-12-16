@@ -147,6 +147,7 @@ spacing:
   station-strip: 84px
   station-strip-inset: 4px
   station-thumb-w: 170px
+  studio-side-pane: 300px
 elevation: { flat: "none", popover: "0 8px 24px rgba(0,0,0,0.16)" }
 motion: { fast: 120ms, base: 200ms, toast-hold: 8000ms, easing: "cubic-bezier(0.2,0,0,1)" }
 review-suggested:
@@ -1316,6 +1317,16 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-1118 | Shown: `<n>` knots at `<a>`°, run `<8-char run id>`. — proposed — Ruling 336 (7), 2026-12-15 (a reopened foil's flow view names the point shown; `StudioCopy.ShownPoint`) |
 | COPY-1119 | `<n>` other point(s) of this setup has a result / have results not shown. — proposed — Ruling 336 (7), 2026-12-15 (after COPY-1118 when other points of the shown run's setup have results; the chips return with the study record in Wave 2; `StudioCopy.ShownPoint`) |
 | COPY-1120 | This point is an experiment above 25 knots. — proposed — Ruling 336 (2), 2026-12-15 (after COPY-1118 when the shown run was solved under `/solve --experiment`; `StudioCopy.ShownPoint`) |
+| COPY-1121 | No run yet. The residuals, lift and drag show here while a solve runs. — proposed — T1b, 2026-12-15 (plan item 15: the side pane's run curves before any run of this Studio; `StudioWorkspaceView.LiveCurvesNoRun`) |
+| COPY-1122 | No flow result yet. The pressure at the slice shows here when a solve has a result. — proposed — T1b, 2026-12-15 (plan item 14: the side pane's section pressure with no flow result; `StudioWorkspaceView.SectionCpNoFlow`) |
+| COPY-1123 | The pressure at the slice shows when the run has a result. — proposed — T1b, 2026-12-15 (plan item 14: while a solve runs; `StudioWorkspaceView.SectionCpWhileSolving`) |
+| COPY-1124 | The flow result is of an earlier version of this wing, so the pressure at the slice is not shown. — proposed — T1b, 2026-12-15 (plan item 14: the flow shown is out of date after an edit; `StudioWorkspaceView.SectionCpStale`) |
+| COPY-1125 | This flow result has no section at this span. — proposed — T1b, 2026-12-15 (plan item 14: a fresh flow result with no slice at the shown span; `StudioWorkspaceView.SectionCpNoSection`) |
+| COPY-1126 | The local curve is still being worked out. — proposed — T1b, 2026-12-15 (plan item 14: appended to COPY-1190 while the local section solver is built off the window's thread; `StudioWorkspaceView.SectionCpLocalWorking`) |
+| COPY-1127 | p95 area-weighted over the wall — proposed — T1b, 2026-12-15 (FR-072, plan item 24: in brackets after the Run area's `y+ (p95 / max)` values when the basis is `area-weighted`; `RunWorkspaceView.YPlusP95BasisWords`) |
+| COPY-1128 | p95 is the maximum: no wall sample was written — proposed — T1b, 2026-12-15 (FR-072: the same place, basis `max`; `RunWorkspaceView.YPlusP95BasisWords`) |
+| COPY-1129 | p95 from the solver's y+ table — proposed — T1b, 2026-12-15 (FR-072: the same place, basis `yplus-dat`; `RunWorkspaceView.YPlusP95BasisWords`) |
+| COPY-1130 | how p95 was measured was not recorded — proposed — T1b, 2026-12-15 (FR-072: the same place, a record saved before the basis field; `RunWorkspaceView.YPlusP95BasisWords`) |
 | COPY-1140 | The wing solve needs 16 processor cores and this computer's solver has `<n>`. Nothing was meshed. Give the solver more processors, or run on a computer with 16 cores. — proposed — T2a, 2026-12-15 (FR-079; the refusal that stops a wing run on a distro with fewer cores than the case's ranks, before anything is staged; `StructuredCase.CoreRefusal`, shown as the failed run's reason) |
 | COPY-1141 | Freed `<size>` GB by removing the mesh and flow fields of `<n>` earlier runs. Their records, logs and results stay. Run folders now hold `<size>` GB (limit `<size>` GB). — proposed — T2a, 2026-12-15 (Ruling 333 D6, FR-080; the line a run's stream shows when starting it trimmed earlier runs; `CfdRunRetention.Statement`, carried as `CfdSubstrateChoice.RetentionNote`; the sizes are provisional with the 3 and 20 GB rule) |
 | COPY-1142 | Still above the limit: the 3 newest runs, and any run in progress, are kept whole. — proposed — T2a, 2026-12-15 (Ruling 333 D6, Ruling 335; appended to COPY-1141 when both trimming passes were not enough; `CfdRunRetention.Statement`; the 3 is provisional) |

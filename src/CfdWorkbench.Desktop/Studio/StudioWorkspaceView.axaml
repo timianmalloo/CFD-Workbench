@@ -566,8 +566,29 @@
               </WrapPanel>
             </Border>
 
-            <!-- Center: 3D Flow Viewport + Floating Section Slice Card -->
-            <Grid Grid.Row="1">
+            <!-- Center: 3D Flow Viewport + Floating Section Slice Card | the side pane: live run curves and the pressure at the slice -->
+            <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+              <!-- The side pane (US-6a, US-7a): each part says what it waits for when it has nothing to show -->
+              <Border x:Name="FlowSidePane"
+                      Grid.Column="1"
+                      Width="{StaticResource StudioSidePaneWidth}"
+                      Background="{DynamicResource SurfaceBrush}"
+                      BorderBrush="{DynamicResource ViewportGridBrush}"
+                      BorderThickness="{StaticResource HairlineThickness}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                  <StackPanel Margin="{StaticResource Space3}" Spacing="{StaticResource StackGap2}">
+                    <TextBlock Classes="pnl-head" Text="Run curves" />
+                    <TextBlock x:Name="LiveCurvesPointText" Classes="caption" TextWrapping="Wrap" IsVisible="False" />
+                    <TextBlock x:Name="LiveCurvesEmptyText" Classes="pnl-note" TextWrapping="Wrap" />
+                    <studio:StudioLiveCurvesView x:Name="LiveCurves" IsVisible="False" />
+                    <TextBlock Classes="pnl-head" Text="Pressure at the slice" />
+                    <TextBlock x:Name="SectionCpStateText" Classes="pnl-note" TextWrapping="Wrap" />
+                    <studio:StudioSectionCpPlotView x:Name="SectionCpPlot" />
+                    <TextBlock x:Name="FlowFieldNoteText" Classes="pnl-note" TextWrapping="Wrap" IsVisible="False" />
+                  </StackPanel>
+                </ScrollViewer>
+              </Border>
+
               <studio:StudioFlowViewportControl x:Name="FlowViewport"
                                                 MinHeight="{StaticResource ResultsFieldCanvasMinHeight}" />
 

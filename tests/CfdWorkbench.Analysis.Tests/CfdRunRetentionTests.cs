@@ -28,6 +28,7 @@ internal static class CfdRunRetentionTests
         Check("Retention_NestedRunsLayout_FoundAtItsDepth_FlowFolderNeverRemoved", NestedLayoutAndFlowFolder);
         Check("Retention_SecondPass_IsANoOp", SecondPassNoOp);
         Check("CfdSubstrateFactory_Create_TrimsAnInjectedRoot_AndCarriesTheNote", FactoryTrimsInjectedRoot);
+        Check("CfdSubstrateFactory_Create_RecordsWhatItTrimmed_BesideTheNewRunFolder", FactoryRecordsTrims);
     }
 
     private static string NewRoot() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "cfdw-retention-" + Guid.NewGuid().ToString("N"))).FullName;
@@ -262,6 +263,41 @@ internal static class CfdRunRetentionTests
             Equal(true, Trimmed(runs[0]) && Trimmed(runs[1]) && runs.Skip(2).All(Whole), "starting a run trimmed the injected root");
             Equal(true, choice.RetentionNote?.StartsWith("Freed ", StringComparison.Ordinal) ?? false, "the choice carries the size freed: " + choice.RetentionNote);
             Equal<string?>(null, factory.Create().RetentionNote, "the next run frees nothing and says nothing");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>
+    /// Ruling 338: a start that trimmed earlier runs writes one line beside the new run's folder naming the folders it trimmed and the
+    /// statement the stream shows, so the deletion leaves a record; a start that trimmed nothing writes none.
+    /// </summary>
+    private static void FactoryRecordsTrims()
+    {
+        if (!OperatingSystem.IsWindows()) return;   // Create refuses off Windows before it builds anything
+        string root = NewRoot();
+        try
+        {
+            string runsRoot = Path.Combine(root, "runs");
+            for (int d = 1; d <= 5; d++) Make(runsRoot, Name(d));
+            var store = new SetupFactStore(Path.Combine(root, "setup"));
+            store.Append(SetupFactEnvelope.ForSurvey(CfdSubstrateFactoryTests.Survey(true, new WslDistroInfo("cfdw-openfoam2512-arm64", "Stopped", 2, false))));
+            var factory = new LocalCfdRunSubstrateFactory(store, runsRoot, "cfdw-openfoam2512-arm64", new FixedClock(Later), new CfdRetentionPolicy(CapBytes: 0));
+            string[] Notes() => Directory.GetFiles(runsRoot, "*-" + LocalCfdRunSubstrateFactory.RetentionNoteFile);
+            int foldersBefore = Directory.GetDirectories(runsRoot).Length;
+
+            var choice = factory.Create();
+            var notes = Notes();
+            Equal(1, notes.Length, "one record beside the new run's folder");
+            Equal(foldersBefore, Directory.GetDirectories(runsRoot).Length, "and no folder made before the run stages (Ruling 335's floor counts folders)");
+            string[] lines = File.ReadAllLines(notes.Single());
+            Equal(1, lines.Length, "one line in " + LocalCfdRunSubstrateFactory.RetentionNoteFile);
+            string line = lines.FirstOrDefault() ?? "";
+            Equal(true, line.Contains(Name(1), StringComparison.Ordinal) && line.Contains(Name(2), StringComparison.Ordinal) && !line.Contains(Name(3), StringComparison.Ordinal),
+                "the line names the trimmed folders and only them: " + line);
+            Equal(true, choice.RetentionNote is { } said && line.EndsWith(said, StringComparison.Ordinal), "and carries the statement the stream shows: " + line);
+
+            Equal<string?>(null, factory.Create().RetentionNote, "the next start trims nothing");
+            Equal(1, Notes().Length, "and records nothing");
         }
         finally { Directory.Delete(root, recursive: true); }
     }

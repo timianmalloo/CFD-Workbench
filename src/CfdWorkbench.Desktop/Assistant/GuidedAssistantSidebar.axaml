@@ -159,6 +159,8 @@
               </WrapPanel>
               <TextBlock x:Name="CfdCheckStatusText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}"
                          AutomationProperties.LiveSetting="Polite" />
+              <!-- Ruling 333 D6: the step's start trimmed earlier runs; it says the size freed and what stays -->
+              <TextBlock x:Name="CfdCheckRetentionText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" />
               <TextBlock x:Name="CfdCheckCaseLabelText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" />
               <TextBlock x:Name="CfdCheckConvergedText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
               <TextBlock x:Name="CfdCheckMeshGateText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
