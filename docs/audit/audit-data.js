@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T18:14:40Z",
+  "generated": "2026-12-16T18:27:50Z",
   "audit": [
     {
       "actor": null,
@@ -53076,6 +53076,34 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "7eb2a845ae395b31bfa75cbe3716187e47cde825",
         "short": "7eb2a845a",
+        "branch": "w2/m1-fr082",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MA01RNYSTMRTPGQEP8Q01FKP",
+      "shortname": "FR-082 96-mesh survey",
+      "datetime": "2026-12-16T18:27:50Z",
+      "session": "w2m1-fr082",
+      "prompt": "Coordinator: GO for the 96-mesh survey; lease, 25 min cap, mesh only; report coverage, pass count per height, every failing mesh; then stop.",
+      "summary": "Lease held 10:15:11-10:26:41 and released; 96 of 96 meshes (32 seeded wings x 1.4/1.25/1.15 um) in 690 s: 20, 17 and 16 of 32 pass. h3 fails exactly the thin cell's 15 plus w04 (non-ortho 70.56 near the pole). 12 wings fail at every cell (tip tilt tripwire, LE-corner non-ortho). Baseline assume (28/23) falsified; counts are this survey's own.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "a 25-knot run at 25 C passes the y+ gate (FR-082), with every checked case's mesh unchanged",
+      "done_when": "R1-R4 judged by the pass rule",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T18:14:58Z",
+      "duration_seconds": 772.0,
+      "git": {
+        "sha": "4d3d1ac7ec3aaf05ab09543d3a4e87bfa1a32584",
+        "short": "4d3d1ac7e",
         "branch": "w2/m1-fr082",
         "pushed": null
       }
