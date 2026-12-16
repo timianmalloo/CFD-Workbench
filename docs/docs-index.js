@@ -22413,6 +22413,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "bc5ed372df03ce01695e7fe6b24179059a2634b2260d69972b5c2c13fc80baa1"
     },
     {
+      "id": "proof-setup-executor",
+      "path": "docs/proof/setup-executor/README.md",
+      "title": "The guided setup runs its steps: one executor below the window and the console",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t9-setup-executor",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Ruling 340 (FR-113): one setup executor, with no UI, runs the catalogue's typed steps through the setup adapters; the window's primary button and `solver-setup run` both drive it. Stub checks cover success, resume after a stop at each step, cleanup of only what a run made, a taken name, low disk and WSL 2 not enabled. Not verified on x64 or on a computer without WSL.",
+      "tags": [
+        "wsl",
+        "arm64",
+        "openfoam",
+        "solver-setup",
+        "executor"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-distro-name",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "3772c3ba39d16ad497749d2047dcc8b76f8d301ad9af982ba1045c407bba7010"
+    },
+    {
       "id": "proof-sfv-captures",
       "path": "docs/proof/sfv/captures.md",
       "title": "SFV captures of the Section force vectors against the approved mockup states A to E",
@@ -30961,5 +30992,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "731fe4353a0a34d4c74435806493467027f4041d81d4cd19d3b6f533851d72e8"
+  "graphSha256": "a017905780c6e8c93d24e28757aef2e4bd7f460c128bdbf23d8ab3ec551e7012"
 };
