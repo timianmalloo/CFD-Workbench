@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-15T22:31:51Z",
+  "generated": "2026-12-16T01:07:13Z",
   "audit": [
     {
       "actor": null,
@@ -52282,6 +52282,40 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-15T22:17:52Z",
       "duration_seconds": 839.0
+    },
+    {
+      "id": "al-01M9Y677YPYA3XC61053YPXMBA",
+      "shortname": "T4b flow sampling",
+      "datetime": "2026-12-16T01:07:13Z",
+      "session": "t4b-flow-sampling",
+      "prompt": "Track T4b flow-sampling (Ruling 334 coordinator's note, 335, 336 item 4) plus the hydrofoil lens's items 5-8.",
+      "summary": "Converged 3D wing runs now sample their velocity after the solve (FlowFieldSampling + SampleFlow substrate step, log.flowFieldSample); the flow bundle is traced from it; postProcessing/flowField is heavy for retention and never in flow/; a failed sample keeps the label and is named. Measured alone on 8c31ebd5: 14.1 min, 469 MB peak process, +39.6 MB disk, 0.64 MB bundle; 'about two hours a point' stands. COPY-1180/1182/1197 reworded, COPY-1198 forward-reversal line, COPY-1199 cavitation screen title, COPY-1195 second sentence restored. Analysis 482/0/6, Core 1191/0/3, Cli 60/0/2.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The pipeline samples velocity after a converged solve and reduces it into the flow bundle, measured alone; the lens's copy conditions met.",
+      "done_when": "Items 1-8 done or reported, checks red first, Analysis and Core harnesses green, item 2 measured alone.",
+      "tier": "T2",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-15T22:33:50Z",
+      "duration_seconds": 9203.0,
+      "git": {
+        "sha": "f9133cd537f5db706d2c96f704b68347536b2643",
+        "short": "f9133cd53",
+        "branch": "e2e/t4b-flow-sampling",
+        "pushed": null
+      }
     }
   ],
   "changes": [
