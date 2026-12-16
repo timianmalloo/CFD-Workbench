@@ -25,6 +25,7 @@ the managed block below.
 - `run-tests.sh` runs Desktop first beside Core on half the processors, then Analysis and Cli, and keeps the full Desktop
   log in `.tmp-tests/Desktop-harness.log` (`MARGIN`, `SUITE-TIME`, `STARTUP-SPLIT`): 12 slots beside co-load starved
   the 400 ms dispatcher check and the optimize check's 30 s wait (track B, 2026-12-03).
+- Messages between the two laptops (ARM64 and x64 GPU) go through `tools/xmsg.py` and `docs/coordination/xmsg.jsonl`; run `py -3.15 tools/xmsg.py unread --as <arm64|x64-gpu> --mark` after `git fetch` and merge, at the start of every task (`docs/coordination/second-machine-gpu.md`, Messages).
 - A proof folder is a short note plus the script that reproduces it (`docs/proof/wsl-preflight` is the shape);
   large captures stay out of git. Windows-facing work is bash in WSL or Git bash, never PowerShell.
 

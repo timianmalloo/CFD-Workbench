@@ -4215,6 +4215,8 @@ Five classes from the T1b, T2b, T3b and T4b reports, the S1 spec grounding, and 
 ## 2026-12-16 round - the CLI and solver end-to-end wave, Wave 2 joins
 
 - **CAP-WRITE-GAP - a stop point that is not a write point loses its result, and the loss is blamed on the next step.** A 3D run capped at 20 iterations under a write interval of 50 wrote no time, so reconstructPar failed and the run looked like a solver failure (FR-114). Control: the emitter's write interval divides every cap (`OpenFoamCaseEmitter.WriteInterval`), with a check that default caps keep their interval (W2-R1, 6e3dea4c), and a reconstructPar failure names itself (sibling of CAUSE-BLAMES-LAST-EXIT).
+- **COPY-LINT-ONE-SURFACE - copy shared by two surfaces is linted on one of them.** Sweep lines shared by the Studio console and window were linted only in the window, so the claim word "converged" reached the console unchecked (W2-S S-a). Control: `StudioStudy_EverySweepLine_PassesTheLab01ClaimLint`. Sweep: `StudioSolveConsole.cs:186` breaks the same rule (FR-129).
+- **READ-PATH-DELETES - a read API that tidies deletes.** The study ledger's `ReadAll` removed uncommitted folders, so a `/solve status` from a Desktop test could delete under the real `%LOCALAPPDATA%` runs root (tests leave `FlowRunsRoot` at the product default). Fix: only `Create` tidies. Control: the commit-point check requires "a read lists no study and removes nothing".
 
 ## 2026-12-16 · x64 solver qualification
 
