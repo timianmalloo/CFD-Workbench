@@ -4211,3 +4211,21 @@ Five classes from the T1b, T2b, T3b and T4b reports, the S1 spec grounding, and 
 - **SINGLE-PACKET-PIN - a pin checks one part of an artifact and trusts all of it.** The OpenFOAM key file was checked by its first key's fingerprint, and the whole file became the keyring, so a second key in the file would be trusted (Security lens BLOCK on T9). **Control:** the file must hold exactly one primary key and the keyring's SHA-256 is pinned (`SetupExecutor_Stub_KeyFileWithASecondKey_RefusedAndNothingWritten`); T6's `of-repo.sh` applies the same rule.
 - **OWNERSHIP-FROM-OWN-RECORD - deleting what our own record says we made, without asking the system.** A failed import was marked as setup's own and cleanup unregistered whatever held the name (Security lens BLOCK on T9). **Control:** setup owns a distro only when its facts and WSL's BasePath agree (`SetupExecutor_Stub_NameTakenAfterTheSurvey_OrReplacedByHand_NeverUnregistered`).
 - **REAL-SOLVER-GUARD extended:** Desktop checks get `NoRealSetupActions` unless `CFDW_LIVE_SETUP_EXECUTOR=1` (`SolverSetup_ProductService_InTheHarness_RefusesEveryRealAction`, Ruling 346 item 7).
+
+## 2026-12-16 · x64 solver qualification
+
+**GPU-WITNESS · Device intent and actual work can differ.** Sweep both acceleration adapters, including
+the configuration, dispatch and profiler. A generic GPU name missed cuSPARSE CSR and would also admit
+unrelated vector operations. Require positive kernel count and duration for each observed matrix operation,
+and check the real preconditioner options. Controls in `tests/test_solver_time.py` cover wrong, absent and
+empty kernels and the invalid preconditioner cache setting. Unknown kernel families stay unverified.
+
+**GPU-REFERENCE · A baseline is itself a candidate for drift.** Sweep every timed route, including the
+reference. A stable-looking history can move between rounds. Compare each native trial to its frozen warm-up,
+retain failures and reject incomplete coverage. The shifted-drag test and missing-reference test exercise
+this rule. Check the build of the field and force libraries, executable tools and available resources as well
+as the solver. The executable and library mutation test detects a changed runtime behind an unchanged launcher.
+
+**GPU-EVIDENCE-PATH · An OS exception can export a local path.** Sweep failure records as well as successful
+ones. Store the error category and errno for file errors. `test_public_reason_contains_no_filename` supplies
+a private path and checks that the exported reason omits it. Retain full logs only on the machine.

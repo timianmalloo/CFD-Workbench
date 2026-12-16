@@ -7389,7 +7389,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "87baab568f70da13232bbb11a461bb9d35cb46ab4b7fafec13eff4d3255fde38"
+      "sourceSha256": "7af9f3f2b43bffbeba969eca8446cb045ef81ecd9b05b2b1e3b495cbd4ff9bb6"
     },
     {
       "id": "domain-experts",
@@ -9213,6 +9213,36 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "ccac9506a0313e76944082ab83a650190378dea2859d38150095b42619ff2126"
+    },
+    {
+      "id": "proof-gpu-solver-time-seams",
+      "path": "docs/proof/gpu-solver-time/seams.md",
+      "title": "x64 solver rendezvous and guided setup constraint",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@astra-ttc",
+      "phase": "qualification",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "No Wave 2 code seam is needed for selection. The x64 guided setup check must respect the existing solver distribution, which was already present when the setup request arrived.",
+      "tags": [
+        "coordination",
+        "wsl2",
+        "gpu",
+        "setup"
+      ],
+      "links": [
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "coordination-gpu-solver-time",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "06278fff66ce309239cf89e57c1a069001dbf27109a962e4ef822a33891a645c"
     },
     {
       "id": "proof-lsp-red-first",
@@ -31475,5 +31505,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "966bdd504c05f0a42569840604bc345547f0e8650e75e78a6f881f11ee340c8c"
+  "graphSha256": "49320758786d81c111a03ab27c53862b0fb405cc0a12d347c1c34cf94a9a9799"
 };
