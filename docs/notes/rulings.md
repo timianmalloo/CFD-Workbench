@@ -2501,3 +2501,16 @@ Owner seat (fable-e2e-owner). Read the Security review's residual rows in `docs/
 3. Conditions on entry to `/define-architecture`: the Privacy review of what discovery advertises is done before any slice puts a listener on a network (a computer name or user name in a broadcast is personal data); the CFD lens's veto on the agreement rule stays at `/design-slice` after slice 0's measurements (Ruling 339 OQ-5); the "household member's laptop" persona stays Flagged, and if kept, risk (a) re-opens because the helper is then not the user's own.
 
 - request: DR-341 · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-15
+
+### Ruling 342 — FR-082: a setup-time refusal on speed over viscosity; no thinner cell in this wave (owner seat)
+
+Owner seat (fable-e2e-owner). The measurements are T5's (run def899b6, eb3198d7 on `e2e/t5-cfd-validation`: 25 kn, 3°, salt water at 25 °C, thin first cell, 1.372e7 per metre; y+ p95 1.005 against 1, max 1.884; not labelled Converged), relayed by the coordinator. Option (a) is adopted as a refusal, not a route to the experiment flag; option (b), a thinner first cell, stays open as FR-082's slice for Wave 2 or later.
+1. The limit is the highest speed over viscosity that has passed, not the fitted 1.366e7 per metre: 30 kn in salt water at 15 °C, which passed at y+ p95 0.954 and 0.934 on two wings. The code already computes it for its note (`StudioSolvePlan.CheckedOn`: `MaxKnots` over the 15 °C salt viscosity, times 1.001). The fitted threshold is Inferred from one wing at 3°.
+2. Above the limit the run is refused by name before anything is staged. The message says the water is too warm for the mesh at this speed and gives the fastest speed that runs at this temperature. The experiment flag does not unlock it.
+3. At or below the limit, Ruling 333 D1 is unchanged: 8 to 25 kn plain, above 25 to 30 kn with `--experiment`. The y+ gate is not relaxed.
+4. One check, three surfaces: Studio `/solve`, the Run area and `cfd-run run` refuse from the same place, with a check seen red first; run def899b6's point (25 kn, 25 °C salt) is one of its cases.
+5. Provisional: the limit moves when FR-082's thinner cell or a new passing run gives evidence. FR-084's result at 6° and 25 kn is read against it; if angle raises p95 materially, the request returns to the Owner.
+6. This narrows a user decision (the 8 to 25 kn base range), so it is reported to the user. Exact figures, computed by the coordinator from the product's table (`IttcWater.csv`, linear interpolation as `WaterTable` does, 0.514444 m/s per knot): the limit is 1.29909e7 per metre (30 kn over 1.18920e-6 m²/s, times 1.001). 25 kn is refused in salt water above 22.56 °C and in fresh water above 20.57 °C. The fastest speed that runs: salt 20 °C 26.54 kn, 25 °C 23.66 kn, 30 °C 21.28 kn; fresh 15 °C 28.75 kn, 20 °C 25.34 kn, 25 °C 22.54 kn. Def899b6's point is 1.37239e7 per metre, 5.6 % over.
+Order: a small track of its own after T6 joins, not folded into the Ruling 340 executor wave. FR-086 stays held until T7 and T6 have joined and the live proofs have run on the fixed main.
+
+- request: DR-342 (FR-082) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-15

@@ -7484,7 +7484,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "40b68acdf27076eaf1c803143bd5d752f9a30fd338bdb7a9264d9f8a2c68ac08"
+      "sourceSha256": "f418390823c8fa30d8daa3d7591809170298eb4dcc038757cbefef8e4ce673c1"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -11993,7 +11993,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f68bc8bf1d0232b264634286b888839d0bbce7b78085d07d43b0e28ebfe85fa9"
+      "sourceSha256": "e905a35ff4e73e23da9b4e436dac9e8ac98b8fd3436875b75a2013fec1608c7e"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -30897,5 +30897,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "03e22d5e38830e06875fe3ae8dcf99767b969ef83351dd8cc2c0e5eb3951a05d"
+  "graphSha256": "a825d00fb5556e5079053776dd0c06157e816f5b3f8df93d5943ec71e9e73c10"
 };
