@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T17:31:08Z",
+  "generated": "2026-12-16T17:43:37Z",
   "audit": [
     {
       "actor": null,
@@ -52964,6 +52964,34 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "f8f7ac5bb526e552a0762f8926905a5a7b3c863e",
         "short": "f8f7ac5bb",
+        "branch": "w2/m1-fr082",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01M9ZZ7PXY0MZN800TF8YGW7XX",
+      "shortname": "FR-082 option B probe read",
+      "datetime": "2026-12-16T17:43:37Z",
+      "session": "w2m1-fr082",
+      "prompt": "Coordinator: GO for the option B probe; take SOLVER-BUSY, run probe-b.sh, release, apply the pre-fixed decision rule, commit, report; do not pin h3 meshes.",
+      "summary": "Option B probe, mesh only, 172 s under the lease, released: red seen at 1.4 um, 13 pins PASS. Example passes at 1.15 um in both arms and fails at 1.10 (LE-corner cap step 70.15/70.03). Tapered fails pole skewness 4.04/4.13 at 1.15 and 1.10 in both arms. Rule applied: h3 = 1.15 um, fallback target; assume stays open for the tapered pole.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "a 25-knot run at 25 C passes the y+ gate (FR-082), with every checked case's mesh unchanged",
+      "done_when": "h3 meshes pass on both wings and are pinned, survey counted, R1-R4 judged by the pass rule",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T17:39:19Z",
+      "duration_seconds": 258.0,
+      "git": {
+        "sha": "d356c714c39390933af778772ac78cf29d9f68a0",
+        "short": "d356c714c",
         "branch": "w2/m1-fr082",
         "pushed": null
       }
