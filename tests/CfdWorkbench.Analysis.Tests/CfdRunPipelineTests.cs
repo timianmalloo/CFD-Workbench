@@ -28,6 +28,7 @@ internal static class CfdRunPipelineTests
         Check("Projection_ExplainFailure_And_CaseDiffImmutableGuard", Projection_ExplainAndCaseDiff);
         CfdSubstrateHonestyTests.Run();
         CfdSubstrateFactoryTests.Run();
+        CfdRunPathTests.Run();
         CfdRunRetentionTests.Run();
         CfdRunProgressTests.Run();
         FlowSamplingTests.Run();

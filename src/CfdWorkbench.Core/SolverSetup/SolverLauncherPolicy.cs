@@ -54,7 +54,14 @@ public static class SolverLauncherPolicy
             throw new ContractError("SETUP-RUN-KEY", $"Invalid solver run key '{runKey}'.");
     }
 
-    /// <summary>M1: emits the app-owned HOME controlDict turning off case-supplied code execution.</summary>
+    /// <summary>
+    /// M1: emits the app-owned HOME controlDict turning off case-supplied code execution. It also turns on
+    /// <c>allowSpaceInFileName</c>: the product runs root (<c>%LOCALAPPDATA%\CFD Workbench\cfd-runs</c>) and a user profile
+    /// (<c>%USERPROFILE%</c> named "Jane Doe") can hold a space, and with the distro's <c>fileName</c> debug switch at 2 every OpenFOAM app
+    /// exits at start-up on a working directory, HOME or <c>-case</c> that holds one (T5 run 233f46f9). OpenFOAM reads this file
+    /// while its library loads, before it reads the working directory or the arguments. The switch admits the space only; a
+    /// quote stays invalid. Paths reach the apps as argv elements (M3), never through a shell.
+    /// </summary>
     public static string EmitUserControlDict() =>
         "/*--------------------------------*- C++ -*----------------------------------*\\\n" +
         "| CFD Workbench app-owned OpenFOAM controlDict (Ruling 68, M1)                |\n" +
@@ -70,6 +77,7 @@ public static class SolverLauncherPolicy
         "InfoSwitches\n" +
         "{\n" +
         "    allowSystemOperations 0;\n" +
+        "    allowSpaceInFileName 1;\n" +
         "}\n" +
         "\n" +
         "OptimisationSwitches\n" +
