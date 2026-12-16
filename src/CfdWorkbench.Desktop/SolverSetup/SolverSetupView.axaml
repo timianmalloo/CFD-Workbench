@@ -117,6 +117,13 @@
 
               <!-- Hard state 2: Step ready / WaitingForOs / Running -->
               <StackPanel x:Name="StepReadyPanel" Spacing="{StaticResource StackGap2}" IsVisible="False">
+                <!-- FR-119 (Ruling 346 item 2): the whole list first - what each step does, its size, the licence - before one action runs them -->
+                <StackPanel x:Name="PlanPanel" Spacing="{StaticResource StackGap1}" IsVisible="False">
+                  <TextBlock x:Name="PlanHeadingText" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
+                  <TextBlock x:Name="PlanLeadText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+                             Foreground="{DynamicResource MutedBrush}" />
+                  <StackPanel x:Name="PlanList" Spacing="{StaticResource StackGap1}" />
+                </StackPanel>
                 <StackPanel x:Name="TermsPanel" Spacing="{StaticResource StackGap1}" IsVisible="False">
                   <TextBlock x:Name="TermsHeadingText" FontSize="{StaticResource CaptionSize}" FontWeight="SemiBold"
                              Foreground="{DynamicResource InkBrush}" Text="Licence (shown as written by its authors):" />
@@ -130,7 +137,9 @@
                 <TextBlock x:Name="RunProgressText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                            Foreground="{DynamicResource InkBrush}" />
                 <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
-                  <Button x:Name="PrimaryActionButton" Classes="primary" Content="Start this step" MinHeight="{StaticResource ControlHeight}"
+                  <Button x:Name="RunAllButton" Classes="primary" Content="Run all remaining steps" MinHeight="{StaticResource ControlHeight}"
+                          AutomationProperties.Name="Run all remaining steps" />
+                  <Button x:Name="PrimaryActionButton" Content="Start this step" MinHeight="{StaticResource ControlHeight}"
                           AutomationProperties.Name="Start this step" />
                   <Button x:Name="StopRunButton" Content="Stop" IsVisible="False" MinHeight="{StaticResource ControlHeight}"
                           AutomationProperties.Name="Stop" />

@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:run="using:CfdWorkbench.Desktop.CfdRun"
              x:Class="CfdWorkbench.Desktop.CfdRun.RunWorkspaceView">
   <Grid RowDefinitions="Auto,*" Background="{DynamicResource CanvasBrush}">
     <!-- Header toolbar -->
@@ -27,6 +28,8 @@
                    Foreground="{DynamicResource MutedBrush}" />
         <TextBlock x:Name="RunProgressText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                    Foreground="{DynamicResource InkBrush}" />
+        <!-- FR-117: the runs folder, checked when shown, with a choice of another one -->
+        <run:RunsFolderPanel x:Name="RunsFolderRow" />
         <!-- Ruling 333 D6: the start of the last Run trimmed earlier runs; it says the size freed and what stays -->
         <TextBlock x:Name="RetentionNoteText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                    Foreground="{DynamicResource InkBrush}" />

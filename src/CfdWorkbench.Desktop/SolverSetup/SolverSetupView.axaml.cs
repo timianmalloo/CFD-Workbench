@@ -50,6 +50,8 @@ public partial class SolverSetupView : UserControl
         BackToAnalysisButton.Content = SolverSetupCopy.BackToAnalysisButton;
         ReadyDoneButton.Content = SolverSetupCopy.DoneButton;
         RemoveInstalledButton.Content = SolverSetupCopy.RemoveInstalledButton;
+        PlanHeadingText.Text = SolverSetupCopy.PlanHeading;
+        PlanLeadText.Text = SolverSetupCopy.PlanLead;
         StopRunButton.Content = SolverSetupCopy.StopRunButton;
         AutomationProperties.SetName(StopRunButton, SolverSetupCopy.StopRunButton);
         TechnicalDetailsExpander.Header = SolverSetupCopy.TechnicalDetailsHeading;
@@ -69,6 +71,7 @@ public partial class SolverSetupView : UserControl
         BackToAnalysisButton.Click += (_, _) => BackToAnalysisRequested?.Invoke();
         StartSetupButton.Click += (_, _) => _ = RunSurveyAsync();
         PrimaryActionButton.Click += (_, _) => OnPrimaryStepAction();
+        RunAllButton.Click += (_, _) => OnRunAll();
         StopRunButton.Click += (_, _) => OnStopRun();
         InstallTestedButton.Click += (_, _) => OnInstallTestedBuild();
         UseMineAnywayButton.Click += (_, _) => OnUseMineAnyway();
@@ -505,6 +508,11 @@ public partial class SolverSetupView : UserControl
                     PrimaryActionButton.Content = card.PrimaryButtonLabel;
                     AutomationProperties.SetName(PrimaryActionButton, card.PrimaryButtonLabel);
                     PrimaryActionButton.IsEnabled = card.CanStart && runStop is null;
+                    string runAll = card.RequiresTermsAcceptance ? SolverSetupCopy.AcceptAndRunAllButton : SolverSetupCopy.RunAllButton;
+                    RunAllButton.Content = runAll;
+                    AutomationProperties.SetName(RunAllButton, runAll);
+                    RunAllButton.IsEnabled = card.CanStart && runStop is null;
+                    RenderPlan(vm);
                     BindTechnicalDetails(card);
                 }
                 else
@@ -518,6 +526,60 @@ public partial class SolverSetupView : UserControl
                 }
                 break;
         }
+    }
+
+    /// <summary>
+    /// FR-119: every step of the route, before one action runs them: what it does, its time, its download size for this computer's
+    /// processor, whether Windows asks for permission or a restart, and its licence; a step already done says so.
+    /// </summary>
+    private void RenderPlan(SolverSetupViewModel vm)
+    {
+        PlanList.Children.Clear();
+        if (vm.RouteId is null || !RouteCatalogue.TryGetRoute(vm.RouteId, out var route) || route is null)
+        {
+            PlanPanel.IsVisible = false;
+            return;
+        }
+        var arch = LatestSurvey()?.Arch;
+        for (int i = 0; i < route.Steps.Count; i++)
+        {
+            var step = route.Steps[i];
+            bool done = vm.Steps.Any(s => s.StepId == step.Id && s.Status == StepRailStatus.Done);
+            var facts = new List<string> { step.TimeEstimate };
+            string size = RouteCatalogue.DownloadEstimateFor(route, step, arch);
+            if (!string.Equals(size, "none", StringComparison.OrdinalIgnoreCase)) facts.Add(SolverSetupCopy.PlanDownload(size));
+            if (step.NeedsAdmin) facts.Add(SolverSetupCopy.NeedsAdminBadge);
+            if (step.NeedsRestart) facts.Add(SolverSetupCopy.NeedsRestartBadge);
+            if (!string.IsNullOrEmpty(step.TermsId)) facts.Add(SolverSetupCopy.PlanLicence(step.TermsId));
+            string title = string.Create(CultureInfo.InvariantCulture, $"{i + 1}. {step.Title}") + (done ? " · " + SolverSetupCopy.PlanDone : "");
+            PlanList.Children.Add(new StackPanel
+            {
+                Tag = step.Id,
+                Children =
+                {
+                    new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
+                    new TextBlock { Text = step.PlainWhat, TextWrapping = TextWrapping.Wrap, Classes = { "caption" } },
+                    new TextBlock { Text = string.Join(" · ", facts), TextWrapping = TextWrapping.Wrap, Classes = { "caption" } }
+                }
+            });
+        }
+        PlanPanel.IsVisible = true;
+    }
+
+    /// <summary>The plan's lines as shown, one string per step (a check reads them).</summary>
+    public IReadOnlyList<string> PlanLines =>
+        PlanList.Children.OfType<StackPanel>()
+            .Select(p => string.Join(" | ", p.Children.OfType<TextBlock>().Select(t => t.Text)))
+            .ToList();
+
+    private HostSurveyFact? LatestSurvey()
+    {
+        if (service is null) return null;
+        var facts = service.Store.ReadAll();
+        for (int i = facts.Count - 1; i >= 0; i--)
+            if (facts[i].Kind == SetupFactEnvelope.KindSurvey && facts[i].Survey is { } survey)
+                return survey;
+        return null;
     }
 
     private void RenderBadges(SolverSetupStepCardViewModel card)
@@ -639,6 +701,32 @@ public partial class SolverSetupView : UserControl
         CurrentRun = DriveAsync(token => executor.RunAsync(SessionId, step => step.Id == stepId, RunProgressSink(), token));
     }
 
+    /// <summary>
+    /// FR-119 (Ruling 346 item 2): runs every step still to do, in order, each after its own check. It stops only where the person
+    /// must act or a step cannot go on: a licence not yet accepted (<see cref="RunAllConsent"/>), the Windows administrator prompt
+    /// (Windows asks; No stops the run), a restart, or a failure. What one click consents to is <see cref="RunAllConsent"/>'s.
+    /// </summary>
+    private void OnRunAll()
+    {
+        if (service is null || ViewModel.RouteId is null || ViewModel.CurrentCard is not { } card || CurrentRun is { IsCompleted: false })
+            return;
+        if (service.Executor is not { } executor || !SetupExecutor.RoutesRun.Contains(ViewModel.RouteId))
+        {
+            ShowReceipt(SolverSetupCopy.RouteNotRunHere);
+            RefreshProjection();
+            return;
+        }
+        // The licence on this card is the one the person accepts with this click; any other stops the run before its step.
+        var consent = new RunAllConsent(service, SessionId, ViewModel.RouteId, card.RequiresTermsAcceptance ? card.StepId : null);
+        CurrentRun = DriveAsync(token => executor.RunAsync(SessionId, consent.MayRun, RunProgressSink(), token), result =>
+        {
+            if (result.Outcome != SetupRunOutcome.Paused || consent.StoppedForLicence is not { } stop) return null;
+            var route = RouteCatalogue.GetRoute(ViewModel.RouteId!);
+            int number = route.Steps.ToList().FindIndex(s => s.Id == stop.Id) + 1;
+            return SolverSetupCopy.StoppedForLicence(number, stop.Title);
+        });
+    }
+
     private void OnRemoveInstalled()
     {
         if (service is null || ViewModel.RouteId is null || CurrentRun is { IsCompleted: false }) return;
@@ -657,11 +745,16 @@ public partial class SolverSetupView : UserControl
 
     private CancellationTokenSource? runStop;
 
-    private async Task DriveAsync(Func<CancellationToken, Task<SetupRunResult>> run)
+    /// <summary>The last run's outcome, as the executor returned it (a check reads it).</summary>
+    public SetupRunOutcome? LastRunOutcome { get; private set; }
+
+    /// <param name="closingLine">The line to show for the result instead of its last step's message, or null to use that message.</param>
+    private async Task DriveAsync(Func<CancellationToken, Task<SetupRunResult>> run, Func<SetupRunResult, string?>? closingLine = null)
     {
         using var stop = new CancellationTokenSource();
         runStop = stop;
         PrimaryActionButton.IsEnabled = false;
+        RunAllButton.IsEnabled = false;
         RemoveInstalledButton.IsEnabled = false;
         StopRunButton.IsVisible = true;
         StopRunButton.IsEnabled = true;
@@ -671,8 +764,9 @@ public partial class SolverSetupView : UserControl
         {
             var result = await run(stop.Token);
             LastRunSteps = result.Steps;
+            LastRunOutcome = result.Outcome;
             RunProgressText.Text = string.Join(Environment.NewLine, result.Steps.Select(StepLine));
-            ShowReceipt(result.Last?.Message ?? "");
+            ShowReceipt(closingLine?.Invoke(result) ?? result.Last?.Message ?? "");
         }
         finally
         {
