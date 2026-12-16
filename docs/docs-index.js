@@ -19574,6 +19574,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "a305c72664c6ef47315979d738c382c27278a2f8be56e50ebaaebc0248fd1a76"
     },
     {
+      "id": "proof-fr082-warm-water",
+      "path": "docs/proof/fr082-warm-water/README.md",
+      "title": "FR-082: the 3D wing at 25 knots in 25 C salt water",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t5-cfd-validation",
+      "phase": "CLI and solver end-to-end wave 1 (Ruling 333, Ruling 338), item 21",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "Does the example wing at 3 degrees and 25 knots in salt water at 25 C, on the thin first cell, keep y+ p95 under 1? Not yet measured. The first attempt, through the Studio console on main 6b815ba6, failed in 15 s before checkMesh could read the mesh, because the product's runs folder path holds a space. No solve ran.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "y-plus",
+        "mesh-gate",
+        "water-temperature"
+      ],
+      "links": [
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr084-angles",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e9e845b0e68046710292b7b49aa76ca12595c47cc01731318e4c36a068593ed9"
+    },
+    {
       "id": "proof-fr084-angles",
       "path": "docs/proof/fr084-angles/README.md",
       "title": "FR-084: the 3D wing case away from 3 degrees",
@@ -30677,5 +30708,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "900c9f438240f6861203e5f6c910deccf2ab0cd3e282643c05f18c361efbe715"
+  "graphSha256": "45a7b4324477fccdb6762341f41452ef9d250e9beeb40457605921288ea8fb3a"
 };
