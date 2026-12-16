@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T02:17:52Z",
+  "generated": "2026-12-16T04:32:27Z",
   "audit": [
     {
       "actor": null,
@@ -52553,6 +52553,37 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-16T02:03:44Z",
       "duration_seconds": 847.0
+    },
+    {
+      "id": "al-01M9YHZ17V3C66D8MT2QF8B9GB",
+      "shortname": "specify-p2p-solver-offload",
+      "datetime": "2026-12-16T04:32:27Z",
+      "session": "s1-spec-p2p-offload",
+      "prompt": "/specify the file:///D:/Projects/CFD-Workbench/docs/proposals/p2p-solver-offload.html\nanswers to your questions: have the owner choose the defaults it would have recommended if grilling me\nhere is the principle: ease of use, portability between architectures without worrying about builds",
+      "summary": "Three-layer spec docs/specs/p2p-solver-offload.md (+ HTML view) for sending CFD solves from a design computer to paired helper laptops on the LAN, x64 and ARM64, under the user's principle (ease of use; portability without builds). Solve Placement domain model, US-1..US-14 with Gherkin, ISO 25010, proof levels U/L/R and clocks, six Mermaid flows, Part C archetype F2 (Computers, Helping) + H3 with H1 deltas. Stage 0 finding: guided setup imports cfdw-openfoam2512 with amd64-only pins while runs look for cfdw-openfoam2512-arm64 (being fixed by T6, W2). OQ-1..OQ-16 decided by Ruling 339. Gate: security (6 hard vetoes), test architect (3), UX researcher (5) all BLOCK first, all cleared on re-check; pass with conditions; binding transfer: protected install folder before release beyond developers. docs-graph derive and check-docs stop at SURFACE_LIMIT_EXCEEDED (101/100 HTML surfaces, this spec's view is the 101st); no view retired, coordinator decides.",
+      "kind": "skill",
+      "skill": "specify",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/specs/p2p-solver-offload.md",
+        "docs/specs/p2p-solver-offload.html"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "A gated three-layer spec for P2P solver offload, with the Owner's ruling applied",
+      "done_when": "spec committed, gate verdicts recorded, HTML rendered, index derived, check-docs run",
+      "tier": "T1",
+      "fan_out": 3,
+      "started_at": "2026-12-16T04:21:07Z",
+      "duration_seconds": 680.0,
+      "git": {
+        "sha": "c3faf6305e1697260585171c898ecad30e9e98de",
+        "short": "c3faf6305",
+        "branch": "spec/p2p-solver-offload",
+        "pushed": null
+      }
     }
   ],
   "changes": [
