@@ -19583,7 +19583,7 @@ window.DOCS_INDEX = {
       "phase": "CLI and solver end-to-end wave 1 (Ruling 333, Ruling 338), item 21",
       "reviewBy": "2027-03-15",
       "reviewSuggested": [],
-      "summary": "Does the example wing at 3 degrees and 25 knots in salt water at 25 C, on the thin first cell, keep y+ p95 under 1? Not yet measured. The first attempt, through the Studio console on main 6b815ba6, failed in 15 s before checkMesh could read the mesh, because the product's runs folder path holds a space. No solve ran.",
+      "summary": "Does the example wing at 3 degrees and 25 knots in salt water at 25 C, on the thin first cell, keep y+ p95 under 1? No. Run def899b6 (main's command line, 6b815ba6) fails the gate on y+ p95 1.005 against 1, by 0.5 %; max 1.884 passes. The solve completed its residual criterion, but the run is not labelled Converged because the gate failed. A first attempt through the Studio console failed at checkMesh because the product's runs folder path holds a space.",
       "tags": [
         "openfoam",
         "3d-wing",
@@ -19602,7 +19602,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e9e845b0e68046710292b7b49aa76ca12595c47cc01731318e4c36a068593ed9"
+      "sourceSha256": "701311e7b37949603a7569a435856c7ef1e44cc7d4f274972c881feba9da5515"
     },
     {
       "id": "proof-fr084-angles",
@@ -30708,5 +30708,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "45a7b4324477fccdb6762341f41452ef9d250e9beeb40457605921288ea8fb3a"
+  "graphSha256": "a5acfe109fdffde1f08fcb67246cfdc13ac50207435d3c14bd67af6457334541"
 };

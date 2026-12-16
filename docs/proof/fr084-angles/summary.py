@@ -1,7 +1,7 @@
 """The proof-table fields of finished wing cases (FR-084, FR-082, FR-086). Usage: summary.py <case-dir> ...
 
-A case dir is run-cases.sh's <out>/<name>. Reads run.json (the command line's or warm-run.cs's output) and, for a command-line run,
-the gate's y+ from the saved project (case.cfdw.json, cfd.runs[-1].meshGate), since the command line's JSON leaves it out. The stop
+A case dir is run-cases.sh's <out>/<name>. Reads run.json (the command line's output) and, for a command-line run,
+the gate's y+ and the water from the saved project (case.cfdw.json, cfd.runs[-1]), since the command line's JSON leaves them out. The stop
 iteration is the last time of the forceCoeffs history. Prints one JSON object per case; every field the run did not record is null.
 """
 import glob
@@ -30,6 +30,15 @@ def gate(case, run):
     return {**g, "yPlusP95": None, "yPlusMax": None}
 
 
+def saved_water(case, run):
+    """The water of the run as the saved project records it (cfd.runs[-1].water); null when the record has none."""
+    saved = case / "case.cfdw.json"
+    if not saved.exists():
+        return None
+    runs = json.loads(saved.read_text()).get("cfd", {}).get("runs", [])
+    return runs[-1].get("water") if runs and runs[-1].get("runId") == run.get("runId") else None
+
+
 for arg in sys.argv[1:]:
     case = Path(arg)
     run = json.loads((case / "run.json").read_text())
@@ -43,5 +52,5 @@ for arg in sys.argv[1:]:
         "clDriftToCome": s.get("clDriftToCome"), "cdDriftToCome": s.get("cdDriftToCome"),
         "ranToLimit": s.get("ranToIterationLimit"), "label": run.get("convergedLabel"),
         "wallHours": round(r["wallMs"] / 3.6e6, 2) if r.get("wallMs") else None,
-        "water": run.get("water", {"temperatureC": 15, "note": "command line: salt water at the product default"}),
+        "water": run.get("water") or saved_water(case, run),
     }))
