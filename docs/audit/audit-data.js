@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T19:40:22Z",
+  "generated": "2026-12-16T20:51:35Z",
   "audit": [
     {
       "actor": null,
@@ -53164,12 +53164,69 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MA05XF2MWW32EEV008BGK4EK",
-      "shortname": "join-xm-xmsg",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2026-12-16T19:40:21Z",
-      "session": "conductor",
+      "done_when": "merged, join gates green, pushed, CI green",
+      "duration_seconds": 883.0,
+      "fan_out": 0,
+      "goal": "Join the cross-machine message file to main",
+      "id": "al-01MA05XF2MWW32EEV008BGK4EK",
+      "kind": "skill",
+      "outcome": "success",
       "prompt": "the join of xm/xmsg into main",
+      "session": "conductor",
+      "shortname": "join-xm-xmsg",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-16T19:25:38Z",
       "summary": "tools/xmsg.py post/unread/list/check; machines arm64 and x64-gpu; append-only register with union merge; secret-looking text refused; torn last line skipped; check-docs runs xmsg check; AGENTS.md line recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2026-12-16T20:35:55Z",
+      "done_when": "new checks seen red under mutation, green on a fresh build; controller-shell and SelfLaunch clean; committed on w2/sb-studio",
+      "fan_out": 0,
+      "git": {
+        "branch": "w2/sb-studio",
+        "pushed": null,
+        "sha": "a8a1569232d2113da09943d5abed9563c9b2645f",
+        "short": "a8a156923"
+      },
+      "goal": "Ship items 28, 16, 29, 30 with red-first checks; report the 300 px pane",
+      "id": "al-01MA0936P3H7RH7Y29NYSH2ESP",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "W2-S S-b: items 28 (CFD r_a vs r_b compare), 16 (table parity with the plot), 29 (P1 tensions, P2 after sizing), 30 (receipts <=36 px, revise, provenance tooltip); 300 px pane report only",
+      "session": "w2sb-studio",
+      "shortname": "w2sb-studio",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true
+      },
+      "skill": "implement",
+      "summary": "Green: Core 1195/0/3, Analysis 544/0/9, Cli 84/0/2, Desktop studio 3/0/1, controller-shell 162/0/1, SelfLaunch 12/12 no crash; commits 9271d087 d2220b7d a8a15692. Pure derived compare and table twin; gate rules applied at read time; P2 fallback Clarifying (COPY-1340); COPY-1330..1352; settle-only notes +2 (189). A stale incremental build after an mtime-preserving revert gave a false red on the green pass; fixed the scratch mutator.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "id": "al-01MA09ZWP2BGGFXN35B7FVAF44",
+      "shortname": "join-w2sb-studio",
+      "datetime": "2026-12-16T20:51:35Z",
+      "session": "conductor",
+      "prompt": "the join of w2/sb-studio into main",
+      "summary": "Item 28 CFD compare of two revisions on one chart, converged runs only; item 16 table twin with parity (62 rows = 62 points); item 29 P1 tensions resolved or flagged, P2 only after sizing (Core fallback Clarifying, COPY-1340); item 30 receipts <=36 px, revise answers, provenance tooltips; 300 px pane reading for the UX lens recount_seconds=0 (docs_only=False).",
       "kind": "skill",
       "skill": "execute-with-coordination",
       "tool": null,
@@ -53178,7 +53235,7 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "Join the cross-machine message file to main",
+      "goal": "Join W2-S S-b to main",
       "done_when": "merged, join gates green, pushed, CI green",
       "tier": "T1",
       "fan_out": 0,
@@ -53187,7 +53244,7 @@ window.AUDIT_DATA = {
         "verification_executed": true,
         "acceptance_met": true
       },
-      "started_at": "2026-12-16T19:25:38Z",
+      "started_at": "2026-12-16T20:36:52Z",
       "duration_seconds": 883.0
     }
   ],
