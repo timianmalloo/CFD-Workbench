@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
-  "project": "CFD-Workbench",
-  "generated": "2026-12-16T11:03:05Z",
+  "project": "cfd-workbench",
+  "generated": "2026-12-16T13:36:05Z",
   "audit": [
     {
       "actor": null,
@@ -52911,6 +52911,232 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-16T10:48:37Z",
       "duration_seconds": 868.0
+    },
+    {
+      "id": "al-01M9ZG2ZJ6NHXYSFFW6Z4MTY2Z",
+      "shortname": "fetch the latest from this repo",
+      "datetime": "2026-12-16T13:18:54Z",
+      "session": "prompt-compile",
+      "prompt": "fetch the latest from this repo\nthen\nensure this laptop has WSL and whatever we need from a CUDA perspective and OpenFoam perspective configured\nlook at the proposal for gpu usage vs cpu usage expand it to also include a tradeoff on when to use SU2 vs. OpenFoam (from a time-to-complete perspective)\n\n$specify the solution for being able to select between GPU and CPU based on the device capabilities and the complexity of the model\nthen $prepare-for-coordination  and then $execute-with-coordination  using the full define-architecture, design-slice loop across all waves until we have a full solution to this... \n1: where given a machine's configuration and a simulation task we can choose the optimal solution for performance (time to complete) GPU vs. CPU\n2: configure and do runs with both SU2 and OpenFoam on this machine to baseline this particular configuration\n3: Note that we have another session running on the ARM (surface ultra) laptop so you will need to coordinate at the github level and then we will need to merge at the end, this laptop will focus just on the GPU vs. CPU and SU2 vs OpenFoam model so we should hopefully minimize conflicts\n\ncontinue autonomously executing on this until this whole solution is solved and we can then apply/test it on the surface ultra laptop\n\nUse Astra as the Owner, Sol as the Coordinator and you choose the right model for any subtask\nOptimize for parallelism and completion (saying again, the goal is to complete this end to end)\nOwner makes all the calls, no need to block on a human ... when in doubt choose the default you would recommend to a human in a grilling session",
+      "summary": "raw prompt logged for compilation",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01M9ZG6FJNWPRAAWPNZ16YZ9NE",
+      "shortname": "compile-fetch the latest from this repo",
+      "datetime": "2026-12-16T13:20:48Z",
+      "session": "astra-ttc",
+      "prompt": "Save the brief between the markers as <brief-file>, then run (one line, the brief read from the file):\ncodex exec --json -o <last-message-file> --output-schema <schema-file> --worktree -C <dir> \"$(cat <brief-file>)\"\n--- brief ---\npython3 docs/ai-forward-pack/scripts/audit-log.py start --session astra-ttc --skill <skill>\nGoal state\nGoal: Select the fastest valid CPU or GPU and SU2 or OpenFOAM route for the machine and simulation.\nDone when: Fetch and reconcile upstream, including coordination and integration via GitHub.; Configure WSL, CUDA and OpenFOAM on the x64 laptop.; Compare CPU and GPU and SU2 and OpenFOAM by time to completion in the proposal.; Specify, plan, design, implement and verify the device and solver decision in coordinated waves.; Choose the fastest qualified path for a device and simulation workload.; Measure both installed solvers locally and provide a repeatable Surface test.\nNot in scope: Other work owned by the ARM session.\nTier: T2\nFan-out cap: 3\nContext ceiling: 400000\nMain-line budget: 24 h, through 2026-12-17 13:14 UTC\nTrace\n| clause | trace |\n|---|---|\n| done_when: Fetch and reconcile upstream, including coordination and integration via GitHub. | phrase: coordinate at the github level and then we will need to merge at the end |\n| done_when: Configure WSL, CUDA and OpenFOAM on the x64 laptop. | phrase: ensure this laptop has WSL and whatever we need from a CUDA perspective and OpenFoam perspective configured |\n| done_when: Compare CPU and GPU and SU2 and OpenFOAM by time to completion in the proposal. | phrase: expand it to also include a tradeoff on when to use SU2 vs. OpenFoam (from a time-to-complete perspective) |\n| done_when: Specify, plan, design, implement and verify the device and solver decision in coordinated waves. | phrase: using the full define-architecture, design-slice loop across all waves until we have a full solution to this |\n| done_when: Choose the fastest qualified path for a device and simulation workload. | phrase: given a machine's configuration and a simulation task we can choose the optimal solution for performance (time to complete) GPU vs. CPU |\n| done_when: Measure both installed solvers locally and provide a repeatable Surface test. | phrase: configure and do runs with both SU2 and OpenFoam on this machine to baseline this particular configuration |\n| not_in_scope: Other work owned by the ARM session. | phrase: this laptop will focus just on the GPU vs. CPU and SU2 vs OpenFoam model |\nReferences\n- apply/test: unresolved (not found)\nAssumptions\n- none\nDecision requests\n- none\nContract slot\nwidth_cap: unset\ntransient_retry: unset\nper_branch_exit: unset\njoin_rule: unset\ncontainment: unset\ntermination: unset\ndeadline: unset\nfallback: unset\nRules: absolute paths only; a multi-line program is a file, then a run; a gate's exit status is never behind a pipe.\nProvenance\nraw id: al-01M9ZG2ZJ6NHXYSFFW6Z4MTY2Z\nraw sha256: 542e84f779acc1500fd5de90573d60a5115340b02ec76782c093a51cba9d6c42\ncompiler model: gpt-6\nengine seconds: 0.014\ntokens: not recorded\ngate: pass\ndispatchable: true\n--- end brief ---\n",
+      "summary": "compiled al-01M9ZG2ZJ6NHXYSFFW6Z4MTY2Z for codex v1: 7 clauses, 0 assumptions, 0 decision requests",
+      "kind": "compilation",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": {
+        "assumptions": [],
+        "clauses": [
+          {
+            "section": "done_when",
+            "text": "Fetch and reconcile upstream, including coordination and integration via GitHub.",
+            "trace": {
+              "kind": "phrase",
+              "ref": "coordinate at the github level and then we will need to merge at the end"
+            }
+          },
+          {
+            "section": "done_when",
+            "text": "Configure WSL, CUDA and OpenFOAM on the x64 laptop.",
+            "trace": {
+              "kind": "phrase",
+              "ref": "ensure this laptop has WSL and whatever we need from a CUDA perspective and OpenFoam perspective configured"
+            }
+          },
+          {
+            "section": "done_when",
+            "text": "Compare CPU and GPU and SU2 and OpenFOAM by time to completion in the proposal.",
+            "trace": {
+              "kind": "phrase",
+              "ref": "expand it to also include a tradeoff on when to use SU2 vs. OpenFoam (from a time-to-complete perspective)"
+            }
+          },
+          {
+            "section": "done_when",
+            "text": "Specify, plan, design, implement and verify the device and solver decision in coordinated waves.",
+            "trace": {
+              "kind": "phrase",
+              "ref": "using the full define-architecture, design-slice loop across all waves until we have a full solution to this"
+            }
+          },
+          {
+            "section": "done_when",
+            "text": "Choose the fastest qualified path for a device and simulation workload.",
+            "trace": {
+              "kind": "phrase",
+              "ref": "given a machine's configuration and a simulation task we can choose the optimal solution for performance (time to complete) GPU vs. CPU"
+            }
+          },
+          {
+            "section": "done_when",
+            "text": "Measure both installed solvers locally and provide a repeatable Surface test.",
+            "trace": {
+              "kind": "phrase",
+              "ref": "configure and do runs with both SU2 and OpenFoam on this machine to baseline this particular configuration"
+            }
+          },
+          {
+            "section": "not_in_scope",
+            "text": "Other work owned by the ARM session.",
+            "trace": {
+              "kind": "phrase",
+              "ref": "this laptop will focus just on the GPU vs. CPU and SU2 vs OpenFoam model"
+            }
+          }
+        ],
+        "contract_slot": {
+          "containment": null,
+          "deadline": null,
+          "fallback": null,
+          "join_rule": null,
+          "per_branch_exit": null,
+          "termination": null,
+          "transient_retry": null,
+          "width_cap": null
+        },
+        "decision_requests": [],
+        "dispatchable": true,
+        "goal_state": {
+          "goal": "Select the fastest valid CPU or GPU and SU2 or OpenFOAM route for the machine and simulation.",
+          "done_when": [
+            "Fetch and reconcile upstream, including coordination and integration via GitHub.",
+            "Configure WSL, CUDA and OpenFOAM on the x64 laptop.",
+            "Compare CPU and GPU and SU2 and OpenFOAM by time to completion in the proposal.",
+            "Specify, plan, design, implement and verify the device and solver decision in coordinated waves.",
+            "Choose the fastest qualified path for a device and simulation workload.",
+            "Measure both installed solvers locally and provide a repeatable Surface test."
+          ],
+          "not_in_scope": [
+            "Other work owned by the ARM session."
+          ],
+          "tier": "T2",
+          "fan_out_cap": 3,
+          "context_ceiling": 400000,
+          "main_line_budget": "24 h, through 2026-12-17 13:14 UTC"
+        },
+        "graph_neighbours": [],
+        "harness": "codex",
+        "mode": "compiled",
+        "provenance": {
+          "compile_tokens": null,
+          "compiler_model": "gpt-6",
+          "engine_seconds": 0.014,
+          "refusals": [],
+          "retries": 0
+        },
+        "raw_id": "al-01M9ZG2ZJ6NHXYSFFW6Z4MTY2Z",
+        "raw_sha256": "542e84f779acc1500fd5de90573d60a5115340b02ec76782c093a51cba9d6c42",
+        "raw_text_normalised": false,
+        "references": [
+          {
+            "nearest": null,
+            "path": null,
+            "reason": "not found",
+            "sha256": null,
+            "status": "unresolved",
+            "token": "apply/test"
+          }
+        ],
+        "schema": "compiled-prompt/1",
+        "template": "codex",
+        "template_version": 1
+      },
+      "mode": "compiled",
+      "dispatchable": true
+    },
+    {
+      "id": "al-01M9ZG7KHG9BBG71E5WJ11ZX5Z",
+      "shortname": "compile-solver-time",
+      "datetime": "2026-12-16T13:21:25Z",
+      "session": "astra-ttc",
+      "prompt": "fetch the latest from this repo\nthen\nensure this laptop has WSL and whatever we need from a CUDA perspective and OpenFoam perspective configured\nlook at the proposal for gpu usage vs cpu usage expand it to also include a tradeoff on when to use SU2 vs. OpenFoam (from a time-to-complete perspective)\n\n$specify the solution for being able to select between GPU and CPU based on the device capabilities and the complexity of the model\nthen $prepare-for-coordination  and then $execute-with-coordination  using the full define-architecture, design-slice loop across all waves until we have a full solution to this... \n1: where given a machine's configuration and a simulation task we can choose the optimal solution for performance (time to complete) GPU vs. CPU\n2: configure and do runs with both SU2 and OpenFoam on this machine to baseline this particular configuration\n3: Note that we have another session running on the ARM (surface ultra) laptop so you will need to coordinate at the github level and then we will need to merge at the end, this laptop will focus just on the GPU vs. CPU and SU2 vs OpenFoam model so we should hopefully minimize conflicts\n\ncontinue autonomously executing on this until this whole solution is solved and we can then apply/test it on the surface ultra laptop\n\nUse Astra as the Owner, Sol as the Coordinator and you choose the right model for any subtask\nOptimize for parallelism and completion (saying again, the goal is to complete this end to end)\nOwner makes all the calls, no need to block on a human ... when in doubt choose the default you would recommend to a human in a grilling session",
+      "summary": "Codex raw al-01M9ZG2ZJ6NHXYSFFW6Z4MTY2Z compiled al-01M9ZG6FJNWPRAAWPNZ16YZ9NE. Seven traced clauses. No open decisions. Dispatchable.",
+      "kind": "skill",
+      "skill": "compile",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Trace the machine and workload selection request",
+      "done_when": "Dispatchable on Codex",
+      "tier": "T0",
+      "fan_out": 0,
+      "started_at": "2026-12-16T13:16:14Z",
+      "duration_seconds": 311.0
+    },
+    {
+      "id": "al-01M9ZGP2ACY37M74YS7YWGGZ42",
+      "shortname": "the surface ultra session pushed rules in docs/coordination/second-machi…",
+      "datetime": "2026-12-16T13:29:19Z",
+      "session": "astra-ttc",
+      "prompt": "the surface ultra session pushed rules in docs/coordination/second-machine-gpu.md for you to follow",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01M9ZGP2HNF1VRZJMFPWCEQAEM",
+      "shortname": "also consider the following as we think of when to use SU2 vs OpenFoam a…",
+      "datetime": "2026-12-16T13:29:19Z",
+      "session": "astra-ttc",
+      "prompt": "also consider the following as we think of when to use SU2 vs OpenFoam and how to incorporate in the workflow:\n\nPragmatic Workflow Recommendation: Should You Run Both?\nBecause you already operate an automated OpenFOAM sweep harness, replacing OpenFOAM outright with SU2 would cost you free-surface physics and automated STL assembly meshing. Instead, SU2 earns a slot alongside OpenFOAM as a specialized wing-morphing engine in a two-tier pipeline:\n\nIsolated Front-Wing Optimization in SU2 (pyHyp/Gmsh \n→\n→ SU2_CFD / SU2_CFD_AD):\n\nMesh only the clean half-span NURBS front wing using an automated structured O-grid generator (pyHyp or scripted Gmsh transfinite layers, \n𝑦\n+\n≈\n0.5\ny \n+\n ≈0.5) where mesh generation is fast and deterministic.\n\nRun SU2 (INC_RANS + SST + LM transition) with discrete adjoints (FADO) over an FFD box to maximize multi-point \n𝐶\n𝐿\n/\n𝐶\n𝐷\nC \nL\n​\n /C \nD\n​\n  across cruising and pumping \n𝐶\n𝐿\nC \nL\n​\n  targets (e.g., \n𝐶\n𝐿\n∈\n[\n0.25\n,\n0.65\n]\nC \nL\n​\n ∈[0.25,0.65]), subject to a \n−\n𝐶\n𝑝\n,\nmin\n⁡\n<\n0.85\n𝜎\n22\n kt\n−C \np,min\n​\n <0.85σ \n22 kt\n​\n cavitation-margin constraint and minimum root/mid-span thickness constraints for carbon spar stiffness.\n\nOptionally run a coupled static FSI pass in SU2 (FEA + INC_RANS) to verify how tip washout shifts under peak carving load.\n\nFull-Assembly & Free-Surface Validation in OpenFOAM (cfMesh/snappyHexMesh \n→\n→ simpleFoam / interIsoFoam):\n\nLoft the SU2-optimized wing surface back into your CAD assembly with the fuselage saddle, mast foot, and stabilizer.\n\nRun OpenFOAM single-phase sweeps to quantify junction interference drag and pitching-moment trim, followed by targeted interIsoFoam free-surface runs at \nℎ\n/\n𝑐\n=\n1.0\n and \n2.0\nh/c=1.0 and 2.0 with \n3\n∘\n–\n5\n∘\n3 \n∘\n –5 \n∘\n  sideslip to check mast-to-wing ventilation resistance before cutting molds.",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01M9ZH2ECB4C64V40ZV22VVTQ3",
+      "shortname": "specify-solver-time",
+      "datetime": "2026-12-16T13:36:05Z",
+      "session": "astra-ttc",
+      "prompt": "fetch the latest from this repo\nthen\nensure this laptop has WSL and whatever we need from a CUDA perspective and OpenFoam perspective configured\nlook at the proposal for gpu usage vs cpu usage expand it to also include a tradeoff on when to use SU2 vs. OpenFoam (from a time-to-complete perspective)\n\n$specify the solution for being able to select between GPU and CPU based on the device capabilities and the complexity of the model\nthen $prepare-for-coordination  and then $execute-with-coordination  using the full define-architecture, design-slice loop across all waves until we have a full solution to this... \n1: where given a machine's configuration and a simulation task we can choose the optimal solution for performance (time to complete) GPU vs. CPU\n2: configure and do runs with both SU2 and OpenFoam on this machine to baseline this particular configuration\n3: Note that we have another session running on the ARM (surface ultra) laptop so you will need to coordinate at the github level and then we will need to merge at the end, this laptop will focus just on the GPU vs. CPU and SU2 vs OpenFoam model so we should hopefully minimize conflicts\n\ncontinue autonomously executing on this until this whole solution is solved and we can then apply/test it on the surface ultra laptop\n\nUse Astra as the Owner, Sol as the Coordinator and you choose the right model for any subtask\nOptimize for parallelism and completion (saying again, the goal is to complete this end to end)\nOwner makes all the calls, no need to block on a human ... when in doubt choose the default you would recommend to a human in a grilling session",
+      "summary": "Astra accepted the qualification scope, with residual and matched control amendments. Physics-first workflow covers isolated optimization, assembly and free-surface checks.",
+      "kind": "skill",
+      "skill": "specify",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/specs/solver-time.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled_from": "al-01M9ZG6FJNWPRAAWPNZ16YZ9NE",
+      "edit_distance": 0.0,
+      "goal": "Find the fastest accepted local CFD result",
+      "done_when": "Both solvers and devices assessed under explicit scope and numerical gates",
+      "tier": "T2",
+      "fan_out": 2,
+      "started_at": "2026-12-16T13:16:14Z",
+      "duration_seconds": 1191.0
     }
   ],
   "changes": [
@@ -53961,6 +54187,28 @@ window.AUDIT_DATA = {
         "after": "617ce9928d81b97b122f2ebe817488b90f151550",
         "branch": "studio/v2-cli-centric",
         "pushed": true,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01M9ZH2E5G96XAT7MDP726DATC",
+      "datetime": "2026-12-16T13:36:04Z",
+      "session": "astra-ttc",
+      "kind": "spec",
+      "skill": "specify",
+      "title": "Choose compatible qualified routes by local time to completion",
+      "prompt": "fetch the latest from this repo\nthen\nensure this laptop has WSL and whatever we need from a CUDA perspective and OpenFoam perspective configured\nlook at the proposal for gpu usage vs cpu usage expand it to also include a tradeoff on when to use SU2 vs. OpenFoam (from a time-to-complete perspective)\n\n$specify the solution for being able to select between GPU and CPU based on the device capabilities and the complexity of the model\nthen $prepare-for-coordination  and then $execute-with-coordination  using the full define-architecture, design-slice loop across all waves until we have a full solution to this... \n1: where given a machine's configuration and a simulation task we can choose the optimal solution for performance (time to complete) GPU vs. CPU\n2: configure and do runs with both SU2 and OpenFoam on this machine to baseline this particular configuration\n3: Note that we have another session running on the ARM (surface ultra) laptop so you will need to coordinate at the github level and then we will need to merge at the end, this laptop will focus just on the GPU vs. CPU and SU2 vs OpenFoam model so we should hopefully minimize conflicts\n\ncontinue autonomously executing on this until this whole solution is solved and we can then apply/test it on the surface ultra laptop\n\nUse Astra as the Owner, Sol as the Coordinator and you choose the right model for any subtask\nOptimize for parallelism and completion (saying again, the goal is to complete this end to end)\nOwner makes all the calls, no need to block on a human ... when in doubt choose the default you would recommend to a human in a grilling session",
+      "summary": "A separate workflow retains ADR-0014 and the Surface rendezvous. No transfer of performance or qualification across tasks.",
+      "rationale": null,
+      "artifacts": [
+        "docs/specs/solver-time.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "4eb9b519",
+        "after": "4eb9b5192fe66bd268d5b7651911cca7075af151",
+        "branch": "gpu/solver-time",
+        "pushed": null,
         "commits": []
       }
     }

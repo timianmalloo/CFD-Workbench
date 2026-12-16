@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gpu Solver Time</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from gpu-solver-time.md</div><h1>Execution graph for solver and device selection</h1>
+<p>The multiple outcomes, new execution boundary, numerical checks and two machines require a T2 plan. Goal and scope are those of <a href="../../docs/specs/solver-time.md">the specification</a>. The local contract ends at an integrated, tested gpu/* branch. Only the Surface coordinator may advance main.</p>
+<h2>Surface list</h2>
+<p>Local solver installations and measurement files → immutable workload, route and attempts → admission and selection → versioned local JSON → typed client → CLI explanation → operator selects a permitted run. Existing Studio and production compute readers retain ADR-0014. No saved design or project schema changes. A calibration consumer must not interpret parameters as executable text.</p>
+<table><thead><tr><th>Node</th><th>Capability</th><th>Tier</th><th>Input and exit oracle</th><th>Depends on</th></tr></thead><tbody><tr><td>A</td><td>Deterministic mechanics</td><td>T0</td><td>Fetch, isolate and classify. Refuse dirty or held paths, unregistered drivers and missing handoff.</td><td>—</td></tr><tr><td>B</td><td>Deterministic mechanics</td><td>T1</td><td>Probe host, verify downloads and builds. Require successful CUDA computation and application logs, never inventory alone.</td><td>A</td></tr><tr><td>C</td><td>Reasoning</td><td>T2</td><td>Reconcile the proposal, user workflow and ADR. Freeze task and evidence boundaries in the spec.</td><td>A</td></tr><tr><td>D</td><td>Independent review</td><td>T2</td><td>Owner challenges the numerical and security gates. Reject unsupported derivative or hardware claims.</td><td>C</td></tr><tr><td>E</td><td>Reasoning</td><td>T2</td><td>Sol records ownership. Architecture and slice designs settle producer/consumer fields and examples before fan-out.</td><td>B, D</td></tr><tr><td>F</td><td>Reasoning</td><td>T2</td><td>Fresh generated cases and measurement tests. Reject a poisoned witness and failed output before benchmarking.</td><td>E</td></tr><tr><td>G</td><td>Reasoning</td><td>T2</td><td>Pure selector and CLI. Tests distinguish an ARM mismatch, noisy tie and missing GPU.</td><td>E</td></tr><tr><td>H</td><td>Deterministic mechanics</td><td>T1</td><td>Exclusive serial campaign, full wall, failures and separate diagnostic evidence. Read back observed fields.</td><td>F</td></tr><tr><td>I</td><td>Independent review</td><td>T2</td><td>Test real CLI against the receipt and counterexamples. Inspect protected-path diff and numerical evidence.</td><td>G, H</td></tr><tr><td>J</td><td>Deterministic mechanics</td><td>T1</td><td>Conductor join, Release, readiness, docs and CI checks. Record actual gate outcomes and the tested SHA.</td><td>I</td></tr><tr><td>K</td><td>Deterministic mechanics</td><td>T0</td><td>Verify remote gpu/* SHA and hand off. No x64 main change.</td><td>J</td></tr></tbody></table>
+<pre><code class="language-mermaid">flowchart LR
+ A --&gt; B --&gt; E
+ A --&gt; C --&gt; D --&gt; E
+ E --&gt; F --&gt; H --&gt; I
+ E --&gt; G --&gt; I
+ I --&gt; J --&gt; K</code></pre>
+<p><strong>Inferred plan costs.</strong> Serial naïve graph 11 units of work and span 11. The two forks keep the same 11 nodes and five deterministic nodes, cut unit span to 9, width 2, ceiling 2 units. Units count nodes, not seconds. No causal speed claim. Historical joins T8 and T9 cost 877 and 868 seconds in the audit log. One integrated join and one producer contract avoid paying that cost per arm. The main uncertainty is the time needed to converge. Measurement holds the solver lease and excludes heavy gates. No parallel timings. Scope, authorization, red-first, independent review and integrated checks are immovable.</p>
+<p><strong>Contract.</strong> The three-delegate ceiling covers Astra, Sol and a selector author. Independent tasks need isolated trees and exact receipts. One retry for a transient download, at most two repair cycles per defect, no silent retry of an invalid numerical result. Each branch returns the named evidence or a typed blocker. Join only after both pass. Keep incomplete output isolated. Variants are unclassified surfaces, unresolved review findings, remaining predetermined trials and outstanding gate receipts, each ending at zero. A cap firing stops that track for an Owner decision. Deadline 17 December 2026 13:14 UTC. Replan after the probe, first convergence evidence, or a changed Surface handoff. Never replace an expensive proof by a plausible estimate.</p>
+<p><strong>Grounding.</strong> Docs graph traversal from proposal-gpu-accelerated-simulation reached ADR-0014, the ARM build proof, FR-057 and FR-077. The requested kb-graph-and-loop-engineering node was absent (ROOT_NOT_FOUND at 4eb9b519). Used the installed execution-graph-optimization standard and measured join history instead. The defect register calls out JOIN-RESOURCE-RACE, WSL-OWNED-GROUP-A, WSL-CLEAN-ENV-M1 and MEASURE-CONTINUES-AFTER-INTERRUPT.</p>
+<h2>Actual cost and delivery</h2>
+<p>See the coordination ledger and qualification receipt for run times, red-to-green checks and residual gaps. Token costs are not exposed by this harness.</p></main></body></html>

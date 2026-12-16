@@ -8285,6 +8285,46 @@ window.DOCS_INDEX = {
       "sourceSha256": "d40fef2158e997b9ae4658dac9da63f9531003c95d4c51fff4123a022112df54"
     },
     {
+      "id": "plan-gpu-solver-time",
+      "path": "docs/plans/gpu-solver-time.md",
+      "title": "Execution graph for solver and device selection",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@astra-ttc",
+      "phase": "planning",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Separate machine preparation from the workflow decision, then split the frozen evidence contract between measurement and selection. A single join precedes the Surface handoff.",
+      "tags": [
+        "gpu",
+        "solver",
+        "timing",
+        "execution"
+      ],
+      "links": [
+        {
+          "to": "spec-solver-time",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-gpu-accelerated-simulation",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Surface list",
+          "mermaid": "flowchart LR\n A --> B --> E\n A --> C --> D --> E\n E --> F --> H --> I\n E --> G --> I\n I --> J --> K"
+        }
+      ],
+      "sourceSha256": "b619cf1dbf5c5fa99f69532b9346cd795b85ccb241cce773a42935a590b3622b"
+    },
+    {
       "id": "plan-independent-edges",
       "path": "docs/plans/independent-edges.md",
       "title": "Independent leading and trailing edge correction",
@@ -8992,6 +9032,41 @@ window.DOCS_INDEX = {
       "sourceSha256": "7de6cacf3f80852206a148db2f26b893b772e3d12f8f63d5cec0862310a08633"
     },
     {
+      "id": "proof-gpu-solver-time-decisions",
+      "path": "docs/proof/gpu-solver-time/decisions.md",
+      "title": "Solver timing decisions and acceptance limits",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@ttc-owner",
+      "phase": "qualification",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Astra's x64 qualification decisions, proposed for review by the Surface coordinator. Only that coordinator numbers project rulings.",
+      "tags": [
+        "gpu",
+        "su2",
+        "cpu",
+        "timing",
+        "evidence"
+      ],
+      "links": [
+        {
+          "to": "spec-solver-time",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ccac9506a0313e76944082ab83a650190378dea2859d38150095b42619ff2126"
+    },
+    {
       "id": "proof-lsp-red-first",
       "path": "docs/proof/lsp/red-first.md",
       "title": "Track LSP - one definition of the cosine spacing, red and green runs",
@@ -9515,14 +9590,14 @@ window.DOCS_INDEX = {
     {
       "id": "proposal-gpu-accelerated-simulation",
       "path": "docs/proposals/gpu-accelerated-simulation.md",
-      "title": "Proposal: using the NVIDIA GPU for simulation speed, offload and parallelism",
+      "title": "When to use SU2 or OpenFOAM, and whether GPU offload saves time",
       "type": "doc",
       "status": "proposed",
       "owner": "@timianmalloo",
       "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
       "reviewBy": "2027-06-15",
       "reviewSuggested": [],
-      "summary": "Exploratory proposal (not an accepted specification) on what the NVIDIA GPU in the target laptops could do for simulation. The repo has one measurement: the GPU pressure solve lost to CPU GAMG at 14,336 cells, with a weak preconditioner. Nothing measures where a 4.8 M-cell wing run spends its time. The benefit depends on the device: on the ARM64 RTX Spark N1X the CPU and GPU share one memory bus, so a memory-bound solver gains little; on an x64 laptop with a discrete GPU it may gain more. Recommends measuring first: profile one wing run, then re-run the GPU pressure arm at the real size with a multigrid preconditioner. Wire the arm only if it saves 20 % or more of a whole run and passes the same convergence labels. A fully GPU-resident solver is the later, larger option. GPU for the fast tier, lattice-Boltzmann and meshing is not recommended now. Nothing here is built.",
+      "summary": "Choose the physics and acceptance test first. Compare full elapsed time for interchangeable routes on the current device. Use separate budgets for isolated wing optimization, assembly checks and free-surface validation.",
       "tags": [
         "proposal",
         "gpu",
@@ -9570,10 +9645,14 @@ window.DOCS_INDEX = {
         {
           "to": "coordination-cli-solver-e2e",
           "rel": "relates-to"
+        },
+        {
+          "to": "kb-hw-simulation-openfoam-su2-interop",
+          "rel": "relates-to"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ce64314bd2d688d2043f8af8c60f394e4ddf29f50885297aa0a045345bbef65f"
+      "sourceSha256": "f6e85d86329030aa99f83473bbda9b1cbdcb373b154b32e50e63e3dfc0938272"
     },
     {
       "id": "proposal-p2p-solver-offload",
@@ -30269,6 +30348,53 @@ window.DOCS_INDEX = {
       "sourceSha256": "cf317ae2b1f164c83b6bdbdda8398b09cd59d22b430a815cc9f4fb2bc391e3dc"
     },
     {
+      "id": "spec-solver-time",
+      "path": "docs/specs/solver-time.md",
+      "title": "Selecting a solver and device by time to an accepted result",
+      "type": "spec",
+      "status": "proposed",
+      "owner": "@astra-ttc",
+      "phase": "specification",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Choose a compatible solver, execution device and resource setting for a task from local evidence. Show what was measured, what is uncertain and what the user can safely run when no comparison exists.",
+      "tags": [
+        "performance",
+        "openfoam",
+        "su2",
+        "gpu",
+        "cpu",
+        "qualification",
+        "wsl2"
+      ],
+      "links": [
+        {
+          "to": "proposal-gpu-accelerated-simulation",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-simulation-openfoam-su2-interop",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Part B — UX specification",
+          "mermaid": "flowchart TD\n  A[Describe task and mesh] --> B[Check local capabilities]\n  B --> C{Compatible route?}\n  C -- no --> D[Name missing physics or resources]\n  D --> B\n  C -- yes --> E{Comparable campaign?}\n  E -- no --> F[Show CPU fallback if supported]\n  F --> G[Calibrate locally]\n  G --> H{Convergence and execution verified?}\n  H -- no --> I[Show failed attempt and remedy]\n  I --> G\n  H -- yes --> E\n  E -- yes --> J{Clear timed winner?}\n  J -- no --> K[Show uncertainty and conservative choice]\n  J -- yes --> L[Show winner and recommendation]\n  K --> M[Review scope before scheduling]\n  L --> M\n  M --> N[Regenerate and requalify changed design or validation stage]\n  N --> A"
+        }
+      ],
+      "sourceSha256": "76b6652e35edb44b33293ff36ec8a4195328a8060dbcf90bd8003a9ea239b6e2"
+    },
+    {
       "id": "threat-model",
       "path": "docs/security/threat-model.md",
       "title": "Application security boundary review",
@@ -30354,7 +30480,7 @@ window.DOCS_INDEX = {
     {
       "id": "surface-audit-index",
       "path": "docs/audit/index.html",
-      "title": "CFD-Workbench — Audit & Change Log",
+      "title": "cfd-workbench — Audit & Change Log",
       "kind": "audit",
       "description": "Browse the committed audit and change timeline.",
       "artifactId": "audit-log"
@@ -31149,5 +31275,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "e93860d7e4ec0ce31c091df01cdd7306b6e2544ef9caf0028314a36d30e1d884"
+  "graphSha256": "54f44a42a5121ab23c485649c97b73b27f561511d30bd675e0e1d3c41fecc024"
 };

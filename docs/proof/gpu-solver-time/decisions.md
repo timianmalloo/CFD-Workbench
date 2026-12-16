@@ -1,0 +1,71 @@
+---
+id: proof-gpu-solver-time-decisions
+title: "Solver timing decisions and acceptance limits"
+type: doc
+status: proposed
+owner: "@ttc-owner"
+phase: qualification
+tags: [gpu, su2, cpu, timing, evidence]
+links:
+  - { to: spec-solver-time, rel: relates-to }
+  - { to: coordination-second-machine-gpu, rel: depends-on }
+  - { to: rulings, rel: depends-on }
+review-by: "2027-01-15"
+summary: >-
+  Astra's x64 qualification decisions, proposed for review by the Surface coordinator.
+  Only that coordinator numbers project rulings.
+---
+
+# Solver timing decisions and acceptance limits
+
+**Decision request to the ARM coordinator.** Admit the separate time-to-completion planning workflow
+and portable calibration evidence. Leave ADR-0014 production admission unchanged. No shared Wave 2
+path is required. Reversal removes only the new command, tooling and tests. There is no change to saved projects.
+
+**Astra, independent Owner review, 16 December 2026.** Accepted the following limits before measurements.
+
+- Rank only routes satisfying the requested physics, output and resource envelope. A fast failure is a failure.
+  Do not infer a performance win on a different machine, workload or build. The measured fastest and the
+  default recommendation are distinct. Keep CPU on ties and on unsupported accelerator combinations.
+- Compare native OpenFOAM GAMG, paired PETSc CPU and CUDA pressure operators, and SU2 CPU. A separately
+  witnessed SU2 CUDA forward solve may join. A GPU configuration string is insufficient. Exclude an arm
+  lacking actual device execution evidence. Record diagnostic profiling separately from clean timings.
+- Use one untimed warm-up and five serial interleaved timed attempts per admitted route and size. Fresh inputs
+  every time. Freeze the same power regime and core allowance. Require (maximum − minimum) / median ≤0.10
+  and full separation of the winning interval from competitors. GPU needs ≥1.20× median speedup over both
+  native GAMG and the fastest comparable CPU. This reuses timing safeguards from Rulings 218 and 219.
+  It does not satisfy or replace their separate F1 validation contract.
+- Compare a steady laminar incompressible annular cylinder, diameter, density and speed normalized to one.
+  The dimensional reference is water at 998.2 kg/m³, speed 8×10⁻⁶ m/s, diameter 1 m, dynamic viscosity
+  0.000798 Pa·s. Set ν = 1/Re in both normalized decks. Far radius is 20 diameters. Mesh sizes are
+  64 × 32, 128 × 64 and 256 × 128. Count quads and distinguish SU2 nodal unknowns from cell centers.
+  Require two consecutive terminal normalized log10 RMS residuals ≤−8 for SU2 pressure and both velocities.
+  For OpenFOAM require the last two outer initial normalized residuals for Ux, Uy and p each ≤10⁻⁶.
+  Confirm PETSc normalization against the adapter. Reject failed linear solves, missing records, stale forces
+  and nonfinite values. Use the last 30 consecutive force records ending at the observed terminal iteration.
+  Require positive
+  mean Cd, |mean Cl| ≤0.001, Cd half-range ≤0.1% of mean and Cl half-range ≤0.001. Reject divergence.
+  Relative to native, require |ΔCl| ≤0.001, |ΔCd|/Cd_native ≤5% between codes and ≤0.1% within OpenFOAM.
+  These are chosen engineering checks on agreement, not a physical drag guarantee. A known discrepancy stays visible.
+- Without a native reference there is no cross-code qualification. A compatible CPU can be offered without
+  a measured time, otherwise return unavailable. A PETSc GPU pressure award also requires its matching CPU
+  control. A failed attempted calibration is distinct from a route the machine cannot support.
+- The NASA TMR NACA 0012 L6 grid is a separate section diagnostic. See [the historical record](../win-naca/receipt.md).
+  Its high aspect ratios and the original compressible SU2 comparison prevent blind reuse. Never transfer
+  cylinder or section timing to a full wing. Do not promote a fixed-iteration diagnostic to a converged result.
+- Isolated design, optional coupled FSI, submerged assembly and transient free surface are separate tasks.
+  Require exact derivative support and directional checks for all objectives and constraints. Keep transition
+  when requested. Regenerate CAD and verify closest-point deviation, mount, geometry and pressure constraints.
+  Use a full span under asymmetric loading. Neither a pressure screen nor a two-phase solver name certifies a mold.
+
+**Decision on the integration boundary.** The Surface coordinator alone controls main and the global
+ruling sequence. If the initial admission is declined, retain the measurements as machine-local proof
+and native OpenFOAM as the production default.
+
+**Review and HTML placement.** Astra verified the residual, native agreement and paired-control amendments
+and closed the specification gate. The repository at 4eb9b519 already had 100 of 100 HTML surfaces in
+Docs Explorer. Adding siblings caused SURFACE_LIMIT_EXCEEDED. For this handoff alone the canonical Markdown
+stays indexed, the proposal view stays in place and additional views use the renderer's output option under
+`views/gpu-solver-time/`, with relative links rebased. View names are solver-time (specification),
+gpu-solver-time (plan), decisions, architecture, decision (ADR), design, coordination and receipt.
+The pack, its limits and all prior surfaces remain intact.
