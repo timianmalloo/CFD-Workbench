@@ -20,6 +20,7 @@ internal sealed class WindowsProjectStore(StoreHooks? hooks, Action<string, stri
     Func<bool>? isClosed = null)
 {
     private const uint ShareAll = WindowsNative.ShareRead | WindowsNative.ShareWrite | WindowsNative.ShareDelete;
+    private const int StatusFileIsDirectory = unchecked((int)0xC00000BA);
     private static readonly Regex ReservedDevice = new(@"\A(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])(\..*)?\z",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -38,7 +39,7 @@ internal sealed class WindowsProjectStore(StoreHooks? hooks, Action<string, stri
             ProjectStore.Supported(hooks?.PlatformAdmission); cancellation.ThrowIfCancellationRequested();
             using var parent = Parent.Open(path, ParentMode.OpenRead, hooks);                       // O1
             var origin = OriginOf(path, parent);                                                    // O2
-            using var attribute = WindowsNative.OpenAttributes(parent.Handle, parent.Name);         // O3: attribute handle A, no data access
+            using var attribute = OpenLeaf(parent, parent.Name, attributesOnly: true);               // O3: attribute handle A, no data access
             AdmitLeaf(attribute, parent.Name, origin);                                              // O3: the only DOC-CLOUD-ONLY point (I-14)
             hooks?.Visit(StoreStage.AttributeHandleOpened);
             byte[] bytes;
@@ -425,10 +426,27 @@ internal sealed class WindowsProjectStore(StoreHooks? hooks, Action<string, stri
         return bytes;
     }
 
+    // FILE_NON_DIRECTORY_FILE can reject a junction before the regular-file attribute checks run.
+    // A second observation can only refine the error code. It can never authorize another open or write.
+    private static SafeFileHandle OpenLeaf(Parent parent, string name, bool attributesOnly,
+        uint share = WindowsNative.ShareRead | WindowsNative.ShareDelete)
+    {
+        try
+        {
+            return attributesOnly ? WindowsNative.OpenAttributes(parent.Handle, name, share)
+                                  : WindowsNative.OpenReader(parent.Handle, name, share);
+        }
+        catch (WindowsNative.NativeFailure failure) when (failure.NtStatus == StatusFileIsDirectory &&
+            WindowsNative.IsDirectoryReparsePoint(parent.Handle, name))
+        {
+            throw new ContractError("DOC-UNSUPPORTED-PERSISTENCE");
+        }
+    }
+
     /// <summary>A regular, single-link, not-pending-delete file with no reparse tag, opened relative to the retained parent.</summary>
     private static SafeFileHandle OpenRegular(Parent parent, string name, uint share = WindowsNative.ShareRead | WindowsNative.ShareDelete)
     {
-        var handle = WindowsNative.OpenReader(parent.Handle, name, share);
+        var handle = OpenLeaf(parent, name, attributesOnly: false, share);
         try
         {
             uint attributes = WindowsNative.AttributeTag(handle).Attributes;
@@ -469,7 +487,7 @@ internal sealed class WindowsProjectStore(StoreHooks? hooks, Action<string, stri
     {
         ContractError contract => contract.Code,
         // ntstatus.h STATUS_FILE_IS_A_DIRECTORY (0xC00000BA) reaches Win32 as ERROR_ACCESS_DENIED, so it is read from the NTSTATUS.
-        WindowsNative.NativeFailure { NtStatus: unchecked((int)0xC00000BA) } => "DOC-NOT-A-FILE",
+        WindowsNative.NativeFailure { NtStatus: StatusFileIsDirectory } => "DOC-NOT-A-FILE",
         WindowsNative.NativeFailure failure => failure.ProductCode ?? failure.Win32Error switch
         {
             // ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_FILE_EXISTS, ERROR_ALREADY_EXISTS.
