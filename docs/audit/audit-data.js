@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T11:03:05Z",
+  "generated": "2026-12-16T17:20:23Z",
   "audit": [
     {
       "actor": null,
@@ -52911,6 +52911,34 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-16T10:48:37Z",
       "duration_seconds": 868.0
+    },
+    {
+      "id": "al-01M9ZXX5KTMZBP42DTJS444H2G",
+      "shortname": "FR-082 probe, pins, positions, option B draft",
+      "datetime": "2026-12-16T17:20:23Z",
+      "session": "w2m1-fr082",
+      "prompt": "Coordinator: GO for the FR-082 probe (a), then the node-pin capture (b); then a diagnostic slot for worst-cell positions; draft B offline for the CFD lens. Track brief: W2-M1 FR-082, a 25-knot run in 25 C water passes the y+ gate.",
+      "summary": "W2-M1 FR-082: the design was read by the CFD lens (go with 6 conditions). Third first-cell tier coded with mesh-hash pins for 14 checked cases (7 from run records), each seen red. In coordinator windows, mesh only: the option A probe failed both wings at 1.15 and 1.10 um; 6 node pins captured, so all 8 pinned meshes pass; the worst-cell positions were recorded. Option B drafted for the lens. No solve. The branch stays open: h3 meshes fail until B lands.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "a 25-knot run at 25 C passes the y+ gate (FR-082), with every checked case's mesh unchanged",
+      "done_when": "B read by the lens and coded, h3 meshes pass and pinned, survey counted, R1-R4 judged by the pass rule",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T17:12:13Z",
+      "duration_seconds": 490.0,
+      "git": {
+        "sha": "989800b0844b3442f47f4080e8461ff7a72b0353",
+        "short": "989800b08",
+        "branch": "w2/m1-fr082",
+        "pushed": null
+      }
     }
   ],
   "changes": [
