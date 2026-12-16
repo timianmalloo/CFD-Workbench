@@ -34,7 +34,7 @@ old error bar does not carry over. This study repeats FR-074's method on the cur
 | Water | salt, 15 C (the command line's fixed water); speed over viscosity 5.9e6 per metre, so the standard first cell (1.4 um centre) |
 | Mesh, scheme | structured mesh revision 4; emitter revision 3, `corrected` (full non-orthogonal correction) |
 | Stop rule | FR-075's: window mean, half-band and drift still to come, stop tolerance 0.025 of the band cap |
-| Code | branch `e2e/t5-cfd-validation` at baedd6b8, unchanged through the study. A mesher change voids the study. |
+| Code | main 7b8f4d62, built Release in a checkout of its own and run by `run-cases.sh` with `CFDW_CLI_ROOT` set to it. The case code (structured mesher, case emitter, case models, stop rule and criterion, gate thresholds) is unchanged from baedd6b8, by `git diff baedd6b8..7b8f4d62` (re-registered 2026-12-16, before any run; see below). A mesher change during the study voids it. |
 
 ## Levels
 
@@ -87,6 +87,16 @@ Measured on FR-074's capped case (same machine, 16 ranks, same bands and iterati
 scheme line does not change the cost of an iteration; the iteration counts may differ). Upper bound per level, at the
 4000-iteration limit: 4.2 h, 6.9 h and 12.1 h, 23 h in all. The solve's own time limit is 24 h (`StructuredCase.SolveTimeout`).
 The fine level holds the machine for one stretch of 8 to 12 h, far beyond the 2 h of a product run.
+The pipeline on 7b8f4d62 adds a flow-field sample after each solve: about 11 min at 4.8 M cells (measured, run 124e7361), and
+perhaps 25 to 30 min at 11.6 M (Inferred), so about 1 h more over the three levels.
+
+**Re-registration (2026-12-16, before any FR-086 run).** The study first pinned branch `e2e/t5-cfd-validation` at baedd6b8. With
+the coordinator's agreement it runs on main 7b8f4d62 instead, the final pipeline of this wave. Only the Code row above and this
+budget note changed; the point, the levels, the bands, the pass rule, the order treatment and the 0.1 noise threshold are word for
+word as committed in 5f891b91. The diff from baedd6b8 to 7b8f4d62 leaves the mesher, the emitter, the case models, the stop rule and
+the gate thresholds unchanged. It adds a label for the y+ p95 basis, a 16-core refusal, the setup refusals for speed and runs folder
+(Rulings 342, 344), a test-only process guard, run-folder retention (not applied to a named `--runs` folder), the flow-field sample,
+and the OpenFOAM setting that admits a space in a path (FR-112).
 
 ## Not covered
 
