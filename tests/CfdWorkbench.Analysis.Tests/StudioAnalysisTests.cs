@@ -58,6 +58,7 @@ internal static class StudioAnalysisTests
         Check("Studio_InitialBrief_AiFirstDecompAndCandidateSynthesis_PreservesReferencesFencesUntrustedBriefAndMaterializesCertifiedFoilDsl43",
             InitialBriefAiFirstDecompAndCandidateSynthesis);
         StudioSolvePlanTests.Register(Check);
+        StudioStudyStoreTests.Register(Check);
         Check("Studio_Orchestrator_ExplainSectionChoice_ByokContextualQaGroundsSectionFactsWithholdsInventedNumeralsAndEnforcesZeroCoords",
             OrchestratorExplainSectionChoice);
     }

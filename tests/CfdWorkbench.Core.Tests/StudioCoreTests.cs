@@ -1319,6 +1319,15 @@ internal static class StudioCoreTests
                 foreach (string bad in new[] { "/solve --points 15kn", "/solve --points 15kn@3deg,16kn@3deg,17kn@3deg,18kn@3deg", "/solve --points 4" })
                     Must(!StudioSlashCommandParser.Parse(bad).IsValid, "refused: " + bad);
             },
+            ["Solve.StopOnFail"] = () =>
+            {
+                // Item 25: a sweep goes on past a point that does not converge unless told to stop; the flag belongs to /solve sweep only.
+                var c1 = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve sweep --speeds 10,15 --angle 3deg").Command!;
+                var c2 = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve sweep --speeds 10,15 --angle 3deg --on-fail stop").Command!;
+                var c3 = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve sweep --speeds 10,15 --angle 3deg --on-fail next").Command!;
+                Must(!c1.StopOnFail && c2.StopOnFail && !c3.StopOnFail, "Solve.StopOnFail parse mismatch");
+                Must(!StudioSlashCommandParser.Parse("/solve --on-fail stop").IsValid, "refused: --on-fail without sweep");
+            },
             ["Compare.BaseRevision"] = () =>
             {
                 using var s = SeededSession();

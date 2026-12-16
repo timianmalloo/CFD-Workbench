@@ -263,7 +263,7 @@ internal static class StudioSolveCliTests
     }
 
     /// <summary>The solver's surface fields on a flat elliptic-section wing of the open foil's span: enough to read a flow from.</summary>
-    private static void WriteFlow(string caseDirectory, double halfSpan)
+    internal static void WriteFlow(string caseDirectory, double halfSpan)
     {
         const double q = 0.5 * 7.717 * 7.717, chord = 0.12;
         var p = new StringBuilder("# p POINT_DATA\n# x y z p\n");
