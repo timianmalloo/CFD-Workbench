@@ -125,4 +125,23 @@ public static class RunCopy
         _ =>
             "The OpenFOAM solver is in WSL 1, and it needs WSL 2. Open Solver setup to move it to WSL 2."                    // COPY-1031
     };
+
+    // FR-117 (Ruling 344 item 5): the runs folder, chosen in the app and remembered as the product's runs root.
+    public const string ChangeRunsFolderButton = "Change runs folder…";                                     // COPY-1292
+    public const string UseDefaultRunsFolderButton = "Use the default folder";                              // COPY-1293
+    public const string RunsFolderPickerTitle = "Choose the folder to keep CFD runs in";                    // COPY-1298
+    public const string RunsFolderBackToDefault = "New runs are kept in the default folder again. Earlier runs stay where they are."; // COPY-1299
+    public const string RunsFolderUnreadable = "The runs folder you chose could not be read back, so runs are kept in the default folder. Choose the folder again."; // COPY-1297
+
+    /// <summary>The folder runs go to now, and whether it is the default one.</summary>
+    public static string RunsFolderShown(string folder, bool isDefault) =>
+        isDefault ? $"Runs are kept in {folder} (the default folder)." : $"Runs are kept in {folder}."; // COPY-1290, COPY-1291
+
+    /// <summary>After a folder is chosen: new runs go there, and runs already made stay where they are.</summary>
+    public static string RunsFolderChanged(string folder) =>
+        $"New runs are kept in {folder}. Earlier runs stay where they are."; // COPY-1294
+
+    /// <summary>The choice could not be written: nothing changed.</summary>
+    public static string RunsFolderNotSaved(string reason) =>
+        $"The runs folder was not changed: {reason}"; // COPY-1300
 }

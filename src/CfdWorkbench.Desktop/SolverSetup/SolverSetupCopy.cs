@@ -93,6 +93,25 @@ public static class SolverSetupCopy
     public const string RouteNotRunHere = "This app does not run this route's steps yet. Choose the WSL route under Other options."; // COPY-1239
     public const string CacheSizeFormat = "Setup keeps the downloaded Ubuntu image ({0} MB) to continue from it. It is deleted when the solver passes its check."; // COPY-1240
 
+    // FR-119 (Ruling 346 item 2): the whole list first, then one action that runs every step still to do.
+    public const string PlanHeading = "What setup does";                                                    // COPY-1301
+    public const string PlanLead = "Run all remaining steps runs these steps in order. Each step first checks whether it is already done. Setup stops only for a licence for you to accept, for the Windows administrator prompt, for a restart, or when a step fails. You can also start one step at a time."; // COPY-1302
+    public const string RunAllButton = "Run all remaining steps";                                           // COPY-1303
+    public const string AcceptAndRunAllButton = "I accept — run all remaining steps";                       // COPY-1304
+    public const string StoppedForLicenceFormat = "Setup stopped at step {0}, {1}: read its licence, then choose I accept — run all remaining steps."; // COPY-1305
+    public const string PlanLicenceFormat = "Licence: {0}, shown at this step for you to accept";           // COPY-1306
+    public const string PlanDone = "Done";                                                                  // COPY-1307
+    public const string PlanDownloadFormat = "{0} download";                                                // COPY-1308
+
+    public static string StoppedForLicence(int step, string title) =>
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, StoppedForLicenceFormat, step, title);
+
+    public static string PlanLicence(string licence) =>
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, PlanLicenceFormat, licence);
+
+    public static string PlanDownload(string size) =>
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, PlanDownloadFormat, size);
+
     public static string RunProgress(int step, int total, string title) =>
         string.Format(System.Globalization.CultureInfo.InvariantCulture, RunProgressFormat, step, total, title);
 
@@ -177,6 +196,14 @@ public static class SolverSetupCopy
         (nameof(RunProgressFormat), RunProgressFormat),
         (nameof(RunBytesFormat), RunBytesFormat),
         (nameof(RouteNotRunHere), RouteNotRunHere),
-        (nameof(CacheSizeFormat), CacheSizeFormat)
+        (nameof(CacheSizeFormat), CacheSizeFormat),
+        (nameof(PlanHeading), PlanHeading),
+        (nameof(PlanLead), PlanLead),
+        (nameof(RunAllButton), RunAllButton),
+        (nameof(AcceptAndRunAllButton), AcceptAndRunAllButton),
+        (nameof(StoppedForLicenceFormat), StoppedForLicenceFormat),
+        (nameof(PlanLicenceFormat), PlanLicenceFormat),
+        (nameof(PlanDone), PlanDone),
+        (nameof(PlanDownloadFormat), PlanDownloadFormat)
     ];
 }

@@ -7,5 +7,6 @@
     <Content Include="..\..\src\CfdWorkbench.Desktop\Assets\example.foil" Link="Assets\example.foil" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="..\Shared\LoopbackServer.cs" Link="Shared\LoopbackServer.cs" />
     <Compile Include="..\Shared\FakeCfdRunSubstrate.cs" Link="Shared\FakeCfdRunSubstrate.cs" />
+    <Compile Include="..\Shared\SetupStubWorld.cs" Link="Shared\SetupStubWorld.cs" />
   </ItemGroup>
 </Project>

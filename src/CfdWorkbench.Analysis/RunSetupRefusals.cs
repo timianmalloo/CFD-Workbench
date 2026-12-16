@@ -20,9 +20,12 @@ public enum RunsFolderChoice
     /// <summary><c>cfd-run run --runs &lt;dir&gt;</c>: the folder is named on the command line.</summary>
     CfdRunCommand,
 
-    /// <summary>The product runs root (<see cref="CfdRun.LocalCfdRunSubstrateFactory.DefaultRunsRoot"/>): Studio, the Run area and the guided
-    /// check. Windows sets it from the user folder; the app has no folder choice of its own yet.</summary>
-    ProductRoot
+    /// <summary>The product runs root: Studio, the Run area and the guided check. It is the folder chosen in the app
+    /// (<see cref="RunsFolderSetting"/>, FR-117), else <see cref="CfdRun.LocalCfdRunSubstrateFactory.DefaultRunsRoot"/> in the user folder.</summary>
+    ProductRoot,
+
+    /// <summary>A folder the person is choosing in the app, checked when chosen: it is not remembered when refused.</summary>
+    Chosen
 }
 
 /// <summary>
@@ -130,18 +133,55 @@ public static class RunSetupRefusals
 
     /// <summary>
     /// Why runs cannot be kept in <paramref name="folder"/>, by the character and the folder, with how to choose another folder where the
-    /// person is (<paramref name="choice"/>); null when OpenFOAM can name it (Ruling 344 items 2 and 4).
+    /// person is (<paramref name="choice"/>); null when OpenFOAM can name it (Ruling 344 items 2 and 4). A folder off this computer's own
+    /// drives is refused first (<see cref="IsOnALocalDrive"/>, COPY-1309).
     /// </summary>
     public static string? RunsFolderRefusal(string folder, RunsFolderChoice choice)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
         string full = Path.GetFullPath(folder);
+        if (!IsOnALocalDrive(folder, full))
+        {
+            string place = $"The solver cannot keep runs in {full}: runs are kept on a drive of this computer, in a folder whose path starts with a drive letter, such as C:\\CFD runs, and has no \"..\" in it."; // COPY-1309
+            return choice switch
+            {
+                RunsFolderChoice.CfdRunCommand => place + " Name another folder with --runs.",
+                RunsFolderChoice.Chosen => place + " Choose another folder.",
+                _ => place + " Choose another folder: in the app with Change runs folder, in the Run area or in Studio's simulation setup, or on the command line with cfd-workbench cfd-run run --runs <folder>.",
+            };
+        }
         if (RefusedCharacter(full) is not { } c) return null;
         string named = CharacterName(c);
-        return choice == RunsFolderChoice.CfdRunCommand
-            ? $"The solver cannot keep runs in {full}: OpenFOAM cannot read a path with {named} in it. Name another folder with --runs." // COPY-1201
-            : $"The solver cannot keep runs in {full}: OpenFOAM cannot read a path with {named} in it. The app keeps runs in this folder inside your Windows user folder, and Studio and the Run area cannot change the runs folder yet. To run this case, use the command line: cfd-workbench cfd-run run --runs <folder>, with a folder whose path has no such character."; // COPY-1202
+        return choice switch
+        {
+            RunsFolderChoice.CfdRunCommand =>
+                $"The solver cannot keep runs in {full}: OpenFOAM cannot read a path with {named} in it. Name another folder with --runs.", // COPY-1201
+            RunsFolderChoice.Chosen =>
+                $"The solver cannot keep runs in {full}: OpenFOAM cannot read a path with {named} in it. Choose a folder whose path has no such character.", // COPY-1295
+            _ =>
+                $"The solver cannot keep runs in {full}: OpenFOAM cannot read a path with {named} in it. Choose a folder whose path has no such character: in the app with Change runs folder, in the Run area or in Studio's simulation setup, or on the command line with cfd-workbench cfd-run run --runs <folder>.", // COPY-1202
+        };
     }
+
+    /// <summary>
+    /// The place rule (Security lens C1 on FR-117): the WSL path rule <c>SolverLauncherPolicy.ToWslPath</c> applies at staging, after
+    /// retention has run and the run folder is made, so it is checked here first. The full path starts with a drive letter, a colon and a
+    /// separator (no UNC <c>\\server\share</c>, no device path <c>\\?\</c> or <c>\\.\</c>, no <c>\\wsl$\</c>); a fully qualified path as
+    /// given has no <c>..</c> segment (a relative one is resolved first, as <c>--runs</c> takes it); and the drive is not a network drive.
+    /// </summary>
+    public static bool IsOnALocalDrive(string folder, string full)
+    {
+        if (full.Length < 3 || !char.IsAsciiLetter(full[0]) || full[1] != ':' || full[2] is not ('\\' or '/')) return false;
+        if (Path.IsPathFullyQualified(folder) && folder.Split('\\', '/').Any(segment => segment == "..")) return false;
+        return DriveTypeOf(full[..3]) != DriveType.Network;
+    }
+
+    /// <summary>The drive's type; a drive that cannot be read is Unknown, so a removed drive is not refused here (staging names it).</summary>
+    internal static Func<string, DriveType> DriveTypeOf { get; set; } = root =>
+    {
+        try { return new DriveInfo(root).DriveType; }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException) { return DriveType.Unknown; }
+    };
 
     private static string CharacterName(char c) => c switch
     {
