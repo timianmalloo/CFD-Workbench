@@ -14128,7 +14128,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ffa3713aab40022419955d8c0721ea7605503066e3f25c9838a3fa2d778fb389"
+      "sourceSha256": "3df7fb2506b93ec4d3e577b50cba683fdfabde490c3d04dcdaef3912fb72055a"
     },
     {
       "id": "coordination-contract-b-core",
@@ -31117,5 +31117,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "cbb1de541794a0f15b59742a920f9d163455f9a6a77850f028dceace886bd49e"
+  "graphSha256": "67e07ee9755994b979485b16af26f0bf9542230542eff77c15eb52d2940d78b1"
 };

@@ -224,8 +224,30 @@ Ruled 2026-12-15 as **Ruling 333** (`docs/notes/rulings.md`): the plan accepted 
 | 7 | Wave 2 plan (items 25-35, 39) as an addendum to this plan; Owner rules; dispatch | — | needs W1's shapes |
 | 8 | Close: planned against actual, memory, audit | — | — |
 
+## Wave 2 addendum (2026-12-16)
+
+W1 and its follow-ups are on main and CI-green: T1-T4, T1b-T4b, T2b, T5's proofs (FR-084, FR-082), T6 (distro name), T7 (runs path), T8 (setup refusals, Rulings 342-345), T9 (setup executor, Rulings 340, 346). Main for this addendum: 7b8f4d62. T5's live queue runs from it: the 3-point console solve, the Ruling 343 run at the limit, then FR-086 overnight (about 16 h with the flow samples).
+
+**The serial edge that shapes Wave 2:** FR-086's README voids the study on any mesher change, so items 31 and 32 (FR-078, FR-083) and FR-082's thinner cell wait until FR-086 has read. Everything that does not touch `StructuredWingMesh.cs`, the case emitter or the gate thresholds can run beside the solves.
+
+### Tracks
+
+| track | items | owns (authored) | depends on | seat | tier | fan-out | budget | exit evidence |
+|---|---|---|---|---|---|---|---|---|
+| W2-S studio | 25 sweep (study record, queue with pause/resume/skip-done, `/solve sweep`, speed curves; Ruling 333 D2), 28 CFD-backed compare at locked scale, 29 P1/P2 gates, 30 collapsible receipts, revisable answers, provenance tooltip, 16 table parity | `src/CfdWorkbench.Analysis/Studio/**` (not `StudioSolvePlan.cs`'s speed rule), `src/CfdWorkbench.Desktop/Studio/**`, `StudioWorkspaceView*`, `src/CfdWorkbench.Cli/StudioVerb.cs`, `StudioSolveConsole.cs`; DESIGN.md COPY-1250 to 1289 | main 7b8f4d62 | Opus | T2 | 1 | 500 calls, 10 h | each item's checks red first; a 2-point sweep over a stub substrate end to end; live sweep queued with T5 after FR-086 |
+| W2-R1 defects | FR-071 resumed-run y+ gate, FR-081 IsDirty with a recovery draft, FR-114 write at the cap and name reconstructPar, FR-118 guided-check telemetry, FR-121 event gate reads comments, FR-110 section drag above Re 1e6 (authorised) | `src/CfdWorkbench.Analysis/CfdRun/**` (not the mesher or emitter numerics), `WorkbenchController.cs` IsDirty, `AssistantComponent.cs` RunCfdCheckAsync, `tools/check-event-subscribers.py`, the polar source for FR-110 | main 7b8f4d62 | Sonnet | T1 | 0 | 250 calls, 5 h | checks red first per row; FR-114 a short live capped run in a lease window |
+| W2-R2 setup and folder | FR-119 the setup window runs all remaining steps (Ruling 346 item 2), FR-117 a runs-folder choice in the app (Ruling 345 item 5) | `src/CfdWorkbench.Desktop/SolverSetup/**`, `src/CfdWorkbench.Desktop/Run/**`, the app settings store, the factory's root resolution; DESIGN.md COPY-1290 to 1309 | main 7b8f4d62 | Opus | T2 | 0 | 300 calls, 6 h | checks red first; the Security lens on combined consent (FR-119); a run staged in a chosen folder (FR-117) |
+| W2-M mesher (after FR-086) | 31 FR-078 closed tip, 32 FR-083 non-orthogonality failures, FR-082 thinner first cell for warm water, 33 FR-085 capped correction elsewhere, 39 FR-065 TE spacing pair | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs`, the emitter's `BuildFvSchemes` | FR-086 read | Opus | T2 | 0 | set at dispatch | the mesh gate at the speed range's ends, live runs; a new FR-086-style grid note if the first cell changes |
+| T5 queue (W2) | 26 does the fast method rank wings as 3D does (12 runs, about 20 h), W2-S's live sweep, W2-M's live runs | proof notes | FR-086 read; W2-S, W2-M joins | Opus | T1 | 0 | machine time | per-run gate, y+, label, Cl, Cd |
+
+**Seams expected:** W2-S and W2-R2 both show runs-folder copy (COPY-1202 says the window cannot change the folder yet); W2-R2 owns the change to that copy and W2-S does not edit it. W2-R1's FR-114 and W2-S's sweep queue both touch the pipeline's end-of-run step; W2-R1 owns `CfdCasePipelineService`, and W2-S asks by seam.
+
+**Struck:** item 27 (`/solve optimize`) waits for item 26's number (Ruling 333 D2). Items 37 and 38 stay deferred (Ruling 333 D3, D4).
+
+**Rules carried from W1:** red first never reaches a real solver (RealSolverGuard, NoRealSetupActions); live work only in a lease window the coordinator gives; joins run the full suite alone and wait for green CI.
+
 ## Status
 
 | Completed | Remaining | Best next action |
 |---|---|---|
-| Inventory (39 steps); layer measured; folders deleted; cruise 18 kn in the tree; leader pinned (epoch 50); Ruling 333 | W1 tracks; W2 | Spine commit, then dispatch |
+| W1, W1-b, T5 W1 proofs, T6-T9 joined (main 7b8f4d62); Rulings 333-346 | T5 queue (3-point, Ruling 343 run, FR-086); Wave 2 (addendum) | Owner rules the addendum; dispatch W2-S, W2-R1, W2-R2 |
