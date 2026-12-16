@@ -35,6 +35,10 @@ class ProductSectionTests(unittest.TestCase):
             self.assertIn(required, a)
         self.assertNotIn("ksp_view", b)
         self.assertIn("ksp_view", rs.pressure("foam-gpu", True))
+        # petscSolver.C reads options via get<string>. Integer dictionary tokens fail before KSP.
+        for trace in (True, False):
+            self.assertIn('pc_gamg_agg_nsmooths "1";', rs.pressure("foam-petsc-cpu", trace))
+            self.assertIn('mg_levels_ksp_max_it "2";', rs.pressure("foam-gpu", trace))
 
     def test_every_pressure_correction_must_meet_the_actual_tolerance(self):
         p = "PETSc-cg:  Solving for p, Initial residual = 1, Final residual = 0.009, No Iterations 100\n"

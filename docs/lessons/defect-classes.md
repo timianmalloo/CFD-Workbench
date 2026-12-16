@@ -4259,3 +4259,9 @@ missing solve offset by a duplicate later. Check the exact startup banner, the p
 mesh flags in their own phase, and each iteration's three pressure corrections, two velocity components
 and turbulence equation. The root-section tests reject a shifted 2/4 split, failed scalar, false final
 screen and real floating-point error. The live helper's prepare mode verifies the pre-solve distinction.
+
+**GPU-OPTIONS · Nested solver dictionaries have different token contracts.** The outer OpenFOAM
+iteration cap is an integer. The inner PETSc option reader uses `get<string>()` even for numbers.
+Sweep numeric options on both devices in both diagnostic and full mode. The preconditioner parity
+test in `tests/test_solver_time_root.py` requires quoted counts, and the device check observes
+the instantiated solver before any timing.

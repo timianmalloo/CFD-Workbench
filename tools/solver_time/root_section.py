@@ -59,9 +59,9 @@ def pressure(route, trace):
             options
             {{
                 ksp_type cg; ksp_error_if_not_converged true; mat_type {mat};
-                pc_type gamg; pc_gamg_type agg; pc_gamg_agg_nsmooths 1;
+                pc_type gamg; pc_gamg_type agg; pc_gamg_agg_nsmooths "1";
                 pc_gamg_reuse_interpolation true;
-                mg_levels_ksp_type chebyshev; mg_levels_ksp_max_it 2;
+                mg_levels_ksp_type chebyshev; mg_levels_ksp_max_it "2";
                 mg_levels_pc_type jacobi; mg_coarse_ksp_type preonly; mg_coarse_pc_type lu;
                 {view}
             }}
