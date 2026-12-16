@@ -541,13 +541,29 @@ public static class FlowArtifactExtractor
     internal static (string Command, string Reason) SuggestedEdit(double eta, double xOverC, bool reversal)
     {
         if (Math.Abs(eta) >= OutboardEta)
-            return (MoreWashout, "More washout lowers the load on the outer wing."); // COPY-1180
+            return (MoreWashout, "More washout may lower the load on the outer wing. At the same lift, the inner wing carries more."); // COPY-1180
         if (reversal && xOverC >= 0.5)
             return (ThinnerSection, "A thinner section eases the pressure rise toward the trailing edge."); // COPY-1181
-        if (!reversal && xOverC > NoseRegionXOverC)
-            return (ThinnerSection, "Thickness drives a suction peak this far back from the nose, so a thinner section lowers it."); // COPY-1197
-        return (ThickerSection, "A thicker section has a rounder nose, which lowers the suction peak there."); // COPY-1182
+        if (reversal)
+            return (ThickerSection, ForwardReversalReason);
+        if (xOverC > NoseRegionXOverC)
+            return (ThinnerSection, "A suction peak this far back comes mostly from thickness, so a thinner root section may ease it. The peak at the nose can rise."); // COPY-1197
+        return (ThickerSection, "A thicker root section has a rounder nose, which can ease the suction peak there."); // COPY-1182
     }
+
+    /// <summary>
+    /// The reason line of an inboard wall-shear reversal ahead of mid-chord, its own (the hydrofoil lens's review of Ruling 334 T4-2):
+    /// the reversal follows the steep pressure rise behind a sharp suction peak, which a rounder nose softens.
+    /// </summary>
+    internal const string ForwardReversalReason =
+        "A reversal this far forward follows a sharp suction peak. A thicker root section has a rounder nose, which may soften that peak and ease the pressure rise behind it."; // COPY-1198
+
+    /// <summary>
+    /// The cavitation pin's title. A negative margin is -Cp_min above the cavitation number on a steady solve: a screen, not a
+    /// predicted onset (the hydrofoil lens's review of Ruling 334).
+    /// </summary>
+    internal static string CavitationTitle(double margin) =>
+        margin <= 0 ? "Suction above the cavitation number (screen)" /* COPY-1199 */ : "Lowest cavitation margin";
 
     private static FlowHotspotPin Pin(string id, string kind, string title, string detail, FlowSurfaceSample at, double value, string unit,
         FlowProfileStation station, string command) =>
@@ -565,7 +581,7 @@ public static class FlowArtifactExtractor
                            / (0.5 * request.WaterRhoKgPerM3 * request.SpeedMps * request.SpeedMps);
             double margin = sigma - (-peak.Cp);
             string inception = peak.VCritKnots is { } v ? string.Create(CultureInfo.InvariantCulture, $"; inception near {v:0.0} kn") : "";
-            pins.Add(Pin("pin-cavitation-1", "cavitation", margin <= 0 ? "Cavitation onset" : "Lowest cavitation margin",
+            pins.Add(Pin("pin-cavitation-1", "cavitation", CavitationTitle(margin),
                 string.Create(CultureInfo.InvariantCulture,
                     $"Peak suction -Cp {-peak.Cp:0.000} at span {peak.Eta:0.00}, {peak.XOverC * 100:0}% chord; cavitation number {sigma:0.000} leaves margin {margin:+0.000;-0.000;0.000}{inception}. {peakReason}"),
                 peak, margin, "margin", station, peakEdit));

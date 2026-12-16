@@ -10,7 +10,8 @@ using CfdWorkbench.Core.SolverSetup;
 
 namespace CfdWorkbench.Analysis.CfdRun;
 
-public enum SubstrateStepKind { Mesh, CheckMesh, Solve }
+/// <summary>The steps a substrate runs. <see cref="SampleFlow"/> samples a converged wing run's velocity (<see cref="FlowFieldSampling"/>).</summary>
+public enum SubstrateStepKind { Mesh, CheckMesh, Solve, SampleFlow }
 
 public sealed record SubstrateStageResult(
     bool Succeeded,
@@ -180,6 +181,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             {
                 SubstrateStepKind.Mesh => await MeshAsync(request, runCts.Token).ConfigureAwait(false),
                 SubstrateStepKind.CheckMesh => await CheckMeshAsync(request, [], runCts.Token).ConfigureAwait(false),
+                SubstrateStepKind.SampleFlow => await SampleFlowAsync(request, runCts.Token).ConfigureAwait(false),
                 _ => File.Exists(Path.Combine(request.CaseDirectory, StructuredCase.DecomposeParDictPath))
                     ? await ParallelSolveAsync(request, runCts.Token).ConfigureAwait(false)
                     : await RunAppAsync(request, OpenFoamApp.SimpleFoam, request.TypedArgs, runCts.Token).ConfigureAwait(false)
@@ -338,6 +340,24 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         return solve with { DurationMs = done.Sum(s => s.DurationMs), PeakRssBytes = peak, Ranks = StructuredCase.Ranks };
     }
 
+    /// <summary>
+    /// The velocity sample of a converged wing run (Ruling 334): the solver runs its function objects only (<c>-postProcess</c>) from
+    /// <see cref="FlowFieldSampling.DictPath"/> at the latest time, on the decomposed case with the solve's ranks when it has one. Its
+    /// log is <c>log.flowFieldSample</c>, so the solve's own log stays as it was.
+    /// </summary>
+    private async Task<SubstrateProcessResult> SampleFlowAsync(SubstrateStepRequest request, CancellationToken ct)
+    {
+        string[] sample = ["-postProcess", "-dict", FlowFieldSampling.DictPath, "-latestTime"];
+        var bounded = request with { Timeout = request.Timeout ?? FlowFieldSampling.Timeout };
+        bool decomposed = File.Exists(Path.Combine(request.CaseDirectory, StructuredCase.DecomposeParDictPath))
+                          && Directory.Exists(Path.Combine(request.CaseDirectory, "processor0"));
+        if (!decomposed) return await RunAppAsync(bounded, OpenFoamApp.SimpleFoam, sample, ct, "flowFieldSample").ConfigureAwait(false);
+        var step = await RunAppAsync(bounded, OpenFoamApp.MpiRun,
+            ["--allow-run-as-root", "-np", StructuredCase.Ranks.ToString(CultureInfo.InvariantCulture), SolverLauncherPolicy.BinaryName(OpenFoamApp.SimpleFoam), "-parallel", .. sample],
+            ct, "flowFieldSample").ConfigureAwait(false);
+        return step with { Ranks = StructuredCase.Ranks };
+    }
+
     private async Task<SubstrateProcessResult> CheckMeshAsync(SubstrateStepRequest request, List<SubstrateProcessResult> before, CancellationToken ct)
     {
         // -writeFields (cellDeterminant) writes 0/cellDeterminant, which splits the determinant by layer and core cells (R2).
@@ -434,7 +454,8 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             Geometry: geometry);
     }
 
-    private async Task<SubstrateProcessResult> RunAppAsync(SubstrateStepRequest request, OpenFoamApp app, IReadOnlyList<string>? typedArgs, CancellationToken ct)
+    private async Task<SubstrateProcessResult> RunAppAsync(SubstrateStepRequest request, OpenFoamApp app, IReadOnlyList<string>? typedArgs, CancellationToken ct,
+        string? logName = null)
     {
         string? wslHome = hostOs == SetupOs.Windows ? SolverLauncherPolicy.ToWslPath(request.HomeDirectory) : null;
         var stepArgs = new List<string>(typedArgs ?? []);
@@ -448,7 +469,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         var res = await processRunner.RunAsync(new ProcessRunRequest(
             cmd.Executable, cmd.Arguments, request.CaseDirectory, CleanEnvironment(request.HomeDirectory),
             request.Timeout ?? TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(2)), ct).ConfigureAwait(false);
-        TryWriteLog(request.CaseDirectory, SolverLauncherPolicy.BinaryName(app), res.StandardOutput + res.StandardError);
+        TryWriteLog(request.CaseDirectory, logName ?? SolverLauncherPolicy.BinaryName(app), res.StandardOutput + res.StandardError);
         return new SubstrateProcessResult(res.ExitCode, res.StandardOutput, res.StandardError, res.Cancelled, res.TimedOut, res.DurationMs,
             PeakRssBytes: OpenFoamMeshLog.ParsePeakRssBytes(res.StandardError));
     }

@@ -7,12 +7,17 @@ using CfdWorkbench.Core.SolverSetup;
 
 namespace CfdWorkbench.Analysis.CfdRun;
 
+/// <summary>
+/// A run as the pipeline ended it. <paramref name="FlowSample"/> is the velocity sample a converged 3D wing run takes after it is
+/// recorded (null when the run did not take one); its failure is named there and changes nothing in <paramref name="Run"/>.
+/// </summary>
 public sealed record CfdPipelineOutcome(
     CfdRunRecord Run,
     IReadOnlyList<FieldEvidenceRecord> HarvestedEvidence,
     string? ConvergedLabel,
     SubstrateCancelResult? CancelResult = null,
-    SubstrateProcessResult? MeshStep = null);
+    SubstrateProcessResult? MeshStep = null,
+    CfdFlowSample? FlowSample = null);
 
 public sealed record InterruptedRunRecovery(
     string RunId,
@@ -493,8 +498,47 @@ public sealed class CfdCasePipelineService
             Outcome = "ok"
         });
 
-        return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
+        var outcome = PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
             finalMeshGate, harvested.ResidualSummary, resources, checkpoint, events, harvested.FieldEvidence, null);
+        // 6. The velocity sample (Ruling 334): only a converged 3D wing run takes one, after it is recorded, so the sample can never
+        // change the run's record or its label.
+        if (outcome.ConvergedLabel is null || model.Section is not null || capability.Backend != CfdBackendKind.OpenFoamEsi) return outcome;
+        return outcome with { FlowSample = await SampleFlowAsync(runKey, caseDirectory, homeDirectory, capability.Backend, ct) };
+    }
+
+    /// <summary>
+    /// Writes the sampling dictionary from the run's wall sample and runs the sampling step (<see cref="FlowFieldSampling"/>). A failure
+    /// is returned by name (<see cref="FlowFieldSampling.FailedCode"/>, words that name the velocity sampling) and recorded as the
+    /// <c>cfd.flow-sample</c> event; the flow view then keeps its reason that the run did not sample the velocity.
+    /// </summary>
+    private async Task<CfdFlowSample> SampleFlowAsync(string runKey, string caseDirectory, string homeDirectory, CfdBackendKind backend, CancellationToken ct)
+    {
+        var watch = Stopwatch.StartNew();
+        CfdFlowSample sample;
+        try
+        {
+            string time = await Task.Run(() => FlowFieldSampling.WriteDictionary(caseDirectory), CancellationToken.None);
+            var step = await substrate.ExecuteStepAsync(new SubstrateStepRequest(runKey, caseDirectory, homeDirectory, backend, SubstrateStepKind.SampleFlow), ct);
+            sample = FlowFieldSampling.Judge(caseDirectory, time, step);
+        }
+        catch (ContractError e)
+        {
+            sample = new CfdFlowSample(null, watch.ElapsedMilliseconds, null, FlowFieldSampling.FailedCode, e.Reason ?? e.Message);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            sample = new CfdFlowSample(null, watch.ElapsedMilliseconds, null, FlowFieldSampling.FailedCode,
+                "The velocity sampling could not write its dictionary: " + e.Message);
+        }
+        session.RecordCfdEvent("cfd.flow-sample", sample.Succeeded ? "ok" : sample.FailureCode!, sample.DurationMs, new CfdTelemetry
+        {
+            RunKey12 = runKey[..12],
+            DurationMs = sample.DurationMs,
+            PeakRssBytes = sample.PeakRssBytes,
+            TimeDirectory = sample.TimeName,
+            Outcome = sample.Succeeded ? "ok" : sample.Failure
+        });
+        return sample;
     }
 
     /// <summary>Reports the solver's last finished iteration whenever it has moved, until <paramref name="solving"/> ends.</summary>

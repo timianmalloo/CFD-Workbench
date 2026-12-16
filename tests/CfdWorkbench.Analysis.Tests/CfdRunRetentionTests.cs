@@ -49,7 +49,8 @@ internal static class CfdRunRetentionTests
         Put("processor0/100/U", Heavy / 4);
         Put("processor1/100/U", Heavy / 8);
         Put("0/U", Heavy / 16);
-        Put("100/U", Heavy / 16);
+        Put("100/U", Heavy / 32);
+        Put("postProcessing/flowField/100/near_U.xy", Heavy / 32);   // the velocity sample, reduced into the bundle (Ruling 335)
         Put("log.simpleFoam", Light);
         Put("cfdw-manifest.json", Light);
         Put("postProcessing/forceCoeffs/0/coefficient.dat", Light);
@@ -62,7 +63,8 @@ internal static class CfdRunRetentionTests
     private static string Case(string run) => Directory.Exists(Path.Combine(run, "runs", "runs", "key")) ? Path.Combine(run, "runs", "runs", "key") : Path.Combine(run, "runs", "key");
 
     private static bool Whole(string run) => Directory.Exists(Path.Combine(Case(run), "constant", "polyMesh"))
-        && Directory.Exists(Path.Combine(Case(run), "processor0")) && Directory.Exists(Path.Combine(Case(run), "100"));
+        && Directory.Exists(Path.Combine(Case(run), "processor0")) && Directory.Exists(Path.Combine(Case(run), "100"))
+        && Directory.Exists(Path.Combine(Case(run), "postProcessing", "flowField"));
 
     private static bool KeepsTheRest(string run) => new[] { "log.simpleFoam", "cfdw-manifest.json", "postProcessing/forceCoeffs/0/coefficient.dat",
             "flow/bundle.json", ".home/.OpenFOAM/2512/controlDict", "constant/cfdw/wing.foil" }
@@ -70,7 +72,8 @@ internal static class CfdRunRetentionTests
 
     private static bool Trimmed(string run) => KeepsTheRest(run) && !Directory.Exists(Path.Combine(Case(run), "constant", "polyMesh"))
         && !Directory.Exists(Path.Combine(Case(run), "processor0")) && !Directory.Exists(Path.Combine(Case(run), "processor1"))
-        && !Directory.Exists(Path.Combine(Case(run), "0")) && !Directory.Exists(Path.Combine(Case(run), "100"));
+        && !Directory.Exists(Path.Combine(Case(run), "0")) && !Directory.Exists(Path.Combine(Case(run), "100"))
+        && !Directory.Exists(Path.Combine(Case(run), "postProcessing", "flowField"));
 
     private static void OverCapTrimsOldest()
     {

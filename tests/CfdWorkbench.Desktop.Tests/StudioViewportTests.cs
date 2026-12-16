@@ -79,9 +79,10 @@ public static class StudioViewportTests
             throw new Exception($"A bundle with no solved velocity drew {older.StreamlineCount} streamlines and {older.VortexRibbonCount} cores.");
         if (older.FlowFieldCaption != StudioFlowViewportControl.OlderFlowResultNote)
             throw new Exception($"The viewport does not say why: '{older.FlowFieldCaption}'.");
-        // Ruling 334 T4-4: solving again does not draw streamlines until runs sample the velocity, so the note does not promise it.
-        if (older.FlowFieldCaption.Contains("Solve again", StringComparison.Ordinal))
-            throw new Exception("The older-result note promises streamlines from a new solve: " + older.FlowFieldCaption);
+        // Ruling 334 T4-4: a converged wing run now samples the velocity after its solve (FlowFieldSampling, T4b), so the note says
+        // that solving again draws them.
+        if (!older.FlowFieldCaption.EndsWith("Solve again to see them.", StringComparison.Ordinal))
+            throw new Exception("The older-result note does not say a new solve draws them: " + older.FlowFieldCaption);
 
         const string reason = "This run did not sample the water velocity around the wing, so no streamlines or tip vortex are drawn.";
         var unsampled = Render(traced with { FlowFieldSource = null, Streamlines = [], VortexRibbons = [], FlowFieldNote = reason });

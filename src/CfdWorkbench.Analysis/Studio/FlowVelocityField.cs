@@ -1,12 +1,13 @@
 using System.Globalization;
+using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Studio;
 
 namespace CfdWorkbench.Analysis.Studio;
 
 /// <summary>
-/// The solved velocity near the wing, as OpenFOAM sampled it on uniform boxes (<c>cases/tools/flow-field-sample.py</c>: an
-/// <c>array</c> set per box, cellPoint interpolation, raw <c>x y z Ux Uy Uz</c> rows). Streamlines are traced through it with RK4 on
+/// The solved velocity near the wing, as OpenFOAM sampled it on uniform boxes after a converged run (<see cref="FlowFieldSampling"/>:
+/// an <c>array</c> set per box, cellPoint interpolation, raw <c>x y z Ux Uy Uz</c> rows). Streamlines are traced through it with RK4 on
 /// trilinear interpolation, and the tip-vortex core is the Q-criterion maximum of its central-difference gradient (Ruling 333 D5:
 /// no model stands in for the field). A box point inside the wing is not in the mesh, so OpenFOAM leaves it out; it reads as solid
 /// (zero velocity). A half-wing case (no point below y = 0) is mirrored across its symmetry plane.
@@ -14,7 +15,7 @@ namespace CfdWorkbench.Analysis.Studio;
 public sealed class FlowVelocityField
 {
     /// <summary>The folder the sample is written to, under the case's postProcessing.</summary>
-    public const string SampleObject = "flowField";
+    public const string SampleObject = FlowFieldSampling.SampleObject;
 
     private const int MaxSteps = 6000;
     private const int MaxPointsPerLine = 400;
