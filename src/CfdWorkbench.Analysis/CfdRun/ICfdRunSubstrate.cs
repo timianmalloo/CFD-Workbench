@@ -543,13 +543,13 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         }
     }
 
-    /// <summary>Every process in the distro whose command line holds the run key (<c>ps -eo pid,args</c>).</summary>
+    /// <summary>Every process in the distro whose command line holds the run key (<c>ps -ww -eo pid,args</c>: -ww keeps a long command line whole, so the key is not cut off).</summary>
     public async Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct)
     {
         SolverLauncherPolicy.ValidateRunKey(runKey);
         ct.ThrowIfCancellationRequested();
         if (hostOs != SetupOs.Windows) return new OrphanScanResult(runKey, [], ScanFailed: true);
-        var ps = await DistroAsync(["/usr/bin/ps", "-eo", "pid,args"], ct).ConfigureAwait(false);
+        var ps = await DistroAsync(["/usr/bin/ps", "-ww", "-eo", "pid,args"], ct).ConfigureAwait(false);
         if (ps.ExitCode != 0) return new OrphanScanResult(runKey, [], ScanFailed: true);
         var pids = new List<int>();
         foreach (string line in ps.StandardOutput.Split('\n'))

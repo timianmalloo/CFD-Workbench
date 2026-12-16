@@ -1139,6 +1139,9 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private StudioCommandOutcome ExecuteSolveCommand(StudioSlashCommand.Solve solve)
     {
+        if (ExecuteSweepCommand(solve) is { } swept) return swept;
+        // A sweep asks its first speed's setup; the confirm runs every speed (StudioWorkspaceView.Sweep.cs).
+        if (solve.Action == "sweep") solve = solve with { Points = [solve.Points![0]], PointCount = 1 };
         if (solve.Action == "stop")
         {
             if (StopSolve()) return new StudioCommandOutcome(true, false, "solve", StudioCopy.SolveStopping);
@@ -3964,6 +3967,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             return FailSimReqConfirm("Open or seed a foil before confirming simulation setup.", "DOC-EMPTY");
         if (activeSimReqStep?.Document is not { } doc)
             return FailSimReqConfirm("Complete simulation setup questions before confirming.", "STU-SIMREQ-INCOMPLETE");
+        if (pendingSweep is { } sweep) return await ConfirmSweepAsync(doc, sweep);
 
         var sw = Stopwatch.StartNew();
         var open = controller.ActiveSession;
@@ -4374,6 +4378,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     /// <summary>Another foil: the last foil's run curves go, and the pane says what shows there again.</summary>
     private void ClearLiveCurves()
     {
+        ClearSweepCurve();
         LiveCurves.Reset();
         LiveCurves.IsVisible = false;
         LiveCurvesPointText.IsVisible = false;

@@ -47,13 +47,16 @@ public abstract record StudioSlashCommand(string RawCommand)
         double? SweepDeltaDeg = null,
         double? StraightenFactor = null) : StudioSlashCommand(RawCommand);
 
+    /// <summary><c>/solve</c>. For <c>sweep</c>, <see cref="Points"/> holds one point per swept speed, all with the same angle or load, and
+    /// <see cref="StopOnFail"/> says whether a point that does not converge ends the sweep (<c>--on-fail stop</c>; the default goes on).</summary>
     public sealed record Solve(
         string RawCommand,
         string Action,
         int? PointCount = null,
         string? PressureArm = null,
         bool Experiment = false,
-        IReadOnlyList<StudioSolvePointSpec>? Points = null) : StudioSlashCommand(RawCommand);
+        IReadOnlyList<StudioSolvePointSpec>? Points = null,
+        bool StopOnFail = false) : StudioSlashCommand(RawCommand);
 
     public sealed record Flow(
         string RawCommand,
@@ -419,12 +422,15 @@ public static class StudioSlashCommandParser
         string? arm = null;
         bool experiment = false;
         IReadOnlyList<StudioSolvePointSpec>? specs = null;
+        IReadOnlyList<double>? sweepKnots = null;
+        StudioSolvePointSpec? sweepTrim = null;
+        bool stopOnFail = false;
 
         int i = 1;
         if (i < tokens.Count && !tokens[i].StartsWith("--", StringComparison.Ordinal))
         {
             action = tokens[i++].ToLowerInvariant();
-            if (action is not ("prepare" or "confirm" or "status" or "stop"))
+            if (action is not ("prepare" or "confirm" or "status" or "stop" or "sweep" or "pause" or "resume"))
                 return Fail(SyntaxErrorCode, $"Unknown /solve action '{action}'.");
         }
 
@@ -435,8 +441,29 @@ public static class StudioSlashCommandParser
             if (flag == "--experiment") { experiment = true; continue; }
             if (i + 1 >= tokens.Count) return Fail(SyntaxErrorCode, $"Missing value after '{tokens[i]}'.");
             string val = tokens[++i];
+            // The sweep's own flags (item 25): only after /solve sweep.
+            if (flag is ("--speeds" or "--hold" or "--angle" or "--on-fail") && action != "sweep")
+                return Fail(SyntaxErrorCode, $"{flag} goes with /solve sweep, for example /solve sweep --speeds 10..30/5 --hold 90kg."); // COPY-1269
             switch (flag)
             {
+                case "--speeds":
+                    if (ParseSweepSpeeds(val) is not { } knots)
+                        return Fail(RangeErrorCode, $"--speeds takes 2 to {MaxSweepSpeeds} speeds in knots, as a list (10,15,25) or a range with a step (10..30/5)."); // COPY-1270
+                    sweepKnots = knots;
+                    break;
+                case "--hold" or "--angle":
+                    if (ParsePointSpecs("1kn@" + val) is not [{ } trim] || (flag == "--angle") != (trim.TrimKind == "fixed_alpha"))
+                        return Fail(RangeErrorCode, flag == "--hold" ? "--hold takes a load, for example 90kg or 880N." : "--angle takes an angle, for example 3deg."); // COPY-1271
+                    if (sweepTrim is not null) return Fail(SyntaxErrorCode, "A sweep holds a load or keeps an angle, not both."); // COPY-1272
+                    sweepTrim = trim;
+                    break;
+                case "--on-fail" when val.ToLowerInvariant() is "next" or "stop":
+                    stopOnFail = val.Equals("stop", StringComparison.OrdinalIgnoreCase);
+                    break;
+                case "--on-fail":
+                    return Fail(RangeErrorCode, "--on-fail must be next or stop."); // COPY-1273
+                case "--points" when action == "sweep":
+                    return Fail(SyntaxErrorCode, "A sweep takes its speeds from --speeds, for example /solve sweep --speeds 10..30/5 --hold 90kg."); // COPY-1274
                 case "--points":
                     if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int pts))
                     {
@@ -464,7 +491,44 @@ public static class StudioSlashCommandParser
             }
         }
 
+        if (action == "sweep")
+        {
+            if (sweepKnots is null || sweepTrim is null)
+                return Fail(SyntaxErrorCode, "A sweep needs its speeds and an angle or a load, for example /solve sweep --speeds 10..30/5 --hold 90kg."); // COPY-1275
+            specs = sweepKnots.Select(k => sweepTrim with { Speed = new FoilReqQty(k, "kn") }).ToArray();
+            return Ok(new StudioSlashCommand.Solve(raw, action, specs.Count, arm, experiment, specs, stopOnFail));
+        }
         return Ok(new StudioSlashCommand.Solve(raw, action, points, arm, experiment, specs));
+    }
+
+    /// <summary>The most speeds one sweep runs without a second confirmation (the sweeps proposal: at most 12 runs, about 20 hours).</summary>
+    public const int MaxSweepSpeeds = 12;
+
+    private static readonly Regex SweepRange = new(@"^(\d+(?:\.\d+)?)\.\.(\d+(?:\.\d+)?)/(\d+(?:\.\d+)?)(?:kn)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex SweepSpeed = new(@"^(\d+(?:\.\d+)?)(?:kn)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The swept speeds in knots: <c>10..30/5</c> (from, to, step; the end is kept when the step reaches it) or <c>10,15,25</c>. Null when
+    /// malformed, not increasing, or not 2 to <see cref="MaxSweepSpeeds"/> distinct speeds. The speed rule itself is the plan's.
+    /// </summary>
+    private static IReadOnlyList<double>? ParseSweepSpeeds(string text)
+    {
+        var knots = new List<double>();
+        if (SweepRange.Match(text) is { Success: true } r)
+        {
+            double from = double.Parse(r.Groups[1].Value, CultureInfo.InvariantCulture), to = double.Parse(r.Groups[2].Value, CultureInfo.InvariantCulture),
+                step = double.Parse(r.Groups[3].Value, CultureInfo.InvariantCulture);
+            if (!(step > 0) || !(to > from) || (to - from) / step + 1 > MaxSweepSpeeds + 1e-9) return null;
+            for (int n = 0; from + n * step <= to + 1e-9; n++) knots.Add(Math.Round(from + n * step, 6));
+        }
+        else
+            foreach (string item in text.Split(',', StringSplitOptions.TrimEntries))
+            {
+                if (SweepSpeed.Match(item) is not { Success: true } m) return null;
+                knots.Add(double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture));
+            }
+        return knots.Count is >= 2 and <= MaxSweepSpeeds && knots.Distinct().Count() == knots.Count ? knots : null;
     }
 
     private static readonly Regex PointSpecText = new(@"^(\d+(?:\.\d+)?)(kn|kts|m/s)@(-?\d+(?:\.\d+)?)(deg|°|kg|n)$",

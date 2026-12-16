@@ -48,8 +48,10 @@ public static class CfdRunRetention
     private static readonly Regex RunFolderName = new(@"^\d{8}T\d{6}Z-[0-9a-f]{8}$", RegexOptions.CultureInvariant);
 
     /// <summary>
-    /// A study's mark in a run folder, or in one of its case folders (written by the sweep when it records a point):
-    /// <c>{"studyId":"...","finished":false}</c>. No file means the run is in no study. A file that cannot be read keeps the run:
+    /// A study's mark in a run folder (StudioStudyMark; the sweep runs one case per run folder): <c>{"studyId":"...","caseIndex":0,"finished":false}</c>.
+    /// <c>finished</c> is per folder, not per study: false while that case's attempt has no terminal fact in the study's ledger, true once it
+    /// has one (Ruling 348: a cancelled case, or an abandoned one after a clean orphan scan, is finished too). No file means the run is in no
+    /// study. A file that cannot be read keeps the run:
     /// assume: an unreadable mark is an unfinished study (the safe, reversible side); a sweep that writes another shape is a seam.
     /// </summary>
     public const string StudyMarkerFile = "cfdw-study.json";

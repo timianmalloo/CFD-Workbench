@@ -36,18 +36,19 @@ public static class CfdCaseRun
     }
 
     /// <summary>Runs <paramref name="model"/> on <paramref name="substrate"/> against the qualified OpenFOAM build; the record is sealed
-    /// in the session's ledger. A Retry carries the prior run's experiment, case index and id. <paramref name="progress"/> hears every
+    /// in the session's ledger. A Retry carries the prior run's experiment, case index and id; a case of a Studio sweep carries its study's id
+    /// and its case index (<paramref name="experimentId"/>, <paramref name="caseIndex"/>). <paramref name="progress"/> hears every
     /// state change and the solver's iterations.</summary>
     public static Task<CfdPipelineOutcome> ExecuteAsync(AuthoringSession session, ICfdRunSubstrate substrate, TypedCaseModel model,
-        CfdRunRecord? priorRun = null, IProgress<CfdRunProgress>? progress = null, CancellationToken ct = default)
+        CfdRunRecord? priorRun = null, IProgress<CfdRunProgress>? progress = null, CancellationToken ct = default, string? experimentId = null, int? caseIndex = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(substrate);
         return new CfdCasePipelineService(session, substrate, progress: progress).ExecuteAsync(
             model,
             BackendCapability.OpenFoamEsiV2512,
-            experimentId: priorRun?.ExperimentId,
-            caseIndex: priorRun?.CaseIndex ?? 0,
+            experimentId: experimentId ?? priorRun?.ExperimentId,
+            caseIndex: caseIndex ?? priorRun?.CaseIndex ?? 0,
             priorRunId: priorRun?.RunId,
             ct: ct);
     }

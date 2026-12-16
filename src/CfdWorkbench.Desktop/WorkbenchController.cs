@@ -386,13 +386,16 @@ public sealed class WorkbenchController : IDisposable
     }
 
     /// <summary>The one way the app starts a CFD run: the case <paramref name="build"/> makes of the open foil, off this thread. The run is known
-    /// here until it ends, and its record goes into the foil that was open when it started.</summary>
+    /// here until it ends, and its record goes into the foil that was open when it started. A case of a Studio sweep passes its study's id
+    /// and its case index, which the run record keeps.</summary>
     public async Task<CfdWorkbench.Analysis.CfdRun.CfdPipelineOutcome> RunCfdCaseAsync(
         CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrate substrate,
         Func<AuthoringSession, CfdWorkbench.Core.CfdRun.TypedCaseModel> build,
         CfdRunRecord? priorRun = null,
         IProgress<CfdWorkbench.Analysis.CfdRun.CfdRunProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? experimentId = null,
+        int? caseIndex = null)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var run = ExecuteAsync(stop.Token);
@@ -404,7 +407,7 @@ public sealed class WorkbenchController : IDisposable
         {
             var open = session;
             var model = await Task.Run(() => build(open), CancellationToken.None);
-            var outcome = await CfdWorkbench.Analysis.CfdRun.CfdCaseRun.ExecuteAsync(open, substrate, model, priorRun, progress, stopped);
+            var outcome = await CfdWorkbench.Analysis.CfdRun.CfdCaseRun.ExecuteAsync(open, substrate, model, priorRun, progress, stopped, experimentId, caseIndex);
             if (ReferenceEquals(session, open)) cfdRecords++;
             return outcome;
         }
