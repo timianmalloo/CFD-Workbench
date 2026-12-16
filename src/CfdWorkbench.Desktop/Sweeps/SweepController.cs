@@ -568,7 +568,8 @@ public sealed class SweepController
         try
         {
             var outcome = await optService.RunAsync(stored.Experiment.Id, activeOptCts.Token, progress);
-            OptimizationLastBanner = $"{OptimizationCopy.TerminationLabel(outcome.TerminationReason)} · {outcome.EvaluationsRun} evals · {outcome.FeasibleCount} feasible · {outcome.CandidateCount} Pareto candidates.";
+            OptimizationLastBanner = $"{OptimizationCopy.TerminationLabel(outcome.TerminationReason)} · {outcome.EvaluationsRun} evals · {outcome.FeasibleCount} feasible · {outcome.CandidateCount} Pareto candidates." +
+                (outcome.NotJudgedStatement is { } notJudged ? $" {notJudged}" : "");
             return outcome;
         }
         catch (ContractError ex)

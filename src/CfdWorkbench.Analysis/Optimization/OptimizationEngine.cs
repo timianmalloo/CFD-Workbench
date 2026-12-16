@@ -263,6 +263,9 @@ public sealed class OptimizationEngine
             return (Infeasible(evaluationIndex, vector, null, OptimizationValidator.StallUnmodelledCode, sw.Elapsed.TotalMilliseconds), null);
         if (stallRow is not null && !OptimizationValidator.StallMarginInRange(stallRow.Limit))
             return (Infeasible(evaluationIndex, vector, null, OptimizationValidator.StallMarginRangeCode, sw.Elapsed.TotalMilliseconds), null);
+        // Ruling 334 T3-4: the same for a bending limit the designer stated; the default one is not judged here, and the result says so.
+        if (definition.Tier == SweepRecords.TierEstimator && definition.Constraints.Any(OptimizationValidator.IsStatedBendingRow))
+            return (Infeasible(evaluationIndex, vector, null, OptimizationValidator.StructuralUnmodelledCode, sw.Elapsed.TotalMilliseconds), null);
 
         // 1. Patch FoilDSL through Core's single geometry authority (ADR-0010).
         var edits = new List<(string Channel, string VertexId, double Value)>(definition.Variables.Count);
@@ -930,6 +933,8 @@ public sealed class OptimizationEngine
                 : "A_cav Unavailable";
             string summary = $"Eval #{eval.EvaluationIndex} · {definition.Tier} · {definition.Algorithm} · " +
                              $"J={eval.ObjectiveScalar!.Value.ToString("0.0000", CultureInfo.InvariantCulture)} · {vcText} · {acavText} · {terminationReason}";
+            if (OptimizationCopy.NotJudgedStatement(definition.Tier, definition.Constraints, definition.Variables) is { } notJudged)
+                summary = $"{summary} · {notJudged}";
 
             candidates.Add(new OptimizationCandidate(
                 CandidateId: Guid.NewGuid().ToString("D"),

@@ -72,8 +72,8 @@ internal static class PolarSeamTests
         var section = Naca0012Reference.FromSelig(new string('a', 64), "catalog", CatalogGenerator.Naca4("0012"));
         var source = new NeuralFoilPolarSource(hash => hash == section.ProfileHash ? section : null);
         var water = new WaterRecord(15, 0, 999, 1e-6, 1700, "fixture", new string('b', 64));
-        NeuralFoilEvaluation write = source.Evaluate(section, 3, 150000, 4, CancellationToken.None);
-        PolarResult sampled = source.Sample(section.ProfileHash, 150000, 4, 3, water, CancellationToken.None)!;
+        NeuralFoilEvaluation write = source.Evaluate(section, 3, 40000, 4, CancellationToken.None);
+        PolarResult sampled = source.Sample(section.ProfileHash, 40000, 4, 3, water, CancellationToken.None)!;
         PolarResult read = NeuralFoilPolarSource.DeriveStored(sampled.Sample, section);
         AnalysisChecks.Equal("ANA-POLAR-RE-OUTSIDE", sampled.AvailabilityCode, "write-time Re bracket");
         AnalysisChecks.Equal(sampled.AvailabilityCode, read.AvailabilityCode, "read-time Re bracket");

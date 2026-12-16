@@ -25,7 +25,7 @@ internal static class NeuralFoilTests
         AnalysisChecks.Check("NeuralFoil_Envelope_Re_OutsideTraining_NonComputable", () => Refused(0, 1e11, 4, "naca0012", false, "Re"));
         AnalysisChecks.Check("NeuralFoil_Envelope_Ncrit_OutsideTraining_NonComputable", () => Refused(0, 500000, 25, "naca0012", false, "Ncrit"));
         AnalysisChecks.Check("NeuralFoil_Envelope_Alpha_InsideTraining_ComputedFlagged", () => Flagged(10, 500000, 4, "alpha"));
-        AnalysisChecks.Check("NeuralFoil_Envelope_Re_InsideTraining_ComputedFlagged", () => Flagged(0, 50000, 4, "Re"));
+        AnalysisChecks.Check("NeuralFoil_Envelope_Re_InsideTraining_ComputedFlagged", () => Flagged(0, 40000, 4, "Re")); // below the validated 5e4 (Ruling 334)
         AnalysisChecks.Check("NeuralFoil_Envelope_Ncrit_InsideTraining_ComputedFlagged", () => Flagged(0, 500000, 12, "Ncrit"));
         AnalysisChecks.Check("NeuralFoil_Envelope_Ncrit_IntermediateValue_Flagged", () => Flagged(0, 500000, 5, "Ncrit"));
         AnalysisChecks.Check("NeuralFoil_Envelope_InsideBracket_NotFlagged", InsideBracketNotFlagged);

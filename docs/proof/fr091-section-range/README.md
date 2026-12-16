@@ -15,7 +15,8 @@ summary: >-
   surrogate's. Below 2e5 the reference is XFOIL 6.99 polars for NACA 0012 published by airfoiltools.com (Ncrit 5 and 9), first
   checked against this repo's own XFOIL polars. The tolerance is unchanged: |dCl| <= 0.02 and |d ln Cd| <= 0.03 at every point.
   Above 1e6 no 2D reference exists here, so that range stays refused and a run is specified for T5. The maximum lift is NACA
-  Report 586, Table I, for NACA 0012 only, with SAND80-2114 as the second tunnel.
+  Report 586, Table I, for NACA 0012 only, with SAND80-2114 as the second tunnel. R6 (Ruling 334): 21 XFOIL 6.99 polars at Ncrit
+  2, 4 and 9, run in WSL Ubuntu-24.04, admit Re 5e4 to 2e5 at every point; Re 1.5e6 has absent points, so the upper limit stays 1e6.
 ---
 
 # FR-091 and FR-092: reference, source and tolerance
@@ -285,3 +286,71 @@ limit off by default and the stall margin ignored, `OptimizationEngine_AngleLimi
 12.03125"), `OptimizationValidator_BendingLimit_OnByDefault`, `OptimizationEngine_StallMargin_BindsOnSourcedClMax`,
 `OptimizationEngine_StallMargin_UnsourcedReynolds_RefusedByName` and `OptimizationValidator_StallMargin_RefusedNotIgnored`
 failed. The other three FR-091 checks pin measured comparisons of committed data; they were not run against a mutation.
+
+### R6. The 21 XFOIL polars, and the range they admit (Ruling 334, 2026-12-15)
+
+Ruling 334: "the 21 XFOIL polars run in this wave as a T3 follow-on (one core, no machine lease; gfortran and XFOIL in WSL
+Ubuntu-24.04, not the solver distro)", and "Admission then follows the README's section 4 rule with no further ruling: each Re
+where every point passes at Ncrit 2, 4 and 9, in an unbroken run from 2e5 downward and from 1e6 upward". The rule was applied as
+written, after the data, with no change.
+
+**How they were run.** In WSL Ubuntu-24.04 (ARM64), never the solver distro:
+
+- Toolchain from Ubuntu's own archive (`ports.ubuntu.com`, noble): `gfortran` 4:13.2.0-7ubuntu1 (GNU Fortran 13.3.0),
+  `make` 4.3-4.1build2, `libx11-dev` 2:1.8.7-1ubuntu0.1, installed with `apt-get install -y gfortran make libx11-dev`.
+- XFOIL 6.99 from the MIT tarball SPIKE-ANA-1 pinned, checked by SHA-256 `5c0250643f52ce0e75d7338ae2504ce7907f2d49a30f921826717b8ac12ebe40`
+  before it is unpacked: `xfoil/build.sh`. Binary SHA-256 `a8753b948992d46d37cde3afa77a423bf4f7904fe2dea882d522f456e9cf5f7c`.
+  Two build changes from SPIKE-ANA-1's macOS script, neither in the solver: plotlib is built without `-m64` (ARM64 gfortran has no
+  such flag), and the binary is copied into `bin/` (the NTFS checkout is case-insensitive, so `xfoil` beside `Xfoil/` collides).
+- The runs: `xfoil/run_xfoil.py`, SPIKE-ANA-1's command deck unchanged (built-in NACA 0012, `PANE`, Mach 0, `ITER 200`,
+  `ASEQ -6 6 1`, `PACC`), at Re 5e4, 7e4, 1e5, 1.5e5, 1.5e6, 2e6 and 3e6, Ncrit 2, 4 and 9, on one core. A second run of all
+  27 took 23 s of wall time (beside a dotnet build) and left `git diff` clean. The input decks are `xfoil/run-*.in`; the polars, XFOIL's own `PWRT` files with trailing blanks removed, are
+  `xfoil-polars/`. A point that did not converge has no row.
+- **The build is checked first.** The same script also ran SPIKE-ANA-1's six polars (Re 2e5 and 1e6, Ncrit 2, 4, 9). All six are
+  identical, row for row, to `docs/proof/spike-ana-1/data` (another compiler, on another computer):
+  `NeuralFoil_Fr091_XfoilBuildReproducesSpikeAna1`.
+
+**XFOIL converged at Re 5e4** at every point, at Ncrit 2, 4 and 9 (13 of 13 each). The absent points are all above 1e6.
+
+**The admission table.** NeuralFoil xxxlarge on SPIKE-ANA-1's NACA 0012 CST fit against these polars, alpha -6 to 6 by 1, tolerance
+of section 4 (|dCl| <= 0.02, |d ln Cd| <= 0.03) at every point. Printed by `NeuralFoil_Fr091_AdmittedRangeIsTheSection4Rule_Ncrit249`
+(lines `FR091-ADMISSION`).
+
+| Re | Ncrit 2 | Ncrit 4 | Ncrit 9 | Worst dCl | Worst d ln Cd | Admitted |
+|---|---|---|---|---|---|---|
+| 1.5e5 | 13 of 13 | 13 of 13 | 13 of 13 | +0.0082 (Ncrit 9) | +0.0144 (Ncrit 9) | yes |
+| 1e5 | 13 of 13 | 13 of 13 | 13 of 13 | +0.0078 (Ncrit 9) | +0.0245 (Ncrit 9) | yes |
+| 7e4 | 13 of 13 | 13 of 13 | 13 of 13 | -0.0068 (Ncrit 4) | -0.0178 (Ncrit 9) | yes |
+| 5e4 | 13 of 13 | 13 of 13 | 13 of 13 | +0.0108 (Ncrit 9) | -0.0211 (Ncrit 9) | yes |
+| 1.5e6 | 13 of 13 | 13 of 13 | 11 of 13: no XFOIL point at alpha 0 and 1 | -0.0020 | +0.0116 (Ncrit 4) | **no** |
+| 2e6 | 11 of 13: no point at alpha -1 and 0 | 12 of 13: no point at alpha 5 | 13 of 13 | -0.0013 | +0.0122 (Ncrit 4) | no (and after 1.5e6) |
+| 3e6 | 13 of 13 | 13 of 13 | 13 of 13 | -0.0014 | +0.0118 (Ncrit 4) | no (after 1.5e6) |
+
+Every compared point that exists passes, at every Re. The only failures are absent reference points.
+
+**The admitted range: Re 5e4 to 1e6** (it was 2e5 to 1e6). Downward from 2e5, 1.5e5, 1e5, 7e4 and 5e4 all pass, so
+`NeuralFoilPolarSource.ReynoldsMin` is 50,000. Upward from 1e6, 1.5e6 fails on two absent points at Ncrit 9, so the run stops at
+once: `ReynoldsMax` stays 1,000,000, and 2e6 (absent points) and 3e6 (all pass) are not admitted, because the run is broken at 1.5e6.
+COPY-318, COPY-362 and COPY-955 now name 5 × 10⁴; `DxSectionTests` and the strip and bracket fixtures moved with it. The check
+fails if either constant differs from what the rule gives (seen red: with `ReynoldsMin` at 2e5 it failed "the rule admits Re 50000
+to 1000000; NeuralFoilPolarSource has 200000 to 1000000").
+
+**What stays as stated before.** Between two admitted Re values the surrogate is assumed smooth in Re (section 4, Inferred). The
+Analysis pane's validated bracket still names NACA 0012 only. The stall margin's source (section 5, Re 1.13e5 to 8.45e6) did not
+change.
+
+**Returned to the Owner (Ruling 334: "Any absent or failed point keeps its Re refused and returns to the Owner").** Re 1.5e6 (Ncrit 9,
+alpha 0 and 1) and Re 2e6 (Ncrit 2, alpha -1 and 0; Ncrit 4, alpha 5): XFOIL did not converge there with this deck. The deck was not
+changed after the result (for example a sequence from 0 outward, or more iterations), because that would be a rule shaped on the
+data. Re 3e6 passes all 39 points but lies past the break.
+
+**The default new wing (Ruling 334, open line).** Its lowest strip is Re 69,737 at 6.5 m/s (section 2), inside the new range, so
+every strip has section drag at both default points: the starting wing is feasible in the product's VLM + strip settings and the
+fast optimizer can rank designs against it (`OptimizationEngine_DefaultNewWing_RanksAtDefaultPoints_SectionDragOnEveryStrip`; with
+`ReynoldsMin` at 2e5 it is refused by name, `OPT-SECTION-DRAG-MISSING`). A stall margin on it at 6.5 m/s stays refused: its tip
+strips are below the maximum-lift source's Re 1.13e5 (`OPT-STALL-UNSOURCED`, section 5, unchanged).
+
+**Reproduce.** From the repo root: `wsl -d Ubuntu-24.04 -u root -- apt-get install -y gfortran make libx11-dev`, then
+`wsl -d Ubuntu-24.04 -- sh docs/proof/fr091-section-range/xfoil/build.sh`, then
+`wsl -d Ubuntu-24.04 -- python3 docs/proof/fr091-section-range/xfoil/run_xfoil.py` (it rewrites `xfoil-polars/` and the decks; a
+clean `git diff` is the reproduction), then the Analysis harness for the comparison.

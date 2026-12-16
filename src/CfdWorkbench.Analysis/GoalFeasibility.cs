@@ -148,8 +148,10 @@ public static class GoalFeasibility
                         break;
 
                     case "polar-re-envelope":
-                        double reMin = constraint.BoundMin ?? 200_000.0;
-                        double reMax = constraint.BoundMax ?? 2_000_000.0;
+                        // Ruling 338 (a): the envelope is the polar source's admitted range, derived here. The row's stored bounds (2e5 to
+                        // 2e6 in the preset, DisciplinePresets c-re) contradicted it at both ends and are not read.
+                        double reMin = NeuralFoil.NeuralFoilPolarSource.ReynoldsMin;
+                        double reMax = NeuralFoil.NeuralFoilPolarSource.ReynoldsMax;
                         if (derived.ReRef.Value is not { } re)
                         {
                             cells.Add(new FeasibilityCell(

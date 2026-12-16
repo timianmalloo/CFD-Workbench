@@ -391,7 +391,7 @@ Inherits `DESIGN.md`'s `ParametricWorkbench` signature (no change). Triggered st
 | RTIP2-COPY-07 | Flat note | `Minimum <min> mm (the larger of 5 mm and 2 % of the root chord).` |
 | RTIP2-COPY-08 | Legacy refusal | `This edge uses the earlier tip tangent. Set its tip tangent to Free first.` |
 | RTIP2-COPY-09 | Export summary | `Tip corners: LE <r> mm · TE <r> mm` / `Tip corners: round` |
-| RTIP2-COPY-10 | Analysis disclosure | `Rounded tip corners change the planform outline only. VLM follows the rounded outline with a flat wake that does not roll up. Strips inside the corner blends are not judged: the flow there is three-dimensional and strip theory does not hold. Section Re in the blends can fall below the polar's 2 × 10⁵ bracket.` |
+| RTIP2-COPY-10 | Analysis disclosure | `Rounded tip corners change the planform outline only. VLM follows the rounded outline with a flat wake that does not roll up. Strips inside the corner blends are not judged: the flow there is three-dimensional and strip theory does not hold. Section Re in the blends can fall below the polar's 5 × 10⁴ bracket.` (bracket edge 2 × 10⁵ to 5 × 10⁴ by Ruling 334; corrected at the T3b join, Ruling 338) |
 | RTIP2-COPY-11 | Drag stop | `Flat tip edge is at its minimum, <min>. Reduce a corner radius to move the corner further.` |
 | RTIP2-COPY-12 | Blend readout | `LE blend on tip edge` / `TE blend on tip edge` |
 | RTIP2-COPY-13 | Strip state | `Not judged — tip blend` |

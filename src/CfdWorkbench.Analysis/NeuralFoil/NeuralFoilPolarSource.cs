@@ -33,7 +33,9 @@ public sealed class NeuralFoilPolarSource(Func<string, NeuralFoilSection?> resol
     // 6.05e-4 c degree-7 CST residual with NeuralFoil confidence >= 0.92; 0.00065 c admits all 77 GEN sections while refusing bad fits.
     public const double AlphaMinDeg = -6;
     public const double AlphaMaxDeg = 6;
-    public const double ReynoldsMin = 200000;
+    // Ruling 334: Re 5e4 to 2e5 admitted by the section 4 rule against 21 XFOIL 6.99 polars at Ncrit 2, 4 and 9, every point within
+    // DR-ANA-1 (docs/proof/fr091-section-range/README.md, R6). Above 1e6 Re 1.5e6 has absent XFOIL points at Ncrit 9, so it stays refused.
+    public const double ReynoldsMin = 50000;
     public const double ReynoldsMax = 1000000;
     public const double NcritMin = 2;
     public const double NcritMax = 9;
@@ -153,7 +155,7 @@ public sealed class NeuralFoilPolarSource(Func<string, NeuralFoilSection?> resol
     {
         var flags = new List<string>();
         if (alphaDeg < AlphaMinDeg || alphaDeg > AlphaMaxDeg) flags.Add("alpha outside the validated -6..+6 degrees");
-        if (reynolds < ReynoldsMin || reynolds > ReynoldsMax) flags.Add("Re outside the validated 200000..1000000");
+        if (reynolds < ReynoldsMin || reynolds > ReynoldsMax) flags.Add($"Re outside the validated {ReynoldsMin:0}..{ReynoldsMax:0}");
         if (ncrit is not (2 or 4 or 9)) flags.Add("Ncrit is not one of the validated 2, 4, 9");
         if (!validatedSection) flags.Add("section geometry is not the validated NACA 0012");
         return flags;

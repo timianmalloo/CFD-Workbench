@@ -15,6 +15,30 @@ internal static class SetupFeasibilityTests
     {
         Check("GoalFeasibility_Goal02_SevenPointsAndShallowDepth_ExactOracle", T11_Goal02SevenPointsOracle);
         Check("GoalFeasibility_WaterAlignment_CoreMatchesAnalysisWaterTable", T11b_WaterAlignment);
+        Check("GoalFeasibility_PolarReEnvelope_IsThePolarSourcesAdmittedRange", PolarReEnvelopeIsAdmittedRange);
+    }
+
+    // Ruling 338 (a): the goal's "Re inside polar envelope" cell judges against NeuralFoilPolarSource's admitted range (5e4 to 1e6 since
+    // Ruling 334), not the preset row's own 2e5 to 2e6. Points at 4 kn (Re about 1.5e5) and 38 kn (Re about 1.5e6) sit between the two
+    // definitions, so each end can only pass by reading the polar source.
+    private static void PolarReEnvelopeIsAdmittedRange()
+    {
+        var res = DisciplinePresets.ResolvePurpose("wingfoil-race");
+        GoalOperatingPoint[] pts =
+        [
+            Pt("op-slow", "slow", 4.0, 0.5, 1050.0, "takeoff-cl"),
+            Pt("op-mid", "mid", 14.0, 0.5, 1050.0, "cruise-ld"),
+            Pt("op-fast", "fast", 38.0, 0.5, 1050.0, "cavitation-margin")
+        ];
+        var goal = DisciplinePresets.BuildGoalState(Guid.NewGuid().ToString("D"), null, null, res,
+            DisciplinePresets.DefaultSoftTargets(res.Preset), water: WaterTable.At(15.0, OperatingPoints.SaltSalinityGPerKg)) with { OperatingPoints = pts };
+        var report = GoalFeasibility.Evaluate(MakeWing(areaM2: 0.100, spanM: 1.10, tc: 0.10), goal);
+        double min = NeuralFoil.NeuralFoilPolarSource.ReynoldsMin, max = NeuralFoil.NeuralFoilPolarSource.ReynoldsMax;
+        var res0 = report.Points.Select(p => (Re: p.Derived.ReRef.Value!.Value, Cell: p.Cells.Single(c => c.ConstraintKind == "polar-re-envelope"))).ToArray();
+        Equal(true, res0[0].Re > min && res0[0].Re < 200_000, $"fixture: the slow point lies between the two lower ends (Re {res0[0].Re:0})");
+        Equal(true, res0[2].Re > max && res0[2].Re < 2_000_000, $"fixture: the fast point lies between the two upper ends (Re {res0[2].Re:0})");
+        foreach (var (re, cell) in res0)
+            Equal(re >= min && re <= max ? FeasibilityCellStatus.Met : FeasibilityCellStatus.NotMet, cell.Status, $"Re {re:0}: {cell.DisplayText}");
     }
 
     // T11 (GOAL-02, DR-SET-4): Pinned race light (10, 14, 18 kn; S = 1000 cm2, b = 1.10 m) and race strong
