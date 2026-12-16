@@ -22287,6 +22287,38 @@ window.DOCS_INDEX = {
       "sourceSha256": "5c2105ed15a9dde7f397ff6b90476dffa15091be4ae36de093a7d381908cf2d4"
     },
     {
+      "id": "proof-runs-path-space",
+      "path": "docs/proof/runs-path-space/README.md",
+      "title": "T7: product runs reach the solver when the runs root or the user profile holds a space",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t7-runs-path",
+      "phase": "CLI and solver end-to-end wave (Ruling 333)",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "T5 run 233f46f9 failed at checkMesh because the product runs root, %LOCALAPPDATA%\\CFD Workbench\\cfd-runs, holds a space: the distro's controlDict makes an invalid OpenFOAM fileName fatal, and every OpenFOAM app gets the case folder as its working directory, HOME and -case. No earlier run used that root (live proofs set CFDW_LIVE_RUNS_ROOT). The app-owned HOME controlDict now sets allowSpaceInFileName 1; four checks, red before and green after, judge every path on every route.",
+      "tags": [
+        "openfoam",
+        "wsl2",
+        "runs-root",
+        "fr-009",
+        "2d-section",
+        "wing"
+      ],
+      "links": [
+        {
+          "to": "proof-w6d-run-from-product",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "fba2515203ff1e2d0d4342baefb317780d894e9518957300ff75bc267a669121"
+    },
+    {
       "id": "proof-sdg",
       "path": "docs/proof/sdg/receipt.md",
       "title": "SDG scale-diagnostic mode receipt",
@@ -30800,5 +30832,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "990ee073ef818d8a5a84a3d29042669e9cc18aaa10940c6d54afc0cb222832aa"
+  "graphSha256": "12ec9ebb57961373602e7206d280c7a6212e8c6424b29786f1ba2336e1d5454b"
 };
