@@ -31,6 +31,7 @@ internal static class StructuredWingMeshTests
         else Console.WriteLine("SKIP StructuredWingMesh_Survey_OptIn set CFDW_MESH_SURVEY to the first cells in um (mesh only, needs its own machine window)");
         Check("StructuredWingMesh_FirstLayerHeight_StandardTo25KnotsAt15C_ThinnerAbove", FirstLayerHeight);
         Check("StructuredWingMesh_DerivedSettings_Pinned_IdentityAt125AndAbove", DerivedSettings);
+        Check("StructuredWingMesh_DerivedSettings_PoleFanArc_Pinned_IdentityAt125AndAbove", PoleFanArc);
         Check("StructuredWingMesh_ChordFractions_EveryRefinement_IncreasingZeroToOne", ChordFractionsAcrossRefinement);
         Check("StructuredWingMesh_BeyondStations_EveryRefinement_NoStepAboveTheMaximum", BeyondStationsAcrossRefinement);
     }
@@ -331,6 +332,27 @@ internal static class StructuredWingMeshTests
     private static readonly (double Cell, double LayerCount)[] LayerCountPins =
         [(1.4e-06, 39.7021740387399), (1.25e-06, 40.386879774078864), (1.24e-06, 40.43540829987484), (1.15e-06, 40.89065219240084), (1.1e-06, 41.15921947257113)];
 
+    // FR-082's pole fix on synthetic inputs (r 72 mm, half-perimeter 0.25 m; 90 pairs with the pole at 86 against the thin cell's 80
+    // and 76): the LE arc is 16 degrees exactly at 1.25 um and above, and widens below to keep the thin layout's fan arc. The reference
+    // is .tmp-cfd/pole-pin.py at the time, in IEEE doubles; Math.Pow may differ in its last bits across platforms, so 1e-9 relative.
+    private static void PoleFanArc()
+    {
+        static string R(double v) => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        double r = 0.072, leArc = r * 16.0 * PlacementRule.RadiansPerDegree, half = 0.25, teArc = 0.1 * r;
+        foreach (double cell in new[] { 1.4e-6, 1.25e-6 })
+        {
+            double same = StructuredWingMesh.PoleFanLeArc(cell, leArc, half, teArc, 90, 86, 80, 76);
+            if (same != leArc) throw new InvalidOperationException($"identity at {R(cell)} m: LE arc {R(same)} against {R(leArc)}");
+        }
+        double widened = StructuredWingMesh.PoleFanLeArc(1.15e-6, leArc, half, teArc, 90, 86, 80, 76);
+        const double Expected = 0.021127247867329817, Target = 0.028580948523120597;
+        if (Math.Abs(widened - Expected) > 1e-9 * Expected)
+            throw new InvalidOperationException($"widened LE arc at 1.15 um: expected {R(Expected)} (1e-9 relative); actual {R(widened)}");
+        double fan = half - StructuredWingMesh.ArcPositions(90, half, teArc, widened)[86];
+        if (Math.Abs(fan - Target) > 1e-9 * Target)
+            throw new InvalidOperationException($"fan arc at 1.15 um: expected the thin layout's {R(Target)}; actual {R(fan)}");
+    }
+
     private static void DerivedSettings()
     {
         static string R(double v) => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
@@ -357,10 +379,6 @@ internal static class StructuredWingMeshTests
 
     private static void Survey(string cells, string? wings, string? seed)
     {
-        string arm = MeshSurveyArm ?? "b";
-        if (arm is not ("b" or "thin-m")) throw new InvalidOperationException($"CFDW_MESH_SURVEY_ARM: '{arm}' is not b or thin-m");
-        var armOptions = new StructuredWingMesh.Options { CoreCellsFromBeyondQuantum = arm == "thin-m" };
-        Console.WriteLine($"SURVEY-ARM {arm}");
         double[] firstCells = [.. cells.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture) * 1e-6)];
         var set = new List<(string Name, byte[] Source)>();
@@ -394,7 +412,7 @@ internal static class StructuredWingMeshTests
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {
-                    var mesh = StructuredWingMesh.Build(source, firstCells[c], new DomainExtents(), armOptions);
+                    var mesh = StructuredWingMesh.Build(source, firstCells[c], new DomainExtents());
                     double build = clock.Elapsed.TotalSeconds;
                     var (failed, q, wing, layers) = Limits(mesh, generatedWing: name != "example");
                     if (failed.Count == 0) passed[c]++;
@@ -444,6 +462,7 @@ internal static class StructuredWingMeshTests
         string regions = layers is null ? "none" : string.Join(", ", layers.Regions.Select(r => FormattableString.Invariant($"{r.Region} {r.Faces} faces {r.FractionAtLeast10:0.0000} at 10+ (min {r.MinLayers})")));
         static string I(FormattableString f) => FormattableString.Invariant(f);
         return I($"aspect {q.MaxAspectRatio:0.0}, skewness {q.MaxSkewness:0.000}, non-orthogonality {q.MaxNonOrthogonality:0.00}, min weight {q.MinWeight:0.0000}, face tets {q.FaceTetFailures}, non-positive volumes {q.NonPositiveVolumes}")
+            + FormattableString.Invariant($" | pole fan: arc {mesh.PoleFan.FanArc * 1000:0.###} mm, pole {mesh.PoleFan.PoleAngleDegrees:0.###} deg, lines {mesh.PoleFan.LinesIntoPole}, first seam gap {mesh.PoleFan.FirstSeamGap * 1000:0.####} mm, LE arc {mesh.PoleFan.LeArcDegrees:0.###} deg")
             + " | worst: " + q.Where
             + I($" | tilt outer {q.OuterTipTilt:0.0}, corner {q.CornerTilt:0.0}")
             + I($" | layers: {regions}; expansion p95 {layers?.ExpansionRatioP95:0.0000}, max {layers?.ExpansionRatioMax:0.0000}; growth at the handover {handover:0.000} (layer {j1}, example's root chord)")

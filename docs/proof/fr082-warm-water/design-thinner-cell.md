@@ -419,6 +419,61 @@ takes its fallback target. `ThinnerFirstLayerHeightMeters` is now 1.15e-6. Its `
 fails at 1.15 um (pole skewness 4.04), so a run on that wing stops at the mesh gate. No h3 mesh is pinned (not in this window's
 scope), and no arm is deleted until the lens reads this table.
 
+### The CFD lens's second read (2026-12-16): pass with conditions
+
+h3 = 1.15 um and the fallback target are correct.
+
+**The lens's finding.** The pole skewness is driven by the chordwise node count:
+- `MaxSpacingChords` x thin feeds `ChordFractions`.
+- More nodes shrink the teardrop's even arc spacing (the bisection after the fixed 16-degree LE arc).
+- The pole angle then moves toward the nose, the graded seam gap beside the pole (`SeamGrading` 1.3) closes, and the pole fan
+  narrows.
+
+The elimination is Verified from this probe's logs. The tapered wing at 1.25 um against 1.15 um with thin M has the same M (16), the
+same 63.0 mm step, the same station and the same pole cell, yet skewness 3.894 against 4.044. The mechanism is Inferred. The mesher's
+own note bounds the fix: a 12-degree LE arc gave skewness 4.3, and 20 degrees gave non-orthogonality 69.9. Holding the chordwise
+spacing itself is ruled out, because the tip-edge aspect is near 1000.
+
+**Conditions.**
+1. Code the pole fix gated below 1.25 um.
+2. Keep thin M, and delete the B-arm switch.
+3. The next probe shows:
+   - the new value pinned, red at 1.4 um and identity at 1.25 um, with the 13 pins green;
+   - the fan arc, the pole angle, the lines into the pole and the first seam gap, at 1.25 and 1.15 um;
+   - both wings at 1.15 um with skewness at or under 4.0 **and** near-pole non-orthogonality at or under 70. The tapered core near
+     the pole reads 67.76 to 68.24 today, so about 2 degrees of margin.
+4. Pin both h3 meshes only after both wings pass at 1.15 um. No R-run before that: Ruling 349 1(a) needs two wings, and the pole fix
+   moves the example's h3 nodes too.
+5. Update the `assume:` on `ThinnerFirstLayerHeightMeters` with the measured mechanism once it is confirmed.
+6. If the pole fix fails both limits, the tapered wing goes to the Owner as a named exception with its numbers. The limit does not
+   move on one wing.
+
+### The pole fix as coded (not built or run)
+
+- **The rule.** Below 1.25 um, `Build` also lays out the chord fractions the thin cell uses (the same wing, the thin cell's
+  `MaxSpacingChords`). The pole fan's arc on that layout, at the 16-degree LE arc, is the target. `PoleFanLeArc` then solves the LE
+  arc on the requested layout so its fan arc (half-perimeter less the pole's arc position) meets the target. It uses bisection; the fan
+  grows with the LE arc. At 1.25 um and above `PoleFanLeArc` returns 16 degrees exactly, and the thin layout is never built, so
+  nothing there moves.
+- **One approximation, Inferred.** The thin layout's pole index uses the requested layout's pole reach. That reach is the half-thickness
+  near 2 % chord, clamped to 0.024 to 0.03, and its node can differ by one place between the two layouts.
+- **Shared code.** `ArcPositions` (the teardrop's node positions, moved out of `Build` unchanged) and `PoleIndex` (moved out of
+  `TipSeams` unchanged) serve both layouts.
+- **Thin M is now the rule.** The core count is always `CoreCellsFor(tip, hB)`. The B-arm switch, its `simplify:` marker and the
+  survey's arm variable are deleted.
+- **The pin.** `StructuredWingMesh_DerivedSettings_PoleFanArc_Pinned_IdentityAt125AndAbove` uses synthetic inputs (r 72 mm,
+  half-perimeter 0.25 m, 90 pairs with the pole at 86, against the thin layout's 80 and 76).
+  - At 1.4 and 1.25 um the LE arc is exactly 16 degrees.
+  - At 1.15 um it widens to 1.0508 times 16 degrees, and the fan arc meets the thin layout's within 1e-9 relative. These values come
+    from logarithm-free IEEE arithmetic, but `Math.Pow` may differ in its last bits across platforms, hence the tolerance.
+  - Red first: `probe-b.sh` deletes the gate's early return, so the 1.4 um row must fail, beside the derived-settings pin's own fault.
+- **The survey line** now carries the pole fan: arc, pole angle, lines into the pole, first seam gap and LE arc.
+- **Not done:** the optional diagnostic arm with the old chordwise spacing. It would need a product-code switch again, and the
+  elimination above already holds.
+
+**Next probe:** `bash docs/proof/fr082-warm-water/probe-b.sh`, in one window, mesh only, about 3 minutes (two builds, 13 pin checks, 4
+meshes).
+
 ## Not claimed
 
 - No grid study for the new cell. The proof note says so.

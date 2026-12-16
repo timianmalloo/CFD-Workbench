@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# FR-082 option B's mesh-only probe (design-thinner-cell.md, "Option B as coded"). Run from the repository root of the tree, inside a
-# machine window the coordinator gives, holding the lease it names. Builds and meshes only: no solver.
-#   1. red at 1.4 um: B ungated (no Math.Max, no Math.Min), the derived-settings pin must FAIL; the file is then restored.
-#   2. green: the derived-settings pin and the 8 node-pinned meshes (every StructuredWingMesh check; the survey skips without its variable).
-#   3. arm B and arm B + thin M: example and tapered at 1.25 (arm B only: thin M is the same mesh there), 1.15 and 1.10 um.
-# Logs: .tmp-cfd/probe-b-*.log. Exit status: 0 only if step 1 was red and step 2 was green (the arms are read, not gated).
+# FR-082 option B's mesh-only probe (design-thinner-cell.md, "Option B as coded" and "The pole fix"). Run from the repository root of
+# the tree, inside a machine window the coordinator gives, holding the lease it names. Builds and meshes only: no solver.
+#   1. red at 1.4 um: B and the pole fix ungated (no Math.Max, no Math.Min, no early return in PoleFanLeArc). Both derived-settings
+#      pins must FAIL; the file is then restored.
+#   2. green: both derived-settings pins and the 8 node-pinned meshes (every StructuredWingMesh check; the survey skips without its
+#      variable), so 1.4 and 1.25 um are unchanged.
+#   3. the survey: example and tapered at 1.25 and 1.15 um, with the pole fan (arc, pole angle, lines into the pole, first seam gap,
+#      LE arc) and each worst cell's position and extents.
+# Logs: .tmp-cfd/probe-b-*.log. Exit status: 0 only if step 1 was red and step 2 was green (the survey is read, not gated).
 set -u -o pipefail
 mesh=src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs
 exe=tests/CfdWorkbench.Core.Tests/bin/Release/net10.0/CfdWorkbench.Core.Tests.exe
@@ -15,21 +18,22 @@ mkdir -p .tmp-cfd
 git diff --quiet -- "$mesh" || { echo "probe-b: $mesh has uncommitted changes; commit them first"; exit 2; }
 
 cp "$mesh" .tmp-cfd/probe-b-mesh.bak
-sed -i 's|Math.Max(h1, 2.0 \* ThinFirstLayerHeightMeters / o.Refinement)|2.0 * ThinFirstLayerHeightMeters / o.Refinement|; s|Math.Min(1, firstLayerHeightMeters / ThinFirstLayerHeightMeters)|firstLayerHeightMeters / ThinFirstLayerHeightMeters|' "$mesh"
-if git diff --quiet -- "$mesh"; then echo "probe-b: the red fault did not apply"; cp .tmp-cfd/probe-b-mesh.bak "$mesh"; exit 2; fi
-build red || { echo "probe-b: red build failed"; cp .tmp-cfd/probe-b-mesh.bak "$mesh"; exit 2; }
+sed -i 's|Math.Max(h1, 2.0 \* ThinFirstLayerHeightMeters / o.Refinement)|2.0 * ThinFirstLayerHeightMeters / o.Refinement|; s|Math.Min(1, firstLayerHeightMeters / ThinFirstLayerHeightMeters)|firstLayerHeightMeters / ThinFirstLayerHeightMeters|; /if (firstLayerHeightMeters >= ThinFirstLayerHeightMeters) return leArc;/d' "$mesh"
+if [ "$(git diff --numstat -- "$mesh" | cut -f2)" != 3 ]; then echo "probe-b: the red fault did not change exactly 3 lines"; cp .tmp-cfd/probe-b-mesh.bak "$mesh" && touch "$mesh"; exit 2; fi
+build red || { echo "probe-b: red build failed"; cp .tmp-cfd/probe-b-mesh.bak "$mesh" && touch "$mesh"; exit 2; }
 CFD_TEST_ONLY=StructuredWingMesh_DerivedSettings "$exe" --harness > .tmp-cfd/probe-b-red.log 2>&1
 cp .tmp-cfd/probe-b-mesh.bak "$mesh" && touch "$mesh"
 git diff --quiet -- "$mesh" || { echo "probe-b: restore failed"; exit 2; }
-grep -q "^FAIL StructuredWingMesh_DerivedSettings" .tmp-cfd/probe-b-red.log && red=1 || red=0
-echo "step 1 (red at 1.4 um): $([ $red = 1 ] && echo seen red || echo NOT red)"
+fails=$(grep -c "^FAIL StructuredWingMesh_DerivedSettings" .tmp-cfd/probe-b-red.log)
+[ "$fails" = 2 ] && red=1 || red=0
+echo "step 1 (red at 1.4 um): $fails of 2 pins failed, $([ $red = 1 ] && echo seen red || echo NOT red)"
 
 build green || { echo "probe-b: green build failed"; exit 2; }
 CFD_TEST_ONLY=StructuredWingMesh "$exe" --harness > .tmp-cfd/probe-b-green.log 2>&1
 green=$?
 echo "step 2 (pins): exit $green; $(grep -c '^PASS' .tmp-cfd/probe-b-green.log) PASS, $(grep -c '^FAIL' .tmp-cfd/probe-b-green.log) FAIL"
 
-CFDW_MESH_SURVEY=1.25,1.15,1.10 CFDW_MESH_SURVEY_WINGS=example,tapered CFD_TEST_ONLY=StructuredWingMesh_Survey "$exe" --harness > .tmp-cfd/probe-b-arm-b.log 2>&1
-CFDW_MESH_SURVEY_ARM=thin-m CFDW_MESH_SURVEY=1.15,1.10 CFDW_MESH_SURVEY_WINGS=example,tapered CFD_TEST_ONLY=StructuredWingMesh_Survey "$exe" --harness > .tmp-cfd/probe-b-arm-thin-m.log 2>&1
-grep -h "^SURVEY-ARM\|^SURVEY " .tmp-cfd/probe-b-arm-b.log .tmp-cfd/probe-b-arm-thin-m.log
+CFDW_MESH_SURVEY=1.25,1.15 CFDW_MESH_SURVEY_WINGS=example,tapered CFD_TEST_ONLY=StructuredWingMesh_Survey "$exe" --harness > .tmp-cfd/probe-b-pole.log 2>&1
+grep -h "^SURVEY " .tmp-cfd/probe-b-pole.log
+grep -ho "^SURVEY-DETAIL [a-z]* | cell [0-9.]* um\|pole fan: [^|]*" .tmp-cfd/probe-b-pole.log
 [ $red = 1 ] && [ $green = 0 ]
