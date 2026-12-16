@@ -1,0 +1,231 @@
+---
+id: design-fr082-thinner-cell
+title: "FR-082: a thinner first cell above the Ruling 342 limit (design, pass rule, mesh survey plan)"
+type: design
+status: in-review
+owner: "@w2m1-fr082"
+phase: design
+tags: [openfoam, 3d-wing, y-plus, mesh-gate, water-temperature, structured-mesh]
+links:
+  - { to: proof-fr082-warm-water, rel: refines }
+  - { to: proof-fr077-speed-range, rel: depends-on }
+  - { to: proof-fr084-angles, rel: relates-to }
+review-by: "2027-03-15"
+summary: >-
+  A third first-cell height for the 3D wing, used only above the speed over viscosity of Ruling 342's limit (1.29909e7 per metre),
+  so every checked case keeps its mesh and its mesh hash (Ruling 347 item 9). The height is 1.10 or 1.15 um, chosen by a 4-mesh probe.
+  Written before any run: the predictions, the pass rule (four runs), the mesh-hash checks, and the mesh survey. Read by the CFD lens
+  on 2026-12-16 (go with conditions 1 to 6, written in below).
+---
+
+# FR-082: a thinner first cell above the Ruling 342 limit
+
+**Result first.** Add a third first-cell height, used only where speed over viscosity is above Ruling 342's limit. Below the
+limit nothing moves, so no checked run is voided except def899b6, which failed. A 4-mesh probe chooses the height: 1.10 or 1.15 um.
+Four runs at 25 knots in 25 C water then test it on two wings and two angles. The limit itself is the Owner's: this design brings
+evidence and does not edit it. The CFD lens read draft 1 on 2026-12-16 and gave a go with six conditions. They are written in
+below, marked "(lens 1)" to "(lens 6)".
+
+## 1. The first-cell rule
+
+The rule keys on speed over viscosity, X = U / nu (per metre), never on knots. Water enters only through nu. The lens confirmed
+that at equal X, fresh and salt water give the same y+.
+
+| X, per metre | First-cell centre | Cases on it today |
+|---|---|---|
+| up to 1.103e7 | 1.4 um (standard, unchanged) | 6 to 25 kn at 15 C salt (FR-077); FR-084's two points; FR-086's three levels (7 m/s, r = 1, 1.15, 1.3225) |
+| above 1.103e7, up to 1.29909e7 | 1.25 um (thin, unchanged) | 30 kn at 15 C salt: 8c31ebd5, 5da10f9f, f1014ab6; the Ruling 343 run (30 kn, 6 deg) |
+| above 1.29909e7 | h3, thinner (1.10 or 1.15 um, by the probe) | none passes today. def899b6 failed here (section 6). Every product surface refuses this range (Ruling 342). |
+
+- **Where the switch sits.** The new switch is the thin cell's own checked point: 30 kn over the 15 C salt viscosity, times 1.001.
+  It is a Core constant that carries this derivation, and a check ties it to the water table's value. It is not tied to
+  `RunSetupRefusals.SpeedOverViscosityLimit`. If the Owner moves the limit, the switch stays where it is, so no checked case moves
+  a second time.
+- **What gates a mesher change.** Any change in the mesher is gated on the requested first-cell height, never on h1 after
+  refinement. FR-086's refined levels have an h1 below h3, and they are not touched.
+- **The revision and the hash.** `StructuredWingMesh.Revision` stays 4. The mesh hash already carries `firstLayerHeightMeters`,
+  so an h3 case gets its own hash. No node of an existing setting moves, and the node pins in section 5 prove it. (lens 3) A or B
+  (section 2) is chosen before any recorded h3 run, and the chosen h3 mesh's nodes are pinned then. After that, any change that
+  moves an h3 node bumps `Revision`.
+- **The refusal.** `RunSetupRefusals` is not edited. Until the Owner moves the limit, h3 is reached only through
+  `cfd-run run --beyond-checked-limit`, which labels such runs.
+- **What the designer sees.** The note above 6 deg (COPY-1203) keys on "thinner than standard", so it covers h3 with no change. No
+  new UI copy is planned.
+- **The Cd step.** A Cd curve across X = 1.29909e7 crosses a change of mesh, as it does at 1.103e7. At 15 C salt the switch lies
+  past 30 kn, so no 6 to 30 kn curve at 15 C crosses it. In warm water, one speed curve can cross both switches. The Cd step at
+  1.29909e7 is not measured (lens 6).
+
+## 2. What resists a thinner cell
+
+These lengths already scale with the requested cell (FR-077): the wing station spacing (850 h1), the chordwise maximum spacing
+and the far beyond-tip step (both times h / 1.4 um), and the core cell count (`CoreCellsFor`).
+
+These do not scale:
+- the cap's first beyond-tip step (h1), measured against `CoarsenAbove` (960 steps);
+- the 20 um tip station spacing;
+- the trailing-edge and nose spacings.
+
+The layer stack does not shrink. Its count comes from the 2 mm handover (`StructuredWingMesh.cs:285`): 40 to 42 layers, with a
+last layer of 1.7 to 2.0 mm (lens). The lens named two things that bind first on the tapered wing. Skewness rose from 3.68 to
+3.89 (limit 4) and non-orthogonality from 64.8 to 66.7 degrees (limit 70) between 1.4 and 1.25 um. The cap's seam ratio passes
+960: 1148 at 1.15 um and 1200 at 1.10 um. `CoreCellsFor` compensates, at a cost in cells.
+
+- **A.** Only `FirstLayerHeightFor` changes. The probe tries A first.
+- **B.** If A fails: the lengths that the probe shows binding follow the requested cell below 1.25 um, behind the same gate. B
+  returns to the lens with the probe's numbers before any code. (lens 4) If B is taken, a check pins the derived settings exactly
+  at 1.4 and 1.25 um for every pinned wing, and that check is seen red first. These settings come only from multiplications,
+  divisions and minimums, so they compare exactly on x64 and ARM64. The node-sum tolerance (about 4.4e-4 m) is too coarse to see
+  a local move.
+- **Not proposed: the grid-study refinement path.** `Refined(r)` applied to the thin mesh would need about 8.3 M cells at
+  r = 1.136 (Inferred). It would put a study setting into product cases and cost about 45 % more solve time.
+
+**Cost, Inferred.** Cells grew as h^-1.45 between 1.4 and 1.25 um (4.83 M to 5.69 M). By that rate, 1.15 um gives about 6.4 M
+cells and about 2.4 h on 16 ranks; 1.10 um gives about 6.9 M cells and about 2.6 h. 8c31ebd5 took 2 h 6 min on 5.69 M cells.
+
+## 3. Predicted y+ (Inferred)
+
+The p95 law is anchored on def899b6:
+
+    p95(X, h, 3 deg) = 1.005 x (h / 1.25 um) x (X / 1.37239e7)^0.93
+
+The lens checked it. The law gives 0.955 and 0.935 for FR-077's step from 1.4 to 1.25 um, against 0.954 and 0.934 measured, and
+the exponent recomputes to 0.932.
+
+- **6 degrees.** Multiply by 1.047. This factor was measured on the standard cell only (FR-084b, at 25 kn); the Ruling 343 run
+  measures it on the thin cell.
+- **y+ max.** Max does not follow the law. Its exponent was 1.07 between one pair of runs and 0.79 between another. Read every
+  max figure below as about +/- 5 %.
+
+| Point | X | 1.25 um (today) | 1.15 um | 1.10 um |
+|---|---|---|---|---|
+| Ruling 342 limit, 3 deg | 1.29909e7 | 0.954 measured (at 1.2978e7) | 0.879 | 0.841 |
+| 25 kn, 25 C salt, 3 deg (def899b6) | 1.37239e7 | 1.005 measured | 0.925 | 0.884 |
+| same, 6 deg | 1.37239e7 | 1.052 | 0.968 | 0.926 |
+| 25 kn, 25 C fresh, 3 deg | 1.44076e7 | 1.052 | 0.967 | 0.925 |
+| same, 6 deg | 1.44076e7 | 1.101 | 1.013 (fails) | 0.969 |
+| p95 reaches 1, 3 deg | | 1.366e7 | 1.493e7 | 1.566e7 |
+| y+ max, example, 25 kn 25 C fresh, 3 deg | 1.44076e7 | 1.97 | 1.81 | 1.73 |
+
+On the tapered wing (`tapered.foil`), p95 ran 2 % below the example and max 4 % above it (1.889 against 1.819, at 30 kn on the
+thin cell). The tapered wing at 6 deg is the binding y+ max: 1.84 to 2.02 predicted at the target, at 1.10 um (lens 1).
+
+## 4. Pass rule (written before the runs)
+
+**Every run** goes through `cfd-run run --beyond-checked-limit` with its own `--runs` folder (no space in the path) and `--water`
+set. Each uses mesh revision 4, emitter revision 3, 2000 iterations and the default bands. The lens confirmed that 2000 iterations
+is enough: the earlier runs stopped between 901 and 987 iterations, with no trend in X.
+
+**A run passes** when the mesh gate passes, including y+ (p95 at most 1, max at most 2), AND the run is labelled Converged. No run
+is repeated with a relaxed gate, wider bands or a higher iteration limit.
+
+**Target, if the probe admits 1.10 um:** 25 kn in fresh water at 25 C, X = 1.44076e7. Salt water at 25 C lies below this point.
+
+| Run | Wing | Angle | Why |
+|---|---|---|---|
+| R1 | example | 3 deg | the row's done-when: a 25-knot run at 25 C passes |
+| R2 | tapered.foil | 3 deg | the second wing, as FR-077 had |
+| R3 | example | 6 deg | the angle, so the limit carries no angle term up to 6 deg |
+| R4 | tapered.foil | 6 deg | the binding y+ max (lens 1) |
+
+- **All four pass.** The evidence for the Owner is a limit of 1.44076e7 x 1.001 = 1.44220e7 per metre. 25 kn would then run up to
+  about 27.4 C in salt water and 25.0 C in fresh; 30 kn up to about 19.3 C in salt (Inferred from the table; the exact figures
+  are taken from the table at the time).
+- **R1 and R2 pass, R3 or R4 fails.** The evidence is that limit at 3 deg only, with the measured angle factor, for the Owner to
+  decide.
+- **R1 or R2 fails.** The limit's evidence stays as it is today, and the failure is reported with its numbers.
+
+**Fallback target, if only 1.15 um passes the probe:** the row's own point, 25 kn in salt water at 25 C (X = 1.37239e7), with the
+same four runs. If all four pass, the evidence is 1.37376e7 per metre: 25 kn up to about 25.0 C salt and 23.0 C fresh.
+
+**The angle threshold (lens 5), fixed before the Ruling 343 run reads.** Let f be the Ruling 343 run's p95 divided by 0.954 (run
+8c31ebd5's p95: the same mesh and the same X, at 3 deg).
+- If f times the predicted 3 deg p95 at the chosen target is above 0.98, the target drops to the fallback point. At 1.10 um and
+  25 kn fresh this happens when f > 0.98 / 0.925 = 1.059.
+- If f times the predicted p95 at the fallback point is also above 0.98, R3 and R4 are not run, and the limit goes to the Owner
+  at 3 deg only. At 1.10 um this happens when f > 1.109; at 1.15 um, when f > 1.059.
+- If the Ruling 343 run fails its own gate, no rule is derived from it without a ruling (Ruling 343 item 2), and the angle runs
+  wait.
+
+**Recommended by the lens, not planned.** A 30 kn, 3 deg, 15 C run on h3, paired with 8c31ebd5, would test linear-in-h at equal
+X and measure the Cd step. It needs a flag that forces the first-cell height. The only place for that flag is `cfd-run`, a
+product surface, and the lens allows the run only if the flag stays out of product surfaces. So it is not planned. A decision
+request goes to the Owner.
+
+## 5. Mesh-hash invariance (Ruling 347 item 9): checks before any live run, red first
+
+- **The checked cases' hashes** (`MeshHash_CheckedWingCases_FirstCellAndHashUnchanged`, Analysis harness). Each case is built as
+  `cfd-run run` built it (`CfdCaseModels.WingRun`, at the proof scripts' own speeds), and its first-cell height and mesh hash are
+  pinned. The cases are FR-077's seven, FR-084's two, the Ruling 343 case, FR-086's three levels, and 18 kn at 15 C. Five hashes
+  come from the saved case files of runs 8378bf14, 8c31ebd5, 5da10f9f, afe30d36 and e272b6f4 (under each proof script's out
+  folder). The others are the code's hash at main e833e753, labelled as such. Seen red with a temporary edit that bumps the
+  revision or moves the new switch down to 1.103e7.
+- **The meshes' nodes** (Core harness). The node pin (revision, points, faces, cells, coordinate sums) covered the example on the
+  standard and thin cells. It now covers every mesh the harness builds:
+  - the example, refined 1.15 and 1.3225 (FR-086's levels);
+  - the swept wing;
+  - the long root (the tapered geometry), on both cells;
+  - the thin section.
+
+  Each pin is taken on main before any mesher change. Seen red with a temporary ungated variant of the change.
+- **The first-cell rule check** gains the third height: 6, 8, 25, 26 and 30 kn at 15 C are unchanged, and 25 kn at 25 C salt
+  takes h3.
+
+## 6. Runs this change voids, and how the results are labelled (lens 6)
+
+- **def899b6** (25 kn, 3 deg, 25 C salt, thin cell, failed its gate) is the one recorded case whose mesh changes. Its settings
+  now give the h3 mesh. Its record stays as the measurement of the thin cell at that point and is not rerun under that name.
+- **A rerun of any R-run** is allowed only after an infrastructure failure (not a gate or convergence result). It uses the same
+  settings, and both records are kept.
+- **The proof note gives Converged in three parts:** the residual criterion, the gate passed, and "grid uncertainty not
+  quantified, single mesh". It also says the Cd step at 1.29909e7 is unmeasured.
+
+## 7. Mesh survey (Ruling 349 b): mesh only, in-process, its own window
+
+**The check.** `StructuredWingMesh_Survey_OptIn`, in the Core harness, prints a SKIP line unless `CFDW_MESH_SURVEY` names the
+first cells. It builds 32 random flat-tip wings from seed 82:
+- root 100 to 200 mm;
+- tip 50 to 120 mm, and not above the root;
+- sweep 0 to 80 mm, dihedral -25 to 0 mm;
+- t/c 9 to 15 %.
+
+A wing is kept only when the product's geometry check certifies it. Each wing is built at 1.4 and 1.25 um and at h3, and every
+limit it fails is recorded: the in-process OpenFOAM measures, the two tilt tripwires, and the gate's layer probe by region.
+
+**The baselines.** assume: the survey of 2026-12-14 (28 and 23 of 32) used these in-process measures. Its seed and its sweep and
+dihedral ranges are not recorded, so these 32 wings are new. If my counts for the standard and thin cells land near 28 and 23,
+that supports the assumption. If they do not, the counts are reported as this survey's own and compared only within it.
+
+**Cost.** 96 builds. The probe measures the time per build. If the window is short, the survey builds h3 and the thin cell only
+(64 builds).
+
+**What a designer sees when a wing fails it** (Inferred from FR-083 and `MeshGateEvaluator`). The run stops at the mesh step,
+within minutes and before the solve. Its state is Failed, with the gate's own line, for example "Max non-orthogonality 71.2 deg
+exceeds 70 deg." or "Region 'tip' has faces with fewer than 10 layers." It gets no Converged label and no result. Until the limit
+moves, the same wing in the same water is refused at setup instead (Ruling 342).
+
+**What the survey does not show:** y+ on the other wings. It checks the mesh only (lens).
+
+## 8. Probe: 4 meshes in a coordinator window, from a Release build made beforehand, never taking SOLVER-BUSY
+
+The probe builds A at 1.15 and 1.10 um, on the example and on the tapered geometry (Wing 200/100/60/0/0.12). (lens 2) For each
+mesh it records:
+- aspect ratio, skewness, non-orthogonality, minimum weight, face tets and non-positive volumes;
+- the two tilt tripwires;
+- the layer probe by region, and the layer expansion (p95, and the ratio at the 2 mm handover);
+- the counts of cells, core cells, layers and stations;
+- the written first-cell height: the median, at the tip edge, and at the corner;
+- the build time and the measure time.
+
+h3 is the thinner height at which both wings pass every limit. If neither height passes, B is drafted from the failures and goes
+back to the lens.
+
+## Not claimed
+
+- No grid study for the new cell. The proof note says so.
+- No angle above 6 deg.
+- No wings beyond the two that are solved and the mesh survey.
+- No edit of the limit.
+
+Residual risks named by the lens:
+- Transition, at a chord Reynolds number of about 1.7e6, under a fully turbulent model.
+- The survey checks the mesh, not y+, on other wings.

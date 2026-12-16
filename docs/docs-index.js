@@ -3859,6 +3859,42 @@ window.DOCS_INDEX = {
       "sourceSha256": "4194dc97f5d6fd7b6b4921a0e53ae92fd9dcb2e7c563c8aad18306c2d2b601bd"
     },
     {
+      "id": "design-fr082-thinner-cell",
+      "path": "docs/proof/fr082-warm-water/design-thinner-cell.md",
+      "title": "FR-082: a thinner first cell above the Ruling 342 limit (design, pass rule, mesh survey plan)",
+      "type": "design",
+      "status": "in-review",
+      "owner": "@w2m1-fr082",
+      "phase": "design",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "A third first-cell height for the 3D wing, used only above the speed over viscosity of Ruling 342's limit (1.29909e7 per metre), so every checked case keeps its mesh and its mesh hash (Ruling 347 item 9). The height is 1.10 or 1.15 um, chosen by a 4-mesh probe. Written before any run: the predictions, the pass rule (four runs), the mesh-hash checks, and the mesh survey. Read by the CFD lens on 2026-12-16 (go with conditions 1 to 6, written in below).",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "y-plus",
+        "mesh-gate",
+        "water-temperature",
+        "structured-mesh"
+      ],
+      "links": [
+        {
+          "to": "proof-fr082-warm-water",
+          "rel": "refines"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr084-angles",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "26c11d92b9459c318d9374a4b8a4e813a344b72e9cf97d8b251b0a9c96fde215"
+    },
+    {
       "id": "design-group-move-node-m",
       "path": "docs/design/group-move-node-m.md",
       "title": "Proposal: group move and typed value for several points (node M, OI-3)",
@@ -31149,5 +31185,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "f53b32894fe32ac3e1bec567a2af5a6cd5af8e92e180c9820450fe3a26eda188"
+  "graphSha256": "8c4e62ab4fd5c96bfc65603ede85d738de55ba6dbba0d6c3034574ac0ac42135"
 };
