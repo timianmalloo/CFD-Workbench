@@ -20,9 +20,12 @@ public enum RunsFolderChoice
     /// <summary><c>cfd-run run --runs &lt;dir&gt;</c>: the folder is named on the command line.</summary>
     CfdRunCommand,
 
-    /// <summary>The product runs root (<see cref="CfdRun.LocalCfdRunSubstrateFactory.DefaultRunsRoot"/>): Studio, the Run area and the guided
-    /// check. Windows sets it from the user folder; the app has no folder choice of its own yet.</summary>
-    ProductRoot
+    /// <summary>The product runs root: Studio, the Run area and the guided check. It is the folder chosen in the app
+    /// (<see cref="RunsFolderSetting"/>, FR-117), else <see cref="CfdRun.LocalCfdRunSubstrateFactory.DefaultRunsRoot"/> in the user folder.</summary>
+    ProductRoot,
+
+    /// <summary>A folder the person is choosing in the app, checked when chosen: it is not remembered when refused.</summary>
+    Chosen
 }
 
 /// <summary>
@@ -138,9 +141,15 @@ public static class RunSetupRefusals
         string full = Path.GetFullPath(folder);
         if (RefusedCharacter(full) is not { } c) return null;
         string named = CharacterName(c);
-        return choice == RunsFolderChoice.CfdRunCommand
-            ? $"The solver cannot keep runs in {full}: OpenFOAM cannot read a path with {named} in it. Name another folder with --runs." // COPY-1201
-            : $"The solver cannot keep runs in {full}: OpenFOAM cannot read a path with {named} in it. The app keeps runs in this folder inside your Windows user folder, and Studio and the Run area cannot change the runs folder yet. To run this case, use the command line: cfd-workbench cfd-run run --runs <folder>, with a folder whose path has no such character."; // COPY-1202
+        return choice switch
+        {
+            RunsFolderChoice.CfdRunCommand =>
+                $"The solver cannot keep runs in {full}: OpenFOAM cannot read a path with {named} in it. Name another folder with --runs.", // COPY-1201
+            RunsFolderChoice.Chosen =>
+                $"The solver cannot keep runs in {full}: OpenFOAM cannot read a path with {named} in it. Choose a folder whose path has no such character.", // COPY-1295
+            _ =>
+                $"The solver cannot keep runs in {full}: OpenFOAM cannot read a path with {named} in it. Choose a folder whose path has no such character: in the app with Change runs folder, in the Run area or in Studio's simulation setup, or on the command line with cfd-workbench cfd-run run --runs <folder>.", // COPY-1202
+        };
     }
 
     private static string CharacterName(char c) => c switch

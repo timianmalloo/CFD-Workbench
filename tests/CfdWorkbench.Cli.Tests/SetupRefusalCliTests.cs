@@ -28,7 +28,24 @@ internal static class SetupRefusalCliTests
         failures += await RunOne("SetupRefusalCli_CfdRun_BeyondCheckedLimit_RunsAndIsLabelledInRecordAndResult", CheckCfdRunBeyondLimitAsync);
         failures += await RunOne("SetupRefusalCli_StudioSolve_TakesNoSpeedOverride", CheckStudioHasNoOverrideAsync);
         failures += await RunOne("SetupRefusalCli_HarnessLeaseGuard_RealSubstrateStartsNoProcessWithoutOptIn", CheckHarnessLeaseGuardAsync);
+        failures += await RunOne("SetupRefusalCli_ArmedHarness_NeverChangesTheRealRememberedRunsFolder", CheckRealRunsFolderGuardAsync);
         return failures;
+    }
+
+    /// <summary>
+    /// FR-117: the armed harness refuses to change the real remembered runs folder. The folder given is one OpenFOAM refuses, so with the
+    /// guard removed (red first) the call returns a refusal and writes nothing.
+    /// </summary>
+    private static Task CheckRealRunsFolderGuardAsync()
+    {
+        Require(RealSolverGuard.Armed, "the harness entry arms the guard");
+        var real = RunsFolderSetting.Product();
+        bool existed = File.Exists(real.FilePath);
+        string? code = null;
+        try { real.Choose(@"C:\never'here"); } catch (CfdWorkbench.Core.ContractError e) { code = e.Code; }
+        Require(code == RunsFolderSetting.HarnessWriteCode, "a write to the real remembered folder is refused: " + code);
+        Require(File.Exists(real.FilePath) == existed, "the real record is as it was");
+        return Task.CompletedTask;
     }
 
     private static async Task<int> RunOne(string name, Func<Task> check)
@@ -204,8 +221,9 @@ internal static class SetupRefusalCliTests
         string root = Path.Combine(work, "O'Brien", "cfd-runs");
         StudioSolveConsole.SubstrateFactory = new LocalCfdRunSubstrateFactory(store, root, NoSuchDistro);
         var (exit, text) = await RunAsync("studio", "cmd", "example", "--exec", "/solve confirm --points 15kn@3deg --depth 45cm");
-        Require(exit == 2 && text.Contains(RunSetupRefusals.RunsFolderCode, StringComparison.Ordinal) && text.Contains("Windows user folder", StringComparison.Ordinal)
-            && text.Contains("cfd-run run --runs <folder>", StringComparison.Ordinal) && text.Contains("cannot change the runs folder yet", StringComparison.Ordinal), $"refused by name, saying where the folder is set ({exit}): {text}");
+        // FR-117: the app now has the choice; the refusal says where it is made, and keeps the command line's own flag.
+        Require(exit == 2 && text.Contains(RunSetupRefusals.RunsFolderCode, StringComparison.Ordinal) && text.Contains("Change runs folder", StringComparison.Ordinal)
+            && text.Contains("cfd-run run --runs <folder>", StringComparison.Ordinal) && !text.Contains("cannot change the runs folder yet", StringComparison.Ordinal), $"refused by name, saying where the folder is set ({exit}): {text}");
         Require(!text.Contains("started", StringComparison.OrdinalIgnoreCase), "nothing reads as started (Ruling 345 item 4): " + text);
         Require(!Directory.Exists(root), "nothing staged under the root");
     }

@@ -594,7 +594,9 @@ internal static class StudioSolveTests
             Directory.Delete(scratch, recursive: true);
         }
         using var product = new WorkbenchController();
-        Require(Path.GetFullPath(product.FlowRunsRoot) == users, "the product reads flow where its factory stages runs: " + product.FlowRunsRoot);
+        // FR-117: the product root is the folder chosen in the app, else the default; the harness's choice is a scratch one.
+        string stages = Path.GetFullPath(new LocalCfdRunSubstrateFactory().RunsRoot);
+        Require(Path.GetFullPath(product.FlowRunsRoot) == stages, "the product reads flow where its factory stages runs: " + product.FlowRunsRoot + " vs " + stages);
     }
 
     /// <summary>Where a live check stages its runs (Ruling 335): CFDW_LIVE_RUNS_ROOT, or a fresh folder inside the check's own.</summary>

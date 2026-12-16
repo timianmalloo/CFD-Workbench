@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CfdWorkbench.Desktop.CfdRun.RunsFolderPanel">
+  <!-- FR-117: the runs folder, shown and checked where a run is set up (the Run area, Studio's simulation setup), with a choice of
+       another one remembered as the product's runs root (Ruling 344 item 5). -->
+  <StackPanel Spacing="{StaticResource StackGap1}">
+    <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
+      <TextBlock x:Name="FolderText" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+                 Foreground="{DynamicResource InkBrush}" />
+      <Button x:Name="ChangeFolderButton" MinHeight="{StaticResource CompactTargetSize}" />
+      <Button x:Name="UseDefaultFolderButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}" />
+    </WrapPanel>
+    <Border x:Name="FolderRefusalBanner" IsVisible="False" Background="{DynamicResource SurfaceSoftBrush}"
+            BorderBrush="{DynamicResource WarningBrush}" BorderThickness="{StaticResource PropRailThickness}"
+            Padding="{StaticResource Space1}">
+      <TextBlock x:Name="FolderRefusalText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+                 Foreground="{DynamicResource InkBrush}" />
+    </Border>
+    <TextBlock x:Name="FolderStatusText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+               Foreground="{DynamicResource MutedBrush}" />
+  </StackPanel>
+</UserControl>

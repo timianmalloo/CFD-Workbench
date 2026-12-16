@@ -61,6 +61,8 @@ internal static class DesktopHarness
             WorkbenchController.NewCfdSubstrateFactory = () => new CfdWorkbench.Desktop.Tests.NoRealSolverFactory();
         if (!CfdWorkbench.Desktop.Tests.NoRealSetupActions.LiveSetupAllowed)
             CfdWorkbench.Analysis.SolverSetup.SolverSetupService.NewProductActions = _ => new CfdWorkbench.Desktop.Tests.NoRealSetupActions();
+        // FR-117: no check changes the real remembered runs folder; the product setting is a scratch one for the whole run.
+        CfdWorkbench.Desktop.Tests.RunsFolderChoiceTests.UseScratchSetting();
         var failureProbe = args.FirstOrDefault(arg => arg.StartsWith(CfdWorkbench.Desktop.Tests.SelfLaunchTests.FailureProbe, StringComparison.Ordinal));
         // The harness prints a crash's message and frame (the Windows ring died with the type only); the failure probe keeps the product shape.
         StartupFailure.Install(detail: failureProbe is null);
@@ -135,6 +137,7 @@ internal static class DesktopHarness
             CfdWorkbench.Desktop.Tests.DesktopChecks.PrintScaleContext("studio-desktop");
             CfdWorkbench.Desktop.Tests.StudioDesktopTests.Run();
             CfdWorkbench.Desktop.Tests.StudioSolveTests.Run();
+            CfdWorkbench.Desktop.Tests.RunsFolderChoiceTests.RunStudio();
             Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.ExitCode);
         }
 
@@ -301,6 +304,7 @@ internal static class DesktopHarness
             CfdWorkbench.Desktop.Tests.DesktopChecks.PrintScaleContext("wave10-ui");
             CfdWorkbench.Desktop.Tests.Wave10UiTests.Run();
             CfdWorkbench.Desktop.Tests.RunFromProductTests.Run();
+            CfdWorkbench.Desktop.Tests.RunsFolderChoiceTests.Run();
             Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.ExitCode);
         }
 

@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:studio="using:CfdWorkbench.Desktop.Studio"
+             xmlns:studio="using:CfdWorkbench.Desktop.Studio" xmlns:run="using:CfdWorkbench.Desktop.CfdRun"
              x:Class="CfdWorkbench.Desktop.Studio.StudioWorkspaceView"
              Background="{DynamicResource CanvasBrush}"
              Foreground="{DynamicResource InkBrush}">
@@ -291,6 +291,7 @@
                              Text="" />
                   <StackPanel x:Name="Stage2DefaultsPanel"
                               Spacing="{StaticResource StackGap1}" />
+                  <run:RunsFolderPanel x:Name="Stage2RunsFolderPanel" />
                   <WrapPanel Classes="toolbar-wrap">
                     <Button x:Name="Stage2QuickAnswerButton"
                             Classes="cli-term-action"

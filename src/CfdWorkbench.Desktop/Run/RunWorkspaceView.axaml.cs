@@ -36,6 +36,8 @@ public partial class RunWorkspaceView : UserControl
     private string? activeLogExcerpt;
     private CancellationTokenSource? activeRunCts;
     private bool syncingSelection;
+    /// <summary>The runs-folder refusal the banner shows, if that is what it shows: a new folder answers it.</summary>
+    private string? folderRefused;
 
     public event Action? SolverSetupRequested;
     public event Action? ConfigureKeyRequested;
@@ -88,6 +90,17 @@ public partial class RunWorkspaceView : UserControl
         ExplainFailureLiveButton.Click += async (_, _) => await HandleExplainFailureLiveAsync();
         ConfigureKeyButton.Click += (_, _) => ConfigureKeyRequested?.Invoke();
         OpenRepairedDraftButton.Click += (_, _) => OpenRepairedDraftRequested?.Invoke();
+        // FR-117: a new runs folder answers a folder refusal, so the refusal it answers goes; the next Run checks the folder again.
+        RunsFolderRow.FolderChanged += folder =>
+        {
+            if (folderRefused is not null && RunRefusalText.Text == folderRefused)
+            {
+                RunRefusalBanner.IsVisible = false;
+                RunRefusalText.Text = "";
+            }
+            folderRefused = null;
+            StatusReported?.Invoke(new StatusReport(RunCopy.RunsFolderChanged(folder)));
+        };
         ExplainFailureLiveButton.Content = Assistant.AssistantCopy.RunExplainLiveButton;
         ConfigureKeyButton.Content = Assistant.AssistantCopy.ConfigureKeyButton;
         OpenRepairedDraftButton.Content = Assistant.AssistantCopy.OpenRepairedDraftChip;
@@ -529,7 +542,7 @@ public partial class RunWorkspaceView : UserControl
         if (refused is null)
         {
             try { choice = SubstrateFactory.Create(); }
-            catch (ContractError folder) when (folder.Code == RunSetupRefusals.RunsFolderCode) { refused = folder.Reason; }
+            catch (ContractError folder) when (folder.Code == RunSetupRefusals.RunsFolderCode) { refused = folder.Reason; folderRefused = refused; }
         }
         if (refused is not null)
         {

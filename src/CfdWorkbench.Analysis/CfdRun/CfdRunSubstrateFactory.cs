@@ -100,22 +100,32 @@ public static class CfdSubstrateQualification
 public sealed class LocalCfdRunSubstrateFactory : ICfdRunSubstrateFactory
 {
     private readonly SetupFactStore store;
-    private readonly string runsRoot;
+    private readonly string? namedRunsRoot;
+    private readonly RunsFolderSetting runsFolder;
     private readonly string? namedDistro;
     private readonly TimeProvider clock;
     private readonly CfdRetentionPolicy retention;
 
-    /// <param name="runsRoot">Where run folders go. Retention deletes under it, so a check always passes a temporary root.</param>
+    /// <param name="runsRoot">Where run folders go. Retention deletes under it, so a check always passes a temporary root. Null: the
+    /// product runs root, read from <paramref name="runsFolder"/> at each run's start (FR-117).</param>
     /// <param name="distro">A distro to use; null takes the one the survey picks (<see cref="CfdSubstrateQualification.RunDistro"/>).</param>
+    /// <param name="runsFolder">The remembered runs-folder choice; null takes the product's (<see cref="RunsFolderSetting.Product"/>).</param>
     public LocalCfdRunSubstrateFactory(SetupFactStore? store = null, string? runsRoot = null, string? distro = null, TimeProvider? clock = null,
-        CfdRetentionPolicy? retention = null)
+        CfdRetentionPolicy? retention = null, RunsFolderSetting? runsFolder = null)
     {
         this.retention = retention ?? new CfdRetentionPolicy();
         this.store = store ?? new SetupFactStore();
-        this.runsRoot = runsRoot ?? DefaultRunsRoot();
+        namedRunsRoot = runsRoot;
+        this.runsFolder = runsFolder ?? RunsFolderSetting.Product();
         namedDistro = distro;
         this.clock = clock ?? TimeProvider.System;
     }
+
+    /// <summary>Where this factory's next run goes: the root it was given, else the folder chosen in the app, else the default.</summary>
+    public string RunsRoot => namedRunsRoot ?? runsFolder.Read().Folder;
+
+    /// <summary>The product runs root now: the folder chosen in the app (FR-117), else <see cref="DefaultRunsRoot"/>.</summary>
+    public static string ProductRunsRoot() => RunsFolderSetting.Product().Read().Folder;
 
     /// <summary>The distro this run would use and whether it qualifies, from one read of the store.</summary>
     private (CfdSubstrateRefusal? Refusal, string Distro) Decide()
@@ -138,13 +148,15 @@ public sealed class LocalCfdRunSubstrateFactory : ICfdRunSubstrateFactory
     {
         var (refusal, distro) = Decide();
         if (refusal is not null) return new CfdSubstrateChoice(null, distro, refusal);
+        // One read of the root for this run: a folder chosen in the app is the product's root, retention included (Ruling 344 item 5).
+        string runsRoot = RunsRoot;
         // Before retention: a root the solver cannot read is not one to trim either (Ruling 344).
         if (RunSetupRefusals.RunsFolderRefusal(runsRoot, RunsFolderChoice.ProductRoot) is { } badFolder)
             throw new ContractError(RunSetupRefusals.RunsFolderCode, badFolder);
 
         // One folder per Run, so a second Run of the same case never meets SETUP-RUN-EXISTS (the case folder is keyed by the case
         // key). The disk grows with every run, so the start of a run trims earlier runs by the retention rule (Ruling 333 D6).
-        var trimmed = TrimEarlierRuns();
+        var trimmed = TrimEarlierRuns(runsRoot);
         string root = Path.Combine(runsRoot, string.Concat(
             clock.GetUtcNow().UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", System.Globalization.CultureInfo.InvariantCulture),
             "-", Guid.NewGuid().ToString("N")[..8]));
@@ -156,7 +168,7 @@ public sealed class LocalCfdRunSubstrateFactory : ICfdRunSubstrateFactory
     /// Applies the retention rule to the runs root before a new run starts. A folder that cannot be read or removed never stops
     /// the run: the rule then trims less and says nothing.
     /// </summary>
-    private CfdRetentionReport? TrimEarlierRuns()
+    private CfdRetentionReport? TrimEarlierRuns(string runsRoot)
     {
         try { return CfdRunRetention.Apply(runsRoot, retention, clock.GetUtcNow()); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
