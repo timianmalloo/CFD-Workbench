@@ -84,11 +84,11 @@ internal static class SolverSetupServiceTests
             Equal("wsl.base.download", consent.StepId);
 
             service.RecordBackendCheck(new BackendCheckFact(
-                "bc-id", t0.AddSeconds(10), route.Id, "OpenFOAM", "v2512", "wsl://cfdw-openfoam2512",
+                "bc-id", t0.AddSeconds(10), route.Id, "OpenFOAM", "v2512", "wsl://" + RouteCatalogue.WslDistroName,
                 "id-hash-1", true, BackendCheckKind.Identify, true, route.ExpectedBuildId, "Disallowing",
                 null, null, null, true, 300, null));
             service.RecordBackendCheck(new BackendCheckFact(
-                "bc-sm", t0.AddSeconds(15), route.Id, "OpenFOAM", "v2512", "wsl://cfdw-openfoam2512",
+                "bc-sm", t0.AddSeconds(15), route.Id, "OpenFOAM", "v2512", "wsl://" + RouteCatalogue.WslDistroName,
                 "id-hash-1", true, BackendCheckKind.Smoke, true, route.ExpectedBuildId, "Disallowing",
                 "courant_mean", 0.222158, 1e-3, true, 4100, null));
 

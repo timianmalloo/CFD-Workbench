@@ -148,7 +148,7 @@ internal static class StructuredWingMeshTests
 
     private static void Launcher()
     {
-        var cmd = SolverLauncherPolicy.BuildArgv(SetupOs.Windows, "cfdw-openfoam2512-arm64", OpenFoamApp.MpiRun,
+        var cmd = SolverLauncherPolicy.BuildArgv(SetupOs.Windows, RouteCatalogue.WslDistroName, OpenFoamApp.MpiRun,
             ["--allow-run-as-root", "-np", "16", "simpleFoam", "-parallel"], "/home/cfdw");
         var args = cmd.Arguments.ToList();
         int at = args.IndexOf("/usr/bin/openfoam2512");

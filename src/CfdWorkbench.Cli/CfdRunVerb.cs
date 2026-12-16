@@ -2,8 +2,10 @@ using System.Globalization;
 using System.Text;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.CfdRun;
+using CfdWorkbench.Analysis.SolverSetup;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Core.SolverSetup;
 using CfdWorkbench.Persistence;
 
 namespace CfdWorkbench.Cli;
@@ -24,7 +26,7 @@ internal static class CfdRunVerb
         "         grid study (run, --mesher structured only): [--vertical-chords <n>] [--far-cells <n>] [--core-cells <n>] [--tip-spacing <m>] [--beyond-tip-aspect <n>] [--beyond-tip-step <m>] | [--refine <r>]; each is part of the mesh hash\n" +
         "         [--cl-band <v>] [--cd-band <v>]: the Cl and Cd half-band caps the stop rule and the criterion use (defaults 1e-3, 2e-4)\n" +
         "         [--max-iterations <n>]: the SIMPLE iteration limit (default 2000); a run that reaches it is never labelled Converged\n" +
-        "         run: the product pipeline (CfdCasePipelineService + LocalCfdRunSubstrate) in the WSL2 distro (default " + LocalCfdRunSubstrate.DefaultDistro + "); the run record is saved in --out\n" +
+        "         run: the product pipeline (CfdCasePipelineService + LocalCfdRunSubstrate) in the WSL2 distro (default: the first of " + RouteCatalogue.WslDistroName + ", then " + RouteCatalogue.LegacyArm64WslDistroName + " that Solver setup's survey lists as WSL 2); the run record is saved in --out\n" +
         "         --runs <dir>: the folder you name keeps every run; no run is trimmed there (retention applies only under the product runs root, which `studio cmd \"/solve confirm\"` uses)";
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken cancellation)
@@ -358,7 +360,8 @@ internal static class CfdRunVerb
         if (cdBand is { } cd) model = model with { CdHalfBandCap = cd };
         if (maxIterations is { } limit) model = model with { MaxIterations = limit };
         var capability = backend == CfdBackendKind.OpenFoamEsi ? BackendCapability.OpenFoamEsiV2512 : BackendCapability.Su2V850;
-        var substrate = new LocalCfdRunSubstrate(Path.GetFullPath(runsRoot), activationPathOrDistro: distro ?? LocalCfdRunSubstrate.DefaultDistro);
+        string runDistro = distro ?? CfdSubstrateQualification.SetupDistro(new SetupFactStore());
+        var substrate = new LocalCfdRunSubstrate(Path.GetFullPath(runsRoot), activationPathOrDistro: runDistro);
         var outcome = await new CfdCasePipelineService(session, substrate).ExecuteAsync(model, capability, ct: cancellation);
 
         string fullOut = Path.GetFullPath(outPath);
@@ -380,7 +383,7 @@ internal static class CfdRunVerb
             schemaVersion = 1,
             runId = run.RunId,
             runKey = run.RunKey,
-            distro = distro ?? LocalCfdRunSubstrate.DefaultDistro,
+            distro = runDistro,
             state = run.CurrentState.ToString(),
             lastEvent = new { state = last.State.ToString(), code = last.Code, reason = last.Reason },
             caseKind = model.Section is null ? "3D wing (half model)" : SectionCase.Label,

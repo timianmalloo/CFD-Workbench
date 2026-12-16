@@ -13,7 +13,60 @@ public static class RouteCatalogue
     public const string WinSu2Id = "win-su2-850";
 
     public const string OpenFoamGpgFingerprint = "DC93C096174122E256DA24063386DD74948D208F";
-    public const string DefaultWslDistroName = "cfdw-openfoam2512-arm64";
+
+    /// <summary>
+    /// The one WSL distro name rule (Ruling 339, OQ-3). The guided setup imports <see cref="WslDistroName"/> on every processor.
+    /// A distro installed by hand before the rule, <see cref="LegacyArm64WslDistroName"/>, keeps qualifying with no reinstall.
+    /// A run tries <see cref="WslDistroCandidates"/> in order and uses the first the survey lists as WSL 2. Every other copy of
+    /// the name in the product derives from these two.
+    /// </summary>
+    public const string WslDistroName = "cfdw-openfoam2512";
+
+    /// <summary>The developer laptop's hand-installed distro (Ruling 339): tried after the neutral name, never created by setup.</summary>
+    public const string LegacyArm64WslDistroName = WslDistroName + "-arm64";
+
+    /// <summary>The names a run tries, in order: the neutral name first (Ruling 339, OQ-3).</summary>
+    public static IReadOnlyList<string> WslDistroCandidates { get; } = [WslDistroName, LegacyArm64WslDistroName];
+
+    /// <summary>The first candidate the list holds as a WSL 2 distro, or null when none qualifies.</summary>
+    public static string? QualifiedWslDistro(IEnumerable<WslDistroInfo> distros)
+    {
+        ArgumentNullException.ThrowIfNull(distros);
+        var list = distros as IReadOnlyCollection<WslDistroInfo> ?? distros.ToList();
+        return WslDistroCandidates.FirstOrDefault(name =>
+            list.Any(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase) && d.Version >= 2));
+    }
+
+    /// <summary>
+    /// The distro a run uses: the first candidate that qualifies; else the first candidate listed at all (so a refusal can say
+    /// it runs under WSL 1); else the name the setup imports.
+    /// </summary>
+    public static string PickWslDistro(IEnumerable<WslDistroInfo> distros)
+    {
+        ArgumentNullException.ThrowIfNull(distros);
+        var list = distros as IReadOnlyCollection<WslDistroInfo> ?? distros.ToList();
+        return QualifiedWslDistro(list)
+            ?? WslDistroCandidates.FirstOrDefault(name => list.Any(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase)))
+            ?? WslDistroName;
+    }
+
+    /// <summary>The route's pins for one processor: those made for it, and those that serve every processor.</summary>
+    public static IReadOnlyList<RoutePin> PinsFor(RouteDefinition route, SetupArch arch)
+    {
+        ArgumentNullException.ThrowIfNull(route);
+        return route.Pins.Where(p => p.Arch is null || p.Arch == arch).ToList();
+    }
+
+    /// <summary>
+    /// The pin a step card shows: the one carrying the step's licence, else the route's first, among the pins for the surveyed
+    /// processor (all pins when the processor is not known yet).
+    /// </summary>
+    public static RoutePin? PinForStep(RouteDefinition route, StepDefinition step, SetupArch? arch)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        var pins = arch is { } a ? PinsFor(route, a) : route.Pins;
+        return pins.FirstOrDefault(p => p.LicenseId == step.TermsId) ?? pins.FirstOrDefault();
+    }
 
     public const string Gpl3SummaryText =
         "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007. Copyright (C) 2007 Free Software Foundation, Inc. " +
@@ -96,11 +149,11 @@ public static class RouteCatalogue
 
     /// <summary>Pinned deterministic BLAKE3 hash of the canonical route catalogue (A8.5).</summary>
     public static string ExpectedManifestBlake3 { get; } =
-        "98b034bc0005e5bcf6ffcc4640935f222eeaa299be1de634d3c829b4e4111585";
+        "5e21670d9685636c9baaedfdf8210ec401dbfc7197c8f15b9aa8f494455a248a";
 
     /// <summary>Pinned deterministic SHA-256 hash of the canonical route catalogue (A8.5).</summary>
     public static string ExpectedManifestSha256 { get; } =
-        "3cce4333194f8060186d6ff21181cbc4877c4387f234cfae784134fefa4c7910";
+        "bc4136a42a5e535f7a96342eb327e8ce916b9413e5eeb4d6d5a12de4b4faaeb8";
 
     public static RouteDefinition GetRoute(string routeId) =>
         RouteMap.TryGetValue(routeId, out var route)
@@ -165,7 +218,7 @@ public static class RouteCatalogue
             {
                 sb.Append("PIN|").Append(p.Id).Append('|').Append(p.FileName).Append('|')
                   .Append(p.Url).Append('|').Append(p.SizeBytes.ToString(CultureInfo.InvariantCulture))
-                  .Append('|').Append(p.Sha256).Append('\n');
+                  .Append('|').Append(p.Sha256).Append('|').Append(p.Arch?.ToString() ?? "").Append('\n');
             }
             foreach (var s in r.Steps)
             {
@@ -194,15 +247,26 @@ public static class RouteCatalogue
             SmokeScalarName: "courant_mean",
             SmokeScalarReference: 0.222158,
             SmokeRelativeTolerance: 1e-3,
+            // The image and the package are picked by the surveyed processor (Ruling 339). Sources and hashes as opened on
+            // 2026-12-15 (docs/proof/distro-name/README.md): Canonical publishes the amd64 WSL image on releases.ubuntu.com and
+            // the arm64 one on cdimage.ubuntu.com, each in that folder's SHA256SUMS; the .deb hashes are the entries of OpenFOAM's
+            // signed noble Packages index per processor (arm64 also in docs/proof/wsl-preflight/2026-10-21-arm64-download.json).
             Pins:
             [
                 new("ubuntu-wsl-amd64", "ubuntu-24.04.5-wsl-amd64.wsl",
                     "https://releases.ubuntu.com/noble/ubuntu-24.04.5-wsl-amd64.wsl",
-                    388_975_696L, "bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e"),
+                    388_975_696L, "bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e", Arch: SetupArch.X64),
+                new("ubuntu-wsl-arm64", "ubuntu-24.04.5-wsl-arm64.wsl",
+                    "https://cdimage.ubuntu.com/releases/noble/release/ubuntu-24.04.5-wsl-arm64.wsl",
+                    388_300_496L, "74478b5024d9047397ba79d17c27f73caf85ada4988f88cffc2892d65e6a806b", Arch: SetupArch.Arm64),
                 new("openfoam2512-deb", "openfoam2512_2512.0-2_amd64.deb",
                     "https://dl.openfoam.com/repos/deb/dists/noble/main/binary-amd64/Packages",
                     68_264_976L, "c59e65ffd99c9143fd7c2594dc9776e9d7190124965efdb667e28677d93f3fed",
-                    "GPL-3.0", Gpl3SummaryText),
+                    "GPL-3.0", Gpl3SummaryText, SetupArch.X64),
+                new("openfoam2512-deb-arm64", "openfoam2512_2512.0-2_arm64.deb",
+                    "https://dl.openfoam.com/repos/deb/dists/noble/main/binary-arm64/Packages",
+                    61_532_936L, "f01ec4093ac66ad6afcb61ed0144e5ee3df2425a16ffea52f45c93f7c1e588a5",
+                    "GPL-3.0", Gpl3SummaryText, SetupArch.Arm64),
                 new("openfoam2512-gpg", "pubkey.gpg",
                     "https://dl.openfoam.com/pubkey.gpg",
                     0L, OpenFoamGpgFingerprint)
@@ -231,37 +295,38 @@ public static class RouteCatalogue
                     "Ubuntu is the Linux system that OpenFOAM's publishers build packages for.",
                     "Downloads the official Ubuntu 24.04 image from Canonical and verifies its SHA-256 hash.",
                     "about 2 min", "389 MB", false, false, true, "cache.clear", "wsl.base-verified",
-                    "GET https://releases.ubuntu.com/noble/ubuntu-24.04.5-wsl-amd64.wsl (sha256 bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e)",
+                    "GET the image for this PC's processor: https://releases.ubuntu.com/noble/ubuntu-24.04.5-wsl-amd64.wsl (x64) or " +
+                    "https://cdimage.ubuntu.com/releases/noble/release/ubuntu-24.04.5-wsl-arm64.wsl (ARM64), checked against its pinned sha256",
                     null, ["net.offline", "net.proxy-tls", "download.hash-mismatch", "disk.low"]),
                 new("wsl.base.import", StepKind.Place, "Create a private Linux for CFD Workbench",
                     "Keeps OpenFOAM separate from any other Linux or tools on your PC.",
                     "Creates the app-owned folder and imports Ubuntu into a private WSL 2 distribution.",
                     "about 1 min", "none", false, false, true, "wsl.unregister", "wsl.distro-imported",
-                    "wsl.exe --import cfdw-openfoam2512 %LOCALAPPDATA%\\CFD Workbench\\wsl\\cfdw-openfoam2512 ubuntu-24.04.5-wsl-amd64.wsl --version 2",
+                    $"wsl.exe --import {WslDistroName} %LOCALAPPDATA%\\CFD Workbench\\wsl\\{WslDistroName} ubuntu-24.04.5-wsl-amd64.wsl (x64) or ubuntu-24.04.5-wsl-arm64.wsl (ARM64) --version 2",
                     null, ["route.parent-missing", "wsl.import-failed", "disk.low"]),
                 new("of.repo", StepKind.Run, "Add OpenFOAM's package source",
                     "Points the private Linux to OpenFOAM's official signed package repository.",
                     "Writes the repository configuration and verified signing key, then refreshes the package index.",
                     "a few seconds", "none", false, false, false, null, "of.repo-ready",
-                    "write /etc/apt/sources.list.d/openfoam.list (key DC93C096174122E256DA24063386DD74948D208F); wsl.exe -d cfdw-openfoam2512 -u root -e /usr/bin/apt-get update",
+                    $"write /etc/apt/sources.list.d/openfoam.list (key {OpenFoamGpgFingerprint}); wsl.exe -d {WslDistroName} -u root -e /usr/bin/apt-get update",
                     null, ["route.parent-missing", "apt.unreachable", "net.proxy-tls"]),
                 new("of.install", StepKind.Run, "Install OpenFOAM",
                     "Installs the tested OpenFOAM v2512 runtime without extra compilers.",
                     "Downloads and installs the pinned OpenFOAM runtime packages and verifies the package hash.",
                     "about 3 min", "68 MB", false, false, true, "wsl.unregister", "of.installed",
-                    "wsl.exe -d cfdw-openfoam2512 -u root -e /usr/bin/env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get install -y --no-install-recommends openfoam2512=2512.0-2 openfoam2512-common=2512.0-2",
+                    $"wsl.exe -d {WslDistroName} -u root -e /usr/bin/env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get install -y --no-install-recommends openfoam2512=2512.0-2 openfoam2512-common=2512.0-2",
                     "GPL-3.0", ["apt.unreachable", "apt.version-gone", "download.hash-mismatch", "disk.low"]),
                 new("of.identify", StepKind.Run, "Start OpenFOAM once",
                     "Confirms OpenFOAM starts inside the private Linux and prints its build banner.",
                     "Starts OpenFOAM through CFD Workbench's clean launcher to read its build identifier.",
                     "a few seconds", "none", false, false, false, null, "of.identified",
-                    "wsl.exe -d cfdw-openfoam2512 -e /usr/bin/openfoam2512 foamVersion", null,
+                    $"wsl.exe -d {WslDistroName} -e /usr/bin/openfoam2512 foamVersion", null,
                     ["smoke.banner", "smoke.build-mismatch"]),
                 new("smoke.openfoam", StepKind.Smoke, "Test run",
                     "Proves OpenFOAM solves accurately on this PC with case code switched off.",
                     "Runs the bundled cavity test case inside a fresh app-owned folder and checks outputs, banner, and Courant number.",
                     "about 5 s", "none", false, false, false, null, "smoke.openfoam-passed",
-                    "wsl.exe -d cfdw-openfoam2512 -e /usr/bin/openfoam2512 blockMesh && icoFoam (allowSystemOperations 0, Disallowing banner, Courant mean 0.222158)",
+                    $"wsl.exe -d {WslDistroName} -e /usr/bin/openfoam2512 blockMesh && icoFoam (allowSystemOperations 0, Disallowing banner, Courant mean 0.222158)",
                     null, ["route.parent-missing", "smoke.banner", "smoke.build-mismatch", "smoke.scalar", "smoke.no-outputs", "smoke.timeout", "disk.low"])
             ],
             UndoStepIds: ["wsl.unregister", "cache.clear"],

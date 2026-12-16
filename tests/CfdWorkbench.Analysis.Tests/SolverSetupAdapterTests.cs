@@ -181,14 +181,14 @@ internal static class SolverSetupAdapterTests
         try
         {
             // 1. Parent absent -> adapter creates parent, verifies writable, THEN calls wsl.exe --import.
-            string missingParentDest = Path.Combine(root, "new-parent", "wsl", "cfdw-openfoam2512");
+            string missingParentDest = Path.Combine(root, "new-parent", "wsl", RouteCatalogue.WslDistroName);
             string imageFile = Path.Combine(root, "ubuntu.wsl");
             Directory.CreateDirectory(root);
             File.WriteAllText(imageFile, "stub-image");
 
             var fakeRunner = new SolverLauncherSecurityTests.FakeProcessRunner(0, "Import complete", "");
             var ok = WindowsSetupAdapters.RunWslImportStepAsync(
-                "cfdw-openfoam2512", missingParentDest, imageFile, fakeRunner, CancellationToken.None)
+                RouteCatalogue.WslDistroName, missingParentDest, imageFile, fakeRunner, CancellationToken.None)
                 .GetAwaiter().GetResult();
             Equal(true, ok.Succeeded);
             Equal(true, Directory.Exists(Path.GetDirectoryName(missingParentDest)!));
@@ -201,11 +201,11 @@ internal static class SolverSetupAdapterTests
             // with route.parent-missing and NEVER invokes wsl.exe (CallCount == 0)!
             string blockingFile = Path.Combine(root, "not-a-directory");
             File.WriteAllText(blockingFile, "blocker");
-            string impossibleDest = Path.Combine(blockingFile, "wsl", "cfdw-openfoam2512");
+            string impossibleDest = Path.Combine(blockingFile, "wsl", RouteCatalogue.WslDistroName);
 
             var neverCalledRunner = new SolverLauncherSecurityTests.FakeProcessRunner(0, "", "");
             var refused = WindowsSetupAdapters.RunWslImportStepAsync(
-                "cfdw-openfoam2512", impossibleDest, imageFile, neverCalledRunner, CancellationToken.None)
+                RouteCatalogue.WslDistroName, impossibleDest, imageFile, neverCalledRunner, CancellationToken.None)
                 .GetAwaiter().GetResult();
             Equal(false, refused.Succeeded);
             Equal("route.parent-missing", refused.CauseCode);

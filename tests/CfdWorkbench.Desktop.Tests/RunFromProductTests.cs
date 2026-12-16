@@ -1063,7 +1063,9 @@ public static class RunFromProductTests
     internal static int SolverProcesses()
     {
         var start = new System.Diagnostics.ProcessStartInfo("wsl.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
-        foreach (string a in new[] { "-d", LocalCfdRunSubstrate.DefaultDistro, "-u", "root", "-e", "/usr/bin/ps", "-eo", "comm" }) start.ArgumentList.Add(a);
+        // The distro the product's run picks on this computer (Ruling 339), read from Solver setup's store without changing it.
+        string distro = CfdSubstrateQualification.SetupDistro(new CfdWorkbench.Analysis.SolverSetup.SetupFactStore());
+        foreach (string a in new[] { "-d", distro, "-u", "root", "-e", "/usr/bin/ps", "-eo", "comm" }) start.ArgumentList.Add(a);
         using var ps = System.Diagnostics.Process.Start(start)!;
         string text = ps.StandardOutput.ReadToEnd();
         ps.WaitForExit();

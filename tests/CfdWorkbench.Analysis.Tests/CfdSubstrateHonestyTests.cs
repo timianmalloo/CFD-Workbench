@@ -22,7 +22,11 @@ internal static class CfdSubstrateHonestyTests
 {
     // "Face interpolation weight : minimum: 0.036274011" in checkMesh-wing-snappy-v2512.log.
     private const double FixtureFaceWeight = 0.036274011;
-    private const string Distro = "cfdw-openfoam2512-arm64";
+    /// <summary>Stubbed runs: the name the setup imports. Live checks use <see cref="LiveDistro"/>.</summary>
+    private const string Distro = RouteCatalogue.WslDistroName;
+
+    /// <summary>The distro the product's run picks on this computer (Ruling 339): -arm64 on the developer laptop.</summary>
+    private static string LiveDistro => CfdSubstrateQualification.SetupDistro(new SetupFactStore());
 
     internal static void Run()
     {
@@ -39,7 +43,7 @@ internal static class CfdSubstrateHonestyTests
         Check("CfdRunRecord_Section2D_NamesTheSection_3DRecordHasNoSectionKey", RecordNamesSection);
         Check("CfdSubstrate_PeakRss_ReadInsideDistro_NotRecordedWhenAbsent", PeakRssInsideDistro);
         Check("CfdSubstrate_RefusesNonOpenFoamBackend_TypedCode", RefusesNonOpenFoamBackend);
-        Check("CfdSubstrate_DefaultDistro_IsQualifiedArm64", DefaultDistroIsQualified);
+        Check("CfdSubstrate_UnnamedDistro_IsTheNameTheSetupImports", UnnamedDistroIsTheSetupName);
 
         bool live = OperatingSystem.IsWindows() &&
             string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_SMOKE"), "1", StringComparison.Ordinal);
@@ -188,7 +192,7 @@ internal static class CfdSubstrateHonestyTests
         finally { DeleteRoot(root); }
     }
 
-    private static void DefaultDistroIsQualified()
+    private static void UnnamedDistroIsTheSetupName()
     {
         string root = NewRoot("distro");
         try
@@ -201,7 +205,7 @@ internal static class CfdSubstrateHonestyTests
             substrate.ExecuteStepAsync(new SubstrateStepRequest("k-d", caseDir, Path.Combine(caseDir, ".home"), CfdBackendKind.OpenFoamEsi,
                 SubstrateStepKind.Solve), CancellationToken.None).GetAwaiter().GetResult();
             var args = seen[^1].Arguments.ToList();
-            Equal(Distro, args[args.IndexOf("-d") + 1], "default distro");
+            Equal(RouteCatalogue.WslDistroName, args[args.IndexOf("-d") + 1], "an unnamed distro is the one the setup imports");
         }
         finally { DeleteRoot(root); }
     }
@@ -212,7 +216,7 @@ internal static class CfdSubstrateHonestyTests
         var planted = new List<Process>();
         try
         {
-            var substrate = new LocalCfdRunSubstrate(root, hostOs: SetupOs.Windows, activationPathOrDistro: Distro);
+            var substrate = new LocalCfdRunSubstrate(root, hostOs: SetupOs.Windows, activationPathOrDistro: LiveDistro);
 
             // 1. A process that ignores SIGTERM: the orphan scan finds it, and cancel must escalate to SIGKILL.
             string stubborn = "cfdwlive" + Guid.NewGuid().ToString("N")[..12];
@@ -251,7 +255,7 @@ internal static class CfdSubstrateHonestyTests
             using var session = CfdRunPipelineTests.OpenDefault();
             // A coarse mesh: the point is a real simpleFoam process to cancel, not a good mesh.
             var model = CfdRunPipelineTests.BuildSampleModel(session) with { Mesh = new MeshSettings(SurfaceLayers: 1, RefinementLevel: 2), MaxIterations = 5000 };
-            var substrate = new LocalCfdRunSubstrate(root, hostOs: SetupOs.Windows, activationPathOrDistro: Distro);
+            var substrate = new LocalCfdRunSubstrate(root, hostOs: SetupOs.Windows, activationPathOrDistro: LiveDistro);
             var stage = substrate.StageCaseAsync(model, OpenFoamCaseEmitter.EmitCaseFiles(model), CancellationToken.None).GetAwaiter().GetResult();
             var snapshot = session.Snapshot();
             byte[] stl = StlExport.Build(snapshot.Source, "foil", 1, StlScope.Half, StlExport.DraftMm).Bytes;
@@ -288,7 +292,7 @@ internal static class CfdSubstrateHonestyTests
     internal static List<string> ObservePids(string runKey)
     {
         var psi = new ProcessStartInfo("wsl.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (string a in new[] { "-d", Distro, "-u", "root", "-e", "ps", "-eo", "pid,args" }) psi.ArgumentList.Add(a);
+        foreach (string a in new[] { "-d", LiveDistro, "-u", "root", "-e", "ps", "-eo", "pid,args" }) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi)!;
         string text = p.StandardOutput.ReadToEnd();
         p.WaitForExit(15_000);
@@ -299,7 +303,7 @@ internal static class CfdSubstrateHonestyTests
     {
         string body = ignoreTerm ? "trap '' TERM; while :; do sleep 1; done" : "while :; do sleep 1; done";
         var psi = new ProcessStartInfo("wsl.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (string a in new[] { "-d", Distro, "-u", "root", "-e", "/bin/sh", "-c", body, runKey }) psi.ArgumentList.Add(a);
+        foreach (string a in new[] { "-d", LiveDistro, "-u", "root", "-e", "/bin/sh", "-c", body, runKey }) psi.ArgumentList.Add(a);
         return Process.Start(psi)!;
     }
 

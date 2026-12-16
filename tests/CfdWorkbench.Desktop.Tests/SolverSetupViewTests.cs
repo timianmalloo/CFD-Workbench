@@ -214,12 +214,12 @@ public static class SolverSetupViewTests
                     const string idHash = "verified-pin-hash-2512";
                     readyService.RecordBackendCheck(new BackendCheckFact(
                         "chk-id", DateTimeOffset.UtcNow.AddSeconds(-6), RouteCatalogue.WinWslOpenFoamId,
-                        "OpenFOAM", "v2512", "wsl://cfdw-openfoam2512", idHash, true,
+                        "OpenFOAM", "v2512", "wsl://" + RouteCatalogue.WslDistroName, idHash, true,
                         BackendCheckKind.Identify, true, "_bd2b6720-20260127", "Disallowing",
                         null, null, null, true, 500, null));
                     readyService.RecordBackendCheck(new BackendCheckFact(
                         "chk-smoke", DateTimeOffset.UtcNow, RouteCatalogue.WinWslOpenFoamId,
-                        "OpenFOAM", "v2512", "wsl://cfdw-openfoam2512", idHash, true,
+                        "OpenFOAM", "v2512", "wsl://" + RouteCatalogue.WslDistroName, idHash, true,
                         BackendCheckKind.Smoke, true, "_bd2b6720-20260127", "Disallowing",
                         "courant_mean", 0.222158, 1e-3, true, 4800, null));
                     view.BindService(readyService, sessionId: "sess-ready");

@@ -255,9 +255,9 @@ internal static class CfdRunRetentionTests
             string runsRoot = Path.Combine(root, "runs");
             var runs = Enumerable.Range(1, 5).Select(d => Make(runsRoot, Name(d))).ToArray();
             var store = new SetupFactStore(Path.Combine(root, "setup"));
-            store.Append(SetupFactEnvelope.ForSurvey(CfdSubstrateFactoryTests.Survey(true, new WslDistroInfo("cfdw-openfoam2512-arm64", "Stopped", 2, false))));
+            store.Append(SetupFactEnvelope.ForSurvey(CfdSubstrateFactoryTests.Survey(true, new WslDistroInfo(RouteCatalogue.WslDistroName, "Stopped", 2, false))));
             var clock = new FixedClock(Later);
-            var factory = new LocalCfdRunSubstrateFactory(store, runsRoot, "cfdw-openfoam2512-arm64", clock, new CfdRetentionPolicy(CapBytes: 0));
+            var factory = new LocalCfdRunSubstrateFactory(store, runsRoot, RouteCatalogue.WslDistroName, clock, new CfdRetentionPolicy(CapBytes: 0));
             var choice = factory.Create();
             Equal(true, choice.Qualified, "qualified");
             Equal(true, Trimmed(runs[0]) && Trimmed(runs[1]) && runs.Skip(2).All(Whole), "starting a run trimmed the injected root");
@@ -280,8 +280,8 @@ internal static class CfdRunRetentionTests
             string runsRoot = Path.Combine(root, "runs");
             for (int d = 1; d <= 5; d++) Make(runsRoot, Name(d));
             var store = new SetupFactStore(Path.Combine(root, "setup"));
-            store.Append(SetupFactEnvelope.ForSurvey(CfdSubstrateFactoryTests.Survey(true, new WslDistroInfo("cfdw-openfoam2512-arm64", "Stopped", 2, false))));
-            var factory = new LocalCfdRunSubstrateFactory(store, runsRoot, "cfdw-openfoam2512-arm64", new FixedClock(Later), new CfdRetentionPolicy(CapBytes: 0));
+            store.Append(SetupFactEnvelope.ForSurvey(CfdSubstrateFactoryTests.Survey(true, new WslDistroInfo(RouteCatalogue.WslDistroName, "Stopped", 2, false))));
+            var factory = new LocalCfdRunSubstrateFactory(store, runsRoot, RouteCatalogue.WslDistroName, new FixedClock(Later), new CfdRetentionPolicy(CapBytes: 0));
             string[] Notes() => Directory.GetFiles(runsRoot, "*-" + LocalCfdRunSubstrateFactory.RetentionNoteFile);
             int foldersBefore = Directory.GetDirectories(runsRoot).Length;
 

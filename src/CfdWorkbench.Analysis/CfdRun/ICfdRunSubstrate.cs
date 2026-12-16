@@ -112,9 +112,6 @@ public interface ICfdRunSubstrate
 /// </summary>
 public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
 {
-    /// <summary>The qualified distro (Ruling 310 D6, docs/proof/wsl-area5-build).</summary>
-    public const string DefaultDistro = RouteCatalogue.DefaultWslDistroName;
-
     private readonly SolverLauncher launcher;
     private readonly IProcessRunner processRunner;
     private readonly SetupOs hostOs;
@@ -132,7 +129,8 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         this.processRunner = processRunner ?? new SystemProcessRunner();
         launcher = new SolverLauncher(appDataRoot, this.processRunner);
         this.hostOs = hostOs ?? (OperatingSystem.IsWindows() ? SetupOs.Windows : SetupOs.Other);
-        this.activationPathOrDistro = activationPathOrDistro ?? DefaultDistro;
+        // A caller on a real host names the distro it resolved (the factory, cfd-run); unnamed, it is the one the setup imports.
+        this.activationPathOrDistro = activationPathOrDistro ?? RouteCatalogue.WslDistroName;
     }
 
     public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct) =>
