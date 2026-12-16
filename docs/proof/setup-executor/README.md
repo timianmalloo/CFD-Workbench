@@ -86,4 +86,32 @@ All run over stub actions or a stub computer; none can reach WSL, the network or
 ## Live run
 
 `live-executor-proof.sh [scratch-name] [identify-distro]` reproduces it. With an identify-distro it also runs the read-only
-package check against that distro (Ruling 346 D4). Results are filled in below after the run in the coordinator's lease window.
+package check against that distro (Ruling 346 D4).
+
+**Run 2026-12-16, 10:01-10:02 UTC, this ARM64 laptop, in the coordinator's lease window** (receipt:
+`2026-12-16-arm64.json`). `bash docs/proof/setup-executor/live-executor-proof.sh cfdw-setupproof-t9 cfdw-openfoam2512-arm64`;
+both checks PASS. The run took 45.2 s and ended `Ready`.
+
+| Step | Outcome | Time | Bytes |
+|---|---|---|---|
+| `survey.win` | Succeeded | 0.2 s | 0 |
+| `wsl.enable` | Skipped (WSL 2 on) | 0 | 0 |
+| `os.restart` | Skipped | 0 | 0 |
+| `wsl.base.download` | Succeeded | 7.3 s | 388,300,496 |
+| `wsl.base.import` | Succeeded, with the image held open (FileShare.Read) through the import | 9.4 s | 0 |
+| `of.repo` | Succeeded (one key, fingerprint and keyring SHA-256 matched) | 14.7 s | 41,601,691 |
+| `of.install` | Succeeded | 11.2 s | 71,700,000 |
+| `of.identify` | Succeeded | 0.5 s | 0 |
+| `smoke.openfoam` | Succeeded; the cached image was then deleted | 1.8 s | 0 |
+| `wsl.unregister` (Remove) | Succeeded: removed `cfdw-setupproof-t9` | 1.5 s | 0 |
+| `cache.clear` (Remove) | Skipped: nothing left to remove | 0 | 0 |
+
+- The scratch distro qualified by the product's own check (`CfdSubstrateQualification.Qualify`: qualified). With it present,
+  runs still picked `cfdw-openfoam2512-arm64`.
+- The scratch packages match the pins (`packageCheckOfScratch`: installed, index SHA-256 `f01ec409...88a5`, common matches).
+- After Remove, the distros are `Ubuntu-24.04` and `cfdw-openfoam2512-arm64`, as before; `cfdw-setupproof-t9` is gone.
+- Read-only package check of the hand-installed `cfdw-openfoam2512-arm64` (Ruling 346 D4): installed `2512.0-2`, index
+  Architecture `arm64`, SHA-256 `f01ec4093ac66ad6afcb61ed0144e5ee3df2425a16ffea52f45c93f7c1e588a5`; openfoam2512 and
+  openfoam2512-common both match the pins. Only the three read-only root commands ran there.
+
+Not verified on x64 or on a computer without WSL.
