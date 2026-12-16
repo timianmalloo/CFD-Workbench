@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T10:04:15Z",
+  "generated": "2026-12-16T10:34:28Z",
   "audit": [
     {
       "actor": null,
@@ -52835,6 +52835,33 @@ window.AUDIT_DATA = {
       "tags": [],
       "tier": "T2",
       "tool": null
+    },
+    {
+      "id": "al-01M9Z6NWR8HQ9TWF1PA4835EJ5",
+      "shortname": "join-e2e-t8-setup-refusals",
+      "datetime": "2026-12-16T10:34:27Z",
+      "session": "claude-e2e-coordinator",
+      "prompt": "the join of e2e/t8-setup-refusals into main",
+      "summary": "T8: one speed-over-viscosity limit (1.29909e7 per m) refused at Studio setup and confirm, the Run area and cfd-run run; cfd-run --beyond-checked-limit override labelled; runs folder with a quote or non-space white space refused by name from OpenFOAM fileName::valid; non-ASCII admitted (live Zoë start); RealSolverGuard in the Analysis and Cli harnesses recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A run the mesh cannot pass, or a folder OpenFOAM cannot name, is refused before anything is staged on every surface",
+      "done_when": "Checks red first and green; ruled cases from the table; live non-ASCII start; full suite green at the join",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-16T10:19:50Z",
+      "duration_seconds": 877.0
     }
   ],
   "changes": [
