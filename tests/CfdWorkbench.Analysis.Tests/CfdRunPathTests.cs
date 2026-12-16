@@ -166,6 +166,14 @@ internal static class CfdRunPathTests
                 int interval = int.Parse(System.Text.RegularExpressions.Regex.Match(dict, @"writeInterval\s+(\d+);").Groups[1].Value, CultureInfo.InvariantCulture);
                 Equal(0, cap % interval, $"a cap of {cap} is a write time (interval {interval})");
             }
+
+            // The product's default caps keep the interval they had (Math.Max(50, cap / 4)), so a default run's controlDict is unchanged.
+            foreach (int cap in new[] { 2000, 2500, 3000, 6000 })
+            {
+                string dict = OpenFoamCaseEmitter.EmitCaseFiles(model with { MaxIterations = cap })["system/controlDict"];
+                int interval = int.Parse(Regex.Match(dict, @"writeInterval\s+(\d+);").Groups[1].Value, CultureInfo.InvariantCulture);
+                Equal(Math.Max(50, cap / 4), interval, $"the interval of the default cap {cap} is unchanged");
+            }
         }
         finally { DeleteRoot(root); }
     }
