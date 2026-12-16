@@ -271,4 +271,17 @@ public static class StudioCopy
 
     /// <summary>The stream line of a revise: the answer being revised.</summary>
     public static string ReviseCommand(string answered) => "Revise: " + answered; // COPY-1352
+
+    /// <summary>What the plotted values leave out (Ruling 350 A c; docs/notes/decision-studio-plotted-values-scope.md).</summary>
+    public const string PlottedScope = "The live run curves (residuals, lift and drag by iteration) are not in this table."; // COPY-1357
+
+    /// <summary>The side pane's chart selector (Ruling 350 B): one chart at a time.</summary>
+    public const string SidePaneRunCurves = "Run curves"; // COPY-1358
+
+    public const string SidePaneSpeedCurve = "Speed curve"; // COPY-1359
+
+    public const string SidePanePressure = "Pressure at the slice"; // COPY-1360
+
+    /// <summary>The speed curve's empty note: no sweep has drawn one yet.</summary>
+    public const string SpeedCurveNone = "No speed curve yet. A sweep draws lift over drag by speed here: /solve sweep."; // COPY-1361
 }

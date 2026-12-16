@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T20:51:35Z",
+  "generated": "2026-12-16T23:30:48Z",
   "audit": [
     {
       "actor": null,
@@ -53246,6 +53246,38 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-16T20:36:52Z",
       "duration_seconds": 883.0
+    },
+    {
+      "id": "al-01MA0K3D2GR6N0FTM98PAZBKYP",
+      "shortname": "w2sb-ruling350",
+      "datetime": "2026-12-16T23:30:48Z",
+      "session": "w2sb-studio",
+      "prompt": "Ruling 350 follow-on for W2-S S-b: compare matched by speed, water and stated trim with a 0.5 % load flag; P1 never met by a flag the designer did not give; a decision note on live curves not in Plotted values; the side pane shows one chart at a time with a selector, a designer's pick never overridden by arriving data",
+      "summary": "Red: StudioCompare_MatchedBySpeedWaterAndStatedTrim (R2), StudioGates_P1 (R1), StudioSidePane_OneChartAtATime (R3), StudioSidePane_DesignerPick (R4) all FAIL. Green: Core 1195/0/3, Analysis 545/0/9, Cli 84/0/2, --studio-desktop 52/0/1 (one label-fit measure fixed and rerun), --controller-shell 162/0/1; check-docs exit 0. Commits 99c96435 4ccbd5b8 6c54eb79. Known gap: a held-load single /solve shows 'different angle' until its trim is on the run record (Core seam not taken).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Code and red-first checks for Ruling 350 A a, A b, A c and B; red then green in the machine window",
+      "done_when": "each new check seen FAIL under its mutation; green on a no-incremental build; check-docs passes; committed on w2/sb-studio; lease removed",
+      "tier": "T2",
+      "fan_out": 0,
+      "signals": {
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-16T23:06:42Z",
+      "duration_seconds": 1446.0,
+      "git": {
+        "sha": "6c54eb798efbd9792ab1b252e0f503b8cdec2ed4",
+        "short": "6c54eb798",
+        "branch": "w2/sb-studio",
+        "pushed": null
+      }
     }
   ],
   "changes": [

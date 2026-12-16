@@ -1478,6 +1478,15 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-1350 | {0}: {1} and {2} — proposed — W2-S S-b, 2026-12-16 (item 16: a plot's heading in Plotted values: its title and its axes; `StudioCopy.PlottedHead`) |
 | COPY-1351 | No plot is shown, so there are no plotted values. — proposed — W2-S S-b, 2026-12-16 (item 16: Plotted values when no plot is shown; `StudioCopy.NoPlotShown`) |
 | COPY-1352 | Revise: {0} — proposed — W2-S S-b, 2026-12-16 (item 30: the stream line of a revise, naming the answer revised; `StudioCopy.ReviseCommand`) |
+| COPY-1353 | different angle — proposed — W2-S S-b, 2026-12-16 (Ruling 350 A a: a compare gap where the other revision ran that speed and water only at another fixed angle; `StudioCompareCopy.GapDifferentAngle`) |
+| COPY-1354 | not compared: {label} lift is {±0.0} % off the load[ and …], more than {0.5} % — proposed — W2-S S-b, 2026-12-16 (Ruling 350 A a: a held-load pair flagged when a run's 3D lift misses its load by more than the provisional 0.5 %; `StudioCompareCopy.LoadMissed`) |
+| COPY-1355 | at {0.00}° — proposed — W2-S S-b, 2026-12-16 (Ruling 350 A a: a compared point's fixed-angle trim; `StudioCompareCopy.TrimAngle`) |
+| COPY-1356 | holding {0.#} kg — proposed — W2-S S-b, 2026-12-16 (Ruling 350 A a: a compared point's held-load trim; `StudioCompareCopy.TrimHeld`) |
+| COPY-1357 | The live run curves (residuals, lift and drag by iteration) are not in this table. — proposed — W2-S S-b, 2026-12-16 (Ruling 350 A c: what Plotted values leaves out; docs/notes/decision-studio-plotted-values-scope.md; `StudioCopy.PlottedScope`) |
+| COPY-1358 | Run curves — proposed — W2-S S-b, 2026-12-16 (Ruling 350 B: the side pane's selector, first option; `StudioCopy.SidePaneRunCurves`) |
+| COPY-1359 | Speed curve — proposed — W2-S S-b, 2026-12-16 (Ruling 350 B: the side pane's selector, second option; `StudioCopy.SidePaneSpeedCurve`) |
+| COPY-1360 | Pressure at the slice — proposed — W2-S S-b, 2026-12-16 (Ruling 350 B: the side pane's selector, third option; `StudioCopy.SidePanePressure`) |
+| COPY-1361 | No speed curve yet. A sweep draws lift over drag by speed here: /solve sweep. — proposed — W2-S S-b, 2026-12-16 (Ruling 350 B: the speed curve's empty note; `StudioCopy.SpeedCurveNone`) |
 
 <!-- COPY-440 to COPY-457 are the ids Ruling 160 reserved for the Windows save-picker dialogs (`docs/mockups/w2-save-picker.md`). W-2 B2 built S2 (440, 442, 445), S3 (441, 443, 445; Ruling 253), the fail-closed dialog (454, 457) and the silent default folder `%USERPROFILE%\CFD Workbench`; 444, 446 to 449 and 455 stay reserved for the Clear unfinished save flow (Ruling 253); 450 to 453 and 456 are the picker-status lines, which are not built. Ruling 253 W2-Q2 adds a Windows save-refusal sentence later, on the next free id after the A3 build; COPY-31W is known to be false on Windows until then. -->
 

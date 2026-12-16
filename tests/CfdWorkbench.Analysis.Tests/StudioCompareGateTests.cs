@@ -16,6 +16,7 @@ internal static class StudioCompareGateTests
     {
         check("StudioCompare_ConvergedRunsOnly_EveryOtherPointAGapWithItsReason", CompareConvergedOnly);
         check("StudioCompare_BothRevisionsOnOneChart_GapsNeverDrawn_NoneConvergedSaysWhy", CompareChart);
+        check("StudioCompare_MatchedBySpeedWaterAndStatedTrim_DifferentAngleIsAGap_HeldLoadOffItsLoadIsFlagged", CompareByTrim);
         check("StudioTableTwin_RowsInPlotOrder_ParityCatchesMissingExtraReorderedAndRounding", TwinParity);
         check("StudioGates_P1_MetOnlyWithEveryTensionResolvedOrFlagged", P1Tensions);
         check("StudioGates_P2_MetOnlyAfterSizingOnCertifiedGeometry", P2Sizing);
@@ -46,7 +47,7 @@ internal static class StudioCompareGateTests
 
     /// <summary>A wing run of <paramref name="hash"/> at <paramref name="knots"/>, ended in <paramref name="end"/>, with these window means.</summary>
     private static StoredCfdRun Run(string hash, double knots, CfdRunState end, double cl = 0.5, double cd = 0.02, bool intact = true,
-        double alpha = 2.0, double waterC = 15, bool section = false)
+        double alpha = 2.0, double waterC = 15, bool section = false, string? runKey = null)
     {
         var t = DateTimeOffset.UnixEpoch;
         string id = Guid.NewGuid().ToString("D");
@@ -60,7 +61,7 @@ internal static class StudioCompareGateTests
         };
         foreach (var state in path) events = CfdRunStateMachine.AppendEvent(events, state, t);
         bool met = end == CfdRunState.Completed;
-        var run = new CfdRunRecord(id, null, null, 0, new string('k', 64), "", "h", null, CfdCaseModels.OpenFoamPin,
+        var run = new CfdRunRecord(id, null, null, 0, runKey ?? new string('k', 64), "", "h", null, CfdCaseModels.OpenFoamPin,
             new RunInputs("a", hash, [], "e", "rule-a/1"), WaterTable.At(waterC, OperatingPoints.SaltSalinityGPerKg),
             OperatingPoints.Custom(knots * DisciplinePresets.KnotsToMps, alpha, 0.5), new RunReference(0.00144, 0.012, 0.12, "o", "x"), PassedGate,
             new ResidualSummary(1e-5, cl, cd, 0, 1e-4, 1e-6, 1e-3, 2e-4, 200, 0, false, met), new CfdRunResources(null, 1, 0, null, null), null, events,
@@ -75,11 +76,11 @@ internal static class StudioCompareGateTests
     private static void CompareConvergedOnly()
     {
         var ledger = Ledger(
-            Run(HashA, 12, CfdRunState.Completed, cl: 0.512, cd: 0.0185, alpha: 2.1),
+            Run(HashA, 12, CfdRunState.Completed, cl: 0.512, cd: 0.0185),
             Run(HashA, 12, CfdRunState.Failed),                                   // a later run without a result does not hide the converged one
             Run(HashA, 16, CfdRunState.CompletedResidualNotMet, cl: 0.4, cd: 0.02),
             Run(HashA, 20, CfdRunState.Completed, intact: false),
-            Run(HashB, 12, CfdRunState.Completed, cl: 0.498, cd: 0.0172, alpha: 2.4),
+            Run(HashB, 12, CfdRunState.Completed, cl: 0.498, cd: 0.0172),
             Run(HashB, 16, CfdRunState.Failed),
             Run(HashB, 20, CfdRunState.Solving),
             Run(HashB, 24, CfdRunState.Completed, section: true),                 // a 2D section run is not a wing result
@@ -88,8 +89,8 @@ internal static class StudioCompareGateTests
         Equal("12,16,20", string.Join(",", cmp.Points.Select(p => p.SpeedKnots)), "the points, by speed, from both revisions' wing runs only");
 
         var at12 = cmp.Points[0];
-        Must(at12.A is { Gap: null, Cl: 0.512, Cd: 0.0185, AlphaDeg: 2.1 } && at12.B is { Gap: null, Cl: 0.498, Cd: 0.0172, AlphaDeg: 2.4 },
-            $"both converged at 12 kn, each at its own angle: {at12}");
+        Must(at12.A is { Gap: null, Cl: 0.512, Cd: 0.0185, AlphaDeg: 2.0 } && at12.B is { Gap: null, Cl: 0.498, Cd: 0.0172, AlphaDeg: 2.0 },
+            $"both converged at 12 kn at the same angle: {at12}");
         Must(Math.Abs(at12.A.LiftOverDrag!.Value - 0.512 / 0.0185) < 1e-12, "L/D is the run's mean Cl over its mean Cd");
 
         Equal(StudioStudyCopy.GapNotConverged, cmp.Points[1].A.Gap, "r1 at 16 kn completed without meeting its criterion");
@@ -133,6 +134,58 @@ internal static class StudioCompareGateTests
         Must(!none.AnyConverged, "nothing converged");
         Equal(StudioCompareCopy.NoConverged("r1", "r2"), none.Chart().UnavailableReason, "the chart says why it draws nothing");
         Equal(0, StudioRevisionCompare.Of(Ledger(), "r1", HashA, "r2", HashB).Points.Count, "no runs, no points");
+    }
+
+    /// <summary>Ruling 350 A a: a pair is one speed, one water and one stated trim (same kind, same value).</summary>
+    private static void CompareByTrim()
+    {
+        // Fixed angles: the same speed and water at another angle is a gap, "different angle", never a compared pair.
+        var fixedAngles = StudioRevisionCompare.Of(Ledger(Run(HashA, 12, CfdRunState.Completed, alpha: 2.0), Run(HashB, 12, CfdRunState.Completed, alpha: 3.0)),
+            "r1", HashA, "r2", HashB);
+        Equal("at 2.00°|at 3.00°", string.Join("|", fixedAngles.Points.Select(p => p.Trim.Label)), "two angles are two points");
+        Must(fixedAngles.Points[0] is { A.Gap: null, B.Gap: StudioCompareCopy.GapDifferentAngle }
+            && fixedAngles.Points[1] is { A.Gap: StudioCompareCopy.GapDifferentAngle, B.Gap: null },
+            "each revision's angle the other did not run is a gap with that reason: " + string.Join(" | ", fixedAngles.Points));
+        Must(fixedAngles.Points.All(p => p.A.Gap is not null || p.B.Gap is not null), "no point holds both revisions at two angles");
+
+        // Held loads: compared at the equal load, each revision at its own angle; the load comes from the studies by run key.
+        var a = Run(HashA, 20, CfdRunState.Completed, cl: 0.5, cd: 0.02, alpha: 2.6, runKey: new string('p', 64));
+        double load = StudioRevisionCompare.WingLiftN(a.Run, 0.5);
+        StoredCfdRun B(double clRatio) => Run(HashB, 20, CfdRunState.Completed, cl: 0.5 * clRatio, cd: 0.021, alpha: 3.1, runKey: new string('q', 64));
+        var studies = new[] { Study(HashA, 'p', load), Study(HashB, 'q', load) };
+        var held = StudioRevisionCompare.Of(Ledger(a, B(1.002)), "r1", HashA, "r2", HashB, StudioStatedTrim.FromStudies(studies));
+        var point = held.Points.Single();
+        Must(point is { Trim.HeldLoad: true, Flag: null, A: { Gap: null, AlphaDeg: 2.6 }, B: { Gap: null, AlphaDeg: 3.1 } },
+            $"one pair at the equal load, each revision's angle beside its numbers: {point}");
+        Must(point.Label.Contains(StudioCompareCopy.TrimHeld(load / GoalStateVersion.StandardGravity), StringComparison.Ordinal), "the point names the load: " + point.Label);
+        Equal(2, held.Chart().Series.Sum(s => s.PrimarySegments.Count), "both revisions are drawn at the held load");
+
+        // A run whose 3D lift is more than 0.5 % off its load flags the pair: no line, the reason in place of its values.
+        var off = B(1.01);
+        var missed = StudioRevisionCompare.Of(Ledger(a, off), "r1", HashA, "r2", HashB, StudioStatedTrim.FromStudies(studies));
+        var flagged = missed.Points.Single();
+        double stated = StudioStatedTrim.Load(load).Value;
+        Equal<string?>(StudioCompareCopy.LoadMissed([("r2", 100 * (StudioRevisionCompare.WingLiftN(off.Run, off.Run.ResidualSummary!.ClWindowMean) - stated) / stated)]), flagged.Flag,
+            "the pair is flagged, naming only the run off its load");
+        var chart = missed.Chart();
+        Must(chart.Series.All(s => s.PrimarySegments.Count == 0 && s.Gaps.Single().Reason == flagged.Flag), "a flagged pair is never drawn as compared");
+        Must(!missed.AnyConverged, "a flagged pair is not a compared result");
+
+        // Without a study, a run states its own angle: two held-load runs at different angles are not paired by guess.
+        var unstated = StudioRevisionCompare.Of(Ledger(a, B(1.0)), "r1", HashA, "r2", HashB);
+        Equal(2, unstated.Points.Count, "no study, no load: each run is its own fixed angle");
+    }
+
+    /// <summary>A study of <paramref name="hash"/> with one held-load case at 20 kn whose run key is <paramref name="key"/> repeated.</summary>
+    private static StudioStudyRecord Study(string hash, char key, double loadN)
+    {
+        var c = new SweepCase(0, "", "20 kn", 20 * DisciplinePresets.KnotsToMps, 0.45, DisciplinePresets.RootLeadingEdgeDatum,
+            DisciplinePresets.StandardAtmospherePa, null, loadN);
+        var solved = new SolvedAlphaRecord(2.6, 2.0, 3.0, 2, 3, "lattice secant");
+        var definition = new StudioStudyDefinition(StudioStudyDefinition.CurrentSchema, Guid.NewGuid().ToString("D"), DateTimeOffset.UnixEpoch,
+            StudioStudyDefinition.SpeedSweep, new SweepDesignRef(Guid.NewGuid().ToString("D"), hash), WaterTable.At(15, OperatingPoints.SaltSalinityGPerKg),
+            0.4, [], false, false, [new StudioStudyCase(c, solved, new string(key, 64))]);
+        return new StudioStudyRecord(definition, []);
     }
 
     // ---------------------------------------------------------------- item 16
@@ -205,8 +258,10 @@ internal static class StudioCompareGateTests
         Equal(StudioProofStatus.Clarifying, status, "an open tension keeps P1 from being met");
         Equal(StudioGateCopy.P1TensionOpen("stiffness"), summary, "and names it");
 
-        var flagged = Brief(ThinWoven.Replace("OPEN", "  open_questions { stiffness_tension: \"Keep the woven laminate\" @skipped; }"));
-        Equal((StudioProofStatus.Met, StudioGateCopy.P1MetFlagged(1)), StudioGateRules.P1(flagged), "a tension kept as flagged meets P1 and says so");
+        // Ruling 350 A b: no grill question offers the stiffness flag, so a skip written into the brief is not the designer's and P1 stays unmet.
+        var notGiven = Brief(ThinWoven.Replace("OPEN", "  open_questions { stiffness_tension: \"Keep the woven laminate\" @skipped; }"));
+        Equal((StudioProofStatus.Clarifying, StudioGateCopy.P1TensionOpen("stiffness")), StudioGateRules.P1(notGiven),
+            "a flag the designer did not give never meets P1");
 
         var stillOpen = Brief(ThinWoven.Replace("OPEN", "  open_questions { stiffness_tension: \"Keep the woven laminate\" @open; }"));
         Equal(StudioProofStatus.Clarifying, StudioGateRules.P1(stillOpen).Status, "an open question that was not skipped is not a flag");
@@ -215,11 +270,33 @@ internal static class StudioCompareGateTests
         Must(!FoilReq2Validator.Validate(resolved).Findings.Any(f => StudioGateRules.Tensions.ContainsKey(f.Code)), "fixture: the stiffer brief has no tension");
         Equal((StudioProofStatus.Met, StudioGateCopy.P1Met), StudioGateRules.P1(resolved), "a resolved tension meets P1");
 
-        var physics = Brief(ThinWoven.Replace("OPEN", "").Replace("woven-carbon-70", "ud-hm-carbon-175").Replace("root_tc: ~ 8.5 %", "root_tc: ~ 12.0 %")
-            .Replace("target_area: ~ 830 cm2", "target_area: ~ 400 cm2").Replace("takeoff_speed: <= 10.8 kn", "takeoff_speed: <= 7.0 kn"));
+        string PhysicsText(string open) => ThinWoven.Replace("OPEN", open).Replace("woven-carbon-70", "ud-hm-carbon-175")
+            .Replace("root_tc: ~ 8.5 %", "root_tc: ~ 12.0 %").Replace("target_area: ~ 830 cm2", "target_area: ~ 400 cm2")
+            .Replace("takeoff_speed: <= 10.8 kn", "takeoff_speed: <= 7.0 kn");
+        FoilReq2Document Physics(string open) => Brief(PhysicsText(open));
+        var physics = Physics("");
         Must(FoilReq2Validator.Validate(physics).Findings.Any(f => f.Code == CfdWorkbench.Core.Notebook.FoilReqValidator.PhysicsTensionCode),
             "fixture raises the takeoff lift tension");
         Equal(StudioGateCopy.P1TensionOpen("takeoff lift and stiffness"), StudioGateRules.P1(physics).Summary, "both tensions are named");
+        // The takeoff lift question is the grill's: its skip is the designer's flag, and only the stiffness tension stays open.
+        var liftFlagged = Physics($"  open_questions {{ {CfdWorkbench.Core.Notebook.GrillTreeEngine.Q2PhysicsTensionId}: \"Keep the area\" @skipped; }}");
+        Equal((StudioProofStatus.Clarifying, StudioGateCopy.P1TensionOpen("stiffness")), StudioGateRules.P1(liftFlagged),
+            "the designer's flag keeps its tension as flagged; the other stays open");
+
+        // Only the takeoff lift tension: without a stiffness block there is no stiffness estimate, so no stiffness tension.
+        static string NoStiffness(string text)
+        {
+            int at = text.IndexOf("  stiffness {", StringComparison.Ordinal);
+            return text.Remove(at, text.IndexOf('}', at) + 1 - at);
+        }
+        string skipLift = $"  open_questions {{ {CfdWorkbench.Core.Notebook.GrillTreeEngine.Q2PhysicsTensionId}: \"Keep the area\" @skipped; }}";
+        var liftOnly = Brief(NoStiffness(PhysicsText("")));
+        var liftOnlyFindings = FoilReq2Validator.Validate(liftOnly).Findings;
+        Must(liftOnlyFindings.Any(f => f.Code == CfdWorkbench.Core.Notebook.FoilReqValidator.PhysicsTensionCode)
+            && !liftOnlyFindings.Any(f => f.Code == FoilReq2Validator.StiffnessTensionCode), "fixture: only the takeoff lift tension");
+        Equal((StudioProofStatus.Clarifying, StudioGateCopy.P1TensionOpen("takeoff lift")), StudioGateRules.P1(liftOnly), "the open tension is named");
+        Equal((StudioProofStatus.Met, StudioGateCopy.P1MetFlagged(1)), StudioGateRules.P1(Brief(NoStiffness(PhysicsText(skipLift)))),
+            "the designer's flag on the only tension meets P1 and says so");
     }
 
     private static void P2Sizing()
@@ -314,6 +391,8 @@ internal static class StudioCompareGateTests
         [
             StudioCompareCopy.GapEnded, StudioCompareCopy.ChartTitle("r1", "r2"), StudioCompareCopy.ChartNote("r1", "r2"),
             StudioCompareCopy.NoConverged("r1", "r2"), StudioTableTwin.NoResult + "x",
+            StudioCompareCopy.GapDifferentAngle, StudioCompareCopy.LoadMissed([("r1", 1.04), ("r2", -0.7)]), StudioCompareCopy.TrimAngle(2.5),
+            StudioCompareCopy.TrimHeld(80),
             StudioGateCopy.P1BriefError, StudioGateCopy.P1TensionOpen("stiffness"), StudioGateCopy.P1TensionOpen("takeoff lift and stiffness"), StudioGateCopy.P1Met, StudioGateCopy.P1MetFlagged(1),
             StudioGateCopy.P1MetFlagged(2), StudioGateCopy.P2Met, StudioProofLedger.P2SizingNotRun, StudioGateCopy.P2NotCertified,
             StudioGateCopy.P5TableDiffers, StudioGateCopy.P5Ungrounded(["1.5"]), StudioGateCopy.OutOfDateAfterRevision,

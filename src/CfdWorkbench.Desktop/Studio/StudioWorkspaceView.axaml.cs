@@ -3128,6 +3128,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         SwitchWorkbenchButton.Click += (_, _) => OnToggleManualWorkbench?.Invoke();
 
         ModeFlow3DButton.Click += (_, _) => { if (!syncingControls) SetRightSurface(StudioRightSurface.Flow3D); };
+        WireSidePaneSelector();
         ModeTableButton.Click += (_, _) => { if (!syncingControls) SetRightSurface(StudioRightSurface.Table); };
         ModeVerdictButton.Click += (_, _) => { if (!syncingControls) SetRightSurface(StudioRightSurface.Verdict); };
 
@@ -4028,6 +4029,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         // The proof of an earlier setup's run does not carry over to this one.
         PersistTurnToEnvelope("sim-confirm", "/solve confirm", receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false, plan, null,
             [SolveGate(plan, StudioProofGateIds.P4, StudioProofStatus.Unstarted, StudioCopy.SolveGatePending), SolveGate(plan, StudioProofGateIds.P5, StudioProofStatus.Unstarted, StudioCopy.SolveGatePending)]);
+        BeginSidePaneRun();
         ActiveSolve = SolvePlanAsync(plan, choice.Substrate!, simReqId);
         RefreshAllSurfaces();
         OnStatusReported?.Invoke(new StatusReport(receipt));
@@ -4402,6 +4404,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     {
         LiveCurves.IsVisible = true;
         LiveCurvesEmptyText.IsVisible = false;
+        ShowSidePaneChartOnArrival(SidePaneChart.RunCurves);
     }
 
     /// <summary>Another foil: the last foil's run curves go, and the pane says what shows there again.</summary>
@@ -4445,6 +4448,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
         var (local, unavailable) = LocalSectionAt(flow, slice.Eta);
         SectionCpPlot.Show(slice, local, unavailable);
+        ShowSidePaneChartOnArrival(SidePaneChart.Pressure);
         ShowPlottedValues();
     }
 
