@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T17:56:13Z",
+  "generated": "2026-12-16T18:14:40Z",
   "audit": [
     {
       "actor": null,
@@ -53048,6 +53048,34 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "0689d6e209018941abe878f37093cc89ef50e898",
         "short": "0689d6e20",
+        "branch": "w2/m1-fr082",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MA010HM934CM2Y7Z3FVPKK82",
+      "shortname": "FR-082 h3 pin checks green",
+      "datetime": "2026-12-16T18:14:40Z",
+      "session": "w2m1-fr082",
+      "prompt": "Coordinator: GO for the h3 pin checks; lease, rebuild Core tests Release --no-incremental, CFD_TEST_ONLY=StructuredWingMesh, report.",
+      "summary": "Lease held 10:12:34-10:14:07 and released; rebuild then CFD_TEST_ONLY=StructuredWingMesh: 16 PASS, 0 FAIL, 4 SKIP; both h3 node-pinned checks pass with the cap bound on the beyond-tip quantum.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "a 25-knot run at 25 C passes the y+ gate (FR-082), with every checked case's mesh unchanged",
+      "done_when": "survey counted, R1-R4 judged by the pass rule",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T18:12:34Z",
+      "duration_seconds": 126.0,
+      "git": {
+        "sha": "7eb2a845ae395b31bfa75cbe3716187e47cde825",
+        "short": "7eb2a845a",
         "branch": "w2/m1-fr082",
         "pushed": null
       }
