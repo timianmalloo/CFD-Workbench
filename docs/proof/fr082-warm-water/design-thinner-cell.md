@@ -219,6 +219,33 @@ mesh it records:
 h3 is the thinner height at which both wings pass every limit. If neither height passes, B is drafted from the failures and goes
 back to the lens.
 
+### Probe result (2026-12-16, 09:12 to 09:15 PST, under the solver lease, Release build of 21b65e32)
+
+**Result: option A fails on both wings at both heights.** h3 is not chosen yet: option B goes to the lens first. The rule keeps
+1.10 um as a placeholder, marked `assume:`. A run above the limit, reached only with `--beyond-checked-limit`, stops at the mesh
+gate until B lands.
+
+Each mesh took 2.3 to 2.7 s to build and 6.3 to 6.9 s to measure, in-process.
+
+| Wing, cell | Cells | Result | Failed limits | Near limits |
+|---|---|---|---|---|
+| example, 1.15 um | 6 333 480 | fail | aspect 1026.3; tip faces with 10+ layers 0.9998 of 9271 (min 0) | non-orthogonality 69.00, weight 0.0518, skewness 3.79 |
+| example, 1.10 um | 6 814 359 | fail | aspect 1062.6; non-orthogonality 70.11; weight 0.0494; tip faces with 10+ layers 0.9998 of 9757 (min 0) | skewness 3.87 |
+| tapered, 1.15 um | 6 714 137 | fail | skewness 4.04 | non-orthogonality 68.30 |
+| tapered, 1.10 um | 7 275 762 | fail | skewness 4.14 | non-orthogonality 69.50 |
+
+- **Layers.** Every other region keeps 10 or more layers on every face (leading edge at least 18, trailing edge at least 16).
+  The layer expansion p95 is 1.192 and the growth at the 2 mm handover is 1.180.
+- **Where the example fails.** The tip faces under ten layers are on the example only. They match the lens's cap-seam reading:
+  the seam ratio passes `CoarsenAbove`.
+- **Cell counts.** The written first layer (median) is 2.30 and 2.20 um, as asked. The core lines hold 21 and 22 cells on the
+  example, 17 and 18 on the tapered wing. The example has 254 and 264 wing stations.
+- **The node-pin capture** ran in the same window. All 8 meshes the Core harness builds now carry a pin, and all 8 checks pass
+  (66 s).
+
+**Next.** A diagnostic slot (4 meshes, about 1 minute) records where each worst cell sits; `OpenFoamQuality.Where` now gives
+the position and the column. B is then drafted against those cells and read by the lens before any code.
+
 ## Not claimed
 
 - No grid study for the new cell. The proof note says so.

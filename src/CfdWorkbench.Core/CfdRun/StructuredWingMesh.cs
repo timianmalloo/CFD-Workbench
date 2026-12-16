@@ -87,9 +87,10 @@ public static class StructuredWingMesh
 
     internal const double ThinFirstLayerHeightMeters = 1.25e-6;
 
-    // assume: 1.10 um passes every mesh limit on the example and the tapered wing with no other mesher change (design option A,
-    // docs/proof/fr082-warm-water/design-thinner-cell.md). Confirmed by the 4-mesh probe; if it fails, 1.15 um or option B, chosen before
-    // any recorded run on it.
+    // assume: 1.10 um, once the mesher's lengths that bind below 1.25 um follow the cell (design option B,
+    // docs/proof/fr082-warm-water/design-thinner-cell.md). Not yet true: with no other change (option A) the probe of 2026-12-16 failed
+    // both wings at 1.15 and 1.10 um (example: aspect 1026 to 1063, tip faces under ten layers, 70.1 degrees at 1.10; tapered: skewness
+    // 4.04 to 4.14). Until B is read by the CFD lens and pinned, a run here (only `--beyond-checked-limit` reaches it) stops at the mesh gate.
     internal const double ThinnerFirstLayerHeightMeters = 1.10e-6;
 
     /// <summary>Speed over viscosity (1/m) up to which the standard layer is used: 25 knots in salt water at 15 C, 12.861 / 1.1892e-6, and 2 % so a rounded 25 stays on it.</summary>

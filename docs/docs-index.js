@@ -3892,7 +3892,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "26c11d92b9459c318d9374a4b8a4e813a344b72e9cf97d8b251b0a9c96fde215"
+      "sourceSha256": "2a15ab115064e3f361ffbac7a8a8c410a0c1f6ddd57652a1436d60c4c3a10f9c"
     },
     {
       "id": "design-group-move-node-m",
@@ -31185,5 +31185,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "8c4e62ab4fd5c96bfc65603ede85d738de55ba6dbba0d6c3034574ac0ac42135"
+  "graphSha256": "ac38533257dc3479e63edc5a6e95f0f77d899d411b7aeed1feaaa32d580239fd"
 };

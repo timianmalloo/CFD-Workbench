@@ -229,6 +229,12 @@ internal static class StructuredWingMeshTests
     {
         ["example"] = (4, 4921918, 14575000, 4826688, 984450.9428136193, 2088041.7365149448, 8500.940027037705, 3509658.8064340013),
         ["example thin"] = (4, 5799086, 17179244, 5690234, 1117202.7259631015, 2564866.3505482366, 9904.764798939485, 4413535.361955348),
+        ["example refined 1.15"] = (4, 7673175, 22764029, 7545598, 1524947.716893911, 3317761.0704890303, 13282.768782666782, 5634226.42137048),
+        ["example refined 1.3225"] = (4, 11756252, 34929583, 11586863, 2293738.967874763, 5096076.491369819, 20454.878293491292, 8515138.8558862),
+        ["swept tapered dihedral"] = (4, 4971594, 14724550, 4876628, 1183826.4227440376, 2410746.9126109555, -73641.76898896629, 4492387.802264638),
+        ["long root"] = (4, 5353730, 15856558, 5251568, 1707321.5875803514, 2396278.137695945, 8318.257264471802, 6656442.8144063745),
+        ["thin section"] = (4, 5027226, 14889739, 4931408, 1261173.454365087, 2424678.3860538807, -43968.870412138946, 5208064.205186044),
+        ["long root thin"] = (4, 6200657, 18370668, 6085165, 1929347.0962889926, 2718034.431302537, 9402.297369971926, 7482773.251818127),
     };
 
     private static void Quality(string pin, double? refinement, byte[]? wingSource = null, double firstCell = 1.4e-6)
@@ -389,6 +395,7 @@ internal static class StructuredWingMeshTests
         string regions = layers is null ? "none" : string.Join(", ", layers.Regions.Select(r => FormattableString.Invariant($"{r.Region} {r.Faces} faces {r.FractionAtLeast10:0.0000} at 10+ (min {r.MinLayers})")));
         static string I(FormattableString f) => FormattableString.Invariant(f);
         return I($"aspect {q.MaxAspectRatio:0.0}, skewness {q.MaxSkewness:0.000}, non-orthogonality {q.MaxNonOrthogonality:0.00}, min weight {q.MinWeight:0.0000}, face tets {q.FaceTetFailures}, non-positive volumes {q.NonPositiveVolumes}")
+            + " | worst: " + q.Where
             + I($" | tilt outer {q.OuterTipTilt:0.0}, corner {q.CornerTilt:0.0}")
             + I($" | layers: {regions}; expansion p95 {layers?.ExpansionRatioP95:0.0000}, max {layers?.ExpansionRatioMax:0.0000}; growth at the handover {handover:0.000} (layer {j1}, example's root chord)")
             + I($" | cells {mesh.Cells}, core cells per line {mesh.CoreCells}, radial cells {mesh.RadialCells}, wing stations {mesh.WingStations}, stations {mesh.Stations}")
@@ -437,7 +444,7 @@ internal static class StructuredWingMeshTests
     }
 
     /// <summary>OpenFOAM ESI's geometry (primitiveMesh face and cell centres) and its checkMesh measures, over the whole mesh.</summary>
-    private sealed record OpenFoamQuality(int NonPositiveVolumes, double MaxNonOrthogonality, int FaceTetFailures, double MaxAspectRatio, double MinWeight, double MaxSkewness, double[] TripleVolumes, double OuterTipTilt, double CornerTilt)
+    private sealed record OpenFoamQuality(int NonPositiveVolumes, double MaxNonOrthogonality, int FaceTetFailures, double MaxAspectRatio, double MinWeight, double MaxSkewness, double[] TripleVolumes, double OuterTipTilt, double CornerTilt, string Where)
     {
         internal static OpenFoamQuality Measure(StructuredWingMeshData m)
         {
@@ -483,7 +490,7 @@ internal static class StructuredWingMeshTests
                 vol[c] += v;
             }
             for (int f = 0; f < nf; f++) { Pyramid(m.Owner[f], f, 1); if (f < ni) Pyramid(m.Neighbour[f], f, -1); }
-            int nonPositive = 0;
+            int nonPositive = 0, arCell = 0, noFace = 0, skewFace = 0, wFace = 0;
             double maxAr = 0;
             for (int c = 0; c < nc; c++)
             {
@@ -493,7 +500,8 @@ internal static class StructuredWingMeshTests
                 if (v <= 0) { nonPositive++; continue; }
                 double a = closed[3 * c], b = closed[3 * c + 1], e = closed[3 * c + 2];
                 double ar = Math.Max(Math.Max(a, b), e) / (Math.Min(Math.Min(a, b), e) + 1e-150);
-                maxAr = Math.Max(maxAr, Math.Max(ar, (a + b + e) / 6 / Math.Pow(v, 2.0 / 3.0)));
+                double arCellValue = Math.Max(ar, (a + b + e) / 6 / Math.Pow(v, 2.0 / 3.0));
+                if (arCellValue > maxAr) { maxAr = arCellValue; arCell = c; }
             }
             double maxNo = 0, minW = 1, maxSkew = 0, outerTilt = 0, cornerTilt = 0, tip = 0, leX = double.MaxValue, leZ = 0;
             var wing = m.Patches.Single(p => p.Name == "wing");
@@ -513,7 +521,7 @@ internal static class StructuredWingMeshTests
                     double ax = fa[3 * f], ay = fa[3 * f + 1], az = fa[3 * f + 2];
                     double cos = (dx * ax + dy * ay + dz * az) / (Math.Sqrt(dx * dx + dy * dy + dz * dz) * Math.Sqrt(ax * ax + ay * ay + az * az) + 1e-300);
                     double angle = Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI;
-                    maxNo = Math.Max(maxNo, angle);
+                    if (angle > maxNo) { maxNo = angle; noFace = f; }
                     if (Math.Abs(ay) > Math.Abs(ax) + Math.Abs(az) && Math.Abs(fc[3 * f + 1] - tip) < 0.01 && Math.Abs(fc[3 * f + 2]) > 0.1)
                         outerTilt = Math.Max(outerTilt, angle);
                     if (Math.Abs(ay) > 0.7 * Math.Sqrt(ax * ax + ay * ay + az * az) && Math.Abs(fc[3 * f + 1] - tip) < 0.003
@@ -522,7 +530,7 @@ internal static class StructuredWingMeshTests
                     double dOwn = ax * (fc[3 * f] - cc[3 * o]) + ay * (fc[3 * f + 1] - cc[3 * o + 1]) + az * (fc[3 * f + 2] - cc[3 * o + 2]);
                     double dNei = ax * (cc[3 * nb] - fc[3 * f]) + ay * (cc[3 * nb + 1] - fc[3 * f + 1]) + az * (cc[3 * nb + 2] - fc[3 * f + 2]);
                     double w = dNei / (dOwn + dNei);
-                    minW = Math.Min(minW, Math.Min(w, 1 - w));
+                    if (Math.Min(w, 1 - w) < minW) { minW = Math.Min(w, 1 - w); wFace = f; }
                     // faceSkewness: the miss of the centre line on the face, over the face's reach along the miss (or 0.2 |d|).
                     double px = fc[3 * f] - cc[3 * o], py = fc[3 * f + 1] - cc[3 * o + 1], pz = fc[3 * f + 2] - cc[3 * o + 2];
                     double t = (ax * px + ay * py + az * pz) / (ax * dx + ay * dy + az * dz + 1e-300);
@@ -534,11 +542,17 @@ internal static class StructuredWingMeshTests
                             int p = m.FaceNodes[i];
                             reach = Math.Max(reach, Math.Abs((svx * (m.X[p] - fc[3 * f]) + svy * (m.Y[p] - fc[3 * f + 1]) + svz * (m.Z[p] - fc[3 * f + 2])) / sv));
                         }
-                    maxSkew = Math.Max(maxSkew, sv / reach);
+                    if (sv / reach > maxSkew) { maxSkew = sv / reach; skewFace = f; }
                 }
                 if (FaceTetsBad(m, f, fc, cc)) tets++;
             }
-            return new OpenFoamQuality(nonPositive, maxNo, tets, maxAr, minW, maxSkew, vol, outerTilt, cornerTilt);
+            // Where each worst value sits, for a mesher change aimed at it: mm from the root's LE in x and z, mm past the tip in y, and the
+            // cell's column (below CoreColumnStart a C-grid column, tangential x RadialCells + radial index; from it a core column).
+            string At(double x, double y, double z, int cell) => FormattableString.Invariant(
+                $"x {(x - leX) * 1000:0.###} mm, y {(y - tip) * 1000:0.####} mm from the tip, z {z * 1000:0.###} mm, column {m.CellColumn[cell]}{(m.CellColumn[cell] >= m.CoreColumnStart ? " (core)" : FormattableString.Invariant($" (C: tau {m.CellColumn[cell] / Math.Max(1, m.RadialCells)}, j {m.CellColumn[cell] % Math.Max(1, m.RadialCells)})"))}");
+            string where = $"aspect at {At(cc[3 * arCell], cc[3 * arCell + 1], cc[3 * arCell + 2], arCell)}; non-orthogonality at {At(fc[3 * noFace], fc[3 * noFace + 1], fc[3 * noFace + 2], m.Owner[noFace])}; "
+                + $"skewness at {At(fc[3 * skewFace], fc[3 * skewFace + 1], fc[3 * skewFace + 2], m.Owner[skewFace])}; min weight at {At(fc[3 * wFace], fc[3 * wFace + 1], fc[3 * wFace + 2], m.Owner[wFace])}";
+            return new OpenFoamQuality(nonPositive, maxNo, tets, maxAr, minW, maxSkew, vol, outerTilt, cornerTilt, where);
         }
 
         // polyMeshTetDecomposition::checkFaceTets: the face-centre tets of each side, then a base point shared by both sides.
