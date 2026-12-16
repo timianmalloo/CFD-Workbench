@@ -2539,3 +2539,15 @@ Owner seat (fable-e2e-owner). T7's fix and evidence as the coordinator reported 
 8. FR-114: backlog row only, P3; not in the refusal track.
 
 - request: DR-344 (FR-115, FR-114) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-15
+
+### Ruling 345 — T8 refusal track: five choices, the runs-folder gap, and the slipped run (owner seat)
+
+Owner seat (fable-e2e-owner), on the coordinator's description of T8 (84ffc85b, e3662f6e).
+1. (i) Accepted: a 2D section case is not held to the speed limit; the backlog row says its wall check at high speed over viscosity is unmeasured.
+2. (ii) Accepted with one addition: gmsh, cfMesh and grid-study runs are held to the limit, and `cfd-run run` gets one named override, console only (never Studio or the Run area), recorded in the run's record, its result labelled as run beyond the checked limit. Without it the limit can never be re-measured through the product's own pipeline.
+3. (iii) Accepted: the fastest speed is rounded down so the stated speed runs. (iv) Accepted, provisional: Studio answers in knots; a setup typed in m/s answered only in knots is a UX finding for the join review.
+4. (v) Accepted for this wave: the window stamps the setup confirmed when the factory refuses the folder, as the qualification refusals do, provided nothing in the stream or the proof ledger reads as started. Finding: the folder is checked after the person confirms; checking it when the setup is shown would spare a confirmation that cannot start.
+5. The runs-folder gap (FR-117) is P2 and conditional. If the non-ASCII live start passes, only quote characters are affected and FR-117 is scheduled in Wave 2. If it fails, every profile with an accented or non-Latin name is locked out of the window, and the folder choice comes into this wave as a small track. Until the choice exists, the window's message names the console flag exactly and says plainly that the window cannot change the folder yet.
+6. The slipped run: T5's 18 kn run's time is an upper value; its result stands only if its convergence record shows no disturbance, and T5 states which. Recording is not a control: name the check or guard that now stops a test from meshing or solving without the lease, as the real-solver guard does for Desktop checks; if none exists, that is a finding with a row, and the class goes in the register.
+
+- request: DR-345 (T8 choices, runs-folder gap) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-16
