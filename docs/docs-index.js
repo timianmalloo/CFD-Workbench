@@ -14970,7 +14970,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ce559d2f28a0f20a27c41ca9bae7b1d734b5e0e66b05be3373d2a2b18b7b6d9a"
+      "sourceSha256": "dccdf3959392b7a716fcac6154065a29407386f8dc494fdf3093d269efe6076d"
     },
     {
       "id": "coordination-section-release-and-values-followups",
@@ -31149,5 +31149,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "142465b52e444b886154f9e7747e5db86306a7f86b999f3e41c38bec79fdb30a"
+  "graphSha256": "f53b32894fe32ac3e1bec567a2af5a6cd5af8e92e180c9820450fe3a26eda188"
 };

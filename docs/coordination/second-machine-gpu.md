@@ -77,3 +77,7 @@ ARM64: the coordinator reviews (the CFD and Security lenses as the change needs)
 - An offer, for the user to decide: that laptop is the first x64 computer in reach. If its solver is not yet installed by
   hand, running the guided setup there after FR-119 joins would be the x64 proof that Rulings 339 and 340 lack. It is not the
   clean-computer proof if WSL is already enabled.
+- **Accepted by the user (2026-12-16).** After FR-119 (W2-R2) joins main, the x64 laptop runs the guided Solver setup from the
+  app (Run all remaining steps) and records the result in `docs/proof/gpu-x64-setup/receipt.md`: the commit, the steps run, the
+  distro made, the time to Ready, and the read-only package check. The coordinator says on this page when FR-119 is on main.
+  The run must not remove or change any distro the GPU work already uses.
