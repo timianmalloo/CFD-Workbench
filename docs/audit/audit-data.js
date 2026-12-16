@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T17:20:23Z",
+  "generated": "2026-12-16T17:31:08Z",
   "audit": [
     {
       "actor": null,
@@ -52936,6 +52936,34 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "989800b0844b3442f47f4080e8461ff7a72b0353",
         "short": "989800b08",
+        "branch": "w2/m1-fr082",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01M9ZYGVDNWWPVET9ED6JE2PWN",
+      "shortname": "FR-082 option B coded under lens conditions",
+      "datetime": "2026-12-16T17:31:08Z",
+      "session": "w2m1-fr082",
+      "prompt": "Coordinator: CFD lens verdict on option B is PASS WITH CONDITIONS 1-6; write each into the design, code B in the tree; no builds or test runs (join use, FR-073); report the commits and the exact probe commands for both arms.",
+      "summary": "Option B coded (DerivedFor: beyond-tip quantum for BeyondStations, level and station sets; cap corner 0.6 x h1 exact; far step x min(1, h/1.25 um); thin-M arm switch). Derived-settings pins (exact, j1 within 1e-12), edge sets in the worst-cell lines, probe-b.sh with red at 1.4 um, green pins and two arms. The design took the decision rule, the weight choice (1.15 if it fails) and the relabels. Not built or run.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "a 25-knot run at 25 C passes the y+ gate (FR-082), with every checked case's mesh unchanged",
+      "done_when": "B's probe read, h3 chosen by the fixed rule and pinned, survey counted, R1-R4 judged by the pass rule",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T17:24:51Z",
+      "duration_seconds": 377.0,
+      "git": {
+        "sha": "f8f7ac5bb526e552a0762f8926905a5a7b3c863e",
+        "short": "f8f7ac5bb",
         "branch": "w2/m1-fr082",
         "pushed": null
       }
