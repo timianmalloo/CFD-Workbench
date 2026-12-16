@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T04:35:27Z",
+  "generated": "2026-12-16T04:42:11Z",
   "audit": [
     {
       "actor": null,
@@ -52639,6 +52639,33 @@ window.AUDIT_DATA = {
       "tags": [],
       "tier": "T1",
       "tool": null
+    },
+    {
+      "id": "al-01M9YJGVA2S8MFQWQ2VTXRW1G8",
+      "shortname": "join-spec-p2p-solver-offload",
+      "datetime": "2026-12-16T04:42:11Z",
+      "session": "claude-e2e-coordinator",
+      "prompt": "the join of spec/p2p-solver-offload into main",
+      "summary": "P2P solver offload spec joined: three layers, domain model (helper, pairing, job, result bundle, trust), 16 open questions ruled by the Owner on the user's principle (ease of use, x64/ARM64 portability with no builds; Ruling 339); security, test and UX gates passed with conditions (128-bit fingerprint in the pairing code, proof level per criterion, helper names); archetype F2 + H3; owed: Owner risk acceptance (forged results, same-user malware), install-folder protection before offload ships, CFD lens on the agreement rule, privacy review of discovery recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Land the user's /specify of the P2P offload proposal on main",
+      "done_when": "conductor-join --docs-only exits 0 with check-docs and verify gates green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-16T04:38:48Z",
+      "duration_seconds": 203.0
     }
   ],
   "changes": [
