@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T11:03:05Z",
+  "generated": "2026-12-16T12:31:24Z",
   "audit": [
     {
       "actor": null,
@@ -52911,6 +52911,31 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-16T10:48:37Z",
       "duration_seconds": 868.0
+    },
+    {
+      "id": "al-01M9ZDC16CZ45CTWTF4D70F7KM",
+      "shortname": "w2s-item25-sweep",
+      "datetime": "2026-12-16T12:31:24Z",
+      "session": "w2s-studio",
+      "prompt": "Track W2-S executor, join S-a: item 25, a sweep real in Studio and on the console (brief-w2s.md, track-common.md, Ruling 347 conditions).",
+      "summary": "W2-S join S-a (item 25): the 3D sweep as a study ledger beside the run folders (Ruling 347 model, Ruling 348 flips), the queue (pause, resume from a case's start, skip-done by run key, restart after a clean orphan scan, disk check), /solve sweep|pause|resume|status in the console and the window, the L/D speed curve in the side pane; 16 new checks each seen red by mutation; stub solvers only; T5 queue script docs/proof/sweep/run-sweep.sh.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [
+        "w2-s",
+        "item-25"
+      ],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Item 25: a sweep real in Studio and on the console - study record, queue with pause/resume/skip-done, /solve sweep in window and studio cmd, speed curves from finished points; exit evidence on stub substrates.",
+      "done_when": "Stub E2E sweep (2 points, pause, resume, skip-done, a restart in a second process) green and seen red; disk numbers on 5 points stated; two-process lock and torn-line tests observed; T5 script committed; Core/Analysis/Cli/studio-desktop harnesses green; check-docs green.",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T11:08:11Z",
+      "duration_seconds": 4993.0
     }
   ],
   "changes": [
