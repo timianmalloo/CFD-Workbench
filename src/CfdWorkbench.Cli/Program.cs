@@ -51,6 +51,7 @@ public static class Cli
     {
         if (args.Length >= 1 && args[0] == "export") return await ExportVerb.RunAsync(args, output, cancellation);
         if (args.Length >= 1 && args[0] == "solver-setup") return await SolverSetupVerb.RunAsync(args, output, cancellation);
+        if (args.Length >= 1 && args[0] == "solver-time") return await SolverTimeVerb.RunAsync(args, output, cancellation);
         if (args.Length >= 1 && args[0] == "cfd-run") return await CfdRunVerb.RunAsync(args, output, cancellation);
         if (args.Length >= 1 && args[0] == "results") return await ResultsVerb.RunAsync(args, output, cancellation);
         if (args.Length >= 1 && args[0] == "assistant") return await AssistantVerb.RunAsync(args, output, cancellation);
@@ -77,6 +78,7 @@ public static class Cli
             await output.WriteLineAsync("         (a wrong export command prints every option and exit code)");
             await output.WriteLineAsync("       cfd-workbench solver-setup survey|status|report [--store <dir>] [--route <id>] [--json]; solver-setup run|remove [--root <dir>] [--distro <name>] [--accept-terms] [--json]");
             await output.WriteLineAsync("       cfd-workbench cfd-run emit|status|harvest <input> [options] [--json]");
+            await output.WriteLineAsync("       " + SolverTimeVerb.Usage);
             await output.WriteLineAsync("       cfd-workbench results inspect|candidates|paraview <input> [options] [--json]");
             await output.WriteLineAsync("       cfd-workbench assistant status|eval|preview|audit [options] [--store <dir>] [--json]");
             await output.WriteLineAsync("       cfd-workbench notebook inspect|validate <path.cfdw.json> [--json]");
