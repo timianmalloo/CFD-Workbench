@@ -354,3 +354,82 @@ strips are below the maximum-lift source's Re 1.13e5 (`OPT-STALL-UNSOURCED`, sec
 `wsl -d Ubuntu-24.04 -- sh docs/proof/fr091-section-range/xfoil/build.sh`, then
 `wsl -d Ubuntu-24.04 -- python3 docs/proof/fr091-section-range/xfoil/run_xfoil.py` (it rewrites `xfoil-polars/` and the decks; a
 clean `git diff` is the reproduction), then the Analysis harness for the comparison.
+R6's deck and polars are at ff9aba5b; R7 changes the deck, so after R7 the script reproduces R7, not R6.
+
+### R7. FR-110: why five points are absent, and the one changed deck (written and committed before its run)
+
+Ruling 338 item 8 and Ruling 347 item 3 authorise one changed XFOIL deck, committed with its reason before any run, read by the
+CFD lens before the run. Its value is discipline about not fitting. So this section is written from R6's own logs and XFOIL's
+source only. No XFOIL was run to choose the change. Nothing below "Result" in this section is written before the run.
+
+**The evidence.** R6's raw logs (`.tmp-cfd/xfoil/run-*.log` in T3b's tree, the run behind ff9aba5b), read per point. The five
+absent points are 5 of 351. Each one has the same signature:
+
+| Polar | Alpha | Final rms (unchanged from iteration) | Largest change | Its transition (x/c, station) | The mirror point (same section, -alpha) |
+|---|---|---|---|---|---|
+| Re 1.5e6, Ncrit 9 | 0 | 3.268e-3 (10) | Ctau, side 1, station 57 | side 1 0.6211 (57); side 2 0.6218 (58) | itself: the state is not symmetric |
+| Re 1.5e6, Ncrit 9 | +1 | 3.442e-3 (10) | Ctau, side 2, station 62 | side 2 0.7208 (62) | -1 converged: 0.7215 (63); CL 0.1096 and -0.1096, CD 0.00530 both |
+| Re 2e6, Ncrit 2 | -1 | 7.473e-4 (9) | Ctau, side 2, station 32 | side 2 0.1966 (32) | +1 converged: 0.1967 (33); CL -0.1114 and 0.1114, CD 0.00776 both |
+| Re 2e6, Ncrit 2 | 0 | 1.385e-3 (11) | Ctau, side 1, station 36 | side 1 0.2686 (36); side 2 0.2679 (36) | itself: the state is not symmetric |
+| Re 2e6, Ncrit 4 | +5 | 1.513e-3 (11) | Ctau, side 2, station 61 | side 2 0.8046 (61) | -5 converged: 0.8049 (62); CL 0.5514 and -0.5513, CD 0.00814 both |
+
+- **Not the iteration cap (observed).** At each absent point the rms, its largest change, CL, CD and the transition point are
+  identical, to the printed digits, from iteration 9 to 11 to the last, 205 (`ASEQ` runs `ITER` + 5, `xoper.f:679`). More
+  iterations change nothing. Every converged point of the 27 polars needed at most 19 iterations. XFOIL's convergence test is
+  rms < 1e-4 (`xoper.f`, `EPS1`), fixed in the source, not in the deck.
+- **Not the forces (observed).** At the three off-zero points the frozen CL and CD equal the converged mirror point's, to the
+  printed digits. The section is symmetric, so the mirror is the same problem. The forces are settled; the iteration does not
+  meet its test.
+- **Transition (observed).** The largest change is always the shear-stress variable (Ctau) at the first turbulent station, on
+  the side where the stuck transition is. At the three off-zero points the stuck transition lies 0.0001 c to 0.0007 c from the
+  converged mirror's, one boundary-layer station upstream of it. At alpha 0 the stuck state is not symmetric (the two sides
+  differ by 0.0007 c), though the problem is.
+- **Why the change does not stay (Inferred from the source, not instrumented).** At the start of every Newton iteration
+  `SETBL` re-marches the boundary layer with `MRCHDU` (`xbl.f:93`), which stores Ctau again at every station
+  (`xbl.f:1157-1158`). A Newton change to Ctau at the transition station that this march does not keep is lost, so the same
+  change is asked for every iteration. No MRCHDU or TRCHEK2 failure message is printed at these points.
+- **It depends on where the iteration starts (observed).** The mirror points, the same discrete problem on the same panels
+  (assume: XFOIL's `PANE` panels the symmetric NACA 0012 symmetrically; the logs agree: transition at x/c 0.5196 is station 52
+  on either side; if false, the mirror is a near-twin, not a twin), converged from their own starting state in 3 of 3. Two of
+  the five stalls began from the state of a stalled neighbour (Re 1.5e6 Ncrit 9 alpha +1 after alpha 0; Re 2e6 Ncrit 2 alpha 0
+  after alpha -1). R6's deck continues every alpha from the previous one (`ASEQ`).
+- **A fresh start converges in this range (observed).** Each polar's first alpha (-6, the largest) is solved from a freshly
+  initialised boundary layer (one "Initializing BL" per log). It converged in 27 of 27 polars, in 5 to 18 iterations, from Re
+  5e4 to 3e6 at Ncrit 2, 4 and 9.
+- **Panelling.** The stuck transition sits at a station boundary, so the panels are involved, but refining or moving them moves
+  the boundaries; it does not remove them, and it changes the discretisation of every polar. Not chosen.
+
+**The one change.** Each alpha is solved from a freshly initialised boundary layer: `INIT` before every `ALFA` after the first,
+instead of `ASEQ -6 6 1`. Everything else is R6's deck: built-in NACA 0012, `PANE` (160 nodes), Mach 0, Ncrit, `ITER 200`, alpha
+-6 to 6 by 1, the same Re values, the same binary (`build.sh`, SHA-256 `a8753b94...`). One side effect, stated: `ALFA` runs
+`ITER` iterations (200) where `ASEQ` ran 205; immaterial, since converged points need at most 19 and stalls froze by 11. XFOIL's own guide names INIT as the way to
+start a point without carrying a solution from another ("force a re-initialization of the boundary layers with the INIT command",
+`xfoil_doc.txt`). The script checks that the deck did what it says: 13 initialisations per polar, and no INIT that toggled the
+flag the wrong way.
+
+**Why this one.** It removes the one input the evidence ties to the stall: the starting state. No point starts from a stalled
+neighbour; alpha 0 starts from a symmetric boundary layer, where the stuck states seen were not symmetric; and every point starts
+the way 27 of 27 first points converged.
+
+**Not chosen, and why.**
+- More iterations: refuted above (frozen from iteration 9 to 11).
+- `VACC 0` (exact Newton matrix): XFOIL's guide says it does not change a converged solution and matters below Re 1e5; the stall
+  is a lost update, not a slow one (Inferred).
+- A sequence from 0 outward: it keeps continuation, so Re 2e6 Ncrit 4 alpha +5 still starts from the same converged +4 state,
+  and its mirror would be reached the same way (expected: the same stall, twice).
+- A finer alpha step: it keeps the carried state, and adds rows the comparison does not use.
+- More or other panels: see above.
+
+**What is expected, and what is not claimed.** That the five points converge is **Inferred**, not known: the stuck state may be
+reachable from a fresh start too. A fresh start may also fail where continuation converged.
+
+**What decides, fixed now.**
+1. All 27 polars and SPIKE-ANA-1's six are rerun with this deck, once, one XFOIL process at a time.
+2. The six (Re 2e5 and 1e6, Ncrit 2, 4, 9) must have all 13 points and be within the section 4 tolerance of
+   `docs/proof/spike-ana-1/data` at every point (Ruling 338 item 8). If not, the changed deck is not used and nothing is admitted.
+3. The section 4 rule, unchanged, applied to the 27 rerun polars as in R6: from 1e6 upward, each Re where every point passes at
+   Ncrit 2, 4 and 9, in an unbroken run. An absent point refuses its Re.
+4. Below 1e6 this change decides nothing: Ruling 338 item 8 says the admission of 5e4 to 1e6 stands. If the changed deck loses a
+   point at or below 1e6 that R6 had, it is reported here, and the lower limit is not changed by this track.
+5. If 1.5e6 is not admitted, the upper limit stays 1e6 and the 2D OpenFOAM runs decide in Wave 2 (FR-110). No third deck, and
+   no further change to this one.
