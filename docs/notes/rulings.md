@@ -2525,3 +2525,17 @@ Owner seat (fable-e2e-owner). The figures are the coordinator's and T5's. FR-084
 5. Fresh water: the consequences of Ruling 342 stand, including the refusal of a 30 kn fresh-water experiment at 15 °C (fastest 28.75 kn). The refusal message gives the fastest speed for the stated water.
 
 - request: DR-343 (FR-082 angle) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-15
+
+### Ruling 344 — FR-115: refuse at staging on a character OpenFOAM does not admit; FR-114 to the backlog (owner seat)
+
+Owner seat (fable-e2e-owner). T7's fix and evidence as the coordinator reported them (fdf36c11; live 2D 7d1dfbd1 and 3D fc054340 under a runs folder with three spaces).
+1. T7's fix is accepted: `allowSpaceInFileName 1` in the app-owned controlDict stands, with `allowSystemOperations 0` and paths passed as arguments only.
+2. FR-115 option (a) is adopted: a runs root holding a character OpenFOAM does not admit is refused at staging, by name. Option (b), moving the default root outside the profile, is refused as a data-location change with no guaranteed writable target.
+3. The character list is read, not guessed: from OpenFOAM v2512's own `fileName` rule, cited in the code comment. One live start under a folder with a non-ASCII name (an accented letter) decides whether such names are in the refused set.
+4. The message names the character and the folder, and how to choose another folder on the surface the person is on. If Studio's `/solve` has no folder choice of its own, the message says where the choice is set, and the gap gets a backlog row.
+5. A folder chosen in the app and remembered as the runs folder is the product's root, so Ruling 333 D6's retention applies to it; Ruling 338 item 4 (no retention) covers only a `--runs` folder named for one console command.
+6. One place, three surfaces: the refusal sits with the Ruling 342 check and serves Studio, the Run area and `cfd-run run`, with a check seen red first. It rides with the Ruling 342 refusal track after T6.
+7. Open after this ruling: a profile path with a refused character still cannot use the default folder; a known limit, stated in the backlog row.
+8. FR-114: backlog row only, P3; not in the refusal track.
+
+- request: DR-344 (FR-115, FR-114) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-15
