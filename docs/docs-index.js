@@ -23279,6 +23279,38 @@ window.DOCS_INDEX = {
       "sourceSha256": "289c24ada6a054684276296258c253e11c378cd8848dba9201819e38a1713af3"
     },
     {
+      "id": "proof-studio-live-solve",
+      "path": "docs/proof/studio-live-solve/README.md",
+      "title": "Studio console /solve on the product runs root: live proofs",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t5-cfd-validation",
+      "phase": "CLI and solver end-to-end wave 1 (Rulings 338, 345), the console's live proofs",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "The Studio console's /solve confirm, run live on main 09dfa318 under the product runs root (%LOCALAPPDATA%\\CFD Workbench\\cfd-runs, which holds a space). One point at 18 knots and 3 degrees in salt water at 15 C passes the mesh gate with y+, is Converged, writes its flow sample and its result bundle, and the console prints its outcome. FR-112's fix holds on the product route.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "studio",
+        "console",
+        "live-proof",
+        "runs-root"
+      ],
+      "links": [
+        {
+          "to": "proof-fr082-warm-water",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b6b72be90b04b619d84d119e11e82ffbba8e2fe0ef36b29d9ac1dca3f5a98fc0"
+    },
+    {
       "id": "proof-stx-red-first",
       "path": "docs/proof/stx/red-first.md",
       "title": "STX red-first receipt",
@@ -30744,5 +30776,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "f7f0fbdb628232618c31c62f25dbde138db987c69bc33a4f767ced107d695a28"
+  "graphSha256": "a17226a91d508c16f3760a55a928861a5947c8cb51089b657e26b5415e771f8f"
 };
