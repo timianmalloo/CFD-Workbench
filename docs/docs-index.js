@@ -7241,7 +7241,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "87baab568f70da13232bbb11a461bb9d35cb46ab4b7fafec13eff4d3255fde38"
+      "sourceSha256": "39b1264a6f6c1e4b9a3bf4aa20012c5d223ded5af310d58614a1721055bb0009"
     },
     {
       "id": "domain-experts",
@@ -7484,7 +7484,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "86063678347800f2e9f979f9ffeb640abc5f3b252b64076b0d362f5b49682804"
+      "sourceSha256": "12ec8340ecfc713b37aeddea9e603a9ca9cc1bd537e6fece600064032229d7e3"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -22470,6 +22470,41 @@ window.DOCS_INDEX = {
       "sourceSha256": "5c2105ed15a9dde7f397ff6b90476dffa15091be4ae36de093a7d381908cf2d4"
     },
     {
+      "id": "proof-runs-folder-choice",
+      "path": "docs/proof/runs-folder-choice/README.md",
+      "title": "A runs folder chosen in the app, and setup's one action that runs every step still to do",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w2r2-setup-folder",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "FR-117 (Ruling 344 item 5): Studio's setup card and the Run area show the runs folder, check it when shown, and let the person choose another; a folder OpenFOAM cannot name is refused when chosen; the remembered folder is the product's runs root, so the factory stages there and Ruling 333 D6's retention applies there. FR-119 (Ruling 346 item 2): the setup window lists every step first and one action runs every step still to do, stopping only at a licence, the Windows administrator prompt, a restart or a failure.",
+      "tags": [
+        "runs-folder",
+        "retention",
+        "openfoam",
+        "solver-setup",
+        "consent"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-setup-refusals",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-setup-executor",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b4eef124e76d39779908c1d23fabb88d791704a4d626a12a0b940179927123a9"
+    },
+    {
       "id": "proof-runs-path-space",
       "path": "docs/proof/runs-path-space/README.md",
       "title": "T7: product runs reach the solver when the runs root or the user profile holds a space",
@@ -31175,5 +31210,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "505a6a710b07336e4ee25bcd59cc0e977ab44aa4bc2841a0966eb0eb836b6efe"
+  "graphSha256": "e4429570ca926046bbb9e46df84658c7b87f49cdaa4845f80aecac1f907a1baf"
 };

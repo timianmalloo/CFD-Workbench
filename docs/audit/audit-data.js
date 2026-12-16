@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T18:12:03Z",
+  "generated": "2026-12-16T18:43:05Z",
   "audit": [
     {
       "actor": null,
@@ -52992,12 +52992,83 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MA00VRYN4GPRJJVQME6X69G0",
-      "shortname": "join-w2r1-defects",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2026-12-16T18:12:03Z",
+      "done_when": "merged, join gates green, pushed, CI green",
+      "duration_seconds": 866.0,
+      "fan_out": 0,
+      "goal": "Join W2-R1 to main",
+      "id": "al-01MA00VRYN4GPRJJVQME6X69G0",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of the resolved merge into main",
+      "session": "conductor",
+      "shortname": "join-w2r1-defects",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-16T17:57:37Z",
+      "summary": "FR-121 gate skips comments; FR-118 refused-folder telemetry; FR-081 analysis beside a draft is unsaved; FR-071 resume re-gated, case-model hash required, wall-function screen-only (CFD lens PASS WITH CONDITIONS); FR-114 cap is a write time, live run 55f0316a kept time 20 recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2026-12-16T12:04:36Z",
+      "done_when": "both items' checks pass after being seen red, the four Desktop suites and Analysis/Cli are green, the proof note and copy rows are committed, and the live chosen-folder start runs in the coordinator's window",
+      "duration_seconds": 3375.0,
+      "fan_out": 0,
+      "goal": "FR-117 and FR-119 delivered on w2/r2-setup-folder with red-first checks and a proof note",
+      "id": "al-01M9ZBTYJXYAZA09C3JRTNT8MV",
+      "kind": "skill",
+      "outcome": "partial",
+      "prompt": "W2-R2 executor brief: FR-119 setup run-all (Ruling 346 item 2) and FR-117 runs-folder choice in Studio and the Run area (Rulings 344 item 5, 345 item 5)",
+      "session": "w2r2-setup-folder",
+      "shortname": "w2r2-runs-folder-and-run-all",
+      "skill": "implement",
+      "started_at": "2026-12-16T11:08:21Z",
+      "summary": "W2-R2: FR-117 runs-folder choice in the Run area and Studio's setup card (RunsFolderSetting, factory and FlowRunsRoot read it, checked when chosen, COPY-1202 retired its interim text, harnesses never change the real folder) and FR-119 setup run-all (list first, RunAllConsent: per-step consent, licence only by its own card, elevation is Windows' prompt). Every new check seen red on a sabotaged stub-only build; Analysis 521/0/10, Cli 79/0/2, Desktop solver-setup 9/0/0, wave10-ui 35/0/4, studio-desktop 46/0/1, controller-shell 162/0/1; whole-harness scan reached SelfLaunchTests with no APP-CRASH. Live chosen-folder start pending the coordinator's window.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2026-12-16T17:11:46Z",
+      "done_when": "the run stages and iterates under the chosen folder, the script exits, the receipt is committed",
+      "duration_seconds": 110.0,
+      "fan_out": 0,
+      "goal": "the live chosen-folder start runs in the coordinator's window and its receipt is committed",
+      "id": "al-01M9ZXDCRE08MZZWG1FWT4JYVY",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Coordinator GO: run the live chosen-folder start (run-live.sh with CFDW_COORDINATOR_WINDOW=1) and commit the receipt",
+      "session": "w2r2-setup-folder",
+      "shortname": "w2r2-live-runs-folder",
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-16T17:09:56Z",
+      "summary": "W2-R2 live start passed: RunsFolder_LiveWsl_ChosenInTheRunArea_SectionStagesAndIteratesThere, exit 0, 43 s wall; the run folder 20261216T171021Z-767a06f0 landed under the chosen folder, simpleFoam iterated 13 times before Cancel; no default folder, nothing in the real app folder. Earlier the same day: Security lens C1 (place rule, c567224c) and C2 (two-licence consent check, 53d92444), each seen red.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "id": "al-01MA02MKBWK65B469FTHRPXX6Y",
+      "shortname": "join-w2r2-setup-folder",
+      "datetime": "2026-12-16T18:43:05Z",
       "session": "conductor",
       "prompt": "the join of the resolved merge into main",
-      "summary": "FR-121 gate skips comments; FR-118 refused-folder telemetry; FR-081 analysis beside a draft is unsaved; FR-071 resume re-gated, case-model hash required, wall-function screen-only (CFD lens PASS WITH CONDITIONS); FR-114 cap is a write time, live run 55f0316a kept time 20 recount_seconds=0 (docs_only=False).",
+      "summary": "FR-117 own runs folder, local drives only (Security C1); FR-119 setup unattended after combined consent, one licence never accepts another (C2); live chosen-folder start 85b442b9 recount_seconds=0 (docs_only=False).",
       "kind": "skill",
       "skill": "execute-with-coordination",
       "tool": null,
@@ -53006,7 +53077,7 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "Join W2-R1 to main",
+      "goal": "Join W2-R2 to main",
       "done_when": "merged, join gates green, pushed, CI green",
       "tier": "T1",
       "fan_out": 0,
@@ -53015,8 +53086,8 @@ window.AUDIT_DATA = {
         "verification_executed": true,
         "acceptance_met": true
       },
-      "started_at": "2026-12-16T17:57:37Z",
-      "duration_seconds": 866.0
+      "started_at": "2026-12-16T18:28:30Z",
+      "duration_seconds": 875.0
     }
   ],
   "changes": [
