@@ -502,7 +502,7 @@ The capture run was red ("no node pin yet") and printed the values. With the pin
 failed one assertion: the cap's first cell, 2.510 and 2.507 um, against 1.05 x h1 (2.415 um). That bound predates option B, under
 which the cap keeps the thin cell's series by design. The bound now uses the beyond-tip quantum (1.05 x 2.5 um).
 
-That change is **not yet run**. Inferred to pass from the measured first cells:
+That change was made after the window and is **not yet run**, so the two h3 checks are not green until that run. Inferred to pass from the measured first cells:
 - tip edge 1.614 and 1.611 um against 1.725;
 - inboard 2.292 and 2.267 against 2.185;
 - LE corner on the wing 1.039 and 1.033 against 1.196;
