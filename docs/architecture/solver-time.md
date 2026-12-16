@@ -46,6 +46,11 @@ and implementation dimensions are snapshots. Preserve their original values on c
 hashes, regime and numerical recipe. Validation results and time belong to the immutable attempt.
 The selection is derived on demand. Replaying a packet does not enqueue work.
 
+**Post-measurement refinement, S6.** A solver requirement is a filter on the admitted set.
+Preserve the numerical reference and paired controls before applying it. The request, projection and
+CLI expose this constraint. The producer and stored facts are unchanged. A requirement can shrink the
+set of possible outputs. It cannot authorize a different launch or turn unrelated physics into a candidate.
+
 ## Vertical slices and independent gates
 
 | Wave | Architecture decision and slice | Exit |

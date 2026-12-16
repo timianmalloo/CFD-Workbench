@@ -135,6 +135,26 @@ Then I can probe, calibrate and select locally without CUDA or SU2
 And replaying an x64 profile on ARM cannot import a winner
 ```
 
+**S6 · Choose a device when the solver is required.** This is a post-measurement refinement.
+The ordinary cross-solver result remains the primary comparison. An output restriction is a property
+of the request. It cannot change the historical observations or grant access to unqualified physics.
+
+```gherkin
+Given a request that must deliver SU2 direct output
+When I compare eligible devices
+Then I see only SU2 as a recommendation or fallback
+And native OpenFOAM remains mandatory numerical evidence, outside the speed comparison
+And a stable, separated SU2 CUDA result needs at least 1.20 times the SU2 CPU throughput for one case
+When either the reference or the paired CPU proof is invalid
+Then the GPU cannot win
+When a user requires OpenFOAM
+Then native and the fastest eligible OpenFOAM CPU remain the two speed controls
+When a solver is incompatible with the task
+Then selection reports unavailable without silently switching solvers
+When no solver is specified
+Then the result matches the full eligible comparison
+```
+
 ### Quality and governance
 
 | ISO 25010 lens | Acceptance |
@@ -166,7 +186,9 @@ And replaying an x64 profile on ARM cannot import a winner
 
 ## Part B — UX specification
 
-The operator checks availability before spending compute. A designer reviews the recommended route and the
+The operator checks availability before spending compute. They can require a solver when downstream work
+depends on its output (S6). The result names that restriction and identifies any reference-only role.
+A designer reviews the recommended route and the
 reason alternatives were rejected. Organize the terminal around **task → machine → evidence → decision**.
 Keep the study's production command separate. Output order is recommendation and status, scope, elapsed
 range and samples, other routes with reasons, then recovery. Preserve the same fields for scripts.

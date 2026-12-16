@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "cfd-workbench",
-  "generated": "2026-12-16T15:37:07Z",
+  "generated": "2026-12-16T15:51:58Z",
   "audit": [
     {
       "actor": null,
@@ -53263,6 +53263,78 @@ window.AUDIT_DATA = {
       "fan_out": 1,
       "started_at": "2026-12-16T14:24:42Z",
       "duration_seconds": 4345.0
+    },
+    {
+      "id": "al-01M9ZRV8AGPVAX63AT4QGABN9Y",
+      "shortname": "specify-required-solver",
+      "datetime": "2026-12-16T15:51:58Z",
+      "session": "astra-ttc",
+      "prompt": "also consider the following as we think of when to use SU2 vs OpenFoam and how to incorporate in the workflow:\n\nPragmatic Workflow Recommendation: Should You Run Both?\nBecause you already operate an automated OpenFOAM sweep harness, replacing OpenFOAM outright with SU2 would cost you free-surface physics and automated STL assembly meshing. Instead, SU2 earns a slot alongside OpenFOAM as a specialized wing-morphing engine in a two-tier pipeline:\n\nIsolated Front-Wing Optimization in SU2 (pyHyp/Gmsh \n→\n→ SU2_CFD / SU2_CFD_AD):\n\nMesh only the clean half-span NURBS front wing using an automated structured O-grid generator (pyHyp or scripted Gmsh transfinite layers, \n𝑦\n+\n≈\n0.5\ny \n+\n ≈0.5) where mesh generation is fast and deterministic.\n\nRun SU2 (INC_RANS + SST + LM transition) with discrete adjoints (FADO) over an FFD box to maximize multi-point \n𝐶\n𝐿\n/\n𝐶\n𝐷\nC \nL\n​\n /C \nD\n​\n  across cruising and pumping \n𝐶\n𝐿\nC \nL\n​\n  targets (e.g., \n𝐶\n𝐿\n∈\n[\n0.25\n,\n0.65\n]\nC \nL\n​\n ∈[0.25,0.65]), subject to a \n−\n𝐶\n𝑝\n,\nmin\n⁡\n<\n0.85\n𝜎\n22\n kt\n−C \np,min\n​\n <0.85σ \n22 kt\n​\n cavitation-margin constraint and minimum root/mid-span thickness constraints for carbon spar stiffness.\n\nOptionally run a coupled static FSI pass in SU2 (FEA + INC_RANS) to verify how tip washout shifts under peak carving load.\n\nFull-Assembly & Free-Surface Validation in OpenFOAM (cfMesh/snappyHexMesh \n→\n→ simpleFoam / interIsoFoam):\n\nLoft the SU2-optimized wing surface back into your CAD assembly with the fuselage saddle, mast foot, and stabilizer.\n\nRun OpenFOAM single-phase sweeps to quantify junction interference drag and pitching-moment trim, followed by targeted interIsoFoam free-surface runs at \nℎ\n/\n𝑐\n=\n1.0\n and \n2.0\nh/c=1.0 and 2.0 with \n3\n∘\n–\n5\n∘\n3 \n∘\n –5 \n∘\n  sideslip to check mast-to-wing ventilation resistance before cutting molds.",
+      "summary": "Require either named solver without admitting invalid physics.",
+      "kind": "skill",
+      "skill": "specify",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/solver-time.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Honor solver requirements within equivalent workflows",
+      "done_when": "Original unrestricted policy unchanged and explicit solver family restrictions tested",
+      "tier": "T2",
+      "fan_out": 1,
+      "started_at": "2026-12-16T15:41:23Z",
+      "duration_seconds": 635.0
+    },
+    {
+      "id": "al-01M9ZRV8QXCXMJMAV2XWBCPE5H",
+      "shortname": "define-architecture-required-solver",
+      "datetime": "2026-12-16T15:51:58Z",
+      "session": "astra-ttc",
+      "prompt": "also consider the following as we think of when to use SU2 vs OpenFoam and how to incorporate in the workflow:\n\nPragmatic Workflow Recommendation: Should You Run Both?\nBecause you already operate an automated OpenFOAM sweep harness, replacing OpenFOAM outright with SU2 would cost you free-surface physics and automated STL assembly meshing. Instead, SU2 earns a slot alongside OpenFOAM as a specialized wing-morphing engine in a two-tier pipeline:\n\nIsolated Front-Wing Optimization in SU2 (pyHyp/Gmsh \n→\n→ SU2_CFD / SU2_CFD_AD):\n\nMesh only the clean half-span NURBS front wing using an automated structured O-grid generator (pyHyp or scripted Gmsh transfinite layers, \n𝑦\n+\n≈\n0.5\ny \n+\n ≈0.5) where mesh generation is fast and deterministic.\n\nRun SU2 (INC_RANS + SST + LM transition) with discrete adjoints (FADO) over an FFD box to maximize multi-point \n𝐶\n𝐿\n/\n𝐶\n𝐷\nC \nL\n​\n /C \nD\n​\n  across cruising and pumping \n𝐶\n𝐿\nC \nL\n​\n  targets (e.g., \n𝐶\n𝐿\n∈\n[\n0.25\n,\n0.65\n]\nC \nL\n​\n ∈[0.25,0.65]), subject to a \n−\n𝐶\n𝑝\n,\nmin\n⁡\n<\n0.85\n𝜎\n22\n kt\n−C \np,min\n​\n <0.85σ \n22 kt\n​\n cavitation-margin constraint and minimum root/mid-span thickness constraints for carbon spar stiffness.\n\nOptionally run a coupled static FSI pass in SU2 (FEA + INC_RANS) to verify how tip washout shifts under peak carving load.\n\nFull-Assembly & Free-Surface Validation in OpenFOAM (cfMesh/snappyHexMesh \n→\n→ simpleFoam / interIsoFoam):\n\nLoft the SU2-optimized wing surface back into your CAD assembly with the fuselage saddle, mast foot, and stabilizer.\n\nRun OpenFOAM single-phase sweeps to quantify junction interference drag and pitching-moment trim, followed by targeted interIsoFoam free-surface runs at \nℎ\n/\n𝑐\n=\n1.0\n and \n2.0\nh/c=1.0 and 2.0 with \n3\n∘\n–\n5\n∘\n3 \n∘\n –5 \n∘\n  sideslip to check mast-to-wing ventilation resistance before cutting molds.",
+      "summary": "Use a request-only filter after admission and leave evidence and production permissions unchanged.",
+      "kind": "skill",
+      "skill": "define-architecture",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/solver-time.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Honor solver requirements within equivalent workflows",
+      "done_when": "Original unrestricted policy unchanged and explicit solver family restrictions tested",
+      "tier": "T2",
+      "fan_out": 1,
+      "started_at": "2026-12-16T15:41:23Z",
+      "duration_seconds": 635.0
+    },
+    {
+      "id": "al-01M9ZRV95847HVACZPZNW9RM5S",
+      "shortname": "design-slice-required-solver",
+      "datetime": "2026-12-16T15:51:58Z",
+      "session": "astra-ttc",
+      "prompt": "also consider the following as we think of when to use SU2 vs OpenFoam and how to incorporate in the workflow:\n\nPragmatic Workflow Recommendation: Should You Run Both?\nBecause you already operate an automated OpenFOAM sweep harness, replacing OpenFOAM outright with SU2 would cost you free-surface physics and automated STL assembly meshing. Instead, SU2 earns a slot alongside OpenFOAM as a specialized wing-morphing engine in a two-tier pipeline:\n\nIsolated Front-Wing Optimization in SU2 (pyHyp/Gmsh \n→\n→ SU2_CFD / SU2_CFD_AD):\n\nMesh only the clean half-span NURBS front wing using an automated structured O-grid generator (pyHyp or scripted Gmsh transfinite layers, \n𝑦\n+\n≈\n0.5\ny \n+\n ≈0.5) where mesh generation is fast and deterministic.\n\nRun SU2 (INC_RANS + SST + LM transition) with discrete adjoints (FADO) over an FFD box to maximize multi-point \n𝐶\n𝐿\n/\n𝐶\n𝐷\nC \nL\n​\n /C \nD\n​\n  across cruising and pumping \n𝐶\n𝐿\nC \nL\n​\n  targets (e.g., \n𝐶\n𝐿\n∈\n[\n0.25\n,\n0.65\n]\nC \nL\n​\n ∈[0.25,0.65]), subject to a \n−\n𝐶\n𝑝\n,\nmin\n⁡\n<\n0.85\n𝜎\n22\n kt\n−C \np,min\n​\n <0.85σ \n22 kt\n​\n cavitation-margin constraint and minimum root/mid-span thickness constraints for carbon spar stiffness.\n\nOptionally run a coupled static FSI pass in SU2 (FEA + INC_RANS) to verify how tip washout shifts under peak carving load.\n\nFull-Assembly & Free-Surface Validation in OpenFOAM (cfMesh/snappyHexMesh \n→\n→ simpleFoam / interIsoFoam):\n\nLoft the SU2-optimized wing surface back into your CAD assembly with the fuselage saddle, mast foot, and stabilizer.\n\nRun OpenFOAM single-phase sweeps to quantify junction interference drag and pitching-moment trim, followed by targeted interIsoFoam free-surface runs at \nℎ\n/\n𝑐\n=\n1.0\n and \n2.0\nh/c=1.0 and 2.0 with \n3\n∘\n–\n5\n∘\n3 \n∘\n –5 \n∘\n  sideslip to check mast-to-wing ventilation resistance before cutting molds.",
+      "summary": "Rank inside the required family after matching native and paired controls. Exercise all nine live combinations.",
+      "kind": "skill",
+      "skill": "design-slice",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/solver-time.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Honor solver requirements within equivalent workflows",
+      "done_when": "Original unrestricted policy unchanged and explicit solver family restrictions tested",
+      "tier": "T2",
+      "fan_out": 1,
+      "started_at": "2026-12-16T15:41:23Z",
+      "duration_seconds": 635.0
     }
   ],
   "changes": [
@@ -54423,6 +54495,72 @@ window.AUDIT_DATA = {
         "after": "2bcef0f9228f42b4441b6e9c827f0b5ccf2bba69",
         "branch": "gpu/solver-time",
         "pushed": false,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01M9ZRV846EH55ADCZ2YYDSD16",
+      "datetime": "2026-12-16T15:51:57Z",
+      "session": "astra-ttc",
+      "kind": "spec",
+      "skill": "specify",
+      "title": "Required solver filter - specify",
+      "prompt": "also consider the following as we think of when to use SU2 vs OpenFoam and how to incorporate in the workflow:\n\nPragmatic Workflow Recommendation: Should You Run Both?\nBecause you already operate an automated OpenFOAM sweep harness, replacing OpenFOAM outright with SU2 would cost you free-surface physics and automated STL assembly meshing. Instead, SU2 earns a slot alongside OpenFOAM as a specialized wing-morphing engine in a two-tier pipeline:\n\nIsolated Front-Wing Optimization in SU2 (pyHyp/Gmsh \n→\n→ SU2_CFD / SU2_CFD_AD):\n\nMesh only the clean half-span NURBS front wing using an automated structured O-grid generator (pyHyp or scripted Gmsh transfinite layers, \n𝑦\n+\n≈\n0.5\ny \n+\n ≈0.5) where mesh generation is fast and deterministic.\n\nRun SU2 (INC_RANS + SST + LM transition) with discrete adjoints (FADO) over an FFD box to maximize multi-point \n𝐶\n𝐿\n/\n𝐶\n𝐷\nC \nL\n​\n /C \nD\n​\n  across cruising and pumping \n𝐶\n𝐿\nC \nL\n​\n  targets (e.g., \n𝐶\n𝐿\n∈\n[\n0.25\n,\n0.65\n]\nC \nL\n​\n ∈[0.25,0.65]), subject to a \n−\n𝐶\n𝑝\n,\nmin\n⁡\n<\n0.85\n𝜎\n22\n kt\n−C \np,min\n​\n <0.85σ \n22 kt\n​\n cavitation-margin constraint and minimum root/mid-span thickness constraints for carbon spar stiffness.\n\nOptionally run a coupled static FSI pass in SU2 (FEA + INC_RANS) to verify how tip washout shifts under peak carving load.\n\nFull-Assembly & Free-Surface Validation in OpenFOAM (cfMesh/snappyHexMesh \n→\n→ simpleFoam / interIsoFoam):\n\nLoft the SU2-optimized wing surface back into your CAD assembly with the fuselage saddle, mast foot, and stabilizer.\n\nRun OpenFOAM single-phase sweeps to quantify junction interference drag and pitching-moment trim, followed by targeted interIsoFoam free-surface runs at \nℎ\n/\n𝑐\n=\n1.0\n and \n2.0\nh/c=1.0 and 2.0 with \n3\n∘\n–\n5\n∘\n3 \n∘\n –5 \n∘\n  sideslip to check mast-to-wing ventilation resistance before cutting molds.",
+      "summary": "Require either named solver without admitting invalid physics.",
+      "rationale": null,
+      "artifacts": [
+        "docs/design/solver-time.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "1d23f2d6",
+        "after": "1d23f2d663a744d44196005b3afab0fbae8c7b34",
+        "branch": "gpu/solver-time",
+        "pushed": true,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01M9ZRV8HK2TVTG05XZ5DDXHGW",
+      "datetime": "2026-12-16T15:51:58Z",
+      "session": "astra-ttc",
+      "kind": "architecture",
+      "skill": "define-architecture",
+      "title": "Required solver filter - define-architecture",
+      "prompt": "also consider the following as we think of when to use SU2 vs OpenFoam and how to incorporate in the workflow:\n\nPragmatic Workflow Recommendation: Should You Run Both?\nBecause you already operate an automated OpenFOAM sweep harness, replacing OpenFOAM outright with SU2 would cost you free-surface physics and automated STL assembly meshing. Instead, SU2 earns a slot alongside OpenFOAM as a specialized wing-morphing engine in a two-tier pipeline:\n\nIsolated Front-Wing Optimization in SU2 (pyHyp/Gmsh \n→\n→ SU2_CFD / SU2_CFD_AD):\n\nMesh only the clean half-span NURBS front wing using an automated structured O-grid generator (pyHyp or scripted Gmsh transfinite layers, \n𝑦\n+\n≈\n0.5\ny \n+\n ≈0.5) where mesh generation is fast and deterministic.\n\nRun SU2 (INC_RANS + SST + LM transition) with discrete adjoints (FADO) over an FFD box to maximize multi-point \n𝐶\n𝐿\n/\n𝐶\n𝐷\nC \nL\n​\n /C \nD\n​\n  across cruising and pumping \n𝐶\n𝐿\nC \nL\n​\n  targets (e.g., \n𝐶\n𝐿\n∈\n[\n0.25\n,\n0.65\n]\nC \nL\n​\n ∈[0.25,0.65]), subject to a \n−\n𝐶\n𝑝\n,\nmin\n⁡\n<\n0.85\n𝜎\n22\n kt\n−C \np,min\n​\n <0.85σ \n22 kt\n​\n cavitation-margin constraint and minimum root/mid-span thickness constraints for carbon spar stiffness.\n\nOptionally run a coupled static FSI pass in SU2 (FEA + INC_RANS) to verify how tip washout shifts under peak carving load.\n\nFull-Assembly & Free-Surface Validation in OpenFOAM (cfMesh/snappyHexMesh \n→\n→ simpleFoam / interIsoFoam):\n\nLoft the SU2-optimized wing surface back into your CAD assembly with the fuselage saddle, mast foot, and stabilizer.\n\nRun OpenFOAM single-phase sweeps to quantify junction interference drag and pitching-moment trim, followed by targeted interIsoFoam free-surface runs at \nℎ\n/\n𝑐\n=\n1.0\n and \n2.0\nh/c=1.0 and 2.0 with \n3\n∘\n–\n5\n∘\n3 \n∘\n –5 \n∘\n  sideslip to check mast-to-wing ventilation resistance before cutting molds.",
+      "summary": "Use a request-only filter after admission and leave evidence and production permissions unchanged.",
+      "rationale": null,
+      "artifacts": [
+        "docs/design/solver-time.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "1d23f2d6",
+        "after": "1d23f2d663a744d44196005b3afab0fbae8c7b34",
+        "branch": "gpu/solver-time",
+        "pushed": true,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01M9ZRV8Z4DMJQRDXFW2VVETHS",
+      "datetime": "2026-12-16T15:51:58Z",
+      "session": "astra-ttc",
+      "kind": "design",
+      "skill": "design-slice",
+      "title": "Required solver filter - design-slice",
+      "prompt": "also consider the following as we think of when to use SU2 vs OpenFoam and how to incorporate in the workflow:\n\nPragmatic Workflow Recommendation: Should You Run Both?\nBecause you already operate an automated OpenFOAM sweep harness, replacing OpenFOAM outright with SU2 would cost you free-surface physics and automated STL assembly meshing. Instead, SU2 earns a slot alongside OpenFOAM as a specialized wing-morphing engine in a two-tier pipeline:\n\nIsolated Front-Wing Optimization in SU2 (pyHyp/Gmsh \n→\n→ SU2_CFD / SU2_CFD_AD):\n\nMesh only the clean half-span NURBS front wing using an automated structured O-grid generator (pyHyp or scripted Gmsh transfinite layers, \n𝑦\n+\n≈\n0.5\ny \n+\n ≈0.5) where mesh generation is fast and deterministic.\n\nRun SU2 (INC_RANS + SST + LM transition) with discrete adjoints (FADO) over an FFD box to maximize multi-point \n𝐶\n𝐿\n/\n𝐶\n𝐷\nC \nL\n​\n /C \nD\n​\n  across cruising and pumping \n𝐶\n𝐿\nC \nL\n​\n  targets (e.g., \n𝐶\n𝐿\n∈\n[\n0.25\n,\n0.65\n]\nC \nL\n​\n ∈[0.25,0.65]), subject to a \n−\n𝐶\n𝑝\n,\nmin\n⁡\n<\n0.85\n𝜎\n22\n kt\n−C \np,min\n​\n <0.85σ \n22 kt\n​\n cavitation-margin constraint and minimum root/mid-span thickness constraints for carbon spar stiffness.\n\nOptionally run a coupled static FSI pass in SU2 (FEA + INC_RANS) to verify how tip washout shifts under peak carving load.\n\nFull-Assembly & Free-Surface Validation in OpenFOAM (cfMesh/snappyHexMesh \n→\n→ simpleFoam / interIsoFoam):\n\nLoft the SU2-optimized wing surface back into your CAD assembly with the fuselage saddle, mast foot, and stabilizer.\n\nRun OpenFOAM single-phase sweeps to quantify junction interference drag and pitching-moment trim, followed by targeted interIsoFoam free-surface runs at \nℎ\n/\n𝑐\n=\n1.0\n and \n2.0\nh/c=1.0 and 2.0 with \n3\n∘\n–\n5\n∘\n3 \n∘\n –5 \n∘\n  sideslip to check mast-to-wing ventilation resistance before cutting molds.",
+      "summary": "Rank inside the required family after matching native and paired controls. Exercise all nine live combinations.",
+      "rationale": null,
+      "artifacts": [
+        "docs/design/solver-time.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "1d23f2d6",
+        "after": "1d23f2d663a744d44196005b3afab0fbae8c7b34",
+        "branch": "gpu/solver-time",
+        "pushed": true,
         "commits": []
       }
     }

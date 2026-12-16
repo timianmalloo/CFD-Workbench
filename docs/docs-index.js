@@ -1501,7 +1501,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  P[Local capability probe] --> M[Machine snapshot]\n  C[Bounded case generator] --> X[Exclusive local solver]\n  M --> X\n  X --> V[Observe logs, convergence and coefficients]\n  V --> F[Attempt facts]\n  F --> S[Core qualification policy]\n  M --> S\n  T[Workload request] --> S\n  S --> U[CLI decision and reasons]\n  U -. operator review .-> A[Existing authorized workflow]"
         }
       ],
-      "sourceSha256": "0d792aef57d42d659636f7b146b7e3cb8286a81967700daff300d67d7d736b2e"
+      "sourceSha256": "9578cef2bee8fe960b6471a3af8db18f048dfe8582430daf9f59e3c830d8013c"
     },
     {
       "id": "cad-editing-views",
@@ -5201,7 +5201,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7f192ecf9a631841bec8c4f6ada8e7879dca0efed0301ae83c9f81a3ff0af9fc"
+      "sourceSha256": "47e8f30c1db06dff263d110b72352c1f9616bfe56bcfcfae1c8725dca8d165a2"
     },
     {
       "id": "design-tip-corner-fillet",
@@ -7389,7 +7389,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5b0b3d29423d35bb65279022917320947486dde3db7c9fc772f1560138791407"
+      "sourceSha256": "a3ad4a44dccfe27c4f2b5fc9c6dd1916b6154ed4885dc6f02eacded2bd75b8dd"
     },
     {
       "id": "domain-experts",
@@ -9212,7 +9212,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5524325315bf3b72de5df7d7215faeef9ebd29e0803ec04c2ca17337d889cff2"
+      "sourceSha256": "577624b115c27ea747c340bb155a93daf5fe403bac7eafc1971ebf58f6ee5b90"
     },
     {
       "id": "proof-gpu-solver-time-seams",
@@ -9325,7 +9325,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "55f70d7a07cda73a562a13acb08a78671d02b4152a03c4003c5e02286adabdb7"
+      "sourceSha256": "48ad0524943fa40236d27efdf97e91361f6aead88b944d6061b7755eeee4e4b7"
     },
     {
       "id": "proof-lsp-red-first",
@@ -9913,7 +9913,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f6e85d86329030aa99f83473bbda9b1cbdcb373b154b32e50e63e3dfc0938272"
+      "sourceSha256": "9e10183c81a1e831c5eb63441f10332aeca3ed8a8ae04f43032b4e8980afd222"
     },
     {
       "id": "proposal-p2p-solver-offload",
@@ -20473,6 +20473,55 @@ window.DOCS_INDEX = {
       "sourceSha256": "d3afd61c2edf17824c37ec14b7bc63eb6ab6bf1fef24302e06468cddcb9900ce"
     },
     {
+      "id": "proof-gpu-solver-time",
+      "path": "docs/proof/gpu-solver-time/receipt.md",
+      "title": "x64 receipt for CPU, CUDA, OpenFOAM and SU2",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@astra-ttc",
+      "phase": "qualification",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "All 90 local solves passed. SU2 CPU won at 2048 cells, native OpenFOAM GAMG at 8192 and 32768. CUDA helped SU2 at 32768 but did not beat the native OpenFOAM route.",
+      "tags": [
+        "gpu",
+        "cpu",
+        "performance",
+        "su2",
+        "openfoam",
+        "x64",
+        "wsl2"
+      ],
+      "links": [
+        {
+          "to": "spec-solver-time",
+          "rel": "documents"
+        },
+        {
+          "to": "design-solver-time",
+          "rel": "documents"
+        },
+        {
+          "to": "proof-gpu-solver-time-setup",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-solver-time-decisions",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-solver-time-section-protocol",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8e7b234ceacc1d3247e0bad8689067910a5e0119b29aae11309bf30b9d031846"
+    },
+    {
       "id": "proof-grp-desktop-red-first",
       "path": "docs/proof/grp-desktop/red-first.md",
       "title": "Track GRP half 2 (Desktop): planted mutants, observed red then green",
@@ -30701,7 +30750,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  A[Describe task and mesh] --> B[Check local capabilities]\n  B --> C{Compatible route?}\n  C -- no --> D[Name missing physics or resources]\n  D --> B\n  C -- yes --> E{Comparable campaign?}\n  E -- no --> F[Show CPU fallback if supported]\n  F --> G[Calibrate locally]\n  G --> H{Convergence and execution verified?}\n  H -- no --> I[Show failed attempt and remedy]\n  I --> G\n  H -- yes --> E\n  E -- yes --> J{Clear timed winner?}\n  J -- no --> K[Show uncertainty and conservative choice]\n  J -- yes --> L[Show winner and recommendation]\n  K --> M[Review scope before scheduling]\n  L --> M\n  M --> N[Regenerate and requalify changed design or validation stage]\n  N --> A"
         }
       ],
-      "sourceSha256": "76b6652e35edb44b33293ff36ec8a4195328a8060dbcf90bd8003a9ea239b6e2"
+      "sourceSha256": "affc4cb77f175ece736a254ef817640c21ffd4069ae7e21b65335e9b8f6b26ff"
     },
     {
       "id": "threat-model",
@@ -31588,5 +31637,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "d876beff0c54c1f16cae1aad15a57fada938b21f1c66bf9d9f257510170bb3f6"
+  "graphSha256": "096fcee8cbb5e68d8a625764099a62b91b07ac885a602c0eca8b21e16f5b63fe"
 };

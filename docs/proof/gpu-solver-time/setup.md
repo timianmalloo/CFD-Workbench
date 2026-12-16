@@ -67,6 +67,12 @@ under a new name, retaining both records. Do not splice favorable trials togethe
 a wing, section or assembly, supply a case-specific campaign from a separately verified producer.
 The built-in generator is a calibration family. It cannot issue a 3D wing estimate.
 
+**Required output.** Omit `--solver` or use `--solver any` for a comparison across solvers.
+Use `--solver su2` or `--solver openfoam` only when the output must come from that family.
+The required solver does not change the campaign. It restricts the candidates after admission.
+For SU2 the native reference is still required to qualify the results. It does not compete on time.
+Only the paired SU2 CPU measurement can establish whether its CUDA route is worth using.
+
 **Negative control on ARM.** Use the x64 campaign as `--profile` with a *fresh ARM* `--machine` for
 the same cylinder request. It must not return a measured winner. Verify ARM local native support separately.
 Per [the Surface handoff](../../coordination/second-machine-gpu.md), keep x64 and ARM results separate

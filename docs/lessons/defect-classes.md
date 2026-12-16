@@ -4251,3 +4251,11 @@ the named capture on interruption. The short-trace, session cleanup, power-chang
 **GPU-OUTPUT-SCHEMA · An enabled field can be filtered out of a specific writer.** Check the actual CSV
 header as well as the requested fields. SU2 compact restarts omitted primitive y+ even from surface CSV.
 The direct-section tests require noncompact output and the live diagnostic requires finite wall samples.
+
+**GPU-STAGE-VERDICT · A signal has a different meaning in a different phase.** The pre-solve mesh
+screen is necessarily screen-only until a stationary field exists. The launch banner confirms trapping is
+enabled and is not itself a floating-point fault. A campaign-wide correction count can also conceal a
+missing solve offset by a duplicate later. Check the exact startup banner, the pre- and post-solve
+mesh flags in their own phase, and each iteration's three pressure corrections, two velocity components
+and turbulence equation. The root-section tests reject a shifted 2/4 split, failed scalar, false final
+screen and real floating-point error. The live helper's prepare mode verifies the pre-solve distinction.

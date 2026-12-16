@@ -89,6 +89,20 @@ And I can distinguish measured CPU, pressure offload and any separately verified
 When only OpenFOAM CPU is present on the Surface
 Then I can probe, calibrate and select locally without CUDA or SU2
 And replaying an x64 profile on ARM cannot import a winner</code></pre>
+<p><strong>S6 · Choose a device when the solver is required.</strong> This is a post-measurement refinement. The ordinary cross-solver result remains the primary comparison. An output restriction is a property of the request. It cannot change the historical observations or grant access to unqualified physics.</p>
+<pre><code class="language-gherkin">Given a request that must deliver SU2 direct output
+When I compare eligible devices
+Then I see only SU2 as a recommendation or fallback
+And native OpenFOAM remains mandatory numerical evidence, outside the speed comparison
+And a stable, separated SU2 CUDA result needs at least 1.20 times the SU2 CPU throughput for one case
+When either the reference or the paired CPU proof is invalid
+Then the GPU cannot win
+When a user requires OpenFOAM
+Then native and the fastest eligible OpenFOAM CPU remain the two speed controls
+When a solver is incompatible with the task
+Then selection reports unavailable without silently switching solvers
+When no solver is specified
+Then the result matches the full eligible comparison</code></pre>
 <h3>Quality and governance</h3>
 <table><thead><tr><th>ISO 25010 lens</th><th>Acceptance</th></tr></thead><tbody><tr><td>Functional suitability and safety</td><td>All S1–S5 negative controls fail closed. Preserve the production allow-list and report qualification scope in the output.</td></tr><tr><td>Performance efficiency</td><td>Selection requires no solve, no network and bounded input. Record observed CLI time and full trial wall. Never project a small-case speedup onto a full wing.</td></tr><tr><td>Compatibility and portability</td><td>Deterministic Windows x64 and ARM64 decision logic, invariant decimals and SI units. The WSL harness tolerates absent GPU tools. Portable evidence contains no user paths.</td></tr><tr><td>Interaction and accessibility</td><td>One text result and equivalent structured output. Readable without color or a GPU. Stable codes, units, recommendation, evidence and recovery.</td></tr><tr><td>Reliability</td><td>Exclusive local timing, fresh directories, timeout and cancellation, owned process teardown and incomplete-evidence refusal. A retry cannot replace a failed trial silently.</td></tr><tr><td>Security and privacy</td><td>Treat supplied data as untrusted. Bound size, reject invalid values, never execute commands from a profile. Fixed local executables and generated case files. Exclude secrets, host names, user names and serials.</td></tr><tr><td>Maintainability and release</td><td>Version evidence and provide synthetic fixtures plus an optional local measurement. Reverting this additive workflow preserves existing studies and settings.</td></tr><tr><td>Observability</td><td>Emit attempted route, work size, elapsed time, status and reason for every attempt. Preserve rejected measurements, report missing data explicitly. No model calls, token cost or remote service.</td></tr></tbody></table>
 <h3>Evidence and confidence</h3>
@@ -103,7 +117,7 @@ And replaying an x64 profile on ARM cannot import a winner</code></pre>
 <ul><li><strong>Flagged</strong> — real 3D, transition gradients, structural coupling, assembly and transient surface qualification</li></ul>
 <p>require other evidence. Neither mesh size nor an installed executable resolves them.</p>
 <h2>Part B — UX specification</h2>
-<p>The operator checks availability before spending compute. A designer reviews the recommended route and the reason alternatives were rejected. Organize the terminal around <strong>task → machine → evidence → decision</strong>. Keep the study&#x27;s production command separate. Output order is recommendation and status, scope, elapsed range and samples, other routes with reasons, then recovery. Preserve the same fields for scripts.</p>
+<p>The operator checks availability before spending compute. They can require a solver when downstream work depends on its output (S6). The result names that restriction and identifies any reference-only role. A designer reviews the recommended route and the reason alternatives were rejected. Organize the terminal around <strong>task → machine → evidence → decision</strong>. Keep the study&#x27;s production command separate. Output order is recommendation and status, scope, elapsed range and samples, other routes with reasons, then recovery. Preserve the same fields for scripts.</p>
 <pre><code class="language-mermaid">flowchart TD
   A[Describe task and mesh] --&gt; B[Check local capabilities]
   B --&gt; C{Compatible route?}

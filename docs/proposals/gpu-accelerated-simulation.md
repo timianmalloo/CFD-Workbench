@@ -28,6 +28,32 @@ summary: >-
 > for the separate qualification workflow. ADR-0014 still governs Studio. The original exploration below
 > records hypotheses from before the x64 campaign. The current machine must be probed even on ARM64.
 
+## Measured answer on the x64 laptop
+
+**Verified, 16 December 2026.** Intel Core Ultra 9 275HX, RTX 5090 Laptop GPU, driver 591.91,
+WSL2, OpenFOAM ESI v2512 build _bd2b6720-20260127, PETSc 3.26.0 and SU2 8.6.0.
+One host compute thread, steady incompressible laminar cylinder at Re ≈10.007. Seconds below are
+medians of five interleaved runs, each with fresh inputs, after a separate warm-up. They include
+staging, mesh, solver startup, solve, output and acceptance. Installation and the GPU traces are separate.
+
+| Cells | SU2 CPU | SU2 CUDA | OpenFOAM native CPU | OpenFOAM PETSc CPU | OpenFOAM PETSc CUDA | Fastest accepted |
+|---:|---:|---:|---:|---:|---:|---|
+| 2,048 | **0.407** | 1.412 | 0.587 | 1.204 | 5.404 | SU2 CPU |
+| 8,192 | 7.816 | 8.090 | **4.141** | 6.746 | 25.341 | OpenFOAM native CPU |
+| 32,768 | 295.625 | 107.416 | **53.784** | 108.940 | 177.159 | OpenFOAM native CPU |
+
+At 32,768 cells CUDA made this SU2 calculation 2.75× faster than SU2 CPU. OpenFOAM's native CPU
+route still finished in about half the SU2 CUDA time. At 8,192 the SU2 CPU and GPU ranges overlap.
+There is no defensible within-SU2 win there. For the PETSc pressure comparison, GPU offload lost at
+all three sizes. Counts of cells and solver iterations alone could not have made these decisions.
+
+**When to use these results.** If a task requires SU2 direct physics, compare the compatible SU2 routes.
+If either solver can meet the same acceptance contract, compare the full eligible set. Only apply the
+numbers above to the tested family and configuration. The solver changed between 2,048 and 8,192 cells,
+but the exact crossover is unknown. A 16-rank turbulent wing needs a separate comparison.
+See [the measurements and limitations](../proof/gpu-solver-time/receipt.md) and
+[local replay instructions](../proof/gpu-solver-time/setup.md).
+
 ## Which job needs doing?
 
 The shortest route is the one that delivers an **accepted answer** soonest. Equivalent solvers can compete

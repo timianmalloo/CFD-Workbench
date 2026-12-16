@@ -92,3 +92,11 @@ seconds and peak resident KiB. Traces are outside those timing distributions.
 The [separate section diagnostic](../../../tools/solver_time/section.py) compares operation of the pinned
 14,336-cell section meshes, a 200-step direct SA calculation and a distinct forward SST + LM activation.
 No derivative qualification or speed win is admitted from it.
+
+## Required solver after measurement
+
+Astra accepted a request-only filter after the original campaign. The cross-solver choice is unchanged.
+For SU2-specific direct output, native OpenFOAM is still required for numerical agreement and SU2 CPU
+for the device comparison. The GPU must beat SU2 CPU by ≥1.20× with the existing stability rules. A
+solver requirement never enables transition adjoints, FSI or assembly routes the model cannot support.
+Only use this option when the output must come from that solver.

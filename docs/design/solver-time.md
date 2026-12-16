@@ -155,8 +155,18 @@ Stable route ID breaks equal displayed medians. State the set compared and give 
 ### Wave 3 · handoff and integration
 
 ```text
-cfd-workbench solver-time select --machine machine.json --profile campaign.json --task cylinder --recipe re10-v1 --cells 2048 --threads 1 --json
+cfd-workbench solver-time select --machine machine.json --profile campaign.json --task cylinder --recipe re10-v1 --cells 2048 --threads 1 --solver any --json
 ```
+
+**Request-only amendment, after measurement.** `--solver any` is equivalent to omission.
+Validate all evidence first. Under `--solver su2` retain native agreement as a prerequisite, then rank
+only SU2 direct routes. A GPU recommendation requires a qualifying SU2 CPU control, ≥1.20× speedup
+over it and stable, strictly separated distributions. Inconclusive results favor SU2 CPU. Under
+`--solver openfoam` retain the native and fastest eligible OpenFOAM CPU speed controls. Preserve the
+PETSc pairing rule. Report a lone eligible CPU without a speed claim. A fallback must satisfy the requested
+family, task, local capacity and all known failure rules. In particular, SU2 cannot match the assembly
+task. Reject repeated or unknown flags. Expose constraint and reference-only scope in text and JSON.
+Exercise the measured 32,768-cell reversal, the 8,192 overlap, a 1.19× miss and absent or stale controls.
 
 Allow the profile to be omitted for a capability-only check. Emit a human version by default, structured
 JSON on request, including `status`, `recommended`, `fastest`, reason and timings. Use explicit seconds
