@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T04:42:11Z",
+  "generated": "2026-12-16T07:02:41Z",
   "audit": [
     {
       "actor": null,
@@ -52641,12 +52641,65 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01M9YJGVA2S8MFQWQ2VTXRW1G8",
-      "shortname": "join-spec-p2p-solver-offload",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2026-12-16T04:42:11Z",
-      "session": "claude-e2e-coordinator",
+      "done_when": "conductor-join --docs-only exits 0 with check-docs and verify gates green",
+      "duration_seconds": 203.0,
+      "fan_out": 0,
+      "goal": "Land the user's /specify of the P2P offload proposal on main",
+      "id": "al-01M9YJGVA2S8MFQWQ2VTXRW1G8",
+      "kind": "skill",
+      "outcome": "success",
       "prompt": "the join of spec/p2p-solver-offload into main",
+      "session": "claude-e2e-coordinator",
+      "shortname": "join-spec-p2p-solver-offload",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-16T04:38:48Z",
       "summary": "P2P solver offload spec joined: three layers, domain model (helper, pairing, job, result bundle, trust), 16 open questions ruled by the Owner on the user's principle (ease of use, x64/ARM64 portability with no builds; Ruling 339); security, test and UX gates passed with conditions (128-bit fingerprint in the pairing code, proof level per criterion, helper names); archetype F2 + H3; owed: Owner risk acceptance (forged results, same-user malware), install-folder protection before offload ships, CFD lens on the agreement rule, privacy review of discovery recount_seconds=0 (docs_only=True).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/runs-path-space/README.md",
+        "src/CfdWorkbench.Core/SolverSetup/SolverLauncherPolicy.cs",
+        "tests/CfdWorkbench.Analysis.Tests/CfdRunPathTests.cs"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-16T06:45:40Z",
+      "done_when": "Root cause verified from history and code; class sweep reported; fix with checks seen red first; live 2D and 3D proof under a spaced runs root",
+      "duration_seconds": 8104.0,
+      "fan_out": 0,
+      "goal": "Product 3D wing and 2D section runs reach the solver when the runs root or the user profile path holds a space",
+      "id": "al-01M9YSJZFXW039VCF2WQW9W2JG",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Track T7 (t7-runs-path): a P1 defect - product 3D runs fail at checkMesh because the runs root path holds a space. Find the verified root cause, then the class and the sweep, then fix it with a check seen red first; live proof under the solver lease.",
+      "session": "t7-runs-path",
+      "shortname": "t7-runs-path-space",
+      "skill": "implement",
+      "started_at": "2026-12-16T04:30:36Z",
+      "summary": "Root cause: the distro's etc/controlDict sets fileName debug 2 and allowSpaceInFileName 0, and every OpenFOAM app gets the case folder (under %LOCALAPPDATA%\\CFD Workbench\\cfd-runs) as working directory, HOME and -case, so each exited at start-up. No earlier run used the product root (live proofs set CFDW_LIVE_RUNS_ROOT). Fix: the app-owned HOME controlDict sets allowSpaceInFileName 1. Four CfdRunPath checks red before, green after; argv-shape assertion red under a mutant. Live: 2D 100 iterations and 3D 4.83M cells, mesh gate passed, 20 iterations on 16 ranks, under a runs folder with three spaces.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "id": "al-01M9YTJ3TQ6KYMKFY7F3K3Z774",
+      "shortname": "join-e2e-t7-runs-path",
+      "datetime": "2026-12-16T07:02:41Z",
+      "session": "claude-e2e-coordinator",
+      "prompt": "the join of e2e/t7-runs-path into main",
+      "summary": "T7: root cause (distro fileName debug 2, allowSpaceInFileName 0) and fix fdf36c11; CfdRunPath checks red first on every route; live 2D 7d1dfbd1 and 3D fc054340 under a runs folder with three spaces recount_seconds=0 (docs_only=False).",
       "kind": "skill",
       "skill": "execute-with-coordination",
       "tool": null,
@@ -52655,8 +52708,8 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "Land the user's /specify of the P2P offload proposal on main",
-      "done_when": "conductor-join --docs-only exits 0 with check-docs and verify gates green",
+      "goal": "A run under the product runs root, or a profile with a space, reaches the solver",
+      "done_when": "Checks red first and green; a live 2D and 3D run reach the solver under a spaced path; full suite green at the join",
       "tier": "T1",
       "fan_out": 0,
       "signals": {
@@ -52664,8 +52717,8 @@ window.AUDIT_DATA = {
         "verification_executed": true,
         "acceptance_met": true
       },
-      "started_at": "2026-12-16T04:38:48Z",
-      "duration_seconds": 203.0
+      "started_at": "2026-12-16T06:48:14Z",
+      "duration_seconds": 867.0
     }
   ],
   "changes": [
