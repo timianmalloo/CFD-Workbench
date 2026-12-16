@@ -517,8 +517,10 @@ public sealed class StudioOrchestrator
         int requestedPoints = points.Count;
 
         // D1: a speed Studio does not run is asked again, by name, before there is a setup to confirm. The flag is only staged, never set.
+        // A speed too fast for the mesh in the stated water is asked again here too, before the setup is ready (Ruling 342).
         var knots = points.Select(p => p.Speed.TryToMps(out double mps) ? mps / DisciplinePresets.KnotsToMps : double.NaN).ToArray();
-        if (knots.Select(k => StudioSolvePlan.SpeedRefusal(k, draft.Experiment)).FirstOrDefault(r => r is not null) is { } refused)
+        var water = StudioSolvePlan.TryWater(draft.WaterKind, draft.WaterTemp);
+        if (knots.Select(k => StudioSolvePlan.SpeedRefusal(k, draft.Experiment, water)).FirstOrDefault(r => r is not null) is { } refused)
             return new StudioSimReqGrillStep(draft, "speed", refused, false, null, null, [], [],
                 StagedCommand: refused.Contains(StudioSolvePlan.ExperimentCommand, StringComparison.Ordinal) ? StudioSolvePlan.ExperimentCommand : null);
         var notes = StudioSolvePlan.SpeedNotes(knots, draft.Experiment);
