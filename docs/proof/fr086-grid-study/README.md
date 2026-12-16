@@ -1,0 +1,96 @@
+---
+id: proof-fr086-grid-study
+title: "FR-086: grid uncertainty of the current 3D wing case"
+type: proof-pack
+status: active
+owner: "@t5-cfd-validation"
+phase: CLI and solver end-to-end wave 1 (Ruling 333), item 22
+tags: [openfoam, 3d-wing, grid-study, gci, verification]
+links:
+  - { to: proof-fr057-structured-wing, rel: depends-on }
+  - { to: proof-fr077-speed-range, rel: depends-on }
+review-by: "2027-03-15"
+summary: >-
+  A three-level grid study of the wing case the product runs now (mesh revision 4, full non-orthogonal correction, the FR-075 stop
+  rule) at one point: the example wing, 7 m/s, 3 degrees, salt water at 15 C, standard first cell. The pass rule, the refinement
+  ratio and how the observed order is treated were written and committed before the first run. Results follow below them.
+---
+
+# Grid uncertainty of the current wing case (FR-086)
+
+**Status.** Pre-registered on 2026-12-15, before any of its runs. The rules below are not changed after a result is seen.
+The results section is added when the runs end.
+
+FR-074 (`docs/proof/fr057-structured-wing`) gave Cd +/- 3.7 % for the old case, whose non-orthogonal correction was capped. The
+full correction lowers Cd by 0.85 % at 7 m/s, twice that study's medium-to-fine step (`docs/proof/fr077-speed-range`), so the
+old error bar does not carry over. This study repeats FR-074's method on the current case.
+
+## The point and the case
+
+| | Value |
+|---|---|
+| Wing | the example wing (`cfd-run run example`) |
+| Speed, angle | 7 m/s, 3 degrees (FR-074's point; run 5de4c923 is this case on the coarse mesh at the default bands) |
+| Water | salt, 15 C (the command line's fixed water); speed over viscosity 5.9e6 per metre, so the standard first cell (1.4 um centre) |
+| Mesh, scheme | structured mesh revision 4; emitter revision 3, `corrected` (full non-orthogonal correction) |
+| Stop rule | FR-075's: window mean, half-band and drift still to come, stop tolerance 0.025 of the band cap |
+| Code | branch `e2e/t5-cfd-validation` at baedd6b8, unchanged through the study. A mesher change voids the study. |
+
+## Levels
+
+Three meshes refined as a whole by the command line's `--refine r` (every spacing divided by r, every count multiplied by it):
+r = 1, 1.15 and 1.3225, so a nominal ratio of 1.15 per step. The ratios used in the GCI are the measured ones, from the cell
+counts: h = (1/N)^(1/3). FR-074's measured ratios on revision 3 were 1.154 and 1.161. Celik et al. recommend above 1.3; r = 1.69
+failed the gate in FR-074, so there is no wider step, and this is a stated limit, not a choice made after the fact.
+
+Every level runs with `--cl-band 6e-5 --cd-band 1.2e-5 --max-iterations 4000`. At FR-075's stop tolerance (0.025 of the cap) these
+stop at the same half-bands as FR-074's 3e-6 and 6e-7 did under the old tolerance (0.5 of the cap).
+
+Run order: coarse, medium, fine (`bash docs/proof/fr084-angles/run-cases.sh <out> g100 g115 g13225`). After each solve the script
+writes the span loads (`strip-loads.sh`) beside it, which `gci.py` reads for its tip diagnostic.
+
+## Pass rule (a level is usable only if)
+
+1. The mesh gate passes, including y+ by wall area: p95 at most 1 and max at most 2. The pipeline refuses a mesh that fails the
+   gate's mesh checks; nothing is bypassed.
+2. The run is labelled Converged: it did not reach the 4000-iteration limit, and its drift still to come is under the caps.
+
+If a level fails either, the study stops there and this README reports which level failed and why. No level is rerun with
+wider bands, a higher iteration limit or a relaxed gate to rescue the study.
+
+## How the GCI is computed and the order treated
+
+`docs/proof/fr057-structured-wing/gci.py <fine> <medium> <coarse>`, unchanged from FR-074. Per quantity (Cl, Cd):
+
+- **Iterative noise.** Each level's noise is the larger of its last 200-iteration half-band and the creep still to come (a
+  geometric tail through three window means). If the largest noise exceeds **0.1 x |e21|** (the medium-fine difference), the
+  quantity is "not quantified: iterative noise". The 0.1 threshold is not loosened.
+- **Convergence type.** R = e21/e32. R >= 1: divergent; R < 0: oscillatory. Either is "not quantified"; the spread of the three
+  values is then reported as a spread, never as an uncertainty.
+- **Observed order p** (Celik et al. 2008, fixed point) is always reported. It is credited only for **0.5 <= p < 2.1**, with
+  Roache's safety factor 1.25.
+- **p >= 2.1** (above the formal order): not credited. The GCI uses **p = 2 with a safety factor of 3**, and the band at **p = 1**
+  with the same factor is printed beside it and reported as part of the result, since turbulence advection is first-order
+  upwind and momentum second order, so the formal order is mixed.
+- **p < 0.5:** the uncertainty is 3 times the spread of the three results.
+- **Asymptotic check** GCI32 / (r^p GCI21) is reported; a value away from 1 means the grids are not shown to be in the
+  asymptotic range, and the README says so.
+
+Reported: Cl and Cd on the fine mesh, each with its status and, where quantified, U at the rule's order and at p = 1, the
+extrapolated value, the observed order and the asymptotic check. Beside them: FR-074's capped results, and run 5de4c923 against
+the coarse level (same mesh, default bands).
+
+## Budget, stated before the runs
+
+Measured on FR-074's capped case (same machine, 16 ranks, same bands and iteration limit): coarse 2.06 h (1940 iterations,
+3.8 s each), medium 4.02 h (2333, 6.2 s), fine 8.41 h (2771, 10.9 s). Expected here about the same, 14.5 h in all (Inferred: the
+scheme line does not change the cost of an iteration; the iteration counts may differ). Upper bound per level, at the
+4000-iteration limit: 4.2 h, 6.9 h and 12.1 h, 23 h in all. The solve's own time limit is 24 h (`StructuredCase.SolveTimeout`).
+The fine level holds the machine for one stretch of 8 to 12 h, far beyond the 2 h of a product run.
+
+## Not covered
+
+- **The thin first cell** (above 25 knots in 15 C water, FR-077). One point only, on the standard cell; the thin-cell case has no
+  grid study.
+- Other speeds, angles and wings; the turbulence model; the far field. The uncertainty covers the grid at this point only.
+- Accuracy: no experiment or other solver is compared.

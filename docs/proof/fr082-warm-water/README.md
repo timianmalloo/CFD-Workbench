@@ -1,0 +1,110 @@
+---
+id: proof-fr082-warm-water
+title: "FR-082: the 3D wing at 25 knots in 25 C salt water"
+type: proof-pack
+status: active
+owner: "@t5-cfd-validation"
+phase: CLI and solver end-to-end wave 1 (Ruling 333, Ruling 338), item 21
+tags: [openfoam, 3d-wing, y-plus, mesh-gate, water-temperature]
+links:
+  - { to: proof-fr077-speed-range, rel: depends-on }
+  - { to: proof-fr084-angles, rel: relates-to }
+review-by: "2027-03-15"
+summary: >-
+  Does the example wing at 3 degrees and 25 knots in salt water at 25 C, on the thin first cell, keep y+ p95 under 1? No. Run
+  def899b6 (main's command line, 6b815ba6) fails the gate on y+ p95 1.005 against 1, by 0.5 %; max 1.884 passes. The solve
+  completed its residual criterion, but the run is not labelled Converged because the gate failed. A first attempt through the
+  Studio console failed at checkMesh because the product's runs folder path holds a space.
+---
+
+# The 3D wing at 25 knots in 25 C water (FR-082)
+
+**Result first.** At 25 knots and 3 degrees in salt water at 25 C, the example wing **fails the mesh gate on y+**: p95 is
+1.005 against a limit of 1 (0.5 % over). y+ max is 1.884, under its limit of 2. The solve met its residual criterion, but
+without the gate the run carries no Converged label. So 25 knots in 25 C water is outside what the wing case can certify today.
+
+| | Example, 3 deg, 25 kn, 25 C | Limit |
+|---|---|---|
+| Run | def899b6 | |
+| Water (saved record) | salt, 25 C, nu 9.3713e-7 m2/s | |
+| Speed over viscosity | 1.372e7 per metre (thin first cell above 1.103e7) | |
+| First layer, median height | 2.50 um (thin) | |
+| Mesh gate | **failed**: "Wall-resolved y+ p95 (1.005) exceeds 1." | |
+| y+ p95, by wall area | 1.005 | 1 |
+| y+ max | 1.884 (at the tip's corner; rest of the cap 1.663, rest of the wing 1.515) | 2 |
+| Non-orthogonality, degrees | 66.3 | 70 |
+| Skewness | 3.65 | 4 |
+| Cells | 5 690 234 | |
+| Stop iteration | 937 | 2000 |
+| Cl, window mean | 0.193132 | |
+| Cd, window mean | 0.0119948 | |
+| Creep still to come, the run's own estimate: Cl, Cd | 5.4e-4, 1.7e-5 | |
+| State, label | Completed; no label (the gate failed) | |
+| Time | 2 h 3 min, 20:30 to 22:33 PST (upper value: other tracks ran beside it) | |
+
+Read from the run record (`run.json` and the saved `case.cfdw.json`) by `docs/proof/fr084-angles/summary.py` and
+`docs/proof/fr077-speed-range/y-plus.py`; the water was also checked in the case's `constant/transportProperties`. `cfd-run run`
+has no velocity sampling step; the Studio console path has one, and this run did not use it.
+
+**Against the prediction.** FR-077's power law (y+ as speed over viscosity to the 0.93, Inferred) put p95 at 1 near 1.37e7 per
+metre. Measured: the 30-knot run at 15 C on the same thin cell (8c31ebd5, 1.298e7 per metre) read p95 0.954 and max 1.819; this
+run at 1.372e7 reads 1.005 and 1.884. The exponent between the two is 0.93, as the law said. By it, p95 reaches 1 at about
+1.366e7 per metre (Inferred): 25 knots at about 24.8 C, 28 knots at about 20 C, 31.6 knots at 15 C.
+
+Cl and Cd are those of a run whose gate failed, so they are not a product result. Beside the 30-knot run at 15 C (Cl 0.193015,
+Cd 0.0120744) they follow the higher Reynolds number as expected (Cd 0.66 % lower).
+
+## How to repeat it
+
+From a checkout of main at 6b815ba6 or later, built Release: `bash <this folder>/run-warm-cli.sh <out-dir>` (about 2 h; it takes the
+machine lease when `CFDW_LEASE_DIR` is set, and does not solve again a case that has a result).
+
+## The question
+
+At 25 C salt water has a kinematic viscosity of 9.3713e-7 m2/s (the product's ITTC table). At 12.861111 m/s that is 1.372e7 per
+metre, above the 1.103e7 switch, so the case takes the thin first cell (FR-077). FR-077's power law puts y+ p95 near 1.0 here, on
+the limit (Inferred). A measured p95 under 1 keeps 25 knots open in warm water; over 1 is a real result, not an error.
+
+## Attempt 1: the Studio console on main (run 233f46f9)
+
+Command, from a checkout of main at 6b815ba6 (Ruling 338: it also counts as T2b's live proof if it converges):
+
+    CfdWorkbench.Cli.exe studio cmd example --exec "/solve confirm --points 25kn@3deg --water-temp 25" --out <dir>/fr082.cfdw.json --json
+
+The console's own output:
+
+| Field | Value |
+|---|---|
+| Assumed line | "Assumed because it was not stated: salt water; depth unknown." |
+| Point | "Point 1 of 1: 25 kn at 3.0 deg", run 233f46f9, state Failed |
+| Refusal | `CFD-MESH-FAILED`, "Meshing exited with code 1." |
+| Receipt | "Solve ended: 0 of 1 point converged." |
+| Retention note | none |
+| Bundle | none written |
+
+What failed: the structured mesher finished ("cells 5690234 ... stations 334 (wing 236)", the thin-cell count FR-077 measured
+at 30 knots). Then checkMesh stopped in 0.4 s with `fileName::stripInvalid() called for invalid fileName
+/mnt/c/Users/<user>/AppData/Local/CFD Workbench/cfd-runs/... For debug level (= 2) > 1 this is considered fatal`. The product's
+runs root, `%LOCALAPPDATA%\CFD Workbench\cfd-runs` (`CfdRunSubstrateFactory`), holds a space. The case's own `system` files set
+no debug switch, so the strictness comes from the installed OpenFOAM's settings (Inferred). The command-line proof runs in this
+wave pass their own `--runs` folders, with no space in the path, and are not affected.
+
+A first try minutes earlier was refused as `STU-CMD-SYNTAX` before any work, for the reason below.
+
+## Running the Studio console from Git bash
+
+Git bash (MSYS) rewrites any argument that starts with `/` into a Windows path before the program sees it. So
+`--exec "/solve confirm ..."` reaches the console without its leading `/` (the console printed only its refusal, not the text it
+received), and the console refuses it:
+`STU-CMD-SYNTAX`, "Studio slash commands must begin with '/'." Turn the rewrite off for the call:
+
+    MSYS_NO_PATHCONV=1 CfdWorkbench.Cli.exe studio cmd example --exec "/solve confirm ..." --json
+
+Then pass any Windows path the program needs through `cygpath -w`, since it is no longer converted. This was seen on 2026-12-15,
+on main 6b815ba6.
+
+## What this does not show
+
+- **The console path.** The Studio console's run of this point (T2b's live proof) waits for the runs-folder fix and runs again then.
+- **Other temperatures.** The crossing near 24.8 C at 25 knots is Inferred from two runs, not measured.
+- **The fix.** A thinner first cell, or a gate change, is not tried here (FR-082's proposed slice).
