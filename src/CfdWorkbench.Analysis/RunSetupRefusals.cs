@@ -105,8 +105,9 @@ public static class RunSetupRefusals
     /// Whether a character outside ASCII is refused in a runs folder. OpenFOAM's rule (below) is byte-wise and admits every byte of an
     /// accented letter; Ruling 344 item 3 has one live start under a folder with an accented letter decide it.
     /// </summary>
-    // assume: non-ASCII folder names run, as fileName::valid admits their bytes. Confirmed by the live start in docs/proof/setup-refusals;
-    // if it fails, this becomes true and such folders are refused by name like the quotes.
+    // Verified 2026-12-16 by the live start in docs/proof/setup-refusals: the 2D section case meshed, checked and iterated under "Zoë".
+    // assume: the 3D wing's mesher, decomposePar and mpirun take such a folder too (not run); confirmed by a 3D run under one; if one
+    // fails, this becomes true and such folders are refused by name like the quotes.
     public const bool RefusesNonAscii = false;
 
     /// <summary>

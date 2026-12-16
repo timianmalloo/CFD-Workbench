@@ -72,7 +72,21 @@ lease window the coordinator grants.
 log in the case folder and none says `fileName::stripInvalid`; checkMesh prints its summary; simpleFoam iterates. Pass: accented
 letters stay admitted (`RunSetupRefusals.RefusesNonAscii = false`). Fail: they join the refused set (`true`), with its check.
 
-**Result.** Not run yet.
+**Result (2026-12-16 10:00Z, ARM64 laptop, OpenFOAM v2512 in the qualified WSL 2 distro, in the coordinator's lease window).
+Pass.** The case staged under `.tmp-cfd/non-ascii proof 20261216T100031Z/Zoë/cfd-runs/runs/<run key>`. OpenFOAM's `Case :`
+line names the folder with the `ë` intact. blockMesh, checkMesh and simpleFoam each left a log there, and none says
+`stripInvalid`. checkMesh printed its summary, and simpleFoam iterated to `Time = 20` and wrote 20 rows to
+`postProcessing/forceCoeffs/0/coefficient.dat` under the folder. The command took 21 s.
+So accented letters stay admitted: `RunSetupRefusals.RefusesNonAscii = false`, and the `assume:` on it is confirmed for this
+case.
+
+The run ended `Failed` with `CFD-NO-OUTPUTS`, as the proof's own settings make it. The case writes fields every 50 steps
+(`writeInterval 50`), and this run stops at 20 (`--max-iterations 20`), so no time folder is written. That outcome is about the
+iteration cap, not the folder. checkMesh's "Failed 1 mesh checks" is the cell-determinant check on the section mesh, not a path
+error.
+
+Not covered: the 3D wing's mesher, `decomposePar` and `mpirun` under such a folder (only the 2D section case was run).
+Also not covered: an x64 machine, and a non-Latin script (only one Latin accented letter was run).
 
 ## Reproduce
 
