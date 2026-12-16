@@ -12,6 +12,18 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
+def require_su2_grid(log, cells):
+    # These single-zone cases have only quads. Both SU2 counts must appear exactly once.
+    reports = [line.strip() for line in log.splitlines()
+               if line.rstrip().endswith((" volume elements.", " quadrilaterals."))]
+    require(reports == [f"{cells} volume elements.", f"{cells} quadrilaterals."], "wrong SU2 grid")
+
+
+def require_foam_grid(log, cells):
+    counts = [line.split() for line in log.splitlines() if line.lstrip().startswith("cells:")]
+    require(counts == [["cells:", str(cells)]], "wrong OpenFOAM grid")
+
+
 def assess(rows, route):
     require(len(rows) >= 30, "short force history")
     for i, (step, cd, cl, residuals) in enumerate(rows, 1):
@@ -109,7 +121,7 @@ def foam_result(root, log, route):
 def su2_result(root, log, route, cells):
     require("Exit Success (SU2_CFD)" in log and "All convergence criteria satisfied." in log
             and "before convergence" not in log, "no SU2 convergence")
-    require(f"{cells} quadrilaterals." in log, "wrong SU2 grid")
+    require_su2_grid(log, cells)
     require(("GPU ILU scheduling" in log) == (route == "su2-gpu"), "wrong SU2 device")
     iterations = re.findall(r"^\|\s*(\d+)\s*\|\s*[-+.\d]", log, re.M)
     rows = []

@@ -4277,3 +4277,14 @@ and experiment logs for the same case. OpenFOAM v2512 wrote both final data rows
 stop-and-write event. Verify the time sequence and both complete rows, keep the original histories for the
 product harvester, and count iterations from the solver log. The paired terminal write test rejects
 one-sided, altered, misplaced and multiple repeats as well as absent stop or write markers.
+
+**GPU-GRID · A number elsewhere in a log can pass as the requested mesh size.** On 16 December
+the cylinder reader accepted 12,048 quadrilaterals for a 2,048-cell request. Convergence tests
+cannot distinguish a different converged mesh. The same substring check affected both L6 section
+readers. The cylinder OpenFOAM check accepted duplicate cell fields and the GPU diagnostics
+did not independently check the count. The product root reader already compares typed counts.
+Derive the decision from one exact cells field in checkMesh or from one matching pair of SU2
+volume and quadrilateral reports. Apply the same readers to timed cases, warm-ups and diagnostics.
+The wrong-size, duplicate and unrelated-field cases in `tests/test_solver_time.py` and
+`tests/test_solver_time_section.py` failed before the fix. The [archive replay](../proof/gpu-solver-time/replay-grids.py)
+checks every retained size against its log and matches each trace mesh to its warm-up. Controlled.

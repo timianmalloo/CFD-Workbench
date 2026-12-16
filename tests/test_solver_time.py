@@ -131,9 +131,55 @@ class EvidenceTests(unittest.TestCase):
                     self.assertNotIn("preconditioner always", solution)
                 else:
                     mesh = (path / "case.su2").read_text()
-                    self.assertIn("NELEM= 2048", mesh)
-                    self.assertIn("NPOIN= 2112", mesh)
+                    self.assertIn("NELEM= 2048", mesh.splitlines())
+                    self.assertIn("NPOIN= 2112", mesh.splitlines())
                     self.assertEqual("ENABLE_CUDA= YES" in (path / "case.cfg").read_text(), route == "su2-gpu")
+
+    def test_su2_requires_one_matching_volume_and_quad_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "history.csv").write_text(
+                "Inner_Iter,CD,CL,LinSolIter,LinSolRes,rms[P],rms[U],rms[V]\n" +
+                "".join(f"{i},2.8,0,1,-7,-9,-9,-9\n" for i in range(30)))
+            end = "\n| 29 | -9 |\nAll convergence criteria satisfied.\nExit Success (SU2_CFD)\n"
+            for cells in machine.SIZES:
+                volume = f"{cells} volume elements.\n"
+                quads = f"{cells} quadrilaterals.\n"
+                grid = volume + "64 boundary elements in index 0 (Marker = cylinder).\n" + quads
+                self.assertEqual(30, metrics.su2_result(root, grid + end, "su2-cpu", cells)["iterations"])
+                for bad in ("1" + volume + "1" + quads, volume + "1" + quads, "1" + grid, quads,
+                            volume, grid + quads, grid + "12048 quadrilaterals.\n", volume + grid):
+                    with self.subTest(cells=cells, grid=bad), self.assertRaisesRegex(ValueError, "SU2 grid"):
+                        metrics.su2_result(root, bad + end, "su2-cpu", cells)
+
+    def test_device_diagnostics_reject_wrong_grid_before_crediting_kernels(self):
+        su2 = ("12048 volume elements.\n12048 quadrilaterals.\nGPU ILU scheduling\n" +
+               "".join(f"| {i} | -9 |\n" for i in range(cases.TRACE_STEPS)) + "Exit Success (SU2_CFD)")
+        foam = "allowSystemOperations : Disallowing\n    cells:    12048\nMesh OK.\n"
+        for route, error in (("su2-gpu", "SU2 grid"), ("foam-gpu", "OpenFOAM grid")):
+            with self.subTest(route=route), tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(runner, "active_solvers", return_value=[]), \
+                    patch.object(runner, "profile", return_value=su2), \
+                    patch.object(runner, "execute", return_value=foam), \
+                    self.assertRaisesRegex(ValueError, error):
+                runner.device_check(Path(tmp) / route, route, 2048)
+
+    def test_openfoam_rejects_ambiguous_cell_counts_before_solving(self):
+        log = "allowSystemOperations : Disallowing\n    cells: 2048\n    cells: 8192\nMesh OK.\n"
+        with tempfile.TemporaryDirectory() as tmp, patch.object(runner, "execute", return_value=log) as run:
+            with self.assertRaisesRegex(ValueError, "OpenFOAM grid"):
+                runner.solve(Path(tmp) / "case", "foam-cpu", 2048)
+            run.assert_called_once()
+
+    def test_openfoam_grid_uses_only_the_single_cells_field(self):
+        for cells in (*machine.SIZES, 14336):
+            field = f"    cells:            {cells}\r\n"
+            points = f"    points:           {cells}\r\n"
+            metrics.require_foam_grid(points + field, cells)
+            for bad in (points, field + field, field.replace(str(cells), f"1{cells}"),
+                        field.replace(str(cells), f"{cells}0"), field.replace("cells:", "open cells:")):
+                with self.subTest(cells=cells, log=bad), self.assertRaisesRegex(ValueError, "OpenFOAM grid"):
+                    metrics.require_foam_grid(bad, cells)
 
     def test_device_proof_is_short_and_never_a_timed_case(self):
         with tempfile.TemporaryDirectory() as tmp:

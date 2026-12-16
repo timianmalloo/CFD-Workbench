@@ -224,3 +224,62 @@ python -m tools.solver_time.root_section --entry "$entry" --out .tmp-cfd/new-sec
 Keep this experimental path outside Studio. The registered production launcher and its default are unchanged.
 The [fresh default-route check after guided setup](../gpu-x64-setup/receipt.md) reproduced both
 histories with the current Surface changes and no explicit distro override.
+
+## Mesh evidence rechecked on 16 December
+
+**The measured choices above stand.** Independent review reproduced a wrong-size acceptance
+in the old reader. A successful SU2 log reporting 12,048 quadrilaterals passed a request for
+2,048 cells. The [contract](../../design/solver-time.md) requires the exact task, recipe, cells
+and threads. A measurement at a different resolution cannot qualify the requested size.
+
+At `fa8fa1ff` the single-zone SU2 cases require exactly one volume count and one quadrilateral
+count, both equal to the expected size. OpenFOAM requires exactly one matching `cells` field
+from checkMesh. The timed solves, warm-ups and device checks use the same readers. The L6
+diagnostics check the counts separately from their historical mesh-quality warning. A mismatch
+fails the attempt or prevents a GPU witness from being credited. No packet field changed.
+
+| Check | Evidence |
+|---|---|
+| Wrong mesh | Before the fix, suffixes, absent counts and conflicting counts passed the size check. The tests in `test_solver_time.py` and `test_solver_time_section.py` reproduced those failures and now reject the bad logs. |
+| Reader controls | Windows Python 3.15.3 passed 31 tests with two Linux-only skips. WSL Python 3.12.3 passed all 33 including resource accounting and timeout cleanup. Removing the SU2 guard in memory broke 27 cases. Removing the OpenFOAM guard broke 23. These two targeted mutations do not measure a whole-suite mutation score. |
+| Original captures | The [read-only replay](replay-grids.py) checked 90 solve hashes and recomputed iterations, mean lift and drag, and worst terminal residual from the histories. It also matched six trace hashes, kernel counts and input meshes plus three L6 counts. Exit 0. |
+| Historical limitation | The three original OpenFOAM traces lacked their own checkMesh logs. All five mesh files in each trace matched the corresponding checked warm-up byte for byte. New traces run checkMesh before profiling. |
+| Independent review | Astra reproduced the counterexample, checked the correction and replayed the retained captures. The mesh objection is closed. [Desktop integration](seams.md) remains separate. |
+
+Run the fast controls from the repository root. The second command requires the original
+local archives in the dedicated WSL guest. The public packet alone cannot recreate raw histories.
+
+```bash
+. tools/py-resolve.sh
+py -m unittest discover -s tests -p 'test_solver_time*.py'
+export MSYS2_ARG_CONV_EXCL='*'
+wsl.exe -d cfdw-openfoam2512 -u root --exec /usr/bin/python3 -B \
+  docs/proof/gpu-solver-time/replay-grids.py /root/cfdw-runs/ttc-x64-v1 /root/cfdw-runs/ttc-section-b
+```
+
+### Fresh small-case verification
+
+From a clean `fa8fa1ff` checkout on this same Intel x64 laptop, both CUDA diagnostics
+and all 30 fresh solves passed. The [new packet](grid-recheck.json) stays separate from
+the original campaign. Its 2,048-cell median was 0.422 s on SU2 CPU versus 0.605 s on
+native OpenFOAM. The other three medians were 1.206 s for PETSc CPU, 1.406 s for SU2
+CUDA and 5.502 s for PETSc CUDA. The Release CLI returned `measured` and `su2-cpu` after
+a new probe. The two traces recorded 456 OpenFOAM and 228 SU2 matrix kernel calls.
+The campaign took 76.177 s, with 112 AC power samples and no remaining solver process.
+The shared lease was released. The command below returned 0. Choose an unused output path
+and set the shared lease directory to the primary checkout on the current computer.
+
+```bash
+. tools/py-resolve.sh
+export MSYS2_ARG_CONV_EXCL='*'
+py -m tools.solver_time --distro cfdw-openfoam2512 calibrate \
+  --out /var/tmp/cfdw-grid-recheck-fa8fa1ff-01 --cells 2048 \
+  --routes foam-cpu foam-petsc-cpu foam-gpu su2-cpu su2-gpu \
+  --lease-dir /mnt/c/Projects/cfd-workbench/.tmp-cfd
+```
+
+The [CPU-only quick start](setup.md) was also exercised separately on x64 with the shared
+lease, a fresh directory and the integrated Release CLI. Before calibration the native fallback
+had no time. All six OpenFOAM attempts passed. After calibration the single eligible median
+was 0.598 s and the CLI reported no comparative speedup. The commands returned 0.
+The physical Surface still needs its own probe and calibration.
