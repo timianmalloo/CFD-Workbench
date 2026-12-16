@@ -508,7 +508,7 @@ That change was made after the window and is **not yet run**, so the two h3 chec
 - LE corner on the wing 1.039 and 1.033 against 1.196;
 - LE corner on the cap 1.503 and 1.553 against 1.656.
 
-**Next.** One short window runs `CFD_TEST_ONLY=StructuredWingMesh` (16 checks) to see the two h3 checks green. Then come the 96-mesh
+**Seen green (2026-12-16, 10:12:34 to 10:14:07 PST, lease held and released):** a Release `--no-incremental` rebuild, then `CFD_TEST_ONLY=StructuredWingMesh` gave 16 PASS, 0 FAIL, 4 SKIP. Both h3 checks pass (the skips are three environment-gated checks and the opt-in survey). **Next:** the 96-mesh
 survey and R1-R4.
 
 ## Not claimed
