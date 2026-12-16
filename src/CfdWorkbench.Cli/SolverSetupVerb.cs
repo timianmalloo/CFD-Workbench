@@ -17,7 +17,8 @@ internal static class SolverSetupVerb
 {
     internal const string Usage =
         "Usage: cfd-workbench solver-setup survey|status|report [--store <dir>] [--route <id>] [--json]\n" +
-        "       cfd-workbench solver-setup run|remove [--root <dir>] [--distro <name>] [--accept-terms] [--json]";
+        "       cfd-workbench solver-setup run|remove [--root <dir>] [--distro <name>] [--accept-terms] [--json]\n" +
+        "       Exit codes for run and remove: 0 ready or removed, 3 paused or restart needed, 1 stopped, 130 stopped by Ctrl+C, 2 usage.";
 
     /// <summary>The actions a run uses: this computer's, or a check's stub. A check sets it and puts it back.</summary>
     internal static Func<SetupExecutorOptions, ISetupActions> ActionsFactory { get; set; } = RealActions;
@@ -36,6 +37,11 @@ internal static class SolverSetupVerb
         }
 
         string sub = args[1];
+        if (sub is "--help" or "-h" or "help")
+        {
+            await output.WriteLineAsync(Usage);
+            return 0;
+        }
         if (sub is "run" or "remove")
             return await RunStepsAsync(sub, args, output, cancellation);
         if (sub is not ("survey" or "status" or "report"))

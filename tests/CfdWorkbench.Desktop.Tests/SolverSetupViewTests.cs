@@ -28,6 +28,7 @@ public static class SolverSetupViewTests
         DesktopChecks.Check("SolverSetup_CopyLint_EveryConstantAndDesignRow_ZeroCommandsToType", CheckCopyLint);
         DesktopChecks.Check("SolverSetup_AllSixHardStates_RenderCleanly", CheckAllSixHardStates);
         DesktopChecks.Check("SolverSetup_PrimaryButton_DrivesTheExecutor_ProgressStopAndEachOutcome", CheckPrimaryButtonDrivesExecutor);
+        DesktopChecks.Check("SolverSetup_ProductService_InTheHarness_RefusesEveryRealAction", CheckProductServiceRefusesRealActions);
         DesktopChecks.Check("SolverSetup_OtherOptions_SwitchesRouteBetweenOpenFoamAndSu2", CheckOtherOptionsRouteSwitch);
         DesktopChecks.Check("SolverSetup_CopyReport_EmitsZeroPiiText", CheckCopyReportZeroPii);
         DesktopChecks.Check("SolverSetup_OfflineAssistant_KeyFreeAndAi11Validator", CheckOfflineAssistantAndValidator);
@@ -71,8 +72,10 @@ public static class SolverSetupViewTests
             string body = m.Groups[2].Value;
             int split = body.IndexOf(" — approved —", StringComparison.Ordinal);
             if (split < 0) split = body.IndexOf(" — proposed —", StringComparison.Ordinal);
+            // A retired row stays visible with its old text (COPY-796, Ruling 346); its copy is still linted.
+            if (split < 0) split = body.IndexOf(" — retired —", StringComparison.Ordinal);
             if (split < 0)
-                failures.Add($"DESIGN.md COPY-{id} is not marked '— approved —' or '— proposed —'.");
+                failures.Add($"DESIGN.md COPY-{id} is not marked '— approved —', '— proposed —' or '— retired —'.");
             string copyText = split > 0 ? body[..split] : body;
             var lint = SetupCopyLint.Lint(copyText);
             if (!lint.Passed)
@@ -95,8 +98,7 @@ public static class SolverSetupViewTests
         try
         {
             var probe = new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: false, wslVersion: null));
-            var runOnce = new InMemoryRunOnceStore();
-            var service = new SolverSetupService(dir, probe, runOnce);
+            var service = new SolverSetupService(dir, probe);
             var view = new SolverSetupView();
             var window = new Window { Content = view, Width = 1280, Height = 800 };
             try
@@ -152,16 +154,15 @@ public static class SolverSetupViewTests
                 Settle(window);
                 Require(view.ViewModel.Screen == SetupScreenKind.NeedsRestart, $"expected NeedsRestart, got {view.ViewModel.Screen}");
                 Require(Need<Control>(view, "NeedsRestartPanel").IsVisible, "NeedsRestartPanel must be visible");
-                Click(Need<Button>(view, "RestartNowButton"));   // settle-only: a Solver setup control, outside the direct-command surfaces (entrypoints.py)
-                Settle(window);
-                Require(runOnce.TryRead(SolverSetupService.RunOnceEntryName) is not null,
-                    "RestartNowButton must register one-time RunOnce resume entry via injected store");
+                // Ruling 346: no RunOnce and no restart of setup's own. The window says in plain words what the user does.
+                Require(view.FindControl<Button>("RestartNowButton") is null, "no Restart now: setup never restarts Windows or registers a resume");
+                Require(NeedText(view, "NeedsRestartBodyText") == SetupRunCopy.RestartNeeded, "the plain restart line: " + NeedText(view, "NeedsRestartBodyText"));
 
                 // --- Hard State 4: Failed with Cause + Next Step (known cause with firmware click path) ---
                 string failDir = NewScratchDir("slv-fail");
                 try
                 {
-                    var failService = new SolverSetupService(failDir, new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: false, wslVersion: null, virtEnabled: false, maker: "Lenovo")), new InMemoryRunOnceStore());
+                    var failService = new SolverSetupService(failDir, new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: false, wslVersion: null, virtEnabled: false, maker: "Lenovo")));
                     Pump(failService.RunSurveyAsync());
                     failService.RecordStepOutcome(new EnvironmentStepFact(
                         "step-fail-virt", "sess-fail", RouteCatalogue.WinWslOpenFoamId, "2512.1.0",
@@ -187,7 +188,7 @@ public static class SolverSetupViewTests
                     var existing = new ExistingInstallInfo(
                         "OpenFOAM", "v2512", "wsl://custom-of", "deadbeef0123456789", MatchesPin: false, IsSupportedVersion: true);
                     var unverifiedSurvey = MakeWindowsSurvey(wslAvailable: true, wslVersion: 2, existingInstalls: [existing]);
-                    var unverifiedService = new SolverSetupService(unverifiedDir, new StubSurveyProbe(unverifiedSurvey), new InMemoryRunOnceStore());
+                    var unverifiedService = new SolverSetupService(unverifiedDir, new StubSurveyProbe(unverifiedSurvey));
                     Pump(unverifiedService.RunSurveyAsync());
                     view.BindService(unverifiedService, sessionId: "sess-unv");
                     Settle(window);
@@ -210,7 +211,7 @@ public static class SolverSetupViewTests
                 string readyDir = NewScratchDir("slv-ready");
                 try
                 {
-                    var readyService = new SolverSetupService(readyDir, new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: true, wslVersion: 2)), new InMemoryRunOnceStore());
+                    var readyService = new SolverSetupService(readyDir, new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: true, wslVersion: 2)));
                     Pump(readyService.RunSurveyAsync());
                     const string idHash = "verified-pin-hash-2512";
                     readyService.RecordBackendCheck(new BackendCheckFact(
@@ -244,7 +245,7 @@ public static class SolverSetupViewTests
         string dir = NewScratchDir("slv-route");
         try
         {
-            var service = new SolverSetupService(dir, new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: false, wslVersion: null)), new InMemoryRunOnceStore());
+            var service = new SolverSetupService(dir, new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: false, wslVersion: null)));
             Pump(service.RunSurveyAsync());
             var view = new SolverSetupView();
             var window = new Window { Content = view, Width = 1280, Height = 800 };
@@ -291,7 +292,7 @@ public static class SolverSetupViewTests
             string fakePath = "C:\\" + "Users\\" + fakeUser + "\\AppData\\Local\\temp";
             string fakeSid = "S-1-5-" + "21-111111111-222222222-333333333-1001";
             string fakeKey = "sk-" + "secret1234567890abcdef";
-            var service = new SolverSetupService(dir, new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: true, wslVersion: 2)), new InMemoryRunOnceStore());
+            var service = new SolverSetupService(dir, new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: true, wslVersion: 2)));
             Pump(service.RunSurveyAsync());
             service.RecordStepOutcome(new EnvironmentStepFact(
                 "step-pii", "sess-pii", RouteCatalogue.WinWslOpenFoamId, "2512.1.0",
@@ -328,7 +329,7 @@ public static class SolverSetupViewTests
         string dir = NewScratchDir("slv-ai");
         try
         {
-            var service = new SolverSetupService(dir, new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: false, wslVersion: null)), new InMemoryRunOnceStore());
+            var service = new SolverSetupService(dir, new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: false, wslVersion: null)));
             Pump(service.RunSurveyAsync());
             var view = new SolverSetupView();
             var window = new Window { Content = view, Width = 1280, Height = 800 };
@@ -402,7 +403,7 @@ public static class SolverSetupViewTests
         string dir = NewScratchDir("slv-shell");
         try
         {
-            var service = new SolverSetupService(dir, new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: false, wslVersion: null)), new InMemoryRunOnceStore());
+            var service = new SolverSetupService(dir, new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: false, wslVersion: null)));
             using var controller = new WorkbenchController();
             var host = new ShellHost(controller);
             host.BindSolverSetup(service);
@@ -496,7 +497,7 @@ public static class SolverSetupViewTests
         {
             var survey = MakeWindowsSurvey(wslAvailable: true, wslVersion: 2);
             var actions = new StubSetupActions(survey);
-            var service = new SolverSetupService(dir, new StubSurveyProbe(survey), new InMemoryRunOnceStore(), setupActions: actions,
+            var service = new SolverSetupService(dir, new StubSurveyProbe(survey), setupActions: actions,
                 executorOptions: new SetupExecutorOptions(dir, SetupExecutorOptions.ScratchPrefix + "desk-stub"));
             var view = new SolverSetupView();
             var window = new Window { Content = view, Width = 1280, Height = 800 };
@@ -511,6 +512,8 @@ public static class SolverSetupViewTests
                 var image = RouteCatalogue.PinsFor(route, SetupArch.Arm64).Single(p => p.FileName.EndsWith(".wsl", StringComparison.Ordinal));
                 var primary = Need<Button>(view, "PrimaryActionButton");
                 var stop = Need<Button>(view, "StopRunButton");
+                var cacheLine = Need<TextBlock>(view, "CacheSizeText");
+                Require(!cacheLine.IsVisible, "no image yet, so no cache line");
 
                 // Start the download, see it run, then Stop it.
                 actions.HoldDownload = true;
@@ -543,6 +546,9 @@ public static class SolverSetupViewTests
                 foreach (var step in view.LastRunSteps)
                     Require(lines.Contains($"{step.StepNumber}. {step.Title}: {step.Message}", StringComparison.Ordinal), "each step's outcome is listed: " + lines);
                 Require(view.ViewModel.CurrentCard?.StepId == "wsl.base.import", $"the card moves on, got {view.ViewModel.CurrentCard?.StepId}");
+                long cached = new FileInfo(Path.Combine(dir, "cache", image.FileName)).Length;
+                Require(cacheLine.IsEffectivelyVisible && cacheLine.Text == SolverSetupCopy.CacheSize(cached),
+                    "the kept image's size is shown while it exists (Ruling 346 D3): " + cacheLine.Text);
                 Require(string.Join(",", actions.Calls) == "download,download", "one click runs only the card's step: " + string.Join(",", actions.Calls));
                 Require(service.Store.ReadAll().Count(f => f.Kind == SetupFactEnvelope.KindConsent && f.Consent!.StepId == "wsl.base.download") == 2,
                     "each click records consent with the technical details shown");
@@ -556,6 +562,36 @@ public static class SolverSetupViewTests
         {
             try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
+    }
+
+    /// <summary>
+    /// Ruling 346: a check that builds the shell's own service (as OpenSolverSetup does, e.g. the Wave10 checks) holds refusing
+    /// actions, so a click on the primary button can never download, import, elevate or call WSL. The type is checked before any
+    /// action is called, so this check, red, calls none of the real ones.
+    /// </summary>
+    private static void CheckProductServiceRefusesRealActions()
+    {
+        var service = new SolverSetupService();
+        var actions = service.Executor?.Actions;
+        Require(actions is NoRealSetupActions, "the harness's product service holds refusing actions, not " + (actions?.GetType().Name ?? "none"));
+        var pin = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId)!.Pins[0];
+        foreach (var (name, call) in new (string, Func<Task>)[]
+        {
+            ("download", () => actions!.DownloadAsync(pin, TestTemp.Combine("never"), null, CancellationToken.None)),
+            ("import", () => actions!.ImportAsync("cfdw-never", "never", "never", CancellationToken.None)),
+            ("elevate", () => actions!.EnableWslElevatedAsync(CancellationToken.None)),
+            ("survey", () => actions!.SurveyAsync(CancellationToken.None)),
+        })
+        {
+            var refused = Record(() => call().GetAwaiter().GetResult());
+            Require(refused is InvalidOperationException { Message: NoRealSetupActions.Message }, $"{name} is refused: {refused?.Message ?? "it ran"}");
+        }
+    }
+
+    private static Exception? Record(Action action)
+    {
+        try { action(); return null; }
+        catch (Exception e) { return e; }
     }
 
     /// <summary>Setup actions for a check: a download that writes a stub file; every other action fails the check if called.</summary>
@@ -668,4 +704,29 @@ public static class SolverSetupViewTests
         if (File.Exists(relative)) return Path.GetFullPath(relative);
         throw new FileNotFoundException($"Could not locate repo file '{relative}'.");
     }
+}
+
+/// <summary>
+/// The Desktop harness's setup actions for the shell's own service unless CFDW_LIVE_SETUP_EXECUTOR=1 (Ruling 346, as
+/// <see cref="NoRealSolverFactory"/> for solves): every action is refused before it downloads, imports, elevates or calls WSL.
+/// </summary>
+internal sealed class NoRealSetupActions : ISetupActions
+{
+    public const string Message = "A check reached this computer's setup actions: give the service stub ISetupActions before it runs a step.";
+    public static bool LiveSetupAllowed => Environment.GetEnvironmentVariable("CFDW_LIVE_SETUP_EXECUTOR") == "1";
+
+    public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken) => throw Refused();
+    public long? FreeBytes(string folder) => throw Refused();
+    public Task<bool> FileMatchesPinAsync(string path, RoutePin pin, CancellationToken cancellationToken) => throw Refused();
+    public Task<AdapterStepResult> DownloadAsync(RoutePin pin, string destinationPath, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken) => throw Refused();
+    public Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, CancellationToken cancellationToken) => throw Refused();
+    public Task<AdapterStepResult> EnableWslElevatedAsync(CancellationToken cancellationToken) => throw Refused();
+    public Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, CancellationToken cancellationToken) => throw Refused();
+    public Task<AdapterStepResult> UnregisterAsync(string distro, CancellationToken cancellationToken) => throw Refused();
+    public Task<string?> DistroBasePathAsync(string distro, CancellationToken cancellationToken) => throw Refused();
+    public Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken) => throw Refused();
+    public Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken) => throw Refused();
+    public Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken) => throw Refused();
+
+    private static InvalidOperationException Refused() => new(Message);
 }

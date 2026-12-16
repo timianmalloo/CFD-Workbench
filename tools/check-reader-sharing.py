@@ -72,6 +72,27 @@ PS_LIVE = re.compile(r"\blive\b|\.jsonl\b", re.IGNORECASE)
 PS_ASSIGN = re.compile(r"^\s*(\$[\w:]+)\s*=(.*)$")
 PS_VAR = re.compile(r"\$[\w:]+")
 PS_MARKER = re.compile(r"#\s*reader-share:\s*reviewed\s+\S+", re.IGNORECASE)
+# C# (T9, coordinator grant 2026-12-16): `// reader-share: reviewed Ruling <n>` on the hit's line or the line before, where
+# Ruling <n> is a heading in docs/notes/rulings.md. One line carries it: SetupExecutor.HoldAgainstWrites (Ruling 340), which
+# refuses writes and deletes to the checked WSL image through the import on purpose.
+CS_MARKER = re.compile(r"//\s*reader-share:\s*reviewed\s+Ruling\s+(\d+)\b")
+RULING_HEADING = re.compile(r"^#+\s*Ruling\s+(\d+)\b", re.MULTILINE)
+
+
+def known_rulings(root: Path) -> set[int]:
+    """The ruling numbers headed in docs/notes/rulings.md; empty when the file is missing (every marker then fails)."""
+    path = root / "docs" / "notes" / "rulings.md"
+    if not path.exists():
+        return set()
+    return {int(n) for n in RULING_HEADING.findall(path.read_text(encoding="utf-8", errors="replace"))}
+
+
+def _cs_marked(lines: list[str], i: int, rulings: set[int]) -> bool:
+    for line in (lines[i], lines[i - 1] if i > 0 else ""):
+        m = CS_MARKER.search(line)
+        if m and int(m.group(1)) in rulings:
+            return True
+    return False
 
 
 def _statement(lines: list[str], i: int) -> str:
@@ -83,9 +104,10 @@ def _statement(lines: list[str], i: int) -> str:
     return " ".join(chunk)
 
 
-def scan_text(text: str) -> list[tuple[int, str]]:
-    """Return (1-based line, source line) for each offending line."""
+def scan_text(text: str, rulings: set[int] | None = None) -> list[tuple[int, str]]:
+    """Return (1-based line, source line) for each offending line not marked with a known ruling."""
     lines = text.splitlines()
+    rulings = rulings or set()
     hits = []
     for i, line in enumerate(lines):
         if line.lstrip().startswith("//"):
@@ -96,6 +118,8 @@ def scan_text(text: str) -> list[tuple[int, str]]:
         elif SHARE_READ.search(code):
             stmt = _statement(lines, i)
             if WRITE_MODE.search(stmt) and not READ_ACCESS.search(stmt):
+                continue
+            if _cs_marked(lines, i, rulings):
                 continue
             hits.append((i + 1, line.strip()))
     return hits
@@ -146,10 +170,11 @@ def ps_split(found: dict[str, list[tuple[int, str]]], pinned: set[tuple[str, str
 
 def scan_tree(root: Path) -> dict[str, list[tuple[int, str]]]:
     found = {}
+    rulings = known_rulings(root)
     for path in sorted((root / "src").rglob("*.cs")):
         if any(part in ("bin", "obj") for part in path.parts):
             continue
-        hits = scan_text(path.read_text(encoding="utf-8", errors="replace"))
+        hits = scan_text(path.read_text(encoding="utf-8", errors="replace"), rulings)
         if hits:
             found[path.relative_to(root).as_posix()] = hits
     return found
@@ -213,6 +238,20 @@ def self_test() -> int:
     for label, text in ps_clean.items():
         if scan_ps_text(text):
             print(f"SELF-TEST FAIL: PowerShell clean text flagged: {label}: {scan_ps_text(text)}")
+            bad += 1
+    hold = "using var held = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.Read);"
+    marked = {
+        "cs-unmarked-offender-fails": (hold, True),
+        "cs-marked-same-line-passes": (hold + " // reader-share: reviewed Ruling 340", False),
+        "cs-marked-prev-line-passes": ("// reader-share: reviewed Ruling 340\n" + hold, False),
+        "cs-marker-without-ruling-fails": (hold + " // reader-share: reviewed", True),
+        "cs-marker-with-other-word-fails": (hold + " // reader-share: reviewed by me", True),
+        "cs-marker-unknown-ruling-fails": (hold + " // reader-share: reviewed Ruling 99999", True),
+        "cs-marker-two-lines-up-fails": ("// reader-share: reviewed Ruling 340\nvar x = 1;\n" + hold, True),
+    }
+    for label, (text, want_hit) in marked.items():
+        if bool(scan_text(text, rulings={340})) != want_hit:
+            print(f"SELF-TEST FAIL: C# marker: {label}: {scan_text(text, rulings={340})}")
             bad += 1
     for label, text in offenders.items():
         if not scan_text(text):

@@ -4,53 +4,8 @@ using System.Runtime.Versioning;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using CfdWorkbench.Core.SolverSetup;
-using Microsoft.Win32;
 
 namespace CfdWorkbench.Analysis.SolverSetup;
-
-/// <summary>
-/// Injected Windows per-user RunOnce abstraction (DR-SETUP-6).
-/// Unit tests ALWAYS inject <see cref="InMemoryRunOnceStore"/> and never touch real HKCU!
-/// </summary>
-public interface IRunOnceStore
-{
-    void RegisterResume(string entryName, string commandLine);
-    string? TryRead(string entryName);
-    void Remove(string entryName);
-}
-
-public sealed class InMemoryRunOnceStore : IRunOnceStore
-{
-    private readonly Dictionary<string, string> entries = new(StringComparer.Ordinal);
-
-    public void RegisterResume(string entryName, string commandLine) => entries[entryName] = commandLine;
-    public string? TryRead(string entryName) => entries.TryGetValue(entryName, out var v) ? v : null;
-    public void Remove(string entryName) => entries.Remove(entryName);
-}
-
-[SupportedOSPlatform("windows")]
-public sealed class WindowsRegistryRunOnceStore : IRunOnceStore
-{
-    private const string RunOnceSubKey = @"Software\Microsoft\Windows\CurrentVersion\RunOnce";
-
-    public void RegisterResume(string entryName, string commandLine)
-    {
-        using var key = Registry.CurrentUser.CreateSubKey(RunOnceSubKey, writable: true);
-        key?.SetValue(entryName, commandLine, RegistryValueKind.String);
-    }
-
-    public string? TryRead(string entryName)
-    {
-        using var key = Registry.CurrentUser.OpenSubKey(RunOnceSubKey, writable: false);
-        return key?.GetValue(entryName) as string;
-    }
-
-    public void Remove(string entryName)
-    {
-        using var key = Registry.CurrentUser.OpenSubKey(RunOnceSubKey, writable: true);
-        key?.DeleteValue(entryName, throwOnMissingValue: false);
-    }
-}
 
 public sealed record DownloadProgress(long BytesRead, long? TotalBytes);
 

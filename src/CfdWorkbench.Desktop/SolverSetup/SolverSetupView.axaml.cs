@@ -44,8 +44,7 @@ public partial class SolverSetupView : UserControl
         InstallTestedNoteText.Text = SolverSetupCopy.InstallTestedNote;
         InstallTestedButton.Content = SolverSetupCopy.InstallTestedButton;
         UseMineAnywayButton.Content = SolverSetupCopy.UseMineAnywayButton;
-        NeedsRestartBodyText.Text = SolverSetupCopy.NeedsRestartBody;
-        RestartNowButton.Content = SolverSetupCopy.RestartNowButton;
+        NeedsRestartBodyText.Text = SetupRunCopy.RestartNeeded;
         RestartLaterButton.Content = SolverSetupCopy.RestartLaterButton;
         FailureCopyReportButton.Content = SolverSetupCopy.CopyReportButton;
         BackToAnalysisButton.Content = SolverSetupCopy.BackToAnalysisButton;
@@ -73,7 +72,6 @@ public partial class SolverSetupView : UserControl
         StopRunButton.Click += (_, _) => OnStopRun();
         InstallTestedButton.Click += (_, _) => OnInstallTestedBuild();
         UseMineAnywayButton.Click += (_, _) => OnUseMineAnyway();
-        RestartNowButton.Click += (_, _) => OnRestartNow();
         RestartLaterButton.Click += (_, _) => ShowReceipt(SolverSetupCopy.RestartLaterStatus);
         RetryStepButton.Click += (_, _) => _ = RunSurveyAsync();
         CopyDetailsButton.Click += (_, _) => CopyTechnicalDetails();
@@ -243,6 +241,9 @@ public partial class SolverSetupView : UserControl
     {
         HeaderStatusText.Text = HeaderLabelFor(vm.StatusSummary.Readiness);
         HeaderRouteText.Text = vm.RouteDisplayName ?? SolverSetupCopy.RouteHeading;
+        long cached = service?.Executor?.CachedBytes() ?? 0;
+        CacheSizeText.IsVisible = cached > 0;
+        CacheSizeText.Text = cached > 0 ? SolverSetupCopy.CacheSize(cached) : "";
 
         // Resumed banner
         ResumedBanner.IsVisible = !string.IsNullOrWhiteSpace(vm.ResumedBannerText);
@@ -744,12 +745,6 @@ public partial class SolverSetupView : UserControl
         service.AcceptUnverifiedInstall(route.Id, existing.InstallIdentitySha256, "COPY-793");
         ShowReceipt(SolverSetupCopy.UnverifiedAcceptedStatus);
         RefreshProjection();
-    }
-
-    private void OnRestartNow()
-    {
-        service?.RegisterRestartResume("cfd-workbench --resume-solver-setup");
-        ShowReceipt(SolverSetupCopy.RestartScheduledStatus);
     }
 
 

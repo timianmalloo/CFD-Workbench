@@ -310,9 +310,9 @@ public static class RouteCatalogue
                     ["win.uac-declined", "win.virtualization-off", "win.wsl-feature-missing", "win.policy-blocked", "win.store-blocked"]),
                 new("os.restart", StepKind.OsHandoff, "Restart Windows",
                     "Windows must restart to finish turning on WSL.",
-                    "Save your work and restart. CFD Workbench opens again and continues from step 3.",
+                    "Restart Windows, then open CFD Workbench and continue setup. Setup never restarts Windows itself.",
                     "about 2 min", "none", false, true, false, null, "os.restarted",
-                    "Register per-user RunOnce resume entry; restart Windows; verify wsl.exe --status", null,
+                    "The user restarts Windows; setup then checks wsl.exe --status", null,
                     ["win.restart-pending"]),
                 new("wsl.base.download", StepKind.Download, "Download Ubuntu for WSL",
                     "Ubuntu is the Linux system that OpenFOAM's publishers build packages for.",
@@ -456,6 +456,9 @@ public static class SetupCommands
         ["/usr/bin/apt-cache", "show", "--no-all-versions", "openfoam2512=" + OpenFoamPackageVersion];
 
     public static IReadOnlyList<string> ReadSourceList { get; } = ["/usr/bin/cat", SourceListPath];
+
+    /// <summary>The only root commands setup runs in a distro it did not make (a hand-installed one): each reads and writes nothing.</summary>
+    public static IReadOnlyList<IReadOnlyList<string>> ReadOnlyRootCommands { get; } = [InstalledQuery, IndexEntry, CommonIndexEntry, ReadSourceList];
 
     /// <summary>Places a staged file at a fixed path in the distro, creating its folder: <c>install -D -m 0644 src dst</c>.</summary>
     public static IReadOnlyList<string> Place(string wslSourcePath, string destinationPath) =>

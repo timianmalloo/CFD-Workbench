@@ -62,8 +62,7 @@ internal static class SolverSetupServiceTests
             var fakeSurvey = new HostSurveyFact("sv-1", t0, SetupOs.Windows, "Windows 11", 26100, SetupArch.X64,
                 200_000_000_000L, false, true, true, true, 2, [], [], "Lenovo", false, false, 40);
             var probe = new StubSurveyProbe(fakeSurvey);
-            var runOnce = new InMemoryRunOnceStore();
-            var service = new SolverSetupService(dir, probe, runOnce);
+            var service = new SolverSetupService(dir, probe);
 
             // Before survey: status strip reads "Solver: not set up".
             var initialVm = service.Project(hasApiKey: false);

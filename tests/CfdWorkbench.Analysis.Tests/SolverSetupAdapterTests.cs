@@ -12,7 +12,7 @@ namespace CfdWorkbench.Analysis.Tests;
 /// T2/T5 Setup Adapter tests:
 /// Real read-only Windows ARM64 survey (< 5 s, UTF-16 wsl.exe parsing, zero distro mutation),
 /// loopback HttpListener download + SHA-256 verification (good, truncated, hash-mismatch deletes .part),
-/// ROUTE-PARENT-MISSING (Ruling 133) negative-path tests, and the IRunOnceStore fake (DR-SETUP-6).
+/// ROUTE-PARENT-MISSING (Ruling 133) negative-path tests.
 /// </summary>
 internal static class SolverSetupAdapterTests
 {
@@ -22,7 +22,6 @@ internal static class SolverSetupAdapterTests
         Check("SolverSetup_WslParser_HandlesUtf16LeAndUtf8", WslParserUtf16AndUtf8);
         Check("SolverSetup_DownloadAndVerify_LoopbackHttpListener", LoopbackDownloadAndVerify);
         Check("SolverSetup_RouteParentMissing_CreatesOrRefusesBeforeCommand", RouteParentMissingRuling133);
-        Check("SolverSetup_RunOnceStore_InjectedAbstractionNeverTouchesHkcu", RunOnceInjectedAbstraction);
     }
 
     private static void LiveWindowsSurveyReadOnly()
@@ -215,16 +214,6 @@ internal static class SolverSetupAdapterTests
         {
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
-    }
-
-    private static void RunOnceInjectedAbstraction()
-    {
-        IRunOnceStore store = new InMemoryRunOnceStore();
-        Equal((string?)null, store.TryRead("CFDWorkbenchSetupResume"));
-        store.RegisterResume("CFDWorkbenchSetupResume", "\"C:\\Program Files\\CFD Workbench\\CfdWorkbench.exe\" --resume-solver-setup");
-        Equal(true, store.TryRead("CFDWorkbenchSetupResume")!.Contains("--resume-solver-setup", StringComparison.Ordinal));
-        store.Remove("CFDWorkbenchSetupResume");
-        Equal((string?)null, store.TryRead("CFDWorkbenchSetupResume"));
     }
 
     private static int FindFreePort()

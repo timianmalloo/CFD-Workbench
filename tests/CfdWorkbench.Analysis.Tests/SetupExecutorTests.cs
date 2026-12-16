@@ -34,6 +34,9 @@ internal static class SetupExecutorTests
         Check("SetupExecutor_Stub_ImageHeldAgainstWritesFromItsCheckThroughTheImport", ImageHeldThroughImport);
         Check("SetupExecutor_Stub_CommonPackage_HashPinnedLikeTheMainPackage", CommonPackagePinned);
         Check("SetupExecutor_Stub_FactsAndReports_HoldNoLocalPath", NoLocalPathInFacts);
+        Check("SetupExecutor_Stub_PackageCheck_ReadOnly_MatchesThePinsOrSaysWhich", PackageCheckReadOnly);
+        if (OperatingSystem.IsWindows())
+            Check("SetupExecutor_RealActions_OtherDistro_OnlyReadOnlyRootCommands", OtherDistroReadOnly);
         SetupExecutorLiveProof.Run();
     }
 
@@ -416,7 +419,7 @@ internal static class SetupExecutorTests
         Equal("wsl.name-taken", WindowsSetupAdapters.ClassifyWindowsFailure("wsl.base.import", -1,
             "A distribution with the supplied name already exists.\nError code: Wsl/Service/RegisterDistro/ERROR_ALREADY_EXISTS"));
         Equal("wsl.name-taken", WindowsSetupAdapters.ClassifyWindowsFailure("wsl.base.import", -1, "Error: 0x800700b7"));
-        Require(SetupExecutor.SamePath(@"\\?\C:\Users\x\CFD Workbench\wsl\cfdw-openfoam2512\", @"C:\Users\x\CFD Workbench\wsl\cfdw-openfoam2512"),
+        Require(SetupExecutor.SamePath(@"\\?\C:\AppRoot\CFD Workbench\wsl\cfdw-openfoam2512\", @"C:\AppRoot\CFD Workbench\wsl\cfdw-openfoam2512"),
             @"BasePath with the \\?\ prefix and a trailing separator is the same folder");
         Require(!SetupExecutor.SamePath(null, @"C:\a") && !SetupExecutor.SamePath(@"C:\b", @"C:\a"), "anything else is not");
     }
@@ -473,14 +476,75 @@ internal static class SetupExecutorTests
                 $"{f.StepId}: no local path in the fact ({f.Target}; {f.Message})");
     }
 
+    /// <summary>
+    /// Ruling 346 D4: the read-only package check reads a hand-installed distro against the pins, runs only the three read-only
+    /// commands, and writes no fact. A changed common-package hash reads as a mismatch of that package only.
+    /// </summary>
+    private static void PackageCheckReadOnly()
+    {
+        using var t = new Trial(Scratch);
+        var ready = t.Run();
+        Equal(SetupRunOutcome.Ready, ready.Outcome, Lines(ready));
+        int facts = t.Store.ReadAll().Count;
+        t.World.Calls.Clear();
+        var check = t.Executor().CheckPackagesAsync(t.Options.DistroName, SetupArch.Arm64).GetAwaiter().GetResult();
+        Require(check.Matches && check.Installed && check.MainMatchesPin && check.CommonMatchesPin && check.IndexArch == "arm64",
+            $"the pinned packages match: {check}");
+        string[] readOnly = [string.Join(' ', SetupCommands.InstalledQuery), string.Join(' ', SetupCommands.IndexEntry), string.Join(' ', SetupCommands.CommonIndexEntry)];
+        Require(t.World.Calls.Count == 3 && t.World.Calls.All(c => readOnly.Any(r => c.EndsWith(r, StringComparison.Ordinal))),
+            "only the three read-only commands: " + string.Join(" | ", t.World.Calls));
+        Equal(facts, t.Store.ReadAll().Count, "no fact written");
+        t.World.CommonSha = new string('0', 64);
+        var changed = t.Executor().CheckPackagesAsync(t.Options.DistroName, SetupArch.Arm64).GetAwaiter().GetResult();
+        Require(!changed.Matches && changed.MainMatchesPin && !changed.CommonMatchesPin, $"a changed common hash is a mismatch of that package: {changed}");
+    }
+
+    /// <summary>
+    /// The real actions run only the read-only root commands in a distro setup did not make (the hand-installed one), whatever the
+    /// executor asks. Over a scripted runner: nothing starts.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void OtherDistroReadOnly()
+    {
+        string dir = NewRoot();
+        try
+        {
+            var started = new List<string>();
+            var runner = new ScriptedRunner(r => { started.Add(string.Join(' ', r.Arguments)); return new ProcessRunResult(0, "", "", false, false, 0); });
+            var actions = new WindowsSetupActions(new SetupExecutorOptions(dir, SetupExecutorOptions.ScratchPrefix + "mine"), new StubProbe(new SetupStubWorld()), runner);
+            var refused = Catch(() => actions.RunAsRootAsync("cfdw-not-mine", SetupCommands.AptGetInstall, TimeSpan.FromSeconds(5), CancellationToken.None).GetAwaiter().GetResult());
+            Require(refused is Core.ContractError && started.Count == 0, $"an install in a distro setup did not make is refused before it starts ({refused?.GetType().Name}): {string.Join(" | ", started)}");
+            foreach (var argv in SetupCommands.ReadOnlyRootCommands)
+                actions.RunAsRootAsync("cfdw-not-mine", argv, TimeSpan.FromSeconds(5), CancellationToken.None).GetAwaiter().GetResult();
+            Equal(SetupCommands.ReadOnlyRootCommands.Count, started.Count, "the read-only commands run there");
+            actions.RunAsRootAsync(SetupExecutorOptions.ScratchPrefix + "mine", SetupCommands.AptGetInstall, TimeSpan.FromSeconds(5), CancellationToken.None).GetAwaiter().GetResult();
+            Equal(SetupCommands.ReadOnlyRootCommands.Count + 1, started.Count, "setup's own distro takes the install");
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private static Exception? Catch(Action action)
+    {
+        try { action(); return null; }
+        catch (Exception e) { return e; }
+    }
+
+    private sealed class ScriptedRunner(Func<ProcessRunRequest, ProcessRunResult> handler) : IProcessRunner
+    {
+        public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken) => Task.FromResult(handler(request));
+    }
+
     private static void ServiceForACheckHasNoRealActions()
     {
         string dir = NewRoot();
         try
         {
-            var service = new SolverSetupService(dir, new StubProbe(new SetupStubWorld()), new InMemoryRunOnceStore());
+            var service = new SolverSetupService(dir, new StubProbe(new SetupStubWorld()));
             Equal<SetupExecutor?>(null, service.Executor, "a service built with its own store acts only through actions it is given");
-            var stubbed = new SolverSetupService(dir, new StubProbe(new SetupStubWorld()), new InMemoryRunOnceStore(), setupActions: new SetupStubWorld(),
+            var stubbed = new SolverSetupService(dir, new StubProbe(new SetupStubWorld()), setupActions: new SetupStubWorld(),
                 executorOptions: new SetupExecutorOptions(dir, Scratch));
             Require(stubbed.Executor is not null, "given actions, it has an executor");
             bool refused = false;

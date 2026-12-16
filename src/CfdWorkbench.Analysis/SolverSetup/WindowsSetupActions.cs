@@ -85,8 +85,13 @@ public sealed class WindowsSetupActions : ISetupActions
         return Task.FromResult<string?>(null);
     }
 
-    public Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken) =>
-        WindowsSetupAdapters.RunWslAsRootAsync(distro, argv, WorkingDirectory(), timeout, runner, cancellationToken);
+    public Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        // Setup never changes a distro it did not make: there (the hand-installed one) only the read-only commands run.
+        if (!string.Equals(distro, options.DistroName, StringComparison.Ordinal) && !SetupCommands.ReadOnlyRootCommands.Any(argv.SequenceEqual))
+            throw new Core.ContractError("SETUP-DISTRO-NAME", $"Setup only reads '{distro}', which it did not make.");
+        return WindowsSetupAdapters.RunWslAsRootAsync(distro, argv, WorkingDirectory(), timeout, runner, cancellationToken);
+    }
 
     public Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken) =>
         launcher.IdentifyOpenFoamAsync(SetupOs.Windows, distro, runKey, expectedBuildId, cancellationToken);

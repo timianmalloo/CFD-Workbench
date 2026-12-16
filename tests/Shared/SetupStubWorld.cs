@@ -48,12 +48,12 @@ internal sealed class SetupStubWorld : ISetupActions
     public void AddDistro(string name)
     {
         distros[name] = new Distro();
-        basePaths[name] = @"C:\Users\someone\wsl\" + name;
+        basePaths[name] = @"D:\elsewhere\wsl\" + name;
     }
 
     public void PreInstall(string name)
     {
-        basePaths[name] = @"C:\Users\someone\wsl\" + name;
+        basePaths[name] = @"D:\elsewhere\wsl\" + name;
         distros[name] = new Distro { SourceList = SetupCommands.SourceLine(SetupArch.Arm64), Keyring = true, IndexUpdated = true, Installed = true };
     }
 

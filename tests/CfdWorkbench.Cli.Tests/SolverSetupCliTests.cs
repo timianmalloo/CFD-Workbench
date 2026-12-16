@@ -125,6 +125,14 @@ internal static class SolverSetupCliTests
         SolverSetupVerb.ActionsFactory = _ => world;
         try
         {
+            var usage = new StringWriter();
+            await Cli.RunAsync([], usage);
+            Require(usage.ToString().Contains("solver-setup run|remove", StringComparison.Ordinal), "the top-level usage lists run and remove: " + usage);
+            var help = new StringWriter();
+            int helpExit = await Cli.RunAsync(["solver-setup", "--help"], help);
+            Require(helpExit == 0 && help.ToString().Contains("Exit codes for run and remove: 0 ready or removed, 3 paused or restart needed, 1 stopped, 130 stopped by Ctrl+C, 2 usage.", StringComparison.Ordinal),
+                $"--help lists the exit codes (Ruling 346 D6) ({helpExit}): {help}");
+
             var refused = new StringWriter();
             int refusedExit = await Cli.RunAsync(["solver-setup", "run", "--root", root, "--distro", "Ubuntu-24.04", "--json"], refused);
             Require(refusedExit != 0 && refused.ToString().Contains("SETUP-DISTRO-NAME", StringComparison.Ordinal), "a name setup may not make is refused: " + refused);

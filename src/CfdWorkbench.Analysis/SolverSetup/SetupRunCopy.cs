@@ -11,7 +11,7 @@ public static class SetupRunCopy
     public const string AlreadyDone = "Already done; setup checked it on this computer.";                                          // COPY-1220
     public const string WslTurnedOn = "Windows turned on WSL. It needs a restart to finish.";                                         // COPY-1221
     public const string RestartNeeded =
-        "Restart Windows, then start setup again; it continues where it stopped. Setup never restarts Windows itself.";            // COPY-1222
+        "Restart Windows, then open CFD Workbench and continue setup. Setup continues where it stopped; it never restarts Windows itself."; // COPY-1222
     public const string HandInstalledFormat = "The solver set up by hand ({0}) is used as it is. Setup does not change it.";      // COPY-1223
     public const string NameTakenFormat =
         "A Linux named {0} is already on this computer, and setup did not make it. Setup leaves it as it is and stops here.";     // COPY-1224

@@ -103,6 +103,15 @@ public sealed record SetupRunResult(
 /// touches a distro it did not make: an existing target name stops the run and says so, and a failed or cancelled run removes only
 /// what that run made. Every step records its time, bytes and outcome as an <see cref="EnvironmentStepFact"/>.
 /// </summary>
+/// <summary>
+/// A distro's OpenFOAM packages against the pins, read only (Ruling 346 D4): the installed versions, and the signed index's
+/// Architecture and SHA-256 for openfoam2512 and openfoam2512-common.
+/// </summary>
+public sealed record PackageCheck(string Distro, bool Installed, string? IndexArch, string? IndexSha256, bool MainMatchesPin, bool CommonMatchesPin)
+{
+    public bool Matches => Installed && MainMatchesPin && CommonMatchesPin;
+}
+
 public sealed class SetupExecutor
 {
     private const string Backend = "OpenFOAM";
@@ -123,6 +132,34 @@ public sealed class SetupExecutor
     }
 
     public SetupExecutorOptions Options => options;
+
+    /// <summary>The bytes of the images setup keeps in its cache (finished or part-downloaded); 0 when there are none.</summary>
+    public long CachedBytes() => CachedFiles().Sum(path => new FileInfo(path).Length);
+
+    private IEnumerable<string> CachedFiles() =>
+        RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId).Pins
+            .Where(p => p.FileName.EndsWith(".wsl", StringComparison.Ordinal))
+            .SelectMany(p => new[] { Path.Combine(options.CacheFolder, p.FileName), Path.Combine(options.CacheFolder, p.FileName + ".part") })
+            .Where(File.Exists)
+            .ToList();
+
+    /// <summary>
+    /// Ruling 346 D4: reads a distro's packages against this processor's pins and changes nothing, in the distro or in the store.
+    /// Three read-only commands run as root: dpkg-query and apt-cache show for each package.
+    /// </summary>
+    public async Task<PackageCheck> CheckPackagesAsync(string distro, SetupArch arch, CancellationToken cancellationToken = default)
+    {
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+        var debPin = RouteCatalogue.PinsFor(route, arch).Single(p => p.FileName.EndsWith(".deb", StringComparison.Ordinal));
+        bool installed = await InstalledAsync(distro, cancellationToken).ConfigureAwait(false);
+        var index = await ReadIndexAsync(distro, cancellationToken).ConfigureAwait(false);
+        bool main = index.Arch == SetupCommands.DebArch(arch) && index.Sha is { } sha &&
+            SolverLauncher.VerifyInstallIdentity(route, new Dictionary<string, string> { [debPin.Id] = sha }).Verified;
+        return new PackageCheck(distro, installed, index.Arch, index.Sha, main, index.CommonMatches);
+    }
+
+    /// <summary>The actions every step acts through (a check confirms the harness's product service holds refusing ones).</summary>
+    public ISetupActions Actions => actions;
 
     /// <summary>The routes this executor runs. The SU2 route has no smoke runner in the product yet, so the app does not run it.</summary>
     public static IReadOnlyList<string> RoutesRun { get; } = [RouteCatalogue.WinWslOpenFoamId];
@@ -349,14 +386,10 @@ public sealed class SetupExecutor
         watch.Restart();
         started = DateTimeOffset.UtcNow;
         long freed = 0;
-        foreach (var pin in route.Pins.Where(p => p.FileName.EndsWith(".wsl", StringComparison.Ordinal)))
+        foreach (string path in CachedFiles())
         {
-            foreach (string path in new[] { Path.Combine(options.CacheFolder, pin.FileName), Path.Combine(options.CacheFolder, pin.FileName + ".part") })
-            {
-                if (!File.Exists(path)) continue;
-                freed += new FileInfo(path).Length;
-                File.Delete(path);
-            }
+            freed += new FileInfo(path).Length;
+            File.Delete(path);
         }
         reports.Add(Record(state, null, started, watch, freed > 0
             ? new Done(StepOutcome.Succeeded, SetupRunCopy.Removed("the downloads setup kept"), Bytes: freed)
@@ -604,7 +637,7 @@ public sealed class SetupExecutor
 
     private async Task<Verdict> CheckInstallAsync(RunState s, CancellationToken ct)
     {
-        bool installed = await InstalledAsync(s, ct).ConfigureAwait(false);
+        bool installed = await InstalledAsync(s.SolverDistro, ct).ConfigureAwait(false);
         if (s.HandInstalled is { } hand)
         {
             // Read-only: the hand-installed packages must be the tested ones, read from the signed index; nothing is changed.
@@ -618,9 +651,9 @@ public sealed class SetupExecutor
             : Verdict.Refuse("download.hash-mismatch", RouteCatalogue.GetCause("download.hash-mismatch").Summary, s.SolverDistro);
     }
 
-    private async Task<bool> InstalledAsync(RunState s, CancellationToken ct)
+    private async Task<bool> InstalledAsync(string distro, CancellationToken ct)
     {
-        var query = await actions.RunAsRootAsync(s.SolverDistro, SetupCommands.InstalledQuery, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
+        var query = await actions.RunAsRootAsync(distro, SetupCommands.InstalledQuery, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
         if (query.ExitCode != 0) return false;
         var rows = query.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(parts => parts.Length >= 3).ToList();
@@ -634,20 +667,27 @@ public sealed class SetupExecutor
     /// </summary>
     private async Task<bool> IdentifyPackageAsync(RunState s, CancellationToken ct)
     {
-        var entry = await actions.RunAsRootAsync(s.SolverDistro, SetupCommands.IndexEntry, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
-        if (entry.ExitCode != 0) return false;
-        string? arch = Field(entry.StandardOutput, "Architecture");
-        string? sha = Field(entry.StandardOutput, "SHA256");
-        if (arch != SetupCommands.DebArch(s.Survey.Arch) || sha is null) return false;
-        // openfoam2512-common comes in the same install: its index hash is pinned too (apt checks the package against the index).
-        var common = await actions.RunAsRootAsync(s.SolverDistro, SetupCommands.CommonIndexEntry, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
-        if (common.ExitCode != 0 || Field(common.StandardOutput, "Architecture") != "all" ||
-            !string.Equals(Field(common.StandardOutput, "SHA256"), SetupCommands.OpenFoamCommonSha256, StringComparison.OrdinalIgnoreCase))
-            return false;
+        var (arch, sha, commonMatches) = await ReadIndexAsync(s.SolverDistro, ct).ConfigureAwait(false);
+        if (arch != SetupCommands.DebArch(s.Survey.Arch) || sha is null || !commonMatches) return false;
         var identity = SolverLauncher.VerifyInstallIdentity(s.Route, new Dictionary<string, string> { [s.DebPin.Id] = sha });
         s.InstallIdentity = identity.CombinedIdentitySha256;
         s.VerifiedInstall = identity.Verified;
         return identity.Verified;
+    }
+
+    /// <summary>
+    /// The signed index's openfoam2512 Architecture and SHA-256, and whether openfoam2512-common's entry is the pinned one: it comes
+    /// in the same install, so its index hash is pinned too (apt checks each package against the index).
+    /// </summary>
+    private async Task<(string? Arch, string? Sha, bool CommonMatches)> ReadIndexAsync(string distro, CancellationToken ct)
+    {
+        var entry = await actions.RunAsRootAsync(distro, SetupCommands.IndexEntry, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
+        var common = await actions.RunAsRootAsync(distro, SetupCommands.CommonIndexEntry, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
+        bool commonMatches = common.ExitCode == 0 && Field(common.StandardOutput, "Architecture") == "all" &&
+            string.Equals(Field(common.StandardOutput, "SHA256"), SetupCommands.OpenFoamCommonSha256, StringComparison.OrdinalIgnoreCase);
+        return entry.ExitCode == 0
+            ? (Field(entry.StandardOutput, "Architecture"), Field(entry.StandardOutput, "SHA256"), commonMatches)
+            : (null, null, commonMatches);
     }
 
     private async Task<Done> InstallAsync(RunState s, CancellationToken ct)
@@ -656,7 +696,7 @@ public sealed class SetupExecutor
             return new Done(StepOutcome.Failed, RouteCatalogue.GetCause("download.hash-mismatch").Summary, "download.hash-mismatch", Target: s.SolverDistro);
         var install = await actions.RunAsRootAsync(s.SolverDistro, SetupCommands.AptGetInstall, TimeSpan.FromMinutes(30), ct).ConfigureAwait(false);
         if (install.ExitCode != 0) return Failed("of.install", install);
-        if (!await InstalledAsync(s, ct).ConfigureAwait(false))
+        if (!await InstalledAsync(s.SolverDistro, ct).ConfigureAwait(false))
             return new Done(StepOutcome.Failed, RouteCatalogue.GetCause("apt.version-gone").Summary, "apt.version-gone", Excerpt: Excerpt(install));
         return new Done(StepOutcome.Succeeded, "", Bytes: FetchedBytes(install.StandardOutput), Target: s.SolverDistro);
     }
@@ -872,6 +912,8 @@ public sealed class SetupExecutor
     /// <summary>The file opened for reading with writes and deletes refused to everyone else, or null when it cannot be.</summary>
     private static FileStream? HoldAgainstWrites(string path)
     {
+        // No FileShare.Delete: with NTFS POSIX delete semantics a delete frees the name at once, so a new file could take the path.
+        // reader-share: reviewed Ruling 340
         try { return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }

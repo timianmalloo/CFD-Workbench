@@ -15,9 +15,11 @@ namespace CfdWorkbench.Analysis.Tests;
 internal static class SetupExecutorLiveProof
 {
     private const string Name = "SetupExecutor_Live_ScratchName_RunQualifyRemove";
+    private const string IdentifyName = "SetupExecutor_Live_PackageCheck_ReadOnly";
 
     internal static void Run()
     {
+        RunIdentify();
         string? name = Environment.GetEnvironmentVariable("CFDW_SETUP_EXEC_DISTRO");
         if (!string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_SETUP_EXECUTOR"), "1", StringComparison.Ordinal) || name is null ||
             !name.StartsWith(SetupExecutorOptions.ScratchPrefix, StringComparison.Ordinal) || !OperatingSystem.IsWindows())
@@ -58,6 +60,9 @@ internal static class SetupExecutorLiveProof
             receipt["run"] = Describe(run);
             foreach (var step in run.Steps) Console.WriteLine($"SETUP-EXEC {step.StepId} {step.Outcome} {step.DurationMs} ms {step.Bytes} B {step.Message}");
             Equal(SetupRunOutcome.Ready, run.Outcome, run.Last?.Message ?? "");
+            var packages = executor.CheckPackagesAsync(name, before.Arch).GetAwaiter().GetResult();
+            receipt["packageCheckOfScratch"] = packages;
+            Require(packages.Matches, "the scratch distro's packages match the pins: " + packages);
 
             var after = probe.SurveyAsync(CancellationToken.None).GetAwaiter().GetResult();
             var refusal = CfdSubstrateQualification.Qualify(true, after, name);
@@ -82,6 +87,32 @@ internal static class SetupExecutorLiveProof
         Require(!gone.WslDistros.Any(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase)), "the scratch distro is removed");
         Require(gone.WslDistros.Select(d => d.Name).Order(StringComparer.Ordinal).SequenceEqual(before.WslDistros.Select(d => d.Name).Order(StringComparer.Ordinal)),
             "every other distro is as it was");
+    }
+
+    /// <summary>
+    /// Ruling 346 D4: the executor's read-only package check against a distro setup did not make (CFDW_SETUP_EXEC_IDENTIFY names it,
+    /// e.g. the hand-installed cfdw-openfoam2512-arm64). Three read-only root commands run there; the real actions refuse any other.
+    /// It reports the match and does not fail on a mismatch: a mismatch is a finding for the Owner, not a check failure.
+    /// </summary>
+    private static void RunIdentify()
+    {
+        string? distro = Environment.GetEnvironmentVariable("CFDW_SETUP_EXEC_IDENTIFY");
+        if (!string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_SETUP_EXECUTOR"), "1", StringComparison.Ordinal) || string.IsNullOrEmpty(distro) || !OperatingSystem.IsWindows())
+        {
+            Console.WriteLine($"SKIP {IdentifyName} live-setup-only (set CFDW_LIVE_SETUP_EXECUTOR=1 and CFDW_SETUP_EXEC_IDENTIFY=<distro>)");
+            return;
+        }
+        Check(IdentifyName, () =>
+        {
+            if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("setup runs on Windows only");
+            string root = Path.Combine(StripFixtureTests.RepoRoot(), ".tmp-cfd", "setup identify root");
+            var options = new SetupExecutorOptions(root, SetupExecutorOptions.ScratchPrefix + "identify");
+            var arch = new WindowsHostSurveyProbe().SurveyAsync(CancellationToken.None).GetAwaiter().GetResult().Arch;
+            var executor = new SetupExecutor(new SetupFactStore(Path.Combine(root, "solver-setup")), new WindowsSetupActions(options), options);
+            var check = executor.CheckPackagesAsync(distro, arch).GetAwaiter().GetResult();
+            Console.WriteLine($"SETUP-IDENTIFY {distro} arch={arch} installed={check.Installed} indexArch={check.IndexArch} indexSha256={check.IndexSha256} " +
+                              $"mainMatchesPin={check.MainMatchesPin} commonMatchesPin={check.CommonMatchesPin} matches={check.Matches}");
+        });
     }
 
     private static object Describe(SetupRunResult r) => new
