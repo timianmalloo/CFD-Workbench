@@ -15,6 +15,13 @@ public static class RouteCatalogue
     public const string OpenFoamGpgFingerprint = "DC93C096174122E256DA24063386DD74948D208F";
 
     /// <summary>
+    /// SHA-256 of the binary key ring setup writes to <c>signed-by=</c> (1157 bytes): https://dl.openfoam.com/pubkey.gpg, dearmored,
+    /// as fetched on 2026-12-16 (one public key, one user id, one signature). A ring with any other byte is refused, so a second key
+    /// can never ride in beside the real one (Security lens, Ruling 340 review).
+    /// </summary>
+    public const string OpenFoamKeyringSha256 = "6d17d37b82fc840b8a5c767545703df7264cfa3e30f9cf74556ebb124bda1a93";
+
+    /// <summary>
     /// The one WSL distro name rule (Ruling 339, OQ-3). The guided setup imports <see cref="WslDistroName"/> on every processor.
     /// A distro installed by hand before the rule, <see cref="LegacyArm64WslDistroName"/>, keeps qualifying with no reinstall.
     /// A run tries <see cref="WslDistroCandidates"/> in order and uses the first the survey lists as WSL 2. Every other copy of
@@ -433,6 +440,16 @@ public static class SetupCommands
     /// <summary>The installed state of both packages: one line each, "name version status" (status <c>ii</c> when installed).</summary>
     public static IReadOnlyList<string> InstalledQuery { get; } =
         ["/usr/bin/dpkg-query", "-W", "-f", "${Package} ${Version} ${db:Status-Abbrev}\\n", "openfoam2512", "openfoam2512-common"];
+
+    /// <summary>
+    /// SHA-256 of openfoam2512-common 2512.0-2 (Architecture: all, 1,311,782 bytes) in the signed index, the same in the arm64 and
+    /// amd64 indexes (fetched 2026-12-16). apt checks the downloaded package against the index, so pinning the index entry pins it.
+    /// </summary>
+    public const string OpenFoamCommonSha256 = "f438ecbfaff0248b9273502f3b43a6cb1b4f81c07224dbda811f1b48d989026f";
+
+    /// <summary>The index entry of the pinned openfoam2512-common (read-only).</summary>
+    public static IReadOnlyList<string> CommonIndexEntry { get; } =
+        ["/usr/bin/apt-cache", "show", "--no-all-versions", "openfoam2512-common=" + OpenFoamPackageVersion];
 
     /// <summary>The signed index's entry for the pinned package version: its Architecture and SHA256 lines are checked against the pin.</summary>
     public static IReadOnlyList<string> IndexEntry { get; } =

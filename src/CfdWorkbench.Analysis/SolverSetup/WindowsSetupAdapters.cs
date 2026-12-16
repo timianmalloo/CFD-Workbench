@@ -331,6 +331,24 @@ public static class WindowsSetupAdapters
     }
 
     /// <summary>
+    /// The elevated start of the WSL install (the one elevated step): System32's wsl.exe by its full path, started from System32, so
+    /// a wsl.exe planted in the current folder or a user-writable PATH folder is never the program Windows elevates.
+    /// </summary>
+    internal static System.Diagnostics.ProcessStartInfo ElevatedWslStartInfo() => new(Path.Combine(SystemFolder(), "wsl.exe"))
+    {
+        WorkingDirectory = SystemFolder(),
+        UseShellExecute = true,
+        Verb = "runas",
+        Arguments = string.Join(' ', SetupCommands.WslEnableArguments)
+    };
+
+    private static string SystemFolder()
+    {
+        string system = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        return Path.IsPathFullyQualified(system) ? system : throw new Core.ContractError("SETUP-NO-SYSTEM32", "Windows' System32 folder could not be found.");
+    }
+
+    /// <summary>
     /// wsl.enable, the one elevated step (Ruling 340): Windows' administrator prompt runs <c>wsl.exe --install --no-distribution</c>
     /// with the fixed arguments of <see cref="SetupCommands.WslEnableArguments"/>. Choosing No returns <c>win.uac-declined</c>.
     /// assume: the elevated wsl.exe's exit code is readable through ShellExecuteEx's process handle, and 0 means WSL is turned on
@@ -340,12 +358,7 @@ public static class WindowsSetupAdapters
     [SupportedOSPlatform("windows")]
     public static async Task<AdapterStepResult> RunElevatedWslEnableAsync(CancellationToken cancellationToken)
     {
-        var psi = new System.Diagnostics.ProcessStartInfo("wsl.exe")
-        {
-            UseShellExecute = true,
-            Verb = "runas",
-            Arguments = string.Join(' ', SetupCommands.WslEnableArguments)
-        };
+        var psi = ElevatedWslStartInfo();
         try
         {
             using var process = System.Diagnostics.Process.Start(psi);
@@ -412,6 +425,11 @@ public static class WindowsSetupAdapters
         if (text.Contains("No space left on device", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("ERROR_DISK_FULL", StringComparison.OrdinalIgnoreCase))
             return "disk.low";
+        // A name already registered (ERROR_ALREADY_EXISTS): the import made nothing, and the name is someone else's.
+        if (stepId == "wsl.base.import" && (text.Contains("0x800700b7", StringComparison.OrdinalIgnoreCase) ||
+                                            text.Contains("ERROR_ALREADY_EXISTS", StringComparison.OrdinalIgnoreCase) ||
+                                            text.Contains("already exists", StringComparison.OrdinalIgnoreCase)))
+            return "wsl.name-taken";
         if (stepId == "wsl.base.import")
             return "wsl.import-failed";
         return "unknown";

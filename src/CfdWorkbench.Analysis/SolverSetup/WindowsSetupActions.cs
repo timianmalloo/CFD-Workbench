@@ -56,12 +56,33 @@ public sealed class WindowsSetupActions : ISetupActions
     public Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, CancellationToken cancellationToken) =>
         WindowsSetupAdapters.RunWslImportStepAsync(distro, folder, imagePath, runner, cancellationToken);
 
-    public Task<AdapterStepResult> UnregisterAsync(string distro, CancellationToken cancellationToken)
+    public async Task<AdapterStepResult> UnregisterAsync(string distro, CancellationToken cancellationToken)
     {
-        // The executor removes only its own target; this refuses any other name, so a slip upstream cannot reach another distro.
+        // The executor removes only its own target, and only while WSL keeps its disk in setup's import folder: a slip upstream, a
+        // name re-created by hand or a run from another app root cannot reach another distro.
         if (!string.Equals(distro, options.DistroName, StringComparison.Ordinal))
             throw new Core.ContractError("SETUP-DISTRO-NAME", $"Setup removes only the distro it makes ('{options.DistroName}').");
-        return WindowsSetupAdapters.UnregisterWslDistroAsync(distro, WorkingDirectory(), runner, cancellationToken);
+        if (!SetupExecutor.SamePath(await DistroBasePathAsync(distro, cancellationToken).ConfigureAwait(false), options.ImportFolder))
+            throw new Core.ContractError("SETUP-DISTRO-NOT-OURS", $"'{distro}' does not keep its disk in setup's folder, so setup does not remove it.");
+        return await WindowsSetupAdapters.UnregisterWslDistroAsync(distro, WorkingDirectory(), runner, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// WSL's own record of a distro, read-only: the BasePath of the HKCU Lxss entry whose DistributionName is <paramref name="distro"/>.
+    /// assume: WSL 2 keeps one Lxss subkey per registered distro with DistributionName and BasePath values (seen on this laptop's
+    /// WSL 2.x, 2026-12-16); if a WSL release moves them, every distro reads as not setup's and setup removes nothing.
+    /// </summary>
+    public Task<string?> DistroBasePathAsync(string distro, CancellationToken cancellationToken)
+    {
+        using var lxss = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss", writable: false);
+        if (lxss is null) return Task.FromResult<string?>(null);
+        foreach (string id in lxss.GetSubKeyNames())
+        {
+            using var entry = lxss.OpenSubKey(id, writable: false);
+            if (entry?.GetValue("DistributionName") is string name && string.Equals(name, distro, StringComparison.OrdinalIgnoreCase))
+                return Task.FromResult(entry.GetValue("BasePath") as string);
+        }
+        return Task.FromResult<string?>(null);
     }
 
     public Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken) =>

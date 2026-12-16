@@ -17,6 +17,7 @@ internal sealed class SetupStubWorld : ISetupActions
 
     private readonly Dictionary<string, Distro> distros = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> verified = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> basePaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly RouteDefinition route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
 
     public bool WslOn { get; set; } = true;
@@ -26,15 +27,35 @@ internal sealed class SetupStubWorld : ISetupActions
     public string? StopAfter { get; set; }
     public string? HangUntilCancelled { get; set; }
     public bool DeclineElevation { get; set; }
+    /// <summary>The bytes the key URL answers with; null: the real key.</summary>
+    public byte[]? Key { get; set; }
+    /// <summary>A name someone creates by hand while the download runs.</summary>
+    public string? TakeNameDuringDownload { get; set; }
+    /// <summary>The target name is created by hand in the moment before WSL imports it.</summary>
+    public bool TakeNameAtImport { get; set; }
+    /// <summary>Something tries to change the checked image while WSL imports it.</summary>
+    public bool TamperAtImport { get; set; }
+    /// <summary>Whether that change was refused by the file system.</summary>
+    public bool? TamperBlocked { get; private set; }
+    /// <summary>The index's SHA-256 for openfoam2512-common; null: the published one.</summary>
+    public string? CommonSha { get; set; }
     public int ElevationCalls { get; private set; }
     public List<string> Calls { get; } = [];
     public List<string> Unregistered { get; } = [];
     public TaskCompletionSource Stopped { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public void AddDistro(string name) => distros[name] = new Distro();
+    /// <summary>A distro made by someone else: its disk is in a folder setup does not own.</summary>
+    public void AddDistro(string name)
+    {
+        distros[name] = new Distro();
+        basePaths[name] = @"C:\Users\someone\wsl\" + name;
+    }
 
-    public void PreInstall(string name) =>
+    public void PreInstall(string name)
+    {
+        basePaths[name] = @"C:\Users\someone\wsl\" + name;
         distros[name] = new Distro { SourceList = SetupCommands.SourceLine(SetupArch.Arm64), Keyring = true, IndexUpdated = true, Installed = true };
+    }
 
     public IReadOnlyList<string> DistroNames() => distros.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList();
 
@@ -74,6 +95,7 @@ internal sealed class SetupStubWorld : ISetupActions
         Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
         File.WriteAllText(destinationPath, "stub image " + pin.Sha256);
         verified.Add(destinationPath);
+        if (TakeNameDuringDownload is { } taken) AddDistro(taken);
         progress?.Report(new DownloadProgress(pin.SizeBytes, pin.SizeBytes));
         await Park("wsl.base.download");
         return new AdapterStepResult(true, null, "ok", BytesDownloaded: pin.SizeBytes);
@@ -83,7 +105,7 @@ internal sealed class SetupStubWorld : ISetupActions
     {
         Calls.Add("fetch " + url);
         if (url.Scheme != Uri.UriSchemeHttps) throw new InvalidOperationException("not HTTPS");
-        byte[] key = SigningKey();
+        byte[] key = Key ?? SigningKey();
         return Task.FromResult<(AdapterStepResult, byte[]?)>((new AdapterStepResult(true, null, "ok", key.Length), key));
     }
 
@@ -99,9 +121,21 @@ internal sealed class SetupStubWorld : ISetupActions
     public async Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, CancellationToken cancellationToken)
     {
         Calls.Add("import " + distro);
-        if (distros.ContainsKey(distro)) return new AdapterStepResult(false, "wsl.import-failed", "exists", ExitCode: 1);
+        if (TakeNameAtImport) AddDistro(distro);
+        if (TamperAtImport)
+        {
+            try
+            {
+                File.AppendAllText(imagePath, "swapped");
+                TamperBlocked = false;
+            }
+            catch (IOException) { TamperBlocked = true; }
+        }
+        // WSL's ERROR_ALREADY_EXISTS, as WindowsSetupAdapters.ClassifyWindowsFailure reads it.
+        if (distros.ContainsKey(distro)) return new AdapterStepResult(false, "wsl.name-taken", "Wsl/Service/RegisterDistro/ERROR_ALREADY_EXISTS", ExitCode: -1);
         if (!verified.Contains(imagePath)) return new AdapterStepResult(false, "wsl.import-failed", "no image", ExitCode: 1);
         distros[distro] = new Distro();
+        basePaths[distro] = folder;
         await Park("wsl.base.import");
         return FailStep == "wsl.base.import"
             ? new AdapterStepResult(false, "wsl.import-failed", "half made", ExitCode: 1)
@@ -112,9 +146,20 @@ internal sealed class SetupStubWorld : ISetupActions
     {
         Calls.Add("unregister " + distro);
         Unregistered.Add(distro);
+        basePaths.Remove(distro);
         return Task.FromResult(distros.Remove(distro)
             ? new AdapterStepResult(true, null, "ok", ExitCode: 0)
             : new AdapterStepResult(false, "unknown", "not there", ExitCode: 1));
+    }
+
+    public Task<string?> DistroBasePathAsync(string distro, CancellationToken cancellationToken) =>
+        Task.FromResult(distros.ContainsKey(distro) && basePaths.TryGetValue(distro, out var path) ? path : null);
+
+    /// <summary>Someone removes setup's distro by hand and makes another of the same name elsewhere.</summary>
+    public void ReplaceByHand(string name)
+    {
+        distros.Remove(name);
+        AddDistro(name);
     }
 
     public async Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken)
@@ -130,6 +175,10 @@ internal sealed class SetupStubWorld : ISetupActions
         if (argv.SequenceEqual(SetupCommands.IndexEntry))
             return d.IndexUpdated
                 ? Result(0, $"Package: openfoam2512\nVersion: {SetupCommands.OpenFoamPackageVersion}\nArchitecture: arm64\nSHA256: {Deb().Sha256}\n")
+                : Result(100, "", "E: No packages found");
+        if (argv.SequenceEqual(SetupCommands.CommonIndexEntry))
+            return d.IndexUpdated
+                ? Result(0, $"Package: openfoam2512-common\nVersion: {SetupCommands.OpenFoamPackageVersion}\nArchitecture: all\nSHA256: {CommonSha ?? SetupCommands.OpenFoamCommonSha256}\n")
                 : Result(100, "", "E: No packages found");
         if (argv.SequenceEqual(SetupCommands.InstalledQuery))
             return d.Installed ? Result(0, $"openfoam2512 {SetupCommands.OpenFoamPackageVersion} ii\nopenfoam2512-common {SetupCommands.OpenFoamPackageVersion} ii\n") : Result(1, "", "no packages");

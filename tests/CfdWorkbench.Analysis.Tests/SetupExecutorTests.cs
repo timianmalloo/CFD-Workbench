@@ -28,6 +28,12 @@ internal static class SetupExecutorTests
         Check("SetupExecutor_EveryCatalogueStep_HasAnExecutorPath_AndEveryAdapterACaller", EveryStepHasAnExecutorPath);
         Check("SetupExecutor_TypedCommands_ShownEqualsRun_SigningKeyFingerprint", TypedCommandsAndKey);
         Check("SetupExecutor_ServiceForACheck_HasNoRealActions", ServiceForACheckHasNoRealActions);
+        Check("SetupExecutor_Stub_KeyFileWithASecondKey_RefusedAndNothingWritten", SecondKeyRefused);
+        Check("SetupExecutor_Stub_NameTakenAfterTheSurvey_OrReplacedByHand_NeverUnregistered", NameTakenLaterNeverUnregistered);
+        Check("SetupExecutor_ElevatedStep_StartsSystem32WslByFullPath", ElevatedStartByFullPath);
+        Check("SetupExecutor_Stub_ImageHeldAgainstWritesFromItsCheckThroughTheImport", ImageHeldThroughImport);
+        Check("SetupExecutor_Stub_CommonPackage_HashPinnedLikeTheMainPackage", CommonPackagePinned);
+        Check("SetupExecutor_Stub_FactsAndReports_HoldNoLocalPath", NoLocalPathInFacts);
         SetupExecutorLiveProof.Run();
     }
 
@@ -201,7 +207,7 @@ internal static class SetupExecutorTests
             Equal(SetupRunCopy.HandInstalled(RouteCatalogue.LegacyArm64WslDistroName), step.Message, id);
         }
         Equal(RouteCatalogue.LegacyArm64WslDistroName, result.SolverDistro);
-        string[] readOnly = [string.Join(' ', SetupCommands.InstalledQuery), string.Join(' ', SetupCommands.IndexEntry)];
+        string[] readOnly = [string.Join(' ', SetupCommands.InstalledQuery), string.Join(' ', SetupCommands.IndexEntry), string.Join(' ', SetupCommands.CommonIndexEntry)];
         var sent = t.World.Calls.Where(c => c.StartsWith("root ", StringComparison.Ordinal)).ToList();
         Require(sent.Count > 0 && sent.All(c => readOnly.Any(r => c.EndsWith(" " + r, StringComparison.Ordinal))),
             "only read-only queries reach a hand-installed distro:\n" + string.Join("\n", sent));
@@ -342,6 +348,129 @@ internal static class SetupExecutorTests
         Equal(0L, SetupExecutor.FetchedBytes("nothing fetched"));
         foreach (string line in SetupRunCopy.All())
             Require(SetupCopyLint.Lint(line).Passed, "SETUP-04: no command to type in '" + line + "'");
+    }
+
+    /// <summary>
+    /// Security lens, blocker 1: a <c>signed-by</c> keyring trusts every key in it, so an answer with the real key followed by a second
+    /// key (a TLS-inspecting proxy, a mirror) must be refused before anything is written into the distro; so must any packet setup
+    /// does not write, and any ring whose SHA-256 is not the pinned one.
+    /// </summary>
+    private static void SecondKeyRefused()
+    {
+        byte[] ring = OpenPgpKey.Dearmor(SetupStubWorld.SigningKey());
+        Equal(RouteCatalogue.OpenFoamKeyringSha256, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(ring)).ToLowerInvariant(),
+            "the pinned keyring is the fetched key, dearmored");
+        byte[] second = (byte[])ring.Clone();
+        second[40] ^= 0x01;                                    // another key: same shape, other key material
+        byte[] twoKeys = [.. ring, .. second];
+        byte[] withSubkey = [.. ring, 0x80 | (14 << 2) | 1, .. ring[1..528]];   // the primary key packet again, re-tagged as a subkey (tag 14)
+        foreach (var (what, answer) in new[] { ("a second key", twoKeys), ("a subkey packet", withSubkey) })
+        {
+            using var t = new Trial(Scratch);
+            t.World.Key = answer;
+            var result = t.Run();
+            Equal(SetupRunOutcome.Stopped, result.Outcome, what + ": " + Lines(result));
+            Equal("of.repo", result.Last!.StepId, what);
+            Equal(SetupRunCopy.KeyMismatch, result.Last.Message.Split(SetupRunCopy.RemovedByRun(Scratch))[0].TrimEnd(), what);
+            Require(!t.World.Calls.Any(c => c.Contains(SetupCommands.KeyringPath, StringComparison.Ordinal) || c.EndsWith(string.Join(' ', SetupCommands.AptGetUpdate), StringComparison.Ordinal)),
+                what + ": nothing written into the distro: " + string.Join(" | ", t.World.Calls));
+        }
+    }
+
+    /// <summary>
+    /// Security lens, blocker 2: a name taken after step 1's survey (by hand during the download, or in the moment before WSL imports)
+    /// is refused, and so is a distro setup made that someone replaced by hand; setup unregisters none of them. Ownership is WSL's
+    /// own record of where the distro's disk is, never the facts alone.
+    /// </summary>
+    private static void NameTakenLaterNeverUnregistered()
+    {
+        foreach (string when in new[] { "during the download", "at the import" })
+        {
+            using var t = new Trial(Scratch);
+            if (when == "during the download") t.World.TakeNameDuringDownload = Scratch;
+            else t.World.TakeNameAtImport = true;
+            var result = t.Run();
+            Equal(SetupRunOutcome.Stopped, result.Outcome, when + ": " + Lines(result));
+            Equal("wsl.base.import", result.Last!.StepId, when);
+            Equal(StepOutcome.Refused, result.Last.Outcome, when);
+            Equal("wsl.name-taken", result.Last.CauseCode, when);
+            Equal(SetupRunCopy.NameTaken(Scratch), result.Last.Message, when);
+            Equal(0, t.World.Unregistered.Count, when + ": never unregistered");
+            Equal(Scratch, string.Join(",", t.World.DistroNames()), when + ": the other one's distro stays");
+            Equal(0, result.RemovedByCleanup.Count, when);
+        }
+
+        using (var t = new Trial(Scratch))
+        {
+            Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+            t.World.ReplaceByHand(Scratch);
+            var removal = t.Executor().RemoveAsync("sess-2").GetAwaiter().GetResult();
+            Equal(StepOutcome.Refused, removal.Steps[0].Outcome, "a replaced distro is not setup's: " + removal.Steps[0].Message);
+            Equal(SetupRunCopy.NotMadeBySetup(Scratch), removal.Steps[0].Message);
+            var again = t.Run("sess-3");
+            Equal(StepOutcome.Refused, again.Last!.Outcome, Lines(again));
+            Equal("wsl.name-taken", again.Last.CauseCode);
+            Equal(0, t.World.Unregistered.Count, "never unregistered");
+        }
+
+        Equal("wsl.name-taken", WindowsSetupAdapters.ClassifyWindowsFailure("wsl.base.import", -1,
+            "A distribution with the supplied name already exists.\nError code: Wsl/Service/RegisterDistro/ERROR_ALREADY_EXISTS"));
+        Equal("wsl.name-taken", WindowsSetupAdapters.ClassifyWindowsFailure("wsl.base.import", -1, "Error: 0x800700b7"));
+        Require(SetupExecutor.SamePath(@"\\?\C:\Users\x\CFD Workbench\wsl\cfdw-openfoam2512\", @"C:\Users\x\CFD Workbench\wsl\cfdw-openfoam2512"),
+            @"BasePath with the \\?\ prefix and a trailing separator is the same folder");
+        Require(!SetupExecutor.SamePath(null, @"C:\a") && !SetupExecutor.SamePath(@"C:\b", @"C:\a"), "anything else is not");
+    }
+
+    /// <summary>
+    /// Security lens, major: the one elevated program is started by its full path in System32, from System32, so a wsl.exe planted
+    /// in the current folder or a user-writable PATH folder is never the one Windows elevates. Nothing is started here.
+    /// </summary>
+    private static void ElevatedStartByFullPath()
+    {
+        var psi = WindowsSetupAdapters.ElevatedWslStartInfo();
+        string system = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        Require(Path.IsPathFullyQualified(psi.FileName), "a full path: " + psi.FileName);
+        Equal(Path.Combine(system, "wsl.exe"), psi.FileName, "System32's wsl.exe");
+        Equal(system, psi.WorkingDirectory, "started from System32");
+        Equal("runas", psi.Verb);
+        Equal(string.Join(' ', SetupCommands.WslEnableArguments), psi.Arguments);
+    }
+
+    /// <summary>Security lens, minor 1: from the image's hash check through the import, nothing can change the checked file.</summary>
+    private static void ImageHeldThroughImport()
+    {
+        using var t = new Trial(Scratch);
+        t.World.TamperAtImport = true;
+        var result = t.Run();
+        Equal(SetupRunOutcome.Ready, result.Outcome, Lines(result));
+        Equal(true, t.World.TamperBlocked, "a write to the checked image during the import is refused");
+    }
+
+    /// <summary>Security lens, minor 2: openfoam2512-common's index hash is pinned as openfoam2512's is; a changed one stops the install.</summary>
+    private static void CommonPackagePinned()
+    {
+        using var t = new Trial(Scratch);
+        t.World.CommonSha = new string('0', 64);
+        var result = t.Run();
+        Equal(SetupRunOutcome.Stopped, result.Outcome, Lines(result));
+        Equal("of.install", result.Last!.StepId);
+        Equal("download.hash-mismatch", result.Last.CauseCode, result.Last.Message);
+        Require(!t.World.Calls.Any(c => c.EndsWith(string.Join(' ', SetupCommands.AptGetInstall), StringComparison.Ordinal)), "nothing installed");
+    }
+
+    /// <summary>Security lens, minor 3: facts, reports and the console's JSON name the pinned file, never a local path with the user's name.</summary>
+    private static void NoLocalPathInFacts()
+    {
+        using var t = new Trial(Scratch);
+        var result = t.Run();
+        Equal(SetupRunOutcome.Ready, result.Outcome, Lines(result));
+        var removal = t.Executor().RemoveAsync("sess-2").GetAwaiter().GetResult();
+        foreach (var r in result.Steps.Concat(removal.Steps))
+            Require(!(r.Target ?? "").Contains(t.Root, StringComparison.OrdinalIgnoreCase) && !r.Message.Contains(t.Root, StringComparison.OrdinalIgnoreCase),
+                $"{r.StepId}: no local path ({r.Target}; {r.Message})");
+        foreach (var f in t.Store.ReadAll().Where(f => f.Step is not null).Select(f => f.Step!))
+            Require(!(f.Target ?? "").Contains(t.Root, StringComparison.OrdinalIgnoreCase) && !(f.Message ?? "").Contains(t.Root, StringComparison.OrdinalIgnoreCase),
+                $"{f.StepId}: no local path in the fact ({f.Target}; {f.Message})");
     }
 
     private static void ServiceForACheckHasNoRealActions()

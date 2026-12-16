@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using CfdWorkbench.Core;
@@ -24,6 +25,8 @@ public interface ISetupActions
     Task<AdapterStepResult> EnableWslElevatedAsync(CancellationToken cancellationToken);
     Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, CancellationToken cancellationToken);
     Task<AdapterStepResult> UnregisterAsync(string distro, CancellationToken cancellationToken);
+    /// <summary>The folder WSL keeps the distro's disk in (its BasePath), or null when no distro has that name.</summary>
+    Task<string?> DistroBasePathAsync(string distro, CancellationToken cancellationToken);
     Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken);
     Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken);
     Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken);
@@ -168,6 +171,8 @@ public sealed class SetupExecutor
         public string? HandInstalled { get; set; }
         public string SolverDistro { get; set; } = "";
         public bool MayHaveImported { get; set; }
+        /// <summary>The target's BasePath is this run's import folder: the one proof that setup made the distro.</summary>
+        public bool TargetOwned { get; set; }
         public string? InstallIdentity { get; set; }
         public bool VerifiedInstall { get; set; }
         public StepDefinition Step { get; set; } = null!;
@@ -313,7 +318,7 @@ public sealed class SetupExecutor
         var survey = await actions.SurveyAsync(cancellationToken).ConfigureAwait(false);
         store.Append(SetupFactEnvelope.ForSurvey(survey));
         state.Survey = survey;
-        ReadTarget(state);
+        await ReadTargetAsync(state, cancellationToken).ConfigureAwait(false);
 
         var undoStep = UndoStep("wsl.unregister");
         state.Step = undoStep;
@@ -379,7 +384,7 @@ public sealed class SetupExecutor
         s.ImagePin = pins.Single(p => p.FileName.EndsWith(".wsl", StringComparison.Ordinal));
         s.DebPin = pins.Single(p => p.FileName.EndsWith(".deb", StringComparison.Ordinal));
         s.KeyPin = pins.Single(p => p.Id == "openfoam2512-gpg");
-        ReadTarget(s);
+        await ReadTargetAsync(s, ct).ConfigureAwait(false);
         return new Done(StepOutcome.Succeeded, "");
     }
 
@@ -387,12 +392,14 @@ public sealed class SetupExecutor
     /// Reads, from the survey and the store, whether the target exists and whether setup made it, and which distro the OpenFOAM steps
     /// act on. Setup made it when its last import attempt of that name is later than its last removal: setup starts an import only
     /// when the name is free, so whatever holds the name after an attempt is setup's.
-    /// assume: nobody re-creates the same name by hand after setup removed its own; if they do, setup takes it as its own.
+    /// Both must hold: the facts say setup imported it, and WSL keeps its disk in this run's import folder (its BasePath). A name
+    /// re-created by hand, by another app root, or with the facts lost counts as not setup's, so it is never removed (Ruling 346 D5).
     /// </summary>
-    private void ReadTarget(RunState s)
+    private async Task ReadTargetAsync(RunState s, CancellationToken ct)
     {
         string name = options.DistroName;
         s.TargetListed = s.Survey.WslDistros.Any(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase));
+        s.TargetOwned = s.TargetListed && await OwnedAsync(ct).ConfigureAwait(false);
         var origin = Origin.None;
         foreach (var f in store.ReadAll())
         {
@@ -402,7 +409,7 @@ public sealed class SetupExecutor
             else if (step.StepId == "wsl.unregister" && step.Outcome == StepOutcome.Succeeded)
                 origin = Origin.None;
         }
-        s.TargetOrigin = s.TargetListed ? origin : Origin.None;
+        s.TargetOrigin = s.TargetOwned ? origin : Origin.None;
         s.HandInstalled = null;
         // The product's name absent while a run already qualifies another candidate (the hand-installed -arm64 distro, Ruling 339):
         // setup uses it as it is. A proof's scratch target never takes this path: it always imports its own distro.
@@ -449,7 +456,7 @@ public sealed class SetupExecutor
             return Verdict.Refuse("wsl.name-taken", SetupRunCopy.NameTaken(options.DistroName), options.DistroName);
         if (s.TargetListed && s.TargetOrigin == Origin.Made) return Verdict.Skip(SetupRunCopy.AlreadyDone, options.DistroName);
         if (await actions.FileMatchesPinAsync(CachedImage(s), s.ImagePin, ct).ConfigureAwait(false))
-            return Verdict.Skip(SetupRunCopy.AlreadyDone, CachedImage(s));
+            return Verdict.Skip(SetupRunCopy.AlreadyDone, s.ImagePin.FileName);
         // Free disk before the download: the image, the distro it becomes and the packages (the route's RequiredDiskBytes).
         long? free = actions.FreeBytes(options.AppRoot);
         if (free is null) return Verdict.Refuse("disk.low", SetupRunCopy.DiskUnknown);
@@ -463,7 +470,7 @@ public sealed class SetupExecutor
         var bytes = new InlineProgress<DownloadProgress>(p => Report(s, null, s.Step.PlainWhat, p.BytesRead, p.TotalBytes ?? s.ImagePin.SizeBytes));
         var r = await actions.DownloadAsync(s.ImagePin, CachedImage(s), bytes, ct).ConfigureAwait(false);
         return r.Succeeded
-            ? new Done(StepOutcome.Succeeded, "", Bytes: r.BytesDownloaded, Target: CachedImage(s))
+            ? new Done(StepOutcome.Succeeded, "", Bytes: r.BytesDownloaded, Target: s.ImagePin.FileName)
             : new Done(StepOutcome.Failed, RouteCatalogue.GetCause(r.CauseCode).Summary, r.CauseCode, r.BytesDownloaded, Excerpt: r.Message);
     }
 
@@ -476,12 +483,21 @@ public sealed class SetupExecutor
             return Verdict.Refuse("wsl.name-taken", SetupRunCopy.NameTaken(options.DistroName), options.DistroName);
         if (s.TargetListed && s.TargetOrigin == Origin.Made) return Verdict.Skip(SetupRunCopy.AlreadyDone, options.DistroName);
         if (!await actions.FileMatchesPinAsync(CachedImage(s), s.ImagePin, ct).ConfigureAwait(false))
-            return Verdict.Refuse("download.hash-mismatch", RouteCatalogue.GetCause("download.hash-mismatch").Summary, CachedImage(s));
+            return Verdict.Refuse("download.hash-mismatch", RouteCatalogue.GetCause("download.hash-mismatch").Summary, s.ImagePin.FileName);
         return Verdict.Run;
     }
 
     private async Task<Done> ImportAsync(RunState s, CancellationToken ct)
     {
+        // The name may have been taken since the survey at step 1 (by hand, or by a run from another app root): look again.
+        var now = await actions.SurveyAsync(ct).ConfigureAwait(false);
+        store.Append(SetupFactEnvelope.ForSurvey(now));
+        s.Survey = now;
+        await ReadTargetAsync(s, ct).ConfigureAwait(false);
+        if (s.TargetListed && s.TargetOrigin == Origin.None)
+            return new Done(StepOutcome.Refused, SetupRunCopy.NameTaken(options.DistroName), "wsl.name-taken", Target: options.DistroName);
+        if (s.TargetListed && s.TargetOrigin == Origin.Made)
+            return new Done(StepOutcome.Succeeded, SetupRunCopy.AlreadyDone, Target: options.DistroName);
         if (s.TargetListed && s.TargetOrigin == Origin.HalfMade)
         {
             // An import of setup's own that a stop cut short: remove it (setup made it) and import again.
@@ -492,9 +508,20 @@ public sealed class SetupExecutor
             s.TargetListed = false;
             s.TargetOrigin = Origin.None;
         }
+        // The checked image is held open with writes and deletes refused from its hash check through the import, so the file WSL
+        // imports is the file whose hash matched the pin (an app root others can write to cannot swap it in between).
+        using var held = HoldAgainstWrites(CachedImage(s));
+        if (held is null || !await actions.FileMatchesPinAsync(CachedImage(s), s.ImagePin, ct).ConfigureAwait(false))
+            return new Done(StepOutcome.Refused, RouteCatalogue.GetCause("download.hash-mismatch").Summary, "download.hash-mismatch", Target: s.ImagePin.FileName);
         // The name was free when this attempt began, so whatever holds it from here on is this run's.
         s.MayHaveImported = true;
         var r = await actions.ImportAsync(options.DistroName, options.ImportFolder, CachedImage(s), ct).ConfigureAwait(false);
+        if (r.CauseCode == "wsl.name-taken")
+        {
+            // WSL refused because the name exists: this attempt made nothing, so nothing of it may be removed.
+            s.MayHaveImported = false;
+            return new Done(StepOutcome.Refused, SetupRunCopy.NameTaken(options.DistroName), "wsl.name-taken", ExitCode: r.ExitCode, Excerpt: r.OutputExcerpt, Target: options.DistroName);
+        }
         if (!r.Succeeded)
             return new Done(StepOutcome.Failed, RouteCatalogue.GetCause(r.CauseCode).Summary, r.CauseCode, ExitCode: r.ExitCode, Excerpt: r.OutputExcerpt, Target: options.DistroName);
         s.TargetListed = true;
@@ -530,7 +557,9 @@ public sealed class SetupExecutor
         byte[] ring;
         try
         {
-            ring = OpenPgpKey.Dearmor(key);
+            // One public key and nothing else, its fingerprint the pinned one, and the whole ring the pinned bytes: a signed-by keyring
+            // trusts every key in it, so only the pinned ring is ever written.
+            ring = OpenPgpKey.SinglePublicKey(key);
             fingerprint = OpenPgpKey.PrimaryFingerprint(ring);
         }
         catch (FormatException ex)
@@ -539,6 +568,9 @@ public sealed class SetupExecutor
         }
         if (!string.Equals(fingerprint, RouteCatalogue.OpenFoamGpgFingerprint, StringComparison.Ordinal))
             return new Done(StepOutcome.Failed, SetupRunCopy.KeyMismatch, "download.hash-mismatch", key.Length, Excerpt: "fingerprint " + fingerprint);
+        string ringSha = Convert.ToHexString(SHA256.HashData(ring)).ToLowerInvariant();
+        if (!string.Equals(ringSha, RouteCatalogue.OpenFoamKeyringSha256, StringComparison.Ordinal))
+            return new Done(StepOutcome.Failed, SetupRunCopy.KeyMismatch, "download.hash-mismatch", key.Length, Excerpt: "keyring sha256 " + ringSha);
 
         string keyring = Path.Combine(options.StagingFolder, "openfoam-archive-keyring.gpg");
         string sourceList = Path.Combine(options.StagingFolder, "openfoam.list");
@@ -607,6 +639,11 @@ public sealed class SetupExecutor
         string? arch = Field(entry.StandardOutput, "Architecture");
         string? sha = Field(entry.StandardOutput, "SHA256");
         if (arch != SetupCommands.DebArch(s.Survey.Arch) || sha is null) return false;
+        // openfoam2512-common comes in the same install: its index hash is pinned too (apt checks the package against the index).
+        var common = await actions.RunAsRootAsync(s.SolverDistro, SetupCommands.CommonIndexEntry, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
+        if (common.ExitCode != 0 || Field(common.StandardOutput, "Architecture") != "all" ||
+            !string.Equals(Field(common.StandardOutput, "SHA256"), SetupCommands.OpenFoamCommonSha256, StringComparison.OrdinalIgnoreCase))
+            return false;
         var identity = SolverLauncher.VerifyInstallIdentity(s.Route, new Dictionary<string, string> { [s.DebPin.Id] = sha });
         s.InstallIdentity = identity.CombinedIdentitySha256;
         s.VerifiedInstall = identity.Verified;
@@ -709,11 +746,25 @@ public sealed class SetupExecutor
         store.Append(SetupFactEnvelope.ForSurvey(survey));
         if (!survey.WslDistros.Any(d => string.Equals(d.Name, options.DistroName, StringComparison.OrdinalIgnoreCase)))
             return [];
+        // Only a distro whose disk is in this run's import folder: anything else holding the name is not this run's.
+        if (!await OwnedAsync(CancellationToken.None).ConfigureAwait(false)) return [];
         var un = await actions.UnregisterAsync(options.DistroName, CancellationToken.None).ConfigureAwait(false);
         if (!un.Succeeded) return [];
         TryDeleteFolder(options.ImportFolder);
         RecordUndo(s, "wsl.unregister", SetupRunCopy.RemovedByRun(options.DistroName));
         return [options.DistroName];
+    }
+
+    private async Task<bool> OwnedAsync(CancellationToken ct) =>
+        SamePath(await actions.DistroBasePathAsync(options.DistroName, ct).ConfigureAwait(false), options.ImportFolder);
+
+    /// <summary>Two folder paths name the same folder: WSL's BasePath may carry the <c>\\?\</c> prefix and a trailing separator.</summary>
+    internal static bool SamePath(string? basePath, string folder)
+    {
+        if (string.IsNullOrWhiteSpace(basePath)) return false;
+        static string Norm(string p) =>
+            Path.GetFullPath(p.StartsWith(@"\\?\", StringComparison.Ordinal) ? p[4..] : p).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return string.Equals(Norm(basePath), Norm(folder), StringComparison.OrdinalIgnoreCase);
     }
 
     private void RecordUndo(RunState s, string undoStepId, string message)
@@ -735,7 +786,7 @@ public sealed class SetupExecutor
 
     private string? TargetOf(RunState s) => s.Step.Id switch
     {
-        "wsl.base.download" => CachedImage(s),
+        "wsl.base.download" => s.ImagePin.FileName,
         "wsl.base.import" => options.DistroName,
         "of.repo" or "of.install" or "of.identify" or "smoke.openfoam" => s.SolverDistro,
         _ => null
@@ -816,6 +867,13 @@ public sealed class SetupExecutor
         {
             return null;
         }
+    }
+
+    /// <summary>The file opened for reading with writes and deletes refused to everyone else, or null when it cannot be.</summary>
+    private static FileStream? HoldAgainstWrites(string path)
+    {
+        try { return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     private static void TryDeleteFile(string path)

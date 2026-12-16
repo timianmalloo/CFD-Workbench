@@ -13,6 +13,8 @@ public static class OpenPgpKey
     private const string ArmorBegin = "-----BEGIN PGP PUBLIC KEY BLOCK-----";
     private const string ArmorEnd = "-----END PGP PUBLIC KEY BLOCK-----";
     private const int PublicKeyPacketTag = 6;
+    private const int UserIdPacketTag = 13;
+    private const int SignaturePacketTag = 2;
 
     /// <summary>The key ring as apt reads it from <c>signed-by=</c>: the armor removed, or the bytes as given when already binary.</summary>
     public static byte[] Dearmor(byte[] key)
@@ -45,38 +47,34 @@ public static class OpenPgpKey
     }
 
     /// <summary>
+    /// The key ring setup may write, or <see cref="FormatException"/>: exactly one public key (tag 6, first) with its user ids
+    /// (tag 13) and signatures (tag 2), and nothing else. A <c>signed-by</c> keyring trusts every key in it, so a second key behind
+    /// the real one, from a proxy or a mirror, would sign a Release file apt then trusts (Security lens, Ruling 340 review).
+    /// </summary>
+    public static byte[] SinglePublicKey(byte[] key)
+    {
+        byte[] ring = Dearmor(key);
+        var packets = Packets(ring);
+        if (packets.Count == 0 || packets[0].Tag != PublicKeyPacketTag) throw new FormatException("the key ring does not start with a public key");
+        int keys = packets.Count(p => p.Tag == PublicKeyPacketTag);
+        if (keys != 1) throw new FormatException($"{keys} primary keys; setup writes exactly one");
+        var other = packets.Where(p => p.Tag is not (PublicKeyPacketTag or UserIdPacketTag or SignaturePacketTag)).Select(p => p.Tag).ToList();
+        if (other.Count > 0) throw new FormatException("packets of tag " + string.Join(",", other) + ", which setup does not write");
+        return ring;
+    }
+
+    /// <summary>
     /// The primary key's v4 fingerprint, upper-case hex: SHA-1 over 0x99, the two-byte packet length and the public-key packet body
     /// (RFC 4880 section 12.2; SHA-1 is the fingerprint's definition, not a choice). Any other first packet or key version throws.
     /// </summary>
     public static string PrimaryFingerprint(byte[] key)
     {
         byte[] ring = Dearmor(key);
-        if (ring.Length < 2 || (ring[0] & 0x80) == 0) throw new FormatException("not an OpenPGP packet");
-
-        int tag, length, offset;
-        if ((ring[0] & 0x40) != 0)
-        {
-            tag = ring[0] & 0x3F;
-            int first = ring[1];
-            if (first < 192) { length = first; offset = 2; }
-            else if (first < 224) { length = ((first - 192) << 8) + ring[2] + 192; offset = 3; }
-            else if (first == 255) { length = (ring[2] << 24) | (ring[3] << 16) | (ring[4] << 8) | ring[5]; offset = 6; }
-            else throw new FormatException("a partial-length key packet");
-        }
-        else
-        {
-            tag = (ring[0] >> 2) & 0x0F;
-            switch (ring[0] & 0x03)
-            {
-                case 0: length = ring[1]; offset = 2; break;
-                case 1: length = (ring[1] << 8) | ring[2]; offset = 3; break;
-                case 2: length = (ring[1] << 24) | (ring[2] << 16) | (ring[3] << 8) | ring[4]; offset = 5; break;
-                default: throw new FormatException("an indeterminate-length key packet");
-            }
-        }
-
-        if (tag != PublicKeyPacketTag) throw new FormatException($"the first packet is tag {tag}, not a public key");
-        if (length <= 0 || length > 0xFFFF || offset + length > ring.Length) throw new FormatException("a truncated public key packet");
+        var packets = Packets(ring);
+        if (packets.Count == 0 || packets[0].Tag != PublicKeyPacketTag)
+            throw new FormatException(packets.Count == 0 ? "not an OpenPGP packet" : $"the first packet is tag {packets[0].Tag}, not a public key");
+        var (_, offset, length) = packets[0];
+        if (length > 0xFFFF) throw new FormatException("a public key packet too long to fingerprint");
         if (ring[offset] != 4) throw new FormatException($"key version {ring[offset]}; only version 4 is checked");
 
         var hashed = new byte[3 + length];
@@ -86,4 +84,43 @@ public static class OpenPgpKey
         Array.Copy(ring, offset, hashed, 3, length);
         return Convert.ToHexString(SHA1.HashData(hashed));
     }
+
+    /// <summary>Every packet of a binary key ring (RFC 4880 section 4.2), or <see cref="FormatException"/> on anything malformed.</summary>
+    private static List<(int Tag, int Offset, int Length)> Packets(byte[] ring)
+    {
+        var packets = new List<(int, int, int)>();
+        int at = 0;
+        while (at < ring.Length)
+        {
+            if ((ring[at] & 0x80) == 0) throw new FormatException("not an OpenPGP packet");
+            int tag, length, header;
+            if ((ring[at] & 0x40) != 0)
+            {
+                tag = ring[at] & 0x3F;
+                int first = Byte(ring, at + 1);
+                if (first < 192) { length = first; header = 2; }
+                else if (first < 224) { length = ((first - 192) << 8) + Byte(ring, at + 2) + 192; header = 3; }
+                else if (first == 255) { length = (Byte(ring, at + 2) << 24) | (Byte(ring, at + 3) << 16) | (Byte(ring, at + 4) << 8) | Byte(ring, at + 5); header = 6; }
+                else throw new FormatException("a partial-length packet");
+            }
+            else
+            {
+                tag = (ring[at] >> 2) & 0x0F;
+                switch (ring[at] & 0x03)
+                {
+                    case 0: length = Byte(ring, at + 1); header = 2; break;
+                    case 1: length = (Byte(ring, at + 1) << 8) | Byte(ring, at + 2); header = 3; break;
+                    case 2: length = (Byte(ring, at + 1) << 24) | (Byte(ring, at + 2) << 16) | (Byte(ring, at + 3) << 8) | Byte(ring, at + 4); header = 5; break;
+                    default: throw new FormatException("an indeterminate-length packet");
+                }
+            }
+            if (length <= 0 || at + header + length > ring.Length) throw new FormatException("a truncated packet");
+            packets.Add((tag, at + header, length));
+            at += header + length;
+        }
+        return packets;
+    }
+
+    private static int Byte(byte[] ring, int index) =>
+        index < ring.Length ? ring[index] : throw new FormatException("a truncated packet header");
 }

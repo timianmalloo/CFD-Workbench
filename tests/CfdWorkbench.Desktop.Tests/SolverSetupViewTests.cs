@@ -589,6 +589,7 @@ public static class SolverSetupViewTests
         public Task<AdapterStepResult> EnableWslElevatedAsync(CancellationToken cancellationToken) => throw Never("elevate");
         public Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, CancellationToken cancellationToken) => throw Never("import");
         public Task<AdapterStepResult> UnregisterAsync(string distro, CancellationToken cancellationToken) => throw Never("unregister");
+        public Task<string?> DistroBasePathAsync(string distro, CancellationToken cancellationToken) => throw Never("base path");
         public Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken) => throw Never("root");
         public Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken) => throw Never("identify");
         public Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken) => throw Never("smoke");
