@@ -58,7 +58,8 @@ that at equal X, fresh and salt water give the same y+.
 ## 2. What resists a thinner cell
 
 These lengths already scale with the requested cell (FR-077): the wing station spacing (850 h1), the chordwise maximum spacing
-and the far beyond-tip step (both times h / 1.4 um), and the core cell count (`CoreCellsFor`).
+and the far beyond-tip step (both times h / 1.4 um; the far step also times R x 16 / M, which is below 1 wherever a thin cell
+raised M, the CFD lens's reading of B), and the core cell count (`CoreCellsFor`).
 
 These do not scale:
 - the cap's first beyond-tip step (h1), measured against `CoarsenAbove` (960 steps);
@@ -73,8 +74,9 @@ last layer of 1.7 to 2.0 mm (lens). The lens named two things that bind first on
 - **A.** Only `FirstLayerHeightFor` changes. The probe tries A first.
 - **B.** If A fails: the lengths that the probe shows binding follow the requested cell below 1.25 um, behind the same gate. B
   returns to the lens with the probe's numbers before any code. (lens 4) If B is taken, a check pins the derived settings exactly
-  at 1.4 and 1.25 um for every pinned wing, and that check is seen red first. These settings come only from multiplications,
-  divisions and minimums, so they compare exactly on x64 and ARM64. The node-sum tolerance (about 4.4e-4 m) is too coarse to see
+  at 1.4 and 1.25 um for every pinned wing, and that check is seen red first. Inferred, and corrected by the lens: only the
+  settings made by multiplications, divisions, minimums and maximums compare exactly on x64 and ARM64; those from `Math.Pow` or
+  `Math.Log` (the core count M, the layer count j1) need a stated tolerance (see "Option B as coded"). The node-sum tolerance (about 4.4e-4 m) is too coarse to see
   a local move.
 - **Not proposed: the grid-study refinement path.** `Refined(r)` applied to the thin mesh would need about 8.3 M cells at
   r = 1.136 (Inferred). It would put a study setting into product cases and cost about 45 % more solve time.
@@ -236,8 +238,8 @@ Each mesh took 2.3 to 2.7 s to build and 6.3 to 6.9 s to measure, in-process.
 
 - **Layers.** Every other region keeps 10 or more layers on every face (leading edge at least 18, trailing edge at least 16).
   The layer expansion p95 is 1.192 and the growth at the 2 mm handover is 1.180.
-- **Where the example fails.** The tip faces under ten layers are on the example only. They match the lens's cap-seam reading:
-  the seam ratio passes `CoarsenAbove`.
+- **Where the example fails.** The tip faces under ten layers are on the example only. Inferred, not located: they fit the
+  lens's cap-seam reading (the seam ratio passes `CoarsenAbove`), but no measure placed them.
 - **Cell counts.** The written first layer (median) is 2.30 and 2.20 um, as asked. The core lines hold 21 and 22 cells on the
   example, 17 and 18 on the tapered wing. The example has 254 and 264 wing stations.
 - **The node-pin capture** ran in the same window. All 8 meshes the Core harness builds now carry a pin, and all 8 checks pass
@@ -269,17 +271,19 @@ B is drafted against these four places and goes to the lens before any code.
 
 ### Option B, draft for the CFD lens (not coded)
 
-**Result first.** Two changes, each gated on a requested cell under 1.25 um, so no existing mesh moves (the node pins and the
-lens's condition 4, an exact pin of the derived settings, prove it). Every effect on the limits below is Inferred until a probe
+*The draft as the lens read it at 5ae46763. "Option B as coded" below supersedes it where they differ.*
+
+**Result first.** Two changes, each gated on a requested cell under 1.25 um. Inferred: no existing mesh moves. The node pins and
+the derived-settings pin are to show it; they have not run on B yet. Every effect on the limits below is Inferred until a probe
 measures it.
 
 **B1. Beyond the tip, keep the thin cell's station series.** The first step past the cap and the station sets that follow are
 built from the thin cell's first layer (2.5 um at R = 1, divided by R), not from h1. This targets places 3 and 4 and the tip-layer
-loss: the cap steps, the LE-corner and TE cells at the cap, and the cap seam ratio against `CoarsenAbove`, which then returns to
+loss: the cap steps, the LE-corner and TE cells at the cap, and the cap seam ratio against `CoarsenAbove`, which (Inferred, not measured) then returns to
 the thin mesh's value, under 960.
 - The wing's own wall cells and the core lines keep h1. The core lines must meet the C-grid's first wall cell at the tip edge.
 - **Cost on y+.** The cap's first cell stays at the thin cell's height, about 2.5 um, against 2.2 um at h3 (14 % taller). The cap
-  is about 1 % of the wing's area, so p95 does not move. The cap's y+ does. At 1.25 um in def899b6 the rest of the cap read 1.663
+  is about 1 % of the wing's area, so p95 should not move (Inferred: the area share is an estimate and no run measured it). The cap's y+ does. At 1.25 um in def899b6 the rest of the cap read 1.663
   and the corner region 1.884. At the target X these grow to about 1.74 and 1.97 at 3 deg (Inferred; max is +/- 5 %).
 - **The corner max is on the cap.** This was measured offline from the saved y+ samples, read only (`y-plus.py`'s faces and
   corner test, split by whether a face lies in the tip plane):
@@ -306,12 +310,73 @@ with the step (Inferred). Cost: a few more far stations.
   pole's skewness rose with M (17 and 18 against the thin mesh's count). This trades against the layer coverage that
   `CoreCellsFor` protects, so it would come back to the lens.
 
-**Proof plan for B (all mesh only, one window, about 2 minutes).**
-1. The exact pin of derived settings at 1.4 and 1.25 um for every pinned wing (lens condition 4), seen red under an ungated B.
-2. The 8 node pins stay green.
-3. The 4-mesh probe at 1.15 and 1.10 um with positions.
-4. If both wings pass at 1.10 um, h3 = 1.10, and its two meshes are pinned (lens condition 3). Otherwise 1.15, then the fallback
-   target.
+### The CFD lens on B (2026-12-16): pass with conditions
+
+The lens read the draft at 5ae46763. Its findings, as the coordinator relayed them:
+1. **B does not reach place 4**, the weight at the trailing-edge cap steps. The cell at +0.32 mm sits in the 1.18 growth zone
+   past the 14 fine cap layers, which end near 49 um. The limit is 0.05 (`MeshGateEvaluator.cs`). A candidate cause is the switch
+   between the wall height and `stepHeight` at the trailing edge (`StructuredWingMesh.cs`, the `stepHeight` and `hFirst` lines). It
+   is not located.
+2. **The amended corner cap cell is option A's corner cell** (0.6 x 2 h3), reached by a steeper compression. Expect 70.1 degrees
+   or more at 1.10 um, and about 1 degree of margin at 1.15 um.
+3. **B2's premise is contradicted.** The far step already shrinks by h / 1.4 um and by 16 / M, yet the aspect rose, so the
+   dimension that thins is something else. The nose-pole skewness sits at `MorphSpanMeters` (0.5 m) and tracks M, so B2 is unlikely
+   to fix it. (This draft's section 2 omitted the 16 / M factor, and the mesher's comment called it 1 unrefined; both are corrected.)
+4. **The fallback (M from the thin cell) is sounder under B1** than drafted.
+5. **The 1.25 um pin cannot go red** under a B that is continuous at 1.25 um.
+
+### Option B as coded (not built or run; supersedes the draft above)
+
+**Decision rule, fixed before the probe (lens condition 1).** h3 = 1.10 um only if the probe reads the first cap step at the
+LE corner at or under 70.0 degrees **and** both wings pass every limit at 1.10 um. Otherwise h3 = 1.15 um, and the pass rule takes
+its fallback target (salt water at 25 C).
+
+**The weight (condition 2).** No cause is located, so no weight fix is in B. The reversible choice taken: if the weight fails at
+1.10 um, the rule above already gives h3 = 1.15 um. Option A's weight passed there (0.0518 example, 0.0544 tapered). Under B that
+is Inferred until the probe reads it.
+
+**What changes, only below 1.25 um** (`StructuredWingMesh.DerivedFor`, used by `Build`):
+- **The beyond-tip quantum** hB = max(h1, 2 x 1.25 um / R). Every beyond-tip use of h1 switches to it together (condition 5):
+  `BeyondStations` (the first step past the cap and its series), the coarsening level `Log2(need / hB)`, and the nested station sets
+  `hB x 2^L` (the sets count in the levels' quantum, so the two must agree). The core's first cell and the C-grid's first cell
+  beyond the tip stay h1: they meet at the outline, and the lens kept the core's.
+- **The cap's corner rule, exact.** The compression of the stations past the tip at the LE corner is the fraction
+  0.6 x (h1 / hB) of the beyond-tip step, in place of 0.6. The corner's first cap cell is therefore 0.6 x h1 = 0.6 x 2 h3 / R
+  absolute: option A's corner cell, as the lens read. The wing-side corner thinning (`CornerThinning`) does not change.
+- **B2, kept for the probe:** the far beyond-tip step is also multiplied by min(1, h / 1.25 um). The lens doubts it reaches place
+  1 or place 2. The probe's edge sets are to show which dimension thins.
+- **The second arm, thin M:** `Options.CoreCellsFromBeyondQuantum` takes the core count from hB, not h1. It is a probe switch,
+  marked `simplify:` in the code, and is deleted when the probe picks an arm.
+
+**Identity at 1.25 um and above.** There hB = h1 (the maximum returns h1 itself), the corner fraction is 0.6 x (h1 / h1) = 0.6
+exactly, and the far factor is 1. These are claimed, not yet run.
+
+**Pins (condition 4).** `StructuredWingMesh_DerivedSettings_Pinned_IdentityAt125AndAbove`:
+- h1, hB, the corner fraction and the far factor at 1.4, 1.25, 1.24 (just below), 1.15 and 1.10 um, at R = 1 and 1.15. They are
+  compared exactly: they come only from products, quotients, minimums and maximums. The reference values are IEEE doubles from the
+  same operations.
+- At 1.25 um and above it also checks identity against the formulas the mesher used before B.
+- j1 before its ceiling (from `Math.Log`) is compared within 1e-12 relative, and its ceiling exactly. M (from a `Math.Pow` loop)
+  needs a tip section, so it is held by the node pins (the point and cell counts move with M) at 1.4 and 1.25 um, not pinned on
+  its own.
+- Red first is "red at 1.4 um; identity at 1.25 um": with B ungated (no maximum, no minimum), the 1.4 um rows must fail.
+
+**The probe (condition 3).** `probe-b.sh` in this folder runs it in one window, mesh only:
+1. The red step.
+2. The green pins: the derived settings and the 8 node-pinned meshes.
+3. Two arms on the example and tapered wings: B at 1.25, 1.15 and 1.10 um, and B with thin M at 1.15 and 1.10 um. (At 1.25 um
+   thin M is the same mesh.)
+
+Each worst cell's line now carries its edge set: the cell's extent in x (chordwise), y (the station step) and z (thickness, for a
+cap or core cell). The 1.25 um rows give the baseline the lens asked for.
+
+**After the probe.**
+- h3 follows the decision rule.
+- The arm not taken is deleted.
+- h3's two meshes are node-pinned (lens condition 3), and any later move of them bumps `Revision`.
+- The 96-mesh survey and the live runs R1-R4 follow, each in its own window.
+
+The y+ split above is reproduced by `corner-y-plus.py` in this folder (read only, on saved run folders).
 
 ## Not claimed
 

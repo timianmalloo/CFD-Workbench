@@ -87,10 +87,10 @@ public static class StructuredWingMesh
 
     internal const double ThinFirstLayerHeightMeters = 1.25e-6;
 
-    // assume: 1.10 um, once the mesher's lengths that bind below 1.25 um follow the cell (design option B,
-    // docs/proof/fr082-warm-water/design-thinner-cell.md). Not yet true: with no other change (option A) the probe of 2026-12-16 failed
-    // both wings at 1.15 and 1.10 um (example: aspect 1026 to 1063, tip faces under ten layers, 70.1 degrees at 1.10; tapered: skewness
-    // 4.04 to 4.14). Until B is read by the CFD lens and pinned, a run here (only `--beyond-checked-limit` reaches it) stops at the mesh gate.
+    // assume: 1.10 um, if option B's probe reads the LE-corner cap step at or under 70.0 degrees and both wings pass every limit there;
+    // else 1.15 um and the fallback target (docs/proof/fr082-warm-water/design-thinner-cell.md, the lens's condition 1). With no other
+    // change (option A) the probe of 2026-12-16 failed both wings at 1.15 and 1.10 um. B is coded (DerivedFor) and not yet measured: until
+    // its probe passes, a run here (only `--beyond-checked-limit` reaches it) stops at the mesh gate.
     internal const double ThinnerFirstLayerHeightMeters = 1.10e-6;
 
     /// <summary>Speed over viscosity (1/m) up to which the standard layer is used: 25 knots in salt water at 15 C, 12.861 / 1.1892e-6, and 2 % so a rounded 25 stays on it.</summary>
@@ -175,6 +175,9 @@ public static class StructuredWingMesh
         /// half-thickness (7 mm): at 8 its last cell was 4.6 mm, coarsened at the cap (see <see cref="CoarsenAbove"/>).
         /// </summary>
         public int CoreCells { get; init; } = 16;
+        // simplify: FR-082 option B's second probe arm (the core cell count from the beyond-tip quantum, not h1; the two are equal at 1.25 um
+        // and above). Ceiling: two arms in one probe window. Upgrade trigger: the probe picks an arm, and this switch is then deleted.
+        internal bool CoreCellsFromBeyondQuantum { get; init; }
         /// <summary>Beyond the tip, the distance past the tip by which the outline has become the teardrop (metres).</summary>
         public double MorphSpanMeters { get; init; } = 0.5;
         /// <summary>Beyond the tip, the distance over which the morph eases in from rest (metres): see MorphRamp.</summary>
@@ -254,7 +257,8 @@ public static class StructuredWingMesh
         var (tipMode, halfSpan) = Placement.TipOf(source);
         if (tipMode != "open")
             throw new ContractError("CFD-MESH-TIP", $"The structured wing mesh closes a flat (open) tip; this wing's tip is '{tipMode}'.");
-        double h1 = 2.0 * firstLayerHeightMeters / o.Refinement;
+        var derived = DerivedFor(firstLayerHeightMeters, o);
+        double h1 = derived.H1, hB = derived.BeyondTipQuantum;
 
         // 1. Chord fractions from the root section's upper-surface arc length (one set for every station and both surfaces).
         var ends = Placement.PlacedSections(source, [0.0, 1.0], Placement.ChordGrid(2001), cancellation);
@@ -265,25 +269,27 @@ public static class StructuredWingMesh
         // The wall cells and the far steps beyond the tip sit at the aspect limit, so they shorten with a thinner first layer: kept as they
         // were, 1.25 um gave an aspect ratio of 1064 in the far TE fan, and more than 1000 where the layer is thinned at the tip.
         double thin = Math.Min(1, firstLayerHeightMeters / Options.ReferenceFirstLayerHeightMeters);
-        o = o with { MaxSpacingChords = o.MaxSpacingChords * thin, BeyondTipMaxSpacingMeters = o.BeyondTipMaxSpacingMeters * thin };
+        o = o with { MaxSpacingChords = o.MaxSpacingChords * thin, BeyondTipMaxSpacingMeters = o.BeyondTipMaxSpacingMeters * thin * derived.FarStepFactor };
         o = o.ForWing(rootChord, tipChord, Enumerable.Range(0, Math.Min(ends[1].Upper.Count, ends[1].Lower.Count)).Max(i => ends[1].Upper[i].Z - ends[1].Lower[i].Z) / tipChord);
         double[] xs = ChordFractions(fine, rootChord, o);
         int ns = xs.Length, le = ns - 1, tw = 2 * le + 1;
 
         // 2. Spanwise stations. On the wing: checkMesh's aspect ratio of a wall cell is about max(dx, dy) / h1, so the
-        // spacing is 0.85 x 1000 x h1, clustered to the tip. Beyond the tip: from h1 off the cap out to the lateral far field.
+        // spacing is 0.85 x 1000 x h1, clustered to the tip. Beyond the tip: from hB off the cap out to the lateral far field
+        // (DerivedFor: the thin cell's h1 below 1.25 um, so the cap keeps the thin series; h1 otherwise).
         var wingY = WingStations(halfSpan, o.TipStationSpacingMeters, 0.85 * 1000.0 * h1, o.SpanwiseGrowth);
         var wingSections = Placement.PlacedSections(source, [.. wingY.Select(v => Math.Clamp(v / halfSpan, 0, 1))], xs, cancellation);
         var tip = wingSections[^1];
         CheckSection(tip, "tip");
         CheckSection(wingSections[0], "root");
         int kTip = wingY.Count - 1;
-        int M = CoreCellsFor(tip, h1, o);
+        int M = CoreCellsFor(tip, o.CoreCellsFromBeyondQuantum ? hB : h1, o);
         // Refined, the far beyond-tip step shrinks by the core count, not by R: the TE fan's last core cell is about the line
         // over M thick, so its aspect ratio goes as M times the step, and with M from the first layer (CoreCellsFor) a step
-        // shrunk by R left it at 1014 at R = 1.32 (FR-074). Unrefined the factor is 1.
+        // shrunk by R left it at 1014 at R = 1.32 (FR-074). The factor is R x CoreCells / M: 1 only where M = CoreCells R, and
+        // below it wherever a thin first layer raised M (unrefined, 16 / M: 16 / 17 to 16 / 22 on the thin and thinner cells).
         o = o with { BeyondTipMaxSpacingMeters = o.BeyondTipMaxSpacingMeters * o.Refinement * o.CoreCells / M };
-        double[] y = [.. wingY, .. BeyondStations(wingY[^1], wingY[^1] + domain.LateralHalfSpans * halfSpan, h1, o)];
+        double[] y = [.. wingY, .. BeyondStations(wingY[^1], wingY[^1] + domain.LateralHalfSpans * halfSpan, hB, o)];
         int S = y.Length;
         var dyAround = new double[S];
         for (int k = 0; k < S; k++)
@@ -301,7 +307,7 @@ public static class StructuredWingMesh
         // 4. Sizes and line ids. A line is the run of one in-plane grid point through the stations.
         int nw = SectionCase.NormalCells(xOut - tip.Upper[^1].X, o.TrailingEdgeFirstSpacingChords * tipChord, o.WakeGrowth);
         int teCol = nw, tCount = 2 * nw + tw;
-        int j1 = (int)Math.Ceiling(Math.Log(o.LayerHandoverMeters / h1) / Math.Log(o.LayerGrowth));
+        int j1 = (int)Math.Ceiling(derived.LayerCountExact);
         int J = j1 + o.FarFieldCells;
         int j1Of(double h) => Math.Clamp((int)Math.Ceiling(Math.Log(o.LayerHandoverMeters / h) / Math.Log(o.LayerGrowth)), 0, J - 1);
         int nCL = tCount * (J + 1), nL = nCL + tw * (M + 1);
@@ -413,6 +419,9 @@ public static class StructuredWingMesh
         double Corner(double x, double z) => 1 - SmoothStep(Math.Sqrt((x - tx[le]) * (x - tx[le]) + (z - tz[le]) * (z - tz[le])) / (o.TipCornerExtentChords * tipChord));
         // The thinning at a distance from the tip plane for a point that far inside the corner.
         double CornerThinning(double corner, double fromTip) => 1 - (1 - o.TipCornerLayerFraction) * corner * (1 - SmoothStep(fromTip / o.TipCornerSpanMeters));
+        // The same for the stations past the tip, whose first step is the beyond-tip quantum: the corner's first cap cell stays
+        // TipCornerLayerFraction x h1 (DerivedFor). Equal to CornerThinning at 1.25 um and above.
+        double CapThinning(double corner, double fromTip) => 1 - (1 - derived.CapCornerFraction) * corner * (1 - SmoothStep(fromTip / o.TipCornerSpanMeters));
         double layerStack = h1 * (Math.Pow(o.LayerGrowth, j1) - 1) / (o.LayerGrowth - 1);
         for (int k = 0; k < S; k++)
         {
@@ -662,7 +671,7 @@ public static class StructuredWingMesh
         int maxLevelUsed = 0;
         for (int c = 0; c < nCols; c++)
         {
-            level[c] = need[c] > 0 ? Math.Max(1, (int)Math.Ceiling(Math.Log2(need[c] / h1))) : 0;
+            level[c] = need[c] > 0 ? Math.Max(1, (int)Math.Ceiling(Math.Log2(need[c] / hB))) : 0;
             maxLevelUsed = Math.Max(maxLevelUsed, level[c]);
         }
         // The TE fan (the 2 M triangles around the TE point, upper t = 0 and lower t = tw - 2) is one polygonal prism per
@@ -675,8 +684,9 @@ public static class StructuredWingMesh
         for (int c = nCC; c < nCols; c++) if (InFan(c)) fanLevel = Math.Max(fanLevel, level[c]);
         for (int c = nCC; c < nCols; c++) if (InFan(c)) level[c] = fanLevel;
 
-        // 8. Nested station sets: S_L keeps a station when it is at least h1 x 2^L past the last one kept (the root, the tip
-        // and the far end always kept; a kept station less than h1 x 2^L before the tip or the far end is dropped: a group
+        // 8. Nested station sets: S_L keeps a station when it is at least hB x 2^L past the last one kept (hB, the beyond-tip quantum,
+        // in which the levels above are counted; h1 at 1.25 um and above). The root, the tip and the far end are always kept; a kept
+        // station less than hB x 2^L before the tip or the far end is dropped: a group
         // closed at half a step put the outlet cells beside the tip at aspect 1052 at a 1.26 refinement, FR-074).
         // stationLevel[s] is the largest L whose set holds s.
         var stationLevel = new int[S];
@@ -684,7 +694,7 @@ public static class StructuredWingMesh
         var current = Enumerable.Range(0, S).ToList();
         for (int L = 1; L <= maxLevelUsed; L++)
         {
-            double dmin = h1 * Math.Pow(2, L);
+            double dmin = hB * Math.Pow(2, L);
             var kept = new List<int> { current[0] };
             for (int i = 1; i < current.Count; i++)
             {
@@ -745,7 +755,7 @@ public static class StructuredWingMesh
                 if (!has) continue;
                 long at = (long)line * S + s;
                 node[at] = outX.Count;
-                outX.Add(px[at]); outY.Add(s > kTip ? y[kTip] + (y[s] - y[kTip]) * CornerThinning(cornerOf[line], y[s] - y[kTip]) : y[s]); outZ.Add(pz[at]);
+                outX.Add(px[at]); outY.Add(s > kTip ? y[kTip] + (y[s] - y[kTip]) * CapThinning(cornerOf[line], y[s] - y[kTip]) : y[s]); outZ.Add(pz[at]);
             }
         var ptX = outX.ToArray();
         var ptY = outY.ToArray();
@@ -1394,6 +1404,24 @@ public static class StructuredWingMesh
 
     /// <summary>The power of the angle left to the pole by which the teardrop's seam points close in on it (see the teardrop).</summary>
     private const double SeamGrading = 1.3;
+
+    /// <summary>The settings derived from the requested first cell. Below the thin cell (1.25 um, FR-082 option B) the stations past the
+    /// tip keep the thin cell's series: their first step and the coarsening quantum are the thin cell's h1
+    /// (<see cref="Derived.BeyondTipQuantum"/>); the cap's corner compression is the fraction <see cref="Derived.CapCornerFraction"/> =
+    /// TipCornerLayerFraction x (h1 / quantum) of that step, so the corner's first cap cell is TipCornerLayerFraction x h1, the same as with
+    /// no change; and the far beyond-tip step shortens by h / 1.25 um (<see cref="Derived.FarStepFactor"/>). The core's and the C-grid's
+    /// first cells stay h1. At 1.25 um and above every value is the one the mesher used before, exactly: h1 / h1 is 1, and the rest are
+    /// products, quotients, minimums and maximums of the same doubles. <see cref="Derived.LayerCountExact"/> (j1 before its ceiling) comes
+    /// from logarithms, so a pin compares it with a tolerance.</summary>
+    internal readonly record struct Derived(double H1, double BeyondTipQuantum, double CapCornerFraction, double FarStepFactor, double LayerCountExact);
+
+    internal static Derived DerivedFor(double firstLayerHeightMeters, Options o)
+    {
+        double h1 = 2.0 * firstLayerHeightMeters / o.Refinement;
+        double quantum = Math.Max(h1, 2.0 * ThinFirstLayerHeightMeters / o.Refinement);
+        return new Derived(h1, quantum, o.TipCornerLayerFraction * (h1 / quantum), Math.Min(1, firstLayerHeightMeters / ThinFirstLayerHeightMeters),
+            Math.Log(o.LayerHandoverMeters / h1) / Math.Log(o.LayerGrowth));
+    }
 
     internal static List<double> BeyondStations(double tipY, double yMax, double h1, Options o)
     {

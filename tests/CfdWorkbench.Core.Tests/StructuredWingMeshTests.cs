@@ -30,6 +30,7 @@ internal static class StructuredWingMeshTests
             Check("StructuredWingMesh_Survey_OptIn", () => Survey(survey, MeshSurvey.Wings, MeshSurvey.Seed));
         else Console.WriteLine("SKIP StructuredWingMesh_Survey_OptIn set CFDW_MESH_SURVEY to the first cells in um (mesh only, needs its own machine window)");
         Check("StructuredWingMesh_FirstLayerHeight_StandardTo25KnotsAt15C_ThinnerAbove", FirstLayerHeight);
+        Check("StructuredWingMesh_DerivedSettings_Pinned_IdentityAt125AndAbove", DerivedSettings);
         Check("StructuredWingMesh_ChordFractions_EveryRefinement_IncreasingZeroToOne", ChordFractionsAcrossRefinement);
         Check("StructuredWingMesh_BeyondStations_EveryRefinement_NoStepAboveTheMaximum", BeyondStationsAcrossRefinement);
     }
@@ -310,8 +311,56 @@ internal static class StructuredWingMeshTests
     /// them. One SURVEY line per wing and cell with every failed limit and the build and measure times, then a count per cell. It
     /// measures; it asserts nothing about the counts.
     /// </summary>
+    // FR-082 option B, the lens's condition 4: (first cell, R, h1, beyond-tip quantum, cap corner fraction, far-step factor), from IEEE
+    // doubles in the same operation order (.tmp-cfd/b-pins.py at the time), compared exactly; and j1 before its ceiling at R = 1, from
+    // logarithms, within 1e-12 relative (x64 and ARM64 may differ in the last bits of a logarithm).
+    private static readonly (double Cell, double R, double H1, double Quantum, double Cap, double Far)[] DerivedPins =
+    [
+        (1.4e-06, 1.0, 2.8e-06, 2.8e-06, 0.6, 1.0),
+        (1.4e-06, 1.15, 2.434782608695652e-06, 2.434782608695652e-06, 0.6, 1.0),
+        (1.25e-06, 1.0, 2.5e-06, 2.5e-06, 0.6, 1.0),
+        (1.25e-06, 1.15, 2.173913043478261e-06, 2.173913043478261e-06, 0.6, 1.0),
+        (1.24e-06, 1.0, 2.48e-06, 2.5e-06, 0.5952, 0.9919999999999999),
+        (1.24e-06, 1.15, 2.156521739130435e-06, 2.173913043478261e-06, 0.5952, 0.9919999999999999),
+        (1.15e-06, 1.0, 2.3e-06, 2.5e-06, 0.5519999999999999, 0.9199999999999999),
+        (1.15e-06, 1.15, 2.0000000000000003e-06, 2.173913043478261e-06, 0.552, 0.9199999999999999),
+        (1.1e-06, 1.0, 2.2e-06, 2.5e-06, 0.528, 0.88),
+        (1.1e-06, 1.15, 1.9130434782608697e-06, 2.173913043478261e-06, 0.528, 0.88),
+    ];
+
+    private static readonly (double Cell, double LayerCount)[] LayerCountPins =
+        [(1.4e-06, 39.7021740387399), (1.25e-06, 40.386879774078864), (1.24e-06, 40.43540829987484), (1.15e-06, 40.89065219240084), (1.1e-06, 41.15921947257113)];
+
+    private static void DerivedSettings()
+    {
+        static string R(double v) => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var p in DerivedPins)
+        {
+            var o = p.R == 1.0 ? new StructuredWingMesh.Options() : new StructuredWingMesh.Options().Refined(p.R);
+            var d = StructuredWingMesh.DerivedFor(p.Cell, o);
+            string at = $"{R(p.Cell)} m at R {R(p.R)}";
+            foreach (var (name, expected, actual) in new[] { ("h1", p.H1, d.H1), ("beyond-tip quantum", p.Quantum, d.BeyondTipQuantum),
+                ("cap corner fraction", p.Cap, d.CapCornerFraction), ("far-step factor", p.Far, d.FarStepFactor) })
+                if (expected != actual) throw new InvalidOperationException($"{name} at {at}: expected {R(expected)}; actual {R(actual)}");
+            // Identity at 1.25 um and above: the values the mesher used before option B, not only the pinned numbers.
+            if (p.Cell >= StructuredWingMesh.ThinFirstLayerHeightMeters
+                && (d.BeyondTipQuantum != 2.0 * p.Cell / o.Refinement || d.CapCornerFraction != o.TipCornerLayerFraction || d.FarStepFactor != 1.0))
+                throw new InvalidOperationException($"identity at {at}: option B moved a setting at or above 1.25 um");
+        }
+        foreach (var (cell, count) in LayerCountPins)
+        {
+            double actual = StructuredWingMesh.DerivedFor(cell, new StructuredWingMesh.Options()).LayerCountExact;
+            if (Math.Abs(actual - count) > 1e-12 * count || Math.Ceiling(actual) != Math.Ceiling(count))
+                throw new InvalidOperationException($"j1 before its ceiling at {R(cell)} m: expected {R(count)} (1e-12 relative); actual {R(actual)}");
+        }
+    }
+
     private static void Survey(string cells, string? wings, string? seed)
     {
+        string arm = MeshSurveyArm ?? "b";
+        if (arm is not ("b" or "thin-m")) throw new InvalidOperationException($"CFDW_MESH_SURVEY_ARM: '{arm}' is not b or thin-m");
+        var armOptions = new StructuredWingMesh.Options { CoreCellsFromBeyondQuantum = arm == "thin-m" };
+        Console.WriteLine($"SURVEY-ARM {arm}");
         double[] firstCells = [.. cells.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture) * 1e-6)];
         var set = new List<(string Name, byte[] Source)>();
@@ -345,7 +394,7 @@ internal static class StructuredWingMeshTests
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {
-                    var mesh = StructuredWingMesh.Build(source, firstCells[c], new DomainExtents());
+                    var mesh = StructuredWingMesh.Build(source, firstCells[c], new DomainExtents(), armOptions);
                     double build = clock.Elapsed.TotalSeconds;
                     var (failed, q, wing, layers) = Limits(mesh, generatedWing: name != "example");
                     if (failed.Count == 0) passed[c]++;
@@ -550,8 +599,27 @@ internal static class StructuredWingMeshTests
             // cell's column (below CoreColumnStart a C-grid column, tangential x RadialCells + radial index; from it a core column).
             string At(double x, double y, double z, int cell) => FormattableString.Invariant(
                 $"x {(x - leX) * 1000:0.###} mm, y {(y - tip) * 1000:0.####} mm from the tip, z {z * 1000:0.###} mm, column {m.CellColumn[cell]}{(m.CellColumn[cell] >= m.CoreColumnStart ? " (core)" : FormattableString.Invariant($" (C: tau {m.CellColumn[cell] / Math.Max(1, m.RadialCells)}, j {m.CellColumn[cell] % Math.Max(1, m.RadialCells)})"))}");
+            // The edge set of each worst cell (the face's owner for a face measure): its extents in x (chordwise), y (the station step) and
+            // z (thickness, for a cap or core cell; a C cell's thickness is along its wall normal), the lens's condition 3.
+            int[] worstCells = [arCell, m.Owner[noFace], m.Owner[skewFace], m.Owner[wFace]];
+            var eLo = new double[12];
+            var eHi = new double[12];
+            Array.Fill(eLo, double.PositiveInfinity);
+            Array.Fill(eHi, double.NegativeInfinity);
+            for (int ef = 0; ef < m.Owner.Length; ef++)
+                for (int ec = 0; ec < 4; ec++)
+                    if (m.Owner[ef] == worstCells[ec] || (ef < m.Neighbour.Length && m.Neighbour[ef] == worstCells[ec]))
+                        for (int ei = m.FaceStart[ef]; ei < m.FaceStart[ef + 1]; ei++)
+                        {
+                            int ep = m.FaceNodes[ei];
+                            double[] ev = [m.X[ep], m.Y[ep], m.Z[ep]];
+                            for (int ea = 0; ea < 3; ea++) { eLo[3 * ec + ea] = Math.Min(eLo[3 * ec + ea], ev[ea]); eHi[3 * ec + ea] = Math.Max(eHi[3 * ec + ea], ev[ea]); }
+                        }
+            string Edges(int ec) => FormattableString.Invariant(
+                $" [extent x {(eHi[3 * ec] - eLo[3 * ec]) * 1e6:G5} um, y {(eHi[3 * ec + 1] - eLo[3 * ec + 1]) * 1e6:G5} um, z {(eHi[3 * ec + 2] - eLo[3 * ec + 2]) * 1e6:G5} um]");
             string where = $"aspect at {At(cc[3 * arCell], cc[3 * arCell + 1], cc[3 * arCell + 2], arCell)}; non-orthogonality at {At(fc[3 * noFace], fc[3 * noFace + 1], fc[3 * noFace + 2], m.Owner[noFace])}; "
-                + $"skewness at {At(fc[3 * skewFace], fc[3 * skewFace + 1], fc[3 * skewFace + 2], m.Owner[skewFace])}; min weight at {At(fc[3 * wFace], fc[3 * wFace + 1], fc[3 * wFace + 2], m.Owner[wFace])}";
+                + $"skewness at {At(fc[3 * skewFace], fc[3 * skewFace + 1], fc[3 * skewFace + 2], m.Owner[skewFace])}; min weight at {At(fc[3 * wFace], fc[3 * wFace + 1], fc[3 * wFace + 2], m.Owner[wFace])}"
+                + $" | edges: aspect{Edges(0)}; non-orthogonality{Edges(1)}; skewness{Edges(2)}; min weight{Edges(3)}";
             return new OpenFoamQuality(nonPositive, maxNo, tets, maxAr, minW, maxSkew, vol, outerTilt, cornerTilt, where);
         }
 

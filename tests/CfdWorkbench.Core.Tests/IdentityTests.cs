@@ -26,6 +26,8 @@ internal static class IdentityTests
     // CFDW_MESH_SURVEY (first cells in um), CFDW_MESH_SURVEY_WINGS and CFDW_MESH_SURVEY_SEED start the opt-in mesh survey (StructuredWingMeshTests).
     internal static readonly (string? Cells, string? Wings, string? Seed) MeshSurvey = (Environment.GetEnvironmentVariable("CFDW_MESH_SURVEY"),
         Environment.GetEnvironmentVariable("CFDW_MESH_SURVEY_WINGS"), Environment.GetEnvironmentVariable("CFDW_MESH_SURVEY_SEED"));
+    // CFDW_MESH_SURVEY_ARM=thin-m builds the survey with FR-082 option B's second arm (the core cell count from the beyond-tip quantum).
+    internal static readonly string? MeshSurveyArm = Environment.GetEnvironmentVariable("CFDW_MESH_SURVEY_ARM");
     internal static int Run(string[] args)
     {
         try { part = ParsePart(args); }
