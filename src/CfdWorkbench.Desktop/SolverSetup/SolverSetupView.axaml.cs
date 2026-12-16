@@ -51,6 +51,8 @@ public partial class SolverSetupView : UserControl
         BackToAnalysisButton.Content = SolverSetupCopy.BackToAnalysisButton;
         ReadyDoneButton.Content = SolverSetupCopy.DoneButton;
         RemoveInstalledButton.Content = SolverSetupCopy.RemoveInstalledButton;
+        StopRunButton.Content = SolverSetupCopy.StopRunButton;
+        AutomationProperties.SetName(StopRunButton, SolverSetupCopy.StopRunButton);
         TechnicalDetailsExpander.Header = SolverSetupCopy.TechnicalDetailsHeading;
         CopyDetailsButton.Content = SolverSetupCopy.CopyDetailsButton;
         AssistantDisclosureText.Text = SolverSetupCopy.AssistantDisclosure;
@@ -68,6 +70,7 @@ public partial class SolverSetupView : UserControl
         BackToAnalysisButton.Click += (_, _) => BackToAnalysisRequested?.Invoke();
         StartSetupButton.Click += (_, _) => _ = RunSurveyAsync();
         PrimaryActionButton.Click += (_, _) => OnPrimaryStepAction();
+        StopRunButton.Click += (_, _) => OnStopRun();
         InstallTestedButton.Click += (_, _) => OnInstallTestedBuild();
         UseMineAnywayButton.Click += (_, _) => OnUseMineAnyway();
         RestartNowButton.Click += (_, _) => OnRestartNow();
@@ -500,7 +503,7 @@ public partial class SolverSetupView : UserControl
                     TermsText.Text = card.TermsCopy ?? "";
                     PrimaryActionButton.Content = card.PrimaryButtonLabel;
                     AutomationProperties.SetName(PrimaryActionButton, card.PrimaryButtonLabel);
-                    PrimaryActionButton.IsEnabled = card.CanStart;
+                    PrimaryActionButton.IsEnabled = card.CanStart && runStop is null;
                     BindTechnicalDetails(card);
                 }
                 else
@@ -600,9 +603,15 @@ public partial class SolverSetupView : UserControl
         panel.Children.Add(grid);
     }
 
+    /// <summary>The step run the primary button or Remove started, while it runs; a check awaits it.</summary>
+    public Task? CurrentRun { get; private set; }
+
+    /// <summary>Each step's outcome from the last run, as the console prints them (Ruling 340).</summary>
+    public IReadOnlyList<SetupStepReport> LastRunSteps { get; private set; } = [];
+
     private void OnPrimaryStepAction()
     {
-        if (service is null || ViewModel.RouteId is null || ViewModel.CurrentCard is not { } card)
+        if (service is null || ViewModel.RouteId is null || ViewModel.CurrentCard is not { } card || CurrentRun is { IsCompleted: false })
             return;
 
         service.RecordConsent(
@@ -612,8 +621,89 @@ public partial class SolverSetupView : UserControl
             card.TechnicalCommand,
             card.RequiresTermsAcceptance ? "COPY-782" : null,
             card.RequiresTermsAcceptance);
+        if (service.Executor is not { } executor)
+        {
+            ShowReceipt(SolverSetupCopy.StepConsentRecordedStatus);
+            RefreshProjection();
+            return;
+        }
+        if (!SetupExecutor.RoutesRun.Contains(ViewModel.RouteId))
+        {
+            ShowReceipt(SolverSetupCopy.RouteNotRunHere);
+            RefreshProjection();
+            return;
+        }
+        // One step per click: the card's step runs; a step before it that is done skips by its own check (DR-SETUP-5).
+        string stepId = card.StepId;
+        CurrentRun = DriveAsync(token => executor.RunAsync(SessionId, step => step.Id == stepId, RunProgressSink(), token));
+    }
+
+    private void OnRemoveInstalled()
+    {
+        if (service is null || ViewModel.RouteId is null || CurrentRun is { IsCompleted: false }) return;
+        var route = RouteCatalogue.GetRoute(ViewModel.RouteId);
+        string? undoId = route.UndoStepIds.FirstOrDefault();
+        if (undoId is null) return;
+        service.RecordConsent(SessionId, route.Id, undoId, undoId, null, false);
+        if (service.Executor is { } executor && SetupExecutor.RoutesRun.Contains(route.Id))
+        {
+            CurrentRun = DriveAsync(token => executor.RemoveAsync(SessionId, RunProgressSink(), token));
+            return;
+        }
         ShowReceipt(SolverSetupCopy.StepConsentRecordedStatus);
         RefreshProjection();
+    }
+
+    private CancellationTokenSource? runStop;
+
+    private async Task DriveAsync(Func<CancellationToken, Task<SetupRunResult>> run)
+    {
+        using var stop = new CancellationTokenSource();
+        runStop = stop;
+        PrimaryActionButton.IsEnabled = false;
+        RemoveInstalledButton.IsEnabled = false;
+        StopRunButton.IsVisible = true;
+        StopRunButton.IsEnabled = true;
+        RunProgressText.IsVisible = true;
+        RunProgressText.Text = "";
+        try
+        {
+            var result = await run(stop.Token);
+            LastRunSteps = result.Steps;
+            RunProgressText.Text = string.Join(Environment.NewLine, result.Steps.Select(StepLine));
+            ShowReceipt(result.Last?.Message ?? "");
+        }
+        finally
+        {
+            runStop = null;
+            StopRunButton.IsVisible = false;
+            RemoveInstalledButton.IsEnabled = true;
+            RefreshProjection();
+        }
+    }
+
+    private void OnStopRun()
+    {
+        StopRunButton.IsEnabled = false;
+        runStop?.Cancel();
+    }
+
+    private InlineUiProgress RunProgressSink() => new(p => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    {
+        if (runStop is null) return;
+        string line = p.Outcome is null
+            ? SolverSetupCopy.RunProgress(p.StepNumber, p.TotalSteps, p.Title)
+            : StepLine(new SetupStepReport(p.StepId, p.StepNumber, p.Title, p.Outcome.Value, 0, 0, null, p.Message, null));
+        if (p is { BytesDone: { } done, BytesTotal: > 0 and var total }) line += " " + SolverSetupCopy.RunBytes(done, total);
+        RunProgressText.Text = line;
+    }));
+
+    private static string StepLine(SetupStepReport r) =>
+        string.Create(CultureInfo.InvariantCulture, $"{r.StepNumber}. {r.Title}: {r.Message}");
+
+    private sealed class InlineUiProgress(Action<SetupProgress> report) : IProgress<SetupProgress>
+    {
+        public void Report(SetupProgress value) => report(value);
     }
 
     private void OnInstallTestedBuild()
@@ -662,16 +752,6 @@ public partial class SolverSetupView : UserControl
         ShowReceipt(SolverSetupCopy.RestartScheduledStatus);
     }
 
-    private void OnRemoveInstalled()
-    {
-        if (service is null || ViewModel.RouteId is null) return;
-        var route = RouteCatalogue.GetRoute(ViewModel.RouteId);
-        string? undoId = route.UndoStepIds.FirstOrDefault();
-        if (undoId is null) return;
-        service.RecordConsent(SessionId, route.Id, undoId, undoId, null, false);
-        ShowReceipt(SolverSetupCopy.StepConsentRecordedStatus);
-        RefreshProjection();
-    }
 
     private void CopyReport()
     {

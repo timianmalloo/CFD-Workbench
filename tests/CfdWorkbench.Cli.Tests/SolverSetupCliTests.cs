@@ -1,5 +1,8 @@
 using System.Text.Json;
+using CfdWorkbench.Analysis.SolverSetup;
 using CfdWorkbench.Cli;
+using CfdWorkbench.Core.SolverSetup;
+using CfdWorkbench.Tests.Shared;
 
 /// <summary>
 /// CLI tests for `cfd-workbench solver-setup survey|status|report --json` (W8-SLV-CORE).
@@ -11,6 +14,7 @@ internal static class SolverSetupCliTests
     {
         int failures = 0;
         failures += await RunOne("Cli_SolverSetup_SurveyStatusReportJson_ZeroPii", SurveyStatusReportAsync);
+        failures += await RunOne("Cli_SolverSetup_RunAndRemove_DriveTheExecutor_PrintEachStepsOutcome", RunAndRemoveAsync);
         return failures;
     }
 
@@ -105,5 +109,69 @@ internal static class SolverSetupCliTests
         if (host.Length >= 4 && !host.Equals("localhost", StringComparison.OrdinalIgnoreCase) &&
             text.Contains(host, StringComparison.OrdinalIgnoreCase))
             throw new Exception($"CLI solver-setup {label} leaked hostname");
+    }
+    /// <summary>
+    /// Ruling 340 (FR-113): <c>solver-setup run</c> drives the window's step executor and prints each step's outcome, here over a stub
+    /// computer that can never reach WSL, the network or a real download. A name setup may not make is refused before any action;
+    /// the licensed step waits for --accept-terms; <c>remove</c> removes only the distro the run made.
+    /// </summary>
+    private static async Task RunAndRemoveAsync()
+    {
+        const string Scratch = SetupExecutorOptions.ScratchPrefix + "cli-stub";
+        string root = TestTemp.NewDirectory("solver-setup-run-");
+        var before = SolverSetupVerb.ActionsFactory;
+        var world = new SetupStubWorld();
+        world.AddDistro("Ubuntu-24.04");
+        SolverSetupVerb.ActionsFactory = _ => world;
+        try
+        {
+            var refused = new StringWriter();
+            int refusedExit = await Cli.RunAsync(["solver-setup", "run", "--root", root, "--distro", "Ubuntu-24.04", "--json"], refused);
+            Require(refusedExit != 0 && refused.ToString().Contains("SETUP-DISTRO-NAME", StringComparison.Ordinal), "a name setup may not make is refused: " + refused);
+            Require(world.Calls.Count == 0, "refused before any action: " + string.Join(",", world.Calls));
+
+            var paused = new StringWriter();
+            int pausedExit = await Cli.RunAsync(["solver-setup", "run", "--root", root, "--distro", Scratch], paused);
+            string pausedText = paused.ToString();
+            Require(pausedExit == 3 && pausedText.Contains("--accept-terms", StringComparison.Ordinal) && pausedText.Contains("Setup: Paused", StringComparison.Ordinal),
+                $"without --accept-terms the licensed step waits ({pausedExit}): {pausedText}");
+            Require(!world.Calls.Any(c => c.Contains(string.Join(' ', SetupCommands.AptGetInstall), StringComparison.Ordinal)), "nothing licensed ran");
+            foreach (string expected in new[] { "4. ", "5. ", "6. " })
+                Require(pausedText.Split('\n').Any(l => l.StartsWith(expected, StringComparison.Ordinal) && l.Contains(" Succeeded ", StringComparison.Ordinal)),
+                    $"each step's outcome is printed ({expected.Trim()}): {pausedText}");
+
+            var run = new StringWriter();
+            int runExit = await Cli.RunAsync(["solver-setup", "run", "--root", root, "--distro", Scratch, "--accept-terms", "--json"], run);
+            Require(runExit == 0, $"the run finishes ({runExit}): {run}");
+            using (var doc = JsonDocument.Parse(run.ToString()))
+            {
+                var json = doc.RootElement;
+                Require(json.GetProperty("outcome").GetString() == "Ready", "Ready: " + run);
+                var steps = json.GetProperty("steps").EnumerateArray().ToList();
+                Require(steps.Count == 9, "every step reports: " + steps.Count);
+                foreach (var step in steps)
+                    Require(step.GetProperty("durationMs").GetInt64() >= 0 && !string.IsNullOrEmpty(step.GetProperty("message").GetString()),
+                        "each step has its time and its line: " + step);
+                Require(steps[3].GetProperty("outcome").GetString() == "Skipped" && steps[6].GetProperty("outcome").GetString() == "Succeeded",
+                    "the second run resumes: the download skips, the install runs");
+            }
+            Require(string.Join(",", world.DistroNames()) == "Ubuntu-24.04," + Scratch, "the run made only its own distro");
+
+            var remove = new StringWriter();
+            int removeExit = await Cli.RunAsync(["solver-setup", "remove", "--root", root, "--distro", Scratch, "--json"], remove);
+            Require(removeExit == 0 && remove.ToString().Contains("\"Removed\"", StringComparison.Ordinal), $"remove ({removeExit}): {remove}");
+            Require(string.Join(",", world.Unregistered) == Scratch && string.Join(",", world.DistroNames()) == "Ubuntu-24.04",
+                "remove took only the distro the run made");
+        }
+        finally
+        {
+            SolverSetupVerb.ActionsFactory = before;
+            try { Directory.Delete(root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private static void Require(bool condition, string what)
+    {
+        if (!condition) throw new Exception(what);
     }
 }

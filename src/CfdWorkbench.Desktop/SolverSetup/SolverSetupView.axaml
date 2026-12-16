@@ -126,9 +126,13 @@
                                Foreground="{DynamicResource MutedBrush}" />
                   </Border>
                 </StackPanel>
+                <TextBlock x:Name="RunProgressText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+                           Foreground="{DynamicResource InkBrush}" />
                 <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
                   <Button x:Name="PrimaryActionButton" Classes="primary" Content="Start this step" MinHeight="{StaticResource ControlHeight}"
                           AutomationProperties.Name="Start this step" />
+                  <Button x:Name="StopRunButton" Content="Stop" IsVisible="False" MinHeight="{StaticResource ControlHeight}"
+                          AutomationProperties.Name="Stop" />
                   <Button x:Name="StepNotNowButton" Content="Not now" MinHeight="{StaticResource ControlHeight}"
                           AutomationProperties.Name="Not now" />
                 </WrapPanel>

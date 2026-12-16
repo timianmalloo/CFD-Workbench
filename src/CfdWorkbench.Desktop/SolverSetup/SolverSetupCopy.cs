@@ -89,6 +89,18 @@ public static class SolverSetupCopy
     public const string TermsHeading = "Licence (shown as written by its authors):";
     public const string NoRouteHeading = "No supported solver route on this computer";
 
+    // Ruling 340 (FR-113): the primary button runs the step. The run's own lines (done, skipped, refused) are SetupRunCopy.
+    public const string StopRunButton = "Stop";                                                             // COPY-1236
+    public const string RunProgressFormat = "Step {0} of {1}: {2}…";                                         // COPY-1237
+    public const string RunBytesFormat = "{0} of {1} MB";                                                    // COPY-1238
+    public const string RouteNotRunHere = "This app does not run this route's steps yet. Choose the WSL route under Other options."; // COPY-1239
+
+    public static string RunProgress(int step, int total, string title) =>
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, RunProgressFormat, step, total, title);
+
+    public static string RunBytes(long done, long total) =>
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, RunBytesFormat, Math.Round(done / 1e6), Math.Round(total / 1e6));
+
     /// <summary>Every user-facing string constant for automated SETUP-04 no-command copy lint.</summary>
     public static IReadOnlyList<(string Name, string Text)> AllUserFacingCopy() =>
     [
@@ -162,6 +174,10 @@ public static class SolverSetupCopy
         (nameof(ReadyCaseCodeLabel), ReadyCaseCodeLabel),
         (nameof(ReadyCaseCodeValue), ReadyCaseCodeValue),
         (nameof(TermsHeading), TermsHeading),
-        (nameof(NoRouteHeading), NoRouteHeading)
+        (nameof(NoRouteHeading), NoRouteHeading),
+        (nameof(StopRunButton), StopRunButton),
+        (nameof(RunProgressFormat), RunProgressFormat),
+        (nameof(RunBytesFormat), RunBytesFormat),
+        (nameof(RouteNotRunHere), RouteNotRunHere)
     ];
 }

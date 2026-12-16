@@ -27,6 +27,7 @@ public static class SolverSetupViewTests
     {
         DesktopChecks.Check("SolverSetup_CopyLint_EveryConstantAndDesignRow_ZeroCommandsToType", CheckCopyLint);
         DesktopChecks.Check("SolverSetup_AllSixHardStates_RenderCleanly", CheckAllSixHardStates);
+        DesktopChecks.Check("SolverSetup_PrimaryButton_DrivesTheExecutor_ProgressStopAndEachOutcome", CheckPrimaryButtonDrivesExecutor);
         DesktopChecks.Check("SolverSetup_OtherOptions_SwitchesRouteBetweenOpenFoamAndSu2", CheckOtherOptionsRouteSwitch);
         DesktopChecks.Check("SolverSetup_CopyReport_EmitsZeroPiiText", CheckCopyReportZeroPii);
         DesktopChecks.Check("SolverSetup_OfflineAssistant_KeyFreeAndAi11Validator", CheckOfflineAssistantAndValidator);
@@ -481,6 +482,122 @@ public static class SolverSetupViewTests
             finally { window.Close(); }
         }
         finally { DeleteDir(dir); }
+    }
+
+    /// <summary>
+    /// Ruling 340 (FR-113): the primary button runs the card's step through the setup executor, here over stub actions that can never
+    /// reach WSL, the network or a real download. The window shows the step and its bytes while it runs, Stop cancels it, and each
+    /// step's outcome is shown; one click runs only the card's step.
+    /// </summary>
+    private static void CheckPrimaryButtonDrivesExecutor()
+    {
+        string dir = NewScratchDir("slv-exec");
+        try
+        {
+            var survey = MakeWindowsSurvey(wslAvailable: true, wslVersion: 2);
+            var actions = new StubSetupActions(survey);
+            var service = new SolverSetupService(dir, new StubSurveyProbe(survey), new InMemoryRunOnceStore(), setupActions: actions,
+                executorOptions: new SetupExecutorOptions(dir, SetupExecutorOptions.ScratchPrefix + "desk-stub"));
+            var view = new SolverSetupView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            try
+            {
+                window.Show();
+                view.BindService(service, RouteCatalogue.WinWslOpenFoamId);
+                Pump(view.RunSurveyAsync());
+                Settle(window);
+                Require(view.ViewModel.CurrentCard?.StepId == "wsl.base.download", $"expected the download card, got {view.ViewModel.CurrentCard?.StepId}");
+                var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+                var image = RouteCatalogue.PinsFor(route, SetupArch.Arm64).Single(p => p.FileName.EndsWith(".wsl", StringComparison.Ordinal));
+                var primary = Need<Button>(view, "PrimaryActionButton");
+                var stop = Need<Button>(view, "StopRunButton");
+
+                // Start the download, see it run, then Stop it.
+                actions.HoldDownload = true;
+                Click(primary);
+                Pump(actions.DownloadReached.Task);
+                Settle(window);
+                Require(stop.IsEffectivelyVisible && stop.IsEnabled && !primary.IsEnabled, "a running step shows Stop and holds the primary button");
+                string running = NeedText(view, "RunProgressText");
+                string downloadTitle = route.Steps.Single(s => s.Id == "wsl.base.download").Title;
+                Require(running == SolverSetupCopy.RunProgress(4, 9, downloadTitle) + " " + SolverSetupCopy.RunBytes(image.SizeBytes / 2, image.SizeBytes),
+                    "the step and its bytes while it runs: " + running);
+                Click(stop);
+                Pump(view.CurrentRun!);
+                Settle(window);
+                var stopped = view.LastRunSteps[^1];
+                Require(stopped.StepId == "wsl.base.download" && stopped.Outcome == StepOutcome.Interrupted &&
+                        stopped.Message.StartsWith(SetupRunCopy.StoppedByYou, StringComparison.Ordinal), $"Stop ends the step: {stopped.Outcome} {stopped.Message}");
+                Require(NeedText(view, "ReportReceiptText") == stopped.Message, "the stop is said in the window");
+                Require(!stop.IsVisible && primary.IsEnabled, "after the stop the step can start again");
+
+                // Start it again: it completes, each step's outcome is listed, and the card moves on.
+                actions.HoldDownload = false;
+                Click(primary);
+                Pump(view.CurrentRun!);
+                Settle(window);
+                var done = view.LastRunSteps[^1];
+                Require(done.StepId == "wsl.base.download" && done.Outcome == StepOutcome.Succeeded && done.Bytes == image.SizeBytes &&
+                        done.Message.EndsWith($" {Math.Round(image.SizeBytes / 1e6):0} MB downloaded.", StringComparison.Ordinal), $"the download's outcome: {done.Outcome} {done.Message}");
+                string lines = NeedText(view, "RunProgressText");
+                foreach (var step in view.LastRunSteps)
+                    Require(lines.Contains($"{step.StepNumber}. {step.Title}: {step.Message}", StringComparison.Ordinal), "each step's outcome is listed: " + lines);
+                Require(view.ViewModel.CurrentCard?.StepId == "wsl.base.import", $"the card moves on, got {view.ViewModel.CurrentCard?.StepId}");
+                Require(string.Join(",", actions.Calls) == "download,download", "one click runs only the card's step: " + string.Join(",", actions.Calls));
+                Require(service.Store.ReadAll().Count(f => f.Kind == SetupFactEnvelope.KindConsent && f.Consent!.StepId == "wsl.base.download") == 2,
+                    "each click records consent with the technical details shown");
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>Setup actions for a check: a download that writes a stub file; every other action fails the check if called.</summary>
+    private sealed class StubSetupActions(HostSurveyFact survey) : ISetupActions
+    {
+        public bool HoldDownload { get; set; }
+        public TaskCompletionSource DownloadReached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public List<string> Calls { get; } = [];
+
+        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken) => Task.FromResult(survey);
+
+        public long? FreeBytes(string folder) => 200_000_000_000L;
+
+        public Task<bool> FileMatchesPinAsync(string path, RoutePin pin, CancellationToken cancellationToken) => Task.FromResult(File.Exists(path));
+
+        public async Task<AdapterStepResult> DownloadAsync(RoutePin pin, string destinationPath, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken)
+        {
+            Calls.Add("download");
+            progress?.Report(new DownloadProgress(pin.SizeBytes / 2, pin.SizeBytes));
+            if (HoldDownload)
+            {
+                DownloadReached.TrySetResult();
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+            await File.WriteAllTextAsync(destinationPath, "stub image", cancellationToken);
+            return new AdapterStepResult(true, null, "ok", BytesDownloaded: pin.SizeBytes);
+        }
+
+        public Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, CancellationToken cancellationToken) => throw Never("fetch");
+        public Task<AdapterStepResult> EnableWslElevatedAsync(CancellationToken cancellationToken) => throw Never("elevate");
+        public Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, CancellationToken cancellationToken) => throw Never("import");
+        public Task<AdapterStepResult> UnregisterAsync(string distro, CancellationToken cancellationToken) => throw Never("unregister");
+        public Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken) => throw Never("root");
+        public Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken) => throw Never("identify");
+        public Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken) => throw Never("smoke");
+
+        private InvalidOperationException Never(string action)
+        {
+            Calls.Add(action);
+            return new InvalidOperationException("the window ran a step it was not asked to run: " + action);
+        }
     }
 
     private sealed class StubSurveyProbe(HostSurveyFact fact) : IHostSurveyProbe

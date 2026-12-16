@@ -1,16 +1,31 @@
+using System.Globalization;
+using System.Runtime.CompilerServices;
 using CfdWorkbench.Analysis.SolverSetup;
 using CfdWorkbench.Core.SolverSetup;
+
+[assembly: InternalsVisibleTo("CfdWorkbench.Cli.Tests")]
 
 namespace CfdWorkbench.Cli;
 
 /// <summary>
 /// <c>cfd-workbench solver-setup survey|status|report [--store &lt;dir&gt;] [--route &lt;id&gt;] [--json]</c>
 /// Zero-PII CLI parity for Guided Solver Setup (W8-SLV-CORE, Ruling 69).
+/// <c>solver-setup run|remove [--root &lt;dir&gt;] [--distro cfdw-setupproof-...] [--accept-terms] [--json]</c> drives the same step
+/// executor as the window's primary button and prints the same per-step outcomes (Ruling 340, FR-113).
 /// </summary>
 internal static class SolverSetupVerb
 {
     internal const string Usage =
-        "Usage: cfd-workbench solver-setup survey|status|report [--store <dir>] [--route <id>] [--json]";
+        "Usage: cfd-workbench solver-setup survey|status|report [--store <dir>] [--route <id>] [--json]\n" +
+        "       cfd-workbench solver-setup run|remove [--root <dir>] [--distro <name>] [--accept-terms] [--json]";
+
+    /// <summary>The actions a run uses: this computer's, or a check's stub. A check sets it and puts it back.</summary>
+    internal static Func<SetupExecutorOptions, ISetupActions> ActionsFactory { get; set; } = RealActions;
+
+    private static ISetupActions RealActions(SetupExecutorOptions options) =>
+        OperatingSystem.IsWindows()
+            ? new WindowsSetupActions(options)
+            : throw new Core.ContractError("SETUP-OS-UNSUPPORTED", "Setup runs on Windows only.");
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken cancellation)
     {
@@ -21,6 +36,8 @@ internal static class SolverSetupVerb
         }
 
         string sub = args[1];
+        if (sub is "run" or "remove")
+            return await RunStepsAsync(sub, args, output, cancellation);
         if (sub is not ("survey" or "status" or "report"))
         {
             await output.WriteLineAsync($"Error SOLVER-SETUP-USAGE: unknown subcommand '{sub}'.");
@@ -115,6 +132,118 @@ internal static class SolverSetupVerb
         {
             await Cli.WriteAsync(output, new { code = err.Code, reason = err.Reason });
             return Cli.ExitForCode(err.Code);
+        }
+    }
+
+    /// <summary>
+    /// <c>run</c> runs every step still to do, each after its own check (a done step is skipped); <c>remove</c> removes what setup
+    /// made. Each step that runs records consent with its technical command, as the window's button does; a step with a licence runs
+    /// only with <c>--accept-terms</c>. Exit 0 Ready or removed, 3 paused or restart needed, 1 stopped, 130 stopped by Ctrl+C.
+    /// </summary>
+    private static async Task<int> RunStepsAsync(string sub, string[] args, TextWriter output, CancellationToken cancellation)
+    {
+        string? root = null;
+        string? distro = null;
+        bool acceptTerms = false;
+        bool json = false;
+        for (int i = 2; i < args.Length; i++)
+        {
+            if (args[i] == "--json") { json = true; continue; }
+            if (args[i] == "--accept-terms") { acceptTerms = true; continue; }
+            if (args[i] == "--root" && i + 1 < args.Length) { root = args[++i]; continue; }
+            if (args[i] == "--distro" && i + 1 < args.Length) { distro = args[++i]; continue; }
+            await output.WriteLineAsync($"Error SOLVER-SETUP-USAGE: unknown or incomplete option '{args[i]}'.");
+            await output.WriteLineAsync(Usage);
+            return 2;
+        }
+
+        try
+        {
+            var options = new SetupExecutorOptions(
+                root is null ? SetupExecutorOptions.DefaultAppRoot() : Path.GetFullPath(root),
+                distro ?? RouteCatalogue.WslDistroName);
+            options.Validate();
+            var service = new SolverSetupService(Path.Combine(options.AppRoot, "solver-setup"), setupActions: ActionsFactory(options),
+                executorOptions: options);
+            var executor = service.Executor!;
+            string sessionId = "cli-" + Guid.NewGuid().ToString("N")[..8];
+            var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+            var progress = json ? null : new LineProgress(output);
+            SetupRunResult result;
+            if (sub == "remove")
+            {
+                foreach (string undo in route.UndoStepIds)
+                    service.RecordConsent(sessionId, route.Id, undo, undo, null, false);
+                result = await executor.RemoveAsync(sessionId, progress, cancellation);
+            }
+            else
+            {
+                string? waitingForTerms = null;
+                result = await executor.RunAsync(sessionId, step =>
+                {
+                    bool terms = !string.IsNullOrEmpty(step.TermsId);
+                    if (terms && !acceptTerms)
+                    {
+                        waitingForTerms = step.Title;
+                        return false;
+                    }
+                    service.RecordConsent(sessionId, route.Id, step.Id, step.TechnicalCommand, terms ? "COPY-782" : null, terms);
+                    return true;
+                }, progress, cancellation);
+                if (waitingForTerms is not null && !json)
+                    await output.WriteLineAsync($"'{waitingForTerms}' has a licence to accept: read it in the app, or run again with --accept-terms.");
+            }
+
+            if (json)
+            {
+                await Cli.WriteAsync(output, new
+                {
+                    schemaVersion = 1,
+                    outcome = result.Outcome.ToString(),
+                    distro = options.DistroName,
+                    solverDistro = result.SolverDistro,
+                    totalMs = result.TotalMs,
+                    removedByCleanup = result.RemovedByCleanup,
+                    steps = result.Steps.Select(r => new
+                    {
+                        stepId = r.StepId, stepNumber = r.StepNumber, title = r.Title, outcome = r.Outcome.ToString(),
+                        durationMs = r.DurationMs, bytes = r.Bytes, causeCode = r.CauseCode, message = r.Message, target = r.Target
+                    }).ToArray()
+                });
+            }
+            else
+            {
+                foreach (var r in result.Steps)
+                    await output.WriteLineAsync(StepLine(r));
+                await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"Setup: {result.Outcome} in {result.TotalMs} ms."));
+            }
+            return result.Outcome switch
+            {
+                SetupRunOutcome.Ready or SetupRunOutcome.Removed => 0,
+                SetupRunOutcome.Paused or SetupRunOutcome.NeedsRestart => 3,
+                SetupRunOutcome.Cancelled => 130,
+                _ => 1
+            };
+        }
+        catch (Core.ContractError err)
+        {
+            await Cli.WriteAsync(output, new { code = err.Code, reason = err.Reason });
+            return Cli.ExitForCode(err.Code);
+        }
+    }
+
+    /// <summary>One step's outcome as the console prints it: the same line the window shows, with its time and bytes.</summary>
+    internal static string StepLine(SetupStepReport r) =>
+        string.Create(CultureInfo.InvariantCulture, $"{r.StepNumber}. {r.Title}: {r.Message} [{r.StepId} {r.Outcome} {r.DurationMs} ms {r.Bytes} B") +
+        (r.CauseCode is null ? "]" : " " + r.CauseCode + "]");
+
+    /// <summary>Prints a line when a step starts, so a long step is seen running; byte counts are left to the end line.</summary>
+    private sealed class LineProgress(TextWriter output) : IProgress<SetupProgress>
+    {
+        public void Report(SetupProgress value)
+        {
+            if (value.Outcome is null && value.BytesDone is null)
+                output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Step {value.StepNumber} of {value.TotalSteps}: {value.Title}…"));
         }
     }
 }
