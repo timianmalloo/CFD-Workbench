@@ -151,6 +151,54 @@ internal static class CfdRunPipelineTests
             Equal(true, highResumed.Run.MeshGate is { Passed: false } gate && gate.Failures.Any(f => f.Measure == "YPlusMax"), "y+ outside the limits fails the resumed gate");
             Equal<string?>(null, highResumed.ConvergedLabel, "no Converged label when the resumed y+ is outside the limits");
 
+            // A resume whose residual criterion is not met has no stationary field to judge y+ on: it stays screen-only, no label.
+            var unsettled = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+            {
+                OnSolveOutputs = dir =>
+                {
+                    string info = Path.Combine(dir, "postProcessing", "solverInfo", "0", "solverInfo.dat");
+                    string[] rows = File.ReadAllLines(info);
+                    // The last row repeats the first residuals: no drop, so the criterion is not met.
+                    File.WriteAllLines(info, [.. rows.Where(r => r.StartsWith('#')), rows.First(r => !r.StartsWith('#')),
+                        "500" + rows.First(r => !r.StartsWith('#'))[(rows.First(r => !r.StartsWith('#')).IndexOf('\t'))..]]);
+                }
+            };
+            var unsettledResumed = new CfdCasePipelineService(session, unsettled)
+                .ResumeFromCheckpointAsync(model, resumableRun, caseDir, CancellationToken.None).GetAwaiter().GetResult();
+            Equal(CfdRunState.CompletedResidualNotMet, unsettledResumed.Run.CurrentState, "the residual criterion is not met");
+            Equal(true, unsettledResumed.Run.MeshGate is { IsScreenOnly: true }, "a resume with the criterion unmet stays screen-only");
+            Equal<string?>(null, unsettledResumed.ConvergedLabel, "no Converged label without a stationary field");
+
+            // FR-114: a step named by the substrate (reconstructPar) reaches the run record, not "Solver exited with code N".
+            var rebuildFails = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+            { SolveFailureReason = "The solver finished, but rebuilding its result (reconstructPar) failed with code 1." };
+            var failedResume = new CfdCasePipelineService(session, rebuildFails)
+                .ResumeFromCheckpointAsync(model, resumableRun, caseDir, CancellationToken.None).GetAwaiter().GetResult();
+            Equal(CfdRunState.Failed, failedResume.Run.CurrentState);
+            Equal(true, failedResume.Run.Events[^1].Reason?.Contains("reconstructPar", StringComparison.Ordinal) == true, "the record names reconstructPar");
+            Equal(true, failedResume.Run.Events[^1].Reason?.Contains("Solver exited", StringComparison.Ordinal) == false, "and does not blame the solver");
+
+            // FR-071: a checkpoint solved with other case settings is refused. The mesh hash leaves these out, so the solver would go on
+            // with the prior controlDict while the harvester judged by the new model.
+            foreach (var changed in new[] { model with { MaxIterations = model.MaxIterations - 1 }, model with { ResidualDropTarget = model.ResidualDropTarget / 2 } })
+            {
+                Equal(model.ComputeMeshHash(), changed.ComputeMeshHash(), "the changed setting is not in the mesh hash");
+                AssertContractError("CFD-CHECKPOINT-INVALID", () =>
+                    resumePipeline.ResumeFromCheckpointAsync(changed, resumableRun, caseDir, CancellationToken.None).GetAwaiter().GetResult());
+            }
+
+            // The re-gate keeps what the mesh failed before and judges y+ anew; a wall-function resume is screen-only, never labelled.
+            var priorGate = resumed.Run.MeshGate! with
+            {
+                IsScreenOnly = false,
+                Failures = [new MeshGateFailure("MaxNonOrthogonalityDeg", 80, 70, "non-orthogonality"), new MeshGateFailure("YPlusMax", 9, 2, "old y+")]
+            };
+            var rejudged = CfdResumeGate.Rejudge(priorGate, new MeshGateOptions(WallTreatmentKind.WallResolved), 0.5, 1.5, "area-weighted");
+            Equal(true, rejudged.Failures.Select(f => f.Measure).SequenceEqual(["MaxNonOrthogonalityDeg"]), "a prior mesh failure survives and the old y+ failure goes");
+            Equal(false, rejudged.Passed, "the surviving mesh failure fails the gate");
+            var wallFunction = CfdResumeGate.Rejudge(priorGate with { IsScreenOnly = false, Failures = [] }, new MeshGateOptions(WallTreatmentKind.WallFunction), 0.5, 1.5, null);
+            Equal(true, wallFunction.IsScreenOnly, "a wall-function resume stays screen-only");
+
             // A checkpoint of another mesh is refused: its run would be recorded under the current mesh's hash.
             AssertContractError("CFD-CHECKPOINT-INVALID", () =>
                 resumePipeline.ResumeFromCheckpointAsync(model, resumableRun with { MeshHash = new string('0', 64) }, caseDir, CancellationToken.None)

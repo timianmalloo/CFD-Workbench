@@ -320,6 +320,12 @@ public sealed class CfdCasePipelineService
         // The resumed run is recorded under the current model's mesh hash, so the checkpoint must be of that mesh.
         if (!string.Equals(priorRun.MeshHash, model.ComputeMeshHash(), StringComparison.Ordinal))
             throw new ContractError("CFD-CHECKPOINT-INVALID", "The checkpoint was solved on a different mesh; run the case again.");
+        // The mesh hash leaves out the iteration cap, the residual target, the half-band caps and the turbulence setup. The solver would
+        // go on with the prior controlDict while the harvester judged with this model, so a resume is of the case that was solved only.
+        if (!string.Equals(priorRun.CaseModelHash, model.ComputeCaseModelHash(), StringComparison.Ordinal))
+            throw new ContractError("CFD-CHECKPOINT-INVALID", "The checkpoint was solved with other case settings; run the case again.");
+        // The mesh hash leaves out the iteration cap, the residual target, the half-band caps and the turbulence setup. The solver would
+        // go on with the prior controlDict while the harvester judged with this model, so a resume is of the case that was solved only.
 
         session.RecordCfdEvent("cfd.resume", "resumed", 0, new CfdTelemetry
         {
@@ -469,7 +475,7 @@ public sealed class CfdCasePipelineService
         {
             // FR-071: a resumed run has no mesh metrics, so only its y+ is judged again, on the prior run's mesh result.
             var resumeOpts = (meshGateOptions ?? new MeshGateOptions(model.WallTreatment)) with { FieldIsStationary = harvested.ResidualSummary.CriterionMet };
-            finalMeshGate = CfdResumeGate.Rejudge(preSolveMeshGate, resumeOpts, resumedP95, resumedMax, harvested.YPlusP95Basis) ?? finalMeshGate;
+            finalMeshGate = CfdResumeGate.Rejudge(preSolveMeshGate, resumeOpts, resumedP95, resumedMax, harvested.YPlusP95Basis);
         }
 
         var cpCheck = await Task.Run(() => CfdOutputHarvester.ValidateCheckpoint(caseDirectory, manifestHash, capability.Backend), CancellationToken.None);

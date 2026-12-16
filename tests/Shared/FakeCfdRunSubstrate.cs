@@ -40,6 +40,8 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
     public bool StepsRecordCpu { get; init; } = true;
     /// <summary>True: the solve is stopped at its time limit, as the launcher reports it (code -1, TimedOut).</summary>
     public bool SolveTimesOut { get; init; }
+    /// <summary>Set: the solve step ends with code 1 and this reason, as the WSL substrate names a failed step after the solver (FR-114).</summary>
+    public string? SolveFailureReason { get; init; }
     /// <summary>What <c>nproc</c> would print in the distro; null is a count that could not be read.</summary>
     public int? DistroCores { get; init; }
 
@@ -87,6 +89,11 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
                 OnSolveStarted?.Invoke();
                 return Task.FromResult(new SubstrateProcessResult(-1, "Build  : _bd2b6720-20260127\nDisallowing\n", "",
                     Cancelled: true, TimedOut: false, DurationMs: 25, Ranks: 2));
+            }
+            if (SolveFailureReason is not null)
+            {
+                return Task.FromResult(new SubstrateProcessResult(1, "Build  : _bd2b6720-20260127\nDisallowing\nEnd\n", "",
+                    Cancelled: false, TimedOut: false, DurationMs: 120, Ranks: 4, FailureReason: SolveFailureReason));
             }
             if (SolveTimesOut)
             {
