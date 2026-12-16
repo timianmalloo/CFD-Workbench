@@ -19105,6 +19105,38 @@ window.DOCS_INDEX = {
       "sourceSha256": "c22bc4c01ad784ba162078804a2a92a13f5386bab9d51efa219e29d5d880358d"
     },
     {
+      "id": "proof-distro-name",
+      "path": "docs/proof/distro-name/README.md",
+      "title": "One WSL distro name: the guided setup and runs agree, and the setup picks its image and package by processor",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t6-distro-name",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Ruling 339 (OQ-3): the setup imports cfdw-openfoam2512 on every processor from the image and OpenFOAM package for that processor; a run tries the neutral name first, then the hand-installed cfdw-openfoam2512-arm64. arm64 sources opened and recorded; x64 not verified on x64.",
+      "tags": [
+        "wsl",
+        "arm64",
+        "x64",
+        "openfoam",
+        "solver-setup",
+        "distro-name"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-wsl-preflight",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "002360279a442436bd2d87d6fd14a5bf118eab3c987e8ed63ea264b3943db809"
+    },
+    {
       "id": "proof-doc-oct06",
       "path": "docs/proof/doc-oct06/README.md",
       "title": "Track DOC, round-oct06 — new copy rows and spec 1.7.5",
@@ -30800,5 +30832,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "1da28e5fd08fed4cc5fdc1d4f84a5e16f5597351fa7ec06d6009e49cf6a6a8da"
+  "graphSha256": "76783bda4c1b2caad2c348117727c8394ae01bc0aba3e035311afcf7c84ad05c"
 };
