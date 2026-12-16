@@ -354,7 +354,8 @@ strips are below the maximum-lift source's Re 1.13e5 (`OPT-STALL-UNSOURCED`, sec
 `wsl -d Ubuntu-24.04 -- sh docs/proof/fr091-section-range/xfoil/build.sh`, then
 `wsl -d Ubuntu-24.04 -- python3 docs/proof/fr091-section-range/xfoil/run_xfoil.py` (it rewrites `xfoil-polars/` and the decks; a
 clean `git diff` is the reproduction), then the Analysis harness for the comparison.
-R6's deck and polars are at ff9aba5b; R7 changes the deck, so after R7 the script reproduces R7, not R6.
+R6's script is at ff9aba5b. R7 changes the deck, so the script now writes R7's decks and polars to their own folders
+(`xfoil/r7/`, `xfoil-polars-r7/`) and reproduces R7; R6's decks and polars stay as committed.
 
 ### R7. FR-110: why five points are absent, and the one changed deck (written and committed before its run)
 
@@ -433,3 +434,40 @@ reachable from a fresh start too. A fresh start may also fail where continuation
    point at or below 1e6 that R6 had, it is reported here, and the lower limit is not changed by this track.
 5. If 1.5e6 is not admitted, the upper limit stays 1e6 and the 2D OpenFOAM runs decide in Wave 2 (FR-110). No third deck, and
    no further change to this one.
+
+#### R7a. The CFD lens's reading, and its conditions (committed before the run)
+
+The CFD lens read 15921699 through the coordinator: **go, with conditions**. Its reading: it is one deck change, and 200 instead
+of 205 iterations follows from dropping `ASEQ`. The cause above is a reasoned hypothesis, rightly labelled Inferred. Three of
+the five stuck points started from converged neighbours, so **transition hopping between two stations fits the evidence at
+least as well**. The 27 of 27 fresh starts are all at -6 degrees. A cold start converging to a wrong branch is a small risk
+above 1e6 and a real one below about 1.5e5 (laminar separation bubbles). The lens did not open the XFOIL source lines or the
+raw-log table above; they stay Inferred where cited.
+
+The conditions, which add to "What decides" above and override it where they differ:
+
+1. **Paired check against R6 (the check that detects bias).** At every (Re, Ncrit, alpha) where both decks converge (R6's
+   346 points of the 27 polars and the 78 of the six), inclusive: |dCL| <= 1e-4, |dCD| <= 1e-5, |dCM| <= 1e-4, and
+   |dXtr| <= 1e-3 c on each side. One exceedance at any Re, below 1e6 included, and the changed deck is not used above 1e6.
+   No reinterpretation afterwards.
+2. **Symmetry, on every polar of the changed deck.** |CL(a) + CL(-a)| <= 1e-4, |CD(a) - CD(-a)| <= 1e-5, |Top_Xtr(a) -
+   Bot_Xtr(-a)| <= 1e-3 c; at alpha 0, |CL| <= 1e-4, |CM| <= 1e-4 and |Top_Xtr - Bot_Xtr| <= 1e-3 c. A failure refuses that
+   Re. This is the only check on the five new points that does not lean on the old deck.
+3. **Item 2 above stays** (the six within the section 4 tolerance of SPIKE-ANA-1), because Ruling 338 names it. It is too
+   loose to detect bias; condition 1 is the check that does.
+4. **The test.** `NeuralFoil_Fr091_XfoilBuildReproducesSpikeAna1` moves to condition 1's bounds, not the section 4 tolerance
+   (about a thousand times looser). The binary hash stays pinned (`run_xfoil.py` refuses another binary), and the check is
+   renamed for what it claims: this build and this deck.
+5. **Polar folders.** R7's polars go to `xfoil-polars-r7/` and its decks to `xfoil/r7/`; R6's `xfoil-polars/` and decks are
+   not overwritten. The admission check reads R6's polars up to 1e6 and R7's above 1e6, each labelled with its commit. So
+   item 4 above holds by construction: a point lost below 1e6 cannot move `ReynoldsMin`.
+6. **Iterations.** `xfoil-polars-r7/iterations.tsv` records, per alpha, the iterations, converged or not, the rms at
+   iteration 20 and at the last. Each absent point is classed as frozen (rms unchanged from iteration 20 on) or still
+   falling at 200. A point still falling stays refused, and `ITER` is not changed.
+7. **When the run counts.** If the script's boundary-layer initialisation guard stops the run, or a polar is absent, the
+   deck has failed and is not fixed. Only an infrastructure crash allows a repeat, with the decks and the hash unchanged.
+8. **Labels.** Agreement is "within DR-ANA-1 of XFOIL 6.99", NeuralFoil's own training reference. It is not validation, and
+   no E ± U_V is stated.
+
+Order of judgement, fixed now: condition 7 (the run counts), then item 2 and condition 1 (the deck is usable above 1e6),
+then condition 2 per Re, then the section 4 rule from 1e6 upward on R7's polars, then condition 6 for any absent point.
