@@ -160,7 +160,7 @@ internal static unsafe partial class WindowsNative
 
     /// <summary>One directory component opened relative to a retained parent; share read and write, never delete.</summary>
     internal static SafeFileHandle OpenDirectory(SafeFileHandle parent, string child, uint access = DirectoryAccess) =>
-        OpenRelative(parent, child, access, ShareRead | ShareWrite, NtOpen, 0, directory: true);
+        OpenRelative(parent, child, access, ShareRead | ShareWrite, NtOpen, 0, typeConstraint: DirectoryFile);
 
     /// <summary>
     /// Clear's open of a leftover (design 2.3): DELETE | READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE, share mode FILE_SHARE_READ only,
@@ -377,6 +377,21 @@ internal static unsafe partial class WindowsNative
     internal static SafeFileHandle OpenAttributes(SafeFileHandle parent, string child, uint share = ShareRead | ShareDelete) =>
         OpenRelative(parent, child, ReadAttributes | Synchronize, share, NtOpen, 0, extraOptions: NoRecall);
 
+    // Diagnostic only after STATUS_FILE_IS_A_DIRECTORY. Never follow, recall, or open the target for data.
+    internal static bool IsDirectoryReparsePoint(SafeFileHandle parent, string child)
+    {
+        try
+        {
+            // FILE_DIRECTORY_FILE with FILE_OPEN_NO_RECALL returned STATUS_INVALID_PARAMETER on NTFS.
+            // Omit the type constraint for this metadata probe only, then require both bits on its handle.
+            using var entry = OpenRelative(parent, child, ReadAttributes | Synchronize,
+                ShareRead | ShareWrite | ShareDelete, NtOpen, 0, typeConstraint: 0, extraOptions: NoRecall);
+            const uint both = AttributeDirectory | AttributeReparsePoint;
+            return (AttributeTag(entry).Attributes & both) == both;
+        }
+        catch (NativeFailure) { return false; } // Retain the original refusal if classification is inconclusive.
+    }
+
     /// <summary>
     /// Data handle D of a read-only Open (design 2.6 O4, S1): an NtCreateFile whose RootDirectory is the held attribute handle and whose name is
     /// empty (a zero-length UNICODE_STRING), so it opens the same file and no name lookup happens. GENERIC_READ | SYNCHRONIZE, share read and
@@ -387,7 +402,7 @@ internal static unsafe partial class WindowsNative
         OpenRelative(held, "", GenericRead | Synchronize, ShareRead | ShareDelete, NtOpen, 0, extraOptions: NoRecall, sameFile: true);
 
     private static SafeFileHandle OpenRelative(SafeFileHandle parent, string child, uint access, uint share,
-        uint disposition, nint securityDescriptor, bool directory = false, uint extraOptions = 0, bool sameFile = false)
+        uint disposition, nint securityDescriptor, uint typeConstraint = NonDirectory, uint extraOptions = 0, bool sameFile = false)
     {
         if (!sameFile) RequireChild(child);
         bool retained = false;
@@ -403,7 +418,7 @@ internal static unsafe partial class WindowsNative
                     Attributes = CaseInsensitive | DontReparse, SecurityDescriptor = securityDescriptor };
                 int status = NtCreateFile(out nint raw, access, &attributes, out IoStatusBlock io, 0,
                     NormalAttributes, share, disposition,
-                    SynchronousNonalert | (directory ? DirectoryFile : NonDirectory) | OpenReparsePoint | extraOptions, 0, 0);
+                    SynchronousNonalert | typeConstraint | OpenReparsePoint | extraOptions, 0, 0);
                 if (status == 0 && (int)io.Status == 0)
                 {
                     DirectorySecurityCalls?.Add(("open", raw));
