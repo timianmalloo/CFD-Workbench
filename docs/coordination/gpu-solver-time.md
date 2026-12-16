@@ -175,8 +175,53 @@ authoring any setup code.
 | 6 | Record the tested SHA, passes, proof and planned-versus-actual ledger. Confirm the final `gpu/*` handoff with the Owner. Surface owns main and CI on its join. | One handoff plus a cleanup report. | Expose the ARM verification status and remaining qualification. |
 | 7 | When the qualifying FR-119 signal arrives, execute or record the conditional setup receipt in a separate window. | Triggered work only. | Astra preserves the current calibration distro and reports whichever evidence the guided flow can safely produce. |
 
+## Planned versus actual
+
+### Upstream integration blocked on 16 December 2026
+
+The first upstream join merged `4cf6e2bd` into calibration `6dc8d6de` at `a1c0b8f5`.
+The Release ring stopped the join after 750 s (ring exit 1, conductor exit 4). On the 150% host
+profile Desktop reported four named assertion failures in Save dialog geometry, View3d pointer
+bindings and Properties alignment. Core reported a junction classification failure. Two Analysis
+lint checks could not start Windows `py`. The CLI and Python checks passed.
+
+The recovery added upstream `8b1cb636` at `84cfd359`. The defect register was the sole conflict.
+A byte comparison proved both sides were pure appends. The result preserves the entire upstream
+register followed by the ten exact GPU entries in order. The marker gate passed. Merge `1695056f`
+added the reviewed `7dd18082` junction prerequisite. Its two approved persistence files are the only
+source changes from upstream. Desktop source and tests match upstream exactly.
+
+The unchanged Release ring ran with process-local `__COMPAT_LAYER=DPIUNAWARE`. The harness measured
+`RenderScaling=1` and `PrimaryScaling=1`. The native Windows launcher on PATH made `py -3` resolve to
+Python 3.15.3. Checks for conflict markers, regeneration, the conductor self-test and documentation
+passed before the test ring.
+
+| recovery project | passed | skipped | outcome |
+|---|---:|---:|---|
+| Core | 1,216 | 3 | Passed, including the junction test and both new fail-closed checks. |
+| Desktop | 1,293 | 6 | Failed on two named assertions. Platform totals also contain failed suite and harness wrappers. |
+| Analysis | 527 | 9 | Passed, including both real dictionary-lint checks. |
+| CLI | 80 | 2 | Passed. |
+| Python | 50 | 2 | Passed, 52 collected. The real product runs folder was unchanged. |
+
+At 100% the four earlier Desktop assertions passed. Two different assertions failed.
+`Controller_Promote_SelectedEverywhereAndRenumbered` observed 2 pixels of station color against a
+threshold of 3. `T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged` recorded zero changed-value
+writes on free-drag frame 16. Astra reproduced the station failure in a focused 100% control on
+clean `8b1cb636`. The drag check passed in that control, so its failure remains open.
+
+The recovery ring exited 1 after 747 s. The conductor exited 4 before readiness and integrated
+verification. The Owner retained the merged work as a blocked candidate and closed additional DPI
+retries and unrelated UI changes. The first composite selector integration uses the existing
+conductor and normal Desktop profile. Surface owns main admission.
+
+Both original raw runs and checkable SHA-256 manifests are retained locally in
+`.tmp-cfd/upstream-join-150pct` and `.tmp-cfd/upstream-recovery-100pct`. The conductor log digests
+are `2c46ea7aee93a2b2825f75a2ee36b3cdc748ea81a204121ea8ea137e628593e8` and
+`7805283f186302f4270f66ad16ba4f434c32b26feb2161d83f315bd4e5215b79`, respectively.
+
 ## Status
 
 | Completed | Remaining | Best next action |
 |---|---|---|
-| Specification reviewed, pipeline baseline measured, authored paths allocated. | Freeze the writer/reader contract, dispatch, measure, independently verify, join and hand off. Guided setup awaits the Surface signal. | Record the contract SHA and review this plan before dispatch. |
+| Calibration and selector evidence returned. Upstream and the accepted junction prerequisite are integrated on the GPU candidate. | The upstream Release ring is blocked. Readiness, integrated verification, the final selector join and Surface handoff remain open. | Give Astra the blocked checkpoint to attach the final proof and return one candidate for the composite join. |

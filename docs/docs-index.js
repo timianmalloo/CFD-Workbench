@@ -7389,7 +7389,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a3ad4a44dccfe27c4f2b5fc9c6dd1916b6154ed4885dc6f02eacded2bd75b8dd"
+      "sourceSha256": "abe38e06d03210773afaa8235569f6546a5d4cca967a1cd9c1e69b96b674e920"
     },
     {
       "id": "domain-experts",
@@ -7632,7 +7632,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "86063678347800f2e9f979f9ffeb640abc5f3b252b64076b0d362f5b49682804"
+      "sourceSha256": "d2974715f742fb52b9001d9cccaac675a5951cecb2b90941c3f7df093b2ebe47"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -15354,7 +15354,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "dccdf3959392b7a716fcac6154065a29407386f8dc494fdf3093d269efe6076d"
+      "sourceSha256": "3985bba3ea10e69b368f3ad236f8ab2f4d3027eb57859d1f52ef1c83a89b05c6"
     },
     {
       "id": "coordination-section-release-and-values-followups",
@@ -20270,7 +20270,7 @@ window.DOCS_INDEX = {
       "phase": "CLI and solver end-to-end, wave 1 (Ruling 333, track T3)",
       "reviewBy": "2027-03-15",
       "reviewSuggested": [],
-      "summary": "Written before any comparison (Ruling 333 change 5). The Re 2e5 to 1e6 limit on section drag is the product's guard, not the surrogate's. Below 2e5 the reference is XFOIL 6.99 polars for NACA 0012 published by airfoiltools.com (Ncrit 5 and 9), first checked against this repo's own XFOIL polars. The tolerance is unchanged: |dCl| <= 0.02 and |d ln Cd| <= 0.03 at every point. Above 1e6 no 2D reference exists here, so that range stays refused and a run is specified for T5. The maximum lift is NACA Report 586, Table I, for NACA 0012 only, with SAND80-2114 as the second tunnel. R6 (Ruling 334): 21 XFOIL 6.99 polars at Ncrit 2, 4 and 9, run in WSL Ubuntu-24.04, admit Re 5e4 to 2e5 at every point; Re 1.5e6 has absent points, so the upper limit stays 1e6.",
+      "summary": "Written before any comparison (Ruling 333 change 5). The Re 2e5 to 1e6 limit on section drag is the product's guard, not the surrogate's. Below 2e5 the reference is XFOIL 6.99 polars for NACA 0012 published by airfoiltools.com (Ncrit 5 and 9), first checked against this repo's own XFOIL polars. The tolerance is unchanged: |dCl| <= 0.02 and |d ln Cd| <= 0.03 at every point. Above 1e6 no 2D reference exists here, so that range stays refused and a run is specified for T5. The maximum lift is NACA Report 586, Table I, for NACA 0012 only, with SAND80-2114 as the second tunnel. R6 (Ruling 334): 21 XFOIL 6.99 polars at Ncrit 2, 4 and 9, run in WSL Ubuntu-24.04, admit Re 5e4 to 2e5 at every point; Re 1.5e6 has absent points, so the upper limit stays 1e6. R7 (FR-110): the one changed deck (a fresh boundary layer per alpha) agrees with R6 to one printed digit at 345 points, but Re 1.5e6 (Ncrit 9, alpha -1 and +1) is still absent, so the upper limit stays 1e6 and the 2D OpenFOAM runs decide.",
       "tags": [
         "fr091",
         "fr092",
@@ -20293,7 +20293,33 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "18864c29315d318519144f8fb6ffe4619caf77e61f98e6c24fa8eb48b0a6bc04"
+      "sourceSha256": "b48bbdee01a84103a6ebbb06e4c4cd668e78162c5b7d94ec4d6215ae0d4a878d"
+    },
+    {
+      "id": "proof-fr114-capped-run",
+      "path": "docs/proof/fr114-capped-run/README.md",
+      "title": "FR-114: a capped 3D wing run keeps a time",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w2r1-defects",
+      "phase": "CLI and solver end-to-end wave 2, W2-R1 (FR-114)",
+      "reviewBy": "2027-03-16",
+      "reviewSuggested": [],
+      "summary": "A 3D example-wing run capped at 20 iterations writes time 20, reconstructPar exits 0, and the run ends CompletedResidualNotMet (\"ran to limit\") instead of being blamed on the solver.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "write-interval",
+        "reconstructpar"
+      ],
+      "links": [
+        {
+          "to": "proof-fr084-angles",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "bfa9a12bdc1896f993ec6fe048a3653d95df346122c7bddc15c9777314712a6b"
     },
     {
       "id": "proof-frz-red-first",
@@ -22879,6 +22905,41 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "5c2105ed15a9dde7f397ff6b90476dffa15091be4ae36de093a7d381908cf2d4"
+    },
+    {
+      "id": "proof-runs-folder-choice",
+      "path": "docs/proof/runs-folder-choice/README.md",
+      "title": "A runs folder chosen in the app, and setup's one action that runs every step still to do",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w2r2-setup-folder",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "FR-117 (Ruling 344 item 5): Studio's setup card and the Run area show the runs folder, check it when shown, and let the person choose another; a folder OpenFOAM cannot name is refused when chosen; the remembered folder is the product's runs root, so the factory stages there and Ruling 333 D6's retention applies there. FR-119 (Ruling 346 item 2): the setup window lists every step first and one action runs every step still to do, stopping only at a licence, the Windows administrator prompt, a restart or a failure.",
+      "tags": [
+        "runs-folder",
+        "retention",
+        "openfoam",
+        "solver-setup",
+        "consent"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-setup-refusals",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-setup-executor",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b4eef124e76d39779908c1d23fabb88d791704a4d626a12a0b940179927123a9"
     },
     {
       "id": "proof-runs-path-space",
@@ -30842,7 +30903,7 @@ window.DOCS_INDEX = {
     {
       "id": "surface-audit-index",
       "path": "docs/audit/index.html",
-      "title": "cfd-workbench — Audit & Change Log",
+      "title": "CFD-Workbench — Audit & Change Log",
       "kind": "audit",
       "description": "Browse the committed audit and change timeline.",
       "artifactId": "audit-log"
@@ -31637,5 +31698,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "096fcee8cbb5e68d8a625764099a62b91b07ac885a602c0eca8b21e16f5b63fe"
+  "graphSha256": "5f2a74acd491cbf2d064e33b18a278c4df3088d697f7e04d77d43605c5496f31"
 };
