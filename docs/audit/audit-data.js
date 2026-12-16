@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T11:03:05Z",
+  "generated": "2026-12-16T12:04:36Z",
   "audit": [
     {
       "actor": null,
@@ -52911,6 +52911,28 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-16T10:48:37Z",
       "duration_seconds": 868.0
+    },
+    {
+      "id": "al-01M9ZBTYJXYAZA09C3JRTNT8MV",
+      "shortname": "w2r2-runs-folder-and-run-all",
+      "datetime": "2026-12-16T12:04:36Z",
+      "session": "w2r2-setup-folder",
+      "prompt": "W2-R2 executor brief: FR-119 setup run-all (Ruling 346 item 2) and FR-117 runs-folder choice in Studio and the Run area (Rulings 344 item 5, 345 item 5)",
+      "summary": "W2-R2: FR-117 runs-folder choice in the Run area and Studio's setup card (RunsFolderSetting, factory and FlowRunsRoot read it, checked when chosen, COPY-1202 retired its interim text, harnesses never change the real folder) and FR-119 setup run-all (list first, RunAllConsent: per-step consent, licence only by its own card, elevation is Windows' prompt). Every new check seen red on a sabotaged stub-only build; Analysis 521/0/10, Cli 79/0/2, Desktop solver-setup 9/0/0, wave10-ui 35/0/4, studio-desktop 46/0/1, controller-shell 162/0/1; whole-harness scan reached SelfLaunchTests with no APP-CRASH. Live chosen-folder start pending the coordinator's window.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "FR-117 and FR-119 delivered on w2/r2-setup-folder with red-first checks and a proof note",
+      "done_when": "both items' checks pass after being seen red, the four Desktop suites and Analysis/Cli are green, the proof note and copy rows are committed, and the live chosen-folder start runs in the coordinator's window",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T11:08:21Z",
+      "duration_seconds": 3375.0
     }
   ],
   "changes": [
