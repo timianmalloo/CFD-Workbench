@@ -18,7 +18,7 @@ internal static class SectionRangeTests
         AnalysisChecks.Check("NeuralFoil_Fr091_Admitted1e5Not5e4AtNcrit5And9", Admitted1e5Not5e4);
         AnalysisChecks.Check("NeuralFoil_Fr091_TipRuleIsNotAnUpperBound", TipRuleIsNotAnUpperBound);
         AnalysisChecks.Check("NeuralFoil_Fr091_BracketCornersHaveAReference", BracketCornersHaveAReference);
-        AnalysisChecks.Check("NeuralFoil_Fr091_XfoilBuildReproducesSpikeAna1", XfoilBuildReproducesSpike);
+        AnalysisChecks.Check("NeuralFoil_Fr110_XfoilBuildAndR7DeckMatchSpikeAna1", XfoilBuildAndR7DeckMatchSpike);
         AnalysisChecks.Check("NeuralFoil_Fr091_AdmittedRangeIsTheSection4Rule_Ncrit249", AdmittedRangeIsTheRule);
     }
 
@@ -27,39 +27,60 @@ internal static class SectionRangeTests
     private static readonly int[] AboveBracket = [1500000, 2000000, 3000000];
     private static readonly int[] RulingNcrit = [2, 4, 9];
 
-    /// <summary>The XFOIL built in WSL Ubuntu-24.04 (gfortran 13, ARM64) is the one SPIKE-ANA-1 built: it reproduces SPIKE-ANA-1's six
-    /// polars (another compiler, another computer) at every point, before its 21 new polars are used as a reference.</summary>
-    private static void XfoilBuildReproducesSpike()
+    /// <summary>
+    /// FR-110, README R7a conditions 3 and 4: the XFOIL built in WSL Ubuntu-24.04 (binary SHA-256 a8753b94..., pinned in
+    /// run_xfoil.py) with R7's deck (a fresh boundary layer per alpha) gives SPIKE-ANA-1's six polars at every point, within
+    /// the paired bounds of condition 1: |dCL| and |dCM| at most 1e-4, |dCD| at most 1e-5, each transition point at most 1e-3 c.
+    /// The section 4 tolerance would be about a thousand times looser and could not see a biased deck.
+    /// </summary>
+    private static void XfoilBuildAndR7DeckMatchSpike()
     {
         foreach (int re in new[] { 200000, 1000000 })
             foreach (int ncrit in RulingNcrit)
             {
-                var built = Fr091Xfoil(re, ncrit) ?? throw new Exception($"no polar from this build at Re {re}, Ncrit {ncrit}");
-                var spike = SpikeXfoil(re, ncrit)!;
-                if (built.Count != 13 || spike.Count != 13 || built.Any(p => !spike.TryGetValue(p.Key, out var s) || s != p.Value))
-                    throw new Exception($"Re {re}, Ncrit {ncrit}: this build does not reproduce SPIKE-ANA-1");
+                var built = XfoilRows(Proof("fr091-section-range", "xfoil-polars-r7", $"polar-re{re}-n{ncrit}.txt"))
+                    ?? throw new Exception($"no R7 polar at Re {re}, Ncrit {ncrit}");
+                var spike = XfoilRows(Proof("spike-ana-1", "data", $"polar-re{re}-n{ncrit}.txt"))!;
+                if (built.Count != 13 || spike.Count != 13) throw new Exception($"Re {re}, Ncrit {ncrit}: {built.Count} R7 and {spike.Count} SPIKE-ANA-1 points, not 13");
+                foreach (var (alpha, b) in built)
+                {
+                    var s = spike[alpha];
+                    var off = new[] { ("CL", b.Cl - s.Cl, 1e-4), ("CD", b.Cd - s.Cd, 1e-5), ("CM", b.Cm - s.Cm, 1e-4),
+                                      ("Top_Xtr", b.TopXtr - s.TopXtr, 1e-3), ("Bot_Xtr", b.BotXtr - s.BotXtr, 1e-3) }
+                        .Where(d => Math.Abs(d.Item2) > d.Item3 + PrintedRounding).ToArray();
+                    if (off.Length > 0)
+                        throw new Exception($"Re {re}, Ncrit {ncrit}, alpha {alpha}: " + string.Join(", ", off.Select(d => $"d{d.Item1} {d.Item2:+0.00000;-0.00000}")));
+                }
             }
     }
+
+    // The polars are printed to 4 or 5 decimals, so a bound of one last digit is met inclusively; this absorbs the binary
+    // rounding of the printed decimals, nothing more.
+    private const double PrintedRounding = 1e-9;
 
     /// <summary>
     /// Ruling 334, applied with no further ruling: a Re is admitted when every point (alpha -6 to 6 by 1) passes the section 4 tolerance at
     /// Ncrit 2, 4 and 9 against the 21 XFOIL polars; an absent point fails its Re. The range is the unbroken run from 2e5 downward and from
     /// 1e6 upward. <c>NeuralFoilPolarSource.ReynoldsMin</c> and <c>ReynoldsMax</c> must be exactly what the rule gives.
+    /// FR-110 (README R7a condition 5): below 1e6 the polars are R6's (ff9aba5b, continued alpha sequence); above 1e6 they are
+    /// R7's (ccd81c44, a fresh boundary layer per alpha), so R7 can neither lower nor raise the range below 1e6.
     /// </summary>
     private static void AdmittedRangeIsTheRule()
     {
         bool Admitted(int re)
         {
             bool all = true;
+            bool r7 = re > 1000000;
             foreach (int ncrit in RulingNcrit)
             {
-                var reference = Fr091Xfoil(re, ncrit) ?? throw new Exception($"the XFOIL polar at Re {re}, Ncrit {ncrit} is not committed");
+                var reference = (r7 ? Fr110XfoilR7(re, ncrit) : Fr091Xfoil(re, ncrit))
+                    ?? throw new Exception($"the {(r7 ? "R7" : "R6")} XFOIL polar at Re {re}, Ncrit {ncrit} is not committed");
                 var candidate = NeuralFoil(re, ncrit);
                 var failures = Compare(candidate, reference);
                 var shared = reference.Keys.Where(candidate.ContainsKey).ToArray();
                 double worstCl = shared.Select(a => candidate[a].Cl - reference[a].Cl).MaxBy(Math.Abs);
                 double worstLn = shared.Select(a => Math.Log(candidate[a].Cd / reference[a].Cd)).MaxBy(Math.Abs);
-                Console.WriteLine($"FR091-ADMISSION Re {re} Ncrit {ncrit}: {13 - failures.Count} of 13 pass, worst dCl {worstCl:+0.0000;-0.0000}, " +
+                Console.WriteLine($"FR091-ADMISSION Re {re} Ncrit {ncrit} ({(r7 ? "R7 ccd81c44" : "R6 ff9aba5b")}): {13 - failures.Count} of 13 pass, worst dCl {worstCl:+0.0000;-0.0000}, " +
                     $"worst d ln Cd {worstLn:+0.0000;-0.0000}" + (failures.Count > 0 ? " | " + string.Join("; ", failures) : ""));
                 all &= failures.Count == 0;
             }
@@ -174,17 +195,26 @@ internal static class SectionRangeTests
     private static Dictionary<int, (double Cl, double Cd)>? Fr091Xfoil(int re, double ncrit) =>
         XfoilPolar(Proof("fr091-section-range", "xfoil-polars", $"polar-re{re}-n{ncrit.ToString(CultureInfo.InvariantCulture)}.txt"));
 
-    // XFOIL's PWRT polar file: a converged point is one row; a point that did not converge has no row.
-    private static Dictionary<int, (double Cl, double Cd)>? XfoilPolar(string path)
+    // FR-110's R7 polars (README R7, the same build with a fresh boundary layer per alpha); used above Re 1e6 only.
+    private static Dictionary<int, (double Cl, double Cd)>? Fr110XfoilR7(int re, double ncrit) =>
+        XfoilPolar(Proof("fr091-section-range", "xfoil-polars-r7", $"polar-re{re}-n{ncrit.ToString(CultureInfo.InvariantCulture)}.txt"));
+
+    private static Dictionary<int, (double Cl, double Cd)>? XfoilPolar(string path) =>
+        XfoilRows(path)?.ToDictionary(p => p.Key, p => (p.Value.Cl, p.Value.Cd));
+
+    // XFOIL's PWRT polar file (alpha CL CD CDp CM Top_Xtr Bot_Xtr ...): a converged point is one row; a point that did not
+    // converge has no row.
+    private static Dictionary<int, (double Cl, double Cd, double Cm, double TopXtr, double BotXtr)>? XfoilRows(string path)
     {
         if (!File.Exists(path)) return null;
-        var rows = new Dictionary<int, (double Cl, double Cd)>();
+        var rows = new Dictionary<int, (double Cl, double Cd, double Cm, double TopXtr, double BotXtr)>();
         foreach (string line in File.ReadLines(path))
         {
             string[] f = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (f.Length < 9 || !double.TryParse(f[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double alpha) ||
                 !double.TryParse(f[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double cl)) continue;
-            rows[(int)Math.Round(alpha)] = (cl, double.Parse(f[2], CultureInfo.InvariantCulture));
+            double At(int i) => double.Parse(f[i], CultureInfo.InvariantCulture);
+            rows[(int)Math.Round(alpha)] = (cl, At(2), At(4), At(5), At(6));
         }
         return rows;
     }

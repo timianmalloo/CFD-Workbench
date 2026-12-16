@@ -17,6 +17,8 @@ summary: >-
   Above 1e6 no 2D reference exists here, so that range stays refused and a run is specified for T5. The maximum lift is NACA
   Report 586, Table I, for NACA 0012 only, with SAND80-2114 as the second tunnel. R6 (Ruling 334): 21 XFOIL 6.99 polars at Ncrit
   2, 4 and 9, run in WSL Ubuntu-24.04, admit Re 5e4 to 2e5 at every point; Re 1.5e6 has absent points, so the upper limit stays 1e6.
+  R7 (FR-110): the one changed deck (a fresh boundary layer per alpha) agrees with R6 to one printed digit at 345 points, but
+  Re 1.5e6 (Ncrit 9, alpha -1 and +1) is still absent, so the upper limit stays 1e6 and the 2D OpenFOAM runs decide.
 ---
 
 # FR-091 and FR-092: reference, source and tolerance
@@ -471,3 +473,72 @@ The conditions, which add to "What decides" above and override it where they dif
 
 Order of judgement, fixed now: condition 7 (the run counts), then item 2 and condition 1 (the deck is usable above 1e6),
 then condition 2 per Re, then the section 4 rule from 1e6 upward on R7's polars, then condition 6 for any absent point.
+
+#### R7b. Result (2026-12-16, after 15921699 and 3a71f274)
+
+**Result first: Re 1.5e6 is still not admitted, so the upper limit stays 1e6.** FR-110's other outcome holds: the 2D OpenFOAM
+runs decide in Wave 2. There is no third deck. The deck change is right about the forces, but the cause it was chosen for is refuted
+for the points that matter.
+
+**The run (condition 7: it counts).** One run, in WSL Ubuntu-24.04, one XFOIL process at a time, with the binary rebuilt by
+`build.sh` from the pinned tarball: SHA-256 `a8753b948992d46d37cde3afa77a423bf4f7904fe2dea882d522f456e9cf5f7c`, R6's. The script
+refuses any other binary. All 33 polars were written. The initialisation guard passed on all of them (13 initialisations
+each). Decks: `xfoil/r7/`. Polars and `iterations.tsv`: `xfoil-polars-r7/` (ccd81c44).
+
+**Item 2 and condition 1 (is the deck biased?).** SPIKE-ANA-1's six have all 78 points. They are within the paired bounds of
+SPIKE-ANA-1's data at every point, and so within the section 4 tolerance too (`NeuralFoil_Fr110_XfoilBuildAndR7DeckMatchSpikeAna1`).
+Across all 33 polars, R6 and R7 both converged at **345 points** (351 rows, less R6's five absent points and the one R7 lost; the
+six are among the 27, so the "346 plus 78" in R7a counts them twice). The largest differences are |dCL| 0.0001, |dCD| 0.00001,
+|dCM| 0 and |dXtr| 0.0001 c: one printed digit at most. **Condition 1 passes** (`xfoil/judge_r7.py`, `R7-JUDGE pass 0`).
+
+**Condition 2 (symmetry).** It passes on every pair that has both points. Not judged, because a point is absent: Re 1.5e6
+Ncrit 9 at alpha ±1, and Re 2e6 Ncrit 2 at alpha 0.
+
+**The absent points, R6 and R7.**
+
+| Polar | R6 (continued sequence) | R7 (fresh start per alpha) | R7 iterations, rms at 20 and at 200 | Condition 6 |
+|---|---|---|---|---|
+| Re 1.5e6, Ncrit 9 | alpha 0, +1 | alpha -1, +1 | 200; 3.442e-3 and 3.442e-3, both | frozen |
+| Re 2e6, Ncrit 2 | alpha -1, 0 | alpha 0 | 200; 1.624e-3 and 1.624e-3 | frozen |
+| Re 2e6, Ncrit 4 | alpha +5 | none | | |
+
+All three R7 stalls are frozen from iteration 20 on, not still falling, so `ITER` stays as it was. The most iterations a
+converged R7 point needed was 21.
+
+**What this says about the cause.** At Re 1.5e6 Ncrit 9, alpha -1 and +1 now both stall from a fresh start. They stall in the
+same state R6 reached at +1 (rms 3.442e-3, transition at x/c 0.7208, station 62, Ctau the largest change), mirrored on the two
+sides. Re 2e6 Ncrit 2 alpha 0 stalls in a symmetric state (transition at x/c 0.2677 on both sides, station 36). So for these three
+points the starting state is **not** the cause: R7's hypothesis is refuted there. The lens's reading fits: the stall belongs to
+the discrete problem when transition falls near a boundary-layer station. That is still Inferred; it was not instrumented. The
+fresh starts did close three of R6's five absent points (1.5e6 Ncrit 9 alpha 0, 2e6 Ncrit 2 alpha -1, 2e6 Ncrit 4 alpha +5), and at
+every converged point the forces agree with R6's to one printed digit.
+
+**The section 4 rule, unchanged, from 1e6 upward, on R7's polars** (`NeuralFoil_Fr091_AdmittedRangeIsTheSection4Rule_Ncrit249`,
+lines `FR091-ADMISSION`; below 1e6 it reads R6's polars, condition 5).
+
+| Re | Ncrit 2 | Ncrit 4 | Ncrit 9 | Worst dCl | Worst d ln Cd | Admitted |
+|---|---|---|---|---|---|---|
+| 1.5e6 | 13 of 13 | 13 of 13 | 11 of 13: no XFOIL point at alpha -1 and +1 | -0.0020 (Ncrit 9) | +0.0116 (Ncrit 4) | **no** |
+| 2e6 | 12 of 13: no point at alpha 0 | 13 of 13 | 13 of 13 | -0.0013 (Ncrit 9) | +0.0122 (Ncrit 4) | no (and after 1.5e6) |
+| 3e6 | 13 of 13 | 13 of 13 | 13 of 13 | -0.0014 (Ncrit 4) | +0.0118 (Ncrit 4) | no (after 1.5e6) |
+
+Every compared point that exists is within DR-ANA-1 of XFOIL 6.99, as in R6. The only failures are absent reference points. The
+run breaks at 1.5e6, so `NeuralFoilPolarSource.ReynoldsMax` stays 1,000,000. `ReynoldsMin` stays 50,000, read from R6's polars as
+before. No product code or copy changed.
+
+**Labels (condition 8).** "Within DR-ANA-1 of XFOIL 6.99" means within NeuralFoil's own training reference. It is not validation,
+and no E ± U_V is stated.
+
+**The checks, and how each was seen red.**
+- `NeuralFoil_Fr091_XfoilBuildReproducesSpikeAna1` is now `NeuralFoil_Fr110_XfoilBuildAndR7DeckMatchSpikeAna1` (condition 4). It
+  compares R7's six with SPIKE-ANA-1 at the paired bounds. Seen red: with one CL in R7's Re 2e5 Ncrit 2 polar moved by 0.0002, it
+  failed "Re 200000, Ncrit 2, alpha 2: dCL +0.00020". The section 4 tolerance would have passed that.
+- `NeuralFoil_Fr091_AdmittedRangeIsTheSection4Rule_Ncrit249` reads R6's polars up to 1e6 and R7's above, each labelled with its
+  commit. Seen red: with R7's Re 1.5e6 Ncrit 9 polar held back, it failed "the R7 XFOIL polar at Re 1500000, Ncrit 9 is not
+  committed".
+
+**Reproduce.** From the repo root: `wsl -d Ubuntu-24.04 -- sh docs/proof/fr091-section-range/xfoil/build.sh`, then
+`wsl -d Ubuntu-24.04 -- python3 docs/proof/fr091-section-range/xfoil/run_xfoil.py` (it rewrites `xfoil/r7/` and
+`xfoil-polars-r7/`; a clean `git diff` would be the reproduction; R7 was run once, as condition 7 requires, so that second run
+has not been made), then `py -3 docs/proof/fr091-section-range/xfoil/judge_r7.py`, then
+the Analysis harness.

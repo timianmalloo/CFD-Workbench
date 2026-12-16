@@ -19850,7 +19850,7 @@ window.DOCS_INDEX = {
       "phase": "CLI and solver end-to-end, wave 1 (Ruling 333, track T3)",
       "reviewBy": "2027-03-15",
       "reviewSuggested": [],
-      "summary": "Written before any comparison (Ruling 333 change 5). The Re 2e5 to 1e6 limit on section drag is the product's guard, not the surrogate's. Below 2e5 the reference is XFOIL 6.99 polars for NACA 0012 published by airfoiltools.com (Ncrit 5 and 9), first checked against this repo's own XFOIL polars. The tolerance is unchanged: |dCl| <= 0.02 and |d ln Cd| <= 0.03 at every point. Above 1e6 no 2D reference exists here, so that range stays refused and a run is specified for T5. The maximum lift is NACA Report 586, Table I, for NACA 0012 only, with SAND80-2114 as the second tunnel. R6 (Ruling 334): 21 XFOIL 6.99 polars at Ncrit 2, 4 and 9, run in WSL Ubuntu-24.04, admit Re 5e4 to 2e5 at every point; Re 1.5e6 has absent points, so the upper limit stays 1e6.",
+      "summary": "Written before any comparison (Ruling 333 change 5). The Re 2e5 to 1e6 limit on section drag is the product's guard, not the surrogate's. Below 2e5 the reference is XFOIL 6.99 polars for NACA 0012 published by airfoiltools.com (Ncrit 5 and 9), first checked against this repo's own XFOIL polars. The tolerance is unchanged: |dCl| <= 0.02 and |d ln Cd| <= 0.03 at every point. Above 1e6 no 2D reference exists here, so that range stays refused and a run is specified for T5. The maximum lift is NACA Report 586, Table I, for NACA 0012 only, with SAND80-2114 as the second tunnel. R6 (Ruling 334): 21 XFOIL 6.99 polars at Ncrit 2, 4 and 9, run in WSL Ubuntu-24.04, admit Re 5e4 to 2e5 at every point; Re 1.5e6 has absent points, so the upper limit stays 1e6. R7 (FR-110): the one changed deck (a fresh boundary layer per alpha) agrees with R6 to one printed digit at 345 points, but Re 1.5e6 (Ncrit 9, alpha -1 and +1) is still absent, so the upper limit stays 1e6 and the 2D OpenFOAM runs decide.",
       "tags": [
         "fr091",
         "fr092",
@@ -19873,7 +19873,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "18864c29315d318519144f8fb6ffe4619caf77e61f98e6c24fa8eb48b0a6bc04"
+      "sourceSha256": "b48bbdee01a84103a6ebbb06e4c4cd668e78162c5b7d94ec4d6215ae0d4a878d"
     },
     {
       "id": "proof-frz-red-first",
@@ -31117,5 +31117,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "3f55b9231dc1d2d389b518e5911c6b5de90dad7d44c70a112d77480e183ed3cc"
+  "graphSha256": "2d1cf6bd8dcba310f489a6f3c7e48f7893052a89c96207e8550889a9a268e41f"
 };
