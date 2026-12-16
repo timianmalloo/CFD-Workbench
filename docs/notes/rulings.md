@@ -2492,3 +2492,12 @@ Conditions: one executor with no UI in it, below the Desktop, so the window and 
 Order: beside the Wave 2 sweep work and ahead of any P2P slice. Budget 400 tool calls, 8 hours, fan-out 1; all provisional.
 
 - request: DR-340 · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-15
+
+### Ruling 341 — P2P offload: residual risks accepted for developer use only; install folder is a release gate (owner seat)
+
+Owner seat (fable-e2e-owner). Read the Security review's residual rows in `docs/specs/p2p-solver-offload.md:919-944` on main.
+1. Residual risks, accepted in writing for developer-only use and no further. (a) Forged results from a paired helper: accepted where every paired computer is the user's own; from the first slice a result's execution record names the helper that produced it, and Ruling 339 OQ-6's cross-processor check stays per helper; it catches gross forgery only and the spec must not claim more. (b) Same-user malware adding trusted computers: accepted for developer use (malware at that level can already alter the project and the app); the append-only pairing log is required and the Computers list shows when each computer was paired. Both re-open before offload is offered beyond developers, and that acceptance is then the user's own decision, not the Owner's: the delegation of 2026-12-15 covered spec defaults, not release risk.
+2. Install folder: a binding release gate. Offload does not ship beyond developers until the install folder is protected against change by a non-elevated process; not accepted instead. Tied to Ruling 339 OQ-2: `/define-architecture` settles the install channel, the signing and the folder protection together.
+3. Conditions on entry to `/define-architecture`: the Privacy review of what discovery advertises is done before any slice puts a listener on a network (a computer name or user name in a broadcast is personal data); the CFD lens's veto on the agreement rule stays at `/design-slice` after slice 0's measurements (Ruling 339 OQ-5); the "household member's laptop" persona stays Flagged, and if kept, risk (a) re-opens because the helper is then not the user's own.
+
+- request: DR-341 · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-15
