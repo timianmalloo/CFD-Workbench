@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T07:31:16Z",
+  "generated": "2026-12-16T10:02:29Z",
   "audit": [
     {
       "actor": null,
@@ -52780,6 +52780,34 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-16T07:16:45Z",
       "duration_seconds": 871.0
+    },
+    {
+      "id": "al-01M9Z4VBFWB7YVJ2BEDQ5J2WSQ",
+      "shortname": "t8-setup-refusals",
+      "datetime": "2026-12-16T10:02:29Z",
+      "session": "t8-setup-refusals",
+      "prompt": "Executor for track T8 (t8-setup-refusals): follow brief-t8.md and track-common.md; two setup-time refusals (Rulings 342, 344) in one place on three surfaces, each seen red first; the live non-ASCII start in a lease window; then Ruling 345 items 2, 5 and 6.",
+      "summary": "T8 setup refusals (Rulings 342, 344, 345). One place, src/CfdWorkbench.Analysis/RunSetupRefusals.cs, refuses before anything is staged: (1) a 3D wing point over the speed-over-viscosity limit (one definition, SpeedOverViscosityLimit = 30 kn salt at 15 C x 1.001 = 1.29909e7 per metre, from IttcWater.csv), with or without --experiment, naming the fastest speed that runs; (2) a runs folder holding a character OpenFOAM v2512's fileName::valid refuses (' \" and C-locale white space other than a space), naming the character and the folder. Served on Studio /solve (window and console; setup step via the StudioOrchestrator seam, and confirm), the Run area, and cfd-run run. Ruling 345: cfd-run run --beyond-checked-limit (console only, recorded in the run's first event, labelled COPY-1204); COPY-1202 names `cfd-run run --runs <folder>` and says Studio and the Run area cannot change the folder yet; RealSolverGuard arms in the Analysis and Cli harness entries and refuses every real process without a CFDW_LIVE_WSL_* opt-in (control for REFUSAL-CHECK-REACHES-REAL-SOLVER). Every refusal check seen red first; checks that could reach WSL name a distro that does not exist. Live start in a lease window: a runs folder named \"Zoë\" meshed, checked and iterated (2D section, 20 iterations), so accented letters stay admitted. Green: Analysis 502/0/8, Cli 77/0/2, Desktop --studio-desktop 45/0/1, --wave10-ui 33/0/3, --controller-shell 162/0/1; SelfLaunchTests scan clean. Incident: an early red run started a real 3D mesh beside T5's solve for about 4 minutes; stopped and cleaned; class recorded by the coordinator. Copy COPY-1200 to COPY-1204; COPY-1073 retired.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Two setup-time refusals (speed over viscosity, a runs folder OpenFOAM cannot name) made in one place and served on Studio /solve, the Run area and cfd-run run, each refusing by name before anything is staged; plus Ruling 345's override, folder message and test lease guard",
+      "done_when": "Each refusal and Ruling 345 item has a check seen red first and green; the three Desktop suites, Analysis and Cli pass; the non-ASCII live start is run in a lease window and its result recorded",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T07:47:15Z",
+      "duration_seconds": 8114.0,
+      "git": {
+        "sha": "25639cd9483b19cc79891ba3dce5d4b4992c6cfd",
+        "short": "25639cd94",
+        "branch": "e2e/t8-setup-refusals",
+        "pushed": null
+      }
     }
   ],
   "changes": [
