@@ -4229,3 +4229,9 @@ as the solver. The executable and library mutation test detects a changed runtim
 **GPU-EVIDENCE-PATH · An OS exception can export a local path.** Sweep failure records as well as successful
 ones. Store the error category and errno for file errors. `test_public_reason_contains_no_filename` supplies
 a private path and checks that the exported reason omits it. Retain full logs only on the machine.
+
+**GPU-DECIMAL-THRESHOLD · Conversion before comparison can move an exact decision boundary.**
+Sweep both the speed ratio and the spread. Binary floating-point seconds rejected 102/85 ms at 1.20×
+and (0.33 − 0.30)/0.30 at 10%. Keep decimal values through the decision. The Core controls
+`SolverTime_ExactThresholds_DoNotRoundAcrossPolicyBoundary` and
+`SolverTime_DecimalSpread_ExactlyTenPercentAdmitted` exercise both equalities.
