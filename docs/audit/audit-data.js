@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T01:22:09Z",
+  "generated": "2026-12-16T01:49:42Z",
   "audit": [
     {
       "actor": null,
@@ -52420,12 +52420,71 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01M9Y72JVABZESFH0JSPQGNXCW",
-      "shortname": "join-t4b-flow-sampling",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2026-12-16T01:22:09Z",
-      "session": "claude-e2e-coordinator",
+      "done_when": "conductor-join exits 0 with the full suite, readiness and verify gates green",
+      "duration_seconds": 848.0,
+      "fan_out": 0,
+      "goal": "Join T4b so the live proofs run on the final pipeline with sampling (Ruling 338)",
+      "id": "al-01M9Y72JVABZESFH0JSPQGNXCW",
+      "kind": "skill",
+      "outcome": "success",
       "prompt": "the join of e2e/t4b-flow-sampling into main",
+      "session": "claude-e2e-coordinator",
+      "shortname": "join-t4b-flow-sampling",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-16T01:08:01Z",
       "summary": "T4b joined: SampleFlow step after a converged 3D wing run (C# port of flow-field-sample.py, which is removed), reduced into flow/ (0.64 MB), raw sample heavy for retention; measured alone on run 8c31ebd5: 14.1 min, 40 MB peak disk; pin reason copy per the lens (COPY-1180/1182/1197/1198/1199), COPY-1195 restored recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2026-12-15T23:07:07Z",
+      "done_when": "Plan items 14, 15, 24 and the T2a retention seam proven by red-first Desktop checks, and the source scans green",
+      "duration_seconds": 2000.0,
+      "fan_out": 0,
+      "git": {
+        "branch": "e2e/t1b-studio-mount",
+        "pushed": null,
+        "sha": "7dac370ba06afe2a3c3ade79b71485649128ebbe",
+        "short": "7dac370ba"
+      },
+      "goal": "Mount the live curves and section -Cp plot, the retention note and the y+ p95 basis, with their states",
+      "id": "al-01M9XZBB6ZW0WN75PA28RRZRR5",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Track T1b studio-mount: mount T4's live curves and section -Cp plot in Studio, show T2a's RetentionNote in the run stream, show the y+ p95 basis in the Run area, with empty/loading/error states.",
+      "session": "t1b-studio-mount",
+      "shortname": "T1b studio mount",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true
+      },
+      "skill": "implement",
+      "started_at": "2026-12-15T22:33:47Z",
+      "summary": "Studio's Flow 3D surface has a side pane: live residual, Cl and Cd curves (Live, in progress, then the run's converged label or the ended line) and the section -Cp plot (CFD and local lines, following the slice; the local solver and each slice's solve run off the window's thread). Each part states its empty, loading and error states; another foil clears the curves. The retention note is in the run stream. The Run area's y+ line names its p95 basis. Six new Desktop checks, each seen red first; studio-desktop 42/0/1, studio-viewport 15/0/0, wave10-ui 29/0/3, controller-shell 162/0/1; SelfLaunchTests 12 of 12.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "id": "al-01M9Y8N1FXRQRD2GEQET1QMK1S",
+      "shortname": "join-t1b-studio-mount",
+      "datetime": "2026-12-16T01:49:42Z",
+      "session": "claude-e2e-coordinator",
+      "prompt": "the join of e2e/t1b-studio-mount into main",
+      "summary": "T1b joined: Studio side pane (own token StudioSidePaneWidth) mounts the live run curves and the section -Cp plot (local curve solved off the UI thread, latest slice wins); retention note stated in Studio, the Run area and the guided CFD check, and recorded beside the new run's folder; Run area says how y+ p95 was measured (FR-072); pane-refresh check prints its MARGIN line (Ruling 335 condition) recount_seconds=0 (docs_only=False).",
       "kind": "skill",
       "skill": "execute-with-coordination",
       "tool": null,
@@ -52434,7 +52493,7 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "Join T4b so the live proofs run on the final pipeline with sampling (Ruling 338)",
+      "goal": "Join T1b (plan items 14, 15, 24; Ruling 338 follow-ups)",
       "done_when": "conductor-join exits 0 with the full suite, readiness and verify gates green",
       "tier": "T1",
       "fan_out": 0,
@@ -52443,8 +52502,8 @@ window.AUDIT_DATA = {
         "verification_executed": true,
         "acceptance_met": true
       },
-      "started_at": "2026-12-16T01:08:01Z",
-      "duration_seconds": 848.0
+      "started_at": "2026-12-16T01:35:31Z",
+      "duration_seconds": 851.0
     }
   ],
   "changes": [
