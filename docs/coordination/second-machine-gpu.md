@@ -67,3 +67,17 @@ ARM64: the coordinator reviews (the CFD and Security lenses as the change needs)
 - The ARM64 laptop has no NVIDIA GPU. Nothing GPU-only becomes a default without a CPU path that still works on ARM64 and x64
   (the user's principle: portability between architectures without worrying about builds).
 - The repository is public: no secrets, tokens or host names in a receipt.
+
+## Ruling 349 notes
+
+- Numbers are not comparable across the two machines yet. Any Cl, Cd or y+ from the x64 laptop carries its processor and
+  solver build, and is not set beside the ARM64 laptop's results as the same case until the cross-processor check of
+  Ruling 339 OQ-5 is measured.
+- No hostname in any commit, from either machine (a standing user rule).
+- An offer, for the user to decide: that laptop is the first x64 computer in reach. If its solver is not yet installed by
+  hand, running the guided setup there after FR-119 joins would be the x64 proof that Rulings 339 and 340 lack. It is not the
+  clean-computer proof if WSL is already enabled.
+- **Accepted by the user (2026-12-16).** After FR-119 (W2-R2) joins main, the x64 laptop runs the guided Solver setup from the
+  app (Run all remaining steps) and records the result in `docs/proof/gpu-x64-setup/receipt.md`: the commit, the steps run, the
+  distro made, the time to Ready, and the read-only package check. The coordinator says on this page when FR-119 is on main.
+  The run must not remove or change any distro the GPU work already uses.
