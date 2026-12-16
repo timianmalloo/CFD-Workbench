@@ -29855,6 +29855,103 @@ window.DOCS_INDEX = {
       "sourceSha256": "ed4bd8e52f17c9f65d290ef863838cff31231b066c446f50019c161546940069"
     },
     {
+      "id": "spec-p2p-solver-offload",
+      "path": "docs/specs/p2p-solver-offload.md",
+      "title": "Spec: run solves on my other computers (local-network solver offload)",
+      "type": "spec",
+      "status": "draft",
+      "owner": "@timianmalloo",
+      "phase": "specification: open questions decided by Ruling 339; adversarial gate run",
+      "reviewBy": "2027-06-13",
+      "reviewSuggested": [],
+      "summary": "What it means for a designer to send CFD solves from the laptop they design on to their other Windows laptops on the same home or office network, x64 or ARM64, and get the results back as if they ran locally. Specifies the domain (design computer, helper, pairing, job, result bundle, trust), the stories and falsifiable criteria, the UX flows and the UI intent. Governed by the user's principle: ease of use, and portability between architectures without anyone building or matching builds by hand. Its sixteen open questions are decided by Ruling 339.",
+      "tags": [
+        "spec",
+        "cfd",
+        "openfoam",
+        "offload",
+        "lan",
+        "pairing",
+        "helper",
+        "security",
+        "arm64",
+        "x64",
+        "run-substrate",
+        "portability"
+      ],
+      "links": [
+        {
+          "to": "proposal-p2p-solver-offload",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-application-stack",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0011-analysis-run-storage",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0015-studio-primary-shell-and-durable-envelope",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-cli-solver-e2e",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-solve-sweeps-and-optimization",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "User flows",
+          "mermaid": "flowchart TD\n  s([Helper: app installed from the release]) --> os{Windows 11?}\n  os -->|no| w10([Switch says helping needs Windows 11; not offered])\n  os -->|yes| setup{Solver set up?}\n  setup -->|no| guided[Guided Solver setup runs, no processor choice shown]\n  guided -->|finished| setup\n  guided -->|cannot finish| nosetup([Switch states the reason, for example no WSL or too few cores; not offered])\n  setup -->|yes| sw[Turn on: Let my other computers run solves here]\n  sw --> net{A Private physical adapter?}\n  net -->|Public or Domain only| pub[Switch says why; one action opens the Windows network profile setting] --> net\n  net -->|yes| fw{Firewall rule present and narrow?}\n  fw -->|broader rule found| broad[Switch says a broader rule exists and helping will not listen; Remove it] --> fw\n  fw -->|missing| ask[One elevated step creates the narrow rule, OQ-11]\n  ask -->|denied| fwno[Switch says helping needs that permission; Try again asks again] --> fw\n  ask -->|allowed| ready\n  fw -->|yes| ready[Helper is ready and offering help]\n  ready --> pair[Helper: Pair shows the code and a 2-minute countdown]\n  pair --> d1[Design computer: Computers lists computers offering help, or the person adds one by address]\n  d1 -->|not listed| blocked[Computers says discovery may be blocked; Add by address] --> d2\n  d1 -->|listed| d2[Design computer: Pair, type the code]\n  d2 --> ok{Every committed bit matches and the secret is right?}\n  ok -->|yes| named[Both name the computer that paired and its Computer ID]\n  named --> name[Design computer offers to name the helper; default Helper Computer ID] --> done([Paired; the name is the --on word])\n  ok -->|wrong secret, tries left| d2\n  ok -->|key does not match the code| fake([Refused before the secret is sent; says the computer is not the one showing the code])\n  ok -->|3 wrong or expired| again[Both say pairing ended; start Pair on the helper again] --> pair\n  d2 -->|cannot connect| iso([Computers says these computers cannot reach each other on this network; the app cannot change that])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "User flows",
+          "mermaid": "flowchart TD\n  s([Designer confirms a run with a run target]) --> t{Target}\n  t -->|this| local([Local run as today])\n  t -->|helper or any| c{A compatible computer is free?}\n  c -->|version differs or local build| v[Refused: names both versions and which computer to update] --> s\n  c -->|helper on battery or disk short| bd[Refused: says which, on which helper] --> s\n  c -->|named helper busy or paused| b[Refused: helper is busy or paused; offers Any free computer] --> s\n  c -->|any, this computer is the only free one| here[Runs here, said in one line] --> local\n  c -->|any, none free| q[Waits in the queue; says which computers are busy] --> c\n  c -->|yes| send[Sending the case to helper]\n  send -->|refused by helper| r[Shows the helper's reason and its one action] --> s\n  send --> run[Running on helper: live curves as local]\n  run -->|connection lost| lost[Says connection lost, run continues there; reconnecting] --> run\n  run -->|cancel| cancel[F4]\n  run -->|helper restarted, or owner pressed Stop now| f3[F3]\n  run -->|owner paused helping| p[Says the helper finishes this run and takes no new ones] --> run\n  run -->|owner turned helping off or forgot this computer| off[Says the helper stopped this run; Run again here or elsewhere] --> s\n  run -->|helper lost mains power| pw[Says the helper is on battery] --> run\n  run -->|mesh gate refuses, or solve diverges or does not converge| gate([Recorded as a local run would be, with the same gate and labels, plus where it ran])\n  run --> back[Bringing results back]\n  back -->|network drops| resume[Fetch resumes from its offset] --> back\n  back -->|hash mismatch twice| fail([Run failed closed; nothing harvested; says why])\n  back --> rec[Recorded on this computer with where it ran]\n  rec --> cmp{Processor combination compared?}\n  cmp -->|passed| done([Result shown as any run])\n  cmp -->|not yet| note([Result shown with the Not yet compared note, stored in its record])\n  cmp -->|failed| diff([Result shown with Differs from this computer's results; not used for Any])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "User flows",
+          "mermaid": "flowchart TD\n  s([Run on a helper]) --> e{What happened}\n  e -->|design computer slept or quit| w[On wake or start: reattach from the dispatch journal, also across an app update]\n  w --> catch[Run view catches up and says how far it went] --> cont([Continues as F2])\n  e -->|design computer away more than 24 h| exp[Helper cancelled the job; result files kept] --> said([On return: says the run expired; Run again])\n  e -->|helper restarted after the solve finished| fin[Results are still on the helper] --> fetch([Bringing results back, as F2])\n  e -->|helper restarted or stopped during the solve| hr{Valid checkpoint?}\n  hr -->|yes| choose{Designer chooses}\n  choose -->|Resume on helper| cont\n  choose -->|Run again here| loc([New local run])\n  hr -->|no| again[Says no checkpoint] --> loc\n  again -->|or| other([New run on another computer, as F2])\n  e -->|helper app update pending| up[Update waits for the run, OQ-13] --> cont"
+        },
+        {
+          "kind": "flowchart",
+          "title": "User flows",
+          "mermaid": "flowchart TD\n  s([Designer cancels a run on a helper]) --> reach{Helper reachable?}\n  reach -->|yes| c[Cancel sent; orphan scan clean] --> rec([Recorded Cancelled])\n  reach -->|no| pend[Says the cancel is sent when the helper is back; offers Stop waiting]\n  pend -->|helper comes back| c\n  pend -->|Stop waiting| sw([Recorded Cancelled here; the helper cancels when it is next reached; Run again here])\n  h([Helper owner turns helping off]) --> job{A job running?}\n  job -->|no| off([Stops listening and advertising])\n  job -->|yes| ch{Finish the current run first?}\n  ch -->|yes| fin[Finishes, then off] --> off\n  ch -->|no| can[Cancels the job; design computer is told] --> off\n  f([Either side: Forget, confirmed with its consequence]) --> sess[Open sessions close; jobs of that design computer cancelled and deleted]\n  sess --> tell{Other side reachable?}\n  tell -->|yes| un([Other side removes its pairing too])\n  tell -->|no| warn([Says the other computer still trusts this one until forgotten there])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "User flows",
+          "mermaid": "flowchart TD\n  s([Plan or sweep of N points, target Any free computer]) --> has{Any compared helper paired?}\n  has -->|no| solo([Points run here one after another; one line says no helper is compared yet])\n  has -->|yes| d[Dispatch one point to each free compatible computer whose processor combination is compared]\n  d --> each[Each point runs as F2 with its own record]\n  each -->|a computer frees| d\n  each -->|computer unreachable before accept| next[Point goes to the next free computer] --> d\n  each -->|computer unreachable after accept| wait[Point waits for it as F3; never runs twice] --> each\n  each -->|designer stops the plan| stop[Every running point cancelled as F4] --> end1([Plan stopped; finished points kept])\n  each -->|all points ended| end2([Plan view shows each point and where it ran])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "User flows",
+          "mermaid": "flowchart TD\n  s([First run of the app on a computer]) --> q{Use this computer as a helper?}\n  q -->|later| app([Normal app; Helping stays in settings])\n  q -->|yes| f1[F1 from the start]\n  f1 --> tray[Notification-area icon shows Ready]\n  tray -->|a job arrives| solving[Icon shows Solving for the design computer]\n  solving -->|owner needs the laptop now| stop[Stop now: says the run on it will stop; confirm] --> tray\n  solving -->|Pause helping| paused[Finishes this run, then takes none] --> tray\n  tray -->|Open Helping| panel[Helping: switch, paired computers, Forget, Pair, Pause]\n  tray -->|sign out or switch off| gone([Not helping; starts at sign-in only while the switch is on])"
+        }
+      ],
+      "sourceSha256": "c6fddab8f1fbee7e8fe88ccc45c7e0c10e17069114911a38060286b35f779a58"
+    },
+    {
       "id": "spec-rounded-wing-tips",
       "path": "docs/specs/rounded-wing-tips.md",
       "title": "Rounded Wing Tips — Corner Points, G2 Corner Radii, Round Tip & Optional 3D Tip Cap",
@@ -30504,6 +30601,14 @@ window.DOCS_INDEX = {
       "artifactId": "proposal-p2p-solver-offload"
     },
     {
+      "id": "surface-specs-p2p-solver-offload",
+      "path": "docs/specs/p2p-solver-offload.html",
+      "title": "P2P Solver Offload",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "spec-p2p-solver-offload"
+    },
+    {
       "id": "surface-investigations-perf-budget-sweep-2026-12",
       "path": "docs/investigations/perf-budget-sweep-2026-12.html",
       "title": "Perf Budget Sweep 2026 12",
@@ -30792,5 +30897,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "3aa4f8933132ed6d7ce87d7d4a3a9f0d788f66285acc08fcac79a7ea14a74b4f"
+  "graphSha256": "5c35a5f48d654052ac6048adecee95f77eac9d5ab1293ec33553a0fd06be8c04"
 };

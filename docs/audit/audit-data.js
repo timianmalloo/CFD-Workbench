@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T04:12:10Z",
+  "generated": "2026-12-16T04:35:27Z",
   "audit": [
     {
       "actor": null,
@@ -52583,31 +52583,62 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01M9YGSX44BFX7H18GEYXERAYX",
-      "shortname": "join-t3b-section-admission",
-      "datetime": "2026-12-16T04:12:10Z",
-      "session": "claude-e2e-coordinator",
-      "prompt": "the join of e2e/t3b-section-admission into main",
-      "summary": "T3b joined: 21 XFOIL 6.99 polars (Ncrit 2/4/9, built in WSL Ubuntu-24.04, reproduces SPIKE-ANA-1); section drag admitted Re 5e4 to 1e6 by the section 4 rule (was 2e5); above 1e6 refused (absent XFOIL points); default new wing now ranks; Estimator states the unjudged bending limit and free thickness, a stated limit refused by name (OPT-STRUCTURAL-UNMODELLED); GoalFeasibility reads the polar source's range (Ruling 338 10a/10b); RTIP2-COPY-10 corrected (10c); DESIGN.md COPY-1180 kept T4b's wording recount_seconds=0 (docs_only=False).",
-      "kind": "skill",
-      "skill": "execute-with-coordination",
-      "tool": null,
       "actor": null,
       "artifacts": [],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "Join T3b (FR-091, T3-4; Ruling 338 fixes)",
+      "datetime": "2026-12-16T04:12:10Z",
       "done_when": "conductor-join exits 0 with the full suite, readiness and verify gates green",
-      "tier": "T1",
+      "duration_seconds": 872.0,
       "fan_out": 0,
+      "goal": "Join T3b (FR-091, T3-4; Ruling 338 fixes)",
+      "id": "al-01M9YGSX44BFX7H18GEYXERAYX",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of e2e/t3b-section-admission into main",
+      "session": "claude-e2e-coordinator",
+      "shortname": "join-t3b-section-admission",
       "signals": {
-        "verification_path": true,
+        "acceptance_met": true,
         "verification_executed": true,
-        "acceptance_met": true
+        "verification_path": true
       },
+      "skill": "execute-with-coordination",
       "started_at": "2026-12-16T03:57:38Z",
-      "duration_seconds": 872.0
+      "summary": "T3b joined: 21 XFOIL 6.99 polars (Ncrit 2/4/9, built in WSL Ubuntu-24.04, reproduces SPIKE-ANA-1); section drag admitted Re 5e4 to 1e6 by the section 4 rule (was 2e5); above 1e6 refused (absent XFOIL points); default new wing now ranks; Estimator states the unjudged bending limit and free thickness, a stated limit refused by name (OPT-STRUCTURAL-UNMODELLED); GoalFeasibility reads the polar source's range (Ruling 338 10a/10b); RTIP2-COPY-10 corrected (10c); DESIGN.md COPY-1180 kept T4b's wording recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/specs/p2p-solver-offload.md",
+        "docs/specs/p2p-solver-offload.html"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-16T04:32:27Z",
+      "done_when": "spec committed, gate verdicts recorded, HTML rendered, index derived, check-docs run",
+      "duration_seconds": 680.0,
+      "fan_out": 3,
+      "git": {
+        "branch": "spec/p2p-solver-offload",
+        "pushed": null,
+        "sha": "c3faf6305e1697260585171c898ecad30e9e98de",
+        "short": "c3faf6305"
+      },
+      "goal": "A gated three-layer spec for P2P solver offload, with the Owner's ruling applied",
+      "id": "al-01M9YHZ17V3C66D8MT2QF8B9GB",
+      "kind": "skill",
+      "outcome": "partial",
+      "prompt": "/specify the file:///D:/Projects/CFD-Workbench/docs/proposals/p2p-solver-offload.html\nanswers to your questions: have the owner choose the defaults it would have recommended if grilling me\nhere is the principle: ease of use, portability between architectures without worrying about builds",
+      "session": "s1-spec-p2p-offload",
+      "shortname": "specify-p2p-solver-offload",
+      "skill": "specify",
+      "started_at": "2026-12-16T04:21:07Z",
+      "summary": "Three-layer spec docs/specs/p2p-solver-offload.md (+ HTML view) for sending CFD solves from a design computer to paired helper laptops on the LAN, x64 and ARM64, under the user's principle (ease of use; portability without builds). Solve Placement domain model, US-1..US-14 with Gherkin, ISO 25010, proof levels U/L/R and clocks, six Mermaid flows, Part C archetype F2 (Computers, Helping) + H3 with H1 deltas. Stage 0 finding: guided setup imports cfdw-openfoam2512 with amd64-only pins while runs look for cfdw-openfoam2512-arm64 (being fixed by T6, W2). OQ-1..OQ-16 decided by Ruling 339. Gate: security (6 hard vetoes), test architect (3), UX researcher (5) all BLOCK first, all cleared on re-check; pass with conditions; binding transfer: protected install folder before release beyond developers. docs-graph derive and check-docs stop at SURFACE_LIMIT_EXCEEDED (101/100 HTML surfaces, this spec's view is the 101st); no view retired, coordinator decides.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
     }
   ],
   "changes": [
