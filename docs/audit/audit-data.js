@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T11:03:05Z",
+  "generated": "2026-12-16T11:37:12Z",
   "audit": [
     {
       "actor": null,
@@ -52911,6 +52911,36 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-16T10:48:37Z",
       "duration_seconds": 868.0
+    },
+    {
+      "id": "al-01M9ZA8S3Y2C09P5SP9J2Z1FR5",
+      "shortname": "FR-110 one changed XFOIL deck",
+      "datetime": "2026-12-16T11:37:12Z",
+      "session": "w2f-xfoil-deck",
+      "prompt": "W2-F executor brief (FR-110): find why XFOIL leaves points absent at Re 1.5e6 and 2e6, commit one deck change with its reason before any run, CFD lens reads it, rerun 27 polars and SPIKE-ANA-1's six, apply the unchanged section 4 rule.",
+      "summary": "Cause read from R6 logs: five stalled points froze by iteration 11 with the Ctau change at the transition station not kept; forces equal the converged mirror points. One deck change (fresh boundary layer per alpha) committed 15921699 before any run; CFD lens GO WITH CONDITIONS recorded as R7a (3a71f274). One rerun (ccd81c44): paired check against R6 passes at 345 points (one printed digit), symmetry passes, the six match SPIKE-ANA-1; Re 1.5e6 Ncrit 9 alpha -1/+1 and 2e6 Ncrit 2 alpha 0 still absent (frozen), so ReynoldsMax stays 1e6 and the 2D OpenFOAM runs decide in Wave 2; starting-state hypothesis refuted for those points. Tests moved to paired bounds and R6/R7 folders, seen red (97f91e2b). Analysis harness 478/0/9.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/fr091-section-range/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "FR-110: one changed XFOIL deck, committed with its reason and read by the CFD lens before its run, judged by the unchanged section 4 rule",
+      "done_when": "The deck change and reason are committed before the run, the 33 polars are rerun once, the lens's conditions and the section 4 rule are applied and recorded in README R7, and the range is raised only if the rule admits",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T11:08:26Z",
+      "duration_seconds": 1726.0,
+      "git": {
+        "sha": "97f91e2b3e968e112eb56744409271a3508c984b",
+        "short": "97f91e2b3",
+        "branch": "w2/f-xfoil-deck",
+        "pushed": null
+      }
     }
   ],
   "changes": [

@@ -17,6 +17,8 @@ summary: >-
   Above 1e6 no 2D reference exists here, so that range stays refused and a run is specified for T5. The maximum lift is NACA
   Report 586, Table I, for NACA 0012 only, with SAND80-2114 as the second tunnel. R6 (Ruling 334): 21 XFOIL 6.99 polars at Ncrit
   2, 4 and 9, run in WSL Ubuntu-24.04, admit Re 5e4 to 2e5 at every point; Re 1.5e6 has absent points, so the upper limit stays 1e6.
+  R7 (FR-110): the one changed deck (a fresh boundary layer per alpha) agrees with R6 to one printed digit at 345 points, but
+  Re 1.5e6 (Ncrit 9, alpha -1 and +1) is still absent, so the upper limit stays 1e6 and the 2D OpenFOAM runs decide.
 ---
 
 # FR-091 and FR-092: reference, source and tolerance
@@ -354,3 +356,189 @@ strips are below the maximum-lift source's Re 1.13e5 (`OPT-STALL-UNSOURCED`, sec
 `wsl -d Ubuntu-24.04 -- sh docs/proof/fr091-section-range/xfoil/build.sh`, then
 `wsl -d Ubuntu-24.04 -- python3 docs/proof/fr091-section-range/xfoil/run_xfoil.py` (it rewrites `xfoil-polars/` and the decks; a
 clean `git diff` is the reproduction), then the Analysis harness for the comparison.
+R6's script is at ff9aba5b. R7 changes the deck, so the script now writes R7's decks and polars to their own folders
+(`xfoil/r7/`, `xfoil-polars-r7/`) and reproduces R7; R6's decks and polars stay as committed.
+
+### R7. FR-110: why five points are absent, and the one changed deck (written and committed before its run)
+
+Ruling 338 item 8 and Ruling 347 item 3 authorise one changed XFOIL deck, committed with its reason before any run, read by the
+CFD lens before the run. Its value is discipline about not fitting. So this section is written from R6's own logs and XFOIL's
+source only. No XFOIL was run to choose the change. Nothing below "Result" in this section is written before the run.
+
+**The evidence.** R6's raw logs (`.tmp-cfd/xfoil/run-*.log` in T3b's tree, the run behind ff9aba5b), read per point. The five
+absent points are 5 of 351. Each one has the same signature:
+
+| Polar | Alpha | Final rms (unchanged from iteration) | Largest change | Its transition (x/c, station) | The mirror point (same section, -alpha) |
+|---|---|---|---|---|---|
+| Re 1.5e6, Ncrit 9 | 0 | 3.268e-3 (10) | Ctau, side 1, station 57 | side 1 0.6211 (57); side 2 0.6218 (58) | itself: the state is not symmetric |
+| Re 1.5e6, Ncrit 9 | +1 | 3.442e-3 (10) | Ctau, side 2, station 62 | side 2 0.7208 (62) | -1 converged: 0.7215 (63); CL 0.1096 and -0.1096, CD 0.00530 both |
+| Re 2e6, Ncrit 2 | -1 | 7.473e-4 (9) | Ctau, side 2, station 32 | side 2 0.1966 (32) | +1 converged: 0.1967 (33); CL -0.1114 and 0.1114, CD 0.00776 both |
+| Re 2e6, Ncrit 2 | 0 | 1.385e-3 (11) | Ctau, side 1, station 36 | side 1 0.2686 (36); side 2 0.2679 (36) | itself: the state is not symmetric |
+| Re 2e6, Ncrit 4 | +5 | 1.513e-3 (11) | Ctau, side 2, station 61 | side 2 0.8046 (61) | -5 converged: 0.8049 (62); CL 0.5514 and -0.5513, CD 0.00814 both |
+
+- **Not the iteration cap (observed).** At each absent point the rms, its largest change, CL, CD and the transition point are
+  identical, to the printed digits, from iteration 9 to 11 to the last, 205 (`ASEQ` runs `ITER` + 5, `xoper.f:679`). More
+  iterations change nothing. Every converged point of the 27 polars needed at most 19 iterations. XFOIL's convergence test is
+  rms < 1e-4 (`xoper.f`, `EPS1`), fixed in the source, not in the deck.
+- **Not the forces (observed).** At the three off-zero points the frozen CL and CD equal the converged mirror point's, to the
+  printed digits. The section is symmetric, so the mirror is the same problem. The forces are settled; the iteration does not
+  meet its test.
+- **Transition (observed).** The largest change is always the shear-stress variable (Ctau) at the first turbulent station, on
+  the side where the stuck transition is. At the three off-zero points the stuck transition lies 0.0001 c to 0.0007 c from the
+  converged mirror's, one boundary-layer station upstream of it. At alpha 0 the stuck state is not symmetric (the two sides
+  differ by 0.0007 c), though the problem is.
+- **Why the change does not stay (Inferred from the source, not instrumented).** At the start of every Newton iteration
+  `SETBL` re-marches the boundary layer with `MRCHDU` (`xbl.f:93`), which stores Ctau again at every station
+  (`xbl.f:1157-1158`). A Newton change to Ctau at the transition station that this march does not keep is lost, so the same
+  change is asked for every iteration. No MRCHDU or TRCHEK2 failure message is printed at these points.
+- **It depends on where the iteration starts (observed).** The mirror points, the same discrete problem on the same panels
+  (assume: XFOIL's `PANE` panels the symmetric NACA 0012 symmetrically; the logs agree: transition at x/c 0.5196 is station 52
+  on either side; if false, the mirror is a near-twin, not a twin), converged from their own starting state in 3 of 3. Two of
+  the five stalls began from the state of a stalled neighbour (Re 1.5e6 Ncrit 9 alpha +1 after alpha 0; Re 2e6 Ncrit 2 alpha 0
+  after alpha -1). R6's deck continues every alpha from the previous one (`ASEQ`).
+- **A fresh start converges in this range (observed).** Each polar's first alpha (-6, the largest) is solved from a freshly
+  initialised boundary layer (one "Initializing BL" per log). It converged in 27 of 27 polars, in 5 to 18 iterations, from Re
+  5e4 to 3e6 at Ncrit 2, 4 and 9.
+- **Panelling.** The stuck transition sits at a station boundary, so the panels are involved, but refining or moving them moves
+  the boundaries; it does not remove them, and it changes the discretisation of every polar. Not chosen.
+
+**The one change.** Each alpha is solved from a freshly initialised boundary layer: `INIT` before every `ALFA` after the first,
+instead of `ASEQ -6 6 1`. Everything else is R6's deck: built-in NACA 0012, `PANE` (160 nodes), Mach 0, Ncrit, `ITER 200`, alpha
+-6 to 6 by 1, the same Re values, the same binary (`build.sh`, SHA-256 `a8753b94...`). One side effect, stated: `ALFA` runs
+`ITER` iterations (200) where `ASEQ` ran 205; immaterial, since converged points need at most 19 and stalls froze by 11. XFOIL's own guide names INIT as the way to
+start a point without carrying a solution from another ("force a re-initialization of the boundary layers with the INIT command",
+`xfoil_doc.txt`). The script checks that the deck did what it says: 13 initialisations per polar, and no INIT that toggled the
+flag the wrong way.
+
+**Why this one.** It removes the one input the evidence ties to the stall: the starting state. No point starts from a stalled
+neighbour; alpha 0 starts from a symmetric boundary layer, where the stuck states seen were not symmetric; and every point starts
+the way 27 of 27 first points converged.
+
+**Not chosen, and why.**
+- More iterations: refuted above (frozen from iteration 9 to 11).
+- `VACC 0` (exact Newton matrix): XFOIL's guide says it does not change a converged solution and matters below Re 1e5; the stall
+  is a lost update, not a slow one (Inferred).
+- A sequence from 0 outward: it keeps continuation, so Re 2e6 Ncrit 4 alpha +5 still starts from the same converged +4 state,
+  and its mirror would be reached the same way (expected: the same stall, twice).
+- A finer alpha step: it keeps the carried state, and adds rows the comparison does not use.
+- More or other panels: see above.
+
+**What is expected, and what is not claimed.** That the five points converge is **Inferred**, not known: the stuck state may be
+reachable from a fresh start too. A fresh start may also fail where continuation converged.
+
+**What decides, fixed now.**
+1. All 27 polars and SPIKE-ANA-1's six are rerun with this deck, once, one XFOIL process at a time.
+2. The six (Re 2e5 and 1e6, Ncrit 2, 4, 9) must have all 13 points and be within the section 4 tolerance of
+   `docs/proof/spike-ana-1/data` at every point (Ruling 338 item 8). If not, the changed deck is not used and nothing is admitted.
+3. The section 4 rule, unchanged, applied to the 27 rerun polars as in R6: from 1e6 upward, each Re where every point passes at
+   Ncrit 2, 4 and 9, in an unbroken run. An absent point refuses its Re.
+4. Below 1e6 this change decides nothing: Ruling 338 item 8 says the admission of 5e4 to 1e6 stands. If the changed deck loses a
+   point at or below 1e6 that R6 had, it is reported here, and the lower limit is not changed by this track.
+5. If 1.5e6 is not admitted, the upper limit stays 1e6 and the 2D OpenFOAM runs decide in Wave 2 (FR-110). No third deck, and
+   no further change to this one.
+
+#### R7a. The CFD lens's reading, and its conditions (committed before the run)
+
+The CFD lens read 15921699 through the coordinator: **go, with conditions**. Its reading: it is one deck change, and 200 instead
+of 205 iterations follows from dropping `ASEQ`. The cause above is a reasoned hypothesis, rightly labelled Inferred. Three of
+the five stuck points started from converged neighbours, so **transition hopping between two stations fits the evidence at
+least as well**. The 27 of 27 fresh starts are all at -6 degrees. A cold start converging to a wrong branch is a small risk
+above 1e6 and a real one below about 1.5e5 (laminar separation bubbles). The lens did not open the XFOIL source lines or the
+raw-log table above; they stay Inferred where cited.
+
+The conditions, which add to "What decides" above and override it where they differ:
+
+1. **Paired check against R6 (the check that detects bias).** At every (Re, Ncrit, alpha) where both decks converge (R6's
+   346 points of the 27 polars and the 78 of the six), inclusive: |dCL| <= 1e-4, |dCD| <= 1e-5, |dCM| <= 1e-4, and
+   |dXtr| <= 1e-3 c on each side. One exceedance at any Re, below 1e6 included, and the changed deck is not used above 1e6.
+   No reinterpretation afterwards.
+2. **Symmetry, on every polar of the changed deck.** |CL(a) + CL(-a)| <= 1e-4, |CD(a) - CD(-a)| <= 1e-5, |Top_Xtr(a) -
+   Bot_Xtr(-a)| <= 1e-3 c; at alpha 0, |CL| <= 1e-4, |CM| <= 1e-4 and |Top_Xtr - Bot_Xtr| <= 1e-3 c. A failure refuses that
+   Re. This is the only check on the five new points that does not lean on the old deck.
+3. **Item 2 above stays** (the six within the section 4 tolerance of SPIKE-ANA-1), because Ruling 338 names it. It is too
+   loose to detect bias; condition 1 is the check that does.
+4. **The test.** `NeuralFoil_Fr091_XfoilBuildReproducesSpikeAna1` moves to condition 1's bounds, not the section 4 tolerance
+   (about a thousand times looser). The binary hash stays pinned (`run_xfoil.py` refuses another binary), and the check is
+   renamed for what it claims: this build and this deck.
+5. **Polar folders.** R7's polars go to `xfoil-polars-r7/` and its decks to `xfoil/r7/`; R6's `xfoil-polars/` and decks are
+   not overwritten. The admission check reads R6's polars up to 1e6 and R7's above 1e6, each labelled with its commit. So
+   item 4 above holds by construction: a point lost below 1e6 cannot move `ReynoldsMin`.
+6. **Iterations.** `xfoil-polars-r7/iterations.tsv` records, per alpha, the iterations, converged or not, the rms at
+   iteration 20 and at the last. Each absent point is classed as frozen (rms unchanged from iteration 20 on) or still
+   falling at 200. A point still falling stays refused, and `ITER` is not changed.
+7. **When the run counts.** If the script's boundary-layer initialisation guard stops the run, or a polar is absent, the
+   deck has failed and is not fixed. Only an infrastructure crash allows a repeat, with the decks and the hash unchanged.
+8. **Labels.** Agreement is "within DR-ANA-1 of XFOIL 6.99", NeuralFoil's own training reference. It is not validation, and
+   no E ± U_V is stated.
+
+Order of judgement, fixed now: condition 7 (the run counts), then item 2 and condition 1 (the deck is usable above 1e6),
+then condition 2 per Re, then the section 4 rule from 1e6 upward on R7's polars, then condition 6 for any absent point.
+
+#### R7b. Result (2026-12-16, after 15921699 and 3a71f274)
+
+**Result first: Re 1.5e6 is still not admitted, so the upper limit stays 1e6.** FR-110's other outcome holds: the 2D OpenFOAM
+runs decide in Wave 2. There is no third deck. The deck change is right about the forces, but the cause it was chosen for is refuted
+for the points that matter.
+
+**The run (condition 7: it counts).** One run, in WSL Ubuntu-24.04, one XFOIL process at a time, with the binary rebuilt by
+`build.sh` from the pinned tarball: SHA-256 `a8753b948992d46d37cde3afa77a423bf4f7904fe2dea882d522f456e9cf5f7c`, R6's. The script
+refuses any other binary. All 33 polars were written. The initialisation guard passed on all of them (13 initialisations
+each). Decks: `xfoil/r7/`. Polars and `iterations.tsv`: `xfoil-polars-r7/` (ccd81c44).
+
+**Item 2 and condition 1 (is the deck biased?).** SPIKE-ANA-1's six have all 78 points. They are within the paired bounds of
+SPIKE-ANA-1's data at every point, and so within the section 4 tolerance too (`NeuralFoil_Fr110_XfoilBuildAndR7DeckMatchSpikeAna1`).
+Across all 33 polars, R6 and R7 both converged at **345 points** (351 rows, less R6's five absent points and the one R7 lost; the
+six are among the 27, so the "346 plus 78" in R7a counts them twice). The largest differences are |dCL| 0.0001, |dCD| 0.00001,
+|dCM| 0 and |dXtr| 0.0001 c: one printed digit at most. **Condition 1 passes** (`xfoil/judge_r7.py`, `R7-JUDGE pass 0`).
+
+**Condition 2 (symmetry).** It passes on every pair that has both points. Not judged, because a point is absent: Re 1.5e6
+Ncrit 9 at alpha ±1, and Re 2e6 Ncrit 2 at alpha 0.
+
+**The absent points, R6 and R7.**
+
+| Polar | R6 (continued sequence) | R7 (fresh start per alpha) | R7 iterations, rms at 20 and at 200 | Condition 6 |
+|---|---|---|---|---|
+| Re 1.5e6, Ncrit 9 | alpha 0, +1 | alpha -1, +1 | 200; 3.442e-3 and 3.442e-3, both | frozen |
+| Re 2e6, Ncrit 2 | alpha -1, 0 | alpha 0 | 200; 1.624e-3 and 1.624e-3 | frozen |
+| Re 2e6, Ncrit 4 | alpha +5 | none | | |
+
+All three R7 stalls are frozen from iteration 20 on, not still falling, so `ITER` stays as it was. The most iterations a
+converged R7 point needed was 21.
+
+**What this says about the cause.** At Re 1.5e6 Ncrit 9, alpha -1 and +1 now both stall from a fresh start. They stall in the
+same state R6 reached at +1 (rms 3.442e-3, transition at x/c 0.7208, station 62, Ctau the largest change), mirrored on the two
+sides. Re 2e6 Ncrit 2 alpha 0 stalls in a symmetric state (transition at x/c 0.2677 on both sides, station 36). So for these three
+points the starting state is **not** the cause: R7's hypothesis is refuted there. The lens's reading fits: the stall belongs to
+the discrete problem when transition falls near a boundary-layer station. That is still Inferred; it was not instrumented. The
+fresh starts did close three of R6's five absent points (1.5e6 Ncrit 9 alpha 0, 2e6 Ncrit 2 alpha -1, 2e6 Ncrit 4 alpha +5), and at
+every converged point the forces agree with R6's to one printed digit.
+
+**The section 4 rule, unchanged, from 1e6 upward, on R7's polars** (`NeuralFoil_Fr091_AdmittedRangeIsTheSection4Rule_Ncrit249`,
+lines `FR091-ADMISSION`; below 1e6 it reads R6's polars, condition 5).
+
+| Re | Ncrit 2 | Ncrit 4 | Ncrit 9 | Worst dCl | Worst d ln Cd | Admitted |
+|---|---|---|---|---|---|---|
+| 1.5e6 | 13 of 13 | 13 of 13 | 11 of 13: no XFOIL point at alpha -1 and +1 | -0.0020 (Ncrit 9) | +0.0116 (Ncrit 4) | **no** |
+| 2e6 | 12 of 13: no point at alpha 0 | 13 of 13 | 13 of 13 | -0.0013 (Ncrit 9) | +0.0122 (Ncrit 4) | no (and after 1.5e6) |
+| 3e6 | 13 of 13 | 13 of 13 | 13 of 13 | -0.0014 (Ncrit 4) | +0.0118 (Ncrit 4) | no (after 1.5e6) |
+
+Every compared point that exists is within DR-ANA-1 of XFOIL 6.99, as in R6. The only failures are absent reference points. The
+run breaks at 1.5e6, so `NeuralFoilPolarSource.ReynoldsMax` stays 1,000,000. `ReynoldsMin` stays 50,000, read from R6's polars as
+before. No product code or copy changed.
+
+**Labels (condition 8).** "Within DR-ANA-1 of XFOIL 6.99" means within NeuralFoil's own training reference. It is not validation,
+and no E ± U_V is stated.
+
+**The checks, and how each was seen red.**
+- `NeuralFoil_Fr091_XfoilBuildReproducesSpikeAna1` is now `NeuralFoil_Fr110_XfoilBuildAndR7DeckMatchSpikeAna1` (condition 4). It
+  compares R7's six with SPIKE-ANA-1 at the paired bounds. Seen red: with one CL in R7's Re 2e5 Ncrit 2 polar moved by 0.0002, it
+  failed "Re 200000, Ncrit 2, alpha 2: dCL +0.00020". The section 4 tolerance would have passed that.
+- `NeuralFoil_Fr091_AdmittedRangeIsTheSection4Rule_Ncrit249` reads R6's polars up to 1e6 and R7's above, each labelled with its
+  commit. Seen red: with R7's Re 1.5e6 Ncrit 9 polar held back, it failed "the R7 XFOIL polar at Re 1500000, Ncrit 9 is not
+  committed".
+
+**Reproduce.** From the repo root: `wsl -d Ubuntu-24.04 -- sh docs/proof/fr091-section-range/xfoil/build.sh`, then
+`wsl -d Ubuntu-24.04 -- python3 docs/proof/fr091-section-range/xfoil/run_xfoil.py` (it rewrites `xfoil/r7/` and
+`xfoil-polars-r7/`; a clean `git diff` would be the reproduction; R7 was run once, as condition 7 requires, so that second run
+has not been made), then `py -3 docs/proof/fr091-section-range/xfoil/judge_r7.py`, then
+the Analysis harness.
