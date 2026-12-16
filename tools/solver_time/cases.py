@@ -6,6 +6,7 @@ from .machine import CONTROL, ROUTES, SIZES
 
 RE = 998.2 * 8e-6 / 0.000798
 LIMIT = 5000
+TRACE_STEPS = 8
 CONTROL_SHA = "f3debe8b5541fb400b0719976f591781a2faa21f96ea7ae0dccca97e4a6ef854"
 
 
@@ -101,6 +102,7 @@ def foam(root, route, mesh, diagnostic):
     product_home(root)
     poly_mesh(root, *mesh)
     native = route == "foam-cpu"
+    end = TRACE_STEPS if diagnostic else LIMIT
     solver = "solver GAMG; smoother GaussSeidel;" if native else pressure(route == "foam-gpu", diagnostic)
     plugin = "" if native else 'libs ("libpetscFoam.so");'
     foam_object(root / "constant/transportProperties", f"transportModel Newtonian; nu {1 / RE:.16g};")
@@ -118,8 +120,8 @@ boundaryField {{
 }}""", kind)
     foam_object(root / "system/controlDict", f"""application simpleFoam;
 {plugin}
-startFrom startTime; startTime 0; stopAt endTime; endTime {LIMIT}; deltaT 1;
-writeControl timeStep; writeInterval {LIMIT}; writePrecision 12; writeFormat binary;
+startFrom startTime; startTime 0; stopAt endTime; endTime {end}; deltaT 1;
+writeControl timeStep; writeInterval {end}; writePrecision 12; writeFormat binary;
 runTimeModifiable false;
 functions {{
     coefficients {{
@@ -151,7 +153,7 @@ SIMPLE {{
 relaxationFactors {{ equations {{ U 0.7; }} fields {{ p 1; }} }}""")
 
 
-def su2(root, route, mesh):
+def su2(root, route, mesh, diagnostic):
     n, points, quads = mesh
     (root / "home").mkdir()
     with (root / "case.su2").open("w", encoding="ascii", newline="\n") as f:
@@ -167,6 +169,7 @@ def su2(root, route, mesh):
             for i in range(n):
                 f.write(f"3 {start+i} {start+(i+1)%n}\n")
     cuda = "ENABLE_CUDA= YES" if route == "su2-gpu" else ""
+    end = TRACE_STEPS if diagnostic else LIMIT
     write(root / "case.cfg", f"""SOLVER= INC_NAVIER_STOKES
 KIND_TURB_MODEL= NONE
 MATH_PROBLEM= DIRECT
@@ -185,7 +188,7 @@ MARKER_PLOTTING= ( cylinder )
 NUM_METHOD_GRAD= GREEN_GAUSS
 CFL_NUMBER= 100.0
 CFL_ADAPT= NO
-ITER= {LIMIT}
+ITER= {end}
 MGLEVEL= 0
 CONV_NUM_METHOD_FLOW= FDS
 MUSCL_FLOW= YES
@@ -202,7 +205,7 @@ TABULAR_FORMAT= CSV
 CONV_FILENAME= history
 HISTORY_OUTPUT= (ITER, RMS_RES, AERO_COEFF, LINSOL)
 SCREEN_OUTPUT= (INNER_ITER, RMS_PRESSURE, RMS_VELOCITY-X, RMS_VELOCITY-Y, LIFT, DRAG, LINSOL_ITER)
-OUTPUT_WRT_FREQ= {LIMIT}
+OUTPUT_WRT_FREQ= {end}
 OUTPUT_FILES= (RESTART)
 """)
 
@@ -215,4 +218,4 @@ def emit(root, route, cells, diagnostic=False):
     if route.startswith("foam-"):
         foam(root, route, mesh, diagnostic)
     else:
-        su2(root, route, mesh)
+        su2(root, route, mesh, diagnostic)

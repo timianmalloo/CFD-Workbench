@@ -9,6 +9,9 @@ from . import campaign, machine
 
 
 def main():
+    if os.name == "nt":
+        from .windows import forward
+        return forward()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("probe", "pilot", "calibrate"))
     parser.add_argument("--out", type=Path, help="New Linux directory for cases and JSON. Probe takes a new JSON file.")

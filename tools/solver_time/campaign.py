@@ -5,7 +5,7 @@ import signal
 import time
 from datetime import datetime, timezone
 
-from . import machine, runner
+from . import cases, machine, runner
 
 
 def stamp():
@@ -53,9 +53,23 @@ def measure(root, device, sizes, routes, pilot):
                         attempts=[])
             series[route] = item
             packet["series"].append(item)
-        # Round 0 establishes the reference and device witnesses. Rotate subsequent starts.
+        # Bind the separate device diagnostic to this build and grid, never its elapsed time.
         reference = None
         witnessed = set()
+        for route in routes:
+            if not route.endswith("-gpu"):
+                continue
+            key = f"{cells}-trace-{route}"
+            print(stamp(), "trace", key, flush=True)
+            proof = dict(route=route, cells=cells, build=device["builds"][route], steps=cases.TRACE_STEPS)
+            try:
+                proof["matrixKernels"] = runner.device_check(root / key, route, cells)
+                witnessed.add(route)
+            except (ValueError, OSError, TimeoutError) as error:
+                proof["failure"] = type(error).__name__
+                print(key, "unverified", type(error).__name__, flush=True)
+            publish(root / (key + ".json"), proof)
+        # Round 0 establishes the reference. Rotate subsequent starts.
         for number in range(1 if pilot else 6):
             if not stable(device, machine.probe(), routes):
                 raise RuntimeError("Environment changed before round")
@@ -75,7 +89,6 @@ def measure(root, device, sizes, routes, pilot):
                 if number == 0 and attempt["status"] == "pass":
                     if route == "foam-cpu":
                         reference = evidence
-                    witnessed.add(route)
                 series[route]["attempts"].append(attempt)
                 fact = dict(started=started, finished=stamp(), cells=cells, route=route,
                             powerBefore=before, powerAfter=after,
@@ -96,7 +109,7 @@ def run(folder, lock, sizes, routes, pilot):
 
     if not hasattr(os, "pidfd_open"):
         raise RuntimeError("Use Python 3.11+ in a current Linux WSL2 guest")
-    if not os.environ.get("WSL_DISTRO_NAME", "").startswith("cfdw-openfoam2512"):
+    if os.environ.get("WSL_DISTRO_NAME") not in machine.DISTROS:
         raise RuntimeError("Use the dedicated cfdw-openfoam2512 WSL distribution")
     if not folder.is_absolute() or not all(c.isalnum() or c in "/-._" for c in str(folder)):
         raise ValueError("Use an absolute Linux output directory without spaces or shell syntax")

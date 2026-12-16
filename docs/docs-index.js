@@ -7389,7 +7389,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7af9f3f2b43bffbeba969eca8446cb045ef81ecd9b05b2b1e3b495cbd4ff9bb6"
+      "sourceSha256": "5b0b3d29423d35bb65279022917320947486dde3db7c9fc772f1560138791407"
     },
     {
       "id": "domain-experts",
@@ -9212,7 +9212,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ccac9506a0313e76944082ab83a650190378dea2859d38150095b42619ff2126"
+      "sourceSha256": "5524325315bf3b72de5df7d7215faeef9ebd29e0803ec04c2ca17337d889cff2"
     },
     {
       "id": "proof-gpu-solver-time-seams",
@@ -31505,5 +31505,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "49320758786d81c111a03ab27c53862b0fb405cc0a12d347c1c34cf94a9a9799"
+  "graphSha256": "5ceb91b82c08ac75d15bacf404082e77194d67542921ce852c797952ff67f39a"
 };

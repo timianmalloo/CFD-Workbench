@@ -1,5 +1,6 @@
 """Fast ring (stdlib unittest, target <2 s). Live WSL trials are separate qualification runs."""
 import json
+import io
 import math
 import sys
 import tempfile
@@ -15,6 +16,19 @@ def history(count=32):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_windows_observer_never_forgets_a_power_change(self):
+        from tools.solver_time.windows import PowerMonitor
+        for changed in ("battery-first", "ac-other", "unknown"):
+            with patch("tools.solver_time.windows.read_power", side_effect=["ac-first", changed, "ac-first"]):
+                monitor = PowerMonitor()
+                self.assertNotEqual("ac-first", monitor.sample())
+                self.assertNotEqual("ac-first", monitor.sample())
+
+    def test_power_pipe_fails_closed_on_eof(self):
+        with patch.dict("os.environ", {"CFDW_POWER_PIPE": "1"}), \
+             patch("sys.stdin", io.StringIO("")), patch("sys.stdout", io.StringIO()):
+            self.assertEqual("unknown", machine.power())
+
     def test_terminal_window_and_residuals_are_joint(self):
         self.assertAlmostEqual(2.9, metrics.assess(history(), "foam-cpu")["cd"])
         for column, value in [(0, 2), (1, 3.2), (1, -1.), (1, math.nan), (2, .12),
@@ -120,6 +134,49 @@ class EvidenceTests(unittest.TestCase):
                     self.assertIn("NELEM= 2048", mesh)
                     self.assertIn("NPOIN= 2112", mesh)
                     self.assertEqual("ENABLE_CUDA= YES" in (path / "case.cfg").read_text(), route == "su2-gpu")
+
+    def test_device_proof_is_short_and_never_a_timed_case(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for route in ("foam-gpu", "su2-gpu"):
+                diag, clean = (Path(tmp) / (route + s) for s in ("-diag", "-clean"))
+                cases.emit(diag, route, 2048, True)
+                cases.emit(clean, route, 2048)
+                field, marker, mesh = (("system/controlDict", "endTime ", "constant/polyMesh/points")
+                                       if route == "foam-gpu" else ("case.cfg", "ITER= ", "case.su2"))
+                self.assertIn(marker + "8", (diag / field).read_text())
+                self.assertIn(marker + str(cases.LIMIT), (clean / field).read_text())
+                self.assertEqual((diag / mesh).read_bytes(), (clean / mesh).read_bytes())
+
+    def test_petsc_cpu_and_device_use_are_observed_each_time(self):
+        body = "GPU %F: percent flops on GPU in this event\n"
+        body += "MatMult 10 " + "1 " * 24 + "100\nKSPSolve 8 " + "1 " * 24 + "100\n"
+        self.assertEqual(100, metrics.petsc_percent(body, "foam-gpu"))
+        self.assertEqual(0, metrics.petsc_percent(body.replace("100", "0"), "foam-petsc-cpu"))
+        for poisoned in (body.replace("100", "0"), body.replace("KSPSolve", "Other"),
+                         body.replace("MatMult 10", "MatMult 0"), body.replace("GPU %F:", "")):
+            with self.assertRaises(ValueError):
+                metrics.petsc_percent(poisoned, "foam-gpu")
+
+    def test_failed_profile_closes_only_the_owned_session(self):
+        with patch.object(runner, "execute", side_effect=TimeoutError), \
+                patch.object(runner, "close_profile") as close:
+            with self.assertRaises(TimeoutError):
+                runner.profile(["a"], Path("fixture"), {})
+        close.assert_called_once()
+        self.assertRegex(close.call_args.args[0], "^cfdw[a-f0-9]{32}$")
+
+    def test_power_identity_change_aborts_without_a_final_packet(self):
+        from tools.solver_time import campaign
+        device = {"power": "ac-first", "freeRamMiB": 3000, "gpu": None, "builds": {"foam-cpu": "f"*64}}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(machine, "probe", return_value=device), \
+                patch.object(machine, "power", side_effect=["ac-first", "battery-first"]), \
+                patch.object(runner, "attempt", return_value=({"round":0, "status":"pass", "wallMs":1}, {})):
+            with self.assertRaises(RuntimeError):
+                campaign.measure(Path(tmp), device, [2048], ["foam-cpu"], False)
+            fact = json.loads((Path(tmp) / "2048-0-foam-cpu.json").read_text())
+            self.assertEqual("interrupted", fact["attempt"]["status"])
+            self.assertEqual("battery-first", fact["powerAfter"])
+            self.assertFalse((Path(tmp) / "campaign.json").exists())
 
     def test_absent_gpu_and_understated_resources(self):
         with patch.object(machine, "gpu_info", return_value=None), \

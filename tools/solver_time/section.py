@@ -90,6 +90,7 @@ TABULAR_FORMAT= CSV
 CONV_FILENAME= history
 HISTORY_OUTPUT= (ITER, RMS_RES, AERO_COEFF, LINSOL)
 VOLUME_OUTPUT= (COORDINATES, SOLUTION, PRIMITIVE)
+WRT_RESTART_COMPACT= NO
 SURFACE_FILENAME= surface
 OUTPUT_WRT_FREQ= {STEPS}
 OUTPUT_FILES= (SURFACE_CSV, RESTART)
@@ -115,7 +116,7 @@ def observe(root, name):
     usage = {}
     foam = name == "foam-sa"
     transition = name == "su2-sst-lm"
-    env = runner.environment(root, "foam-cpu" if foam else "su2-cpu", False)
+    env = runner.environment(root, "foam-cpu" if foam else "su2-cpu")
     if foam:
         openfoam_case(root)
         mesh_log = runner.execute(runner.foam_command(root, "checkMesh"), root, env, "checkMesh")
@@ -171,7 +172,7 @@ def main():
     parser.add_argument("--lease-dir", type=Path, default=Path(os.getenv("CFDW_LEASE_DIR", ".tmp-cfd")))
     args = parser.parse_args()
     root = args.out
-    if not os.environ.get("WSL_DISTRO_NAME", "").startswith("cfdw-openfoam2512") or not root.is_absolute():
+    if os.environ.get("WSL_DISTRO_NAME") not in machine.DISTROS or not root.is_absolute():
         parser.error("Use the dedicated solver guest and a fresh absolute Linux directory")
     if not all(c.isalnum() or c in "/-._" for c in str(root)) or str(root.resolve()).startswith("/mnt/"):
         parser.error("Use a simple path on Linux storage")

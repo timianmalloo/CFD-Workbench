@@ -8,6 +8,8 @@ import sys
 import time
 from pathlib import Path
 
+from .windows import DISTROS, REQUEST
+
 ROUTES = ("foam-cpu", "foam-petsc-cpu", "foam-gpu", "su2-cpu", "su2-gpu")
 SIZES = (2048, 8192, 32768)
 FLOOR = 2048
@@ -58,6 +60,10 @@ def ac_state():
 
 
 def power():
+    if os.environ.get("CFDW_POWER_PIPE") == "1":
+        print(REQUEST, flush=True)
+        response = sys.stdin.readline(100).strip()
+        return response if re.fullmatch(r"(?:ac|battery)-[0-9a-f-]{36}", response) else "unknown"
     source = ac_state()
     if source == "unknown":
         return "unknown"

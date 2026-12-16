@@ -4235,3 +4235,19 @@ Sweep both the speed ratio and the spread. Binary floating-point seconds rejecte
 and (0.33 − 0.30)/0.30 at 10%. Keep decimal values through the decision. The Core controls
 `SolverTime_ExactThresholds_DoNotRoundAcrossPolicyBoundary` and
 `SolverTime_DecimalSpread_ExactlyTenPercentAdmitted` exercise both equalities.
+
+**GPU-FOREIGN-FAILURE · A failed result from a different host can veto a valid local fallback.**
+Sweep both failed attempts and recorded resource limits. Filter by matching environment and build before
+letting history disqualify a local CPU. The selector tests `SolverTime_ForeignFailure_UsesLocalFallbackOnly`
+and `SolverTime_ForeignCapacity_CannotVetoLocalBudget` pair foreign-host checks with local vetoes.
+
+**GPU-OBSERVER · Measurement can dominate the workload or disappear while it runs.** Full tracing a solver
+consumed gigabytes, and a guest query lost the host power scheme. Sweep both GPU traces and power checks.
+Limit kernel capture to a separate eight-step run. Verify paired device activity on the clean solve.
+Use Windows power readings during long runs, treat a lost connection or source change as invalid and close
+the named capture on interruption. The short-trace, session cleanup, power-change and closed-pipe checks in
+`tests/test_solver_time.py` cover these failure modes.
+
+**GPU-OUTPUT-SCHEMA · An enabled field can be filtered out of a specific writer.** Check the actual CSV
+header as well as the requested fields. SU2 compact restarts omitted primitive y+ even from surface CSV.
+The direct-section tests require noncompact output and the live diagnostic requires finite wall samples.

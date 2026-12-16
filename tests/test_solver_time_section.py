@@ -23,6 +23,7 @@ class SectionTests(unittest.TestCase):
         for config in (sa, transition):
             self.assertIn("SOLVER= INC_RANS", config)
             self.assertIn("MATH_PROBLEM= DIRECT", config)
+            self.assertIn("WRT_RESTART_COMPACT= NO", config)
             self.assertNotIn("DISCRETE_ADJOINT", config)
         self.assertIn("KIND_TURB_MODEL= SA", sa)
         self.assertNotIn("KIND_TRANS_MODEL= LM", sa)

@@ -69,3 +69,26 @@ stays indexed, the proposal view stays in place and additional views use the ren
 `views/gpu-solver-time/`, with relative links rebased. View names are solver-time (specification),
 gpu-solver-time (plan), decisions, architecture, decision (ADR), design, coordination and receipt.
 The pack, its limits and all prior surfaces remain intact.
+
+## Trace and host controls frozen before the timed rounds
+
+The unranked pilots exercised every solver. A full Nsight trace of the largest SU2 run used approximately
+9.8 GiB of scratch. The post-run guest power query returned unknown after that trace. Neither pilot
+with a lost power read enters a campaign. Astra accepted a separate eight-iteration diagnostic on the
+same generated grid per GPU route and size. Require actual matrix kernels of positive duration, the same
+implementation hash, a completed trace and closed session, then start the full clean warm-up from fresh
+inputs. The timed solves retain the GPU ILU dispatch evidence for SU2 and PETSc's measured KSPSolve and
+MatMult GPU flop shares. A requested accelerator alone never establishes activity.
+
+The Windows launcher checks AC and active scheme before and after every attempt and every two seconds
+in between. A lost observer or a change invalidates the campaign. The native warm-up is also the reference
+for the five native repeats. All other routes have the same reference. Pressure controls use CG/Jacobi,
+matrix update always and preconditioner auto, which follows the matrix update in the pinned implementation.
+The actual Ux and Uy residual bounds are checked separately because v2512's vector assignment copies
+the individual residuals and counts without the convergence flag (`fvMatrixSolve.C` line 234 and
+`SolverPerformance.C` lines 131–133). Capture elapsed time through output checks, the solver child's CPU
+seconds and peak resident KiB. Traces are outside those timing distributions.
+
+The [separate section diagnostic](../../../tools/solver_time/section.py) compares operation of the pinned
+14,336-cell section meshes, a 200-step direct SA calculation and a distinct forward SST + LM activation.
+No derivative qualification or speed win is admitted from it.

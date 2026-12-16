@@ -63,6 +63,17 @@ def data_table(path):
             for line in lines if line.strip() and not line.startswith("#")]
 
 
+def petsc_percent(log, route):
+    """PETSc 3.26 -log_view emits GPU %F even without GPU event timing."""
+    require("GPU %F: percent flops on GPU in this event" in log, "missing GPU work column")
+    rows = [line.split() for line in log.splitlines() if re.match(r"^(MatMult|KSPSolve)\s+", line)]
+    require({row[0] for row in rows} == {"MatMult", "KSPSolve"}, "missing PETSc event")
+    expected = 100 if route == "foam-gpu" else 0
+    for row in rows:
+        require(len(row) == 27 and int(row[1]) > 0 and int(row[-1]) == expected, "wrong PETSc device work")
+    return expected
+
+
 def foam_result(root, log, route):
     convergence = re.findall(r"SIMPLE solution converged in (\d+) iterations", log)
     require(len(convergence) == 1 and log.rstrip().find("\nEnd") != -1, "no SIMPLE convergence")
