@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T07:02:41Z",
+  "generated": "2026-12-16T07:31:16Z",
   "audit": [
     {
       "actor": null,
@@ -52694,12 +52694,73 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01M9YTJ3TQ6KYMKFY7F3K3Z774",
-      "shortname": "join-e2e-t7-runs-path",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2026-12-16T07:02:41Z",
-      "session": "claude-e2e-coordinator",
+      "done_when": "Checks red first and green; a live 2D and 3D run reach the solver under a spaced path; full suite green at the join",
+      "duration_seconds": 867.0,
+      "fan_out": 0,
+      "goal": "A run under the product runs root, or a profile with a space, reaches the solver",
+      "id": "al-01M9YTJ3TQ6KYMKFY7F3K3Z774",
+      "kind": "skill",
+      "outcome": "success",
       "prompt": "the join of e2e/t7-runs-path into main",
+      "session": "claude-e2e-coordinator",
+      "shortname": "join-e2e-t7-runs-path",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-16T06:48:14Z",
       "summary": "T7: root cause (distro fileName debug 2, allowSpaceInFileName 0) and fix fdf36c11; CfdRunPath checks red first on every route; live 2D 7d1dfbd1 and 3D fc054340 under a runs folder with three spaces recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2026-12-16T06:47:27Z",
+      "done_when": "Red-first checks green in Core/Analysis/Cli/Desktop suites; sweep table complete; proof note with arm64 sources; live proof run and scratch distro removed, or reported not done",
+      "duration_seconds": 8698.0,
+      "fan_out": 0,
+      "git": {
+        "branch": "e2e/t6-distro-name",
+        "pushed": null,
+        "sha": "33d59a9242d7f185961114a8fed3839b8c44e586",
+        "short": "33d59a924"
+      },
+      "goal": "One WSL distro name for the guided setup and runs (OQ-3), image and package picked by processor, a check seen red first that setup and runs agree on the name; sweep the class; live setup proof under a scratch name in a granted window",
+      "id": "al-01M9YSP742FC3KSGWBQ41N9TJT",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Track T6 (t6-distro-name), coordinated wave: brief-t6.md and track-common.md; Ruling 339 guided-setup distro defect fix and live setup proof",
+      "session": "t6-distro-name",
+      "shortname": "t6-distro-name",
+      "signals": {
+        "acceptance_met": true,
+        "regression": false,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "implement",
+      "started_at": "2026-12-16T04:22:29Z",
+      "summary": "T6 distro-name (Ruling 339): one WSL distro name. RouteCatalogue.WslDistroName (cfdw-openfoam2512) is the name the guided setup imports on every processor; a run tries it first, then the hand-installed cfdw-openfoam2512-arm64, and uses the first the survey lists as WSL 2 (factory, cfd-run default, StepSelector, step card all read the one rule). Setup pins now carry their processor: arm64 Ubuntu 24.04.5 WSL image (cdimage.ubuntu.com, sha256 74478b50...806b, 388,300,496 B) and openfoam2512 2512.0-2 arm64 .deb (sha256 f01ec409...e588a5, 61,532,936 B), opened from Canonical's SHA256SUMS and OpenFOAM's signed Packages index, the deb also confirmed by the wsl-preflight receipt. Six new checks, five seen red on the old logic and the Cli one on the old CfdRunVerb; this-laptop guard and the read-only live check resolve -arm64. Literal sweep: fixtures derive from the constant, live checks from the setup rule; parsed wsl output, an assistant fixture and the case yamls' provenance stay literal. Live setup proof in the coordinator's window: arm64 pins, download and import under cfdw-setupproof-t6 through the product adapters, of.repo/of.install from the catalogue, .deb matched its pin, smoke passed (Disallowing, _bd2b6720-20260127, Courant 0.222158), run qualification accepts it, only the scratch distro unregistered; 42.8 s, 2.45 GB peak disk. x64 not verified on x64. Finding: no product code executes the setup's download/import/of.repo/of.install steps (taken to the Owner).",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "id": "al-01M9YW6EJ9G0WQBB7ZRBEP3Z5N",
+      "shortname": "join-e2e-t6-distro-name",
+      "datetime": "2026-12-16T07:31:16Z",
+      "session": "claude-e2e-coordinator",
+      "prompt": "the join of e2e/t6-distro-name into main",
+      "summary": "T6: RouteCatalogue.WslDistroName is the one name rule (neutral first, then -arm64); setup image and package by processor with recorded hashes; DistroName checks red first; live arm64 setup proof under cfdw-setupproof-t6 qualified and was removed; x64 not verified recount_seconds=0 (docs_only=False).",
       "kind": "skill",
       "skill": "execute-with-coordination",
       "tool": null,
@@ -52708,8 +52769,8 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "A run under the product runs root, or a profile with a space, reaches the solver",
-      "done_when": "Checks red first and green; a live 2D and 3D run reach the solver under a spaced path; full suite green at the join",
+      "goal": "The guided setup produces the distro runs use, on either processor",
+      "done_when": "DistroName checks red first and green; live arm64 setup proof qualifies by the product's check; full suite green at the join",
       "tier": "T1",
       "fan_out": 0,
       "signals": {
@@ -52717,8 +52778,8 @@ window.AUDIT_DATA = {
         "verification_executed": true,
         "acceptance_met": true
       },
-      "started_at": "2026-12-16T06:48:14Z",
-      "duration_seconds": 867.0
+      "started_at": "2026-12-16T07:16:45Z",
+      "duration_seconds": 871.0
     }
   ],
   "changes": [
