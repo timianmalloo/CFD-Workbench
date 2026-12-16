@@ -19114,7 +19114,7 @@ window.DOCS_INDEX = {
       "phase": "implementation",
       "reviewBy": "",
       "reviewSuggested": [],
-      "summary": "Ruling 339 (OQ-3): the setup imports cfdw-openfoam2512 on every processor from the image and OpenFOAM package for that processor; a run tries the neutral name first, then the hand-installed cfdw-openfoam2512-arm64. arm64 sources opened and recorded; x64 not verified on x64.",
+      "summary": "Ruling 339 (OQ-3): the setup imports cfdw-openfoam2512 on every processor from the image and OpenFOAM package for that processor; a run tries the neutral name first, then the hand-installed cfdw-openfoam2512-arm64. arm64 sources opened and recorded; the live setup proof passed on arm64 under a scratch name (43 s, 2.45 GB peak); x64 not verified on x64.",
       "tags": [
         "wsl",
         "arm64",
@@ -19134,7 +19134,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "002360279a442436bd2d87d6fd14a5bf118eab3c987e8ed63ea264b3943db809"
+      "sourceSha256": "124812d4c148c839b3dcd0daf1ff07618ec24e3784fe502ca0ab5c3bb13f6392"
     },
     {
       "id": "proof-doc-oct06",
@@ -30832,5 +30832,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "76783bda4c1b2caad2c348117727c8394ae01bc0aba3e035311afcf7c84ad05c"
+  "graphSha256": "bfe516b2c97686318e19831a7f92b2c0b7ad723db56ee25b11ccd1e170f2a8af"
 };

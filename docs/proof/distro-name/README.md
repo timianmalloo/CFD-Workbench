@@ -2,7 +2,7 @@
 id: proof-distro-name
 title: "One WSL distro name: the guided setup and runs agree, and the setup picks its image and package by processor"
 type: proof-pack
-summary: "Ruling 339 (OQ-3): the setup imports cfdw-openfoam2512 on every processor from the image and OpenFOAM package for that processor; a run tries the neutral name first, then the hand-installed cfdw-openfoam2512-arm64. arm64 sources opened and recorded; x64 not verified on x64."
+summary: "Ruling 339 (OQ-3): the setup imports cfdw-openfoam2512 on every processor from the image and OpenFOAM package for that processor; a run tries the neutral name first, then the hand-installed cfdw-openfoam2512-arm64. arm64 sources opened and recorded; the live setup proof passed on arm64 under a scratch name (43 s, 2.45 GB peak); x64 not verified on x64."
 status: active
 owner: "@t6-distro-name"
 phase: implementation
@@ -89,9 +89,32 @@ in this order:
 7. `SolverLauncher.RunOpenFoamSmokeAsync` runs the smoke in the scratch distro.
 8. The check confirms the scratch name does not change what a run picks, and unregisters the scratch distro (and only it).
 
-The receipt is written beside this note as `<date>-<arch>.json`.
+The receipt is written beside this note as `<date>-<arch>.json`. The arch is the one the survey recorded.
 
-Result: see the receipt and the section below, filled in after the coordinator's window.
+### Result, 2026-12-16 06:45Z, arm64 (the laptop), in the coordinator's window: PASS
+
+Receipt: `2026-12-16-arm64.json`. The run held the `SOLVER-BUSY` lease and nothing ran beside it.
+
+| What | Observed |
+|---|---|
+| Processor (product survey) | `Arm64` |
+| Pins the setup picked | `ubuntu-wsl-arm64` (`74478b50…806b`, 388,300,496 bytes); `openfoam2512-deb-arm64` (`f01ec409…e588a5`, 61,532,936 bytes) |
+| Download (`DownloadAndVerifyAsync`) | Size and SHA-256 matched the pin; 6.5 s |
+| Import (`RunWslImportStepAsync`, name `cfdw-setupproof-t6`) | Succeeded; 8.3 s |
+| `of.repo` | Key fingerprint matched `DC93C096…208F`, source written for arm64; 4.4 s. The catalogue's `apt-get update` took 8.8 s |
+| `of.install` (catalogue command) | `openfoam2512 2512.0-2 arm64` and `openfoam2512-common 2512.0-2 all`; 10.8 s. The cached `.deb` hashed to the arm64 pin, `f01ec409…e588a5` |
+| Smoke (`RunOpenFoamSmokeAsync`) | Succeeded: banner `Disallowing`, build `_bd2b6720-20260127` (the pinned build), Courant mean 0.222158; 1.9 s |
+| Run qualification of the scratch distro (`CfdSubstrateQualification.Qualify`, named) | Qualified |
+| What a run with no named distro picks, before and with the scratch present | `cfdw-openfoam2512-arm64` both times: a scratch name is never a candidate |
+| Time | 42.8 s in the check; 52 s for the whole script, including a 7 s incremental build |
+| Disk | Peak 2.45 GB used on D: before unregistering (the scratch VHDX 2.06 GB plus the image 0.39 GB). 4 KB net after cleanup |
+| Cleanup | `wsl --unregister cfdw-setupproof-t6` succeeded. Afterwards the list is `Ubuntu-24.04`, `cfdw-openfoam2512-arm64`, as before. The scratch folders were deleted and the lease released |
+
+This proves that, on arm64, the guided setup's own pins and adapters produce a distro the run rule qualifies, with the
+pinned build passing the smoke. The import used the scratch name, not the neutral one, because Ruling 339 condition 1
+forbids creating `cfdw-openfoam2512` on this laptop. The name rule itself is covered by the checks above. The receipt's
+first file name said `amd64`: the script read the shell's `PROCESSOR_ARCHITECTURE`, and an x64 Git Bash emulated on
+ARM64 reports `AMD64`. The script now names the receipt from the survey's processor.
 
 ## Gap found on the way (a finding, not in scope)
 

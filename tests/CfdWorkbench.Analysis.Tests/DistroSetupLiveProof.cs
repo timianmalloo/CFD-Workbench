@@ -103,7 +103,12 @@ internal static class DistroSetupLiveProof
             receipt["importFolderBytes"] = FolderBytes(importDir);
             receipt["imageBytes"] = new FileInfo(imagePath).Length;
             receipt["freeBytesUsedBeforeUnregister"] = freeBefore - FreeBytes(root);
-            receipt["runDistroWithScratchPresent"] = RouteCatalogue.PickWslDistro(ListDistros());
+            // The product's run qualification, given the scratch distro by name, accepts what the setup made.
+            var after = new WindowsHostSurveyProbe().SurveyAsync(CancellationToken.None).GetAwaiter().GetResult();
+            var qualify = CfdSubstrateQualification.Qualify(true, after, name);
+            receipt["runQualificationOfScratch"] = qualify?.ToString() ?? "qualified";
+            Equal<CfdSubstrateRefusal?>(null, qualify, "the run qualification accepts the distro the setup made");
+            receipt["runDistroWithScratchPresent"] = RouteCatalogue.PickWslDistro(after.WslDistros);
             Equal(receipt["runDistroBefore"], receipt["runDistroWithScratchPresent"], "the scratch distro does not change what runs pick");
         }
         finally

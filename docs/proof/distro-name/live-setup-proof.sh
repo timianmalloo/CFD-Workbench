@@ -10,9 +10,9 @@ case "$name" in
   cfdw-setupproof-*) ;;
   *) echo "the scratch name must start with cfdw-setupproof-" >&2; exit 2 ;;
 esac
-# The native processor, also when Git Bash itself runs emulated (PROCESSOR_ARCHITEW6432 is then set).
-arch="$(echo "${PROCESSOR_ARCHITEW6432:-$PROCESSOR_ARCHITECTURE}" | tr '[:upper:]' '[:lower:]')"
-receipt="docs/proof/distro-name/$(date -u +%Y-%m-%d)-${arch}.json"
+# The receipt is named after the processor the product's survey recorded, never the shell's environment: an x64 Git Bash
+# emulated on ARM64 reports PROCESSOR_ARCHITECTURE=AMD64 (seen 2026-12-16).
+scratch_receipt=".tmp-cfd/setupproof-receipt.json"
 log=".tmp-cfd/setupproof.log"
 mkdir -p .tmp-cfd
 
@@ -30,8 +30,11 @@ echo "$owner" > "$busy"
 trap 'if [ "$(cat "$busy" 2>/dev/null)" = "$owner" ]; then rm -f "$busy"; fi' EXIT
 
 dotnet build tests/CfdWorkbench.Analysis.Tests -c Release -v q -nologo
-CFDW_LIVE_SETUP_PROOF=1 CFDW_SETUP_PROOF_DISTRO="$name" CFDW_SETUP_PROOF_RECEIPT="$receipt" CFD_TEST_ONLY=DistroSetup_Live \
+CFDW_LIVE_SETUP_PROOF=1 CFDW_SETUP_PROOF_DISTRO="$name" CFDW_SETUP_PROOF_RECEIPT="$scratch_receipt" CFD_TEST_ONLY=DistroSetup_Live \
   tests/CfdWorkbench.Analysis.Tests/bin/Release/net10.0/CfdWorkbench.Analysis.Tests.exe --harness > "$log" 2>&1 || true
 grep -E '^(PASS|FAIL|SKIP) DistroSetup_Live|^SETUP-PROOF' "$log" || true
+arch="$(sed -n 's/.*"arch": "\([A-Za-z0-9]*\)".*/\1/p' "$scratch_receipt" | tr '[:upper:]' '[:lower:]')"
+receipt="docs/proof/distro-name/$(date -u +%Y-%m-%d)-${arch:-unknown}.json"
+mv "$scratch_receipt" "$receipt"
 echo "receipt: $receipt"
 grep -q '^PASS DistroSetup_Live_ScratchName_DownloadImportInstallSmoke' "$log"

@@ -1,0 +1,67 @@
+{
+  "scratchDistro": "cfdw-setupproof-t6",
+  "startedUtc": "2026-12-16T06:45:10.8578255\u002B00:00",
+  "steps": [
+    {
+      "step": "wsl.base.download",
+      "seconds": 6.5
+    },
+    {
+      "step": "wsl.base.import",
+      "seconds": 8.3
+    },
+    {
+      "step": "of.repo.write",
+      "seconds": 4.4
+    },
+    {
+      "step": "of.repo.update",
+      "seconds": 8.8
+    },
+    {
+      "step": "of.install",
+      "seconds": 10.8
+    },
+    {
+      "step": "smoke.openfoam",
+      "seconds": 1.9
+    }
+  ],
+  "systemDriveFreeBytesBefore": 3740571037696,
+  "arch": "Arm64",
+  "imagePin": {
+    "Id": "ubuntu-wsl-arm64",
+    "FileName": "ubuntu-24.04.5-wsl-arm64.wsl",
+    "Url": "https://cdimage.ubuntu.com/releases/noble/release/ubuntu-24.04.5-wsl-arm64.wsl",
+    "SizeBytes": 388300496,
+    "Sha256": "74478b5024d9047397ba79d17c27f73caf85ada4988f88cffc2892d65e6a806b"
+  },
+  "packagePin": {
+    "Id": "openfoam2512-deb-arm64",
+    "FileName": "openfoam2512_2512.0-2_arm64.deb",
+    "SizeBytes": 61532936,
+    "Sha256": "f01ec4093ac66ad6afcb61ed0144e5ee3df2425a16ffea52f45c93f7c1e588a5"
+  },
+  "runDistroBefore": "cfdw-openfoam2512-arm64",
+  "installed": "openfoam2512 2512.0-2 arm64\nopenfoam2512-common 2512.0-2 all",
+  "packageSha256Observed": "f01ec4093ac66ad6afcb61ed0144e5ee3df2425a16ffea52f45c93f7c1e588a5",
+  "smoke": {
+    "Succeeded": true,
+    "CauseCode": null,
+    "BannerStatus": "Disallowing",
+    "BuildId": "_bd2b6720-20260127",
+    "CourantMean": 0.222158
+  },
+  "importFolderBytes": 2059408694,
+  "imageBytes": 388300496,
+  "freeBytesUsedBeforeUnregister": 2448015360,
+  "runQualificationOfScratch": "qualified",
+  "runDistroWithScratchPresent": "cfdw-openfoam2512-arm64",
+  "unregistered": true,
+  "listAfter": [
+    "Ubuntu-24.04",
+    "cfdw-openfoam2512-arm64"
+  ],
+  "freeBytesDropAfterCleanup": 4096,
+  "totalSeconds": 42.8
+}
