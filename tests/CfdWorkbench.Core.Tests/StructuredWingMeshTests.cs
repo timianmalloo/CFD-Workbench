@@ -26,6 +26,8 @@ internal static class StructuredWingMeshTests
         Check("StructuredWingMesh_ThinSection_PassesCheckMeshGeometryLimits", () => Quality("thin section", null, Wing(150, 70, 40, -15, 0.09)));
         Check("StructuredWingMesh_ThinLayerAbove25Knots_PassesCheckMeshGeometryLimits", () => Quality("example thin", null, firstCell: Thin));
         Check("StructuredWingMesh_ThinLayerAbove25Knots_TaperedWing_PassesCheckMeshGeometryLimits", () => Quality("long root thin", null, Wing(200, 100, 60, 0, 0.12), Thin));
+        Check("StructuredWingMesh_ThinnerLayerAbove30Knots_PassesCheckMeshGeometryLimits", () => Quality("example thinner", null, firstCell: StructuredWingMesh.ThinnerFirstLayerHeightMeters));
+        Check("StructuredWingMesh_ThinnerLayerAbove30Knots_TaperedWing_PassesCheckMeshGeometryLimits", () => Quality("long root thinner", null, Wing(200, 100, 60, 0, 0.12), StructuredWingMesh.ThinnerFirstLayerHeightMeters));
         if (MeshSurvey.Cells is { Length: > 0 } survey)
             Check("StructuredWingMesh_Survey_OptIn", () => Survey(survey, MeshSurvey.Wings, MeshSurvey.Seed));
         else Console.WriteLine("SKIP StructuredWingMesh_Survey_OptIn set CFDW_MESH_SURVEY to the first cells in um (mesh only, needs its own machine window)");
@@ -237,6 +239,9 @@ internal static class StructuredWingMeshTests
         ["long root"] = (4, 5353730, 15856558, 5251568, 1707321.5875803514, 2396278.137695945, 8318.257264471802, 6656442.8144063745),
         ["thin section"] = (4, 5027226, 14889739, 4931408, 1261173.454365087, 2424678.3860538807, -43968.870412138946, 5208064.205186044),
         ["long root thin"] = (4, 6200657, 18370668, 6085165, 1929347.0962889926, 2718034.431302537, 9402.297369971926, 7482773.251818127),
+        // FR-082's thinner cell (1.15 um, option B with the pole fix), captured 2026-12-16 in the pole-fan probe window.
+        ["example thinner"] = (4, 6396091, 18950791, 6277509, 1209047.6529907377, 2868457.8656845423, 10711.219781491469, 4984025.382432068),
+        ["long root thinner"] = (4, 6872390, 20363650, 6745794, 2096764.0138305153, 3052076.686309254, 11150.899981651477, 8323719.5524096135),
     };
 
     private static void Quality(string pin, double? refinement, byte[]? wingSource = null, double firstCell = 1.4e-6)
@@ -440,7 +445,9 @@ internal static class StructuredWingMeshTests
         True(edge > 0 && cap > 0, $"tip edge faces {edge}, cap faces {cap}");
         True(edgeMax <= 0.75 * h1, $"first cell within 0.2 mm of the tip edge {edgeMax * 1e6:0.000} um (first layer {h1 * 1e6:0.0} um)");
         True(inboardMin >= 0.95 * h1, $"first cell inboard {inboardMin * 1e6:0.000} um");
-        True(capMax <= 1.05 * h1, $"first cell on the cap {capMax * 1e6:0.000} um");
+        // Below 1.25 um the cap keeps the thin cell's series (FR-082 option B): its first cell is the beyond-tip quantum, not h1.
+        double hCap = StructuredWingMesh.DerivedFor(firstCell, refinement == 1.0 ? new StructuredWingMesh.Options() : new StructuredWingMesh.Options().Refined(refinement)).BeyondTipQuantum;
+        True(capMax <= 1.05 * hCap, $"first cell on the cap {capMax * 1e6:0.000} um (beyond-tip quantum {hCap * 1e6:0.0} um)");
         // FR-077: scaled to 25 knots, run 804cfd8e's y+ is over 2 on 28 faces around the tip's leading-edge corner and nowhere else.
         True(cornerEdge > 0 && cornerCap > 0, $"corner faces: wing {cornerEdge}, cap {cornerCap}");
         True(cornerEdgeMax <= 0.52 * h1, $"first cell at the tip's leading-edge corner {cornerEdgeMax * 1e6:0.000} um (first layer {h1 * 1e6:0.0} um)");

@@ -90,11 +90,12 @@ public static class StructuredWingMesh
 
     internal const double ThinFirstLayerHeightMeters = 1.25e-6;
 
-    // assume: 1.15 um meshes within the gate's limits on the wings the product meshes. 1.15 um is the decision rule's answer (the lens's
-    // condition 1, docs/proof/fr082-warm-water/design-thinner-cell.md): option B's probe of 2026-12-16 read the LE-corner cap step at
-    // 70.15 and 70.03 degrees at 1.10 um, over 70.0. Not yet true: at 1.15 um the example passes in both arms, but the tapered wing fails
-    // internal skewness 4.04 in the core's nose pole, about 0.5 m past the tip, in both arms. The pole fix (PoleFanLeArc) is coded and
-    // not yet measured; the mechanism it answers is the CFD lens's, Inferred. Until the tapered wing passes, a run here (only
+    // assume: 1.15 um meshes within the gate's limits on the wings the product meshes. Measured on two wings: the example and the tapered
+    // wing pass at 1.15 um with option B and the pole fix (probe of 2026-12-16 09:51; both node-pinned). Not measured on random wings:
+    // the 96-mesh survey would confirm it. 1.15 um is the decision rule's answer (docs/proof/fr082-warm-water/design-thinner-cell.md):
+    // at 1.10 um the LE-corner cap step read 70.15 and 70.03 degrees, over 70.0. The pole's skewness followed the chordwise node count:
+    // with M, the step and the pole cell unchanged it rose 3.894 to 4.044; holding the fan's arc (PoleFanLeArc) gave 3.904. If the
+    // survey fails a wing, a run there (only
     // `--beyond-checked-limit` reaches it) stops at the mesh gate on that wing, and the pass rule takes its fallback target.
     internal const double ThinnerFirstLayerHeightMeters = 1.15e-6;
 
@@ -395,7 +396,7 @@ public static class StructuredWingMesh
                     : cx + 0.25 * r * Math.Pow((Math.Cos(phi) - Math.Cos(poleAngle)) / (Math.Cos(tangentAngle) - Math.Cos(poleAngle)), SeamGrading);
         }
         var poleFan = (halfPerimeter - ArcAt(pole), poleAngle / PlacementRule.RadiansPerDegree, le - pole, pole > 0 ? scx[pole - 1] - cx : 0.0,
-            leArc / PlacementRule.RadiansPerDegree);
+            leArc / r / PlacementRule.RadiansPerDegree);
         var (cnx, cnz) = InwardNormals(ccx, ccz);
         var lineA = (X: new double[M + 1], Z: new double[M + 1]);
         var lineB = (X: new double[M + 1], Z: new double[M + 1]);

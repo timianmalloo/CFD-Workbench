@@ -474,6 +474,43 @@ spacing itself is ruled out, because the tip-edge aspect is near 1000.
 **Next probe:** `bash docs/proof/fr082-warm-water/probe-b.sh`, in one window, mesh only, about 3 minutes (two builds, 13 pin checks, 4
 meshes).
 
+### Pole-fan probe result (2026-12-16, 09:51:47 to 09:54:55 PST, lease held and released, mesh only)
+
+`probe-b.sh` exited 0 after 115 s.
+- **Red first.** 2 of 2 derived-settings pins failed with the three gates removed.
+- **Pins.** 14 PASS, 0 FAIL.
+
+| Wing, cell | Gate | Skewness | Worst non-orthogonality (where) | Fan arc | Pole angle | Lines into pole | First seam gap | LE arc |
+|---|---|---|---|---|---|---|---|---|
+| example, 1.25 um | PASS | 3.651 | 66.34 (LE-corner cap step) | 41.917 mm | 146.623 deg | 9 | 0.0837 mm | 16.0 deg |
+| example, 1.15 um | PASS | 3.656 | 68.95 (LE-corner cap step) | 41.917 mm | 146.623 deg | 9 | 0.0772 mm | 17.03 deg |
+| tapered, 1.25 um | PASS | 3.894 | 66.68 (core near the pole, +128 mm) | 33.243 mm | 148.236 deg | 9 | 0.0571 mm | 16.0 deg |
+| tapered, 1.15 um | PASS | 3.904 | 67.63 (core near the pole, +128 mm) | 33.243 mm | 148.236 deg | 9 | 0.0524 mm | 17.00 deg |
+
+**Reading the table.**
+- The fan arc and the pole angle at 1.15 um equal the 1.25 um values. The LE arc widened by 6 %, and the tapered skewness returned to
+  3.904 (4.044 without the fix). The lens's mechanism is confirmed on this wing.
+- The first seam gap still closes by 8 %, so the arc held, not the gap.
+- **A readout fix.** The survey printed the LE arc as 1.151 / 1.225 / 0.959 / 1.019: an arc length (m) divided by radians per degree.
+  The table gives degrees from the ratio to the 16-degree rows. The readout now divides by r.
+
+**The h3 node pins.** Both wings passed at 1.15 um, so the two meshes were pinned in the same window, as allowed:
+- `example thinner`: 6,277,509 cells.
+- `long root thinner`: 6,745,794 cells.
+
+The capture run was red ("no node pin yet") and printed the values. With the pins in, the node pins passed, but both checks then
+failed one assertion: the cap's first cell, 2.510 and 2.507 um, against 1.05 x h1 (2.415 um). That bound predates option B, under
+which the cap keeps the thin cell's series by design. The bound now uses the beyond-tip quantum (1.05 x 2.5 um).
+
+That change is **not yet run**. Inferred to pass from the measured first cells:
+- tip edge 1.614 and 1.611 um against 1.725;
+- inboard 2.292 and 2.267 against 2.185;
+- LE corner on the wing 1.039 and 1.033 against 1.196;
+- LE corner on the cap 1.503 and 1.553 against 1.656.
+
+**Next.** One short window runs `CFD_TEST_ONLY=StructuredWingMesh` (16 checks) to see the two h3 checks green. Then come the 96-mesh
+survey and R1-R4.
+
 ## Not claimed
 
 - No grid study for the new cell. The proof note says so.
