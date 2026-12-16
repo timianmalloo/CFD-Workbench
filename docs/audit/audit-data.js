@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T18:43:05Z",
+  "generated": "2026-12-16T19:11:58Z",
   "audit": [
     {
       "actor": null,
@@ -53063,12 +53063,64 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MA02MKBWK65B469FTHRPXX6Y",
-      "shortname": "join-w2r2-setup-folder",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2026-12-16T18:43:05Z",
+      "done_when": "merged, join gates green, pushed, CI green",
+      "duration_seconds": 875.0,
+      "fan_out": 0,
+      "goal": "Join W2-R2 to main",
+      "id": "al-01MA02MKBWK65B469FTHRPXX6Y",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of the resolved merge into main",
+      "session": "conductor",
+      "shortname": "join-w2r2-setup-folder",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-16T18:28:30Z",
+      "summary": "FR-117 own runs folder, local drives only (Security C1); FR-119 setup unattended after combined consent, one licence never accepts another (C2); live chosen-folder start 85b442b9 recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2026-12-16T12:31:24Z",
+      "done_when": "Stub E2E sweep (2 points, pause, resume, skip-done, a restart in a second process) green and seen red; disk numbers on 5 points stated; two-process lock and torn-line tests observed; T5 script committed; Core/Analysis/Cli/studio-desktop harnesses green; check-docs green.",
+      "duration_seconds": 4993.0,
+      "fan_out": 0,
+      "goal": "Item 25: a sweep real in Studio and on the console - study record, queue with pause/resume/skip-done, /solve sweep in window and studio cmd, speed curves from finished points; exit evidence on stub substrates.",
+      "id": "al-01M9ZDC16CZ45CTWTF4D70F7KM",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Track W2-S executor, join S-a: item 25, a sweep real in Studio and on the console (brief-w2s.md, track-common.md, Ruling 347 conditions).",
+      "session": "w2s-studio",
+      "shortname": "w2s-item25-sweep",
+      "skill": "implement",
+      "started_at": "2026-12-16T11:08:11Z",
+      "summary": "W2-S join S-a (item 25): the 3D sweep as a study ledger beside the run folders (Ruling 347 model, Ruling 348 flips), the queue (pause, resume from a case's start, skip-done by run key, restart after a clean orphan scan, disk check), /solve sweep|pause|resume|status in the console and the window, the L/D speed curve in the side pane; 16 new checks each seen red by mutation; stub solvers only; T5 queue script docs/proof/sweep/run-sweep.sh.",
+      "tags": [
+        "w2-s",
+        "item-25"
+      ],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "id": "al-01MA049F927D2BWJ9S0S0305GG",
+      "shortname": "join-w2s-studio-sa",
+      "datetime": "2026-12-16T19:11:58Z",
       "session": "conductor",
       "prompt": "the join of the resolved merge into main",
-      "summary": "FR-117 own runs folder, local drives only (Security C1); FR-119 setup unattended after combined consent, one licence never accepts another (C2); live chosen-folder start 85b442b9 recount_seconds=0 (docs_only=False).",
+      "summary": "Item 25: study ledger with seq-0 commit point, single-runner lock, torn-line rule, pause request, /solve sweep|pause|resume|status, speed curve with gap markers; Data lens LIFTED with conditions; STU-STUDY-* codes recount_seconds=0 (docs_only=False).",
       "kind": "skill",
       "skill": "execute-with-coordination",
       "tool": null,
@@ -53077,7 +53129,7 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "Join W2-R2 to main",
+      "goal": "Join W2-S S-a to main",
       "done_when": "merged, join gates green, pushed, CI green",
       "tier": "T1",
       "fan_out": 0,
@@ -53086,8 +53138,8 @@ window.AUDIT_DATA = {
         "verification_executed": true,
         "acceptance_met": true
       },
-      "started_at": "2026-12-16T18:28:30Z",
-      "duration_seconds": 875.0
+      "started_at": "2026-12-16T18:57:20Z",
+      "duration_seconds": 878.0
     }
   ],
   "changes": [
