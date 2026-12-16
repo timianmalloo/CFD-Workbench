@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T17:43:37Z",
+  "generated": "2026-12-16T17:51:19Z",
   "audit": [
     {
       "actor": null,
@@ -52992,6 +52992,34 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "d356c714c39390933af778772ac78cf29d9f68a0",
         "short": "d356c714c",
+        "branch": "w2/m1-fr082",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01M9ZZNSVQJY6FN6BK3SR9HD34",
+      "shortname": "FR-082 pole fix coded",
+      "datetime": "2026-12-16T17:51:19Z",
+      "session": "w2m1-fr082",
+      "prompt": "Coordinator: CFD lens second read PASS WITH CONDITIONS; code the pole fix gated below 1.25 um, keep thin-M and delete the B-arm switch, pin it red at 1.4 / identity at 1.25; no build or run; report the commits and the probe command.",
+      "summary": "Pole fix coded (PoleFanLeArc: below 1.25 um the LE arc is solved so the pole fan keeps the thin layout's arc; 16 deg exactly at and above 1.25 um). Thin M is the rule; the arm switch is deleted. Synthetic pin, pole-fan survey readout, probe-b.sh updated (both pins red at 1.4 um, green, both wings at 1.25 and 1.15 um). Not built or run.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "a 25-knot run at 25 C passes the y+ gate (FR-082), with every checked case's mesh unchanged",
+      "done_when": "both wings pass at 1.15 um, h3 meshes pinned, survey counted, R1-R4 judged by the pass rule",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T17:46:29Z",
+      "duration_seconds": 290.0,
+      "git": {
+        "sha": "6fc4d70c3eb4e0669ad1f517781a57e6d1e690c0",
+        "short": "6fc4d70c3",
         "branch": "w2/m1-fr082",
         "pushed": null
       }
