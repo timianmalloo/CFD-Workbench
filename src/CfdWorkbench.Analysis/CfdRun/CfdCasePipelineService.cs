@@ -421,7 +421,7 @@ public sealed class CfdCasePipelineService
         {
             string reason = solveStep.TimedOut
                 ? string.Create(CultureInfo.InvariantCulture, $"The solve was stopped at its time limit after {solveStep.DurationMs / 3.6e6:0.0} h; its partial outputs are kept.")
-                : $"Solver exited with code {solveStep.ExitCode}.";
+                : solveStep.FailureReason is { Length: > 0 } named ? named : $"Solver exited with code {solveStep.ExitCode}.";
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-SOLVE-FAILED", reason);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                 preSolveMeshGate, null, resources, null, events, [], null);
@@ -464,6 +464,12 @@ public sealed class CfdCasePipelineService
             finalMeshGate = MeshGateEvaluator.EvaluateMeshGate(
                 observedMetrics with { YPlusMin = harvested.YPlusMin, YPlusP95 = harvested.YPlusP95, YPlusMax = harvested.YPlusMax, YPlusP95Basis = harvested.YPlusP95Basis },
                 postOpts);
+        }
+        else if (observedMetrics is null && preSolveMeshGate is not null && harvested.YPlusP95 is { } resumedP95 && harvested.YPlusMax is { } resumedMax)
+        {
+            // FR-071: a resumed run has no mesh metrics, so only its y+ is judged again, on the prior run's mesh result.
+            var resumeOpts = (meshGateOptions ?? new MeshGateOptions(model.WallTreatment)) with { FieldIsStationary = harvested.ResidualSummary.CriterionMet };
+            finalMeshGate = CfdResumeGate.Rejudge(preSolveMeshGate, resumeOpts, resumedP95, resumedMax, harvested.YPlusP95Basis) ?? finalMeshGate;
         }
 
         var cpCheck = await Task.Run(() => CfdOutputHarvester.ValidateCheckpoint(caseDirectory, manifestHash, capability.Backend), CancellationToken.None);

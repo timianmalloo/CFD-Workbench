@@ -333,11 +333,18 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         {
             var reconstruct = await RunAppAsync(request, OpenFoamApp.ReconstructPar, ["-latestTime"], ct).ConfigureAwait(false);
             done.Add(reconstruct);
-            if (Failed(reconstruct)) return Combine(done, reconstruct) with { Ranks = StructuredCase.Ranks };
+            if (Failed(reconstruct))
+                return Combine(done, reconstruct) with { Ranks = StructuredCase.Ranks, FailureReason = ReconstructFailed(reconstruct) };
         }
         long? peak = done.Any(s => s.PeakRssBytes is null) ? null : done.Max(s => s.PeakRssBytes);
         return solve with { DurationMs = done.Sum(s => s.DurationMs), PeakRssBytes = peak, Ranks = StructuredCase.Ranks };
     }
+
+    /// <summary>FR-114: the solver ended cleanly and reconstructPar did not, so the record names reconstructPar, not the solver.</summary>
+    public const string ReconstructFailedFormat = "The solver finished, but rebuilding its result (reconstructPar) failed with code {0}."; // COPY-1310
+
+    private static string ReconstructFailed(SubstrateProcessResult step) =>
+        string.Format(CultureInfo.InvariantCulture, ReconstructFailedFormat, step.ExitCode);
 
     /// <summary>
     /// The velocity sample of a converged wing run (Ruling 334): the solver runs its function objects only (<c>-postProcess</c>) from

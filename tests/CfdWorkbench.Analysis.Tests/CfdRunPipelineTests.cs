@@ -135,10 +135,21 @@ internal static class CfdRunPipelineTests
             Equal(false, resumeSubstrate.MeshStepExecuted); // Skipped Meshing!
             Equal(true, resumeSubstrate.SolveStepExecuted);
             Equal(true, resumeSubstrate.LastSolveStartFromLatestTime);
-            // The resumed run kept the prior run's pre-solve screen as its gate: y+ was never judged, so it carries no label
-            // (CFD lens review of FR-068; this line used to assert the label).
-            Equal(true, resumed.Run.MeshGate is { Passed: true, IsScreenOnly: true }, "a resumed run keeps the pre-solve screen");
-            Equal<string?>(null, resumed.ConvergedLabel, "no Converged label on a screen-only mesh gate");
+            // FR-071: the resumed solve's y+ is judged again on the prior run's mesh result. The fake writes y+ max 0.95: inside the
+            // wall-resolved limits, so the resumed run is gated after its solve and earns the label.
+            Equal(true, resumed.Run.MeshGate is { Passed: true, IsScreenOnly: false, YPlusMax: 0.95 }, "a resumed run is re-gated after its solve");
+            Equal(true, resumed.ConvergedLabel is not null, "a resumed run with y+ inside the limits earns the Converged label");
+
+            // ... and one whose y+ is outside the limits does not: the gate fails on y+ and the label is withheld.
+            var highYPlusSubstrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+            {
+                OnSolveOutputs = dir => File.WriteAllText(Path.Combine(dir, "postProcessing", "yPlus", "0", "yPlus.dat"),
+                    "# y+ ()         \n# Time          \tpatch           \tmin             \tmax             \taverage         \n500\twing\t0.12\t3.50\t0.45\n")
+            };
+            var highResumed = new CfdCasePipelineService(session, highYPlusSubstrate)
+                .ResumeFromCheckpointAsync(model, resumableRun, caseDir, CancellationToken.None).GetAwaiter().GetResult();
+            Equal(true, highResumed.Run.MeshGate is { Passed: false } gate && gate.Failures.Any(f => f.Measure == "YPlusMax"), "y+ outside the limits fails the resumed gate");
+            Equal<string?>(null, highResumed.ConvergedLabel, "no Converged label when the resumed y+ is outside the limits");
 
             // A checkpoint of another mesh is refused: its run would be recorded under the current mesh's hash.
             AssertContractError("CFD-CHECKPOINT-INVALID", () =>

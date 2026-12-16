@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.SolverSetup;
@@ -23,6 +24,7 @@ internal static class CfdRunPathTests
     {
         Check("CfdRunPath_RunsRootWithSpace_Section2D_EveryOpenFoamPathIsValid", Section2DRoute);
         Check("CfdRunPath_RunsRootWithSpace_Wing3D_EveryOpenFoamPathIsValid", Wing3DRoute);
+        Check("CfdRunPath_Fr114_ReconstructFailureNamed_CapIsAWriteTime", ReconstructFailureNamed_And_CapIsAWriteTime);
         Check("CfdRunPath_RunsRootWithSpace_EveryMesher_EveryOpenFoamPathIsValid", EveryMesherRoute);
         Check("CfdRunPath_ProductRunsRoot_AndProfileWithSpace_AreValidOpenFoamPaths", ProductRootIsValid);
     }
@@ -137,6 +139,33 @@ internal static class CfdRunPathTests
             Equal("checkMesh,decomposePar,mpirun,reconstructPar,mpirun",
                 string.Join(",", seen.Select(r => names.FirstOrDefault(r.Arguments.Contains) ?? "?")), "3D route apps");
             AssertOpenFoamPathsValid(seen, stage.HomeDirectory, "3D wing");
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    /// <summary>FR-114: a reconstructPar failure after a clean solve is named as reconstructPar's, not the solver's, and a cap is a write time.</summary>
+    private static void ReconstructFailureNamed_And_CapIsAWriteTime()
+    {
+        string root = NewRoot("reconstruct");
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = CfdRunPipelineTests.BuildSampleModel(session) with { Mesh = CfdCaseModels.StructuredMesh };
+            var substrate = new LocalCfdRunSubstrate(SpacedRunsRoot(root), new ScriptedRunner(req =>
+                req.Arguments.Contains("reconstructPar")
+                    ? new ProcessRunResult(1, "", "--> FOAM FATAL ERROR: No times selected", false, false, 5)
+                    : new ProcessRunResult(0, "Disallowing\nEnd\n", "\tMaximum resident set size (kbytes): 1000\n", false, false, 5)), SetupOs.Windows, Distro);
+            var stage = substrate.StageCaseAsync(model, OpenFoamCaseEmitter.EmitCaseFiles(model), CancellationToken.None).GetAwaiter().GetResult();
+            var solve = Step(substrate, model, stage, SubstrateStepKind.Solve);
+            Equal(true, solve.ExitCode != 0, "the failed rebuild fails the step");
+            Equal(string.Format(CultureInfo.InvariantCulture, LocalCfdRunSubstrate.ReconstructFailedFormat, 1), solve.FailureReason, "the cause names reconstructPar");
+
+            foreach (int cap in new[] { 20, 60, 2000, 6000, 1001 })
+            {
+                string dict = OpenFoamCaseEmitter.EmitCaseFiles(model with { MaxIterations = cap })["system/controlDict"];
+                int interval = int.Parse(System.Text.RegularExpressions.Regex.Match(dict, @"writeInterval\s+(\d+);").Groups[1].Value, CultureInfo.InvariantCulture);
+                Equal(0, cap % interval, $"a cap of {cap} is a write time (interval {interval})");
+            }
         }
         finally { DeleteRoot(root); }
     }
