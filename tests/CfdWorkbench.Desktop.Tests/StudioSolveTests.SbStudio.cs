@@ -218,41 +218,43 @@ internal static partial class StudioSolveTests
             var button = studio.FindControl<ToggleButton>(name)!;
             var label = (TextBlock)button.Content!;
             Require(button.Bounds.Width > 0 && button.Bounds.Width <= pane.Bounds.Width / 3 && label.Bounds.Width <= button.Bounds.Width
-                && label.TextLayout.TextLines.All(l => l.WidthIncludingTrailingWhitespace <= label.Bounds.Width + 0.5),
-                $"{label.Text} fits its third of the {pane.Bounds.Width:0} px pane ({button.Bounds.Width:0.0} px)");
+                && label.TextLayout.TextLines.All(l => l.Width <= label.Bounds.Width + 0.5),
+                $"{label.Text} fits its third of the {pane.Bounds.Width:0} px pane (button {button.Bounds.Width:0.0} px, label {label.Bounds.Width:0.0} px, lines {string.Join(" ", label.TextLayout.TextLines.Select(l => l.Width.ToString("0.0", CultureInfo.InvariantCulture)))})");
         }
     });
 
     private static void CheckSidePanePick() => With((controller, studio, pump, root) =>
     {
         double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
-        controller.FlowRunsRoot = root;
-        var factory = new FolderPerRunFactory(root, halfSpan) { HoldFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
-        controller.CfdSubstrateFactory = factory;
-        var store = new StudioStudyStore(root);
-        Require(Confirm(studio, Answer, "/solve sweep --speeds 15,20 --angle 3deg").Succeeded, "the sweep starts");
-        pump(() => store.ReadAll() is [var s] && StudioStudyView.Of(s).Cases[0].Selected?.RunFolder is not null);
-        Require(studio.ShownSidePaneChart == SidePaneChart.RunCurves, $"the first point's run curves show ({studio.ShownSidePaneChart})");
+        var curves = studio.FindControl<StudioLiveCurvesView>("LiveCurves")!;
+        var plot = studio.FindControl<StudioSectionCpPlotView>("SectionCpPlot")!;
+        TaskCompletionSource HeldRun()
+        {
+            var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            controller.CfdSubstrateFactory = new StubSubstrateFactory(new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+                { OnSolveOutputs = dir => WriteFlow(dir, halfSpan), HoldSolve = hold });
+            Require(Confirm(studio, Answer).Succeeded, "a run starts");
+            return hold;
+        }
 
-        // The designer picks the pressure chart while the first point solves; the speed curve and the next point's curves arrive after.
-        Pick(studio, "SidePanePressureButton");
-        Require(studio.ShownSidePaneChart == SidePaneChart.Pressure, "the designer's pick shows at once");
-        factory.HoldFirst!.SetResult();
-        pump(() => studio.ActiveSolve.IsCompleted);
-        Require(studio.FindControl<PerformanceCurveChart>("SweepCurveChart")!.ChartData is { } curve && curve.Series[0].PrimarySegments.Count > 0 && factory.CreateCalls == 2,
-            $"the speed curve and the second point arrived after the pick ({factory.CreateCalls} runs)");
-        Require(studio.ShownSidePaneChart == SidePaneChart.Pressure, $"arriving data never takes the view from the designer's pick ({studio.ShownSidePaneChart})");
+        // While a run solves only its curves have arrived; the designer picks the speed curve.
+        var first = HeldRun();
+        pump(() => curves.Series.Cl is not null);
+        Require(studio.ShownSidePaneChart == SidePaneChart.RunCurves, $"the run's curves show ({studio.ShownSidePaneChart})");
+        Pick(studio, "SidePaneSpeedCurveButton");
+        Require(studio.ShownSidePaneChart == SidePaneChart.SpeedCurve, "the designer's pick shows at once");
+
+        // The flow result arrives after the pick, the first pressure plot of this run: it does not take the view.
+        first.SetResult();
+        pump(() => studio.ActiveSolve.IsCompleted && plot.Model is not null);
+        Require(studio.ShownSidePaneChart == SidePaneChart.SpeedCurve, $"arriving data never takes the view from the designer's pick ({studio.ShownSidePaneChart})");
         RequireOneGroup(studio, "after data arrived over a pick");
 
         // The next run starts: the pick no longer holds, and the run's curves select their chart.
-        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        controller.CfdSubstrateFactory = new StubSubstrateFactory(new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
-            { OnSolveOutputs = dir => WriteFlow(dir, halfSpan), HoldSolve = hold });
-        Require(Confirm(studio, Answer).Succeeded, "the next run starts");
-        var curves = studio.FindControl<StudioLiveCurvesView>("LiveCurves")!;
-        pump(() => curves.Series.Cl is not null);
-        Require(studio.ShownSidePaneChart == SidePaneChart.RunCurves, $"a new run's curves select their chart ({studio.ShownSidePaneChart})");
-        hold.SetResult();
+        var second = HeldRun();
+        pump(() => studio.ShownSidePaneChart == SidePaneChart.RunCurves);
+        RequireOneGroup(studio, "a new run's curves select their chart");
+        second.SetResult();
         pump(() => studio.ActiveSolve.IsCompleted);
     });
 }

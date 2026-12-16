@@ -1936,6 +1936,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "04018cb7f4c10afcdceac3190c8ee9624cbd69b9fc47f7ccf6dbabf3d7c5b4d6"
     },
     {
+      "id": "decision-studio-plotted-values-scope",
+      "path": "docs/notes/decision-studio-plotted-values-scope.md",
+      "title": "Studio's plotted-values table covers the flow's plots, the speed curve and the revision compare, not the live run curves",
+      "type": "decision-note",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-03-16",
+      "reviewSuggested": [],
+      "summary": "US-8 asks for a table with exact parity for any active plot; Studio's Table view tables the pressure plot at the slice, the speed curve and the revision compare, and says in the table that the live run curves (residuals, lift and drag by iteration) are not included. A recorded deviation (Ruling 350 A c).",
+      "tags": [
+        "studio",
+        "table",
+        "accessibility",
+        "proof-gates"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "refines"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "335b5d686c2554946ae2c791cfd3dc643e43237b3cd63f98101d56b506e114ae"
+    },
+    {
       "id": "decision-studio-study-record",
       "path": "docs/notes/decision-studio-study-record.md",
       "title": "A 3D sweep is a study ledger beside the run folders, not a new tier of SweepExperiment",
@@ -31304,5 +31330,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "30b8682745cbc29793cd270d7bce02242c7fdab2a336d019dd3c0fdf3b75f5db"
+  "graphSha256": "7ac186d242dd77f30027674fdd3dc0235e5c6be4ad1a383dfcfdc6457b6cca5c"
 };
