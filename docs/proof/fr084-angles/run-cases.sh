@@ -6,8 +6,10 @@
 # A case whose run.json already holds a run id is skipped (its y+ is read again), so a dead session loses no finished solve. A case
 # with an empty or partial run.json is moved aside to <name>.dead-<time> and run again.
 #
-# Machine lease (optional): with CFDW_LEASE_DIR set, the script waits while $CFDW_LEASE_DIR/JOIN-HOLD exists (checked every 10 min),
-# then keeps $CFDW_LEASE_DIR/SOLVER-BUSY holding the case name and start time for exactly as long as the solve runs.
+# Machine lease (optional): with CFDW_LEASE_DIR set, before the build and before each solve the script waits while
+# $CFDW_LEASE_DIR/JOIN-HOLD or $CFDW_LEASE_DIR/SOLVER-BUSY exists (checked every 10 min). It then claims SOLVER-BUSY with noclobber
+# (the claim fails, and the wait resumes, if another track wrote it first), holds it with its owner line, case name and start time
+# for exactly as long as the solve runs, and deletes it only if the line is still its own.
 #
 # The cases stay under the output folder (git-ignored .tmp-cfd by default) and are never committed: they carry the host name.
 # Usage (Git bash, repo root or anywhere): bash docs/proof/fr084-angles/run-cases.sh <out-dir> <name> ...
@@ -22,12 +24,41 @@ lease="${CFDW_LEASE_DIR:-}"
 distro="${CFDW_DISTRO:-cfdw-openfoam2512-arm64}"
 study=(--cl-band 6e-5 --cd-band 1.2e-5 --max-iterations 4000)   # FR-074's caps 3e-6/6e-7 at the stop tolerance before FR-075 (README)
 
+owner="${CFDW_LEASE_OWNER:-t5-cfd-validation}"
+mine=""   # the SOLVER-BUSY line this script wrote, while it holds the lease
+
+wait_free() {
+  [ -n "$lease" ] || return 0
+  while [ -e "$lease/JOIN-HOLD" ] || [ -e "$lease/SOLVER-BUSY" ]; do
+    echo "$1: machine not free ($(cat "$lease/JOIN-HOLD" "$lease/SOLVER-BUSY" 2>/dev/null | tr '\n' ' ')), waiting $(date -Is)"
+    sleep 600
+  done
+}
+
+claim() {
+  [ -n "$lease" ] || return 0
+  while true; do
+    wait_free "$1"
+    local line="$owner $1 $(date -Is)"
+    if (set -o noclobber; echo "$line" > "$lease/SOLVER-BUSY") 2>/dev/null; then
+      mine="$line"
+      if [ -e "$lease/JOIN-HOLD" ]; then release; continue; fi   # a join asked for the machine as the claim was made
+      return 0
+    fi
+  done
+}
+
+release() {
+  [ -n "$lease" ] && [ -n "$mine" ] || return 0
+  [ "$(head -n 1 "$lease/SOLVER-BUSY" 2>/dev/null)" != "$mine" ] || rm -f "$lease/SOLVER-BUSY"
+  mine=""
+}
+trap release EXIT
+
+wait_free build
 dotnet build src/CfdWorkbench.Cli -c Release -v q -nologo
 rm -rf "$out/cli"   # a copy, so a later build cannot touch the running solve
 cp -r src/CfdWorkbench.Cli/bin/Release/net10.0 "$out/cli"
-
-release() { [ -z "$lease" ] || rm -f "$lease/SOLVER-BUSY"; }
-trap release EXIT
 
 for name in "$@"; do
   temp=15; extra=()
@@ -45,10 +76,7 @@ for name in "$@"; do
     echo "$name: has a result, not solved again"
   else
     [ ! -e "$dir" ] || mv "$dir" "$dir.dead-$(date +%Y%m%d-%H%M%S)"
-    if [ -n "$lease" ]; then
-      while [ -e "$lease/JOIN-HOLD" ]; do echo "$name: JOIN-HOLD present, waiting $(date -Is)"; sleep 600; done
-      echo "$name $(date -Is)" > "$lease/SOLVER-BUSY"
-    fi
+    claim "$name"
     mkdir -p "$dir/runs"
     echo "$name: start $(date -Is), alpha $alpha, speed $speed m/s, $temp C ${extra[*]}"
     status=0

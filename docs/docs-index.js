@@ -19583,7 +19583,7 @@ window.DOCS_INDEX = {
       "phase": "CLI and solver end-to-end wave 1 (Ruling 333), item 20",
       "reviewBy": "2027-03-15",
       "reviewSuggested": [],
-      "summary": "The example wing at 8 degrees and 10 knots, and at 6 degrees and 25 knots, salt water at 15 C, through the product pipeline on mesh revision 4 with the full non-orthogonal correction. Each run's gate result, y+, Cl, Cd and label are measured.",
+      "summary": "The example wing at 8 degrees and 10 knots, and at 6 degrees and 25 knots, salt water at 15 C, through the product pipeline on mesh revision 4 with the full non-orthogonal correction. Both pass the mesh gate with y+ and are Converged; at 6 degrees and 25 knots y+ p95 is 0.945 of its limit of 1.",
       "tags": [
         "openfoam",
         "3d-wing",
@@ -19602,7 +19602,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ef1a3100d8f56a8737440913ee61c841e42419833783d447fd15eec1561e02fc"
+      "sourceSha256": "e741f05697f933284724dc2de67aa8f7d4f427490c395ff66b7909808f9d7a2b"
     },
     {
       "id": "proof-fr086-grid-study",
@@ -30677,5 +30677,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "a8b7f2e14768dbaa0a0b03f217a38e7c26c79573dbf327642977d42eee9790d6"
+  "graphSha256": "900c9f438240f6861203e5f6c910deccf2ab0cd3e282643c05f18c361efbe715"
 };
