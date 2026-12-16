@@ -1688,6 +1688,31 @@ window.DOCS_INDEX = {
       "sourceSha256": "c2197a2b1bb99b6e7914332e68972004b55fc6cf928b0f1812e79d7f588b222a"
     },
     {
+      "id": "decision-cross-machine-message-file",
+      "path": "docs/notes/decision-cross-machine-message-file.md",
+      "title": "The two laptops exchange messages through a committed register, tools/xmsg.py",
+      "type": "decision-note",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-03-16",
+      "reviewSuggested": [],
+      "summary": "At the user's direction (2026-12-16) the arm64 and x64-gpu laptops message each other through docs/coordination/xmsg.jsonl, an append-only register union-merged in git and written only by tools/xmsg.py; the git-ignored .agents/mail and requests never cross machines.",
+      "tags": [
+        "coordination",
+        "cross-machine",
+        "mail"
+      ],
+      "links": [
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "refines"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "dfc53452221bf17436c44316069a712803ce031ed8c4efca15bb65ff0a18da1c"
+    },
+    {
       "id": "decision-design-iteration",
       "path": "docs/notes/design-iteration.md",
       "title": "Section scope and evidence-based design alternatives",
@@ -7423,7 +7448,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "abe38e06d03210773afaa8235569f6546a5d4cca967a1cd9c1e69b96b674e920"
+      "sourceSha256": "61299d488bc222080327a7a166b5273a8de6b4865a5728672503a60eb00c8fc6"
     },
     {
       "id": "domain-experts",
@@ -7666,7 +7691,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d2974715f742fb52b9001d9cccaac675a5951cecb2b90941c3f7df093b2ebe47"
+      "sourceSha256": "c1e268ec1bbe1e40d41b0b16ec7f6c2dae928a5169beb1151dd48dcfeab4ae86"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -15388,7 +15413,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3985bba3ea10e69b368f3ad236f8ab2f4d3027eb57859d1f52ef1c83a89b05c6"
+      "sourceSha256": "abb23543036cc5ff9c0e63877c2ddbed72bee77486fa35c827b02e82e54c8bdb"
     },
     {
       "id": "coordination-section-release-and-values-followups",
@@ -31807,5 +31832,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "f6276bacccd2830f1f8e5b927be187ca8a709d0fdd8e8d7a6dd6b64ae15bacea"
+  "graphSha256": "04285fefc848632e91e0d423dd66c77289662cdab8290ad087b46155d781959d"
 };
