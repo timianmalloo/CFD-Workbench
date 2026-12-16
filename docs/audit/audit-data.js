@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T11:03:05Z",
+  "generated": "2026-12-16T13:43:01Z",
   "audit": [
     {
       "actor": null,
@@ -52911,6 +52911,28 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-16T10:48:37Z",
       "duration_seconds": 868.0
+    },
+    {
+      "id": "al-01M9ZHF4MQDGQ3T3N2MXQ3QJ3T",
+      "shortname": "xm-xmsg",
+      "datetime": "2026-12-16T13:43:01Z",
+      "session": "xm-xmsg",
+      "prompt": "Track XM: bring back the cross-machine message file",
+      "summary": "tools/xmsg.py, docs/coordination/xmsg.jsonl, tests/test_xmsg.py, check-docs wiring, Messages section, AGENTS.md line",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A message file two laptops use through git",
+      "done_when": "post/unread/list/check, union-merge test, red-first seen, check-docs green",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T13:38:40Z",
+      "duration_seconds": 261.0
     }
   ],
   "changes": [
