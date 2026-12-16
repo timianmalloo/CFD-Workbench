@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T11:37:12Z",
+  "generated": "2026-12-16T17:38:48Z",
   "audit": [
     {
       "actor": null,
@@ -52941,6 +52941,33 @@ window.AUDIT_DATA = {
         "branch": "w2/f-xfoil-deck",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01M9ZYYWFY8HEMZHZSVEN1MRDP",
+      "shortname": "join-w2f-xfoil-deck",
+      "datetime": "2026-12-16T17:38:48Z",
+      "session": "conductor",
+      "prompt": "the join of w2/f-xfoil-deck into main",
+      "summary": "FR-110: paired check 345 points, six SPIKE-ANA-1 polars 78/78, symmetry; changed deck did not admit above 1e6; range stays 5e4..1e6; 2D OpenFOAM decides recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join W2-F (FR-110) to main",
+      "done_when": "merged, join gates green, pushed, CI green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-16T17:24:04Z",
+      "duration_seconds": 884.0
     }
   ],
   "changes": [
