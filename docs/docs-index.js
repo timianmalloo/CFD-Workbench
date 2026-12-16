@@ -22412,6 +22412,41 @@ window.DOCS_INDEX = {
       "sourceSha256": "5c2105ed15a9dde7f397ff6b90476dffa15091be4ae36de093a7d381908cf2d4"
     },
     {
+      "id": "proof-runs-folder-choice",
+      "path": "docs/proof/runs-folder-choice/README.md",
+      "title": "A runs folder chosen in the app, and setup's one action that runs every step still to do",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w2r2-setup-folder",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "FR-117 (Ruling 344 item 5): Studio's setup card and the Run area show the runs folder, check it when shown, and let the person choose another; a folder OpenFOAM cannot name is refused when chosen; the remembered folder is the product's runs root, so the factory stages there and Ruling 333 D6's retention applies there. FR-119 (Ruling 346 item 2): the setup window lists every step first and one action runs every step still to do, stopping only at a licence, the Windows administrator prompt, a restart or a failure.",
+      "tags": [
+        "runs-folder",
+        "retention",
+        "openfoam",
+        "solver-setup",
+        "consent"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-setup-refusals",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-setup-executor",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ee4c9ca35d982e9455a8ad667602a4755d29b11512ca08c6128ecbebd45d5b90"
+    },
+    {
       "id": "proof-runs-path-space",
       "path": "docs/proof/runs-path-space/README.md",
       "title": "T7: product runs reach the solver when the runs root or the user profile holds a space",
@@ -31117,5 +31152,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "3f55b9231dc1d2d389b518e5911c6b5de90dad7d44c70a112d77480e183ed3cc"
+  "graphSha256": "a755dca56a3533b3f09e8d2c6eb54dcd7788c41a894e26aedabdc4b5a4b240b1"
 };
