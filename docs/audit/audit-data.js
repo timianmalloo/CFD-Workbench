@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T19:11:58Z",
+  "generated": "2026-12-16T20:35:55Z",
   "audit": [
     {
       "actor": null,
@@ -53140,6 +53140,36 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-16T18:57:20Z",
       "duration_seconds": 878.0
+    },
+    {
+      "id": "al-01MA0936P3H7RH7Y29NYSH2ESP",
+      "shortname": "w2sb-studio",
+      "datetime": "2026-12-16T20:35:55Z",
+      "session": "w2sb-studio",
+      "prompt": "W2-S S-b: items 28 (CFD r_a vs r_b compare), 16 (table parity with the plot), 29 (P1 tensions, P2 after sizing), 30 (receipts <=36 px, revise, provenance tooltip); 300 px pane report only",
+      "summary": "Green: Core 1195/0/3, Analysis 544/0/9, Cli 84/0/2, Desktop studio 3/0/1, controller-shell 162/0/1, SelfLaunch 12/12 no crash; commits 9271d087 d2220b7d a8a15692. Pure derived compare and table twin; gate rules applied at read time; P2 fallback Clarifying (COPY-1340); COPY-1330..1352; settle-only notes +2 (189). A stale incremental build after an mtime-preserving revert gave a false red on the green pass; fixed the scratch mutator.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Ship items 28, 16, 29, 30 with red-first checks; report the 300 px pane",
+      "done_when": "new checks seen red under mutation, green on a fresh build; controller-shell and SelfLaunch clean; committed on w2/sb-studio",
+      "tier": "T2",
+      "fan_out": 0,
+      "signals": {
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "git": {
+        "sha": "a8a1569232d2113da09943d5abed9563c9b2645f",
+        "short": "a8a156923",
+        "branch": "w2/sb-studio",
+        "pushed": null
+      }
     }
   ],
   "changes": [
