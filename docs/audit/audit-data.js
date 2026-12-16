@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T17:55:17Z",
+  "generated": "2026-12-16T18:12:03Z",
   "audit": [
     {
       "actor": null,
@@ -52990,6 +52990,33 @@ window.AUDIT_DATA = {
       "tags": [],
       "tier": "T2",
       "tool": null
+    },
+    {
+      "id": "al-01MA00VRYN4GPRJJVQME6X69G0",
+      "shortname": "join-w2r1-defects",
+      "datetime": "2026-12-16T18:12:03Z",
+      "session": "conductor",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "FR-121 gate skips comments; FR-118 refused-folder telemetry; FR-081 analysis beside a draft is unsaved; FR-071 resume re-gated, case-model hash required, wall-function screen-only (CFD lens PASS WITH CONDITIONS); FR-114 cap is a write time, live run 55f0316a kept time 20 recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join W2-R1 to main",
+      "done_when": "merged, join gates green, pushed, CI green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-16T17:57:37Z",
+      "duration_seconds": 866.0
     }
   ],
   "changes": [
