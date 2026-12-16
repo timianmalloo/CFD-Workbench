@@ -11,7 +11,7 @@ case "$name" in
   cfdw-setupproof-*) ;;
   *) echo "the scratch name must start with cfdw-setupproof-" >&2; exit 2 ;;
 esac
-root="$(pwd)/.tmp-cfd/setup proof root"
+root="$(pwd -W)/.tmp-cfd/setup proof root"
 scratch_receipt=".tmp-cfd/setup-exec-receipt.json"
 log=".tmp-cfd/setup-exec.log"
 mkdir -p .tmp-cfd
