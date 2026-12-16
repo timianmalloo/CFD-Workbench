@@ -90,8 +90,12 @@ internal sealed class StudioSolveConsole
         ArgumentNullException.ThrowIfNull(solve);
         if (solve.Action == "stop")
             return Done("Nothing to stop: the command line solves in the foreground, and Ctrl+C stops it."); // COPY-1153
+        if (solve.Action == "pause") return Pause();
         if (session.CurrentAcceptedId is null)
             return Refuse("DOC-EMPTY", "Open or seed a foil before configuring a simulation.");
+        if (solve.Action == "sweep") return await SweepAsync(session, solve, options, live, print, ct).ConfigureAwait(false);
+        if (solve.Action == "resume") return await ResumeAsync(session, live, print, ct).ConfigureAwait(false);
+        if (solve.Action == "status" && draft is null && Store().ReadAll() is [.., var newest]) return Status(StudioStudyView.Of(newest));
 
         var snapshot = session.Snapshot();
         var step = Setup(session, snapshot, solve, options);
@@ -196,6 +200,124 @@ internal sealed class StudioSolveConsole
         return new StudioSolveStep(new StudioCommandOutcome(true, false, "solve-confirm", summary, plan.AcceptedId, plan.SurfaceHash), report, all, choice.RetentionNote, assumed);
     }
 
+    /// <summary>Make the runs root a check injects (the studies live in it); null is the product's own root, where the default factory stages.</summary>
+    internal static string? RunsRoot { get; set; }
+
+    /// <summary>Make the disk-free reading a check injects; null reads the runs root's drive.</summary>
+    internal static Func<string, long?>? FreeBytes { get; set; }
+
+    private static StudioStudyStore Store() => new(RunsRoot ?? LocalCfdRunSubstrateFactory.DefaultRunsRoot());
+
+    /// <summary>
+    /// <c>/solve sweep</c>: the setup of its first speed made as for <c>/solve</c> (the water and depth flags, and what was assumed), then a
+    /// study of every speed (<see cref="StudioSweepQueue.Define"/>, each speed held to the speed rule), confirmed and run by the queue in the
+    /// foreground. Ctrl+C stops the point that is solving; <c>/solve resume</c> goes on later.
+    /// </summary>
+    private async Task<StudioSolveStep> SweepAsync(AuthoringSession session, StudioSlashCommand.Solve solve, ConsoleSolveOptions options, TextWriter live, bool print,
+        CancellationToken ct)
+    {
+        var step = Setup(session, session.Snapshot(), solve with { Points = [solve.Points![0]], PointCount = 1 }, options);
+        if (step.Document is null)
+            return Refuse(step.Findings.FirstOrDefault()?.Code ?? "STU-SIMREQ-INCOMPLETE", step.NextQuestion ?? step.Findings.FirstOrDefault()?.Message ?? "The simulation setup could not be made.");
+        if (step.Findings.FirstOrDefault(f => f.Severity == "error") is { } finding)
+            return Refuse(finding.Code, finding.Message);
+        var factory = SubstrateFactory ?? new LocalCfdRunSubstrateFactory();
+        if (factory.Qualify() is { } notReady)
+            return Refuse("STU-SOLVER-UNAVAILABLE", $"This computer's solver is not ready ({notReady}). Run solver-setup first."); // COPY-1156
+
+        StudioStudyDefinition study;
+        var knots = solve.Points!.Select(p => p.Speed.TryToMps(out double mps) ? mps / DisciplinePresets.KnotsToMps : double.NaN).ToArray();
+        try { study = await Task.Run(() => StudioSweepQueue.Define(session, step.Document, knots, solve.Experiment, solve.StopOnFail, DateTimeOffset.UtcNow), ct).ConfigureAwait(false); }
+        catch (ContractError refusal) { return Refuse(refusal.Code, refusal.Reason ?? refusal.Message); }
+
+        var plan = study.Plan();
+        if (print)
+        {
+            if (assumed is not null) await live.WriteLineAsync(assumed).ConfigureAwait(false);
+            await live.WriteLineAsync(StudioSweepCopy.Started(study)).ConfigureAwait(false);
+            await live.WriteLineAsync(plan.CheckedOn()).ConfigureAwait(false);
+        }
+        var lines = new Printer(live, print, plan);
+        var ran = await StudioSweepQueue.StartAsync(Store(), study, session, factory, Runner(session), Listener(lines), FreeBytes, null, ct).ConfigureAwait(false);
+        return await EndedAsync(ran, study, live, print).ConfigureAwait(false);
+    }
+
+    /// <summary><c>/solve resume</c>: the newest unfinished sweep goes on with its first point that has no result, from that point's start.</summary>
+    private async Task<StudioSolveStep> ResumeAsync(AuthoringSession session, TextWriter live, bool print, CancellationToken ct)
+    {
+        var store = Store();
+        if (store.NewestUnfinished() is not { } newest) return Refuse(StudioStudyCopy.NoneCode, StudioSweepCopy.NoStudy);
+        var study = newest.Definition;
+        var factory = SubstrateFactory ?? new LocalCfdRunSubstrateFactory();
+        if (print) await live.WriteLineAsync(StudioSweepCopy.Resuming(StudioStudyView.Of(newest))).ConfigureAwait(false);
+        var lines = new Printer(live, print, study.Plan());
+        var ran = await StudioSweepQueue.ResumeAsync(store, study.StudyId, session, factory, Runner(session), Listener(lines), FreeBytes, null, ct).ConfigureAwait(false);
+        return await EndedAsync(ran, study, live, print).ConfigureAwait(false);
+    }
+
+    /// <summary><c>/solve pause</c>: asks the queue running the newest unfinished sweep, in another console or window, to stop after its point.</summary>
+    private static StudioSolveStep Pause()
+    {
+        var store = Store();
+        if (store.NewestUnfinished() is not { } newest) return Refuse(StudioStudyCopy.NoneCode, StudioSweepCopy.NoStudy);
+        store.RequestPause(newest.Definition.StudyId);
+        return Done(StudioSweepCopy.PauseAsked(newest.Definition));
+    }
+
+    private static StudioSolveStep Status(StudioStudyView view) =>
+        new(new StudioCommandOutcome(true, false, "solve", StudioSweepCopy.Status(view), RequestedLens: "Sim"), Report(view, null), true);
+
+    /// <summary>Each case runs through the case run every surface uses, carrying the study's id and the case's index into its record.</summary>
+    private static StudioStudyCaseRunner Runner(AuthoringSession session) => async (substrate, build, studyId, caseIndex, progress, token) =>
+    {
+        var model = await Task.Run(() => build(session), CancellationToken.None).ConfigureAwait(false);
+        return await CfdCaseRun.ExecuteAsync(session, substrate, model, null, progress, token, studyId, caseIndex).ConfigureAwait(false);
+    };
+
+    private static StudioSweepListener Listener(Printer lines) => new(
+        c => lines.Starting(c.Index),
+        async (_, result) => await lines.EndedAsync(result).ConfigureAwait(false),
+        lines.Say);
+
+    private static async Task<StudioSolveStep> EndedAsync(StudioSweepRun ran, StudioStudyDefinition study, TextWriter live, bool print)
+    {
+        if (ran is { End: StudioSweepEnd.Refused } or { View: null })
+            return Refuse(ran.Code ?? StudioStudyCopy.NoneCode, ran.Reason ?? StudioSweepCopy.NoStudy);
+        var view = ran.View!;
+        if (print)
+            foreach (string line in StudioSweepCopy.Table(view))
+                await live.WriteLineAsync(line).ConfigureAwait(false);
+        string summary = StudioSweepCopy.Ended(view, ran);
+        bool all = view.Finished && view.Cases.All(c => c.Converged);
+        return new StudioSolveStep(new StudioCommandOutcome(true, false, "solve-sweep", summary, study.DesignRef.AcceptedId, study.DesignRef.SurfaceHash), Report(view, ran), all);
+    }
+
+    /// <summary>The JSON a sweep prints with <c>--json</c>: the study, how the queue ended, each case and the curve (derived on this read).</summary>
+    private static object Report(StudioStudyView view, StudioSweepRun? ran) => new
+    {
+        studyId = view.Definition.StudyId,
+        end = ran?.End.ToString(),
+        code = ran?.Code,
+        reason = ran?.Reason,
+        done = view.DoneCount,
+        total = view.Cases.Count,
+        finished = view.Finished,
+        cases = view.Cases.Select(c => new
+        {
+            index = c.Case.Index,
+            speedKnots = c.Case.SpeedKnots,
+            alphaDeg = c.Case.AlphaDeg,
+            runKey = c.Case.RunKey,
+            state = c.State.ToString(),
+            attempts = c.Attempts.Count,
+            runId = c.Selected?.Run?.RunId,
+            convergedLabel = c.Selected is { Run: { } run, Intact: true } ? StudioStudyView.ConvergedLabel(run) : null,
+            reusedFrom = c.Selected?.From?.StudyId,
+            flowBundle = c.Selected?.FlowBundle
+        }).ToArray(),
+        curve = view.Curve()
+    };
+
     private static string Label(StudioSolvePlan plan, int index) =>
         string.Create(CultureInfo.InvariantCulture, $"Point {index + 1} of {plan.Points.Count}: {plan.Points[index].SpeedKnots:0.#} kn at {plan.Points[index].Op.AlphaDeg:0.0} deg");
 
@@ -234,6 +356,8 @@ internal sealed class StudioSolveConsole
             if (result.FlowError is { } why) Write("  Flow not read: " + why);
             return Task.FromResult(true);
         }
+
+        public void Say(string line) => Write(line);
 
         private void Write(string line)
         {

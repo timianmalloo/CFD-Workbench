@@ -444,6 +444,7 @@ internal static class CliHarness
         cliFailures += await OptimizeCliTests.RunAsync();
         cliFailures += await StudioCliTests.RunAsync();
         cliFailures += await StudioSolveCliTests.RunAsync();
+        cliFailures += await StudioSweepCliTests.RunAsync();
         cliFailures += await DistroNameCliTests.RunAsync();
         cliFailures += await SetupRefusalCliTests.RunAsync();
 

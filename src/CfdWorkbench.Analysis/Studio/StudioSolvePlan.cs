@@ -143,7 +143,7 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
 
     /// <summary>Whether the wing run's mesh takes the thinner first cell at this speed and water (<see cref="StructuredWingMesh.FirstLayerHeightFor"/>):
     /// its first cell is thinner than the one it takes at rest.</summary>
-    private static bool TakesThinCell(double speed, WaterRecord water) =>
+    internal static bool TakesThinCell(double speed, WaterRecord water) =>
         StructuredWingMesh.FirstLayerHeightFor(speed, water.Nu) < StructuredWingMesh.FirstLayerHeightFor(0, water.Nu);
 
     private static StudioSolvePoint Point(byte[] source, SimReqScenarioPoint point, WaterRecord water)
