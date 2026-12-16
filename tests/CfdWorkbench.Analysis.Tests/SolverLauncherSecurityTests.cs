@@ -179,7 +179,7 @@ internal static class SolverLauncherSecurityTests
                 stderr: "");
             var launcherAllowing = new SolverLauncher(root, allowingRunner);
             var reqAllow = new SolverLaunchRequest(
-                "m2-allowing", SetupOs.Windows, "cfdw-openfoam2512-arm64",
+                "m2-allowing", SetupOs.Windows, RouteCatalogue.WslDistroName,
                 OpenFoamApp.IcoFoam, "_87ed40d256-20251219", AllowUnverifiedBuild: false);
             var resAllow = launcherAllowing.LaunchAsync(reqAllow, CancellationToken.None).GetAwaiter().GetResult();
             Equal(false, resAllow.Succeeded);
@@ -226,7 +226,7 @@ internal static class SolverLauncherSecurityTests
         {
             // 1. Deterministic RunOpenFoamSmokeAsync contract + ALL 4 failure branches (runs on every CI runner).
             SetupOs hostOs = SetupOs.Windows;
-            string activation = "cfdw-openfoam2512-arm64";
+            string activation = RouteCatalogue.WslDistroName;
             const string buildId = "_bd2b6720-20260127";
 
             var recorded = new List<ProcessRunRequest>();
@@ -335,7 +335,7 @@ internal static class SolverLauncherSecurityTests
                 return new ProcessRunResult(0, "", "", false, false, 5);
             });
             var substrate = new CfdWorkbench.Analysis.CfdRun.LocalCfdRunSubstrate(
-                root, subRunner, hostOs: SetupOs.Windows, activationPathOrDistro: "cfdw-openfoam2512-arm64");
+                root, subRunner, hostOs: SetupOs.Windows, activationPathOrDistro: RouteCatalogue.WslDistroName);
             substrate.ExecuteStepAsync(
                 new CfdWorkbench.Analysis.CfdRun.SubstrateStepRequest(
                     "run-wsl-sub-01", @"D:\runs\k", @"D:\runs\k\.home",
@@ -356,13 +356,13 @@ internal static class SolverLauncherSecurityTests
             Equal(false, capturedSubReq.Environment.ContainsKey("FOAM_CONTROLDICT"));
             Equal(false, capturedSubReq.Environment.ContainsKey("WM_PROJECT_SITE"));
 
-            // 3. Opt-in real host execution against installed cfdw-openfoam2512-arm64 (never starts WSL in default CI).
+            // 3. Opt-in real host execution in the distro the product picks here (Ruling 339; never starts WSL in default CI).
             if (OperatingSystem.IsWindows() &&
                 string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_SMOKE"), "1", StringComparison.Ordinal))
             {
                 var liveLauncher = new SolverLauncher(root);
                 var live = liveLauncher.RunOpenFoamSmokeAsync(
-                    SetupOs.Windows, "cfdw-openfoam2512-arm64", "wsl-smoke-live", buildId,
+                    SetupOs.Windows, CfdWorkbench.Analysis.CfdRun.CfdSubstrateQualification.SetupDistro(new SetupFactStore()), "wsl-smoke-live", buildId,
                     cancellationToken: CancellationToken.None).GetAwaiter().GetResult();
                 Equal(true, live.Succeeded, $"Live WSL smoke failed: {live.CauseCode} {live.Reason}\n{live.OutputExcerptRedacted}");
                 Equal("Disallowing", live.BannerStatus);

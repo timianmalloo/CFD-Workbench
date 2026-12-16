@@ -2,7 +2,9 @@
 # wsl-build-openfoam-cuda.sh - reproducible Area 5 WSL2 build & qualification for
 # CUDA 13.2 + OpenFOAM v2512 + PETSc 3.26.0 (--with-cuda=1) + petsc4Foam on Ubuntu 24.04 (arm64/amd64).
 #
-# Run inside the dedicated WSL2 distribution (never against the host's primary Ubuntu-24.04):
+# Run inside the dedicated WSL2 distribution (never against the host's primary Ubuntu-24.04). Its name is the
+# product's rule (RouteCatalogue.WslDistroName, Ruling 339): cfdw-openfoam2512, which the guided setup imports,
+# or the hand-installed cfdw-openfoam2512-arm64 on the developer laptop, where this build was qualified:
 #   wsl.exe -d cfdw-openfoam2512-arm64 -u root -- bash tools/wsl-build-openfoam-cuda.sh \
 #       --mode cuda-petsc --keyrings /mnt/d/reviewed --receipt-dir /root/cfdw-receipts
 #

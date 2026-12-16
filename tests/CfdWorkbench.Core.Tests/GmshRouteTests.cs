@@ -128,13 +128,13 @@ internal static class GmshRouteTests
 
     private static void Launcher()
     {
-        var gmsh = SolverLauncherPolicy.BuildArgv(SetupOs.Windows, "cfdw-openfoam2512-arm64", OpenFoamApp.Gmsh, ["/mnt/d/c/wing.geo", "-3"], "/home/cfdw");
+        var gmsh = SolverLauncherPolicy.BuildArgv(SetupOs.Windows, RouteCatalogue.WslDistroName, OpenFoamApp.Gmsh, ["/mnt/d/c/wing.geo", "-3"], "/home/cfdw");
         Equal(true, gmsh.Arguments.Contains("/usr/bin/gmsh"), "gmsh by its absolute path");
         Equal(false, gmsh.Arguments.Contains("/usr/bin/openfoam2512"), "gmsh runs outside the OpenFOAM wrapper");
-        var convert = SolverLauncherPolicy.BuildArgv(SetupOs.Windows, "cfdw-openfoam2512-arm64", OpenFoamApp.GmshToFoam, ["/mnt/d/c/wing.msh"], "/home/cfdw");
+        var convert = SolverLauncherPolicy.BuildArgv(SetupOs.Windows, RouteCatalogue.WslDistroName, OpenFoamApp.GmshToFoam, ["/mnt/d/c/wing.msh"], "/home/cfdw");
         int w = convert.Arguments.ToList().IndexOf("/usr/bin/openfoam2512");
         Equal("gmshToFoam", w >= 0 ? convert.Arguments[w + 1] : "", "gmshToFoam through the wrapper");
-        Throws("SETUP-LAUNCHER-ARG", () => SolverLauncherPolicy.BuildArgv(SetupOs.Windows, "cfdw-openfoam2512-arm64", OpenFoamApp.Gmsh, ["-c", "id"], "/home/cfdw"));
+        Throws("SETUP-LAUNCHER-ARG", () => SolverLauncherPolicy.BuildArgv(SetupOs.Windows, RouteCatalogue.WslDistroName, OpenFoamApp.Gmsh, ["-c", "id"], "/home/cfdw"));
     }
 
     private static void Throws(string code, Action act)
