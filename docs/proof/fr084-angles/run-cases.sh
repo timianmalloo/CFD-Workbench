@@ -14,13 +14,14 @@
 # Usage (Git bash, repo root or anywhere): bash docs/proof/fr084-angles/run-cases.sh <out-dir> <name> ...
 #   FR-084: a8k10 (8 deg, 10 kn), a6k25 (6 deg, 25 kn)
 #   FR-086: g100 g115 g13225 (3 deg, 7 m/s, --refine 1, 1.15, 1.3225, FR-074's tight bands; strip loads written to <name>.strip.txt)
+# CFDW_CLI_ROOT=<checkout>: run the cases with that checkout's Release command line, built there beforehand (it is copied, not built).
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 out="${1:?out-dir}"; shift
 [ $# -gt 0 ] || { echo "name at least one case" >&2; exit 2; }
 mkdir -p "$out"; out="$(cd "$out" && pwd)"
 lease="${CFDW_LEASE_DIR:-}"
-distro="${CFDW_DISTRO:-cfdw-openfoam2512-arm64}"
+distro=(); [ -z "${CFDW_DISTRO:-}" ] || distro=(--distro "$CFDW_DISTRO")   # default: the command line picks its own distro
 study=(--cl-band 6e-5 --cd-band 1.2e-5 --max-iterations 4000)   # FR-074's caps 3e-6/6e-7 at the stop tolerance before FR-075 (README)
 
 owner="${CFDW_LEASE_OWNER:-t5-cfd-validation}"
@@ -55,9 +56,12 @@ release() {
 trap release EXIT
 
 wait_free build
-dotnet build src/CfdWorkbench.Cli -c Release -v q -nologo
+cli_root="${CFDW_CLI_ROOT:-$PWD}"   # the checkout whose Release command line runs the cases (default: this one, built here)
+[ -n "${CFDW_CLI_ROOT:-}" ] || dotnet build src/CfdWorkbench.Cli -c Release -v q -nologo
+[ -x "$cli_root/src/CfdWorkbench.Cli/bin/Release/net10.0/CfdWorkbench.Cli.exe" ] || { echo "no Release CLI under $cli_root" >&2; exit 2; }
+echo "cli: $cli_root at $(git -C "$cli_root" rev-parse --short HEAD)"
 rm -rf "$out/cli"   # a copy, so a later build cannot touch the running solve
-cp -r src/CfdWorkbench.Cli/bin/Release/net10.0 "$out/cli"
+cp -r "$cli_root/src/CfdWorkbench.Cli/bin/Release/net10.0" "$out/cli"
 
 for name in "$@"; do
   extra=()
@@ -79,7 +83,7 @@ for name in "$@"; do
     echo "$name: start $(date -Is), alpha $alpha, speed $speed m/s, 15 C ${extra[*]}"
     status=0
     "$out/cli/CfdWorkbench.Cli.exe" cfd-run run example --out "$(cygpath -w "$dir/case.cfdw.json")" --runs "$(cygpath -w "$dir/runs")" \
-      --distro "$distro" --mesher structured --speed "$speed" --alpha "$alpha" "${extra[@]}" --json > "$dir/run.json" || status=$?
+      "${distro[@]}" --mesher structured --speed "$speed" --alpha "$alpha" "${extra[@]}" --json > "$dir/run.json" || status=$?
     echo "$name: end $(date -Is), exit $status"
     if [ "$status" = 0 ] && [ "${name:0:1}" = g ]; then
       bash docs/proof/fr057-structured-wing/strip-loads.sh "$dir" > "$dir.strip.txt" || echo "$name: strip loads failed"
