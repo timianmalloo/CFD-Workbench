@@ -511,6 +511,41 @@ That change was made after the window and is **not yet run**, so the two h3 chec
 **Seen green (2026-12-16, 10:12:34 to 10:14:07 PST, lease held and released):** a Release `--no-incremental` rebuild, then `CFD_TEST_ONLY=StructuredWingMesh` gave 16 PASS, 0 FAIL, 4 SKIP. Both h3 checks pass (the skips are three environment-gated checks and the opt-in survey). **Next:** the 96-mesh
 survey and R1-R4.
 
+### The 96-mesh survey (2026-12-16, 10:15:11 to 10:26:41 PST, lease held and released, mesh only)
+
+The run: `CFDW_MESH_SURVEY=1.4,1.25,1.15 CFDW_MESH_SURVEY_SEED=82 CFD_TEST_ONLY=StructuredWingMesh_Survey CfdWorkbench.Core.Tests.exe
+--harness`, on the build of 0689d6e2. It took 690 s, and all 96 meshes finished. All 32 wings were certified (none rejected).
+
+| Cell | Wings that pass every limit |
+|---|---|
+| 1.4 um (standard) | 20 of 32 |
+| 1.25 um (thin) | 17 of 32 |
+| 1.15 um (h3) | 16 of 32 |
+
+**Against the thin cell, h3 loses one wing and gains none.** The 15 wings that fail at 1.25 um also fail at 1.15 um. One more fails
+at 1.15 um only:
+- **w04** (root 124, tip 73, sweep 67, dihedral -2.6, t/c 0.094): non-orthogonality 70.56, in the core near the nose pole, 73 mm
+  past the tip.
+
+**Failures in all three cells** (12 wings; the mesher's limits before FR-082, not h3's):
+- The outer-tilt tripwire near the tip (36 to 52 degrees): w07, w11, w12, w13, w14, w21, w22, w25, w26, w29. Several of these also
+  exceed 70 degrees of non-orthogonality in the core near the pole (55 to 73 mm past the tip) at 1.25 and 1.15 um.
+- Non-orthogonality at the LE-corner cap step (C grid, j 0): w23 and w27. They read 71.6 and 71.4 at 1.4 um, and 74.4 and 74.9 at
+  1.15 um, with weights 0.046 at 1.15 um.
+
+**Failures at 1.25 and 1.15 um, not at 1.4 um** (the thin cell's, unchanged by h3):
+- w05: aspect 1115.5 at 1.25 um; at 1.15 um, weight 0.0480 at the TE cap step and the corner tripwire (30.6 degrees).
+- w10: non-orthogonality 71.1 and 72.6, in the core near the pole, 63 mm past the tip.
+- w16: aspect 1029.7 at 1.25 um; weight 0.0486 at the TE cap step at 1.15 um.
+
+**The baseline assumption fails.** The 2026-12-14 survey counted 28 and 23 of 32. These wings count 20 and 17. These wings are new
+(seed 82, sweep to 80 mm, dihedral to -25 mm), so the counts are this survey's own and compared only within it. The `assume:` stays
+falsified.
+
+**What it means for FR-082 (Inferred).** The thinner cell is as meshable as the thin cell, less one wing in 32 (w04, at the pole).
+The ceiling on random wings is the mesher's own tip geometry (tilt and pole non-orthogonality on strongly swept or dihedral tips), not
+the first cell. The pass rule's two wings both pass. The 1.4 um failures are FR-083's territory, not this track's.
+
 ## Not claimed
 
 - No grid study for the new cell. The proof note says so.
