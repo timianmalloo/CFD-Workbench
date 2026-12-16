@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T18:27:50Z",
+  "generated": "2026-12-16T20:54:02Z",
   "audit": [
     {
       "actor": null,
@@ -53104,6 +53104,34 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "4d3d1ac7ec3aaf05ab09543d3a4e87bfa1a32584",
         "short": "4d3d1ac7e",
+        "branch": "w2/m1-fr082",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MA0A4C0E6HFJXSF91HP9S80Z",
+      "shortname": "FR-082 T5 run brief",
+      "datetime": "2026-12-16T20:54:02Z",
+      "session": "w2m1-fr082",
+      "prompt": "Coordinator: Ruling 350 C on FR-082; send the seed-82 sample ranges, the 12 all-heights wings and w04's numbers; prepare (do not run) a one-page brief for T5 to run R1-R4 from this tree; commit it and send its path.",
+      "summary": "Brief for T5 committed (docs/proof/fr082-warm-water/brief-t5-runs.md): f1-f4 at 25 kn, salt 25 C, 1.15 um, via run-thinner.sh with the lease; the angle check f <= 1.059 before R3/R4; the pass rule; about 2.2 h a run (Inferred from def899b6's 2 h 02 min plus 10 % cells); the receipt in the proof README naming w04 and the designer's view. Sample ranges read from the survey log. No build or run.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "a 25-knot run at 25 C passes the y+ gate (FR-082), with every checked case's mesh unchanged",
+      "done_when": "R1-R4 judged by the pass rule and receipted",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T20:52:23Z",
+      "duration_seconds": 99.0,
+      "git": {
+        "sha": "8fe41224a0e7c729c2dff23c6d1a294455ba0e68",
+        "short": "8fe41224a",
         "branch": "w2/m1-fr082",
         "pushed": null
       }
