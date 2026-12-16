@@ -22,6 +22,8 @@ internal static class SolverSetupSelectorTests
         Check("SolverSetup_Policy_ControlDictBannerArgvAndCleanEnv", LauncherPolicyRules);
         Check("SolverSetup_CopyLint_RejectsCommandsAndAllowsProse", CopyLintRules);
         Check("SolverSetup_ReportBuilder_StripsPiiAndCredentials", ReportBuilderZeroPii);
+        Check("SolverSetup_StepCard_DownloadSizeFromTheProcessorsPin_Arm64Shows62MB", DownloadSizeFromPin);
+        Check("SolverSetup_Selector_SkippedIsDone_RemovalVoidsTheDistrosStepsAndChecks", SkippedAndRemovalVoiding);
     }
 
     private static void RouteCataloguePinsAndManifest()
@@ -51,8 +53,10 @@ internal static class SolverSetupSelectorTests
         Equal(4, winSu2.Steps.Count);
 
         // Every cause code in the catalogue maps to a non-empty plain-words summary and one next step (R3).
-        // 27 causes on main 9f2dfbbe, less the five causes that left with the removed second-platform route (Ruling 310 D1).
-        Equal(22, RouteCatalogue.AllCauses.Count);
+        // 27 causes on main 9f2dfbbe, less the five causes that left with the removed second-platform route (Ruling 310 D1), plus
+        // wsl.name-taken: the executor's refusal when the target name is already taken by a distro setup did not make (Ruling 340).
+        Equal(23, RouteCatalogue.AllCauses.Count);
+        Equal("wsl.name-taken", RouteCatalogue.GetCause("wsl.name-taken").Code);
         Equal(false, RouteCatalogue.AllCauses.Any(c => c.Code.StartsWith("mac.", StringComparison.Ordinal)));
         foreach (var cause in RouteCatalogue.AllCauses)
         {
@@ -391,6 +395,58 @@ internal static class SolverSetupSelectorTests
             Equal(false, report.Contains(secret, StringComparison.OrdinalIgnoreCase));
         Equal(true, report.Contains("win-wsl-of2512", StringComparison.Ordinal));
         Equal(true, report.Contains("wsl.import-failed", StringComparison.Ordinal));
+    }
+
+    /// <summary>FR-116: the card's download size is the surveyed processor's pin, as its hash already is.</summary>
+    private static void DownloadSizeFromPin()
+    {
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+        StepDefinition Step(string id) => route.Steps.Single(s => s.Id == id);
+        Equal("62 MB", RouteCatalogue.DownloadEstimateFor(route, Step("of.install"), SetupArch.Arm64));
+        Equal("68 MB", RouteCatalogue.DownloadEstimateFor(route, Step("of.install"), SetupArch.X64));
+        Equal("388 MB", RouteCatalogue.DownloadEstimateFor(route, Step("wsl.base.download"), SetupArch.Arm64));
+        Equal("389 MB", RouteCatalogue.DownloadEstimateFor(route, Step("wsl.base.download"), SetupArch.X64));
+        Equal("none", RouteCatalogue.DownloadEstimateFor(route, Step("of.repo"), SetupArch.Arm64));
+        Equal("68 MB", RouteCatalogue.DownloadEstimateFor(route, Step("of.install"), null), "not surveyed yet: the catalogue text");
+    }
+
+    /// <summary>
+    /// Ruling 340: a step the executor found done records Skipped, which counts as done (but offers no undo: a skip made nothing);
+    /// once setup removed the distro it made, that distro's steps and checks no longer count, so Ready and the rail follow reality.
+    /// </summary>
+    private static void SkippedAndRemovalVoiding()
+    {
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+        var survey = MakeSurvey(SetupOs.Windows, 26100, SetupArch.Arm64);
+        var t0 = DateTimeOffset.Parse("2026-12-16T08:00:00Z");
+        SetupFactEnvelope Step(string id, StepOutcome outcome, int minute) => SetupFactEnvelope.ForStep(new EnvironmentStepFact(
+            "f-" + id + minute, "s1", route.Id, route.Version, id, null, t0.AddMinutes(minute), t0.AddMinutes(minute), outcome, null, 0,
+            false, 0, null, 10, "cfdw-openfoam2512", "line"));
+        SetupFactEnvelope Chk(BackendCheckKind kind, int minute) => SetupFactEnvelope.ForCheck(new BackendCheckFact(
+            "c" + kind + minute, t0.AddMinutes(minute), route.Id, "OpenFOAM", "v2512", "wsl://cfdw-openfoam2512", "id", true, kind, true,
+            route.ExpectedBuildId, "Disallowing", kind == BackendCheckKind.Smoke ? "courant_mean" : null,
+            kind == BackendCheckKind.Smoke ? 0.222158 : null, 1e-3, true, 100, null));
+
+        var facts = new List<SetupFactEnvelope>
+        {
+            Step("wsl.base.download", StepOutcome.Succeeded, 1), Step("wsl.base.import", StepOutcome.Succeeded, 2),
+            Step("of.repo", StepOutcome.Skipped, 3), Step("of.install", StepOutcome.Succeeded, 4),
+            Chk(BackendCheckKind.Identify, 5), Chk(BackendCheckKind.Smoke, 6)
+        };
+        Equal(true, StepSelector.IsStepDone(route, "of.repo", survey, facts, "s1"), "a skip is done");
+        Equal(true, StepSelector.IsReady(route, facts));
+        Equal(true, StepSelector.AllowedNext(route, survey, facts, "s1").Contains("wsl.unregister"), "setup made the distro, so it may remove it");
+
+        facts.Add(Step("wsl.unregister", StepOutcome.Succeeded, 7));
+        Equal(false, StepSelector.IsReady(route, facts), "the removed distro's checks no longer count");
+        foreach (string id in new[] { "wsl.base.import", "of.repo", "of.install" })
+            Equal(false, StepSelector.IsStepDone(route, id, survey, facts, "s1"), id + " is voided by the removal");
+        Equal(true, StepSelector.IsStepDone(route, "wsl.base.download", survey, facts, "s1"), "the cache is voided only by cache.clear");
+        Equal(false, StepSelector.AllowedNext(route, survey, facts, "s1").Contains("wsl.unregister"), "nothing left to remove");
+        Equal("wsl.base.import", StepSelector.RailsNext(route, survey, facts, "s1"));
+
+        var onlySkips = new List<SetupFactEnvelope> { Step("wsl.base.import", StepOutcome.Skipped, 1) };
+        Equal(false, StepSelector.AllowedNext(route, survey, onlySkips, "s1").Contains("wsl.unregister"), "a skip made nothing to remove");
     }
 
     private static HostSurveyFact MakeSurvey(SetupOs os, int build, SetupArch arch,

@@ -68,6 +68,21 @@ public static class RouteCatalogue
         return pins.FirstOrDefault(p => p.LicenseId == step.TermsId) ?? pins.FirstOrDefault();
     }
 
+    /// <summary>
+    /// The download size a step card shows (FR-116): taken from the surveyed processor's pin, as the hash already is, so the ARM64
+    /// card shows the arm64 package's size. A step that downloads nothing, or a computer not surveyed yet, keeps the catalogue text.
+    /// </summary>
+    public static string DownloadEstimateFor(RouteDefinition route, StepDefinition step, SetupArch? arch)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        if (arch is null || string.Equals(step.DownloadEstimate, "none", StringComparison.OrdinalIgnoreCase))
+            return step.DownloadEstimate;
+        var pin = PinForStep(route, step, arch);
+        return pin is { SizeBytes: > 0 }
+            ? Math.Round(pin.SizeBytes / 1e6, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture) + " MB"
+            : step.DownloadEstimate;
+    }
+
     public const string Gpl3SummaryText =
         "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007. Copyright (C) 2007 Free Software Foundation, Inc. " +
         "Everyone is permitted to copy and distribute verbatim copies of this license document, but changing it is not allowed. " +
@@ -92,6 +107,7 @@ public static class RouteCatalogue
         new("disk.low", "Not enough free disk space on the target drive.", "Free up disk space, then click Check again.", null, "Inferred"),
         new("route.parent-missing", "The setup folder could not be created or written to.", "Check folder permissions and disk space, then try this step again.", null, "Verified"),
         new("wsl.import-failed", "Windows could not create the private Linux.", "Try this step again, or copy a report.", "wsl.base.import", "Flagged"),
+        new("wsl.name-taken", "A Linux with the name setup uses is already on this computer, and setup did not make it.", "Setup leaves it as it is. Copy a report so whoever helps you can decide what to keep.", null, "Verified"),
         new("apt.unreachable", "The private Linux could not reach OpenFOAM's package server.", "Check your internet connection and try again.", null, "Inferred"),
         new("apt.version-gone", "The tested OpenFOAM build is no longer offered by its publisher.", "Copy a report so a new tested build can be pinned.", null, "Inferred"),
         new("av.quarantined", "Your security software removed SU2 after unpacking.", "Copy a report so we can help; do not turn off your security software.", null, "Flagged"),
@@ -385,4 +401,58 @@ public static class RouteCatalogue
 
         return [winWslRoute, winSu2Route];
     }
+}
+
+/// <summary>
+/// The typed commands the setup executor runs (Ruling 340): argv only, never a shell and never catalogue text split into words.
+/// Inside the distro each runs as root through <c>wsl.exe -d &lt;distro&gt; -u root -e</c>; each step card's technical command
+/// shows the same words (a check holds them equal).
+/// </summary>
+public static class SetupCommands
+{
+    /// <summary>The OpenFOAM package version the route installs and checks.</summary>
+    public const string OpenFoamPackageVersion = "2512.0-2";
+
+    /// <summary>OpenFOAM's signed package repository (HTTPS).</summary>
+    public const string OpenFoamRepositoryUrl = "https://dl.openfoam.com/repos/deb";
+
+    public const string SourceListPath = "/etc/apt/sources.list.d/openfoam.list";
+    public const string KeyringPath = "/etc/apt/keyrings/openfoam-archive-keyring.gpg";
+
+    /// <summary>The one elevated command in setup (wsl.enable): run by Windows' administrator prompt, never by a shell.</summary>
+    public static IReadOnlyList<string> WslEnableArguments { get; } = ["--install", "--no-distribution"];
+
+    public static IReadOnlyList<string> AptGetUpdate { get; } = ["/usr/bin/apt-get", "update"];
+
+    public static IReadOnlyList<string> AptGetInstall { get; } =
+    [
+        "/usr/bin/env", "DEBIAN_FRONTEND=noninteractive", "/usr/bin/apt-get", "install", "-y", "--no-install-recommends",
+        "openfoam2512=" + OpenFoamPackageVersion, "openfoam2512-common=" + OpenFoamPackageVersion
+    ];
+
+    /// <summary>The installed state of both packages: one line each, "name version status" (status <c>ii</c> when installed).</summary>
+    public static IReadOnlyList<string> InstalledQuery { get; } =
+        ["/usr/bin/dpkg-query", "-W", "-f", "${Package} ${Version} ${db:Status-Abbrev}\\n", "openfoam2512", "openfoam2512-common"];
+
+    /// <summary>The signed index's entry for the pinned package version: its Architecture and SHA256 lines are checked against the pin.</summary>
+    public static IReadOnlyList<string> IndexEntry { get; } =
+        ["/usr/bin/apt-cache", "show", "--no-all-versions", "openfoam2512=" + OpenFoamPackageVersion];
+
+    public static IReadOnlyList<string> ReadSourceList { get; } = ["/usr/bin/cat", SourceListPath];
+
+    /// <summary>Places a staged file at a fixed path in the distro, creating its folder: <c>install -D -m 0644 src dst</c>.</summary>
+    public static IReadOnlyList<string> Place(string wslSourcePath, string destinationPath) =>
+        ["/usr/bin/install", "-D", "-m", "0644", wslSourcePath, destinationPath];
+
+    /// <summary>The Debian name of a processor; the image, the package and the source line all use it.</summary>
+    public static string DebArch(SetupArch arch) => arch switch
+    {
+        SetupArch.X64 => "amd64",
+        SetupArch.Arm64 => "arm64",
+        _ => throw new ContractError("SETUP-ARCH-UNSUPPORTED", $"No OpenFOAM package for processor '{arch}'.")
+    };
+
+    /// <summary>The one line of <see cref="SourceListPath"/> for this processor, signed by the key at <see cref="KeyringPath"/>.</summary>
+    public static string SourceLine(SetupArch arch) =>
+        $"deb [arch={DebArch(arch)} signed-by={KeyringPath}] {OpenFoamRepositoryUrl} noble main";
 }
