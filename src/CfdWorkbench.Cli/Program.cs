@@ -75,7 +75,7 @@ public static class Cli
             await output.WriteLineAsync("       cfd-workbench optimize preview|run <example|path.foil|path.cfdw.json> [--spec <json>] [--out <path.cfdw.json>]");
             await output.WriteLineAsync("       cfd-workbench export <example|path.foil|path.cfdw.json> --format dat|stl|3mf|step|3dm --out <path> [options]");
             await output.WriteLineAsync("         (a wrong export command prints every option and exit code)");
-            await output.WriteLineAsync("       cfd-workbench solver-setup survey|status|report [--store <dir>] [--route <id>] [--json]");
+            await output.WriteLineAsync("       cfd-workbench solver-setup survey|status|report [--store <dir>] [--route <id>] [--json]; solver-setup run|remove [--root <dir>] [--distro <name>] [--accept-terms] [--json]");
             await output.WriteLineAsync("       cfd-workbench cfd-run emit|status|harvest <input> [options] [--json]");
             await output.WriteLineAsync("       cfd-workbench results inspect|candidates|paraview <input> [options] [--json]");
             await output.WriteLineAsync("       cfd-workbench assistant status|eval|preview|audit [options] [--store <dir>] [--json]");

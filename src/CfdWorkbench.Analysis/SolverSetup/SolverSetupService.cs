@@ -10,29 +10,43 @@ public sealed record SurveyRunResult(
 
 /// <summary>
 /// Guided Solver Setup orchestrator combining <see cref="SetupFactStore"/>, <see cref="IHostSurveyProbe"/>,
-/// <see cref="SolverLauncher"/>, <see cref="IRunOnceStore"/>, and the pure Core policy/selector.
+/// <see cref="SolverLauncher"/>, and the pure Core policy/selector.
 /// </summary>
 public sealed class SolverSetupService
 {
-    public const string RunOnceEntryName = "CFDWorkbenchSolverSetupResume";
 
     private readonly SetupFactStore store;
     private readonly IHostSurveyProbe surveyProbe;
-    private readonly IRunOnceStore runOnceStore;
     private readonly SolverLauncher launcher;
 
     public SolverSetupService(
         string? storeDirectory = null,
         IHostSurveyProbe? surveyProbe = null,
-        IRunOnceStore? runOnceStore = null,
-        IProcessRunner? processRunner = null)
+        IProcessRunner? processRunner = null,
+        ISetupActions? setupActions = null,
+        SetupExecutorOptions? executorOptions = null)
     {
         RouteCatalogue.VerifyManifest();
         store = new SetupFactStore(storeDirectory);
         this.surveyProbe = surveyProbe ?? CreateDefaultSurveyProbe();
-        this.runOnceStore = runOnceStore ?? new InMemoryRunOnceStore();
         launcher = new SolverLauncher(store.DirectoryPath, processRunner);
+        // Real actions on this computer only for the product's own service: one built with a store, a probe or a runner of its
+        // own (every check) acts only through the actions it is given, so a forgotten stub can never download, import or elevate.
+        bool productService = storeDirectory is null && surveyProbe is null && processRunner is null;
+        var options = executorOptions ?? SetupExecutorOptions.Product();
+        ISetupActions? actions = setupActions ?? (productService ? NewProductActions(options) : null);
+        Executor = actions is null ? null : new SetupExecutor(store, actions, options);
     }
+
+    /// <summary>
+    /// The actions the product's own service acts through: this computer's, on Windows. A test harness that builds the product
+    /// service (the Desktop harness, Ruling 346) replaces them with refusing actions unless its live flag is set.
+    /// </summary>
+    public static Func<SetupExecutorOptions, ISetupActions?> NewProductActions { get; set; } =
+        options => OperatingSystem.IsWindows() ? new WindowsSetupActions(options) : null;
+
+    /// <summary>The step executor the window drives (Ruling 340); null for a service given no actions (it records consent only).</summary>
+    public SetupExecutor? Executor { get; }
 
     public SetupFactStore Store => store;
     public SolverLauncher Launcher => launcher;
@@ -40,10 +54,9 @@ public sealed class SolverSetupService
     public static IHostSurveyProbe CreateDefaultSurveyProbe() =>
         new WindowsHostSurveyProbe();
 
-    /// <summary>Closes any interrupted attempts from a prior crash/restart and clears any one-time RunOnce resume entry.</summary>
+    /// <summary>Closes any interrupted attempts from a prior crash/restart.</summary>
     public IReadOnlyList<SetupFactEnvelope> RecoverOnLaunch(DateTimeOffset? nowUtc = null)
     {
-        runOnceStore.Remove(RunOnceEntryName);
         return store.RecoverInterruptedOnLaunch(nowUtc);
     }
 
@@ -103,10 +116,6 @@ public sealed class SolverSetupService
 
     public void RecordBackendCheck(BackendCheckFact checkFact) =>
         store.Append(SetupFactEnvelope.ForCheck(checkFact));
-
-    /// <summary>Registers a one-time per-user restart-resume entry via injected <see cref="IRunOnceStore"/> (DR-SETUP-6).</summary>
-    public void RegisterRestartResume(string commandLine) =>
-        runOnceStore.RegisterResume(RunOnceEntryName, commandLine);
 
     public SolverSetupViewModel Project(string? selectedRouteId = null, string? sessionId = null, bool hasApiKey = false)
     {

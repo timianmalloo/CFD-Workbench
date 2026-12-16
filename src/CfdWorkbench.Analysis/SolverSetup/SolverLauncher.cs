@@ -329,6 +329,42 @@ public sealed class SolverLauncher
         }
     }
 
+    /// <summary>
+    /// of.identify ("Start OpenFOAM once"): runs <c>blockMesh</c> on the bundled cavity case in its own exclusive run folder and reads
+    /// the master banner, so the build id and the <c>Disallowing</c> status come from a real OpenFOAM start (M2). <c>foamVersion</c>
+    /// prints no banner, so it cannot serve. The run folder is deleted afterwards.
+    /// </summary>
+    public async Task<SolverLaunchResult> IdentifyOpenFoamAsync(
+        SetupOs os,
+        string activationPathOrDistro,
+        string runKey,
+        string? expectedBuildId,
+        CancellationToken cancellationToken = default)
+    {
+        await singleJobGate.WaitAsync(cancellationToken);
+        try
+        {
+            var prepared = PrepareExclusiveRunDirectory(runKey);
+            try
+            {
+                EmitSmokeCase(prepared.RunDirectory, runKey);
+                string caseArg = os == SetupOs.Windows ? SolverLauncherPolicy.ToWslPath(prepared.RunDirectory) : prepared.RunDirectory;
+                string[] caseArgs = ["-case", caseArg];
+                var request = new SolverLaunchRequest(runKey, os, activationPathOrDistro, OpenFoamApp.BlockMesh, expectedBuildId,
+                    TypedArgs: caseArgs, Timeout: TimeSpan.FromSeconds(60));
+                return await ExecuteInPreparedDirectoryAsync(prepared, request, OpenFoamApp.BlockMesh, caseArgs, cancellationToken);
+            }
+            finally
+            {
+                SafeDeleteRunDirectory(runKey);
+            }
+        }
+        finally
+        {
+            singleJobGate.Release();
+        }
+    }
+
     internal static string ResolveWindowsSystemRoot()
     {
         string dir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);

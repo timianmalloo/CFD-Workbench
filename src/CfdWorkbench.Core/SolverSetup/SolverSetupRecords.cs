@@ -6,7 +6,8 @@ public enum SetupArch { X64, Arm64, Other }
 
 public enum StepKind { Survey, Download, Verify, Place, OsHandoff, Run, Smoke, Undo }
 
-public enum StepOutcome { Started, Succeeded, Failed, Declined, Refused, NeedsRestart, Interrupted }
+/// <summary>A step attempt's outcome. <see cref="Skipped"/> means the step checked its own result first and found it done (Ruling 340).</summary>
+public enum StepOutcome { Started, Succeeded, Failed, Declined, Refused, NeedsRestart, Interrupted, Skipped }
 
 public enum BackendCheckKind { Identify, Smoke }
 
@@ -156,7 +157,11 @@ public sealed record ConsentRecordFact(
     string? TermsCopyId,
     bool TermsAccepted);
 
-/// <summary>Append-only Environment step attempt fact (<c>environment.step</c>).</summary>
+/// <summary>
+/// Append-only Environment step attempt fact (<c>environment.step</c>). <see cref="Target"/> names what the step acted on (the WSL
+/// distro, or the cached file), so the executor can tell what setup made from what it found (Ruling 340); null on older facts.
+/// <see cref="Message"/> is the plain outcome line the window and the console both show.
+/// </summary>
 public sealed record EnvironmentStepFact(
     string FactId,
     string SessionId,
@@ -172,7 +177,9 @@ public sealed record EnvironmentStepFact(
     bool ElevationUsed,
     long BytesDownloaded,
     string? OutputExcerptRedacted,
-    long? DurationMs);
+    long? DurationMs,
+    string? Target = null,
+    string? Message = null);
 
 /// <summary>Append-only Install acceptance fact (Type-2 by install identity hash; DR-SEC-1 A).</summary>
 public sealed record InstallAcceptanceFact(

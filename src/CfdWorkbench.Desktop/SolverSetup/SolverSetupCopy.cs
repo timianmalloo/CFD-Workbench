@@ -43,8 +43,6 @@ public static class SolverSetupCopy
     public const string InstallTestedNote = "Your own copy stays where it is. The tested copy is checked file by file."; // COPY-794
 
     public const string NeedsRestartHeading = "Restart needed";                                             // COPY-795
-    public const string NeedsRestartBody = "Save your work first. After the restart, CFD Workbench opens again and continues from the next step. Nothing is lost if you restart later."; // COPY-796
-    public const string RestartNowButton = "Restart now";                                                   // COPY-797
     public const string RestartLaterButton = "I'll restart later";                                          // COPY-797
 
     public const string CheckAgainButton = "Check again";                                                   // COPY-798
@@ -80,7 +78,6 @@ public static class SolverSetupCopy
 
     public const string SurveySectionHeading = "What CFD Workbench found on this computer";
     public const string SurveyNotRunNote = "No check has been recorded yet. Click Run read-only check to inspect this computer without changing anything.";
-    public const string RestartScheduledStatus = "One-time resume entry registered. Save your work and restart your computer when ready.";
     public const string RestartLaterStatus = "Nothing is lost. Restart when ready and reopen CFD Workbench to continue.";
     public const string StepConsentRecordedStatus = "Consent recorded with technical details shown.";
     public const string UnverifiedAcceptedStatus = "Unverified install accepted. Runs will be marked unverified install.";
@@ -88,6 +85,22 @@ public static class SolverSetupCopy
     public const string ReadyCaseCodeValue = "Switched off and checked (Disallowing)";
     public const string TermsHeading = "Licence (shown as written by its authors):";
     public const string NoRouteHeading = "No supported solver route on this computer";
+
+    // Ruling 340 (FR-113): the primary button runs the step. The run's own lines (done, skipped, refused) are SetupRunCopy.
+    public const string StopRunButton = "Stop";                                                             // COPY-1236
+    public const string RunProgressFormat = "Step {0} of {1}: {2}…";                                         // COPY-1237
+    public const string RunBytesFormat = "{0} of {1} MB";                                                    // COPY-1238
+    public const string RouteNotRunHere = "This app does not run this route's steps yet. Choose the WSL route under Other options."; // COPY-1239
+    public const string CacheSizeFormat = "Setup keeps the downloaded Ubuntu image ({0} MB) to continue from it. It is deleted when the solver passes its check."; // COPY-1240
+
+    public static string RunProgress(int step, int total, string title) =>
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, RunProgressFormat, step, total, title);
+
+    public static string CacheSize(long bytes) =>
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, CacheSizeFormat, Math.Max(1, Math.Round(bytes / 1e6)));
+
+    public static string RunBytes(long done, long total) =>
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, RunBytesFormat, Math.Round(done / 1e6), Math.Round(total / 1e6));
 
     /// <summary>Every user-facing string constant for automated SETUP-04 no-command copy lint.</summary>
     public static IReadOnlyList<(string Name, string Text)> AllUserFacingCopy() =>
@@ -123,8 +136,6 @@ public static class SolverSetupCopy
         (nameof(UseMineAnywayButton), UseMineAnywayButton),
         (nameof(InstallTestedNote), InstallTestedNote),
         (nameof(NeedsRestartHeading), NeedsRestartHeading),
-        (nameof(NeedsRestartBody), NeedsRestartBody),
-        (nameof(RestartNowButton), RestartNowButton),
         (nameof(RestartLaterButton), RestartLaterButton),
         (nameof(CheckAgainButton), CheckAgainButton),
         (nameof(TryStepAgainButton), TryStepAgainButton),
@@ -155,13 +166,17 @@ public static class SolverSetupCopy
         (nameof(HeaderDecide), HeaderDecide),
         (nameof(SurveySectionHeading), SurveySectionHeading),
         (nameof(SurveyNotRunNote), SurveyNotRunNote),
-        (nameof(RestartScheduledStatus), RestartScheduledStatus),
         (nameof(RestartLaterStatus), RestartLaterStatus),
         (nameof(StepConsentRecordedStatus), StepConsentRecordedStatus),
         (nameof(UnverifiedAcceptedStatus), UnverifiedAcceptedStatus),
         (nameof(ReadyCaseCodeLabel), ReadyCaseCodeLabel),
         (nameof(ReadyCaseCodeValue), ReadyCaseCodeValue),
         (nameof(TermsHeading), TermsHeading),
-        (nameof(NoRouteHeading), NoRouteHeading)
+        (nameof(NoRouteHeading), NoRouteHeading),
+        (nameof(StopRunButton), StopRunButton),
+        (nameof(RunProgressFormat), RunProgressFormat),
+        (nameof(RunBytesFormat), RunBytesFormat),
+        (nameof(RouteNotRunHere), RouteNotRunHere),
+        (nameof(CacheSizeFormat), CacheSizeFormat)
     ];
 }

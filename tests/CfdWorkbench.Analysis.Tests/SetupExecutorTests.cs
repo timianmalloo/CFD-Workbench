@@ -1,0 +1,614 @@
+using System.Reflection;
+using System.Text;
+using CfdWorkbench.Analysis.SolverSetup;
+using CfdWorkbench.Core.SolverSetup;
+using CfdWorkbench.Tests.Shared;
+using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
+
+namespace CfdWorkbench.Analysis.Tests;
+
+/// <summary>
+/// Ruling 340 (FR-113): the guided setup's step executor, driven end to end over stub actions. The stub is a small fake computer:
+/// a WSL distro list, a fake file system per distro answering only the typed commands of <see cref="SetupCommands"/>, and real
+/// files in a scratch cache. Nothing here touches WSL, the network or %LOCALAPPDATA%.
+/// </summary>
+internal static class SetupExecutorTests
+{
+    private const string Scratch = SetupExecutorOptions.ScratchPrefix + "stub";
+
+    internal static void Run()
+    {
+        Check("SetupExecutor_Stub_CleanComputer_EveryStepRunsOnce_Ready", CleanComputerReady);
+        Check("SetupExecutor_Stub_StopAtEachStep_ResumeSkipsWhatIsDone", StopAtEachStepThenResume);
+        Check("SetupExecutor_Stub_FailedOrCancelledRun_RemovesOnlyWhatThatRunMade", FailedRunRemovesOnlyItsOwn);
+        Check("SetupExecutor_Stub_ExistingTargetName_RefusedAndUntouched", ExistingTargetRefused);
+        Check("SetupExecutor_Stub_HandInstalledDistro_UsedReadOnly_NeverChanged", HandInstalledUsedReadOnly);
+        Check("SetupExecutor_Stub_LowDisk_RefusedBeforeTheDownload", LowDiskRefused);
+        Check("SetupExecutor_Stub_WslNotEnabled_OneElevatedStep_RestartThenResume", WslNotEnabledPlan);
+        Check("SetupExecutor_EveryCatalogueStep_HasAnExecutorPath_AndEveryAdapterACaller", EveryStepHasAnExecutorPath);
+        Check("SetupExecutor_TypedCommands_ShownEqualsRun_SigningKeyFingerprint", TypedCommandsAndKey);
+        Check("SetupExecutor_ServiceForACheck_HasNoRealActions", ServiceForACheckHasNoRealActions);
+        Check("SetupExecutor_Stub_KeyFileWithASecondKey_RefusedAndNothingWritten", SecondKeyRefused);
+        Check("SetupExecutor_Stub_NameTakenAfterTheSurvey_OrReplacedByHand_NeverUnregistered", NameTakenLaterNeverUnregistered);
+        Check("SetupExecutor_ElevatedStep_StartsSystem32WslByFullPath", ElevatedStartByFullPath);
+        Check("SetupExecutor_Stub_ImageHeldAgainstWritesFromItsCheckThroughTheImport", ImageHeldThroughImport);
+        Check("SetupExecutor_Stub_CommonPackage_HashPinnedLikeTheMainPackage", CommonPackagePinned);
+        Check("SetupExecutor_Stub_FactsAndReports_HoldNoLocalPath", NoLocalPathInFacts);
+        Check("SetupExecutor_Stub_PackageCheck_ReadOnly_MatchesThePinsOrSaysWhich", PackageCheckReadOnly);
+        if (OperatingSystem.IsWindows())
+            Check("SetupExecutor_RealActions_OtherDistro_OnlyReadOnlyRootCommands", OtherDistroReadOnly);
+        SetupExecutorLiveProof.Run();
+    }
+
+    // ---- scenarios ------------------------------------------------------------------------------------------------------------
+
+    private static void CleanComputerReady()
+    {
+        using var t = new Trial(Scratch);
+        var result = t.Run();
+        Equal(SetupRunOutcome.Ready, result.Outcome, Lines(result));
+        string[] expected = ["survey.win", "wsl.enable", "os.restart", "wsl.base.download", "wsl.base.import", "of.repo", "of.install", "of.identify", "smoke.openfoam"];
+        Equal(string.Join(",", expected), string.Join(",", result.Steps.Select(s => s.StepId)), "every catalogue step reports, in order");
+        Equal("Succeeded,Skipped,Skipped,Succeeded,Succeeded,Succeeded,Succeeded,Succeeded,Succeeded",
+            string.Join(",", result.Steps.Select(s => s.Outcome)), Lines(result));
+        var download = result.Steps.Single(s => s.StepId == "wsl.base.download");
+        Equal(t.ImagePin.SizeBytes, download.Bytes, "the download records its bytes");
+        Require(download.Message.Contains("388 MB downloaded.", StringComparison.Ordinal), download.Message);
+        Equal(63_200_000L, result.Steps.Single(s => s.StepId == "of.install").Bytes, "of.install records apt's own count");
+
+        // Each step's time, bytes and outcome are on the normal path: one terminal fact per step, with a duration and the shown line.
+        var facts = t.Store.ReadAll().Where(f => f.Step is not null).Select(f => f.Step!).ToList();
+        foreach (string id in expected)
+        {
+            var terminal = facts.Last(f => f.StepId == id);
+            Require(terminal.Outcome != StepOutcome.Started && terminal.DurationMs is not null && !string.IsNullOrEmpty(terminal.Message),
+                $"{id}: terminal fact with time and message ({terminal.Outcome}, {terminal.DurationMs}, '{terminal.Message}')");
+        }
+        Equal(0, StepSelector.FindOpenAttempts(t.Store.ReadAll()).Count, "no attempt left open");
+        Require(StepSelector.IsReady(t.Route, t.Store.ReadAll()), "Ready derives from the executor's checks");
+        Equal(SetupScreenKind.Ready, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), "sess-1").Screen);
+        Equal(Scratch, string.Join(",", t.World.DistroNames()), "the one distro made is the target");
+        Equal(false, File.Exists(t.CachedImage), "the cached image goes once setup is complete");
+        Equal(0, t.World.ElevationCalls, "nothing elevated when WSL is on");
+        Equal(1, t.World.Calls.Count(c => c.StartsWith("download ", StringComparison.Ordinal)), "one download");
+
+        // A second run finds everything done: every step skips by its own check, nothing runs twice.
+        var again = t.Run("sess-2");
+        Equal(SetupRunOutcome.Ready, again.Outcome, Lines(again));
+        Require(again.Steps.Skip(1).All(s => s.Outcome == StepOutcome.Skipped), Lines(again));
+        Equal(1, t.World.Calls.Count(c => c.StartsWith("download ", StringComparison.Ordinal)), "no second download");
+        Equal(1, t.World.Calls.Count(c => c.StartsWith("import ", StringComparison.Ordinal)), "no second import");
+    }
+
+    private static void StopAtEachStepThenResume()
+    {
+        foreach (string stop in new[] { "wsl.base.download", "wsl.base.import", "of.repo", "of.install", "of.identify", "smoke.openfoam" })
+        {
+            using var t = new Trial(Scratch);
+            t.World.StopAfter = stop;
+            var hung = t.Executor().RunAsync("sess-1", _ => true);
+            Require(t.World.Stopped.Task.Wait(TimeSpan.FromSeconds(20)), $"{stop}: the stub reached its stop");
+            Require(!hung.IsCompleted, $"{stop}: the stopped run is still parked (a killed process)");
+
+            // The kill: the store as the stopped process left it, with the stopped step's attempt still open.
+            string resumedStore = Path.Combine(t.Root, "store-after-stop");
+            Directory.CreateDirectory(resumedStore);
+            File.Copy(Path.Combine(t.Store.DirectoryPath, "setup-facts.jsonl"), Path.Combine(resumedStore, "setup-facts.jsonl"));
+            var store = new SetupFactStore(resumedStore);
+            Equal(stop, StepSelector.FindOpenAttempts(store.ReadAll()).Single().StepId, $"{stop}: the stop left its attempt open");
+
+            t.World.StopAfter = null;
+            var resumed = new SetupExecutor(store, t.World, t.Options).RunAsync("sess-2", _ => true).GetAwaiter().GetResult();
+            Equal(SetupRunOutcome.Ready, resumed.Outcome, stop + ": " + Lines(resumed));
+            Require(store.ReadAll().Any(f => f.Step is { Outcome: StepOutcome.Interrupted } s && s.StepId == stop), $"{stop}: closed as Interrupted on resume");
+
+            int stopIndex = Array.IndexOf(t.Route.Steps.Select(s => s.Id).ToArray(), stop);
+            foreach (var before in resumed.Steps.Where(s => s.StepNumber - 1 < stopIndex && s.StepId != "survey.win"))
+                Equal(StepOutcome.Skipped, before.Outcome, $"{stop}: {before.StepId} was done before the stop, so it skips");
+            var again = resumed.Steps.Single(s => s.StepId == stop);
+            // A step whose work landed before the stop finds it by its own check; an import cut short is setup's own, so it is
+            // removed and made again; a check's fact never landed, so the check runs again.
+            var want = stop switch
+            {
+                "wsl.base.download" or "of.repo" or "of.install" => StepOutcome.Skipped,
+                _ => StepOutcome.Succeeded
+            };
+            Equal(want, again.Outcome, $"{stop}: {again.Message}");
+            Equal(1, t.World.Calls.Count(c => c.StartsWith("download ", StringComparison.Ordinal)), $"{stop}: downloaded once");
+            Require(t.World.Unregistered.All(n => n == Scratch), $"{stop}: only the target was ever removed: {string.Join(",", t.World.Unregistered)}");
+            Equal(stop == "wsl.base.import" ? 1 : 0, t.World.Unregistered.Count, $"{stop}: a half-made import is removed and made again");
+            Equal(Scratch, string.Join(",", t.World.DistroNames()), $"{stop}: one distro at the end");
+        }
+    }
+
+    private static void FailedRunRemovesOnlyItsOwn()
+    {
+        // (a) of.install fails in the run that imported the distro: that run removes its distro, and only it.
+        using (var t = new Trial(Scratch, "Ubuntu-24.04", RouteCatalogue.LegacyArm64WslDistroName))
+        {
+            t.World.FailStep = "of.install";
+            var result = t.Run();
+            Equal(SetupRunOutcome.Stopped, result.Outcome, Lines(result));
+            var last = result.Last!;
+            Equal("of.install", last.StepId);
+            Equal(StepOutcome.Failed, last.Outcome);
+            Equal("apt.version-gone", last.CauseCode, last.Message);
+            Require(last.Message.Contains(SetupRunCopy.RemovedByRun(Scratch), StringComparison.Ordinal), last.Message);
+            Equal(Scratch, string.Join(",", t.World.Unregistered), "only this run's distro was removed");
+            Equal("Ubuntu-24.04," + RouteCatalogue.LegacyArm64WslDistroName, string.Join(",", t.World.DistroNames()), "the others are untouched");
+            Require(t.World.Calls.Where(c => c.StartsWith("root ", StringComparison.Ordinal)).All(c => c.StartsWith("root " + Scratch + " ", StringComparison.Ordinal)),
+                "no command ran in any other distro");
+            Require(File.Exists(t.CachedImage), "the checked download stays for the next try");
+            var lastStepFact = t.Store.ReadAll().Last(f => f.Step is not null).Step!;
+            Equal("of.install", lastStepFact.StepId, "the failure is the last fact the window reads");
+            Equal(SetupScreenKind.FailedKnown, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), "sess-1").Screen);
+        }
+
+        // (b) the distro came from an earlier run; this run fails at of.repo and made nothing, so it removes nothing.
+        using (var t = new Trial(Scratch))
+        {
+            var first = t.Executor().RunAsync("sess-1", step => step.Id != "of.repo").GetAwaiter().GetResult();
+            Equal(SetupRunOutcome.Paused, first.Outcome, Lines(first));
+            t.World.FailStep = "of.repo";
+            var second = t.Run("sess-2");
+            Equal(SetupRunOutcome.Stopped, second.Outcome, Lines(second));
+            Equal("apt.unreachable", second.Last!.CauseCode, second.Last.Message);
+            Equal(0, t.World.Unregistered.Count, "this run made nothing, so it removed nothing");
+            Equal(Scratch, string.Join(",", t.World.DistroNames()));
+        }
+
+        // (c) cancelled during of.repo in the run that imported: the run removes its distro and says so.
+        using (var t = new Trial(Scratch))
+        {
+            using var cts = new CancellationTokenSource();
+            t.World.HangUntilCancelled = "of.repo";
+            var running = t.Executor().RunAsync("sess-1", _ => true, cancellationToken: cts.Token);
+            Require(t.World.Stopped.Task.Wait(TimeSpan.FromSeconds(20)), "reached of.repo");
+            cts.Cancel();
+            var result = running.GetAwaiter().GetResult();
+            Equal(SetupRunOutcome.Cancelled, result.Outcome, Lines(result));
+            Equal(StepOutcome.Interrupted, result.Last!.Outcome);
+            Require(result.Last.Message.StartsWith(SetupRunCopy.StoppedByYou, StringComparison.Ordinal) &&
+                    result.Last.Message.Contains(SetupRunCopy.RemovedByRun(Scratch), StringComparison.Ordinal), result.Last.Message);
+            Equal(Scratch, string.Join(",", result.RemovedByCleanup));
+            Equal(0, t.World.DistroNames().Count, "nothing of this run is left");
+            Equal(0, StepSelector.FindOpenAttempts(t.Store.ReadAll()).Count, "the cancelled attempt is closed");
+        }
+    }
+
+    private static void ExistingTargetRefused()
+    {
+        using var t = new Trial(Scratch, Scratch);
+        var result = t.Run();
+        Equal(SetupRunOutcome.Stopped, result.Outcome, Lines(result));
+        Equal("wsl.base.download", result.Last!.StepId, "stopped before anything is downloaded");
+        Equal(StepOutcome.Refused, result.Last.Outcome);
+        Equal("wsl.name-taken", result.Last.CauseCode);
+        Equal(SetupRunCopy.NameTaken(Scratch), result.Last.Message);
+        Require(!t.World.Calls.Any(c => c.StartsWith("download ", StringComparison.Ordinal) || c.StartsWith("import ", StringComparison.Ordinal) ||
+                                         c.StartsWith("root ", StringComparison.Ordinal)), string.Join("\n", t.World.Calls));
+        Equal(0, t.World.Unregistered.Count, "never removed");
+
+        var removal = t.Executor().RemoveAsync("sess-1").GetAwaiter().GetResult();
+        Equal(StepOutcome.Refused, removal.Steps[0].Outcome, removal.Steps[0].Message);
+        Equal(SetupRunCopy.NotMadeBySetup(Scratch), removal.Steps[0].Message);
+        Equal(0, t.World.Unregistered.Count, "Remove never removes a distro setup did not make");
+        Equal(Scratch, string.Join(",", t.World.DistroNames()));
+    }
+
+    private static void HandInstalledUsedReadOnly()
+    {
+        // The product's name is absent; the developer laptop's hand-installed -arm64 distro qualifies (Ruling 339).
+        using var t = new Trial(RouteCatalogue.WslDistroName, "Ubuntu-24.04", RouteCatalogue.LegacyArm64WslDistroName);
+        t.World.PreInstall(RouteCatalogue.LegacyArm64WslDistroName);
+        var result = t.Run();
+        Equal(SetupRunOutcome.Ready, result.Outcome, Lines(result));
+        foreach (string id in new[] { "wsl.base.download", "wsl.base.import", "of.repo", "of.install" })
+        {
+            var step = result.Steps.Single(s => s.StepId == id);
+            Equal(StepOutcome.Skipped, step.Outcome, id);
+            Equal(SetupRunCopy.HandInstalled(RouteCatalogue.LegacyArm64WslDistroName), step.Message, id);
+        }
+        Equal(RouteCatalogue.LegacyArm64WslDistroName, result.SolverDistro);
+        string[] readOnly = [string.Join(' ', SetupCommands.InstalledQuery), string.Join(' ', SetupCommands.IndexEntry), string.Join(' ', SetupCommands.CommonIndexEntry)];
+        var sent = t.World.Calls.Where(c => c.StartsWith("root ", StringComparison.Ordinal)).ToList();
+        Require(sent.Count > 0 && sent.All(c => readOnly.Any(r => c.EndsWith(" " + r, StringComparison.Ordinal))),
+            "only read-only queries reach a hand-installed distro:\n" + string.Join("\n", sent));
+        Require(!t.World.Calls.Any(c => c.StartsWith("download ", StringComparison.Ordinal) || c.StartsWith("import ", StringComparison.Ordinal)), "nothing made");
+        Equal(0, t.World.Unregistered.Count);
+
+        var removal = t.Executor().RemoveAsync("sess-1").GetAwaiter().GetResult();
+        Equal(StepOutcome.Skipped, removal.Steps[0].Outcome, "the product's own name is absent: nothing to remove");
+        Equal(0, t.World.Unregistered.Count, "Remove leaves the hand-installed distro alone");
+    }
+
+    private static void LowDiskRefused()
+    {
+        foreach (long? free in new long?[] { 1_000_000_000L, null })
+        {
+            using var t = new Trial(Scratch);
+            t.World.Free = free;
+            var result = t.Run();
+            Equal(SetupRunOutcome.Stopped, result.Outcome, Lines(result));
+            Equal("wsl.base.download", result.Last!.StepId);
+            Equal(StepOutcome.Refused, result.Last.Outcome);
+            Equal("disk.low", result.Last.CauseCode);
+            Equal(free is null ? SetupRunCopy.DiskUnknown : SetupRunCopy.DiskLow(t.Route.RequiredDiskBytes, free.Value), result.Last.Message);
+            Require(!t.World.Calls.Any(c => c.StartsWith("download ", StringComparison.Ordinal)), "refused before the download");
+        }
+    }
+
+    private static void WslNotEnabledPlan()
+    {
+        using var t = new Trial(Scratch);
+        t.World.WslOn = false;
+        var first = t.Run();
+        Equal(SetupRunOutcome.NeedsRestart, first.Outcome, Lines(first));
+        Equal(1, t.World.ElevationCalls, "the one elevated step ran once");
+        var enable = first.Steps.Single(s => s.StepId == "wsl.enable");
+        Equal(StepOutcome.NeedsRestart, enable.Outcome);
+        Equal(SetupRunCopy.WslTurnedOn, enable.Message);
+        Require(t.Store.ReadAll().Any(f => f.Step is { StepId: "wsl.enable", Outcome: StepOutcome.NeedsRestart, ElevationUsed: true }), "the fact says elevation was used");
+        Require(!t.World.Calls.Any(c => c.StartsWith("download ", StringComparison.Ordinal)), "nothing downloaded before the restart");
+        Equal(SetupScreenKind.NeedsRestart, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), "sess-1").Screen);
+
+        // Before the restart: Windows is never asked twice, and the restart step stops the run. Setup never restarts Windows.
+        t.World.RebootPending = true;
+        var waiting = t.Run("sess-1");
+        Equal(SetupRunOutcome.NeedsRestart, waiting.Outcome, Lines(waiting));
+        Equal(StepOutcome.Skipped, waiting.Steps.Single(s => s.StepId == "wsl.enable").Outcome);
+        Equal(SetupRunCopy.RestartNeeded, waiting.Last!.Message);
+        Equal("os.restart", waiting.Last.StepId);
+        Equal(1, t.World.ElevationCalls, "no second prompt");
+
+        // After the restart (the user's act): WSL 2 is on, and setup resumes from the download.
+        t.World.WslOn = true;
+        t.World.RebootPending = false;
+        var resumed = t.Run("sess-3");
+        Equal(SetupRunOutcome.Ready, resumed.Outcome, Lines(resumed));
+        Equal(1, t.World.ElevationCalls);
+
+        // Choosing No in Windows' prompt: declined, nothing else runs.
+        using var no = new Trial(Scratch);
+        no.World.WslOn = false;
+        no.World.DeclineElevation = true;
+        var declined = no.Run();
+        Equal(SetupRunOutcome.Stopped, declined.Outcome);
+        Equal(StepOutcome.Declined, declined.Last!.Outcome);
+        Equal("win.uac-declined", declined.Last.CauseCode);
+        Equal(1, no.World.Calls.Count, "only the prompt: " + string.Join(",", no.World.Calls));
+    }
+
+    /// <summary>
+    /// UNCALLED-WRITER control (defect-classes.md; recurred as FR-113): every catalogue step of a route the app runs has an executor
+    /// path, and the executor has no path for a step the catalogue lacks. A route the app does not run is named here with its reason,
+    /// so a new route or step fails this check until it gets a path or a named reason. Every public adapter has a caller in src.
+    /// </summary>
+    private static void EveryStepHasAnExecutorPath()
+    {
+        var notRun = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [RouteCatalogue.WinSu2Id] = "no SU2 smoke runner in the product yet; the window says the app does not run this route",
+        };
+        var missing = new List<string>();
+        foreach (var route in RouteCatalogue.AllRoutes)
+        {
+            bool run = SetupExecutor.RoutesRun.Contains(route.Id);
+            Require(run != notRun.ContainsKey(route.Id), $"{route.Id} is either run by the app or named with a reason, not both or neither");
+            if (!run) continue;
+            foreach (string id in route.Steps.Select(s => s.Id).Concat(route.UndoStepIds))
+                if (!SetupExecutor.HasExecutorPath(route.Id, id)) missing.Add(route.Id + "/" + id);
+            foreach (string id in SetupExecutor.StepIdsRun)
+                Require(route.Steps.Any(s => s.Id == id), $"the executor runs '{id}', which {route.Id} does not have");
+        }
+        Require(missing.Count == 0, "catalogue steps with no executor path: " + string.Join(", ", missing));
+
+        // Every public adapter is called from product code outside its own file (UnpackAndVerifySu2 waits on the SU2 route above).
+        string src = Path.Combine(StripFixtureTests.RepoRoot(), "src");
+        string adapters = Path.Combine(src, "CfdWorkbench.Analysis", "SolverSetup", "WindowsSetupAdapters.cs");
+        string[] callers = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
+                        !string.Equals(Path.GetFullPath(f), Path.GetFullPath(adapters), StringComparison.OrdinalIgnoreCase))
+            .Select(File.ReadAllText).ToArray();
+        var uncalled = typeof(WindowsSetupAdapters).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Select(m => m.Name).Distinct()
+            .Where(name => name != nameof(WindowsSetupAdapters.UnpackAndVerifySu2))
+            .Where(name => !callers.Any(text => text.Contains(name + "(", StringComparison.Ordinal)))
+            .ToList();
+        Require(uncalled.Count == 0, "adapters with no caller in src: " + string.Join(", ", uncalled));
+    }
+
+    private static void TypedCommandsAndKey()
+    {
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+        string Shown(string id) => route.Steps.Single(s => s.Id == id).TechnicalCommand;
+        Require(Shown("of.repo").Contains("-u root -e " + string.Join(' ', SetupCommands.AptGetUpdate), StringComparison.Ordinal), Shown("of.repo"));
+        Require(Shown("of.repo").Contains(SetupCommands.SourceListPath, StringComparison.Ordinal), Shown("of.repo"));
+        Require(Shown("of.install").EndsWith("-u root -e " + string.Join(' ', SetupCommands.AptGetInstall), StringComparison.Ordinal), Shown("of.install"));
+        Require(Shown("wsl.enable").StartsWith("wsl.exe " + string.Join(' ', SetupCommands.WslEnableArguments), StringComparison.Ordinal), Shown("wsl.enable"));
+        Equal("deb [arch=arm64 signed-by=/etc/apt/keyrings/openfoam-archive-keyring.gpg] https://dl.openfoam.com/repos/deb noble main",
+            SetupCommands.SourceLine(SetupArch.Arm64));
+        Equal("amd64", SetupCommands.DebArch(SetupArch.X64));
+        foreach (var pin in route.Pins)
+            Require(pin.Url.StartsWith("https://", StringComparison.Ordinal), "every pin is HTTPS: " + pin.Url);
+
+        // The signing key as fetched from https://dl.openfoam.com/pubkey.gpg on 2026-12-16 (docs/proof/setup-executor): its primary
+        // key's fingerprint is the pinned one, read without a tool; one changed byte in the key changes it.
+        byte[] key = File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(), "tests", "CfdWorkbench.Analysis.Tests", "Fixtures", "setup", "openfoam-pubkey.asc"));
+        Equal(RouteCatalogue.OpenFoamGpgFingerprint, OpenPgpKey.PrimaryFingerprint(key));
+        byte[] ring = OpenPgpKey.Dearmor(key);
+        Equal(0x99, ring[0] & 0xFF, "the binary ring starts with an old-format public key packet");
+        byte[] tampered = (byte[])ring.Clone();
+        tampered[20] ^= 0x01;
+        Require(OpenPgpKey.PrimaryFingerprint(tampered) != RouteCatalogue.OpenFoamGpgFingerprint, "a changed key has another fingerprint");
+        bool refused = false;
+        try { OpenPgpKey.PrimaryFingerprint(Encoding.ASCII.GetBytes("not a key")); }
+        catch (FormatException) { refused = true; }
+        Require(refused, "anything else is refused");
+
+        Equal(63_200_000L, SetupExecutor.FetchedBytes("Fetched 63.2 MB in 9s (7,012 kB/s)"));
+        Equal(1_285_000L, SetupExecutor.FetchedBytes("Fetched 1,285 kB in 2s (642 kB/s)"));
+        Equal(0L, SetupExecutor.FetchedBytes("nothing fetched"));
+        foreach (string line in SetupRunCopy.All())
+            Require(SetupCopyLint.Lint(line).Passed, "SETUP-04: no command to type in '" + line + "'");
+    }
+
+    /// <summary>
+    /// Security lens, blocker 1: a <c>signed-by</c> keyring trusts every key in it, so an answer with the real key followed by a second
+    /// key (a TLS-inspecting proxy, a mirror) must be refused before anything is written into the distro; so must any packet setup
+    /// does not write, and any ring whose SHA-256 is not the pinned one.
+    /// </summary>
+    private static void SecondKeyRefused()
+    {
+        byte[] ring = OpenPgpKey.Dearmor(SetupStubWorld.SigningKey());
+        Equal(RouteCatalogue.OpenFoamKeyringSha256, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(ring)).ToLowerInvariant(),
+            "the pinned keyring is the fetched key, dearmored");
+        byte[] second = (byte[])ring.Clone();
+        second[40] ^= 0x01;                                    // another key: same shape, other key material
+        byte[] twoKeys = [.. ring, .. second];
+        byte[] withSubkey = [.. ring, 0x80 | (14 << 2) | 1, .. ring[1..528]];   // the primary key packet again, re-tagged as a subkey (tag 14)
+        foreach (var (what, answer) in new[] { ("a second key", twoKeys), ("a subkey packet", withSubkey) })
+        {
+            using var t = new Trial(Scratch);
+            t.World.Key = answer;
+            var result = t.Run();
+            Equal(SetupRunOutcome.Stopped, result.Outcome, what + ": " + Lines(result));
+            Equal("of.repo", result.Last!.StepId, what);
+            Equal(SetupRunCopy.KeyMismatch, result.Last.Message.Split(SetupRunCopy.RemovedByRun(Scratch))[0].TrimEnd(), what);
+            Require(!t.World.Calls.Any(c => c.Contains(SetupCommands.KeyringPath, StringComparison.Ordinal) || c.EndsWith(string.Join(' ', SetupCommands.AptGetUpdate), StringComparison.Ordinal)),
+                what + ": nothing written into the distro: " + string.Join(" | ", t.World.Calls));
+        }
+    }
+
+    /// <summary>
+    /// Security lens, blocker 2: a name taken after step 1's survey (by hand during the download, or in the moment before WSL imports)
+    /// is refused, and so is a distro setup made that someone replaced by hand; setup unregisters none of them. Ownership is WSL's
+    /// own record of where the distro's disk is, never the facts alone.
+    /// </summary>
+    private static void NameTakenLaterNeverUnregistered()
+    {
+        foreach (string when in new[] { "during the download", "at the import" })
+        {
+            using var t = new Trial(Scratch);
+            if (when == "during the download") t.World.TakeNameDuringDownload = Scratch;
+            else t.World.TakeNameAtImport = true;
+            var result = t.Run();
+            Equal(SetupRunOutcome.Stopped, result.Outcome, when + ": " + Lines(result));
+            Equal("wsl.base.import", result.Last!.StepId, when);
+            Equal(StepOutcome.Refused, result.Last.Outcome, when);
+            Equal("wsl.name-taken", result.Last.CauseCode, when);
+            Equal(SetupRunCopy.NameTaken(Scratch), result.Last.Message, when);
+            Equal(0, t.World.Unregistered.Count, when + ": never unregistered");
+            Equal(Scratch, string.Join(",", t.World.DistroNames()), when + ": the other one's distro stays");
+            Equal(0, result.RemovedByCleanup.Count, when);
+        }
+
+        using (var t = new Trial(Scratch))
+        {
+            Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+            t.World.ReplaceByHand(Scratch);
+            var removal = t.Executor().RemoveAsync("sess-2").GetAwaiter().GetResult();
+            Equal(StepOutcome.Refused, removal.Steps[0].Outcome, "a replaced distro is not setup's: " + removal.Steps[0].Message);
+            Equal(SetupRunCopy.NotMadeBySetup(Scratch), removal.Steps[0].Message);
+            var again = t.Run("sess-3");
+            Equal(StepOutcome.Refused, again.Last!.Outcome, Lines(again));
+            Equal("wsl.name-taken", again.Last.CauseCode);
+            Equal(0, t.World.Unregistered.Count, "never unregistered");
+        }
+
+        Equal("wsl.name-taken", WindowsSetupAdapters.ClassifyWindowsFailure("wsl.base.import", -1,
+            "A distribution with the supplied name already exists.\nError code: Wsl/Service/RegisterDistro/ERROR_ALREADY_EXISTS"));
+        Equal("wsl.name-taken", WindowsSetupAdapters.ClassifyWindowsFailure("wsl.base.import", -1, "Error: 0x800700b7"));
+        Require(SetupExecutor.SamePath(@"\\?\C:\AppRoot\CFD Workbench\wsl\cfdw-openfoam2512\", @"C:\AppRoot\CFD Workbench\wsl\cfdw-openfoam2512"),
+            @"BasePath with the \\?\ prefix and a trailing separator is the same folder");
+        Require(!SetupExecutor.SamePath(null, @"C:\a") && !SetupExecutor.SamePath(@"C:\b", @"C:\a"), "anything else is not");
+    }
+
+    /// <summary>
+    /// Security lens, major: the one elevated program is started by its full path in System32, from System32, so a wsl.exe planted
+    /// in the current folder or a user-writable PATH folder is never the one Windows elevates. Nothing is started here.
+    /// </summary>
+    private static void ElevatedStartByFullPath()
+    {
+        var psi = WindowsSetupAdapters.ElevatedWslStartInfo();
+        string system = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        Require(Path.IsPathFullyQualified(psi.FileName), "a full path: " + psi.FileName);
+        Equal(Path.Combine(system, "wsl.exe"), psi.FileName, "System32's wsl.exe");
+        Equal(system, psi.WorkingDirectory, "started from System32");
+        Equal("runas", psi.Verb);
+        Equal(string.Join(' ', SetupCommands.WslEnableArguments), psi.Arguments);
+    }
+
+    /// <summary>Security lens, minor 1: from the image's hash check through the import, nothing can change the checked file.</summary>
+    private static void ImageHeldThroughImport()
+    {
+        using var t = new Trial(Scratch);
+        t.World.TamperAtImport = true;
+        var result = t.Run();
+        Equal(SetupRunOutcome.Ready, result.Outcome, Lines(result));
+        Equal(true, t.World.TamperBlocked, "a write to the checked image during the import is refused");
+    }
+
+    /// <summary>Security lens, minor 2: openfoam2512-common's index hash is pinned as openfoam2512's is; a changed one stops the install.</summary>
+    private static void CommonPackagePinned()
+    {
+        using var t = new Trial(Scratch);
+        t.World.CommonSha = new string('0', 64);
+        var result = t.Run();
+        Equal(SetupRunOutcome.Stopped, result.Outcome, Lines(result));
+        Equal("of.install", result.Last!.StepId);
+        Equal("download.hash-mismatch", result.Last.CauseCode, result.Last.Message);
+        Require(!t.World.Calls.Any(c => c.EndsWith(string.Join(' ', SetupCommands.AptGetInstall), StringComparison.Ordinal)), "nothing installed");
+    }
+
+    /// <summary>Security lens, minor 3: facts, reports and the console's JSON name the pinned file, never a local path with the user's name.</summary>
+    private static void NoLocalPathInFacts()
+    {
+        using var t = new Trial(Scratch);
+        var result = t.Run();
+        Equal(SetupRunOutcome.Ready, result.Outcome, Lines(result));
+        var removal = t.Executor().RemoveAsync("sess-2").GetAwaiter().GetResult();
+        foreach (var r in result.Steps.Concat(removal.Steps))
+            Require(!(r.Target ?? "").Contains(t.Root, StringComparison.OrdinalIgnoreCase) && !r.Message.Contains(t.Root, StringComparison.OrdinalIgnoreCase),
+                $"{r.StepId}: no local path ({r.Target}; {r.Message})");
+        foreach (var f in t.Store.ReadAll().Where(f => f.Step is not null).Select(f => f.Step!))
+            Require(!(f.Target ?? "").Contains(t.Root, StringComparison.OrdinalIgnoreCase) && !(f.Message ?? "").Contains(t.Root, StringComparison.OrdinalIgnoreCase),
+                $"{f.StepId}: no local path in the fact ({f.Target}; {f.Message})");
+    }
+
+    /// <summary>
+    /// Ruling 346 D4: the read-only package check reads a hand-installed distro against the pins, runs only the three read-only
+    /// commands, and writes no fact. A changed common-package hash reads as a mismatch of that package only.
+    /// </summary>
+    private static void PackageCheckReadOnly()
+    {
+        using var t = new Trial(Scratch);
+        var ready = t.Run();
+        Equal(SetupRunOutcome.Ready, ready.Outcome, Lines(ready));
+        int facts = t.Store.ReadAll().Count;
+        t.World.Calls.Clear();
+        var check = t.Executor().CheckPackagesAsync(t.Options.DistroName, SetupArch.Arm64).GetAwaiter().GetResult();
+        Require(check.Matches && check.Installed && check.MainMatchesPin && check.CommonMatchesPin && check.IndexArch == "arm64",
+            $"the pinned packages match: {check}");
+        string[] readOnly = [string.Join(' ', SetupCommands.InstalledQuery), string.Join(' ', SetupCommands.IndexEntry), string.Join(' ', SetupCommands.CommonIndexEntry)];
+        Require(t.World.Calls.Count == 3 && t.World.Calls.All(c => readOnly.Any(r => c.EndsWith(r, StringComparison.Ordinal))),
+            "only the three read-only commands: " + string.Join(" | ", t.World.Calls));
+        Equal(facts, t.Store.ReadAll().Count, "no fact written");
+        t.World.CommonSha = new string('0', 64);
+        var changed = t.Executor().CheckPackagesAsync(t.Options.DistroName, SetupArch.Arm64).GetAwaiter().GetResult();
+        Require(!changed.Matches && changed.MainMatchesPin && !changed.CommonMatchesPin, $"a changed common hash is a mismatch of that package: {changed}");
+    }
+
+    /// <summary>
+    /// The real actions run only the read-only root commands in a distro setup did not make (the hand-installed one), whatever the
+    /// executor asks. Over a scripted runner: nothing starts.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void OtherDistroReadOnly()
+    {
+        string dir = NewRoot();
+        try
+        {
+            var started = new List<string>();
+            var runner = new ScriptedRunner(r => { started.Add(string.Join(' ', r.Arguments)); return new ProcessRunResult(0, "", "", false, false, 0); });
+            var actions = new WindowsSetupActions(new SetupExecutorOptions(dir, SetupExecutorOptions.ScratchPrefix + "mine"), new StubProbe(new SetupStubWorld()), runner);
+            var refused = Catch(() => actions.RunAsRootAsync("cfdw-not-mine", SetupCommands.AptGetInstall, TimeSpan.FromSeconds(5), CancellationToken.None).GetAwaiter().GetResult());
+            Require(refused is Core.ContractError && started.Count == 0, $"an install in a distro setup did not make is refused before it starts ({refused?.GetType().Name}): {string.Join(" | ", started)}");
+            foreach (var argv in SetupCommands.ReadOnlyRootCommands)
+                actions.RunAsRootAsync("cfdw-not-mine", argv, TimeSpan.FromSeconds(5), CancellationToken.None).GetAwaiter().GetResult();
+            Equal(SetupCommands.ReadOnlyRootCommands.Count, started.Count, "the read-only commands run there");
+            actions.RunAsRootAsync(SetupExecutorOptions.ScratchPrefix + "mine", SetupCommands.AptGetInstall, TimeSpan.FromSeconds(5), CancellationToken.None).GetAwaiter().GetResult();
+            Equal(SetupCommands.ReadOnlyRootCommands.Count + 1, started.Count, "setup's own distro takes the install");
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private static Exception? Catch(Action action)
+    {
+        try { action(); return null; }
+        catch (Exception e) { return e; }
+    }
+
+    private sealed class ScriptedRunner(Func<ProcessRunRequest, ProcessRunResult> handler) : IProcessRunner
+    {
+        public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken) => Task.FromResult(handler(request));
+    }
+
+    private static void ServiceForACheckHasNoRealActions()
+    {
+        string dir = NewRoot();
+        try
+        {
+            var service = new SolverSetupService(dir, new StubProbe(new SetupStubWorld()));
+            Equal<SetupExecutor?>(null, service.Executor, "a service built with its own store acts only through actions it is given");
+            var stubbed = new SolverSetupService(dir, new StubProbe(new SetupStubWorld()), setupActions: new SetupStubWorld(),
+                executorOptions: new SetupExecutorOptions(dir, Scratch));
+            Require(stubbed.Executor is not null, "given actions, it has an executor");
+            bool refused = false;
+            try { new SetupExecutorOptions(dir, "Ubuntu-24.04").Validate(); }
+            catch (Core.ContractError e) when (e.Code == "SETUP-DISTRO-NAME") { refused = true; }
+            Require(refused, "setup makes only its own name or a scratch name");
+        }
+        finally { TryDelete(dir); }
+    }
+
+    // ---- the stub computer ----------------------------------------------------------------------------------------------------
+
+    internal static string NewRoot()
+    {
+        // A space in the root, as in the product's "CFD Workbench" folder (TOOL-NAME-RULE).
+        string dir = Path.Combine(Path.GetTempPath(), "cfdw setup-exec-" + Guid.NewGuid().ToString("N")[..10]);
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    private static void TryDelete(string dir)
+    {
+        try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static string Lines(SetupRunResult r) =>
+        r.Outcome + "\n" + string.Join("\n", r.Steps.Select(s => $"  {s.StepNumber} {s.StepId} {s.Outcome} {s.CauseCode} {s.Message}"));
+
+    private static void Require(bool condition, string what)
+    {
+        if (!condition) throw new InvalidOperationException(what);
+    }
+
+    private sealed class Trial : IDisposable
+    {
+        public Trial(string target, params string[] existing)
+        {
+            Root = NewRoot();
+            Options = new SetupExecutorOptions(Root, target);
+            Store = new SetupFactStore(Path.Combine(Root, "solver-setup"));
+            World = new SetupStubWorld();
+            foreach (string name in existing) World.AddDistro(name);
+            Route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+            ImagePin = RouteCatalogue.PinsFor(Route, SetupArch.Arm64).Single(p => p.FileName.EndsWith(".wsl", StringComparison.Ordinal));
+        }
+
+        public string Root { get; }
+        public SetupExecutorOptions Options { get; }
+        public SetupFactStore Store { get; }
+        public SetupStubWorld World { get; }
+        public RouteDefinition Route { get; }
+        public RoutePin ImagePin { get; }
+        public string CachedImage => Path.Combine(Options.CacheFolder, ImagePin.FileName);
+
+        public SetupExecutor Executor() => new(Store, World, Options);
+
+        public SetupRunResult Run(string session = "sess-1") => Executor().RunAsync(session, _ => true).GetAwaiter().GetResult();
+
+        public void Dispose() => TryDelete(Root);
+    }
+
+    private sealed class StubProbe(SetupStubWorld world) : IHostSurveyProbe
+    {
+        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken) => Task.FromResult(world.Survey());
+    }
+}

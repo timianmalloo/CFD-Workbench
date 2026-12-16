@@ -59,6 +59,8 @@ internal static class DesktopHarness
         CfdWorkbench.Desktop.Tests.DesktopChecks.MarkMainEntry();
         if (!CfdWorkbench.Desktop.Tests.NoRealSolverFactory.LiveRunsAllowed)
             WorkbenchController.NewCfdSubstrateFactory = () => new CfdWorkbench.Desktop.Tests.NoRealSolverFactory();
+        if (!CfdWorkbench.Desktop.Tests.NoRealSetupActions.LiveSetupAllowed)
+            CfdWorkbench.Analysis.SolverSetup.SolverSetupService.NewProductActions = _ => new CfdWorkbench.Desktop.Tests.NoRealSetupActions();
         var failureProbe = args.FirstOrDefault(arg => arg.StartsWith(CfdWorkbench.Desktop.Tests.SelfLaunchTests.FailureProbe, StringComparison.Ordinal));
         // The harness prints a crash's message and frame (the Windows ring died with the type only); the failure probe keeps the product shape.
         StartupFailure.Install(detail: failureProbe is null);

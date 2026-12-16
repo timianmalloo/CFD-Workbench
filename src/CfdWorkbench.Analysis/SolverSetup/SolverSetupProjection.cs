@@ -266,7 +266,7 @@ public static class SolverSetupProjection
             PlainWhy: step.PlainWhy,
             PlainWhat: step.PlainWhat,
             TimeEstimate: step.TimeEstimate,
-            DownloadEstimate: step.DownloadEstimate,
+            DownloadEstimate: RouteCatalogue.DownloadEstimateFor(route, step, arch),
             NeedsAdmin: step.NeedsAdmin,
             NeedsRestart: step.NeedsRestart,
             TermsCopy: termsText,

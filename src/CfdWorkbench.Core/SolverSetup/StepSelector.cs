@@ -462,11 +462,40 @@ public static class StepSelector
                        string.Equals(acc.RouteId, routeId, StringComparison.Ordinal) &&
                        string.Equals(acc.InstallIdentitySha256, installIdentitySha256, StringComparison.Ordinal));
 
+    /// <summary>
+    /// The undo step whose success voids a step's earlier facts (Ruling 340): once setup removed the distro it made, that distro's
+    /// import, package steps and checks no longer count; once it cleared its cache, the download no longer counts. Null: never voided.
+    /// </summary>
+    public static string? VoidingUndoStep(string routeId, string stepOrCheckId) => (routeId, stepOrCheckId) switch
+    {
+        (RouteCatalogue.WinWslOpenFoamId, "wsl.base.import" or "of.repo" or "of.install" or "of.identify" or "smoke.openfoam") => "wsl.unregister",
+        (RouteCatalogue.WinWslOpenFoamId, "wsl.base.download") => "cache.clear",
+        (RouteCatalogue.WinSu2Id, "su2.place" or "smoke.su2") => "su2.remove",
+        (RouteCatalogue.WinSu2Id, "su2.download") => "cache.clear",
+        _ => null
+    };
+
+    /// <summary>The index of the latest successful <paramref name="undoStepId"/> fact of the route, or -1.</summary>
+    private static int LastUndoIndex(string routeId, string? undoStepId, IReadOnlyList<SetupFactEnvelope> facts)
+    {
+        if (undoStepId is null) return -1;
+        for (int i = facts.Count - 1; i >= 0; i--)
+        {
+            if (facts[i].Kind == SetupFactEnvelope.KindStep && facts[i].Step is { Outcome: StepOutcome.Succeeded } s &&
+                string.Equals(s.RouteId, routeId, StringComparison.Ordinal) && string.Equals(s.StepId, undoStepId, StringComparison.Ordinal))
+                return i;
+        }
+        return -1;
+    }
+
     private static (BackendCheckFact? Identify, BackendCheckFact? Smoke) LatestChecks(string routeId, IReadOnlyList<SetupFactEnvelope> facts)
     {
         BackendCheckFact? identify = null, smoke = null;
-        foreach (var f in facts)
+        string smokeStep = routeId == RouteCatalogue.WinSu2Id ? "smoke.su2" : "smoke.openfoam";
+        int voidedThrough = LastUndoIndex(routeId, VoidingUndoStep(routeId, smokeStep), facts);
+        for (int i = voidedThrough + 1; i < facts.Count; i++)
         {
+            var f = facts[i];
             if (f.Kind != SetupFactEnvelope.KindCheck || f.Check is not { } c) continue;
             if (!string.Equals(c.RouteId, routeId, StringComparison.Ordinal)) continue;
             if (c.Kind == BackendCheckKind.Identify) identify = c;
@@ -508,16 +537,20 @@ public static class StepSelector
         return null;
     }
 
+    /// <summary>Done by this session: succeeded, or skipped because the step found its own result already in place (Ruling 340).</summary>
     private static bool HasStepSucceeded(string routeId, string stepId, IReadOnlyList<SetupFactEnvelope> facts, string? sessionId) =>
-        facts.Any(f => f.Kind == SetupFactEnvelope.KindStep &&
-                       f.Step is { Outcome: StepOutcome.Succeeded } s &&
-                       string.Equals(s.RouteId, routeId, StringComparison.Ordinal) &&
-                       string.Equals(s.StepId, stepId, StringComparison.Ordinal) &&
-                       (sessionId is null || string.Equals(s.SessionId, sessionId, StringComparison.Ordinal)));
+        facts.Skip(LastUndoIndex(routeId, VoidingUndoStep(routeId, stepId), facts) + 1).Any(f =>
+            f.Kind == SetupFactEnvelope.KindStep &&
+            f.Step is { Outcome: StepOutcome.Succeeded or StepOutcome.Skipped } s &&
+            string.Equals(s.RouteId, routeId, StringComparison.Ordinal) &&
+            string.Equals(s.StepId, stepId, StringComparison.Ordinal) &&
+            (sessionId is null || string.Equals(s.SessionId, sessionId, StringComparison.Ordinal)));
 
+    /// <summary>Setup itself made it (a skip made nothing), and no later undo removed it: what an undo step may offer to remove.</summary>
     private static bool HasAnySucceededStep(string routeId, string stepId, IReadOnlyList<SetupFactEnvelope> facts) =>
-        facts.Any(f => f.Kind == SetupFactEnvelope.KindStep &&
-                       f.Step is { Outcome: StepOutcome.Succeeded } s &&
-                       string.Equals(s.RouteId, routeId, StringComparison.Ordinal) &&
-                       string.Equals(s.StepId, stepId, StringComparison.Ordinal));
+        facts.Skip(LastUndoIndex(routeId, VoidingUndoStep(routeId, stepId), facts) + 1).Any(f =>
+            f.Kind == SetupFactEnvelope.KindStep &&
+            f.Step is { Outcome: StepOutcome.Succeeded } s &&
+            string.Equals(s.RouteId, routeId, StringComparison.Ordinal) &&
+            string.Equals(s.StepId, stepId, StringComparison.Ordinal));
 }

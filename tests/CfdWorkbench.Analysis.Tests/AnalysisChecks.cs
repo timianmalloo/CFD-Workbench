@@ -69,6 +69,7 @@ internal static class AnalysisChecks
             ("SolverLauncherSecurity", 150, SolverLauncherSecurityTests.Run),
             ("SolverSetupAdapters", 200, SolverSetupAdapterTests.Run),
             ("SolverSetupService", 80, SolverSetupServiceTests.Run),
+            ("SetupExecutor", 300, SetupExecutorTests.Run),
             ("CfdRunPipeline", 180, CfdRunPipelineTests.Run),
             ("CfdHarvester", 80, CfdHarvesterTests.Run),
             ("ResultsService", 120, ResultsServiceTests.Run),

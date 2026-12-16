@@ -14,6 +14,7 @@
         <StackPanel Orientation="Vertical" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
           <TextBlock x:Name="HeaderTitleText" Classes="heading" Text="Set up a solver" Foreground="{DynamicResource InkBrush}" />
           <TextBlock x:Name="HeaderRouteText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" Text="" TextWrapping="Wrap" />
+          <TextBlock x:Name="CacheSizeText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" IsVisible="False" TextWrapping="Wrap" />
         </StackPanel>
         <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap" VerticalAlignment="Center">
           <Border x:Name="HeaderStatusBadge" Classes="solver-badge">
@@ -126,9 +127,13 @@
                                Foreground="{DynamicResource MutedBrush}" />
                   </Border>
                 </StackPanel>
+                <TextBlock x:Name="RunProgressText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+                           Foreground="{DynamicResource InkBrush}" />
                 <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
                   <Button x:Name="PrimaryActionButton" Classes="primary" Content="Start this step" MinHeight="{StaticResource ControlHeight}"
                           AutomationProperties.Name="Start this step" />
+                  <Button x:Name="StopRunButton" Content="Stop" IsVisible="False" MinHeight="{StaticResource ControlHeight}"
+                          AutomationProperties.Name="Stop" />
                   <Button x:Name="StepNotNowButton" Content="Not now" MinHeight="{StaticResource ControlHeight}"
                           AutomationProperties.Name="Not now" />
                 </WrapPanel>
@@ -205,9 +210,7 @@
                   <TextBlock x:Name="NeedsRestartBodyText" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" />
                 </Border>
                 <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
-                  <Button x:Name="RestartNowButton" Classes="primary" Content="Restart now"
-                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Restart now" />
-                  <Button x:Name="RestartLaterButton" Content="I'll restart later"
+                  <Button x:Name="RestartLaterButton" Classes="primary" Content="I'll restart later"
                           MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="I'll restart later" />
                 </WrapPanel>
               </StackPanel>

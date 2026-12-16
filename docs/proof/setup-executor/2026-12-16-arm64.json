@@ -1,0 +1,130 @@
+{
+  "scratchDistro": "cfdw-setupproof-t9",
+  "startedUtc": "2026-12-16T10:01:18.8327327\u002B00:00",
+  "arch": "Arm64",
+  "distrosBefore": [
+    "Ubuntu-24.04",
+    "cfdw-openfoam2512-arm64"
+  ],
+  "runDistroBefore": "cfdw-openfoam2512-arm64",
+  "run": {
+    "outcome": "Ready",
+    "totalMs": 45152,
+    "solverDistro": "cfdw-setupproof-t9",
+    "removedByCleanup": [],
+    "steps": [
+      {
+        "StepId": "survey.win",
+        "outcome": "Succeeded",
+        "DurationMs": 175,
+        "Bytes": 0,
+        "CauseCode": null,
+        "Message": "Done in 0.2 s."
+      },
+      {
+        "StepId": "wsl.enable",
+        "outcome": "Skipped",
+        "DurationMs": 0,
+        "Bytes": 0,
+        "CauseCode": null,
+        "Message": "Already done; setup checked it on this computer."
+      },
+      {
+        "StepId": "os.restart",
+        "outcome": "Skipped",
+        "DurationMs": 0,
+        "Bytes": 0,
+        "CauseCode": null,
+        "Message": "Already done; setup checked it on this computer."
+      },
+      {
+        "StepId": "wsl.base.download",
+        "outcome": "Succeeded",
+        "DurationMs": 7309,
+        "Bytes": 388300496,
+        "CauseCode": null,
+        "Message": "Done in 7.3 s. 388 MB downloaded."
+      },
+      {
+        "StepId": "wsl.base.import",
+        "outcome": "Succeeded",
+        "DurationMs": 9405,
+        "Bytes": 0,
+        "CauseCode": null,
+        "Message": "Done in 9.4 s."
+      },
+      {
+        "StepId": "of.repo",
+        "outcome": "Succeeded",
+        "DurationMs": 14699,
+        "Bytes": 41601691,
+        "CauseCode": null,
+        "Message": "Done in 14.7 s. 42 MB downloaded."
+      },
+      {
+        "StepId": "of.install",
+        "outcome": "Succeeded",
+        "DurationMs": 11200,
+        "Bytes": 71700000,
+        "CauseCode": null,
+        "Message": "Done in 11.2 s. 72 MB downloaded."
+      },
+      {
+        "StepId": "of.identify",
+        "outcome": "Succeeded",
+        "DurationMs": 527,
+        "Bytes": 0,
+        "CauseCode": null,
+        "Message": "Done in 0.5 s."
+      },
+      {
+        "StepId": "smoke.openfoam",
+        "outcome": "Succeeded",
+        "DurationMs": 1820,
+        "Bytes": 0,
+        "CauseCode": null,
+        "Message": "Done in 1.8 s."
+      }
+    ]
+  },
+  "packageCheckOfScratch": {
+    "Distro": "cfdw-setupproof-t9",
+    "Installed": true,
+    "IndexArch": "arm64",
+    "IndexSha256": "f01ec4093ac66ad6afcb61ed0144e5ee3df2425a16ffea52f45c93f7c1e588a5",
+    "MainMatchesPin": true,
+    "CommonMatchesPin": true,
+    "Matches": true
+  },
+  "qualificationOfScratch": "qualified",
+  "runDistroWithScratchPresent": "cfdw-openfoam2512-arm64",
+  "remove": {
+    "outcome": "Removed",
+    "totalMs": 1621,
+    "solverDistro": null,
+    "removedByCleanup": [],
+    "steps": [
+      {
+        "StepId": "wsl.unregister",
+        "outcome": "Succeeded",
+        "DurationMs": 1502,
+        "Bytes": 0,
+        "CauseCode": null,
+        "Message": "Removed cfdw-setupproof-t9."
+      },
+      {
+        "StepId": "cache.clear",
+        "outcome": "Skipped",
+        "DurationMs": 0,
+        "Bytes": 0,
+        "CauseCode": null,
+        "Message": "Setup made nothing here to remove."
+      }
+    ]
+  },
+  "distrosAfter": [
+    "Ubuntu-24.04",
+    "cfdw-openfoam2512-arm64"
+  ],
+  "finishedUtc": "2026-12-16T10:02:06.7075433\u002B00:00"
+}
