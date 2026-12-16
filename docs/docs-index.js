@@ -22296,7 +22296,7 @@ window.DOCS_INDEX = {
       "phase": "CLI and solver end-to-end wave (Ruling 333)",
       "reviewBy": "2027-03-15",
       "reviewSuggested": [],
-      "summary": "T5 run 233f46f9 failed at checkMesh because the product runs root, %LOCALAPPDATA%\\CFD Workbench\\cfd-runs, holds a space: the distro's controlDict makes an invalid OpenFOAM fileName fatal, and every OpenFOAM app gets the case folder as its working directory, HOME and -case. No earlier run used that root (live proofs set CFDW_LIVE_RUNS_ROOT). The app-owned HOME controlDict now sets allowSpaceInFileName 1; four checks, red before and green after, judge every path on every route.",
+      "summary": "T5 run 233f46f9 failed at checkMesh because the product runs root, %LOCALAPPDATA%\\CFD Workbench\\cfd-runs, holds a space: the distro's controlDict makes an invalid OpenFOAM fileName fatal, and every OpenFOAM app gets the case folder as its working directory, HOME and -case. No earlier run used that root (live proofs set CFDW_LIVE_RUNS_ROOT). The app-owned HOME controlDict now sets allowSpaceInFileName 1; four checks, red before and green after, judge every path on every route. Live, under a runs folder with three spaces: a 2D section ran 100 iterations, and the 3D wing (4.83 M cells) passed the mesh gate and ran 20 iterations on 16 ranks.",
       "tags": [
         "openfoam",
         "wsl2",
@@ -22316,7 +22316,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "fba2515203ff1e2d0d4342baefb317780d894e9518957300ff75bc267a669121"
+      "sourceSha256": "070e2b58ae11f5752cea75142e7ad1826c466a0410cda42817d2705ebf9e297f"
     },
     {
       "id": "proof-sdg",
@@ -30832,5 +30832,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "12ec9ebb57961373602e7206d280c7a6212e8c6424b29786f1ba2336e1d5454b"
+  "graphSha256": "a56573896d7658912436cdf3d0bb6008fd805e08891fe600d57fccd5dac3c98c"
 };

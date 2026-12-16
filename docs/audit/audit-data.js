@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T04:12:10Z",
+  "generated": "2026-12-16T06:45:41Z",
   "audit": [
     {
       "actor": null,
@@ -52608,6 +52608,32 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-16T03:57:38Z",
       "duration_seconds": 872.0
+    },
+    {
+      "id": "al-01M9YSJZFXW039VCF2WQW9W2JG",
+      "shortname": "t7-runs-path-space",
+      "datetime": "2026-12-16T06:45:40Z",
+      "session": "t7-runs-path",
+      "prompt": "Track T7 (t7-runs-path): a P1 defect - product 3D runs fail at checkMesh because the runs root path holds a space. Find the verified root cause, then the class and the sweep, then fix it with a check seen red first; live proof under the solver lease.",
+      "summary": "Root cause: the distro's etc/controlDict sets fileName debug 2 and allowSpaceInFileName 0, and every OpenFOAM app gets the case folder (under %LOCALAPPDATA%\\CFD Workbench\\cfd-runs) as working directory, HOME and -case, so each exited at start-up. No earlier run used the product root (live proofs set CFDW_LIVE_RUNS_ROOT). Fix: the app-owned HOME controlDict sets allowSpaceInFileName 1. Four CfdRunPath checks red before, green after; argv-shape assertion red under a mutant. Live: 2D 100 iterations and 3D 4.83M cells, mesh gate passed, 20 iterations on 16 ranks, under a runs folder with three spaces.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/runs-path-space/README.md",
+        "src/CfdWorkbench.Core/SolverSetup/SolverLauncherPolicy.cs",
+        "tests/CfdWorkbench.Analysis.Tests/CfdRunPathTests.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Product 3D wing and 2D section runs reach the solver when the runs root or the user profile path holds a space",
+      "done_when": "Root cause verified from history and code; class sweep reported; fix with checks seen red first; live 2D and 3D proof under a spaced runs root",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T04:30:36Z",
+      "duration_seconds": 8104.0
     }
   ],
   "changes": [

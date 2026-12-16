@@ -15,6 +15,8 @@ summary: >-
   the distro's controlDict makes an invalid OpenFOAM fileName fatal, and every OpenFOAM app gets the case folder as its
   working directory, HOME and -case. No earlier run used that root (live proofs set CFDW_LIVE_RUNS_ROOT). The app-owned
   HOME controlDict now sets allowSpaceInFileName 1; four checks, red before and green after, judge every path on every route.
+  Live, under a runs folder with three spaces: a 2D section ran 100 iterations, and the 3D wing (4.83 M cells) passed the mesh
+  gate and ran 20 iterations on 16 ranks.
 ---
 
 # Runs path with a space: product runs reach the solver
@@ -116,11 +118,35 @@ Two runs through the product pipeline, each under `.tmp-cfd/runs path proof .../
 Each OpenFOAM app passes when it starts without `stripInvalid` and prints the M1 "Disallowing" banner; checkMesh must report
 its checks, and each solve must iterate (the 3D one on 16 ranks).
 
-Result: not run yet (it needs the solver lease).
+### Result (2026-12-16 06:33Z, solver lease held by T7, nothing else running)
+
+Both legs reached the solver under a runs folder whose path holds three spaces
+(`.tmp-cfd/runs path proof 20261216T063329Z/<leg>/Jane Doe/AppData/Local/CFD Workbench/cfd-runs/runs/<key>`). checkMesh's
+log shows that path in `-case` as one argument. No log holds `stripInvalid`, and every app printed the M1 "Disallowing" banner.
+
+| | 2D section (run 7d1dfbd1) | 3D wing, structured (run fc054340) |
+|---|---|---|
+| Wall time (CLI) | 46 s | 581 s |
+| Mesh | blockMesh, 75,078 cells | product structured mesh, 4,826,688 cells |
+| checkMesh | ran its checks; mesh gate passed | ran its checks; mesh gate passed |
+| Solve | serial simpleFoam, 100 iterations (`Time = 100`) | decomposePar, then `mpirun -np 16 simpleFoam -parallel` (`nProcs : 16`), 20 iterations (`Time = 20`), `End` |
+| After the solve | harvested | reconstructPar started, then "No times selected" (exit 1) |
+| Record state | `CompletedResidualNotMet` (iteration cap, as asked) | `Failed`, `CFD-SOLVE-FAILED` "Solver exited with code 1." |
+
+The 3D `Failed` comes from the proof's 20-iteration cap, not the path. The case writes every 50 iterations
+(`writeInterval 50`, `endTime 20`), so the solve wrote no time folder (`processor0` holds `0` and `constant` only), and
+reconstructPar found nothing to rebuild. This is a separate finding: `--max-iterations` below the write interval writes no
+result, and the failure names the solver when reconstructPar exited.
+
+Logs and the run folders stay under `.tmp-cfd/` (git-ignored; they carry the host and user names).
 
 ## Not covered
 
 - The flow sample runs only on a converged run, so the live 3D run (20 iterations) does not reach it; it is checked against
-  the rule only.
+  the rule only. reconstructPar started under the path but rebuilt no time (see above); a converged product run rebuilds one.
+- The Desktop Run area, the guided CFD check and Studio were not launched live; they build the same `LocalCfdRunSubstrate`
+  through `LocalCfdRunSubstrateFactory`, which writes the same HOME controlDict.
+- The guided setup's cavity smoke run (`SolverLauncher.RunOpenFoamSmokeAsync`, under `...\CFD Workbench\solver-setup\runs`)
+  writes the same controlDict but was not run live or checked here.
 - A quote in the path (a profile named "O'Brien") stays invalid for OpenFOAM, so such a run still exits at
   start-up. It is a finding, not fixed here.
