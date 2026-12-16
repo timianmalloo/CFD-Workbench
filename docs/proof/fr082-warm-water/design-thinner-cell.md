@@ -243,8 +243,29 @@ Each mesh took 2.3 to 2.7 s to build and 6.3 to 6.9 s to measure, in-process.
 - **The node-pin capture** ran in the same window. All 8 meshes the Core harness builds now carry a pin, and all 8 checks pass
   (66 s).
 
-**Next.** A diagnostic slot (4 meshes, about 1 minute) records where each worst cell sits; `OpenFoamQuality.Where` now gives
-the position and the column. B is then drafted against those cells and read by the lens before any code.
+### Where the worst cells are (diagnostic slot, 2026-12-16, 09:17 to 09:18 PST)
+
+The same 4 meshes were built again under the solver lease (37 s), and `OpenFoamQuality.Where` recorded where each worst value
+sits. Positions are measured from the tip's leading edge: x in mm along the chord, y in mm past the tip plane, z in mm. "C"
+marks a C-grid column (tau, j); "core" marks the core inside the outline beyond the tip.
+
+| Wing, cell | Worst aspect | Worst non-orthogonality | Worst skewness | Lowest weight |
+|---|---|---|---|---|
+| example, 1.15 um | 1026.3: core, x 110, y +1584 (far beyond the tip, by the trailing edge) | 69.0: C tau 156, j 0, x 2.3, y +0.001 (first cap step, at the LE corner) | 3.79: core, x -24, y +490 (the nose pole) | 0.0518: C tau 51, j 0, x 120, y +0.33 (trailing edge, cap steps) |
+| example, 1.10 um | 1062.6: core, x 110, y +1647 | 70.11: C tau 159, j 0, x 2.3, y +0.001 | 3.87: core, x -24, y +2504 | 0.0494: C tau 51, j 0, x 120, y +0.32 |
+| tapered, 1.15 um | 925: C tau 200, j 0, y -443 (on the wing) | 68.3: core, x -6, y +121 (near the nose pole) | 4.04: core, x -20, y +490 (the nose pole) | 0.0544: C tau 54, j 0, x 100, y +0.33 (trailing edge) |
+| tapered, 1.10 um | 924: C tau 37, j 37, x 113, y +0.001 | 69.5: core, x -7, y +133 | 4.14: core, x -20, y +468 | 0.0520: C tau 54, j 0, x 100, y +0.32 |
+
+What binds, by place:
+1. **The far core behind the trailing edge** binds the example's aspect. The step there is the far beyond-tip step against the
+   core's cell thickness.
+2. **The core's nose pole**, 0.1 to 2.5 m past the tip, binds the tapered wing's skewness and non-orthogonality.
+3. **The first cap step at the LE corner** binds the example's non-orthogonality at 1.10 um.
+4. **The cap steps at the trailing edge** bind the lowest weight.
+
+The tip faces under ten layers are not located by this measure. The lens's cap-seam reading stands for them, labelled Inferred.
+
+B is drafted against these four places and goes to the lens before any code.
 
 ## Not claimed
 
