@@ -30,6 +30,7 @@ public static class SolverSetupViewTests
         DesktopChecks.Check("SolverSetup_PrimaryButton_DrivesTheExecutor_ProgressStopAndEachOutcome", CheckPrimaryButtonDrivesExecutor);
         DesktopChecks.Check("SolverSetup_ProductService_InTheHarness_RefusesEveryRealAction", CheckProductServiceRefusesRealActions);
         DesktopChecks.Check("SolverSetup_RunAll_ListFirst_OneActionToReady_StopsOnlyAtLicenceElevationRestartFailure", CheckRunAll);
+        DesktopChecks.Check("SolverSetup_RunAllConsent_TwoLicences_AcceptingOneNeverAcceptsTheOther", CheckRunAllConsentTwoLicences);
         DesktopChecks.Check("SolverSetup_OtherOptions_SwitchesRouteBetweenOpenFoamAndSu2", CheckOtherOptionsRouteSwitch);
         DesktopChecks.Check("SolverSetup_CopyReport_EmitsZeroPiiText", CheckCopyReportZeroPii);
         DesktopChecks.Check("SolverSetup_OfflineAssistant_KeyFreeAndAi11Validator", CheckOfflineAssistantAndValidator);
@@ -684,6 +685,42 @@ public static class SolverSetupViewTests
                 $"a failure stops the run: {view.LastRunOutcome} {view.LastRunSteps[^1].StepId} {view.LastRunSteps[^1].Outcome}");
             Require(Consents(service, "of.install") == 0, "no step after the failure ran");
         });
+    }
+
+    /// <summary>
+    /// Security lens condition C2 (FR-119): a licence accepted on its card is bound to that one step id. With two licensed steps, the
+    /// acceptance of the first never accepts the second: the run stops before it, and only the accepted step has a consent with its terms.
+    /// The route has one licensed step, so a second is made by giving a later step a licence; nothing runs, MayRun only records.
+    /// </summary>
+    private static void CheckRunAllConsentTwoLicences()
+    {
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+        var first = route.Steps.Single(s => s.Id == "of.install");
+        var second = route.Steps.Single(s => s.Id == "smoke.openfoam") with { TermsId = "Other-Licence-1.0" };
+        var plain = route.Steps.Single(s => s.Id == "of.identify");
+        Require(first.TermsId is { Length: > 0 } && string.IsNullOrEmpty(plain.TermsId), "positive control: one step with a licence, one without");
+        string dir = NewScratchDir("slv-consent2");
+        try
+        {
+            var service = new SolverSetupService(dir, new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: true, wslVersion: 2)));
+            var consent = new RunAllConsent(service, "s-two-licences", route.Id, acceptedTermsStepId: first.Id);
+            Require(consent.MayRun(first), "the accepted licence's step runs");
+            Require(consent.MayRun(plain), "a step with no licence runs");
+            Require(!consent.MayRun(second), "a second licence is not accepted by the first one's click");
+            Require(consent.StoppedForLicence == second, "the run says it stopped at the second licence");
+            var facts = service.Store.ReadAll().Where(f => f.Kind == SetupFactEnvelope.KindConsent).Select(f => f.Consent!).ToList();
+            Require(facts.Count(f => f.StepId == first.Id && f.TermsAccepted && f.TermsCopyId == RunAllConsent.AcceptCopyId) == 1,
+                "the accepted licence is recorded once, with its terms and COPY-1304");
+            Require(facts.Count(f => f.StepId == plain.Id && !f.TermsAccepted && f.TermsCopyId is null) == 1, "the plain step's consent carries no terms");
+            Require(facts.All(f => f.StepId != second.Id), "nothing is recorded for the step whose licence was not accepted");
+
+            var none = new RunAllConsent(service, "s-no-licence", route.Id, acceptedTermsStepId: null);
+            Require(!none.MayRun(first) && none.StoppedForLicence == first, "with no licence accepted, the first licensed step stops the run");
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 
     private static int Consents(SolverSetupService service, string stepId) =>
