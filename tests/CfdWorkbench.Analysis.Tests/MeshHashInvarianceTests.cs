@@ -1,0 +1,96 @@
+using CfdWorkbench.Analysis.CfdRun;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.CfdRun;
+using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
+
+namespace CfdWorkbench.Analysis.Tests;
+
+/// <summary>
+/// Ruling 347 item 9: a mesher change leaves the mesh hash of every already-checked case identical, or names the runs it voids. Each
+/// case is built the way <c>cfd-run run</c> built it (<see cref="CfdCaseModels.WingRun"/>, depth 0.5 m, the study's refinement) and its
+/// first-cell height and mesh hash are pinned. A hash marked "record" is the one in the run's saved case file (or in a run's on the same
+/// mesh: the hash leaves out the angle); the others are the code's hash at main e833e753, before FR-082's thinner cell, because their
+/// records were not found on this computer. The code at e833e753 gave every recorded hash too.
+/// The node-level half (the same settings give the same mesh) is the mesher's node pins in the Core harness.
+/// </summary>
+internal static class MeshHashInvarianceTests
+{
+    internal static void Run()
+    {
+        Check("MeshHash_CheckedWingCases_FirstCellAndHashUnchanged", CheckedCases);
+        Check("MeshHash_FailedWarmRun_Def899b6_MovesToTheThinnerCell_Named", VoidedCase);
+        Check("MeshHash_ThinCellSwitch_IsThe30KnotPointFromTheWaterTable", SwitchFromTable);
+    }
+
+    /// <summary>
+    /// The one recorded case whose mesh changes (CFD lens condition 6): run def899b6, 25 kn at 3 degrees in salt water at 25 C on the thin
+    /// cell, which failed its gate on y+ p95 1.005. Its saved case file's hash is pinned here as the old one; its record stays as the thin
+    /// cell's measurement at that point (docs/proof/fr082-warm-water).
+    /// </summary>
+    private static void VoidedCase()
+    {
+        var model = Model(new("def899b6", "example.foil", 12.861111, 3, 25, null, 0, "", ""));
+        Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, model.EffectiveMesh.FirstLayerHeightMeters, "def899b6's point takes the thinner cell");
+        Equal(true, model.ComputeMeshHash() != Def899b6MeshHash, "and so a new mesh hash");
+        Equal(Def899b6MeshHash, (model with { Mesh = model.EffectiveMesh with { FirstLayerHeightMeters = 1.25e-6 } }).ComputeMeshHash(),
+            "its recorded hash is the thin cell's at the same settings");
+    }
+
+    /// <summary>The mesh hash in def899b6's saved case file.</summary>
+    private const string Def899b6MeshHash = "86fab93a3bd98f5fac30b34285b1f5abd515a9206cee1c100b8e17f91e2b1928";
+
+    /// <summary>The thin cell's switch is 30 kn over the 15 C salt viscosity of the product's table, times 1.001 (Ruling 342 item 6).</summary>
+    private static void SwitchFromTable()
+    {
+        double table = 30 * DisciplinePresets.KnotsToMps / WaterTable.At(15, Salt).Nu * 1.001;
+        Equal(true, Math.Abs(StructuredWingMesh.ThinLayerMaxUnitReynolds / table - 1) < 1e-12, $"switch {StructuredWingMesh.ThinLayerMaxUnitReynolds:R} against the table's {table:R}");
+    }
+
+    private sealed record Case(string Name, string Foil, double Speed, double AlphaDeg, double Celsius, double? Refine, double FirstCell, string MeshHash, string Source);
+
+    private const double Salt = OperatingPoints.SaltSalinityGPerKg;
+
+    // Speeds are the proof scripts' own arguments (docs/proof/fr077-speed-range/run-speeds.sh, docs/proof/fr084-angles/run-cases.sh).
+    private static readonly Case[] Cases =
+    [
+        new("FR-077 example 6 kn (8378bf14)", "example.foil", 3.086667, 3, 15, null, 1.4e-6, "92128c7975ddd15cb6d39d5aed366e27cb3f6344e1c69f5e0c6e68ac58162a50", "record"),
+        new("FR-077 example 8 kn (3e03fdde)", "example.foil", 4.115556, 3, 15, null, 1.4e-6, "bfaf60c75588f9e969805ce402b15c7dfa398a9cb568ed87dcd1d079366fbdf8", "code at e833e753"),
+        new("FR-077 example 7 m/s (5de4c923)", "example.foil", 7.0, 3, 15, null, 1.4e-6, "9adff2f43e8648575346cc114a13d214592b3aecf4d269f604a0b0ab3d7e805d", "code at e833e753"),
+        new("FR-077 example 25 kn (e79d04ea)", "example.foil", 12.861111, 3, 15, null, 1.4e-6, "d5389091174307191f61b57b2c1ba678aa0b567f92c313bc2b49d3cc3598ce69", "record of e272b6f4, the same mesh"),
+        new("FR-077 example 30 kn (8c31ebd5)", "example.foil", 15.433333, 3, 15, null, 1.25e-6, "c84caa998df6ee80d9621c463431394c93d5ab0416f866af58251eac77da5bf2", "record"),
+        new("FR-077 tapered 25 kn (44bd2d67)", "tapered.foil", 12.861111, 3, 15, null, 1.4e-6, "94116a2a065455e110b567704e9f1469a439ff5d83793781313eb9698ab83f82", "code at e833e753"),
+        new("FR-077 tapered 30 kn (5da10f9f)", "tapered.foil", 15.433333, 3, 15, null, 1.25e-6, "c78c6aa60ce9e5711ba7a2221e9e91b3214aa725ec2d49c54c41b21d48d96154", "record"),
+        new("FR-084 example 10 kn 8 deg (afe30d36)", "example.foil", 5.14444, 8, 15, null, 1.4e-6, "4d5f8254dc420cc0ebe1d1c5f2f31f732b1e5bf20002275058ed22ba7261ec0c", "record"),
+        new("FR-084 example 25 kn 6 deg (e272b6f4)", "example.foil", 12.861111, 6, 15, null, 1.4e-6, "d5389091174307191f61b57b2c1ba678aa0b567f92c313bc2b49d3cc3598ce69", "record"),
+        new("Ruling 343 example 30 kn 6 deg", "example.foil", 15.433333, 6, 15, null, 1.25e-6, "c84caa998df6ee80d9621c463431394c93d5ab0416f866af58251eac77da5bf2", "record of 8c31ebd5, the same mesh"),
+        new("FR-086 example 7 m/s refine 1", "example.foil", 7.0, 3, 15, 1, 1.4e-6, "50342f1f33ca810e67d1d9ccfdc4712d0a42c95fd9c8b864b6d6827412cf189b", "code at e833e753"),
+        new("FR-086 example 7 m/s refine 1.15", "example.foil", 7.0, 3, 15, 1.15, 1.4e-6, "6777b8fb09bb8b7f57cde00d31084f99e0cbcf205fc1fea2da3a0a0c1c691e92", "code at e833e753"),
+        new("FR-086 example 7 m/s refine 1.3225", "example.foil", 7.0, 3, 15, 1.3225, 1.4e-6, "29b4de47d4f7f205087d8aa45166c228b2a18cdaa3588513ba2bc3fad908dd18", "code at e833e753"),
+        new("example 18 kn 15 C", "example.foil", 18 * DisciplinePresets.KnotsToMps, 3, 15, null, 1.4e-6, "08afc6b21b5cadeb002e146eab277f1840752b002e6c822104bdd9f92d4cdd60", "code at e833e753"),
+    ];
+
+    private static byte[] Foil(string name) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "foils", name));
+
+    /// <summary>The case as <c>cfd-run run</c> builds it: the wing run's model, salt water, depth 0.5 m, and the study's refinement.</summary>
+    private static TypedCaseModel Model(Case c)
+    {
+        using var session = new AuthoringSession();
+        session.Open(Foil(c.Foil), Guid.NewGuid().ToString("D"), true);
+        var model = CfdCaseModels.WingRun(session, OperatingPoints.Custom(c.Speed, c.AlphaDeg, 0.5), WaterTable.At(c.Celsius, Salt));
+        return c.Refine is { } r ? model with { Mesh = model.EffectiveMesh with { Study = new StructuredGridStudy(Refinement: r) } } : model;
+    }
+
+    private static void CheckedCases()
+    {
+        var wrong = new List<string>();
+        foreach (var c in Cases)
+        {
+            var model = Model(c);
+            double h = model.EffectiveMesh.FirstLayerHeightMeters;
+            string hash = model.ComputeMeshHash();
+            Console.WriteLine($"MESH-HASH {c.Name}: first cell {h:R}, {hash} ({c.Source})");
+            if (h != c.FirstCell || hash != c.MeshHash) wrong.Add($"{c.Name}: first cell {h:R} (pinned {c.FirstCell:R}), hash {hash} (pinned {c.MeshHash})");
+        }
+        Equal(0, wrong.Count, "a checked case's mesh moved; name the runs it voids and rerun them (Ruling 347 item 9): " + string.Join(" | ", wrong));
+    }
+}

@@ -58,7 +58,8 @@ public static class StructuredWingMesh
     /// pole are graded, the far points are the root's at every station, and the tip's coarse station group is a whole step
     /// (FR-074: the mesh refines uniformly and passes the gate at every level). 4: the first cell thins further at the tip's
     /// leading-edge corner (FR-077, for 6 to 25 knots on one mesh; above that see FirstLayerHeightFor), and the lengths follow the wing's chords (Options.ForWing: a
-    /// tapered wing failed the gate).
+    /// tapered wing failed the gate). FR-082's thinner first cell (FirstLayerHeightFor) is not a revision: the height is in the mesh hash,
+    /// and no node of an earlier height moves (the node pins in the Core harness). A change that moves a node of any height bumps it.
     /// </summary>
     public const int Revision = 4;
 
@@ -68,11 +69,28 @@ public static class StructuredWingMesh
     /// speed over viscosity to the power 0.93 (runs at 7 and 12.86 m/s) it is 1.07 at 30 knots; on 1.25 um that is 0.96. The thinner
     /// mesh is not used throughout: of 32 random wings 23 pass the mesh limits on it, against 28 (FR-083). 1.2 um left two faces of
     /// the example without ten prism layers.
+    /// Above the thin cell's own checked point (<see cref="ThinLayerMaxUnitReynolds"/>) the cell is thinner again (FR-082): run def899b6, 25
+    /// knots in salt water at 25 C, read p95 1.005 on 1.25 um. Each height keeps the cases below its switch on their mesh, so no checked
+    /// run's mesh moves (Ruling 347 item 9; docs/proof/fr082-warm-water/design-thinner-cell.md).
     /// </summary>
     public static double FirstLayerHeightFor(double speed, double nu) =>
-        speed / nu <= StandardLayerMaxUnitReynolds ? Options.ReferenceFirstLayerHeightMeters : ThinFirstLayerHeightMeters;
+        speed / nu <= StandardLayerMaxUnitReynolds ? Options.ReferenceFirstLayerHeightMeters
+        : speed / nu <= ThinLayerMaxUnitReynolds ? ThinFirstLayerHeightMeters
+        : ThinnerFirstLayerHeightMeters;
+
+    /// <summary>
+    /// Speed over viscosity (1/m) up to which the thin layer is used: the fastest point it was checked at, 30 knots in salt water at 15 C
+    /// (runs 8c31ebd5 and 5da10f9f), times 1.001, as Ruling 342 computed its limit then (1.29909e7). It stays here when that limit moves:
+    /// it is where the thin cell's cases are, not where the evidence ends. The 15 C salt viscosity is the water table's (a check ties it).
+    /// </summary>
+    internal const double ThinLayerMaxUnitReynolds = 30 * DisciplinePresets.KnotsToMps / 1.1892e-6 * 1.001;
 
     internal const double ThinFirstLayerHeightMeters = 1.25e-6;
+
+    // assume: 1.10 um passes every mesh limit on the example and the tapered wing with no other mesher change (design option A,
+    // docs/proof/fr082-warm-water/design-thinner-cell.md). Confirmed by the 4-mesh probe; if it fails, 1.15 um or option B, chosen before
+    // any recorded run on it.
+    internal const double ThinnerFirstLayerHeightMeters = 1.10e-6;
 
     /// <summary>Speed over viscosity (1/m) up to which the standard layer is used: 25 knots in salt water at 15 C, 12.861 / 1.1892e-6, and 2 % so a rounded 25 stays on it.</summary>
     private const double StandardLayerMaxUnitReynolds = 1.103e7;
