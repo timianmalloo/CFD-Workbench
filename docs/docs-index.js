@@ -19561,6 +19561,34 @@ window.DOCS_INDEX = {
       "sourceSha256": "c38014b9b5fd7fd5f06f492740d2ac2e08d866feda805a682d77523fc0dff950"
     },
     {
+      "id": "proof-flow-sampling-measure",
+      "path": "docs/proof/flow-sampling-measure/README.md",
+      "title": "The velocity sampling step after a converged wing run, measured alone",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t4b-flow-sampling",
+      "phase": "CLI + solver end-to-end wave, track T4b",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "The product's sampling step on a copy of run 8c31ebd5, alone under the solver lease: 14.1 min on 16 ranks, 469 MB peak process memory, 40 MB of raw sample, a 0.64 MB flow bundle; the \"about two hours a point\" copy stands.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "flow-field",
+        "streamlines",
+        "retention",
+        "measurement"
+      ],
+      "links": [
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "a956ed41cde912b723103cd5f51b5024af55d6be719936fc5fc851f5dd7acd92"
+    },
+    {
       "id": "proof-foildsl-authoring",
       "path": "docs/proof/foildsl-authoring.md",
       "title": "FoilDSL authoring specification and mockup proof",
@@ -30772,5 +30800,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "607cad59d29d7b3c95a440fc489baa234ad78c2907fa741d47ee6212f1ca6a64"
+  "graphSha256": "5897fa15bee2962c80fa5cb80590562429f02226cc78b2e99c6eef210e4e8900"
 };
