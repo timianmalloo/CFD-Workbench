@@ -14,6 +14,7 @@ from . import campaign, cases, machine, metrics, runner
 
 SOURCE = Path(__file__).resolve().parents[2] / "docs/proof/win-naca"
 STEPS = 200
+CELLS = 14336
 MANIFEST = "0aacab97b92972e4f1d10a8fded1df043cabb93d54715f4832c71e85e40c23e4"
 SU2_MESH = "a4709ce352e5aff94395e28f62b1c91fdad957d2330fd8166cf23b0d655ba827"
 GEOMETRY = {
@@ -120,8 +121,8 @@ def observe(root, name):
     if foam:
         openfoam_case(root)
         mesh_log = runner.execute(runner.foam_command(root, "checkMesh"), root, env, "checkMesh")
-        metrics.require("allowSystemOperations : Disallowing" in mesh_log and "14336" in mesh_log,
-                        "checkMesh build, policy or count mismatch")
+        metrics.require("allowSystemOperations : Disallowing" in mesh_log, "checkMesh policy mismatch")
+        metrics.require_foam_grid(mesh_log, CELLS)
         # This exact historical high-aspect-ratio mesh is diagnostic only, even on exit 0.
         metrics.require("Failed 1 mesh checks" in mesh_log and "aspect ratio" in mesh_log.lower(),
                         "unexpected mesh condition")
@@ -145,8 +146,8 @@ def observe(root, name):
         metrics.require(all(int(r["Time"]) == i for i, r in enumerate(forces, 1)), "shifted forces")
         cl, cd = "Cl", "Cd"
     else:
-        metrics.require("Exit Success (SU2_CFD)" in log and "14336 quadrilaterals." in log,
-                        "unexpected SU2 result")
+        metrics.require("Exit Success (SU2_CFD)" in log, "unexpected SU2 result")
+        metrics.require_su2_grid(log, CELLS)
         res = forces = read_csv(root / "history.csv")
         metrics.require(all(int(r["Inner_Iter"]) == i for i, r in enumerate(res)), "shifted history")
         if transition:

@@ -2,11 +2,23 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from tools.solver_time import section
 
 
 class SectionTests(unittest.TestCase):
+    def test_diagnostic_rejects_counts_from_suffixes_or_unrelated_fields(self):
+        foam = ("allowSystemOperations : Disallowing\n    points: 14336\n    cells: 114336\n"
+                "Failed 1 mesh checks\naspect ratio\n")
+        su2 = "114336 volume elements.\n114336 quadrilaterals.\nExit Success (SU2_CFD)\n"
+        for name, log, reason in (("foam-sa", foam, "OpenFOAM grid"), ("su2-sa", su2, "SU2 grid"),
+                                  ("su2-sst-lm", su2, "SU2 grid")):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(section.runner, "execute", return_value=log), \
+                    self.assertRaisesRegex(ValueError, reason):
+                section.observe(Path(tmp) / name, name)
+
     def test_only_trusted_case_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             staged = Path(tmp)

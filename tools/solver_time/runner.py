@@ -154,6 +154,12 @@ def profile(command, root, env):
         close_profile(session, root, env)
 
 
+def check_foam_mesh(root, env, cells):
+    mesh = execute(foam_command(root, "checkMesh"), root, env, "checkMesh")
+    metrics.require("Mesh OK." in mesh and "allowSystemOperations : Disallowing" in mesh, "mesh gate")
+    metrics.require_foam_grid(mesh, cells)
+
+
 def device_check(root, route, cells):
     """Eight iterations witness matrix work. The separate fresh runs below must fully converge."""
     if route not in ("foam-gpu", "su2-gpu") or active_solvers():
@@ -161,6 +167,7 @@ def device_check(root, route, cells):
     cases.emit(root, route, cells, True)
     env = environment(root, route)
     if route == "foam-gpu":
+        check_foam_mesh(root, env, cells)
         log = profile(foam_command(root, "simpleFoam"), root, env)
         metrics.require("allowSystemOperations : Disallowing" in log and "type: seqaijcusparse" in log
                         and re.findall(r"^Time = (\d+)$", log, re.M) == [str(i + 1) for i in range(cases.TRACE_STEPS)]
@@ -168,6 +175,7 @@ def device_check(root, route, cells):
         metrics.petsc_percent(log, route)
     else:
         log = profile([str(machine.SU2_CUDA), "case.cfg"], root, env)
+        metrics.require_su2_grid(log, cells)
         steps = re.findall(r"^\|\s*(\d+)\s*\|\s*[-+.\d]", log, re.M)
         metrics.require("Exit Success (SU2_CFD)" in log and "GPU ILU scheduling" in log
                         and steps == [str(i) for i in range(cases.TRACE_STEPS)], "missing SU2 device diagnostic")
@@ -183,9 +191,7 @@ def solve(root, route, cells):
     env = environment(root, route)
     foam = route.startswith("foam")
     if foam:
-        mesh = execute(foam_command(root, "checkMesh"), root, env, "checkMesh")
-        metrics.require("Mesh OK." in mesh and "allowSystemOperations : Disallowing" in mesh
-                        and re.search(rf"(?m)^\s*cells:\s+{cells}\s*$", mesh), "mesh gate")
+        check_foam_mesh(root, env, cells)
         command = foam_command(root, "simpleFoam")
     else:
         command = [str(machine.SU2_CUDA if route == "su2-gpu" else machine.SU2), "case.cfg"]
