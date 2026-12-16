@@ -29,6 +29,7 @@ public static class SolverSetupViewTests
         DesktopChecks.Check("SolverSetup_AllSixHardStates_RenderCleanly", CheckAllSixHardStates);
         DesktopChecks.Check("SolverSetup_PrimaryButton_DrivesTheExecutor_ProgressStopAndEachOutcome", CheckPrimaryButtonDrivesExecutor);
         DesktopChecks.Check("SolverSetup_ProductService_InTheHarness_RefusesEveryRealAction", CheckProductServiceRefusesRealActions);
+        DesktopChecks.Check("SolverSetup_RunAll_ListFirst_OneActionToReady_StopsOnlyAtLicenceElevationRestartFailure", CheckRunAll);
         DesktopChecks.Check("SolverSetup_OtherOptions_SwitchesRouteBetweenOpenFoamAndSu2", CheckOtherOptionsRouteSwitch);
         DesktopChecks.Check("SolverSetup_CopyReport_EmitsZeroPiiText", CheckCopyReportZeroPii);
         DesktopChecks.Check("SolverSetup_OfflineAssistant_KeyFreeAndAi11Validator", CheckOfflineAssistantAndValidator);
@@ -586,6 +587,136 @@ public static class SolverSetupViewTests
             var refused = Record(() => call().GetAwaiter().GetResult());
             Require(refused is InvalidOperationException { Message: NoRealSetupActions.Message }, $"{name} is refused: {refused?.Message ?? "it ran"}");
         }
+    }
+
+    /// <summary>
+    /// FR-119 (Ruling 346 item 2): the window lists every step first (what it does, its size, the licence); one action runs every step
+    /// still to do over the stub computer; it stops at Windows' administrator prompt only when the person chooses No, at the restart, at
+    /// the licence (no licence is accepted without its own click on the card that shows it) and at a failure; after the licence click the
+    /// rest runs to Ready. Every step that ran has its own consent with its technical command.
+    /// </summary>
+    private static void CheckRunAll()
+    {
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+        int Number(string id) => route.Steps.ToList().FindIndex(s => s.Id == id) + 1;
+
+        // A computer without WSL 2: the list first, then one action to the restart.
+        RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld { WslOn = false }, (world, service, view, window) =>
+        {
+            var plan = Need<StackPanel>(view, "PlanPanel");
+            Require(plan.IsEffectivelyVisible && NeedText(view, "PlanHeadingText") == SolverSetupCopy.PlanHeading, "the list is shown first");
+            var lines = view.PlanLines;
+            Require(lines.Count == route.Steps.Count, $"every step is listed: {lines.Count} of {route.Steps.Count}");
+            for (int i = 0; i < route.Steps.Count; i++)
+            {
+                var step = route.Steps[i];
+                string line = lines[i];
+                Require(line.Contains($"{i + 1}. {step.Title}", StringComparison.Ordinal) && line.Contains(step.PlainWhat, StringComparison.Ordinal)
+                    && line.Contains(step.TimeEstimate, StringComparison.Ordinal), "what it does: " + line);
+                string size = RouteCatalogue.DownloadEstimateFor(route, step, SetupArch.Arm64);
+                Require(size == "none" || line.Contains(SolverSetupCopy.PlanDownload(size), StringComparison.Ordinal), "its size: " + line);
+                Require(!step.NeedsAdmin || line.Contains(SolverSetupCopy.NeedsAdminBadge, StringComparison.Ordinal), "the administrator prompt: " + line);
+                Require(!step.NeedsRestart || line.Contains(SolverSetupCopy.NeedsRestartBadge, StringComparison.Ordinal), "the restart: " + line);
+                Require(string.IsNullOrEmpty(step.TermsId) || line.Contains(SolverSetupCopy.PlanLicence(step.TermsId), StringComparison.Ordinal), "the licence: " + line);
+            }
+            Require(lines[Number("of.install") - 1].Contains("GPL-3.0", StringComparison.Ordinal), "the licence is named in the list");
+            var runAll = Need<Button>(view, "RunAllButton");
+            Require(runAll.IsEffectivelyVisible && runAll.IsEnabled && (string?)runAll.Content == SolverSetupCopy.RunAllButton, "one action runs the rest");
+            Require(Need<Button>(view, "PrimaryActionButton").IsEffectivelyVisible, "one step at a time stays available");
+            Require(world.ElevationCalls == 0 && !world.Calls.Any(c => c.StartsWith("download", StringComparison.Ordinal)), "nothing ran before the click");
+
+            Click(runAll);
+            Pump(view.CurrentRun!);
+            Settle(window);
+            Require(view.LastRunOutcome == SetupRunOutcome.NeedsRestart && view.ViewModel.Screen == SetupScreenKind.NeedsRestart,
+                $"it stops at the restart: {view.LastRunOutcome}, {view.ViewModel.Screen}");
+            Require(world.ElevationCalls == 1 && !world.Calls.Any(c => c.StartsWith("download", StringComparison.Ordinal)),
+                "Windows' prompt was the one elevated step; nothing downloaded before the restart");
+            Require(Consents(service, "wsl.enable") == 1, "the elevated step has its own consent");
+
+            // The person restarts Windows and opens setup again: one action runs to the licence and stops there.
+            world.WslOn = true;
+            Pump(view.RunSurveyAsync());
+            Settle(window);
+            Click(runAll);
+            Pump(view.CurrentRun!);
+            Settle(window);
+            Require(view.LastRunOutcome == SetupRunOutcome.Paused && view.ViewModel.CurrentCard?.StepId == "of.install",
+                $"it stops at the licence: {view.LastRunOutcome}, {view.ViewModel.CurrentCard?.StepId}");
+            Require(NeedText(view, "ReportReceiptText") == SolverSetupCopy.StoppedForLicence(Number("of.install"), "Install OpenFOAM"),
+                "it says why it stopped: " + NeedText(view, "ReportReceiptText"));
+            Require(Need<StackPanel>(view, "TermsPanel").IsEffectivelyVisible && (string?)runAll.Content == SolverSetupCopy.AcceptAndRunAllButton,
+                "the licence is shown with the accept action");
+            Require(Consents(service, "of.install") == 0, "no licence was accepted for the person");
+            foreach (string id in new[] { "wsl.base.download", "wsl.base.import", "of.repo" })
+                Require(view.LastRunSteps.Any(s => s.StepId == id && s.Outcome == StepOutcome.Succeeded) && Consents(service, id) == 1,
+                    $"{id} ran with its own consent: {string.Join(", ", view.LastRunSteps.Select(s => s.StepId + " " + s.Outcome))}");
+
+            // Accepting the licence on its card runs the rest to Ready.
+            Click(runAll);
+            Pump(view.CurrentRun!);
+            Settle(window);
+            Require(view.LastRunOutcome == SetupRunOutcome.Ready && view.ViewModel.Screen == SetupScreenKind.Ready, $"Ready: {view.LastRunOutcome}, {view.ViewModel.Screen}");
+            var accepted = service.Store.ReadAll().Where(f => f.Consent is { StepId: "of.install" }).Select(f => f.Consent!).ToList();
+            Require(accepted is [{ TermsAccepted: true, TermsCopyId: RunAllConsent.AcceptCopyId }], "the licence consent is the click on its card");
+            Require(Consents(service, "of.identify") == 1 && Consents(service, "smoke.openfoam") == 1, "the last steps ran with their consent");
+            Require(world.ElevationCalls == 1, "Windows was asked once");
+        });
+
+        // Choosing No in Windows' prompt stops the run there; nothing else runs.
+        RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld { WslOn = false, DeclineElevation = true }, (world, _, view, window) =>
+        {
+            Click(Need<Button>(view, "RunAllButton"));
+            Pump(view.CurrentRun!);
+            Settle(window);
+            Require(view.LastRunOutcome == SetupRunOutcome.Stopped && view.LastRunSteps[^1] is { StepId: "wsl.enable", Outcome: StepOutcome.Declined },
+                $"No at the prompt stops the run: {view.LastRunOutcome} {view.LastRunSteps[^1].StepId} {view.LastRunSteps[^1].Outcome}");
+            Require(!world.Calls.Any(c => c.StartsWith("download", StringComparison.Ordinal)), "nothing else ran");
+        });
+
+        // A failure stops the run at the failed step.
+        RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld { FailStep = "of.repo" }, (_, service, view, window) =>
+        {
+            Click(Need<Button>(view, "RunAllButton"));
+            Pump(view.CurrentRun!);
+            Settle(window);
+            Require(view.LastRunOutcome == SetupRunOutcome.Stopped && view.LastRunSteps[^1] is { StepId: "of.repo", Outcome: StepOutcome.Failed },
+                $"a failure stops the run: {view.LastRunOutcome} {view.LastRunSteps[^1].StepId} {view.LastRunSteps[^1].Outcome}");
+            Require(Consents(service, "of.install") == 0, "no step after the failure ran");
+        });
+    }
+
+    private static int Consents(SolverSetupService service, string stepId) =>
+        service.Store.ReadAll().Count(f => f.Kind == SetupFactEnvelope.KindConsent && f.Consent!.StepId == stepId);
+
+    private static void RunAllTrial(CfdWorkbench.Tests.Shared.SetupStubWorld world, Action<CfdWorkbench.Tests.Shared.SetupStubWorld, SolverSetupService, SolverSetupView, Window> body)
+    {
+        string dir = NewScratchDir("slv-runall");
+        try
+        {
+            var service = new SolverSetupService(dir, new WorldProbe(world), setupActions: world,
+                executorOptions: new SetupExecutorOptions(dir, SetupExecutorOptions.ScratchPrefix + "desk-runall"));
+            var view = new SolverSetupView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            try
+            {
+                window.Show();
+                view.BindService(service, RouteCatalogue.WinWslOpenFoamId);
+                Pump(view.RunSurveyAsync());
+                Settle(window);
+                body(world, service, view, window);
+            }
+            finally { window.Close(); }
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private sealed class WorldProbe(CfdWorkbench.Tests.Shared.SetupStubWorld world) : IHostSurveyProbe
+    {
+        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken = default) => Task.FromResult(world.Survey());
     }
 
     private static Exception? Record(Action action)
