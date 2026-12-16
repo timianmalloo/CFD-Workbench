@@ -12768,7 +12768,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    UserKey[\"User types Turn 2 prompt in CommandInputBox<br/>Presses Return (Key.Enter == Key.Return) or clicks ↵ Run\"] --> Submit[\"StudioWorkspaceView.SubmitCommandInputAsync<br/>(StudioWorkspaceView.axaml.cs:1744)\"]\n    Submit -->|\"1. Unconditionally wipes CommandInputBox.Text = '' (line 1752)<br/>before knowing if command ran or refused\"| Exec[\"StudioWorkspaceView.ExecuteCommandAsync<br/>(StudioWorkspaceView.axaml.cs:525)\"]\n\n    Exec -->|\"Empty text on repeat ↵ Run clicks 2..N\"| SilentEmpty[\"lines 530-531: returns Succeeded=false 'empty'<br/>Caller discards return value · 0 stream rows · 0 status updates\"]\n    Exec -->|\"Non-slash text in UxState.Candidate\"| BriefExt[\"StudioBriefExtractor.ExtractFromPlainText<br/>(StudioBriefExtractor.cs:109 — Stage-1 FoilReq 2.0 slots only)\"]\n\n    BriefExt -->|\"MatchedAnyField=false, RequestsImmediateSeed=false\"| Swallow[\"lines 599-605: Succeeded=true, MutatedGeometry=false<br/>'Recorded design note. Use /seed, /edit...'<br/>OfflineBanner hidden by Turn 1 SetUxState(Candidate)\"]\n\n    Swallow -.->|\"MISSING SEAM A (Tier-0)\"| MissingT0[\"No StudioEditIntentExtractor -> AssistantEditPlanner / ChordDimension<br/>& /edit lacks tip-chord, taper, ar, tip round, sweep, straighten\"]\n    Swallow -.->|\"MISSING SEAM B (Tier-2 BYOK)\"| MissingT2[\"Zero call to controller.AssistantComponent.Guided.PrepareAsync(CadEdit)<br/>& GeometryEdit schema lacks SetChordDimension (tip-chord)\"]"
         }
       ],
-      "sourceSha256": "8c019c85f90113e1e6ab9436cac42fe750ac47bf76336288079d7f156fe842d5"
+      "sourceSha256": "bbaba3dcf0792dfd551f75f101042c8a9e72b229811a7899d767e31a94542e29"
     },
     {
       "id": "proof-wri-investigation",
@@ -30712,14 +30712,6 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-status-bar"
     },
     {
-      "id": "surface-investigations-studio-refinement-prompt-no-effect",
-      "path": "docs/investigations/studio-refinement-prompt-no-effect.html",
-      "title": "Studio Refinement Prompt No Effect",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "investigation-studio-refinement-prompt-no-effect"
-    },
-    {
       "id": "surface-security-threat-model",
       "path": "docs/security/threat-model.html",
       "title": "Threat Model",
@@ -30800,5 +30792,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "85e39b4f9d314607638df3f18419d3700bfa102796e1b6fb635953636219d993"
+  "graphSha256": "3aa4f8933132ed6d7ce87d7d4a3a9f0d788f66285acc08fcac79a7ea14a74b4f"
 };

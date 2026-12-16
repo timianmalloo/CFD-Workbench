@@ -32,6 +32,8 @@ summary: >-
 
 # Investigation: `studio-refinement-prompt-no-effect` — Post-seed plain-English refinement prompt has no effect and repeat `Run` clicks do nothing
 
+> This investigation is resolved; its HTML view was retired on 2026-12-16 to keep the docs under the 100-page cap, and this Markdown file is the whole record.
+
 - **Status:** Root causes verified · **Phases 1–4 implemented & verified** (with Operator Ruling #2: comparative words enter serial inline grilling and auto-run on final `Return`)
 - **Severity / tier:** T1. Requested multi-clause geometry refinements silently fail to mutate the active hydrofoil while reporting `Succeeded = true`, and subsequent `↵ Run` clicks fail silently with zero UI feedback. Zero data corruption or `.cfdw.json` loss.
 - **Reported by / date:** Operator (`@timianmalloo`), 2026-12-13 (with live Studio screenshot + `/also hitting "return" should auto-run`)
