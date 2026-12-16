@@ -54,6 +54,26 @@ but the exact crossover is unknown. A 16-rank turbulent wing needs a separate co
 See [the measurements and limitations](../proof/gpu-solver-time/receipt.md) and
 [local replay instructions](../proof/gpu-solver-time/setup.md).
 
+### Workbench root-section result
+
+**Verified with product acceptance checks.** On the same Intel Core Ultra 9 275HX and RTX 5090 Laptop
+GPU (driver 591.91), the 75,078-cell, one-rank root section at 3° and 7 m/s in 15 °C salt water produced
+the following medians across five fresh runs per route. The section uses OpenFOAM v2512
+_bd2b6720-20260127. Here the two PETSc arms use smoothed aggregation multigrid, unlike the cylinder.
+
+| Native CPU GAMG | PETSc CG + GAMG CPU | PETSc CG + GAMG CUDA |
+|---:|---:|---:|
+| **346.114 s** | 636.800 s | 531.646 s |
+
+For this task, **retain native OpenFOAM**. CUDA improved the PETSc median by 16.5% but took 53.6%
+longer than native. Both alternatives agreed with the native lift and drag within the declared numerical
+bands. This is a single section and one mesh. There is no comparable SU2 timing for this production
+section, and the full 3D wing remains unmeasured here. [Section evidence](../proof/gpu-solver-time/receipt.md)
+
+To require SU2 output on a qualified direct case, pass `--solver su2`. For a required OpenFOAM
+result pass `--solver openfoam`. Omitting the flag keeps both in the comparison. The requirement
+never turns an incompatible solver into a valid one.
+
 ## Which job needs doing?
 
 The shortest route is the one that delivers an **accepted answer** soonest. Equivalent solvers can compete

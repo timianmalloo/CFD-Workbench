@@ -1,0 +1,146 @@
+{
+  "commit": "8b1cb636d1b1ac92197bc827ac1d7419a75c5c9d",
+  "desktop": {
+    "action": "Run all remaining steps",
+    "steps": [
+      {
+        "stepId": "survey.win",
+        "outcome": 1,
+        "startedUtc": "2026-12-16T18:54:55.7016927+00:00",
+        "endedUtc": "2026-12-16T18:54:55.8033906+00:00",
+        "durationMs": 101,
+        "causeCode": null
+      },
+      {
+        "stepId": "wsl.enable",
+        "outcome": 7,
+        "startedUtc": "2026-12-16T18:54:55.8047417+00:00",
+        "endedUtc": "2026-12-16T18:54:55.8049816+00:00",
+        "durationMs": 0,
+        "causeCode": null
+      },
+      {
+        "stepId": "os.restart",
+        "outcome": 7,
+        "startedUtc": "2026-12-16T18:54:55.8055457+00:00",
+        "endedUtc": "2026-12-16T18:54:55.8056659+00:00",
+        "durationMs": 0,
+        "causeCode": null
+      },
+      {
+        "stepId": "wsl.base.download",
+        "outcome": 4,
+        "startedUtc": "2026-12-16T18:54:55.8062095+00:00",
+        "endedUtc": "2026-12-16T18:54:55.8067763+00:00",
+        "durationMs": 0,
+        "causeCode": "wsl.name-taken"
+      }
+    ],
+    "outcome": "NotReady",
+    "code": "wsl.name-taken",
+    "readyMs": null
+  },
+  "scratch": {
+    "distro": "cfdw-setupproof-x64-20261216-1856",
+    "run": {
+      "outcome": "Ready",
+      "totalMs": 37057,
+      "solverDistro": "cfdw-setupproof-x64-20261216-1856",
+      "removedByCleanup": [],
+      "steps": [
+        {
+          "StepId": "survey.win",
+          "outcome": "Succeeded",
+          "DurationMs": 126,
+          "Bytes": 0,
+          "CauseCode": null,
+          "Message": "Done in 0.1 s."
+        },
+        {
+          "StepId": "wsl.enable",
+          "outcome": "Skipped",
+          "DurationMs": 0,
+          "Bytes": 0,
+          "CauseCode": null,
+          "Message": "Already done; setup checked it on this computer."
+        },
+        {
+          "StepId": "os.restart",
+          "outcome": "Skipped",
+          "DurationMs": 0,
+          "Bytes": 0,
+          "CauseCode": null,
+          "Message": "Already done; setup checked it on this computer."
+        },
+        {
+          "StepId": "wsl.base.download",
+          "outcome": "Succeeded",
+          "DurationMs": 7152,
+          "Bytes": 388975696,
+          "CauseCode": null,
+          "Message": "Done in 7.2 s. 389 MB downloaded."
+        },
+        {
+          "StepId": "wsl.base.import",
+          "outcome": "Succeeded",
+          "DurationMs": 5719,
+          "Bytes": 0,
+          "CauseCode": null,
+          "Message": "Done in 5.7 s."
+        },
+        {
+          "StepId": "of.repo",
+          "outcome": "Succeeded",
+          "DurationMs": 14363,
+          "Bytes": 39201691,
+          "CauseCode": null,
+          "Message": "Done in 14.4 s. 39 MB downloaded."
+        },
+        {
+          "StepId": "of.install",
+          "outcome": "Succeeded",
+          "DurationMs": 8346,
+          "Bytes": 131000000,
+          "CauseCode": null,
+          "Message": "Done in 8.3 s. 131 MB downloaded."
+        },
+        {
+          "StepId": "of.identify",
+          "outcome": "Succeeded",
+          "DurationMs": 269,
+          "Bytes": 0,
+          "CauseCode": null,
+          "Message": "Done in 0.3 s."
+        },
+        {
+          "StepId": "smoke.openfoam",
+          "outcome": "Succeeded",
+          "DurationMs": 1048,
+          "Bytes": 0,
+          "CauseCode": null,
+          "Message": "Done in 1.0 s."
+        }
+      ]
+    },
+    "check": {
+      "Distro": "cfdw-setupproof-x64-20261216-1856",
+      "Installed": true,
+      "IndexArch": "amd64",
+      "IndexSha256": "c59e65ffd99c9143fd7c2594dc9776e9d7190124965efdb667e28677d93f3fed",
+      "MainMatchesPin": true,
+      "CommonMatchesPin": true,
+      "Matches": true
+    },
+    "qualified": "qualified",
+    "cleanup": "Removed",
+    "cleanupMs": 810,
+    "distroListRestored": true
+  },
+  "existing": {
+    "distro": "cfdw-openfoam2512",
+    "selectedDuringProof": "cfdw-openfoam2512",
+    "identification": "SETUP-IDENTIFY cfdw-openfoam2512 arch=X64 installed=True indexArch=amd64 indexSha256=c59e65ffd99c9143fd7c2594dc9776e9d7190124965efdb667e28677d93f3fed mainMatchesPin=True commonMatchesPin=True matches=True",
+    "registrationUnchanged": true,
+    "solverHashesUnchanged": true
+  }
+}

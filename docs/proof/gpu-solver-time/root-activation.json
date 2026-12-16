@@ -1,0 +1,46 @@
+{
+  "solveInputs": {
+    "foam-cpu": "016be3d9142cef10383ecf8e1269be0033738f6cc09b363d352843c6062b934f",
+    "foam-petsc-cpu": "ed81735550a8b4a034277624828cc49f0f16267f79103442c8f1dff0d0ed8c0b",
+    "foam-gpu": "48d6d57f978246c228e267dea0f8e62e1aac7f0a1d4bdaf6a39f9f68d0cf5b26"
+  },
+  "traces": [
+    {
+      "route": "foam-petsc-cpu",
+      "key": "e6fe402c75538b22554da129d50ace3917d3676f53d66b3608d064790a927c70",
+      "stagedSha256": "016be3d9142cef10383ecf8e1269be0033738f6cc09b363d352843c6062b934f",
+      "solveInputSha256": "f4edfcb64a5ba7005049410db792870b9f553fb5039d98f445f9112181798b1b",
+      "peakRssKiB": 520776,
+      "cpuSeconds": 4.3471150000000005,
+      "iterations": 8,
+      "maxPressureIterations": 44,
+      "KSPSolveMaxGpuPercent": 0,
+      "MatMultMaxGpuPercent": 0,
+      "ksp": "cg",
+      "preconditioner": "gamg",
+      "matrix": "seqaij",
+      "started": "2026-12-16T16:02:31.845+00:00",
+      "finished": "2026-12-16T16:02:44.280+00:00",
+      "wallMs": 12434.7174,
+      "power": "ac-381b4222-f694-41f0-9685-ff5bb260df2e"
+    },
+    {
+      "route": "foam-gpu",
+      "key": "e6fe402c75538b22554da129d50ace3917d3676f53d66b3608d064790a927c70",
+      "stagedSha256": "016be3d9142cef10383ecf8e1269be0033738f6cc09b363d352843c6062b934f",
+      "solveInputSha256": "b707beb31c63a84b73d8af11f8f73e60a5fe06948d0225fdbe87a41c9e0c6d48",
+      "iterations": 8,
+      "maxPressureIterations": 44,
+      "KSPSolveMaxGpuPercent": 100,
+      "MatMultMaxGpuPercent": 100,
+      "ksp": "cg",
+      "preconditioner": "gamg",
+      "matrix": "seqaijcusparse",
+      "matrixKernels": 20632,
+      "started": "2026-12-16T16:02:44.281+00:00",
+      "finished": "2026-12-16T16:03:09.925+00:00",
+      "wallMs": 25643.4757,
+      "power": "ac-381b4222-f694-41f0-9685-ff5bb260df2e"
+    }
+  ]
+}

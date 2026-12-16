@@ -144,3 +144,83 @@ wsl.exe -d cfdw-openfoam2512 -u root --exec python3 -m tools.solver_time.section
 ```
 
 [The product root-section test](section-protocol.md) uses a different mesh, workload and acceptance rule.
+
+## Workbench 2D root section
+
+**Verified on the same x64 laptop.** The product case is the embedded example's 0.12 m root chord,
+angle 3°, speed 7 m/s, salt water at 15 °C and one rank. It uses OpenFOAM v2512
+_bd2b6720-20260127, 75,078 cells and wall-resolved Spalart–Allmaras. The [frozen protocol](section-protocol.md)
+defines the run and acceptance checks. The section is a second workload, independent of the cylinder.
+
+| Pressure route | Median wall s | Minimum–maximum s | Spread | Outer iterations | Largest pressure iteration count |
+|---|---:|---:|---:|---:|---:|
+| Native GAMG | **346.114** | 344.770–347.029 | 0.65% | 2,308 | 91 |
+| PETSc CG + GAMG on CPU | 636.800 | 625.885–638.440 | 1.97% | 2,321 | 44 |
+| PETSc CG + GAMG with CUDA | 531.646 | 529.704–534.045 | 0.82% | 2,321 | 44 |
+
+**Use native CPU for this section.** CUDA cut 16.5% from the paired PETSc CPU median,
+a speed ratio of 1.198×. It took 53.6% longer than native. The ranking uses all five timed
+attempts for each route after a fresh warm-up. Maximum observed GPU percentages for PETSc KSP and
+matrix operations reached 100%. Those are event maxima. They cannot establish that all multigrid levels,
+other equations or the entire run were on the GPU. The diagnostic recorded 20,632 positive-duration
+cuSPARSE matrix kernels in eight steps. There is no matching SU2 production-section measurement.
+
+### What was checked
+
+- [Native entry](root-entry.json) at `1d23f2d663a744d44196005b3afab0fbae8c7b34`, unmodified Release CLI,
+  exit 0, whole command 320.462 s, 2,308 iterations, Completed and Converged. Geometry hashes matched.
+  The small-determinant warning was classified by the product with a measured layer/core split.
+  The final mesh gate passed with area-weighted y+ p95 0.499900 and maximum 0.924121.
+  The reference is a single mesh. Grid uncertainty is not quantified. This independent launch time
+  stays outside the table because the measurement harness does different work.
+- The [comparison](root-campaign.json) used Python source `6dc8d6de20fa3913469d17b68f3f6ae4e40bef73`
+  with the Release helper built at `586029f2` (unchanged C# source). It ran from 16:02:31 to 18:34:33
+  UTC on 16 December, exit 0, 4,582 host power readings, unchanged AC and Balanced scheme. The single
+  recipe digest binds the actual assemblies, section, mesh input tree and runner. Rebuilds may produce
+  new digests. The historical packet identifies the tested build and remains available for replay.
+- [Activation and inputs](root-activation.json) and [18 attempts](root-trials.csv) preserve
+  the two instrumented activation checks and the full rounds. Both PETSc arms used five levels,
+  one smoothed aggregation prolongation step, two Chebyshev/Jacobi smoothing steps and LU coarse
+  solve. Every fresh mesh had the same initial tree digest. Each attempt included staging, mesh, precheck,
+  start, solve, harvest, stationary gate and numerical comparison. No timed trial was replaced.
+- After execution the local logs were parsed again. For each outer iteration the reader checked Ux,
+  Uz, nuTilda and three pressure solves. All outputs aligned, wall shear and the two sampled surface
+  fields were present, and the stationary gate passed. The paired terminal write is a second copy
+  of the final row in both histories at the explicit stop. Its raw data went to the product harvester
+  unchanged. The maximum observed Cl difference from native was 0.000002886 and Cd difference was
+  0.000000032 or less, inside the specified numerical agreement bands. Astra independently verified all 41,700 outer iterations and 436-face wall samples.
+  The result is a numerical equivalence check for this section, without validating other designs or free-surface behavior.
+- **Rejected preflights.** An initial launch at `586029f2` stopped before the first pressure solve when
+  the adapter demanded string-valued PETSc option counts. The next attempt at `0895a0bd` stopped at the
+  native warm-up when the reader rejected the paired final write. Its two raw history hashes exactly
+  matched the accepted native product run. The final reader checks both writes against the end marker
+  and original values. Every retained case started fresh, including both activation checks. No solver
+  method or threshold changed.
+
+### Replay
+
+From Git Bash with the built CLI and proof path above, this command returned 0 and recommended
+`foam-cpu` with all three OpenFOAM arms, excluding the unmeasured SU2 routes.
+
+```bash
+recipe=2d2d43b0681d0413c2464fdc9a5aa1de91b3c5a89fe02ddde4677a45358c8319
+"$cli" solver-time select --machine "$proof/machine.json" --profile "$proof/root-campaign.json" \
+  --task section --recipe "$recipe" --cells 75078 --threads 1 --json
+```
+
+To reproduce the experiment on an equivalent x64 setup, build the detached helper, run the
+[native entry gate](section-protocol.md) under the shared solver lease and capture its JSON to a
+fresh local file. Release the lease before invoking the following runner, which takes its own lease.
+Set `entry` to that file and `deadline` to the UTC deadline including the offset. The producer checks
+a minimum of 4,096 MiB free for each used memory class. The generic selector checks the declared
+budgets of the supplied packet. It cannot certify a fabricated record.
+
+```bash
+dotnet build tools/solver_time/RootSection -c Release
+python -m tools.solver_time.root_section --entry "$entry" --out .tmp-cfd/new-section-proof \
+  --lease-dir "$CFDW_LEASE_DIR" --deadline "$deadline"
+```
+
+Keep this experimental path outside Studio. The registered production launcher and its default are unchanged.
+The [fresh default-route check after guided setup](../gpu-x64-setup/receipt.md) reproduced both
+histories with the current Surface changes and no explicit distro override.

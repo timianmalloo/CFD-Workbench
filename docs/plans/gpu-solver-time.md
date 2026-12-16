@@ -75,5 +75,13 @@ WSL-CLEAN-ENV-M1 and MEASURE-CONTINUES-AFTER-INTERRUPT.
 
 ## Actual cost and delivery
 
-See the coordination ledger and qualification receipt for run times, red-to-green checks and residual gaps.
+The two main authoring tracks shared the contract without editing each other's production files.
+The five-route hardware campaign took 4,899.817 s. The separately approved Workbench section
+comparison ran 16:02–18:34 UTC with 18 completed full attempts. The initial two section preflights
+were retained separately. Hardware and code checks were serialized. Actual scope added the
+solver restriction, a separate Windows junction prerequisite, and the Surface-requested guided proof.
+The new CLI shared a test file with the incoming sweep at different anchors. The unexpected cost was
+the upstream full desktop gate, which remains separately recorded. This plan does not count a failed
+join as delivery to main. See the [coordination ledger](../coordination/gpu-solver-time.md),
+[receipts](../proof/gpu-solver-time/receipt.md) and [integration conditions](../proof/gpu-solver-time/seams.md).
 Token costs are not exposed by this harness.

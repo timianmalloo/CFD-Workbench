@@ -1990,6 +1990,40 @@ window.DOCS_INDEX = {
       "sourceSha256": "04018cb7f4c10afcdceac3190c8ee9624cbd69b9fc47f7ccf6dbabf3d7c5b4d6"
     },
     {
+      "id": "decision-studio-study-record",
+      "path": "docs/notes/decision-studio-study-record.md",
+      "title": "A 3D sweep is a study ledger beside the run folders, not a new tier of SweepExperiment",
+      "type": "decision-note",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-03-16",
+      "reviewSuggested": [],
+      "summary": "Item 25's sweep keeps one append-only fact ledger per study under <runs root>/studies/<id>/, beside the run folders it owns; curves, status and labels are derived on read; skip-done matches the run key; resume restarts an unfinished case from its start.",
+      "tags": [
+        "studio",
+        "cfd",
+        "sweep",
+        "data-model"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "refines"
+        },
+        {
+          "to": "note-sweep-replay-semantics",
+          "rel": "relates-to"
+        },
+        {
+          "to": "decision-freshness-by-run-key",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e424d91f78f6acbc1cf3e845b6af6dc9760746b3f2881982c289e92d14f2d4e8"
+    },
+    {
       "id": "kernel-spike-occt-loft",
       "path": "docs/notes/kernel-spike-occt-loft.md",
       "title": "Kernel spike — OCCT ThruSections loft against the owned evaluator (A4.12 exit evidence)",
@@ -8470,7 +8504,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n A --> B --> E\n A --> C --> D --> E\n E --> F --> H --> I\n E --> G --> I\n I --> J --> K"
         }
       ],
-      "sourceSha256": "b619cf1dbf5c5fa99f69532b9346cd795b85ccb241cce773a42935a590b3622b"
+      "sourceSha256": "18f925d26c9171f0d5fd38f1ee07a4e29378ce062d33a18326a891e68025b680"
     },
     {
       "id": "plan-independent-edges",
@@ -9212,7 +9246,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "577624b115c27ea747c340bb155a93daf5fe403bac7eafc1971ebf58f6ee5b90"
+      "sourceSha256": "17ee07c89bf96a004ffcbd6bdcb9088a3a10edad5cbd47d35daad7532672824e"
     },
     {
       "id": "proof-gpu-solver-time-seams",
@@ -9242,7 +9276,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "06278fff66ce309239cf89e57c1a069001dbf27109a962e4ef822a33891a645c"
+      "sourceSha256": "dba4fbebfdf466d72bd787b0cc00a8dbbb5e2a1c8eb1c2d8155b4f8f65c8a629"
     },
     {
       "id": "proof-gpu-solver-time-section-protocol",
@@ -9325,7 +9359,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "48ad0524943fa40236d27efdf97e91361f6aead88b944d6061b7755eeee4e4b7"
+      "sourceSha256": "785d60afd37fbec7f197cd274b124b3ecc497e19705df37a2da81848b76f95a4"
     },
     {
       "id": "proof-lsp-red-first",
@@ -9913,7 +9947,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9e10183c81a1e831c5eb63441f10332aeca3ed8a8ae04f43032b4e8980afd222"
+      "sourceSha256": "baf40ad00f702d5b49c08c56b87bbe65c77b94500d798302152f5dd1be830832"
     },
     {
       "id": "proposal-p2p-solver-offload",
@@ -14793,7 +14827,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "fcb1de7fe348a3ebca52f397fb4e42cc897bafaa9f71b288ce54c4dfd1e9c37e"
+      "sourceSha256": "ad8fa90a24b8c2913203681b3d9543f5203ed620f7678e889ec6132dcf3b7a23"
     },
     {
       "id": "coordination-held-drag-followups",
@@ -20545,7 +20579,47 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8e7b234ceacc1d3247e0bad8689067910a5e0119b29aae11309bf30b9d031846"
+      "sourceSha256": "fd54b300f78fc31dee322aa0e4e9069ab616bfa7eeb0c749894f7c2f57e919b4"
+    },
+    {
+      "id": "proof-gpu-x64-setup",
+      "path": "docs/proof/gpu-x64-setup/receipt.md",
+      "title": "Guided setup on the x64 GPU laptop after FR-119",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@ttc-setup",
+      "phase": "qualification",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "The FR-119 app stopped at its protected name because setup did not own the existing GPU environment. A separate scratch setup reached Ready in 37.057 seconds. Both sets of package pins matched.",
+      "tags": [
+        "x64",
+        "gpu",
+        "windows",
+        "setup",
+        "wsl2",
+        "openfoam"
+      ],
+      "links": [
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "coordination-gpu-solver-time",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-gpu-solver-time-setup",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-gpu-solver-time-seams",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "40cb554d4a65c4347f1df00b5cab307f9510fa7dcb2cd6ba330e83e3c5dcb950"
     },
     {
       "id": "proof-grp-desktop-red-first",
@@ -20735,6 +20809,41 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "d144ef0877c89a1b1331cb9fa619c7cd07e14534680e0a1e89903ad90f085a98"
+    },
+    {
+      "id": "proof-item25-sweep",
+      "path": "docs/proof/sweep/README.md",
+      "title": "Item 25: a 3D speed sweep with pause, resume, skip-done and a restart, proved end to end on stub solvers",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "implement",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "The study queue runs a sweep's speeds one after another in the console and the window, pauses after a point, resumes from the first point with no result, reuses another sweep's converged point by run key, and restarts a point a killed process left; 14 checks, each seen red. The live five-speed run is T5's, with run-sweep.sh.",
+      "tags": [
+        "studio",
+        "cfd",
+        "sweep",
+        "proof",
+        "bash"
+      ],
+      "links": [
+        {
+          "to": "decision-studio-study-record",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "30cbcec80cd77f0567b3ae77842a2f48c2908a55bcba30840465806608f095c6"
     },
     {
       "id": "proof-legacy-gate-retarget",
@@ -31698,5 +31807,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "5f2a74acd491cbf2d064e33b18a278c4df3088d697f7e04d77d43605c5496f31"
+  "graphSha256": "f6276bacccd2830f1f8e5b927be187ca8a709d0fdd8e8d7a6dd6b64ae15bacea"
 };

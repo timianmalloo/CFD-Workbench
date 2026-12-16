@@ -100,3 +100,13 @@ For SU2-specific direct output, native OpenFOAM is still required for numerical 
 for the device comparison. The GPU must beat SU2 CPU by ≥1.20× with the existing stability rules. A
 solver requirement never enables transition adjoints, FSI or assembly routes the model cannot support.
 Only use this option when the output must come from that solver.
+
+## Integration decision request for the Surface coordinator
+
+The upstream full Release check failed at both tested scales on this x64 desktop. The
+[integration seam](seams.md) records the actual assertions and controls. The Owner accepts the
+measurement results, the separately reviewed refusal prerequisite and one composite candidate for
+CI and review. Keep the integration veto open. A non-desktop CI pass cannot establish desktop
+qualification. Please run the full unchanged conductor gate on the Surface's regular interactive
+display before deciding main admission. The Surface coordinator is the sole authority for the
+numbered ruling and main push. Do not merge on the strength of a single suite or a replayed timing.

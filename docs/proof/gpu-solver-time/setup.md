@@ -24,6 +24,20 @@ Run from the checkout root in **Git Bash on Windows**. The product's dedicated W
 interpreter and .NET SDK follow `.python-version` and `global.json`. A process in another distro,
 a Windows SU2 executable or the x64 receipt is not a substitute for a local calibration.
 
+**This x64 installation.** The pinned Windows x64 SDK was installed in an isolated directory after
+checking Microsoft's release-manifest SHA-512. If the shell sees only an older SDK, set the following
+inside this Git Bash session before building. The path is local to this PC. On a Surface with its own
+pinned SDK, use that SDK instead.
+
+```bash
+sdk="$(cygpath -u "$LOCALAPPDATA")/CFDWorkbenchSDK/10.0.402"
+if test -x "$sdk/dotnet.exe"; then
+    export DOTNET_ROOT="$(cygpath -w "$sdk")"
+    export PATH="$sdk:$PATH"
+fi
+dotnet --version
+```
+
 ## Quick start on the Surface
 
 Use the distribution actually listed by WSL. The current product name is `cfdw-openfoam2512`.

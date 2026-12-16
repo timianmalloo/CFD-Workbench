@@ -24,6 +24,13 @@ th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); 
 @media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
 </style></head><body><main><div class="source">Rendered from setup.md</div><h1>Run the comparison</h1>
 <p>Run from the checkout root in <strong>Git Bash on Windows</strong>. The product&#x27;s dedicated WSL2 guest needs Python 3.11 or newer and OpenFOAM ESI v2512. No Python package installation is needed for timing. The Windows interpreter and .NET SDK follow <code>.python-version</code> and <code>global.json</code>. A process in another distro, a Windows SU2 executable or the x64 receipt is not a substitute for a local calibration.</p>
+<p><strong>This x64 installation.</strong> The pinned Windows x64 SDK was installed in an isolated directory after checking Microsoft&#x27;s release-manifest SHA-512. If the shell sees only an older SDK, set the following inside this Git Bash session before building. The path is local to this PC. On a Surface with its own pinned SDK, use that SDK instead.</p>
+<pre><code class="language-bash">sdk=&quot;$(cygpath -u &quot;$LOCALAPPDATA&quot;)/CFDWorkbenchSDK/10.0.402&quot;
+if test -x &quot;$sdk/dotnet.exe&quot;; then
+    export DOTNET_ROOT=&quot;$(cygpath -w &quot;$sdk&quot;)&quot;
+    export PATH=&quot;$sdk:$PATH&quot;
+fi
+dotnet --version</code></pre>
 <h2>Quick start on the Surface</h2>
 <p>Use the distribution actually listed by WSL. The current product name is <code>cfdw-openfoam2512</code>. A pre-existing hand-installed ARM64 guest can be named <code>cfdw-openfoam2512-arm64</code>. Stay on AC. Do not run another solve, installation or build during a benchmark. Choose an unused local output name each time.</p>
 <pre><code class="language-bash">set -euo pipefail

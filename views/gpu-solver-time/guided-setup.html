@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Receipt</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from receipt.md</div><h1>Guided setup on the x64 GPU laptop</h1>
+<p><strong>App result — Not ready, existing name protected.</strong> On 16 December 2026 the clean Release build of <code>8b1cb636d1b1ac92197bc827ac1d7419a75c5c9d</code> ran on Windows 11 x64, after <code>cd5b063d</code>. WSL2 and the manually provisioned <code>cfdw-openfoam2512</code> already existed. This was not a clean-computer test. The desktop and analysis builds both exited 0.</p>
+<h2>Actual button path</h2>
+<p>Opened <strong>Solver setup</strong> from the Studio status strip, switched to Manual Workbench to see the active document, and chose <strong>Run read-only check</strong>. The visible plan showed steps 1–5 done and step 6, <strong>Add OpenFOAM&#x27;s package source</strong>, selected. Scrolled through all nine steps and clicked <strong>Run all remaining steps</strong> once. The executor checked from the beginning.</p>
+<table><thead><tr><th>Actual step</th><th>Observed result</th><th>Recorded ms</th></tr></thead><tbody><tr><td>1. Survey</td><td>Succeeded</td><td>101</td></tr><tr><td>2. Enable WSL</td><td>Skipped, already enabled</td><td>0</td></tr><tr><td>3. Restart</td><td>Skipped</td><td>0</td></tr><tr><td>4. Download Ubuntu</td><td>Refused with <code>wsl.name-taken</code></td><td>0</td></tr><tr><td>5–9. Import, package source, install, identify and smoke</td><td>Not reached</td><td>—</td></tr></tbody></table>
+<p>The first step began at 18:54:55.7016927 UTC and the refusal ended at 18:54:55.8067763 UTC. Elapsed to refusal was 105.084 ms. <strong>Time to Ready is unavailable for the app run.</strong> No distro was made, renamed or removed. The app said it would leave the existing Linux as it was. The Desktop card showed step 4. <code>solver-setup status --json</code> returned exit 0, <code>NotReady</code>, <code>verifiedInstall=false</code>, <code>currentStepId=wsl.base.download</code> but <code>currentStepNumber=6</code>. The number in the status projection disagrees with the actual step. The saved setup facts and card agree on the refusal. The refusal protects a working distribution from a different owner.</p>
+<h2>Separate fresh scratch installation</h2>
+<p>The existing <a href="../../tests/CfdWorkbench.Analysis.Tests/SetupExecutorLiveProof.cs">SetupExecutorLiveProof</a> ran through the shipped executor against the dedicated scratch name <code>cfdw-setupproof-x64-20261216-1856</code>. This live harness supplies the step consents, including terms, and uses a fresh application root with spaces. It measures the executor independently of the Desktop button. WSL was already on.</p>
+<table><thead><tr><th>Step</th><th>Outcome</th><th>Duration ms</th></tr></thead><tbody><tr><td>Survey</td><td>Succeeded</td><td>126</td></tr><tr><td>Enable WSL and restart</td><td>Both skipped</td><td>0</td></tr><tr><td>Download and verify pinned Ubuntu</td><td>Succeeded</td><td>7,152</td></tr><tr><td>Import the scratch distribution</td><td>Succeeded</td><td>5,719</td></tr><tr><td>Configure signed repository</td><td>Succeeded</td><td>14,363</td></tr><tr><td>Install pinned OpenFOAM</td><td>Succeeded</td><td>8,346</td></tr><tr><td>Identify</td><td>Succeeded</td><td>269</td></tr><tr><td>Cavity smoke</td><td>Succeeded</td><td>1,048</td></tr></tbody></table>
+<p><strong>Time to Ready was 37,057 ms</strong>, measured by the executor including bookkeeping. The hardware survey reported X64. The new guest qualified. The selected run distro stayed <code>cfdw-openfoam2512</code>. The harness removed only the scratch installation (810 ms total removal), and the distro list matched the precheck. See <a href="../../docs/proof/gpu-x64-setup/results.json">redacted setup evidence</a>.</p>
+<p>To reproduce the two executor checks, use the project-root Git Bash procedure in <a href="../../docs/proof/setup-executor/live-executor-proof.sh">the upstream live proof</a>, or run the same test assembly with the flags below. Set <code>CFDW_LEASE_DIR</code> to the actual shared lease folder on this computer. The upstream script defaults to another machine&#x27;s drive. For the direct command, reserve that lease first. Use a fresh name and root. Verify both PASS lines, package match flags and cleanup in the receipt. This live test downloads software and removes its own scratch installation.</p>
+<pre><code class="language-bash">export CFDW_LIVE_SETUP_EXECUTOR=1
+export CFDW_SETUP_EXEC_IDENTIFY=cfdw-openfoam2512
+export CFDW_SETUP_EXEC_DISTRO=cfdw-setupproof-x64-20261216-1856
+export CFDW_SETUP_EXEC_ROOT=&quot;$PWD/.tmp-cfd/guided proof GPU 1856&quot;
+export CFDW_SETUP_EXEC_RECEIPT=&quot;$PWD/.tmp-cfd/receipt.json&quot;
+export CFD_TEST_ONLY=SetupExecutor_Live
+tests/CfdWorkbench.Analysis.Tests/bin/Release/net10.0/CfdWorkbench.Analysis.Tests.exe --harness</code></pre>
+<p>Exit 0, both <code>SetupExecutor_Live_PackageCheck_ReadOnly</code> and <code>SetupExecutor_Live_ScratchName_RunQualifyRemove</code> reported PASS.</p>
+<h2>Read-only package and preservation check</h2>
+<p>For <strong>both</strong> the original and scratch distros the product verified installed state, amd64, main and common package pins. The original main and common packages both answered <code>2512.0-2</code> and installed state <code>ii</code>. The SHA-256 for the main .deb in the signed package index matched <code>c59e65ffd99c9143fd7c2594dc9776e9d7190124965efdb667e28677d93f3fed</code>. The original distribution&#x27;s WSL registration identity, base path and version matched before and after both checks. SHA-256 of simpleFoam, libpetscFoam, SU2 CPU and SU2 CUDA were unchanged. No OS restart, developer-mode change, global display change or production ownership transfer occurred.</p>
+<p><strong>Surface seam.</strong> Preserve the name-collision guard. Show the actual refusal step consistently and consider an explicit read-only verification route for an existing neutral-name solver. The installed solver&#x27;s ability to run and the setup executor&#x27;s claim of ownership are different. See <a href="../../docs/proof/gpu-solver-time/receipt.md">the actual local solver results</a>.</p>
+<h2>Default run after the guarded refusal</h2>
+<p><strong>Verified at `8cd72f4ef9c52c6be5bd8cf256cc83f8d39384a0`</strong>, with the incoming Studio sweep and the new output-interval rule. The unmodified product command below deliberately omits the distro option. It selected <code>cfdw-openfoam2512</code>, returned 0 and reported Completed and Converged in 328.455 seconds. The app&#x27;s original solver installation remained usable after both setup checks.</p>
+<pre><code class="language-bash">src/CfdWorkbench.Cli/bin/Release/net10.0/CfdWorkbench.Cli.exe cfd-run run example \
+  --section root --alpha 3 --speed 7 --water salt --water-temp 15 \
+  --out .tmp-cfd/root-qualification-default/example.cfdw.json \
+  --runs .tmp-cfd/root-qualification-default/runs --json</code></pre>
+<p><a href="../../docs/proof/gpu-x64-setup/default-run.json">The default-run record</a> shows 2,308 iterations, a passed stationary gate and area-weighted y+ p95 0.499900 on the Intel Core Ultra 9 275HX and OpenFOAM v2512 _bd2b6720-20260127. The default and explicit-distro checks had identical SHA-256 for both force history (<code>96f7c672c03d9155a08627525fae0e68c1c8e7fa2c57e102f2fb510ca3599292</code>) and solver history (<code>e1a89512580e416e3f5aaf9651866f3a695abe0d40b6a69cc2b09f0d1c246b0c</code>). The pre-solve fixture, including the mesh, reproduced the original 23-file digest <code>016be3d9142cef10383ecf8e1269be0033738f6cc09b363d352843c6062b934f</code>. This checks the ordinary run path. It does not relabel the setup result or extend the timing campaign to another binary.</p></main></body></html>

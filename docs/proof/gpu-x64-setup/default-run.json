@@ -1,0 +1,32 @@
+{
+  "commit": "8cd72f4ef9c52c6be5bd8cf256cc83f8d39384a0",
+  "distro": "cfdw-openfoam2512",
+  "explicitDistroOverride": false,
+  "startedUtc": "2026-12-16T19:16:12.211036+00:00",
+  "finishedUtc": "2026-12-16T19:21:40.666775+00:00",
+  "elapsedSeconds": 328.454587300017,
+  "exit": 0,
+  "state": "Completed",
+  "runKey": "e6fe402c75538b22554da129d50ace3917d3676f53d66b3608d064790a927c70",
+  "convergedLabel": "Converged: residuals <= 9.8e-06 · outputs complete · grid uncertainty not quantified (single mesh)",
+  "meshGatePassed": true,
+  "yPlusP95": 0.49989953,
+  "yPlusMax": 0.92412067,
+  "terminalIteration": "2308",
+  "residualSummary": {
+    "maxInitialResidualRatio": 9.7824546E-06,
+    "clWindowMean": 0.32113645361500004,
+    "cdWindowMean": 0.012314984806500005,
+    "cmWindowMean": -0.07965916918899998,
+    "clHalfBandUi": 1.8935999999997177E-05,
+    "cdHalfBandUi": 2.910999999999539E-07,
+    "clHalfBandCap": 0.001,
+    "cdHalfBandCap": 0.0002,
+    "averagingWindowIterations": 200,
+    "turbulenceBoundingCountInWindow": 0,
+    "ranToIterationLimit": false,
+    "criterionMet": true,
+    "clDriftToCome": 0.0004406722877018834,
+    "cdDriftToCome": 4.725535657352835E-06
+  }
+}
