@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "cfd-workbench",
-  "generated": "2026-12-16T13:46:31Z",
+  "generated": "2026-12-16T15:37:07Z",
   "audit": [
     {
       "actor": null,
@@ -53213,6 +53213,56 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-16T13:43:18Z",
       "duration_seconds": 193.0
+    },
+    {
+      "id": "al-01M9ZR01YBF2AGR2R33PHMQ3XD",
+      "shortname": "define-architecture-solver-time-section",
+      "datetime": "2026-12-16T15:37:06Z",
+      "session": "astra-ttc",
+      "prompt": "fetch the latest from this repo\nthen\nensure this laptop has WSL and whatever we need from a CUDA perspective and OpenFoam perspective configured\nlook at the proposal for gpu usage vs cpu usage expand it to also include a tradeoff on when to use SU2 vs. OpenFoam (from a time-to-complete perspective)\n\n$specify the solution for being able to select between GPU and CPU based on the device capabilities and the complexity of the model\nthen $prepare-for-coordination  and then $execute-with-coordination  using the full define-architecture, design-slice loop across all waves until we have a full solution to this... \n1: where given a machine's configuration and a simulation task we can choose the optimal solution for performance (time to complete) GPU vs. CPU\n2: configure and do runs with both SU2 and OpenFoam on this machine to baseline this particular configuration\n3: Note that we have another session running on the ARM (surface ultra) laptop so you will need to coordinate at the github level and then we will need to merge at the end, this laptop will focus just on the GPU vs. CPU and SU2 vs OpenFoam model so we should hopefully minimize conflicts\n\ncontinue autonomously executing on this until this whole solution is solved and we can then apply/test it on the surface ultra laptop\n\nUse Astra as the Owner, Sol as the Coordinator and you choose the right model for any subtask\nOptimize for parallelism and completion (saying again, the goal is to complete this end to end)\nOwner makes all the calls, no need to block on a human ... when in doubt choose the default you would recommend to a human in a grilling session",
+      "summary": "Keep Workbench section qualification separate from production launch, reuse public product gates and keep native baseline.",
+      "kind": "skill",
+      "skill": "define-architecture",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/gpu-solver-time/section-protocol.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled_from": "al-01M9ZG6FJNWPRAAWPNZ16YZ9NE",
+      "edit_distance": 0.0,
+      "goal": "Measure applicability to the Workbench section model",
+      "done_when": "Predeclare task, physical outputs, binding, resource and rejection limits",
+      "tier": "T2",
+      "fan_out": 1,
+      "started_at": "2026-12-16T14:24:42Z",
+      "duration_seconds": 4344.0
+    },
+    {
+      "id": "al-01M9ZR02C1V5PJA1AQQGV8WG33",
+      "shortname": "design-slice-solver-time-section",
+      "datetime": "2026-12-16T15:37:07Z",
+      "session": "astra-ttc",
+      "prompt": "fetch the latest from this repo\nthen\nensure this laptop has WSL and whatever we need from a CUDA perspective and OpenFoam perspective configured\nlook at the proposal for gpu usage vs cpu usage expand it to also include a tradeoff on when to use SU2 vs. OpenFoam (from a time-to-complete perspective)\n\n$specify the solution for being able to select between GPU and CPU based on the device capabilities and the complexity of the model\nthen $prepare-for-coordination  and then $execute-with-coordination  using the full define-architecture, design-slice loop across all waves until we have a full solution to this... \n1: where given a machine's configuration and a simulation task we can choose the optimal solution for performance (time to complete) GPU vs. CPU\n2: configure and do runs with both SU2 and OpenFoam on this machine to baseline this particular configuration\n3: Note that we have another session running on the ARM (surface ultra) laptop so you will need to coordinate at the github level and then we will need to merge at the end, this laptop will focus just on the GPU vs. CPU and SU2 vs OpenFoam model so we should hopefully minimize conflicts\n\ncontinue autonomously executing on this until this whole solution is solved and we can then apply/test it on the surface ultra laptop\n\nUse Astra as the Owner, Sol as the Coordinator and you choose the right model for any subtask\nOptimize for parallelism and completion (saying again, the goal is to complete this end to end)\nOwner makes all the calls, no need to block on a human ... when in doubt choose the default you would recommend to a human in a grilling session",
+      "summary": "Freeze exact native command, paired PETSc multigrid, independent controls and stop on failed entry or qualification.",
+      "kind": "skill",
+      "skill": "design-slice",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/gpu-solver-time/section-protocol.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled_from": "al-01M9ZG6FJNWPRAAWPNZ16YZ9NE",
+      "edit_distance": 0.0,
+      "goal": "Measure applicability to the Workbench section model",
+      "done_when": "Predeclare task, physical outputs, binding, resource and rejection limits",
+      "tier": "T2",
+      "fan_out": 1,
+      "started_at": "2026-12-16T14:24:42Z",
+      "duration_seconds": 4345.0
     }
   ],
   "changes": [
@@ -54327,6 +54377,50 @@ window.AUDIT_DATA = {
       "git": {
         "before": "63286515",
         "after": "63286515cf4d010865f1e4fd5cd029b15f60b8a4",
+        "branch": "gpu/solver-time",
+        "pushed": false,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01M9ZR01QXY9DWVBP7QS38E7WP",
+      "datetime": "2026-12-16T15:37:06Z",
+      "session": "astra-ttc",
+      "kind": "architecture",
+      "skill": "define-architecture",
+      "title": "define-architecture solver time section",
+      "prompt": "fetch the latest from this repo\nthen\nensure this laptop has WSL and whatever we need from a CUDA perspective and OpenFoam perspective configured\nlook at the proposal for gpu usage vs cpu usage expand it to also include a tradeoff on when to use SU2 vs. OpenFoam (from a time-to-complete perspective)\n\n$specify the solution for being able to select between GPU and CPU based on the device capabilities and the complexity of the model\nthen $prepare-for-coordination  and then $execute-with-coordination  using the full define-architecture, design-slice loop across all waves until we have a full solution to this... \n1: where given a machine's configuration and a simulation task we can choose the optimal solution for performance (time to complete) GPU vs. CPU\n2: configure and do runs with both SU2 and OpenFoam on this machine to baseline this particular configuration\n3: Note that we have another session running on the ARM (surface ultra) laptop so you will need to coordinate at the github level and then we will need to merge at the end, this laptop will focus just on the GPU vs. CPU and SU2 vs OpenFoam model so we should hopefully minimize conflicts\n\ncontinue autonomously executing on this until this whole solution is solved and we can then apply/test it on the surface ultra laptop\n\nUse Astra as the Owner, Sol as the Coordinator and you choose the right model for any subtask\nOptimize for parallelism and completion (saying again, the goal is to complete this end to end)\nOwner makes all the calls, no need to block on a human ... when in doubt choose the default you would recommend to a human in a grilling session",
+      "summary": "Keep Workbench section qualification separate from production launch, reuse public product gates and keep native baseline.",
+      "rationale": null,
+      "artifacts": [
+        "docs/proof/gpu-solver-time/section-protocol.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "2bcef0f9",
+        "after": "2bcef0f9228f42b4441b6e9c827f0b5ccf2bba69",
+        "branch": "gpu/solver-time",
+        "pushed": false,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01M9ZR025KWDJM84W8WSK7NAEF",
+      "datetime": "2026-12-16T15:37:06Z",
+      "session": "astra-ttc",
+      "kind": "design",
+      "skill": "design-slice",
+      "title": "design-slice solver time section",
+      "prompt": "fetch the latest from this repo\nthen\nensure this laptop has WSL and whatever we need from a CUDA perspective and OpenFoam perspective configured\nlook at the proposal for gpu usage vs cpu usage expand it to also include a tradeoff on when to use SU2 vs. OpenFoam (from a time-to-complete perspective)\n\n$specify the solution for being able to select between GPU and CPU based on the device capabilities and the complexity of the model\nthen $prepare-for-coordination  and then $execute-with-coordination  using the full define-architecture, design-slice loop across all waves until we have a full solution to this... \n1: where given a machine's configuration and a simulation task we can choose the optimal solution for performance (time to complete) GPU vs. CPU\n2: configure and do runs with both SU2 and OpenFoam on this machine to baseline this particular configuration\n3: Note that we have another session running on the ARM (surface ultra) laptop so you will need to coordinate at the github level and then we will need to merge at the end, this laptop will focus just on the GPU vs. CPU and SU2 vs OpenFoam model so we should hopefully minimize conflicts\n\ncontinue autonomously executing on this until this whole solution is solved and we can then apply/test it on the surface ultra laptop\n\nUse Astra as the Owner, Sol as the Coordinator and you choose the right model for any subtask\nOptimize for parallelism and completion (saying again, the goal is to complete this end to end)\nOwner makes all the calls, no need to block on a human ... when in doubt choose the default you would recommend to a human in a grilling session",
+      "summary": "Freeze exact native command, paired PETSc multigrid, independent controls and stop on failed entry or qualification.",
+      "rationale": null,
+      "artifacts": [
+        "docs/proof/gpu-solver-time/section-protocol.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "2bcef0f9",
+        "after": "2bcef0f9228f42b4441b6e9c827f0b5ccf2bba69",
         "branch": "gpu/solver-time",
         "pushed": false,
         "commits": []

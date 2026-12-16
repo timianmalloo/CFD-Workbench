@@ -9245,6 +9245,89 @@ window.DOCS_INDEX = {
       "sourceSha256": "06278fff66ce309239cf89e57c1a069001dbf27109a962e4ef822a33891a645c"
     },
     {
+      "id": "proof-gpu-solver-time-section-protocol",
+      "path": "docs/proof/gpu-solver-time/section-protocol.md",
+      "title": "Predeclared qualification for the Workbench root section",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@astra-ttc",
+      "phase": "qualification",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Gate a separate comparison on the unchanged product run. Use the product's section model, mesh gate, field harvester and stopping criteria for each arm, and reject failed controls.",
+      "tags": [
+        "gpu",
+        "gamg",
+        "section",
+        "timing",
+        "activation"
+      ],
+      "links": [
+        {
+          "to": "design-solver-time",
+          "rel": "refines"
+        },
+        {
+          "to": "spec-solver-time",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-w6a-valid-case-receipts",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-gpu-solver-time",
+          "rel": "depends-on"
+        },
+        {
+          "to": "coordination-gpu-solver-time",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e4e70240295cb328f93a3692a84c69b66d97292e14ad3e872ac6b38440f0a2c0"
+    },
+    {
+      "id": "proof-gpu-solver-time-setup",
+      "path": "docs/proof/gpu-solver-time/setup.md",
+      "title": "Run the solver comparison on this laptop or the Surface",
+      "type": "doc",
+      "status": "active",
+      "owner": "@astra-ttc",
+      "phase": "qualification",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Reproduce a CPU-only comparison on Windows ARM64 or a five-route comparison on the x64 workstation. The second half records the exact installed versions and provenance of the x64 environment.",
+      "tags": [
+        "gpu",
+        "wsl2",
+        "arm64",
+        "openfoam",
+        "su2",
+        "setup"
+      ],
+      "links": [
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-solver-time",
+          "rel": "documents"
+        },
+        {
+          "to": "proof-gpu-solver-time-decisions",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "55f70d7a07cda73a562a13acb08a78671d02b4152a03c4003c5e02286adabdb7"
+    },
+    {
       "id": "proof-lsp-red-first",
       "path": "docs/proof/lsp/red-first.md",
       "title": "Track LSP - one definition of the cosine spacing, red and green runs",
@@ -31505,5 +31588,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "5ceb91b82c08ac75d15bacf404082e77194d67542921ce852c797952ff67f39a"
+  "graphSha256": "d876beff0c54c1f16cae1aad15a57fada938b21f1c66bf9d9f257510170bb3f6"
 };

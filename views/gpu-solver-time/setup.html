@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Setup</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from setup.md</div><h1>Run the comparison</h1>
+<p>Run from the checkout root in <strong>Git Bash on Windows</strong>. The product&#x27;s dedicated WSL2 guest needs Python 3.11 or newer and OpenFOAM ESI v2512. No Python package installation is needed for timing. The Windows interpreter and .NET SDK follow <code>.python-version</code> and <code>global.json</code>. A process in another distro, a Windows SU2 executable or the x64 receipt is not a substitute for a local calibration.</p>
+<h2>Quick start on the Surface</h2>
+<p>Use the distribution actually listed by WSL. The current product name is <code>cfdw-openfoam2512</code>. A pre-existing hand-installed ARM64 guest can be named <code>cfdw-openfoam2512-arm64</code>. Stay on AC. Do not run another solve, installation or build during a benchmark. Choose an unused local output name each time.</p>
+<pre><code class="language-bash">set -euo pipefail
+export MSYS2_ARG_CONV_EXCL=&#x27;*&#x27;
+wsl.exe --list --verbose
+distro=cfdw-openfoam2512
+run=surface-cpu-01
+mkdir -p .tmp-cfd
+dotnet build src/CfdWorkbench.Cli/CfdWorkbench.Cli.csproj -c Release
+cli=src/CfdWorkbench.Cli/bin/Release/net10.0/CfdWorkbench.Cli.exe
+python -m tools.solver_time --distro &quot;$distro&quot; probe --out &quot;.tmp-cfd/$run-machine.json&quot;
+&quot;$cli&quot; solver-time select --machine &quot;.tmp-cfd/$run-machine.json&quot; --task cylinder --recipe re10-v1 --cells 2048 --threads 1
+python -m tools.solver_time --distro &quot;$distro&quot; calibrate --out &quot;/var/tmp/$run&quot; --cells 2048 --routes foam-cpu
+wsl.exe -d &quot;$distro&quot; --exec /usr/bin/cp &quot;/var/tmp/$run/campaign.json&quot; &quot;.tmp-cfd/$run.json&quot;
+python -m tools.solver_time --distro &quot;$distro&quot; probe --out &quot;.tmp-cfd/$run-current.json&quot;
+&quot;$cli&quot; solver-time select --machine &quot;.tmp-cfd/$run-current.json&quot; --profile &quot;.tmp-cfd/$run.json&quot; --task cylinder --recipe re10-v1 --cells 2048 --threads 1 --json</code></pre>
+<p>With only native CPU, expect a native measurement and no comparative speed claim. If SU2 is installed in the guest, use a fresh run name and <code>--routes foam-cpu su2-cpu</code>. Omit both <code>--cells</code> and <code>--routes</code> to run all three sizes on every detected route. Select each size separately. The large case can take hours. Use <code>pilot</code> in place of <code>calibrate</code> for one untimed qualification pass. A pilot has no five-round distribution.</p>
+<p><strong>Multiple worktrees.</strong> Pass the same <code>--lease-dir /mnt/&lt;drive&gt;/&lt;primary-checkout&gt;/.tmp-cfd</code> to each runner when more than one checkout shares a laptop. The default is <code>.tmp-cfd</code> relative to the current checkout. A busy solver or join causes a refusal. If a process was interrupted, inspect Linux processes, any named Nsight session, the owner token and the local partial receipt before restarting. Never remove another owner&#x27;s lock. The guard and captured facts are local to one computer.</p>
+<p><strong>Reading the decision.</strong> Check task, recipe, build, threads, status, median seconds, range and reasons. An absent profile only permits a supported CPU fallback for a known bounded calibration. A failed local calculation cannot qualify by fallback. A foreign machine&#x27;s failure cannot veto a local CPU. An inconclusive result indicates noise or overlap. A valid action is to investigate the noise and repeat the entire comparison under a new name, retaining both records. Do not splice favorable trials together. If the request is for a wing, section or assembly, supply a case-specific campaign from a separately verified producer. The built-in generator is a calibration family. It cannot issue a 3D wing estimate.</p>
+<p><strong>Negative control on ARM.</strong> Use the x64 campaign as <code>--profile</code> with a <em>fresh ARM</em> <code>--machine</code> for the same cylinder request. It must not return a measured winner. Verify ARM local native support separately. Per <a href="../../docs/coordination/second-machine-gpu.md">the Surface handoff</a>, keep x64 and ARM results separate until the cross-processor equivalence check has been measured.</p>
+<h2>Machine preparation and security</h2>
+<p>On this x64 workstation the dedicated distro already exists. <strong>Do not import over it.</strong> Windows WSL 2.7.10.0 and the NVIDIA Windows driver were already present. The pre-existing default Ubuntu and Docker distributions were not used for solver installation. The imported Ubuntu 24.04.5 image was the x64 pin in <a href="../../src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs">RouteCatalogue</a>, 388,975,696 bytes, SHA-256 <code>bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e</code>. It was imported through <a href="https://learn.microsoft.com/en-us/windows/wsl/basic-commands">WSL</a> as <code>cfdw-openfoam2512</code> with version 2. The guest inherited the existing 18 GiB WSL memory cap, 24 CPUs and zero swap. The benchmark uses guest capacity. Windows physical memory is much larger.</p>
+<p>The signed OpenCFD and NVIDIA repository keys matched the reviewed hashes in <a href="../../tools/wsl-build-openfoam-cuda.sh">the build script</a>. The signatures reported <code>DC93C096174122E256DA24063386DD74948D208F</code> and <code>EB693B3035CD5710E231E123A4B469963BF863CC</code>. On a <strong>fresh dedicated</strong> x64 guest only, stage the <a href="https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-archive-keyring.gpg">NVIDIA archive key</a> as <code>cuda-archive-keyring.gpg</code> and dearmor <a href="https://dl.openfoam.com/pubkey.gpg">the OpenCFD key</a> as <code>openfoam-archive-keyring.gpg</code> in <code>/root/reviewed</code>. The build script replaces the guest&#x27;s package sources, checks the digests and signed indexes, simulates package transactions and refuses Linux GPU driver installs or package removals. Never run it in a general-purpose guest. On ARM without NVIDIA skip the CUDA script and use the existing CPU setup. Neither a Linux driver nor the full CUDA package is needed on the Windows host. See <a href="https://docs.nvidia.com/cuda/wsl-user-guide/index.html">NVIDIA&#x27;s WSL guide</a>.</p>
+<p>The exact x64 build invocation in the dedicated guest from this checkout was</p>
+<pre><code class="language-bash">bash tools/wsl-build-openfoam-cuda.sh --mode full --keyrings /root/reviewed --cuda-arch 120 --make-np 8</code></pre>
+<p>The explicit architecture was taken from <code>nvidia-smi --query-gpu=compute_cap --format=csv,noheader</code>. The toolchain&#x27;s list of supported targets is <strong>not</strong> the device. The Windows driver advertises CUDA 13.1. The guest toolkit is 13.2.2-1 with nvcc 13.2.86. The PETSc 3.26.0 CUDA build, its CUDA check and actual matrix kernels ran here. This observation makes no compatibility promise about other drivers.</p>
+<table><thead><tr><th>Item</th><th>Verified on this x64 machine</th></tr></thead><tbody><tr><td>OpenFOAM</td><td>2512.0-2 for main and common, _bd2b6720-20260127, linux64GccDPInt32Opt</td></tr><tr><td>Signed main package SHA-256</td><td><code>c59e65ffd99c9143fd7c2594dc9776e9d7190124965efdb667e28677d93f3fed</code></td></tr><tr><td>Signed common package SHA-256</td><td><code>f438ecbfaff0248b9273502f3b43a6cb1b4f81c07224dbda811f1b48d989026f</code></td></tr><tr><td>PETSc</td><td>Configuration 56 s, build 111 s, check 6 s. ex19 passed on 1 and 2 ranks and CUDA, ex5f passed.</td></tr><tr><td>petsc4Foam</td><td>Commit <code>cb1badc4978306e7001a4654dcdf53f284a92365</code>, load verified by foamHasLibrary</td></tr><tr><td>Native cavity</td><td>checkMesh reported Mesh OK, icoFoam reached 0.5 under Disallowing and ended normally</td></tr><tr><td>SU2</td><td>8.6.0 Harrier. The vendor CPU executable and locally compiled CUDA forward and CPU AD binaries are separate.</td></tr><tr><td>Nsight Systems</td><td>2025.6.3.541, per-size matrix kernel check, no profiler in measured trials</td></tr></tbody></table>
+<h2>SU2 installation record</h2>
+<p>The x64 CPU route uses <a href="https://github.com/su2code/SU2/releases/tag/v8.6.0">the SU2 8.6.0 Linux OpenMP release</a>. The 31,553,370-byte archive was checked against the published SHA-256 <code>b306dcb7e76caec54e376542916aae14a32abd6c2f6fa8b871ec10ffe80b41ac</code>. Its executable is <code>/opt/su2-8.6.0/bin/SU2_CFD</code>, linked as <code>/usr/local/bin/SU2_CFD</code>. The source build uses <a href="https://github.com/su2code/SU2/tree/7048fd35f56d4bf52e586429d6746a36a10255f8">the matching immutable release</a> with GCC 13 and Ninja 1.11.1. The following commands document the clean-source method. Run in the dedicated Linux guest with an unused prefix and signed system dependencies already installed. Use the CPU branch of the recipe for a native ARM64 trial. Its build and solver results require verification on that machine. Do not install the x64 archive on ARM64.</p>
+<pre><code class="language-bash">set -euo pipefail
+git clone --depth 1 --branch v8.6.0 https://github.com/su2code/SU2.git su2-8.6.0-src
+cd su2-8.6.0-src
+test &quot;$(git rev-parse HEAD)&quot; = 7048fd35f56d4bf52e586429d6746a36a10255f8
+git submodule update --init --depth 1 --jobs 3 -- externals/{meson,eigen,medi,codi,mel,FADO,opdi} subprojects/MLPCpp
+python3 preconfigure.py --no-mpp --no-coolprop
+export CC=gcc-13 CXX=g++-13
+prefix=/opt/su2-8.6.0-cpu
+flags=(-Dwith-mpi=disabled -Dwith-omp=false -Dbuildtype=release)
+if test &quot;${BUILD_CUDA:-0}&quot; = 1; then
+    test &quot;$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader)&quot; = 12.0
+    prefix=/opt/su2-8.6.0-accel
+    export CUDA_HOME=/usr/local/cuda-13.2
+    export PATH=&quot;$CUDA_HOME/bin:$PATH&quot; LIBRARY_PATH=&quot;$CUDA_HOME/lib64&quot; LD_LIBRARY_PATH=&quot;$CUDA_HOME/lib64&quot; CPATH=&quot;$CUDA_HOME/include&quot;
+    flags+=(-Denable-autodiff=true -Denable-cuda=true -Dcuda-arch=sm_120)
+fi
+python3 externals/meson/meson.py setup build --prefix=&quot;$prefix&quot; &quot;${flags[@]}&quot;
+ninja -C build -j 5 install
+&quot;$prefix/bin/SU2_CFD&quot; --help</code></pre>
+<p>For the x64 acceleration build only, set <code>BUILD_CUDA=1</code> before the block. A CPU-only build uses the default flags. The probe looks for a CPU executable at <code>/usr/local/bin/SU2_CFD</code> and a CUDA forward executable at <code>/usr/local/bin/SU2_CFD_CUDA</code>. Link only a verified binary into an unused slot. The x64 forward build points to <code>/opt/su2-8.6.0-accel/bin/SU2_CFD</code>. The same prefix contains <code>SU2_CFD_AD</code>, <code>SU2_DEF</code>, <code>SU2_DOT_AD</code> and FADO sources. An installed AD executable is not proof of a transition derivative. See <a href="../../docs/proposals/gpu-accelerated-simulation.md">the workflow limits</a>.</p>
+<p>The Windows runner uses <a href="https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getsystempowerstatus">GetSystemPowerStatus</a> and <a href="https://learn.microsoft.com/en-us/windows/win32/api/powersetting/nf-powersetting-powergetactivescheme">PowerGetActiveScheme</a>. The guest runs solvers in private directories with clean environments. Keep logs and traces local. A changed software build, probe, methodology or included work needs a fresh qualification.</p></main></body></html>
