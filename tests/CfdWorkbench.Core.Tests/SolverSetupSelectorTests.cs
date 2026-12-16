@@ -32,7 +32,10 @@ internal static class SolverSetupSelectorTests
         // Ruling 310 D1: Windows is the only target, so every route, OS value and cause is Windows-only.
         Equal("Windows,Other", string.Join(",", Enum.GetNames(typeof(SetupOs))));
         Equal(true, RouteCatalogue.AllRoutes.All(r => r.Os == SetupOs.Windows));
-        Equal("cfdw-openfoam2512-arm64", RouteCatalogue.DefaultWslDistroName);
+        // Ruling 339 (OQ-3): one neutral name the setup imports, then the hand-installed -arm64 distro; literal here on purpose,
+        // so a rename of the constants is seen.
+        Equal("cfdw-openfoam2512", RouteCatalogue.WslDistroName);
+        Equal("cfdw-openfoam2512,cfdw-openfoam2512-arm64", string.Join(",", RouteCatalogue.WslDistroCandidates));
 
         var winWsl = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
         Equal(SetupOs.Windows, winWsl.Os);
@@ -203,14 +206,14 @@ internal static class SolverSetupSelectorTests
         var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
         var t0 = DateTimeOffset.Parse("2026-11-23T12:00:00Z");
 
-        var identifyPass = new BackendCheckFact("bc-1", t0, route.Id, "OpenFOAM", "v2512", "wsl://cfdw-openfoam2512-arm64",
+        var identifyPass = new BackendCheckFact("bc-1", t0, route.Id, "OpenFOAM", "v2512", "wsl://" + RouteCatalogue.WslDistroName,
             "hash-ok", true, BackendCheckKind.Identify, true, "_bd2b6720-20260127", "Disallowing", null, null, null, true, 500, null);
 
         // Identify alone -> NOT Ready.
         Equal(false, StepSelector.IsReady(route, [SetupFactEnvelope.ForCheck(identifyPass)]));
 
         // Smoke with Allowing banner -> NOT Ready (M2).
-        var smokeAllowing = new BackendCheckFact("bc-2", t0.AddSeconds(5), route.Id, "OpenFOAM", "v2512", "wsl://cfdw-openfoam2512-arm64",
+        var smokeAllowing = new BackendCheckFact("bc-2", t0.AddSeconds(5), route.Id, "OpenFOAM", "v2512", "wsl://" + RouteCatalogue.WslDistroName,
             "hash-ok", true, BackendCheckKind.Smoke, true, "_bd2b6720-20260127", "Allowing", "courant_mean", 0.222158, 1e-3, true, 4000, null);
         Equal(false, StepSelector.IsReady(route, [SetupFactEnvelope.ForCheck(identifyPass), SetupFactEnvelope.ForCheck(smokeAllowing)]));
 
@@ -279,14 +282,14 @@ internal static class SolverSetupSelectorTests
         Refuses("SETUP-LAUNCHER-ARG", () => SolverLauncherPolicy.ToWslPath("C:\\runs\\bad\tpath"));
 
         // Omitting or supplying unsafe wslHomePath on Windows must fail closed (S1).
-        Refuses("SETUP-LAUNCHER-ARG", () => SolverLauncherPolicy.BuildArgv(SetupOs.Windows, "cfdw-openfoam2512", OpenFoamApp.IcoFoam));
-        Refuses("SETUP-LAUNCHER-ARG", () => SolverLauncherPolicy.BuildArgv(SetupOs.Windows, "cfdw-openfoam2512", OpenFoamApp.IcoFoam, wslHomePath: "mnt/d/home"));
-        Refuses("SETUP-LAUNCHER-ARG", () => SolverLauncherPolicy.BuildArgv(SetupOs.Windows, "cfdw-openfoam2512", OpenFoamApp.IcoFoam, wslHomePath: "/mnt/d/bad\nhome"));
-        Refuses("SETUP-LAUNCHER-ARG", () => SolverLauncherPolicy.BuildArgv(SetupOs.Windows, "cfdw-openfoam2512", OpenFoamApp.IcoFoam, wslHomePath: "/mnt/d/bad\thome"));
-        Refuses("SETUP-LAUNCHER-ARG", () => SolverLauncherPolicy.BuildArgv(SetupOs.Windows, "cfdw-openfoam2512", OpenFoamApp.IcoFoam, wslHomePath: "/mnt/d/../root"));
+        Refuses("SETUP-LAUNCHER-ARG", () => SolverLauncherPolicy.BuildArgv(SetupOs.Windows, RouteCatalogue.WslDistroName, OpenFoamApp.IcoFoam));
+        Refuses("SETUP-LAUNCHER-ARG", () => SolverLauncherPolicy.BuildArgv(SetupOs.Windows, RouteCatalogue.WslDistroName, OpenFoamApp.IcoFoam, wslHomePath: "mnt/d/home"));
+        Refuses("SETUP-LAUNCHER-ARG", () => SolverLauncherPolicy.BuildArgv(SetupOs.Windows, RouteCatalogue.WslDistroName, OpenFoamApp.IcoFoam, wslHomePath: "/mnt/d/bad\nhome"));
+        Refuses("SETUP-LAUNCHER-ARG", () => SolverLauncherPolicy.BuildArgv(SetupOs.Windows, RouteCatalogue.WslDistroName, OpenFoamApp.IcoFoam, wslHomePath: "/mnt/d/bad\thome"));
+        Refuses("SETUP-LAUNCHER-ARG", () => SolverLauncherPolicy.BuildArgv(SetupOs.Windows, RouteCatalogue.WslDistroName, OpenFoamApp.IcoFoam, wslHomePath: "/mnt/d/../root"));
 
         var winIsolatedCmd = SolverLauncherPolicy.BuildArgv(
-            SetupOs.Windows, "cfdw-openfoam2512-arm64", OpenFoamApp.IcoFoam, ["-case", "/mnt/d/runs/k"], "/mnt/d/runs/k/.home");
+            SetupOs.Windows, RouteCatalogue.WslDistroName, OpenFoamApp.IcoFoam, ["-case", "/mnt/d/runs/k"], "/mnt/d/runs/k/.home");
         Equal("wsl.exe", winIsolatedCmd.Executable);
         Equal(false, winIsolatedCmd.Arguments.Contains("-c"));
         Equal(true, winIsolatedCmd.Arguments.Contains("/usr/bin/env"));

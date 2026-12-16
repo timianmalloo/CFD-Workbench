@@ -56,7 +56,8 @@ public sealed record RoutePin(
     long SizeBytes,
     string Sha256,
     string? LicenseId = null,
-    string? LicenseText = null);
+    string? LicenseText = null,
+    SetupArch? Arch = null);
 
 public sealed record CauseEntry(
     string Code,

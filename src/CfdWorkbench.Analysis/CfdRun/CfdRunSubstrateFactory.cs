@@ -48,6 +48,24 @@ public interface ICfdRunSubstrateFactory
 /// </summary>
 public static class CfdSubstrateQualification
 {
+    /// <summary>
+    /// The distro a run uses when none is named (Ruling 339, OQ-3): by <see cref="RouteCatalogue.PickWslDistro"/> over the survey's
+    /// distros, so the neutral name comes first and a hand-installed <c>-arm64</c> distro keeps qualifying; with no survey, the
+    /// name the setup imports.
+    /// </summary>
+    public static string RunDistro(HostSurveyFact? survey) =>
+        survey is null ? RouteCatalogue.WslDistroName : RouteCatalogue.PickWslDistro(survey.WslDistros);
+
+    /// <summary>The run distro from Solver setup's newest stored survey. Reads the store; changes nothing.</summary>
+    public static string SetupDistro(SetupFactStore store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        return RunDistro(LatestSurvey(store.ReadAll()));
+    }
+
+    /// <summary>The rule for a run that names no distro: the survey's picked distro must qualify.</summary>
+    public static CfdSubstrateRefusal? Qualify(bool isWindows, HostSurveyFact? survey) => Qualify(isWindows, survey, RunDistro(survey));
+
     public static CfdSubstrateRefusal? Qualify(bool isWindows, HostSurveyFact? survey, string distro)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(distro);
@@ -56,7 +74,7 @@ public static class CfdSubstrateQualification
         if (survey.WslAvailable != true) return CfdSubstrateRefusal.WslUnavailable;
         var found = survey.WslDistros.FirstOrDefault(d => string.Equals(d.Name, distro, StringComparison.OrdinalIgnoreCase));
         if (found is null) return CfdSubstrateRefusal.DistroMissing;
-        return found.Version == 2 ? null : CfdSubstrateRefusal.DistroNotWsl2;
+        return found.Version >= 2 ? null : CfdSubstrateRefusal.DistroNotWsl2;
     }
 
     /// <summary>The newest survey fact, or null when Solver setup has not surveyed this computer.</summary>
@@ -80,34 +98,42 @@ public sealed class LocalCfdRunSubstrateFactory : ICfdRunSubstrateFactory
 {
     private readonly SetupFactStore store;
     private readonly string runsRoot;
-    private readonly string distro;
+    private readonly string? namedDistro;
     private readonly TimeProvider clock;
     private readonly CfdRetentionPolicy retention;
 
     /// <param name="runsRoot">Where run folders go. Retention deletes under it, so a check always passes a temporary root.</param>
+    /// <param name="distro">A distro to use; null takes the one the survey picks (<see cref="CfdSubstrateQualification.RunDistro"/>).</param>
     public LocalCfdRunSubstrateFactory(SetupFactStore? store = null, string? runsRoot = null, string? distro = null, TimeProvider? clock = null,
         CfdRetentionPolicy? retention = null)
     {
         this.retention = retention ?? new CfdRetentionPolicy();
         this.store = store ?? new SetupFactStore();
         this.runsRoot = runsRoot ?? DefaultRunsRoot();
-        this.distro = distro ?? LocalCfdRunSubstrate.DefaultDistro;
+        namedDistro = distro;
         this.clock = clock ?? TimeProvider.System;
+    }
+
+    /// <summary>The distro this run would use and whether it qualifies, from one read of the store.</summary>
+    private (CfdSubstrateRefusal? Refusal, string Distro) Decide()
+    {
+        var survey = CfdSubstrateQualification.LatestSurvey(store.ReadAll());
+        string distro = namedDistro ?? CfdSubstrateQualification.RunDistro(survey);
+        return (CfdSubstrateQualification.Qualify(OperatingSystem.IsWindows(), survey, distro), distro);
     }
 
     /// <summary>Where Desktop runs stage their cases: <c>%LOCALAPPDATA%\CFD Workbench\cfd-runs</c>, beside Solver setup's store.</summary>
     public static string DefaultRunsRoot() =>
         Path.Combine(Path.GetDirectoryName(SetupFactStore.DefaultStoreDirectory())!, "cfd-runs");
 
-    public CfdSubstrateRefusal? Qualify() =>
-        CfdSubstrateQualification.Qualify(OperatingSystem.IsWindows(), CfdSubstrateQualification.LatestSurvey(store.ReadAll()), distro);
+    public CfdSubstrateRefusal? Qualify() => Decide().Refusal;
 
     /// <summary>The one-line record, in a run's folder, of the earlier runs its start trimmed (Ruling 338).</summary>
     public const string RetentionNoteFile = "retention-note.txt";
 
     public CfdSubstrateChoice Create()
     {
-        var refusal = Qualify();
+        var (refusal, distro) = Decide();
         if (refusal is not null) return new CfdSubstrateChoice(null, distro, refusal);
 
         // One folder per Run, so a second Run of the same case never meets SETUP-RUN-EXISTS (the case folder is keyed by the case

@@ -79,7 +79,7 @@ public static class SolverSetupProjection
         var surveyLines = BuildSurveyLines(survey, route);
         var otherRoutes = BuildOtherRoutes(survey, route);
         var railItems = BuildRailItems(route, survey, facts, state, sessionId);
-        var currentCard = BuildCurrentCard(route, state);
+        var currentCard = BuildCurrentCard(route, state, survey?.Arch);
 
         IReadOnlyList<string> clickPath = [];
         if (state.CauseCode == "win.virtualization-off")
@@ -223,7 +223,7 @@ public static class SolverSetupProjection
         return items;
     }
 
-    private static SolverSetupStepCardViewModel? BuildCurrentCard(RouteDefinition? route, SetupSessionState state)
+    private static SolverSetupStepCardViewModel? BuildCurrentCard(RouteDefinition? route, SetupSessionState state, SetupArch? arch)
     {
         if (route is null || state.ActiveStepId is null) return null;
         int index = -1;
@@ -234,7 +234,8 @@ public static class SolverSetupProjection
         if (index < 0) return null;
 
         var step = route.Steps[index];
-        var pin = route.Pins.FirstOrDefault(p => p.LicenseId == step.TermsId) ?? route.Pins.FirstOrDefault();
+        // The image and package shown are the surveyed processor's (Ruling 339).
+        var pin = RouteCatalogue.PinForStep(route, step, arch);
         string pinSummary = pin is null
             ? "No external download pin"
             : $"{pin.FileName} · sha256 {pin.Sha256[..Math.Min(16, pin.Sha256.Length)]}…";

@@ -412,8 +412,8 @@ public static class StepSelector
             }
             if (stepId is "wsl.base.download" or "wsl.base.import")
             {
-                bool distroExists = survey.WslDistros.Any(d =>
-                    d.Name.Equals(RouteCatalogue.DefaultWslDistroName, StringComparison.OrdinalIgnoreCase) && d.Version >= 2);
+                // Any distro a run would use counts as imported, so a hand-installed -arm64 one is never imported again (Ruling 339).
+                bool distroExists = RouteCatalogue.QualifiedWslDistro(survey.WslDistros) is not null;
                 return distroExists || existingUsable || HasStepSucceeded(route.Id, stepId, facts, sessionId);
             }
             if (stepId is "of.repo" or "of.install")

@@ -13,7 +13,7 @@ namespace CfdWorkbench.Analysis.Tests;
 /// </summary>
 internal static class CfdSubstrateFactoryTests
 {
-    private const string Distro = "cfdw-openfoam2512-arm64";
+    private const string Distro = RouteCatalogue.WslDistroName;
 
     internal static void Run()
     {
@@ -21,6 +21,7 @@ internal static class CfdSubstrateFactoryTests
         Check("CfdSubstrateFactory_Production_ReadsSetupStore_BuildsLocalSubstratePerRun", ProductionFactory);
         Check("CfdSectionReferences_MatchesOnlySameDatAlphaAndReynolds", ReferenceMatch);
         Check("CfdSectionRecipe_FingerprintPinnedPerRecipeId_ReferenceRecipeIsLiteral", RecipeFingerprint);
+        DistroNameTests.Run();
     }
 
     /// <summary>
