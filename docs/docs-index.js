@@ -7245,6 +7245,35 @@ window.DOCS_INDEX = {
       "sourceSha256": "1c1aaf45768e0e5c215188fe18896d01b08fce3c69e6d755e164c79632953db1"
     },
     {
+      "id": "brief-gpu-select-solver",
+      "path": "docs/coordination/briefs/gpu-select-solver.md",
+      "title": "Selector and CLI delegation",
+      "type": "doc",
+      "status": "accepted",
+      "owner": "@sol-ttc",
+      "phase": "implementation",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Bounded assignment for the standalone C# solver timing selector and command line.",
+      "tags": [
+        "coordination",
+        "solver",
+        "cli"
+      ],
+      "links": [
+        {
+          "to": "coordination-gpu-solver-time",
+          "rel": "implements"
+        },
+        {
+          "to": "design-solver-time",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "73f0275875e3df24cedb0c9e7c73bbf47a24c149532ebe454d2d2e3151ccd365"
+    },
+    {
       "id": "coordination-openfoam-gpu-status-r220",
       "path": "docs/coordination/openfoam-gpu-status-r220.md",
       "title": "OpenFOAM GPU work status at Ruling 220",
@@ -14608,6 +14637,50 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "e32d6a81b04806a3c400ea59b416efe3f8b0da24bf0cfd3da08814f969a65b2f"
+    },
+    {
+      "id": "coordination-gpu-solver-time",
+      "path": "docs/coordination/gpu-solver-time.md",
+      "title": "Coordination plan - local solver and device timing",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@sol-ttc",
+      "phase": "planning",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Freeze the evidence contract, run the x64 qualification and build the standalone selector in separate trees, then join on a gpu branch and hand off the repeatable Surface workflow.",
+      "tags": [
+        "coordination",
+        "gpu",
+        "su2",
+        "openfoam",
+        "timing",
+        "wsl2"
+      ],
+      "links": [
+        {
+          "to": "spec-solver-time",
+          "rel": "implements"
+        },
+        {
+          "to": "design-solver-time",
+          "rel": "depends-on"
+        },
+        {
+          "to": "plan-gpu-solver-time",
+          "rel": "depends-on"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-solver-time-decisions",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "fcb1de7fe348a3ebca52f397fb4e42cc897bafaa9f71b288ce54c4dfd1e9c37e"
     },
     {
       "id": "coordination-held-drag-followups",
@@ -31402,5 +31475,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "2c13d37737a1a307444ba657de11683f975e53a96b59ad66803d7aad2484834a"
+  "graphSha256": "966bdd504c05f0a42569840604bc345547f0e8650e75e78a6f881f11ee340c8c"
 };

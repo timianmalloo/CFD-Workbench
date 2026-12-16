@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "cfd-workbench",
-  "generated": "2026-12-16T13:42:24Z",
+  "generated": "2026-12-16T13:46:31Z",
   "audit": [
     {
       "actor": null,
@@ -53187,6 +53187,32 @@ window.AUDIT_DATA = {
       "fan_out": 1,
       "started_at": "2026-12-16T13:34:06Z",
       "duration_seconds": 498.0
+    },
+    {
+      "id": "al-01M9ZHNJANWTEN4EXM1W9NF3MS",
+      "shortname": "coordination-gpu-solver-time",
+      "datetime": "2026-12-16T13:46:31Z",
+      "session": "sol-ttc",
+      "prompt": "fetch the latest from this repo\nthen\nensure this laptop has WSL and whatever we need from a CUDA perspective and OpenFoam perspective configured\nlook at the proposal for gpu usage vs cpu usage expand it to also include a tradeoff on when to use SU2 vs. OpenFoam (from a time-to-complete perspective)\n\n$specify the solution for being able to select between GPU and CPU based on the device capabilities and the complexity of the model\nthen $prepare-for-coordination  and then $execute-with-coordination  using the full define-architecture, design-slice loop across all waves until we have a full solution to this... \n1: where given a machine's configuration and a simulation task we can choose the optimal solution for performance (time to complete) GPU vs. CPU\n2: configure and do runs with both SU2 and OpenFoam on this machine to baseline this particular configuration\n3: Note that we have another session running on the ARM (surface ultra) laptop so you will need to coordinate at the github level and then we will need to merge at the end, this laptop will focus just on the GPU vs. CPU and SU2 vs OpenFoam model so we should hopefully minimize conflicts\n\ncontinue autonomously executing on this until this whole solution is solved and we can then apply/test it on the surface ultra laptop\n\nUse Astra as the Owner, Sol as the Coordinator and you choose the right model for any subtask\nOptimize for parallelism and completion (saying again, the goal is to complete this end to end)\nOwner makes all the calls, no need to block on a human ... when in doubt choose the default you would recommend to a human in a grilling session",
+      "summary": "Astra accepted the bounded calibration and selector tracks. Shared design frozen, one local join, Wave 2 protected, and guided setup conditional on FR-119.",
+      "kind": "skill",
+      "skill": "prepare-for-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/gpu-solver-time.md",
+        "views/gpu-solver-time/coordination.html",
+        "docs/coordination/briefs/gpu-select-solver.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled_from": "al-01M9ZG6FJNWPRAAWPNZ16YZ9NE",
+      "goal": "Prepare the reviewed solver timing coordination plan and bounded selector brief.",
+      "done_when": "Reviewed Markdown and rendered plan, a hashed cross-language contract, and isolated tracks ready to dispatch.",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T13:43:18Z",
+      "duration_seconds": 193.0
     }
   ],
   "changes": [
