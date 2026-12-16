@@ -21434,6 +21434,42 @@ window.DOCS_INDEX = {
       "sourceSha256": "ad4ef9a57ade852b499f998ae87b9551ac226d18bd5a0dca5cf85f4f8d733295"
     },
     {
+      "id": "proof-r343-thin-cell-angle",
+      "path": "docs/proof/r343-thin-cell-angle/README.md",
+      "title": "Ruling 343: the thin first cell at 30 knots and 6 degrees",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t5-cfd-validation",
+      "phase": "CLI and solver end-to-end wave 1, Ruling 343 item 2",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "One run at the speed-over-viscosity limit of Ruling 342 with angle: the example wing at 30 knots and 6 degrees in salt water at 15 C, on the thin first cell. The pass rule below was written and committed before the run started. Results follow it.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "y-plus",
+        "mesh-gate",
+        "angle",
+        "water-temperature"
+      ],
+      "links": [
+        {
+          "to": "proof-fr082-warm-water",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr084-angles",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "755785170f96cedb9b2125c503d3575363a79d3e9320da487687a721d7385714"
+    },
+    {
       "id": "proof-rcd-red-first",
       "path": "docs/proof/rcd/red-first.md",
       "title": "RCD readiness runs check-docs, red-first run",
@@ -30708,5 +30744,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "a5acfe109fdffde1f08fcb67246cfdc13ac50207435d3c14bd67af6457334541"
+  "graphSha256": "f7f0fbdb628232618c31c62f25dbde138db987c69bc33a4f767ced107d695a28"
 };
