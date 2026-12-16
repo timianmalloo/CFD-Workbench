@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "cfd-workbench",
-  "generated": "2026-12-16T14:03:25Z",
+  "generated": "2026-12-16T14:06:27Z",
   "audit": [
     {
       "actor": null,
@@ -53241,6 +53241,31 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-16T13:49:33Z",
       "duration_seconds": 832.0
+    },
+    {
+      "id": "al-01M9ZJT1Y9B1V26XBNX69KJ9FB",
+      "shortname": "implement-solver-time-foreign-failure",
+      "datetime": "2026-12-16T14:06:27Z",
+      "session": "ttc-selector",
+      "prompt": "fetch the latest from this repo\nthen\nensure this laptop has WSL and whatever we need from a CUDA perspective and OpenFoam perspective configured\nlook at the proposal for gpu usage vs cpu usage expand it to also include a tradeoff on when to use SU2 vs. OpenFoam (from a time-to-complete perspective)\n\n$specify the solution for being able to select between GPU and CPU based on the device capabilities and the complexity of the model\nthen $prepare-for-coordination  and then $execute-with-coordination  using the full define-architecture, design-slice loop across all waves until we have a full solution to this... \n1: where given a machine's configuration and a simulation task we can choose the optimal solution for performance (time to complete) GPU vs. CPU\n2: configure and do runs with both SU2 and OpenFoam on this machine to baseline this particular configuration\n3: Note that we have another session running on the ARM (surface ultra) laptop so you will need to coordinate at the github level and then we will need to merge at the end, this laptop will focus just on the GPU vs. CPU and SU2 vs OpenFoam model so we should hopefully minimize conflicts\n\ncontinue autonomously executing on this until this whole solution is solved and we can then apply/test it on the surface ultra laptop\n\nUse Astra as the Owner, Sol as the Coordinator and you choose the right model for any subtask\nOptimize for parallelism and completion (saying again, the goal is to complete this end to end)\nOwner makes all the calls, no need to block on a human ... when in doubt choose the default you would recommend to a human in a grilling session",
+      "summary": "Owner S3 repair cycle 1. Prior built CLI rejected the ARM64 replay of an x64 round-zero failure, the changed build replay, and the ARM64 replay with recorded 2047 MiB free RAM. Check route identity before applying any series veto. After one focused Release build, the CLI returned an uncalibrated foam-cpu with mismatch and no timing for all three cases, while matching x64 stayed unavailable. SolverTime_ForeignFailure_UsesLocalFallbackOnly and SolverTime_ForeignCapacity_CannotVetoLocalBudget cover these and current resource enforcement. Core subset 22 passed, exit 0. Owner registers GPU-FOREIGN-FAILURE.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Core/SolverTime/SolverSelector.cs",
+        "tests/CfdWorkbench.Core.Tests/SolverTime/SolverTimeTests.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled_from": "al-01M9ZG6FJNWPRAAWPNZ16YZ9NE",
+      "goal": "Prevent foreign failures or resource vetoes from eliminating a supported CPU fallback.",
+      "done_when": "Retain matching failure refusal and current resource checks, observe stale timing rejection and uncalibrated fallback via the CLI and focused Core checks.",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T14:05:23Z",
+      "duration_seconds": 64.0
     }
   ],
   "changes": [

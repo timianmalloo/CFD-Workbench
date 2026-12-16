@@ -136,6 +136,39 @@ internal static class SolverTimeTests
             Equal("unavailable", Choose(current, packet).Status);
         });
         // S2 and S3. Foreign snapshots do not provide timings, even if the case matches.
+        Check("SolverTime_ForeignFailure_UsesLocalFallbackOnly", () =>
+        {
+            var packet = Example(2);
+            packet["series"]![0]!["attempts"]![0]!["status"] = "failed";
+            Equal("unavailable", Choose(Machine(), packet).Status);
+            foreach (string key in new[] { "arch", "build" })
+            {
+                var current = Machine();
+                if (key == "arch") current["arch"] = "arm64";
+                else current["builds"]!["foam-cpu"] = new string('b', 64);
+                var result = Choose(current, packet);
+                Equal("uncalibrated", result.Status);
+                Equal("foam-cpu", result.Recommended);
+                Equal(null, result.Fastest);
+                Equal(0, result.Timings.Count);
+                Equal(true, result.Reason.Contains(key, StringComparison.OrdinalIgnoreCase));
+                current["freeRamMiB"] = 2047;
+                Equal("unavailable", Choose(current, packet).Status);
+            }
+        });
+        Check("SolverTime_ForeignCapacity_CannotVetoLocalBudget", () =>
+        {
+            var packet = Example(2);
+            packet["machine"]!["freeRamMiB"] = 2047;
+            var current = Machine();
+            Equal("unavailable", Choose(current, packet).Status);
+            current["arch"] = "arm64";
+            var result = Choose(current, packet);
+            Equal("uncalibrated", result.Status);
+            Equal("foam-cpu", result.Recommended);
+            Equal(null, result.Fastest);
+            Equal(true, result.Reason.Contains("Architecture"));
+        });
         Check("SolverTime_Identity_RejectsStaleAndUnknownFacts", () =>
         {
             var packet = Example(2);

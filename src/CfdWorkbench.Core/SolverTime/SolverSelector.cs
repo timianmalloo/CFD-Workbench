@@ -26,7 +26,9 @@ public static class SolverSelector
         {
             var series = campaign?.Series.SingleOrDefault(s => s.Route == route.Id && s.Workload == request);
             string? reason = unsupported is null ? Capability(request, route, current) : "Unsupported task or workload.";
-            if (reason is null && series is not null)
+            // Foreign evidence can neither qualify a timing nor veto a local fallback.
+            string? mismatch = reason is null && series is not null ? Mismatch(route, current, campaign!.Machine) : null;
+            if (reason is null && series is not null && mismatch is null)
             {
                 var failure = series.Attempts.FirstOrDefault(a => a.Status != "pass");
                 if (failure is not null) reason = $"Round {failure.Round} {failure.Status}.";
@@ -41,7 +43,7 @@ public static class SolverSelector
             {
                 if (request.Task == "cylinder" && !route.IsGpu) fallback ??= route.Id;
                 reason = series is null ? "No matching calibration for this case and resource budget." :
-                    Ineligible(route, current, campaign!.Machine, series, timings);
+                    mismatch ?? Ineligible(route, current, series, timings);
             }
             if (reason is null) timings.Add(Measure(series!));
             else exclusions.Add(route.Id, reason);
@@ -89,18 +91,23 @@ public static class SolverSelector
         static bool Overlaps(RouteTiming[] sorted) => sorted.Skip(1).Any(t => sorted[0].MaxSeconds >= t.MinSeconds);
     }
 
-    private static string? Ineligible(Route route, Machine current, Machine recorded, Series series, List<RouteTiming> timings)
+    private static string? Mismatch(Route route, Machine current, Machine recorded)
     {
         if (current.Arch != recorded.Arch) return "Architecture changed.";
         if (current.Cpu != recorded.Cpu) return "CPU model changed.";
         if (current.Threads != recorded.Threads) return "Available threads changed.";
         if (current.RamMiB != recorded.RamMiB) return "Total ramMiB changed.";
-        if (current.Power != recorded.Power || current.Power.Contains("unknown", StringComparison.OrdinalIgnoreCase))
-            return "Power profile changed or unknown.";
+        if (current.Power != recorded.Power) return "Power profile changed.";
         if (current.Builds[route.Id] != recorded.Builds.GetValueOrDefault(route.Id)) return "Route build changed or missing.";
         if (route.IsGpu && (current.Gpu!.Name != recorded.Gpu?.Name || current.Gpu.Driver != recorded.Gpu.Driver ||
             current.Gpu.Compute != recorded.Gpu.Compute || current.Gpu.VramMiB != recorded.Gpu.VramMiB))
             return "GPU model, driver, compute capability or total VRAM changed.";
+        return null;
+    }
+
+    private static string? Ineligible(Route route, Machine current, Series series, List<RouteTiming> timings)
+    {
+        if (current.Power.Contains("unknown", StringComparison.OrdinalIgnoreCase)) return "Power profile unknown.";
         if (series.Attempts.Count != 6) return "Missing warm-up or timed round.";
         if (series.Attempts.Any(a => a.Witness != route.Witness)) return "Execution witness absent or incorrect.";
         if (route.Id != "foam-cpu" && timings.Count == 0) return "Missing valid native reference.";
