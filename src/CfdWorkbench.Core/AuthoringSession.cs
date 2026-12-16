@@ -50,7 +50,7 @@ public sealed record Envelope(string Format, string ProjectId, SourceRow[] Sourc
 public sealed record SessionDraft(string Id, string Base, long Generation, string Rail, string VertexId, byte[] Bytes, string? Profile = null, int Assignment = -1, ThicknessIntent Intent = ThicknessIntent.KeepCurrent, string? Rule = null, string? Curve = null);
 public sealed record SessionBinding(string SourceHash, string Base, string DraftId, long Generation, string Evaluator, string SurfaceHash, string Rail, string VertexId);
 
-public sealed record SessionView(string AcceptedId, string SourceHash, string SurfaceHash, byte[] Source, SessionDraft? Draft, RecoveryRow? Recovery, bool Dirty);
+public sealed record SessionView(string AcceptedId, string SourceHash, string SurfaceHash, byte[] Source, SessionDraft? Draft, RecoveryRow? Recovery, bool Dirty, bool ImageDirty = false);
 /// <remarks>
 /// Known reuse: <c>store.clear</c> puts the candidate count in <see cref="InputBytes"/> and the removed count in <see cref="OutputBytes"/>
 /// (counts, not bytes). Persistence events use their action as <see cref="Operation"/>, including <c>store.clear</c> and
@@ -3038,7 +3038,8 @@ public sealed class AuthoringSession : IDisposable
     {
         lock (sync) { Guard.Require(!closed, "DOC-CLOSED");
             Guard.Require(current is not null, "DOC-EMPTY");
-            return new(current!, Current.SourceId, designs.Single(d => d.Id == Current.DesignId).SurfaceHash!, CurrentBytes, draft is null ? null : Copy(draft), CopyRecovery(recovery), draft is not null || savedImageHash != Identity.Sha256(NativeProject.Encode(EnvelopeCore())));
+            bool imageDirty = savedImageHash != Identity.Sha256(NativeProject.Encode(EnvelopeCore()));
+            return new(current!, Current.SourceId, designs.Single(d => d.Id == Current.DesignId).SurfaceHash!, CurrentBytes, draft is null ? null : Copy(draft), CopyRecovery(recovery), draft is not null || imageDirty, imageDirty);
         }
     }
     private RecoveryRow CaptureRecoveryCore()

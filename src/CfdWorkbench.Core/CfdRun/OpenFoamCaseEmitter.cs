@@ -314,9 +314,22 @@ public static class OpenFoamCaseEmitter
             throw new ContractError("CFD-LINT-REFUSED", "system/controlDict: runTimeModifiable false is required.");
     }
 
+    /// <summary>
+    /// How often a time is written (FR-114): about a quarter of the run and never under 50, but always a divisor of the iteration cap,
+    /// so the last iteration is a write time. simpleFoam does not write at endTime on its own, and a run capped between two write
+    /// times left reconstructPar no time to find.
+    /// </summary>
+    internal static int WriteInterval(int maxIterations)
+    {
+        int target = Math.Max(50, maxIterations / 4);
+        for (int interval = target; interval < maxIterations; interval++)
+            if (maxIterations % interval == 0) return interval;
+        return maxIterations;
+    }
+
     private static string BuildControlDict(TypedCaseModel model, string startFrom, Vector3D liftDir, Vector3D dragDir, string solverFields)
     {
-        int writeInterval = Math.Max(50, model.MaxIterations / 4);
+        int writeInterval = WriteInterval(model.MaxIterations);
         return
             Header("dictionary", "controlDict") +
             "application     simpleFoam;\n" +

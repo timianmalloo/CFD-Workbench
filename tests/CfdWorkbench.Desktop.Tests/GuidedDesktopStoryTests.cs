@@ -48,6 +48,7 @@ public static class GuidedDesktopStoryTests
         DesktopChecks.Check("GuidedDesktop_Receipt_V2LocksGuided_KeepsProposals_V3MintedThroughSettingsUnlocks", ReceiptLockout);
         DesktopChecks.Check("GuidedDesktop_Freshness_RunAndEdit_ReachGuideTab", Freshness);
         DesktopChecks.Check("GuidedDesktop_Telemetry_ActionRecorded_ReachesDesktop", Telemetry);
+        DesktopChecks.Check("GuidedDesktop_Fr118_CfdCheck_RefusedRunsFolder_WritesEventWithItsCause", CfdCheckRefusedFolderTelemetry);
         DesktopChecks.Check("GuidedDesktop_Fr038_Timeout_CopyAndRetry", TimeoutRetry);
         DesktopChecks.Check("GuidedDesktop_Fr038_RateLimit_RetryAfterCopyAndRetry", RateLimitRetry);
         DesktopChecks.Check("GuidedDesktop_Fr038_Loop_GoalCandidateCadEditReanalysisOptimizeSeed_SeedsArea4", Fr038Loop);
@@ -529,6 +530,25 @@ public static class GuidedDesktopStoryTests
         string[] seen = actions.Cast<GuidedActionTelemetry>().Select(a => $"{a.ActionKind}:{a.Outcome}").ToArray();
         Require(seen.Contains("Ask:Shown"), $"the Ask call's telemetry did not reach the Desktop: [{string.Join(", ", seen)}]");
     });
+
+    /// <summary>FR-118: a runs folder the factory refuses (a ContractError from Create) still writes a cfd-check event, with its code.</summary>
+    private static void CfdCheckRefusedFolderTelemetry() => WithRig(Baseline(), key: false, rig =>
+    {
+        rig.Controller.CfdSubstrateFactory = new RefusedFolderFactory();
+        ContractError? thrown = null;
+        try { rig.Controller.AssistantComponent.RunCfdCheckAsync().GetAwaiter().GetResult(); }
+        catch (ContractError error) { thrown = error; }
+        Require(thrown?.Code == "CFD-SETUP-RUNS-FOLDER", "the refused folder did not reach the caller as its ContractError");
+        string[] seen = rig.Controller.AssistantComponent.RecentGuidedActions
+            .Select(a => $"{a.ActionKind}:{a.Outcome}:{a.ErrorCode}").ToArray();
+        Require(seen.Contains("cfd-check:failed:CFD-SETUP-RUNS-FOLDER"), $"no cfd-check event with the refusal's cause: [{string.Join(", ", seen)}]");
+    });
+
+    private sealed class RefusedFolderFactory : CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrateFactory
+    {
+        public CfdWorkbench.Analysis.CfdRun.CfdSubstrateRefusal? Qualify() => null;
+        public CfdWorkbench.Analysis.CfdRun.CfdSubstrateChoice Create() => throw new ContractError("CFD-SETUP-RUNS-FOLDER", "stub: the runs folder is refused");
+    }
 
     // ---- FR-038 failure states -----------------------------------------------------------------------------------------------
 
