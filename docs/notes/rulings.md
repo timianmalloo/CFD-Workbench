@@ -2514,3 +2514,14 @@ Owner seat (fable-e2e-owner). The measurements are T5's (run def899b6, eb3198d7 
 Order: a small track of its own after T6 joins, not folded into the Ruling 340 executor wave. FR-086 stays held until T7 and T6 have joined and the live proofs have run on the fixed main.
 
 - request: DR-342 (FR-082) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-15
+
+### Ruling 343 — FR-082 limit and angle: one proof run at the limit; the limit unchanged until it reads (owner seat)
+
+Owner seat (fable-e2e-owner). The figures are the coordinator's and T5's. FR-084b raised y+ p95 4.7 % from 3° to 6° on the standard cell at 25 kn (0.903 to 0.945); carried to the limit point (thin cell, 30 kn, 15 °C salt, p95 0.954 at 3°) it gives about 0.999 (Inferred).
+1. Options (iii) and (i) adopted; option (ii), scaling the limit by one wing's angle factor across a different first cell, is refused: it would put an Inferred number into a refusal.
+2. The run: 30 kn, 6°, 15 °C salt water, thin cell, through `cfd-run`, queued before FR-086 in a slot that delays no join and no live proof. Its pass rule is written into the proof README before the run starts. If it passes its gate and is Converged, the limit of 1.29909e7 per metre stands with no angle term up to 6°, and the README records the measured headroom. If it fails its gate, the request returns to the Owner with the measured angle factor on the thin cell; no rule is derived from it without a ruling.
+3. Until it reads, the refusal track (Ruling 342) encodes the limit as ruled, with angle not in the check.
+4. Above 6° at high speed there is no evidence (FR-084's other point was 8° at 10 kn). A setup above 6° whose speed over viscosity takes the thin cell gets the existing "can fail its wall check" note, not a refusal; the backlog row says the range is unmeasured. Holding 90 kg on the example wing needs under 2° at 30 kn (the sweeps proposal; Inferred), so high angle at high speed arises mainly from a typed fixed angle.
+5. Fresh water: the consequences of Ruling 342 stand, including the refusal of a 30 kn fresh-water experiment at 15 °C (fastest 28.75 kn). The refusal message gives the fastest speed for the stated water.
+
+- request: DR-343 (FR-082 angle) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-15
