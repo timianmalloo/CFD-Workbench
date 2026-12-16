@@ -443,6 +443,7 @@ internal static class CliHarness
         cliFailures += await NotebookCliTests.RunAsync();
         cliFailures += await OptimizeCliTests.RunAsync();
         cliFailures += await StudioCliTests.RunAsync();
+        cliFailures += await StudioSolveCliTests.RunAsync();
 
         // A check that fails reports its own FAIL line and the harness goes on (WRT-HARNESS-ABORT); the exit says whether any failed.
         return cliFailures == 0 ? 0 : 1;

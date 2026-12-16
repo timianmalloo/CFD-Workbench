@@ -454,6 +454,11 @@ public static class StudioSlashCommandParser
                         return Fail(RangeErrorCode, "--arm must be cpu or gpu.");
                     arm = a.StartsWith("gpu", StringComparison.Ordinal) ? "gpu_petsc4foam" : "cpu_gamg";
                     break;
+                // The command line's own flags (StudioSolveConsole): until the window takes them, it says so and points to the words.
+                case "--water" or "--water-temp":
+                    return Fail(SyntaxErrorCode, $"{flag} works in the console. In the window, say the water in words, e.g. 'in fresh water at 20 C'."); // COPY-1157
+                case "--depth":
+                    return Fail(SyntaxErrorCode, "--depth works in the console. In the window, say the depth in words, e.g. '45 cm deep'."); // COPY-1157
                 default:
                     return Fail(SyntaxErrorCode, $"Unknown /solve option '{tokens[i - 1]}'.");
             }
