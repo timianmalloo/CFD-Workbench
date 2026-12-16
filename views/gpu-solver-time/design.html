@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Solver Time</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from solver-time.md</div><h1>Solver timing slices and portable comparison contract</h1>
+<h2>Data model and boundaries</h2>
+<p>One immutable campaign records one machine snapshot at the start of a measurement protocol. One series fixes one task, recipe, size, concurrency and route. Its invariant is that all rounds share that context and fresh inputs. <strong>One attempt is one execution of one series in one round.</strong> Round 0 is warm-up. Rounds 1–5 are timed. Within a packet the series key plus round is unique. Duplicate keys are invalid. Store machine and build values as captured. Any change creates a new snapshot and campaign. The recipe identifies geometry, operating point, physics, limits, outputs and numerical acceptance rules. Never reuse its name after changing those semantics. No overwriting a failed trial or pooling packets.</p>
+<p>Elapsed milliseconds add only over serial attempts. Concurrency, resource floors, iterations, coefficients, residuals, capacities, medians and ratios are non-additive. Derive the winning route, speedup, range, median, spread and status each time. Missing values stay missing. No migration of old measurements by guessing.</p>
+<h3>Wave 1 · machine and route eligibility</h3>
+<p>Surface list — WSL capabilities → machine JSON → Core immutable model → pure selector → CLI text and JSON. The probe works with OpenFOAM alone. Never require CUDA, SU2 or a particular Windows architecture to read a packet. The CLI accepts the current snapshot separately so the operator can inspect another machine. It uses the supplied snapshot, never silently treating a campaign&#x27;s recorded machine as the present device.</p>
+<p>The following is a <strong>synthetic example</strong>. The same schema is used as the nested machine in a campaign.</p>
+<pre><code class="language-json">{
+  &quot;schema&quot;: &quot;cfdw.machine/1&quot;,
+  &quot;arch&quot;: &quot;x64&quot;,
+  &quot;cpu&quot;: &quot;fixture&quot;,
+  &quot;threads&quot;: 8,
+  &quot;ramMiB&quot;: 8192,
+  &quot;freeRamMiB&quot;: 6000,
+  &quot;power&quot;: &quot;ac-balanced&quot;,
+  &quot;gpu&quot;: null,
+  &quot;builds&quot;: {
+    &quot;foam-cpu&quot;: &quot;aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&quot;
+  }
+}</code></pre>
+<ul><li><code>arch</code> is <code>x64</code> or <code>arm64</code>. CPU identifies the model, threads the usable logical allocation, RAM the</li></ul>
+<p>available-to-guest total and current free budget. Power includes source and plan. Unknown power cannot win.</p>
+<ul><li>GPU is null or an object with <code>name</code>, <code>driver</code>, <code>compute</code> (all nonblank strings, e.g. &quot;12.0&quot;),</li></ul>
+<p><code>vramMiB</code> and <code>freeVramMiB</code> (positive total, nonnegative free). An unavailable probe omits GPU routes.</p>
+<ul><li>Build keys are route IDs, values lowercase 64-hex SHA-256 of the implementation bundle for that route,</li></ul>
+<p>including relevant libraries. Missing means unavailable. The build does not grant production approval.</p>
+<ul><li>Match architecture, CPU, threads, total RAM, power and the requested route&#x27;s build exactly. Additionally</li></ul>
+<p>match GPU name, driver, compute capability and total VRAM for GPU. Ignore free amounts for identity, but require enough free capacity at the recorded and current snapshots. CPU evidence survives GPU loss. Require requested threads ≤ machine threads. Invalid sizes, duplicate JSON keys, unknown versions, unsafe text, impossible capacities and nonfinite numbers fail closed. No unknown command, script or path may be supplied through a packet. Treat all supplied evidence as untrusted advisory input.</p>
+<h3>Wave 2 · calibration and selection</h3>
+<p>Surface list — fixed case templates → exclusive solver process → output checks → immutable JSON → typed selection → explanation. The golden packet below represents a single valid CPU series. Each attempt contains <code>round</code>, <code>wallMs</code>, <code>status</code> and <code>witness</code>. Store verbose diagnostics and raw logs separately.</p>
+<pre><code class="language-json">{
+  &quot;schema&quot;: &quot;cfdw.solver-time/1&quot;,
+  &quot;machine&quot;: {
+    &quot;schema&quot;: &quot;cfdw.machine/1&quot;, &quot;arch&quot;: &quot;x64&quot;, &quot;cpu&quot;: &quot;fixture&quot;, &quot;threads&quot;: 8,
+    &quot;ramMiB&quot;: 8192, &quot;freeRamMiB&quot;: 6000, &quot;power&quot;: &quot;ac-balanced&quot;, &quot;gpu&quot;: null,
+    &quot;builds&quot;: {&quot;foam-cpu&quot;:&quot;aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&quot;}
+  },
+  &quot;series&quot;: [{
+    &quot;task&quot;:&quot;cylinder&quot;, &quot;recipe&quot;:&quot;re10-v1&quot;, &quot;cells&quot;:2048, &quot;threads&quot;:1,
+    &quot;route&quot;:&quot;foam-cpu&quot;, &quot;ramMiB&quot;:2048, &quot;vramMiB&quot;:0,
+    &quot;attempts&quot;:[
+      {&quot;round&quot;:0,&quot;wallMs&quot;:1210.1,&quot;status&quot;:&quot;pass&quot;,&quot;witness&quot;:&quot;native&quot;},
+      {&quot;round&quot;:1,&quot;wallMs&quot;:1000.0,&quot;status&quot;:&quot;pass&quot;,&quot;witness&quot;:&quot;native&quot;},
+      {&quot;round&quot;:2,&quot;wallMs&quot;:1010.0,&quot;status&quot;:&quot;pass&quot;,&quot;witness&quot;:&quot;native&quot;},
+      {&quot;round&quot;:3,&quot;wallMs&quot;:1020.0,&quot;status&quot;:&quot;pass&quot;,&quot;witness&quot;:&quot;native&quot;},
+      {&quot;round&quot;:4,&quot;wallMs&quot;:1030.0,&quot;status&quot;:&quot;pass&quot;,&quot;witness&quot;:&quot;native&quot;},
+      {&quot;round&quot;:5,&quot;wallMs&quot;:1040.0,&quot;status&quot;:&quot;pass&quot;,&quot;witness&quot;:&quot;native&quot;}
+    ]
+  }]
+}</code></pre>
+<p>The expected center is 1.020 s. No comparative win exists with only one candidate. The checkable input oracle is this exact payload and the live machine-local packet. A missing round cannot be supplied by another mesh or a repeated trial. <code>wallMs</code> is a positive real for a pass. A failure permits null. Status is <code>pass</code> only after convergence, successful exit, observed arm and numerical agreement, otherwise one of <code>failed</code>, <code>diverged</code>, <code>timeout</code>, <code>unverified</code>, <code>disagreed</code>, <code>interrupted</code>. A failure can have witness <code>none</code>. A pass requires the matching witness below. A compact packet is a projection of checked measurements. It is not a signed attestation. The production launcher does not consume it.</p>
+<table><thead><tr><th>Route</th><th>Device and method</th><th>Required witness</th><th>Eligible stages</th></tr></thead><tbody><tr><td>foam-cpu</td><td>OpenFOAM native GAMG</td><td>native</td><td>cylinder, section, wing, assembly</td></tr><tr><td>foam-petsc-cpu</td><td>OpenFOAM PETSc CPU pressure control</td><td>petsc-cpu</td><td>cylinder, section, wing, assembly</td></tr><tr><td>foam-gpu</td><td>OpenFOAM PETSc CUDA pressure</td><td>petsc-cuda</td><td>cylinder, section, wing, assembly</td></tr><tr><td>su2-cpu</td><td>SU2 direct CPU</td><td>su2-cpu</td><td>cylinder, section, wing</td></tr><tr><td>su2-gpu</td><td>SU2 direct CUDA linear work</td><td>su2-cuda</td><td>cylinder, section, wing</td></tr></tbody></table>
+<p>Here <code>section</code> and <code>wing</code> mean comparable steady submerged forward calculations only. For other studies, return <strong>unavailable</strong> with a specific planning explanation for <code>wing-adjoint</code>, <code>wing-transition-adjoint</code>, <code>fsi</code> and <code>free-surface</code>. Mention SU2 CPU adjoint with gradient qualification, missing joint LM derivative, static coupled validation or transient full-span interIsoFoam as appropriate. Never substitute a single-phase route. The full <a href="../../docs/proposals/gpu-accelerated-simulation.md">workflow</a> covers all four. A recipe is an explicit lowercase ASCII identifier of up to 64 letters, digits, hyphens and underscores. Require the exact task, recipe, cells and threads. The generated cylinder uses <code>re10-v1</code> and one host thread per solver. Candidate budgets are declared minimum free MiB for the approved case, not measured peak allocations. Require positive RAM and positive VRAM for GPU, zero VRAM for CPU. The bounded cylinder reserves 2048 MiB of each used memory class. Enforce this floor at both snapshots even if a packet understates it. Only the <code>cylinder</code> recipe <code>re10-v1</code> with 2048, 8192 or 32768 cells and one thread has a known fallback budget without measurements. Enforce the same floor on that path. Other cylinder recipes or sizes are unavailable. For section, wing and assembly require an exact case-bound campaign and validated budgets to give comparison advice. With an unknown workload report possible stages and request evidence, with no uncalibrated runnable recommendation. Reject an understated budget and an unknown recipe in the profile and profile-free tests.</p>
+<p><strong>Timing protocol.</strong> Start a monotonic timer before materializing the case. Stop after final output parsing and acceptance checks. Include generation, staging, mesh checks, executable startup and output writes. The probe, initial WSL startup, installation, warm-up and any separate kernel tracing are excluded and must be stated. Retain every attempted sample. Interleave routes by round, serialize them under the machine lease and start cold fields in a fresh directory. Match <a href="../../docs/proof/gpu-solver-time/decisions.md">the Owner&#x27;s gates</a>. A targeted diagnostic with the same implementation and case verifies device activity. Never use the requested device alone as the witness. On this pinned adapter, <code>petscSolver.C</code> lines 229 and 251–256 default to the OpenFOAM residual convergence test. Keep <code>use_petsc_residual_norm</code> off.</p>
+<p><strong>Admission and ranking.</strong> Use exactly five timed passes plus a valid warm-up. Exclude an entire series on failed or missing rounds, wrong witness, stale identity, mismatch, inadequate resources or unacceptable agreement. Every measured alternative needs a valid native series. GPU also requires the matching CPU control for its solver. With no evidence show a supported CPU fallback, preferring native, without a time. Do not fall back to an arm known to have failed the requested case. With no safe option return unavailable. Report the fastest observed eligible median independently. If a competing eligible series has spread above 10% or the top time interval overlaps a competitor, prefer native CPU and report inconclusive. Only a fully separated GPU at ≥1.20× relative to both native and the fastest CPU may displace CPU. Otherwise prefer the best clearly supported CPU, then native for ambiguity. Never call a lone series a speedup. Stable route ID breaks equal displayed medians. State the set compared and give exclusion reasons.</p>
+<h3>Wave 3 · handoff and integration</h3>
+<pre><code class="language-text">cfd-workbench solver-time select --machine machine.json --profile campaign.json --task cylinder --recipe re10-v1 --cells 2048 --threads 1 --json</code></pre>
+<p>Allow the profile to be omitted for a capability-only check. Emit a human version by default, structured JSON on request, including <code>status</code>, <code>recommended</code>, <code>fastest</code>, reason and timings. Use explicit seconds and sample counts. No implicit recomputation, automatic installation or launch. A selected route can be rerun explicitly by ID in the calibration harness. Do not pass a profile or path to a solver. Read files with the existing bounded user-file conventions and reject oversize input before parsing. Leave generic <code>cfd-run</code>, Studio, solver setup and the ARM pipeline unchanged. A future production implementation must bind a fresh case digest and probe in the production launcher and obtain its own acceptance decision.</p>
+<h2>Failure modes and verification</h2>
+<p>Use stdlib JSON, subprocess isolation and .NET records. Fixed schedule, command and pure policy remove the need for a scheduler, database, scripting language or install service. Refuse timeouts, persistent descendants, partial writes, unknown tasks and unsupported physics. Preserve failed diagnostics and release only the owning lease. Never reinterpret a changed schema as current.</p>
+<h2>Adversarial analysis (STRIDE-lite)</h2>
+<table><thead><tr><th>Trust boundary</th><th>STRIDE threat</th><th>Disposition</th><th>Control / rationale</th><th>Negative test</th></tr></thead><tbody><tr><td>User JSON to CLI</td><td>S, T, R</td><td>mitigate</td><td>Explicit machine and build match, unique attempts and scoped advisory result. No permission travels in a packet.</td><td>Changed driver, duplicate round and spoofed arm</td></tr><tr><td>Local solver launch</td><td>T, D, E</td><td>mitigate</td><td>Fixed path, clean environment, generated input, resource checks, isolated process group and timeout.</td><td>Missing binary, hostile filename, child survives parent</td></tr><tr><td>Proof export</td><td>I, R</td><td>mitigate</td><td>Only machine class, build and costs leave the local logs.</td><td>Scan the staged diff for local names and real paths</td></tr></tbody></table>
+<h2>Privacy analysis (LINDDUN-lite)</h2>
+<table><thead><tr><th>Data flow / category</th><th>LINDDUN finding</th><th>Disposition</th><th>Control / rationale</th><th>Retention &amp; rights path</th></tr></thead><tbody><tr><td>Device profile and timings</td><td>Linkability by hardware combination, disclosure of identity in logs</td><td>minimize</td><td>Model and version only, no hostname, serial, account, paths or design bytes. No upload by the CLI.</td><td>Local files under operator control. Only the redacted proof is published.</td></tr></tbody></table>
+<h2>Tests and cost</h2>
+<p>D0 deterministic fixtures, D1 policy boundary tests, D2 parser and numeric mutations, D3 dependency direction (Core has no process access), D4 temporary files and real WSL, D5 provider CLI errors, D6 golden payload and version rejection, D7 paired stub and actual solver observations. No AI or HTTP consumer. Fast ring uses Python and .NET fixtures (target under 5 s incremental). Live calibration is an explicit hardware run with test cost recorded per attempt. Observe the actual JSON and terminal text, force an ARM mismatch and check both protected paths and the integrated Release suite. Counters, wall duration, route, mesh, observed coefficients, window and reason come from the runner. Selection is deterministic, no tokens.</p>
+<table><thead><tr><th>Completed</th><th>Remaining</th><th>Best next action</th></tr></thead><tbody><tr><td>Typed contract and failure cases accepted by Astra with resource floors made explicit</td><td>Cross-language and machine proof</td><td>Check the first live packet against the CLI</td></tr></tbody></table></main></body></html>

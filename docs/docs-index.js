@@ -1138,6 +1138,41 @@ window.DOCS_INDEX = {
       "sourceSha256": "92398ca5bc964c8c8eb81ff70ee0f089720e2943c5f07e9da764a6934112255c"
     },
     {
+      "id": "adr-gpu-solver-time",
+      "path": "docs/adr/gpu-solver-time.md",
+      "title": "Separate solver qualification evidence from production launch authority",
+      "type": "adr",
+      "status": "proposed",
+      "owner": "@astra-ttc",
+      "phase": "architecture",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Keep local timing records as immutable evidence for one task and machine. A planning decision cannot grant a solver access to a design or alter the production backend.",
+      "tags": [
+        "gpu",
+        "solver",
+        "calibration",
+        "local",
+        "security"
+      ],
+      "links": [
+        {
+          "to": "spec-solver-time",
+          "rel": "implements"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "247b3081621290806c5c5f8352103c32ab5e7cd63d6d53ee2ab97d818afddb9a"
+    },
+    {
       "id": "architecture-application",
       "path": "docs/architecture/application.md",
       "title": "CFD-Workbench application architecture and offline first milestone",
@@ -1423,6 +1458,50 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "6daff1b0b1ca94b2acbd24317d64e2b7ca08c353044b5d6f0eb87e79bd13b3c4"
+    },
+    {
+      "id": "architecture-solver-time",
+      "path": "docs/architecture/solver-time.md",
+      "title": "Local calibration and solver-time decisions",
+      "type": "architecture",
+      "status": "proposed",
+      "owner": "@astra-ttc",
+      "phase": "architecture",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "A local measurement producer and a deterministic .NET consumer share a versioned evidence contract. Each stage is separately reproducible without changing the production CFD pipeline.",
+      "tags": [
+        "performance",
+        "solver",
+        "qualification",
+        "gpu"
+      ],
+      "links": [
+        {
+          "to": "spec-solver-time",
+          "rel": "implements"
+        },
+        {
+          "to": "adr-gpu-solver-time",
+          "rel": "depends-on"
+        },
+        {
+          "to": "architecture-application",
+          "rel": "refines"
+        },
+        {
+          "to": "proof-gpu-solver-time-decisions",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Local calibration and solver-time decisions",
+          "mermaid": "flowchart LR\n  P[Local capability probe] --> M[Machine snapshot]\n  C[Bounded case generator] --> X[Exclusive local solver]\n  M --> X\n  X --> V[Observe logs, convergence and coefficients]\n  V --> F[Attempt facts]\n  F --> S[Core qualification policy]\n  M --> S\n  T[Workload request] --> S\n  S --> U[CLI decision and reasons]\n  U -. operator review .-> A[Existing authorized workflow]"
+        }
+      ],
+      "sourceSha256": "0d792aef57d42d659636f7b146b7e3cb8286a81967700daff300d67d7d736b2e"
     },
     {
       "id": "cad-editing-views",
@@ -5083,6 +5162,46 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "1ef42ece70a07abba220eefce126cd15b682aa2b88d562a0ceec7da836894512"
+    },
+    {
+      "id": "design-solver-time",
+      "path": "docs/design/solver-time.md",
+      "title": "Solver timing slices and portable comparison contract",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@astra-ttc",
+      "phase": "design",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "The local Python probe and measurement harness emit a machine snapshot and campaign. A pure .NET policy reads both for a named task and returns advice without launching a solver.",
+      "tags": [
+        "wsl2",
+        "openfoam",
+        "su2",
+        "qualification",
+        "cli",
+        "timing"
+      ],
+      "links": [
+        {
+          "to": "spec-solver-time",
+          "rel": "implements"
+        },
+        {
+          "to": "architecture-solver-time",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-gpu-solver-time",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-solver-time-decisions",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "7f192ecf9a631841bec8c4f6ada8e7879dca0efed0301ae83c9f81a3ff0af9fc"
     },
     {
       "id": "design-tip-corner-fillet",
@@ -12072,7 +12191,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "875eb370f4b1a0dcdf042eca5addf82b28749a1c88bbd1d13ef6301653e2232f"
+      "sourceSha256": "5a7b128b034efdcd40c9236d8cf1991e4975d7285216f10c5b8a139fb5cd3f2d"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -15049,7 +15168,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4edefa5add46173f6fad650ee649b1bfa74db9e2b13b1d1afe52f763fbc1dc62"
+      "sourceSha256": "dccdf3959392b7a716fcac6154065a29407386f8dc494fdf3093d269efe6076d"
     },
     {
       "id": "coordination-section-release-and-values-followups",
@@ -16042,6 +16161,10 @@ window.DOCS_INDEX = {
       ],
       "links": [
         {
+          "to": "design-solver-time",
+          "rel": "documents"
+        },
+        {
           "to": "architecture-application",
           "rel": "documents"
         },
@@ -16087,7 +16210,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "53e1cbd41c76eac1f2d7b52cba0f761c4d62123f56c065222dcaaa410db268f6"
+      "sourceSha256": "6e5c819dea91b55f155a52ff26e10e0c954c52e61289e756df28a04cdc157daf"
     },
     {
       "id": "a3a-vlm3-red-first",
@@ -30428,6 +30551,10 @@ window.DOCS_INDEX = {
       ],
       "links": [
         {
+          "to": "design-solver-time",
+          "rel": "documents"
+        },
+        {
           "to": "architecture-application",
           "rel": "documents"
         },
@@ -30473,7 +30600,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7fd152b9c4f737a6fe635a8b5a8c830684e2bc5d82d70268efe66a5572b7bcc5"
+      "sourceSha256": "17cd00ad9280ae38170ee9369164ec5838b31c3e639c04fa1e773e1abab241a9"
     }
   ],
   "surfaces": [
@@ -31275,5 +31402,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "54f44a42a5121ab23c485649c97b73b27f561511d30bd675e0e1d3c41fecc024"
+  "graphSha256": "2c13d37737a1a307444ba657de11683f975e53a96b59ad66803d7aad2484834a"
 };

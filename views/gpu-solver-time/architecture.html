@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Solver Time</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from solver-time.md</div><h1>Local calibration and solver-time decisions</h1>
+<p><strong>Archetype.</strong> A local deterministic pipeline, T0 computation in the layered offline application. There is no agent, external service or LLM in the run path. T2 is the engineering review tier because a solver process and an untrusted measurement packet cross boundaries. An autonomous planner would introduce variability without improving the evidence.</p>
+<pre><code class="language-mermaid">flowchart LR
+  P[Local capability probe] --&gt; M[Machine snapshot]
+  C[Bounded case generator] --&gt; X[Exclusive local solver]
+  M --&gt; X
+  X --&gt; V[Observe logs, convergence and coefficients]
+  V --&gt; F[Attempt facts]
+  F --&gt; S[Core qualification policy]
+  M --&gt; S
+  T[Workload request] --&gt; S
+  S --&gt; U[CLI decision and reasons]
+  U -. operator review .-&gt; A[Existing authorized workflow]</code></pre>
+<h2>Domain and persistence</h2>
+<p>A campaign fixes the operating conditions and protocol. One attempt is exactly one start of one route on one workload size in one round. Its identity is campaign, size, route and round. Machine, workload and implementation dimensions are snapshots. Preserve their original values on change, including build hashes, regime and numerical recipe. Validation results and time belong to the immutable attempt. The selection is derived on demand. Replaying a packet does not enqueue work.</p>
+<h2>Vertical slices and independent gates</h2>
+<table><thead><tr><th>Wave</th><th>Architecture decision and slice</th><th>Exit</th></tr></thead><tbody><tr><td>1</td><td>Capture capabilities independently of solver trials. Separate eligible CPU fallback from measured recommendations.</td><td>CPU-only snapshot, changed binary, malformed packet and unavailable physics through the real terminal.</td></tr><tr><td>2</td><td>Emit matched inputs, execute one solver at a time, recover typed observations. Apply the same decision rule to native, control and accelerated routes.</td><td>Read the local solver activity and numerical windows, reject poisoned or failed attempts.</td></tr><tr><td>3</td><td>Reconcile exact measurements and route advice. Retain a separate section diagnostic and conditional Surface guided-setup proof.</td><td>Replay the actual packet, exercise a foreign machine, confirm protected paths, join and provide the GPU branch receipt.</td></tr></tbody></table>
+<p>The <a href="../../docs/design/solver-time.md">slice contract</a> applies to each wave. Admit a new physics family only with its own recipe, quantities, acceptance checks and review. Replacing a tool does not replace the contract.</p>
+<h2>Operations and trust</h2>
+<p>Use the current user&#x27;s local authority. The install step explicitly targets the dedicated WSL2 environment. No commands come from incoming profiles. Fixed executable paths and a minimal environment separate solver settings from host startup files. A fresh working directory, disabled system operations, bounded time, exclusive lease and owned process groups protect the measurement. Failed attempts cannot be overwritten by a successful retry. Incomplete files never establish a comparison. A host interruption requires an orphan and lease check before a new campaign. Retain small redacted records in source control and keep large logs local. Solver licenses and installation remain separate from the app.</p>
+<p><strong>Conformance.</strong> Deterministic policy, typed CLI, explicit trust boundary, read-only selection and a single producer for raw elapsed time are the composition contract. Versioned inputs, local rollback, test doubles paired with live observations and inspectable timing and rejection reasons make it reviewable. No identity service, token spend, training data, telemetry upload, delegation or distributed consistency is required. The app has no link-time dependency on CUDA, OpenFOAM or SU2. Hardware or driver changes do not rewrite history.</p>
+<p><strong>Residual risks.</strong> A local file can be fabricated. Treat advice as scoped to its supplied evidence, never as permission or a safety certification. Workstation contention, thermal limits and driver variation can make a real comparison inconclusive. A threshold does not transform a numerical agreement check into validation of a hydrofoil.</p>
+<table><thead><tr><th>Completed</th><th>Remaining</th><th>Best next action</th></tr></thead><tbody><tr><td>Boundary, task model and policy</td><td>Execute and verify each slice</td><td>Review the shared fixture before parallel implementation</td></tr></tbody></table></main></body></html>
