@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T04:12:10Z",
+  "generated": "2026-12-16T06:47:27Z",
   "audit": [
     {
       "actor": null,
@@ -52608,6 +52608,40 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-16T03:57:38Z",
       "duration_seconds": 872.0
+    },
+    {
+      "id": "al-01M9YSP742FC3KSGWBQ41N9TJT",
+      "shortname": "t6-distro-name",
+      "datetime": "2026-12-16T06:47:27Z",
+      "session": "t6-distro-name",
+      "prompt": "Track T6 (t6-distro-name), coordinated wave: brief-t6.md and track-common.md; Ruling 339 guided-setup distro defect fix and live setup proof",
+      "summary": "T6 distro-name (Ruling 339): one WSL distro name. RouteCatalogue.WslDistroName (cfdw-openfoam2512) is the name the guided setup imports on every processor; a run tries it first, then the hand-installed cfdw-openfoam2512-arm64, and uses the first the survey lists as WSL 2 (factory, cfd-run default, StepSelector, step card all read the one rule). Setup pins now carry their processor: arm64 Ubuntu 24.04.5 WSL image (cdimage.ubuntu.com, sha256 74478b50...806b, 388,300,496 B) and openfoam2512 2512.0-2 arm64 .deb (sha256 f01ec409...e588a5, 61,532,936 B), opened from Canonical's SHA256SUMS and OpenFOAM's signed Packages index, the deb also confirmed by the wsl-preflight receipt. Six new checks, five seen red on the old logic and the Cli one on the old CfdRunVerb; this-laptop guard and the read-only live check resolve -arm64. Literal sweep: fixtures derive from the constant, live checks from the setup rule; parsed wsl output, an assistant fixture and the case yamls' provenance stay literal. Live setup proof in the coordinator's window: arm64 pins, download and import under cfdw-setupproof-t6 through the product adapters, of.repo/of.install from the catalogue, .deb matched its pin, smoke passed (Disallowing, _bd2b6720-20260127, Courant 0.222158), run qualification accepts it, only the scratch distro unregistered; 42.8 s, 2.45 GB peak disk. x64 not verified on x64. Finding: no product code executes the setup's download/import/of.repo/of.install steps (taken to the Owner).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "One WSL distro name for the guided setup and runs (OQ-3), image and package picked by processor, a check seen red first that setup and runs agree on the name; sweep the class; live setup proof under a scratch name in a granted window",
+      "done_when": "Red-first checks green in Core/Analysis/Cli/Desktop suites; sweep table complete; proof note with arm64 sources; live proof run and scratch distro removed, or reported not done",
+      "tier": "T2",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-16T04:22:29Z",
+      "duration_seconds": 8698.0,
+      "git": {
+        "sha": "33d59a9242d7f185961114a8fed3839b8c44e586",
+        "short": "33d59a924",
+        "branch": "e2e/t6-distro-name",
+        "pushed": null
+      }
     }
   ],
   "changes": [
