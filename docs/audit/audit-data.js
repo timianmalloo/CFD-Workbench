@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T11:03:05Z",
+  "generated": "2026-12-16T17:09:27Z",
   "audit": [
     {
       "actor": null,
@@ -52911,6 +52911,28 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-16T10:48:37Z",
       "duration_seconds": 868.0
+    },
+    {
+      "id": "al-01M9ZX94ZSN0FZHV4A625C7KWJ",
+      "shortname": "w2r1-defects",
+      "datetime": "2026-12-16T17:09:27Z",
+      "session": "w2r1-defects",
+      "prompt": "W2-R1 track: FR-071, FR-081, FR-114, FR-118, FR-121 under Ruling 347",
+      "summary": "W2-R1: FR-121, FR-118, FR-081, FR-071 and FR-114 fixed with red-first checks; CFD lens conditions 1, 2, 3, 5 done; FR-114 live capped 3D run kept time 20 and reconstructPar passed (exit 6, CompletedResidualNotMet).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Fix the five W2-R1 defects with checks seen red first",
+      "done_when": "Each row has its check and the FR-114 live run keeps a time",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T11:08:16Z",
+      "duration_seconds": 21671.0
     }
   ],
   "changes": [
