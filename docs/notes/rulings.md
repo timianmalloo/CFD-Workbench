@@ -2601,3 +2601,45 @@ Owner seat (fable-e2e-owner). Both items are the user's directions of 2026-12-16
 2. The second-machine GPU and SU2 session (`docs/coordination/second-machine-gpu.md`) is recorded. Ruling 333 D3 is unchanged for this wave; nothing GPU-only becomes a default without a CPU path on both architectures. Numbers from the x64 laptop are labelled with processor and solver build and are not set beside this laptop's results as the same case until the cross-processor check of Ruling 339 OQ-5 is measured. No hostname in any commit from either machine. An opportunity, for the user to decide: if that laptop's solver is not yet installed by hand, the guided setup run there after FR-119 joins would be the x64 proof Rulings 339 and 340 lack (not the clean-computer proof if WSL is already enabled). Rulings for that session come through the coordinator and are numbered here.
 
 - request: DR-349 (user directions: FR-082 early, second machine) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-16
+
+### Ruling 350 — S-b assume choices, the single-focus side pane, FR-082's thinner cell, and the queue (owner seat)
+
+Owner seat (fable-e2e-owner). Ruled on the coordinator's description; the Owner did not open the S-b or W2-M1 trees. The audit start
+marker was written at 2026-12-16T20:38:39Z.
+
+**A. S-b's choices**
+- (a) Changed, and not quite as recommended. A pair is matched by speed, water and the stated trim (same kind, same value).
+  - Fixed-angle points: a pair at different angles is a gap, shown as "different angle".
+  - Held-load points: the pair is compared at equal load, and each revision's angle is shown beside its numbers. Two revisions
+    holding one load fly at different angles by design, and the sweeps proposal says candidates are compared at equal lift, never at
+    equal angle. Matching held-load points by angle would make every such pair a gap.
+  - If a run's 3D lift misses its load by more than 0.5 % (the proposal's figure, provisional), the pair is flagged, not silently
+    compared.
+- (b) Accepted for now, with one condition: P1 is never met by a flag the designer did not give. With no grill UI for the question,
+  a wing with a stiffness tension stays P1 unmet. The backlog row for the grill UI is P2.
+- (c) Accepted. Live residual curves are run diagnostics. The table says they are not included. US-8 says "any plot", so the
+  deviation is recorded as a decision note linked from the spec.
+- (d) Accepted. Backlog row for revising sim-setup answers.
+
+**B. Side pane: the UX lens's conditions are adopted. No waiver.**
+- One chart at a time through a segmented selector, with a red-first check that at most one chart is visible after run, sweep and
+  flow.
+- One addition: arriving data selects its chart only when the designer has not chosen one since the run started. It never takes the
+  view away from a chart the designer picked.
+- It is a small S-b follow-on, coded during T5's solves and joined in the window between step 3 and FR-086. The soft veto closes
+  when it lands.
+
+**C. FR-082 (W2-M1)**
+- (i) Confirmed. R1 to R4 run in T5's queue after FR-086. The one-wing loss at 1.15 um is acceptable with w04 named in the receipt.
+  The receipt also says what a designer sees when a wing fails the thinner cell (Ruling 349). The 1.15 um choice stands because the
+  fallback was fixed before 1.10 failed. Any move of the Ruling 342 limit comes to the Owner with R1 to R4's results.
+- (ii) Not now. A first-cell flag on cfd-run is a product surface. Backlog row.
+- (iii) Yes, file the 12 wings under FR-083, and raise FR-083 from P3 to P2. In this sample only 20 of 32 random wings mesh at the
+  standard cell, against 28 of 32 in the earlier survey. If the sample is representative, more than a third of wings cannot be
+  solved in 3D at all. The row states the sample's ranges of chord, taper and thickness, so that can be judged.
+
+**D. Queue: accepted as listed.** Step 3 (the Ruling 343 run) after the S-b join, then FR-086, then R1 to R4, then the 5-speed live
+sweep. Item 26 follows the sweep and still needs its pass rule ruled first (Ruling 347). R1 to R4 run from W2-M1's own tree and
+FR-086 from its fixed tree.
+
+- request: DR-350 (S-b choices, UX side pane, FR-082 W2-M1, queue) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-16
