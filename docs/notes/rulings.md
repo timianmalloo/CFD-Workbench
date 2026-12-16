@@ -2565,3 +2565,20 @@ Owner seat (fable-e2e-owner), on the coordinator's description of T9 (e2e/t9-set
 8. The live scratch-name run stays in the window after T5's 18 kn run and never targets `cfdw-openfoam2512-arm64`.
 
 - request: DR-346 (T9 choices D1-D6, RunOnce, UI-check guard) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-16
+
+### Ruling 347 — Wave 2 addendum accepted with changes; dispatch W2-S, W2-R1, W2-R2 and FR-110 (owner seat)
+
+Owner seat (fable-e2e-owner). Read the Wave 2 addendum in `docs/coordination/cli-solver-e2e.md` at cb41d724 and the backlog rows FR-110, FR-117, FR-118, FR-119, FR-121.
+1. (a) The split is accepted: three code tracks beside the solves, the mesher (W2-M) after FR-086 reads.
+2. (b) W2-S stays one track with two joins in order. S-a: item 25 (the sweep) and its console path, on main by the time FR-086 ends. S-b: items 28, 16, 29 and 30 from main after S-a joins, including the UX check of the 300 px pane left open by Ruling 338 item 1.
+3. (c) FR-110 leaves W2-R1 for an Opus seat as a small track of its own; the CFD lens reads the deck change and its reason before any run. The rest of W2-R1 stays on Sonnet.
+4. The study record's model comes before the sweep's code: S-a's first message states the grain (one case is one wing at one operating point), identity, what is derived and never stored (curves, rankings), and the mark file retention reads (`cfdw-study.json` with `studyId` and `finished`). The Data & Persistence lens reviews it before any surface is built.
+5. Disk for a sweep: Ruling 333 D6 is amended, provisional: a finished case of an unfinished study loses its whole-folder protection once its result and bundle are recorded; the sweep's check before the hours states the disk needed against the disk free and refuses when short.
+6. Sweep resume restarts an unfinished case from its start; it does not use `ResumeFromCheckpointAsync` unless FR-071 has joined first. W2-S states which.
+7. Item 26's pass rule comes to the Owner before its runs (it decides whether `/solve optimize` is built), naming the six wings and the two speeds, both inside the fast method's admitted range and the Ruling 342 limit, every wing meshed first.
+8. One live sweep serves two proofs: the step 1 proof is a five-speed sweep of the example wing with a restart partway; item 26 reuses the example wing's matching points through skip-done.
+9. W2-M returns to the Owner at dispatch with FR-086's reading and its own plan. Condition now: a mesher change leaves the mesh hash of every already-checked case identical, or names the runs it voids and reruns them (FR-077, FR-084 and the Ruling 342 limit rest on the current mesh).
+10. W2-R1 gets COPY-1310 to 1319. FR-071 gets the CFD lens at its join (it touches the Converged label).
+Dispatch: W2-S (S-a first), W2-R1 without FR-110, W2-R2, and the FR-110 track, once these changes are in the addendum. Wave 1 rules carry over. The one human step stays the user's clean-computer run on the x64 laptop, after FR-119 joins.
+
+- request: DR-347 (Wave 2 addendum) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-16
