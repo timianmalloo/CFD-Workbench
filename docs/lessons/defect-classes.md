@@ -4199,3 +4199,8 @@ Five classes from the T1b, T2b, T3b and T4b reports, the S1 spec grounding, and 
   then failed on load (FR-103). **Control:** open (FR-103); until then the coordinator folds a docs repair into the merge commit.
 - **Recurrence: UNCALLED-WRITER.** T1b found `RunWorkspaceView` and the guided CFD check dropping `RetentionNote` after Studio showed
   it; Ruling 338 had all three surfaces state it (T1b, e35a932f). The control stays open (no call-site check).
+
+## 2026-12-15 round - the CLI and solver end-to-end wave, the T5 and T7 live window (Rulings 342, 343)
+
+- **TOOL-NAME-RULE - a host path handed to an external tool is checked against our own rules, not the tool's rule for names.** `ToWslPath` accepted the product runs root, but OpenFOAM's `fileName::valid` refuses a space unless `allowSpaceInFileName` is on, and never admits a quote; with the distro's `fileName` debug switch at 2 every app exited at start-up (FR-112). Live proofs overrode the root with a `.tmp-cfd` path that had no space, so the product's default shape was never run. **Control:** `CfdRunPath_*` judges every path given to an OpenFOAM app, on every route, with a copy of the tool's rule under the switches the run stages, and holds argv-only (`wsl.exe -e`, no `-c`, whole-argument paths); each check seen red on the unfixed code. **Prevention:** a live proof of a product default path runs that default's shape (spaces), not only an override. Open: the quote (FR-115).
+- **CAUSE-BLAMES-LAST-EXIT - a run's failure names the process whose exit code was read, not the step that failed.** A 3D run capped under its write interval wrote no time; reconstructPar failed and the record said "Solver exited with code 1." (FR-114). **Control:** open (FR-114).
