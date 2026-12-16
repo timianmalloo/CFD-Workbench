@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "cfd-workbench",
-  "generated": "2026-12-16T14:06:27Z",
+  "generated": "2026-12-16T15:46:20Z",
   "audit": [
     {
       "actor": null,
@@ -53266,6 +53266,34 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-16T14:05:23Z",
       "duration_seconds": 64.0
+    },
+    {
+      "id": "al-01M9ZRGYDFK3NXATS5HFGG26R1",
+      "shortname": "implement-solver-time-required-solver",
+      "datetime": "2026-12-16T15:46:20Z",
+      "session": "ttc-selector",
+      "prompt": "fetch the latest from this repo\nthen\nensure this laptop has WSL and whatever we need from a CUDA perspective and OpenFoam perspective configured\nlook at the proposal for gpu usage vs cpu usage expand it to also include a tradeoff on when to use SU2 vs. OpenFoam (from a time-to-complete perspective)\n\n$specify the solution for being able to select between GPU and CPU based on the device capabilities and the complexity of the model\nthen $prepare-for-coordination  and then $execute-with-coordination  using the full define-architecture, design-slice loop across all waves until we have a full solution to this... \n1: where given a machine's configuration and a simulation task we can choose the optimal solution for performance (time to complete) GPU vs. CPU\n2: configure and do runs with both SU2 and OpenFoam on this machine to baseline this particular configuration\n3: Note that we have another session running on the ARM (surface ultra) laptop so you will need to coordinate at the github level and then we will need to merge at the end, this laptop will focus just on the GPU vs. CPU and SU2 vs OpenFoam model so we should hopefully minimize conflicts\n\ncontinue autonomously executing on this until this whole solution is solved and we can then apply/test it on the surface ultra laptop\n\nUse Astra as the Owner, Sol as the Coordinator and you choose the right model for any subtask\nOptimize for parallelism and completion (saying again, the goal is to complete this end to end)\nOwner makes all the calls, no need to block on a human ... when in doubt choose the default you would recommend to a human in a grilling session",
+      "summary": "Owner-approved continuation. Six new Core and three CLI checks failed before implementation. Release Core 28 selector passes and CLI 10 selector passes within 88 overall passes, two unrelated skips, exits 0. Replayed exact machine and campaign blobs from 1d23f2d6 using solver-time select with --solver su2. At 2048 cells CPU 0.406536721 s won. At 8192 cells CPU 7.816358217 s and GPU 8.090131079 s overlapped, so the decision retained CPU as inconclusive. At 32768 cells GPU 107.415561734 s beat SU2 CPU 295.625444367 s by 2.752x. At that size unrestricted and explicit any agreed after removing latency and selected native 53.784178015 s. OpenFOAM-only also selected native. Native remains the numerical agreement control for SU2. The comparison includes no native time under SU2. Integrated proof and review remain with Sol and Astra.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Core/SolverTime/SolverSelector.cs",
+        "src/CfdWorkbench.Core/SolverTime/TimingEvidence.cs",
+        "src/CfdWorkbench.Cli/SolverTime/SolverTimeVerb.cs",
+        "tests/CfdWorkbench.Core.Tests/SolverTime/SolverTimeTests.cs",
+        "tests/CfdWorkbench.Cli.Tests/SolverTime/SolverTimeCliTests.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled_from": "al-01M9ZG6FJNWPRAAWPNZ16YZ9NE",
+      "goal": "Support a required solver family without changing workload identity, campaign facts or the unrestricted ranking.",
+      "done_when": "Prove the constrained default, eligibility, controls and thresholds in focused tests, then replay the accepted machine and campaign through the Release CLI at all three sizes.",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T15:41:50Z",
+      "duration_seconds": 270.0
     }
   ],
   "changes": [

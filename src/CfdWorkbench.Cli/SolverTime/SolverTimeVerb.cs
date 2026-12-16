@@ -9,7 +9,7 @@ namespace CfdWorkbench.Cli;
 internal static class SolverTimeVerb
 {
     internal const string Usage = "cfd-workbench solver-time select --machine <file> [--profile <file>] " +
-        "--task <stage> --recipe <id> --cells <count> --threads <count> [--json]";
+        "--task <stage> --recipe <id> --cells <count> --threads <count> [--solver any|su2|openfoam] [--json]";
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     internal static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken cancellation)
@@ -21,11 +21,11 @@ internal static class SolverTimeVerb
         try
         {
             cancellation.ThrowIfCancellationRequested();
-            var (work, current, profile) = Parse(args);
+            var (work, current, profile, solver) = Parse(args);
             // Share the CLI's user-file opener, 1 MiB ceiling and growth sentinel.
             byte[] machineBytes = await Cli.ReadFoilBoundedAsync(current, cancellation);
             byte[]? profileBytes = profile is null ? null : await Cli.ReadFoilBoundedAsync(profile, cancellation);
-            decision = SolverSelector.Select(work, machineBytes, profileBytes);
+            decision = SolverSelector.Select(work, machineBytes, profileBytes, solver);
         }
         catch (ContractError error)
         {
@@ -56,6 +56,9 @@ internal static class SolverTimeVerb
         {
             var w = decision.Workload;
             await output.WriteLineAsync($"Recommended {decision.Recommended ?? "none"} ({decision.Status}). Fastest measured {decision.Fastest ?? "none"}.");
+            string compared = decision.Timings.Count == 0 ? "none" : string.Join(", ", decision.ComparedRoutes);
+            await output.WriteLineAsync($"Required solver {decision.RequiredSolver}. Compared routes {compared}.");
+            if (decision.NativeControl is { } control) await output.WriteLineAsync(control);
             await output.WriteLineAsync(FormattableString.Invariant($"{w.Task} / {w.Recipe}, {w.Cells} cells, {w.Threads} thread(s), {decision.Arch}. {decision.Scope}"));
             await output.WriteLineAsync(decision.Reason);
             foreach (var t in decision.Timings)
@@ -78,21 +81,23 @@ internal static class SolverTimeVerb
         }
     }
 
-    private static (Workload Work, string Machine, string? Profile) Parse(string[] args)
+    private static (Workload Work, string Machine, string? Profile, string Solver) Parse(string[] args)
     {
         var options = new Dictionary<string, string>();
         if (args is not [_, "select", ..]) throw Invalid();
         for (int i = 2; i < args.Length; i++)
         {
             string key = args[i];
-            if (key is not ("--machine" or "--profile" or "--task" or "--recipe" or "--cells" or "--threads" or "--json"))
+            if (key is not ("--machine" or "--profile" or "--task" or "--recipe" or "--cells" or "--threads" or "--solver" or "--json"))
                 throw Invalid();
             if (key != "--json" && (++i >= args.Length || args[i].StartsWith("--", StringComparison.Ordinal) ||
                 string.IsNullOrWhiteSpace(args[i]))) throw Invalid();
             if (!options.TryAdd(key, args[i])) throw Invalid();
         }
+        string solver = options.GetValueOrDefault("--solver", "any");
+        if (!SolverSelector.ValidSolver(solver)) throw Invalid();
         return (new(Required("--task"), Required("--recipe"), Number("--cells"), Number("--threads")),
-            Required("--machine"), options.GetValueOrDefault("--profile"));
+            Required("--machine"), options.GetValueOrDefault("--profile"), solver);
 
         string Required(string key) => options.GetValueOrDefault(key) ?? throw Invalid();
         int Number(string key) => int.TryParse(Required(key), NumberStyles.None, CultureInfo.InvariantCulture, out int value)

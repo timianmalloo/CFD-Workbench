@@ -17,6 +17,8 @@ internal sealed record Campaign(string Schema, Machine Machine, IReadOnlyList<Se
 internal sealed record Route(string Id, string Witness, string? PairedCpu = null)
 {
     internal bool IsGpu => PairedCpu is not null;
+    internal string Solver => Id.StartsWith("su2-", StringComparison.Ordinal) ? "su2" : "openfoam";
+    internal bool Matches(string requiredSolver) => requiredSolver == "any" || Solver == requiredSolver;
 
     // Controls precede the GPU routes which depend on them. Native is the first fallback.
     internal static readonly Route[] All = [

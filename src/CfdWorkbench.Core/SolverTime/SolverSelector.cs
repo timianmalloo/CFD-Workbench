@@ -7,21 +7,28 @@ public sealed record RouteTiming(string Route, int Samples, decimal MedianSecond
 
 public sealed record Selection(string Status, string? Recommended, string? Fastest, string Reason,
     string Recovery, string Scope, Workload Workload, string Arch, IReadOnlyList<RouteTiming> Timings,
-    IReadOnlyDictionary<string, string> Exclusions);
+    IReadOnlyDictionary<string, string> Exclusions, string RequiredSolver = "any")
+{
+    public IEnumerable<string> ComparedRoutes => Timings.Select(t => t.Route);
+    public string? NativeControl => RequiredSolver == "su2" ? "foam-cpu serves only as an agreement control." : null;
+}
 
 public static class SolverSelector
 {
     internal const int CylinderFloor = 2048;
 
-    public static Selection Select(Workload request, byte[] machine, byte[]? profile = null)
+    public static bool ValidSolver(string solver) => solver is "any" or "su2" or "openfoam";
+
+    public static Selection Select(Workload request, byte[] machine, byte[]? profile = null, string requiredSolver = "any")
     {
-        Guard.Require(TimingEvidence.Valid(request), "SOLVER-TIME-REQUEST");
+        Guard.Require(TimingEvidence.Valid(request) && ValidSolver(requiredSolver), "SOLVER-TIME-REQUEST");
         var current = TimingEvidence.Current(machine);
         var campaign = profile is null ? null : TimingEvidence.Profile(profile);
         var exclusions = new Dictionary<string, string>();
         var timings = new List<RouteTiming>();
         string? fallback = null;
-        string? unsupported = Unsupported(request);
+        string? unsupported = request.Task == "assembly" && requiredSolver == "su2"
+            ? "Submerged assembly requires an OpenFOAM route." : Unsupported(request);
         foreach (var route in Route.All)
         {
             var series = campaign?.Series.SingleOrDefault(s => s.Route == route.Id && s.Workload == request);
@@ -41,14 +48,20 @@ public static class SolverSelector
             }
             if (reason is null)
             {
-                if (request.Task == "cylinder" && !route.IsGpu) fallback ??= route.Id;
+                if (request.Task == "cylinder" && !route.IsGpu && route.Matches(requiredSolver)) fallback ??= route.Id;
                 reason = series is null ? "No matching calibration for this case and resource budget." :
                     mismatch ?? Ineligible(route, current, series, timings);
             }
             if (reason is null) timings.Add(Measure(series!));
             else exclusions.Add(route.Id, reason);
         }
-        if (timings.Count > 0) return Rank(request, current.Arch, timings, exclusions);
+        // Admit against the full campaign first. Only the competition is solver-specific.
+        foreach (var route in Route.All.Where(r => !r.Matches(requiredSolver)))
+        {
+            if (timings.RemoveAll(t => t.Route == route.Id) > 0 && route.Id != "foam-cpu")
+                exclusions.Add(route.Id, "Outside the required solver family.");
+        }
+        if (timings.Count > 0) return Rank(request, current.Arch, timings, exclusions, requiredSolver);
         string? evidence = null;
         if (fallback is not null) exclusions.Remove(fallback, out evidence);
         return new(fallback is null ? "unavailable" : "uncalibrated", fallback, null,
@@ -56,37 +69,42 @@ public static class SolverSelector
                 $"Supported CPU fallback. {evidence}"),
             unsupported is null ? "Check the route requirements and calibrate this exact case locally." :
                 "Review the study requirements before planning a separate qualification.", Scope(request),
-            request, current.Arch, [], exclusions);
+            request, current.Arch, [], exclusions, requiredSolver);
     }
 
-    private static Selection Rank(Workload request, string arch, List<RouteTiming> timings, Dictionary<string, string> exclusions)
+    private static Selection Rank(Workload request, string arch, List<RouteTiming> timings,
+        Dictionary<string, string> exclusions, string requiredSolver)
     {
         var ranked = timings.OrderBy(t => t.MedianSeconds).ThenBy(t => t.Route, StringComparer.Ordinal).ToArray();
         var fastest = ranked[0];
-        var native = timings.Single(t => t.Route == "foam-cpu");
+        bool su2 = requiredSolver == "su2";
+        var baseline = timings.Single(t => t.Route == (su2 ? "su2-cpu" : "foam-cpu"));
+        string baselineName = su2 ? "SU2 CPU" : "native CPU";
         const string calibrate = "Calibrate other eligible routes locally for a comparison.";
         const string repeat = "Repeat the full comparison under stable conditions.";
         const string next = "Check production eligibility separately before scheduling a run.";
         if (ranked.Length == 1)
-            return Decision("measured", native, "Native reference only. No comparative speedup.", calibrate);
+            return Decision("measured", baseline, su2 ? "SU2 CPU only. No comparative speedup." :
+                "Native reference only. No comparative speedup.", calibrate);
         if (ranked.Any(t => t.Spread > 0.10m))
-            return Decision("inconclusive", native, "A spread exceeds 10%. Retain native CPU.", repeat);
+            return Decision("inconclusive", baseline, $"A spread exceeds 10%. Retain {baselineName}.", repeat);
         if (Overlaps(ranked))
-            return Decision("inconclusive", native, "The fastest timing range overlaps another route. Retain native CPU.", repeat);
+            return Decision("inconclusive", baseline, $"The fastest timing range overlaps another route. Retain {baselineName}.", repeat);
 
         var cpus = ranked.Where(t => Route.All.Any(r => !r.IsGpu && r.Id == t.Route)).ToArray();
         var cpu = cpus[0];
         if (fastest == cpu)
             return Decision("measured", cpu, "The fastest CPU has a separate timing range.", next);
         decimal threshold = 1.20m * fastest.MedianSeconds;
-        if (native.MedianSeconds >= threshold && cpu.MedianSeconds >= threshold)
-            return Decision("measured", fastest, "GPU speedup meets 1.20x against native and the fastest CPU.", next);
+        if (baseline.MedianSeconds >= threshold && cpu.MedianSeconds >= threshold)
+            return Decision("measured", fastest, su2 ? "SU2 GPU speedup meets 1.20x against SU2 CPU." :
+                "GPU speedup meets 1.20x against native and the fastest CPU.", next);
         if (Overlaps(cpus))
-            return Decision("inconclusive", native, "GPU speedup is below 1.20x and CPU ranges overlap.", repeat);
+            return Decision("inconclusive", baseline, "GPU speedup is below 1.20x and CPU ranges overlap.", repeat);
         return Decision("measured", cpu, "GPU speedup is below 1.20x. Keep the fastest CPU.", next);
 
         Selection Decision(string status, RouteTiming recommended, string reason, string recovery) =>
-            new(status, recommended.Route, fastest.Route, reason, recovery, Scope(request), request, arch, ranked, exclusions);
+            new(status, recommended.Route, fastest.Route, reason, recovery, Scope(request), request, arch, ranked, exclusions, requiredSolver);
 
         static bool Overlaps(RouteTiming[] sorted) => sorted.Skip(1).Any(t => sorted[0].MaxSeconds >= t.MinSeconds);
     }
@@ -137,7 +155,7 @@ public static class SolverSelector
 
     private static string? Capability(Workload request, Route route, Machine current)
     {
-        if (request.Task == "assembly" && route.Id.StartsWith("su2-", StringComparison.Ordinal))
+        if (request.Task == "assembly" && route.Solver == "su2")
             return "Submerged assembly requires an OpenFOAM route.";
         if (request.Threads > current.Threads) return "Insufficient execution slots.";
         if (route.IsGpu && current.Gpu is null) return "No usable CUDA device.";

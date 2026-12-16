@@ -48,6 +48,32 @@ internal static class SolverTimeCliTests
                 foreach (string piece in new[] { "1.020 s", "1.000", "1.040", "5 samples", "warm-up", "WSL", "foam-gpu" })
                     Require(text.Contains(piece), "Text missing " + piece);
             });
+            await Check("SolverDefault_AnyMatchesOmission", async () =>
+            {
+                string[] explicitAny = [.. measured, "--solver", "any"];
+                var implicitResult = JsonNode.Parse((await Json(measured)).GetRawText())!.AsObject();
+                var explicitResult = JsonNode.Parse((await Json(explicitAny)).GetRawText())!.AsObject();
+                Require(implicitResult.Remove("selectionMs") && explicitResult.Remove("selectionMs") &&
+                    JsonNode.DeepEquals(implicitResult, explicitResult), "Default solver changed the JSON decision");
+                static IEnumerable<string> DecisionLines(string text) =>
+                    text.Split('\n').Where(line => !line.StartsWith("Selection took ", StringComparison.Ordinal));
+                Require(DecisionLines(await Invoke(measured, 0)).SequenceEqual(DecisionLines(await Invoke(explicitAny, 0))),
+                    "Default solver changed the text decision");
+            });
+            await Check("SolverConstraint_ValidatesFlagsAndFallback", async () =>
+            {
+                foreach (string[] invalid in new string[][] { ["--solver"], ["--solver", " "],
+                    ["--solver", "SU2"], ["--solver", "gpu"], ["--solver", "any", "--solver", "any"] })
+                {
+                    var refusal = await Json([.. request, .. invalid], 2);
+                    Require(refusal.GetProperty("code").GetString() == "SOLVER-TIME-REQUEST", "Wrong solver error");
+                }
+                var su2 = await Json([.. request, "--solver", "su2"]);
+                Require(su2.GetProperty("recommended").ValueKind == JsonValueKind.Null &&
+                    su2.GetProperty("comparedRoutes").GetArrayLength() == 0, "Wrong family fallback");
+                var foam = await Json([.. request, "--solver", "openfoam"]);
+                Require(foam.GetProperty("recommended").GetString() == "foam-cpu", "Missing CPU fallback");
+            });
             await Check("Stale_BuildNotTransferred", async () =>
             {
                 File.WriteAllText(machine, current.Replace(new string('a', 64), new string('b', 64)));
@@ -89,6 +115,18 @@ internal static class SolverTimeCliTests
                     string text = await Invoke(measured, 0);
                     Require(text.Contains("Recommended su2-cpu") && text.Contains("Fastest measured su2-gpu") &&
                         text.Contains(result.GetProperty("reason").GetString()!), "Threshold advice differs");
+                    string[] constrained = [.. measured, "--solver", "su2"];
+                    var su2 = await Json(constrained);
+                    string su2Text = await Invoke(constrained, 0);
+                    Require(su2.GetProperty("requiredSolver").GetString() == "su2" &&
+                        su2.GetProperty("comparedRoutes").EnumerateArray().Select(v => v.GetString()).SequenceEqual(["su2-gpu", "su2-cpu"]) &&
+                        su2.GetProperty("timings").GetArrayLength() == 2 && !su2Text.Contains("foam-cpu median") &&
+                        su2Text.Contains("Required solver su2") && su2Text.Contains("Compared routes su2-gpu, su2-cpu") &&
+                        su2Text.Contains(su2.GetProperty("nativeControl").GetString()!), "Control-only role or comparison differs");
+                    var foam = await Json([.. measured, "--solver", "openfoam"]);
+                    Require(foam.GetProperty("recommended").GetString() == "foam-cpu" &&
+                        foam.GetProperty("comparedRoutes").EnumerateArray().Single().GetString() == "foam-cpu" &&
+                        foam.GetProperty("nativeControl").ValueKind == JsonValueKind.Null, "OpenFOAM scope leaked another solver");
                 }
                 finally
                 {

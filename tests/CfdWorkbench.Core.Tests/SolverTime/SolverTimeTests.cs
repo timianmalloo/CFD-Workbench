@@ -11,6 +11,95 @@ internal static class SolverTimeTests
 
     internal static void Run()
     {
+        Check("SolverTime_RequiredSu2_SeparatesAgreementFromRanking", () =>
+        {
+            foreach (var (cpuMs, expected) in new[] { (1190, "su2-cpu"), (1200, "su2-gpu") })
+            {
+                var packet = Campaign(("foam-cpu", 500), ("su2-cpu", cpuMs), ("su2-gpu", 1000));
+                Equal("foam-cpu", Replay(packet).Recommended);
+                var result = Replay(packet, "su2");
+                Equal("su2", result.RequiredSolver);
+                Equal("measured", result.Status);
+                Equal("su2-gpu", result.Fastest);
+                Equal(expected, result.Recommended);
+                Equal("su2-gpu,su2-cpu", string.Join(",", result.ComparedRoutes));
+                Equal(true, result.NativeControl?.Contains("foam-cpu"));
+                Equal(false, result.Reason.Contains("native", StringComparison.OrdinalIgnoreCase));
+            }
+        });
+        Check("SolverTime_RequiredSu2_BlocksFailedOrStaleNativeAndPairedControls", () =>
+        {
+            foreach (string control in new[] { "foam-cpu", "su2-cpu" })
+            {
+                var packet = Campaign(("foam-cpu", 2000), ("su2-cpu", 1500), ("su2-gpu", 1000));
+                var current = packet["machine"]!.DeepClone();
+                current["builds"]![control] = new string('b', 64);
+                var stale = Choose(current, packet, solver: "su2");
+                Equal("uncalibrated", stale.Status);
+                Equal("su2-cpu", stale.Recommended);
+                Equal(null, stale.Fastest);
+                Equal(0, stale.Timings.Count);
+
+                int index = control == "foam-cpu" ? 0 : 1;
+                var attempt = packet["series"]![index]!["attempts"]![0]!;
+                attempt["status"] = "failed";
+                var failed = Replay(packet, "su2");
+                Equal(control == "foam-cpu" ? "uncalibrated" : "unavailable", failed.Status);
+                Equal(control == "foam-cpu" ? "su2-cpu" : null, failed.Recommended);
+                Equal(null, failed.Fastest);
+                Equal(false, failed.ComparedRoutes.Any());
+                Equal(true, failed.Exclusions.ContainsKey("su2-gpu"));
+            }
+        });
+        Check("SolverTime_RequiredSu2_AmbiguityRetainsSu2Cpu", () =>
+        {
+            var packet = Campaign(("foam-cpu", 500), ("su2-cpu", 1100), ("su2-gpu", 1000));
+            packet["series"]![2]!["attempts"]![5]!["wallMs"] = 1100;
+            var result = Replay(packet, "su2");
+            Equal("inconclusive", result.Status);
+            Equal("su2-cpu", result.Recommended);
+            Equal("su2-gpu", result.Fastest);
+            Equal(true, result.Reason.Contains("overlap"));
+            var noisy = Campaign(("foam-cpu", 500), ("su2-cpu", 1200), ("su2-gpu", 1000));
+            noisy["series"]![1]!["attempts"]![2]!["wallMs"] = 1321;
+            Equal("inconclusive", Replay(noisy, "su2").Status);
+            Equal("su2-cpu", Replay(noisy, "su2").Recommended);
+        });
+        Check("SolverTime_RequiredOpenFoam_UsesFastestOpenFoamCpuAndNative", () =>
+        {
+            foreach (var (native, paired, expected) in new[] { (1200, 1400, "foam-gpu"),
+                (1190, 1400, "foam-cpu"), (1450, 1190, "foam-petsc-cpu") })
+            {
+                var packet = Campaign(("foam-cpu", native), ("su2-cpu", 500), ("foam-petsc-cpu", paired), ("foam-gpu", 1000));
+                var result = Replay(packet, "openfoam");
+                Equal("su2-cpu", Replay(packet).Recommended);
+                Equal(expected, result.Recommended);
+                Equal("foam-gpu", result.Fastest);
+                Equal(3, result.Timings.Count);
+                Equal(false, result.ComparedRoutes.Contains("su2-cpu"));
+                Equal(null, result.NativeControl);
+            }
+        });
+        Check("SolverTime_RequiredSolver_NoWrongFamilyFallbackOrPhysics", () =>
+        {
+            var machine = Machine();
+            Equal("unavailable", Choose(machine, solver: "su2").Status);
+            Install(machine, "su2-cpu");
+            Equal("su2-cpu", Choose(machine, solver: "su2").Recommended);
+            var assembly = Choose(machine, request: Cylinder with { Task = "assembly" }, solver: "su2");
+            Equal("unavailable", assembly.Status);
+            Equal(true, assembly.Reason.Contains("OpenFOAM"));
+            machine["builds"]!.AsObject().Remove("foam-cpu");
+            Equal("unavailable", Choose(machine, solver: "openfoam").Status);
+            Refuses("SOLVER-TIME-REQUEST", () => Choose(machine, solver: "other"));
+        });
+        Check("SolverTime_RequiredSolver_ValidatesWholePacketBeforeFiltering", () =>
+        {
+            var packet = Campaign(("foam-cpu", 1200), ("su2-cpu", 800), ("foam-petsc-cpu", 1000));
+            Equal("su2-cpu", Replay(packet, "su2").Timings.Single().Route);
+            packet["series"]![2]!["attempts"]![5]!["round"] = 4;
+            Refuses("SOLVER-TIME-PROFILE", () => Replay(packet, "su2"));
+        });
         Check("SolverTime_ExactThresholds_DoNotRoundAcrossPolicyBoundary", () =>
         {
             // Exact 1.20x becomes less than 1.20 if milliseconds are converted to binary64 seconds first.
@@ -379,7 +468,7 @@ internal static class SolverTimeTests
         return packet;
     }
 
-    private static Selection Replay(JsonNode packet) => Choose(packet["machine"]!, packet);
+    private static Selection Replay(JsonNode packet, string solver = "any") => Choose(packet["machine"]!, packet, solver: solver);
 
     private static JsonNode Machine() => Example(1);
 
@@ -388,7 +477,7 @@ internal static class SolverTimeTests
 
     private static void Install(JsonNode machine, string route) => machine["builds"]![route] = new string('a', 64);
 
-    private static Selection Choose(JsonNode machine, JsonNode? profile = null, Workload? request = null) =>
+    private static Selection Choose(JsonNode machine, JsonNode? profile = null, Workload? request = null, string solver = "any") =>
         SolverSelector.Select(request ?? Cylinder, Encoding.UTF8.GetBytes(machine.ToJsonString()),
-            profile is null ? null : Encoding.UTF8.GetBytes(profile.ToJsonString()));
+            profile is null ? null : Encoding.UTF8.GetBytes(profile.ToJsonString()), solver);
 }
