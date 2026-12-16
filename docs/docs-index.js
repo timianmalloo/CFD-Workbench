@@ -23288,7 +23288,7 @@ window.DOCS_INDEX = {
       "phase": "CLI and solver end-to-end wave 1 (Rulings 338, 345), the console's live proofs",
       "reviewBy": "2027-03-15",
       "reviewSuggested": [],
-      "summary": "The Studio console's /solve confirm, run live on main 09dfa318 under the product runs root (%LOCALAPPDATA%\\CFD Workbench\\cfd-runs, which holds a space). One point at 18 knots and 3 degrees in salt water at 15 C passes the mesh gate with y+, is Converged, writes its flow sample and its result bundle, and the console prints its outcome. FR-112's fix holds on the product route.",
+      "summary": "The Studio console's /solve confirm, run live on main 09dfa318 under the product runs root (%LOCALAPPDATA%\\CFD Workbench\\cfd-runs, which holds a space). One point at 18 knots and 3 degrees in salt water at 15 C passes the mesh gate with y+, is Converged, writes its flow sample and its result bundle, and the console prints its outcome. Three points at 8, 18 and 25 knots on main 7b8f4d62 all do the same, and match the command line's earlier runs to parallel round-off. FR-112's fix holds on the product route.",
       "tags": [
         "openfoam",
         "3d-wing",
@@ -23308,7 +23308,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b6b72be90b04b619d84d119e11e82ffbba8e2fe0ef36b29d9ac1dca3f5a98fc0"
+      "sourceSha256": "25d933f383af441e1cdd3bd6ff8435ed98a32d297b2867b79972c027ae69c517"
     },
     {
       "id": "proof-stx-red-first",
@@ -30776,5 +30776,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "da3e8724919d3f791f54907262306d37bcb6d45dad950cbec597e6342ae1e628"
+  "graphSha256": "ba1611121676809f8d4fe6f47638511f34fba4f99359619808939b00bde8b064"
 };

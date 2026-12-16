@@ -1,22 +1,28 @@
-"""A console run's record (from the saved project) and, for a co-load window, its iterations and whether the residual and force
-histories show a disturbance there. Usage: record.py <project.cfdw.json> <case-dir> <window start> <window end>, times as
-2026-12-16T00:08:47 in the solver's local time (log.mpirun's header). Compares the largest second difference of each history
-(log10 for residuals) inside the window with the 25 iterations before it and the 25 after it: a spike or step would exceed both."""
+"""The console runs' records (from the saved project) and, for a co-load window, a run's iterations and whether the residual and
+force histories show a disturbance there.
+Usage: record.py <project.cfdw.json>                                       every run's record
+       record.py <project.cfdw.json> <case-dir> <window start> <window end> the last run's record and the window check
+Times are as 2026-12-16T00:08:47 in the solver's local time (log.mpirun's header). The check compares the largest second difference
+of each history (log10 for residuals) inside the window with the 25 iterations before it and the 25 after it: a spike or step would
+exceed both."""
 import json
 import re
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-project, case = Path(sys.argv[1]), Path(sys.argv[2])
-r = json.loads(project.read_text())["cfd"]["runs"][-1]
-g, s, res = r["meshGate"], r["residualSummary"], r["resources"]
-print("run", r["runId"], "state", r["events"][-1]["state"], "gate", g["passed"], "p95", g["yPlusP95"], "max", g["yPlusMax"],
-      "nonOrtho", g["maxNonOrthogonalityDeg"], "skew", g["maxInternalSkewness"], "failures", g["failures"])
-print("cells", res["cells"], "ranks", res["ranks"], "wallMs", res["wallMs"], "cl", s["clWindowMean"], "cd", s["cdWindowMean"],
-      "drift", s.get("clDriftToCome"), s.get("cdDriftToCome"), "limit", s["ranToIterationLimit"])
-w = r.get("water") or {}
-print("water", w.get("temperatureC"), w.get("salinityGPerKg"), w.get("nu"))
+project = Path(sys.argv[1])
+runs = json.loads(project.read_text())["cfd"]["runs"]
+for r in runs if len(sys.argv) == 2 else runs[-1:]:
+    g, s, res, w = r["meshGate"], r["residualSummary"], r["resources"], r.get("water") or {}
+    print("run", r["runId"], "key", r["runKey"][:8], "state", r["events"][-1]["state"], "gate", g["passed"], "p95", g["yPlusP95"],
+          "max", g["yPlusMax"], "nonOrtho", g["maxNonOrthogonalityDeg"], "skew", g["maxInternalSkewness"], "failures", g["failures"])
+    print("  cells", res["cells"], "ranks", res["ranks"], "wallMs", res["wallMs"], "cl", s["clWindowMean"], "cd", s["cdWindowMean"],
+          "drift", s.get("clDriftToCome"), s.get("cdDriftToCome"), "limit", s["ranToIterationLimit"])
+    print("  water", w.get("temperatureC"), w.get("salinityGPerKg"), w.get("nu"))
+if len(sys.argv) == 2:
+    sys.exit(0)
+case = Path(sys.argv[2])
 
 log = (case / "log.mpirun").read_text(errors="replace")
 m = re.search(r"^Date\s*:\s*(.+)$\s*^Time\s*:\s*(\S+)", log, re.M)

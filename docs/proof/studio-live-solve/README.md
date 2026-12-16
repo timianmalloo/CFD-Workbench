@@ -13,7 +13,8 @@ review-by: "2027-03-15"
 summary: >-
   The Studio console's /solve confirm, run live on main 09dfa318 under the product runs root (%LOCALAPPDATA%\CFD Workbench\cfd-runs,
   which holds a space). One point at 18 knots and 3 degrees in salt water at 15 C passes the mesh gate with y+, is Converged, writes
-  its flow sample and its result bundle, and the console prints its outcome. FR-112's fix holds on the product route.
+  its flow sample and its result bundle, and the console prints its outcome. Three points at 8, 18 and 25 knots on main 7b8f4d62 all
+  do the same, and match the command line's earlier runs to parallel round-off. FR-112's fix holds on the product route.
 ---
 
 # Studio console /solve on the product runs root
@@ -65,6 +66,33 @@ residual, the largest second difference inside the window is smaller than in the
 step. The values are still settling from the start, so the second differences shrink through the window. Read by
 `record.py` (below). The numbers of a solve do not depend on how fast it runs, so co-load can change only its time (Inferred:
 the other track used its own case folder).
+
+## Step 2: three points, 8, 18 and 25 knots (console path, main 7b8f4d62)
+
+`studio cmd example --exec "/solve confirm --points 8kn@3deg,18kn@3deg,25kn@3deg" --json`, under the product runs root, 03:04 to
+08:55 PST on 2026-12-16. This is the **console path**: no check drives a 3-point solve in the Studio window without a person (the
+window's live check runs one point, in a folder of its own). The console printed "Solve ended: 3 of 3 points converged." with the
+assumed line "Assumed because it was not stated: salt water at 15 C; depth unknown." and no retention note.
+
+| | 8 kn, 3 deg | 18 kn, 3 deg | 25 kn, 3 deg | Limit |
+|---|---|---|---|---|
+| Run | cf4c9761 | babe565d | 0f74dbe2 | |
+| Mesh gate | passed | passed | passed | |
+| y+ p95, max | 0.319, 0.788 | 0.666, 1.357 | 0.903, 1.675 | 1, 2 |
+| Label | Converged: residuals <= 4.5e-06 · outputs complete · grid uncertainty not quantified (single mesh) | Converged: residuals <= 3.9e-06 · … | Converged: residuals <= 3.6e-06 · … | |
+| Stop iteration | 934 | 901 | 905 | 2000 |
+| Cl, Cd (window means) | 0.189500, 0.0143295 | 0.191803, 0.0128789 | 0.192582, 0.0123689 | |
+| Flow sample | `near_U.xy`, `tip_U.xy` | same | same | |
+| Bundle | 665 487 bytes | 669 462 bytes | 671 249 bytes | |
+| Time, mesh to bundle | 2 h 23 min | 1 h 42 min | 1 h 46 min | |
+
+5 h 52 min in all; upper values, since other tracks ran their harnesses beside the solves. Each point's water is salt at 15 C,
+nu 1.1892e-6, from its record. Read by `record.py <project.cfdw.json>`.
+
+**The same numbers by every route.** The 18-knot point repeats step 1 (run 124e7361, main 09dfa318) to 3.9e-7 in Cl and 1.4e-8
+in Cd, with the same y+. The 25-knot and 8-knot points repeat FR-077's command-line runs e79d04ea and 3e03fdde (code baedd6b8) to
+3e-6 in Cl and 2e-7 in Cd (FR-077's table gives six figures), with the same y+ to three figures. So the console, the command line and three builds of main give one
+answer for this case: parallel round-off and the stop point only.
 
 ## How to repeat it
 
