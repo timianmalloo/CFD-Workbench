@@ -25,14 +25,25 @@ public sealed class SolverSetupService
         string? storeDirectory = null,
         IHostSurveyProbe? surveyProbe = null,
         IRunOnceStore? runOnceStore = null,
-        IProcessRunner? processRunner = null)
+        IProcessRunner? processRunner = null,
+        ISetupActions? setupActions = null,
+        SetupExecutorOptions? executorOptions = null)
     {
         RouteCatalogue.VerifyManifest();
         store = new SetupFactStore(storeDirectory);
         this.surveyProbe = surveyProbe ?? CreateDefaultSurveyProbe();
         this.runOnceStore = runOnceStore ?? new InMemoryRunOnceStore();
         launcher = new SolverLauncher(store.DirectoryPath, processRunner);
+        // Real actions on this computer only for the product's own service: one built with a store, a probe or a runner of its
+        // own (every check) acts only through the actions it is given, so a forgotten stub can never download, import or elevate.
+        bool productService = storeDirectory is null && surveyProbe is null && processRunner is null;
+        var options = executorOptions ?? SetupExecutorOptions.Product();
+        ISetupActions? actions = setupActions ?? (productService && OperatingSystem.IsWindows() ? new WindowsSetupActions(options) : null);
+        Executor = actions is null ? null : new SetupExecutor(store, actions, options);
     }
+
+    /// <summary>The step executor the window drives (Ruling 340); null for a service given no actions (it records consent only).</summary>
+    public SetupExecutor? Executor { get; }
 
     public SetupFactStore Store => store;
     public SolverLauncher Launcher => launcher;

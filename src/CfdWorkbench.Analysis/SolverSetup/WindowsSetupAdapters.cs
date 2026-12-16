@@ -220,10 +220,7 @@ public static class WindowsSetupAdapters
             Executable: "wsl.exe",
             Arguments: ["--import", distroName, destinationFolder, wslImagePath, "--version", "2"],
             WorkingDirectory: Path.GetDirectoryName(Path.GetFullPath(destinationFolder))!,
-            Environment: SolverLauncherPolicy.BuildCleanEnvironment(
-                Path.GetDirectoryName(Path.GetFullPath(destinationFolder))!,
-                @"C:\Windows\System32;C:\Windows",
-                windowsSystemRoot: SolverLauncher.ResolveWindowsSystemRoot()),
+            Environment: WslEnvironment(Path.GetDirectoryName(Path.GetFullPath(destinationFolder))!),
             Timeout: TimeSpan.FromMinutes(10),
             KillGracePeriod: TimeSpan.FromSeconds(2));
 
@@ -234,6 +231,136 @@ public static class WindowsSetupAdapters
 
         string cause = ClassifyWindowsFailure("wsl.base.import", res.ExitCode, excerpt);
         return new AdapterStepResult(false, cause, "WSL import failed.", ExitCode: res.ExitCode, OutputExcerpt: excerpt);
+    }
+
+    /// <summary>
+    /// The clean environment for a <c>wsl.exe</c> call: the launcher's allowlist plus <c>WSL_UTF8=1</c>, so WSL's own messages (an
+    /// import error's 0x8... code) arrive as UTF-8 and the failure classifier can read them.
+    /// </summary>
+    private static Dictionary<string, string> WslEnvironment(string workingDirectory)
+    {
+        var env = new Dictionary<string, string>(
+            SolverLauncherPolicy.BuildCleanEnvironment(workingDirectory, @"C:\Windows\System32;C:\Windows",
+                windowsSystemRoot: SolverLauncher.ResolveWindowsSystemRoot()),
+            StringComparer.Ordinal)
+        {
+            ["WSL_UTF8"] = "1"
+        };
+        return env;
+    }
+
+    /// <summary>
+    /// Runs one typed command as root inside <paramref name="distroName"/>: <c>wsl.exe -d &lt;distro&gt; -u root -e &lt;argv&gt;</c>.
+    /// argv only (M3): no shell, no <c>-c</c>, no text split into words (Ruling 340). The caller reads the raw result.
+    /// </summary>
+    public static Task<ProcessRunResult> RunWslAsRootAsync(
+        string distroName,
+        IReadOnlyList<string> argv,
+        string workingDirectory,
+        TimeSpan timeout,
+        IProcessRunner runner,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(distroName);
+        ArgumentNullException.ThrowIfNull(argv);
+        if (argv.Count == 0 || !argv[0].StartsWith('/'))
+            throw new Core.ContractError("SETUP-LAUNCHER-ARG", "A command inside the distro starts with an absolute program path.");
+        var args = new List<string> { "-d", distroName, "-u", "root", "-e" };
+        args.AddRange(argv);
+        return runner.RunAsync(new ProcessRunRequest("wsl.exe", args, workingDirectory, WslEnvironment(workingDirectory), timeout,
+            TimeSpan.FromSeconds(2)), cancellationToken);
+    }
+
+    /// <summary>Unregisters one WSL distro by name (<c>wsl.exe --unregister</c>). Only the setup executor calls it, for a distro setup made.</summary>
+    public static async Task<AdapterStepResult> UnregisterWslDistroAsync(
+        string distroName, string workingDirectory, IProcessRunner runner, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(distroName);
+        var res = await runner.RunAsync(new ProcessRunRequest("wsl.exe", ["--unregister", distroName], workingDirectory,
+            WslEnvironment(workingDirectory), TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(2)), cancellationToken);
+        string excerpt = SetupReportBuilder.Redact(res.StandardOutput + "\n" + res.StandardError);
+        return res.ExitCode == 0
+            ? new AdapterStepResult(true, null, "Distro unregistered.", ExitCode: 0, OutputExcerpt: excerpt)
+            : new AdapterStepResult(false, "unknown", "WSL could not unregister the distro.", ExitCode: res.ExitCode, OutputExcerpt: excerpt);
+    }
+
+    /// <summary>
+    /// Fetches a small file over HTTPS only (the package source's signing key): a redirect to plain HTTP is refused by the client, and
+    /// anything above <paramref name="maxBytes"/> is refused. The caller checks the content (the key's fingerprint).
+    /// </summary>
+    public static async Task<(AdapterStepResult Result, byte[]? Bytes)> FetchHttpsAsync(
+        Uri url, long maxBytes, CancellationToken cancellationToken, HttpClient? httpClient = null)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        if (url.Scheme != Uri.UriSchemeHttps)
+            throw new Core.ContractError("SETUP-NOT-HTTPS", $"Setup downloads over HTTPS only: {url}");
+        bool ownsClient = httpClient is null;
+        var client = httpClient ?? new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
+        try
+        {
+            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                return (new AdapterStepResult(false, "net.offline", $"Server returned HTTP {(int)response.StatusCode}."), null);
+            if (response.RequestMessage?.RequestUri is { } final && final.Scheme != Uri.UriSchemeHttps)
+                return (new AdapterStepResult(false, "net.proxy-tls", "The download was redirected away from HTTPS."), null);
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var buffer = new MemoryStream();
+            byte[] chunk = new byte[16384];
+            int read;
+            while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
+            {
+                buffer.Write(chunk, 0, read);
+                if (buffer.Length > maxBytes)
+                    return (new AdapterStepResult(false, "download.hash-mismatch", "The file was larger than expected and was not used."), null);
+            }
+            byte[] bytes = buffer.ToArray();
+            return (new AdapterStepResult(true, null, "Fetched.", BytesDownloaded: bytes.Length), bytes);
+        }
+        catch (HttpRequestException ex) when (ex.InnerException is AuthenticationException)
+        {
+            return (new AdapterStepResult(false, "net.proxy-tls", "A network filter or untrusted certificate blocked the download."), null);
+        }
+        catch (HttpRequestException)
+        {
+            return (new AdapterStepResult(false, "net.offline", "Network connection failed during download."), null);
+        }
+        finally
+        {
+            if (ownsClient) client.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// wsl.enable, the one elevated step (Ruling 340): Windows' administrator prompt runs <c>wsl.exe --install --no-distribution</c>
+    /// with the fixed arguments of <see cref="SetupCommands.WslEnableArguments"/>. Choosing No returns <c>win.uac-declined</c>.
+    /// assume: the elevated wsl.exe's exit code is readable through ShellExecuteEx's process handle, and 0 means WSL is turned on
+    /// pending a restart; confirm on a computer without WSL (not possible on this laptop, where WSL is on). If false, a failed
+    /// install reads as success and the restart step finds WSL still off, so the next run asks again.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    public static async Task<AdapterStepResult> RunElevatedWslEnableAsync(CancellationToken cancellationToken)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("wsl.exe")
+        {
+            UseShellExecute = true,
+            Verb = "runas",
+            Arguments = string.Join(' ', SetupCommands.WslEnableArguments)
+        };
+        try
+        {
+            using var process = System.Diagnostics.Process.Start(psi);
+            if (process is null)
+                return new AdapterStepResult(false, "unknown", "Windows did not start the WSL install.");
+            await process.WaitForExitAsync(cancellationToken);
+            return process.ExitCode == 0
+                ? new AdapterStepResult(true, null, "WSL turned on; Windows needs a restart.", ExitCode: 0)
+                : new AdapterStepResult(false, ClassifyWindowsFailure("wsl.enable", process.ExitCode, ""), "The WSL install did not finish.",
+                    ExitCode: process.ExitCode);
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            return new AdapterStepResult(false, "win.uac-declined", "You chose No. Nothing changed.", ExitCode: 1223);
+        }
     }
 
     /// <summary>Unpacks SU2 zip safely (preventing Zip-Slip) and checks that SU2_CFD.exe exists and was not quarantined.</summary>
