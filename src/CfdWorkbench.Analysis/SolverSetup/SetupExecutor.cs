@@ -107,7 +107,7 @@ public sealed record SetupRunResult(
 /// A distro's OpenFOAM packages against the pins, read only (Ruling 346 D4): the installed versions, and the signed index's
 /// Architecture and SHA-256 for openfoam2512 and openfoam2512-common.
 /// </summary>
-public sealed record PackageCheck(string Distro, bool Installed, string? IndexArch, string? IndexSha256, bool MainMatchesPin, bool CommonMatchesPin)
+internal sealed record PackageCheck(string Distro, bool Installed, string? IndexArch, string? IndexSha256, bool MainMatchesPin, bool CommonMatchesPin)
 {
     public bool Matches => Installed && MainMatchesPin && CommonMatchesPin;
 }
@@ -145,9 +145,10 @@ public sealed class SetupExecutor
 
     /// <summary>
     /// Ruling 346 D4: reads a distro's packages against this processor's pins and changes nothing, in the distro or in the store.
-    /// Three read-only commands run as root: dpkg-query and apt-cache show for each package.
+    /// Three read-only commands run as root: dpkg-query and apt-cache show for each package. Internal: the live proof and the stub
+    /// check call it; the run itself checks a hand-installed distro read-only in of.install.
     /// </summary>
-    public async Task<PackageCheck> CheckPackagesAsync(string distro, SetupArch arch, CancellationToken cancellationToken = default)
+    internal async Task<PackageCheck> CheckPackagesAsync(string distro, SetupArch arch, CancellationToken cancellationToken = default)
     {
         var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
         var debPin = RouteCatalogue.PinsFor(route, arch).Single(p => p.FileName.EndsWith(".deb", StringComparison.Ordinal));

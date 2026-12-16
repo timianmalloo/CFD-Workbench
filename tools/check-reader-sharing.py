@@ -73,10 +73,33 @@ PS_ASSIGN = re.compile(r"^\s*(\$[\w:]+)\s*=(.*)$")
 PS_VAR = re.compile(r"\$[\w:]+")
 PS_MARKER = re.compile(r"#\s*reader-share:\s*reviewed\s+\S+", re.IGNORECASE)
 # C# (T9, coordinator grant 2026-12-16): `// reader-share: reviewed Ruling <n>` on the hit's line or the line before, where
-# Ruling <n> is a heading in docs/notes/rulings.md. One line carries it: SetupExecutor.HoldAgainstWrites (Ruling 340), which
+# Ruling <n> is a heading in docs/notes/rulings.md and (file, n) is in CS_MARKER_ALLOWED. One line carries it: SetupExecutor.HoldAgainstWrites (Ruling 340), which
 # refuses writes and deletes to the checked WSL image through the import on purpose.
 CS_MARKER = re.compile(r"//\s*reader-share:\s*reviewed\s+Ruling\s+(\d+)\b")
 RULING_HEADING = re.compile(r"^#+\s*Ruling\s+(\d+)\b", re.MULTILINE)
+# The reviewed (file, ruling) pairs, each allowed exactly one marker. A marker elsewhere, or a second one, fails until reviewed.
+CS_MARKER_ALLOWED = {("src/CfdWorkbench.Analysis/SolverSetup/SetupExecutor.cs", 340)}
+
+
+def cs_marker_failures(markers: dict[str, list[tuple[int, int]]],
+                       allowed: set[tuple[str, int]] | None = None) -> list[tuple[str, int, str]]:
+    """Markers (file -> [(line, ruling)]) outside the allowlist, or more than one for an allowed pair."""
+    allowed = CS_MARKER_ALLOWED if allowed is None else allowed
+    failures = []
+    for rel, found in markers.items():
+        for number, ruling in found:
+            if (rel, ruling) not in allowed:
+                failures.append((rel, number, f"marker: Ruling {ruling} is not a reviewed (file, ruling) pair"))
+        for ruling in {r for _, r in found}:
+            lines = [n for n, r in found if r == ruling]
+            if (rel, ruling) in allowed and len(lines) > 1:
+                failures.append((rel, lines[1], f"marker: {len(lines)} markers for Ruling {ruling}; one is reviewed"))
+    return failures
+
+
+def cs_markers(text: str) -> list[tuple[int, int]]:
+    """(1-based line, ruling) of every C# marker in the text."""
+    return [(i + 1, int(m.group(1))) for i, line in enumerate(text.splitlines()) if (m := CS_MARKER.search(line))]
 
 
 def known_rulings(root: Path) -> set[int]:
@@ -87,10 +110,10 @@ def known_rulings(root: Path) -> set[int]:
     return {int(n) for n in RULING_HEADING.findall(path.read_text(encoding="utf-8", errors="replace"))}
 
 
-def _cs_marked(lines: list[str], i: int, rulings: set[int]) -> bool:
+def _cs_marked(lines: list[str], i: int, rulings: set[int], rel: str, allowed: set[tuple[str, int]]) -> bool:
     for line in (lines[i], lines[i - 1] if i > 0 else ""):
         m = CS_MARKER.search(line)
-        if m and int(m.group(1)) in rulings:
+        if m and int(m.group(1)) in rulings and (rel, int(m.group(1))) in allowed:
             return True
     return False
 
@@ -104,10 +127,12 @@ def _statement(lines: list[str], i: int) -> str:
     return " ".join(chunk)
 
 
-def scan_text(text: str, rulings: set[int] | None = None) -> list[tuple[int, str]]:
+def scan_text(text: str, rulings: set[int] | None = None, rel: str = "",
+              allowed: set[tuple[str, int]] | None = None) -> list[tuple[int, str]]:
     """Return (1-based line, source line) for each offending line not marked with a known ruling."""
     lines = text.splitlines()
     rulings = rulings or set()
+    allowed = CS_MARKER_ALLOWED if allowed is None else allowed
     hits = []
     for i, line in enumerate(lines):
         if line.lstrip().startswith("//"):
@@ -119,7 +144,7 @@ def scan_text(text: str, rulings: set[int] | None = None) -> list[tuple[int, str
             stmt = _statement(lines, i)
             if WRITE_MODE.search(stmt) and not READ_ACCESS.search(stmt):
                 continue
-            if _cs_marked(lines, i, rulings):
+            if _cs_marked(lines, i, rulings, rel, allowed):
                 continue
             hits.append((i + 1, line.strip()))
     return hits
@@ -170,13 +195,20 @@ def ps_split(found: dict[str, list[tuple[int, str]]], pinned: set[tuple[str, str
 
 def scan_tree(root: Path) -> dict[str, list[tuple[int, str]]]:
     found = {}
+    markers = {}
     rulings = known_rulings(root)
     for path in sorted((root / "src").rglob("*.cs")):
         if any(part in ("bin", "obj") for part in path.parts):
             continue
-        hits = scan_text(path.read_text(encoding="utf-8", errors="replace"), rulings)
+        rel = path.relative_to(root).as_posix()
+        text = path.read_text(encoding="utf-8", errors="replace")
+        hits = scan_text(text, rulings, rel)
         if hits:
-            found[path.relative_to(root).as_posix()] = hits
+            found[rel] = hits
+        if marks := cs_markers(text):
+            markers[rel] = marks
+    for rel, number, why in cs_marker_failures(markers):
+        found.setdefault(rel, []).append((number, why))
     return found
 
 
@@ -240,6 +272,7 @@ def self_test() -> int:
             print(f"SELF-TEST FAIL: PowerShell clean text flagged: {label}: {scan_ps_text(text)}")
             bad += 1
     hold = "using var held = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.Read);"
+    held_in = "src/CfdWorkbench.Analysis/SolverSetup/SetupExecutor.cs"
     marked = {
         "cs-unmarked-offender-fails": (hold, True),
         "cs-marked-same-line-passes": (hold + " // reader-share: reviewed Ruling 340", False),
@@ -250,8 +283,22 @@ def self_test() -> int:
         "cs-marker-two-lines-up-fails": ("// reader-share: reviewed Ruling 340\nvar x = 1;\n" + hold, True),
     }
     for label, (text, want_hit) in marked.items():
-        if bool(scan_text(text, rulings={340})) != want_hit:
-            print(f"SELF-TEST FAIL: C# marker: {label}: {scan_text(text, rulings={340})}")
+        if bool(scan_text(text, rulings={340}, rel=held_in)) != want_hit:
+            print(f"SELF-TEST FAIL: C# marker: {label}: {scan_text(text, rulings={340}, rel=held_in)}")
+            bad += 1
+    marked_text = hold + " // reader-share: reviewed Ruling 340"
+    if not scan_text(marked_text, rulings={340}, rel="src/Other.cs"):
+        print("SELF-TEST FAIL: C# marker: cs-marker-in-a-file-not-allowed-fails: it passed")
+        bad += 1
+    allowlist_cases = {
+        "cs-one-marker-in-the-allowed-file-passes": ({held_in: [(916, 340)]}, False),
+        "cs-second-marker-in-the-allowed-file-fails": ({held_in: [(916, 340), (950, 340)]}, True),
+        "cs-marker-in-another-file-fails": ({held_in: [(916, 340)], "src/Other.cs": [(3, 340)]}, True),
+        "cs-allowed-file-other-ruling-fails": ({held_in: [(916, 229)]}, True),
+    }
+    for label, (markers, want_fail) in allowlist_cases.items():
+        if bool(cs_marker_failures(markers)) != want_fail:
+            print(f"SELF-TEST FAIL: C# marker allowlist: {label}: {cs_marker_failures(markers)}")
             bad += 1
     for label, text in offenders.items():
         if not scan_text(text):
