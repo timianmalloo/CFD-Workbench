@@ -267,6 +267,41 @@ The tip faces under ten layers are not located by this measure. The lens's cap-s
 
 B is drafted against these four places and goes to the lens before any code.
 
+### Option B, draft for the CFD lens (not coded)
+
+**Result first.** Two changes, each gated on a requested cell under 1.25 um, so no existing mesh moves (the node pins and the
+lens's condition 4, an exact pin of the derived settings, prove it). Every effect on the limits below is Inferred until a probe
+measures it.
+
+**B1. Beyond the tip, keep the thin cell's station series.** The first step past the cap and the station sets that follow are
+built from the thin cell's first layer (2.5 um at R = 1, divided by R), not from h1. This targets places 3 and 4 and the tip-layer
+loss: the cap steps, the LE-corner and TE cells at the cap, and the cap seam ratio against `CoarsenAbove`, which then returns to
+the thin mesh's value, under 960.
+- The wing's own wall cells and the core lines keep h1. The core lines must meet the C-grid's first wall cell at the tip edge.
+- **Cost on y+.** The cap's first cell stays at the thin cell's height, about 2.5 um, against 2.2 um at h3 (14 % taller). The cap
+  is about 1 % of the wing's area, so p95 does not move. The cap's y+ does. At 1.25 um in def899b6 the rest of the cap read 1.663
+  and the corner region 1.884. At the target X these grow to about 1.74 and 1.97 at 3 deg (Inferred; max is +/- 5 %).
+- **The open point for the lens.** Is the corner-region max on the cap or on the wing's last strips? `y-plus.py` reports the
+  corner as one region. If the cap carries it, B1 needs the cap's corner thinning (today 0.6 of the step, `TipCornerLayerFraction`)
+  set from h3 rather than from the step. Measuring that split needs one solved run, or a per-face read of def899b6's saved y+.
+  The run folder has its y+ sample; I can read it offline.
+
+**B2. A shorter far step past the tip.** For place 1 (the far core behind the TE), the far beyond-tip step is multiplied by
+another h / 1.25 um below 1.25 um. That is 0.88 at 1.10 um, so the aspect ratio goes from about 1063 to about 935 if it scales
+with the step (Inferred). Cost: a few more far stations.
+- Place 2 (the core's nose pole, the tapered wing's skewness 4.04 to 4.14) is far past the tip, where the steps are at or near
+  the far maximum. B2's shorter step should lower it (Inferred: a smaller step moves the pole fan less between stations).
+- If the probe shows otherwise, the fallback for place 2 is to hold the core cell count M at its 1.25 um value past the cap. The
+  pole's skewness rose with M (17 and 18 against the thin mesh's count). This trades against the layer coverage that
+  `CoreCellsFor` protects, so it would come back to the lens.
+
+**Proof plan for B (all mesh only, one window, about 2 minutes).**
+1. The exact pin of derived settings at 1.4 and 1.25 um for every pinned wing (lens condition 4), seen red under an ungated B.
+2. The 8 node pins stay green.
+3. The 4-mesh probe at 1.15 and 1.10 um with positions.
+4. If both wings pass at 1.10 um, h3 = 1.10, and its two meshes are pinned (lens condition 3). Otherwise 1.15, then the fallback
+   target.
+
 ## Not claimed
 
 - No grid study for the new cell. The proof note says so.
