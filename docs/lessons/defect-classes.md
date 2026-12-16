@@ -4174,3 +4174,28 @@ Six classes from the W1 survey and track reports (T1, T2a, T3, T4). Each names i
 - **Recurrence of the 2026-12-14 assumption "the group passes, so the suite will".** T4 ran its own suite flags; the whole harness's
   SelfLaunch scan stopped its join on a raw temp path (join repair 9d769dfb). **Control:** every later brief runs the parent harness's
   scans once (`CFD_TEST_ONLY=<check> ... --harness`) before it reports.
+
+## 2026-12-15 round - the CLI and solver end-to-end wave, W1-b tracks and joins (Rulings 338, 339)
+
+Five classes from the T1b, T2b, T3b and T4b reports, the S1 spec grounding, and the joins. Each names its control; a class without one is marked open.
+
+- **VACUOUS-AFTER-DEFAULT-FLIP - a check that asserts a flag equals its default stops failing once the default changes.** The
+  guided-sidebar check read the bending limit's default, which T3 turned on, so it could no longer fail (FR-096). **Control:** the
+  check asserts the direction away from the default (`GuidedSidebarDesktopTests.cs:48`, seen red with the seed line removed).
+  **Sweep (T3b):** no other check reads `OptIncludeRootBendingProxy`. Open: no automated scan for default-equality assertions.
+- **GUARD-WITHOUT-LIFT - a guard that encodes a ruling's temporary condition does not say what lifts it.** T4's Desktop guard forbade
+  "Solve again to see them." while no step sampled the velocity; T4b had to find and invert it when the step landed. **Control:** the
+  inverted guard now cites the sampling step that lifts it. Open: a rule that a temporary guard names its lifting condition.
+- **SURFACE-ONLY-FLAG - a flag one surface needs goes into a shared command grammar.** T2b's first design put `--water` in the shared
+  slash-command AST, which made the window either honour it or ignore it silently. **Control:** console-only flags are parsed out
+  in the console, and the window refuses them by name (`Studio_SolveConsoleFlags_RefusedByNameInTheWindowsParser_PointToTheWords`).
+- **ONE-NAME-TWICE - one name defined twice.** The guided setup imports `cfdw-openfoam2512`; runs look for
+  `cfdw-openfoam2512-arm64`. Each half had its own tests, so both passed and the product could not reach a solver (FR-104, Ruling
+  339). A sibling: `GoalFeasibility.cs` kept its own Re envelope beside the polar source's (Ruling 338 10a, fixed by T3b).
+  **Control:** one definition, and a check that setup and runs agree on the name (track T6); the sweep covers every literal copy in
+  src, tests, tools, cases and CI.
+- **JOIN-RANGE-FROM-HEAD - a join decides from HEAD what belongs to the whole join range.** `join_ring_decide` reads `HEAD^2`; a
+  repair commit after a docs-only merge made it read "not a merge", and the docs-only join ran the full suite beside a solve, which
+  then failed on load (FR-103). **Control:** open (FR-103); until then the coordinator folds a docs repair into the merge commit.
+- **Recurrence: UNCALLED-WRITER.** T1b found `RunWorkspaceView` and the guided CFD check dropping `RetentionNote` after Studio showed
+  it; Ruling 338 had all three surfaces state it (T1b, e35a932f). The control stays open (no call-site check).
