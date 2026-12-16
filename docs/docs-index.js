@@ -22506,6 +22506,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "bc5ed372df03ce01695e7fe6b24179059a2634b2260d69972b5c2c13fc80baa1"
     },
     {
+      "id": "proof-setup-executor",
+      "path": "docs/proof/setup-executor/README.md",
+      "title": "The guided setup runs its steps: one executor below the window and the console",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t9-setup-executor",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Ruling 340 (FR-113): one setup executor, with no UI, runs the catalogue's typed steps through the setup adapters; the window's primary button and `solver-setup run` both drive it. Stub checks cover success, resume after a stop at each step, cleanup of only what a run made, a taken name, low disk and WSL 2 not enabled. Not verified on x64 or on a computer without WSL.",
+      "tags": [
+        "wsl",
+        "arm64",
+        "openfoam",
+        "solver-setup",
+        "executor"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-distro-name",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "5c727e5035e5fdd0e1f6b4611b4852f6a9173e931a412ef33167dcb85bf1e365"
+    },
+    {
       "id": "proof-setup-refusals",
       "path": "docs/proof/setup-refusals/README.md",
       "title": "Setup refusals: a speed too fast for the mesh in the stated water, and a runs folder OpenFOAM cannot name",
@@ -31086,5 +31117,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "04ead3fcf22f2e7860db127fadfae645c82f438d5145eeaae66e2b95dc310728"
+  "graphSha256": "cbb1de541794a0f15b59742a920f9d163455f9a6a77850f028dceace886bd49e"
 };

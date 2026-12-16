@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T10:34:28Z",
+  "generated": "2026-12-16T11:03:05Z",
   "audit": [
     {
       "actor": null,
@@ -52837,12 +52837,61 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01M9Z6NWR8HQ9TWF1PA4835EJ5",
-      "shortname": "join-e2e-t8-setup-refusals",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2026-12-16T10:34:27Z",
-      "session": "claude-e2e-coordinator",
+      "done_when": "Checks red first and green; ruled cases from the table; live non-ASCII start; full suite green at the join",
+      "duration_seconds": 877.0,
+      "fan_out": 0,
+      "goal": "A run the mesh cannot pass, or a folder OpenFOAM cannot name, is refused before anything is staged on every surface",
+      "id": "al-01M9Z6NWR8HQ9TWF1PA4835EJ5",
+      "kind": "skill",
+      "outcome": "success",
       "prompt": "the join of e2e/t8-setup-refusals into main",
+      "session": "claude-e2e-coordinator",
+      "shortname": "join-e2e-t8-setup-refusals",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-16T10:19:50Z",
       "summary": "T8: one speed-over-viscosity limit (1.29909e7 per m) refused at Studio setup and confirm, the Run area and cfd-run run; cfd-run --beyond-checked-limit override labelled; runs folder with a quote or non-space white space refused by name from OpenFOAM fileName::valid; non-ASCII admitted (live Zoë start); RealSolverGuard in the Analysis and Cli harnesses recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2026-12-16T10:03:12Z",
+      "done_when": "Stub checks seen red then green; Core/Analysis/Cli/Desktop suites and whole-harness scan pass; check-docs passes; live scratch run Ready, qualified and removed in a lease window",
+      "duration_seconds": 8153.0,
+      "fan_out": 0,
+      "goal": "Setup executor below the Desktop that the window and the console drive, safe on a computer with other distros, measured per step",
+      "id": "al-01M9Z4WNCZ0JQ7ZPXCYC76YCG3",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Executor for track T9 (t9-setup-executor): follow brief-t9.md, the common rules and Ruling 340; build the setup executor (FR-113, FR-116), live run under a scratch name in a lease window, final report.",
+      "session": "t9-setup-executor",
+      "shortname": "t9-setup-executor",
+      "skill": "implement",
+      "started_at": "2026-12-16T07:47:19Z",
+      "summary": "T9 (FR-113, FR-116): one UI-free setup executor driven by the window and solver-setup run; Security veto fixes (single pinned keyring, ownership by Lxss BasePath, System32 wsl.exe, image hold, common-package pin, no local paths); Ruling 346 (no RunOnce, Desktop guard NoRealSetupActions, --help exit codes, cache size, read-only package check); READER-SHARE C# marker allowlist; live run on ARM64 Ready in 45 s, qualified, removed; -arm64 packages match the pins. Not verified on x64 or on a computer without WSL.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "id": "al-01M9Z8AAD79860HTZR88XT4NAW",
+      "shortname": "join-e2e-t9-setup-executor",
+      "datetime": "2026-12-16T11:03:05Z",
+      "session": "claude-e2e-coordinator",
+      "prompt": "the join of e2e/t9-setup-executor into main",
+      "summary": "T9: SetupExecutor runs the catalogue's typed steps from the window and solver-setup run|remove; resume by self-check; ownership by facts plus WSL BasePath; one-key keyring pinned by SHA-256; System32 wsl.exe for the one elevated step; Security BLOCK then PASS; live scratch run Ready in 45 s, qualified, removed; not verified on x64 or without WSL recount_seconds=0 (docs_only=False).",
       "kind": "skill",
       "skill": "execute-with-coordination",
       "tool": null,
@@ -52851,8 +52900,8 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "A run the mesh cannot pass, or a folder OpenFOAM cannot name, is refused before anything is staged on every surface",
-      "done_when": "Checks red first and green; ruled cases from the table; live non-ASCII start; full suite green at the join",
+      "goal": "A computer without a hand-installed solver gets one through the app",
+      "done_when": "Stub end-to-end checks red first and green; Security lens PASS; live scratch run qualifies and is removed; full suite green at the join",
       "tier": "T1",
       "fan_out": 0,
       "signals": {
@@ -52860,8 +52909,8 @@ window.AUDIT_DATA = {
         "verification_executed": true,
         "acceptance_met": true
       },
-      "started_at": "2026-12-16T10:19:50Z",
-      "duration_seconds": 877.0
+      "started_at": "2026-12-16T10:48:37Z",
+      "duration_seconds": 868.0
     }
   ],
   "changes": [
