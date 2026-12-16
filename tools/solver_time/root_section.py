@@ -94,6 +94,23 @@ def linear_checks(log, route, steps):
     return count_max
 
 
+def check_history(times, forces, residuals, log):
+    """v2512 runTimeControl can write both tables again when it stops. Never edit the raw data."""
+    REQUIRE(len(forces) == len(residuals) and len(forces) in (len(times), len(times) + 1),
+            "history length")
+    repeated = len(forces) > len(times)
+    if repeated:
+        terminal = re.split(r"^Time = \d+$", log, flags=re.M)[-1]
+        # The End record closes OpenFOAM. PETSc finalization and GNU time can follow that line.
+        REQUIRE(re.search(r"^\s*Stopping calculation\s+Writing fields.*?^End$", terminal, re.S | re.M),
+                "missing final write")
+    for rows in (forces, residuals):
+        REQUIRE([int(r["Time"]) for r in rows[:len(times)]] == times, "unaligned history")
+        if repeated:
+            REQUIRE(rows[-1] == rows[-2], "conflicting last record")
+    return repeated
+
+
 def fingerprint(case):
     # Bound to the verified emitter, app HOME, .dat, ribbon, initial fields and every polyMesh input.
     digest = hashlib.sha256()
@@ -159,9 +176,10 @@ def guest(route, phase, token):
                                             "--format", "csv", "kernels.nsys-rep"], root, env, "trace", 120)
                     report["matrixKernels"] = metrics.kernel_count(stats, route)
         if not trace:
-            for name, file in (("forceCoeffs", "coefficient.dat"), ("solverInfo", "solverInfo.dat")):
-                rows = metrics.data_table(root / "postProcessing" / name / "0" / file)
-                REQUIRE([int(r["Time"]) for r in rows] == times, "unaligned history")
+            outputs = root / "postProcessing"
+            report["pairedTerminalWrite"] = check_history(
+                times, metrics.data_table(outputs / "forceCoeffs/0/coefficient.dat"),
+                metrics.data_table(outputs / "solverInfo/0/solverInfo.dat"), log)
             for path in (f"{steps}/wallShearStress", f"{steps}/yPlus", f"{steps}/p", f"{steps}/U",
                          f"{steps}/nuTilda", f"postProcessing/wingYPlus/{steps}/yPlus_wing.raw",
                          f"postProcessing/wingSurface/{steps}/p_wing.raw",

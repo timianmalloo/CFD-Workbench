@@ -62,3 +62,21 @@ class ProductSectionTests(unittest.TestCase):
         self.assertTrue(rs.fits({"freeRamMiB": 4096, "gpu": None}, "foam-cpu"))
         self.assertFalse(rs.fits({"freeRamMiB": 4095, "gpu": None}, "foam-cpu"))
         self.assertFalse(rs.fits({"freeRamMiB": 8192, "gpu": {"freeVramMiB": 4095}}, "foam-gpu"))
+
+    def test_exact_paired_terminal_write_is_not_an_extra_solve(self):
+        rows = [{"Time": str(i), "value": str(i * .5)} for i in (1, 2, 3)]
+        end = "Time = 3\n    Stopping calculation\n    Writing fields\n\nEnd\n"
+        doubled = rows + [dict(rows[-1])]
+        self.assertFalse(rs.check_history([1, 2, 3], rows, rows, end))
+        self.assertTrue(rs.check_history([1, 2, 3], doubled, doubled, end))
+        for trailer in ("\nFinalizing PETSc\n", "\n\tCommand being timed: simpleFoam\n"):
+            self.assertTrue(rs.check_history([1, 2, 3], doubled, doubled, end + trailer))
+        self.assertEqual(4, len(doubled))
+        for x, y, log in ((rows, doubled, end), (doubled, rows, end),
+                          (doubled, rows + [dict(rows[-1], value="changed")], end),
+                          (rows[:2] + rows[1:], doubled, end),
+                          (doubled + rows[-1:], doubled + rows[-1:], end),
+                          (doubled, doubled, end.replace("Writing fields", "")),
+                          (doubled, doubled, "Stopping calculation\nWriting fields\nTime = 3\nEnd\n")):
+            with self.assertRaises(ValueError):
+                rs.check_history([1, 2, 3], x, y, log)

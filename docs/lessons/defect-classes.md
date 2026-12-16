@@ -4265,3 +4265,9 @@ iteration cap is an integer. The inner PETSc option reader uses `get<string>()` 
 Sweep numeric options on both devices in both diagnostic and full mode. The preconditioner parity
 test in `tests/test_solver_time_root.py` requires quoted counts, and the device check observes
 the instantiated solver before any timing.
+
+**GPU-END-WRITE · Two writers can repeat a record at a legitimate stop.** Compare the accepted product
+and experiment logs for the same case. OpenFOAM v2512 wrote both final data rows twice at its explicit
+stop-and-write event. Verify the time sequence and both complete rows, keep the original histories for the
+product harvester, and count iterations from the solver log. The paired terminal write test rejects
+one-sided, altered, misplaced and multiple repeats as well as absent stop or write markers.
