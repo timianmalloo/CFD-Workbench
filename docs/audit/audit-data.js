@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T07:31:16Z",
+  "generated": "2026-12-16T10:03:12Z",
   "audit": [
     {
       "actor": null,
@@ -52780,6 +52780,28 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-16T07:16:45Z",
       "duration_seconds": 871.0
+    },
+    {
+      "id": "al-01M9Z4WNCZ0JQ7ZPXCYC76YCG3",
+      "shortname": "t9-setup-executor",
+      "datetime": "2026-12-16T10:03:12Z",
+      "session": "t9-setup-executor",
+      "prompt": "Executor for track T9 (t9-setup-executor): follow brief-t9.md, the common rules and Ruling 340; build the setup executor (FR-113, FR-116), live run under a scratch name in a lease window, final report.",
+      "summary": "T9 (FR-113, FR-116): one UI-free setup executor driven by the window and solver-setup run; Security veto fixes (single pinned keyring, ownership by Lxss BasePath, System32 wsl.exe, image hold, common-package pin, no local paths); Ruling 346 (no RunOnce, Desktop guard NoRealSetupActions, --help exit codes, cache size, read-only package check); READER-SHARE C# marker allowlist; live run on ARM64 Ready in 45 s, qualified, removed; -arm64 packages match the pins. Not verified on x64 or on a computer without WSL.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Setup executor below the Desktop that the window and the console drive, safe on a computer with other distros, measured per step",
+      "done_when": "Stub checks seen red then green; Core/Analysis/Cli/Desktop suites and whole-harness scan pass; check-docs passes; live scratch run Ready, qualified and removed in a lease window",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-16T07:47:19Z",
+      "duration_seconds": 8153.0
     }
   ],
   "changes": [
