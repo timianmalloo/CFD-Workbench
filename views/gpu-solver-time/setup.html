@@ -32,8 +32,11 @@ if test -x &quot;$sdk/dotnet.exe&quot;; then
 fi
 dotnet --version</code></pre>
 <h2>Quick start on the Surface</h2>
-<p>Use the distribution actually listed by WSL. The current product name is <code>cfdw-openfoam2512</code>. A pre-existing hand-installed ARM64 guest can be named <code>cfdw-openfoam2512-arm64</code>. Stay on AC. Do not run another solve, installation or build during a benchmark. Choose an unused local output name each time.</p>
+<p>Use the distribution actually listed by WSL. The current product name is <code>cfdw-openfoam2512</code>. A pre-existing hand-installed ARM64 guest can be named <code>cfdw-openfoam2512-arm64</code>. Stay on AC. Do not run another solve, installation or build during a benchmark. Choose an unused local output name each time. Run the quick start in the primary checkout. With multiple worktrees, use the shared lease directory described below. Check that <code>dotnet --version</code> resolves the SDK in <code>global.json</code> before building. The repository Python helper selects the pinned interpreter and can install it if missing.</p>
 <pre><code class="language-bash">set -euo pipefail
+. tools/py-resolve.sh
+py --version
+dotnet --version
 export MSYS2_ARG_CONV_EXCL=&#x27;*&#x27;
 wsl.exe --list --verbose
 distro=cfdw-openfoam2512
@@ -41,11 +44,11 @@ run=surface-cpu-01
 mkdir -p .tmp-cfd
 dotnet build src/CfdWorkbench.Cli/CfdWorkbench.Cli.csproj -c Release
 cli=src/CfdWorkbench.Cli/bin/Release/net10.0/CfdWorkbench.Cli.exe
-python -m tools.solver_time --distro &quot;$distro&quot; probe --out &quot;.tmp-cfd/$run-machine.json&quot;
+py -m tools.solver_time --distro &quot;$distro&quot; probe --out &quot;.tmp-cfd/$run-machine.json&quot;
 &quot;$cli&quot; solver-time select --machine &quot;.tmp-cfd/$run-machine.json&quot; --task cylinder --recipe re10-v1 --cells 2048 --threads 1
-python -m tools.solver_time --distro &quot;$distro&quot; calibrate --out &quot;/var/tmp/$run&quot; --cells 2048 --routes foam-cpu
+py -m tools.solver_time --distro &quot;$distro&quot; calibrate --out &quot;/var/tmp/$run&quot; --cells 2048 --routes foam-cpu
 wsl.exe -d &quot;$distro&quot; --exec /usr/bin/cp &quot;/var/tmp/$run/campaign.json&quot; &quot;.tmp-cfd/$run.json&quot;
-python -m tools.solver_time --distro &quot;$distro&quot; probe --out &quot;.tmp-cfd/$run-current.json&quot;
+py -m tools.solver_time --distro &quot;$distro&quot; probe --out &quot;.tmp-cfd/$run-current.json&quot;
 &quot;$cli&quot; solver-time select --machine &quot;.tmp-cfd/$run-current.json&quot; --profile &quot;.tmp-cfd/$run.json&quot; --task cylinder --recipe re10-v1 --cells 2048 --threads 1 --json</code></pre>
 <p>With only native CPU, expect a native measurement and no comparative speed claim. If SU2 is installed in the guest, use a fresh run name and <code>--routes foam-cpu su2-cpu</code>. Omit both <code>--cells</code> and <code>--routes</code> to run all three sizes on every detected route. Select each size separately. The large case can take hours. Use <code>pilot</code> in place of <code>calibrate</code> for one untimed qualification pass. A pilot has no five-round distribution.</p>
 <p><strong>Multiple worktrees.</strong> Pass the same <code>--lease-dir /mnt/&lt;drive&gt;/&lt;primary-checkout&gt;/.tmp-cfd</code> to each runner when more than one checkout shares a laptop. The default is <code>.tmp-cfd</code> relative to the current checkout. A busy solver or join causes a refusal. If a process was interrupted, inspect Linux processes, any named Nsight session, the owner token and the local partial receipt before restarting. Never remove another owner&#x27;s lock. The guard and captured facts are local to one computer.</p>

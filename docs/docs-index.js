@@ -7448,7 +7448,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "61299d488bc222080327a7a166b5273a8de6b4865a5728672503a60eb00c8fc6"
+      "sourceSha256": "ddd8952603dbdf890fb62b2ef1cda5940630b5a1f2cf7dc3bd0d1b57d8e548e7"
     },
     {
       "id": "domain-experts",
@@ -9384,7 +9384,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "785d60afd37fbec7f197cd274b124b3ecc497e19705df37a2da81848b76f95a4"
+      "sourceSha256": "83c4a9ae5adbb4b68abe86a79c614c9190b7c06fe98ddb7c6723fd6b0e1bd0bf"
     },
     {
       "id": "proof-lsp-red-first",
@@ -20604,7 +20604,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "fd54b300f78fc31dee322aa0e4e9069ab616bfa7eeb0c749894f7c2f57e919b4"
+      "sourceSha256": "ef15d33740145e43363e60d5ef2fb960c0403e50cc1dd618927804a0c182d006"
     },
     {
       "id": "proof-gpu-x64-setup",
@@ -31832,5 +31832,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "04285fefc848632e91e0d423dd66c77289662cdab8290ad087b46155d781959d"
+  "graphSha256": "ad7cca5a735c3a73b5a0c836c9f1a8e72b2515bb017287296f456469f4fbe644"
 };

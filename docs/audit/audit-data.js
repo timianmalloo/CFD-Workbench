@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T20:11:31Z",
+  "generated": "2026-12-16T20:29:04Z",
   "audit": [
     {
       "actor": null,
@@ -53836,6 +53836,39 @@ window.AUDIT_DATA = {
       "tags": [],
       "tier": "T1",
       "tool": null
+    },
+    {
+      "id": "al-01MA08PMHMXWYRHSBB6T9RJ8RY",
+      "shortname": "gpu-grid-reader-recovery",
+      "datetime": "2026-12-16T20:29:03Z",
+      "session": "astra-ttc-fix",
+      "prompt": "the last session terminated prematurely\ncheck where we were \nsummarize current state\nthen continue from where the last session ended",
+      "summary": "Verified fa8fa1ff. Red first on both solvers. 31 Windows passes plus 2 Linux-only skips, 33 WSL passes. Removing the guards broke 27 and 23 cases. Independent Astra review passed. Replayed 90 raw attempts, six traces and three diagnostics. All 30 fresh trials and six native-only runs passed. Physical Surface timing and Desktop integration remain separate.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/gpu-solver-time/receipt.md",
+        "docs/proof/gpu-solver-time/replay-grids.py",
+        "docs/proof/gpu-solver-time/grid-recheck.json",
+        "tools/solver_time/metrics.py",
+        "tests/test_solver_time.py"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled_from": "al-01M9ZG6FJNWPRAAWPNZ16YZ9NE",
+      "goal": "Resume solver/device qualification and ensure resolution mismatches cannot qualify a run or a device trace.",
+      "done_when": "The counterexample and related controls fail closed, the original raw captures verify and a fresh five-route campaign plus a CPU-only procedure pass.",
+      "tier": "T2",
+      "fan_out": 1,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-16T20:13:41Z",
+      "duration_seconds": 922.0
     }
   ],
   "changes": [

@@ -43,10 +43,16 @@ dotnet --version
 Use the distribution actually listed by WSL. The current product name is `cfdw-openfoam2512`.
 A pre-existing hand-installed ARM64 guest can be named `cfdw-openfoam2512-arm64`.
 Stay on AC. Do not run another solve, installation or build during a benchmark.
-Choose an unused local output name each time.
+Choose an unused local output name each time. Run the quick start in the primary checkout.
+With multiple worktrees, use the shared lease directory described below. Check that
+`dotnet --version` resolves the SDK in `global.json` before building. The repository
+Python helper selects the pinned interpreter and can install it if missing.
 
 ```bash
 set -euo pipefail
+. tools/py-resolve.sh
+py --version
+dotnet --version
 export MSYS2_ARG_CONV_EXCL='*'
 wsl.exe --list --verbose
 distro=cfdw-openfoam2512
@@ -54,11 +60,11 @@ run=surface-cpu-01
 mkdir -p .tmp-cfd
 dotnet build src/CfdWorkbench.Cli/CfdWorkbench.Cli.csproj -c Release
 cli=src/CfdWorkbench.Cli/bin/Release/net10.0/CfdWorkbench.Cli.exe
-python -m tools.solver_time --distro "$distro" probe --out ".tmp-cfd/$run-machine.json"
+py -m tools.solver_time --distro "$distro" probe --out ".tmp-cfd/$run-machine.json"
 "$cli" solver-time select --machine ".tmp-cfd/$run-machine.json" --task cylinder --recipe re10-v1 --cells 2048 --threads 1
-python -m tools.solver_time --distro "$distro" calibrate --out "/var/tmp/$run" --cells 2048 --routes foam-cpu
+py -m tools.solver_time --distro "$distro" calibrate --out "/var/tmp/$run" --cells 2048 --routes foam-cpu
 wsl.exe -d "$distro" --exec /usr/bin/cp "/var/tmp/$run/campaign.json" ".tmp-cfd/$run.json"
-python -m tools.solver_time --distro "$distro" probe --out ".tmp-cfd/$run-current.json"
+py -m tools.solver_time --distro "$distro" probe --out ".tmp-cfd/$run-current.json"
 "$cli" solver-time select --machine ".tmp-cfd/$run-current.json" --profile ".tmp-cfd/$run.json" --task cylinder --recipe re10-v1 --cells 2048 --threads 1 --json
 ```
 
