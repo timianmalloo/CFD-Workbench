@@ -33,6 +33,7 @@ public static class RunFromProductTests
         DesktopChecks.Check("RunFromProduct_AcceptIdsWhileRunning_AsksFirst", CheckAcceptIdsWhileRunning);
         DesktopChecks.Check("Controller_StopCfdRuns_TwoRuns_BothCancelledAtOnce", CheckStopTwoRuns);
         DesktopChecks.Check("Controller_RunRecordedBesideASavedDraft_IsUnsaved", CheckRecordBesideSavedDraft);
+        DesktopChecks.Check("Controller_AnalysisRunBesideASavedDraft_IsUnsaved", CheckAnalysisRecordBesideSavedDraft);
         DesktopChecks.Check("RunArea_Retry_OfACaseThatChanged_Refused_NoRunRecorded", CheckRetryChanged);
         DesktopChecks.Check("RunArea_MeshCard_DeterminantIsNotALimit_ListNamesTheCase", CheckMeshCardAndList);
         DesktopChecks.Check("RunArea_SectionRun_ShowsLensLabel_ClCdDeviationFromReference", CheckSectionLabels);
@@ -857,6 +858,26 @@ public static class RunFromProductTests
             Require(!controller.IsDirty, "the saved draft is not unsaved work");
             Pump(controller.RunCfdCaseAsync(new StagingStubSubstrate(), CfdCaseKind.Section));
             Require(controller.IsDirty, "the new run record is unsaved work");
+            Pump(controller.SaveAsync(path));
+            Require(!controller.IsDirty, "and is not after a save");
+        }
+        finally { File.Delete(path); }
+    }
+
+    /// <summary>FR-081: an analysis run recorded beside a saved recovery draft is unsaved work; the saved draft alone is not.</summary>
+    private static void CheckAnalysisRecordBesideSavedDraft()
+    {
+        string path = TestTemp.Combine($"analysis-beside-draft-{Guid.NewGuid():N}.cfdw.json");
+        File.Copy("tests/CfdWorkbench.Core.Tests/Fixtures/m12b/m12a-rail-recovery.cfdw", path);
+        try
+        {
+            using var controller = new WorkbenchController();
+            Pump(controller.OpenPathAsync(path));
+            controller.ResumeRecovery();
+            Pump(controller.SaveAsync(path));
+            Require(!controller.IsDirty, "the saved draft is not unsaved work");
+            Pump(controller.EvaluateAnalysisAsync(controller.AnalysisOperatingPoint, controller.AnalysisWater));
+            Require(controller.IsDirty, "the new analysis record is unsaved work");
             Pump(controller.SaveAsync(path));
             Require(!controller.IsDirty, "and is not after a save");
         }

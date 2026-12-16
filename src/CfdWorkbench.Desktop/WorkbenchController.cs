@@ -4428,7 +4428,7 @@ public sealed class WorkbenchController : IDisposable
             var view = ReadView();
             if (uncertainImage is not null || !draftInputValid) return true;
             return view.Draft is { } active
-                ? savedDraftId != active.Id || savedDraftGeneration != active.Generation || savedAcceptedId != view.AcceptedId || savedCfdRecords != cfdRecords
+                ? savedDraftId != active.Id || savedDraftGeneration != active.Generation || savedAcceptedId != view.AcceptedId || savedCfdRecords != cfdRecords || view.ImageDirty
                 : view.Dirty;
         }
     }
