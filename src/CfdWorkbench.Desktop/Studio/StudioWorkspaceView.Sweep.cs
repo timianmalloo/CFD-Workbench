@@ -26,6 +26,9 @@ public sealed partial class StudioWorkspaceView
     /// <summary>The last sweep shown, for the speed curve (derived from its ledger on each read).</summary>
     public StudioStudyView? SweepShown { get; private set; }
 
+    /// <summary>The rule of the sweep being asked: true stops at a point that does not converge, null when no sweep is being asked.</summary>
+    public bool? SweepStopsOnFail => pendingSweep?.StopOnFail;
+
     private StudioStudyStore SweepStore() => new(controller!.FlowRunsRoot);
 
     /// <summary><c>/solve sweep|pause|resume</c>, and <c>/solve status</c> when there is a sweep and nothing else to say; null: not a sweep's.</summary>

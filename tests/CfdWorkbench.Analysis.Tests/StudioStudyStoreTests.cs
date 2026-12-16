@@ -111,11 +111,12 @@ internal static class StudioStudyStoreTests
         string lostFolder = Directory.CreateDirectory(Path.Combine(store.StudiesFolder, lost.StudyId)).FullName;
         File.WriteAllText(Path.Combine(lostFolder, StudioStudyStore.DefinitionFile), "{}");
         Must(store.Read(lost.StudyId) is null, "a study.json without sequence 0 is not a study");
-        Must(store.ReadAll().Count == 0 && !Directory.Exists(lostFolder), "the uncommitted folder is removed when nobody holds it");
+        Must(store.ReadAll().Count == 0 && Directory.Exists(lostFolder), "a read lists no study and removes nothing");
 
         // Sequence 0 with study.json changed after it, or gone: refused by name.
         var def = Definition();
         store.Create(def, DateTimeOffset.UnixEpoch).Dispose();
+        Must(!Directory.Exists(lostFolder), "the next new study removes the uncommitted folder when nobody holds it");
         Must(store.Read(def.StudyId) is { Facts: [{ Kind: StudioStudyFactKind.Confirmed }] }, "a committed study reads with its confirmed fact");
         string json = Path.Combine(store.StudiesFolder, def.StudyId, StudioStudyStore.DefinitionFile);
         File.WriteAllText(json, File.ReadAllText(json).Replace("\"stopOnFail\":false", "\"stopOnFail\":true", StringComparison.Ordinal));

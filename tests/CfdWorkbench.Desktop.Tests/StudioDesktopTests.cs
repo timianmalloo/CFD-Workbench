@@ -1797,6 +1797,17 @@ public static class StudioDesktopTests
                 if (plain || !flagged)
                     throw new InvalidOperationException($"Solve.Experiment failed to perturb the setup's readiness at 28 knots: {plain}, {flagged}.");
             },
+            ["Solve.StopOnFail"] = () =>
+            {
+                // Item 25: the sweep being asked keeps its rule on a point that does not converge until its confirm; no sweep runs here.
+                Wait(studio.ExecuteCommandAsync("/solve sweep --speeds 15,20 --angle 3deg"));
+                bool? next = studio.SweepStopsOnFail;
+                Wait(studio.ExecuteCommandAsync("/solve sweep --speeds 15,20 --angle 3deg --on-fail stop"));
+                bool? stop = studio.SweepStopsOnFail;
+                Wait(studio.ExecuteCommandAsync("/solve"));
+                if (next != false || stop != true || studio.SweepStopsOnFail is not null)
+                    throw new InvalidOperationException($"Solve.StopOnFail failed to perturb the sweep being asked: {next}, {stop}, {studio.SweepStopsOnFail}.");
+            },
             ["Solve.Points"] = () =>
             {
                 Wait(studio.ExecuteCommandAsync("/solve --points 15kn@3deg"));

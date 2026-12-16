@@ -155,6 +155,7 @@ public sealed class StudioStudyStore(string runsRoot)
     public StudioStudyHold Create(StudioStudyDefinition definition, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        ReadAll(tidy: true);
         string folder = Folder(definition.StudyId);
         Directory.CreateDirectory(folder);
         var hold = TryHold(definition.StudyId) ?? throw new ContractError(StudioStudyCopy.BusyCode, StudioStudyCopy.Busy);
@@ -247,7 +248,11 @@ public sealed class StudioStudyStore(string runsRoot)
         StudioStudyDefinition? def = null;
         try
         {
-            if (File.Exists(definitionPath)) def = JsonSerializer.Deserialize<StudioStudyDefinition>(File.ReadAllBytes(definitionPath), Json);
+            if (File.Exists(definitionPath))
+            {
+                using var read = new FileStream(definitionPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                def = JsonSerializer.Deserialize<StudioStudyDefinition>(read, Json);
+            }
         }
         catch (JsonException) { }
         if (def is null || facts[0] is not { Kind: StudioStudyFactKind.Confirmed } confirmed || confirmed.DefinitionHash != def.ContentHash() || def.StudyId != studyId)
@@ -269,8 +274,11 @@ public sealed class StudioStudyStore(string runsRoot)
         return true;
     }
 
-    /// <summary>Every readable study in the root, oldest first. A damaged one is left out here and refused by name when it is opened.</summary>
-    public IReadOnlyList<StudioStudyRecord> ReadAll()
+    /// <summary>
+    /// Every readable study in the root, oldest first. A damaged one is left out here and refused by name when it is opened. A read changes
+    /// nothing; <paramref name="tidy"/> (only <see cref="Create"/>, a write) also removes the folders of studies that were never committed.
+    /// </summary>
+    public IReadOnlyList<StudioStudyRecord> ReadAll(bool tidy = false)
     {
         if (!Directory.Exists(StudiesFolder)) return [];
         var all = new List<StudioStudyRecord>();
@@ -281,7 +289,7 @@ public sealed class StudioStudyStore(string runsRoot)
             try
             {
                 if (Read(id) is { } study) all.Add(study);
-                else RemoveUncommitted(id);
+                else if (tidy) RemoveUncommitted(id);
             }
             catch (Exception e) when (e is ContractError or IOException or UnauthorizedAccessException) { }
         }
@@ -367,7 +375,7 @@ public sealed class StudioStudyHold : IDisposable
         lock (gate)
         {
             string path = Path.Combine(Store.Folder(StudyId), StudioStudyStore.FactsFile);
-            using var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read, 4096, FileOptions.WriteThrough);
+            using var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read | FileShare.Delete, 4096, FileOptions.WriteThrough);
             var bytes = new byte[stream.Length];
             stream.ReadExactly(bytes);
             var (facts, valid) = StudioStudyStore.ParseFacts(bytes, StudyId);
@@ -417,7 +425,13 @@ public static class StudioStudyMark
     public static Mark? Read(string runFolder)
     {
         string path = Path.Combine(runFolder, CfdRunRetention.StudyMarkerFile);
-        try { return File.Exists(path) ? JsonSerializer.Deserialize<Mark>(File.ReadAllBytes(path), StudioStudyStore.Json) : null; }
+        try
+        {
+            if (!File.Exists(path)) return null;
+            // Delete sharing: the mark is replaced by a rename while retention or another queue may be reading it (READER-SHARE).
+            using var read = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            return JsonSerializer.Deserialize<Mark>(read, StudioStudyStore.Json);
+        }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
 
