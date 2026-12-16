@@ -78,6 +78,20 @@ public static class RunSetupRefusals
             $"The water is too warm for the mesh at {speedMps * unit.PerMetrePerSecond:0.##} {unit.Name}: in {inWater} the fastest speed that runs is {fastest:0.00} {unit.Name}. Choose that speed or slower."); // COPY-1200
     }
 
+    /// <summary><c>cfd-run run</c>'s one override of the speed refusal (Ruling 345 item 2): console only, never Studio or the Run area.</summary>
+    public const string BeyondLimitFlag = "--beyond-checked-limit";
+
+    /// <summary>The code of the first event of a run started past the limit with <see cref="BeyondLimitFlag"/>.</summary>
+    public const string BeyondLimitCode = "CFD-SETUP-BEYOND-LIMIT";
+
+    /// <summary>The label of a run started past the limit: in its record's first event and beside its result.</summary>
+    public const string BeyondLimitLabel =
+        "Run beyond the checked limit: no run this fast for the mesh in this water has passed its wall check. Read the result as a test of the limit, not as a checked result."; // COPY-1204
+
+    /// <summary>What a run started past the limit records in its first event; null when <paramref name="speedMps"/> is within it.</summary>
+    public static CfdRun.CfdRunStartNote? BeyondLimitNote(double speedMps, WaterRecord water) =>
+        OverLimit(speedMps, water) ? new(BeyondLimitCode, BeyondLimitLabel) : null;
+
     /// <summary>The water as the refusal names it: salt or fresh, at its temperature.</summary>
     private static string WaterText(WaterRecord water)
     {
@@ -125,7 +139,7 @@ public static class RunSetupRefusals
         string named = CharacterName(c);
         return choice == RunsFolderChoice.CfdRunCommand
             ? $"The solver cannot keep runs in {full}: OpenFOAM cannot read a path with {named} in it. Name another folder with --runs." // COPY-1201
-            : $"The solver cannot keep runs in {full}: OpenFOAM cannot read a path with {named} in it. The app keeps runs in this folder inside your Windows user folder, and it has no setting to move them yet. To run this case, use the command line: cfd-workbench cfd-run run with --runs and a folder without that character."; // COPY-1202
+            : $"The solver cannot keep runs in {full}: OpenFOAM cannot read a path with {named} in it. The app keeps runs in this folder inside your Windows user folder, and Studio and the Run area cannot change the runs folder yet. To run this case, use the command line: cfd-workbench cfd-run run --runs <folder>, with a folder whose path has no such character."; // COPY-1202
     }
 
     private static string CharacterName(char c) => c switch

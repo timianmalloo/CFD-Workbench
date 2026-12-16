@@ -30,6 +30,10 @@ quote failed at the first OpenFOAM program.
 - The experiment flag does not unlock it. Angle is not in it. A 2D section case has its own mesh and is not held to it.
 - A point above 6° whose speed takes the thin first cell keeps a "can fail its wall check" note (COPY-1203), not a refusal
   (Ruling 343 item 4).
+- One override, console only (Ruling 345 item 2): `cfd-run run --beyond-checked-limit` runs a 3D wing past the limit so the limit
+  can be re-measured through the product's own pipeline. The run's record says so in its first event (code
+  `CFD-SETUP-BEYOND-LIMIT`), and the result's `beyondCheckedLimit` carries the label (COPY-1204). Studio and the Run area have no
+  override.
 
 ## Refusal 2: a runs folder OpenFOAM cannot name (Ruling 344)
 
@@ -53,8 +57,10 @@ inline bool Foam::fileName::valid(char c)
 refused. The rule is byte-wise, so it admits each byte of an accented letter; the live start below decides whether such names run.
 
 Where the folder is chosen: `cfd-run run --runs` names it, and its refusal says so (COPY-1201). Studio and the Run area use the
-product runs root under the Windows user folder and have no folder choice of their own; their refusal says where it is set and
-points to `cfd-run run --runs` (COPY-1202). That gap is a backlog row. Known limit (Ruling 344 item 7): a user folder whose path
+product runs root under the Windows user folder and have no folder choice of their own; their refusal says where it is set, says
+plainly that Studio and the Run area cannot change the folder yet, and names the console flag exactly, `cfd-run run --runs <folder>`
+(COPY-1202; Ruling 345 item 5). A refused folder leaves nothing that reads as started in the Studio stream or the proof ledger
+(Ruling 345 item 4). That gap is a backlog row. Known limit (Ruling 344 item 7): a user folder whose path
 holds a refused character cannot use the default runs folder.
 
 ## Live start: a non-ASCII runs folder (Ruling 344 item 3)
@@ -74,3 +80,11 @@ letters stay admitted (`RunSetupRefusals.RefusesNonAscii = false`). Fail: they j
   `SetupRefusalCli_*` in the Cli harness; `StudioSolve_SpeedTooFastForTheWater_*` and `StudioSolve_RunsRootWithAQuote_*`
   (`--studio-desktop`); `RunArea_SpeedTooFastForTheWater_*` and `RunArea_RunsRootWithAQuote_*` (`--wave10-ui`).
 - Live: `bash docs/proof/setup-refusals/run-live.sh` in a lease window, never beside a solve.
+
+## The lease guard for tests (Ruling 345 item 6)
+
+The Analysis and Cli harness entry points arm `RealSolverGuard` (`src/CfdWorkbench.Analysis/CfdRun/RealSolverGuard.cs`). While it
+is armed, a `LocalCfdRunSubstrate` built with the real process runner gets one that refuses every process with
+`CFD-TEST-NO-LEASE`, unless a `CFDW_LIVE_WSL_*` variable is set to 1 (the opt-in the live checks already use). The product never
+arms it; Desktop checks keep their own guard. It is the control for class REFUSAL-CHECK-REACHES-REAL-SOLVER: a check that meshes
+or solves without the lease now fails at its first process, before any WSL call.

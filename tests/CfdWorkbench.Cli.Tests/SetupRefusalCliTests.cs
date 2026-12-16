@@ -4,6 +4,7 @@ using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.SolverSetup;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Cli;
+using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.SolverSetup;
 
 /// <summary>
@@ -24,6 +25,9 @@ internal static class SetupRefusalCliTests
         failures += await RunOne("SetupRefusalCli_CfdRun_RunsFolderWithAQuote_RefusedByCharacterAndFolder", CheckCfdRunFolderAsync);
         failures += await RunOne("SetupRefusalCli_StudioSolve_SpeedTooFastForTheWater_RefusedAtSetupAndConfirm_FlagOrNot", CheckConsoleSpeedAsync);
         failures += await RunOne("SetupRefusalCli_StudioSolve_ProductRootWithAQuote_RefusedByName_SaysWhereItIsSet", CheckConsoleFolderAsync);
+        failures += await RunOne("SetupRefusalCli_CfdRun_BeyondCheckedLimit_RunsAndIsLabelledInRecordAndResult", CheckCfdRunBeyondLimitAsync);
+        failures += await RunOne("SetupRefusalCli_StudioSolve_TakesNoSpeedOverride", CheckStudioHasNoOverrideAsync);
+        failures += await RunOne("SetupRefusalCli_HarnessLeaseGuard_RealSubstrateStartsNoProcessWithoutOptIn", CheckHarnessLeaseGuardAsync);
         return failures;
     }
 
@@ -89,7 +93,7 @@ internal static class SetupRefusalCliTests
             && reason.Contains("12.17 m/s", StringComparison.Ordinal), "the water and the fastest speed in m/s: " + reason);
         Require(!Directory.Exists(runs) && !File.Exists(output), "nothing staged and nothing saved");
 
-        // The flag Studio has does not exist here; fresh water at 15 C refuses 30 knots (15.433 m/s) too, at 28.75 knots (14.79 m/s).
+        // Studio's --experiment does not exist here; fresh water at 15 C refuses 30 knots (15.433 m/s) too, at 28.75 knots (14.79 m/s).
         (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--speed", "15.433", "--water", "fresh", "--water-temp", "15", "--distro", NoSuchDistro, "--json");
         Require(exit == 2 && Refusal(text).Code == RunSetupRefusals.SpeedCode && Refusal(text).Reason.Contains("14.79 m/s", StringComparison.Ordinal), $"fresh water at 15 C ({exit}): {text}");
         Require(!Directory.Exists(runs), "nothing staged");
@@ -110,6 +114,67 @@ internal static class SetupRefusalCliTests
         await Cli.RunAsync(["cfd-run", "bogus"], help);
         Require(help.ToString().Contains(RunSetupRefusals.RunsFolderCode, StringComparison.Ordinal) && help.ToString().Contains(RunSetupRefusals.SpeedCode, StringComparison.Ordinal),
             "the help names both refusals");
+    }
+
+    /// <summary>
+    /// Ruling 345 item 2: with the console's one override, run def899b6's point goes past the refusal, and the run's record (its first
+    /// event, in the saved project) and its result both say it ran beyond the checked limit. Within the limit the flag adds no label.
+    /// Nothing reaches WSL: the harness's lease guard fails the run's first process, and the distro does not exist.
+    /// </summary>
+    private static async Task CheckCfdRunBeyondLimitAsync()
+    {
+        string work = Work("setup-refusal-beyond-");
+        string runs = Path.Combine(work, "runs"), output = Path.Combine(work, "out.cfdw.json");
+        var (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--mesher", "structured",
+            "--speed", "12.861", "--water-temp", "25", "--distro", NoSuchDistro, RunSetupRefusals.BeyondLimitFlag, "--json");
+        using (var doc = JsonDocument.Parse(text))
+        {
+            var root = doc.RootElement;
+            Require(root.TryGetProperty("runId", out _), $"past the refusal, the run is recorded ({exit}): {text}");
+            Require(root.GetProperty("beyondCheckedLimit").GetString() == RunSetupRefusals.BeyondLimitLabel, "the result is labelled as run beyond the checked limit: " + text);
+            // The run fails at its first process, which the guard refuses: the step's log in the case folder carries the guard's code.
+            Require(exit == 6 && root.GetProperty("state").GetString() == "Failed"
+                && Directory.EnumerateFiles(runs, "log.*", SearchOption.AllDirectories).Any(log => File.ReadAllText(log).Contains(RealSolverGuard.RefusedCode, StringComparison.Ordinal)),
+                $"the lease guard stopped it before WSL ({exit}): {text}");
+        }
+        string saved = await File.ReadAllTextAsync(output);
+        Require(saved.Contains(RunSetupRefusals.BeyondLimitCode, StringComparison.Ordinal), "the saved run record carries the override");
+
+        // Within the limit the flag changes nothing: no label.
+        (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--mesher", "structured",
+            "--speed", "5", "--distro", NoSuchDistro, RunSetupRefusals.BeyondLimitFlag, "--json");
+        using (var doc = JsonDocument.Parse(text))
+            Require(doc.RootElement.GetProperty("beyondCheckedLimit").ValueKind == JsonValueKind.Null, $"within the limit, no label ({exit}): {text}");
+
+        var help = new StringWriter();
+        await Cli.RunAsync(["cfd-run", "bogus"], help);
+        Require(help.ToString().Contains(RunSetupRefusals.BeyondLimitFlag, StringComparison.Ordinal), "the help names the override");
+    }
+
+    /// <summary>Ruling 345 item 2: the override is console only. Studio's /solve does not take it: the point is still refused and nothing is made.</summary>
+    private static async Task CheckStudioHasNoOverrideAsync()
+    {
+        var factory = new CountingFactory();
+        StudioSolveConsole.SubstrateFactory = factory;
+        var (exit, text) = await RunAsync("studio", "cmd", "example", "--exec",
+            $"/solve confirm --points 25kn@3deg --depth 45cm --water salt --water-temp 25 {RunSetupRefusals.BeyondLimitFlag}");
+        Require(exit != 0 && factory.CreateCalls == 0, $"Studio takes no override ({exit}): {text}");
+    }
+
+    /// <summary>
+    /// Ruling 345 item 6 (class REFUSAL-CHECK-REACHES-REAL-SOLVER): this harness arms the lease guard at its entry, so a real substrate
+    /// built here starts no process without a CFDW_LIVE_WSL_* opt-in: its step fails with the guard's code, where without the guard it
+    /// would call wsl.exe (here for a distro that does not exist, so a red-first run of this check never reaches a solver).
+    /// </summary>
+    private static async Task CheckHarnessLeaseGuardAsync()
+    {
+        Require(RealSolverGuard.Armed, "the harness entry arms the guard");
+        if (RealSolverGuard.LiveOptIn()) return;   // a live run in a lease window: the guard stands down, as it should
+        string work = Work("setup-refusal-guard-");
+        var substrate = new LocalCfdRunSubstrate(work, hostOs: SetupOs.Windows, activationPathOrDistro: NoSuchDistro);
+        var step = await substrate.ExecuteStepAsync(new SubstrateStepRequest("guard-check", work, work, CfdBackendKind.OpenFoamEsi, SubstrateStepKind.CheckMesh), CancellationToken.None);
+        Require(step.ExitCode != 0 && step.StandardError.Contains(RealSolverGuard.RefusedCode, StringComparison.Ordinal),
+            $"refused before any WSL call ({step.ExitCode}): {step.StandardError}");
     }
 
     private static async Task CheckConsoleSpeedAsync()
@@ -140,7 +205,8 @@ internal static class SetupRefusalCliTests
         StudioSolveConsole.SubstrateFactory = new LocalCfdRunSubstrateFactory(store, root, NoSuchDistro);
         var (exit, text) = await RunAsync("studio", "cmd", "example", "--exec", "/solve confirm --points 15kn@3deg --depth 45cm");
         Require(exit == 2 && text.Contains(RunSetupRefusals.RunsFolderCode, StringComparison.Ordinal) && text.Contains("Windows user folder", StringComparison.Ordinal)
-            && text.Contains("cfd-run run", StringComparison.Ordinal), $"refused by name, saying where the folder is set ({exit}): {text}");
+            && text.Contains("cfd-run run --runs <folder>", StringComparison.Ordinal) && text.Contains("cannot change the runs folder yet", StringComparison.Ordinal), $"refused by name, saying where the folder is set ({exit}): {text}");
+        Require(!text.Contains("started", StringComparison.OrdinalIgnoreCase), "nothing reads as started (Ruling 345 item 4): " + text);
         Require(!Directory.Exists(root), "nothing staged under the root");
     }
 

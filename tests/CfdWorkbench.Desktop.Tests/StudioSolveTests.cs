@@ -441,6 +441,10 @@ internal static class StudioSolveTests
         Require(!confirm.Succeeded && confirm.ReceiptLine == RunSetupRefusals.RunsFolderRefusal(runs, RunsFolderChoice.ProductRoot),
             "refused by the character and the folder: " + confirm.ReceiptLine);
         Require(!studio.IsSolveRunning && controller.ReadCfdLedger().Runs.Count == 0 && !Directory.Exists(runs), "nothing started or staged");
+        // Ruling 345 item 4: the setup may be stamped confirmed, but nothing in the stream or the proof ledger reads as started.
+        Require(!studio.StreamEntries.Any(e => e.Summary.Contains("started", StringComparison.OrdinalIgnoreCase)),
+            "no stream entry says started: " + string.Join(" | ", studio.StreamEntries.Select(e => e.Summary)));
+        Require(Gate(studio, StudioProofGateIds.P4) is null or StudioProofStatus.Unstarted, $"the solve gate is not started: {Gate(studio, StudioProofGateIds.P4)}");
     });
 
     /// <summary>A distro no computer has: a refusal check that builds the product factory names it, so with the refusal removed (a

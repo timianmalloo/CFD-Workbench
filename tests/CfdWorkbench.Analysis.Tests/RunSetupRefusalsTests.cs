@@ -76,7 +76,8 @@ internal static class RunSetupRefusalsTests
             && command.Contains("--runs", StringComparison.Ordinal), "the command line's refusal names the folder, the character and --runs: " + command);
         string? product = RunSetupRefusals.RunsFolderRefusal(folder, RunsFolderChoice.ProductRoot);
         Equal(true, product is not null && product.Contains(folder, StringComparison.Ordinal) && product.Contains("Windows user folder", StringComparison.Ordinal)
-            && product.Contains("cfd-run run", StringComparison.Ordinal), "the app's refusal says where the folder is set and what to do: " + product);
+            && product.Contains("cfd-run run --runs <folder>", StringComparison.Ordinal) && product.Contains("cannot change the runs folder yet", StringComparison.Ordinal),
+            "the app's refusal says where the folder is set, that the app cannot change it yet, and the console flag exactly (Ruling 345 item 5): " + product);
         Equal(false, InternalCode.IsMatch(command!) || InternalCode.IsMatch(product!), "no internal code in the copy");
         Equal<string?>(null, RunSetupRefusals.RunsFolderRefusal(Path.Combine(Path.GetTempPath(), "three spaces here"), RunsFolderChoice.CfdRunCommand), "spaces run");
     }
