@@ -270,9 +270,10 @@ internal static class StudioCompareGateTests
         Must(!FoilReq2Validator.Validate(resolved).Findings.Any(f => StudioGateRules.Tensions.ContainsKey(f.Code)), "fixture: the stiffer brief has no tension");
         Equal((StudioProofStatus.Met, StudioGateCopy.P1Met), StudioGateRules.P1(resolved), "a resolved tension meets P1");
 
-        FoilReq2Document Physics(string open) => Brief(ThinWoven.Replace("OPEN", open).Replace("woven-carbon-70", "ud-hm-carbon-175")
+        string PhysicsText(string open) => ThinWoven.Replace("OPEN", open).Replace("woven-carbon-70", "ud-hm-carbon-175")
             .Replace("root_tc: ~ 8.5 %", "root_tc: ~ 12.0 %").Replace("target_area: ~ 830 cm2", "target_area: ~ 400 cm2")
-            .Replace("takeoff_speed: <= 10.8 kn", "takeoff_speed: <= 7.0 kn"));
+            .Replace("takeoff_speed: <= 10.8 kn", "takeoff_speed: <= 7.0 kn");
+        FoilReq2Document Physics(string open) => Brief(PhysicsText(open));
         var physics = Physics("");
         Must(FoilReq2Validator.Validate(physics).Findings.Any(f => f.Code == CfdWorkbench.Core.Notebook.FoilReqValidator.PhysicsTensionCode),
             "fixture raises the takeoff lift tension");
@@ -281,6 +282,21 @@ internal static class StudioCompareGateTests
         var liftFlagged = Physics($"  open_questions {{ {CfdWorkbench.Core.Notebook.GrillTreeEngine.Q2PhysicsTensionId}: \"Keep the area\" @skipped; }}");
         Equal((StudioProofStatus.Clarifying, StudioGateCopy.P1TensionOpen("stiffness")), StudioGateRules.P1(liftFlagged),
             "the designer's flag keeps its tension as flagged; the other stays open");
+
+        // Only the takeoff lift tension: without a stiffness block there is no stiffness estimate, so no stiffness tension.
+        static string NoStiffness(string text)
+        {
+            int at = text.IndexOf("  stiffness {", StringComparison.Ordinal);
+            return text.Remove(at, text.IndexOf('}', at) + 1 - at);
+        }
+        string skipLift = $"  open_questions {{ {CfdWorkbench.Core.Notebook.GrillTreeEngine.Q2PhysicsTensionId}: \"Keep the area\" @skipped; }}";
+        var liftOnly = Brief(NoStiffness(PhysicsText("")));
+        var liftOnlyFindings = FoilReq2Validator.Validate(liftOnly).Findings;
+        Must(liftOnlyFindings.Any(f => f.Code == CfdWorkbench.Core.Notebook.FoilReqValidator.PhysicsTensionCode)
+            && !liftOnlyFindings.Any(f => f.Code == FoilReq2Validator.StiffnessTensionCode), "fixture: only the takeoff lift tension");
+        Equal((StudioProofStatus.Clarifying, StudioGateCopy.P1TensionOpen("takeoff lift")), StudioGateRules.P1(liftOnly), "the open tension is named");
+        Equal((StudioProofStatus.Met, StudioGateCopy.P1MetFlagged(1)), StudioGateRules.P1(Brief(NoStiffness(PhysicsText(skipLift)))),
+            "the designer's flag on the only tension meets P1 and says so");
     }
 
     private static void P2Sizing()
