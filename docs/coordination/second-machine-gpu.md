@@ -81,3 +81,5 @@ ARM64: the coordinator reviews (the CFD and Security lenses as the change needs)
   app (Run all remaining steps) and records the result in `docs/proof/gpu-x64-setup/receipt.md`: the commit, the steps run, the
   distro made, the time to Ready, and the read-only package check. The coordinator says on this page when FR-119 is on main.
   The run must not remove or change any distro the GPU work already uses.
+- **FR-119 is on main (2026-12-16).** W2-R2 joined at cd5b063d (merge fb699c6f): the setup window runs its remaining steps
+  unattended after one combined consent. The x64 guided-setup proof above may start from any main at or after cd5b063d.
