@@ -154,7 +154,7 @@ internal static class StudioSweepCliTests
         var factory = Use(root, new SweepFactory(root, halfSpan) { OnOutputs = () => store.RequestPause(store.NewestUnfinished()!.Definition.StudyId) });
         (exit, text) = await CommandAsync("/solve sweep --speeds 16,20,22 --angle 3deg --depth 45cm");
         Require(exit == 6 && text.Contains("Paused; type /solve resume", StringComparison.Ordinal), $"the sweep pauses after its point ({exit}): {text}");
-        Require(text.Contains("already has a converged result from sweep " + StudioStudyCopy.Short(firstStudy), StringComparison.Ordinal), "16 kn is reused, and said: " + text);
+        Require(text.Contains("already has a result that passed the convergence check, from sweep " + StudioStudyCopy.Short(firstStudy), StringComparison.Ordinal), "16 kn is reused, and said: " + text);
         Require(factory.CreateCalls == 1, $"one point ran before the pause ({factory.CreateCalls})");
         var paused = StudioStudyView.Of(store.NewestUnfinished()!);
         Require(paused is { PauseRequested: true, DoneCount: 2 } && paused.Cases[2].State == SweepAttemptState.Pending, "16 and 20 kn have results, 22 kn waits");

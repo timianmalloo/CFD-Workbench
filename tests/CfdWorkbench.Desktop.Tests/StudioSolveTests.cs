@@ -54,6 +54,7 @@ internal static class StudioSolveTests
         DesktopChecks.Check("StudioMount_SectionCp_LocalRefused_CfdLinesStay_ReasonSaid", CheckSectionCpLocalRefused);
         DesktopChecks.Check("StudioMount_RetentionNote_InTheRunStream_OnlyWhenRunsWereTrimmed", CheckRetentionNote);
         DesktopChecks.Check("StudioMount_SidePane_HasItsOwnWidthToken", CheckSidePaneToken);
+        DesktopChecks.Check("StudioSweep_TwoSpeeds_PauseAfterAPoint_ResumeFinishes_SpeedCurveDrawn_RunsCarryTheStudy", CheckSweep);
         if (string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_STUDIO"), "1", StringComparison.Ordinal) && OperatingSystem.IsWindows())
             DesktopChecks.Check("StudioSolve_LiveWing_StopThenConverge", CheckLive);
         else if (DesktopChecks.FirstPartOrWhole)   // --studio-desktop runs in parts: the SKIP is printed once across them
@@ -749,6 +750,65 @@ internal static class StudioSolveTests
     private static string SourcePath([System.Runtime.CompilerServices.CallerFilePath] string self = "") => self;
 
     /// <summary>Types the setup and confirms it.</summary>
+    /// <summary>
+    /// Item 25 in the window, on stub substrates (one run folder each, as the product makes them): the confirm of <c>/solve sweep</c> runs
+    /// every speed, <c>/solve pause</c> typed while the first point solves stops after it, <c>/solve resume</c> runs the rest, and the speed
+    /// curve is drawn from the converged points.
+    /// </summary>
+    private static void CheckSweep() => With((controller, studio, pump, root) =>
+    {
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        controller.FlowRunsRoot = root;
+        var factory = new FolderPerRunFactory(root, halfSpan) { HoldFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        controller.CfdSubstrateFactory = factory;
+        var store = new StudioStudyStore(root);
+        var confirm = Confirm(studio, Answer, "/solve sweep --speeds 15,20 --angle 3deg");
+        Require(confirm.Succeeded && confirm.ReceiptLine.Contains("2 speeds (15, 20 kn) at 3.0°", StringComparison.Ordinal), "the confirm starts the sweep: " + confirm.ReceiptLine);
+        pump(() => store.ReadAll() is [var s] && StudioStudyView.Of(s).Cases[0].Selected?.RunFolder is not null);
+        var pause = Wait(studio.ExecuteCommandAsync("/solve pause"));
+        Require(pause.Succeeded && pause.ReceiptLine.StartsWith("Pause asked", StringComparison.Ordinal), "a pause is asked while a point solves: " + pause.ReceiptLine);
+        factory.HoldFirst.SetResult();
+        pump(() => studio.ActiveSolve.IsCompleted);
+        var paused = StudioStudyView.Of(store.ReadAll().Single());
+        Require(paused is { DoneCount: 1, PauseRequested: true, Finished: false } && factory.CreateCalls == 1, $"the sweep stopped after its first point ({paused.DoneCount}, {factory.CreateCalls} runs)");
+        Require(studio.StreamEntries[^1].Summary.Contains("Paused; type /solve resume", StringComparison.Ordinal), "the stream says it paused: " + studio.StreamEntries[^1].Summary);
+        Require(Wait(studio.ExecuteCommandAsync("/solve status")).ReceiptLine.Contains("1 of 2 points have a result, paused", StringComparison.Ordinal), "the status names the sweep");
+
+        var resume = Wait(studio.ExecuteCommandAsync("/solve resume"));
+        Require(resume.Succeeded, "the sweep goes on: " + resume.ReceiptLine);
+        pump(() => studio.ActiveSolve.IsCompleted);
+        var done = StudioStudyView.Of(store.ReadAll().Single());
+        Require(done.Finished && done.Cases.All(c => c.Converged) && factory.CreateCalls == 2, $"both speeds converged, the second only after the resume ({factory.CreateCalls} runs)");
+        var runs = controller.ReadCfdLedger().Runs.Select(r => r.Run).ToArray();
+        Require(runs.Length == 2 && runs.All(r => r.ExperimentId == done.Definition.StudyId) && runs.Select(r => r.CaseIndex).Order().SequenceEqual([0, 1]),
+            "each run record carries the study and its case");
+        var chart = studio.FindControl<CfdWorkbench.Desktop.Sweeps.PerformanceCurveChart>("SweepCurveChart")!;
+        Require(chart.IsVisible && chart.RenderedSegmentCount == 1 && chart.RenderedGapCount == 0 && chart.ChartData!.Series[0].PrimarySegments[0].Points.Count == 2,
+            $"the speed curve has its two points ({chart.RenderedSegmentCount} segments, {chart.RenderedGapCount} gaps)");
+        Require(studio.FindControl<TextBlock>("SweepCurveText")!.Text!.Contains("2 of 2 speeds", StringComparison.Ordinal), "the curve says what it shows");
+        foreach (var entry in studio.StreamEntries)
+            Require(StudioNarrativeBuilder.IsCopyClean(entry.Summary, out string? bad), $"the copy is clean ({bad}): {entry.Summary}");
+    });
+
+    /// <summary>Every Create is a new run folder named as the product names them; the first run's solve waits for <see cref="HoldFirst"/>.</summary>
+    private sealed class FolderPerRunFactory(string root, double halfSpan) : ICfdRunSubstrateFactory
+    {
+        public int CreateCalls { get; private set; }
+        public TaskCompletionSource? HoldFirst { get; init; }
+        public CfdSubstrateRefusal? Qualify() => null;
+
+        public CfdSubstrateChoice Create()
+        {
+            CreateCalls++;
+            string folder = Path.Combine(root, DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N")[..8]);
+            return new CfdSubstrateChoice(new FakeCfdRunSubstrate(folder, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+            {
+                OnSolveOutputs = dir => WriteFlow(dir, halfSpan),
+                HoldSolve = CreateCalls == 1 ? HoldFirst : null
+            }, "stub-distro", null);
+        }
+    }
+
     private static StudioCommandOutcome Confirm(StudioWorkspaceView studio, string answer, string solve = "/solve")
     {
         var opened = Wait(studio.ExecuteCommandAsync(solve));

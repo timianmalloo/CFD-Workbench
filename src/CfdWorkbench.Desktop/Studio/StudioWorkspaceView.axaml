@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:studio="using:CfdWorkbench.Desktop.Studio"
+             xmlns:sweeps="using:CfdWorkbench.Desktop.Sweeps"
              x:Class="CfdWorkbench.Desktop.Studio.StudioWorkspaceView"
              Background="{DynamicResource CanvasBrush}"
              Foreground="{DynamicResource InkBrush}">
@@ -581,6 +582,10 @@
                     <TextBlock x:Name="LiveCurvesPointText" Classes="caption" TextWrapping="Wrap" IsVisible="False" />
                     <TextBlock x:Name="LiveCurvesEmptyText" Classes="pnl-note" TextWrapping="Wrap" />
                     <studio:StudioLiveCurvesView x:Name="LiveCurves" IsVisible="False" />
+                    <!-- Item 25: the speed curve of the last sweep, drawn from its converged points; its gaps say why a speed has no point -->
+                    <TextBlock x:Name="SweepCurveHead" Classes="pnl-head" Text="Speed curve" IsVisible="False" />
+                    <TextBlock x:Name="SweepCurveText" Classes="pnl-note" TextWrapping="Wrap" IsVisible="False" />
+                    <sweeps:PerformanceCurveChart x:Name="SweepCurveChart" MinHeight="{StaticResource SweepChartMinHeight}" IsVisible="False" />
                     <TextBlock Classes="pnl-head" Text="Pressure at the slice" />
                     <TextBlock x:Name="SectionCpStateText" Classes="pnl-note" TextWrapping="Wrap" />
                     <studio:StudioSectionCpPlotView x:Name="SectionCpPlot" />

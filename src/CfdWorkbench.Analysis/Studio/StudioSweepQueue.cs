@@ -297,7 +297,7 @@ public static class StudioSweepCopy
     public static string Ended(StudioStudyView v, StudioSweepRun ran)
     {
         int converged = v.Cases.Count(c => c.Converged);
-        string head = string.Create(CultureInfo.InvariantCulture, $"Sweep {StudioStudyCopy.Short(v.Definition.StudyId)}: {converged} of {v.Cases.Count} points converged");
+        string head = string.Create(CultureInfo.InvariantCulture, $"Sweep {StudioStudyCopy.Short(v.Definition.StudyId)}: {converged} of {v.Cases.Count} points passed the convergence check");
         return ran.End switch
         {
             StudioSweepEnd.Finished => head + ".", // COPY-1280
@@ -314,8 +314,14 @@ public static class StudioSweepCopy
         ? string.Create(CultureInfo.InvariantCulture, $"  {p.SpeedKnots,5:0.#} kn  {p.AlphaDeg,5:0.00}°  Cl {p.Cl:0.0000}  Cd {p.Cd:0.00000}  L/D {p.LiftOverDrag:0.0}") // COPY-1286
         : string.Create(CultureInfo.InvariantCulture, $"  {p.SpeedKnots,5:0.#} kn  {p.AlphaDeg,5:0.00}°  no point: {p.Gap}"))]; // COPY-1287
 
+    /// <summary>What the speed curve shows: how many speeds it has points for, and what a gap is.</summary>
+    public static string CurveNote(StudioStudyView v, int drawn) => drawn == 0
+        ? "No point of this sweep has passed the convergence check yet, so there is no curve." // COPY-1288
+        : string.Create(CultureInfo.InvariantCulture,
+            $"L/D by speed: {drawn} of {v.Cases.Count} speeds have a point that passed the convergence check. A gap marks a speed with no point; the run stream says why."); // COPY-1289
+
     public static string Reused(StudioStudyCase c, string fromStudy) => string.Create(CultureInfo.InvariantCulture,
-        $"{c.SpeedKnots:0.#} kn at {c.AlphaDeg:0.0}° already has a converged result from sweep {StudioStudyCopy.Short(fromStudy)}: it is used, not run again."); // COPY-1262
+        $"{c.SpeedKnots:0.#} kn at {c.AlphaDeg:0.0}° already has a result that passed the convergence check, from sweep {StudioStudyCopy.Short(fromStudy)}: it is used, not run again."); // COPY-1262
 
     public static string Restarting(int cases) => string.Create(CultureInfo.InvariantCulture,
         $"{(cases == 1 ? "A point" : $"{cases} points")} stopped before {(cases == 1 ? "it" : "they")} ended: {(cases == 1 ? "it starts" : "they start")} again from the beginning."); // COPY-1263

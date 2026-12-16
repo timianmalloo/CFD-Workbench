@@ -23,6 +23,7 @@ internal static class StudioStudyStoreTests
         check("StudioStudy_MarksReconciledFromTheLedger_Idempotent_RunningFolderKept", ReconcileMarks);
         check("StudioStudy_ResumeOverALiveSolver_RefusedByNameWithItsProcess_WritesNothing", LiveSolverRefused);
         check("StudioStudy_SweepGrammar_SpeedsAndOneTrim_RefusalsByName", Grammar);
+        check("StudioStudy_EverySweepLine_PassesTheLab01ClaimLint", CopyLint);
     }
 
     private static string NewRoot() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "cfdw-study-" + Guid.NewGuid().ToString("N"))).FullName;
@@ -215,6 +216,38 @@ internal static class StudioStudyStoreTests
             "/solve confirm --hold 90kg", "/solve sweep --points 15kn@3deg --hold 90kg"
         })
             Must(!StudioSlashCommandParser.Parse(bad).IsValid, "refused: " + bad);
+    }
+
+    /// <summary>
+    /// The console prints the sweep's lines and the window's stream lints them: every line is held to LAB-01 here, so a claim word such as an
+    /// unqualified "converged" fails in the Analysis harness and not only when a window shows it.
+    /// </summary>
+    private static void CopyLint()
+    {
+        var store = new StudioStudyStore(NewRoot());
+        var def = Definition();
+        using var hold = store.Create(def, DateTimeOffset.UnixEpoch);
+        var v = hold.View();
+        var c = def.Cases[0];
+        var lines = new List<string>
+        {
+            StudioSweepCopy.Count(13), StudioSweepCopy.NoStudy, StudioSweepCopy.FoilChanged, StudioSweepCopy.CaseChanged, StudioSweepCopy.SolverNotReady(null),
+            StudioSweepCopy.Started(def), StudioSweepCopy.Started(def with { StopOnFail = true }), StudioSweepCopy.Resuming(v), StudioSweepCopy.PauseAsked(def),
+            StudioSweepCopy.Status(v), StudioSweepCopy.CurveNote(v, 0), StudioSweepCopy.CurveNote(v, 1), StudioSweepCopy.Reused(c, def.StudyId),
+            StudioSweepCopy.Restarting(1), StudioSweepCopy.Restarting(2), StudioSweepCopy.Interrupted(2),
+            StudioSweepCopy.SolverLive(c, new OrphanScanResult(c.RunKey, [4242], false)), StudioSweepCopy.SolverLive(c, new OrphanScanResult(c.RunKey, [], true)),
+            StudioStudyCopy.Damaged(def.StudyId), StudioStudyCopy.GapNotConverged, StudioStudyCopy.GapRunning, StudioStudyCopy.GapNotRun, StudioStudyCopy.GapDamaged,
+            StudioStudyCopy.Busy, StudioStudyCopy.DiskEnough(5, 20L << 30, 40L << 30), StudioStudyCopy.DiskShort(5, 20L << 30, 10L << 30), StudioStudyCopy.DiskUnknown(5, 20L << 30),
+        };
+        foreach (var end in Enum.GetValues<StudioSweepEnd>())
+            lines.Add(StudioSweepCopy.Ended(v, new StudioSweepRun(v, end, end == StudioSweepEnd.Paused ? StudioStudyCopy.DiskCode : null, "the reason")));
+        lines.Add(StudioSweepCopy.Ended(v, new StudioSweepRun(v, StudioSweepEnd.Paused)));
+        lines.AddRange(StudioSweepCopy.Table(v));
+        foreach (string line in lines)
+        {
+            var lint = CfdWorkbench.Core.Assistant.Lab01CopyLint.CheckText(line);
+            Must(lint.Passed, $"LAB-01 ({string.Join(", ", lint.Violations.Select(x => x.Snippet))}): {line}");
+        }
     }
 
     private sealed class OneSubstrate(ICfdRunSubstrate substrate) : ICfdRunSubstrateFactory
