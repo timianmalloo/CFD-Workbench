@@ -2804,6 +2804,38 @@ window.DOCS_INDEX = {
       "sourceSha256": "da2a659e45dffc501e47f21e2a6725fec8bdd3826b3da9d73fc20796d7d8f265"
     },
     {
+      "id": "brief-fr082-t5-runs",
+      "path": "docs/proof/fr082-warm-water/brief-t5-runs.md",
+      "title": "FR-082: brief for T5 to run R1-R4 on the 1.15 um cell (fallback target)",
+      "type": "design",
+      "status": "in-review",
+      "owner": "@w2m1-fr082",
+      "phase": "implement",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "One page for T5: the four FR-082 runs at the fallback target (25 kn, salt water at 25 C) on the 1.15 um first cell, run from the w2/m1-fr082 tree after FR-086 in T5's queue (Ruling 350 C). The commands, the pass rule they are judged by, the wall time per run, and where the receipt goes.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "y-plus",
+        "mesh-gate",
+        "water-temperature",
+        "structured-mesh"
+      ],
+      "links": [
+        {
+          "to": "design-fr082-thinner-cell",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr082-warm-water",
+          "rel": "refines"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "941181b7ec080f502dac97020f18d4b4fd219c639e27025a474b20979516d9e4"
+    },
+    {
       "id": "design-a3d-compare",
       "path": "docs/design/a3d-compare.md",
       "title": "A3d Compare — two runs side by side and the Discrepancy record",
@@ -31185,5 +31217,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "b5090f00c50487ec94f16453e1eef555c9d382e9738953593d0a1ae8aa2322b8"
+  "graphSha256": "621095c8c5687f991335f646a3523f795828c3f8458669cc4cf60e398d94fbe8"
 };
