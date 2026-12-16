@@ -34,6 +34,8 @@ internal static partial class StudioSolveTests
         DesktopChecks.Check("StudioTable_PlottedValues_ExactParityWithThePressurePlot_P5HeldWhenTheTableDiffers", CheckPlottedParity);
         DesktopChecks.Check("StudioCompare_TwoRevisions_ConvergedCfdOnOneChart_UnsolvedRevisionAGapWithItsReason", CheckRevisionCompare);
         DesktopChecks.Check("StudioReceipts_OneLineUnder36Px_EnterShowsWhole_AnswerRevisable_EarlierResultsOutOfDate_LineageInTooltip", CheckReceiptsAndRevise);
+        DesktopChecks.Check("StudioSidePane_OneChartAtATime_AfterRunSweepAndFlowResult_EachOptionItsOwnEmptyNote", CheckSidePaneOneChart);
+        DesktopChecks.Check("StudioSidePane_DesignerPick_NeverTakenByArrivingData_UntilTheNextRunStarts", CheckSidePanePick);
     }
 
     /// <summary>The example foil solved once over a stub, its flow shown and the pressure plot drawn.</summary>
@@ -151,4 +153,106 @@ internal static partial class StudioSolveTests
     });
 
     private static string Summary(StudioWorkspaceView studio, string id) => studio.LatestProofState?.Gates.Single(g => g.GateId == id).Summary ?? "";
+
+    // ---------------------------------------------------------------- Ruling 350 B: the side pane shows one chart at a time
+
+    /// <summary>The side pane's three charts.</summary>
+    private static Control[] SidePaneCharts(StudioWorkspaceView studio) =>
+        [studio.FindControl<StudioLiveCurvesView>("LiveCurves")!, studio.FindControl<PerformanceCurveChart>("SweepCurveChart")!,
+            studio.FindControl<StudioSectionCpPlotView>("SectionCpPlot")!];
+
+    /// <summary>A designer's pick in the side pane's selector: the handler shows the chart before it returns, no commit.</summary>
+    private static void Pick(StudioWorkspaceView studio, string button) => studio.FindControl<ToggleButton>(button)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    /// <summary>The selector reads back the chart shown, and exactly that chart's group is shown.</summary>
+    private static void RequireOneGroup(StudioWorkspaceView studio, string when)
+    {
+        (string Group, string Button, SidePaneChart Chart)[] parts =
+        [
+            ("SidePaneRunCurvesGroup", "SidePaneRunCurvesButton", SidePaneChart.RunCurves),
+            ("SidePaneSpeedCurveGroup", "SidePaneSpeedCurveButton", SidePaneChart.SpeedCurve),
+            ("SidePanePressureGroup", "SidePanePressureButton", SidePaneChart.Pressure),
+        ];
+        foreach (var (group, button, chart) in parts)
+        {
+            bool shown = studio.ShownSidePaneChart == chart;
+            Require(studio.FindControl<StackPanel>(group)!.IsVisible == shown && studio.FindControl<ToggleButton>(button)!.IsChecked == shown,
+                $"{when}: {group} {(shown ? "shown and checked" : "hidden and unchecked")} ({studio.ShownSidePaneChart})");
+        }
+    }
+
+    private static void CheckSidePaneOneChart() => With((controller, studio, pump, root) =>
+    {
+        // Before any run each option shows its own empty note.
+        Pick(studio, "SidePaneSpeedCurveButton");
+        var speedNone = studio.FindControl<TextBlock>("SweepCurveEmptyText")!;
+        Require(speedNone.IsEffectivelyVisible && speedNone.Text == StudioCopy.SpeedCurveNone, $"the speed curve says it has none yet: '{speedNone.Text}'");
+        Pick(studio, "SidePanePressureButton");
+        var cpState = studio.FindControl<TextBlock>("SectionCpStateText")!;
+        Require(cpState.IsEffectivelyVisible && cpState.Text == StudioWorkspaceView.SectionCpNoFlow, $"the pressure chart says it waits for a flow: '{cpState.Text}'");
+        Pick(studio, "SidePaneRunCurvesButton");
+        var runNone = studio.FindControl<TextBlock>("LiveCurvesEmptyText")!;
+        Require(runNone.IsEffectivelyVisible && runNone.Text == StudioWorkspaceView.LiveCurvesNoRun, $"the run curves say no run yet: '{runNone.Text}'");
+        RequireOneGroup(studio, "before a run");
+        foreach (string line in new[] { StudioCopy.SidePaneRunCurves, StudioCopy.SidePaneSpeedCurve, StudioCopy.SidePanePressure, StudioCopy.SpeedCurveNone, StudioCopy.PlottedScope })
+            Require(StudioNarrativeBuilder.IsCopyClean(line, out string? bad), $"the copy is clean ({bad}): {line}");
+
+        // A sweep, then a run with its flow result: the pane still shows at most one chart.
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        controller.FlowRunsRoot = root;
+        controller.CfdSubstrateFactory = new FolderPerRunFactory(root, halfSpan);
+        Require(Confirm(studio, Answer, "/solve sweep --speeds 15,20 --angle 3deg").Succeeded, "the sweep starts");
+        pump(() => studio.ActiveSolve.IsCompleted);
+        SolveOnce(controller, studio, pump, root);
+        Require(studio.FindControl<PerformanceCurveChart>("SweepCurveChart")!.ChartData is not null && studio.FindControl<StudioLiveCurvesView>("LiveCurves")!.IsVisible
+            && studio.FindControl<StudioSectionCpPlotView>("SectionCpPlot")!.Model is not null, "a run, a sweep and a flow result each gave the pane a chart");
+        int shown = SidePaneCharts(studio).Count(c => c.IsEffectivelyVisible);
+        Require(shown <= 1, $"one chart at a time: {shown} charts shown ({studio.ShownSidePaneChart})");
+        RequireOneGroup(studio, "after a run, a sweep and a flow result");
+
+        // The three options fit the pane's token width, side by side, each label whole.
+        var pane = studio.FindControl<Border>("FlowSidePane")!;
+        pump(() => pane.Bounds.Width > 0);
+        foreach (string name in new[] { "SidePaneRunCurvesButton", "SidePaneSpeedCurveButton", "SidePanePressureButton" })
+        {
+            var button = studio.FindControl<ToggleButton>(name)!;
+            var label = (TextBlock)button.Content!;
+            Require(button.Bounds.Width > 0 && button.Bounds.Width <= pane.Bounds.Width / 3 && label.Bounds.Width <= button.Bounds.Width
+                && label.TextLayout.TextLines.All(l => l.WidthIncludingTrailingWhitespace <= label.Bounds.Width + 0.5),
+                $"{label.Text} fits its third of the {pane.Bounds.Width:0} px pane ({button.Bounds.Width:0.0} px)");
+        }
+    });
+
+    private static void CheckSidePanePick() => With((controller, studio, pump, root) =>
+    {
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        controller.FlowRunsRoot = root;
+        var factory = new FolderPerRunFactory(root, halfSpan) { HoldFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        controller.CfdSubstrateFactory = factory;
+        var store = new StudioStudyStore(root);
+        Require(Confirm(studio, Answer, "/solve sweep --speeds 15,20 --angle 3deg").Succeeded, "the sweep starts");
+        pump(() => store.ReadAll() is [var s] && StudioStudyView.Of(s).Cases[0].Selected?.RunFolder is not null);
+        Require(studio.ShownSidePaneChart == SidePaneChart.RunCurves, $"the first point's run curves show ({studio.ShownSidePaneChart})");
+
+        // The designer picks the pressure chart while the first point solves; the speed curve and the next point's curves arrive after.
+        Pick(studio, "SidePanePressureButton");
+        Require(studio.ShownSidePaneChart == SidePaneChart.Pressure, "the designer's pick shows at once");
+        factory.HoldFirst!.SetResult();
+        pump(() => studio.ActiveSolve.IsCompleted);
+        Require(studio.FindControl<PerformanceCurveChart>("SweepCurveChart")!.ChartData is { } curve && curve.Series[0].PrimarySegments.Count > 0 && factory.CreateCalls == 2,
+            $"the speed curve and the second point arrived after the pick ({factory.CreateCalls} runs)");
+        Require(studio.ShownSidePaneChart == SidePaneChart.Pressure, $"arriving data never takes the view from the designer's pick ({studio.ShownSidePaneChart})");
+        RequireOneGroup(studio, "after data arrived over a pick");
+
+        // The next run starts: the pick no longer holds, and the run's curves select their chart.
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+            { OnSolveOutputs = dir => WriteFlow(dir, halfSpan), HoldSolve = hold });
+        Require(Confirm(studio, Answer).Succeeded, "the next run starts");
+        var curves = studio.FindControl<StudioLiveCurvesView>("LiveCurves")!;
+        pump(() => curves.Series.Cl is not null);
+        Require(studio.ShownSidePaneChart == SidePaneChart.RunCurves, $"a new run's curves select their chart ({studio.ShownSidePaneChart})");
+        hold.SetResult();
+        pump(() => studio.ActiveSolve.IsCompleted);
+    });
 }

@@ -627,11 +627,12 @@ internal static partial class StudioSolveTests
         var run = controller.ReadCfdLedger().Runs.Single().Run;
         string? label = CfdRunProjection.ConvergedLabel(run, intact: true);
         Require(label is not null && curves.StatusText == label, $"at the end the curves carry the run's converged label: '{curves.StatusText}' (run's '{label}')");
-        Require(curves.IsEffectivelyVisible, "the curves of the ended run stay in the pane");
+        // Ruling 350 B: the flow result now selects the pressure chart; the run chart keeps the ended run's curves behind its option.
+        Require(curves.IsVisible, "the curves of the ended run stay in the pane's run chart");
         Wait(controller.OpenExampleAsync());
         studio.SyncFromController();   // as the shell does when the document changes (ShellHost)
         pump(() => !curves.IsVisible);
-        Require(empty.IsEffectivelyVisible && curves.Series.Cl is null, "another foil does not show the last foil's run curves");
+        Require(empty.IsVisible && curves.Series.Cl is null, "another foil does not show the last foil's run curves");
     });
 
     /// <summary>Plan item 15, its error state: a run that ends without the converged label says so above its last curves.</summary>
@@ -653,7 +654,7 @@ internal static partial class StudioSolveTests
         var plot = Pane<StudioSectionCpPlotView>(studio, "SectionCpPlot");
         var state = Pane<TextBlock>(studio, "SectionCpStateText");
         var fieldNote = Pane<TextBlock>(studio, "FlowFieldNoteText");
-        Require(!plot.IsVisible && state.IsEffectivelyVisible && state.Text == StudioWorkspaceView.SectionCpNoFlow, $"no flow: '{state.Text}'");
+        Require(!plot.IsVisible && state.IsVisible && state.Text == StudioWorkspaceView.SectionCpNoFlow, $"no flow: '{state.Text}'");
 
         var built = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         studio.SectionSolverFactory = async (foil, at) =>

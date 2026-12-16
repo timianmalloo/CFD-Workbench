@@ -33,7 +33,8 @@ public partial class StudioWorkspaceView
             ShowPlottedValues();
             return;
         }
-        var compare = StudioRevisionCompare.Of(controller.ReadCfdLedger(), pair.LabelA, pair.SurfaceHashA, pair.LabelB, pair.SurfaceHashB);
+        var compare = StudioRevisionCompare.Of(controller.ReadCfdLedger(), pair.LabelA, pair.SurfaceHashA, pair.LabelB, pair.SurfaceHashB,
+            StudioStatedTrim.FromStudies(SweepStore().ReadAll()));
         var chart = compare.Chart();
         TableRevisionCompareCard.IsVisible = true;
         TableRevisionCompareTitle.Text = chart.Title;
@@ -43,6 +44,7 @@ public partial class StudioWorkspaceView
         {
             AddKeyValueRow(TableRevisionCompareRows, $"{point.Label}, {pair.LabelA}", StudioCompareCopy.Value(point.A));
             AddKeyValueRow(TableRevisionCompareRows, $"{point.Label}, {pair.LabelB}", StudioCompareCopy.Value(point.B));
+            if (point.Flag is { } flag) AddKeyValueRow(TableRevisionCompareRows, point.Label, flag);
         }
         ShowPlottedValues();
     }
@@ -63,8 +65,9 @@ public partial class StudioWorkspaceView
     /// Writes each shown plot's values into the Table view: a heading, then one line per drawn point in the plot's order (series, x, y).
     /// Called wherever a plot changes, so the table never lags the plot.
     /// </summary>
-    // simplify: the live run curves (residuals, Cl, Cd by iteration) are not tabled: thousands of rows while solving, and P5 reads only the
-    // flow's plots. Ceiling: plots of the flow, the speed curve and the compare. Upgrade trigger: a request to table a run's history.
+    // simplify: the live run curves (residuals, Cl, Cd by iteration) are not tabled, and the table says so (COPY-1357): thousands of rows
+    // while solving, and P5 reads only the flow's plots (docs/notes/decision-studio-plotted-values-scope.md, Ruling 350 A c). Ceiling: plots
+    // of the flow, the speed curve and the compare. Upgrade trigger: a request to table a run's history.
     private void ShowPlottedValues()
     {
         var twins = DrawnTwins();

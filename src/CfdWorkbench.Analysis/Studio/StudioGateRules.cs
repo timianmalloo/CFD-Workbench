@@ -11,20 +11,21 @@ namespace CfdWorkbench.Analysis.Studio;
 /// </summary>
 public static class StudioGateRules
 {
-    /// <summary>The open question whose skip keeps the stiffness tension as flagged (the grill has no stiffness question yet).</summary>
-    public const string StiffnessTensionQuestionId = "stiffness_tension";
-
-    /// <summary>Each tension the brief's validator raises, the open question whose skip keeps it as flagged, and its plain name.</summary>
-    public static readonly IReadOnlyDictionary<string, (string QuestionId, string Name)> Tensions =
-        new Dictionary<string, (string, string)>(StringComparer.Ordinal)
+    /// <summary>
+    /// Each tension the brief's validator raises, the grill question whose skip keeps it as flagged, and its plain name. A tension with no
+    /// question has no flag the designer can give (Ruling 350 A b): the grill offers no stiffness question, so the stiffness tension is met
+    /// only by resolving it, and a skipped question of that name written into the brief some other way is not the designer's flag.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, (string? QuestionId, string Name)> Tensions =
+        new Dictionary<string, (string?, string)>(StringComparer.Ordinal)
         {
             [FoilReqValidator.PhysicsTensionCode] = (GrillTreeEngine.Q2PhysicsTensionId, "takeoff lift"),
-            [FoilReq2Validator.StiffnessTensionCode] = (StiffnessTensionQuestionId, "stiffness"),
+            [FoilReq2Validator.StiffnessTensionCode] = (null, "stiffness"),
         };
 
     /// <summary>
     /// P1 for <paramref name="brief"/>: met when it validates and every tension is either resolved (the validator no longer raises it) or
-    /// kept as flagged (its open question was skipped, <c>@skipped</c>); clarifying otherwise, naming what is open.
+    /// kept as flagged (its grill question was skipped, <c>@skipped</c>); clarifying otherwise, naming what is open.
     /// </summary>
     public static (StudioProofStatus Status, string Summary) P1(FoilReq2Document brief)
     {
@@ -36,7 +37,7 @@ public static class StudioGateRules
         foreach (var finding in validation.Findings)
         {
             if (!Tensions.TryGetValue(finding.Code, out var tension)) continue;
-            if (brief.OpenQuestions.Any(q => q.Id == tension.QuestionId && q.State == "@skipped")) flagged++;
+            if (tension.QuestionId is { } question && brief.OpenQuestions.Any(q => q.Id == question && q.State == "@skipped")) flagged++;
             else if (!open.Contains(tension.Name)) open.Add(tension.Name);
         }
         if (open.Count > 0) return (StudioProofStatus.Clarifying, StudioGateCopy.P1TensionOpen(string.Join(" and ", open)));
