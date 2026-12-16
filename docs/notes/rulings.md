@@ -2551,3 +2551,17 @@ Owner seat (fable-e2e-owner), on the coordinator's description of T8 (84ffc85b, 
 6. The slipped run: T5's 18 kn run's time is an upper value; its result stands only if its convergence record shows no disturbance, and T5 states which. Recording is not a control: name the check or guard that now stops a test from meshing or solving without the lease, as the real-solver guard does for Desktop checks; if none exists, that is a finding with a row, and the class goes in the register.
 
 - request: DR-345 (T8 choices, runs-folder gap) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-16
+
+### Ruling 346 — T9 setup executor: six choices, the dead RunOnce, and real actions in UI checks (owner seat)
+
+Owner seat (fable-e2e-owner), on the coordinator's description of T9 (e2e/t9-setup-executor, head 839169df). The Security lens's hard veto on the diff stands apart from this ruling.
+1. D1 accepted: the SU2 route is not run by the executor (FR-067: SU2 has no live path).
+2. D2: the console's run-all with `--accept-terms` is accepted; the window is changed. One click per step means setup cannot finish unattended, which fails the user's "ease of use" principle. The window shows the whole list first (what each step does, its size, the licence), offers one action that runs all remaining steps, and stops only at the licence terms, an elevation prompt, a restart or a failure; stepping one at a time stays available. Subject to the Security lens: if it objects to combined consent, one click per step stays and the objection is recorded. Owed before the user's x64 clean-computer run, not necessarily before the join.
+3. D3 accepted: the verified image stays cached for resume and goes when the smoke passes; the window shows the cache's size while it exists.
+4. D4 accepted with a check before the join: a package mismatch on a hand-installed distro may refuse setup's "ready" claim but must not stop a distro that already qualifies from running (that would need a ruling). The read-only identify runs against this laptop's `cfdw-openfoam2512-arm64` in a lease window and is reported before T9 joins; a mismatch returns the request to the Owner before anything that gates runs is merged.
+5. D5 accepted: if the setup facts are lost, a distro counts as not made by setup and is never removed. D6 accepted: the console exit codes are listed in `--help`.
+6. RunOnce: not registered; folded into T9 before the join. Resume does not need it, because each step checks its own result first (Ruling 340). The restart message says in plain words: restart, open CFD Workbench, continue setup. An offer to continue at next launch is a backlog row. The sweep covers other registered commands or arguments that nothing handles.
+7. Wave10 UI checks: a guard is required before the join. Desktop checks get stub setup actions, or a guard that refuses real setup actions unless a named environment variable is set, as the real-solver guard does. Same class as Ruling 345 item 6; the register entry names the guard.
+8. The live scratch-name run stays in the window after T5's 18 kn run and never targets `cfdw-openfoam2512-arm64`.
+
+- request: DR-346 (T9 choices D1-D6, RunOnce, UI-check guard) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-16
