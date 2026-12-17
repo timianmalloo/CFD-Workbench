@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-17T21:14:30Z",
+  "generated": "2026-12-17T21:37:39Z",
   "audit": [
     {
       "actor": null,
@@ -54686,6 +54686,29 @@ window.AUDIT_DATA = {
       "outcome": "success",
       "goal": "A P0 plan for the warm-water envelope that resumes first",
       "done_when": "FR-160 row and the continuation plan's P0 section on main, CI green"
+    },
+    {
+      "id": "al-01MA2Z0Y7R1Y36F2Q93HYKSQ33",
+      "shortname": "ruling-355-wing-goal-seeking-not-admitted",
+      "datetime": "2026-12-17T21:37:39Z",
+      "session": "claude-e2e-coordinator",
+      "prompt": "i have asked the other laptop to fix its messages and to make sure it can merge and push so we can have everything reconciled in remote / monitor that",
+      "summary": "Monitored origin: x64 pushed gpu/wing-goal-seeking-p1-p2 (dca55c4a, contains main, xmsg check ok, ADR-0018 phases 1-2, 6.5k lines). Ruling 355: not admitted today (ADR-0018 proposed; four lens reads cannot fit); continuation plan entry; classes BUILD-ON-PROPOSED, REGISTER-SHAPE-AT-PUSH, UNION-DRIVER-TEMPNAME; xmsg to x64",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/notes/rulings.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Reconcile the remote with both laptops before shutdown",
+      "done_when": "every x64 push either joined or recorded with its ruling; main green",
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-17T21:36:42Z",
+      "duration_seconds": 57.0
     }
   ],
   "changes": [

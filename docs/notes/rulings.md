@@ -2801,3 +2801,34 @@ union-merged at the join, not hand-resolved. The solver queue is not running a s
 admitted by its deadline goes into `docs/coordination/continuation-2026-12-17.md` with its reason.
 
 - request: DR-354 (DR-1 gpu/solver-time, DR-2 gpu/foil-design-optimization-proposal) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-17
+
+### Ruling 355 — gpu/wing-goal-seeking-p1-p2 is not admitted today; ADR-0018 is ruled first (owner seat)
+
+Owner seat (fable-e2e-owner). The branch facts are the coordinator's git reading at 13:40 PST. I did not open the branch.
+
+**Not admitted today. The coordinator's recommendation is adopted.**
+- **Order.** The branch implements ADR-0018, which Ruling 354 left "proposed" and unruled. Code cannot be admitted ahead of the
+  decision it rests on.
+- **Vetoes.** A model-backed assistant contract needs the AI-systems lens (eval harness), the Security lens and the Privacy lens. The
+  catalog and report records need the Data & Persistence lens. Four reads of 6,500 lines do not fit in 90 minutes with the join ring
+  and CI. A rushed read clears nothing.
+- **Nothing is lost.** The branch contains all of main and is pushed.
+- **The user's wish is met as far as it honestly can be.** Main reflects both laptops' admitted work. This branch is on the remote,
+  and the continuation file says why it is not on main.
+
+**What happens next**
+1. It goes into `docs/coordination/continuation-2026-12-17.md` as the first admission request after FR-160, with this ruling cited.
+2. ADR-0018 comes to me for a ruling first. That request states what the user asked the x64 session for, in the user's own words if
+   they are recorded. If the user directed this work there, that weighs in the ADR ruling. It does not replace the lens reads.
+3. Then the four lens reads, then the join ring and CI.
+
+**The xmsg to x64**
+- Keep the branch rebased on main.
+- No further phases until ADR-0018 is ruled.
+- State plainly that building ahead of a ruling is recorded as a process finding against the rendezvous rules, not as a judgement of
+  the work. The class goes in the register: work started on a decision still marked proposed.
+
+**For the user's summary.** One line: the wing goal-seeking work from the second laptop is complete on its branch and is waiting for
+a decision on ADR-0018 and four reviews. It was not merged, because an honest review could not fit before shutdown.
+
+- request: DR-355 (gpu/wing-goal-seeking-p1-p2 admission) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-17
