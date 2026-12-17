@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T23:46:24Z",
+  "generated": "2026-12-17T02:50:37Z",
   "audit": [
     {
       "actor": null,
@@ -53305,6 +53305,28 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-16T23:31:24Z",
       "duration_seconds": 900.0
+    },
+    {
+      "id": "al-01MA0YH94XDBQGHBVWNYNCDT24",
+      "shortname": "fr135-angle-term",
+      "datetime": "2026-12-17T02:50:37Z",
+      "session": "fr135-angle-term",
+      "prompt": "Track FR-135: speed refusal angle term (Ruling 351)",
+      "summary": "One place, RunSetupRefusals, takes the angle; Studio plan, setup step, Studio console, cfd-run and the Run area pass it. COPY-1370/1371. Nine red mutations seen failing; Core 1195, Analysis 547, Cli 85 pass; Desktop wave10-ui 36 pass.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "FR-135: speed-over-viscosity refusal gets an angle term above 3 deg to 6 deg (Ruling 351)",
+      "done_when": "ee4eb867's point refused, FR-084's allowed, nine mutations red, Core/Analysis/Cli green",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-17T02:16:56Z",
+      "duration_seconds": 2021.0
     }
   ],
   "changes": [
