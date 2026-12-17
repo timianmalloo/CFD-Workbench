@@ -15460,6 +15460,55 @@ window.DOCS_INDEX = {
       "sourceSha256": "dd2fa27c01ceff28db52a81c209e3780e5863a3268bfd26f9da39a814a57225f"
     },
     {
+      "id": "coordination-gpu-wing-continuation-2026-12-17",
+      "path": "docs/coordination/gpu-wing-continuation-2026-12-17.md",
+      "title": "Continuation plan - x64-gpu Option C Multi-Section Wing Implementation (travel pause 2026-12-17)",
+      "type": "plan",
+      "status": "active",
+      "owner": "@neon-foil-coord",
+      "phase": "",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Travel-pause handoff for branch gpu/wing-goal-seeking-p1-p2 (Phase 1 Core + Phase 2 Analysis and composable wing CLI), cleanly based on origin/main 79777bc4 after Ruling 354 merged gpu/solver-time and gpu/foil-design-optimization-proposal. Lists exact admission steps for the next ARM64 session and follow-up Phase 3 Studio UI seam SEAM-WING-01.",
+      "tags": [
+        "coordination",
+        "continuation",
+        "hydrofoil",
+        "multi-section",
+        "optimization",
+        "cli",
+        "x64"
+      ],
+      "links": [
+        {
+          "to": "coordination-gpu-wing-goal-seeking",
+          "rel": "refines"
+        },
+        {
+          "to": "coordination-continuation-2026-12-17",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-ai-multi-section-wing-goal-seeking",
+          "rel": "implements"
+        },
+        {
+          "to": "adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-wing-goal-seeking-seams",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "2902f88c8c59fe9b04e64ea8d5e308f9a354173f13cd22d96f335d445999fe34"
+    },
+    {
       "id": "coordination-gpu-wing-goal-seeking",
       "path": "docs/coordination/gpu-wing-goal-seeking.md",
       "title": "Coordination plan - Option C Hybrid Multi-Section 3D Wing Strategy and CLI Goal-Seeking",
@@ -15506,7 +15555,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "73716dc83e459b492a1713576016f7e3ba85ae17cc5850d53034df527b5cabaa"
+      "sourceSha256": "397405d2334146e89f16714ed4fad43229bdb70501d53739687aacec1c71219a"
     },
     {
       "id": "coordination-held-drag-followups",
@@ -32384,6 +32433,14 @@ window.DOCS_INDEX = {
       "artifactId": "proposal-gpu-accelerated-simulation"
     },
     {
+      "id": "surface-coordination-gpu-wing-continuation-2026-12-17",
+      "path": "docs/coordination/gpu-wing-continuation-2026-12-17.html",
+      "title": "Gpu Wing Continuation 2026 12 17",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-gpu-wing-continuation-2026-12-17"
+    },
+    {
       "id": "surface-coordination-gpu-wing-goal-seeking",
       "path": "docs/coordination/gpu-wing-goal-seeking.html",
       "title": "Gpu Wing Goal Seeking",
@@ -32775,5 +32832,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "34f8f6736de8bf2ba40955a34abee774fd4a263b0e240e34f25e8a5f07bf0d8e"
+  "graphSha256": "5b0162dd342aca6f9dd1ba1394ed8857cea20caaba35ff72307a1b627e27b242"
 };

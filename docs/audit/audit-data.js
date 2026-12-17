@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
-  "project": "CFD-Workbench",
-  "generated": "2026-12-17T20:44:44Z",
+  "project": "cfd-workbench",
+  "generated": "2026-12-17T21:07:01Z",
   "audit": [
     {
       "actor": null,
@@ -54667,6 +54667,56 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-17T20:07:53Z",
       "duration_seconds": 2211.0
+    },
+    {
+      "id": "al-01MA2X8V5X8VBSJ5M7FHX0FC1V",
+      "shortname": "coordinate-gpu-wing-goal-seeking",
+      "datetime": "2026-12-17T21:07:00Z",
+      "session": "neon-foil-coord",
+      "prompt": "C:/Program Files/Git/execute-with-coordination for Option C multi-section 3D wing strategy and CLI goal-seeking with Carbon Owner, Neon Coordinator, Hydrogen workers",
+      "summary": "Executed T1-core-brief and T2-analysis-cli in isolated linked worktrees, rebased cleanly onto origin/main 79777bc4 (after arm64 merged gpu/solver-time and gpu/foil-design-optimization-proposal under Ruling 354), fixed PlacementRule.RadiansPerDegree in Tier2ProxyCalculator, verified zero arm64 forbidden paths, recorded Planned-vs-Actual and travel continuation plan.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/gpu-wing-goal-seeking.md",
+        "docs/proof/gpu-wing-goal-seeking/receipt.md",
+        "docs/coordination/gpu-wing-continuation-2026-12-17.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Deliver Phase 1 Core + Phase 2 Analysis and composable wing CLI with zero arm64 conflicts and travel-pause handoff",
+      "done_when": "All non-Desktop Release tests, verify gates, check-docs, Carbon final gate, Draft PR, and GitHub CI pass on gpu/wing-goal-seeking-p1-p2",
+      "tier": "T2",
+      "fan_out": 1,
+      "agent_runs": [
+        {
+          "agent": "T1-core-brief",
+          "started_at": "2026-12-17T19:33:20Z",
+          "ended_at": "2026-12-17T20:01:09Z",
+          "duration_seconds": 1669.0,
+          "calls": 42,
+          "budget_calls": 60,
+          "over_budget": false
+        },
+        {
+          "agent": "T2-analysis-cli",
+          "started_at": "2026-12-17T20:15:23Z",
+          "ended_at": "2026-12-17T20:58:24Z",
+          "duration_seconds": 2581.0,
+          "calls": 55,
+          "budget_calls": 70,
+          "over_budget": false
+        }
+      ],
+      "parallelism": {
+        "agent_seconds": 4250.0,
+        "span_seconds": 4250.0,
+        "speedup": 1.0,
+        "peak_concurrency": 1
+      }
     }
   ],
   "changes": [
