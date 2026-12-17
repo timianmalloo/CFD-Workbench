@@ -8017,7 +8017,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "6f654f7541454b6e78ad7d4789c09da38c3d8f33a5b98a26c43d1eae1d5e7fb0"
+      "sourceSha256": "1c08d29ca8e5dabe599a852482dd9638042e77506879f0f5a2d29c5af99b7452"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -15065,7 +15065,7 @@ window.DOCS_INDEX = {
       "phase": "",
       "reviewBy": "2027-01-15",
       "reviewSuggested": [],
-      "summary": "Where the CLI and solver end-to-end wave stopped on 2026-12-17, when the laptop was shut down for travel. It lists what is on main and what is still queued: R3 and R4, the Ruling 351 10 deg run, the live five-speed sweep, item 26 and the close-out. It also gives the checks to run before the first solve after the restart.",
+      "summary": "Where the CLI and solver end-to-end wave stopped on 2026-12-17, when the laptop was shut down for travel. P0 on resume is FR-160, the warm-water envelope (18-24.5 C, -4 to 10 deg, 8-25 kn), by the user's direction. It lists what is on main and what is still queued: R3 and R4, the Ruling 351 10 deg run, the live five-speed sweep, item 26 and the close-out. It also gives the checks to run before the first solve after the restart.",
       "tags": [
         "coordination",
         "continuation",
@@ -15091,7 +15091,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "821ee53bf9b8dafe82b19b7448cddb35ea66e3300f7e2530442aed6a44c61345"
+      "sourceSha256": "d00939a994a268a6c156843c69d88b6f5b50a6f9f3aaa571d7e3d4b50848e9e7"
     },
     {
       "id": "coordination-contract-b-core",
@@ -21082,6 +21082,36 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "bfa9a12bdc1896f993ec6fe048a3653d95df346122c7bddc15c9777314712a6b"
+    },
+    {
+      "id": "proof-fr160-envelope",
+      "path": "docs/proof/fr160-envelope/README.md",
+      "title": "FR-160: the warm-water envelope - what speed over viscosity and first cell the 18-24.5 C base range needs",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "plan",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Arithmetic for FR-160 (P0): speed over viscosity at 25 kn over 18-24.5 C salt and fresh water from IttcWater.csv, against the Ruling 342 and 351 limits, and the first cell the worst point needs at 3, 6 and 10 deg by the p95 ~ h x X^0.93 model anchored on R1. The first-cell figures are Inferred.",
+      "tags": [
+        "cfd",
+        "proof",
+        "envelope",
+        "y-plus"
+      ],
+      "links": [
+        {
+          "to": "coordination-continuation-2026-12-17",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "c6e3234e5ae90ce2963d06803a6998214e871c9f64f67aa9d3d1399f7a5d047c"
     },
     {
       "id": "proof-frz-red-first",
@@ -32832,5 +32862,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "aee277bf8567bb3a9b32cf698b4d04bc6379b13bf9d3e013ecf55a83e5399958"
+  "graphSha256": "f0de296b62b9e8320fb43f049331d423936a08685383ae807b3cebc0baaa362c"
 };
