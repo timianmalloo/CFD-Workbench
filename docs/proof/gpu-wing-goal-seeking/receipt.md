@@ -1,36 +1,42 @@
 ---
 id: proof-gpu-wing-goal-seeking-receipt
-title: "Proof Receipt - Track 2 Multi-Fidelity Wing Analysis and Composable CLI"
+title: "Proof Receipt - Integrated Phase 1 and Phase 2 Multi-Section Wing Implementation"
 type: proof-pack
 status: active
 owner: "@neon-foil-coord"
-phase: implementation — Track 2 (T2-analysis-cli)
+phase: implementation — Phase 1 (T1) + Phase 2 (T2) integrated on origin/main 79777bc4
 tags: [proof, hydrofoil, multi-section, optimization, cli, wing-goal-seeking, determinism]
 links:
   - { to: spec-ai-multi-section-wing-goal-seeking, rel: documents }
   - { to: coordination-gpu-wing-goal-seeking, rel: documents }
 review-by: "2027-06-17"
 summary: >-
-  Verification receipt for Track 2 (T2-analysis-cli) on branch gpu/wing-opt-analysis-cli:
-  Release test counts for CfdWorkbench.Analysis.Tests and CfdWorkbench.Cli.Tests, plus
-  live end-to-end Release CLI execution of wing brief -> strategize -> goal-seek -> explain
-  under the <= 30 s CPU budget with byte-identical repeat-run Blake3 hashes and zero PII.
+  Integrated verification receipt for gpu/wing-goal-seeking-p1-p2 (based on origin/main 79777bc4,
+  post-d5654369): full --no-desktop Release test counts (Core 1259, Analysis 559, Cli 107,
+  Python 64, 0 failed), 10/10 verify gates, check-docs, xmsg check, Carbon Adversary Gate, and
+  live end-to-end Release CLI execution under the <= 30 s CPU budget with byte-identical hashes.
 ---
 
-# Track 2 Proof Receipt — Multi-Fidelity Wing Analysis & Composable `wing` CLI
+# Integrated Proof Receipt — Phase 1 & Phase 2 Multi-Section Wing Strategy & Composable `wing` CLI
 
-- **Branch:** `gpu/wing-opt-analysis-cli` (branched from joined Track 1 `gpu/foil-design-optimization-proposal`)
+- **Branch:** `gpu/wing-goal-seeking-p1-p2` (based cleanly on `origin/main` `79777bc4`, tested at `d5654369`)
 - **Date:** 2026-12-17
-- **Target Scope:** `FR-145`, `FR-149`, `FR-150`, `FR-151`, `FR-152`
+- **Target Scope:** `FR-145`–`FR-152` (Phase 1 Core + Phase 2 Analysis & CLI)
+- **Local Adversary Sign-Off:** Carbon (`@carbon-foil-owner`) `PASS WITH CHANGES` (Gates 1–3 `PASS`; Gate 4 counts synced below)
 
-## 1. Automated Release Test Verification (Post-Final-Edit)
+## 1. Automated Integrated Release Test & Gate Verification (`d5654369`)
 
-| Test Project | Command | Total | Passed | Failed | Skipped | Exit | Wall Time |
-|---|---|---|---|---|---|---|---|
-| `CfdWorkbench.Analysis.Tests` | `dotnet test tests/CfdWorkbench.Analysis.Tests/CfdWorkbench.Analysis.Tests.csproj -c Release --no-build --nologo` | 565 | 556 | 0 | 9 | 0 | 5m 41.8s |
-| `CfdWorkbench.Cli.Tests` | `dotnet test tests/CfdWorkbench.Cli.Tests/CfdWorkbench.Cli.Tests.csproj -c Release --no-build --nologo` | 99 | 97 | 0 | 2 | 0 | 1m 39.0s |
+| Suite / Gate | Command | Passed / Ran | Failed | Skipped | Exit |
+|---|---|---|---|---|---|
+| `CfdWorkbench.Core.Tests` | `bash tools/run-tests.sh --no-desktop` | 1259 | 0 | 4 | 0 |
+| `CfdWorkbench.Analysis.Tests` | `bash tools/run-tests.sh --no-desktop` | 559 | 0 | 9 | 0 |
+| `CfdWorkbench.Cli.Tests` | `bash tools/run-tests.sh --no-desktop` | 107 | 0 | 2 | 0 |
+| `Python unittest` | `bash tools/run-tests.sh --no-desktop` | 64 | 0 | 0 | 0 |
+| `run-verify-gates.py` | `py docs/ai-forward-pack/scripts/run-verify-gates.py --skip verify-application-core.py verify-application-adapters.py` | 10 / 10 | 0 | 2 | 0 |
+| `tools/check-docs.py` | `py tools/check-docs.py` | PASS (`PROOF-PII`, `READER-SHARE`, `docs-graph`, `audit-log`) | 0 | 0 | 0 |
+| `tools/xmsg.py check` | `py tools/xmsg.py check` | `ok (7 messages, 4 read marks)` | 0 | 0 | 0 |
 
-All 9 skips in `Analysis.Tests` and 2 skips in `Cli.Tests` are pre-existing opt-in live-WSL, live-setup, OS-credential-store, OneDrive, or measurement-only environment switches. Zero `WingDesign` or `WingGoalSeek` tests were skipped.
+Total suite wall time: `383 s` (`TESTS-GREEN`, `runs-root guard: unchanged`). All skips are pre-existing opt-in live-WSL, live-setup, OS-credential-store, OneDrive, or measurement-only environment switches. Zero `WingDesign` or `WingGoalSeek` tests were skipped.
 
 ### Covered Invariants
 - **Unified 2D Evaluator (`Section2dEvaluator`) & Cancellable Derived Cache (`CatalogEnvelopeEvaluator`, `DM7`, `DM11`, `DATA-F`):** Evaluates active `Gen` sections with `NeuralFoilPolarSource` (`Ncrit = {2, 4}`) and `PanelMethod` (`alpha in [0, 6] deg`), proves `DM11` canonical JSON rebuild-equality, and proves `OperationCanceledException` does not poison the `ConcurrentDictionary<EnvelopeCacheKey, CatalogSectionEnvelope>`.

@@ -15506,7 +15506,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2902f88c8c59fe9b04e64ea8d5e308f9a354173f13cd22d96f335d445999fe34"
+      "sourceSha256": "0e83fc5a7917a27623b0253e378f853e985d8b1af31b7ae8806d541ee5988d40"
     },
     {
       "id": "coordination-gpu-wing-goal-seeking",
@@ -15555,7 +15555,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "397405d2334146e89f16714ed4fad43229bdb70501d53739687aacec1c71219a"
+      "sourceSha256": "2b6482161baff3fd04335f357ad2ecd8baabd812c86cdd6b2cc0ed454e9114a2"
     },
     {
       "id": "coordination-held-drag-followups",
@@ -21312,14 +21312,14 @@ window.DOCS_INDEX = {
     {
       "id": "proof-gpu-wing-goal-seeking-receipt",
       "path": "docs/proof/gpu-wing-goal-seeking/receipt.md",
-      "title": "Proof Receipt - Track 2 Multi-Fidelity Wing Analysis and Composable CLI",
+      "title": "Proof Receipt - Integrated Phase 1 and Phase 2 Multi-Section Wing Implementation",
       "type": "proof-pack",
       "status": "active",
       "owner": "@neon-foil-coord",
-      "phase": "implementation — Track 2 (T2-analysis-cli)",
+      "phase": "implementation — Phase 1 (T1) + Phase 2 (T2) integrated on origin/main 79777bc4",
       "reviewBy": "2027-06-17",
       "reviewSuggested": [],
-      "summary": "Verification receipt for Track 2 (T2-analysis-cli) on branch gpu/wing-opt-analysis-cli: Release test counts for CfdWorkbench.Analysis.Tests and CfdWorkbench.Cli.Tests, plus live end-to-end Release CLI execution of wing brief -> strategize -> goal-seek -> explain under the <= 30 s CPU budget with byte-identical repeat-run Blake3 hashes and zero PII.",
+      "summary": "Integrated verification receipt for gpu/wing-goal-seeking-p1-p2 (based on origin/main 79777bc4, post-d5654369): full --no-desktop Release test counts (Core 1259, Analysis 559, Cli 107, Python 64, 0 failed), 10/10 verify gates, check-docs, xmsg check, Carbon Adversary Gate, and live end-to-end Release CLI execution under the <= 30 s CPU budget with byte-identical hashes.",
       "tags": [
         "proof",
         "hydrofoil",
@@ -21340,7 +21340,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d1632508cc09c904c39c62551f06067d4e1057ca9cbaf7c0454a9867663fa1d5"
+      "sourceSha256": "45e74ac48e8c42c2b5b23fd77c954aae46b8a58501f3610b0f43c337500789f8"
     },
     {
       "id": "proof-gpu-x64-setup",
@@ -31982,7 +31982,7 @@ window.DOCS_INDEX = {
     {
       "id": "surface-audit-index",
       "path": "docs/audit/index.html",
-      "title": "CFD-Workbench — Audit & Change Log",
+      "title": "cfd-workbench — Audit & Change Log",
       "kind": "audit",
       "description": "Browse the committed audit and change timeline.",
       "artifactId": "audit-log"
@@ -32832,5 +32832,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "5b0162dd342aca6f9dd1ba1394ed8857cea20caaba35ff72307a1b627e27b242"
+  "graphSha256": "aee277bf8567bb3a9b32cf698b4d04bc6379b13bf9d3e013ecf55a83e5399958"
 };
