@@ -7569,7 +7569,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d27c42dbd8b26d8a25112a1eeb9893bbc634de137becdfea6f149bab1d57697b"
+      "sourceSha256": "ea7927db161433b244acbfc81e991f684f4463f28caa55b1bfcba2dc24b08f3e"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -12078,7 +12078,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b0118a92ffc53430f3904f183e5c47e6e43641e7fb96b0d08e88824c59d13a2d"
+      "sourceSha256": "6ff0b87269291221127149a36c84947b344bc3ec6159946118276d43ca2e3691"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -19955,7 +19955,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4971d5ae9f469d400cc2dbb907d942410b0e6e9456720d0ae8d1e109b29e3b8a"
+      "sourceSha256": "966472d56e047c45b35686befebac8bf3299eb1bf2db7f701738f3ee4487c12b"
     },
     {
       "id": "proof-fr091-section-range",
@@ -21819,6 +21819,42 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "ad4ef9a57ade852b499f998ae87b9551ac226d18bd5a0dca5cf85f4f8d733295"
+    },
+    {
+      "id": "proof-r343-thin-cell-angle",
+      "path": "docs/proof/r343-thin-cell-angle/README.md",
+      "title": "Ruling 343: the thin first cell at 30 knots and 6 degrees",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t5-cfd-validation",
+      "phase": "CLI and solver end-to-end wave 1, Ruling 343 item 2",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "One run at the speed-over-viscosity limit of Ruling 342 with angle: the example wing at 30 knots and 6 degrees in salt water at 15 C, on the thin first cell. The pass rule was committed before the run (0cb45ae3). Run ee4eb867 fails its gate on y+ p95 1.003 against 1; max 1.865 passes. Under the rule the request returns to the Owner with the measured angle factor on the thin cell: 6 degrees over 3 degrees is 1.052 on p95 and 1.025 on max.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "y-plus",
+        "mesh-gate",
+        "angle",
+        "water-temperature"
+      ],
+      "links": [
+        {
+          "to": "proof-fr082-warm-water",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr084-angles",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "7e8bfa0b61d5818537eb683bdd6992fc5cd616225dbf51458ac1b3872999f070"
     },
     {
       "id": "proof-rcd-red-first",
@@ -23758,6 +23794,38 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "289c24ada6a054684276296258c253e11c378cd8848dba9201819e38a1713af3"
+    },
+    {
+      "id": "proof-studio-live-solve",
+      "path": "docs/proof/studio-live-solve/README.md",
+      "title": "Studio console /solve on the product runs root: live proofs",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t5-cfd-validation",
+      "phase": "CLI and solver end-to-end wave 1 (Rulings 338, 345), the console's live proofs",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "The Studio console's /solve confirm, run live on main 09dfa318 under the product runs root (%LOCALAPPDATA%\\CFD Workbench\\cfd-runs, which holds a space). One point at 18 knots and 3 degrees in salt water at 15 C passes the mesh gate with y+, is Converged, writes its flow sample and its result bundle, and the console prints its outcome. Three points at 8, 18 and 25 knots on main 7b8f4d62 all do the same, and match the command line's earlier runs to parallel round-off. FR-112's fix holds on the product route.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "studio",
+        "console",
+        "live-proof",
+        "runs-root"
+      ],
+      "links": [
+        {
+          "to": "proof-fr082-warm-water",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "25d933f383af441e1cdd3bd6ff8435ed98a32d297b2867b79972c027ae69c517"
     },
     {
       "id": "proof-stx-red-first",
@@ -31330,5 +31398,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "26b5b9b1291929fe1045fdbec6259b3bc8e1b1bce652b5dd82c8438ecfe287fa"
+  "graphSha256": "4bedd4f08b59e7da5d9c4aff2deca2781c1a352424d7457ec420f63a84d66f87"
 };
