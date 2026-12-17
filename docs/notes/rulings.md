@@ -2601,3 +2601,157 @@ Owner seat (fable-e2e-owner). Both items are the user's directions of 2026-12-16
 2. The second-machine GPU and SU2 session (`docs/coordination/second-machine-gpu.md`) is recorded. Ruling 333 D3 is unchanged for this wave; nothing GPU-only becomes a default without a CPU path on both architectures. Numbers from the x64 laptop are labelled with processor and solver build and are not set beside this laptop's results as the same case until the cross-processor check of Ruling 339 OQ-5 is measured. No hostname in any commit from either machine. An opportunity, for the user to decide: if that laptop's solver is not yet installed by hand, the guided setup run there after FR-119 joins would be the x64 proof Rulings 339 and 340 lack (not the clean-computer proof if WSL is already enabled). Rulings for that session come through the coordinator and are numbered here.
 
 - request: DR-349 (user directions: FR-082 early, second machine) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-16
+
+### Ruling 350 — S-b assume choices, the single-focus side pane, FR-082's thinner cell, and the queue (owner seat)
+
+Owner seat (fable-e2e-owner). Ruled on the coordinator's description; the Owner did not open the S-b or W2-M1 trees. The audit start
+marker was written at 2026-12-16T20:38:39Z.
+
+**A. S-b's choices**
+- (a) Changed, and not quite as recommended. A pair is matched by speed, water and the stated trim (same kind, same value).
+  - Fixed-angle points: a pair at different angles is a gap, shown as "different angle".
+  - Held-load points: the pair is compared at equal load, and each revision's angle is shown beside its numbers. Two revisions
+    holding one load fly at different angles by design, and the sweeps proposal says candidates are compared at equal lift, never at
+    equal angle. Matching held-load points by angle would make every such pair a gap.
+  - If a run's 3D lift misses its load by more than 0.5 % (the proposal's figure, provisional), the pair is flagged, not silently
+    compared.
+- (b) Accepted for now, with one condition: P1 is never met by a flag the designer did not give. With no grill UI for the question,
+  a wing with a stiffness tension stays P1 unmet. The backlog row for the grill UI is P2.
+- (c) Accepted. Live residual curves are run diagnostics. The table says they are not included. US-8 says "any plot", so the
+  deviation is recorded as a decision note linked from the spec.
+- (d) Accepted. Backlog row for revising sim-setup answers.
+
+**B. Side pane: the UX lens's conditions are adopted. No waiver.**
+- One chart at a time through a segmented selector, with a red-first check that at most one chart is visible after run, sweep and
+  flow.
+- One addition: arriving data selects its chart only when the designer has not chosen one since the run started. It never takes the
+  view away from a chart the designer picked.
+- It is a small S-b follow-on, coded during T5's solves and joined in the window between step 3 and FR-086. The soft veto closes
+  when it lands.
+
+**C. FR-082 (W2-M1)**
+- (i) Confirmed. R1 to R4 run in T5's queue after FR-086. The one-wing loss at 1.15 um is acceptable with w04 named in the receipt.
+  The receipt also says what a designer sees when a wing fails the thinner cell (Ruling 349). The 1.15 um choice stands because the
+  fallback was fixed before 1.10 failed. Any move of the Ruling 342 limit comes to the Owner with R1 to R4's results.
+- (ii) Not now. A first-cell flag on cfd-run is a product surface. Backlog row.
+- (iii) Yes, file the 12 wings under FR-083, and raise FR-083 from P3 to P2. In this sample only 20 of 32 random wings mesh at the
+  standard cell, against 28 of 32 in the earlier survey. If the sample is representative, more than a third of wings cannot be
+  solved in 3D at all. The row states the sample's ranges of chord, taper and thickness, so that can be judged.
+
+**D. Queue: accepted as listed.** Step 3 (the Ruling 343 run) after the S-b join, then FR-086, then R1 to R4, then the 5-speed live
+sweep. Item 26 follows the sweep and still needs its pass rule ruled first (Ruling 347). R1 to R4 run from W2-M1's own tree and
+FR-086 from its fixed tree.
+
+- request: DR-350 (S-b choices, UX side pane, FR-082 W2-M1, queue) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-16
+
+### Ruling 351 — The speed-over-viscosity limit gets an angle term from 3° to 6° (owner seat)
+
+Owner seat (fable-e2e-owner). The measurements are the coordinator's reading of run ee4eb867's run.json and receipt 99f4a611
+(branch e2e/t5-cfd-validation). The Owner did not open them. The arithmetic in this ruling is the Owner's and is marked.
+
+**What was measured.** The Ruling 343 run (30 kn, 6°, salt at 15 °C, 1.2978e7 per metre, thin first cell with a median of
+2.50 um) failed its pre-registered rule (0cb45ae3).
+- The gate failed on y+ p95: 1.0031 against 1. y+ max was 1.865 against 2.
+- Residuals met at iteration 1124. The run carries no Converged label.
+- The angle factor, 6° over 3° on the thin cell, is 1.0516 on p95 and 1.0253 on max.
+
+**Option A is adopted. B and C are refused.**
+- B knowingly lets a designer spend 2 h 14 min on a run that is measured to fail.
+- C is a mesher change. It belongs to W2-M1's envelope after R1 to R4 read, not to this ruling.
+
+**The rule**
+- Up to 3°: 1.29909e7 per metre, unchanged (Ruling 342).
+- Above 3° and up to 6°: refused beyond 1.29909e7 / 1.06, which is 1.22556e7 per metre.
+- Why this is not the cross-cell inference refused in Ruling 343: it is an interpolation along speed at a measured angle, on the
+  same cell. Run ee4eb867 gives p95 1.0031 at 6°. The 0.93 power law predicted FR-082's failure to within about 0.5 %. By that law
+  the new limit puts 6° at p95 about 0.95 (Owner's arithmetic, Inferred).
+- Angles between 3° and 6° are assumed to lie between the two measured ends. The code carries that as an `assume:`.
+- The 1.06 is provisional. It moves only on a new measured run.
+
+**Above 6°: not refused, still noted, and measured next.**
+- There is no evidence at speed above 6°. The same angle factor carried to 10° suggests that 25 kn at 10° may fail its gate even
+  on the standard cell, inside the user's base range (Inferred, from two factors of about 1.05 per 3°).
+- One proof run is added to T5's queue: 25 kn, 10°, salt at 15 °C, standard cell, about 2 h. It runs after R1 to R4 and before
+  item 26. Its pass rule is written before it starts. A fail comes back to the Owner.
+- Until it reads, a setup above 6° that is fast enough to worry about keeps the "can fail its wall check" note of Ruling 343.
+
+**Conditions on the change**
+- One place, three surfaces: Studio /solve, the Run area and cfd-run run, as in Ruling 342.
+- Checks are seen red first. Run ee4eb867's point is refused. 25 kn at 6° in salt at 15 °C (FR-084's passing run) is allowed.
+- The refusal message gives both ways out: the fastest speed that runs at this angle and water, and, where true, that 3° or less
+  runs at this speed.
+- The cfd-run override of Ruling 345 (ii) still applies, so the limit can be re-measured.
+
+**For the user's summary.** This narrows the range again for angles above 3°. The exact figures from IttcWater.csv are in
+FR-135. Held-load points are little affected: holding 90 kg on the example wing needs under 2° at 30 kn (the sweeps proposal).
+
+**Queue.** FR-086 and R1 to R4 go on unchanged. FR-135 is filed at P2. It carries this rule and the 10° run.
+
+- request: DR-351 (Ruling 343 run failed its rule) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-16
+
+### Ruling 352 — FR-082: the 6° cases on the 1.15 um cell are released, one at a time (owner seat)
+
+Owner seat (fable-e2e-owner). This ruling is on step 2 of the R1 to R4 brief (`docs/proof/fr082-warm-water/brief-t5-runs.md` at 8fe41224
+on w2/m1-fr082) as the coordinator quoted it, and on the coordinator's reading of run ee4eb867. The Owner did not open either.
+
+**Option C is adopted.**
+- The coordinator was right not to override the clause. Its word is "wait", and a wait ends with a decision. This is that decision.
+- Releasing the runs is not fitting a rule to data. No R3 or R4 result exists, and the pass rule for both stays exactly as written.
+  Only the run-or-not clause changes.
+- The clause guarded against an unread angle factor. The factor is now read: 1.0515 against the 1.059 threshold. The run that
+  produced it failed its gate by 0.3 %, which is a result about the 1.25 um cell at its limit, not a fault in the reading.
+
+**Why C over B.** A move of the angle term needs both wings to pass. If R3 fails, R4 cannot change the decision, and 2.2 h of machine
+time is spent for nothing. C gathers the same evidence when it matters.
+
+**Order and stops**
+- R1 and R2 run first, as written.
+- If either fails, R3 and R4 are not run. A 6° case cannot pass where the 3° case fails.
+- Then R3. Then R4 only if R3 passes its written rule.
+- The Ruling 351 run (25 kn, 10°, standard cell) follows these, before item 26.
+
+**Conditions**
+- The amendment is written into the brief before R3 starts: dated, citing this ruling, and stating that no R3 or R4 data existed when
+  it was made.
+- The coordinator's estimate of p95 about 0.97 for R3 is Inferred and carries about 3 % margin. It is recorded in the brief as the
+  prediction, so the run also tests the carried power law and cell-height scaling.
+- Any move of the Ruling 342 limit or the Ruling 351 angle term still comes to the Owner with the results. A pass at 3 % margin does
+  not by itself set a new limit.
+
+- request: DR-352 (R3 and R4 after the Ruling 343 run's gate fail) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-17
+
+### Ruling 353 — Grid studies: FR-086 stands as pre-registered; the run's own creep estimate is the standard from now on (owner seat)
+
+Owner seat (fable-e2e-owner). The FR-086 figures are the coordinator's reading of run 72db79ae's record and README e8ffba8a. The Owner
+did not open them.
+
+**Option B is adopted. A and C are refused.**
+- A keeps two definitions of one quantity. The proof script and the product would go on disagreeing by a factor of 3 by construction.
+- C spends about 13 h of machine time on a number no product surface shows. The app attaches no grid uncertainty to a wing run.
+
+**FR-086**
+- It stands under the rule written before its runs. That rule is not changed after the result.
+- The row reports Cd 0.0132233 with 3.2 % at assumed order 2 and 6.8 % at order 1, and Cl as not quantified.
+- The same sentence carries the sensitivity: under the run's own creep estimate, Cd would not be quantified either. It is not left
+  to a footnote.
+- The row states the scope: one wing, one point (7 m/s, 3°, standard first cell). The thin and thinner cells have no grid study.
+- The CFD lens reads the README before the backlog row closes. Its narrow veto covers how the number is worded.
+
+**From the next study on**
+- The noise measure is the run's own creep estimate, `CfdRunStateMachine.DriftToCome`.
+- The proof script takes that value from the run's record. It does not compute a second one.
+- A study sets its Cd and Cl bands before its runs, so that the creep can be at most a tenth of the expected difference between
+  meshes. If that is not reachable in the run length, the study says "not quantified" and does not loosen the measure.
+- This applies to any grid note W2-M writes for a changed first cell.
+
+**Which figure anything else quotes**
+- Where a rule or copy needs one grid-uncertainty number for Cd, it uses 6.8 %, the order 1 figure, with its scope. The observed
+  order was not credited and the asymptotic check is 1.37, so the order 2 figure is the less defensible one. The CFD lens may change
+  this choice. Provisional.
+- The sweeps proposal's "a 3D gain below 4 % reads too close to call" is not changed by this ruling. It concerns the difference
+  between two similar wings, which is still unmeasured. Item 26's pass rule, which comes to the Owner, must say which number it uses
+  and why.
+
+**Queue.** Unchanged. R1 to R4 proceed under Ruling 352.
+
+- request: DR-353 (noise measure for grid studies) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-17

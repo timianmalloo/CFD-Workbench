@@ -45,40 +45,71 @@ public static class RunSetupRefusals
     /// The highest speed over kinematic viscosity, per metre, that a wing run has passed its wall check at: Ruling 342 item 1, "the highest
     /// speed over viscosity that has passed, not the fitted 1.366e7 per metre: 30 kn in salt water at 15 °C, which passed at y+ p95 0.954
     /// and 0.934 on two wings", computed as "<c>MaxKnots</c> over the 15 °C salt viscosity, times 1.001". Derived from the water table
-    /// (<c>IttcWater.csv</c>), never stored as a second number: 1.29909e7 per metre (Ruling 342 item 6). Angle is not in it (Ruling 343 item 3).
+    /// (<c>IttcWater.csv</c>), never stored as a second number: 1.29909e7 per metre (Ruling 342 item 6). Angle is not in it (Ruling 343 item 3); the angle term is <see cref="SpeedOverViscosityLimitAt"/> (Ruling 351).
     /// </summary>
     // assume: the limit is provisional (Ruling 342 item 5). Confirmed when FR-082's thinner cell or a new passing run gives evidence; if it
     // moves, only this definition moves, and the checked-on note and every refusal follow it.
     public static double SpeedOverViscosityLimit =>
         StudioSolvePlan.MaxKnots * DisciplinePresets.KnotsToMps / WaterTable.At(StudioSolvePlan.CheckedCelsius, OperatingPoints.SaltSalinityGPerKg).Nu * Margin;
 
-    /// <summary>Whether <paramref name="speedMps"/> in <paramref name="water"/> is over <see cref="SpeedOverViscosityLimit"/>.</summary>
-    public static bool OverLimit(double speedMps, WaterRecord water)
+    /// <summary>The highest angle the full limit holds at: up to and including it, <see cref="SpeedOverViscosityLimit"/> applies (Ruling 351).</summary>
+    public const double FullLimitAlphaDeg = 3.0;
+
+    /// <summary>
+    /// What the limit is divided by above <see cref="FullLimitAlphaDeg"/> and up to <see cref="StudioSolvePlan.MaxMeasuredThinCellAlphaDeg"/>
+    /// (Ruling 351): "refused beyond 1.29909e7 / 1.06, which is 1.22556e7 per metre".
+    /// </summary>
+    // assume: 1.06 is provisional, from run ee4eb867 (receipt 99f4a611: 30 kn, 6°, salt at 15 °C, y+ p95 1.0031 against 1, angle factor 1.0516 on
+    // p95 and 1.0253 on max). Angles between 3° and 6° are assumed to lie between the two measured ends. It moves only on a new measured run,
+    // which confirms it by passing or failing near the new limit at an angle above 3°. If it is too high a run is refused that would pass; if
+    // too low a run spends about 2 h and fails its wall check.
+    public const double AngleLimitFactor = 1.06;
+
+    /// <summary>
+    /// The highest speed over kinematic viscosity, per metre, that runs at <paramref name="alphaDeg"/> (Ruling 351): up to and including 3°
+    /// the full <see cref="SpeedOverViscosityLimit"/>; above 3° and up to 6° that limit divided by <see cref="AngleLimitFactor"/>; above 6°
+    /// the full limit again, because this rule does not refuse there ("Above 6°: not refused, still noted, and measured next").
+    /// </summary>
+    public static double SpeedOverViscosityLimitAt(double alphaDeg) =>
+        alphaDeg > FullLimitAlphaDeg && alphaDeg <= StudioSolvePlan.MaxMeasuredThinCellAlphaDeg
+            ? SpeedOverViscosityLimit / AngleLimitFactor
+            : SpeedOverViscosityLimit;
+
+    /// <summary>Whether <paramref name="speedMps"/> in <paramref name="water"/> at <paramref name="alphaDeg"/> is over <see cref="SpeedOverViscosityLimitAt"/>.</summary>
+    public static bool OverLimit(double speedMps, WaterRecord water, double alphaDeg)
     {
         ArgumentNullException.ThrowIfNull(water);
-        return speedMps / water.Nu > SpeedOverViscosityLimit;
+        return speedMps / water.Nu > SpeedOverViscosityLimitAt(alphaDeg);
     }
 
-    /// <summary>The fastest speed, in metres per second, that runs in <paramref name="water"/>.</summary>
-    public static double FastestMps(WaterRecord water)
+    /// <summary>The fastest speed, in metres per second, that runs in <paramref name="water"/> at <paramref name="alphaDeg"/>.</summary>
+    public static double FastestMps(WaterRecord water, double alphaDeg)
     {
         ArgumentNullException.ThrowIfNull(water);
-        return SpeedOverViscosityLimit * water.Nu;
+        return SpeedOverViscosityLimitAt(alphaDeg) * water.Nu;
     }
 
     /// <summary>
-    /// Why a 3D wing run at <paramref name="speedMps"/> in <paramref name="water"/> is refused, or null when it is not over the limit
-    /// (Ruling 342 item 2). The experiment flag does not unlock it. The speeds are in <paramref name="unit"/>; the fastest is rounded down to
-    /// two decimals, so the speed the message gives runs.
+    /// Why a 3D wing run at <paramref name="speedMps"/> and <paramref name="alphaDeg"/> in <paramref name="water"/> is refused, or null when it
+    /// is not over the limit (Ruling 342 item 2, Ruling 351). The experiment flag does not unlock it. The speeds are in
+    /// <paramref name="unit"/>; the fastest is rounded down to two decimals, so the speed the message gives runs. Above 3° the message gives
+    /// both ways out: the fastest speed at this angle and, where true, that 3° or less runs at the asked speed.
     /// </summary>
-    public static string? SpeedRefusal(double speedMps, WaterRecord water, SpeedUnit unit)
+    public static string? SpeedRefusal(double speedMps, WaterRecord water, SpeedUnit unit, double alphaDeg)
     {
         ArgumentNullException.ThrowIfNull(unit);
-        if (!OverLimit(speedMps, water)) return null;
-        double fastest = Math.Floor(FastestMps(water) * unit.PerMetrePerSecond * 100) / 100;
+        if (!OverLimit(speedMps, water, alphaDeg)) return null;
+        double fastest = Math.Floor(FastestMps(water, alphaDeg) * unit.PerMetrePerSecond * 100) / 100;
         string inWater = WaterText(water);
-        return string.Create(CultureInfo.InvariantCulture,
-            $"The water is too warm for the mesh at {speedMps * unit.PerMetrePerSecond:0.##} {unit.Name}: in {inWater} the fastest speed that runs is {fastest:0.00} {unit.Name}. Choose that speed or slower."); // COPY-1200
+        string asked = string.Create(CultureInfo.InvariantCulture, $"{speedMps * unit.PerMetrePerSecond:0.##} {unit.Name}");
+        if (alphaDeg is <= FullLimitAlphaDeg or > StudioSolvePlan.MaxMeasuredThinCellAlphaDeg)
+            return string.Create(CultureInfo.InvariantCulture,
+                $"The water is too warm for the mesh at {asked}: in {inWater} the fastest speed that runs is {fastest:0.00} {unit.Name}. Choose that speed or slower."); // COPY-1200
+        string message = string.Create(CultureInfo.InvariantCulture,
+            $"The water is too warm for the mesh at {asked} and {alphaDeg:0.##}°: in {inWater} the fastest speed that runs at {alphaDeg:0.##}° is {fastest:0.00} {unit.Name}. Choose that speed or slower."); // COPY-1370
+        return OverLimit(speedMps, water, FullLimitAlphaDeg)
+            ? message
+            : message + $" At 3° or less, {asked} runs."; // COPY-1371
     }
 
     /// <summary><c>cfd-run run</c>'s one override of the speed refusal (Ruling 345 item 2): console only, never Studio or the Run area.</summary>
@@ -92,8 +123,8 @@ public static class RunSetupRefusals
         "Run beyond the checked limit: no run this fast for the mesh in this water has passed its wall check. Read the result as a test of the limit, not as a checked result."; // COPY-1204
 
     /// <summary>What a run started past the limit records in its first event; null when <paramref name="speedMps"/> is within it.</summary>
-    public static CfdRun.CfdRunStartNote? BeyondLimitNote(double speedMps, WaterRecord water) =>
-        OverLimit(speedMps, water) ? new(BeyondLimitCode, BeyondLimitLabel) : null;
+    public static CfdRun.CfdRunStartNote? BeyondLimitNote(double speedMps, WaterRecord water, double alphaDeg) =>
+        OverLimit(speedMps, water, alphaDeg) ? new(BeyondLimitCode, BeyondLimitLabel) : null;
 
     /// <summary>The water as the refusal names it: salt or fresh, at its temperature.</summary>
     private static string WaterText(WaterRecord water)

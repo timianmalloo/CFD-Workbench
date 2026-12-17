@@ -53,6 +53,7 @@ public sealed partial class StudioWorkspaceView
             var open = controller.ActiveSession;
             var factory = controller.CfdSubstrateFactory;
             string studyId = newest.Definition.StudyId;
+            BeginSidePaneRun();
             ActiveSolve = RunSweepAsync(newest.Definition, open,
                 (listener, ct) => StudioSweepQueue.ResumeAsync(SweepStore(), studyId, open, factory, SweepCaseRunner(), listener, null, null, ct));
             return new StudioCommandOutcome(true, false, "solve", StudioSweepCopy.Resuming(view), RequestedLens: "Sim");
@@ -91,6 +92,7 @@ public sealed partial class StudioWorkspaceView
         string receipt = StudioSweepCopy.Started(study);
         AppendStreamEntry("sim-confirm", "/solve confirm", receipt);
         var factory = controller.CfdSubstrateFactory;
+        BeginSidePaneRun();
         ActiveSolve = RunSweepAsync(study, open,
             (listener, ct) => StudioSweepQueue.StartAsync(SweepStore(), study, open, factory, SweepCaseRunner(), listener, null, null, ct));
         RefreshAllSurfaces();
@@ -166,12 +168,15 @@ public sealed partial class StudioWorkspaceView
         if (run.Count > 0) segments.Add(new SweepSeriesSegment([.. run]));
         string note = StudioSweepCopy.CurveNote(view, points.Count);
         var series = new SweepCurveSeries("sweep", StudioStudyCopy.Short(view.Definition.StudyId), 0, "", 0, segments, [], [], gaps);
-        // simplify: no table rows, so the chart's arrow keys select nothing; the same points are the table in the run stream (COPY-1286/1287).
-        // Upgrade trigger: a sweep results pane with a selectable table.
+        // simplify: no table rows in the chart's own record, so its arrow keys select nothing; the curve's values are in the Table view's
+        // plotted values (item 16) and the run stream (COPY-1286/1287). Upgrade trigger: a sweep results pane with a selectable table.
         SweepCurveChart.Update(new SweepChartData(SweepCurveMetric.LdWing, SweepXAxis.Speed, "L/D", note, "Speed (kn)", "L/D",
             points.Count == 0 ? note : null, [series], [], null), -1);
-        SweepCurveHead.IsVisible = SweepCurveText.IsVisible = SweepCurveChart.IsVisible = true;
+        SweepCurveEmptyText.IsVisible = false;
+        SweepCurveText.IsVisible = SweepCurveChart.IsVisible = true;
         SweepCurveText.Text = note;
+        ShowSidePaneChartOnArrival(SidePaneChart.SpeedCurve);
+        ShowPlottedValues();
     }
 
     /// <summary>A foil change: the last foil's speed curve goes with its run curves.</summary>
@@ -179,6 +184,8 @@ public sealed partial class StudioWorkspaceView
     {
         SweepShown = null;
         SweepCurveChart.Update(null, -1);
-        SweepCurveHead.IsVisible = SweepCurveText.IsVisible = SweepCurveChart.IsVisible = false;
+        SweepCurveText.IsVisible = SweepCurveChart.IsVisible = false;
+        SweepCurveEmptyText.IsVisible = true;
+        ShowPlottedValues();
     }
 }

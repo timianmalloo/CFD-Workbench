@@ -263,12 +263,15 @@ public static class StudioVerb
                     var facts = existing?.ProofFacts.ToList() ?? [];
                     if (outcome.MutatedGeometry)
                     {
+                        // Item 29: the console does not size the wing, so its edit leaves P2 clarifying (or refused), never met.
+                        var (p2, p2Summary) = StudioGateRules.P2(
+                            session.InspectAccepted().Geometry.Status == GeometryStatus.Certified, sizingRan: false);
                         facts.Add(new StudioProofGateFact(
                             Guid.NewGuid().ToString("D"),
                             StudioProofGateIds.P2,
-                            StudioProofStatus.Met,
+                            p2,
                             now,
-                            "Geometry passed shape checks for the active revision.",
+                            p2Summary,
                             AcceptedId: snap.AcceptedId,
                             SurfaceHash: snap.SurfaceHash));
                     }

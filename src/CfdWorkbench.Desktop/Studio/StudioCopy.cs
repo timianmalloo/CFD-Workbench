@@ -252,4 +252,36 @@ public static class StudioCopy
             StudioCameraPreset.Back => CameraPresetBack,
             _ => CameraPresetOrbit
         };
+
+    // ---------------------------------------------------------------- W2-S S-b (items 16, 30)
+
+    /// <summary>The action on an answered brief question's row that opens it again (UX-STU-3).</summary>
+    public const string ReviseAction = "Revise"; // COPY-1345
+
+    public const string ReviseReceipt = "The question is open again: answer it to revise the brief. Results from before read out of date."; // COPY-1346
+
+    /// <summary>A receipt's accessible name: the receipt, and while it is one line, how to show it whole.</summary>
+    public static string ReceiptName(string summary, bool expanded) =>
+        expanded ? summary : summary + " Press Enter to show it whole."; // COPY-1348
+
+    /// <summary>A shown plot's heading in the Table view.</summary>
+    public static string PlottedHead(string title, string xTitle, string yTitle) => $"{title}: {xTitle} and {yTitle}"; // COPY-1350
+
+    public const string NoPlotShown = "No plot is shown, so there are no plotted values."; // COPY-1351
+
+    /// <summary>The stream line of a revise: the answer being revised.</summary>
+    public static string ReviseCommand(string answered) => "Revise: " + answered; // COPY-1352
+
+    /// <summary>What the plotted values leave out (Ruling 350 A c; docs/notes/decision-studio-plotted-values-scope.md).</summary>
+    public const string PlottedScope = "The live run curves (residuals, lift and drag by iteration) are not in this table."; // COPY-1357
+
+    /// <summary>The side pane's chart selector (Ruling 350 B): one chart at a time.</summary>
+    public const string SidePaneRunCurves = "Run curves"; // COPY-1358
+
+    public const string SidePaneSpeedCurve = "Speed curve"; // COPY-1359
+
+    public const string SidePanePressure = "Pressure at the slice"; // COPY-1360
+
+    /// <summary>The speed curve's empty note: no sweep has drawn one yet.</summary>
+    public const string SpeedCurveNone = "No speed curve yet. A sweep draws lift over drag by speed here: /solve sweep."; // COPY-1361
 }

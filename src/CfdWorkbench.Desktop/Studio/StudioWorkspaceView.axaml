@@ -579,18 +579,39 @@
                       BorderThickness="{StaticResource HairlineThickness}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                   <StackPanel Margin="{StaticResource Space3}" Spacing="{StaticResource StackGap2}">
-                    <TextBlock Classes="pnl-head" Text="Run curves" />
-                    <TextBlock x:Name="LiveCurvesPointText" Classes="caption" TextWrapping="Wrap" IsVisible="False" />
-                    <TextBlock x:Name="LiveCurvesEmptyText" Classes="pnl-note" TextWrapping="Wrap" />
-                    <studio:StudioLiveCurvesView x:Name="LiveCurves" IsVisible="False" />
+                    <!-- Ruling 350 B: one chart at a time; the designer's pick holds until the next run starts -->
+                    <Border Classes="prop-seg-box" HorizontalAlignment="Stretch">
+                      <UniformGrid x:Name="SidePaneChartSelector" Rows="1" Columns="3">
+                        <ToggleButton x:Name="SidePaneRunCurvesButton" Classes="prop-seg" HorizontalAlignment="Stretch" IsChecked="True"
+                                      AutomationProperties.Name="{x:Static studio:StudioCopy.SidePaneRunCurves}">
+                          <TextBlock Text="{x:Static studio:StudioCopy.SidePaneRunCurves}" TextWrapping="Wrap" TextAlignment="Center" />
+                        </ToggleButton>
+                        <ToggleButton x:Name="SidePaneSpeedCurveButton" Classes="prop-seg" HorizontalAlignment="Stretch"
+                                      AutomationProperties.Name="{x:Static studio:StudioCopy.SidePaneSpeedCurve}">
+                          <TextBlock Text="{x:Static studio:StudioCopy.SidePaneSpeedCurve}" TextWrapping="Wrap" TextAlignment="Center" />
+                        </ToggleButton>
+                        <ToggleButton x:Name="SidePanePressureButton" Classes="prop-seg" HorizontalAlignment="Stretch"
+                                      AutomationProperties.Name="{x:Static studio:StudioCopy.SidePanePressure}">
+                          <TextBlock Text="{x:Static studio:StudioCopy.SidePanePressure}" TextWrapping="Wrap" TextAlignment="Center" />
+                        </ToggleButton>
+                      </UniformGrid>
+                    </Border>
+                    <StackPanel x:Name="SidePaneRunCurvesGroup" Spacing="{StaticResource StackGap2}">
+                      <TextBlock x:Name="LiveCurvesPointText" Classes="caption" TextWrapping="Wrap" IsVisible="False" />
+                      <TextBlock x:Name="LiveCurvesEmptyText" Classes="pnl-note" TextWrapping="Wrap" />
+                      <studio:StudioLiveCurvesView x:Name="LiveCurves" IsVisible="False" />
+                    </StackPanel>
                     <!-- Item 25: the speed curve of the last sweep, drawn from its converged points; its gaps say why a speed has no point -->
-                    <TextBlock x:Name="SweepCurveHead" Classes="pnl-head" Text="Speed curve" IsVisible="False" />
-                    <TextBlock x:Name="SweepCurveText" Classes="pnl-note" TextWrapping="Wrap" IsVisible="False" />
-                    <sweeps:PerformanceCurveChart x:Name="SweepCurveChart" MinHeight="{StaticResource SweepChartMinHeight}" IsVisible="False" />
-                    <TextBlock Classes="pnl-head" Text="Pressure at the slice" />
-                    <TextBlock x:Name="SectionCpStateText" Classes="pnl-note" TextWrapping="Wrap" />
-                    <studio:StudioSectionCpPlotView x:Name="SectionCpPlot" />
-                    <TextBlock x:Name="FlowFieldNoteText" Classes="pnl-note" TextWrapping="Wrap" IsVisible="False" />
+                    <StackPanel x:Name="SidePaneSpeedCurveGroup" Spacing="{StaticResource StackGap2}" IsVisible="False">
+                      <TextBlock x:Name="SweepCurveEmptyText" Classes="pnl-note" TextWrapping="Wrap" Text="{x:Static studio:StudioCopy.SpeedCurveNone}" />
+                      <TextBlock x:Name="SweepCurveText" Classes="pnl-note" TextWrapping="Wrap" IsVisible="False" />
+                      <sweeps:PerformanceCurveChart x:Name="SweepCurveChart" MinHeight="{StaticResource SweepChartMinHeight}" IsVisible="False" />
+                    </StackPanel>
+                    <StackPanel x:Name="SidePanePressureGroup" Spacing="{StaticResource StackGap2}" IsVisible="False">
+                      <TextBlock x:Name="SectionCpStateText" Classes="pnl-note" TextWrapping="Wrap" />
+                      <studio:StudioSectionCpPlotView x:Name="SectionCpPlot" />
+                      <TextBlock x:Name="FlowFieldNoteText" Classes="pnl-note" TextWrapping="Wrap" IsVisible="False" />
+                    </StackPanel>
                   </StackPanel>
                 </ScrollViewer>
               </Border>
@@ -727,6 +748,36 @@
                   <TextBlock Classes="pnl-note"
                              Text="Local estimates and 3D simulation figures are always shown side by side and never averaged." />
                   <StackPanel x:Name="TableComparisonRows" Spacing="{StaticResource StackGap1}" />
+                </StackPanel>
+              </Border>
+
+              <!-- Item 28: two revisions by their converged 3D CFD runs, one chart (one scale), a gap with its reason where a run has no result -->
+              <Border x:Name="TableRevisionCompareCard"
+                      IsVisible="False"
+                      Background="{DynamicResource SurfaceBrush}"
+                      BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="{StaticResource HairlineThickness}"
+                      CornerRadius="{StaticResource SolverCardRadius}"
+                      Padding="{StaticResource SolverCardPadding}">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock x:Name="TableRevisionCompareTitle" Classes="prop-title" />
+                  <TextBlock x:Name="TableRevisionCompareNote" Classes="pnl-note" TextWrapping="Wrap" />
+                  <sweeps:PerformanceCurveChart x:Name="RevisionCompareChart" MinHeight="{StaticResource SweepChartMinHeight}" />
+                  <StackPanel x:Name="TableRevisionCompareRows" Spacing="{StaticResource StackGap1}" />
+                </StackPanel>
+              </Border>
+
+              <!-- Item 16: every shown plot's values, in its order and one rounding (the parity P5 checks) -->
+              <Border Background="{DynamicResource SurfaceBrush}"
+                      BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="{StaticResource HairlineThickness}"
+                      CornerRadius="{StaticResource SolverCardRadius}"
+                      Padding="{StaticResource SolverCardPadding}">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock Classes="prop-title" Text="Plotted values" /> <!-- COPY-1349 -->
+                  <TextBlock x:Name="TablePlottedScope" Classes="pnl-note" TextWrapping="Wrap"
+                             Text="{x:Static studio:StudioCopy.PlottedScope}" /> <!-- COPY-1357 -->
+                  <StackPanel x:Name="TablePlottedRows" Spacing="{StaticResource StackGap1}" />
                 </StackPanel>
               </Border>
 

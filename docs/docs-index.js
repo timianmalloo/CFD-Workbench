@@ -2015,6 +2015,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "04018cb7f4c10afcdceac3190c8ee9624cbd69b9fc47f7ccf6dbabf3d7c5b4d6"
     },
     {
+      "id": "decision-studio-plotted-values-scope",
+      "path": "docs/notes/decision-studio-plotted-values-scope.md",
+      "title": "Studio's plotted-values table covers the flow's plots, the speed curve and the revision compare, not the live run curves",
+      "type": "decision-note",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-03-16",
+      "reviewSuggested": [],
+      "summary": "US-8 asks for a table with exact parity for any active plot; Studio's Table view tables the pressure plot at the slice, the speed curve and the revision compare, and says in the table that the live run curves (residuals, lift and drag by iteration) are not included. A recorded deviation (Ruling 350 A c).",
+      "tags": [
+        "studio",
+        "table",
+        "accessibility",
+        "proof-gates"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "refines"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "335b5d686c2554946ae2c791cfd3dc643e43237b3cd63f98101d56b506e114ae"
+    },
+    {
       "id": "decision-studio-study-record",
       "path": "docs/notes/decision-studio-study-record.md",
       "title": "A 3D sweep is a study ledger beside the run folders, not a new tier of SweepExperiment",
@@ -7448,7 +7474,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ddd8952603dbdf890fb62b2ef1cda5940630b5a1f2cf7dc3bd0d1b57d8e548e7"
+      "sourceSha256": "1f82f1196533b6071f6a4cc8b065e0ce15427c9b7b2c541d80a4173bd95f8005"
     },
     {
       "id": "domain-experts",
@@ -7691,7 +7717,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c1e268ec1bbe1e40d41b0b16ec7f6c2dae928a5169beb1151dd48dcfeab4ae86"
+      "sourceSha256": "56ef8d9bd19a6c2b4a23e68a771eaa63316d17e05cd3ab2479a0e8efa38ff577"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -12392,7 +12418,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5a7b128b034efdcd40c9236d8cf1991e4975d7285216f10c5b8a139fb5cd3f2d"
+      "sourceSha256": "f6cef2b7b7bc225563cc8b648e01174aad17c831e1247bc97ca4662531eb3cd2"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -20317,7 +20343,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4971d5ae9f469d400cc2dbb907d942410b0e6e9456720d0ae8d1e109b29e3b8a"
+      "sourceSha256": "3a4480a0c3c4328d1d1201dfdc0fde9a9f7d4b4a693f3a79d4b9764a11a381e0"
     },
     {
       "id": "proof-fr091-section-range",
@@ -22272,6 +22298,42 @@ window.DOCS_INDEX = {
       "sourceSha256": "ad4ef9a57ade852b499f998ae87b9551ac226d18bd5a0dca5cf85f4f8d733295"
     },
     {
+      "id": "proof-r343-thin-cell-angle",
+      "path": "docs/proof/r343-thin-cell-angle/README.md",
+      "title": "Ruling 343: the thin first cell at 30 knots and 6 degrees",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t5-cfd-validation",
+      "phase": "CLI and solver end-to-end wave 1, Ruling 343 item 2",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "One run at the speed-over-viscosity limit of Ruling 342 with angle: the example wing at 30 knots and 6 degrees in salt water at 15 C, on the thin first cell. The pass rule was committed before the run (0cb45ae3). Run ee4eb867 fails its gate on y+ p95 1.003 against 1; max 1.865 passes. Under the rule the request returns to the Owner with the measured angle factor on the thin cell: 6 degrees over 3 degrees is 1.052 on p95 and 1.025 on max.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "y-plus",
+        "mesh-gate",
+        "angle",
+        "water-temperature"
+      ],
+      "links": [
+        {
+          "to": "proof-fr082-warm-water",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr084-angles",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "7e8bfa0b61d5818537eb683bdd6992fc5cd616225dbf51458ac1b3872999f070"
+    },
+    {
       "id": "proof-rcd-red-first",
       "path": "docs/proof/rcd/red-first.md",
       "title": "RCD readiness runs check-docs, red-first run",
@@ -24209,6 +24271,38 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "289c24ada6a054684276296258c253e11c378cd8848dba9201819e38a1713af3"
+    },
+    {
+      "id": "proof-studio-live-solve",
+      "path": "docs/proof/studio-live-solve/README.md",
+      "title": "Studio console /solve on the product runs root: live proofs",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t5-cfd-validation",
+      "phase": "CLI and solver end-to-end wave 1 (Rulings 338, 345), the console's live proofs",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "The Studio console's /solve confirm, run live on main 09dfa318 under the product runs root (%LOCALAPPDATA%\\CFD Workbench\\cfd-runs, which holds a space). One point at 18 knots and 3 degrees in salt water at 15 C passes the mesh gate with y+, is Converged, writes its flow sample and its result bundle, and the console prints its outcome. Three points at 8, 18 and 25 knots on main 7b8f4d62 all do the same, and match the command line's earlier runs to parallel round-off. FR-112's fix holds on the product route.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "studio",
+        "console",
+        "live-proof",
+        "runs-root"
+      ],
+      "links": [
+        {
+          "to": "proof-fr082-warm-water",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "25d933f383af441e1cdd3bd6ff8435ed98a32d297b2867b79972c027ae69c517"
     },
     {
       "id": "proof-stx-red-first",
@@ -31832,5 +31926,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "ad7cca5a735c3a73b5a0c836c9f1a8e72b2515bb017287296f456469f4fbe644"
+  "graphSha256": "16c4f5f41829c6e7fa4d0ec2a2bead076ad8dca76d9e1c94b34fce9af1452cd9"
 };

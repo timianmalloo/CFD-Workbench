@@ -469,7 +469,7 @@ public static class RunFromProductTests
 
             Click(Need<Button>(view, "RunButton"));   // settle-only: a run control; the refusal is set before the handler's first await
             Settle(window);
-            string expected = RunSetupRefusals.SpeedRefusal(25 * DisciplinePresets.KnotsToMps, water, SpeedUnit.Knots)!;
+            string expected = RunSetupRefusals.SpeedRefusal(25 * DisciplinePresets.KnotsToMps, water, SpeedUnit.Knots, 3.0)!;
             Require(Need<Border>(view, "RunRefusalBanner").IsVisible && Text(view, "RunRefusalText") == expected && expected.Contains("23.66 knots", StringComparison.Ordinal),
                 $"the wing is refused by name in knots: '{Text(view, "RunRefusalText")}' (at {controller.AnalysisOperatingPoint.Speed} m/s, {controller.AnalysisWater.TemperatureC} C)");
             Require(factory.CreateCalls == 0 && controller.ReadCfdLedger().Runs.Count == before, "nothing asked of the factory, no run recorded");
