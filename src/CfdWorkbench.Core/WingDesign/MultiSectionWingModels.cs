@@ -1,0 +1,59 @@
+namespace CfdWorkbench.Core.WingDesign;
+
+public enum ArchFamily
+{
+    Flat,
+    Anhedral,
+    Dihedral,
+    Gull
+}
+
+public enum PlanformOutline
+{
+    Tapered,
+    Elliptical,
+    Bell
+}
+
+public sealed record SpanStationSpec(
+    string StationLabel,
+    double? EtaOverride,
+    string ProfileId,
+    double ThicknessRatio);
+
+public sealed record MultiSectionWingSpec(
+    string WingName,
+    double SpanMeters,
+    double RootChordMeters,
+    double TipChordMeters,
+    PlanformOutline PlanformOutline,
+    ArchFamily ArchFamily,
+    double ArchAngleDeg,
+    double SweepQuarterChordDeg,
+    double WashoutDeg,
+    IReadOnlyList<SpanStationSpec> Stations,
+    double TeThicknessMm = 0.50,
+    bool AllowThinTeOverride = false,
+    string? ThinTeOverrideReason = null,
+    string TipStyle = "open",
+    double? TipCapRatio = null,
+    double? CornerLeMeters = null,
+    double? CornerTeMeters = null);
+
+public sealed record ManufacturingFloorCheck(
+    double MinTeThicknessMm,
+    double RequiredTeFloorMm,
+    bool MeetsTeFloor,
+    double RootXMaxThickness,
+    bool RootSparZoneOk,
+    string RootSparNote);
+
+public sealed record MultiSectionSeedResult(
+    byte[] FoilDslBytes,
+    string SourceBlake3,
+    string SurfaceHash,
+    double AreaSquareMeters,
+    double AspectRatio,
+    ManufacturingFloorCheck ManufacturingCheck,
+    string ManufacturingProvenance,
+    IReadOnlyList<string> DeduplicatedProfileIds);
