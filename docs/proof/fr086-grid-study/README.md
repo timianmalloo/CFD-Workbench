@@ -98,6 +98,31 @@ the gate thresholds unchanged. It adds a label for the y+ p95 basis, a 16-core r
 (Rulings 342, 344), a test-only process guard, run-folder retention (not applied to a named `--runs` folder), the flow-field sample,
 and the OpenFOAM setting that admits a space in a path (FR-112).
 
+## Results, level by level
+
+Each level is added as it ends, read from its run record by `docs/proof/fr084-angles/summary.py` and
+`docs/proof/fr077-speed-range/y-plus.py`. The GCI follows when all three have run.
+
+| | Coarse, r = 1 | Medium, r = 1.15 | Fine, r = 1.3225 | Limit |
+|---|---|---|---|---|
+| Run | dce87dfa | | | |
+| Code | main 7b8f4d62 | | | |
+| Cells | 4 826 688 | | | |
+| Mesh gate | passed | | | |
+| y+ p95, max | 0.513, 1.130 | | | 1, 2 |
+| Non-orthogonality, skewness | 64.9, 3.44 | | | 70, 4 |
+| Stop iteration | 1951 | | | 4000 |
+| Label | Converged: residuals <= 4.6e-06 · outputs complete · grid uncertainty not quantified (single mesh) | | | |
+| Cl, window mean | 0.191118 | | | |
+| Cd, window mean | 0.0133582 | | | |
+| Creep still to come (the run's own estimate): Cl, Cd | 2.4e-5, 6.4e-6 | | | |
+| Pass rule | met (gate passed, Converged) | | | |
+| Time | 2 h 13 min, 16:02 to 18:16 PST on 2026-12-16 (upper value) | | | |
+
+Beside the coarse level: FR-074's capped coarse level (804cfd8e, same cell count) read Cl 0.190967 and Cd 0.0134723, so the full
+correction is 0.85 % lower in Cd here, as FR-077 found at default bands. Run 5de4c923, this case at the default bands, stopped at
+901 with Cl 0.191044 and Cd 0.0133458: solved on to 1951, Cl rose 7.4e-5 and Cd 1.24e-5 (0.09 %).
+
 ## Not covered
 
 - **The thin first cell** (above 25 knots in 15 C water, FR-077). One point only, on the standard cell; the thin-cell case has no
