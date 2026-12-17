@@ -105,23 +105,27 @@ Each level is added as it ends, read from its run record by `docs/proof/fr084-an
 
 | | Coarse, r = 1 | Medium, r = 1.15 | Fine, r = 1.3225 | Limit |
 |---|---|---|---|---|
-| Run | dce87dfa | | | |
-| Code | main 7b8f4d62 | | | |
-| Cells | 4 826 688 | | | |
-| Mesh gate | passed | | | |
-| y+ p95, max | 0.513, 1.130 | | | 1, 2 |
-| Non-orthogonality, skewness | 64.9, 3.44 | | | 70, 4 |
-| Stop iteration | 1951 | | | 4000 |
-| Label | Converged: residuals <= 4.6e-06 · outputs complete · grid uncertainty not quantified (single mesh) | | | |
-| Cl, window mean | 0.191118 | | | |
-| Cd, window mean | 0.0133582 | | | |
-| Creep still to come (the run's own estimate): Cl, Cd | 2.4e-5, 6.4e-6 | | | |
-| Pass rule | met (gate passed, Converged) | | | |
-| Time | 2 h 13 min, 16:02 to 18:16 PST on 2026-12-16 (upper value) | | | |
+| Run | dce87dfa | 50d53208 | | |
+| Code | main 7b8f4d62 | main 7b8f4d62 | | |
+| Cells | 4 826 688 | 7 545 598 | | |
+| Mesh gate | passed | passed | | |
+| y+ p95, max | 0.513, 1.130 | 0.447, 1.055 | | 1, 2 |
+| Non-orthogonality, skewness | 64.9, 3.44 | 64.5, 3.54 | | 70, 4 |
+| Stop iteration | 1951 | 2349 | | 4000 |
+| Label | Converged: residuals <= 4.6e-06 · outputs complete · grid uncertainty not quantified (single mesh) | Converged: residuals <= 4.5e-06 · outputs complete · grid uncertainty not quantified (single mesh) | | |
+| Cl, window mean | 0.191118 | 0.191110 | | |
+| Cd, window mean | 0.0133582 | 0.0132696 | | |
+| Creep still to come (the run's own estimate): Cl, Cd | 2.4e-5, 6.4e-6 | 2.7e-5, 7.6e-6 | | |
+| Pass rule | met (gate passed, Converged) | met (gate passed, Converged) | | |
+| Time | 2 h 13 min, 16:02 to 18:16 PST on 2026-12-16 (upper value) | 3 h 46 min, 19:17 to 23:03 PST on 2026-12-16 (upper value) | | |
 
 Beside the coarse level: FR-074's capped coarse level (804cfd8e, same cell count) read Cl 0.190967 and Cd 0.0134723, so the full
 correction is 0.85 % lower in Cd here, as FR-077 found at default bands. Run 5de4c923, this case at the default bands, stopped at
 901 with Cl 0.191044 and Cd 0.0133458: solved on to 1951, Cl rose 7.4e-5 and Cd 1.24e-5 (0.09 %).
+
+Beside the medium level: from coarse to medium, Cd falls 8.86e-5 (0.66 %) and Cl falls 8e-6, which is less than either run's own
+creep still to come. FR-074's capped medium level (20faa3ff) read Cl 0.191034 and Cd 0.0133681; Cd is 0.74 % lower here. The medium
+level started at 19:17, after the run waited behind another session's lease on the solver computer.
 
 ## Not covered
 
