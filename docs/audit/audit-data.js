@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-17T20:42:49Z",
+  "generated": "2026-12-17T20:44:44Z",
   "audit": [
     {
       "actor": null,
@@ -54642,6 +54642,31 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-17T20:41:26Z",
       "duration_seconds": 82.0
+    },
+    {
+      "id": "al-01MA2W01PE1ZYMPZCM9JJ0M9SQ",
+      "shortname": "coordinate-cli-solver-e2e-travel-pause",
+      "datetime": "2026-12-17T20:44:44Z",
+      "session": "claude-e2e-coordinator",
+      "prompt": "note i will be travelling tonight / i will need to shut down this laptop in about 4 hours / we should look at how to focus on merging and pushing before 4 hours / if we have jobs running that we think will push that timeline we should look to pause and keep a continuation plan so i can pick it back up when I am set up in my new location in a couple days / to be clear though at somewhere between 3 and 4 PM PST i want main clean and merged reflecting whats in both this laptop and the other laptop sessions",
+      "summary": "Wave paused for travel: R1/R2 pass (8444f0fa, fbf7c494); FR-082 joined (de99ecda); x64 gpu/solver-time (ead5b283) and the foil-design proposal (a4572710) joined under Ruling 354 after Security PASS and Data PASS-with-follow-ups; 10 deg and live-sweep pass rules pre-registered (1688c1f5); FR-137..139 filed; R3, R4, the 10 deg run, the live sweep and item 26 queued in the continuation plan",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/continuation-2026-12-17.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Main merged, pushed and CI green with both laptops' work before the 15:30 PST shutdown, with a continuation plan",
+      "done_when": "all admitted branches joined, CI green on the last push, continuation plan on main",
+      "tier": "T2",
+      "fan_out": 5,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-17T20:07:53Z",
+      "duration_seconds": 2211.0
     }
   ],
   "changes": [

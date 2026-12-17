@@ -26,15 +26,19 @@ was left running. This file is the queue to pick up. The wave's plan is `docs/co
 
 | Item | State | Where |
 |---|---|---|
-| FR-082 thinner first cell (W2-M1) | **joined** (see the join line below). R1 and R2 ran on the 1.15 um cell; R3 and R4 were not run | `docs/proof/fr082-warm-water/README.md`, "Runs on the 1.15 um cell" |
+| FR-082 thinner first cell (W2-M1) | **joined** (568f24d9, de99ecda; CI green). R1 and R2 ran on the 1.15 um cell; R3 and R4 were not run | `docs/proof/fr082-warm-water/README.md`, "Runs on the 1.15 um cell" |
 | R1 (f1): example wing, 3 deg, 25 kn, salt water at 25 C | **PASS**: run 8444f0fa, gate passed, y+ p95 0.929, max 1.826, Converged, Cl 0.193155, Cd 0.0120105 | same README |
-| R2 (f2) | see the README (filled when f2 ended) | same README |
+| R2 (f2): tapered wing, 3 deg, the same point | **PASS**: run fbf7c494, gate passed, y+ p95 0.908, max 1.885 (5.7 % under 2), skewness 3.90 (2.4 % under 4), Converged, Cl 0.185913, Cd 0.0119313 | same README |
+| x64 gpu/solver-time (PR #41) | **joined** under Ruling 354 DR-1 (50a7c2d0, ead5b283). The join's ring ran the full suite with Desktop: Core 1249/0, Desktop 1302/0, Analysis 551/0, Cli 96/0. Security lens PASS; Data & Persistence lens PASS with minor follow-ups (FR-139) | `docs/proof/gpu-solver-time/` |
+| x64 gpu/foil-design-optimization-proposal | **joined** under Ruling 354 DR-2 as proposed documents only (d4b16c99, a4572710). ADR-0018 stays proposed; nothing in it binds work until ruled. Two malformed xmsg read marks were repaired at the join (FR-139) | `docs/adr/0018-*`, `docs/specs/ai-multi-section-wing-goal-seeking.md` |
 | FR-086 grid study | closed (9d6147be). Cd is +/- 6.8 % at assumed order 1 (provisional); Cl is not quantified | `docs/proof/fr086-grid-study/README.md` |
 | FR-135 angle term (Ruling 351) | joined (0458dc56). The 25 kn, 10 deg proof run is still to do | `docs/backlog/forensic-review-rev2.md` |
 | Ruling 351 10 deg run | pass rule registered (1688c1f5); **not run** | `docs/proof/fr084-angles/r351-10deg-pass-rule.md` |
 | W2-S live five-speed sweep | pass rule registered (1688c1f5); **not run** | `docs/proof/sweep/live-sweep-pass-rule.md` |
 
-Join line: W2-M1 joined at `<filled at the join>`.
+Main at the pause: the commit that adds this table, after a4572710. Pushed, with CI checked before the shutdown. The
+gpu/windows-junction-classification branch is covered: its one commit, 7dd18082, came in with gpu/solver-time. The only other
+open branches are older ones that predate this wave and are not part of it.
 
 ## Before the first solve after the restart
 
@@ -60,7 +64,14 @@ Join line: W2-M1 joined at `<filled at the join>`.
 ## After the queue
 
 - The rest of W2-M (FR-078, FR-083 now P2, FR-085, FR-065) goes back to the Owner for dispatch.
-- On the backlog: FR-131, FR-132, FR-133, FR-134, FR-136 (the signed angle; the held load checked at 3 deg).
+- On the backlog:
+  - FR-131, FR-132, FR-133, FR-134;
+  - FR-136: the signed angle, and the held load checked at 3 deg;
+  - FR-137: main's 7 Desktop and 2 readiness failures on x64 at 150 %;
+  - FR-138: the rulings HTML view, and the SURFACE_LIMIT deviation to report to the pack;
+  - FR-139: the reparse-point precedence and scope are not written down, the probe-fails case has no test, and the xmsg read marks had a stray id.
+- The x64 laptop works on `gpu/*` branches from main as before. The wing goal-seeking plan (ADR-0018) needs an Owner ruling before
+  any of its code is built for main.
 - Close-out of the wave:
   - planned vs actual per track in `cli-solver-e2e.md`;
   - the coordinate audit entry with `--agent-run` per track;

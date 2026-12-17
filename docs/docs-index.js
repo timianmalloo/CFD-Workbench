@@ -8017,7 +8017,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "56ef8d9bd19a6c2b4a23e68a771eaa63316d17e05cd3ab2479a0e8efa38ff577"
+      "sourceSha256": "6f654f7541454b6e78ad7d4789c09da38c3d8f33a5b98a26c43d1eae1d5e7fb0"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -15091,7 +15091,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8e9d4866b4a8adee98fe90233767ef2e48288bcf319b2d1f4eb9c002ff07144c"
+      "sourceSha256": "821ee53bf9b8dafe82b19b7448cddb35ea66e3300f7e2530442aed6a44c61345"
     },
     {
       "id": "coordination-contract-b-core",
@@ -32311,6 +32311,14 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-cli-solver-e2e"
     },
     {
+      "id": "surface-coordination-continuation-2026-12-17",
+      "path": "docs/coordination/continuation-2026-12-17.html",
+      "title": "Continuation 2026 12 17",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-continuation-2026-12-17"
+    },
+    {
       "id": "surface-mockups-export",
       "path": "docs/mockups/export.html",
       "title": "Export Dialog",
@@ -32734,5 +32742,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "192a87c4ff5b31c5b3ccd2cac75c1526fe6024b0dd45005f739ccfb5abe81cd6"
+  "graphSha256": "9404967eba29239f31bb4faea3b69a2521ea4a9ced9972a1e4588130e4b621dc"
 };
