@@ -6,7 +6,6 @@ using System.Text.RegularExpressions;
 using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.Results;
 using CfdWorkbench.Core.SolverSetup;
-using CfdWorkbench.Core.WingDesign;
 
 namespace CfdWorkbench.Core.Assistant;
 
@@ -162,20 +161,6 @@ public sealed record RequirementDecompProposal(
     string Summary,
     IReadOnlyList<AssistantFieldProvenance> Provenance);
 
-public sealed record WingStrategyProposal(
-    string ArchetypeTitle,
-    string Summary,
-    string RootProfileId,
-    string MidProfileId,
-    string TipProfileId,
-    string PlanformOutline,
-    string ArchFamily,
-    double ArchAngleDeg,
-    double SweepQuarterChordDeg,
-    double WashoutDeg,
-    IReadOnlyList<string> CitedRuleIds,
-    IReadOnlyList<AssistantFieldProvenance> Provenance);
-
 public sealed record AssistantValidationInput(
     AssistantArea Area,
     AssistantProposalKind ProposalKind,
@@ -220,8 +205,7 @@ public sealed record AssistantResponseValidation(
     bool TriggersRun = false,
     RequirementDecompProposal? RequirementDecomp = null,
     CandidateIntentDelta? CandidateIntent = null,
-    ContextualQaProposal? ContextualQa = null,
-    WingStrategyProposal? WingStrategy = null);
+    ContextualQaProposal? ContextualQa = null);
 
 /// <summary>
 /// Deterministic T0 validation authority across all seven workbench areas (docs/design/byok-assistants.md §2.3).
@@ -297,7 +281,6 @@ public static class AssistantValidators
             AssistantProposalKind.RequirementDecomp => ValidateRequirementDecomp(rawJson, input),
             AssistantProposalKind.CandidateIntentDelta => ValidateCandidateIntentDelta(rawJson, input),
             AssistantProposalKind.ContextualQa => GuidedAssistantValidators.ValidateContextualQa(rawJson, input),
-            AssistantProposalKind.WingStrategy => ValidateWingStrategy(rawJson, input),
             _ => Refused("unsupported-proposal-kind", $"Unsupported proposal kind '{input.ProposalKind}'.", input.FallbackText)
         };
     }
@@ -1698,116 +1681,6 @@ public static class AssistantValidators
             Citations: [],
             TriggersRun: false,
             CandidateIntent: res.Delta);
-    }
-
-    public static AssistantResponseValidation ValidateWingStrategy(string rawJson, AssistantValidationInput input)
-    {
-        ArgumentNullException.ThrowIfNull(input);
-        if (!TryParseStrictObject(rawJson, out var doc, out var err))
-            return err!;
-
-        using (doc!)
-        {
-            var root = doc.RootElement;
-            IReadOnlySet<string> allowedRoot = AssistantResponseContracts.For(AssistantProposalKind.WingStrategy).Single.RootFieldNames;
-            foreach (var prop in root.EnumerateObject())
-            {
-                if (ForbiddenGeometryOrPhysicsFields.Contains(prop.Name))
-                    return Refused("AI-COORDS-FORBIDDEN", $"Proposal refused: field '{prop.Name}' is forbidden in wing-strategy.", input.FallbackText);
-                if (!allowedRoot.Contains(prop.Name))
-                    return Refused("extra-field:" + prop.Name, $"Proposal refused: unknown field '{prop.Name}' is not allowed in wing-strategy.", input.FallbackText);
-            }
-
-            if (!TryGetRequiredString(root, "kind", out string kind) || kind != "wing-strategy")
-                return Refused("invalid-kind", "Proposal refused: kind must be 'wing-strategy'.", input.FallbackText);
-            if (!TryGetRequiredString(root, "archetypeTitle", out string title))
-                return Refused("missing-archetype-title", "Proposal refused: archetypeTitle is required.", input.FallbackText);
-            if (!TryGetRequiredString(root, "summary", out string summary))
-                return Refused("missing-summary", "Proposal refused: summary is required.", input.FallbackText);
-
-            foreach (string textCheck in new[] { title, summary })
-            {
-                var lab = Lab01CopyLint.CheckText(textCheck);
-                if (!lab.Passed)
-                    return Withheld("lab01-forbidden-claim", $"Response withheld: forbidden LAB-01 claim '{lab.Violations[0].Snippet}'.", input.FallbackText);
-            }
-
-            string? ungrounded = FindUnsupportedNumeral(
-                summary,
-                input.SharedContextText ?? input.UserPrompt ?? "",
-                input.ExcerptLines ?? new Dictionary<int, string>());
-            if (ungrounded is not null)
-                return Withheld("AI-03-ungrounded-numeral", $"Response withheld: ungrounded numeral '{ungrounded}' is absent from the brief context.", input.FallbackText);
-
-            var catalog = Catalog.Load().ToDictionary(e => e.Id, StringComparer.Ordinal);
-            static AssistantResponseValidation? CheckGenProfile(JsonElement rootObj, string propName, IReadOnlyDictionary<string, CatalogEntry> cat, string? fallback, out string id)
-            {
-                id = "";
-                if (!TryGetRequiredString(rootObj, propName, out id))
-                    return Refused("invalid-field:" + propName, $"Proposal refused: {propName} is required.", fallback);
-                if (!cat.TryGetValue(id, out var entry))
-                    return Refused("unadmitted-profile", $"Proposal refused: profile '{id}' is not an admitted Gen section.", fallback);
-                if (entry.Class == AdmissionClass.Link)
-                    return Refused("WING-CATALOG-LINK-FORBIDDEN", $"Proposal refused: cite-only LINK profile '{id}' cannot be selected.", fallback);
-                if (entry.Class != AdmissionClass.Gen || entry.DisabledReason is not null || entry.Coordinates is null)
-                    return Refused("unadmitted-profile", $"Proposal refused: profile '{id}' is not an active Gen section.", fallback);
-                return null;
-            }
-
-            if (CheckGenProfile(root, "rootProfileId", catalog, input.FallbackText, out string rootProfileId) is { } rErr) return rErr;
-            if (CheckGenProfile(root, "midProfileId", catalog, input.FallbackText, out string midProfileId) is { } mErr) return mErr;
-            if (CheckGenProfile(root, "tipProfileId", catalog, input.FallbackText, out string tipProfileId) is { } tErr) return tErr;
-
-            if (!TryGetRequiredString(root, "planformOutline", out string outline) || outline is not ("Tapered" or "Elliptical" or "Bell"))
-                return Refused("invalid-field:planformOutline", "Proposal refused: planformOutline must be Tapered, Elliptical, or Bell.", input.FallbackText);
-            if (!TryGetRequiredString(root, "archFamily", out string archFamily) || archFamily is not ("Flat" or "Anhedral" or "Dihedral" or "Gull"))
-                return Refused("invalid-field:archFamily", "Proposal refused: archFamily must be Flat, Anhedral, Dihedral, or Gull.", input.FallbackText);
-
-            if (!TryReadRequiredBoundedDouble(root, "archAngleDeg", -15.0, 15.0, out double archAngleDeg, out var ae))
-                return Refused(ae.Reason, ae.Msg, input.FallbackText);
-            if (!TryReadRequiredBoundedDouble(root, "sweepQuarterChordDeg", -10.0, 20.0, out double sweepDeg, out var se))
-                return Refused(se.Reason, se.Msg, input.FallbackText);
-            if (!TryReadRequiredBoundedDouble(root, "washoutDeg", -8.0, 2.0, out double washoutDeg, out var we))
-                return Refused(we.Reason, we.Msg, input.FallbackText);
-
-            if (!TryReadNonEmptyStringArray(root, "citedRuleIds", out var citedRuleIds))
-                return Refused("missing-citedRuleIds", "Proposal refused: citedRuleIds must be a non-empty array of K3D-* rule IDs.", input.FallbackText);
-            try { _ = DesignPrincipleRulebook.ValidateCitations(citedRuleIds); }
-            catch (ContractError ce) { return Refused(ce.Code, ce.Reason ?? "Unknown design principle rule ID.", input.FallbackText); }
-
-            if (!TryParseProvenance(root, out var provenance, out string provErr))
-                return Refused("invalid-provenance", provErr, input.FallbackText);
-            foreach (var p in provenance)
-            {
-                var pLint = Lab01CopyLint.CheckText(p.Reason);
-                if (!pLint.Passed)
-                    return Withheld("lab01-forbidden-claim", $"Response withheld: forbidden LAB-01 claim '{pLint.Violations[0].Snippet}' in provenance.", input.FallbackText);
-            }
-
-            var proposal = new WingStrategyProposal(
-                title,
-                summary,
-                rootProfileId,
-                midProfileId,
-                tipProfileId,
-                outline,
-                archFamily,
-                archAngleDeg,
-                sweepDeg,
-                washoutDeg,
-                citedRuleIds,
-                provenance);
-
-            return new AssistantResponseValidation(
-                Verdict: AssistantVerdict.Shown,
-                Disposition: ProposalDisposition.Pending,
-                Reason: "ok",
-                Message: "Wing strategy proposal validated.",
-                DisplayText: $"{title}: {rootProfileId} / {midProfileId} / {tipProfileId} ({outline}, {archFamily}).",
-                Citations: citedRuleIds,
-                TriggersRun: false,
-                WingStrategy: proposal);
-        }
     }
 
     internal static bool TryParseProvenance(JsonElement root, out List<AssistantFieldProvenance> list, out string error)

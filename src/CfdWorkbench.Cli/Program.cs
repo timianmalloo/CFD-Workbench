@@ -56,7 +56,6 @@ public static class Cli
         if (args.Length >= 1 && args[0] == "assistant") return await AssistantVerb.RunAsync(args, output, cancellation);
         if (args.Length >= 1 && args[0] == "notebook") return await NotebookVerb.RunAsync(args, output, cancellation);
         if (args.Length >= 1 && args[0] == "studio") return await StudioVerb.RunAsync(args, output, cancellation);
-        if (args.Length >= 1 && args[0] == "wing") return await WingGoalSeekVerb.RunAsync(args, output, analysis, cancellation);
         if (args.Length >= 1 && args[0] == "seed") return await SeedVerb.RunAsync(args, output, cancellation);
         if (args.Length >= 1 && args[0] == "sweep") return await SweepVerb.RunSweepAsync(args, output, analysis, cancellation);
         if (args.Length >= 1 && args[0] == "optimize") return await OptimizeVerb.RunOptimizeAsync(args, output, analysis, cancellation);
@@ -82,7 +81,6 @@ public static class Cli
             await output.WriteLineAsync("       cfd-workbench assistant status|eval|preview|audit [options] [--store <dir>] [--json]");
             await output.WriteLineAsync("       cfd-workbench notebook inspect|validate <path.cfdw.json> [--json]");
             await output.WriteLineAsync("       cfd-workbench studio cmd|parse-foilreq|compile-simreq|inspect [options] [--json]");
-            await output.WriteLineAsync("       cfd-workbench wing brief|strategize|goal-seek|explain [options] [--json]");
             return 2;
         }
         string input = args[1];

@@ -53,15 +53,6 @@ public static class CatalogGenerators
             new("cfdw-mast-150", "CFDW Mast 150",
                 [0.1593, 0.1821, 0.2049, 0.2125, 0.1897, 0.1518, 0.1138, 0.0759],
                 [-0.1593, -0.1821, -0.2049, -0.2125, -0.1897, -0.1518, -0.1138, -0.0759]),
-            new("cfdw-glide-root-115", "CFDW Glide Root 115",
-                [0.1475, 0.1895, 0.2245, 0.2335, 0.1985, 0.1500, 0.1020, 0.0605],
-                [-0.1075, -0.1055, -0.1005, -0.1015, -0.0865, -0.0700, -0.0580, -0.0445]),
-            new("cfdw-speed-082", "CFDW Speed 082",
-                [0.1130, 0.1485, 0.1615, 0.1480, 0.1190, 0.0850, 0.0575, 0.0315],
-                [-0.0770, -0.0765, -0.0735, -0.0720, -0.0710, -0.0650, -0.0575, -0.0435]),
-            new("cfdw-tip-ramp-084", "CFDW Tip Ramp 084",
-                [0.1160, 0.1480, 0.1640, 0.1560, 0.1325, 0.1040, 0.0740, 0.0450],
-                [-0.0840, -0.0840, -0.0760, -0.0640, -0.0525, -0.0440, -0.0380, -0.0290]),
         }.ToDictionary(s => s.Id, StringComparer.Ordinal);
 
     public static (byte[] Bytes, double LeShift, double RotationDegrees, double Scale) Generate(string generatorId, string entryId)

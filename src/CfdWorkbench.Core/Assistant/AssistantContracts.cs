@@ -26,8 +26,7 @@ public enum AssistantProposalKind
     ResultsExplanation,
     RequirementDecomp,
     CandidateIntentDelta,
-    ContextualQa,
-    WingStrategy
+    ContextualQa
 }
 
 /// <summary>

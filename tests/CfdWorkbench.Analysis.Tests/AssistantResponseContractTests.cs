@@ -303,8 +303,7 @@ internal static partial class AssistantServiceTests
             [AssistantProposalKind.CandidateIntentDelta] = new(AssistantArea.Notebook, AssistantProposalKind.CandidateIntentDelta),
             [AssistantProposalKind.ContextualQa] = new(AssistantArea.Cad, AssistantProposalKind.ContextualQa,
                 KnownKnowledgeIds: new HashSet<string>(StringComparer.Ordinal) { "kb:analysis-cavitation-screen" },
-                SharedContextText: "Run run-eval-1 at V=9.5 m/s, sigma=1.24, -Cp_min=0.91."),
-            [AssistantProposalKind.WingStrategy] = new(AssistantArea.Setup, AssistantProposalKind.WingStrategy)
+                SharedContextText: "Run run-eval-1 at V=9.5 m/s, sigma=1.24, -Cp_min=0.91.")
         };
 
         foreach (var contract in AssistantResponseContracts.All)

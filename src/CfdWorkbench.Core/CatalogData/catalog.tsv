@@ -8,9 +8,6 @@ cfdw-race-075	Hydrofoil	CFDW Race 075	Gen		cfdw-cst/1	71a1fb138e42fdc5d35814ce59
 cfdw-stab-085	Hydrofoil	CFDW Stab 085	Gen		cfdw-cst/1	f6951358df2d38c2b127733b1707f630092092f416b9e2faf75df1df08d5e84b	0	0	1
 cfdw-mast-125	Hydrofoil	CFDW Mast 125	Gen		cfdw-cst/1	55686cafbf90848c314b4330a18775dd0aaa22507e0052c6fbbc9294c13fa956	0	0	1
 cfdw-mast-150	Hydrofoil	CFDW Mast 150	Gen		cfdw-cst/1	415000bdb7ac3f8a91f311e890a48932134f974c4594075afdf036ea820af34e	0	0	1
-cfdw-glide-root-115	Hydrofoil	CFDW Glide Root 115	Gen		cfdw-cst/1	089299408b7296dfed31129d40ad234d1b1ea32afb7ea6a926320a171411890b	0	0	1
-cfdw-speed-082	Hydrofoil	CFDW Speed 082	Gen		cfdw-cst/1	bb9895cb8d602734dc0e93d703e3019f68b0b30a88d9d68f8bcb491f34dd9558	0	0	1
-cfdw-tip-ramp-084	Hydrofoil	CFDW Tip Ramp 084	Gen		cfdw-cst/1	913ab19f59c7bd7772ab19d594b596a9850af523e430041747c5b962ced250d5	0	0	1
 naca-0006	Naca	NACA 0006	Gen		naca4-closed/2	8dfd732e4988797e7df625074e512268f3676cfa87f0eea5a6f5362652b9fa67	0	0	1
 naca-0008	Naca	NACA 0008	Gen		naca4-closed/2	9f00f91e5a201048447bd864dd58480b178f5ace0578efa9ddb48b0b600627fd	0	0	1
 naca-0009	Naca	NACA 0009	Gen		naca4-closed/2	dd2dcade3892cde15f24d017dd0e1f8ed7e3e25b66de4d848fae3935cccb3b1c	0	0	1
