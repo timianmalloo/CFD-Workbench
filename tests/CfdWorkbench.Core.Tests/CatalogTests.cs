@@ -27,7 +27,7 @@ internal static class CatalogTests
         Check("CatalogGenerator_Spacing_CosPiBitGoldenAndAccuracy", SpacingGoldenAndAccuracy);
         Check("CatalogGenerator_PureMath_MatchesIeeeReference", PureMathAccuracy);
         Check("DatImport_OwnAdaptiveSqrtBasis_BoundedAndMonotonic", AdaptiveSqrtBasisBounded);
-        Check("Catalog_All77ActiveGen_FitWithin10Microns", AllActiveGenFitWithin10Microns);
+        Check("Catalog_All80ActiveGen_FitWithin10Microns", AllActiveGenFitWithin10Microns);
     }
 
     private static void GenEntriesRegenerate()
@@ -60,9 +60,9 @@ internal static class CatalogTests
             Equal(null, entry.DisabledReason);
             Equal(true, entry.Coordinates is { Length: > 1000 });
         }
-        // All 9 project-owned CFDW Hydrofoil CST sections are active GEN entries.
+        // All 12 project-owned CFDW Hydrofoil CST sections are active GEN entries.
         var hydrofoils = entries.Where(item => item.Family == CatalogFamily.Hydrofoil).ToArray();
-        Equal(9, hydrofoils.Length);
+        Equal(12, hydrofoils.Length);
         foreach (CatalogEntry entry in hydrofoils)
         {
             Equal(AdmissionClass.Gen, entry.Class);
@@ -71,8 +71,8 @@ internal static class CatalogTests
             Equal(true, generated.AsSpan().SequenceEqual(entry.Coordinates));
             Equal(Identity.Sha256(generated), entry.CoordinateHash);
         }
-        // Total active GEN count = 77 (68 public-domain NACA/DTMB + 9 CFDW Hydrofoil CST).
-        Equal(77, entries.Count(item => item.Class == AdmissionClass.Gen && item.DisabledReason is null && item.Coordinates is not null));
+        // Total active GEN count = 80 (68 public-domain NACA/DTMB + 12 CFDW Hydrofoil CST).
+        Equal(80, entries.Count(item => item.Class == AdmissionClass.Gen && item.DisabledReason is null && item.Coordinates is not null));
     }
 
     private static void HashMismatch()
@@ -256,6 +256,18 @@ internal static class CatalogTests
         Equal(true, Math.Abs(surf.MaxT - 0.118) < 0.004 && surf.MaxC > 0.025);
         var mast = Measure(entries.Single(e => e.Id == "cfdw-mast-125"));
         Equal(true, mast.SymErr < 1e-10 && Math.Abs(mast.MaxT - 0.125) < 0.004);
+
+        // FR-145 clean-room multi-section wing entries: cfdw-glide-root-115, cfdw-speed-082, cfdw-tip-ramp-084
+        var glideRoot = Measure(entries.Single(e => e.Id == "cfdw-glide-root-115"));
+        Equal(true, glideRoot.MaxT is >= 0.110 and <= 0.122);
+        Equal(true, glideRoot.XMaxT is >= 0.32 and <= 0.37);
+
+        var speed082 = Measure(entries.Single(e => e.Id == "cfdw-speed-082"));
+        Equal(true, speed082.MaxT is >= 0.078 and <= 0.088);
+
+        var tipRamp = Measure(entries.Single(e => e.Id == "cfdw-tip-ramp-084"));
+        Equal(true, tipRamp.MaxT is >= 0.080 and <= 0.088);
+        Equal(true, tipRamp.MaxC is >= 0.012 and <= 0.018);
     }
 
     private static void AdaptiveSqrtBasisBounded()
@@ -280,7 +292,7 @@ internal static class CatalogTests
         byte[] foil = FoilSource.MaterializeIds(FoilSource.Parse(File.ReadAllBytes(
             Path.Combine(PlacementTests.RepoRoot(), "docs", "examples", "foildsl", "foil-basic.foil"))));
         var active = Catalog.Load().Where(item => item.Class == AdmissionClass.Gen && item.DisabledReason is null).ToArray();
-        Equal(77, active.Length);
+        Equal(80, active.Length);
         foreach (var entry in active)
         {
             var preview = SectionReplace.Preview(foil, 0, SectionScope.Shared,
@@ -297,7 +309,7 @@ internal static class CatalogTests
     private static void FairingsNeverListed()
     {
         IReadOnlyList<CatalogEntry> entries = Catalog.Load();
-        Equal(86, entries.Count);
+        Equal(89, entries.Count);
         foreach (CatalogEntry entry in entries)
         {
             string text = entry.Id + " " + entry.Designation;
