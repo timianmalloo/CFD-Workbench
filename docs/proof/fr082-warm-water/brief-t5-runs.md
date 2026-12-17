@@ -80,3 +80,21 @@ About **2.2 h per run, about 9 h for all four** (Inferred). The measured anchor 
   what a designer sees when a wing fails the thinner cell: the run stops at the mesh step, and the gate names the failed limit. As
   for every mesh-gate failure (FR-083), no solve is started and no result is shown (Inferred, design section 7; the receipt checks it
   against the run that fails, if any).
+
+## Amendment 2026-12-17 (Ruling 352)
+
+This section amends step 2 above. Step 2 and the pass rule are left as they were written.
+
+- **No R1 to R4 data existed when this amendment was made.** No case of this brief had run.
+- **Why step 2's wait ends.** The Ruling 343 run, ee4eb867, failed its own gate (p95 1.0031), so step 2's clause held f3 and f4.
+  The angle factor is read all the same: f = 1.0031 / 0.954 = 1.0515, within the 1.059 threshold. Ruling 352 (owner seat) ends the
+  wait with option C.
+- **Order and stops.**
+  1. f1 (R1) and f2 (R2) first. If either fails, f3 and f4 are not run.
+  2. Then f3 (R3).
+  3. Then f4 (R4), only if R3 passes its written rule.
+- **The prediction for R3 (Inferred, the coordinator's estimate):** p95 ≈ 1.0031 x (1.15 / 1.25) x (1.37239 / 1.2978)^0.93 ≈ 0.97.
+  That is about 3 % margin. So the run also tests the carried power law and the cell-height scaling.
+- **The limit stays with the Owner.** Any move of the Ruling 342 limit or of the Ruling 351 angle term goes to the Owner with the
+  results. A pass at 3 % margin does not by itself set a new limit.
+- **The pass rule for all four runs is unchanged.**

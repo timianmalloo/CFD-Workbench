@@ -2833,7 +2833,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "941181b7ec080f502dac97020f18d4b4fd219c639e27025a474b20979516d9e4"
+      "sourceSha256": "53cbb5068d07813f6f94c93aa05fe7bf60198d001db4d2e95e3a67a9dd7f5a6a"
     },
     {
       "id": "design-a3d-compare",
@@ -31217,5 +31217,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "621095c8c5687f991335f646a3523f795828c3f8458669cc4cf60e398d94fbe8"
+  "graphSha256": "6469e76896f6c6e982dd7c59653e9758a739bb84cf5d0d8ea008952c34d18ecc"
 };
