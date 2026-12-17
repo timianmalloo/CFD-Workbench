@@ -9297,7 +9297,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "17ee07c89bf96a004ffcbd6bdcb9088a3a10edad5cbd47d35daad7532672824e"
+      "sourceSha256": "7a598efdf461543d4228d3848087509fdd0ba6e11fa2d0bfd72e363ff5834f90"
     },
     {
       "id": "proof-gpu-solver-time-seams",
@@ -9327,7 +9327,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "dba4fbebfdf466d72bd787b0cc00a8dbbb5e2a1c8eb1c2d8155b4f8f65c8a629"
+      "sourceSha256": "0d4f5f78a264234a59d7a2c04c8b9bf1ff9339b88509f7263d8d4452daa710bf"
     },
     {
       "id": "proof-gpu-solver-time-section-protocol",
@@ -14878,7 +14878,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ad8fa90a24b8c2913203681b3d9543f5203ed620f7678e889ec6132dcf3b7a23"
+      "sourceSha256": "128566379e9143a9ba783a25ea4aa421611726e995dbb0be1935b81d71c95145"
     },
     {
       "id": "coordination-gpu-solver-time-finish",
@@ -14919,7 +14919,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "707ddf0a0927e650063d14136c5a7f759ba3659fd0f316cf644130ea7fc7f7e0"
+      "sourceSha256": "dd2fa27c01ceff28db52a81c209e3780e5863a3268bfd26f9da39a814a57225f"
     },
     {
       "id": "coordination-held-drag-followups",
@@ -31967,5 +31967,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "f2e0409bbbcd991890cb3b1f04d7ff485d46baa92901e88e980e82114d03ff96"
+  "graphSha256": "5973c50310ff89f7a963bb01d5852862baab5fe70671eaf4c475e9f900ade136"
 };

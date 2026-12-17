@@ -224,4 +224,4 @@ are `2c46ea7aee93a2b2825f75a2ee36b3cdc748ea81a204121ea8ea137e628593e8` and
 
 | Completed | Remaining | Best next action |
 |---|---|---|
-| Calibration and selector evidence returned. Upstream and the accepted junction prerequisite are integrated on the GPU candidate. | The upstream Release ring is blocked. Readiness, integrated verification, the final selector join and Surface handoff remain open. | Give Astra the blocked checkpoint to attach the final proof and return one candidate for the composite join. |
+| Calibration, selector, `fa8fa1ff` mesh-count fix and replay, FR-119 x64 guided-setup proof, `origin/main` (`9d6147be`) reconciliation (`e064a044`), `run-verify-gates` portability fix (`69cfe54a`), 1-to-1 150% Desktop/readiness upstream control parity, and `xmsg` `ready` handoff completed under [gpu-solver-time-finish.md](gpu-solver-time-finish.md). | ARM64 Surface interactive Desktop conductor gate, numbered admission ruling in `docs/notes/rulings.md`, and `main` join (owned exclusively by `arm64`). | Surface coordinator reviews Draft PR #41 and `xmsg.jsonl` handoff, runs the unchanged full conductor gate on ARM64, and decides `main` admission. |

@@ -82,3 +82,42 @@ The clean 8b1cb636 reference reproduced the station-color failure at 1.0. The dr
 run alone on clean 8b1cb636. Its cause in the full ring is unresolved. This does not establish a scale
 effect for the drag check. No UI files, thresholds or Windows display settings changed in response.
 These results concern integration of the solver work. The historical fractional-scale campaign remains paused.
+
+## Upstream reconciliation at `9d6147be` (17 December 2026)
+
+Merged `origin/main` (`9d6147be`, +37 Wave 2 commits through Ruling 353) into `gpu/solver-time` at `e064a044`.
+Zero authored source, spec, design, or test files conflicted. The sole text conflict in `docs/lessons/defect-classes.md`
+was resolved losslessly (preserving all 4,220 upstream lines including `RESTORE-KEEPS-MTIME` followed by all 11 `GPU-*`
+entries, 4,291 lines total), and `docs/audit/audit-log.jsonl` retained all 1,641 unique entry IDs from both parents.
+`git diff --name-only origin/main...HEAD` has zero hits on `docs/notes/rulings.md` or any protected Wave 2 path, and
+`git diff --exit-code 9d6147be HEAD -- src/CfdWorkbench.Desktop tests/CfdWorkbench.Desktop.Tests` exits 0.
+
+Running `run-verify-gates.py` on the reconciled branch uncovered seven portability/encoding findings inside `tools/solver_time/`
+(`runner.py`, `section.py`, `root_section.py`) that would have blocked `conductor-join.py` on the Surface. Fixed at
+`69cfe54a` (UTF-8 stdio reconfigure guards, safe `getattr` lookup for POSIX-only `os.killpg`/`SIGKILL`/`SIGHUP`, and
+explicit `encoding="utf-8", errors="replace"` on `subprocess.check_output`). All 10 active verify gates pass, Windows
+Python passes 64/64 tests, WSL Python passes 33/33 tests (including Linux process checks), and Release non-Desktop
+suites pass with 0 failures (`Core` 1,245 passed / 3 skipped, `Analysis` 548 passed / 9 skipped, `CLI` 96 passed / 2 skipped).
+
+### 1-to-1 Desktop and readiness parity at 150% scale (`9d6147be` control vs `gpu/solver-time`)
+
+Both windows ran serially with zero concurrent CPU/build/test co-load at `RenderScaling=1.5`, `PrimaryScaling=1.5`,
+`WorkingArea=2560x1528`, `UseLayoutRounding=True`. Every failing check on merged `gpu/solver-time` (`69cfe54a`: Desktop
+`1,294 PASS / 6 SKIP / 7` named assertions in `406 s`; readiness `102 PASS / 0 SKIP / 2` assertions in `115 s`) reproduced
+character-for-character on the untouched `9d6147be` control checkout (`gpu/desktop-control`):
+
+| Suite | Check name | `gpu/solver-time` (`69cfe54a`) | Untouched `9d6147be` control | Parity |
+|---|---|---|---|---|
+| `--readiness` | `ModelArea_Views_SeparatedByGutterAndFramed` | `FAIL` (no 1 px line-colour frame on left edge) | `FAIL` (identical coordinates and message) | Exact 1-to-1 |
+| `--readiness` | `Analysis_FourViews_At1280x800_AndGeometryUnchangedAt1500x870` | `FAIL` (570.667 x 278 at 1500x870) | `FAIL` (identical dimensions and message) | Exact 1-to-1 |
+| `--section-editor` | `SaveDialog_Error_RenderedThenClearedOnRetry` | `FAIL` (field height 33.333 -> 32.667) | `FAIL` (identical geometry and message) | Exact 1-to-1 |
+| `--views` | `View3d_PointerBindings_TrackpadPansPinchAndWheelZoomMiddleAndShiftDragPan` | `FAIL` (middle-drag target delta 2.7e-16) | `FAIL` (identical camera values) | Exact 1-to-1 |
+| `--properties-cells` | `PropertiesPane_Density_DecimalsAlignAcrossFactsAndInputs` | `FAIL` (input 218.33 vs fact 217.33) | `FAIL` (identical values) | Exact 1-to-1 |
+| `--properties-cells` | `PropertiesPane_Density_UnitOnValueBaseline` | `FAIL` (input 143.87 vs unit/label 144.54) | `FAIL` (identical values) | Exact 1-to-1 |
+| `--uia-probe` | `UiaOutOfProcess_LiveRegion_AskAnswerText` | `FAIL` (no out-of-process LiveRegionChanged) | `FAIL` (identical message) | Exact 1-to-1 |
+| `--uia-probe` | `UiaOutOfProcess_LiveRegion_AskWithheldText` | `FAIL` (no out-of-process LiveRegionChanged) | `FAIL` (identical message) | Exact 1-to-1 |
+| `--uia-probe` | `UiaOutOfProcess_LiveRegion_AskAnswerText_AnswerThenMove` | `FAIL` (reached cold reader by silent) | `FAIL` (identical message) | Exact 1-to-1 |
+
+Zero Desktop or readiness regressions were introduced by `gpu/solver-time`. No UI files, test thresholds, or Windows
+display settings were altered. PR #41 remains in **Draft** pending the ARM64 Surface coordinator's interactive Desktop
+conductor gate and numbered main-admission ruling.

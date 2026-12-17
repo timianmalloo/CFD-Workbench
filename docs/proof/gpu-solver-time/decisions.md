@@ -67,7 +67,8 @@ and closed the specification gate. The repository at 4eb9b519 already had 100 of
 Docs Explorer. Adding siblings caused SURFACE_LIMIT_EXCEEDED. For this handoff alone the canonical Markdown
 stays indexed, the proposal view stays in place and additional views use the renderer's output option under
 `views/gpu-solver-time/`, with relative links rebased. View names are solver-time (specification),
-gpu-solver-time (plan), decisions, architecture, decision (ADR), design, coordination and receipt.
+gpu-solver-time (plan), decisions, architecture, decision (ADR), design, coordination, coordination-finish,
+seams, setup, section-protocol, guided-setup and receipt.
 The pack, its limits and all prior surfaces remain intact.
 
 ## Trace and host controls frozen before the timed rounds
@@ -110,3 +111,29 @@ CI and review. Keep the integration veto open. A non-desktop CI pass cannot esta
 qualification. Please run the full unchanged conductor gate on the Surface's regular interactive
 display before deciding main admission. The Surface coordinator is the sole authority for the
 numbered ruling and main push. Do not merge on the strength of a single suite or a replayed timing.
+
+## Continuation Owner rulings (Carbon, 17 December 2026)
+
+Following two premature Codex exits (`01a27ef4` and `01a28075`) and 37 new commits on `origin/main` through `9d6147be`,
+Carbon (`carbon-gpu-owner`, `gemini-4-carbon-high`) reviewed the continuation plan from Neon (`neon-gpu-coord`) and
+issued rulings `D-C1`–`D-C5` (`PASS WITH CHANGES`, local x64 Owner rulings — global ruling numbers remain reserved for
+the ARM64 Surface coordinator):
+
+- **D-C1 (Scope, serial display windows, and parity):** Approve the two-track continuation plan (T1 read-only upstream
+  control on `gpu/desktop-control` at `9d6147be`; T2 upstream reconciliation, verification, and handoff on `gpu/solver-time`)
+  and struck tracks (no new live solver timing runs, no Desktop UI/DPI edits, no `main` push). Enforce zero concurrent
+  CPU/build/test co-load during Serial Display Windows A and B. T1 must verify 1-to-1 parity for every failing check
+  observed in T2's full post-merge 150% Release Desktop and readiness runs. Preserve all append-only records from both
+  parents in `docs/lessons/defect-classes.md` and `docs/audit/audit-log.jsonl` before regenerating derived artifacts.
+- **D-C2 (Cross-machine boundary):** Merge `origin/main` (`9d6147be`) into `gpu/solver-time`, push only `gpu/solver-time`,
+  never move `main`, never edit `docs/notes/rulings.md` or protected Wave 2 paths, confine IDs to `FR-140..159`,
+  `COPY-1400..1499`, and `GPU-*`, emit zero hostnames or secrets, and post a `ready` message to `arm64` in
+  `docs/coordination/xmsg.jsonl` citing `9d6147be`, PR #41, and 1-to-1 Desktop/readiness control parity.
+- **D-C3 (Draft PR #41):** Keep PR #41 in **Draft** after pushing the verified merge so the open ARM64 Surface Desktop
+  gate remains mechanically enforced until the Surface coordinator runs the unchanged full conductor gate and numbers
+  the admission ruling.
+- **D-C4 (HTML placement):** Index canonical Markdown at `docs/coordination/gpu-solver-time-finish.md` and render its
+  companion HTML view to `views/gpu-solver-time/coordination-finish.html` with rebased links to preserve the 100-surface
+  Docs Explorer limit.
+- **D-C5 (Worktree cleanup):** Run `coord worktree cleanup` in report-only mode (never `--remove`), retaining both
+  `gpu/solver-time` and `gpu/desktop-control` intact pending Surface `main` admission.

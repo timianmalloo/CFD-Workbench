@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-17T15:26:41Z",
+  "generated": "2026-12-17T15:48:06Z",
   "audit": [
     {
       "actor": null,
@@ -54117,6 +54117,56 @@ window.AUDIT_DATA = {
       "done_when": "Plan and rebased HTML view committed, Carbon D-C1..D-C5 recorded, coord regen and check-docs green",
       "tier": "T1",
       "fan_out": 0
+    },
+    {
+      "id": "al-01MA2B0VM5DRS396ZVDSRF9ZVF",
+      "shortname": "coordinate-gpu-solver-time-finish",
+      "datetime": "2026-12-17T15:48:04Z",
+      "session": "neon-gpu-coord",
+      "prompt": "execute-with-coordination for x64 solver-time continuation with Carbon as Owner and Neon as Coordinator",
+      "summary": "Reconciled origin/main 9d6147be into gpu/solver-time (e064a044); fixed 7 portability/encoding findings in tools/solver_time (69cfe54a, 10/10 verify gates PASS); non-Desktop Release green (Core 1245, Analysis 548, CLI 96, Python 64, WSL 33); 11 CLI replays PASS; T1 hydrogen-control verified 9/9 1-to-1 Desktop and readiness parity against untouched 9d6147be at 150pct scale; posted xmsg ready to arm64",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/gpu-solver-time-finish.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Complete x64 solver-time continuation, merge origin/main 9d6147be, verify gates and 1-to-1 Desktop parity, and hand off to arm64 on gpu/solver-time",
+      "done_when": "All 4 Carbon gates green, xmsg ready posted, Carbon final Adversary PASS, gpu/solver-time pushed, Draft PR #41 updated, GitHub CI green",
+      "tier": "T2",
+      "fan_out": 2,
+      "started_at": "2026-12-17T15:26:56Z",
+      "duration_seconds": 1268.0,
+      "agent_runs": [
+        {
+          "agent": "carbon-gpu-owner",
+          "started_at": "2026-12-17T15:22:04Z",
+          "ended_at": "2026-12-17T15:23:37Z",
+          "duration_seconds": 93.0,
+          "calls": 2,
+          "budget_calls": 2,
+          "over_budget": false
+        },
+        {
+          "agent": "hydrogen-control",
+          "started_at": "2026-12-17T15:44:43Z",
+          "ended_at": "2026-12-17T15:46:54Z",
+          "duration_seconds": 131.0,
+          "calls": 2,
+          "budget_calls": 20,
+          "over_budget": false
+        }
+      ],
+      "parallelism": {
+        "agent_seconds": 224.0,
+        "span_seconds": 224.0,
+        "speedup": 1.0,
+        "peak_concurrency": 1
+      }
     }
   ],
   "changes": [
