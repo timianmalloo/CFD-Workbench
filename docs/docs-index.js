@@ -21261,6 +21261,39 @@ window.DOCS_INDEX = {
       "sourceSha256": "ef15d33740145e43363e60d5ef2fb960c0403e50cc1dd618927804a0c182d006"
     },
     {
+      "id": "proof-gpu-wing-goal-seeking-receipt",
+      "path": "docs/proof/gpu-wing-goal-seeking/receipt.md",
+      "title": "Proof Receipt - Track 2 Multi-Fidelity Wing Analysis and Composable CLI",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@neon-foil-coord",
+      "phase": "implementation — Track 2 (T2-analysis-cli)",
+      "reviewBy": "2027-06-17",
+      "reviewSuggested": [],
+      "summary": "Verification receipt for Track 2 (T2-analysis-cli) on branch gpu/wing-opt-analysis-cli: Release test counts for CfdWorkbench.Analysis.Tests and CfdWorkbench.Cli.Tests, plus live end-to-end Release CLI execution of wing brief -> strategize -> goal-seek -> explain under the <= 30 s CPU budget with byte-identical repeat-run Blake3 hashes and zero PII.",
+      "tags": [
+        "proof",
+        "hydrofoil",
+        "multi-section",
+        "optimization",
+        "cli",
+        "wing-goal-seeking",
+        "determinism"
+      ],
+      "links": [
+        {
+          "to": "spec-ai-multi-section-wing-goal-seeking",
+          "rel": "documents"
+        },
+        {
+          "to": "coordination-gpu-wing-goal-seeking",
+          "rel": "documents"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "d1632508cc09c904c39c62551f06067d4e1057ca9cbaf7c0454a9867663fa1d5"
+    },
+    {
       "id": "proof-gpu-x64-setup",
       "path": "docs/proof/gpu-x64-setup/receipt.md",
       "title": "Guided setup on the x64 GPU laptop after FR-119",
@@ -32742,5 +32775,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "9404967eba29239f31bb4faea3b69a2521ea4a9ced9972a1e4588130e4b621dc"
+  "graphSha256": "34f8f6736de8bf2ba40955a34abee774fd4a263b0e240e34f25e8a5f07bf0d8e"
 };

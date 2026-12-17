@@ -196,6 +196,219 @@ internal static class WingGoalSeekVerbTests
             }
         });
 
+        await RunCheck("Cli_WingPipeline_BriefStrategizeGoalSeekExplain_DeterministicAndLab01Clean", async () =>
+        {
+            string dir = TestTemp.NewDirectory("wing-pipe-");
+            try
+            {
+                string briefPath = Path.Combine(dir, "brief.json");
+                string stratPath = Path.Combine(dir, "strategy.json");
+                string stratOutDir = Path.Combine(dir, "strat-foils");
+                string reportPath = Path.Combine(dir, "report.json");
+                string report2Path = Path.Combine(dir, "report2.json");
+                string paretoDir = Path.Combine(dir, "pareto");
+                Directory.CreateDirectory(stratOutDir);
+                Directory.CreateDirectory(paretoDir);
+
+                var w = new StringWriter();
+                int exitBrief = await Cli.RunAsync([
+                    "wing", "brief", "--discipline", "downwind", "--load-n", "1050",
+                    "--speeds-kn", "9.5,14.0,19.5", "--depth-m", "0.45", "--max-span-m", "1.10",
+                    "--area-cm2", "1060", "--fuselage-mm", "640", "--out", briefPath, "--json"
+                ], w);
+                if (exitBrief != 0) throw new Exception($"wing brief failed ({exitBrief}): {w}");
+
+                w.GetStringBuilder().Clear();
+                int exitStrat = await Cli.RunAsync([
+                    "wing", "strategize", "--brief", briefPath, "--candidates", "2",
+                    "--out", stratPath, "--out-dir", stratOutDir, "--json"
+                ], w);
+                if (exitStrat != 0) throw new Exception($"wing strategize failed ({exitStrat}): {w}");
+                if (Directory.GetFiles(stratOutDir, "*.foil").Length != 2)
+                    throw new Exception("Expected 2 .foil files in --out-dir");
+
+                w.GetStringBuilder().Clear();
+                int exitGoal1 = await Cli.RunAsync([
+                    "wing", "goal-seek", "--strategy", stratPath, "--max-evals", "8", "--seed", "42",
+                    "--out", reportPath, "--out-dir", paretoDir, "--json"
+                ], w);
+                if (exitGoal1 != 0) throw new Exception($"wing goal-seek 1 failed ({exitGoal1}): {w}");
+
+                w.GetStringBuilder().Clear();
+                int exitGoal2 = await Cli.RunAsync([
+                    "wing", "goal-seek", "--strategy", stratPath, "--max-evals", "8", "--seed", "42",
+                    "--out", report2Path, "--json"
+                ], w);
+                if (exitGoal2 != 0) throw new Exception($"wing goal-seek 2 failed ({exitGoal2}): {w}");
+
+                string json1 = await File.ReadAllTextAsync(reportPath, Encoding.UTF8);
+                string json2 = await File.ReadAllTextAsync(report2Path, Encoding.UTF8);
+                if (json1.Contains(Environment.MachineName, StringComparison.OrdinalIgnoreCase) ||
+                    json1.Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase) ||
+                    json1.Contains(":\\", StringComparison.Ordinal))
+                    throw new Exception("PROOF-PII violation: OS path/username/hostname found in report JSON");
+
+                using var d1 = JsonDocument.Parse(json1);
+                using var d2 = JsonDocument.Parse(json2);
+                if (d1.RootElement.GetProperty("feasibleCount").GetInt32() < 1)
+                    throw new Exception("Expected >= 1 feasible candidate");
+                string hash1 = d1.RootElement.GetProperty("candidates")[0].GetProperty("sourceBlake3").GetString()!;
+                string hash2 = d2.RootElement.GetProperty("candidates")[0].GetProperty("sourceBlake3").GetString()!;
+                if (hash1 != hash2) throw new Exception($"Non-deterministic repeat run hash: {hash1} vs {hash2}");
+
+                // Explain both strategy and goal-seek reports (human + json) and check Lab01CopyLint
+                w.GetStringBuilder().Clear();
+                int exitExpStrat = await Cli.RunAsync(["wing", "explain", stratPath], w);
+                if (exitExpStrat != 0) throw new Exception($"wing explain strategy failed ({exitExpStrat}): {w}");
+                if (!Lab01CopyLint.CheckText(w.ToString()).Passed)
+                    throw new Exception("LAB-01 violation in explain strategy stdout");
+
+                w.GetStringBuilder().Clear();
+                int exitExpReport = await Cli.RunAsync(["wing", "explain", reportPath], w);
+                if (exitExpReport != 0) throw new Exception($"wing explain report failed ({exitExpReport}): {w}");
+                string explainText = w.ToString();
+                if (!Lab01CopyLint.CheckText(explainText).Passed)
+                    throw new Exception($"LAB-01 violation in explain report stdout: {explainText}");
+                if (!explainText.Contains("Tier2UnverifiedFor3dRans", StringComparison.Ordinal) &&
+                    !explainText.Contains("3D RANS", StringComparison.Ordinal))
+                    throw new Exception("Missing 3D RANS disclaimer in explain output");
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+            }
+        });
+
+        await RunCheck("Cli_WingGoalSeek_22Kn_FailsClosedOptSectionDragMissing", async () =>
+        {
+            var w = new StringWriter();
+            int exit = await Cli.RunAsync([
+                "wing", "goal-seek", "--discipline", "downwind", "--load-n", "1050",
+                "--speeds-kn", "9.5,14.0,22.0", "--depth-m", "0.45", "--max-span-m", "1.10",
+                "--area-cm2", "1060", "--candidates", "2", "--max-evals", "2", "--seed", "42", "--json"
+            ], w);
+            if (exit != 0) throw new Exception($"Expected exit 0 with infeasible report, got {exit}: {w}");
+            using var doc = JsonDocument.Parse(w.ToString());
+            if (doc.RootElement.GetProperty("feasibleCount").GetInt32() != 0)
+                throw new Exception("Expected feasibleCount == 0 at 22.0 kn");
+            bool allMissing = doc.RootElement.GetProperty("candidates").EnumerateArray()
+                .All(c => c.GetProperty("refusalCode").GetString() == "OPT-SECTION-DRAG-MISSING");
+            if (!allMissing) throw new Exception("Expected OPT-SECTION-DRAG-MISSING refusal on 22.0 kn");
+        });
+
+        await RunCheck("Cli_WingGoalSeek_UnfreezeThickness_RequiresAndEnforcesStiffness", async () =>
+        {
+            var w = new StringWriter();
+            int exitFail = await Cli.RunAsync([
+                "wing", "goal-seek", "--discipline", "downwind", "--load-n", "1050",
+                "--speeds-kn", "9.5,14.0,19.5", "--unfreeze-thickness", "--json"
+            ], w);
+            if (exitFail != 2 || !w.ToString().Contains("WING-STIFFNESS-REQUIRED", StringComparison.Ordinal))
+                throw new Exception($"Expected exit 2 WING-STIFFNESS-REQUIRED, got {exitFail}: {w}");
+
+            w.GetStringBuilder().Clear();
+            int exitOk = await Cli.RunAsync([
+                "wing", "goal-seek", "--discipline", "downwind", "--load-n", "1050",
+                "--speeds-kn", "9.5,14.0,19.5", "--depth-m", "0.45", "--max-span-m", "1.10", "--area-cm2", "1060",
+                "--candidates", "2", "--max-evals", "3", "--unfreeze-thickness", "--max-deflection-pct", "15.0", "--json"
+            ], w);
+            if (exitOk != 0) throw new Exception($"Expected exit 0 with stiffness gate, got {exitOk}: {w}");
+        });
+
+        await RunCheck("Cli_WingExplain_TamperedChunksRejectedAndByokPreviewWithStore", async () =>
+        {
+            string dir = TestTemp.NewDirectory("wing-tamper-");
+            string storeDir = TestTemp.NewDirectory("wing-store-");
+            try
+            {
+                string stratPath = Path.Combine(dir, "strategy.json");
+                var w = new StringWriter();
+                int exitStrat = await Cli.RunAsync([
+                    "wing", "strategize", "--discipline", "downwind", "--load-n", "1050",
+                    "--speeds-kn", "9.5,14.0,19.5", "--candidates", "2", "--out", stratPath, "--json"
+                ], w);
+                if (exitStrat != 0) throw new Exception($"strategize failed: {w}");
+
+                // Tamper one chunk byte -> WING-ARTIFACT-TAMPERED (exit 2)
+                string raw = await File.ReadAllTextAsync(stratPath, Encoding.UTF8);
+                var node = System.Text.Json.Nodes.JsonNode.Parse(raw)!.AsObject();
+                var chunks = node["candidates"]![0]!["foilDslBase64Chunks"]!.AsArray();
+                string firstChunk = chunks[0]!.GetValue<string>();
+                string badChunk = (firstChunk[0] == 'A' ? 'B' : 'A') + firstChunk[1..];
+                chunks[0] = badChunk;
+                string tamperedPath = Path.Combine(dir, "tampered.json");
+                await File.WriteAllTextAsync(tamperedPath, node.ToJsonString(), new UTF8Encoding(false));
+
+                w.GetStringBuilder().Clear();
+                int exitTamper = await Cli.RunAsync(["wing", "explain", tamperedPath, "--json"], w);
+                if (exitTamper != 2 || !w.ToString().Contains("WING-ARTIFACT-TAMPERED", StringComparison.Ordinal))
+                    throw new Exception($"Expected exit 2 WING-ARTIFACT-TAMPERED, got {exitTamper}: {w}");
+
+                // Stateless --byok preview with --store <dir> and PII redaction
+                w.GetStringBuilder().Clear();
+                int exitPreview = await Cli.RunAsync([
+                    "wing", "strategize", "--discipline", "downwind", "--load-n", "1050",
+                    "--speeds-kn", "9.5,14.0,19.5", "--byok", "--prompt", $"Wing for {Environment.UserName} on {Environment.MachineName}",
+                    "--store", storeDir, "--json"
+                ], w);
+                if (exitPreview != 0) throw new Exception($"BYOK preview failed ({exitPreview}): {w}");
+                string previewOut = w.ToString();
+                if (!previewOut.Contains("payloadSha256", StringComparison.Ordinal) ||
+                    !previewOut.Contains("previewOnly", StringComparison.Ordinal))
+                    throw new Exception($"Missing preview fields: {previewOut}");
+                if (Environment.UserName.Length >= 3 && previewOut.Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase))
+                    throw new Exception("Username leaked in BYOK preview");
+                if (Environment.MachineName.Length >= 3 && previewOut.Contains(Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+                    throw new Exception("Hostname leaked in BYOK preview");
+
+                // Confirmed BYOK without key in isolated --store -> explicit refusal/fallback disclosure (AI-01)
+                using var prevDoc = JsonDocument.Parse(previewOut);
+                string sha = prevDoc.RootElement.GetProperty("payloadSha256").GetString()!;
+                w.GetStringBuilder().Clear();
+                int exitByokFallback = await Cli.RunAsync([
+                    "wing", "strategize", "--discipline", "downwind", "--load-n", "1050",
+                    "--speeds-kn", "9.5,14.0,19.5", "--candidates", "2",
+                    "--byok", "--prompt", "Downwind glide wing", "--confirm-payload-sha256", sha,
+                    "--store", storeDir, "--json"
+                ], w);
+                if (exitByokFallback != 0) throw new Exception($"BYOK fallback failed ({exitByokFallback}): {w}");
+                using var fbDoc = JsonDocument.Parse(w.ToString());
+                if (!fbDoc.RootElement.GetProperty("fallbackDisclosed").GetBoolean())
+                    throw new Exception("Expected fallbackDisclosed == true when BYOK has no key/eval");
+                if (string.IsNullOrWhiteSpace(fbDoc.RootElement.GetProperty("fallbackReason").GetString()))
+                    throw new Exception("Expected non-empty fallbackReason");
+
+                // LEX-D slug check + IO-A zero temp file on non-existent target directory
+                if (WingReportModels.IsValidSlug("../evil") || !WingReportModels.IsValidSlug("elliptical-gull-glide"))
+                    throw new Exception("LEX-D slug check failed");
+                try
+                {
+                    await WingGoalSeekVerb.WriteAtomicUtf8Async(Path.Combine(dir, "missing-sub", "out.json"), "{}");
+                    throw new Exception("Expected DOC-IO for missing directory");
+                }
+                catch (ContractError ce) when (ce.Code == "DOC-IO" && Cli.ExitForCode(ce.Code) == 5) { }
+                if (Directory.GetFiles(dir, "*.tmp").Length != 0)
+                    throw new Exception("Leftover .tmp file after IO failure");
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+                if (Directory.Exists(storeDir)) Directory.Delete(storeDir, recursive: true);
+            }
+        });
+
+        await RunCheck("Cli_WingGoalSeek_CancellationToken_Exits130Cleanly", async () =>
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+            var w = new StringWriter();
+            int exit = await Cli.RunAsync([
+                "wing", "goal-seek", "--discipline", "downwind", "--load-n", "1050",
+                "--speeds-kn", "9.5,14.0,19.5", "--candidates", "2", "--max-evals", "50", "--json"
+            ], w, cts.Token);
+            if (exit != 130 || !w.ToString().Contains("DOC-CANCELLED", StringComparison.Ordinal))
+                throw new Exception($"Expected exit 130 DOC-CANCELLED, got {exit}: {w}");
+        });
+
         return failures;
     }
 }

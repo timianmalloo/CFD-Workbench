@@ -81,6 +81,7 @@ internal static class AnalysisChecks
             ("OptimizationEngine", 300, OptimizationEngineTests.Run),
             ("StudioAnalysis", 2100, StudioAnalysisTests.Run),
             ("MeshHashInvariance", 300, MeshHashInvarianceTests.Run),
+            ("WingGoalSeeker", 1200, WingGoalSeekerTests.Run),
         };
         int[] owner = Assign(groups.Select(group => group.CostHintMs).ToArray(), part?.Count ?? 1);
         for (int i = 0; i < groups.Length; i++)

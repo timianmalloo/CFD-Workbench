@@ -1,0 +1,785 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using CfdWorkbench.Analysis.NeuralFoil;
+using CfdWorkbench.Analysis.Optimization;
+using CfdWorkbench.Analysis.Studio;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Core.WingDesign;
+
+namespace CfdWorkbench.Analysis.WingDesign;
+
+public sealed record WingGoalSeekRequest(
+    WingDesignBrief Brief,
+    WingStrategyReport Strategy,
+    int MaxEvalsPerArchetype = 8,
+    int WallBudgetSeconds = 25,
+    int Seed = 42,
+    bool UnfreezeThickness = false,
+    double? MaxDeflectionPercentSpan = null,
+    string LaminateId = "ud-sm-carbon-135");
+
+/// <summary>
+/// Multi-fidelity Tier-1 + Tier-2 Pareto goal-seeker (<c>FR-150</c>, <c>FR-152</c>, <c>D-W2..D-W5</c>).
+/// Drives inner LHS + Hooke-Jeeves directly over <see cref="FoilSource.PatchControlValues"/>,
+/// evaluates <see cref="ProductWingMethod"/> + <see cref="OperatingSearch.FindAlpha"/> at <c>Ncrit = {2, 4}</c>,
+/// <see cref="Cavitation"/>, <see cref="StiffnessSizingEngine"/>, <see cref="Tier2ProxyCalculator"/>, and
+/// <see cref="ExploitationGuard"/>, and ranks non-dominated Pareto leaders by absolute physical <c>WeightedDragN</c>.
+/// </summary>
+public sealed class MultiFidelityGoalSeeker
+{
+    private const double FindAlphaLowerDeg = StudioSolvePlan.MinHoldAlphaDeg;
+    private const double FindAlphaUpperDeg = StudioSolvePlan.MaxHoldAlphaDeg;
+    private const double StepFloor = 1e-3;
+    private const int CavPanelCount = PanelMethod.DefaultPanelCount;
+    private static readonly double[] CavEtas = [0.0, 0.25, 0.50, 0.75, 0.92];
+
+    private readonly IWingMethod method;
+    private readonly Section2dEvaluator sectionEvaluator;
+    private readonly Tier1StationScreener tier1Screener;
+
+    public MultiFidelityGoalSeeker(IWingMethod? method = null, Section2dEvaluator? sectionEvaluator = null)
+    {
+        this.method = method ?? CreateDefaultTier2Method();
+        this.sectionEvaluator = sectionEvaluator ?? new Section2dEvaluator();
+        this.tier1Screener = new Tier1StationScreener(this.sectionEvaluator);
+    }
+
+    public static IWingMethod CreateDefaultTier2Method() =>
+        new ProductWingMethod(Settings.WithStations(Settings.Default with { NSpanPerHalf = 24, NChord = 3 }));
+
+    private sealed record InnerVariable(string Channel, string VertexId, double BaselineValue, double LowerBound, double UpperBound);
+
+    private sealed record InnerEvaluation(
+        int EvaluationIndex,
+        double[] Vector,
+        byte[]? PatchedBytes,
+        string? SourceBlake3,
+        string? SurfaceHash,
+        bool Feasible,
+        string? RefusalCode,
+        string? RefusalReason,
+        double WeightedDragN,
+        double WeightedDragNcrit2N,
+        double WeightedDragNcrit4N,
+        double EffectiveDragWithTrimN,
+        double? CriticalCavitationSpeedKn,
+        double? MaxDeflectionPercentSpan,
+        Tier2ProxyMetrics Proxies,
+        ExploitationGuardVerdict GuardVerdict);
+
+    private sealed record ArchetypeSearchOutcome(
+        int ArchetypeIndex,
+        WingStrategyCandidateRecord StrategyCandidate,
+        IReadOnlyList<Tier1StationScreenResult> Tier1Screens,
+        InnerEvaluation Best,
+        int EvaluationsRun,
+        bool WallBudgetHit);
+
+    public WingGoalSeekReport Run(WingGoalSeekRequest request, CancellationToken cancellation = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var brief = request.Brief ?? throw new ContractError("WING-BRIEF-INVALID", "Design brief is required.");
+        var strategy = request.Strategy ?? throw new ContractError("WING-STRATEGY-INVALID", "Wing strategy is required.");
+
+        if (brief.OperatingTargets.Count < 2)
+            throw new ContractError("WING-GOALSEEK-MULTIPOINT-REQUIRED", AssistantValidators.SinglePointOptimizeRefusal);
+
+        if (request.UnfreezeThickness && (!request.MaxDeflectionPercentSpan.HasValue ||
+            !double.IsFinite(request.MaxDeflectionPercentSpan.Value) || request.MaxDeflectionPercentSpan.Value <= 0.0))
+        {
+            throw new ContractError("WING-STIFFNESS-REQUIRED", AssistantValidators.UnfrozenThicknessRefusal);
+        }
+
+        if (request.UnfreezeThickness)
+            _ = StiffnessLaminates.GetLaminate(request.LaminateId);
+
+        if (request.MaxEvalsPerArchetype < 1 || request.MaxEvalsPerArchetype > 500)
+            throw new ContractError("WING-GOALSEEK-INVALID", "MaxEvalsPerArchetype must be between 1 and 500.");
+        if (request.WallBudgetSeconds < 1 || request.WallBudgetSeconds > 3600)
+            throw new ContractError("WING-GOALSEEK-INVALID", "WallBudgetSeconds must be between 1 and 3600.");
+        if (strategy.Candidates.Count == 0)
+            throw new ContractError("WING-STRATEGY-INVALID", "Strategy contains no wing candidates.");
+
+        using var activity = WingDesignTelemetry.ActivitySource.StartActivity("wing.goalseek");
+        var globalSw = Stopwatch.StartNew();
+
+        var candidates = strategy.Candidates;
+        var outcomes = new ArchetypeSearchOutcome[candidates.Count];
+        int totalEvalsRun = 0;
+        int maxWorkers = Math.Clamp(Environment.ProcessorCount / 2, 1, candidates.Count);
+
+        var parallelOptions = new ParallelOptions
+        {
+            MaxDegreeOfParallelism = maxWorkers,
+            CancellationToken = cancellation
+        };
+
+        Parallel.For(0, candidates.Count, parallelOptions, archetypeIdx =>
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var cand = candidates[archetypeIdx];
+            int archSeed = unchecked(request.Seed * 397 ^ (archetypeIdx + 1));
+            var outcome = OptimizeSingleArchetype(
+                archetypeIdx,
+                cand,
+                request,
+                archSeed,
+                globalSw,
+                cancellation);
+            outcomes[archetypeIdx] = outcome;
+            Interlocked.Add(ref totalEvalsRun, outcome.EvaluationsRun);
+        });
+
+        bool anyWallBudget = outcomes.Any(o => o.WallBudgetHit);
+        string terminationReason = anyWallBudget ? "wall-budget-exhausted" : "completed";
+
+        var resultCandidates = BuildRankedResults(outcomes);
+        int feasibleCount = resultCandidates.Count(c => c.Feasible);
+
+        globalSw.Stop();
+        WingDesignTelemetry.GoalSeekRuns.Add(1, new KeyValuePair<string, object?>("termination", terminationReason));
+        WingDesignTelemetry.GoalSeekEvaluations.Add(totalEvalsRun);
+        WingDesignTelemetry.GoalSeekDurationMs.Record(globalSw.Elapsed.TotalMilliseconds);
+        activity?.SetTag("evaluations", totalEvalsRun);
+        activity?.SetTag("feasible", feasibleCount);
+
+        return new WingGoalSeekReport(
+            SchemaVersion: WingReportModels.CurrentSchemaVersion,
+            ArtifactKind: WingReportModels.GoalSeekArtifactKind,
+            VerificationStatus: WingReportModels.Unverified3dRansStatus,
+            BriefBlake3: brief.BriefBlake3,
+            StrategyBlake3: strategy.StrategyBlake3,
+            Brief: brief,
+            Seed: request.Seed,
+            MaxEvalsPerArchetype: request.MaxEvalsPerArchetype,
+            WallBudgetSeconds: request.WallBudgetSeconds,
+            TerminationReason: terminationReason,
+            EvaluationsRun: totalEvalsRun,
+            FeasibleCount: feasibleCount,
+            RulebookVersion: DesignPrincipleRulebook.RulebookVersion,
+            Candidates: resultCandidates,
+            WallMs: globalSw.Elapsed.TotalMilliseconds);
+    }
+
+    private ArchetypeSearchOutcome OptimizeSingleArchetype(
+        int archetypeIndex,
+        WingStrategyCandidateRecord stratCand,
+        WingGoalSeekRequest request,
+        int archSeed,
+        Stopwatch globalSw,
+        CancellationToken cancellation)
+    {
+        var (baselineBytes, _) = WingReportModels.VerifyAndDecodeFoilDsl(
+            stratCand.FoilDslBase64Chunks,
+            stratCand.SourceBlake3,
+            stratCand.SurfaceHash);
+
+        var tier1Screens = tier1Screener.ScreenStations(request.Brief, stratCand, baselineBytes, cancellation);
+        var vars = BuildSearchVariables(baselineBytes, request.UnfreezeThickness);
+        double[] baselineVec = vars.Select(v => v.BaselineValue).ToArray();
+
+        int evalsRun = 0;
+        bool wallBudgetHit = false;
+
+        bool BudgetExhausted()
+        {
+            if (evalsRun >= request.MaxEvalsPerArchetype) return true;
+            if (globalSw.Elapsed.TotalSeconds >= request.WallBudgetSeconds)
+            {
+                wallBudgetHit = true;
+                return true;
+            }
+            return false;
+        }
+
+        InnerEvaluation EvalVector(double[] vec)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            int idx = evalsRun++;
+            return EvaluateCandidateVector(idx, baselineBytes, vec, vars, request, cancellation);
+        }
+
+        var baseEval = EvalVector(baselineVec);
+        var bestEval = baseEval;
+        double[] bestVec = baselineVec.ToArray();
+
+        bool searching = baseEval.Feasible;
+        var rng = new Random(archSeed);
+
+        // Phase 1: Deterministic seeded Latin-Hypercube exploration.
+        int lhsBudget = Math.Min(Math.Max(2, vars.Count / 2 + 1), Math.Max(1, (request.MaxEvalsPerArchetype - 1) / 3));
+        if (searching && vars.Count > 0 && !BudgetExhausted())
+        {
+            var perms = new int[vars.Count][];
+            for (int d = 0; d < vars.Count; d++)
+            {
+                perms[d] = Enumerable.Range(0, lhsBudget).ToArray();
+                for (int k = lhsBudget - 1; k > 0; k--)
+                {
+                    int swap = rng.Next(k + 1);
+                    (perms[d][k], perms[d][swap]) = (perms[d][swap], perms[d][k]);
+                }
+            }
+
+            for (int s = 0; s < lhsBudget && !BudgetExhausted(); s++)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                double[] probe = baselineVec.ToArray();
+                for (int d = 0; d < vars.Count; d++)
+                {
+                    double u = (perms[d][s] + rng.NextDouble()) / lhsBudget;
+                    probe[d] = Clamp(vars[d].LowerBound + u * (vars[d].UpperBound - vars[d].LowerBound), vars[d].LowerBound, vars[d].UpperBound);
+                }
+                var ev = EvalVector(probe);
+                if (IsBetter(ev, bestEval))
+                {
+                    bestEval = ev;
+                    bestVec = probe;
+                }
+            }
+        }
+
+        // Phase 2: Deterministic coordinate pattern search (Hooke-Jeeves).
+        double stepFrac = 0.25;
+        while (searching && !BudgetExhausted() && stepFrac >= StepFloor && vars.Count > 0)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            bool improved = false;
+            double[] candidateVec = bestVec.ToArray();
+
+            for (int d = 0; d < vars.Count; d++)
+            {
+                if (BudgetExhausted()) break;
+                cancellation.ThrowIfCancellationRequested();
+                var vdef = vars[d];
+                double delta = (vdef.UpperBound - vdef.LowerBound) * stepFrac;
+                if (!(delta > 1e-9)) continue;
+
+                double orig = candidateVec[d];
+                double bestAxisVal = orig;
+                foreach (double dir in new[] { 1.0, -1.0 })
+                {
+                    if (BudgetExhausted()) break;
+                    double trialVal = Clamp(orig + dir * delta, vdef.LowerBound, vdef.UpperBound);
+                    if (Math.Abs(trialVal - orig) <= 1e-12) continue;
+
+                    double[] probe = candidateVec.ToArray();
+                    probe[d] = trialVal;
+                    var ev = EvalVector(probe);
+                    if (IsBetter(ev, bestEval))
+                    {
+                        bestEval = ev;
+                        bestAxisVal = trialVal;
+                        improved = true;
+                    }
+                }
+                candidateVec[d] = bestAxisVal;
+            }
+
+            if (improved)
+            {
+                double[] patternProbe = new double[vars.Count];
+                bool moved = false;
+                for (int d = 0; d < vars.Count; d++)
+                {
+                    double extrap = Clamp(2.0 * candidateVec[d] - bestVec[d], vars[d].LowerBound, vars[d].UpperBound);
+                    patternProbe[d] = extrap;
+                    if (Math.Abs(extrap - candidateVec[d]) > 1e-12) moved = true;
+                }
+                bestVec = candidateVec;
+                if (moved && !BudgetExhausted())
+                {
+                    var ev = EvalVector(patternProbe);
+                    if (IsBetter(ev, bestEval))
+                    {
+                        bestEval = ev;
+                        bestVec = patternProbe;
+                    }
+                }
+            }
+            else
+            {
+                stepFrac *= 0.5;
+            }
+        }
+
+        return new ArchetypeSearchOutcome(
+            ArchetypeIndex: archetypeIndex,
+            StrategyCandidate: stratCand,
+            Tier1Screens: tier1Screens,
+            Best: bestEval,
+            EvaluationsRun: evalsRun,
+            WallBudgetHit: wallBudgetHit);
+    }
+
+    private InnerEvaluation EvaluateCandidateVector(
+        int evaluationIndex,
+        byte[] baselineBytes,
+        double[] vector,
+        IReadOnlyList<InnerVariable> vars,
+        WingGoalSeekRequest request,
+        CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        var brief = request.Brief;
+
+        // 1. Patch FoilDSL via single geometric authority (ADR-0010).
+        var edits = new List<(string Channel, string VertexId, double Value)>(vars.Count);
+        for (int i = 0; i < vars.Count; i++)
+            edits.Add((vars[i].Channel, vars[i].VertexId, vector[i]));
+
+        byte[] patched;
+        try
+        {
+            patched = edits.Count == 0 ? baselineBytes : FoilSource.PatchControlValues(baselineBytes, edits);
+        }
+        catch (ContractError ex)
+        {
+            return InfeasibleEval(evaluationIndex, vector, null, null, ex.Code, ex.Reason ?? "FoilDSL control patch failed.");
+        }
+
+        var parsed = FoilSource.Parse(patched);
+        if (!parsed.IsParsed || parsed.SurfaceHash is null)
+            return InfeasibleEval(evaluationIndex, vector, null, null, parsed.Diagnostics.FirstOrDefault()?.Code ?? "DSL-INVALID", "Patched FoilDSL failed parse.");
+
+        var (rootChord, tipChord) = FoilSource.RootAndTipChords(patched);
+        if (!TipChord.Meets(tipChord, rootChord))
+            return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, null, TipChord.RefusalCode, TipChord.TypedRefusalReason(rootChord));
+
+        var assessment = Geometry.Assess(parsed);
+        if (assessment.Status != GeometryStatus.Certified)
+            return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, null, assessment.Code ?? "DSL-NOT-ASSESSED", assessment.Reason);
+
+        string sourceBlake3 = Identity.Blake3(patched);
+        var reference = method.Reference(patched);
+        var vlmSections = Placement.Sections(patched, method.Settings.SectionEtas!, method.Settings.SectionXs!, cancellation);
+        var cavSections = PanelMethod.SampleSections(patched, CavEtas, CavPanelCount, cancellation);
+        var rootDatum = cavSections[0].Frame;
+
+        // Prepare panel matrices ONCE per candidate for cavitation + alpha 0..6 deg air-dam screening.
+        var preparedPanels = new PanelMethod.Prepared[cavSections.Count];
+        double maxSuctionNegCp0To6 = 0.0;
+        double cmSum = 0.0;
+        for (int s = 0; s < cavSections.Count; s++)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var prep = PanelMethod.Prepare(cavSections[s], cancellation);
+            preparedPanels[s] = prep;
+            foreach (double a in Section2dEvaluator.SuctionAlphasDeg)
+            {
+                var pr = prep.Solve(a, cancellation);
+                maxSuctionNegCp0To6 = Math.Max(maxSuctionNegCp0To6, -pr.CpMin);
+                if (Math.Abs(a) < 1e-9) cmSum += pr.CmQuarter;
+            }
+        }
+        double meanWingCm = cmSum / cavSections.Count;
+
+        // 2. Stiffness sizing gate when thickness is unfrozen (D-W2).
+        double? maxDeflectionPct = null;
+        if (request.UnfreezeThickness)
+        {
+            var stiffSpec = new StiffnessSpecInput(StiffnessConstructions.MonolithicSpar, request.LaminateId, 0.0, brief.LoadN);
+            var stiffResult = StiffnessSizingEngine.Evaluate(patched, stiffSpec);
+            maxDeflectionPct = stiffResult.OneG.TipDeflectionPercentSemispan;
+            if (maxDeflectionPct > request.MaxDeflectionPercentSpan!.Value)
+            {
+                return InfeasibleEval(
+                    evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3,
+                    "OPT-STIFFNESS-DEFLECTION",
+                    string.Create(CultureInfo.InvariantCulture,
+                        $"1g tip deflection {maxDeflectionPct:0.00}% exceeds limit {request.MaxDeflectionPercentSpan.Value:0.00}%."));
+            }
+        }
+
+        // 3. Evaluate all operating speed points using ProductWingMethod + OperatingSearch.FindAlpha.
+        int nTargets = brief.OperatingTargets.Count;
+        double dragN2Sum = 0.0;
+        double dragN4Sum = 0.0;
+        double minVcritMps = double.PositiveInfinity;
+        double minConfidence = double.PositiveInfinity;
+
+        IReadOnlyList<StripLoad>? cruiseStrips = null;
+        IReadOnlyList<StripLoad>? vMaxStrips = null;
+        int cruiseIdx = nTargets / 2;
+
+        // Precompute root/mid/tip NeuralFoil sections for exact confidence tracking.
+        double[] confEtas = [0.0, 0.55, 1.0];
+        var confSections = RunPolarResolver.SectionsAt(patched, confEtas, cancellation);
+
+        for (int t = 0; t < nTargets; t++)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var target = brief.OperatingTargets[t];
+            double q = target.DynamicPressurePa;
+            double targetCl = brief.LoadN / (q * reference.SRef);
+            double depthOverChord = brief.DepthM / reference.CRef;
+            if (depthOverChord < FindAlpha.DepthFloorHOverC)
+                return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3, "ANA-FIND-DEPTH-BELOW-FLOOR", "Operating depth is below h/c floor.");
+
+            var baseOp = new OperatingPoint(target.SpeedMps, DisciplinePresets.StandardAtmospherePa, brief.DepthM,
+                DisciplinePresets.RootLeadingEdgeDatum, 0.0, brief.LoadN);
+            string basis = depthOverChord < Labels.DeepWaterHc
+                ? $"deep water, uncorrected (h/c = {Labels.Number(depthOverChord, "0.00")})"
+                : "deep water, uncorrected";
+
+            // Use ProductWingMethod.Solve during bisection (zero redundant NeuralFoil calls until alpha converges).
+            LatticeSolution? lastSol = null;
+            double lastAlpha = double.NaN;
+            Func<double, StripValue> clAt = alpha =>
+            {
+                var at = baseOp with { AlphaDeg = alpha };
+                var sol = method.Solve(vlmSections, at, brief.Water, cancellation);
+                lastSol = sol;
+                lastAlpha = alpha;
+                double rad = VortexLattice.ToRadians(alpha);
+                double lift = sol.Forces.Sum(f => -f.Fx * Math.Sin(rad) + f.Fz * Math.Cos(rad));
+                return double.IsFinite(lift)
+                    ? new StripValue(lift / (q * reference.SRef), null)
+                    : new StripValue(null, "ANA-NONFINITE");
+            };
+
+            SearchResult found;
+            try
+            {
+                found = OperatingSearch.FindAlpha(clAt, targetCl, FindAlphaLowerDeg, FindAlphaUpperDeg, basis, cancellation);
+            }
+            catch (ContractError ce)
+            {
+                return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3, ce.Code, ce.Reason ?? "FindAlpha failed.");
+            }
+
+            if (found.Value is not double alphaSolved)
+                return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3, found.TerminationCode, $"Could not trim to CL={targetCl:0.000} at {target.SpeedKn:0.#} kn.");
+
+            var atSolved = baseOp with { AlphaDeg = alphaSolved };
+            var solvedLattice = lastSol is not null && Math.Abs(lastAlpha - alphaSolved) <= 1e-12
+                ? lastSol
+                : method.Solve(vlmSections, atSolved, brief.Water, cancellation);
+            var strips = method.Couple(patched, vlmSections, solvedLattice, atSolved, brief.Water, cancellation);
+
+            if (t == cruiseIdx) cruiseStrips = strips;
+            if (t == nTargets - 1) vMaxStrips = strips;
+
+            var inputs = Freshness.Inputs(new SessionView(sourceBlake3, parsed.SourceHash, parsed.SurfaceHash, patched, null, null, false));
+            var vlmRun = new AnalysisRun(
+                sourceBlake3[..16],
+                sourceBlake3,
+                sourceBlake3,
+                new RunOutcome.Completed(),
+                SweepRecords.TierVlmStrip,
+                method.Method,
+                method.Settings,
+                RunRecord.SettingsHash(method.Settings),
+                inputs,
+                brief.Water,
+                atSolved,
+                reference,
+                method.ReconciliationTolerance,
+                strips,
+                0,
+                new RunPlatform("local", "in-process", "10.0"));
+
+            var wd2 = Loads.WingDrag(vlmRun, 2);
+            var wd4 = Loads.WingDrag(vlmRun, 4);
+            var ind = Loads.InducedDrag(vlmRun);
+            if (wd2.Value is not double d2 || wd4.Value is not double d4 || !(d2 > 0) || !(d4 > 0))
+            {
+                string refusalCode = ind.Value is null
+                    ? (ind.UnavailableReason ?? "ANA-DRAG-UNAVAILABLE")
+                    : OptimizationEngine.SectionDragMissingCode;
+                string profReason = Loads.ProfileDrag(vlmRun, 2).UnavailableReason
+                                    ?? Loads.ProfileDrag(vlmRun, 4).UnavailableReason
+                                    ?? wd2.UnavailableReason
+                                    ?? wd4.UnavailableReason
+                                    ?? "Section polar outside admitted Re/alpha bracket.";
+                double minAe = strips.Min(s => s.AlphaEff);
+                double maxAe = strips.Max(s => s.AlphaEff);
+                double minRe = strips.Min(s => s.ReLocal);
+                double maxRe = strips.Max(s => s.ReLocal);
+                return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3, refusalCode,
+                    $"Point {target.SpeedKn:0.#} kn refused fail-closed ({profReason}; alphaSolved={alphaSolved:0.00}, alphaEff=[{minAe:0.00}..{maxAe:0.00}], Re=[{minRe:0}..{maxRe:0}]).");
+            }
+
+            dragN2Sum += d2;
+            dragN4Sum += d4;
+
+            // Cavitation screen across pre-prepared stations
+            var starboard = strips.Where(s => s.Y >= 0).OrderBy(s => s.Y).ToArray();
+            var screens = new List<CavitationResult>(cavSections.Count);
+            double opAlphaRad = VortexLattice.ToRadians(alphaSolved);
+            for (int s = 0; s < cavSections.Count; s++)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                var sec = cavSections[s];
+                double eff = NearestStripAlphaEff(starboard, sec.Frame.Eta, alphaSolved);
+                var panel = preparedPanels[s].Solve(eff, cancellation);
+                double rise = (sec.Frame.ElevationMeters - rootDatum.ElevationMeters) * Math.Cos(opAlphaRad)
+                            - (sec.Frame.LeadingMeters - rootDatum.LeadingMeters) * Math.Sin(opAlphaRad);
+                double depth = brief.DepthM - rise;
+                string stName = "eta " + sec.Frame.Eta.ToString("0.###", CultureInfo.InvariantCulture);
+                screens.Add(Cavitation.Screen(panel.CpMin, panel.StationCount, depth, target.SpeedMps,
+                    brief.Water.Rho, DisciplinePresets.StandardAtmospherePa, brief.Water.Pv, stName));
+            }
+            var cav = Cavitation.SelectWing(screens);
+            if (cav.CriticalSpeed is { } vc && vc < minVcritMps)
+                minVcritMps = vc;
+
+            // Sample NeuralFoil analysis_confidence at root/mid/tip
+            foreach (double eta in confEtas)
+            {
+                var st = NearestStrip(starboard, eta);
+                var nfRes = sectionEvaluator.EvaluateNeuralFoilOnly(confSections[eta], st.ReLocal, st.AlphaEff, cancellation);
+                minConfidence = Math.Min(minConfidence, nfRes.MinConfidence);
+            }
+        }
+
+        double weightedDragN2 = dragN2Sum / nTargets;
+        double weightedDragN4 = dragN4Sum / nTargets;
+        double weightedDragN = Math.Max(weightedDragN2, weightedDragN4);
+        double ncritSpreadPct = 100.0 * Math.Abs(weightedDragN2 - weightedDragN4) / Math.Max(1e-9, Math.Min(weightedDragN2, weightedDragN4));
+
+        var proxies = Tier2ProxyCalculator.Compute(
+            brief,
+            reference,
+            vlmSections,
+            cruiseStrips!,
+            vMaxStrips!,
+            maxSuctionNegCp0To6,
+            meanWingCm);
+
+        double minSigmaAtVMax = brief.OperatingTargets[^1].CavitationNumberSigma;
+        var guardVerdict = ExploitationGuard.Evaluate(
+            minConfidence,
+            ncritSpreadPct,
+            proxies.OuterPanelClAtVMax,
+            proxies.MaxSuctionNegCpAlpha0To6,
+            minSigmaAtVMax);
+
+        double effectiveDrag = weightedDragN + (proxies.FuselageTrimDragN ?? 0.0);
+        double? vCritKn = double.IsFinite(minVcritMps) ? minVcritMps / DisciplinePresets.KnotsToMps : null;
+
+        bool feasible = guardVerdict.Passed;
+        string? codeOut = feasible ? null : guardVerdict.Failures[0].Split(':')[0];
+        string? reasonOut = feasible ? null : string.Join(" ", guardVerdict.Failures);
+
+        return new InnerEvaluation(
+            EvaluationIndex: evaluationIndex,
+            Vector: vector.ToArray(),
+            PatchedBytes: patched,
+            SourceBlake3: sourceBlake3,
+            SurfaceHash: parsed.SurfaceHash,
+            Feasible: feasible,
+            RefusalCode: codeOut,
+            RefusalReason: reasonOut,
+            WeightedDragN: weightedDragN,
+            WeightedDragNcrit2N: weightedDragN2,
+            WeightedDragNcrit4N: weightedDragN4,
+            EffectiveDragWithTrimN: effectiveDrag,
+            CriticalCavitationSpeedKn: vCritKn,
+            MaxDeflectionPercentSpan: maxDeflectionPct,
+            Proxies: proxies,
+            GuardVerdict: guardVerdict);
+    }
+
+    private static IReadOnlyList<WingGoalSeekCandidateResult> BuildRankedResults(ArchetypeSearchOutcome[] outcomes)
+    {
+        var feasibleOutcomes = outcomes.Where(o => o.Best.Feasible).ToList();
+        var nonDominated = new HashSet<int>();
+
+        foreach (var a in feasibleOutcomes)
+        {
+            bool dominated = false;
+            double dragA = a.Best.EffectiveDragWithTrimN;
+            double vcA = a.Best.CriticalCavitationSpeedKn ?? 0.0;
+
+            foreach (var b in feasibleOutcomes)
+            {
+                if (ReferenceEquals(a, b)) continue;
+                double dragB = b.Best.EffectiveDragWithTrimN;
+                double vcB = b.Best.CriticalCavitationSpeedKn ?? 0.0;
+                bool noWorse = dragB <= dragA + 1e-12 && vcB >= vcA - 1e-12;
+                bool strictlyBetter = dragB < dragA - 1e-12 || vcB > vcA + 1e-12;
+                if (noWorse && strictlyBetter)
+                {
+                    dominated = true;
+                    break;
+                }
+            }
+
+            if (!dominated) nonDominated.Add(a.ArchetypeIndex);
+        }
+
+        // Deterministic tie-break sort: (EffectiveDragWithTrimN, -V_crit_kn, SurfaceHash, Slug)
+        var orderedPareto = feasibleOutcomes
+            .Where(o => nonDominated.Contains(o.ArchetypeIndex))
+            .OrderBy(o => o.Best.EffectiveDragWithTrimN)
+            .ThenByDescending(o => o.Best.CriticalCavitationSpeedKn ?? 0.0)
+            .ThenBy(o => o.Best.SurfaceHash ?? "", StringComparer.Ordinal)
+            .ThenBy(o => o.StrategyCandidate.CandidateSlug, StringComparer.Ordinal)
+            .ToList();
+
+        var orderedDominated = feasibleOutcomes
+            .Where(o => !nonDominated.Contains(o.ArchetypeIndex))
+            .OrderBy(o => o.Best.EffectiveDragWithTrimN)
+            .ThenByDescending(o => o.Best.CriticalCavitationSpeedKn ?? 0.0)
+            .ThenBy(o => o.Best.SurfaceHash ?? "", StringComparer.Ordinal)
+            .ThenBy(o => o.StrategyCandidate.CandidateSlug, StringComparer.Ordinal)
+            .ToList();
+
+        var orderedInfeasible = outcomes
+            .Where(o => !o.Best.Feasible)
+            .OrderBy(o => o.StrategyCandidate.CandidateSlug, StringComparer.Ordinal)
+            .ToList();
+
+        var results = new List<WingGoalSeekCandidateResult>(outcomes.Length);
+        int rank = 1;
+        foreach (var o in orderedPareto)
+            results.Add(ToCandidateResult(o, rank++));
+        foreach (var o in orderedDominated)
+            results.Add(ToCandidateResult(o, null));
+        foreach (var o in orderedInfeasible)
+            results.Add(ToCandidateResult(o, null));
+
+        return results;
+    }
+
+    private static WingGoalSeekCandidateResult ToCandidateResult(ArchetypeSearchOutcome o, int? paretoRank)
+    {
+        var b = o.Best;
+        var s = o.StrategyCandidate;
+        var chunks = b.PatchedBytes is not null
+            ? WingReportModels.ChunkBytes(b.PatchedBytes)
+            : s.FoilDslBase64Chunks;
+        string sourceHash = b.SourceBlake3 ?? s.SourceBlake3;
+        string surfaceHash = b.SurfaceHash ?? s.SurfaceHash;
+        string candId = Identity.Blake3(Encoding.UTF8.GetBytes($"{s.CandidateSlug}:{sourceHash}"))[..16];
+
+        return new WingGoalSeekCandidateResult(
+            ParetoRank: paretoRank,
+            Feasible: b.Feasible,
+            RefusalCode: b.RefusalCode,
+            RefusalReason: b.RefusalReason,
+            CandidateSlug: s.CandidateSlug,
+            CandidateId: candId,
+            ArchetypeTitle: s.ArchetypeTitle,
+            Stations: s.Stations,
+            PlanformOutline: s.PlanformOutline,
+            ArchFamily: s.ArchFamily,
+            WeightedDragN: b.WeightedDragN,
+            WeightedDragNcrit2N: b.WeightedDragNcrit2N,
+            WeightedDragNcrit4N: b.WeightedDragNcrit4N,
+            EffectiveDragWithTrimN: b.EffectiveDragWithTrimN,
+            CriticalCavitationSpeedKn: b.CriticalCavitationSpeedKn,
+            MaxDeflectionPercentSpan: b.MaxDeflectionPercentSpan,
+            Tier1Screens: o.Tier1Screens,
+            Proxies: b.Proxies,
+            GuardVerdict: b.GuardVerdict,
+            RuleCitations: s.RuleCitations,
+            SourceBlake3: sourceHash,
+            SurfaceHash: surfaceHash,
+            FoilDslBase64Chunks: chunks);
+    }
+
+    private static IReadOnlyList<InnerVariable> BuildSearchVariables(byte[] source, bool unfreezeThickness)
+    {
+        var controls = FoilSource.MasterCurveControls(source);
+        var vars = new List<InnerVariable>();
+
+        void AddAtIndices(string channel, int[] indices, double delta, double? minCeil, double? maxCeil)
+        {
+            var pts = controls.Where(c => c.Channel == channel).ToArray();
+            foreach (int idx in indices)
+            {
+                if (idx < 2 || idx >= pts.Length) continue; // preserve root_mirror P1.y == P0.y
+                var pt = pts[idx];
+                if (pt.IsLocked) continue;
+                double lo = minCeil.HasValue ? Math.Max(minCeil.Value, pt.Value - delta) : pt.Value - delta;
+                double hi = maxCeil.HasValue ? Math.Min(maxCeil.Value, pt.Value + delta) : pt.Value + delta;
+                if (lo > pt.Value) lo = pt.Value;
+                if (hi < pt.Value) hi = pt.Value;
+                if (hi > lo + 1e-9)
+                    vars.Add(new InnerVariable(channel, pt.VertexId, pt.Value, lo, hi));
+            }
+        }
+
+        // Twist, trailing, leading, dihedral active in Tier-2; thickness unlocked ONLY with --unfreeze-thickness + stiffness gate.
+        AddAtIndices("twist", [5, 9], delta: 1.5, minCeil: -6.0, maxCeil: 4.0);
+        AddAtIndices("trailing", [3, 5], delta: 0.008, minCeil: null, maxCeil: null);
+        AddAtIndices("leading", [3, 5], delta: 0.006, minCeil: null, maxCeil: null);
+        AddAtIndices("dihedral", [5, 9], delta: 0.015, minCeil: -0.20, maxCeil: 0.20);
+        if (unfreezeThickness)
+            AddAtIndices("thickness", [5, 9], delta: 0.015, minCeil: 0.06, maxCeil: 0.18);
+
+        return vars;
+    }
+
+    private static bool IsBetter(InnerEvaluation candidate, InnerEvaluation incumbent)
+    {
+        if (candidate.Feasible && !incumbent.Feasible) return true;
+        if (!candidate.Feasible) return false;
+        return candidate.EffectiveDragWithTrimN < incumbent.EffectiveDragWithTrimN - 1e-9;
+    }
+
+    private static InnerEvaluation InfeasibleEval(
+        int idx,
+        double[] vector,
+        string? surfaceHash,
+        string? sourceBlake3,
+        string code,
+        string reason) =>
+        new(
+            EvaluationIndex: idx,
+            Vector: vector.ToArray(),
+            PatchedBytes: null,
+            SourceBlake3: sourceBlake3,
+            SurfaceHash: surfaceHash,
+            Feasible: false,
+            RefusalCode: code,
+            RefusalReason: reason,
+            WeightedDragN: 0.0,
+            WeightedDragNcrit2N: 0.0,
+            WeightedDragNcrit4N: 0.0,
+            EffectiveDragWithTrimN: 0.0,
+            CriticalCavitationSpeedKn: null,
+            MaxDeflectionPercentSpan: null,
+            Proxies: new Tier2ProxyMetrics(0, 0, 0, 0, 0, null, "not applied"),
+            GuardVerdict: new ExploitationGuardVerdict(false, 0, 0, 0, 0, 0, [reason], []));
+
+    private static double NearestStripAlphaEff(IReadOnlyList<StripLoad> starboard, double eta, double fallback)
+    {
+        double bestDist = double.PositiveInfinity;
+        double bestVal = fallback;
+        foreach (var s in starboard)
+        {
+            double d = Math.Abs(s.Eta - eta);
+            if (d < bestDist)
+            {
+                bestDist = d;
+                bestVal = s.AlphaEff;
+            }
+        }
+        return bestVal;
+    }
+
+    private static StripLoad NearestStrip(IReadOnlyList<StripLoad> starboard, double eta)
+    {
+        StripLoad best = starboard[0];
+        double bestDist = double.PositiveInfinity;
+        foreach (var s in starboard)
+        {
+            double d = Math.Abs(s.Eta - eta);
+            if (d < bestDist)
+            {
+                bestDist = d;
+                best = s;
+            }
+        }
+        return best;
+    }
+
+    private static double Clamp(double value, double min, double max) =>
+        value < min ? min : (value > max ? max : value);
+}
