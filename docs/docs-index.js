@@ -1138,6 +1138,41 @@ window.DOCS_INDEX = {
       "sourceSha256": "92398ca5bc964c8c8eb81ff70ee0f089720e2943c5f07e9da764a6934112255c"
     },
     {
+      "id": "adr-gpu-solver-time",
+      "path": "docs/adr/gpu-solver-time.md",
+      "title": "Separate solver qualification evidence from production launch authority",
+      "type": "adr",
+      "status": "proposed",
+      "owner": "@astra-ttc",
+      "phase": "architecture",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Keep local timing records as immutable evidence for one task and machine. A planning decision cannot grant a solver access to a design or alter the production backend.",
+      "tags": [
+        "gpu",
+        "solver",
+        "calibration",
+        "local",
+        "security"
+      ],
+      "links": [
+        {
+          "to": "spec-solver-time",
+          "rel": "implements"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "247b3081621290806c5c5f8352103c32ab5e7cd63d6d53ee2ab97d818afddb9a"
+    },
+    {
       "id": "architecture-application",
       "path": "docs/architecture/application.md",
       "title": "CFD-Workbench application architecture and offline first milestone",
@@ -1423,6 +1458,50 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "6daff1b0b1ca94b2acbd24317d64e2b7ca08c353044b5d6f0eb87e79bd13b3c4"
+    },
+    {
+      "id": "architecture-solver-time",
+      "path": "docs/architecture/solver-time.md",
+      "title": "Local calibration and solver-time decisions",
+      "type": "architecture",
+      "status": "proposed",
+      "owner": "@astra-ttc",
+      "phase": "architecture",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "A local measurement producer and a deterministic .NET consumer share a versioned evidence contract. Each stage is separately reproducible without changing the production CFD pipeline.",
+      "tags": [
+        "performance",
+        "solver",
+        "qualification",
+        "gpu"
+      ],
+      "links": [
+        {
+          "to": "spec-solver-time",
+          "rel": "implements"
+        },
+        {
+          "to": "adr-gpu-solver-time",
+          "rel": "depends-on"
+        },
+        {
+          "to": "architecture-application",
+          "rel": "refines"
+        },
+        {
+          "to": "proof-gpu-solver-time-decisions",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Local calibration and solver-time decisions",
+          "mermaid": "flowchart LR\n  P[Local capability probe] --> M[Machine snapshot]\n  C[Bounded case generator] --> X[Exclusive local solver]\n  M --> X\n  X --> V[Observe logs, convergence and coefficients]\n  V --> F[Attempt facts]\n  F --> S[Core qualification policy]\n  M --> S\n  T[Workload request] --> S\n  S --> U[CLI decision and reasons]\n  U -. operator review .-> A[Existing authorized workflow]"
+        }
+      ],
+      "sourceSha256": "9578cef2bee8fe960b6471a3af8db18f048dfe8582430daf9f59e3c830d8013c"
     },
     {
       "id": "cad-editing-views",
@@ -5238,6 +5317,46 @@ window.DOCS_INDEX = {
       "sourceSha256": "1ef42ece70a07abba220eefce126cd15b682aa2b88d562a0ceec7da836894512"
     },
     {
+      "id": "design-solver-time",
+      "path": "docs/design/solver-time.md",
+      "title": "Solver timing slices and portable comparison contract",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@astra-ttc",
+      "phase": "design",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "The local Python probe and measurement harness emit a machine snapshot and campaign. A pure .NET policy reads both for a named task and returns advice without launching a solver.",
+      "tags": [
+        "wsl2",
+        "openfoam",
+        "su2",
+        "qualification",
+        "cli",
+        "timing"
+      ],
+      "links": [
+        {
+          "to": "spec-solver-time",
+          "rel": "implements"
+        },
+        {
+          "to": "architecture-solver-time",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-gpu-solver-time",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-solver-time-decisions",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "47e8f30c1db06dff263d110b72352c1f9616bfe56bcfcfae1c8725dca8d165a2"
+    },
+    {
       "id": "design-tip-corner-fillet",
       "path": "docs/design/tip-corner-fillet.md",
       "title": "Design: Tip corner points + G2 corner radii (FoilDSL 4.3)",
@@ -7279,6 +7398,35 @@ window.DOCS_INDEX = {
       "sourceSha256": "1c1aaf45768e0e5c215188fe18896d01b08fce3c69e6d755e164c79632953db1"
     },
     {
+      "id": "brief-gpu-select-solver",
+      "path": "docs/coordination/briefs/gpu-select-solver.md",
+      "title": "Selector and CLI delegation",
+      "type": "doc",
+      "status": "accepted",
+      "owner": "@sol-ttc",
+      "phase": "implementation",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Bounded assignment for the standalone C# solver timing selector and command line.",
+      "tags": [
+        "coordination",
+        "solver",
+        "cli"
+      ],
+      "links": [
+        {
+          "to": "coordination-gpu-solver-time",
+          "rel": "implements"
+        },
+        {
+          "to": "design-solver-time",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "73f0275875e3df24cedb0c9e7c73bbf47a24c149532ebe454d2d2e3151ccd365"
+    },
+    {
       "id": "coordination-openfoam-gpu-status-r220",
       "path": "docs/coordination/openfoam-gpu-status-r220.md",
       "title": "OpenFOAM GPU work status at Ruling 220",
@@ -7394,7 +7542,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "85fdc066c8675b8c4d8b01000b9350fa61b82a40eaa4e07387b0ec256b40167a"
+      "sourceSha256": "1f82f1196533b6071f6a4cc8b065e0ce15427c9b7b2c541d80a4173bd95f8005"
     },
     {
       "id": "domain-experts",
@@ -8438,6 +8586,46 @@ window.DOCS_INDEX = {
       "sourceSha256": "d40fef2158e997b9ae4658dac9da63f9531003c95d4c51fff4123a022112df54"
     },
     {
+      "id": "plan-gpu-solver-time",
+      "path": "docs/plans/gpu-solver-time.md",
+      "title": "Execution graph for solver and device selection",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@astra-ttc",
+      "phase": "planning",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Separate machine preparation from the workflow decision, then split the frozen evidence contract between measurement and selection. A single join precedes the Surface handoff.",
+      "tags": [
+        "gpu",
+        "solver",
+        "timing",
+        "execution"
+      ],
+      "links": [
+        {
+          "to": "spec-solver-time",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-gpu-accelerated-simulation",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Surface list",
+          "mermaid": "flowchart LR\n A --> B --> E\n A --> C --> D --> E\n E --> F --> H --> I\n E --> G --> I\n I --> J --> K"
+        }
+      ],
+      "sourceSha256": "18f925d26c9171f0d5fd38f1ee07a4e29378ce062d33a18326a891e68025b680"
+    },
+    {
       "id": "plan-independent-edges",
       "path": "docs/plans/independent-edges.md",
       "title": "Independent leading and trailing edge correction",
@@ -9145,6 +9333,154 @@ window.DOCS_INDEX = {
       "sourceSha256": "7de6cacf3f80852206a148db2f26b893b772e3d12f8f63d5cec0862310a08633"
     },
     {
+      "id": "proof-gpu-solver-time-decisions",
+      "path": "docs/proof/gpu-solver-time/decisions.md",
+      "title": "Solver timing decisions and acceptance limits",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@ttc-owner",
+      "phase": "qualification",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Astra's x64 qualification decisions, proposed for review by the Surface coordinator. Only that coordinator numbers project rulings.",
+      "tags": [
+        "gpu",
+        "su2",
+        "cpu",
+        "timing",
+        "evidence"
+      ],
+      "links": [
+        {
+          "to": "spec-solver-time",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "7a598efdf461543d4228d3848087509fdd0ba6e11fa2d0bfd72e363ff5834f90"
+    },
+    {
+      "id": "proof-gpu-solver-time-seams",
+      "path": "docs/proof/gpu-solver-time/seams.md",
+      "title": "x64 solver rendezvous and guided setup constraint",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@astra-ttc",
+      "phase": "qualification",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "No Wave 2 code seam is needed for selection. The x64 guided setup check must respect the existing solver distribution, which was already present when the setup request arrived.",
+      "tags": [
+        "coordination",
+        "wsl2",
+        "gpu",
+        "setup"
+      ],
+      "links": [
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "coordination-gpu-solver-time",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "0d4f5f78a264234a59d7a2c04c8b9bf1ff9339b88509f7263d8d4452daa710bf"
+    },
+    {
+      "id": "proof-gpu-solver-time-section-protocol",
+      "path": "docs/proof/gpu-solver-time/section-protocol.md",
+      "title": "Predeclared qualification for the Workbench root section",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@astra-ttc",
+      "phase": "qualification",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Gate a separate comparison on the unchanged product run. Use the product's section model, mesh gate, field harvester and stopping criteria for each arm, and reject failed controls.",
+      "tags": [
+        "gpu",
+        "gamg",
+        "section",
+        "timing",
+        "activation"
+      ],
+      "links": [
+        {
+          "to": "design-solver-time",
+          "rel": "refines"
+        },
+        {
+          "to": "spec-solver-time",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-w6a-valid-case-receipts",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-gpu-solver-time",
+          "rel": "depends-on"
+        },
+        {
+          "to": "coordination-gpu-solver-time",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e4e70240295cb328f93a3692a84c69b66d97292e14ad3e872ac6b38440f0a2c0"
+    },
+    {
+      "id": "proof-gpu-solver-time-setup",
+      "path": "docs/proof/gpu-solver-time/setup.md",
+      "title": "Run the solver comparison on this laptop or the Surface",
+      "type": "doc",
+      "status": "active",
+      "owner": "@astra-ttc",
+      "phase": "qualification",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Reproduce a CPU-only comparison on Windows ARM64 or a five-route comparison on the x64 workstation. The second half records the exact installed versions and provenance of the x64 environment.",
+      "tags": [
+        "gpu",
+        "wsl2",
+        "arm64",
+        "openfoam",
+        "su2",
+        "setup"
+      ],
+      "links": [
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-solver-time",
+          "rel": "documents"
+        },
+        {
+          "to": "proof-gpu-solver-time-decisions",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "83c4a9ae5adbb4b68abe86a79c614c9190b7c06fe98ddb7c6723fd6b0e1bd0bf"
+    },
+    {
       "id": "proof-lsp-red-first",
       "path": "docs/proof/lsp/red-first.md",
       "title": "Track LSP - one definition of the cosine spacing, red and green runs",
@@ -9668,14 +10004,14 @@ window.DOCS_INDEX = {
     {
       "id": "proposal-gpu-accelerated-simulation",
       "path": "docs/proposals/gpu-accelerated-simulation.md",
-      "title": "Proposal: using the NVIDIA GPU for simulation speed, offload and parallelism",
+      "title": "When to use SU2 or OpenFOAM, and whether GPU offload saves time",
       "type": "doc",
       "status": "proposed",
       "owner": "@timianmalloo",
       "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
       "reviewBy": "2027-06-15",
       "reviewSuggested": [],
-      "summary": "Exploratory proposal (not an accepted specification) on what the NVIDIA GPU in the target laptops could do for simulation. The repo has one measurement: the GPU pressure solve lost to CPU GAMG at 14,336 cells, with a weak preconditioner. Nothing measures where a 4.8 M-cell wing run spends its time. The benefit depends on the device: on the ARM64 RTX Spark N1X the CPU and GPU share one memory bus, so a memory-bound solver gains little; on an x64 laptop with a discrete GPU it may gain more. Recommends measuring first: profile one wing run, then re-run the GPU pressure arm at the real size with a multigrid preconditioner. Wire the arm only if it saves 20 % or more of a whole run and passes the same convergence labels. A fully GPU-resident solver is the later, larger option. GPU for the fast tier, lattice-Boltzmann and meshing is not recommended now. Nothing here is built.",
+      "summary": "Choose the physics and acceptance test first. Compare full elapsed time for interchangeable routes on the current device. Use separate budgets for isolated wing optimization, assembly checks and free-surface validation.",
       "tags": [
         "proposal",
         "gpu",
@@ -9723,10 +10059,14 @@ window.DOCS_INDEX = {
         {
           "to": "coordination-cli-solver-e2e",
           "rel": "relates-to"
+        },
+        {
+          "to": "kb-hw-simulation-openfoam-su2-interop",
+          "rel": "relates-to"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ce64314bd2d688d2043f8af8c60f394e4ddf29f50885297aa0a045345bbef65f"
+      "sourceSha256": "baf40ad00f702d5b49c08c56b87bbe65c77b94500d798302152f5dd1be830832"
     },
     {
       "id": "proposal-p2p-solver-offload",
@@ -14603,6 +14943,91 @@ window.DOCS_INDEX = {
       "sourceSha256": "e32d6a81b04806a3c400ea59b416efe3f8b0da24bf0cfd3da08814f969a65b2f"
     },
     {
+      "id": "coordination-gpu-solver-time",
+      "path": "docs/coordination/gpu-solver-time.md",
+      "title": "Coordination plan - local solver and device timing",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@sol-ttc",
+      "phase": "planning",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Freeze the evidence contract, run the x64 qualification and build the standalone selector in separate trees, then join on a gpu branch and hand off the repeatable Surface workflow.",
+      "tags": [
+        "coordination",
+        "gpu",
+        "su2",
+        "openfoam",
+        "timing",
+        "wsl2"
+      ],
+      "links": [
+        {
+          "to": "spec-solver-time",
+          "rel": "implements"
+        },
+        {
+          "to": "design-solver-time",
+          "rel": "depends-on"
+        },
+        {
+          "to": "plan-gpu-solver-time",
+          "rel": "depends-on"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-solver-time-decisions",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "128566379e9143a9ba783a25ea4aa421611726e995dbb0be1935b81d71c95145"
+    },
+    {
+      "id": "coordination-gpu-solver-time-finish",
+      "path": "docs/coordination/gpu-solver-time-finish.md",
+      "title": "Coordination plan - x64 solver-time continuation, upstream reconciliation and handoff",
+      "type": "plan",
+      "status": "accepted",
+      "owner": "@neon-gpu-coord",
+      "phase": "",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Complete the interrupted x64 solver-time handoff after two premature Codex exits by merging origin/main (9d6147be), proving 1-to-1 Desktop/readiness parity at 150% scale, posting the xmsg ready handoff, and verifying green GitHub CI on Draft PR #41.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "parallelism",
+        "gpu",
+        "su2",
+        "openfoam",
+        "x64"
+      ],
+      "links": [
+        {
+          "to": "spec-solver-time",
+          "rel": "implements"
+        },
+        {
+          "to": "coordination-gpu-solver-time",
+          "rel": "refines"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-solver-time-decisions",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "dd2fa27c01ceff28db52a81c209e3780e5863a3268bfd26f9da39a814a57225f"
+    },
+    {
       "id": "coordination-held-drag-followups",
       "path": "docs/coordination/held-drag-followups.md",
       "title": "Coordination plan - held-drag follow-ups (readiness ring, release read-out, hold point, moving-frame panes)",
@@ -16154,6 +16579,10 @@ window.DOCS_INDEX = {
       ],
       "links": [
         {
+          "to": "design-solver-time",
+          "rel": "documents"
+        },
+        {
           "to": "architecture-application",
           "rel": "documents"
         },
@@ -16199,7 +16628,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "53e1cbd41c76eac1f2d7b52cba0f761c4d62123f56c065222dcaaa410db268f6"
+      "sourceSha256": "6e5c819dea91b55f155a52ff26e10e0c954c52e61289e756df28a04cdc157daf"
     },
     {
       "id": "a3a-vlm3-red-first",
@@ -20300,6 +20729,95 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "d3afd61c2edf17824c37ec14b7bc63eb6ab6bf1fef24302e06468cddcb9900ce"
+    },
+    {
+      "id": "proof-gpu-solver-time",
+      "path": "docs/proof/gpu-solver-time/receipt.md",
+      "title": "x64 receipt for CPU, CUDA, OpenFOAM and SU2",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@astra-ttc",
+      "phase": "qualification",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "All 90 local solves passed. SU2 CPU won at 2048 cells, native OpenFOAM GAMG at 8192 and 32768. CUDA helped SU2 at 32768 but did not beat the native OpenFOAM route.",
+      "tags": [
+        "gpu",
+        "cpu",
+        "performance",
+        "su2",
+        "openfoam",
+        "x64",
+        "wsl2"
+      ],
+      "links": [
+        {
+          "to": "spec-solver-time",
+          "rel": "documents"
+        },
+        {
+          "to": "design-solver-time",
+          "rel": "documents"
+        },
+        {
+          "to": "proof-gpu-solver-time-setup",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-solver-time-decisions",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-solver-time-section-protocol",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ef15d33740145e43363e60d5ef2fb960c0403e50cc1dd618927804a0c182d006"
+    },
+    {
+      "id": "proof-gpu-x64-setup",
+      "path": "docs/proof/gpu-x64-setup/receipt.md",
+      "title": "Guided setup on the x64 GPU laptop after FR-119",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@ttc-setup",
+      "phase": "qualification",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "The FR-119 app stopped at its protected name because setup did not own the existing GPU environment. A separate scratch setup reached Ready in 37.057 seconds. Both sets of package pins matched.",
+      "tags": [
+        "x64",
+        "gpu",
+        "windows",
+        "setup",
+        "wsl2",
+        "openfoam"
+      ],
+      "links": [
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "coordination-gpu-solver-time",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-gpu-solver-time-setup",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-gpu-solver-time-seams",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "40cb554d4a65c4347f1df00b5cab307f9510fa7dcb2cd6ba330e83e3c5dcb950"
     },
     {
       "id": "proof-grp-desktop-red-first",
@@ -30682,6 +31200,53 @@ window.DOCS_INDEX = {
       "sourceSha256": "cf317ae2b1f164c83b6bdbdda8398b09cd59d22b430a815cc9f4fb2bc391e3dc"
     },
     {
+      "id": "spec-solver-time",
+      "path": "docs/specs/solver-time.md",
+      "title": "Selecting a solver and device by time to an accepted result",
+      "type": "spec",
+      "status": "proposed",
+      "owner": "@astra-ttc",
+      "phase": "specification",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Choose a compatible solver, execution device and resource setting for a task from local evidence. Show what was measured, what is uncertain and what the user can safely run when no comparison exists.",
+      "tags": [
+        "performance",
+        "openfoam",
+        "su2",
+        "gpu",
+        "cpu",
+        "qualification",
+        "wsl2"
+      ],
+      "links": [
+        {
+          "to": "proposal-gpu-accelerated-simulation",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-simulation-openfoam-su2-interop",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Part B — UX specification",
+          "mermaid": "flowchart TD\n  A[Describe task and mesh] --> B[Check local capabilities]\n  B --> C{Compatible route?}\n  C -- no --> D[Name missing physics or resources]\n  D --> B\n  C -- yes --> E{Comparable campaign?}\n  E -- no --> F[Show CPU fallback if supported]\n  F --> G[Calibrate locally]\n  G --> H{Convergence and execution verified?}\n  H -- no --> I[Show failed attempt and remedy]\n  I --> G\n  H -- yes --> E\n  E -- yes --> J{Clear timed winner?}\n  J -- no --> K[Show uncertainty and conservative choice]\n  J -- yes --> L[Show winner and recommendation]\n  K --> M[Review scope before scheduling]\n  L --> M\n  M --> N[Regenerate and requalify changed design or validation stage]\n  N --> A"
+        }
+      ],
+      "sourceSha256": "affc4cb77f175ece736a254ef817640c21ffd4069ae7e21b65335e9b8f6b26ff"
+    },
+    {
       "id": "threat-model",
       "path": "docs/security/threat-model.md",
       "title": "Application security boundary review",
@@ -30714,6 +31279,10 @@ window.DOCS_INDEX = {
         "files"
       ],
       "links": [
+        {
+          "to": "design-solver-time",
+          "rel": "documents"
+        },
         {
           "to": "architecture-application",
           "rel": "documents"
@@ -30760,7 +31329,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7fd152b9c4f737a6fe635a8b5a8c830684e2bc5d82d70268efe66a5572b7bcc5"
+      "sourceSha256": "17cd00ad9280ae38170ee9369164ec5838b31c3e639c04fa1e773e1abab241a9"
     }
   ],
   "surfaces": [
@@ -31562,5 +32131,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "50c07e20d8882a5711eb38c0e1e0a1d35df05d71b978fdc1152504e12d12767b"
+  "graphSha256": "42d03e1b4fd27377b4d84b79b90803a00fda4056cd48c493ac58338cf63d26dd"
 };
