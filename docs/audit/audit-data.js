@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-17T02:50:37Z",
+  "generated": "2026-12-17T03:06:56Z",
   "audit": [
     {
       "actor": null,
@@ -53327,6 +53327,33 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-17T02:16:56Z",
       "duration_seconds": 2021.0
+    },
+    {
+      "id": "al-01MA0ZF58XV1282XTYPJ414BSK",
+      "shortname": "join-fr135-angle-term",
+      "datetime": "2026-12-17T03:06:56Z",
+      "session": "conductor",
+      "prompt": "the join of e2e/fr135-angle-term into main",
+      "summary": "FR-135 joined: refuse above 3 deg up to 6 deg beyond 1.29909e7/1.06 per metre on Studio /solve, the console, the Run area and cfd-run; message gives the fastest at this angle and, where true, that 3 deg or less runs; override kept; nine mutations seen red, green Core 1195/0 Analysis 547/0 Cli 85/0 recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join FR-135's angle term to main",
+      "done_when": "conductor-join passes, main pushed, CI green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-17T02:51:55Z",
+      "duration_seconds": 901.0
     }
   ],
   "changes": [
