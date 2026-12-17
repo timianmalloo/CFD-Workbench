@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-15T17:01:11Z",
+  "generated": "2026-12-17T14:16:11Z",
   "audit": [
     {
       "actor": null,
@@ -52015,6 +52015,40 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-15T16:57:21Z",
       "duration_seconds": 230.0
+    },
+    {
+      "id": "al-01MA25RJZ2BGEY89T6N9FJYN6H",
+      "shortname": "t5-cfd-validation",
+      "datetime": "2026-12-17T14:16:10Z",
+      "session": "t5-cfd-validation",
+      "prompt": "T5 cfd-validation brief: run FR-084a/b, FR-082 and FR-086 on the solver computer under the lease; then the coordinator's steps 1-3 (console 1-point and 3-point proofs, the Ruling 343 run); record every run's measured values in proof READMEs and send backlog row text.",
+      "summary": "T5 cfd-validation: FR-084 two runs pass (afe30d36 8 deg 10 kn, e272b6f4 6 deg 25 kn); FR-082 def899b6 25 C fails the gate (p95 1.005, led to Ruling 342); console /solve 1-point and 3-point proofs Converged; Ruling 343 run ee4eb867 fails its gate (p95 1.0031); FR-086 grid study 3 levels pass, Cd +/- 3.2 % at p = 2 (6.8 % at p = 1), Cl not quantified; Cd would not be quantified under the run's own 3x creep estimate (reported, rule unchanged).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/fr086-grid-study/README.md",
+        "docs/proof/fr084-angles/README.md",
+        "docs/proof/fr082-warm-water/README.md",
+        "docs/proof/studio-live-solve/README.md",
+        "docs/proof/r343-thin-cell-angle/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Each run's id, gate result, y+ p95/max, Cl, Cd and label in a proof README, all measured; FR-084 two runs, FR-082 one run at 25 C, FR-086 three meshes and a GCI under a pre-registered rule; backlog row text to the coordinator.",
+      "done_when": "All runs recorded from their run records in committed proof READMEs, FR-086 GCI computed by gci.py under the rules committed in 5f891b91/b3315409, and the backlog row text sent.",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-15T17:04:52Z",
+      "duration_seconds": 162678.0,
+      "git": {
+        "sha": "e8ffba8a1c325addca45af16e315525d339f3226",
+        "short": "e8ffba8a1",
+        "branch": "e2e/t5-cfd-validation",
+        "pushed": null
+      }
     }
   ],
   "changes": [
