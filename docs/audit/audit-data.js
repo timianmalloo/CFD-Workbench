@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-17T20:44:44Z",
+  "generated": "2026-12-17T21:14:30Z",
   "audit": [
     {
       "actor": null,
@@ -54667,6 +54667,25 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-17T20:07:53Z",
       "duration_seconds": 2211.0
+    },
+    {
+      "id": "al-01MA2XPJ3EBW6CD1TCQWRSJ66M",
+      "shortname": "plan-fr160-warm-water-envelope",
+      "datetime": "2026-12-17T21:14:30Z",
+      "session": "claude-e2e-coordinator",
+      "prompt": "ruling 351 renders the applicability somewhat uselss / the temp range is likely from 18c to 24.5c that a full range sweep of aoa would be needed / what is required to address that / come up with the plan and log as a backlog item that we must continue ASAP (as P0) when we resume work - I will forget so must be part of the continuation plan",
+      "summary": "FR-160 (P0) filed: the 18-24.5 C, -4..10 deg, 8-25 kn envelope; worst point 25 kn fresh 24.5 C at 1.4244e7/m (1.096 of the limit); Inferred first cell 1.06 um at 10 deg; 7-step plan (Owner target ruling, R3/R4, LE-corner mesher at ~1.0 um, h(X, angle) sizing, 9-run envelope matrix, refusal to envelope check, angle sweep) with a y+-insensitive wall-treatment fallback; first item in the continuation plan",
+      "kind": "prompt",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/continuation-2026-12-17.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "goal": "A P0 plan for the warm-water envelope that resumes first",
+      "done_when": "FR-160 row and the continuation plan's P0 section on main, CI green"
     }
   ],
   "changes": [
