@@ -26,6 +26,9 @@ public sealed record StructuredWingMeshData
     public required int RadialCells { get; init; }
     public required int CoreColumnStart { get; init; }
     public required int CoreCells { get; init; }
+    /// <summary>The teardrop's pole fan, read by the mesh survey (FR-082): the fan's arc (m), the pole's angle (degrees), the lines into
+    /// the pole, the first seam gap beside it (m), and the LE arc it was built with (degrees). Not written to the mesh.</summary>
+    internal (double FanArc, double PoleAngleDegrees, int LinesIntoPole, double FirstSeamGap, double LeArcDegrees) PoleFan { get; init; }
     public int Points => X.Length;
     public int Faces => FaceStart.Length - 1;
 }
@@ -58,7 +61,8 @@ public static class StructuredWingMesh
     /// pole are graded, the far points are the root's at every station, and the tip's coarse station group is a whole step
     /// (FR-074: the mesh refines uniformly and passes the gate at every level). 4: the first cell thins further at the tip's
     /// leading-edge corner (FR-077, for 6 to 25 knots on one mesh; above that see FirstLayerHeightFor), and the lengths follow the wing's chords (Options.ForWing: a
-    /// tapered wing failed the gate).
+    /// tapered wing failed the gate). FR-082's thinner first cell (FirstLayerHeightFor) is not a revision: the height is in the mesh hash,
+    /// and no node of an earlier height moves (the node pins in the Core harness). A change that moves a node of any height bumps it.
     /// </summary>
     public const int Revision = 4;
 
@@ -68,11 +72,32 @@ public static class StructuredWingMesh
     /// speed over viscosity to the power 0.93 (runs at 7 and 12.86 m/s) it is 1.07 at 30 knots; on 1.25 um that is 0.96. The thinner
     /// mesh is not used throughout: of 32 random wings 23 pass the mesh limits on it, against 28 (FR-083). 1.2 um left two faces of
     /// the example without ten prism layers.
+    /// Above the thin cell's own checked point (<see cref="ThinLayerMaxUnitReynolds"/>) the cell is thinner again (FR-082): run def899b6, 25
+    /// knots in salt water at 25 C, read p95 1.005 on 1.25 um. Each height keeps the cases below its switch on their mesh, so no checked
+    /// run's mesh moves (Ruling 347 item 9; docs/proof/fr082-warm-water/design-thinner-cell.md).
     /// </summary>
     public static double FirstLayerHeightFor(double speed, double nu) =>
-        speed / nu <= StandardLayerMaxUnitReynolds ? Options.ReferenceFirstLayerHeightMeters : ThinFirstLayerHeightMeters;
+        speed / nu <= StandardLayerMaxUnitReynolds ? Options.ReferenceFirstLayerHeightMeters
+        : speed / nu <= ThinLayerMaxUnitReynolds ? ThinFirstLayerHeightMeters
+        : ThinnerFirstLayerHeightMeters;
+
+    /// <summary>
+    /// Speed over viscosity (1/m) up to which the thin layer is used: the fastest point it was checked at, 30 knots in salt water at 15 C
+    /// (runs 8c31ebd5 and 5da10f9f), times 1.001, as Ruling 342 computed its limit then (1.29909e7). It stays here when that limit moves:
+    /// it is where the thin cell's cases are, not where the evidence ends. The 15 C salt viscosity is the water table's (a check ties it).
+    /// </summary>
+    internal const double ThinLayerMaxUnitReynolds = 30 * DisciplinePresets.KnotsToMps / 1.1892e-6 * 1.001;
 
     internal const double ThinFirstLayerHeightMeters = 1.25e-6;
+
+    // assume: 1.15 um meshes within the gate's limits on the wings the product meshes. Measured on two wings: the example and the tapered
+    // wing pass at 1.15 um with option B and the pole fix (probe of 2026-12-16 09:51; both node-pinned). Not measured on random wings:
+    // the 96-mesh survey would confirm it. 1.15 um is the decision rule's answer (docs/proof/fr082-warm-water/design-thinner-cell.md):
+    // at 1.10 um the LE-corner cap step read 70.15 and 70.03 degrees, over 70.0. The pole's skewness followed the chordwise node count:
+    // with M, the step and the pole cell unchanged it rose 3.894 to 4.044; holding the fan's arc (PoleFanLeArc) gave 3.904. If the
+    // survey fails a wing, a run there (only
+    // `--beyond-checked-limit` reaches it) stops at the mesh gate on that wing, and the pass rule takes its fallback target.
+    internal const double ThinnerFirstLayerHeightMeters = 1.15e-6;
 
     /// <summary>Speed over viscosity (1/m) up to which the standard layer is used: 25 knots in salt water at 15 C, 12.861 / 1.1892e-6, and 2 % so a rounded 25 stays on it.</summary>
     private const double StandardLayerMaxUnitReynolds = 1.103e7;
@@ -235,7 +260,9 @@ public static class StructuredWingMesh
         var (tipMode, halfSpan) = Placement.TipOf(source);
         if (tipMode != "open")
             throw new ContractError("CFD-MESH-TIP", $"The structured wing mesh closes a flat (open) tip; this wing's tip is '{tipMode}'.");
-        double h1 = 2.0 * firstLayerHeightMeters / o.Refinement;
+        var derived = DerivedFor(firstLayerHeightMeters, o);
+        double h1 = derived.H1, hB = derived.BeyondTipQuantum;
+        var oIn = o;
 
         // 1. Chord fractions from the root section's upper-surface arc length (one set for every station and both surfaces).
         var ends = Placement.PlacedSections(source, [0.0, 1.0], Placement.ChordGrid(2001), cancellation);
@@ -246,25 +273,35 @@ public static class StructuredWingMesh
         // The wall cells and the far steps beyond the tip sit at the aspect limit, so they shorten with a thinner first layer: kept as they
         // were, 1.25 um gave an aspect ratio of 1064 in the far TE fan, and more than 1000 where the layer is thinned at the tip.
         double thin = Math.Min(1, firstLayerHeightMeters / Options.ReferenceFirstLayerHeightMeters);
-        o = o with { MaxSpacingChords = o.MaxSpacingChords * thin, BeyondTipMaxSpacingMeters = o.BeyondTipMaxSpacingMeters * thin };
-        o = o.ForWing(rootChord, tipChord, Enumerable.Range(0, Math.Min(ends[1].Upper.Count, ends[1].Lower.Count)).Max(i => ends[1].Upper[i].Z - ends[1].Lower[i].Z) / tipChord);
+        o = o with { MaxSpacingChords = o.MaxSpacingChords * thin, BeyondTipMaxSpacingMeters = o.BeyondTipMaxSpacingMeters * thin * derived.FarStepFactor };
+        double tipThickness = Enumerable.Range(0, Math.Min(ends[1].Upper.Count, ends[1].Lower.Count)).Max(i => ends[1].Upper[i].Z - ends[1].Lower[i].Z) / tipChord;
+        o = o.ForWing(rootChord, tipChord, tipThickness);
         double[] xs = ChordFractions(fine, rootChord, o);
+        // Below the thin cell, the chord fractions the thin cell uses (its maximum spacing, the same wing): the pole fan keeps their arc
+        // (step 5). Null at 1.25 um and above, where nothing changes.
+        double[]? xsThin = firstLayerHeightMeters < ThinFirstLayerHeightMeters
+            ? ChordFractions(fine, rootChord, (oIn with { MaxSpacingChords = oIn.MaxSpacingChords * Math.Min(1, ThinFirstLayerHeightMeters / Options.ReferenceFirstLayerHeightMeters) })
+                .ForWing(rootChord, tipChord, tipThickness))
+            : null;
         int ns = xs.Length, le = ns - 1, tw = 2 * le + 1;
 
         // 2. Spanwise stations. On the wing: checkMesh's aspect ratio of a wall cell is about max(dx, dy) / h1, so the
-        // spacing is 0.85 x 1000 x h1, clustered to the tip. Beyond the tip: from h1 off the cap out to the lateral far field.
+        // spacing is 0.85 x 1000 x h1, clustered to the tip. Beyond the tip: from hB off the cap out to the lateral far field
+        // (DerivedFor: the thin cell's h1 below 1.25 um, so the cap keeps the thin series; h1 otherwise).
         var wingY = WingStations(halfSpan, o.TipStationSpacingMeters, 0.85 * 1000.0 * h1, o.SpanwiseGrowth);
         var wingSections = Placement.PlacedSections(source, [.. wingY.Select(v => Math.Clamp(v / halfSpan, 0, 1))], xs, cancellation);
         var tip = wingSections[^1];
         CheckSection(tip, "tip");
         CheckSection(wingSections[0], "root");
         int kTip = wingY.Count - 1;
-        int M = CoreCellsFor(tip, h1, o);
+        // The core count follows hB, not h1 (FR-082's thin-M arm, kept by the CFD lens): the thin cell's count below 1.25 um.
+        int M = CoreCellsFor(tip, hB, o);
         // Refined, the far beyond-tip step shrinks by the core count, not by R: the TE fan's last core cell is about the line
         // over M thick, so its aspect ratio goes as M times the step, and with M from the first layer (CoreCellsFor) a step
-        // shrunk by R left it at 1014 at R = 1.32 (FR-074). Unrefined the factor is 1.
+        // shrunk by R left it at 1014 at R = 1.32 (FR-074). The factor is R x CoreCells / M: 1 only where M = CoreCells R, and
+        // below it wherever a thin first layer raised M (unrefined, 16 / M: 16 / 17 to 16 / 22 on the thin and thinner cells).
         o = o with { BeyondTipMaxSpacingMeters = o.BeyondTipMaxSpacingMeters * o.Refinement * o.CoreCells / M };
-        double[] y = [.. wingY, .. BeyondStations(wingY[^1], wingY[^1] + domain.LateralHalfSpans * halfSpan, h1, o)];
+        double[] y = [.. wingY, .. BeyondStations(wingY[^1], wingY[^1] + domain.LateralHalfSpans * halfSpan, hB, o)];
         int S = y.Length;
         var dyAround = new double[S];
         for (int k = 0; k < S; k++)
@@ -282,7 +319,7 @@ public static class StructuredWingMesh
         // 4. Sizes and line ids. A line is the run of one in-plane grid point through the stations.
         int nw = SectionCase.NormalCells(xOut - tip.Upper[^1].X, o.TrailingEdgeFirstSpacingChords * tipChord, o.WakeGrowth);
         int teCol = nw, tCount = 2 * nw + tw;
-        int j1 = (int)Math.Ceiling(Math.Log(o.LayerHandoverMeters / h1) / Math.Log(o.LayerGrowth));
+        int j1 = (int)Math.Ceiling(derived.LayerCountExact);
         int J = j1 + o.FarFieldCells;
         int j1Of(double h) => Math.Clamp((int)Math.Ceiling(Math.Log(o.LayerHandoverMeters / h) / Math.Log(o.LayerGrowth)), 0, J - 1);
         int nCL = tCount * (J + 1), nL = nCL + tw * (M + 1);
@@ -300,7 +337,7 @@ public static class StructuredWingMesh
         // seam point over the next node made each cell's centre slide 85 degrees off its faces), and the nose's lines end at
         // one pole.
         var (tx, tz) = Outline(tip, ns);
-        var (stx, stz, pole) = TipSeams(tx, tz, xs, tipChord);
+        var (stx, stz, pole, poleReach) = TipSeams(tx, tz, xs, tipChord);
         for (int m = 1; m <= M; m++) Union(KL(0, m), KL(0, 0));
         for (int t = pole; t < le; t++) Union(KL(t, M), KL(le, M));
         var canon = new int[nL];
@@ -329,24 +366,17 @@ public static class StructuredWingMesh
         double tailLength = Math.Sqrt((tx[0] - tailX) * (tx[0] - tailX) + tailZ * tailZ);
         double halfPerimeter = tailLength + r * (Math.PI - tangentAngle);
         double teArc = 0.1 * r, leArc = r * 16.0 * PlacementRule.RadiansPerDegree;
+        // Below the thin cell the pole fan keeps the thin cell's arc (FR-082, PoleFanLeArc): the finer chord spacing put more pairs on the
+        // teardrop, the even spacing fell, the pole moved toward the nose and the fan narrowed (tapered wing, same M and station step:
+        // skewness 3.89 at 1.25 um, 4.04 at 1.15 um). 16 degrees exactly at 1.25 um and above.
+        if (xsThin is not null)
+            leArc = PoleFanLeArc(firstLayerHeightMeters, leArc, halfPerimeter, teArc, le, pole, xsThin.Length - 1, PoleIndex(xsThin, poleReach));
         var ccx = new double[tw];
         var ccz = new double[tw];
         var scx = new double[le + 1];
         // From the TE the spacing falls from teArc by 1.5 a pair to an even spacing that fills the arc up to the LE's last
         // leArc: an even run after the first segment put a 14 mm TE segment beside a 0.5 mm one (weights under 0.05).
-        var arcPos = new double[le + 1];
-        {
-            double Fill(double even)
-            {
-                double sum = leArc;
-                for (int p = 0; p < le - 1; p++) sum += Math.Max(even, teArc * Math.Pow(1.5, -p));
-                return sum;
-            }
-            double lo = 0, hi = halfPerimeter;
-            for (int it = 0; it < 100; it++) { double mid = 0.5 * (lo + hi); if (Fill(mid) > halfPerimeter) hi = mid; else lo = mid; }
-            for (int p = 0; p < le - 1; p++) arcPos[p + 1] = arcPos[p] + Math.Max(lo, teArc * Math.Pow(1.5, -p));
-            arcPos[le] = halfPerimeter;
-        }
+        var arcPos = ArcPositions(le, halfPerimeter, teArc, leArc);
         double ArcAt(int pair) => arcPos[pair];
         double poleAngle = tangentAngle + Math.Max(0, ArcAt(pole) - tailLength) / r;
         for (int t = 0; t < tw; t++)
@@ -365,6 +395,8 @@ public static class StructuredWingMesh
                     : pair >= pole ? cx
                     : cx + 0.25 * r * Math.Pow((Math.Cos(phi) - Math.Cos(poleAngle)) / (Math.Cos(tangentAngle) - Math.Cos(poleAngle)), SeamGrading);
         }
+        var poleFan = (halfPerimeter - ArcAt(pole), poleAngle / PlacementRule.RadiansPerDegree, le - pole, pole > 0 ? scx[pole - 1] - cx : 0.0,
+            leArc / r / PlacementRule.RadiansPerDegree);
         var (cnx, cnz) = InwardNormals(ccx, ccz);
         var lineA = (X: new double[M + 1], Z: new double[M + 1]);
         var lineB = (X: new double[M + 1], Z: new double[M + 1]);
@@ -394,6 +426,9 @@ public static class StructuredWingMesh
         double Corner(double x, double z) => 1 - SmoothStep(Math.Sqrt((x - tx[le]) * (x - tx[le]) + (z - tz[le]) * (z - tz[le])) / (o.TipCornerExtentChords * tipChord));
         // The thinning at a distance from the tip plane for a point that far inside the corner.
         double CornerThinning(double corner, double fromTip) => 1 - (1 - o.TipCornerLayerFraction) * corner * (1 - SmoothStep(fromTip / o.TipCornerSpanMeters));
+        // The same for the stations past the tip, whose first step is the beyond-tip quantum: the corner's first cap cell stays
+        // TipCornerLayerFraction x h1 (DerivedFor). Equal to CornerThinning at 1.25 um and above.
+        double CapThinning(double corner, double fromTip) => 1 - (1 - derived.CapCornerFraction) * corner * (1 - SmoothStep(fromTip / o.TipCornerSpanMeters));
         double layerStack = h1 * (Math.Pow(o.LayerGrowth, j1) - 1) / (o.LayerGrowth - 1);
         for (int k = 0; k < S; k++)
         {
@@ -643,7 +678,7 @@ public static class StructuredWingMesh
         int maxLevelUsed = 0;
         for (int c = 0; c < nCols; c++)
         {
-            level[c] = need[c] > 0 ? Math.Max(1, (int)Math.Ceiling(Math.Log2(need[c] / h1))) : 0;
+            level[c] = need[c] > 0 ? Math.Max(1, (int)Math.Ceiling(Math.Log2(need[c] / hB))) : 0;
             maxLevelUsed = Math.Max(maxLevelUsed, level[c]);
         }
         // The TE fan (the 2 M triangles around the TE point, upper t = 0 and lower t = tw - 2) is one polygonal prism per
@@ -656,8 +691,9 @@ public static class StructuredWingMesh
         for (int c = nCC; c < nCols; c++) if (InFan(c)) fanLevel = Math.Max(fanLevel, level[c]);
         for (int c = nCC; c < nCols; c++) if (InFan(c)) level[c] = fanLevel;
 
-        // 8. Nested station sets: S_L keeps a station when it is at least h1 x 2^L past the last one kept (the root, the tip
-        // and the far end always kept; a kept station less than h1 x 2^L before the tip or the far end is dropped: a group
+        // 8. Nested station sets: S_L keeps a station when it is at least hB x 2^L past the last one kept (hB, the beyond-tip quantum,
+        // in which the levels above are counted; h1 at 1.25 um and above). The root, the tip and the far end are always kept; a kept
+        // station less than hB x 2^L before the tip or the far end is dropped: a group
         // closed at half a step put the outlet cells beside the tip at aspect 1052 at a 1.26 refinement, FR-074).
         // stationLevel[s] is the largest L whose set holds s.
         var stationLevel = new int[S];
@@ -665,7 +701,7 @@ public static class StructuredWingMesh
         var current = Enumerable.Range(0, S).ToList();
         for (int L = 1; L <= maxLevelUsed; L++)
         {
-            double dmin = h1 * Math.Pow(2, L);
+            double dmin = hB * Math.Pow(2, L);
             var kept = new List<int> { current[0] };
             for (int i = 1; i < current.Count; i++)
             {
@@ -726,7 +762,7 @@ public static class StructuredWingMesh
                 if (!has) continue;
                 long at = (long)line * S + s;
                 node[at] = outX.Count;
-                outX.Add(px[at]); outY.Add(s > kTip ? y[kTip] + (y[s] - y[kTip]) * CornerThinning(cornerOf[line], y[s] - y[kTip]) : y[s]); outZ.Add(pz[at]);
+                outX.Add(px[at]); outY.Add(s > kTip ? y[kTip] + (y[s] - y[kTip]) * CapThinning(cornerOf[line], y[s] - y[kTip]) : y[s]); outZ.Add(pz[at]);
             }
         var ptX = outX.ToArray();
         var ptY = outY.ToArray();
@@ -808,7 +844,7 @@ public static class StructuredWingMesh
                 }
             }
         }
-        return builder.Finish(wingY.Count, S, tw, tipChord) with { RadialCells = J, CoreColumnStart = nCC, CoreCells = M };
+        return builder.Finish(wingY.Count, S, tw, tipChord) with { RadialCells = J, CoreColumnStart = nCC, CoreCells = M, PoleFan = poleFan };
     }
 
     private static List<int> Polygon(int[] corner, int c, int[] node, int S, int s, List<int> poly)
@@ -1212,7 +1248,7 @@ public static class StructuredWingMesh
     /// spacing as the chordwise spacing was refined, and past the tip the fan's last cell (a triangle, its centre a third out)
     /// met the column beside it (a quad as wide at the pole as at the ring, its centre half way) 75 degrees off (FR-074).
     /// </summary>
-    private static (double[] X, double[] Z, int Pole) TipSeams(double[] wx, double[] wz, double[] xs, double chord)
+    private static (double[] X, double[] Z, int Pole, double PoleReach) TipSeams(double[] wx, double[] wz, double[] xs, double chord)
     {
         int le = xs.Length - 1, tw = 2 * le + 1;
         var midX = new double[le + 1];
@@ -1233,8 +1269,7 @@ public static class StructuredWingMesh
         double a = Math.Clamp(half, 0.024, 0.03);
         var sx = new double[le + 1];
         var sz = new double[le + 1];
-        int pole = le - 1;
-        while (pole > 1 && frac[pole - 1] < a) pole--;
+        int pole = PoleIndex(xs, a);
         for (int t = 1; t <= le; t++)
         {
             double xi = Math.Max(a, frac[t]);
@@ -1247,7 +1282,7 @@ public static class StructuredWingMesh
         }
         for (int t = pole; t <= le; t++) { sx[t] = sx[pole]; sz[t] = sz[pole]; }
         sx[0] = wx[0]; sz[0] = wz[0];
-        return (sx, sz, pole);
+        return (sx, sz, pole, a);
     }
 
     /// <summary>The loop TE (lower) -> LE -> TE (upper) of a section in its plane; the two TE ends are the same point.</summary>
@@ -1375,6 +1410,63 @@ public static class StructuredWingMesh
 
     /// <summary>The power of the angle left to the pole by which the teardrop's seam points close in on it (see the teardrop).</summary>
     private const double SeamGrading = 1.3;
+
+    /// <summary>The settings derived from the requested first cell. Below the thin cell (1.25 um, FR-082 option B) the stations past the
+    /// tip keep the thin cell's series: their first step and the coarsening quantum are the thin cell's h1
+    /// (<see cref="Derived.BeyondTipQuantum"/>); the cap's corner compression is the fraction <see cref="Derived.CapCornerFraction"/> =
+    /// TipCornerLayerFraction x (h1 / quantum) of that step, so the corner's first cap cell is TipCornerLayerFraction x h1, the same as with
+    /// no change; and the far beyond-tip step shortens by h / 1.25 um (<see cref="Derived.FarStepFactor"/>). The core's and the C-grid's
+    /// first cells stay h1. At 1.25 um and above every value is the one the mesher used before, exactly: h1 / h1 is 1, and the rest are
+    /// products, quotients, minimums and maximums of the same doubles. <see cref="Derived.LayerCountExact"/> (j1 before its ceiling) comes
+    /// from logarithms, so a pin compares it with a tolerance.</summary>
+    internal readonly record struct Derived(double H1, double BeyondTipQuantum, double CapCornerFraction, double FarStepFactor, double LayerCountExact);
+
+    internal static Derived DerivedFor(double firstLayerHeightMeters, Options o)
+    {
+        double h1 = 2.0 * firstLayerHeightMeters / o.Refinement;
+        double quantum = Math.Max(h1, 2.0 * ThinFirstLayerHeightMeters / o.Refinement);
+        return new Derived(h1, quantum, o.TipCornerLayerFraction * (h1 / quantum), Math.Min(1, firstLayerHeightMeters / ThinFirstLayerHeightMeters),
+            Math.Log(o.LayerHandoverMeters / h1) / Math.Log(o.LayerGrowth));
+    }
+
+    /// <summary>The first pair of the teardrop's pole: the pairs nearer the LE than the chord fraction <paramref name="reach"/> all run into it.</summary>
+    private static int PoleIndex(double[] xs, double reach)
+    {
+        int le = xs.Length - 1, pole = le - 1;
+        while (pole > 1 && xs[le - pole + 1] < reach) pole--;
+        return pole;
+    }
+
+    /// <summary>The teardrop's node positions by arc length from the TE: the spacing falls from <paramref name="teArc"/> by 1.5 a pair to an
+    /// even spacing that fills the half-perimeter up to the LE's last <paramref name="leArc"/> (see step 5 of Build).</summary>
+    internal static double[] ArcPositions(int le, double halfPerimeter, double teArc, double leArc)
+    {
+        double Fill(double even)
+        {
+            double sum = leArc;
+            for (int p = 0; p < le - 1; p++) sum += Math.Max(even, teArc * Math.Pow(1.5, -p));
+            return sum;
+        }
+        double lo = 0, hi = halfPerimeter;
+        for (int it = 0; it < 100; it++) { double mid = 0.5 * (lo + hi); if (Fill(mid) > halfPerimeter) hi = mid; else lo = mid; }
+        var arcPos = new double[le + 1];
+        for (int p = 0; p < le - 1; p++) arcPos[p + 1] = arcPos[p] + Math.Max(lo, teArc * Math.Pow(1.5, -p));
+        arcPos[le] = halfPerimeter;
+        return arcPos;
+    }
+
+    /// <summary>The LE arc that keeps the pole fan's arc (half-perimeter less the pole's arc position) at the thin cell's value, for a
+    /// requested cell under 1.25 um (FR-082): the thin cell's layout (<paramref name="leThin"/>, <paramref name="poleThin"/>) with
+    /// <paramref name="leArc"/> gives the target, and the requested layout's LE arc is solved to meet it (bisection; the fan grows with
+    /// the LE arc). At 1.25 um and above it returns <paramref name="leArc"/> itself, so no mesh there moves.</summary>
+    internal static double PoleFanLeArc(double firstLayerHeightMeters, double leArc, double halfPerimeter, double teArc, int le, int pole, int leThin, int poleThin)
+    {
+        if (firstLayerHeightMeters >= ThinFirstLayerHeightMeters) return leArc;
+        double target = halfPerimeter - ArcPositions(leThin, halfPerimeter, teArc, leArc)[poleThin];
+        double lo = 0, hi = halfPerimeter;
+        for (int it = 0; it < 100; it++) { double mid = 0.5 * (lo + hi); if (halfPerimeter - ArcPositions(le, halfPerimeter, teArc, mid)[pole] > target) hi = mid; else lo = mid; }
+        return hi;
+    }
 
     internal static List<double> BeyondStations(double tipY, double yMax, double h1, Options o)
     {

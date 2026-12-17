@@ -23,6 +23,9 @@ internal static class IdentityTests
     private static readonly bool costs = Environment.GetEnvironmentVariable("CFD_CORE_COST") == "1";
     // CFD_SF2_TIMING=1 enables the measure-path timing check (StationTests); read here because the store subset allows environment reads only in this file.
     internal static readonly bool Sf2Timing = Environment.GetEnvironmentVariable("CFD_SF2_TIMING") == "1";
+    // CFDW_MESH_SURVEY (first cells in um), CFDW_MESH_SURVEY_WINGS and CFDW_MESH_SURVEY_SEED start the opt-in mesh survey (StructuredWingMeshTests).
+    internal static readonly (string? Cells, string? Wings, string? Seed) MeshSurvey = (Environment.GetEnvironmentVariable("CFDW_MESH_SURVEY"),
+        Environment.GetEnvironmentVariable("CFDW_MESH_SURVEY_WINGS"), Environment.GetEnvironmentVariable("CFDW_MESH_SURVEY_SEED"));
     internal static int Run(string[] args)
     {
         try { part = ParsePart(args); }

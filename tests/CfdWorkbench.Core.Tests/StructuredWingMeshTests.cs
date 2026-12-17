@@ -18,15 +18,22 @@ internal static class StructuredWingMeshTests
         Check("OpenFoamEmitter_Structured_MeshDictAndDecomposePar_NoMesherDicts_LintClean", Emitter);
         Check("SolverLauncher_MpiRun_ThroughOpenFoamWrapper", Launcher);
         Check("StructuredWingMesh_Write_StopsInsideAFile_WhenCancelled", WriteCancelled);
-        Check("StructuredWingMesh_Example_PassesCheckMeshGeometryLimits_OpenFoamDefinitions", () => Quality(null));
-        Check("StructuredWingMeshRefined_1_15_PassesCheckMeshGeometryLimits", () => Quality(1.15));
-        Check("StructuredWingMeshRefined_1_3225_PassesCheckMeshGeometryLimits", () => Quality(1.3225));
-        Check("StructuredWingMesh_SweptTaperedDihedral_PassesCheckMeshGeometryLimits", () => Quality(null, Wing(120, 72, 80, -24, 0.12)));
-        Check("StructuredWingMesh_LongRoot_PassesCheckMeshGeometryLimits", () => Quality(null, Wing(200, 100, 60, 0, 0.12)));
-        Check("StructuredWingMesh_ThinSection_PassesCheckMeshGeometryLimits", () => Quality(null, Wing(150, 70, 40, -15, 0.09)));
-        Check("StructuredWingMesh_ThinLayerAbove25Knots_PassesCheckMeshGeometryLimits", () => Quality(null, firstCell: Thin));
-        Check("StructuredWingMesh_ThinLayerAbove25Knots_TaperedWing_PassesCheckMeshGeometryLimits", () => Quality(null, Wing(200, 100, 60, 0, 0.12), Thin));
+        Check("StructuredWingMesh_Example_PassesCheckMeshGeometryLimits_OpenFoamDefinitions", () => Quality("example", null));
+        Check("StructuredWingMeshRefined_1_15_PassesCheckMeshGeometryLimits", () => Quality("example refined 1.15", 1.15));
+        Check("StructuredWingMeshRefined_1_3225_PassesCheckMeshGeometryLimits", () => Quality("example refined 1.3225", 1.3225));
+        Check("StructuredWingMesh_SweptTaperedDihedral_PassesCheckMeshGeometryLimits", () => Quality("swept tapered dihedral", null, Wing(120, 72, 80, -24, 0.12)));
+        Check("StructuredWingMesh_LongRoot_PassesCheckMeshGeometryLimits", () => Quality("long root", null, Wing(200, 100, 60, 0, 0.12)));
+        Check("StructuredWingMesh_ThinSection_PassesCheckMeshGeometryLimits", () => Quality("thin section", null, Wing(150, 70, 40, -15, 0.09)));
+        Check("StructuredWingMesh_ThinLayerAbove25Knots_PassesCheckMeshGeometryLimits", () => Quality("example thin", null, firstCell: Thin));
+        Check("StructuredWingMesh_ThinLayerAbove25Knots_TaperedWing_PassesCheckMeshGeometryLimits", () => Quality("long root thin", null, Wing(200, 100, 60, 0, 0.12), Thin));
+        Check("StructuredWingMesh_ThinnerLayerAbove30Knots_PassesCheckMeshGeometryLimits", () => Quality("example thinner", null, firstCell: StructuredWingMesh.ThinnerFirstLayerHeightMeters));
+        Check("StructuredWingMesh_ThinnerLayerAbove30Knots_TaperedWing_PassesCheckMeshGeometryLimits", () => Quality("long root thinner", null, Wing(200, 100, 60, 0, 0.12), StructuredWingMesh.ThinnerFirstLayerHeightMeters));
+        if (MeshSurvey.Cells is { Length: > 0 } survey)
+            Check("StructuredWingMesh_Survey_OptIn", () => Survey(survey, MeshSurvey.Wings, MeshSurvey.Seed));
+        else Console.WriteLine("SKIP StructuredWingMesh_Survey_OptIn set CFDW_MESH_SURVEY to the first cells in um (mesh only, needs its own machine window)");
         Check("StructuredWingMesh_FirstLayerHeight_StandardTo25KnotsAt15C_ThinnerAbove", FirstLayerHeight);
+        Check("StructuredWingMesh_DerivedSettings_Pinned_IdentityAt125AndAbove", DerivedSettings);
+        Check("StructuredWingMesh_DerivedSettings_PoleFanArc_Pinned_IdentityAt125AndAbove", PoleFanArc);
         Check("StructuredWingMesh_ChordFractions_EveryRefinement_IncreasingZeroToOne", ChordFractionsAcrossRefinement);
         Check("StructuredWingMesh_BeyondStations_EveryRefinement_NoStepAboveTheMaximum", BeyondStationsAcrossRefinement);
     }
@@ -195,7 +202,7 @@ internal static class StructuredWingMeshTests
     }
 
     /// <summary>The ITTC viscosity of salt water (35 g/kg) at 15 and 20 C, as the product's water table gives it (m2/s).</summary>
-    private const double SaltNu15 = 1.1892e-6, SaltNu20 = 1.0508e-6;
+    private const double SaltNu15 = 1.1892e-6, SaltNu20 = 1.0508e-6, SaltNu25 = 9.3713e-7, FreshNu25 = 8.9266e-7;
 
     /// <summary>The product's first-cell height at 30 knots in salt water at 15 C.</summary>
     private static readonly double Thin = StructuredWingMesh.FirstLayerHeightFor(30 * DisciplinePresets.KnotsToMps, SaltNu15);
@@ -207,44 +214,80 @@ internal static class StructuredWingMeshTests
         foreach (double knots in new[] { 6.0, 8, 25 }) Equal(1.4e-6, At(knots, SaltNu15), $"{knots} knots at 15 C");
         foreach (double knots in new[] { 26.0, 30 }) Equal(1.25e-6, At(knots, SaltNu15), $"{knots} knots at 15 C");
         Equal(1.25e-6, At(25, SaltNu20), "25 knots at 20 C");
+        // FR-082: above the thin cell's own checked point (30 knots in salt water at 15 C, and 0.1 %) the cell is thinner still, so
+        // every case at or below it keeps its mesh (Ruling 347 item 9). Run def899b6's point (25 knots, 25 C salt) is above it.
+        double thinMax = 30 * DisciplinePresets.KnotsToMps / SaltNu15 * 1.001;
+        Equal(1.25e-6, StructuredWingMesh.FirstLayerHeightFor(thinMax, 1.0), "at the thin cell's checked point");
+        Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, StructuredWingMesh.FirstLayerHeightFor(thinMax * (1 + 1e-9), 1.0), "just above it");
+        True(StructuredWingMesh.ThinnerFirstLayerHeightMeters < 1.25e-6, $"the thinner cell {StructuredWingMesh.ThinnerFirstLayerHeightMeters:R} is under the thin one");
+        foreach (var (knots, nu, water) in new[] { (25.0, SaltNu25, "25 C salt"), (25.0, FreshNu25, "25 C fresh"), (30.0, SaltNu20, "20 C salt") })
+            Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, At(knots, nu), $"{knots} knots in {water}");
     }
 
-    private static void Quality(double? refinement, byte[]? wingSource = null, double firstCell = 1.4e-6)
+    /// <summary>
+    /// Every node moves one of these sums, whichever option or line of the mesher moved it (FR-070), for every mesh this harness builds:
+    /// the runs FR-077, FR-084, FR-086 and Ruling 342's limit rest on these settings, so a mesher change leaves each one (Ruling 347
+    /// item 9). The tolerance is for the last digits x64 and ARM64 may differ in.
+    /// </summary>
+    private static readonly Dictionary<string, (int Revision, int Points, int Faces, int Cells, double X, double Y, double Z, double Squares)> NodePins = new()
+    {
+        ["example"] = (4, 4921918, 14575000, 4826688, 984450.9428136193, 2088041.7365149448, 8500.940027037705, 3509658.8064340013),
+        ["example thin"] = (4, 5799086, 17179244, 5690234, 1117202.7259631015, 2564866.3505482366, 9904.764798939485, 4413535.361955348),
+        ["example refined 1.15"] = (4, 7673175, 22764029, 7545598, 1524947.716893911, 3317761.0704890303, 13282.768782666782, 5634226.42137048),
+        ["example refined 1.3225"] = (4, 11756252, 34929583, 11586863, 2293738.967874763, 5096076.491369819, 20454.878293491292, 8515138.8558862),
+        ["swept tapered dihedral"] = (4, 4971594, 14724550, 4876628, 1183826.4227440376, 2410746.9126109555, -73641.76898896629, 4492387.802264638),
+        ["long root"] = (4, 5353730, 15856558, 5251568, 1707321.5875803514, 2396278.137695945, 8318.257264471802, 6656442.8144063745),
+        ["thin section"] = (4, 5027226, 14889739, 4931408, 1261173.454365087, 2424678.3860538807, -43968.870412138946, 5208064.205186044),
+        ["long root thin"] = (4, 6200657, 18370668, 6085165, 1929347.0962889926, 2718034.431302537, 9402.297369971926, 7482773.251818127),
+        // FR-082's thinner cell (1.15 um, option B with the pole fix), captured 2026-12-16 in the pole-fan probe window.
+        ["example thinner"] = (4, 6396091, 18950791, 6277509, 1209047.6529907377, 2868457.8656845423, 10711.219781491469, 4984025.382432068),
+        ["long root thinner"] = (4, 6872390, 20363650, 6745794, 2096764.0138305153, 3052076.686309254, 11150.899981651477, 8323719.5524096135),
+    };
+
+    private static void Quality(string pin, double? refinement, byte[]? wingSource = null, double firstCell = 1.4e-6)
     {
         byte[] source = wingSource ?? Example();
         Equal(GeometryStatus.Certified, Geometry.Assess(FoilSource.Parse(source)).Status, "a wing the product accepts");
         var mesh = refinement is { } r
             ? StructuredWingMesh.Build(source, firstCell, new DomainExtents(), new StructuredWingMesh.Options().Refined(r))
             : StructuredWingMesh.Build(source, firstCell, new DomainExtents());
-        // Every node moves one of these sums, whichever option or line of the mesher moved it (FR-070). The tolerance is for the last
-        // digits x64 and ARM64 may differ in.
-        if (refinement is null && wingSource is null)
-        {
-            (int Revision, int Points, int Faces, int Cells, double X, double Y, double Z, double Squares) pin = firstCell == Thin
-                ? (4, 5799086, 17179244, 5690234, 1117202.7259631015, 2564866.3505482366, 9904.764798939485, 4413535.361955348)
-                : (4, 4921918, 14575000, 4826688, 984450.9428136193, 2088041.7365149448, 8500.940027037705, 3509658.8064340013);
-            var now = (StructuredWingMesh.Revision, mesh.Points, mesh.Faces, mesh.Cells, X: mesh.X.Sum(), Y: mesh.Y.Sum(), Z: mesh.Z.Sum(),
-                Squares: mesh.X.Sum(v => v * v) + mesh.Y.Sum(v => v * v) + mesh.Z.Sum(v => v * v));
-            bool Same(double a, double b) => Math.Abs(a - b) <= 1e-10 * pin.Squares;
-            True((now.Revision, now.Points, now.Faces, now.Cells) == (pin.Revision, pin.Points, pin.Faces, pin.Cells) && Same(now.X, pin.X) && Same(now.Y, pin.Y)
-                && Same(now.Z, pin.Z) && Same(now.Squares, pin.Squares), $"the mesh is not its revision's: bump StructuredWingMesh.Revision, then renew the pin. Now: {now}");
-        }
+        var now = (StructuredWingMesh.Revision, mesh.Points, mesh.Faces, mesh.Cells, X: mesh.X.Sum(), Y: mesh.Y.Sum(), Z: mesh.Z.Sum(),
+            Squares: mesh.X.Sum(v => v * v) + mesh.Y.Sum(v => v * v) + mesh.Z.Sum(v => v * v));
+        True(NodePins.TryGetValue(pin, out var held), $"no node pin for '{pin}' yet. Now: {now}");
+        bool Same(double a, double b) => Math.Abs(a - b) <= 1e-10 * held.Squares;
+        True((now.Revision, now.Points, now.Faces, now.Cells) == (held.Revision, held.Points, held.Faces, held.Cells) && Same(now.X, held.X) && Same(now.Y, held.Y)
+            && Same(now.Z, held.Z) && Same(now.Squares, held.Squares), $"the '{pin}' mesh is not its revision's: bump StructuredWingMesh.Revision, then renew the pin. Now: {now}");
         Equal("wing:wall,symmetry:symmetryPlane,farfield:patch", string.Join(",", mesh.Patches.Select(p => p.Name + ":" + p.Type)), "patches");
+        var (failed, q, wing, _) = Limits(mesh, generatedWing: wingSource is not null);
+        True(failed.Count == 0, string.Join("; ", failed));
+        TipEdgeFirstCell(mesh, wing.Start, wing.Count, q.TripleVolumes, firstCell, refinement ?? 1.0);
+        int symmetry = mesh.Patches.Single(p => p.Name == "symmetry").Start;
+        for (int f = symmetry; f < symmetry + mesh.Patches.Single(p => p.Name == "symmetry").Count; f++)
+            for (int i = mesh.FaceStart[f]; i < mesh.FaceStart[f + 1]; i++)
+                if (mesh.Y[mesh.FaceNodes[i]] != 0) throw new InvalidOperationException($"symmetry face {f} leaves y = 0");
+    }
+
+    /// <summary>Every limit the mesh fails, not only the first: checkMesh's, two tripwires, and R3 as the gate measures it.</summary>
+    private static (List<string> Failed, OpenFoamQuality Quality, (string Name, string Type, int Start, int Count) Wing, WallLayerReport? Layers) Limits(
+        StructuredWingMeshData mesh, bool generatedWing)
+    {
+        var failed = new List<string>();
+        void Limit(bool ok, string what) { if (!ok) failed.Add(what); }
         var q = OpenFoamQuality.Measure(mesh);
-        True(q.NonPositiveVolumes == 0, $"non-positive volumes {q.NonPositiveVolumes}");
-        True(q.MaxNonOrthogonality <= 70, $"non-orthogonality max {q.MaxNonOrthogonality:0.00} (checkMesh limit 70)");
-        True(q.FaceTetFailures == 0, $"face tets {q.FaceTetFailures}");
-        True(q.MaxAspectRatio <= 1000, $"aspect ratio {q.MaxAspectRatio:0.0}");
-        True(q.MinWeight >= 0.05, $"interpolation weight {q.MinWeight:0.0000}");
+        Limit(q.NonPositiveVolumes == 0, $"non-positive volumes {q.NonPositiveVolumes}");
+        Limit(q.MaxNonOrthogonality <= 70, $"non-orthogonality max {q.MaxNonOrthogonality:0.00} (checkMesh limit 70)");
+        Limit(q.FaceTetFailures == 0, $"face tets {q.FaceTetFailures}");
+        Limit(q.MaxAspectRatio <= 1000, $"aspect ratio {q.MaxAspectRatio:0.0}");
+        Limit(q.MinWeight >= 0.05, $"interpolation weight {q.MinWeight:0.0000}");
         // The far cells within 10 mm of the tip's plane are slabs 0.1 to 0.3 m wide and 0.02 to 2 mm thick. Run 47d0be24 slid 7.5 mm
         // over 8 mm of span there (58.3 degrees here): every limit above held, and the pressure residual stalled at 4e-5 in those
         // cells. 15 is a regression tripwire between that mesh and the good one (12.2), not a quality limit with a source.
         // A tapered wing's outer cells follow its chord and tilt more, 30.9 on the 200 to 100 mm wing.
-        True(q.OuterTipTilt <= (wingSource is null ? 15 : 35), $"outer cells near the tip tilt {q.OuterTipTilt:0.0} degrees between stations");
+        Limit(q.OuterTipTilt <= (generatedWing ? 35 : 15), $"tripwire: outer cells near the tip tilt {q.OuterTipTilt:0.0} degrees between stations");
         // The same slide at the tip's leading-edge corner: carried through all the layers, the thinning there tilted cells 47 degrees on
         // the wing (50 past the tip) where the example had 3 (22), and no limit above saw it. 30 is a tripwire, as above.
-        True(q.CornerTilt <= 30, $"cells at the tip's leading-edge corner tilt {q.CornerTilt:0.0} degrees between stations");
-        True(q.MaxSkewness <= MeshGateEvaluator.MaxInternalSkewnessLimit, $"internal skewness {q.MaxSkewness:0.00} (checkMesh limit 4)");
+        Limit(q.CornerTilt <= 30, $"tripwire: cells at the tip's leading-edge corner tilt {q.CornerTilt:0.0} degrees between stations");
+        Limit(q.MaxSkewness <= MeshGateEvaluator.MaxInternalSkewnessLimit, $"internal skewness {q.MaxSkewness:0.00} (checkMesh limit 4)");
 
         // R3 as the gate measures it, with the gate's own probe: the live run's first structured mesh passed checkMesh and
         // failed here (p95 1.23; 274 tip and TE faces under 10 layers).
@@ -254,19 +297,141 @@ internal static class StructuredWingMeshTests
         var faces = new int[mesh.Faces][];
         for (int f = 0; f < mesh.Faces; f++) faces[f] = mesh.FaceNodes[mesh.FaceStart[f]..mesh.FaceStart[f + 1]];
         var layers = PolyMeshProbe.MeasureWallLayers(points, faces, mesh.Owner, mesh.Neighbour, wing.Start, wing.Count);
-        True(layers is not null, "the probe measured the wing patch");
-        True(layers!.AtLeast10Fraction >= MeshGateEvaluator.MinLayer10CoverageFraction,
+        if (layers is null) { failed.Add("the probe did not measure the wing patch"); return (failed, q, wing, null); }
+        Limit(layers.AtLeast10Fraction >= MeshGateEvaluator.MinLayer10CoverageFraction,
             $"wing faces with 10+ layers {layers.AtLeast10Fraction:0.00000} (min {layers.MinLayers})");
-        True(layers.AtLeast20Fraction >= MeshGateEvaluator.MinLayer20CoverageFraction, $"wing faces with 20+ layers {layers.AtLeast20Fraction:0.0000}");
-        True(layers.ExpansionRatioP95 <= MeshGateEvaluator.MaxLayerExpansionRatioLimit, $"layer expansion p95 {layers.ExpansionRatioP95:0.0000}");
+        Limit(layers.AtLeast20Fraction >= MeshGateEvaluator.MinLayer20CoverageFraction, $"wing faces with 20+ layers {layers.AtLeast20Fraction:0.0000}");
+        Limit(layers.ExpansionRatioP95 <= MeshGateEvaluator.MaxLayerExpansionRatioLimit, $"layer expansion p95 {layers.ExpansionRatioP95:0.0000}");
         foreach (var region in layers.Regions)
-            True(region.Faces > 0 && region.FractionAtLeast10 >= MeshGateEvaluator.MinLayer10CoverageFraction,
-                $"region {region.Region}: {region.Faces} faces, {region.FractionAtLeast10:0.0000} with 10+ layers");
-        TipEdgeFirstCell(mesh, wing.Start, wing.Count, q.TripleVolumes, firstCell, refinement ?? 1.0);
-        int symmetry = mesh.Patches.Single(p => p.Name == "symmetry").Start;
-        for (int f = symmetry; f < symmetry + mesh.Patches.Single(p => p.Name == "symmetry").Count; f++)
-            for (int i = mesh.FaceStart[f]; i < mesh.FaceStart[f + 1]; i++)
-                if (mesh.Y[mesh.FaceNodes[i]] != 0) throw new InvalidOperationException($"symmetry face {f} leaves y = 0");
+            Limit(region.Faces > 0 && region.FractionAtLeast10 >= MeshGateEvaluator.MinLayer10CoverageFraction,
+                $"region {region.Region}: {region.Faces} faces, {region.FractionAtLeast10:0.0000} with 10+ layers (min {region.MinLayers})");
+        return (failed, q, wing, layers);
+    }
+
+    /// <summary>
+    /// The FR-082 probe and the mesh survey (Ruling 349 b): mesh only, in-process, never in the default run (each mesh takes a minute
+    /// or more and gigabytes; a solve on the machine allows nothing beside it, FR-073). <c>CFDW_MESH_SURVEY</c> names the first-cell
+    /// centres in micrometres ("1.4,1.25,1.15"); <c>CFDW_MESH_SURVEY_WINGS</c> is "example,tapered" for the probe or a count of seeded
+    /// random wings (default 32, seed <c>CFDW_MESH_SURVEY_SEED</c>, default 82). Random wings: root 100 to 200 mm, tip 50 to 120 mm and
+    /// not above the root, sweep 0 to 80 mm, dihedral -25 to 0 mm, t/c 9 to 15 %, kept only when the product's geometry check certifies
+    /// them. One SURVEY line per wing and cell with every failed limit and the build and measure times, then a count per cell. It
+    /// measures; it asserts nothing about the counts.
+    /// </summary>
+    // FR-082 option B, the lens's condition 4: (first cell, R, h1, beyond-tip quantum, cap corner fraction, far-step factor), from IEEE
+    // doubles in the same operation order (.tmp-cfd/b-pins.py at the time), compared exactly; and j1 before its ceiling at R = 1, from
+    // logarithms, within 1e-12 relative (x64 and ARM64 may differ in the last bits of a logarithm).
+    private static readonly (double Cell, double R, double H1, double Quantum, double Cap, double Far)[] DerivedPins =
+    [
+        (1.4e-06, 1.0, 2.8e-06, 2.8e-06, 0.6, 1.0),
+        (1.4e-06, 1.15, 2.434782608695652e-06, 2.434782608695652e-06, 0.6, 1.0),
+        (1.25e-06, 1.0, 2.5e-06, 2.5e-06, 0.6, 1.0),
+        (1.25e-06, 1.15, 2.173913043478261e-06, 2.173913043478261e-06, 0.6, 1.0),
+        (1.24e-06, 1.0, 2.48e-06, 2.5e-06, 0.5952, 0.9919999999999999),
+        (1.24e-06, 1.15, 2.156521739130435e-06, 2.173913043478261e-06, 0.5952, 0.9919999999999999),
+        (1.15e-06, 1.0, 2.3e-06, 2.5e-06, 0.5519999999999999, 0.9199999999999999),
+        (1.15e-06, 1.15, 2.0000000000000003e-06, 2.173913043478261e-06, 0.552, 0.9199999999999999),
+        (1.1e-06, 1.0, 2.2e-06, 2.5e-06, 0.528, 0.88),
+        (1.1e-06, 1.15, 1.9130434782608697e-06, 2.173913043478261e-06, 0.528, 0.88),
+    ];
+
+    private static readonly (double Cell, double LayerCount)[] LayerCountPins =
+        [(1.4e-06, 39.7021740387399), (1.25e-06, 40.386879774078864), (1.24e-06, 40.43540829987484), (1.15e-06, 40.89065219240084), (1.1e-06, 41.15921947257113)];
+
+    // FR-082's pole fix on synthetic inputs (r 72 mm, half-perimeter 0.25 m; 90 pairs with the pole at 86 against the thin cell's 80
+    // and 76): the LE arc is 16 degrees exactly at 1.25 um and above, and widens below to keep the thin layout's fan arc. The reference
+    // is .tmp-cfd/pole-pin.py at the time, in IEEE doubles; Math.Pow may differ in its last bits across platforms, so 1e-9 relative.
+    private static void PoleFanArc()
+    {
+        static string R(double v) => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        double r = 0.072, leArc = r * 16.0 * PlacementRule.RadiansPerDegree, half = 0.25, teArc = 0.1 * r;
+        foreach (double cell in new[] { 1.4e-6, 1.25e-6 })
+        {
+            double same = StructuredWingMesh.PoleFanLeArc(cell, leArc, half, teArc, 90, 86, 80, 76);
+            if (same != leArc) throw new InvalidOperationException($"identity at {R(cell)} m: LE arc {R(same)} against {R(leArc)}");
+        }
+        double widened = StructuredWingMesh.PoleFanLeArc(1.15e-6, leArc, half, teArc, 90, 86, 80, 76);
+        const double Expected = 0.021127247867329817, Target = 0.028580948523120597;
+        if (Math.Abs(widened - Expected) > 1e-9 * Expected)
+            throw new InvalidOperationException($"widened LE arc at 1.15 um: expected {R(Expected)} (1e-9 relative); actual {R(widened)}");
+        double fan = half - StructuredWingMesh.ArcPositions(90, half, teArc, widened)[86];
+        if (Math.Abs(fan - Target) > 1e-9 * Target)
+            throw new InvalidOperationException($"fan arc at 1.15 um: expected the thin layout's {R(Target)}; actual {R(fan)}");
+    }
+
+    private static void DerivedSettings()
+    {
+        static string R(double v) => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var p in DerivedPins)
+        {
+            var o = p.R == 1.0 ? new StructuredWingMesh.Options() : new StructuredWingMesh.Options().Refined(p.R);
+            var d = StructuredWingMesh.DerivedFor(p.Cell, o);
+            string at = $"{R(p.Cell)} m at R {R(p.R)}";
+            foreach (var (name, expected, actual) in new[] { ("h1", p.H1, d.H1), ("beyond-tip quantum", p.Quantum, d.BeyondTipQuantum),
+                ("cap corner fraction", p.Cap, d.CapCornerFraction), ("far-step factor", p.Far, d.FarStepFactor) })
+                if (expected != actual) throw new InvalidOperationException($"{name} at {at}: expected {R(expected)}; actual {R(actual)}");
+            // Identity at 1.25 um and above: the values the mesher used before option B, not only the pinned numbers.
+            if (p.Cell >= StructuredWingMesh.ThinFirstLayerHeightMeters
+                && (d.BeyondTipQuantum != 2.0 * p.Cell / o.Refinement || d.CapCornerFraction != o.TipCornerLayerFraction || d.FarStepFactor != 1.0))
+                throw new InvalidOperationException($"identity at {at}: option B moved a setting at or above 1.25 um");
+        }
+        foreach (var (cell, count) in LayerCountPins)
+        {
+            double actual = StructuredWingMesh.DerivedFor(cell, new StructuredWingMesh.Options()).LayerCountExact;
+            if (Math.Abs(actual - count) > 1e-12 * count || Math.Ceiling(actual) != Math.Ceiling(count))
+                throw new InvalidOperationException($"j1 before its ceiling at {R(cell)} m: expected {R(count)} (1e-12 relative); actual {R(actual)}");
+        }
+    }
+
+    private static void Survey(string cells, string? wings, string? seed)
+    {
+        double[] firstCells = [.. cells.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture) * 1e-6)];
+        var set = new List<(string Name, byte[] Source)>();
+        if (wings is not null && !int.TryParse(wings, out _))
+            foreach (string w in wings.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                set.Add((w, w switch
+                {
+                    "example" => Example(),
+                    "tapered" => Wing(200, 100, 60, 0, 0.12),
+                    _ => throw new InvalidOperationException($"CFDW_MESH_SURVEY_WINGS: '{w}' is not example or tapered")
+                }));
+        else
+        {
+            int count = wings is null ? 32 : int.Parse(wings, System.Globalization.CultureInfo.InvariantCulture);
+            var random = new Random(seed is null ? 82 : int.Parse(seed, System.Globalization.CultureInfo.InvariantCulture));
+            double U(double lo, double hi, double step) => Math.Round((lo + (hi - lo) * random.NextDouble()) / step) * step;
+            for (int tries = 0; set.Count < count && tries < 20 * count; tries++)
+            {
+                double root = U(100, 200, 0.1), tip = U(50, Math.Min(120, root), 0.1), sweep = U(0, 80, 0.1), dihedral = U(-25, 0, 0.1), tc = U(0.09, 0.15, 0.001);
+                byte[] source = Wing(root, tip, sweep, dihedral, tc);
+                string name = FormattableString.Invariant($"w{set.Count + 1:00} root {root:0.0} tip {tip:0.0} sweep {sweep:0.0} dihedral {dihedral:0.0} t/c {tc:0.000}");
+                if (Geometry.Assess(FoilSource.Parse(source)).Status == GeometryStatus.Certified) set.Add((name, source));
+                else Console.WriteLine($"SURVEY-REJECTED {name}: the product's geometry check does not certify it");
+            }
+        }
+        var passed = new int[firstCells.Length];
+        foreach (var (name, source) in set)
+            for (int c = 0; c < firstCells.Length; c++)
+            {
+                string cell = FormattableString.Invariant($"{firstCells[c] * 1e6:0.###} um");
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    var mesh = StructuredWingMesh.Build(source, firstCells[c], new DomainExtents());
+                    double build = clock.Elapsed.TotalSeconds;
+                    var (failed, q, wing, layers) = Limits(mesh, generatedWing: name != "example");
+                    if (failed.Count == 0) passed[c]++;
+                    Console.WriteLine(FormattableString.Invariant(
+                        $"SURVEY {name} | cell {cell} | cells {mesh.Cells} | build {build:0.0} s, measure {clock.Elapsed.TotalSeconds - build:0.0} s | {(failed.Count == 0 ? "PASS" : "FAIL " + string.Join("; ", failed))}"));
+                    Console.WriteLine("SURVEY-DETAIL " + name + " | cell " + cell + " | " + Detail(mesh, firstCells[c], q, wing, layers));
+                }
+                catch (ContractError e)
+                {
+                    Console.WriteLine($"SURVEY {name} | cell {cell} | refused by the mesher | FAIL {e.Code}: {e.Message}");
+                }
+            }
+        for (int c = 0; c < firstCells.Length; c++)
+            Console.WriteLine(FormattableString.Invariant($"SURVEY-COUNT cell {firstCells[c] * 1e6:0.###} um: {passed[c]} of {set.Count} pass every limit"));
     }
 
     /// <summary>
@@ -275,7 +440,49 @@ internal static class StructuredWingMeshTests
     /// </summary>
     private static void TipEdgeFirstCell(StructuredWingMeshData mesh, int start, int count, double[] tripleVolumes, double firstCell, double refinement)
     {
-        double h1 = 2 * firstCell / refinement, tip = 0, leX = double.MaxValue, leZ = 0;
+        double h1 = 2 * firstCell / refinement;
+        var (edge, cap, cornerEdge, cornerCap, edgeMax, inboardMin, capMax, cornerEdgeMax, cornerCapMax, _) = FirstCells(mesh, start, count, tripleVolumes);
+        True(edge > 0 && cap > 0, $"tip edge faces {edge}, cap faces {cap}");
+        True(edgeMax <= 0.75 * h1, $"first cell within 0.2 mm of the tip edge {edgeMax * 1e6:0.000} um (first layer {h1 * 1e6:0.0} um)");
+        True(inboardMin >= 0.95 * h1, $"first cell inboard {inboardMin * 1e6:0.000} um");
+        // Below 1.25 um the cap keeps the thin cell's series (FR-082 option B): its first cell is the beyond-tip quantum, not h1.
+        double hCap = StructuredWingMesh.DerivedFor(firstCell, refinement == 1.0 ? new StructuredWingMesh.Options() : new StructuredWingMesh.Options().Refined(refinement)).BeyondTipQuantum;
+        True(capMax <= 1.05 * hCap, $"first cell on the cap {capMax * 1e6:0.000} um (beyond-tip quantum {hCap * 1e6:0.0} um)");
+        // FR-077: scaled to 25 knots, run 804cfd8e's y+ is over 2 on 28 faces around the tip's leading-edge corner and nowhere else.
+        True(cornerEdge > 0 && cornerCap > 0, $"corner faces: wing {cornerEdge}, cap {cornerCap}");
+        True(cornerEdgeMax <= 0.52 * h1, $"first cell at the tip's leading-edge corner {cornerEdgeMax * 1e6:0.000} um (first layer {h1 * 1e6:0.0} um)");
+        True(cornerCapMax <= 0.72 * h1, $"first cell on the cap at the leading-edge corner {cornerCapMax * 1e6:0.000} um");
+    }
+
+    /// <summary>
+    /// What the CFD lens asked the probe to record for each mesh (2026-12-16, condition 2): the checkMesh measures, the tripwires, the
+    /// layer probe by region and its expansion, the layer growth at the 2 mm handover, the counts, and the written first-cell heights.
+    /// </summary>
+    private static string Detail(StructuredWingMeshData mesh, double firstCell, OpenFoamQuality q, (string Name, string Type, int Start, int Count) wing, WallLayerReport? layers)
+    {
+        var o = new StructuredWingMesh.Options();
+        double h1 = 2 * firstCell, length = Math.Max(new DomainExtents().UpstreamChords + 0.25, new DomainExtents().VerticalChords) * StructuredWingMesh.Options.ReferenceChordMeters;
+        int j1 = (int)Math.Ceiling(Math.Log(o.LayerHandoverMeters / h1) / Math.Log(o.LayerGrowth));
+        var d = StructuredWingMesh.Distribution(h1, length, j1, o.LayerGrowth, j1 + o.FarFieldCells);
+        double handover = (d[j1 + 1] - d[j1]) / (d[j1] - d[j1 - 1]);
+        var cells = FirstCells(mesh, wing.Start, wing.Count, q.TripleVolumes);
+        string regions = layers is null ? "none" : string.Join(", ", layers.Regions.Select(r => FormattableString.Invariant($"{r.Region} {r.Faces} faces {r.FractionAtLeast10:0.0000} at 10+ (min {r.MinLayers})")));
+        static string I(FormattableString f) => FormattableString.Invariant(f);
+        return I($"aspect {q.MaxAspectRatio:0.0}, skewness {q.MaxSkewness:0.000}, non-orthogonality {q.MaxNonOrthogonality:0.00}, min weight {q.MinWeight:0.0000}, face tets {q.FaceTetFailures}, non-positive volumes {q.NonPositiveVolumes}")
+            + FormattableString.Invariant($" | pole fan: arc {mesh.PoleFan.FanArc * 1000:0.###} mm, pole {mesh.PoleFan.PoleAngleDegrees:0.###} deg, lines {mesh.PoleFan.LinesIntoPole}, first seam gap {mesh.PoleFan.FirstSeamGap * 1000:0.####} mm, LE arc {mesh.PoleFan.LeArcDegrees:0.###} deg")
+            + " | worst: " + q.Where
+            + I($" | tilt outer {q.OuterTipTilt:0.0}, corner {q.CornerTilt:0.0}")
+            + I($" | layers: {regions}; expansion p95 {layers?.ExpansionRatioP95:0.0000}, max {layers?.ExpansionRatioMax:0.0000}; growth at the handover {handover:0.000} (layer {j1}, example's root chord)")
+            + I($" | cells {mesh.Cells}, core cells per line {mesh.CoreCells}, radial cells {mesh.RadialCells}, wing stations {mesh.WingStations}, stations {mesh.Stations}")
+            + I($" | first layer, um: median {cells.Median * 1e6:0.000}, tip edge max {cells.EdgeMax * 1e6:0.000}, cap max {cells.CapMax * 1e6:0.000}, corner wing max {cells.CornerEdgeMax * 1e6:0.000}, corner cap max {cells.CornerCapMax * 1e6:0.000}, inboard min {cells.InboardMin * 1e6:0.000}");
+    }
+
+    /// <summary>The written first-cell heights on the wing patch (cell volume over face area): counts and extremes by place, and the median.</summary>
+    private static (int Edge, int Cap, int CornerEdge, int CornerCap, double EdgeMax, double InboardMin, double CapMax, double CornerEdgeMax, double CornerCapMax, double Median)
+        FirstCells(StructuredWingMeshData mesh, int start, int count, double[] tripleVolumes)
+    {
+        double tip = 0, leX = double.MaxValue, leZ = 0;
+        var heights = new double[count];
         for (int f = start; f < start + count; f++)
             for (int i = mesh.FaceStart[f]; i < mesh.FaceStart[f + 1]; i++) tip = Math.Max(tip, mesh.Y[mesh.FaceNodes[i]]);
         for (int f = start; f < start + count; f++)
@@ -300,24 +507,19 @@ internal static class StructuredWingMeshTests
             }
             double height = tripleVolumes[mesh.Owner[f]] / 3 / (0.5 * Math.Sqrt(ax * ax + ay * ay + az * az));
             bool corner = Math.Sqrt((x - leX) * (x - leX) + (z - leZ) * (z - leZ)) < 1.5e-3;
+            heights[f - start] = height;
             if (corner && yMin == tip) { cornerCap++; cornerCapMax = Math.Max(cornerCapMax, height); }
             else if (corner && tip - y < 5e-5) { cornerEdge++; cornerEdgeMax = Math.Max(cornerEdgeMax, height); }
             if (yMin == tip) { cap++; capMax = Math.Max(capMax, height); }
             else if (tip - y < 2e-4) { edge++; edgeMax = Math.Max(edgeMax, height); }
             else if (tip - y > 0.02) inboardMin = Math.Min(inboardMin, height);
         }
-        True(edge > 0 && cap > 0, $"tip edge faces {edge}, cap faces {cap}");
-        True(edgeMax <= 0.75 * h1, $"first cell within 0.2 mm of the tip edge {edgeMax * 1e6:0.000} um (first layer {h1 * 1e6:0.0} um)");
-        True(inboardMin >= 0.95 * h1, $"first cell inboard {inboardMin * 1e6:0.000} um");
-        True(capMax <= 1.05 * h1, $"first cell on the cap {capMax * 1e6:0.000} um");
-        // FR-077: scaled to 25 knots, run 804cfd8e's y+ is over 2 on 28 faces around the tip's leading-edge corner and nowhere else.
-        True(cornerEdge > 0 && cornerCap > 0, $"corner faces: wing {cornerEdge}, cap {cornerCap}");
-        True(cornerEdgeMax <= 0.52 * h1, $"first cell at the tip's leading-edge corner {cornerEdgeMax * 1e6:0.000} um (first layer {h1 * 1e6:0.0} um)");
-        True(cornerCapMax <= 0.72 * h1, $"first cell on the cap at the leading-edge corner {cornerCapMax * 1e6:0.000} um");
+        Array.Sort(heights);
+        return (edge, cap, cornerEdge, cornerCap, edgeMax, inboardMin, capMax, cornerEdgeMax, cornerCapMax, heights[count / 2]);
     }
 
     /// <summary>OpenFOAM ESI's geometry (primitiveMesh face and cell centres) and its checkMesh measures, over the whole mesh.</summary>
-    private sealed record OpenFoamQuality(int NonPositiveVolumes, double MaxNonOrthogonality, int FaceTetFailures, double MaxAspectRatio, double MinWeight, double MaxSkewness, double[] TripleVolumes, double OuterTipTilt, double CornerTilt)
+    private sealed record OpenFoamQuality(int NonPositiveVolumes, double MaxNonOrthogonality, int FaceTetFailures, double MaxAspectRatio, double MinWeight, double MaxSkewness, double[] TripleVolumes, double OuterTipTilt, double CornerTilt, string Where)
     {
         internal static OpenFoamQuality Measure(StructuredWingMeshData m)
         {
@@ -363,7 +565,7 @@ internal static class StructuredWingMeshTests
                 vol[c] += v;
             }
             for (int f = 0; f < nf; f++) { Pyramid(m.Owner[f], f, 1); if (f < ni) Pyramid(m.Neighbour[f], f, -1); }
-            int nonPositive = 0;
+            int nonPositive = 0, arCell = 0, noFace = 0, skewFace = 0, wFace = 0;
             double maxAr = 0;
             for (int c = 0; c < nc; c++)
             {
@@ -373,7 +575,8 @@ internal static class StructuredWingMeshTests
                 if (v <= 0) { nonPositive++; continue; }
                 double a = closed[3 * c], b = closed[3 * c + 1], e = closed[3 * c + 2];
                 double ar = Math.Max(Math.Max(a, b), e) / (Math.Min(Math.Min(a, b), e) + 1e-150);
-                maxAr = Math.Max(maxAr, Math.Max(ar, (a + b + e) / 6 / Math.Pow(v, 2.0 / 3.0)));
+                double arCellValue = Math.Max(ar, (a + b + e) / 6 / Math.Pow(v, 2.0 / 3.0));
+                if (arCellValue > maxAr) { maxAr = arCellValue; arCell = c; }
             }
             double maxNo = 0, minW = 1, maxSkew = 0, outerTilt = 0, cornerTilt = 0, tip = 0, leX = double.MaxValue, leZ = 0;
             var wing = m.Patches.Single(p => p.Name == "wing");
@@ -393,7 +596,7 @@ internal static class StructuredWingMeshTests
                     double ax = fa[3 * f], ay = fa[3 * f + 1], az = fa[3 * f + 2];
                     double cos = (dx * ax + dy * ay + dz * az) / (Math.Sqrt(dx * dx + dy * dy + dz * dz) * Math.Sqrt(ax * ax + ay * ay + az * az) + 1e-300);
                     double angle = Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI;
-                    maxNo = Math.Max(maxNo, angle);
+                    if (angle > maxNo) { maxNo = angle; noFace = f; }
                     if (Math.Abs(ay) > Math.Abs(ax) + Math.Abs(az) && Math.Abs(fc[3 * f + 1] - tip) < 0.01 && Math.Abs(fc[3 * f + 2]) > 0.1)
                         outerTilt = Math.Max(outerTilt, angle);
                     if (Math.Abs(ay) > 0.7 * Math.Sqrt(ax * ax + ay * ay + az * az) && Math.Abs(fc[3 * f + 1] - tip) < 0.003
@@ -402,7 +605,7 @@ internal static class StructuredWingMeshTests
                     double dOwn = ax * (fc[3 * f] - cc[3 * o]) + ay * (fc[3 * f + 1] - cc[3 * o + 1]) + az * (fc[3 * f + 2] - cc[3 * o + 2]);
                     double dNei = ax * (cc[3 * nb] - fc[3 * f]) + ay * (cc[3 * nb + 1] - fc[3 * f + 1]) + az * (cc[3 * nb + 2] - fc[3 * f + 2]);
                     double w = dNei / (dOwn + dNei);
-                    minW = Math.Min(minW, Math.Min(w, 1 - w));
+                    if (Math.Min(w, 1 - w) < minW) { minW = Math.Min(w, 1 - w); wFace = f; }
                     // faceSkewness: the miss of the centre line on the face, over the face's reach along the miss (or 0.2 |d|).
                     double px = fc[3 * f] - cc[3 * o], py = fc[3 * f + 1] - cc[3 * o + 1], pz = fc[3 * f + 2] - cc[3 * o + 2];
                     double t = (ax * px + ay * py + az * pz) / (ax * dx + ay * dy + az * dz + 1e-300);
@@ -414,11 +617,36 @@ internal static class StructuredWingMeshTests
                             int p = m.FaceNodes[i];
                             reach = Math.Max(reach, Math.Abs((svx * (m.X[p] - fc[3 * f]) + svy * (m.Y[p] - fc[3 * f + 1]) + svz * (m.Z[p] - fc[3 * f + 2])) / sv));
                         }
-                    maxSkew = Math.Max(maxSkew, sv / reach);
+                    if (sv / reach > maxSkew) { maxSkew = sv / reach; skewFace = f; }
                 }
                 if (FaceTetsBad(m, f, fc, cc)) tets++;
             }
-            return new OpenFoamQuality(nonPositive, maxNo, tets, maxAr, minW, maxSkew, vol, outerTilt, cornerTilt);
+            // Where each worst value sits, for a mesher change aimed at it: mm from the root's LE in x and z, mm past the tip in y, and the
+            // cell's column (below CoreColumnStart a C-grid column, tangential x RadialCells + radial index; from it a core column).
+            string At(double x, double y, double z, int cell) => FormattableString.Invariant(
+                $"x {(x - leX) * 1000:0.###} mm, y {(y - tip) * 1000:0.####} mm from the tip, z {z * 1000:0.###} mm, column {m.CellColumn[cell]}{(m.CellColumn[cell] >= m.CoreColumnStart ? " (core)" : FormattableString.Invariant($" (C: tau {m.CellColumn[cell] / Math.Max(1, m.RadialCells)}, j {m.CellColumn[cell] % Math.Max(1, m.RadialCells)})"))}");
+            // The edge set of each worst cell (the face's owner for a face measure): its extents in x (chordwise), y (the station step) and
+            // z (thickness, for a cap or core cell; a C cell's thickness is along its wall normal), the lens's condition 3.
+            int[] worstCells = [arCell, m.Owner[noFace], m.Owner[skewFace], m.Owner[wFace]];
+            var eLo = new double[12];
+            var eHi = new double[12];
+            Array.Fill(eLo, double.PositiveInfinity);
+            Array.Fill(eHi, double.NegativeInfinity);
+            for (int ef = 0; ef < m.Owner.Length; ef++)
+                for (int ec = 0; ec < 4; ec++)
+                    if (m.Owner[ef] == worstCells[ec] || (ef < m.Neighbour.Length && m.Neighbour[ef] == worstCells[ec]))
+                        for (int ei = m.FaceStart[ef]; ei < m.FaceStart[ef + 1]; ei++)
+                        {
+                            int ep = m.FaceNodes[ei];
+                            double[] ev = [m.X[ep], m.Y[ep], m.Z[ep]];
+                            for (int ea = 0; ea < 3; ea++) { eLo[3 * ec + ea] = Math.Min(eLo[3 * ec + ea], ev[ea]); eHi[3 * ec + ea] = Math.Max(eHi[3 * ec + ea], ev[ea]); }
+                        }
+            string Edges(int ec) => FormattableString.Invariant(
+                $" [extent x {(eHi[3 * ec] - eLo[3 * ec]) * 1e6:G5} um, y {(eHi[3 * ec + 1] - eLo[3 * ec + 1]) * 1e6:G5} um, z {(eHi[3 * ec + 2] - eLo[3 * ec + 2]) * 1e6:G5} um]");
+            string where = $"aspect at {At(cc[3 * arCell], cc[3 * arCell + 1], cc[3 * arCell + 2], arCell)}; non-orthogonality at {At(fc[3 * noFace], fc[3 * noFace + 1], fc[3 * noFace + 2], m.Owner[noFace])}; "
+                + $"skewness at {At(fc[3 * skewFace], fc[3 * skewFace + 1], fc[3 * skewFace + 2], m.Owner[skewFace])}; min weight at {At(fc[3 * wFace], fc[3 * wFace + 1], fc[3 * wFace + 2], m.Owner[wFace])}"
+                + $" | edges: aspect{Edges(0)}; non-orthogonality{Edges(1)}; skewness{Edges(2)}; min weight{Edges(3)}";
+            return new OpenFoamQuality(nonPositive, maxNo, tets, maxAr, minW, maxSkew, vol, outerTilt, cornerTilt, where);
         }
 
         // polyMeshTetDecomposition::checkFaceTets: the face-centre tets of each side, then a base point shared by both sides.
