@@ -1,0 +1,88 @@
+---
+id: architecture-solver-time
+title: "Local calibration and solver-time decisions"
+type: architecture
+status: proposed
+owner: "@astra-ttc"
+phase: architecture
+tags: [performance, solver, qualification, gpu]
+links:
+  - { to: spec-solver-time, rel: implements }
+  - { to: adr-gpu-solver-time, rel: depends-on }
+  - { to: architecture-application, rel: refines }
+  - { to: proof-gpu-solver-time-decisions, rel: depends-on }
+review-by: "2027-01-15"
+summary: >-
+  A local measurement producer and a deterministic .NET consumer share a versioned evidence contract.
+  Each stage is separately reproducible without changing the production CFD pipeline.
+---
+
+# Local calibration and solver-time decisions
+
+**Archetype.** A local deterministic pipeline, T0 computation in the layered offline application.
+There is no agent, external service or LLM in the run path. T2 is the engineering review tier because
+a solver process and an untrusted measurement packet cross boundaries. An autonomous planner would
+introduce variability without improving the evidence.
+
+```mermaid
+flowchart LR
+  P[Local capability probe] --> M[Machine snapshot]
+  C[Bounded case generator] --> X[Exclusive local solver]
+  M --> X
+  X --> V[Observe logs, convergence and coefficients]
+  V --> F[Attempt facts]
+  F --> S[Core qualification policy]
+  M --> S
+  T[Workload request] --> S
+  S --> U[CLI decision and reasons]
+  U -. operator review .-> A[Existing authorized workflow]
+```
+
+## Domain and persistence
+
+A campaign fixes the operating conditions and protocol. One attempt is exactly one start of one route
+on one workload size in one round. Its identity is campaign, size, route and round. Machine, workload
+and implementation dimensions are snapshots. Preserve their original values on change, including build
+hashes, regime and numerical recipe. Validation results and time belong to the immutable attempt.
+The selection is derived on demand. Replaying a packet does not enqueue work.
+
+**Post-measurement refinement, S6.** A solver requirement is a filter on the admitted set.
+Preserve the numerical reference and paired controls before applying it. The request, projection and
+CLI expose this constraint. The producer and stored facts are unchanged. A requirement can shrink the
+set of possible outputs. It cannot authorize a different launch or turn unrelated physics into a candidate.
+
+## Vertical slices and independent gates
+
+| Wave | Architecture decision and slice | Exit |
+|---|---|---|
+| 1 | Capture capabilities independently of solver trials. Separate eligible CPU fallback from measured recommendations. | CPU-only snapshot, changed binary, malformed packet and unavailable physics through the real terminal. |
+| 2 | Emit matched inputs, execute one solver at a time, recover typed observations. Apply the same decision rule to native, control and accelerated routes. | Read the local solver activity and numerical windows, reject poisoned or failed attempts. |
+| 3 | Reconcile exact measurements and route advice. Retain a separate section diagnostic and conditional Surface guided-setup proof. | Replay the actual packet, exercise a foreign machine, confirm protected paths, join and provide the GPU branch receipt. |
+
+The [slice contract](../design/solver-time.md) applies to each wave. Admit a new physics family only with
+its own recipe, quantities, acceptance checks and review. Replacing a tool does not replace the contract.
+
+## Operations and trust
+
+Use the current user's local authority. The install step explicitly targets the dedicated WSL2 environment.
+No commands come from incoming profiles. Fixed executable paths and a minimal environment separate solver
+settings from host startup files. A fresh working directory, disabled system operations, bounded time,
+exclusive lease and owned process groups protect the measurement. Failed attempts cannot be overwritten
+by a successful retry. Incomplete files never establish a comparison. A host interruption requires an
+orphan and lease check before a new campaign. Retain small redacted records in source control and keep
+large logs local. Solver licenses and installation remain separate from the app.
+
+**Conformance.** Deterministic policy, typed CLI, explicit trust boundary, read-only selection and a single
+producer for raw elapsed time are the composition contract. Versioned inputs, local rollback, test doubles
+paired with live observations and inspectable timing and rejection reasons make it reviewable. No identity
+service, token spend, training data, telemetry upload, delegation or distributed consistency is required.
+The app has no link-time dependency on CUDA, OpenFOAM or SU2. Hardware or driver changes do not rewrite history.
+
+**Residual risks.** A local file can be fabricated. Treat advice as scoped to its supplied evidence,
+never as permission or a safety certification. Workstation contention, thermal limits and driver variation
+can make a real comparison inconclusive. A threshold does not transform a numerical agreement check into
+validation of a hydrofoil.
+
+| Completed | Remaining | Best next action |
+|---|---|---|
+| Boundary, task model and policy | Execute and verify each slice | Review the shared fixture before parallel implementation |

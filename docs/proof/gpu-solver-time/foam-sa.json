@@ -1,0 +1,40 @@
+{
+  "route": "foam-sa",
+  "status": "diagnostic-only",
+  "iterations": 200,
+  "window": 30,
+  "cl": {
+    "mean": 0.9678112583866266,
+    "halfRange": 0.007562827794699967
+  },
+  "cd": {
+    "mean": 0.018496458392184,
+    "halfRange": 0.0002380108879550015
+  },
+  "residuals": {
+    "Ux_initial": {
+      "mean": 1.3909841065383334e-05,
+      "halfRange": 1.6318891013500005e-06
+    },
+    "Uy_initial": {
+      "mean": 0.00012722609805049,
+      "halfRange": 4.13787753606e-05
+    },
+    "p_initial": {
+      "mean": 2.2547582690623335e-05,
+      "halfRange": 7.390350422300001e-06
+    },
+    "nuTilda_initial": {
+      "mean": 4.650291590692e-06,
+      "halfRange": 9.390502541900001e-07
+    }
+  },
+  "yPlusMinMeanMax": [
+    0.02060983375876,
+    0.7162249191392,
+    2.881964667525
+  ],
+  "wallSeconds": 2.4592173019996153,
+  "peakRssKiB": 107464,
+  "cpuSeconds": 2.208962
+}

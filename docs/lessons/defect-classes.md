@@ -4218,3 +4218,74 @@ Five classes from the T1b, T2b, T3b and T4b reports, the S1 spec grounding, and 
 - **COPY-LINT-ONE-SURFACE - copy shared by two surfaces is linted on one of them.** Sweep lines shared by the Studio console and window were linted only in the window, so the claim word "converged" reached the console unchecked (W2-S S-a). Control: `StudioStudy_EverySweepLine_PassesTheLab01ClaimLint`. Sweep: `StudioSolveConsole.cs:186` breaks the same rule (FR-129).
 - **READ-PATH-DELETES - a read API that tidies deletes.** The study ledger's `ReadAll` removed uncommitted folders, so a `/solve status` from a Desktop test could delete under the real `%LOCALAPPDATA%` runs root (tests leave `FlowRunsRoot` at the product default). Fix: only `Create` tidies. Control: the commit-point check requires "a read lists no study and removes nothing".
 - **RESTORE-KEEPS-MTIME - a red-first restore that keeps the file's old time leaves the build stale.** W2-R2 and W2-S S-b restored mutated files with their original timestamps (`shutil.copy2`); MSBuild's incremental check saw the red binaries as current, so the first green pass reused them and reported red (S-b's first green run showed the red run's 14 failures). Control: the tracks' common rules require restoring with a new time (`copyfile`, or `cp` then `touch`) and a `--no-incremental` green build; W2-M1's `docs/proof/fr082-warm-water/probe-b.sh` does both. Upgrade trigger: a third occurrence makes it a script in `tools/` that every mutation pass uses.
+
+## 2026-12-16 · x64 solver qualification
+
+**GPU-WITNESS · Device intent and actual work can differ.** Sweep both acceleration adapters, including
+the configuration, dispatch and profiler. A generic GPU name missed cuSPARSE CSR and would also admit
+unrelated vector operations. Require positive kernel count and duration for each observed matrix operation,
+and check the real preconditioner options. Controls in `tests/test_solver_time.py` cover wrong, absent and
+empty kernels and the invalid preconditioner cache setting. Unknown kernel families stay unverified.
+
+**GPU-REFERENCE · A baseline is itself a candidate for drift.** Sweep every timed route, including the
+reference. A stable-looking history can move between rounds. Compare each native trial to its frozen warm-up,
+retain failures and reject incomplete coverage. The shifted-drag test and missing-reference test exercise
+this rule. Check the build of the field and force libraries, executable tools and available resources as well
+as the solver. The executable and library mutation test detects a changed runtime behind an unchanged launcher.
+
+**GPU-EVIDENCE-PATH · An OS exception can export a local path.** Sweep failure records as well as successful
+ones. Store the error category and errno for file errors. `test_public_reason_contains_no_filename` supplies
+a private path and checks that the exported reason omits it. Retain full logs only on the machine.
+
+**GPU-DECIMAL-THRESHOLD · Conversion before comparison can move an exact decision boundary.**
+Sweep both the speed ratio and the spread. Binary floating-point seconds rejected 102/85 ms at 1.20×
+and (0.33 − 0.30)/0.30 at 10%. Keep decimal values through the decision. The Core controls
+`SolverTime_ExactThresholds_DoNotRoundAcrossPolicyBoundary` and
+`SolverTime_DecimalSpread_ExactlyTenPercentAdmitted` exercise both equalities.
+
+**GPU-FOREIGN-FAILURE · A failed result from a different host can veto a valid local fallback.**
+Sweep both failed attempts and recorded resource limits. Filter by matching environment and build before
+letting history disqualify a local CPU. The selector tests `SolverTime_ForeignFailure_UsesLocalFallbackOnly`
+and `SolverTime_ForeignCapacity_CannotVetoLocalBudget` pair foreign-host checks with local vetoes.
+
+**GPU-OBSERVER · Measurement can dominate the workload or disappear while it runs.** Full tracing a solver
+consumed gigabytes, and a guest query lost the host power scheme. Sweep both GPU traces and power checks.
+Limit kernel capture to a separate eight-step run. Verify paired device activity on the clean solve.
+Use Windows power readings during long runs, treat a lost connection or source change as invalid and close
+the named capture on interruption. The short-trace, session cleanup, power-change and closed-pipe checks in
+`tests/test_solver_time.py` cover these failure modes.
+
+**GPU-OUTPUT-SCHEMA · An enabled field can be filtered out of a specific writer.** Check the actual CSV
+header as well as the requested fields. SU2 compact restarts omitted primitive y+ even from surface CSV.
+The direct-section tests require noncompact output and the live diagnostic requires finite wall samples.
+
+**GPU-STAGE-VERDICT · A signal has a different meaning in a different phase.** The pre-solve mesh
+screen is necessarily screen-only until a stationary field exists. The launch banner confirms trapping is
+enabled and is not itself a floating-point fault. A campaign-wide correction count can also conceal a
+missing solve offset by a duplicate later. Check the exact startup banner, the pre- and post-solve
+mesh flags in their own phase, and each iteration's three pressure corrections, two velocity components
+and turbulence equation. The root-section tests reject a shifted 2/4 split, failed scalar, false final
+screen and real floating-point error. The live helper's prepare mode verifies the pre-solve distinction.
+
+**GPU-OPTIONS · Nested solver dictionaries have different token contracts.** The outer OpenFOAM
+iteration cap is an integer. The inner PETSc option reader uses `get<string>()` even for numbers.
+Sweep numeric options on both devices in both diagnostic and full mode. The preconditioner parity
+test in `tests/test_solver_time_root.py` requires quoted counts, and the device check observes
+the instantiated solver before any timing.
+
+**GPU-END-WRITE · Two writers can repeat a record at a legitimate stop.** Compare the accepted product
+and experiment logs for the same case. OpenFOAM v2512 wrote both final data rows twice at its explicit
+stop-and-write event. Verify the time sequence and both complete rows, keep the original histories for the
+product harvester, and count iterations from the solver log. The paired terminal write test rejects
+one-sided, altered, misplaced and multiple repeats as well as absent stop or write markers.
+
+**GPU-GRID · A number elsewhere in a log can pass as the requested mesh size.** On 16 December
+the cylinder reader accepted 12,048 quadrilaterals for a 2,048-cell request. Convergence tests
+cannot distinguish a different converged mesh. The same substring check affected both L6 section
+readers. The cylinder OpenFOAM check accepted duplicate cell fields and the GPU diagnostics
+did not independently check the count. The product root reader already compares typed counts.
+Derive the decision from one exact cells field in checkMesh or from one matching pair of SU2
+volume and quadrilateral reports. Apply the same readers to timed cases, warm-ups and diagnostics.
+The wrong-size, duplicate and unrelated-field cases in `tests/test_solver_time.py` and
+`tests/test_solver_time_section.py` failed before the fix. The [archive replay](../proof/gpu-solver-time/replay-grids.py)
+checks every retained size against its log and matches each trace mesh to its warm-up. Controlled.

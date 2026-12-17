@@ -7,6 +7,7 @@ owner: "@cfd-owner-20260923"
 phase: architecture
 tags: [privacy, application, local-files]
 links:
+  - {to: design-solver-time, rel: documents}
   - {to: architecture-application, rel: documents}
   - {to: design-application-foundation, rel: documents}
   - {to: design-application-contracts, rel: documents}
@@ -74,14 +75,16 @@ retains that distinction.
 | [design-application-foundation](../design/application-foundation.md) | Accepted history · N | Local facts might imply authenticated personal attribution | Mitigate: no authenticated-author claim; operation identity only | CLI/UI copy and schema omit fabricated actor |
 | [design-application-foundation](../design/application-foundation.md) | Recovery/history · U | User unaware incomplete source is retained | Mitigate: explicit recovery offer, retained-history disclosure | Reopen invalid draft labels accepted versus recovery |
 | [design-application-foundation](../design/application-foundation.md) | Local documents · N-compliance | Retention/access depends on local device policy | Transfer: OS-user filesystem ACL; explicit residual shared-device access | No egress or credential use; no application-encryption claim |
+| [design-local-optimization](../design/local-optimization.md) | `OptimizationExperiment` & `OptimizationTelemetry` | PII / hostname / local path leakage into project file or CLI output | Mitigate: purely numeric/geometric identifiers (`UUID`, `SurfaceHash`, `FoilDSL`), zero user/host/path fields, verified by `PROOF-PII`. |
 | [design-m12b-points](../design/m12b-points.md) | gesture and apply events (local ring) | D: disclosure through logs | mitigate | no ids, names or positions | in-memory ring of 256; gone at exit |
 | [design-m12b2-3d-elevations](../design/m12b2-3d-elevations.md) | view and gesture events (local ring) | D: disclosure through logs | mitigate | no ids, names or positions | in-memory ring of 256; gone at exit |
 | [design-m12c-section-editor](../design/m12c-section-editor.md) | section events (local ring) | D: disclosure through logs | mitigate | no profile names, ids or positions | in-memory ring of 256; gone at exit |
 | [design-planform-point-verbs](../design/planform-point-verbs.md) | point-verb events (local ring) | D: disclosure through logs | mitigate | no ids, names or positions | in-memory ring of 256; gone at exit |
 | [design-rounded-wing-tips](../design/rounded-wing-tips.md) | Local tip-edit telemetry events (`tip.edit`, `export.tipcap`) | **D:** Disclosure of foil/user names or paths through logs | **mitigate** | Local 256-event in-memory ring carries only event name, `kind`/`tipKind`, `code`, `splits`, `durationMs` — zero foil names, paths, or vertex IDs | In-memory ring cleared on exit; zero network transmission |
 | [design-rounded-wing-tips](../design/rounded-wing-tips.md) | `.foil` / `.cfdw.json` geometry source | **L / I / U / N:** No new personal data introduced beyond existing local geometry files | **transfer** | Governed identically by `docs/security/privacy-review.md` (local OS-user ACL, user-controlled file deletion, zero egress) | Local file under user control |
+| [design-solver-time](../design/solver-time.md) | Device profile and timings | Linkability by hardware combination, disclosure of identity in logs | minimize | Model and version only, no hostname, serial, account, paths or design bytes. No upload by the CLI. | Local files under operator control. Only the redacted proof is published. |
 
-<!-- rolled up from 9 artifact(s) by docs-graph.py rollup on 2026-11-27 -->
+<!-- rolled up from 11 artifact(s) by docs-graph.py rollup on 2026-12-16 -->
 
 
 ## Rights, telemetry and transfers

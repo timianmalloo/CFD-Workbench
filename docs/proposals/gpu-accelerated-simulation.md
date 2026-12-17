@@ -1,6 +1,6 @@
 ---
 id: proposal-gpu-accelerated-simulation
-title: "Proposal: using the NVIDIA GPU for simulation speed, offload and parallelism"
+title: "When to use SU2 or OpenFOAM, and whether GPU offload saves time"
 type: doc
 status: proposed
 owner: "@timianmalloo"
@@ -15,24 +15,137 @@ links:
   - { to: proof-desktop-native-crash, rel: relates-to }
   - { to: proposal-solve-sweeps-and-optimization, rel: relates-to }
   - { to: coordination-cli-solver-e2e, rel: relates-to }
+  - { to: kb-hw-simulation-openfoam-su2-interop, rel: relates-to }
 review-by: "2027-06-15"
 summary: >-
-  Exploratory proposal (not an accepted specification) on what the NVIDIA GPU in the target laptops could do for
-  simulation. The repo has one measurement: the GPU pressure solve lost to CPU GAMG at 14,336 cells, with a weak
-  preconditioner. Nothing measures where a 4.8 M-cell wing run spends its time. The benefit depends on the device: on the
-  ARM64 RTX Spark N1X the CPU and GPU share one memory bus, so a memory-bound solver gains little; on an x64 laptop with
-  a discrete GPU it may gain more. Recommends measuring first: profile one wing run, then re-run the GPU pressure arm at
-  the real size with a multigrid preconditioner. Wire the arm only if it saves 20 % or more of a whole run and passes
-  the same convergence labels. A fully GPU-resident solver is the later, larger option. GPU for the fast tier,
-  lattice-Boltzmann and meshing is not recommended now. Nothing here is built.
+  Choose the physics and acceptance test first. Compare full elapsed time for interchangeable routes on the
+  current device. Use separate budgets for isolated wing optimization, assembly checks and free-surface validation.
 ---
 
-# Proposal: using the NVIDIA GPU for simulation speed, offload and parallelism
+# When to use SU2 or OpenFOAM, and whether GPU offload saves time
 
-> **Exploratory, not an accepted specification.** This compares ways to use the GPU and recommends a first step.
-> Nothing here is built, run or binding until it goes through `/specify`. No GPU was used to write it.
+> **Proposal, revised 16 December 2026.** See the [selection specification](../specs/solver-time.md)
+> for the separate qualification workflow. ADR-0014 still governs Studio. The original exploration below
+> records hypotheses from before the x64 campaign. The current machine must be probed even on ARM64.
 
-## In short
+## Measured answer on the x64 laptop
+
+**Verified, 16 December 2026.** Intel Core Ultra 9 275HX, RTX 5090 Laptop GPU, driver 591.91,
+WSL2, OpenFOAM ESI v2512 build _bd2b6720-20260127, PETSc 3.26.0 and SU2 8.6.0.
+One host compute thread, steady incompressible laminar cylinder at Re ≈10.007. Seconds below are
+medians of five interleaved runs, each with fresh inputs, after a separate warm-up. They include
+staging, mesh, solver startup, solve, output and acceptance. Installation and the GPU traces are separate.
+
+| Cells | SU2 CPU | SU2 CUDA | OpenFOAM native CPU | OpenFOAM PETSc CPU | OpenFOAM PETSc CUDA | Fastest accepted |
+|---:|---:|---:|---:|---:|---:|---|
+| 2,048 | **0.407** | 1.412 | 0.587 | 1.204 | 5.404 | SU2 CPU |
+| 8,192 | 7.816 | 8.090 | **4.141** | 6.746 | 25.341 | OpenFOAM native CPU |
+| 32,768 | 295.625 | 107.416 | **53.784** | 108.940 | 177.159 | OpenFOAM native CPU |
+
+At 32,768 cells CUDA made this SU2 calculation 2.75× faster than SU2 CPU. OpenFOAM's native CPU
+route still finished in about half the SU2 CUDA time. At 8,192 the SU2 CPU and GPU ranges overlap.
+There is no defensible within-SU2 win there. For the PETSc pressure comparison, GPU offload lost at
+all three sizes. Counts of cells and solver iterations alone could not have made these decisions.
+
+**When to use these results.** If a task requires SU2 direct physics, compare the compatible SU2 routes.
+If either solver can meet the same acceptance contract, compare the full eligible set. Only apply the
+numbers above to the tested family and configuration. The solver changed between 2,048 and 8,192 cells,
+but the exact crossover is unknown. A 16-rank turbulent wing needs a separate comparison.
+See [the measurements and limitations](../proof/gpu-solver-time/receipt.md) and
+[local replay instructions](../proof/gpu-solver-time/setup.md).
+
+### Workbench root-section result
+
+**Verified with product acceptance checks.** On the same Intel Core Ultra 9 275HX and RTX 5090 Laptop
+GPU (driver 591.91), the 75,078-cell, one-rank root section at 3° and 7 m/s in 15 °C salt water produced
+the following medians across five fresh runs per route. The section uses OpenFOAM v2512
+_bd2b6720-20260127. Here the two PETSc arms use smoothed aggregation multigrid, unlike the cylinder.
+
+| Native CPU GAMG | PETSc CG + GAMG CPU | PETSc CG + GAMG CUDA |
+|---:|---:|---:|
+| **346.114 s** | 636.800 s | 531.646 s |
+
+For this task, **retain native OpenFOAM**. CUDA improved the PETSc median by 16.5% but took 53.6%
+longer than native. Both alternatives agreed with the native lift and drag within the declared numerical
+bands. This is a single section and one mesh. There is no comparable SU2 timing for this production
+section, and the full 3D wing remains unmeasured here. [Section evidence](../proof/gpu-solver-time/receipt.md)
+
+To require SU2 output on a qualified direct case, pass `--solver su2`. For a required OpenFOAM
+result pass `--solver openfoam`. Omitting the flag keeps both in the comparison. The requirement
+never turns an incompatible solver into a valid one.
+
+## Which job needs doing?
+
+The shortest route is the one that delivers an **accepted answer** soonest. Equivalent solvers can compete
+within a row. A fast isolated wing result cannot answer a question about a mast junction or ventilation.
+
+| Job | Candidate and required evidence | What counts toward elapsed time |
+|---|---|---|
+| Steady submerged section or calibration case | Compare SU2 incompressible and OpenFOAM only at matched geometry, boundary data, Reynolds number, turbulence, transition, force reference and numerical gates. | Deck, mesh, checks, process startup, iterations to convergence, output, parsing and acceptance. |
+| Many design variables on an isolated wing | Consider SU2 with FFD and discrete adjoints after validating derivatives for every active objective and constraint. Keep the existing primal sweep as a comparator where it answers the same question. | Include all operating points, lift trim, restarts, linearizations, adjoints, mesh deformation, failed steps and CAD reconstruction. |
+| Peak carving load with deformation | A separate coupled static fluid–structure study needs structural properties, load transfer, consistent supports and converged interface residuals. | Count both solvers at each coupling step and the deformed-geometry recheck. |
+| Submerged assembly, interference and trim | OpenFOAM is the candidate for a remeshed assembly. Verify wall resolution, junctions and moments with the same origin, axes and reference area as the isolated wing. | Count CAD assembly, mesh retries, the full sweep, extraction and uncertainty checks. |
+| Mast ventilation near the surface | A separate transient air/water calculation with OpenFOAM interIsoFoam needs a validated free-surface setup. | Count the physical time to develop the flow and a converged observation window, including interface output. |
+
+**Break-even for a campaign (inferred model).** For a fixed acceptance target, let F be one-time setup and
+qualification seconds and t the measured seconds per *accepted* design, including work on rejected proposals.
+For sequential designs the time is F + N × t. If SU2 costs more to prepare but saves time per design, it
+wins when N exceeds (F_SU2 − F_Foam) / (t_Foam − t_SU2). A zero or negative saving cannot repay extra setup.
+With parallel points, measure the actual batch wall and contention. For a two-stage campaign add CAD transfer
+and the final assembly and surface checks to both alternatives that require them. Compare at the same target
+quality and count the number of iterations each optimizer actually needed. An adjoint pays per independent
+response and operating point. Its cost advantage over perturbing many variables can vanish with many constraints.
+
+**Device rule for the new qualification path.** Keep the full-time distributions. Identify the fastest observed
+median separately from the recommendation. Require stable separated measurements, numerical agreement and
+observed hardware execution. The GPU must clear 1.20× against native CPU and the fastest applicable CPU.
+That is a 16⅔% time saving. The original 20% saving below would require 1.25×. The new policy follows
+[Rulings 218 and 219](../notes/rulings.md) on timing, without claiming the historical F1 case has passed.
+The old ARM receipt describes an earlier setup. [The current Surface handoff](../coordination/second-machine-gpu.md)
+requires a CPU path even when no NVIDIA device exists. A CPU preference is not evidence of a measured crossover.
+
+### A two-stage hydrofoil workflow
+
+1. **Design the clean wing.** Use half-span symmetry only for symmetric geometry, forcing and deformation.
+   Derive the NURBS approximation from `Placement.Surface`. Compare pyHyp or a transfinite Gmsh O-grid on
+   repeatability, wake resolution and positive cells. Target wall y+ near 0.5 and measure the distribution after
+   each change. Record the water properties, chord, reference area, lift targets and weights. For the proposed
+   cruising and pumping envelope, trim incidence to each specified CL within 0.25–0.65 before maximizing the
+   weighted sum of CL/CD. A fixed incidence sweep does not enforce a lift target.
+2. **Constrain the design.** Use an FFD box that preserves the mount and geometric continuity. Check root and
+   mid-span spar clearance after skin and manufacturing allowances. Thickness alone cannot establish stiffness.
+   At 22 kn (11.318 m/s), set q = ½ρU² and σ = (p_ref,abs − p_vap(T))/q. Use the same local hydrostatic reference
+   in Cp and σ, with a common elevation convention. Check −Cp_min < 0.85σ at the specified load and depth,
+   record the worst location and uncertainty, and recheck the true minimum after any smooth optimization surrogate.
+   This pressure screen cannot certify absence of cavitation. Check tip washout under carving loads separately,
+   using the full span when loads break symmetry.
+3. **Verify what the optimizer differentiates.** The [SU2 v8.6.0 solver factory](https://github.com/su2code/SU2/blob/7048fd35f56d4bf52e586429d6746a36a10255f8/SU2_CFD/src/solvers/CSolverFactory.cpp#L102-L176)
+   creates a transition solver for direct INC_RANS. Its discrete-adjoint INC_RANS branch omits it.
+   The [configuration checks](https://github.com/su2code/SU2/blob/7048fd35f56d4bf52e586429d6746a36a10255f8/Common/src/CConfig.cpp#L3712-L3734)
+   also exclude CUDA in AD. **Do not advertise SST + LM discrete gradients.** FADO can coordinate tools but cannot
+   restore missing derivatives. With transition required, use direct [LM](https://su2code.github.io/docs_v7/Setup-Guide-Transition/)
+   evaluations and verified finite differences or a derivative-free search. A cheaper fully turbulent SST adjoint
+   is a separate, explicitly approved screening model. Compare objective and constraint directional derivatives
+   against central differences over decreasing steps, including trim and mesh effects, before using gradients.
+4. **Return a candidate to CAD.** Transfer a versioned geometry hash, dimensions, axes, mount interfaces,
+   operating points, deformation state and constraints. Map FFD changes back to editable parameters, regenerate
+   the model and check closest-point deviation including tip and root (≤10 µm under
+   [ADR-0013](../adr/0013-cad-export-kernel.md)). Reject gaps or failed thickness checks. Re-evaluate the
+   regenerated surface before attaching the saddle, mast foot and stabilizer.
+5. **Validate the assembly.** Test cfMesh or snappyHexMesh with independent mesh gates. Earlier failures are
+   documented in [ADR-0014](../adr/0014-openfoam-wsl2-windows-nvidia.md). Compare assembled and component drag at
+   matched lift, and moments about a fixed reference. Follow submerged simpleFoam sweeps with selected full-span
+   [interIsoFoam](https://www.openfoam.com/documentation/user-guide/a-reference/a.1-standard-solvers) runs at
+   h/c = 1 and 2, documenting the depth datum and chord. Use a zero-yaw control and 3° and 5° sideslip, both signs
+   where symmetry cannot be shown. Record Froude number, hydrostatics, wave reflection, interface Courant number,
+   time-step and grid refinement, connected air paths from surface to wing and duration of lift loss. Ventilation
+   involves entrained air. Vapor formation requires a different physical model. These studies need independent
+   validation before any mold decision.
+
+**Scope.** These are proposed engineering stages and suggested operating points. The installed binaries,
+an optimizer wrapper, or a cylinder benchmark alone establish none of the wing, structural or two-phase results.
+
+## Original GPU exploration (historical hypotheses)
 
 - **The question.** The target laptops have high-end NVIDIA GPUs. A 3D wing run uses 16 CPU cores for 1.5 to 2.5 hours
   and the GPU does nothing. Can the GPU make runs faster, free the CPU, or run more cases at once?
@@ -463,5 +576,6 @@ Phase 0 (the profile in section 2) runs first, on one A0 case, and costs one win
 
 ## Handoff
 
-`/specify` once the user answers question 1 in section 8. Phase 0 and Phase 1 are measurements and can run before
-`/specify` if the Owner rules machine time for them.
+The [qualification specification](../specs/solver-time.md) separates local route selection from production admission.
+Repeat qualification after changing platform, solver build, numerical recipe or workload. Treat a 3D crossover as
+unknown until a matched 3D campaign measures it.

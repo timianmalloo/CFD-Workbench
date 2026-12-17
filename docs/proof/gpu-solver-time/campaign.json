@@ -1,0 +1,733 @@
+{
+  "schema": "cfdw.solver-time/1",
+  "machine": {
+    "schema": "cfdw.machine/1",
+    "arch": "x64",
+    "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+    "threads": 24,
+    "ramMiB": 17981,
+    "freeRamMiB": 17038,
+    "power": "ac-381b4222-f694-41f0-9685-ff5bb260df2e",
+    "gpu": {
+      "name": "NVIDIA GeForce RTX 5090 Laptop GPU",
+      "driver": "591.91",
+      "compute": "12.0",
+      "vramMiB": 24463,
+      "freeVramMiB": 24113
+    },
+    "builds": {
+      "su2-cpu": "6197016ef1aba09a0502d51af7fdea059337806d2bb23a9adc88a228f80d8bcb",
+      "su2-gpu": "171bf2a8c6134b69f3803f25b99fed05fb0e2fd2c085775a240073c309b5a640",
+      "foam-cpu": "177f040302ebd858d7b6bbaff3204476f3232875fe69299136e24fa2af71d1e8",
+      "foam-petsc-cpu": "9ea03ad768113d2c8132fc7864a99aa75eb4d6bf03f1d1d081a6fab0b4eea3a0",
+      "foam-gpu": "5a44f1c4f9807c5bde865356adc7909220890bc6a69161f3e06bd878182914d9"
+    }
+  },
+  "series": [
+    {
+      "task": "cylinder",
+      "recipe": "re10-v1",
+      "cells": 2048,
+      "threads": 1,
+      "route": "foam-cpu",
+      "ramMiB": 2048,
+      "vramMiB": 0,
+      "attempts": [
+        {
+          "round": 0,
+          "wallMs": 572.813386,
+          "status": "pass",
+          "witness": "native"
+        },
+        {
+          "round": 1,
+          "wallMs": 584.353515,
+          "status": "pass",
+          "witness": "native"
+        },
+        {
+          "round": 2,
+          "wallMs": 583.928326,
+          "status": "pass",
+          "witness": "native"
+        },
+        {
+          "round": 3,
+          "wallMs": 589.324613,
+          "status": "pass",
+          "witness": "native"
+        },
+        {
+          "round": 4,
+          "wallMs": 594.743811,
+          "status": "pass",
+          "witness": "native"
+        },
+        {
+          "round": 5,
+          "wallMs": 586.588166,
+          "status": "pass",
+          "witness": "native"
+        }
+      ]
+    },
+    {
+      "task": "cylinder",
+      "recipe": "re10-v1",
+      "cells": 2048,
+      "threads": 1,
+      "route": "foam-petsc-cpu",
+      "ramMiB": 2048,
+      "vramMiB": 0,
+      "attempts": [
+        {
+          "round": 0,
+          "wallMs": 1214.994597,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        },
+        {
+          "round": 1,
+          "wallMs": 1180.978361,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        },
+        {
+          "round": 2,
+          "wallMs": 1246.094281,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        },
+        {
+          "round": 3,
+          "wallMs": 1222.13022,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        },
+        {
+          "round": 4,
+          "wallMs": 1203.556407,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        },
+        {
+          "round": 5,
+          "wallMs": 1185.450007,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        }
+      ]
+    },
+    {
+      "task": "cylinder",
+      "recipe": "re10-v1",
+      "cells": 2048,
+      "threads": 1,
+      "route": "foam-gpu",
+      "ramMiB": 2048,
+      "vramMiB": 2048,
+      "attempts": [
+        {
+          "round": 0,
+          "wallMs": 5428.610794,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        },
+        {
+          "round": 1,
+          "wallMs": 5404.071178,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        },
+        {
+          "round": 2,
+          "wallMs": 5435.607408,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        },
+        {
+          "round": 3,
+          "wallMs": 5407.014866,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        },
+        {
+          "round": 4,
+          "wallMs": 5386.545812,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        },
+        {
+          "round": 5,
+          "wallMs": 5372.291206,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        }
+      ]
+    },
+    {
+      "task": "cylinder",
+      "recipe": "re10-v1",
+      "cells": 2048,
+      "threads": 1,
+      "route": "su2-cpu",
+      "ramMiB": 2048,
+      "vramMiB": 0,
+      "attempts": [
+        {
+          "round": 0,
+          "wallMs": 407.962124,
+          "status": "pass",
+          "witness": "su2-cpu"
+        },
+        {
+          "round": 1,
+          "wallMs": 406.142151,
+          "status": "pass",
+          "witness": "su2-cpu"
+        },
+        {
+          "round": 2,
+          "wallMs": 407.700655,
+          "status": "pass",
+          "witness": "su2-cpu"
+        },
+        {
+          "round": 3,
+          "wallMs": 406.536721,
+          "status": "pass",
+          "witness": "su2-cpu"
+        },
+        {
+          "round": 4,
+          "wallMs": 409.897582,
+          "status": "pass",
+          "witness": "su2-cpu"
+        },
+        {
+          "round": 5,
+          "wallMs": 403.975749,
+          "status": "pass",
+          "witness": "su2-cpu"
+        }
+      ]
+    },
+    {
+      "task": "cylinder",
+      "recipe": "re10-v1",
+      "cells": 2048,
+      "threads": 1,
+      "route": "su2-gpu",
+      "ramMiB": 2048,
+      "vramMiB": 2048,
+      "attempts": [
+        {
+          "round": 0,
+          "wallMs": 1367.039127,
+          "status": "pass",
+          "witness": "su2-cuda"
+        },
+        {
+          "round": 1,
+          "wallMs": 1418.30521,
+          "status": "pass",
+          "witness": "su2-cuda"
+        },
+        {
+          "round": 2,
+          "wallMs": 1408.765562,
+          "status": "pass",
+          "witness": "su2-cuda"
+        },
+        {
+          "round": 3,
+          "wallMs": 1412.063283,
+          "status": "pass",
+          "witness": "su2-cuda"
+        },
+        {
+          "round": 4,
+          "wallMs": 1400.625819,
+          "status": "pass",
+          "witness": "su2-cuda"
+        },
+        {
+          "round": 5,
+          "wallMs": 1418.010452,
+          "status": "pass",
+          "witness": "su2-cuda"
+        }
+      ]
+    },
+    {
+      "task": "cylinder",
+      "recipe": "re10-v1",
+      "cells": 8192,
+      "threads": 1,
+      "route": "foam-cpu",
+      "ramMiB": 2048,
+      "vramMiB": 0,
+      "attempts": [
+        {
+          "round": 0,
+          "wallMs": 4123.132187,
+          "status": "pass",
+          "witness": "native"
+        },
+        {
+          "round": 1,
+          "wallMs": 4146.177551,
+          "status": "pass",
+          "witness": "native"
+        },
+        {
+          "round": 2,
+          "wallMs": 4148.563147,
+          "status": "pass",
+          "witness": "native"
+        },
+        {
+          "round": 3,
+          "wallMs": 4093.839645,
+          "status": "pass",
+          "witness": "native"
+        },
+        {
+          "round": 4,
+          "wallMs": 4141.25941,
+          "status": "pass",
+          "witness": "native"
+        },
+        {
+          "round": 5,
+          "wallMs": 4131.491047,
+          "status": "pass",
+          "witness": "native"
+        }
+      ]
+    },
+    {
+      "task": "cylinder",
+      "recipe": "re10-v1",
+      "cells": 8192,
+      "threads": 1,
+      "route": "foam-petsc-cpu",
+      "ramMiB": 2048,
+      "vramMiB": 0,
+      "attempts": [
+        {
+          "round": 0,
+          "wallMs": 6779.924798,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        },
+        {
+          "round": 1,
+          "wallMs": 6727.341954,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        },
+        {
+          "round": 2,
+          "wallMs": 6766.683067,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        },
+        {
+          "round": 3,
+          "wallMs": 6746.015514,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        },
+        {
+          "round": 4,
+          "wallMs": 6740.928306,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        },
+        {
+          "round": 5,
+          "wallMs": 6748.662216,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        }
+      ]
+    },
+    {
+      "task": "cylinder",
+      "recipe": "re10-v1",
+      "cells": 8192,
+      "threads": 1,
+      "route": "foam-gpu",
+      "ramMiB": 2048,
+      "vramMiB": 2048,
+      "attempts": [
+        {
+          "round": 0,
+          "wallMs": 25435.202172,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        },
+        {
+          "round": 1,
+          "wallMs": 25283.5087,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        },
+        {
+          "round": 2,
+          "wallMs": 25327.829902,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        },
+        {
+          "round": 3,
+          "wallMs": 25340.778347,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        },
+        {
+          "round": 4,
+          "wallMs": 25406.465277,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        },
+        {
+          "round": 5,
+          "wallMs": 25359.834626,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        }
+      ]
+    },
+    {
+      "task": "cylinder",
+      "recipe": "re10-v1",
+      "cells": 8192,
+      "threads": 1,
+      "route": "su2-cpu",
+      "ramMiB": 2048,
+      "vramMiB": 0,
+      "attempts": [
+        {
+          "round": 0,
+          "wallMs": 7825.452598,
+          "status": "pass",
+          "witness": "su2-cpu"
+        },
+        {
+          "round": 1,
+          "wallMs": 7755.618408,
+          "status": "pass",
+          "witness": "su2-cpu"
+        },
+        {
+          "round": 2,
+          "wallMs": 8334.868068,
+          "status": "pass",
+          "witness": "su2-cpu"
+        },
+        {
+          "round": 3,
+          "wallMs": 7816.358217,
+          "status": "pass",
+          "witness": "su2-cpu"
+        },
+        {
+          "round": 4,
+          "wallMs": 7820.215691,
+          "status": "pass",
+          "witness": "su2-cpu"
+        },
+        {
+          "round": 5,
+          "wallMs": 7755.582631,
+          "status": "pass",
+          "witness": "su2-cpu"
+        }
+      ]
+    },
+    {
+      "task": "cylinder",
+      "recipe": "re10-v1",
+      "cells": 8192,
+      "threads": 1,
+      "route": "su2-gpu",
+      "ramMiB": 2048,
+      "vramMiB": 2048,
+      "attempts": [
+        {
+          "round": 0,
+          "wallMs": 8203.777304,
+          "status": "pass",
+          "witness": "su2-cuda"
+        },
+        {
+          "round": 1,
+          "wallMs": 8049.492408,
+          "status": "pass",
+          "witness": "su2-cuda"
+        },
+        {
+          "round": 2,
+          "wallMs": 8090.131079,
+          "status": "pass",
+          "witness": "su2-cuda"
+        },
+        {
+          "round": 3,
+          "wallMs": 8104.025753,
+          "status": "pass",
+          "witness": "su2-cuda"
+        },
+        {
+          "round": 4,
+          "wallMs": 8039.811931,
+          "status": "pass",
+          "witness": "su2-cuda"
+        },
+        {
+          "round": 5,
+          "wallMs": 8155.028591,
+          "status": "pass",
+          "witness": "su2-cuda"
+        }
+      ]
+    },
+    {
+      "task": "cylinder",
+      "recipe": "re10-v1",
+      "cells": 32768,
+      "threads": 1,
+      "route": "foam-cpu",
+      "ramMiB": 2048,
+      "vramMiB": 0,
+      "attempts": [
+        {
+          "round": 0,
+          "wallMs": 54179.901899,
+          "status": "pass",
+          "witness": "native"
+        },
+        {
+          "round": 1,
+          "wallMs": 53594.721706,
+          "status": "pass",
+          "witness": "native"
+        },
+        {
+          "round": 2,
+          "wallMs": 53912.613108,
+          "status": "pass",
+          "witness": "native"
+        },
+        {
+          "round": 3,
+          "wallMs": 53784.178015,
+          "status": "pass",
+          "witness": "native"
+        },
+        {
+          "round": 4,
+          "wallMs": 53852.354041,
+          "status": "pass",
+          "witness": "native"
+        },
+        {
+          "round": 5,
+          "wallMs": 53228.805893,
+          "status": "pass",
+          "witness": "native"
+        }
+      ]
+    },
+    {
+      "task": "cylinder",
+      "recipe": "re10-v1",
+      "cells": 32768,
+      "threads": 1,
+      "route": "foam-petsc-cpu",
+      "ramMiB": 2048,
+      "vramMiB": 0,
+      "attempts": [
+        {
+          "round": 0,
+          "wallMs": 110498.489898,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        },
+        {
+          "round": 1,
+          "wallMs": 108682.996826,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        },
+        {
+          "round": 2,
+          "wallMs": 109198.429177,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        },
+        {
+          "round": 3,
+          "wallMs": 108940.224312,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        },
+        {
+          "round": 4,
+          "wallMs": 109759.021512,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        },
+        {
+          "round": 5,
+          "wallMs": 108901.346945,
+          "status": "pass",
+          "witness": "petsc-cpu"
+        }
+      ]
+    },
+    {
+      "task": "cylinder",
+      "recipe": "re10-v1",
+      "cells": 32768,
+      "threads": 1,
+      "route": "foam-gpu",
+      "ramMiB": 2048,
+      "vramMiB": 2048,
+      "attempts": [
+        {
+          "round": 0,
+          "wallMs": 175996.856176,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        },
+        {
+          "round": 1,
+          "wallMs": 173689.874265,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        },
+        {
+          "round": 2,
+          "wallMs": 176357.133387,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        },
+        {
+          "round": 3,
+          "wallMs": 177159.055264,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        },
+        {
+          "round": 4,
+          "wallMs": 177961.07978,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        },
+        {
+          "round": 5,
+          "wallMs": 179334.51005,
+          "status": "pass",
+          "witness": "petsc-cuda"
+        }
+      ]
+    },
+    {
+      "task": "cylinder",
+      "recipe": "re10-v1",
+      "cells": 32768,
+      "threads": 1,
+      "route": "su2-cpu",
+      "ramMiB": 2048,
+      "vramMiB": 0,
+      "attempts": [
+        {
+          "round": 0,
+          "wallMs": 292654.698065,
+          "status": "pass",
+          "witness": "su2-cpu"
+        },
+        {
+          "round": 1,
+          "wallMs": 297294.455682,
+          "status": "pass",
+          "witness": "su2-cpu"
+        },
+        {
+          "round": 2,
+          "wallMs": 313609.573084,
+          "status": "pass",
+          "witness": "su2-cpu"
+        },
+        {
+          "round": 3,
+          "wallMs": 295625.444367,
+          "status": "pass",
+          "witness": "su2-cpu"
+        },
+        {
+          "round": 4,
+          "wallMs": 295391.363718,
+          "status": "pass",
+          "witness": "su2-cpu"
+        },
+        {
+          "round": 5,
+          "wallMs": 293803.326993,
+          "status": "pass",
+          "witness": "su2-cpu"
+        }
+      ]
+    },
+    {
+      "task": "cylinder",
+      "recipe": "re10-v1",
+      "cells": 32768,
+      "threads": 1,
+      "route": "su2-gpu",
+      "ramMiB": 2048,
+      "vramMiB": 2048,
+      "attempts": [
+        {
+          "round": 0,
+          "wallMs": 107012.150328,
+          "status": "pass",
+          "witness": "su2-cuda"
+        },
+        {
+          "round": 1,
+          "wallMs": 107391.078732,
+          "status": "pass",
+          "witness": "su2-cuda"
+        },
+        {
+          "round": 2,
+          "wallMs": 107592.423738,
+          "status": "pass",
+          "witness": "su2-cuda"
+        },
+        {
+          "round": 3,
+          "wallMs": 107370.210902,
+          "status": "pass",
+          "witness": "su2-cuda"
+        },
+        {
+          "round": 4,
+          "wallMs": 107415.561734,
+          "status": "pass",
+          "witness": "su2-cuda"
+        },
+        {
+          "round": 5,
+          "wallMs": 107478.821952,
+          "status": "pass",
+          "witness": "su2-cuda"
+        }
+      ]
+    }
+  ]
+}

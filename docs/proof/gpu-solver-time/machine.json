@@ -1,0 +1,23 @@
+{
+  "schema": "cfdw.machine/1",
+  "arch": "x64",
+  "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+  "threads": 24,
+  "ramMiB": 17981,
+  "freeRamMiB": 17038,
+  "power": "ac-381b4222-f694-41f0-9685-ff5bb260df2e",
+  "gpu": {
+    "name": "NVIDIA GeForce RTX 5090 Laptop GPU",
+    "driver": "591.91",
+    "compute": "12.0",
+    "vramMiB": 24463,
+    "freeVramMiB": 24113
+  },
+  "builds": {
+    "su2-cpu": "6197016ef1aba09a0502d51af7fdea059337806d2bb23a9adc88a228f80d8bcb",
+    "su2-gpu": "171bf2a8c6134b69f3803f25b99fed05fb0e2fd2c085775a240073c309b5a640",
+    "foam-cpu": "177f040302ebd858d7b6bbaff3204476f3232875fe69299136e24fa2af71d1e8",
+    "foam-petsc-cpu": "9ea03ad768113d2c8132fc7864a99aa75eb4d6bf03f1d1d081a6fab0b4eea3a0",
+    "foam-gpu": "5a44f1c4f9807c5bde865356adc7909220890bc6a69161f3e06bd878182914d9"
+  }
+}

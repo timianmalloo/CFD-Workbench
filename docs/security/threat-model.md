@@ -7,6 +7,7 @@ owner: "@cfd-owner-20260923"
 phase: architecture
 tags: [security, application, files]
 links:
+  - {to: design-solver-time, rel: documents}
   - {to: architecture-application, rel: documents}
   - {to: design-application-foundation, rel: documents}
   - {to: design-application-contracts, rel: documents}
@@ -82,6 +83,9 @@ overwrite capability or telemetry-minimization implementation is accepted throug
 | [design-application-foundation](../design/application-foundation.md) | Save → filesystem | T/E: symlink/path escape, external replacement | No-follow path/parent validation and scoped handle policy; link ancestor/race tests |
 | [design-application-foundation](../design/application-foundation.md) | Command → Apply | S/T/R: stale/forged/duplicate write | Opaque certificate binding, operation IDs and append-only facts; mismatch fixtures |
 | [design-application-foundation](../design/application-foundation.md) | Local metadata logs | I/R: source/name leakage or missing outcome | Local metadata-only events, no source/path/name; capture and scan event corpus |
+| [design-local-optimization](../design/local-optimization.md) | `.cfdw.json` `optimizations[]` deserialization | Tampering / DoS via oversized lines or unbounded evaluations | Mitigate: `NativeProject.Read` 32 MB / 4,096 B/line cap; `OptimizationRecords.Check` enforces `MaxEvaluations <= 120`, finite bounds, UUID v4, BLAKE3 `DefinitionHash`, `<= 1,024 B` Base64 chunks. |
+| [design-local-optimization](../design/local-optimization.md) | Candidate CAD handoff | Forged candidate FoilDSL bypassing `Geometry.Assess` | Mitigate: `HandoffOptimizationCandidate` re-parses bytes, checks `SurfaceHash == candidate.SurfaceHash`, enforces `GeometryStatus.Certified` and `TipChord.Meets`. |
+| [design-local-optimization](../design/local-optimization.md) | Copy / provenance outputs | `LAB-01` forbidden claims (`"optimized"`, `"best"`, `"recommended"`, `"certified"`, `"cavitation-free"`) | Mitigate: `OptimizationCopy` & UI labels linted against `LAB-01` word list in `T-OPT-09`. |
 | [design-m12b-points](../design/m12b-points.md) | FoilDSL file (user-writable) → parser | T: crafted `tangents` block (unknown kind, row on a missing id, very many rows) | mitigate | closed kind set; id must be an interior Anchor; existing token and count limits (`FoilSource.cs`:942, :954, :1165) | `Parse_TangentRowOnControlPoint_DslLock`, `Parse_Foil41RoundTrip_RandomRowsStable` |
 | [design-m12b-points](../design/m12b-points.md) | FoilDSL file → parser | D: 16-point rails make certification slow | mitigate | 1 s proof budget; Not assessed, never a hang | `Assess_SixteenPointThreeAnchors_WorkCountBounded` |
 | [design-m12b-points](../design/m12b-points.md) | Native envelope (user-writable) → reopen | T: forged `curve`, `rule` or `rail` value | mitigate | closed per-rail sets in `EditReference`; `DOC-REFERENCE` | `Reopen_CurveOnGestureReceipt_DocReference`, `Reopen_ForgedRuleValue_DocReference` |
@@ -119,8 +123,11 @@ overwrite capability or telemetry-minimization implementation is accepted throug
 | [design-rounded-wing-tips](../design/rounded-wing-tips.md) | Local telemetry ring | **I:** Tip CV coordinates or user foil names leak into telemetry events | **mitigate** | Events emit only `kind`, `rail?`, `outcome`, `code`, `splits`, `durationMs` — zero names, paths, positions, or vertex IDs | `Telemetry_TipEdits_NoNamesPathsOrIds` |
 | [design-rounded-wing-tips](../design/rounded-wing-tips.md) | Authored history | **R:** Single local desktop user without authentication | **accept** | Offline single-user tool; append-only `EditReceipt` records operation ID, kind, and rail; residual: local file editable by same OS user | — |
 | [design-rounded-wing-tips](../design/rounded-wing-tips.md) | Surface | **S, E:** Spoofing / privilege elevation | **not applicable** | Pure local managed geometry & export; no auth, no network, no external process execution | — |
+| [design-solver-time](../design/solver-time.md) | User JSON to CLI | S, T, R | mitigate | Explicit machine and build match, unique attempts and scoped advisory result. No permission travels in a packet. | Changed driver, duplicate round and spoofed arm |
+| [design-solver-time](../design/solver-time.md) | Local solver launch | T, D, E | mitigate | Fixed path, clean environment, generated input, resource checks, isolated process group and timeout. | Missing binary, hostile filename, child survives parent |
+| [design-solver-time](../design/solver-time.md) | Proof export | I, R | mitigate | Only machine class, build and costs leave the local logs. | Scan the staged diff for local names and real paths |
 
-<!-- rolled up from 10 artifact(s) by docs-graph.py rollup on 2026-11-27 -->
+<!-- rolled up from 12 artifact(s) by docs-graph.py rollup on 2026-12-16 -->
 
 
 ## Accepted-risk register

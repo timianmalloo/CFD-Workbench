@@ -178,6 +178,7 @@ internal static class IdentityTests
         TipCornerDragTests.Run();
         OptimizationStoreTests.Run();
         StudioCoreTests.Run();
+        SolverTimeTests.Run();
         CorePartition.Run();
         bool emptyPart = part is not null && only is null && ran == 0;
         if (part is { } p)

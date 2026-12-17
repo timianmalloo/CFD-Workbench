@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gpu Solver Time</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from gpu-solver-time.md</div><h1>Separate solver qualification evidence from production launch authority</h1>
+<p><strong>Proposed by the x64 track.</strong> A descriptive ID avoids colliding with the Surface ADR sequence. <a href="../../docs/adr/0014-openfoam-wsl2-windows-nvidia.md">ADR-0014</a> remains authoritative for production.</p>
+<h2>Decision</h2>
+<p>Measure controlled cases with a local harness in the dedicated solver environment. Retain facts as versioned, append-only campaign documents. Use a pure C# decision in Core with a read-only CLI adapter. Take an explicit fresh machine snapshot independent from the recorded one. Use capacities to rule out infeasible routes and compare exact, validated, local observations. Keep a fast measured median, a defensible performance claim and a conservative recommendation separate. Algorithms and build hashes travel with the facts. The user&#x27;s actual requested stage and physics determine eligibility before any cost comparison.</p>
+<p>The decision cannot edit a design, execute the paths in a profile, install software, clear a mesh gate, or approve a production result. Native CPU and the existing explicit SU2 refusal survive removal of the feature.</p>
+<h2>Alternatives</h2>
+<ul><li>A universal cells-per-GPU threshold fails on unified memory, transfer cost, different linear systems and</li></ul>
+<p>changed convergence behavior. A small measured case supplies no error bound at a new size.</p>
+<ul><li>A product-wide backend switch changes the physics and crosses the Wave 2 review boundary. Assembly,</li></ul>
+<p>free-surface and gradient evidence require different gates.</p>
+<ul><li>Storing only the winner loses the ability to audit spread, rejected runs, build changes or policy changes.</li></ul>
+<p>A network service or persistent database adds identities and availability concerns to a local problem.</p>
+<ul><li>A model of unmeasured performance could rank unseen sizes. With no held-out prediction error by family,</li></ul>
+<p>refuse that extrapolation and return a supported fallback or a new calibration request.</p>
+<h2>Consequences</h2>
+<p>This change supports planning and local comparison. Broader adoption needs candidate-specific evidence and a separate authority decision. A changed route build invalidates its own measurements. A changed workload, CPU allocation or power profile invalidates all relevant timings. Files can be deleted locally or retained for replay. The selector never trusts a supplied timing document as proof of safety. No SLA, cross-machine comparison or full-wing speed claim follows from installation.</p></main></body></html>

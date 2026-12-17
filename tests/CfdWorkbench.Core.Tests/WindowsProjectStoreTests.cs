@@ -256,6 +256,9 @@ internal static class WindowsProjectStoreTests
         Check("WindowsStore_PathAdmission_RefusedBeforeAnyWrite", PathAdmission);
         Check("WindowsStore_LongPath_Over260_SaveOpenRoundTrip", LongPath);
         Check("WindowsStore_ReparseAndHardLink_RefusedNothingWrittenThrough", ReparseAndHardLink);
+        // Fast ring, one local NTFS junction per operation. Always exercise the no-file-symlink fallback.
+        Check("WindowsStore_JunctionLeaf_ReadRefusedBeforeData", () => JunctionLeaf(read: true));
+        Check("WindowsStore_JunctionLeaf_SaveRefusedBeforePublication", () => JunctionLeaf(read: false));
         Check("WindowsStore_CaseSensitiveDirectory_QueryReadsFlag", CaseSensitiveQuery);
         CaseSensitiveRefusal(); // registers its check only where the fixture can be made; otherwise a NOT ASSESSED line and no PASS
         // Repair cycle 2: OneDrive placeholders are disguised in a normal process (mode 1), so the walk must expose them.
@@ -767,6 +770,30 @@ internal static class WindowsProjectStoreTests
         process.StandardOutput.ReadToEnd(); process.StandardError.ReadToEnd();
         if (!process.WaitForExit(30_000)) { process.Kill(); throw new TimeoutException(file); }
         Equal(0, process.ExitCode);
+    }
+
+    private static void JunctionLeaf(bool read)
+    {
+        string root = NewRoot(), target = Path.Combine(root, "folder.cfdw"), link = Path.Combine(root, "leaf.cfdw");
+        Directory.CreateDirectory(target);
+        Equal(true, TestLinks.TryDirectoryLink(link, target));
+        using var store = new ProjectStore();
+        void CheckRefusal(string path, string expected)
+        {
+            if (read)
+                Refuses(expected, () => store.ReadAsync(path).GetAwaiter().GetResult());
+            else
+            {
+                var result = Save(store, path, new([1], null, Id()));
+                Equal(expected, result.Code);
+                Equal(false, result.PublicationKnown);
+            }
+        }
+        CheckRefusal(target, "DOC-NOT-A-FILE");
+        CheckRefusal(link, "DOC-UNSUPPORTED-PERSISTENCE");
+        Equal(0, Directory.GetFileSystemEntries(target).Length);
+        Equal(true, (File.GetAttributes(link) & FileAttributes.ReparsePoint) != 0);
+        Equal(2, Directory.GetFileSystemEntries(root).Length);
     }
 
     private static void ReparseAndHardLink()

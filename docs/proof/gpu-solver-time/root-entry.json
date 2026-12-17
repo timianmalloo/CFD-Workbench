@@ -1,0 +1,135 @@
+{
+  "runKey": "e6fe402c75538b22554da129d50ace3917d3676f53d66b3608d064790a927c70",
+  "state": "Completed",
+  "caseKind": "2D section case",
+  "section": {
+    "station": "Root",
+    "eta": 0,
+    "chordMeters": 0.12,
+    "depthMeters": 0.012,
+    "twistDegrees": 0,
+    "datBlake3": "a2dfc739d5da025575fe4e42e1ef881b871f3cfd3b1f44ac57e3a5094cf6a7b3",
+    "stagedDatBlake3": "a2dfc739d5da025575fe4e42e1ef881b871f3cfd3b1f44ac57e3a5094cf6a7b3",
+    "perimeterM": 0.24418757917234077,
+    "ribbonBlake3": "ffd18cf63876329e942b2da6f16a5a2a4992a7945da3ba7aacb0e5e6ad3cf784",
+    "stagedRibbonBlake3": "ffd18cf63876329e942b2da6f16a5a2a4992a7945da3ba7aacb0e5e6ad3cf784"
+  },
+  "meshObserved": {
+    "cells": 75078,
+    "failedChecks": 1,
+    "wingPatchAreaM2": 0.0029302097521501707,
+    "wingLayerFaces": 436,
+    "wingMeanLayers": 48.74770642201835,
+    "wingMinLayers": 40,
+    "expansionRatioP95": 1.0998239800384817,
+    "expansionRatioMax": 1.0998245505699877,
+    "firstLayerHeightMedianM": 2.748662868194469e-06,
+    "firstLayerHeightMaxM": 2.799736119656491e-06,
+    "layerFractionBelowDet": 0.1824597722781594,
+    "coreFractionBelowDet": 0.04087395957193817,
+    "meshPeakRssBytes": 223330304,
+    "meshWallMs": 2366
+  },
+  "residualSummary": {
+    "maxInitialResidualRatio": 9.7824546e-06,
+    "clWindowMean": 0.32113645361500004,
+    "cdWindowMean": 0.012314984806500005,
+    "cmWindowMean": -0.07965916918899998,
+    "clHalfBandUi": 1.8935999999997177e-05,
+    "cdHalfBandUi": 2.910999999999539e-07,
+    "clHalfBandCap": 0.001,
+    "cdHalfBandCap": 0.0002,
+    "averagingWindowIterations": 200,
+    "turbulenceBoundingCountInWindow": 0,
+    "ranToIterationLimit": false,
+    "criterionMet": true,
+    "clDriftToCome": 0.0004406722877018834,
+    "cdDriftToCome": 4.725535657352835e-06
+  },
+  "resources": {
+    "cells": 75078,
+    "ranks": 1,
+    "wallMs": 317410.5848,
+    "cpuSeconds": null,
+    "peakRssBytes": 246067200
+  },
+  "convergedLabel": "Converged: residuals <= 9.8e-06 \u00b7 outputs complete \u00b7 grid uncertainty not quantified (single mesh)",
+  "caseModelHash": "fae7bcf77924e44f8b803c02e505d338ebd2e699f06baf289c8f99389ac324f8",
+  "meshHash": "aa85c0ded24393c56dc98a9802544e212de05e911fb870222858f2153fa8d0df",
+  "water": {
+    "temperatureC": 15,
+    "salinityGPerKg": 35.16504,
+    "rho": 1026.021,
+    "nu": 1.1892e-06,
+    "pv": 1670.9,
+    "source": "ITTC 7.5-02-01-03 Rev 03",
+    "tableHash": "fca86591cf575f50c0c17ca6de8dac6372d0c2baaa40f7711d184c2b6e154480"
+  },
+  "op": {
+    "speed": 7,
+    "pAtm": 101325,
+    "hRef": 0.5,
+    "datum": "root LE",
+    "alphaDeg": 3,
+    "load": null
+  },
+  "meshGate": {
+    "passed": true,
+    "branch": "wall-resolved",
+    "maxNonOrthogonalityDeg": 53.534601,
+    "maxInternalSkewness": 1.5703307,
+    "maxBoundarySkewness": 1.5703307,
+    "minCellVolume": 6.7627455e-12,
+    "minCellDeterminantLayer": 7.1581396e-05,
+    "minCellDeterminantCore": 2.2137982e-05,
+    "layerCoverage20PlusFraction": 1,
+    "layerCoverage10PlusFraction": 1,
+    "regionCoverage": [
+      {
+        "region": "leading-edge",
+        "minLayers": 40,
+        "fractionAtLeast20": 1,
+        "fractionAtLeast10": 1,
+        "faces": 52
+      },
+      {
+        "region": "trailing-edge",
+        "minLayers": 42,
+        "fractionAtLeast20": 1,
+        "fractionAtLeast10": 1,
+        "faces": 38
+      }
+    ],
+    "yPlusP95": 0.49989953,
+    "yPlusMax": 0.92412067,
+    "isScreenOnly": false,
+    "failures": [],
+    "minFaceWeight": 0.11416915,
+    "determinantSplitComputed": true,
+    "failedCheckNames": [
+      "Cells with small determinant (< 0.001)"
+    ],
+    "geometry": {
+      "patchAreaSquareMeters": 0.0029302097521501707,
+      "expectedAreaSquareMeters": 0.002930250950319064,
+      "areaDeviationFraction": -1.4059604310956724e-05,
+      "maxAxisDeviationMeters": 6.95755590820156e-07
+    },
+    "yPlusP95Basis": "area-weighted"
+  },
+  "capture": {
+    "script": "18bf0ec9e90f4cb7b047db9e8ee13ef37b07d6cf8f75956b94aef63ee6690996",
+    "binary": "b33122f74fe9da53af52c4f9b785cc86dc707987d0b7ce2380de72daa48c23ef",
+    "commit": "1d23f2d663a744d44196005b3afab0fbae8c7b34",
+    "pre": [],
+    "started": "2026-12-16T15:37:58.627034+00:00",
+    "exit": 0,
+    "wallSeconds": 320.46176190004917,
+    "finished": "2026-12-16T15:43:19.089051+00:00",
+    "power": "ac-381b4222-f694-41f0-9685-ff5bb260df2e",
+    "samples": 161,
+    "post": []
+  },
+  "fieldEvidenceCount": 2,
+  "terminalIteration": 2308
+}
