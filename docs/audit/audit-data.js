@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "cfd-workbench",
-  "generated": "2026-12-17T21:07:01Z",
+  "generated": "2026-12-17T21:50:42Z",
   "audit": [
     {
       "actor": null,
@@ -54617,106 +54617,148 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MA2VWGZXTJF0QX0EFXMEY04T",
-      "shortname": "join-gpu-foil-proposal",
-      "datetime": "2026-12-17T20:42:48Z",
-      "session": "claude-e2e-coordinator",
-      "prompt": "the join of gpu/foil-design-optimization-proposal into main",
-      "summary": "x64 foil-design proposal joined under Ruling 354 DR-2 as proposed documents only: knowledge corpus, proposal, spec FR-145..152, architecture, ADR-0018 status proposed, coordination plan; Carbon's decisions are proposals; SURFACE_LIMIT 100->250 docs-graph.py deviation recorded; two malformed xmsg read marks (stray id field) repaired at the join recount_seconds=0 (docs_only=False).",
-      "kind": "skill",
-      "skill": "execute-with-coordination",
-      "tool": null,
       "actor": null,
       "artifacts": [],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "Admit x64's foil-design proposal to main as proposed documents",
+      "datetime": "2026-12-17T20:42:48Z",
       "done_when": "conductor-join passes, main pushed, CI green before 15:15 PST",
-      "tier": "T1",
+      "duration_seconds": 82.0,
       "fan_out": 0,
+      "goal": "Admit x64's foil-design proposal to main as proposed documents",
+      "id": "al-01MA2VWGZXTJF0QX0EFXMEY04T",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of gpu/foil-design-optimization-proposal into main",
+      "session": "claude-e2e-coordinator",
+      "shortname": "join-gpu-foil-proposal",
       "signals": {
-        "verification_path": true,
+        "acceptance_met": true,
         "verification_executed": true,
-        "acceptance_met": true
+        "verification_path": true
       },
+      "skill": "execute-with-coordination",
       "started_at": "2026-12-17T20:41:26Z",
-      "duration_seconds": 82.0
+      "summary": "x64 foil-design proposal joined under Ruling 354 DR-2 as proposed documents only: knowledge corpus, proposal, spec FR-145..152, architecture, ADR-0018 status proposed, coordination plan; Carbon's decisions are proposals; SURFACE_LIMIT 100->250 docs-graph.py deviation recorded; two malformed xmsg read marks (stray id field) repaired at the join recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
     },
     {
-      "id": "al-01MA2W01PE1ZYMPZCM9JJ0M9SQ",
-      "shortname": "coordinate-cli-solver-e2e-travel-pause",
-      "datetime": "2026-12-17T20:44:44Z",
-      "session": "claude-e2e-coordinator",
-      "prompt": "note i will be travelling tonight / i will need to shut down this laptop in about 4 hours / we should look at how to focus on merging and pushing before 4 hours / if we have jobs running that we think will push that timeline we should look to pause and keep a continuation plan so i can pick it back up when I am set up in my new location in a couple days / to be clear though at somewhere between 3 and 4 PM PST i want main clean and merged reflecting whats in both this laptop and the other laptop sessions",
-      "summary": "Wave paused for travel: R1/R2 pass (8444f0fa, fbf7c494); FR-082 joined (de99ecda); x64 gpu/solver-time (ead5b283) and the foil-design proposal (a4572710) joined under Ruling 354 after Security PASS and Data PASS-with-follow-ups; 10 deg and live-sweep pass rules pre-registered (1688c1f5); FR-137..139 filed; R3, R4, the 10 deg run, the live sweep and item 26 queued in the continuation plan",
-      "kind": "skill",
-      "skill": "execute-with-coordination",
-      "tool": null,
       "actor": null,
       "artifacts": [
         "docs/coordination/continuation-2026-12-17.md"
       ],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "Main merged, pushed and CI green with both laptops' work before the 15:30 PST shutdown, with a continuation plan",
+      "datetime": "2026-12-17T20:44:44Z",
       "done_when": "all admitted branches joined, CI green on the last push, continuation plan on main",
-      "tier": "T2",
-      "fan_out": 5,
+      "duration_seconds": 2211.0,
       "duration_source": "session-start-hook",
+      "fan_out": 5,
+      "goal": "Main merged, pushed and CI green with both laptops' work before the 15:30 PST shutdown, with a continuation plan",
+      "id": "al-01MA2W01PE1ZYMPZCM9JJ0M9SQ",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "note i will be travelling tonight / i will need to shut down this laptop in about 4 hours / we should look at how to focus on merging and pushing before 4 hours / if we have jobs running that we think will push that timeline we should look to pause and keep a continuation plan so i can pick it back up when I am set up in my new location in a couple days / to be clear though at somewhere between 3 and 4 PM PST i want main clean and merged reflecting whats in both this laptop and the other laptop sessions",
+      "session": "claude-e2e-coordinator",
+      "shortname": "coordinate-cli-solver-e2e-travel-pause",
+      "skill": "execute-with-coordination",
       "started_at": "2026-12-17T20:07:53Z",
-      "duration_seconds": 2211.0
+      "summary": "Wave paused for travel: R1/R2 pass (8444f0fa, fbf7c494); FR-082 joined (de99ecda); x64 gpu/solver-time (ead5b283) and the foil-design proposal (a4572710) joined under Ruling 354 after Security PASS and Data PASS-with-follow-ups; 10 deg and live-sweep pass rules pre-registered (1688c1f5); FR-137..139 filed; R3, R4, the 10 deg run, the live sweep and item 26 queued in the continuation plan",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
     },
     {
-      "id": "al-01MA2X8V5X8VBSJ5M7FHX0FC1V",
-      "shortname": "coordinate-gpu-wing-goal-seeking",
-      "datetime": "2026-12-17T21:07:00Z",
-      "session": "neon-foil-coord",
-      "prompt": "C:/Program Files/Git/execute-with-coordination for Option C multi-section 3D wing strategy and CLI goal-seeking with Carbon Owner, Neon Coordinator, Hydrogen workers",
-      "summary": "Executed T1-core-brief and T2-analysis-cli in isolated linked worktrees, rebased cleanly onto origin/main 79777bc4 (after arm64 merged gpu/solver-time and gpu/foil-design-optimization-proposal under Ruling 354), fixed PlacementRule.RadiansPerDegree in Tier2ProxyCalculator, verified zero arm64 forbidden paths, recorded Planned-vs-Actual and travel continuation plan.",
-      "kind": "skill",
-      "skill": "execute-with-coordination",
-      "tool": null,
       "actor": null,
+      "agent_runs": [
+        {
+          "agent": "T1-core-brief",
+          "budget_calls": 60,
+          "calls": 42,
+          "duration_seconds": 1669.0,
+          "ended_at": "2026-12-17T20:01:09Z",
+          "over_budget": false,
+          "started_at": "2026-12-17T19:33:20Z"
+        },
+        {
+          "agent": "T2-analysis-cli",
+          "budget_calls": 70,
+          "calls": 55,
+          "duration_seconds": 2581.0,
+          "ended_at": "2026-12-17T20:58:24Z",
+          "over_budget": false,
+          "started_at": "2026-12-17T20:15:23Z"
+        }
+      ],
       "artifacts": [
         "docs/coordination/gpu-wing-goal-seeking.md",
         "docs/proof/gpu-wing-goal-seeking/receipt.md",
         "docs/coordination/gpu-wing-continuation-2026-12-17.md"
       ],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "Deliver Phase 1 Core + Phase 2 Analysis and composable wing CLI with zero arm64 conflicts and travel-pause handoff",
+      "datetime": "2026-12-17T21:07:00Z",
       "done_when": "All non-Desktop Release tests, verify gates, check-docs, Carbon final gate, Draft PR, and GitHub CI pass on gpu/wing-goal-seeking-p1-p2",
-      "tier": "T2",
       "fan_out": 1,
-      "agent_runs": [
-        {
-          "agent": "T1-core-brief",
-          "started_at": "2026-12-17T19:33:20Z",
-          "ended_at": "2026-12-17T20:01:09Z",
-          "duration_seconds": 1669.0,
-          "calls": 42,
-          "budget_calls": 60,
-          "over_budget": false
-        },
-        {
-          "agent": "T2-analysis-cli",
-          "started_at": "2026-12-17T20:15:23Z",
-          "ended_at": "2026-12-17T20:58:24Z",
-          "duration_seconds": 2581.0,
-          "calls": 55,
-          "budget_calls": 70,
-          "over_budget": false
-        }
-      ],
+      "goal": "Deliver Phase 1 Core + Phase 2 Analysis and composable wing CLI with zero arm64 conflicts and travel-pause handoff",
+      "id": "al-01MA2X8V5X8VBSJ5M7FHX0FC1V",
+      "kind": "skill",
+      "outcome": "success",
       "parallelism": {
         "agent_seconds": 4250.0,
+        "peak_concurrency": 1,
         "span_seconds": 4250.0,
-        "speedup": 1.0,
-        "peak_concurrency": 1
-      }
+        "speedup": 1.0
+      },
+      "prompt": "C:/Program Files/Git/execute-with-coordination for Option C multi-section 3D wing strategy and CLI goal-seeking with Carbon Owner, Neon Coordinator, Hydrogen workers",
+      "session": "neon-foil-coord",
+      "shortname": "coordinate-gpu-wing-goal-seeking",
+      "skill": "execute-with-coordination",
+      "summary": "Executed T1-core-brief and T2-analysis-cli in isolated linked worktrees, rebased cleanly onto origin/main 79777bc4 (after arm64 merged gpu/solver-time and gpu/foil-design-optimization-proposal under Ruling 354), fixed PlacementRule.RadiansPerDegree in Tier2ProxyCalculator, verified zero arm64 forbidden paths, recorded Planned-vs-Actual and travel continuation plan.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/continuation-2026-12-17.md"
+      ],
+      "datetime": "2026-12-17T21:14:30Z",
+      "done_when": "FR-160 row and the continuation plan's P0 section on main, CI green",
+      "goal": "A P0 plan for the warm-water envelope that resumes first",
+      "id": "al-01MA2XPJ3EBW6CD1TCQWRSJ66M",
+      "kind": "prompt",
+      "outcome": "success",
+      "prompt": "ruling 351 renders the applicability somewhat uselss / the temp range is likely from 18c to 24.5c that a full range sweep of aoa would be needed / what is required to address that / come up with the plan and log as a backlog item that we must continue ASAP (as P0) when we resume work - I will forget so must be part of the continuation plan",
+      "session": "claude-e2e-coordinator",
+      "shortname": "plan-fr160-warm-water-envelope",
+      "skill": "execute-with-coordination",
+      "summary": "FR-160 (P0) filed: the 18-24.5 C, -4..10 deg, 8-25 kn envelope; worst point 25 kn fresh 24.5 C at 1.4244e7/m (1.096 of the limit); Inferred first cell 1.06 um at 10 deg; 7-step plan (Owner target ruling, R3/R4, LE-corner mesher at ~1.0 um, h(X, angle) sizing, 9-run envelope matrix, refusal to envelope check, angle sweep) with a y+-insensitive wall-treatment fallback; first item in the continuation plan",
+      "tags": [],
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/notes/rulings.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-17T21:37:39Z",
+      "done_when": "every x64 push either joined or recorded with its ruling; main green",
+      "duration_seconds": 57.0,
+      "duration_source": "session-start-hook",
+      "goal": "Reconcile the remote with both laptops before shutdown",
+      "id": "al-01MA2Z0Y7R1Y36F2Q93HYKSQ33",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "i have asked the other laptop to fix its messages and to make sure it can merge and push so we can have everything reconciled in remote / monitor that",
+      "session": "claude-e2e-coordinator",
+      "shortname": "ruling-355-wing-goal-seeking-not-admitted",
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-17T21:36:42Z",
+      "summary": "Monitored origin: x64 pushed gpu/wing-goal-seeking-p1-p2 (dca55c4a, contains main, xmsg check ok, ADR-0018 phases 1-2, 6.5k lines). Ruling 355: not admitted today (ADR-0018 proposed; four lens reads cannot fit); continuation plan entry; classes BUILD-ON-PROPOSED, REGISTER-SHAPE-AT-PUSH, UNION-DRIVER-TEMPNAME; xmsg to x64",
+      "tags": [],
+      "tool": null
     }
   ],
   "changes": [
