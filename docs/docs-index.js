@@ -9582,7 +9582,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "84f8ab623f13e65133a782f112b8e7aea8079d3b6567078d2a8411470931eed8"
+      "sourceSha256": "774db758933e371ff7fb2dd8c97e5fb1d0372d6c2af2c2a769d6ccac38c7b7a6"
     },
     {
       "id": "proposal-cli-centric-cfd-experience",
@@ -30803,7 +30803,7 @@ window.DOCS_INDEX = {
     {
       "id": "surface-audit-index",
       "path": "docs/audit/index.html",
-      "title": "cfd-workbench — Audit & Change Log",
+      "title": "CFD-Workbench — Audit & Change Log",
       "kind": "audit",
       "description": "Browse the committed audit and change timeline.",
       "artifactId": "audit-log"
@@ -31598,5 +31598,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "be068b68302899c11fc63fa783be523003c597bf7d3161230650f6732eb79939"
+  "graphSha256": "6f06b35cf31742be6aa47e1d80d6cc9681f7d5fc983a9111ba0505f7838723c9"
 };

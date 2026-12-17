@@ -30,7 +30,7 @@ summary: >-
 
 - **Status:** Proposed (exploratory brainstorm)
 - **Date:** 2026-12-17
-- **Companion HTML view:** [ai-multi-section-wing-goal-seeking.html](../../views/gpu-foil-proposal/ai-multi-section-wing-goal-seeking.html) *(placed under `views/` to preserve the 100-surface Docs Explorer cap)*
+- **Companion HTML views:** [Interactive Proposal Explorer](../../views/gpu-foil-proposal/ai-multi-section-wing-goal-seeking-interactive.html) *(live physics lab, foil matrix, CLI simulator, and `Q1`–`Q5` decision workbench)* · [Static Rendered View](../../views/gpu-foil-proposal/ai-multi-section-wing-goal-seeking.html) *(placed under `views/` to preserve the 100-surface Docs Explorer cap)*
 - **Knowledge corpus:** [docs/knowledge/hydrofoil-3d-wing-optimization/](../knowledge/hydrofoil-3d-wing-optimization/index.md)
 
 ---
