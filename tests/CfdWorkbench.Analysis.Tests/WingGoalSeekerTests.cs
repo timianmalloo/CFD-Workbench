@@ -263,7 +263,7 @@ internal static class WingGoalSeekerTests
         var strategy = strategist.Strategize(brief, candidateCount: 2, stationCount: 3, seed: 42, CancellationToken.None);
 
         var seeker = new MultiFidelityGoalSeeker();
-        var req = new WingGoalSeekRequest(brief, strategy, MaxEvalsPerArchetype: 8, WallBudgetSeconds: 25, Seed: 42);
+        var req = new WingGoalSeekRequest(brief, strategy, MaxEvalsPerArchetype: 8, WallBudgetSeconds: 300, Seed: 42);
         var report1 = seeker.Run(req, CancellationToken.None);
         var report2 = seeker.Run(req, CancellationToken.None);
 
@@ -291,7 +291,7 @@ internal static class WingGoalSeekerTests
         // Disabled trim proxy -> "not applied"
         var briefNoFuse = MakeWorkedBrief(19.5, fuselageMm: null);
         var strategyNoFuse = strategist.Strategize(briefNoFuse, candidateCount: 2, stationCount: 3, seed: 42, CancellationToken.None);
-        var reportNoFuse = seeker.Run(new WingGoalSeekRequest(briefNoFuse, strategyNoFuse, MaxEvalsPerArchetype: 4, WallBudgetSeconds: 25, Seed: 42), CancellationToken.None);
+        var reportNoFuse = seeker.Run(new WingGoalSeekRequest(briefNoFuse, strategyNoFuse, MaxEvalsPerArchetype: 4, WallBudgetSeconds: 300, Seed: 42), CancellationToken.None);
         var nfLeader = reportNoFuse.Candidates.First(c => c.Feasible);
         Equal((double?)null, nfLeader.Proxies.FuselageTrimDragN);
         Equal("not applied", nfLeader.Proxies.FuselageTrimProvenance);

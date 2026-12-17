@@ -15,7 +15,7 @@ public sealed record WingGoalSeekRequest(
     WingDesignBrief Brief,
     WingStrategyReport Strategy,
     int MaxEvalsPerArchetype = 8,
-    int WallBudgetSeconds = 25,
+    int WallBudgetSeconds = 300,
     int Seed = 42,
     bool UnfreezeThickness = false,
     double? MaxDeflectionPercentSpan = null,

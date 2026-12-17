@@ -250,6 +250,10 @@ internal static class WingGoalSeekVerbTests
 
                 using var d1 = JsonDocument.Parse(json1);
                 using var d2 = JsonDocument.Parse(json2);
+                string term1 = d1.RootElement.GetProperty("terminationReason").GetString()!;
+                string term2 = d2.RootElement.GetProperty("terminationReason").GetString()!;
+                if (term1 != "completed" || term2 != "completed")
+                    throw new Exception($"Expected deterministic completion on both runs, got '{term1}' vs '{term2}'");
                 if (d1.RootElement.GetProperty("feasibleCount").GetInt32() < 1)
                     throw new Exception("Expected >= 1 feasible candidate");
                 string hash1 = d1.RootElement.GetProperty("candidates")[0].GetProperty("sourceBlake3").GetString()!;

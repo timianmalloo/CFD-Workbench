@@ -323,7 +323,7 @@ internal static class WingGoalSeekVerb
         int candidates = 3;
         int stations = 3;
         int maxEvals = 8;
-        int wallBudgetS = 25;
+        int wallBudgetS = 300;
         int seed = 42;
         bool unfreezeThickness = false;
         double? maxDeflectionPct = null;
