@@ -537,7 +537,7 @@ public partial class RunWorkspaceView : UserControl
         bool wing = priorRun is null ? SelectedCaseKind == CfdCaseKind.Wing : priorRun.Section is null;
         var (op, water) = priorRun is null ? (controller.AnalysisOperatingPoint, controller.AnalysisWater) : (priorRun.Op, priorRun.Water);
         var unit = controller.AnalysisUnits == CfdWorkbench.Analysis.Units.Imperial ? SpeedUnit.Knots : SpeedUnit.MetresPerSecond;
-        string? refused = wing ? RunSetupRefusals.SpeedRefusal(op.Speed, water, unit) : null;
+        string? refused = wing ? RunSetupRefusals.SpeedRefusal(op.Speed, water, unit, op.AlphaDeg) : null;
         CfdSubstrateChoice? choice = null;
         if (refused is null)
         {

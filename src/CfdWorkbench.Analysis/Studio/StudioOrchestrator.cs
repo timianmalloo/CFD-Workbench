@@ -528,7 +528,7 @@ public sealed class StudioOrchestrator
         // A speed too fast for the mesh in the stated water is asked again here too, before the setup is ready (Ruling 342).
         var knots = points.Select(p => p.Speed.TryToMps(out double mps) ? mps / DisciplinePresets.KnotsToMps : double.NaN).ToArray();
         var water = StudioSolvePlan.TryWater(draft.WaterKind, draft.WaterTemp);
-        if (knots.Select(k => StudioSolvePlan.SpeedRefusal(k, draft.Experiment, water)).FirstOrDefault(r => r is not null) is { } refused)
+        if (StudioSolvePlan.FirstSpeedRefusal(draft.Speeds, draft.Trims, draft.Experiment, water) is { } refused)
             return new StudioSimReqGrillStep(draft, "speed", refused, false, null, null, [], [],
                 StagedCommand: refused.Contains(StudioSolvePlan.ExperimentCommand, StringComparison.Ordinal) ? StudioSolvePlan.ExperimentCommand : null);
         var notes = StudioSolvePlan.SpeedNotes(knots, draft.Experiment);

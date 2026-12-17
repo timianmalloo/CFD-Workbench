@@ -144,7 +144,7 @@ internal static class CfdRunVerb
                 // mesh's; a 2D section case has its own mesh and is not held to it.
                 if (RunSetupRefusals.RunsFolderRefusal(runsRoot, RunsFolderChoice.CfdRunCommand) is { } badFolder)
                     throw new ContractError(RunSetupRefusals.RunsFolderCode, badFolder);
-                if (sectionName is null && !beyondLimit && RunSetupRefusals.SpeedRefusal(speedMs, WaterTable.At(conditions.TemperatureC, conditions.SalinityGPerKg), SpeedUnit.MetresPerSecond) is { } tooWarm)
+                if (sectionName is null && !beyondLimit && RunSetupRefusals.SpeedRefusal(speedMs, WaterTable.At(conditions.TemperatureC, conditions.SalinityGPerKg), SpeedUnit.MetresPerSecond, alphaDeg) is { } tooWarm)
                     throw new ContractError(RunSetupRefusals.SpeedCode, tooWarm);
                 return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, sectionName, alphaDeg, speedMs, conditions, verticalChords, study, clBand, cdBand, maxIterations, output, cancellation, beyondLimit);
             }
@@ -374,7 +374,7 @@ internal static class CfdRunVerb
         string runDistro = distro ?? CfdSubstrateQualification.SetupDistro(new SetupFactStore());
         var substrate = new LocalCfdRunSubstrate(Path.GetFullPath(runsRoot), activationPathOrDistro: runDistro);
         // Ruling 345 item 2: a run started past the speed limit with the override says so in its record and beside its result.
-        var startNote = beyondLimit && sectionName is null ? RunSetupRefusals.BeyondLimitNote(speedMs, model.Water) : null;
+        var startNote = beyondLimit && sectionName is null ? RunSetupRefusals.BeyondLimitNote(speedMs, model.Water, alphaDeg) : null;
         var outcome = await new CfdCasePipelineService(session, substrate).ExecuteAsync(model, capability, startNote: startNote, ct: cancellation);
 
         string fullOut = Path.GetFullPath(outPath);

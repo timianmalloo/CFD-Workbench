@@ -53,7 +53,8 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
         // The validator has refused a temperature outside the table, so the water is there.
         var water = TryWater(doc.Physics.WaterKind, doc.Physics.WaterTemp)!;
         foreach (var scenario in doc.Scenarios)
-            if (scenario.Speed.TryToMps(out double mps) && SpeedRefusal(mps / DisciplinePresets.KnotsToMps, experiment, water) is { } refusal)
+            if (scenario.Speed.TryToMps(out double mps) &&
+                SpeedRefusal(mps / DisciplinePresets.KnotsToMps, RefusalAlphaDeg(scenario.TrimKind, scenario.TrimValue.Value), experiment, water) is { } refusal)
                 throw new ContractError(SpeedCode, refusal);
         if (doc.Execution.PressureArm != "cpu_gamg")
             throw new ContractError(SettingCode, "The graphics-card solver is not connected to Studio yet. Type /solve --arm cpu to set the run up for the processor."); // COPY-1071
@@ -81,15 +82,41 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
         return WaterTable.At(celsius, waterKind == "ittc_seawater" ? OperatingPoints.SaltSalinityGPerKg : 0.0);
     }
 
+    /// <summary>The angle the setup refusal reads for a trim, in degrees: a fixed angle as stated; a held load has no stated angle at setup,
+    /// so <see cref="HeldLoadRefusalAlphaDeg"/>.</summary>
+    // assume: a held-load point needs 3° or less at the speeds that reach the limit: the Owner's note (Ruling 351, "For the user's summary")
+    // is "holding 90 kg on the example wing needs under 2° at 30 kn". Confirmed when a load that holds only above 3° is set up near the
+    // limit (its angle is found after this check, in Point); if it is wrong, that point passes this check at the full limit and may fail its wall check.
+    public static double RefusalAlphaDeg(string trimKind, double trimValue) =>
+        trimKind == "fixed_alpha" ? trimValue : HeldLoadRefusalAlphaDeg;
+
+    /// <summary>The angle a held load is checked at when setting up: 3° or less, so the full limit.</summary>
+    public const double HeldLoadRefusalAlphaDeg = RunSetupRefusals.FullLimitAlphaDeg;
+
+    /// <summary>The first speed refusal of a draft's points, or null (Studio's reply and the console): a draft's trims are one for all
+    /// points or one for each, in the same order. A speed that cannot be read gives <see cref="double.NaN"/>, which the speed rule refuses.</summary>
+    public static string? FirstSpeedRefusal(IReadOnlyList<FoilReqQty> speeds, IReadOnlyList<StudioSimReqTrim> trims, bool experiment, WaterRecord? water)
+    {
+        for (int i = 0; i < speeds.Count; i++)
+        {
+            double knots = speeds[i].TryToMps(out double mps) ? mps / DisciplinePresets.KnotsToMps : double.NaN;
+            // Trims are not asked for yet while the speeds are: a missing trim is checked at the full limit.
+            var trim = trims.Count == 0 ? null : trims.Count == 1 ? trims[0] : i < trims.Count ? trims[i] : null;
+            double alpha = trim is null ? HeldLoadRefusalAlphaDeg : RefusalAlphaDeg(trim.Kind, trim.Value.Value);
+            if (SpeedRefusal(knots, alpha, experiment, water) is { } refusal) return refusal;
+        }
+        return null;
+    }
+
     /// <summary>Why Studio does not run <paramref name="knots"/>, by name, or null when it does (D1). With the stated
     /// <paramref name="water"/>, a speed over the setup limit (<see cref="RunSetupRefusals.SpeedRefusal"/>, Ruling 342) is refused too,
     /// before the experiment rule, because the flag does not unlock it; null water leaves that refusal to the plan.</summary>
-    public static string? SpeedRefusal(double knots, bool experiment, WaterRecord? water = null)
+    public static string? SpeedRefusal(double knots, double alphaDeg, bool experiment, WaterRecord? water = null)
     {
         double shown = ShownKnots(knots);
         if (shown is < MinKnots or > MaxKnots)
             return $"Studio does not run {ShownText(knots)} knots: the wing run is checked from 6 to 30 knots. Choose a speed in that range."; // COPY-1100
-        if (water is not null && RunSetupRefusals.SpeedRefusal(knots * DisciplinePresets.KnotsToMps, water, SpeedUnit.Knots) is { } tooWarm)
+        if (water is not null && RunSetupRefusals.SpeedRefusal(knots * DisciplinePresets.KnotsToMps, water, SpeedUnit.Knots, alphaDeg) is { } tooWarm)
             return tooWarm;
         return shown > MaxPlainKnots && !experiment
             ? $"Studio does not run {ShownText(knots)} knots as a result: above 25 knots a run is an experiment. Type {ExperimentCommand} to set it up as one." // COPY-1101

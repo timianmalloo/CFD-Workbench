@@ -22,6 +22,7 @@ internal static class SetupRefusalCliTests
     {
         int failures = 0;
         failures += await RunOne("SetupRefusalCli_CfdRun_SpeedTooFastForTheWater_RefusedBeforeStaging", CheckCfdRunSpeedAsync);
+        failures += await RunOne("SetupRefusalCli_AngleTerm_Ruling351_CfdRunAndStudioConsole_RefuseEe4eb867_OverrideStillStarts", CheckAngleTermAsync);
         failures += await RunOne("SetupRefusalCli_CfdRun_RunsFolderWithAQuote_RefusedByCharacterAndFolder", CheckCfdRunFolderAsync);
         failures += await RunOne("SetupRefusalCli_StudioSolve_SpeedTooFastForTheWater_RefusedAtSetupAndConfirm_FlagOrNot", CheckConsoleSpeedAsync);
         failures += await RunOne("SetupRefusalCli_StudioSolve_ProductRootWithAQuote_RefusedByName_SaysWhereItIsSet", CheckConsoleFolderAsync);
@@ -114,6 +115,41 @@ internal static class SetupRefusalCliTests
         (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--speed", "15.433", "--water", "fresh", "--water-temp", "15", "--distro", NoSuchDistro, "--json");
         Require(exit == 2 && Refusal(text).Code == RunSetupRefusals.SpeedCode && Refusal(text).Reason.Contains("14.79 m/s", StringComparison.Ordinal), $"fresh water at 15 C ({exit}): {text}");
         Require(!Directory.Exists(runs), "nothing staged");
+    }
+
+    /// <summary>
+    /// Ruling 351 on the command line's two surfaces: run ee4eb867's point (30 kn, 6 degrees, salt at 15 C) is refused by both, FR-084's
+    /// 25 kn at 6 degrees is not, and cfd-run's override still starts past the new limit. Every start here is on a distro that does not
+    /// exist, so a refusal removed (red first) fails at the first WSL call and never solves.
+    /// </summary>
+    private static async Task CheckAngleTermAsync()
+    {
+        string work = Work("setup-refusal-angle-");
+        string runs = Path.Combine(work, "runs"), output = Path.Combine(work, "out.cfdw.json");
+        var (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--mesher", "structured",
+            "--speed", "15.433333", "--alpha", "6", "--water-temp", "15", "--distro", NoSuchDistro, "--json");
+        var (code, reason) = Refusal(text);
+        Require(exit == 2 && code == RunSetupRefusals.SpeedCode && reason.Contains("14.57 m/s", StringComparison.Ordinal) && reason.Contains("and 6°", StringComparison.Ordinal),
+            $"cfd-run refuses ee4eb867's point, with the fastest at 6 degrees in m/s ({exit}): {text}");
+        Require(!Directory.Exists(runs) && !File.Exists(output), "nothing staged and nothing saved");
+
+        (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--mesher", "structured",
+            "--speed", "12.861", "--alpha", "6", "--water-temp", "15", "--distro", NoSuchDistro, "--json");
+        using (var doc = JsonDocument.Parse(text))
+            Require(doc.RootElement.TryGetProperty("runId", out _) && doc.RootElement.GetProperty("beyondCheckedLimit").ValueKind == JsonValueKind.Null,
+                $"FR-084's 25 kn at 6 degrees is not refused, and is not labelled ({exit}): {text}");
+
+        (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--mesher", "structured",
+            "--speed", "15.433333", "--alpha", "6", "--water-temp", "15", "--distro", NoSuchDistro, RunSetupRefusals.BeyondLimitFlag, "--json");
+        using (var doc = JsonDocument.Parse(text))
+            Require(doc.RootElement.TryGetProperty("runId", out _) && doc.RootElement.GetProperty("beyondCheckedLimit").GetString() == RunSetupRefusals.BeyondLimitLabel,
+                $"the override still starts past the new limit, and says so ({exit}): {text}");
+
+        var factory = new CountingFactory();
+        StudioSolveConsole.SubstrateFactory = factory;
+        (exit, text) = await RunAsync("studio", "cmd", "example", "--exec", "/solve confirm --experiment --points 30kn@6deg --depth 45cm --water salt --water-temp 15");
+        Require(exit == 2 && text.Contains(StudioSolvePlan.SpeedCode, StringComparison.Ordinal) && text.Contains("28.33 knots", StringComparison.Ordinal)
+            && factory.CreateCalls == 0, $"the Studio console refuses ee4eb867's point at confirm ({exit}): {text}");
     }
 
     private static async Task CheckCfdRunFolderAsync()
