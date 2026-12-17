@@ -2688,3 +2688,34 @@ FR-135. Held-load points are little affected: holding 90 kg on the example wing 
 **Queue.** FR-086 and R1 to R4 go on unchanged. FR-135 is filed at P2. It carries this rule and the 10° run.
 
 - request: DR-351 (Ruling 343 run failed its rule) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-16
+
+### Ruling 352 — FR-082: the 6° cases on the 1.15 um cell are released, one at a time (owner seat)
+
+Owner seat (fable-e2e-owner). This ruling is on step 2 of the R1 to R4 brief (`docs/proof/fr082-warm-water/brief-t5-runs.md` at 8fe41224
+on w2/m1-fr082) as the coordinator quoted it, and on the coordinator's reading of run ee4eb867. The Owner did not open either.
+
+**Option C is adopted.**
+- The coordinator was right not to override the clause. Its word is "wait", and a wait ends with a decision. This is that decision.
+- Releasing the runs is not fitting a rule to data. No R3 or R4 result exists, and the pass rule for both stays exactly as written.
+  Only the run-or-not clause changes.
+- The clause guarded against an unread angle factor. The factor is now read: 1.0515 against the 1.059 threshold. The run that
+  produced it failed its gate by 0.3 %, which is a result about the 1.25 um cell at its limit, not a fault in the reading.
+
+**Why C over B.** A move of the angle term needs both wings to pass. If R3 fails, R4 cannot change the decision, and 2.2 h of machine
+time is spent for nothing. C gathers the same evidence when it matters.
+
+**Order and stops**
+- R1 and R2 run first, as written.
+- If either fails, R3 and R4 are not run. A 6° case cannot pass where the 3° case fails.
+- Then R3. Then R4 only if R3 passes its written rule.
+- The Ruling 351 run (25 kn, 10°, standard cell) follows these, before item 26.
+
+**Conditions**
+- The amendment is written into the brief before R3 starts: dated, citing this ruling, and stating that no R3 or R4 data existed when
+  it was made.
+- The coordinator's estimate of p95 about 0.97 for R3 is Inferred and carries about 3 % margin. It is recorded in the brief as the
+  prediction, so the run also tests the carried power law and cell-height scaling.
+- Any move of the Ruling 342 limit or the Ruling 351 angle term still comes to the Owner with the results. A pass at 3 % margin does
+  not by itself set a new limit.
+
+- request: DR-352 (R3 and R4 after the Ruling 343 run's gate fail) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-17
