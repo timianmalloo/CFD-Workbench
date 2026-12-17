@@ -100,8 +100,7 @@ internal sealed class StudioSolveConsole
         var snapshot = session.Snapshot();
         var step = Setup(session, snapshot, solve, options);
         var water = StudioSolvePlan.TryWater(step.Draft.WaterKind, step.Draft.WaterTemp);
-        if (step.Draft.Speeds.Select(s => s.TryToMps(out double mps) ? mps / DisciplinePresets.KnotsToMps : double.NaN)
-                .Select(k => StudioSolvePlan.SpeedRefusal(k, step.Draft.Experiment, water)).FirstOrDefault(r => r is not null) is { } refused)
+        if (StudioSolvePlan.FirstSpeedRefusal(step.Draft.Speeds, step.Draft.Trims, step.Draft.Experiment, water) is { } refused)
             return Refuse(StudioSolvePlan.SpeedCode, refused);
         draft = step.Draft;
 

@@ -21,6 +21,7 @@ internal static class RunSetupRefusalsTests
     internal static void Run()
     {
         Check("SetupRefusal_SpeedOverViscosity_TheRuledCases_FromTheWaterTable", RuledCases);
+        Check("SetupRefusal_SpeedOverViscosity_AngleTermAbove3Degrees_Ruling351", AngleTerm);
         Check("SetupRefusal_RunsFolder_OpenFoamFileNameRule_NamesCharacterAndFolder", RunsFolderRule);
         Check("SetupRefusal_RunsFolder_FactoryRefusesBeforeTrimmingOrStaging", FactoryRefusesFirst);
         Check("RunsFolder_Chosen_IsTheFactoryRoot_RetentionThere_RefusedNeverRemembered", ChosenFolderIsTheRoot);
@@ -216,8 +217,53 @@ internal static class RunSetupRefusalsTests
 
     private static WaterRecord Fresh(double celsius) => WaterTable.At(celsius, 0);
 
-    private static string? Knots(double knots, WaterRecord water) =>
-        RunSetupRefusals.SpeedRefusal(knots * DisciplinePresets.KnotsToMps, water, SpeedUnit.Knots);
+    private static string? Knots(double knots, WaterRecord water, double alphaDeg = 3.0) =>
+        RunSetupRefusals.SpeedRefusal(knots * DisciplinePresets.KnotsToMps, water, SpeedUnit.Knots, alphaDeg);
+
+    /// <summary>
+    /// Ruling 351: above 3° and up to 6° the limit is 1.29909e7 / 1.06 per metre; up to 3° it is unchanged; above 6° this rule does not refuse.
+    /// The figures are FR-135's, from IttcWater.csv.
+    /// </summary>
+    private static void AngleTerm()
+    {
+        double limit = RunSetupRefusals.SpeedOverViscosityLimit;
+        Equal(true, Math.Abs(RunSetupRefusals.SpeedOverViscosityLimitAt(6) / 1.22556e7 - 1) < 1e-5, $"above 3 degrees the limit is 1.22556e7 per metre: {RunSetupRefusals.SpeedOverViscosityLimitAt(6):R}");
+        Equal(limit, RunSetupRefusals.SpeedOverViscosityLimitAt(3), "at exactly 3 degrees the limit is the old one");
+
+        // 1. Run ee4eb867's point (30 kn = 15.433333 m/s, 6 degrees, salt at 15 C) is refused.
+        string? ee4eb867 = RunSetupRefusals.SpeedRefusal(15.433333, Salt(15), SpeedUnit.MetresPerSecond, 6);
+        Equal(true, ee4eb867 is not null, "run ee4eb867's point is refused");
+        // 2. FR-084's passing run: 25 kn at 6 degrees, salt at 15 C.
+        Equal(true, Knots(25, Salt(15), 6) is null, "FR-084's 25 kn at 6 degrees, salt at 15 C is allowed");
+        // 3. At exactly 3 degrees the old limit applies: 30.03 kn is the fastest.
+        Equal(true, Knots(30, Salt(15), 3) is null && Knots(30.02, Salt(15), 3) is null && Knots(30.04, Salt(15), 3) is not null,
+            "at 3 degrees 30 kn runs, and the edge sits between 30.02 and 30.04");
+        Equal(true, Knots(29, Salt(15), 3.01) is not null && Knots(28.33, Salt(15), 3.01) is null, "just above 3 degrees the new limit applies");
+        // 4. Above 6 degrees this rule does not refuse: the old limit applies, with the old text.
+        Equal(true, Knots(30, Salt(15), 10) is null && Knots(29, Salt(15), 6.01) is null, "above 6 degrees 30 kn is not refused by this rule");
+        string? at10 = Knots(31, Salt(15), 10);
+        Equal(true, at10 is not null && at10.Contains("30.02 knots", StringComparison.Ordinal) && !at10.Contains("and 10°", StringComparison.Ordinal), "above 6 degrees the old limit still refuses, in COPY-1200's words: " + at10);
+
+        // 5. The message: the fastest at this angle and, where true, that 3 degrees or less runs.
+        string? at29 = Knots(29, Salt(15), 6);
+        Equal(true, at29 is not null && at29.Contains("28.33 knots", StringComparison.Ordinal) && at29.Contains("at 6°", StringComparison.Ordinal)
+            && at29.EndsWith("At 3° or less, 29 knots runs.", StringComparison.Ordinal), "29 kn at 6 degrees names 28.33 kn and says 3 degrees or less runs: " + at29);
+        string? at31 = Knots(31, Salt(15), 6);
+        Equal(true, at31 is not null && at31.Contains("28.33 knots", StringComparison.Ordinal) && !at31.Contains("At 3° or less", StringComparison.Ordinal),
+            "31 kn at 6 degrees does not say 3 degrees or less runs: " + at31);
+        Equal(true, Knots(28.33, Salt(15), 6) is null && Knots(28.34, Salt(15), 6) is not null, "the speed it gives runs, and the next one up does not");
+        string? fresh = Knots(30, Fresh(15), 6);
+        Equal(true, fresh is not null && fresh.Contains("27.12 knots", StringComparison.Ordinal), "fresh at 15 C, above 3 degrees: 27.12 kn: " + fresh);
+        Equal(false, InternalCode.IsMatch(at29!) || InternalCode.IsMatch(at31!), "no internal code in the copy");
+
+        // 25 kn above 3 degrees is refused from 21 C in salt and from 19 C in fresh water.
+        Equal(true, Knots(25, Salt(20), 6) is null && Knots(25, Salt(21), 6) is not null, "25 kn at 6 degrees: salt refused from 21 C");
+        Equal(true, Knots(25, Fresh(18), 6) is null && Knots(25, Fresh(19), 6) is not null, "25 kn at 6 degrees: fresh refused from 19 C");
+
+        // The override's note follows the same limit.
+        Equal(true, RunSetupRefusals.BeyondLimitNote(15.433333, Salt(15), 6) is not null && RunSetupRefusals.BeyondLimitNote(15.433333, Salt(15), 3) is null,
+            "a run past the limit is noted at 6 degrees and not at 3");
+    }
 
     /// <summary>Ruling 342 item 6's figures, computed here from the product's table, never typed in as the limit.</summary>
     private static void RuledCases()
@@ -244,7 +290,7 @@ internal static class RunSetupRefusalsTests
             "30 kn, fresh, 15 C is refused, fastest 28.75 kn: " + fresh30);
 
         // The command line's unit: metres per second, as --speed takes it.
-        string? mps = RunSetupRefusals.SpeedRefusal(25 * DisciplinePresets.KnotsToMps, Salt(25), SpeedUnit.MetresPerSecond);
+        string? mps = RunSetupRefusals.SpeedRefusal(25 * DisciplinePresets.KnotsToMps, Salt(25), SpeedUnit.MetresPerSecond, 3.0);
         Equal(true, mps is not null && mps.Contains(" m/s", StringComparison.Ordinal) && !mps.Contains("knots", StringComparison.Ordinal), "in m/s: " + mps);
     }
 

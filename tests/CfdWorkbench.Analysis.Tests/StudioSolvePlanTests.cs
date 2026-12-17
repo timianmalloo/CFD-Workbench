@@ -21,6 +21,7 @@ internal static class StudioSolvePlanTests
         check("Studio_SolvePlan_TwoScenariosAtOnePoint_AreOneRun", OneRunPerPoint);
         check("Studio_SolvePlan_SpeedPolicy_RefusedByName_OnTheShownKnots", SpeedPolicy);
         check("Studio_SolvePlan_SpeedOverViscosity_RefusedWithOrWithoutExperiment_AtTheSetupStep", SpeedOverViscosity);
+        check("Studio_SolvePlan_SpeedOverViscosity_ReadsTheStatedAngle_Ruling351", SpeedOverViscosityAngle);
         check("Studio_SimReqGrill_StatedPoints_UpToThree_NoInventedPoints", StatedPoints);
         check("Studio_SimReqGrill_SpeedStatedWhenThreeAreFull_IsAskedAbout_NeverDropped", FullThenOneMore);
     }
@@ -228,6 +229,33 @@ internal static class StudioSolvePlanTests
         var flagged = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash, experiment: true).Draft, "30 kn at 3 degrees, 45 cm deep, fresh water at 15 C");
         Must(flagged is { Ready: false, MissingSlot: "speed" } && flagged.NextQuestion!.Contains("28.75 knots", StringComparison.Ordinal), "and as an experiment: " + flagged.NextQuestion);
         Must(StudioNarrativeBuilder.IsCopyClean(grill.NextQuestion, out string? why), "clean copy: " + why);
+    }
+
+    /// <summary>Ruling 351: Studio's plan and setup step read the angle the point states: ee4eb867's point is refused, FR-084's passes, a held
+    /// load (no stated angle at setup) is checked at 3 degrees or less.</summary>
+    private static void SpeedOverViscosityAngle()
+    {
+        using var session = CfdRunPipelineTests.OpenDefault();
+        var doc = Setup(session, "20 kn at 3 degrees, 45 cm deep, salt water at 15 C");
+        SimReqDocument At(double knots, double alphaDeg) => doc with
+        {
+            Scenarios = [doc.Scenarios[0] with { Speed = new FoilReqQty(knots, "kn"), TrimKind = "fixed_alpha", TrimValue = new FoilReqQty(alphaDeg, "deg") }],
+        };
+        var refused = Throws(() => StudioSolvePlan.From(session, At(30, 6), experiment: true));
+        Equal(StudioSolvePlan.SpeedCode, refused.Code, "run ee4eb867's point (30 kn, 6 degrees, salt at 15 C) is refused by the plan");
+        Must(refused.Reason!.Contains("28.33 knots", StringComparison.Ordinal), "with the fastest at 6 degrees: " + refused.Reason);
+        Must(StudioSolvePlan.From(session, At(25, 6)).Points.Count == 1, "FR-084's 25 kn at 6 degrees runs");
+        Must(StudioSolvePlan.From(session, At(30, 3), experiment: true).Points.Count == 1, "30 kn at 3 degrees runs");
+        Must(StudioSolvePlan.RefusalAlphaDeg("hold_load", 90) == RunSetupRefusals.FullLimitAlphaDeg, "a held load is checked at 3 degrees or less");
+
+        // The setup step asks again, with the same words, before it is ready.
+        string hash = session.Snapshot().SurfaceHash;
+        var grill = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash, experiment: true).Draft, "30 kn at 6 degrees, 45 cm deep, salt water at 15 C");
+        Must(grill is { Ready: false, MissingSlot: "speed" } && grill.NextQuestion!.Contains("28.33 knots", StringComparison.Ordinal),
+            "the setup step refuses ee4eb867's point before ready: " + grill.NextQuestion);
+        Must(StudioNarrativeBuilder.IsCopyClean(grill.NextQuestion, out string? why), "clean copy: " + why);
+        var held = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash, experiment: true).Draft, "30 kn holding 90 kg, 45 cm deep, salt water at 15 C");
+        Must(held.MissingSlot != "speed", "a held load at 30 kn is not refused at setup by the angle rule: " + held.NextQuestion);
     }
 
     /// <summary>Two stated points at one speed and angle are one run.</summary>
