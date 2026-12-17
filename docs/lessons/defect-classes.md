@@ -4289,3 +4289,20 @@ volume and quadrilateral reports. Apply the same readers to timed cases, warm-up
 The wrong-size, duplicate and unrelated-field cases in `tests/test_solver_time.py` and
 `tests/test_solver_time_section.py` failed before the fix. The [archive replay](../proof/gpu-solver-time/replay-grids.py)
 checks every retained size against its log and matches each trace mesh to its warm-up. Controlled.
+
+## 2026-12-17 round - the CLI and solver end-to-end wave, travel pause and the x64 admissions (Rulings 354, 355)
+
+- **BUILD-ON-PROPOSED - work started on a decision still marked proposed.** x64 built ADR-0018's phases 1 and 2 (about 6,500 lines on
+  gpu/wing-goal-seeking-p1-p2) after Ruling 354 admitted ADR-0018 as "proposed" with "nothing ... starts work until it is ruled here".
+  The code could not be admitted (Ruling 355). Sweep: every coordination plan whose tracks cite an ADR or spec that is not accepted.
+  Control (to build, continuation plan): a verify gate that fails a join when a merged code path's coordination plan or receipt
+  implements an ADR whose frontmatter status is "proposed"; until it exists, the rendezvous page (second-machine-gpu.md) states the
+  rule and the xmsg of 2026-12-17 repeats it.
+- **REGISTER-SHAPE-AT-PUSH - a register line with the wrong shape reaches the remote, and the join is the first check.** Two x64 read
+  marks in docs/coordination/xmsg.jsonl carried `id` and `renumbered_from`, so `xmsg check` failed at the arm64 join of the foil
+  proposal (repaired in d4b16c99). The writer or merge driver that added the fields is not found yet (FR-139). Control: the join's
+  `xmsg check` (it fired); to add, a pre-push run of `xmsg check` on x64 (asked by xmsg on 2026-12-17).
+- **UNION-DRIVER-TEMPNAME - the register's union merge driver crashed on git's temp file name.** At the W2-M1 join, the audit-log
+  driver raised `OSError: [Errno 22] Invalid argument: '.merge_file_OHNMPC'` under Python 3.14, and the merge stopped with the file
+  unmerged. It was resolved by `git merge-file --union` from stages 1, 2 and 3 (no duplicates, every line JSON). Control (to build): a
+  conductor-join self-test that runs the registered driver on a planted two-sided append under the interpreter `.git/config` names.

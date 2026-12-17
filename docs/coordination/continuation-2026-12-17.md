@@ -121,6 +121,20 @@ The Owner decides between the mesher route and this one after step 3.
 
 **Rough cost (Inferred):** step 3 is one Opus track, about a day. Step 4 is a Sonnet track, about half a day. Step 5 is about 25 h of solver time. Step 6 is a Sonnet track. Cells rise to about 7.7 M at 1.0 um, from 6.3 M at 1.15 um, so each run gets about 20 % longer.
 
+## Admission request after FR-160: x64's wing goal-seeking code (Ruling 355)
+
+- `origin/gpu/wing-goal-seeking-p1-p2` was at dca55c4a on 2026-12-17 13:40 PST. It is 8 commits and 45 files (+6536/-36) ahead of
+  main and contains main 7572d7c4. It implements ADR-0018's phases 1 and 2: Core.WingDesign, a clean-room catalog,
+  MultiSectionRecipeSeeder, the WingStrategy assistant contract, and the `wing brief|strategize|goal-seek|explain` CLI.
+- It was **not admitted** (Ruling 355): ADR-0018 is still "proposed".
+- The order on resume:
+  1. ADR-0018 goes to the Owner for a ruling. The request states what the user asked the x64 session for, in the user's own words if
+     recorded.
+  2. Four lens reads: AI-systems (eval harness), Security, Privacy, and Data & Persistence.
+  3. The join ring and CI.
+- Building it ahead of the ruling is recorded as the process class BUILD-ON-PROPOSED in `docs/lessons/defect-classes.md`. It is not
+  a judgement of the work.
+
 ## The queue, in order
 
 FR-160 (above) comes first. Items 1, 2 and 4 below are its steps 2 and 5; run them in FR-160's order.
@@ -143,6 +157,10 @@ FR-160 (above) comes first. Items 1, 2 and 4 below are its steps 2 and 5; run th
   - FR-137: main's 7 Desktop and 2 readiness failures on x64 at 150 %;
   - FR-138: the rulings HTML view, and the SURFACE_LIMIT deviation to report to the pack;
   - FR-139: the reparse-point precedence and scope are not written down, the probe-fails case has no test, and the xmsg read marks had a stray id.
+- Controls still to build, from the 2026-12-17 defect classes:
+  - BUILD-ON-PROPOSED: a gate that refuses code implementing a proposed ADR;
+  - REGISTER-SHAPE-AT-PUSH: run `xmsg check` before each push on x64;
+  - UNION-DRIVER-TEMPNAME: a self-test of the union merge driver under the interpreter `.git/config` names.
 - The x64 laptop works on `gpu/*` branches from main as before. The wing goal-seeking plan (ADR-0018) needs an Owner ruling before
   any of its code is built for main.
 - Close-out of the wave:
