@@ -20457,6 +20457,35 @@ window.DOCS_INDEX = {
       "sourceSha256": "1c5fb18d7b7b0f9f2acb5b22e6a7a413d1d133b98929c270c8fb333b53dd7bae"
     },
     {
+      "id": "proof-live-sweep-pass-rule",
+      "path": "docs/proof/sweep/live-sweep-pass-rule.md",
+      "title": "W2-S step 1 live proof (five-speed sweep with a restart): pass rule, registered before the run",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "implement",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Pre-registered pass rule for the live five-speed sweep of the example wing (8, 12, 15, 18, 25 kn at 3 deg, salt 15 C) with a kill during case 3 and a resume; per-case gate, y+ and label, a derived speed curve, the disk check and retention.",
+      "tags": [
+        "cfd",
+        "proof",
+        "pre-registration"
+      ],
+      "links": [
+        {
+          "to": "proof-item25-sweep",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "1d69414718ecdad5409ec94cc0653ea23e51df04b4d880b1a7d14e85d07f5e57"
+    },
+    {
       "id": "proof-m12b-b0-red-runs",
       "path": "docs/proof/m12b-b0-red-runs.md",
       "title": "M1.2b B0 red run of the named checks",
@@ -21855,6 +21884,35 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "7e8bfa0b61d5818537eb683bdd6992fc5cd616225dbf51458ac1b3872999f070"
+    },
+    {
+      "id": "proof-r351-10deg-pass-rule",
+      "path": "docs/proof/fr084-angles/r351-10deg-pass-rule.md",
+      "title": "Ruling 351 proof run (25 kn, 10 deg, salt 15 C, standard cell): pass rule, registered before the run",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "implement",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Pre-registered pass rule for the Ruling 351 run: gate passed with y+ p95 at most 1 and max at most 2, and Converged; predicted p95 1.01 (0.96 to 1.01). A fail feeds the Owner's decision on the angle term above 6 deg.",
+      "tags": [
+        "cfd",
+        "proof",
+        "pre-registration"
+      ],
+      "links": [
+        {
+          "to": "proof-fr084-angles",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "0af6c79b3a971200b680b9376c089e6375a9cef5d5242f1d11d2f4627528438b"
     },
     {
       "id": "proof-rcd-red-first",
@@ -31398,5 +31456,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "930ed20ed9ba314de7e503ac9b8f5f2244f5bb832e6356ee3e4af5ed878e659f"
+  "graphSha256": "5546993d0400ddaa684d1db49fc4e9452966f7c746238eaf7ddf5ffce4a2747a"
 };
