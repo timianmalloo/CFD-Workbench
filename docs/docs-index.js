@@ -14881,6 +14881,47 @@ window.DOCS_INDEX = {
       "sourceSha256": "ad8fa90a24b8c2913203681b3d9543f5203ed620f7678e889ec6132dcf3b7a23"
     },
     {
+      "id": "coordination-gpu-solver-time-finish",
+      "path": "docs/coordination/gpu-solver-time-finish.md",
+      "title": "Coordination plan - x64 solver-time continuation, upstream reconciliation and handoff",
+      "type": "plan",
+      "status": "accepted",
+      "owner": "@neon-gpu-coord",
+      "phase": "",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Complete the interrupted x64 solver-time handoff after two premature Codex exits by merging origin/main (9d6147be), proving 1-to-1 Desktop/readiness parity at 150% scale, posting the xmsg ready handoff, and verifying green GitHub CI on Draft PR #41.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "parallelism",
+        "gpu",
+        "su2",
+        "openfoam",
+        "x64"
+      ],
+      "links": [
+        {
+          "to": "spec-solver-time",
+          "rel": "implements"
+        },
+        {
+          "to": "coordination-gpu-solver-time",
+          "rel": "refines"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-solver-time-decisions",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "707ddf0a0927e650063d14136c5a7f759ba3659fd0f316cf644130ea7fc7f7e0"
+    },
+    {
       "id": "coordination-held-drag-followups",
       "path": "docs/coordination/held-drag-followups.md",
       "title": "Coordination plan - held-drag follow-ups (readiness ring, release read-out, hold point, moving-frame panes)",
@@ -31131,7 +31172,7 @@ window.DOCS_INDEX = {
     {
       "id": "surface-audit-index",
       "path": "docs/audit/index.html",
-      "title": "CFD-Workbench — Audit & Change Log",
+      "title": "cfd-workbench — Audit & Change Log",
       "kind": "audit",
       "description": "Browse the committed audit and change timeline.",
       "artifactId": "audit-log"
@@ -31926,5 +31967,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "16c4f5f41829c6e7fa4d0ec2a2bead076ad8dca76d9e1c94b34fce9af1452cd9"
+  "graphSha256": "f2e0409bbbcd991890cb3b1f04d7ff485d46baa92901e88e980e82114d03ff96"
 };

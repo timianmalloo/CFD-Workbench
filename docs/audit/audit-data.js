@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-17T15:24:56Z",
+  "generated": "2026-12-17T15:26:41Z",
   "audit": [
     {
       "actor": null,
@@ -54095,6 +54095,28 @@ window.AUDIT_DATA = {
       "tags": [],
       "tier": "T1",
       "tool": null
+    },
+    {
+      "id": "al-01MA29RTVBQP2S8VCNR5DN354Z",
+      "shortname": "coordination-gpu-solver-time-finish",
+      "datetime": "2026-12-17T15:26:13Z",
+      "session": "neon-gpu-coord",
+      "prompt": "prepare-for-coordination for x64 solver-time continuation with Carbon as Owner and Neon as Coordinator",
+      "summary": "2 tracks (T1 upstream 150pct control on 9d6147be, T2 merged verification and handoff on gpu/solver-time); serial display windows A/B; 4 struck tracks; Carbon rulings D-C1..D-C5",
+      "kind": "skill",
+      "skill": "prepare-for-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/gpu-solver-time-finish.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Emit continuation coordination plan after two interrupted Codex sessions and 37 new origin/main commits",
+      "done_when": "Plan and rebased HTML view committed, Carbon D-C1..D-C5 recorded, coord regen and check-docs green",
+      "tier": "T1",
+      "fan_out": 0
     }
   ],
   "changes": [
