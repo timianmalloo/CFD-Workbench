@@ -2889,6 +2889,38 @@ window.DOCS_INDEX = {
       "sourceSha256": "da2a659e45dffc501e47f21e2a6725fec8bdd3826b3da9d73fc20796d7d8f265"
     },
     {
+      "id": "brief-fr082-t5-runs",
+      "path": "docs/proof/fr082-warm-water/brief-t5-runs.md",
+      "title": "FR-082: brief for T5 to run R1-R4 on the 1.15 um cell (fallback target)",
+      "type": "design",
+      "status": "in-review",
+      "owner": "@w2m1-fr082",
+      "phase": "implement",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "One page for T5: the four FR-082 runs at the fallback target (25 kn, salt water at 25 C) on the 1.15 um first cell, run from the w2/m1-fr082 tree after FR-086 in T5's queue (Ruling 350 C). The commands, the pass rule they are judged by, the wall time per run, and where the receipt goes.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "y-plus",
+        "mesh-gate",
+        "water-temperature",
+        "structured-mesh"
+      ],
+      "links": [
+        {
+          "to": "design-fr082-thinner-cell",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr082-warm-water",
+          "rel": "refines"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "53cbb5068d07813f6f94c93aa05fe7bf60198d001db4d2e95e3a67a9dd7f5a6a"
+    },
+    {
       "id": "design-a3d-compare",
       "path": "docs/design/a3d-compare.md",
       "title": "A3d Compare — two runs side by side and the Discrepancy record",
@@ -3942,6 +3974,42 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "4194dc97f5d6fd7b6b4921a0e53ae92fd9dcb2e7c563c8aad18306c2d2b601bd"
+    },
+    {
+      "id": "design-fr082-thinner-cell",
+      "path": "docs/proof/fr082-warm-water/design-thinner-cell.md",
+      "title": "FR-082: a thinner first cell above the Ruling 342 limit (design, pass rule, mesh survey plan)",
+      "type": "design",
+      "status": "in-review",
+      "owner": "@w2m1-fr082",
+      "phase": "design",
+      "reviewBy": "2027-03-15",
+      "reviewSuggested": [],
+      "summary": "A third first-cell height for the 3D wing, used only above the speed over viscosity of Ruling 342's limit (1.29909e7 per metre), so every checked case keeps its mesh and its mesh hash (Ruling 347 item 9). The height is 1.10 or 1.15 um, chosen by a 4-mesh probe. Written before any run: the predictions, the pass rule (four runs), the mesh-hash checks, and the mesh survey. Read by the CFD lens on 2026-12-16 (go with conditions 1 to 6, written in below).",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "y-plus",
+        "mesh-gate",
+        "water-temperature",
+        "structured-mesh"
+      ],
+      "links": [
+        {
+          "to": "proof-fr082-warm-water",
+          "rel": "refines"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr084-angles",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8e7bdbfb4034c28ff38cbafa2349dcb38689e49b42dd4e34fdf452567a764f8e"
     },
     {
       "id": "design-group-move-node-m",
@@ -12078,7 +12146,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f6cef2b7b7bc225563cc8b648e01174aad17c831e1247bc97ca4662531eb3cd2"
+      "sourceSha256": "02766666aee982d2376b2db25e17a1ddc03bdab86d642a3dce76a1330c93a885"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -19931,7 +19999,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "701311e7b37949603a7569a435856c7ef1e44cc7d4f274972c881feba9da5515"
+      "sourceSha256": "6bb35a50ce1342cee57f8e568c784612c13585df13765439091c7d2675f95060"
     },
     {
       "id": "proof-fr084-angles",
@@ -31494,5 +31562,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "3ee324a098f8cc8da0ca9f760da743087f0a96f67bc2caddd33afff947a93379"
+  "graphSha256": "50c07e20d8882a5711eb38c0e1e0a1d35df05d71b978fdc1152504e12d12767b"
 };
