@@ -61,7 +61,7 @@ public static class Tier2ProxyCalculator
 
         // 25° bank tip submergence h_tip(25°) / c_ref
         var tipFrame = vlmSections[^1].Frame;
-        double bankRad = BankAngleDeg * PlacementRule.RadiansPerDegree;
+        double bankRad = VortexLattice.ToRadians(BankAngleDeg);
         double rolledTipRise = tipFrame.SpanMeters * Math.Sin(bankRad) + tipFrame.ElevationMeters * Math.Cos(bankRad);
         double hTip = brief.DepthM - rolledTipRise;
         double tipSubmergenceOverChord = hTip / cRef;
