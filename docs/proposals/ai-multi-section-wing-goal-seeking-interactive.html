@@ -1,0 +1,1592 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CFD-Workbench — Multi-Section 3D Wing Optimization &amp; CLI Goal-Seeking (Interactive Proposal Explorer)</title>
+<style>
+/* 100% DESIGN.md tokens — Dark, Light, High-Contrast */
+:root {
+  --bg: #172326;
+  --surface: #1e2d31;
+  --surface-soft: #2a3d40;
+  --ink: #ebf3f0;
+  --ink-mute: #b2c4bf;
+  --hairline: #49605b;
+  --control-line: #79928c;
+  --primary: #88d8c6;
+  --on-primary: #172326;
+  --selection: #274c47;
+  --success: #92d1a5;
+  --warning: #efc576;
+  --danger: #ffaeb5;
+  --guided: #d9a6ff;
+  --viewport: #17272c;
+  --viewport-soft: #243a40;
+  --viewport-ink: #edf4f2;
+  --viewport-mute: #afc6c7;
+  --viewport-grid: #344b50;
+  --foil: #85c9c4;
+  --foil-edge: #c4e7df;
+  --station: #66ddc8;
+  --focus-ring: #66ddc8;
+  --font-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "Consolas", monospace;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --trans: 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+html[data-theme="light"] {
+  --bg: #f0f2f1;
+  --surface: #fbfcfb;
+  --surface-soft: #e8edeb;
+  --ink: #1b2929;
+  --ink-mute: #485958;
+  --hairline: #c9d3cf;
+  --control-line: #788d87;
+  --primary: #006c67;
+  --on-primary: #ffffff;
+  --selection: #d8eeea;
+  --success: #24653f;
+  --warning: #895900;
+  --danger: #a92e37;
+  --guided: #6f35a6;
+  --focus-ring: #006c67;
+}
+
+html[data-theme="contrast"] {
+  --bg: #000000;
+  --surface: #0b0b0b;
+  --surface-soft: #1a1a1a;
+  --ink: #ffffff;
+  --ink-mute: #e0e0e0;
+  --hairline: #999999;
+  --control-line: #ffffff;
+  --primary: #ffee58;
+  --on-primary: #000000;
+  --selection: #333300;
+  --success: #76ff03;
+  --warning: #ffd740;
+  --danger: #ff6e6e;
+  --guided: #ea80fc;
+  --viewport: #000000;
+  --viewport-soft: #161616;
+  --viewport-ink: #ffffff;
+  --viewport-mute: #dcdcdc;
+  --viewport-grid: #444444;
+  --focus-ring: #ffee58;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.55 var(--font-ui);
+}
+
+a { color: var(--primary); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code, pre, .mono { font-family: var(--font-mono); }
+
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Header & Banner */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--surface);
+  border-bottom: 1px solid var(--hairline);
+  padding: 12px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.brand { display: flex; flex-direction: column; gap: 2px; }
+.brand h1 { margin: 0; font-size: 1.15rem; font-weight: 650; letter-spacing: -0.01em; }
+.brand-sub { font-size: 0.82rem; color: var(--ink-mute); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+.badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: 999px;
+  font-size: 0.72rem; font-weight: 600; letter-spacing: 0.02em;
+  border: 1px solid var(--hairline); background: var(--surface-soft); color: var(--ink);
+  white-space: nowrap;
+}
+.badge.verified { border-color: var(--success); color: var(--success); }
+.badge.inferred { border-color: var(--warning); color: var(--warning); }
+.badge.flagged  { border-color: var(--danger);  color: var(--danger); }
+.badge.accent   { border-color: var(--primary); color: var(--primary); }
+.badge.guided   { border-color: var(--guided);  color: var(--guided); }
+.badge.recommended { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+
+.controls-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn {
+  border: 1px solid var(--control-line);
+  background: var(--surface-soft);
+  color: var(--ink);
+  padding: 6px 11px;
+  border-radius: var(--radius-sm);
+  font: 500 0.82rem/1 var(--font-ui);
+  cursor: pointer;
+  transition: background var(--trans), border-color var(--trans);
+}
+.btn:hover { background: var(--selection); border-color: var(--primary); }
+.btn.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); font-weight: 650; }
+.btn.primary:hover { opacity: 0.92; }
+.btn.active { background: var(--selection); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+
+/* Navigation Tabs */
+.tabs {
+  background: var(--surface);
+  border-bottom: 1px solid var(--hairline);
+  padding: 0 20px;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+}
+.tab-btn {
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-mute);
+  padding: 11px 14px;
+  font: 600 0.86rem/1.2 var(--font-ui);
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tab-btn:hover { color: var(--ink); background: var(--surface-soft); }
+.tab-btn[aria-selected="true"] {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+
+/* Main Container */
+.shell { max-width: 1360px; margin: 0 auto; padding: 18px 20px 48px; }
+.notice {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-left: 4px solid var(--warning);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  font-size: 0.85rem;
+  color: var(--ink-mute);
+}
+.notice strong { color: var(--ink); }
+
+.panel { display: none; }
+.panel.active { display: block; }
+
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.grid-lab { display: grid; grid-template-columns: 350px 1fr; gap: 16px; align-items: start; }
+@media (max-width: 980px) {
+  .grid-2, .grid-3, .grid-lab { grid-template-columns: 1fr; }
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  padding: 16px;
+}
+.card h2 { margin: 0 0 8px; font-size: 1.02rem; }
+.card h3 { margin: 12px 0 6px; font-size: 0.92rem; color: var(--primary); }
+.card p { margin: 6px 0; color: var(--ink-mute); }
+
+/* Option Selector Cards */
+.opt-card {
+  cursor: pointer;
+  transition: border-color var(--trans), background var(--trans);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.opt-card:hover { border-color: var(--primary); }
+.opt-card.selected {
+  border: 2px solid var(--primary);
+  background: var(--selection);
+}
+.opt-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.opt-title { font-weight: 700; font-size: 0.96rem; color: var(--ink); }
+
+.flow-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 12px;
+  background: var(--viewport);
+  color: var(--viewport-ink);
+  border: 1px solid var(--viewport-grid);
+  border-radius: var(--radius-md);
+}
+.flow-node {
+  background: var(--viewport-soft);
+  border: 1px solid var(--viewport-grid);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-size: 0.8rem;
+  min-width: 145px;
+  flex: 1;
+}
+.flow-node strong { display: block; color: var(--station); font-size: 0.78rem; margin-bottom: 2px; }
+.flow-arrow { color: var(--foil); font-weight: 700; font-size: 1rem; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-top: 8px; }
+th, td {
+  padding: 8px 10px;
+  border: 1px solid var(--hairline);
+  text-align: left;
+  vertical-align: top;
+}
+th { background: var(--surface-soft); font-weight: 650; color: var(--ink); }
+tbody tr:hover { background: var(--surface-soft); }
+.table-wrap { overflow-x: auto; }
+
+/* Sliders & Controls */
+.field { margin-bottom: 11px; }
+.field-head { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 3px; }
+.field-head label { color: var(--ink); font-weight: 500; }
+.field-head .val { font-family: var(--font-mono); color: var(--primary); font-weight: 600; }
+input[type="range"] { width: 100%; accent-color: var(--primary); cursor: pointer; }
+select, input[type="search"], textarea {
+  width: 100%;
+  background: var(--surface-soft);
+  color: var(--ink);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  font: 0.83rem var(--font-ui);
+}
+
+.preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.pill {
+  border: 1px solid var(--control-line);
+  background: var(--surface-soft);
+  color: var(--ink);
+  padding: 5px 9px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+.pill.active, .pill:hover {
+  background: var(--selection);
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* Viewport & SVG */
+.viewport-box {
+  background: var(--viewport);
+  color: var(--viewport-ink);
+  border: 1px solid var(--viewport-grid);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin-bottom: 14px;
+}
+.viewport-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.8rem;
+  color: var(--viewport-mute);
+  margin-bottom: 6px;
+}
+.viewport-title strong { color: var(--viewport-ink); font-size: 0.86rem; }
+svg.viz { width: 100%; height: auto; display: block; }
+
+.kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+@media (max-width: 720px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+.kpi {
+  background: var(--surface-soft);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+}
+.kpi .k-label { font-size: 0.72rem; color: var(--ink-mute); text-transform: uppercase; letter-spacing: 0.04em; }
+.kpi .k-val { font: 700 1.05rem/1.3 var(--font-mono); color: var(--ink); margin-top: 2px; }
+.kpi .k-sub { font-size: 0.72rem; color: var(--ink-mute); }
+
+.guard-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+/* CLI Simulator */
+.cli-shell {
+  background: var(--viewport);
+  color: var(--viewport-ink);
+  border: 1px solid var(--viewport-grid);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  font: 0.81rem/1.55 var(--font-mono);
+  white-space: pre-wrap;
+  min-height: 360px;
+  overflow-x: auto;
+}
+.cli-prompt { color: var(--station); font-weight: 700; }
+.cli-tag { color: var(--guided); font-weight: 600; }
+.cli-ok { color: var(--success); }
+.cli-warn { color: var(--warning); }
+.cli-dim { color: var(--viewport-mute); }
+
+/* Rulebook & Questions */
+.rule-card {
+  background: var(--surface-soft);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.rule-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.rule-id { font: 700 0.82rem var(--font-mono); color: var(--primary); }
+
+.q-card {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+.q-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; margin-top: 10px; }
+.q-opt {
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.q-opt:hover { border-color: var(--primary); }
+.q-opt.chosen { border: 2px solid var(--primary); background: var(--selection); }
+.q-opt strong { font-size: 0.84rem; color: var(--ink); }
+.q-opt span { font-size: 0.77rem; color: var(--ink-mute); }
+
+.summary-pre {
+  background: var(--viewport);
+  color: var(--viewport-ink);
+  border: 1px solid var(--viewport-grid);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  font: 0.79rem/1.5 var(--font-mono);
+  white-space: pre-wrap;
+  max-height: 360px;
+  overflow: auto;
+}
+.toast {
+  position: fixed; bottom: 18px; right: 18px;
+  background: var(--primary); color: var(--on-primary);
+  padding: 8px 14px; border-radius: var(--radius-sm);
+  font-weight: 600; font-size: 0.82rem;
+  opacity: 0; pointer-events: none; transition: opacity var(--trans);
+  z-index: 50;
+}
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <h1>Multi-Section 3D Wing Optimization &amp; CLI Goal-Seeking</h1>
+    <div class="brand-sub">
+      <span class="badge accent">Exploratory Proposal · Not a Spec</span>
+      <span class="badge verified">ITTC Seawater Physics Live</span>
+      <span class="badge inferred">Seeded with foil-gemini.pdf [K12] + Primary Literature</span>
+      <a href="ai-multi-section-wing-goal-seeking.md">Markdown source</a>
+      <a href="ai-multi-section-wing-goal-seeking.html">Static view</a>
+      <a href="../knowledge/hydrofoil-3d-wing-optimization/index.md">Knowledge corpus</a>
+    </div>
+  </div>
+  <div class="controls-bar" role="group" aria-label="Theme switcher">
+    <button class="btn active" data-theme-btn="dark" type="button">Dark</button>
+    <button class="btn" data-theme-btn="light" type="button">Light</button>
+    <button class="btn" data-theme-btn="contrast" type="button">High Contrast</button>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="Proposal sections">
+  <button class="tab-btn" role="tab" id="tab-options" aria-selected="true" aria-controls="panel-options">1. Architecture Options</button>
+  <button class="tab-btn" role="tab" id="tab-lab" aria-selected="false" aria-controls="panel-lab">2. 3D Wing &amp; Physics Lab</button>
+  <button class="tab-btn" role="tab" id="tab-corpus" aria-selected="false" aria-controls="panel-corpus">3. Foil Matrix &amp; K3D Rules</button>
+  <button class="tab-btn" role="tab" id="tab-cli" aria-selected="false" aria-controls="panel-cli">4. Studio CLI Simulator</button>
+  <button class="tab-btn" role="tab" id="tab-questions" aria-selected="false" aria-controls="panel-questions">5. Open Questions (Q1–Q5) <span class="badge accent" id="q-progress">0/5</span></button>
+</nav>
+
+<main class="shell">
+  <div class="notice">
+    <strong>Exploratory boundary (AI-03 / COMMIT-01):</strong> Nothing here is an accepted specification. In Tab 2, ITTC 15 &deg;C seawater arithmetic (<code>q</code>, <code>CL_req</code>, <code>Re_root</code>, <code>Re_tip</code>, <code>&sigma;</code>, <code>AR</code>, <code>h/c</code>) is computed deterministically in-browser; Tab 4 CLI drag/cavitation rankings are <strong>illustrative UX placeholders</strong>, not solver outputs.
+  </div>
+
+  <!-- TAB 1: ARCHITECTURE OPTIONS -->
+  <section class="panel active" id="panel-options" role="tabpanel" aria-labelledby="tab-options">
+    <div class="card" style="margin-bottom:16px">
+      <h2>Verified Codebase Gap on <code>origin/main</code> (Why Single-Profile Seeding Falls Short)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Layer</th><th>Verified State in <code>src/</code></th><th>Impact on 3D Hydrofoil Design</th></tr></thead>
+          <tbody>
+            <tr><td><code>RecipeSeeder.cs</code></td><td>Fixed <code>cubic-tapered-4cv</code> planform, single <code>ProfileId = "naca-4412"</code>, scalar <code>AnhedralDeg = -5.0</code>, linear <code>WashoutDeg = -1.0</code>, <code>SweepQuarterChordDeg = 0.0</code>.</td><td>Every seeded wing ignores spanwise Reynolds collapse (2&times;&ndash;5&times;), root spar thickness/M6&ndash;M8 bolt volume, and discipline-specific arch/twist coupling.</td></tr>
+            <tr><td><code>CatalogData/catalog.tsv</code></td><td>77+ generated <code>Gen</code> sections (<code>cfdw-surf/dw/race-*</code>, NACA 4/5/16/6/6A/66(MOD)) with geometry hashes only.</td><td>Missing machine-readable envelopes (<code>Cm0</code>, <code>Re</code> band, <code>Ncrit 2 vs 9</code> sensitivity, cavitation bucket, span role).</td></tr>
+            <tr><td><code>FoilDSL 4.3</code></td><td>Already supports multi-station authored profile blending + 5 B-spline channels (<code>chord</code>, <code>twist</code>, <code>sweep</code>, <code>elevation</code>, <code>t/c</code>) + rounded tip corners.</td><td>The geometry kernel is ready — the gap is principled synthesis and multi-fidelity goal-seeking.</td></tr>
+            <tr><td><code>OptimizationEngine.cs</code></td><td>Latin Hypercube + Hooke&ndash;Jeeves on numeric deltas of starting wing; lacks stall limit (<code>FR-092</code>) and Re polar coverage below 200k or above 1M (<code>FR-091</code>).</td><td>Cannot swap section families or arch topologies; refuses narrow high-AR tips or &gt;20 kn roots (<code>OPT-SECTION-DRAG-MISSING</code>).</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid-3" id="option-cards"></div>
+
+    <div class="card" style="margin-top:16px" id="option-detail"></div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>Phased Roadmap (Option C — If Promoted to <code>/specify</code>)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Phase</th><th>Scope</th><th>Standalone Value</th><th>Depends On</th></tr></thead>
+          <tbody>
+            <tr><td><strong>P0 · Prerequisites</strong></td><td>Close <code>FR-091</code> (polar Re &lt;200k &amp; &gt;1M), <code>FR-092</code> (stall model), default-on bending proxy, <code>FR-084</code> (off-3&deg; 3D RANS).</td><td>Makes existing fast optimizer honest across the full speed &amp; chord range.</td><td>Existing backlog</td></tr>
+            <tr><td><strong>P1 · Envelopes &amp; Seeder v2</strong></td><td>Generate <code>catalog-envelopes.json</code> from pinned 2D polars; upgrade <code>RecipeSeeder</code> to 3+ spanwise stations + arch families + rule citations + license-clean <code>cfdw-cst/1</code> archetypes.</td><td>Replaces single <code>naca-4412</code> baselines with physically matched multi-section wings (100% offline).</td><td>P0</td></tr>
+            <tr><td><strong>P2 · Studio <code>/hypothesize</code> &amp; <code>/goalseek</code></strong></td><td>Wire <code>design-principles.json</code> (<code>K3D-*</code>) into Studio AI + offline fallback; Tier-1 multi-<code>Ncrit</code> screening + Tier-2 VLM/strip/stiffness Pareto search over catalog triples + B-spline channels (8&ndash;14 vars).</td><td>Interactive goal-seeking from designer brief to ranked, explainable Pareto candidates in minutes.</td><td>P1</td></tr>
+            <tr><td><strong>P3 · Tier-3 3D CFD &amp; CST/Adjoint</strong></td><td>Unlock per-station 18-param CST/FFD morphing; connect leaders behind unselected 3D solver adapter (OpenFOAM or sibling <code>gpu/solver-time</code> SU2 path, honoring <code>second-machine-gpu.md</code>) with discrepancy feedback.</td><td>End-to-end verified 3D hydrofoil synthesis without leaving Studio.</td><td>P2 + 3D backend</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: 3D WING & PHYSICS LAB -->
+  <section class="panel" id="panel-lab" role="tabpanel" aria-labelledby="tab-lab">
+    <div class="grid-lab">
+      <div class="card">
+        <h2>Discipline &amp; Envelope Controls</h2>
+        <div class="preset-row" id="discipline-presets" role="group" aria-label="Discipline presets"></div>
+
+        <div class="field">
+          <div class="field-head"><label for="in-mass">Rider + Kit Total Mass</label><span class="val" id="val-mass">95 kg</span></div>
+          <input id="in-mass" type="range" min="65" max="125" step="1" value="95">
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="in-span">Wingspan <code>b</code></label><span class="val" id="val-span">109 cm</span></div>
+          <input id="in-span" type="range" min="70" max="140" step="1" value="109">
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="in-area">Projected Area <code>S</code></label><span class="val" id="val-area">1060 cm&sup2;</span></div>
+          <input id="in-area" type="range" min="650" max="1600" step="10" value="1060">
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="in-taper">Taper Ratio <code>&lambda; = c_tip/c_root</code></label><span class="val" id="val-taper">0.32</span></div>
+          <input id="in-taper" type="range" min="0.20" max="0.60" step="0.02" value="0.32">
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="in-v1">Takeoff / Pump Speed</label><span class="val" id="val-v1">9.5 kn</span></div>
+          <input id="in-v1" type="range" min="5.5" max="15.0" step="0.5" value="9.5">
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="in-v2">Cruise / Glide Speed</label><span class="val" id="val-v2">15.0 kn</span></div>
+          <input id="in-v2" type="range" min="10.0" max="26.0" step="0.5" value="15.0">
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="in-v3">Top / Wave-Drop Speed</label><span class="val" id="val-v3">22.0 kn</span></div>
+          <input id="in-v3" type="range" min="14.0" max="36.0" step="0.5" value="22.0">
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="in-depth">Submergence Depth <code>h_ref</code></label><span class="val" id="val-depth">0.45 m</span></div>
+          <input id="in-depth" type="range" min="0.20" max="0.80" step="0.05" value="0.45">
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="in-arch-mode">Arch Topology (<code>z(&eta;)</code>)</label></div>
+          <select id="in-arch-mode">
+            <option value="gull">Gull-Wing (Flat center 0..30% + progressive anhedral)</option>
+            <option value="anhedral">Uniform Anhedral (Loose carving)</option>
+            <option value="flat">Flat Planar Wing</option>
+            <option value="dihedral">Positive Dihedral (Self-righting / tracking)</option>
+          </select>
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="in-arch-deg">Outer Arch Angle</label><span class="val" id="val-arch-deg">-4.5&deg;</span></div>
+          <input id="in-arch-deg" type="range" min="-10.0" max="5.0" step="0.5" value="-4.5">
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="in-sweep">Quarter-Chord Sweep <code>&Lambda;</code></label><span class="val" id="val-sweep">4.0&deg;</span></div>
+          <input id="in-sweep" type="range" min="-2.0" max="12.0" step="0.5" value="4.0">
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="in-washout">Geometric Washout (Tip Twist)</label><span class="val" id="val-washout">-1.8&deg;</span></div>
+          <input id="in-washout" type="range" min="-4.0" max="0.0" step="0.1" value="-1.8">
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="in-load">Target Spanload</label></div>
+          <select id="in-load">
+            <option value="bell">Prandtl 1933 Bell-Shaped (fixed integrated BM)</option>
+            <option value="elliptical">Elliptical (fixed span min induced drag)</option>
+            <option value="hybrid">Elliptical-to-Bell Hybrid (Jones root-BM bias)</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <div class="kpi-grid" id="lab-kpis"></div>
+
+        <div class="card" style="margin-bottom:14px">
+          <h2>Live Operating Envelope (ITTC 15 &deg;C Seawater · <code>&rho; = 1026.02 kg/m&sup3;</code>, <code>&nu; = 1.188&times;10&minus;&sup6; m&sup2;/s</code>)</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Point</th><th>Speed</th><th><code>q</code> (kPa)</th><th><code>CL_req</code></th><th><code>&sigma;(h_ref)</code></th><th><code>Re_root</code></th><th><code>Re_tip</code></th><th>Primary Risk</th></tr></thead>
+              <tbody id="envelope-tbody"></tbody>
+            </table>
+          </div>
+          <div class="guard-list" id="lab-guards"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="viewport-box">
+            <div class="viewport-title"><strong>3-Zone Planform &amp; Sweep (Top View)</strong><span id="svg-plan-meta"></span></div>
+            <svg id="svg-planform" class="viz" viewBox="0 0 460 190" role="img" aria-label="Planform top-down view showing root, mid-span, and tip zones"></svg>
+          </div>
+          <div class="viewport-box">
+            <div class="viewport-title"><strong>Front Elevation Arch &amp; Waterline</strong><span id="svg-arch-meta"></span></div>
+            <svg id="svg-arch" class="viz" viewBox="0 0 460 190" role="img" aria-label="Front elevation arch view showing dihedral or anhedral relative to waterline"></svg>
+          </div>
+        </div>
+
+        <div class="viewport-box">
+          <div class="viewport-title"><strong>Spanwise Reynolds Number <code>Re(&eta;)</code> &amp; Target Spanload <code>&Gamma;(&eta;)</code></strong><span id="svg-re-meta"></span></div>
+          <svg id="svg-span" class="viz" viewBox="0 0 920 205" role="img" aria-label="Spanwise Reynolds number and normalized lift distribution"></svg>
+        </div>
+
+        <div class="card" id="zone-recommendation"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: FOIL MATRIX & K3D RULES -->
+  <section class="panel" id="panel-corpus" role="tabpanel" aria-labelledby="tab-corpus">
+    <div class="card" style="margin-bottom:16px">
+      <h2>10-Family Hydrofoil Section Comparative Matrix (Reconciled with <code>foil-gemini.pdf</code> [K12] &amp; <code>COMMIT-02</code>)</h2>
+      <div class="controls-bar" style="margin:10px 0">
+        <input id="foil-search" type="search" placeholder="Filter families, profiles (e.g. MH 32, AG25, NACA 63-412, H105, CST)..." style="max-width:340px">
+        <div class="preset-row" id="foil-filters" style="margin:0">
+          <button class="pill active" data-foil-filter="all" type="button">All (10)</button>
+          <button class="pill" data-foil-filter="admitted" type="button">Gen Admitted (COMMIT-02)</button>
+          <button class="pill" data-foil-filter="root" type="button">Root-Capable</button>
+          <button class="pill" data-foil-filter="mid" type="button">Mid-Span Cruise</button>
+          <button class="pill" data-foil-filter="tip" type="button">Low-Re Tip</button>
+          <button class="pill" data-foil-filter="race" type="button">High-Speed / Race</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Family</th><th>Representative Profiles</th><th>Best Disciplines &amp; Zones</th><th>Trade-offs / Failure Modes</th><th><code>Cm0</code> / Key Notes</th><th><code>COMMIT-02</code> Posture</th></tr></thead>
+          <tbody id="foil-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <h2>Machine-Citable Design Principles (<code>K3D-*</code> Rulebook)</h2>
+      <div class="preset-row" id="rule-filters" style="margin:8px 0 12px">
+        <button class="pill active" data-rule-cat="ALL" type="button">All Rules</button>
+        <button class="pill" data-rule-cat="SEC" type="button">Multi-Section (SEC)</button>
+        <button class="pill" data-rule-cat="PLAN" type="button">Planform &amp; Sweep (PLAN)</button>
+        <button class="pill" data-rule-cat="ARCH" type="button">Dihedral / Gull (ARCH)</button>
+        <button class="pill" data-rule-cat="TWIST" type="button">Twist / Washout (TWIST)</button>
+        <button class="pill" data-rule-cat="MFG" type="button">Manufacturing (MFG)</button>
+      </div>
+      <div class="grid-2" id="rules-grid"></div>
+    </div>
+
+    <div class="card">
+      <h2>Adversarial Disconfirming Evidence (When Complexity Hurts)</h2>
+      <div class="grid-2" id="disconfirm-grid" style="margin-top:8px"></div>
+    </div>
+  </section>
+
+  <!-- TAB 4: STUDIO CLI SIMULATOR -->
+  <section class="panel" id="panel-cli" role="tabpanel" aria-labelledby="tab-cli">
+    <div class="card" style="margin-bottom:14px">
+      <h2>Interactive Studio CLI Goal-Seeking Walkthrough (Synced to Your Tab 2 Wing Setup)</h2>
+      <p>Click through the 5 Studio CLI commands below to preview how the AI strategist cites <code>K3D-*</code> rules from the knowledge corpus and hands off to the deterministic multi-fidelity goal-seeker. Adjust sliders in Tab 2 to see the envelope and archetype citations update live.</p>
+      <div class="preset-row" id="cli-steps" style="margin-top:10px; margin-bottom:0">
+        <button class="btn primary" data-cli-step="1" type="button">1. /grill (Envelope)</button>
+        <button class="btn" data-cli-step="2" type="button">2. /hypothesize (3 Archetypes)</button>
+        <button class="btn" data-cli-step="3" type="button">3. /goalseek (Tier 1 &rarr; 2)</button>
+        <button class="btn" data-cli-step="4" type="button">4. /compare &amp; /lock</button>
+        <button class="btn" data-cli-step="5" type="button">5. /solve (Tier 3 CFD)</button>
+        <button class="btn" data-cli-step="all" type="button">Show Full Session</button>
+      </div>
+    </div>
+    <div class="cli-shell" id="cli-output" aria-live="polite"></div>
+  </section>
+
+  <!-- TAB 5: OPEN QUESTIONS WORKBENCH -->
+  <section class="panel" id="panel-questions" role="tabpanel" aria-labelledby="tab-questions">
+    <div class="grid-2">
+      <div>
+        <div id="questions-list"></div>
+        <div class="card">
+          <h2>Additional Designer Notes / Extra Sources to Fold Into <code>/specify</code></h2>
+          <p>Capture any extra foil families, riding disciplines, structural rules, or constraints beyond the <code>foil-gemini.pdf</code> seed.</p>
+          <textarea id="extra-notes" rows="4" placeholder="Example: Include an ultra-low-aspect wing for tow surfing; add mast-fuselage fillet clearance target for M8 titanium bolts..."></textarea>
+        </div>
+      </div>
+
+      <div>
+        <div class="card" style="position:sticky; top:76px">
+          <h2>Your <code>/specify</code> Handoff Prompt Builder</h2>
+          <p>Select your preferred option on Q1&ndash;Q5 (or accept the recommended defaults). Copy the generated brief straight into chat when you are ready to promote this proposal to <code>/specify</code>.</p>
+          <div class="controls-bar" style="margin:10px 0">
+            <button class="btn primary" id="btn-copy-specify" type="button">Copy /specify Prompt</button>
+            <button class="btn" id="btn-apply-rec" type="button">Select All Recommended</button>
+            <button class="btn" id="btn-download-json" type="button">Download Decisions JSON</button>
+            <button class="btn" id="btn-reset-q" type="button">Reset</button>
+          </div>
+          <div class="summary-pre" id="specify-preview"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  // Verified ITTC 15 C seawater constants (matching repo FoilReq / proposal-cli-centric-cfd-experience)
+  const RHO = 1026.02;     // kg/m^3
+  const NU = 1.18831e-6;   // m^2/s
+  const P_ATM = 101325.0;  // Pa
+  const P_VAP = 1705.0;    // Pa
+  const G = 9.80665;       // m/s^2
+  const KN_TO_MS = 0.514444;
+
+  // Architecture Options Data
+  const OPTIONS = [
+    {
+      id: "A",
+      name: "Option A — LLM + RAG Direct /edit Synthesis",
+      tag: "Lowest initial build",
+      recommended: false,
+      summary: "Load the knowledge corpus into Studio AI context and let the LLM emit direct typed /edit mutations step by step.",
+      flow: [
+        { title: "1. /grill", desc: "FoilReq 2.0 brief" },
+        { title: "2. LLM + RAG", desc: "Retrieves K3D prose" },
+        { title: "3. Direct /edit", desc: "Sequential CAD tweaks" },
+        { title: "4. Single Eval", desc: "Ad-hoc local check" }
+      ],
+      pros: [
+        "Zero changes required to OptimizationEngine or RecipeSeeder.",
+        "Immediately conversational in Studio CLI."
+      ],
+      cons: [
+        "Verified Text2CAD / ChatCFD failure mode (KB 10): generates valid FoilDSL geometry that silently fails coupled 3D trade-offs (tip Re collapse, high-speed negative tip lift).",
+        "Non-reproducible across model runs; no systematic Pareto front (drag vs V_cav vs stiffness).",
+        "Unavailable offline (breaks AI-01 offline parity)."
+      ],
+      metrics: { exploration: "Creative, unverified", interpretability: "Plausible prose (hallucination risk)", speed: "Fast, noisy", offline: "Unavailable", exploitationGuard: "Low" }
+    },
+    {
+      id: "B",
+      name: "Option B — Pure Black-Box Mixed-Integer Optimization",
+      tag: "No AI strategist",
+      recommended: false,
+      summary: "Expand OptimizationEngine to search discrete (root, mid, tip) triples x arch topology x 30-50 continuous B-spline/CST variables.",
+      flow: [
+        { title: "1. FoilReq", desc: "Numeric bounds only" },
+        { title: "2. 30-50D Search", desc: "NSGA-II / Mixed BO" },
+        { title: "3. Heavy Eval", desc: "10,000+ VLM calls" },
+        { title: "4. Raw Pareto", desc: "Opaque candidate set" }
+      ],
+      pros: [
+        "100% deterministic, reproducible, zero LLM token cost.",
+        "Searches coupled numeric interactions directly inside the physics model."
+      ],
+      cons: [
+        "Curse of dimensionality (Martins & Ning, KB 09): gradient-free evaluations explode past ~15 vars (103 -> >32,000 calls at 30 vars).",
+        "Poor translation of qualitative rider feel ('loose carve', 'forgiving swell-tip breach') without domain priors.",
+        "High risk of solver exploitation (Drela bubble bumps, razor tips, span blow-up) unless heavily constrained."
+      ],
+      metrics: { exploration: "Combinatorial explosion", interpretability: "Opaque numbers", speed: "Hours / >10k evals", offline: "Full", exploitationGuard: "Medium" }
+    },
+    {
+      id: "C",
+      name: "Option C — Hybrid Knowledge-Guided Archetypes -> Multi-Fidelity Goal-Seeking",
+      tag: "Recommended",
+      recommended: true,
+      summary: "Use a machine-citable K3D-* rulebook + catalog envelopes to propose 2-4 distinct multi-section archetypes, then refine 8-14 continuous channels via deterministic multi-fidelity physics and verify leaders in 3D RANS.",
+      flow: [
+        { title: "1. /grill (FoilReq 2.0)", desc: "Exact CL, Re, sigma, EI" },
+        { title: "2. /hypothesize", desc: "AI or offline K3D-* picks 3 archetypes -> RecipeSeeder v2" },
+        { title: "3. /goalseek (T1->T2)", desc: "Multi-Ncrit 2D -> 8-14 var VLM/strip/EI Pareto" },
+        { title: "4. /solve (Tier 3)", desc: "Selective 3D RANS verification + discrepancy feedback" }
+      ],
+      pros: [
+        "Keeps P2 search inside 8-14 continuous variables per archetype (catalog triples + B-spline channels; CST/FFD morphing cleanly deferred to P3).",
+        "Every section, outline, arch, and twist choice cites explicit K3D-* rule IDs AND verified solver numbers (AI-03, COMMIT-04).",
+        "100% offline-capable via deterministic archetype presets when no BYOK LLM is configured (AI-01).",
+        "Reuses verified origin/main FoilDSL 4.3, catalog.tsv, OptimizationEngine, and Studio Wave 1-2."
+      ],
+      cons: [
+        "Requires curating catalog-envelopes.json from pinned 2D polar runs and maintaining design-principles.json.",
+        "Depends on closing FR-091 (Re polar range), FR-092 (stall model), and FR-084 (off-3 deg 3D check) before certifying Tier-2 rankings."
+      ],
+      metrics: { exploration: "2-4 distinct archetypes, physics-refined", interpretability: "K3D-* rule citations + solver telemetry", speed: "Tier-1 ms; Tier-2 ~5-15m (Inferred); Tier-3 selective", offline: "Full (deterministic fallback)", exploitationGuard: "High (priors + multi-Ncrit + Tier-3 check)" }
+    }
+  ];
+
+  // Discipline Presets
+  const PRESETS = [
+    {
+      id: "downwind", label: "Downwind / Glide",
+      mass: 95, span: 109, area: 1060, taper: 0.32, v1: 9.5, v2: 15.0, v3: 22.0, depth: 0.45,
+      archMode: "gull", archDeg: -4.5, sweep: 4.0, washout: -1.8, load: "bell",
+      rootSec: "cfdw-dw-105 (11.5-12.0% t/c, 33-35% c spar volume)",
+      midSec: "cfdw-dw-092 / CST-MH32-style (9.2-9.8% t/c, 2.0-2.3% camber)",
+      tipSec: "naca-64-209 / CST-AG25-style (8.0-8.8% t/c, 1.2-1.6% bubble-ramp)",
+      notes: "Balances 9-22 kn multi-point L/D, strong swell pump, low Cm0 trim drag, and clean breach re-wetting."
+    },
+    {
+      id: "pump", label: "Pump / Dockstart",
+      mass: 92, span: 128, area: 1450, taper: 0.34, v1: 6.5, v2: 9.5, v3: 13.5, depth: 0.45,
+      archMode: "anhedral", archDeg: -3.0, sweep: 2.0, washout: -2.4, load: "bell",
+      rootSec: "cfdw-surf-118 / thickened 12.5-13.5% high-Cl_max root (M8 hardware)",
+      midSec: "cfdw-dw-105 / naca-63-412 (10.5-11.5% t/c, high Cl/Cd at CL 0.6-0.9)",
+      tipSec: "CST-AG24/26 bubble-ramp tip (8.5-9.5% t/c, Re_tip < 2e5 tolerant)",
+      notes: "Induced drag dominates; Prandtl bell spanload relieves huge root BM while bubble-ramp tips resist low-Re stall."
+    },
+    {
+      id: "surf", label: "Surf / Prone Carving",
+      mass: 88, span: 86, area: 920, taper: 0.44, v1: 8.5, v2: 13.5, v3: 19.5, depth: 0.40,
+      archMode: "gull", archDeg: -7.5, sweep: 5.5, washout: -2.2, load: "elliptical",
+      rootSec: "cfdw-surf-118 / naca-63-412 (12% yaw-forgiving LE radius)",
+      midSec: "cfdw-surf-105 / CST-S7055-style (10-10.8% docile high-AoA recovery)",
+      tipSec: "cfdw-dw-092 (8.8-9.5% progressive stall + suction-peak air dam)",
+      notes: "Span capped for low roll inertia; pronounced gull/anhedral loosens rail-to-rail turns and keeps banked tips submerged."
+    },
+    {
+      id: "freeride", label: "Wingfoil Freeride",
+      mass: 95, span: 96, area: 960, taper: 0.38, v1: 10.0, v2: 16.5, v3: 25.0, depth: 0.45,
+      archMode: "anhedral", archDeg: -5.0, sweep: 4.0, washout: -1.6, load: "hybrid",
+      rootSec: "cfdw-dw-105 (11.5% t/c, 35% c max thickness)",
+      midSec: "cfdw-dw-092 / naca-64-210 (9.5% wide bucket, low Cm0)",
+      tipSec: "naca-64-209 / CST-MH30-style (8.5% clean low-Re recovery)",
+      notes: "Balanced takeoff, glide, carving agility, and 25 kn cavitation margin with flat front-foot pressure across gusts."
+    },
+    {
+      id: "race", label: "Wingfoil / Kite Race",
+      mass: 95, span: 92, area: 740, taper: 0.28, v1: 14.0, v2: 24.0, v3: 34.0, depth: 0.50,
+      archMode: "flat", archDeg: 0.5, sweep: 7.5, washout: -0.8, load: "elliptical",
+      rootSec: "cfdw-race-085 scaled 10.0-10.5% / naca-64a210 (stiff high-Re root)",
+      midSec: "cfdw-race-085 / naca-66mod-209 / CST-RG15-style (8.0-8.8%, Cm0 ~ -0.035)",
+      tipSec: "cfdw-race-075 (7.5-8.0%, tiny washout to prevent negative tip lift at 34 kn)",
+      notes: "GWA >= 700 cm^2 box; low camber cuts trim drag for tiny tails; washout strictly capped against 34 kn pressure-side cavitation."
+    }
+  ];
+
+  // 10 Foil Families
+  const FOIL_FAMILIES = [
+    { family: "Custom 18-Param CST / Adjoint", profiles: "cfdw-surf/dw/race-* (cfdw-cst/1) + multipoint CST/SU2", disciplines: "All disciplines (flagship root -> mid -> tip lofting)", zones: ["root","mid","tip","race"], admitted: true, tradeoffs: "Unconstrained single-point runs create sharp kinks ('point-design trap').", cm0: "Lofts 11-12% root -> 8.0-8.8% bubble-ramp tip; explicit Cm0 & spar bounds.", posture: "Gen Admitted (native cfdw-cst/1)" },
+    { family: "NACA 6-Series & 16-Series", profiles: "NACA 63-412, 64-210, 64A210, 66(MOD)-209, 16-309", disciplines: "Surf/Freeride roots (63-412); 35+ kn tow/speed (16-309, 66mod)", zones: ["root","mid","race"], admitted: true, tradeoffs: "LSB drag below Re ~2.5e5; laminar bucket collapses in turbulent Ncrit<=2 chop; 16-series abrupt stall.", cm0: "63-412 design CL=0.4; 16-series x(t_max)=50%c.", posture: "Gen Admitted (NASA TM 4741 / DTMB 1780)" },
+    { family: "Hepperle MH Series", profiles: "MH 32 (8.7%, 2.3% @ 45.7%c), MH 30 (7.8%, 1.7%)", disciplines: "Open-ocean downwind, high-AR freeride (MH 32 root-scaled -> MH 30 outboard)", zones: ["root","mid","tip"], admitted: false, tradeoffs: "Native 7.8-8.7% thin for unscaled roots; sharper LE needs clean AoA in slow carves.", cm0: "Cm0 ~ -0.045 to -0.06; broad bubble-ramp polar CL 0.2-0.85 (Flagged [K12]).", posture: "Link / Educational-only -> Inspire cfdw-cst/1" },
+    { family: "Quabeck HQ/W & HQ/DS", profiles: "HQ 2.5/10, HQ 2.0/9, HQ/DS-2.25/10", disciplines: "All-around freeride, downwind bump connecting, surf-glide", zones: ["root","mid"], admitted: false, tradeoffs: "Standard HQ has moderate aft loading (use HQ/W or HQ/DS in chop); not 32+ kn race.", cm0: "Max t/c at 35%c gives deep spar & M6/M8 bolt volume (Flagged [K12]).", posture: "Unverified licence -> Inspire cfdw-cst/1" },
+    { family: "Girsberger RG Series", profiles: "RG-15 (8.9%, 1.8%), RG-14 (8.5%, 1.6%)", disciplines: "Wingfoil racing, Vmax speed runs, high-wind tow (20-35+ kn)", zones: ["mid","race"], admitted: false, tradeoffs: "Modest CL_max (~1.0-1.1); poor sub-12 kn takeoff & slow pump hang-time.", cm0: "Very low |Cm0| ~ 0.03-0.04, flat polar CL 0.1-0.6, tiny tails (Flagged [K12]).", posture: "Unverified licence -> Inspire cfdw-cst/1" },
+    { family: "Drela Low-Re AG & DAE", profiles: "AG24 (8.4%), AG25/AG26 tips; DAE-11 (12.8%, 6.6%)", disciplines: "High-AR wingtip lofting (AG24-26); extreme dockstart/pump (DAE-11)", zones: ["tip"], admitted: false, tradeoffs: "AG24 26%c max thickness too thin aft for roots; DAE-11 hits drag/cavitation wall >15 kn.", cm0: "Coordinated taper down to Re=6e4-3e5; lightly reflexed aft lower surface (Verified/Flagged).", posture: "UIUC unlicenced -> Inspire cfdw-cst/1 tips" },
+    { family: "Speer Inverse H-Series", profiles: "H105 (~9.1% t/c, ~2.0-2.2% camber [Flagged])", disciplines: "High-speed freeride, slalom/course race, powered swell (18-34+ kn)", zones: ["mid","race"], admitted: false, tradeoffs: "Thin native 9.1% root without scaling to 10.5-11%; bucket centered CL~0.3.", cm0: "Convex recovery resists ventilation; Cm0 ~ -0.04 to -0.05 (Verified intent; numbers Flagged).", posture: "Link / Cite-only (no coordinates/licence)" },
+    { family: "Selig / Donovan S & SD", profiles: "S7055 (10.5%, 3.3% @ 38.6%c), SD7037 (9.2%)", disciplines: "Lightwind freeride (8-13 kn), mid-aspect wave carving, foil-assist", zones: ["root","mid","tip"], admitted: false, tradeoffs: "High camber elevates low-CL drag & suction peaks >24 kn.", cm0: "Forward camber + proven bubble ramps; flat bottom eases 2-piece CNC parting (Flagged [K12]).", posture: "UIUC unlicenced -> Inspire cfdw-cst/1" },
+    { family: "Eppler 800-Series", profiles: "E817 (10.98%), E818 (9.37%), E193 (10.2%), E836 strut", disciplines: "Fast straight-line freeride/jumping (16-28 kn); symmetric struts (E836)", zones: ["mid","race"], admitted: false, tradeoffs: "Aft camber (67%c) drives heavy |Cm0| ~ 0.08-0.11 & trim drag; LSB drag <2.5e5; cusped TE.", cm0: "Flat rooftop cavitation bucket (Verified geometry in KB 06).", posture: "Vend / Pending admission (no UIUC licence)" },
+    { family: "Wortmann FX High-Lift", profiles: "FX 60-126 (12.6%, 3.6%), FX 63-137 (13.7%, 5.9%)", disciplines: "Ultra-lightwind >1100 mm dockstart/pump center roots", zones: ["root"], admitted: false, tradeoffs: "Severe aft S-cusp Cm0, razor TE, abrupt drag wall >16-18 kn unless reflexed.", cm0: "High CL_max (>1.45) swallows huge root BM & M8 bolts (Flagged [K12]).", posture: "UIUC unlicenced -> Inspire cfdw-cst/1" }
+  ];
+
+  // K3D Rulebook
+  const RULES = [
+    { id: "K3D-SEC-01", cat: "SEC", conf: "Verified", title: "Root Structural & Junction Zone (0-0.25)", body: "Thicker section (11-14% t/c, x(t_max) ~ 33-35% c) maximizes bending inertia (I ~ c*t^3), houses M6/M8 bolts, and keeps mast-junction suction peaks mild." },
+    { id: "K3D-SEC-02", cat: "SEC", conf: "Verified", title: "Mid-Span Cavitation & L/D Workhorse (0.25-0.75)", body: "Carries ~55-65% of lift; 9-10% t/c and 2.0-2.3% camber centers the drag bucket on cruise CL with wide cavitation margin." },
+    { id: "K3D-SEC-03", cat: "SEC", conf: "Verified", title: "Outer Tip Low-Re & Vortex Zone (0.75-1.00)", body: "Thinner (8.0-8.8% t/c), lower camber (1.2-1.6%) profile resists LSB burst at low Re and softens tip-vortex suction during turns." },
+    { id: "K3D-SEC-04", cat: "SEC", conf: "Inferred", title: "Smooth Aerodynamic Loft Continuity", body: "Avoid abrupt jumps in x(t_max) or x(c_max) between adjacent stations; blend compatible families with C2 B-spline lofting." },
+    { id: "K3D-SEC-05", cat: "SEC", conf: "Verified", title: "Multi-Ncrit Fragility & Multi-CL Screening", body: "Evaluate every candidate at Ncrit in {2, 4} (water band) and compare Ncrit 2 vs 9 to expose fragile buckets that jump 30-50% in chop." },
+    { id: "K3D-SEC-06", cat: "SEC", conf: "Verified", title: "Catalog-First, Bounded CST Refinement Second", body: "Start from admitted COMMIT-02 Gen sections; apply bounded 18-param CST deltas (Wahba wiggliness + analysis_confidence >= 0.90) only in P3." },
+    { id: "K3D-SEC-07", cat: "SEC", conf: "Verified", title: "Gentle Bubble Ramps for Narrow High-AR Tips", body: "On AR 9.5-13 wings (Re_tip ~ 1.5-3.5e5), use gentle bubble ramps (AG24-26 / MH 30 archetype) instead of flat rooftops ending in steep recovery cliffs." },
+    { id: "K3D-SEC-08", cat: "SEC", conf: "Flagged", title: "Unloading Aft Camber for Cm0 System Trim", body: "Forward-balanced camber (35-42% c, unloaded final 15% TE, Cm0 ~ -0.04) halves stabilizer download vs aft-loaded Epplers on 560-700 mm fuselages." },
+    { id: "K3D-SEC-09", cat: "SEC", conf: "Flagged", title: "Suction-Peak Air Dam (14-22 kn Ventilation vs Cavitation)", body: "Cap -Cp_min across alpha 0-6 deg (moderately rounded LE) to resist atmospheric air draw-down (Cp < -1.5) during tip breaches long before 30+ kn vapor cavitation." },
+    { id: "K3D-PLAN-01", cat: "PLAN", conf: "Verified", title: "Aspect Ratio Induced vs Profile Drag Balance", body: "High AR (10-14) dominates low-speed/high-CL pump & glide; excessive AR at high speed shrinks Re_tip, raises CD0, and spikes bending/twist." },
+    { id: "K3D-PLAN-02", cat: "PLAN", conf: "Verified", title: "Elliptical vs Prandtl Bell vs Jones Root-BM Spanload", body: "Fixed span -> elliptical; fixed integrated BM -> Prandtl bell (1-eta^2)^(3/2) (+22.5% span, -11.1% Di); fixed root BM -> Jones (~+15% span, requires lift >= 0)." },
+    { id: "K3D-PLAN-03", cat: "PLAN", conf: "Inferred", title: "Taper Ratio & Tip Reynolds Floor", body: "Monitor Re_tip at takeoff speed (warn < 1.2e5, polar floor FR-091 at 2e5); round tip corners to avoid razor tips and harsh vortex roll-up." },
+    { id: "K3D-PLAN-04", cat: "PLAN", conf: "Verified", title: "Sweep Roll-Yaw, Pitch & Bend-Twist Coupling", body: "Backward sweep adds effective positive dihedral (C_lbeta), shifts AC aft, modestly delays normal-flow speed (cos Lambda), and induces bending washout." },
+    { id: "K3D-ARCH-01", cat: "ARCH", conf: "Verified", title: "Dihedral vs Anhedral Roll-Yaw Stability", body: "Dihedral self-rights (locked-in tracking); anhedral reduces roll stiffness for faster carving and offsets backward-sweep effective dihedral." },
+    { id: "K3D-ARCH-02", cat: "ARCH", conf: "Inferred", title: "Compound Gull-Wing Arch", body: "Flat/neutral center (0..30%) + progressive outer anhedral combines mast orthogonality and tracking with agile bank entry and deeper submerged tips." },
+    { id: "K3D-ARCH-03", cat: "ARCH", conf: "Verified", title: "Free-Surface Proximity & Breach Recovery", body: "Flag h/c < 5 (A5.1); progressive anhedral + unloaded tips reduce breach lift collapse. True ventilation requires 3D VOF CFD or water testing." },
+    { id: "K3D-TWIST-01", cat: "TWIST", conf: "Verified", title: "Washout for Inboard-First Stall & Root Relief", body: "Geometric + aerodynamic washout ensures inboard stalls first (benign warning), lowers root BM, and eases outer-span suction peaks in carves." },
+    { id: "K3D-TWIST-02", cat: "TWIST", conf: "Verified", title: "High-Speed Pressure-Side Cavitation Guard", body: "Check washout at V_max: excessive washout forces outer strips to Cl_local <= 0, causing lower-surface suction spikes and induced-drag losses." },
+    { id: "K3D-TWIST-03", cat: "TWIST", conf: "Verified", title: "Hydroelastic Bend-Twist Awareness", body: "Loaded flying twist differs from jig twist on swept high-AR carbon wings; flag high-AR swept candidates for future coupled FSI." },
+    { id: "K3D-MFG-01", cat: "MFG", conf: "Flagged", title: "0.4-0.6 mm Anti-Hum Beveled TE & 33-35% c Root Volume", body: "Thicken 0.00 mm theoretical TEs to 0.4-0.6 mm (30-45 deg single-side bevel to stop foil hum) and keep root x(t_max) ~ 33-35% c for spar caps & M6/M8 bolts." }
+  ];
+
+  const DISCONFIRM = [
+    { title: "Multi-Section Blending Can Hurt", body: "Blending incompatible camber/thickness locations creates distorted intermediate pressure gradients and CNC mold fairing flaws — verify every interpolated strip polar." },
+    { title: "Bell Spanload Loses Under Fixed Span", body: "When span is tightly capped (surf carving or travel box), elliptical beats Prandtl bell on induced drag; bell only wins when bending moment binds and extra span is allowed." },
+    { title: "Excessive Washout Hurts Top Speed", body: "Adding -3 deg washout to a 32 kn race wing forces outer tips into negative lift, triggering pressure-side cavitation and wasted induced drag." },
+    { title: "Anhedral/Gull Wings Add Wetted Area", body: "Non-planar arches lengthen arc perimeter (higher CD0) for the same projected horizontal span; justified only when agility or breach clearance outweighs ~1-4% profile penalty." },
+    { title: "Fast Search Without FR-091/FR-092 Exploits Gaps", body: "Without a stall model (FR-092), drag minimizers shrink area to stall; without Re < 200k and > 1M polars (FR-091), narrow tips and fast roots are refused." },
+    { title: "VLM Cannot Certify Ventilation or Junctions", body: "Low-order tiers miss 3D cross-flow separation, mast horseshoe vortices, and air ventilation — Tier-2 winners stay unverified candidates until 3D RANS confirms them." }
+  ];
+
+  // Open Questions Q1-Q5
+  const QUESTIONS = [
+    {
+      id: "Q1", title: "Q1 · Authored Station Count in RecipeSeeder v2",
+      prompt: "How many spanwise stations should the multi-section seeder emit by default?",
+      options: [
+        { key: "3-zone", label: "3 stations (Root / Mid / Tip at eta = 0, 0.55, 1.0)", rec: true, desc: "Matches the 3-zone lofting envelope cleanly; minimizes variables and mold fairing complexity." },
+        { key: "4-zone", label: "4 stations (Root / Shoulder / Mid-Outer / Tip)", rec: false, desc: "Decouples thick mast-junction bolt zone (0..0.15) from main mid-span bucket; adds 1 extra station to manage." }
+      ]
+    },
+    {
+      id: "Q2", title: "Q2 · Section Morphing Boundary in P2 Tier-2",
+      prompt: "Should P2 /goalseek optimize discrete catalog triples + t/c scaling first, or immediately unlock 18-param CST shape deltas?",
+      options: [
+        { key: "catalog-first", label: "Catalog triples + t/c + channels in P2; CST morphing in P3", rec: true, desc: "Keeps P2 inside 8-14 variables, works with precomputed catalog-envelopes.json polars, and avoids CST wiggliness traps (Carbon recommendation)." },
+        { key: "cst-in-p2", label: "Unlock bounded CST morphing directly in P2", rec: false, desc: "Richer section freedom early, but adds ~18+ dims and requires live NeuralFoil/XFOIL solver inside OptimizationEngine." }
+      ]
+    },
+    {
+      id: "Q3", title: "Q3 · Roll Agility & Tip-Breach Proxies in Tier-2 Scoring",
+      prompt: "Which deterministic low-order proxies should score 'carving feel' and 14-22 kn tip-breach tolerance in Tier-2?",
+      options: [
+        { key: "full-proxy", label: "C_lbeta + roll damping C_lp + 25 deg bank tip depth + alpha 0-6 deg -Cp_min air-dam cap", rec: true, desc: "Captures roll agility, submergence clearance, and ventilation suction spikes while staying transparently labeled 'screening proxy'." },
+        { key: "minimal-proxy", label: "Tip-load fraction + span/roll-inertia + -Cp_min cap only", rec: false, desc: "Simpler to implement in existing VLM without adding sideslip/roll stability derivatives first." }
+      ]
+    },
+    {
+      id: "Q4", title: "Q4 · Cm0 Stabilizer Trim-Drag Coupling",
+      prompt: "How should front-wing pitching moment (Cm0) be penalized before multi-surface assembly lands in FoilDSL?",
+      options: [
+        { key: "fuselage-proxy", label: "Compact-fuselage (560-700 mm) stabilizer trim-drag proxy in P2", rec: true, desc: "Prevents aft-loaded sections from winning on isolated 2D L/D while hiding heavy tail download and front-foot speed shift (K3D-SEC-08)." },
+        { key: "cm-floor-only", label: "Hard Cm0 floor only (e.g. Cm0 >= -0.06); defer trim drag to multi-surface", rec: false, desc: "Zero fuselage-length assumptions in P2, at the cost of not rewarding ultra-low-Cm0 race foils." }
+      ]
+    },
+    {
+      id: "Q5", title: "Q5 · Manufacturing TE Floor & Offline Parity",
+      prompt: "Should 0.4-0.6 mm finite TE closure and 100% offline deterministic /hypothesize + /goalseek be mandatory?",
+      options: [
+        { key: "te-and-offline", label: "Yes — 0.4-0.6 mm TE floor default + full offline deterministic parity (AI-01)", rec: true, desc: "Protects carbon mold edges / prevents foil hum (K3D-MFG-01) and ensures Studio works identically without a BYOK LLM." },
+        { key: "te-optional", label: "Offline parity mandatory, but keep TE closure opt-in per export", rec: false, desc: "Preserves sharp theoretical TEs during academic 2D polar comparisons." }
+      ]
+    }
+  ];
+
+  // State
+  const STORAGE_KEY = "cfdw_foil_proposal_explorer_v1";
+  let state = {
+    selectedOption: "C",
+    preset: "downwind",
+    mass: 95, span: 109, area: 1060, taper: 0.32,
+    v1: 9.5, v2: 15.0, v3: 22.0, depth: 0.45,
+    archMode: "gull", archDeg: -4.5, sweep: 4.0, washout: -1.8, load: "bell",
+    foilFilter: "all", foilQuery: "", ruleCat: "ALL", cliStep: "all",
+    answers: {}, extraNotes: ""
+  };
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    if (saved && typeof saved === "object") {
+      state.answers = saved.answers || {};
+      state.extraNotes = saved.extraNotes || "";
+    }
+  } catch (_) {}
+
+  function saveDecisions() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ answers: state.answers, extraNotes: state.extraNotes }));
+    } catch (_) {}
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove("show"), 2200);
+  }
+
+  // Theme Switcher
+  document.querySelectorAll("[data-theme-btn]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const t = btn.getAttribute("data-theme-btn");
+      document.documentElement.setAttribute("data-theme", t);
+      document.querySelectorAll("[data-theme-btn]").forEach(b => b.classList.toggle("active", b === btn));
+    });
+  });
+
+  // Tabs
+  const tabBtns = Array.from(document.querySelectorAll(".tab-btn"));
+  const panels = Array.from(document.querySelectorAll(".panel"));
+  function activateTab(tabId) {
+    tabBtns.forEach(b => {
+      const sel = b.id === tabId;
+      b.setAttribute("aria-selected", sel ? "true" : "false");
+    });
+    panels.forEach(p => {
+      p.classList.toggle("active", p.getAttribute("aria-labelledby") === tabId);
+    });
+    if (tabId === "tab-lab") renderLab();
+    if (tabId === "tab-cli") renderCli();
+  }
+  tabBtns.forEach(b => b.addEventListener("click", () => activateTab(b.id)));
+
+  // TAB 1: Options
+  function renderOptions() {
+    const cardsEl = document.getElementById("option-cards");
+    cardsEl.innerHTML = OPTIONS.map(o => `
+      <div class="card opt-card ${state.selectedOption === o.id ? "selected" : ""}" data-opt="${o.id}" tabindex="0" role="button" aria-pressed="${state.selectedOption === o.id}">
+        <div class="opt-header">
+          <div class="opt-title">${o.name}</div>
+          <span class="badge ${o.recommended ? "recommended" : ""}">${o.tag}</span>
+        </div>
+        <p>${o.summary}</p>
+        <div style="font-size:0.76rem;color:var(--ink-mute);margin-top:auto">
+          <strong>Speed:</strong> ${o.metrics.speed}<br>
+          <strong>Offline (AI-01):</strong> ${o.metrics.offline}
+        </div>
+      </div>
+    `).join("");
+
+    cardsEl.querySelectorAll("[data-opt]").forEach(card => {
+      const pick = () => { state.selectedOption = card.getAttribute("data-opt"); renderOptions(); };
+      card.addEventListener("click", pick);
+      card.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    });
+
+    const cur = OPTIONS.find(o => o.id === state.selectedOption) || OPTIONS[2];
+    document.getElementById("option-detail").innerHTML = `
+      <div class="opt-header">
+        <h2>${cur.name}</h2>
+        <span class="badge ${cur.recommended ? "recommended" : "accent"}">${cur.recommended ? "Recommended Path" : "Alternative"}</span>
+      </div>
+      <div class="flow-strip">
+        ${cur.flow.map((n, i) => `
+          <div class="flow-node"><strong>${n.title}</strong>${n.desc}</div>
+          ${i < cur.flow.length - 1 ? '<span class="flow-arrow">&rarr;</span>' : ""}
+        `).join("")}
+      </div>
+      <div class="grid-2">
+        <div>
+          <h3>Strengths</h3>
+          <ul>${cur.pros.map(p => `<li>${p}</li>`).join("")}</ul>
+        </div>
+        <div>
+          <h3>Trade-offs &amp; Risks</h3>
+          <ul>${cur.cons.map(c => `<li>${c}</li>`).join("")}</ul>
+        </div>
+      </div>
+      <h3>Side-by-Side Comparison Matrix</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Criterion</th><th>Option A (LLM+RAG)</th><th>Option B (Pure Black-Box)</th><th>Option C (Hybrid · Recommended)</th></tr></thead>
+          <tbody>
+            <tr><td>Multi-section &amp; arch exploration</td><td>${OPTIONS[0].metrics.exploration}</td><td>${OPTIONS[1].metrics.exploration}</td><td><strong>${OPTIONS[2].metrics.exploration}</strong></td></tr>
+            <tr><td>Interpretability</td><td>${OPTIONS[0].metrics.interpretability}</td><td>${OPTIONS[1].metrics.interpretability}</td><td><strong>${OPTIONS[2].metrics.interpretability}</strong></td></tr>
+            <tr><td>Evaluation speed</td><td>${OPTIONS[0].metrics.speed}</td><td>${OPTIONS[1].metrics.speed}</td><td><strong>${OPTIONS[2].metrics.speed}</strong></td></tr>
+            <tr><td>Offline operation (AI-01)</td><td>${OPTIONS[0].metrics.offline}</td><td>${OPTIONS[1].metrics.offline}</td><td><strong>${OPTIONS[2].metrics.offline}</strong></td></tr>
+            <tr><td>Exploitation resistance</td><td>${OPTIONS[0].metrics.exploitationGuard}</td><td>${OPTIONS[1].metrics.exploitationGuard}</td><td><strong>${OPTIONS[2].metrics.exploitationGuard}</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  // TAB 2: Physics Calculation & Live SVG Lab
+  function computePhysics() {
+    const b = state.span / 100.0;        // m
+    const S = state.area / 10000.0;      // m^2
+    const lam = state.taper;
+    const AR = (b * b) / S;
+    // Cubic fill factor kappa = (3 + lam) / 4 from RecipeSeeder.cs!
+    const kappa = (3.0 + lam) * 0.25;
+    const cRoot = S / (b * kappa);
+    const cTip = cRoot * lam;
+    const oneMinus = 1.0 - lam;
+    const mac = cRoot * (0.5 * (1.0 + lam) + (oneMinus * oneMinus) / 7.0) / kappa;
+    const W = state.mass * G;            // N (approx front-wing load ~ 1.02 * W for mild stab downforce)
+    const L = W * 1.02;
+    const hcRoot = state.depth / cRoot;
+
+    const speeds = [
+      { label: "Takeoff / Pump", kn: state.v1, risk: "Stall margin & tip LSB (FR-091/092)" },
+      { label: "Cruise / Glide", kn: state.v2, risk: "Primary weighted L/D & Cm0 trim" },
+      { label: "Top / Wave-Drop", kn: state.v3, risk: "Suction & pressure-side cavitation (K3D-TWIST-02)" }
+    ].map(pt => {
+      const v = pt.kn * KN_TO_MS;
+      const q = 0.5 * RHO * v * v;
+      const cl = L / (q * S);
+      const sigma = (P_ATM + RHO * G * state.depth - P_VAP) / q;
+      const reRoot = (v * cRoot) / NU;
+      const reTip = (v * cTip) / NU;
+      return { ...pt, v, qKpa: q / 1000.0, cl, sigma, reRoot, reTip };
+    });
+
+    // Guards
+    const guards = [];
+    if (hcRoot < 5.0) {
+      guards.push({ level: "inferred", text: `A5.1 Free-surface proximity: h/c_root = ${hcRoot.toFixed(2)} (< 5.0) — wave-making & surface effects active` });
+    } else {
+      guards.push({ level: "verified", text: `h/c_root = ${hcRoot.toFixed(2)} (>= 5.0 deep-water approximation holds)` });
+    }
+    if (speeds[0].reTip < 1.2e5) {
+      guards.push({ level: "flagged", text: `K3D-PLAN-03 / K3D-SEC-07: Re_tip @ takeoff = ${(speeds[0].reTip/1e5).toFixed(2)}e5 (< 1.2e5) — high LSB burst risk; bubble-ramp tip mandatory` });
+    } else if (speeds[0].reTip < 2.0e5) {
+      guards.push({ level: "inferred", text: `FR-091 Polar floor: Re_tip @ takeoff = ${(speeds[0].reTip/1e5).toFixed(2)}e5 (< 2.0e5) — current optimizer lacks polar below 200k` });
+    }
+    if (speeds[2].reRoot > 1.0e6) {
+      guards.push({ level: "inferred", text: `FR-091 Polar ceiling: Re_root @ top speed = ${(speeds[2].reRoot/1e6).toFixed(2)}M (> 1.0M) — needs extended Re polars` });
+    }
+    // High-speed washout check: if top-end CL < 0.22 and washout < -1.8 deg, warn pressure-side cavitation!
+    if (speeds[2].cl < 0.22 && state.washout <= -1.8) {
+      guards.push({ level: "flagged", text: `K3D-TWIST-02: Washout ${state.washout.toFixed(1)} deg at CL_top = ${speeds[2].cl.toFixed(2)} risks negative tip lift & pressure-side cavitation` });
+    }
+    if (speeds[2].sigma < 1.35) {
+      guards.push({ level: "flagged", text: `Cavitation critical: sigma(${state.v3.toFixed(1)} kn) = ${speeds[2].sigma.toFixed(2)} — requires low-camber rooftop/CST mid-span (-Cp_min <= ${(speeds[2].sigma - 0.1).toFixed(2)})` });
+    }
+    if (speeds[1].kn >= 14.0 && speeds[1].kn <= 23.0) {
+      guards.push({ level: "accent", text: `K3D-SEC-09: ${speeds[1].kn.toFixed(1)}-${speeds[2].kn.toFixed(1)} kn band sits in surface-ventilation zone — cap -Cp_min (air dam) across alpha 0-6 deg` });
+    }
+    if (AR > 11.0 && state.sweep >= 5.0) {
+      guards.push({ level: "inferred", text: `K3D-TWIST-03: AR ${AR.toFixed(1)} + ${state.sweep.toFixed(1)} deg sweep — flag for hydroelastic bend-twist coupling` });
+    }
+
+    return { b, S, AR, kappa, cRoot, cTip, mac, W, L, hcRoot, speeds, guards };
+  }
+
+  function renderPlanformSvg(ph) {
+    const svg = document.getElementById("svg-planform");
+    const cx = 230, yBase = 48;
+    const halfSpanPx = Math.min(195, Math.max(105, state.span * 1.45));
+    const cRootPx = Math.min(92, Math.max(36, ph.cRoot * 520));
+    const sweepRad = (state.sweep * Math.PI) / 180.0;
+
+    function chordFrac(eta) {
+      // RecipeSeeder cubic-tapered approximation: 1 - (1 - lam) * (3*eta^2 - 2*eta^3) or smooth taper
+      const lam = state.taper;
+      return lam + (1.0 - lam) * Math.pow(1.0 - Math.pow(eta, 2.2), 0.75);
+    }
+
+    function zonePath(e0, e1, side) {
+      const steps = 16;
+      const le = [], te = [];
+      for (let i = 0; i <= steps; i++) {
+        const eta = e0 + (e1 - e0) * (i / steps);
+        const x = cx + side * eta * halfSpanPx;
+        const c = cRootPx * chordFrac(eta);
+        const qcY = yBase + 0.25 * cRootPx + eta * halfSpanPx * Math.tan(sweepRad);
+        le.push(`${x.toFixed(1)},${(qcY - 0.25 * c).toFixed(1)}`);
+        te.unshift(`${x.toFixed(1)},${(qcY + 0.75 * c).toFixed(1)}`);
+      }
+      return `M ${le[0]} L ${le.slice(1).join(" L ")} L ${te.join(" L ")} Z`;
+    }
+
+    const zones = [
+      { e0: 0.00, e1: 0.25, fill: "#3f6a6c", stroke: "#c4e7df", label: "Root" },
+      { e0: 0.25, e1: 0.75, fill: "#85c9c4", stroke: "#c4e7df", label: "Mid" },
+      { e0: 0.75, e1: 1.00, fill: "#d9a6ff", stroke: "#edf4f2", label: "Tip" }
+    ];
+
+    let body = `<line x1="20" y1="${yBase + 0.25*cRootPx}" x2="440" y2="${yBase + 0.25*cRootPx}" stroke="#344b50" stroke-dasharray="4 4"/>`;
+    body += `<line x1="${cx}" y1="12" x2="${cx}" y2="178" stroke="#344b50" stroke-dasharray="3 3"/>`;
+    zones.forEach(z => {
+      body += `<path d="${zonePath(z.e0, z.e1, 1)}" fill="${z.fill}" fill-opacity="0.72" stroke="${z.stroke}" stroke-width="1.2"/>`;
+      body += `<path d="${zonePath(z.e0, z.e1, -1)}" fill="${z.fill}" fill-opacity="0.72" stroke="${z.stroke}" stroke-width="1.2"/>`;
+    });
+    // Legend
+    body += `
+      <g font-family="system-ui,sans-serif" font-size="11" fill="#edf4f2">
+        <rect x="16" y="162" width="10" height="10" fill="#3f6a6c" stroke="#c4e7df"/><text x="31" y="171">Root 0-25% (11-12% t/c)</text>
+        <rect x="168" y="162" width="10" height="10" fill="#85c9c4" stroke="#c4e7df"/><text x="183" y="171">Mid 25-75% (9-10%)</text>
+        <rect x="305" y="162" width="10" height="10" fill="#d9a6ff" stroke="#edf4f2"/><text x="320" y="171">Tip 75-100% (8-8.8%)</text>
+      </g>`;
+    svg.innerHTML = body;
+    document.getElementById("svg-plan-meta").textContent = `AR ${ph.AR.toFixed(2)} · c_root ${(ph.cRoot*1000).toFixed(0)} mm · c_tip ${(ph.cTip*1000).toFixed(0)} mm`;
+  }
+
+  function renderArchSvg() {
+    const svg = document.getElementById("svg-arch");
+    const cx = 230, yWater = 32;
+    const mastH = Math.min(95, Math.max(42, state.depth * 145));
+    const yRoot = yWater + mastH;
+    const halfSpanPx = Math.min(190, Math.max(105, state.span * 1.4));
+    const deg = state.archDeg;
+    const rad = (deg * Math.PI) / 180.0;
+
+    function zOff(eta) {
+      if (state.archMode === "flat") return 0;
+      if (state.archMode === "dihedral") {
+        const a = Math.abs(deg) > 0.2 ? Math.abs(deg) : 3.0;
+        return -eta * halfSpanPx * Math.tan((a * Math.PI) / 180.0); // SVG y down -> negative is upward
+      }
+      if (state.archMode === "anhedral") {
+        const a = deg < 0 ? Math.abs(deg) : 4.5;
+        return eta * halfSpanPx * Math.tan((a * Math.PI) / 180.0);
+      }
+      // Gull: flat 0..0.30, smooth anhedral 0.30..0.90, mild flatten 0.90..1.0
+      const a = deg < 0 ? Math.abs(deg) : 4.5;
+      const slope = Math.tan((a * Math.PI) / 180.0);
+      if (eta <= 0.30) return 0;
+      const u = (eta - 0.30) / 0.70;
+      return halfSpanPx * 0.70 * slope * (1.25 * u * u - 0.25 * u * u * u);
+    }
+
+    const ptsR = [], ptsL = [];
+    for (let i = 0; i <= 24; i++) {
+      const eta = i / 24;
+      const dy = zOff(eta);
+      ptsR.push(`${(cx + eta * halfSpanPx).toFixed(1)},${(yRoot + dy).toFixed(1)}`);
+      ptsL.unshift(`${(cx - eta * halfSpanPx).toFixed(1)},${(yRoot + dy).toFixed(1)}`);
+    }
+    const curve = [...ptsL, ...ptsR.slice(1)].join(" L ");
+    const tipDy = zOff(1.0);
+    const tipDepthM = state.depth + (tipDy / 145.0);
+
+    svg.innerHTML = `
+      <rect x="0" y="0" width="460" height="${yWater}" fill="#243a40" fill-opacity="0.45"/>
+      <line x1="12" y1="${yWater}" x2="448" y2="${yWater}" stroke="#66ddc8" stroke-width="1.5" stroke-dasharray="6 4"/>
+      <text x="18" y="${yWater - 8}" font-family="system-ui,sans-serif" font-size="11" fill="#66ddc8">Waterline (h_ref = ${state.depth.toFixed(2)} m)</text>
+      <line x1="${cx}" y1="${yWater}" x2="${cx}" y2="${yRoot}" stroke="#afc6c7" stroke-width="4" stroke-linecap="round"/>
+      <path d="M ${curve}" fill="none" stroke="#85c9c4" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="${cx}" cy="${yRoot}" r="4.5" fill="#66ddc8"/>
+      <text x="18" y="176" font-family="ui-monospace,monospace" font-size="11" fill="#afc6c7">Mode: ${state.archMode} · Tip submergence @ 0 deg bank: ${tipDepthM.toFixed(2)} m</text>
+    `;
+    document.getElementById("svg-arch-meta").textContent = `${state.archMode} · ${state.archDeg.toFixed(1)} deg`;
+  }
+
+  function renderSpanSvg(ph) {
+    const svg = document.getElementById("svg-span");
+    const x0 = 54, x1 = 890, y0 = 20, y1 = 172;
+    const W = x1 - x0, H = y1 - y0;
+    const maxRe = Math.max(1.2e6, ph.speeds[2].reRoot * 1.1);
+
+    function yRe(val) { return y1 - Math.min(1, val / maxRe) * H; }
+    function yLoad(val) { return y1 - val * H; }
+    function chordFrac(eta) {
+      const lam = state.taper;
+      return lam + (1.0 - lam) * Math.pow(1.0 - Math.pow(eta, 2.2), 0.75);
+    }
+
+    let pathTakeoff = [], pathTop = [], pathLoad = [];
+    for (let i = 0; i <= 40; i++) {
+      const eta = i / 40;
+      const x = x0 + eta * W;
+      const cf = chordFrac(eta);
+      pathTakeoff.push(`${x.toFixed(1)},${yRe(ph.speeds[0].reRoot * cf).toFixed(1)}`);
+      pathTop.push(`${x.toFixed(1)},${yRe(ph.speeds[2].reRoot * cf).toFixed(1)}`);
+      let g = Math.sqrt(Math.max(0, 1 - eta * eta));
+      if (state.load === "bell") g = Math.pow(Math.max(0, 1 - eta * eta), 1.5);
+      else if (state.load === "hybrid") g = 0.5 * Math.sqrt(Math.max(0, 1 - eta * eta)) + 0.5 * Math.pow(Math.max(0, 1 - eta * eta), 1.5);
+      pathLoad.push(`${x.toFixed(1)},${yLoad(g).toFixed(1)}`);
+    }
+
+    const y200k = yRe(2e5);
+    const y1m = yRe(1e6);
+
+    svg.innerHTML = `
+      <rect x="${x0}" y="${y0}" width="${W}" height="${H}" fill="#17272c" stroke="#344b50"/>
+      <line x1="${x0}" y1="${y200k.toFixed(1)}" x2="${x1}" y2="${y200k.toFixed(1)}" stroke="#ffaeb5" stroke-dasharray="4 4"/>
+      <text x="${x1 - 240}" y="${(y200k - 4).toFixed(1)}" font-family="ui-monospace,monospace" font-size="10.5" fill="#ffaeb5">FR-091 Polar Floor (Re = 2.0e5)</text>
+      <line x1="${x0}" y1="${y1m.toFixed(1)}" x2="${x1}" y2="${y1m.toFixed(1)}" stroke="#efc576" stroke-dasharray="4 4"/>
+      <text x="${x1 - 245}" y="${(y1m - 4).toFixed(1)}" font-family="ui-monospace,monospace" font-size="10.5" fill="#efc576">FR-091 Polar Ceiling (Re = 1.0M)</text>
+      <path d="M ${pathLoad.join(" L ")}" fill="none" stroke="#66ddc8" stroke-width="2" stroke-dasharray="6 3"/>
+      <path d="M ${pathTakeoff.join(" L ")}" fill="none" stroke="#d9a6ff" stroke-width="2.5"/>
+      <path d="M ${pathTop.join(" L ")}" fill="none" stroke="#92d1a5" stroke-width="2.5"/>
+      <g font-family="ui-monospace,monospace" font-size="11" fill="#afc6c7">
+        <text x="${x0}" y="192">Root (eta = 0.00)</text>
+        <text x="${x0 + W*0.46}" y="192">Mid (eta = 0.50)</text>
+        <text x="${x1 - 95}" y="192">Tip (eta = 1.00)</text>
+      </g>
+      <g font-family="system-ui,sans-serif" font-size="11" fill="#edf4f2">
+        <line x1="65" y1="34" x2="87" y2="34" stroke="#92d1a5" stroke-width="2.5"/><text x="93" y="38">Re(eta) @ Top (${state.v3.toFixed(1)} kn)</text>
+        <line x1="245" y1="34" x2="267" y2="34" stroke="#d9a6ff" stroke-width="2.5"/><text x="273" y="38">Re(eta) @ Takeoff (${state.v1.toFixed(1)} kn)</text>
+        <line x1="455" y1="34" x2="477" y2="34" stroke="#66ddc8" stroke-width="2" stroke-dasharray="6 3"/><text x="483" y="38">Normalized Spanload (${state.load})</text>
+      </g>
+    `;
+    document.getElementById("svg-re-meta").textContent = `Re span ratio: ${(ph.cRoot/ph.cTip).toFixed(2)}x (1/lambda)`;
+  }
+
+  function renderLab() {
+    const ph = computePhysics();
+    document.getElementById("val-mass").textContent = `${state.mass} kg`;
+    document.getElementById("val-span").textContent = `${state.span} cm`;
+    document.getElementById("val-area").textContent = `${state.area} cm\u00B2`;
+    document.getElementById("val-taper").textContent = state.taper.toFixed(2);
+    document.getElementById("val-v1").textContent = `${state.v1.toFixed(1)} kn`;
+    document.getElementById("val-v2").textContent = `${state.v2.toFixed(1)} kn`;
+    document.getElementById("val-v3").textContent = `${state.v3.toFixed(1)} kn`;
+    document.getElementById("val-depth").textContent = `${state.depth.toFixed(2)} m`;
+    document.getElementById("val-arch-deg").textContent = `${state.archDeg.toFixed(1)}\u00B0`;
+    document.getElementById("val-sweep").textContent = `${state.sweep.toFixed(1)}\u00B0`;
+    document.getElementById("val-washout").textContent = `${state.washout.toFixed(1)}\u00B0`;
+
+    document.getElementById("lab-kpis").innerHTML = `
+      <div class="kpi"><div class="k-label">Aspect Ratio</div><div class="k-val">${ph.AR.toFixed(2)}</div><div class="k-sub">b = ${state.span} cm · S = ${state.area} cm&sup2;</div></div>
+      <div class="kpi"><div class="k-label">Root / Tip Chord</div><div class="k-val">${(ph.cRoot*1000).toFixed(0)} / ${(ph.cTip*1000).toFixed(0)} mm</div><div class="k-sub">MAC ${(ph.mac*1000).toFixed(0)} mm (4-CV)</div></div>
+      <div class="kpi"><div class="k-label">Takeoff &rarr; Top CL</div><div class="k-val">${ph.speeds[0].cl.toFixed(2)} &rarr; ${ph.speeds[2].cl.toFixed(2)}</div><div class="k-sub">Load ${ph.L.toFixed(0)} N (2% trim)</div></div>
+      <div class="kpi"><div class="k-label">Top-End &sigma;</div><div class="k-val">${ph.speeds[2].sigma.toFixed(2)}</div><div class="k-sub">@ ${state.v3.toFixed(1)} kn, h = ${state.depth.toFixed(2)} m</div></div>
+    `;
+
+    document.getElementById("envelope-tbody").innerHTML = ph.speeds.map(s => `
+      <tr>
+        <td><strong>${s.label}</strong></td>
+        <td class="mono">${s.kn.toFixed(1)} kn (${s.v.toFixed(2)} m/s)</td>
+        <td class="mono">${s.qKpa.toFixed(1)}</td>
+        <td class="mono">${s.cl.toFixed(3)}</td>
+        <td class="mono">${s.sigma.toFixed(2)}</td>
+        <td class="mono">${(s.reRoot/1e5).toFixed(2)}&times;10&sup5;</td>
+        <td class="mono">${(s.reTip/1e5).toFixed(2)}&times;10&sup5;</td>
+        <td>${s.risk}</td>
+      </tr>
+    `).join("");
+
+    document.getElementById("lab-guards").innerHTML = ph.guards.map(g =>
+      `<span class="badge ${g.level}">${g.text}</span>`
+    ).join("");
+
+    const p = PRESETS.find(x => x.id === state.preset) || PRESETS[0];
+    document.getElementById("zone-recommendation").innerHTML = `
+      <h2>Recommended 3-Zone Multi-Section Strategy for <em>${p.label}</em> <span class="badge inferred">Prior · Solver Must Verify</span></h2>
+      <p>${p.notes}</p>
+      <div class="grid-3" style="margin-top:10px">
+        <div class="rule-card"><div class="rule-id">Root (0-25%) · K3D-SEC-01</div><div>${p.rootSec}</div></div>
+        <div class="rule-card"><div class="rule-id">Mid-Span (25-75%) · K3D-SEC-02</div><div>${p.midSec}</div></div>
+        <div class="rule-card"><div class="rule-id">Outer Tip (75-100%) · K3D-SEC-03/07</div><div>${p.tipSec}</div></div>
+      </div>
+    `;
+
+    renderPlanformSvg(ph);
+    renderArchSvg();
+    renderSpanSvg(ph);
+  }
+
+  // Bind presets & sliders
+  function initLabControls() {
+    const row = document.getElementById("discipline-presets");
+    row.innerHTML = PRESETS.map(p => `<button class="pill ${p.id === state.preset ? "active" : ""}" data-preset="${p.id}" type="button">${p.label}</button>`).join("");
+    row.querySelectorAll("[data-preset]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const p = PRESETS.find(x => x.id === btn.getAttribute("data-preset"));
+        if (!p) return;
+        Object.assign(state, {
+          preset: p.id, mass: p.mass, span: p.span, area: p.area, taper: p.taper,
+          v1: p.v1, v2: p.v2, v3: p.v3, depth: p.depth,
+          archMode: p.archMode, archDeg: p.archDeg, sweep: p.sweep, washout: p.washout, load: p.load
+        });
+        syncInputsFromState();
+        row.querySelectorAll("[data-preset]").forEach(b => b.classList.toggle("active", b === btn));
+        renderLab();
+      });
+    });
+
+    const bindings = [
+      ["in-mass", "mass", Number], ["in-span", "span", Number], ["in-area", "area", Number],
+      ["in-taper", "taper", Number], ["in-v1", "v1", Number], ["in-v2", "v2", Number],
+      ["in-v3", "v3", Number], ["in-depth", "depth", Number], ["in-arch-mode", "archMode", String],
+      ["in-arch-deg", "archDeg", Number], ["in-sweep", "sweep", Number],
+      ["in-washout", "washout", Number], ["in-load", "load", String]
+    ];
+    bindings.forEach(([id, key, cast]) => {
+      const el = document.getElementById(id);
+      el.addEventListener("input", () => { state[key] = cast(el.value); renderLab(); });
+      el.addEventListener("change", () => { state[key] = cast(el.value); renderLab(); });
+    });
+  }
+
+  function syncInputsFromState() {
+    const map = {
+      "in-mass": state.mass, "in-span": state.span, "in-area": state.area, "in-taper": state.taper,
+      "in-v1": state.v1, "in-v2": state.v2, "in-v3": state.v3, "in-depth": state.depth,
+      "in-arch-mode": state.archMode, "in-arch-deg": state.archDeg, "in-sweep": state.sweep,
+      "in-washout": state.washout, "in-load": state.load
+    };
+    Object.entries(map).forEach(([id, v]) => { document.getElementById(id).value = v; });
+  }
+
+  // TAB 3: Foil Matrix & Rules
+  function renderCorpus() {
+    const q = state.foilQuery.trim().toLowerCase();
+    const rows = FOIL_FAMILIES.filter(f => {
+      if (state.foilFilter === "admitted" && !f.admitted) return false;
+      if (["root","mid","tip","race"].includes(state.foilFilter) && !f.zones.includes(state.foilFilter)) return false;
+      if (q) {
+        const hay = `${f.family} ${f.profiles} ${f.disciplines} ${f.tradeoffs} ${f.cm0} ${f.posture}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    document.getElementById("foil-tbody").innerHTML = rows.length ? rows.map(f => `
+      <tr>
+        <td><strong>${f.family}</strong></td>
+        <td class="mono">${f.profiles}</td>
+        <td>${f.disciplines}</td>
+        <td>${f.tradeoffs}</td>
+        <td>${f.cm0}</td>
+        <td><span class="badge ${f.admitted ? "verified" : "inferred"}">${f.posture}</span></td>
+      </tr>
+    `).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--ink-mute)">No foil families match that filter.</td></tr>`;
+
+    const rules = RULES.filter(r => state.ruleCat === "ALL" || r.cat === state.ruleCat);
+    document.getElementById("rules-grid").innerHTML = rules.map(r => `
+      <div class="rule-card">
+        <div class="rule-top">
+          <span class="rule-id">${r.id}</span>
+          <span class="badge ${r.conf.toLowerCase()}">${r.conf}</span>
+        </div>
+        <strong>${r.title}</strong>
+        <div style="font-size:0.81rem;color:var(--ink-mute)">${r.body}</div>
+      </div>
+    `).join("");
+
+    document.getElementById("disconfirm-grid").innerHTML = DISCONFIRM.map(d => `
+      <div class="rule-card" style="border-left:3px solid var(--danger)">
+        <strong>${d.title}</strong>
+        <div style="font-size:0.81rem;color:var(--ink-mute)">${d.body}</div>
+      </div>
+    `).join("");
+  }
+
+  document.getElementById("foil-search").addEventListener("input", e => {
+    state.foilQuery = e.target.value;
+    renderCorpus();
+  });
+  document.querySelectorAll("[data-foil-filter]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.foilFilter = btn.getAttribute("data-foil-filter");
+      document.querySelectorAll("[data-foil-filter]").forEach(b => b.classList.toggle("active", b === btn));
+      renderCorpus();
+    });
+  });
+  document.querySelectorAll("[data-rule-cat]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.ruleCat = btn.getAttribute("data-rule-cat");
+      document.querySelectorAll("[data-rule-cat]").forEach(b => b.classList.toggle("active", b === btn));
+      renderCorpus();
+    });
+  });
+
+  // TAB 4: Studio CLI Simulator
+  function renderCli() {
+    const ph = computePhysics();
+    const p = PRESETS.find(x => x.id === state.preset) || PRESETS[0];
+    const s = state.cliStep;
+
+    const blocks = {
+      1: `<span class="cli-prompt">&gt; /grill</span> "${state.mass} kg ${p.label.toLowerCase()} foil, ${state.v1.toFixed(1)}-${state.v3.toFixed(1)} kn, span <= ${state.span} cm, stiff UD carbon, ${state.archMode} arch"
+
+<span class="cli-tag">[FoilReq 2.0 · P1 · Verified ITTC 15 C Seawater]</span>
+  Load = ${ph.L.toFixed(0)} N | AR = ${ph.AR.toFixed(2)} | S = ${state.area} cm^2 | h_ref = ${state.depth.toFixed(2)} m (h/c_root = ${ph.hcRoot.toFixed(2)})
+  Takeoff ${ph.speeds[0].kn.toFixed(1)} kn -> q = ${ph.speeds[0].qKpa.toFixed(1)} kPa, CL = ${ph.speeds[0].cl.toFixed(2)}, sigma = ${ph.speeds[0].sigma.toFixed(2)}, Re_tip = ${(ph.speeds[0].reTip/1e5).toFixed(2)}e5
+  Cruise  ${ph.speeds[1].kn.toFixed(1)} kn -> q = ${ph.speeds[1].qKpa.toFixed(1)} kPa, CL = ${ph.speeds[1].cl.toFixed(2)}, sigma = ${ph.speeds[1].sigma.toFixed(2)}, Re_root = ${(ph.speeds[1].reRoot/1e5).toFixed(2)}e5
+  Top     ${ph.speeds[2].kn.toFixed(1)} kn -> q = ${ph.speeds[2].qKpa.toFixed(1)} kPa, CL = ${ph.speeds[2].cl.toFixed(2)}, sigma = ${ph.speeds[2].sigma.toFixed(2)}, Re_root = ${(ph.speeds[2].reRoot/1e6).toFixed(2)}M`,
+
+      2: `<span class="cli-prompt">&gt; /hypothesize</span> --candidates 3 --offline-capable
+
+<span class="cli-tag">[AI Strategist · grounded in kb-hydrofoil-3d-wing-optimization v1 · RecipeSeeder v2]</span>
+Proposing 3 certified FoilDSL 4.3 multi-section archetypes (0.4-0.6 mm TE floor [K3D-MFG-01]):
+
+  <span class="cli-ok">A. "${p.label} — Primary 3-Zone"</span> (AR ${ph.AR.toFixed(2)}, b = ${state.span} cm, lambda = ${state.taper.toFixed(2)}, ${state.load} load)
+     - Root -> Mid -> Tip: ${p.rootSec.split("(")[0].trim()} -> ${p.midSec.split("(")[0].trim()} -> ${p.tipSec.split("(")[0].trim()}
+       [K3D-SEC-01, K3D-SEC-02, K3D-SEC-03, K3D-SEC-04, K3D-SEC-08 low-Cm0 trim]
+     - Arch & Sweep: ${state.archMode} (${state.archDeg.toFixed(1)} deg), sweep ${state.sweep.toFixed(1)} deg [K3D-ARCH-01..03, K3D-PLAN-04]
+     - Twist: ${state.washout.toFixed(1)} deg washout [K3D-TWIST-01, K3D-TWIST-02]
+
+  <span class="cli-ok">B. "Higher-Stiffness Elliptical Control"</span> (AR ${(ph.AR*0.90).toFixed(2)}, lambda = ${Math.min(0.55, state.taper+0.08).toFixed(2)})
+     - Fuller tips raise Re_tip by +25% and cut tip deflection; trades modest cruise induced drag.
+
+  <span class="cli-ok">C. "Low-Camber High-Speed Variant"</span> (AR ${(ph.AR*1.04).toFixed(2)}, washout ${(state.washout*0.7).toFixed(1)} deg)
+     - Lower mid/tip camber widens top-end sigma margin (${ph.speeds[2].sigma.toFixed(2)}) and trims stabilizer drag [K3D-SEC-08].`,
+
+      3: `<span class="cli-prompt">&gt; /goalseek</span> --from A,B,C --budget 12m --vary chord,twist,arch,root-tc --hold ${state.mass}kg
+
+<span class="cli-warn">[ILLUSTRATIVE UX MOCKUP — synthetic placeholder metrics below, not measured solver output (AI-03)]</span>
+  Tier 1 (2D multi-Ncrit {2,4} spanwise Re screening + Ncrit 2 vs 9 fragility + ventilation air-dam):
+    A: PASS 3/3 stations (Cm0 ~ -0.045; TE = 0.5 mm; Re_tip = ${(ph.speeds[0].reTip/1e5).toFixed(2)}e5)
+    B: PASS 3/3 stations (wider takeoff margin; higher top-end drag)
+    C: WARN takeoff CL_max tight at Ncrit=2 -> widened root chord
+  Tier 2 (VLM + strip + Tier-0 EI stiffness, 8-14 channel vars, ~96 evals [Inferred 5-15m budget]):
+    Pareto leaders (Tier-2 unverified candidates — 3D RANS required for certification):
+      #1 A-opt42 : weighted drag -8.4% vs single-profile baseline | V_cav_screen > ${(state.v3 + 3.0).toFixed(1)} kn | 1g tip defl 1.1%
+      #2 B-opt19 : weighted drag -5.1% | +14% takeoff stall margin | -18% roll inertia
+    Exploitation checks: PASS (min analysis_confidence = 0.94, no negative tip lift @ ${state.v3.toFixed(1)} kn)`,
+
+      4: `<span class="cli-prompt">&gt; /compare</span> A-opt42 B-opt19 --plots spanload,cp-vs-sigma,re-span,ei
+<span class="cli-prompt">&gt; /lock</span> A-opt42 root-profile=cfdw-dw-105 te-min=0.5mm
+
+<span class="cli-tag">[Studio Comparison · AI-03 Grounded]</span>
+  Locked root station & 0.5 mm anti-hum beveled TE [K3D-MFG-01] on editable FoilDSL 4.3 revision r14.
+  1-click /cad opens direct B-spline inspection on the exact same AuthoringSession.`,
+
+      5: `<span class="cli-prompt">&gt; /solve</span> --candidates baseline,A-opt42 --points ${state.v1.toFixed(1)},${state.v2.toFixed(1)},${state.v3.toFixed(1)} --route auto
+
+<span class="cli-tag">[Tier-3 Verification · Unselected 3D Backend Adapter · COMMIT-01]</span>
+  Advisory route check (optional sibling gpu/solver-time): compares local CPU vs GPU time-to-checked-result.
+  Runs 3D RANS on baseline + A-opt42 only (6 points total) -> feeds exact Delta(Cl, Cd, -Cp_min, y+ p95)
+  back to Studio narrative. Any 3D junction suction spike becomes a grounded constraint for round 2.`
+    };
+
+    const html = s === "all"
+      ? [blocks[1], blocks[2], blocks[3], blocks[4], blocks[5]].join("\n\n<span class='cli-dim'>────────────────────────────────────────────────────────────────────────────</span>\n\n")
+      : blocks[s];
+    document.getElementById("cli-output").innerHTML = html;
+  }
+
+  document.querySelectorAll("[data-cli-step]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.cliStep = btn.getAttribute("data-cli-step");
+      document.querySelectorAll("[data-cli-step]").forEach(b => b.classList.toggle("primary", b === btn));
+      renderCli();
+    });
+  });
+
+  // TAB 5: Open Questions Workbench
+  function renderQuestions() {
+    const list = document.getElementById("questions-list");
+    list.innerHTML = QUESTIONS.map(q => `
+      <div class="q-card">
+        <div class="opt-header">
+          <strong>${q.title}</strong>
+          <span class="badge ${state.answers[q.id] ? "verified" : "inferred"}">${state.answers[q.id] ? "Decided" : "Open"}</span>
+        </div>
+        <p style="margin:4px 0 0;font-size:0.83rem;color:var(--ink-mute)">${q.prompt}</p>
+        <div class="q-options">
+          ${q.options.map(opt => `
+            <button type="button" class="q-opt ${state.answers[q.id] === opt.key ? "chosen" : ""}" data-q="${q.id}" data-key="${opt.key}">
+              <strong>${opt.label} ${opt.rec ? '<span class="badge recommended" style="margin-left:4px">Recommended</span>' : ""}</strong>
+              <span>${opt.desc}</span>
+            </button>
+          `).join("")}
+        </div>
+      </div>
+    `).join("");
+
+    list.querySelectorAll("[data-q]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.answers[btn.getAttribute("data-q")] = btn.getAttribute("data-key");
+        saveDecisions();
+        renderQuestions();
+      });
+    });
+
+    const count = QUESTIONS.filter(q => Boolean(state.answers[q.id])).length;
+    document.getElementById("q-progress").textContent = `${count}/${QUESTIONS.length}`;
+    document.getElementById("extra-notes").value = state.extraNotes;
+
+    const lines = [
+      "/specify multi-section 3D hydrofoil wing synthesis and Studio CLI goal-seeking",
+      "Based on: docs/proposals/ai-multi-section-wing-goal-seeking.md",
+      "Knowledge corpus: docs/knowledge/hydrofoil-3d-wing-optimization/index.md",
+      `Selected architecture: Option ${state.selectedOption} (${(OPTIONS.find(o => o.id === state.selectedOption) || OPTIONS[2]).name})`,
+      "",
+      "Settled open questions:"
+    ];
+    QUESTIONS.forEach(q => {
+      const k = state.answers[q.id];
+      const chosen = q.options.find(o => o.key === k);
+      lines.push(`- ${q.id}: ${chosen ? chosen.label : "[UNDECIDED — please grill me]"}`);
+    });
+    if (state.extraNotes.trim()) {
+      lines.push("", "Additional designer notes / sources:", state.extraNotes.trim());
+    }
+    document.getElementById("specify-preview").textContent = lines.join("\n");
+  }
+
+  document.getElementById("extra-notes").addEventListener("input", e => {
+    state.extraNotes = e.target.value;
+    saveDecisions();
+    const prev = document.getElementById("specify-preview");
+    // Refresh preview only
+    const lines = prev.textContent.split("\nAdditional designer notes / sources:")[0];
+    prev.textContent = state.extraNotes.trim()
+      ? `${lines}\n\nAdditional designer notes / sources:\n${state.extraNotes.trim()}`
+      : lines;
+  });
+
+  document.getElementById("btn-apply-rec").addEventListener("click", () => {
+    QUESTIONS.forEach(q => {
+      const rec = q.options.find(o => o.rec);
+      if (rec) state.answers[q.id] = rec.key;
+    });
+    saveDecisions();
+    renderQuestions();
+    showToast("Selected all recommended options (Q1-Q5)");
+  });
+
+  document.getElementById("btn-reset-q").addEventListener("click", () => {
+    state.answers = {};
+    state.extraNotes = "";
+    saveDecisions();
+    renderQuestions();
+    showToast("Reset decisions");
+  });
+
+  document.getElementById("btn-copy-specify").addEventListener("click", async () => {
+    const text = document.getElementById("specify-preview").textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("Copied /specify prompt to clipboard!");
+    } catch (_) {
+      showToast("Select and copy the preview box manually");
+    }
+  });
+
+  document.getElementById("btn-download-json").addEventListener("click", () => {
+    const payload = {
+      proposal: "proposal-ai-multi-section-wing-goal-seeking",
+      selectedOption: state.selectedOption,
+      labExample: {
+        preset: state.preset, massKg: state.mass, spanCm: state.span, areaCm2: state.area,
+        taper: state.taper, speedsKn: [state.v1, state.v2, state.v3], depthM: state.depth,
+        archMode: state.archMode, archDeg: state.archDeg, sweepDeg: state.sweep, washoutDeg: state.washout, load: state.load
+      },
+      decisions: state.answers,
+      extraNotes: state.extraNotes
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "foil-optimization-proposal-decisions.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("Downloaded foil-optimization-proposal-decisions.json");
+  });
+
+  // Initial render
+  initLabControls();
+  renderOptions();
+  renderLab();
+  renderCorpus();
+  renderCli();
+  renderQuestions();
+})();
+</script>
+</body>
+</html>

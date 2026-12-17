@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ai Multi Section Wing Goal Seeking</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from ai-multi-section-wing-goal-seeking.md</div><h1>Proposal: Knowledge-Grounded AI Multi-Section 3D Wing Strategy &amp; CLI Goal-Seeking</h1>
+<blockquote><strong>Exploratory Proposal — Not an Accepted Specification.</strong></blockquote>
+<blockquote>This document frames the problem, builds on the sourced <a href="../knowledge/hydrofoil-3d-wing-optimization/index.md">3D hydrofoil optimization knowledge corpus</a> (including the reconciled user Gemini synthesis <code>[K12]</code>, 9 pp.), compares three distinct architectural approaches, and sketches a concrete Studio CLI workflow so the team can decide direction before <code>/specify</code>. Nothing here is built or binding until promoted through <code>/specify</code>.</blockquote>
+<ul><li><strong>Status:</strong> Proposed (exploratory brainstorm)</li><li><strong>Date:</strong> 2026-12-17</li><li><strong>Companion HTML views:</strong> <a href="ai-multi-section-wing-goal-seeking-interactive.html">Interactive Proposal Explorer</a> <em>(live physics lab, foil matrix, CLI simulator, and `Q1`–`Q5` decision workbench)</em> · <a href="ai-multi-section-wing-goal-seeking.html">Static Rendered View</a></li><li><strong>Knowledge corpus:</strong> <a href="../knowledge/hydrofoil-3d-wing-optimization/index.md">docs/knowledge/hydrofoil-3d-wing-optimization/</a></li></ul>
+<hr>
+<h2>1. Problem &amp; Opportunity</h2>
+<p>When a hydrofoil designer states an application brief in CFD-Workbench Studio (<em>&quot;90 kg rider, open-ocean downwind glide 9–22 kn with strong pump, stiff carbon build, forgiving tip breach&quot;</em>), the most consequential design choices happen <strong>before</strong> the first 3D CFD solve:</p>
+<ol><li><strong>Multi-section spanwise foil strategy:</strong> Which section at the root (structural depth + high <code>Re</code> + junction tolerance), mid-span (cruise <code>L/D</code> + wide cavitation bucket), and tip (low-<code>Re</code> LSB control + benign stall + breach tolerance)?</li><li><strong>Planform outline, AR, taper, and sweep:</strong> Elliptical vs Prandtl bell-shifted spanload, aspect ratio vs tip-Reynolds collapse, and sweep&#x27;s pitch/roll-yaw/bend-twist coupling.</li><li><strong>Dihedral, anhedral, and gull-wing arch:</strong> Balancing roll-yaw tracking, rail-to-rail carving agility, bank tip submergence, and breach recovery.</li><li><strong>Geometric + aerodynamic twist (washout):</strong> Balancing inboard-first takeoff stall and root-bending relief against high-speed negative tip lift and pressure-side cavitation.</li></ol>
+<h3>Verified Gap in Today&#x27;s Codebase</h3>
+<p>Direct inspection of <code>src/</code> on <code>origin/main</code> (<code>9d6147be</code>) confirms why the designer&#x27;s concern is real:</p>
+<table><thead><tr><th>Component</th><th>Verified Current State (<code>src/</code>)</th><th>Consequence</th></tr></thead><tbody><tr><td><code>RecipeSeeder.cs</code></td><td>Fixed <code>cubic-tapered-4cv</code> planform, <strong>single uniform `ProfileId`</strong> (defaults to <code>&quot;naca-4412&quot;</code>), scalar <code>AnhedralDeg = -5.0</code>, linear <code>WashoutDeg = -1.0</code>, <code>SweepQuarterChordDeg = 0.0</code>, scalar <code>RootThicknessRatio = 0.10</code>.</td><td>Every seeded wing starts with one uniform foil and generic scalar arch/twist regardless of discipline, speed band, or tip Reynolds number.</td></tr><tr><td><code>CatalogData/catalog.tsv</code></td><td>Already ships <strong>77+ generated `Gen` sections</strong> (<code>cfdw-surf-118/105</code>, <code>cfdw-dw-105/092</code>, <code>cfdw-race-085/075</code>, NACA 4/5/16/6/6A/66(MOD)), but without structured design-envelope metadata (<code>design_cl</code>, <code>re_band</code>, <code>cavitation_bucket</code>, <code>cm0</code>, <code>role</code>).</td><td>Neither the seeder nor an AI strategist can query sections by hydrodynamic role or local <code>Re</code>/<code>σ</code> fit.</td></tr><tr><td><code>FoilDSL 4.3</code></td><td><strong>Already supports</strong> multi-station authored profile blending + 5 independent B-spline channels (<code>chord</code>, <code>twist</code>, <code>sweep</code>, <code>elevation</code>, <code>t/c</code>) + rounded tip corners.</td><td>The geometry representation is already capable of full multi-section, gull-wing, swept, washed-out wings — the gap is synthesis &amp; optimization, not CAD geometry.</td></tr><tr><td><code>OptimizationEngine.cs</code></td><td>Deterministic Latin Hypercube + Hooke–Jeeves pattern search over continuous control-value deltas of the starting wing; cannot swap section families or arch topologies; lacks stall limit (<code>FR-092</code>) and polar coverage below <code>Re = 2×10⁵</code> or above <code>1×10⁶</code> (<code>FR-091</code>).</td><td>Even when run, the optimizer is trapped in the starting wing&#x27;s single-section topology and refuses high-AR narrow tips or &gt;20 kn roots (<code>OPT-SECTION-DRAG-MISSING</code>).</td></tr></tbody></table>
+<hr>
+<h2>2. Audience &amp; Design Guardrails</h2>
+<ul><li><strong>Primary user:</strong> A solo hydrofoil designer working in CFD-Workbench&#x27;s CLI-like Studio shell (<code>/grill</code>, <code>/edit</code>, <code>/solve</code>, <code>/compare</code>) who wants the AI to reason like an experienced hydrodynamicist + composite engineer, propose principled multi-section 3D wing hypotheses, goal-seek toward their stated operating envelope, and show honest solver proof at every step.</li><li><strong>Non-negotiable engineering guardrails (`Verified` repo contracts):</strong></li><li><strong>Language in, numbers out (`COMMIT-04`, `AI-03`):</strong> The AI never invents performance numbers or emits raw <code>.dat</code> coordinates; every candidate compiles into <code>FoilDSL 4.3</code> (<code>GeometryStatus.Certified</code>) and every claimed metric comes from a pinned deterministic solver with provenance.</li><li><strong>High-fidelity authority (`COMMIT-01`):</strong> Surrogates/VLM prune and rank candidates; 3D RANS (OpenFOAM / SU2 via <code>solver-time select</code>) verifies leaders before any performance claim is accepted.</li><li><strong>Offline &amp; BYOK honesty (`AI-01`, `AI-04`, `AI-06`):</strong> The deterministic knowledge rulebook, multi-section seeder, and physics goal-seeker must remain usable offline via structured CLI flags even when no BYOK LLM is connected.</li></ul>
+<hr>
+<h2>3. Alternative Approaches Compared</h2>
+<h3>Option A — Knowledge-Augmented Prompting Only (LLM + RAG → <code>/edit</code> turns)</h3>
+<p>Load the hydrofoil knowledge corpus into the Studio AI&#x27;s system context / retrieval store. After <code>/grill</code>, the LLM directly emits a sequence of typed <code>/edit</code> commands (choosing sections, planform, arch, and twist by reasoning alone) and reads back single-point evaluations.</p>
+<ul><li><strong>Pros:</strong> Smallest engineering footprint; zero changes to <code>OptimizationEngine</code>; immediately conversational.</li><li><strong>Cons:</strong></li><li>Directly hits the verified Text2CAD / ChatCFD failure mode (<code>KB 10 Finding 8</code>): LLMs produce geometrically valid wings whose coupled 3D trade-offs (e.g., washout causing high-speed pressure-side cavitation or tip <code>Re</code> collapse) are silently suboptimal.</li><li>Non-reproducible across model turns/versions; no systematic Pareto frontier (<code>drag</code> vs <code>cavitation speed</code> vs <code>stiffness</code>); high token spend per iteration.</li></ul>
+<h3>Option B — Pure Black-Box Mixed-Integer Physics Optimization (No AI Strategist)</h3>
+<p>Skip LLM synthesis entirely. Extend <code>OptimizationEngine</code> to search directly over discrete <code>(root_section, mid_section, tip_section)</code> triples × arch topology × continuous B-spline control points (<code>30–50</code> variables) using mixed-variable NSGA-II or multi-fidelity Bayesian optimization.</p>
+<ul><li><strong>Pros:</strong> Fully deterministic, reproducible, zero LLM cost, mathematically explores coupled trade-offs inside the solver&#x27;s model.</li><li><strong>Cons:</strong></li><li>Curse of dimensionality (<code>Martins &amp; Ning</code>, <code>KB 09 Finding 6</code>): gradient-free search explodes past ~10–15 variables (<code>103 → &gt;32,000</code> evaluations at 30 vars), turning interactive Studio iteration into hours before producing a single wing.</li><li>Poor translation of qualitative designer intent (<em>&quot;loose surf rail-to-rail carve&quot;</em>, <em>&quot;forgiving swell-tip breach&quot;</em>) into coupled arch/sweep/outline priors without an explicit design-principles layer.</li><li>High risk of optimizer exploitation (<code>Drela 1998</code>, <code>Garg 2017</code>): chasing loopholes in VLM/strip physics (e.g., razor-thin tips or unbounded span) unless constrained by rich domain priors.</li></ul>
+<h3>Option C — Hybrid &quot;Knowledge-Guided Archetype Hypothesis → Multi-Fidelity Goal-Seeking&quot; (<strong>Recommended</strong>)</h3>
+<p>Split <strong>strategic synthesis</strong> (low-dimensional, knowledge-grounded, interpretable) from <strong>quantitative tuning &amp; proof</strong> (deterministic, multi-point, multi-fidelity physics):</p>
+<pre><code class="language-text">Designer Input (/grill)
+        │
+        ▼
+[1. FoilReq 2.0 + Deterministic Envelope]
+    Computes CL_req(V), Re(V, c), sigma(V, h), stiffness &amp; class bounds
+        │
+        ▼
+[2. Knowledge Corpus + Section Metadata Index]
+    Structured K3D-* principles + catalog envelopes (design_cl, Re, t/c, Cm0, bucket)
+        │
+        ▼
+[3. AI Design Strategist (/hypothesize) — or Offline Deterministic Archetype Presets]
+    Proposes 2-4 distinct, rule-cited 3D wing archetypes:
+      (root/mid/tip section triple + planform/spanload + arch/sweep + twist prior)
+    Compiled via Multi-Section RecipeSeeder v2 -&gt; Certified FoilDSL 4.3
+        │
+        ▼
+[4. Multi-Fidelity Goal-Seeker (/goalseek) — Deterministic Physics in the Loop]
+    Tier 1 (ms/section): Multi-Ncrit {2,4} 2D section screening across spanwise Re(eta)
+    Tier 2 (~1-5 s/eval, ~5-15 min/search, Inferred budget):
+                   3D VLM + strip + Tier-0 EI stiffness over catalog triples &amp; B-spline channels
+                   (chord, twist, arch, t/c — 8-14 active vars; CST/FFD morphing deferred to P3)
+                   -&gt; Pareto front (weighted drag vs V_cav vs deflection/roll proxy)
+                   -&gt; Exploitation checks (confidence &gt;= 0.90, no tip neg-lift at V_max)
+    Tier 3 (hrs, behind unselected 3D backend adapter):
+                   Selective 3D RANS verification (OpenFOAM or sibling gpu/solver-time SU2 path,
+                   respecting docs/coordination/second-machine-gpu.md) on baseline + top 1-2 leaders
+                   -&gt; discrepancy feedback
+        │
+        ▼
+[5. Studio CLI Review &amp; Lock Loop (/compare, /explain, /lock, /cad, /solve)]
+    Every recommendation cites exact K3D-* rule IDs + verified solver numbers (AI-03)</code></pre>
+<ul><li><strong>Pros:</strong></li><li>Keeps continuous search inside <strong>8–14 active variables per archetype</strong> where deterministic optimizers converge in minutes instead of days.</li><li>Every section, outline, arch, and twist choice is *<em>explainable by cited domain principles (`K3D-</em>`) AND backed by physics numbers**.</li><li>Works <strong>both</strong> with a BYOK AI strategist (flexible natural-language synthesis &amp; trade-off reasoning) <strong>and</strong> fully offline (deterministic rule-table archetype generator).</li><li>Reuses verified <code>origin/main</code> assets (<code>FoilDSL 4.3</code>, <code>CatalogData/catalog.tsv</code>, <code>OptimizationEngine</code>, and Studio Wave 1–2) without inventing a second geometry truth; integrates cleanly with unmerged sibling proposals/branches (<code>proposal-cli-centric-cfd-experience</code>, <code>proposal-solve-sweeps-and-optimization</code>, <code>gpu/solver-time</code>, and <code>proposal-gpu-accelerated-simulation</code>) while keeping P1–P2 100% local/offline on Windows x64 and ARM64 and respecting <code>second-machine-gpu.md</code> and the unselected 3D backend boundary (<code>AGENTS.md</code>).</li><li><strong>Cons / Trade-offs:</strong></li><li>Requires upfront curation of structured section metadata (<code>catalog.tsv</code> / polar envelopes) and the machine-readable <code>KnowledgeRulebook</code>.</li><li>Still depends on closing <code>FR-091</code> (Re range), <code>FR-092</code> (stall model), and <code>FR-084</code> (off-3° 3D validation) before Tier-2 rankings can be trusted across full speed bands.</li></ul>
+<h3>Comparison Matrix</h3>
+<table><thead><tr><th>Criterion</th><th>Option A (LLM + RAG only)</th><th>Option B (Pure Black-Box Opt)</th><th>Option C (Hybrid Knowledge + Multi-Fidelity)</th></tr></thead><tbody><tr><td>Multi-section &amp; arch exploration</td><td>Creative, unverified</td><td>Combinatorial explosion</td><td>Structured 2–4 distinct archetypes, physics-refined</td></tr><tr><td>Interpretability (&quot;why this tip/arch?&quot;)</td><td>Plausible prose (risk of hallucination)</td><td>Opaque numbers</td><td>Rule-ID citations (<code>K3D-*</code>) + grounded solver telemetry (<code>AI-03</code>)</td></tr><tr><td>Evaluation speed (Studio interactive loop)</td><td>Fast, noisy</td><td>Slow (&gt;10k evals)</td><td>Tier-1 ms/section; Tier-2 ~5–15 min/search <em>(Inferred target budget)</em>; Tier-3 overnight selective</td></tr><tr><td>Offline operation (<code>AI-01</code>)</td><td>Unavailable</td><td>Full</td><td>Full (deterministic archetype fallback)</td></tr><tr><td>Resistance to physics exploitation</td><td>Low</td><td>Medium (needs heavy constraints)</td><td>High (priors + multi-<code>Ncrit</code> + multi-point + Tier-3 check)</td></tr></tbody></table>
+<hr>
+<h2>4. Proposed Architecture of the Knowledge Corpus &amp; CLI Goal-Seeking Experience</h2>
+<h3>4.1 Making the Knowledge Corpus Machine-Usable (Not Just Markdown Prose)</h3>
+<p>The Markdown knowledge base (<code>docs/knowledge/hydrofoil-3d-wing-optimization/</code>) stays canonical for human review and governance. Alongside it, <code>/specify</code> would define two compact, versioned, read-only tables embedded in Core:</p>
+<ol><li><strong>Section Capability Index (`catalog-envelopes.json` — derived from pinned 2D polar runs, never hand-guessed):</strong></li></ol>
+<ul><li>Per admitted <code>Gen</code> section (including NASA TM 4741 NACA 6/6A/66(MOD)/16 plus license-clean <code>cfdw-cst/1</code> parametric archetypes inspired by <code>MH 32/30</code>, <code>HQ/W</code>, <code>RG-15</code>, <code>AG24–26</code>, <code>S7055</code>, and <code>H105</code> per <code>COMMIT-02</code>): <code>t/c</code>, <code>x(t_max)</code> (checking <code>33–35% c</code> root spar/M6–M8 boss volume), <code>camber</code>, <code>x(c_max)</code>, <code>t_TE</code> (<code>0.4–0.6 mm</code> anti-hum floor), <code>Cm0</code> (system trim-drag screening on <code>560–700 mm</code> fuselages), valid <code>[Re_min, Re_max]</code>, <code>CL_max(Re)</code> at <code>Ncrit ∈ {2, 4}</code>, <code>Ncrit = 2 vs 9</code> chop-fragility delta, suction-peak ventilation air-dam cap (<code>-Cp_min</code> across <code>α = 0°–6°</code>), cavitation bucket <code>CL_low(σ)</code> / <code>CL_high(σ)</code>, and compatible span roles (<code>root</code>, <code>mid</code>, <code>tip</code>, <code>stab</code>, <code>mast</code>).</li></ul>
+<ol><li>*<em>Design Principle Rulebook (`design-principles.json` — traced 1-to-1 to `K3D-</em><code> IDs in </code>principles-and-physics.md`):**</li></ol>
+<ul><li>Discipline priors (AR, taper, spanload target, arch family, sweep band, washout cap, stiffness priority) and the 3-zone spanwise lofting bands (<code>0–0.25</code> root <code>11–12% t/c</code>, <code>0.25–0.75</code> mid <code>9–10% t/c</code>, <code>0.75–0.98</code> bubble-ramp tip <code>8–8.8% t/c</code>).</li><li>Hard &amp; soft compatibility rules (<code>K3D-SEC-04</code> smooth blend, <code>K3D-SEC-07</code> tip bubble-ramp LSB guard, <code>K3D-SEC-08</code> <code>Cm0</code> trim-drag guard, <code>K3D-SEC-09</code> 14–22 kn ventilation suction-peak air dam, <code>K3D-TWIST-02</code> <code>Cl_tip(V_max) ≥ Cl_min_bucket</code>, <code>K3D-MFG-01</code> <code>0.4–0.6 mm</code> TE &amp; <code>33–35% c</code> root spar check).</li><li>Explicit confidence tags (<code>Verified</code>, <code>Inferred</code>, <code>Flagged</code>) surfaced verbatim to the user whenever a rule influences a candidate.</li></ul>
+<h3>4.2 End-to-End CLI-Like Studio Goal-Seeking Session (Illustrative UX Mockup)</h3>
+<blockquote><strong>[Illustrative CLI mockup — synthetic placeholder numbers, not measured solver output (`AI-03`).]</strong></blockquote>
+<blockquote>Every numeric readout below (<code>q</code>, <code>sigma</code>, <code>-Cp_min</code>, <code>-8.4%</code>, <code>25.1 kn</code>, <code>1.1%</code>, <code>9m 42s</code>) illustrates the proposed terminal layout and provenance labels only; real sessions would populate every figure strictly from pinned deterministic solver outputs.</blockquote>
+<p>Building onto Studio&#x27;s split-pane CLI direction (<code>proposal-cli-centric-cfd-experience.md</code>):</p>
+<pre><code class="language-text">&gt; /grill &quot;90 kg downwind &amp; wave foil, 9-22 kn, strong pump, stiff UD carbon, forgiving tip breach&quot;
+
+[FoilReq 2.0 · P1] Computed operating envelope (15 C seawater, W = 1,050 N, h_ref = 0.45 m):
+  Takeoff  9.5 kn -&gt; q = 12.2 kPa, sigma = 8.51  (stall &amp; Re_tip critical)
+  Glide   14.0 kn -&gt; q = 26.6 kPa, sigma = 3.91  (primary L/D weight 0.45)
+  Fast    22.0 kn -&gt; q = 65.7 kPa, sigma = 1.59  (suction &amp; pressure-side cavitation critical)
+  ? Q1/3: Hard span ceiling (e.g. &lt;= 115 cm for wave turning, or open for max glide)?
+&gt; 110 cm max, prioritize glide over tight surf turns
+
+&gt; /hypothesize --candidates 3
+
+[AI Strategist · grounded in kb-hydrofoil-3d-wing-optimization v1]
+Proposing 3 distinct certified FoilDSL 4.3 archetypes (catalog triples + rule citations):
+
+  A. &quot;Bell-Loaded Gull Glide&quot; (AR 11.2, b = 109 cm, S = 1060 cm2, lambda = 0.32)
+     - Sections: cfdw-dw-105 (root 12.0% t/c) -&gt; cfdw-dw-092 (mid 9.6%) -&gt; naca-64-209 (tip 8.5%)
+       [K3D-SEC-01, K3D-SEC-02, K3D-SEC-03, K3D-SEC-04, K3D-SEC-08 low-Cm0 trim]
+     - Arch &amp; Sweep: flat center 0..30%, -4.5 deg progressive anhedral 30..90%, sweep 4 deg
+       [K3D-ARCH-01, K3D-ARCH-02, K3D-ARCH-03, K3D-PLAN-04]
+     - Twist: -1.8 deg geometric washout (checked at 22 kn against K3D-TWIST-02)
+
+  B. &quot;Elliptical Mild-Anhedral All-Rounder&quot; (AR 9.8, b = 102 cm, S = 1060 cm2, lambda = 0.40)
+     - Sections: cfdw-surf-118 (root) -&gt; cfdw-dw-105 (mid) -&gt; cfdw-dw-092 (tip)
+     - Arch &amp; Sweep: uniform -5.0 deg anhedral, sweep 3 deg; Twist: -2.0 deg
+
+  C. &quot;High-Speed Low-Camber Glide&quot; (AR 10.8, b = 104 cm, S = 1000 cm2, lambda = 0.34)
+     - Sections: cfdw-dw-105 (root 11.5%) -&gt; naca-64a210 (mid 9.2%) -&gt; cfdw-race-085 (tip 8.0%)
+     - Arch &amp; Sweep: mild gull -3.0 deg outer anhedral, sweep 5 deg; Twist: -1.2 deg
+
+&gt; /goalseek --from A,B,C --budget 12m --vary chord,twist,arch,root-tc --hold 90kg
+
+[Goal-Seeker · Tier 1 -&gt; Tier 2 (illustrative placeholder metrics)]
+  Tier 1 (2D multi-Ncrit {2,4} spanwise Re screening + ventilation air-dam check):
+    A: PASS all 3 stations (Re_tip @ 9.5 kn = 1.68e5; 22 kn -Cp_min = 1.18 &lt;= 1.59)
+    B: PASS (higher 22 kn drag due to thicker mid section)
+    C: WARN takeoff CL_max margin tight at Ncrit=2 (0.06 &lt; 0.10 target) -&gt; widened root chord
+  Tier 2 (VLM + strip + Tier-0 EI stiffness, 96 channel-only evals in 9m 42s [Inferred budget]):
+    Pareto leaders (Tier-2 unverified candidates — 3D RANS required for certification):
+      #1 A-opt42 : weighted drag -8.4% vs baseline, V_cav_screen = 25.1 kn, 1g tip defl 1.1%
+                   (no negative tip lift at 22 kn; min analysis_confidence = 0.94)
+      #2 B-opt19 : weighted drag -5.1%, +14% higher takeoff stall margin, -18% roll inertia
+    Exploitation checks: PASS (no bound-riding, Ncrit {2,4} spread &lt; 4%)
+
+&gt; /compare A-opt42 B-opt19 --plots spanload,cp-vs-sigma,re-span,ei
+&gt; /lock A-opt42 root-profile=cfdw-dw-105
+&gt; /solve --candidates baseline,A-opt42 --points 9.5,14,22 --route auto   # optional sibling `solver-time select`</code></pre>
+<h3>4.3 Closing the Loop from 3D CFD Back into Knowledge &amp; Optimization</h3>
+<p>Because the production 3D simulation backend remains unselected (<code>AGENTS.md</code>), Tier-3 verification plugs in behind the solver adapter contract (today&#x27;s WSL2 OpenFOAM ESI v2512 path on Windows x64/ARM64, or optional sibling <code>gpu/solver-time</code> / SU2 discrete-adjoint wing morphing per <code>proposal-gpu-accelerated-simulation.md</code>, honoring <code>docs/coordination/second-machine-gpu.md</code> cross-machine boundaries):</p>
+<ol><li>Studio computes the exact <strong>Tier-2 vs Tier-3 discrepancy</strong> (<code>ΔCl</code>, <code>ΔCd</code>, <code>Δ(-Cp_min)</code>, <code>y+ p95</code>, separation zones) and stores it in the immutable run ledger.</li><li>If Tier-3 confirms the gain (<code>A-opt42</code> beats <code>baseline</code> in 3D RANS within convergence bands), the candidate advances to <strong>Verified 3D Candidate</strong> (<code>P5</code>).</li><li>If Tier-3 disconfirms the gain (e.g., 3D mast-junction interference or cross-flow separation wipes out the Tier-2 advantage), the discrepancy is fed back to the AI Strategist as a grounded constraint (<code>&quot;3D RANS showed suction spike at η = 0.08 junction — increase root t/c or soften inboard camber&quot;</code>) for the next <code>/hypothesize</code> → <code>/goalseek</code> round.</li></ol>
+<hr>
+<h2>5. Phased Delivery Roadmap (If Promoted via <code>/specify</code>)</h2>
+<table><thead><tr><th>Phase</th><th>Deliverable</th><th>Value Unlocked Alone</th></tr></thead><tbody><tr><td><strong>P0 (Prerequisites — already in backlog)</strong></td><td>Close <code>FR-091</code> (section polar Re extension <code>&lt; 200k</code> and <code>&gt; 1M</code>), <code>FR-092</code> (stall margin model), default-on bending limit (<code>proposal-solve-sweeps-and-optimization</code>), and <code>FR-084</code> (off-3° 3D RANS check).</td><td>Makes existing fast optimizer honest across the whole speed &amp; chord range.</td></tr><tr><td><strong>P1 (Catalog Envelopes + Multi-Section Seeder v2)</strong></td><td>Generate <code>catalog-envelopes.json</code> from pinned 2D polars; upgrade <code>RecipeSeeder</code> from single <code>ProfileId</code> + scalar anhedral/washout to 3+ stations (<code>root</code>/<code>mid</code>/<code>tip</code>) + arch family (<code>flat</code>/<code>anhedral</code>/<code>gull</code>) + rule-cited <code>FoilDSL 4.3</code> emission.</td><td>Immediately replaces generic <code>naca-4412</code> starting wings with physically matched multi-section baselines — works 100% offline.</td></tr><tr><td><strong>P2 (CLI `/hypothesize` + `/goalseek` Tier 1–2)</strong></td><td>Wire <code>design-principles.json</code> (<code>K3D-*</code>) into Studio AI + offline archetype fallback; run multi-<code>Ncrit</code> Tier-1 screening + Tier-2 VLM/strip/stiffness Pareto search + exploitation checks + spanwise plots (<code>Cl(η)</code>, <code>Re(η)</code>, <code>-Cp_min(η)</code> vs <code>σ</code>, <code>EI(η)</code>).</td><td>Interactive goal-seeking from designer brief to ranked multi-section Pareto candidates in minutes.</td></tr><tr><td><strong>P3 (Tier-3 3D CFD Verification, CST/Adjoint Morphing &amp; Feedback)</strong></td><td>Unlock per-station 18-param CST / FFD morphing and connect <code>/goalseek</code> leaders behind the unselected 3D solver adapter to Studio&#x27;s 3D sweep queue (<code>proposal-solve-sweeps-and-optimization</code>) and optional sibling <code>solver-time select</code> (<code>gpu/solver-time</code>), feeding 3D RANS deltas back into Studio narratives (respecting <code>second-machine-gpu.md</code>).</td><td>End-to-end verified 3D hydrofoil synthesis without leaving Studio.</td></tr></tbody></table>
+<hr>
+<h2>6. Open Questions for <code>/specify</code></h2>
+<ul><li><strong>Q1 (Station count &amp; blending freedom):</strong> Should <code>RecipeSeeder v2</code> default to 3 authored stations (<code>root</code>, <code>mid</code>, <code>tip</code> at <code>η = 0, 0.55, 1.0</code> matching <code>[K12]</code>&#x27;s 3-zone lofting envelope) or 4 (<code>root</code>, <code>shoulder</code>, <code>mid-outer</code>, <code>tip</code>) to decouple mast-junction thickness (<code>33–35% c</code> bolt/spar zone) from mid-span cavitation bucket?</li><li><strong>Q2 (Catalog expansion vs CST morphing in Tier 2):</strong> In P1/P2, should we first add license-clean <code>cfdw-cst/1</code> archetypes inspired by <code>[K12]</code> (low-<code>Cm0</code> speed, <code>35% c</code> modular-glide root, low-<code>Re</code> bubble-ramp tip) and restrict <code>/goalseek</code> to <strong>discrete catalog section triples + `t/c` scaling</strong> before unlocking per-station 18-param CST shape deltas in P3 / SU2 adjoint?</li><li><strong>Q3 (Roll agility &amp; surface-ventilation proxies):</strong> Which deterministic low-order proxies should represent &quot;carving feel&quot; and 14–22 kn tip-breach tolerance in Tier-2 Pareto scoring (<code>C_lβ</code> + roll damping <code>C_lp</code> + tip submergence margin at <code>25°</code> bank + <code>[K12]</code>&#x27;s <code>α = 0°–6°</code> <code>-Cp_min</code> suction-peak air-dam cap)?</li><li><strong>Q4 (`Cm0` stabilizer trim coupling):</strong> Should P2 evaluate front-wing <code>Cm0</code> via a compact-fuselage (<code>560–700 mm</code>) stabilizer trim-drag penalty proxy (<code>K3D-SEC-08</code>, <code>Inferred</code>), or wait until multi-surface assembly (<code>front + stab + mast</code>) lands in <code>FoilDSL</code>?</li><li><strong>Q5 (Manufacturing defaults &amp; offline parity):</strong> Confirm <code>0.4–0.6 mm</code> finite TE closure (<code>K3D-MFG-01</code>) as the default export/assessment floor, and confirm that every <code>/hypothesize</code> and <code>/goalseek</code> command runs deterministically offline from <code>design-principles.json</code> when no BYOK model is configured.</li></ul>
+<hr>
+<h2>7. Handoff</h2>
+<p>Once Q1–Q5 are settled, promote the chosen scope into <code>/specify</code> (updating <code>FoilReq 2.0</code>, <code>RecipeSeeder v2</code>, <code>catalog-envelopes.json</code>, and Studio <code>/hypothesize</code> + <code>/goalseek</code> acceptance criteria) before <code>/define-architecture</code> and <code>/design-slice</code>.</p></main></body></html>
