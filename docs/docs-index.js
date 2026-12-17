@@ -14216,6 +14216,44 @@ window.DOCS_INDEX = {
       "sourceSha256": "1c252f7bdf6f23611b9bb8b802fd5f8cd35c2f44710374da53b8c4b2ba5be401"
     },
     {
+      "id": "coordination-continuation-2026-12-17",
+      "path": "docs/coordination/continuation-2026-12-17.md",
+      "title": "Continuation plan - the CLI and solver end-to-end wave, paused 2026-12-17 for travel",
+      "type": "plan",
+      "status": "active",
+      "owner": "@claude-e2e-coordinator",
+      "phase": "",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Where the CLI and solver end-to-end wave stopped on 2026-12-17, when the laptop was shut down for travel. It lists what is on main and what is still queued: R3 and R4, the Ruling 351 10 deg run, the live five-speed sweep, item 26 and the close-out. It also gives the checks to run before the first solve after the restart.",
+      "tags": [
+        "coordination",
+        "continuation",
+        "cfd",
+        "studio"
+      ],
+      "links": [
+        {
+          "to": "coordination-cli-solver-e2e",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-r351-10deg-pass-rule",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-live-sweep-pass-rule",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8e9d4866b4a8adee98fe90233767ef2e48288bcf319b2d1f4eb9c002ff07144c"
+    },
+    {
       "id": "coordination-contract-b-core",
       "path": "docs/coordination/contract-b-core.md",
       "title": "Proposed first production core author assignment",
@@ -31456,5 +31494,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "5546993d0400ddaa684d1db49fc4e9452966f7c746238eaf7ddf5ffce4a2747a"
+  "graphSha256": "3ee324a098f8cc8da0ca9f760da743087f0a96f67bc2caddd33afff947a93379"
 };

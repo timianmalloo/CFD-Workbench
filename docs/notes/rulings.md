@@ -2755,3 +2755,49 @@ did not open them.
 **Queue.** Unchanged. R1 to R4 proceed under Ruling 352.
 
 - request: DR-353 (noise measure for grid studies) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-17
+
+### Ruling 354 — Admission of gpu/solver-time and gpu/foil-design-optimization-proposal to main (owner seat)
+
+Owner seat (fable-e2e-owner). I read the diff of both branches against main for file names, the full Persistence diff
+(WindowsNative.cs, WindowsProjectStore.cs), the solver selector's route logic by search, and the docs-graph.py change. I did not run
+anything and did not review the other 9,900 lines. x64's test counts are its own report.
+
+**DR-1, gpu/solver-time: admitted, on four conditions.**
+1. **The ARM64 gate, as the coordinator proposed.** The full `bash tools/run-tests.sh` with Desktop, run alone on the branch merged
+   with current main after FR-082's join, then the readiness ring and check-docs. Pass means no FAIL beyond what main has on this
+   laptop. A new FAIL means not admitted today.
+2. **The Persistence change is read by two lenses before the join.** It is in the project store's open path and handles reparse
+   points, so the Security lens and the Data & Persistence lens each hold a hard veto. It is about 45 lines. What I read: it only
+   turns one refusal (a junction at the leaf) into DOC-UNSUPPORTED-PERSISTENCE, the probe asks for attributes only with no recall and
+   does not follow the link, and an inconclusive probe keeps the original refusal. That looks sound to me, but my read does not clear
+   either veto. If a lens cannot read it in time, the branch is not admitted today.
+3. **No hostname and no user folder path** in the branch, from either laptop. The timing evidence and proof folders are the likely
+   places. Search before the join. GPU model and driver are fine.
+4. **CI is seen green before 15:15.** Set the latest push time from the measured CI duration. If CI is red or unfinished at 15:15,
+   revert the merge with a normal revert commit so main is at its last green state when the laptop shuts down. No force push.
+
+Recorded with it:
+- The verb is a separate CLI surface. I found no change to the solve path or its default, so Ruling 333 D3 and the rule that nothing
+  GPU-only becomes a default still hold. Any later step that lets `solver-time` choose the product's route needs a ruling.
+- x64 reports 7 Desktop and 2 readiness failures on untouched main at 150 % scale. That is a finding about main on x64, with a
+  backlog row. It does not block this admission.
+
+**DR-2, gpu/foil-design-optimization-proposal: admitted as proposed documents only, on four conditions.**
+1. ADR-0018 stays "proposed". Nothing in the proposal, spec, architecture or coordination plan binds this wave or starts work until
+   it is ruled here.
+2. The x64 seat named "Carbon" is not an Owner of record for main. Its entries in `docs/proof/gpu-wing-goal-seeking/decisions.md` are
+   proposals. Rulings are numbered on this laptop only.
+3. The ADR number and FR-145 to 152 are free on main at the join, and check-docs and the verify gates pass.
+4. x64's final push arrives by 14:15. Later means not admitted today.
+
+**The docs-graph.py change (SURFACE_LIMIT 100 to 250): admitted as a recorded repo-local deviation, provisional.**
+- It is a pack-managed script, so the deviation is named in a decision note that `/updatepack` will see.
+- The cap has already cost this repo a required view: baedd6b8 dropped the rulings HTML view to stay under 100. A cap that makes us
+  delete required artifacts is set too low for this repo. The index byte, artifact and relationship limits still bind.
+- Two follow-ups for the backlog: restore the rulings HTML view, and report the cap to the pack.
+
+**Both.** The derived and register files (docs-index.js, audit-data.js, the audit and change logs, xmsg.jsonl) are regenerated or
+union-merged at the join, not hand-resolved. The solver queue is not running a solve while the full suite runs. Anything not
+admitted by its deadline goes into `docs/coordination/continuation-2026-12-17.md` with its reason.
+
+- request: DR-354 (DR-1 gpu/solver-time, DR-2 gpu/foil-design-optimization-proposal) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-17
