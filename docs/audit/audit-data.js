@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-16T20:54:02Z",
+  "generated": "2026-12-17T14:04:21Z",
   "audit": [
     {
       "actor": null,
@@ -53132,6 +53132,34 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "8fe41224a0e7c729c2dff23c6d1a294455ba0e68",
         "short": "8fe41224a",
+        "branch": "w2/m1-fr082",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MA252Y8TQK1DJ2R95H6JG5NB",
+      "shortname": "FR-082 brief amended per Ruling 352",
+      "datetime": "2026-12-17T14:04:21Z",
+      "session": "w2m1-fr082",
+      "prompt": "Coordinator: amend the R1-R4 brief per Ruling 352 with a dated amendment section (no data existed, ee4eb867 failed its gate, f = 1.0515 within 1.059, order f1 f2 then f3 then f4, R3 prediction 0.97 Inferred, limit moves go to the Owner, pass rule unchanged); doc commit only, no build or run.",
+      "summary": "Appended 'Amendment 2026-12-17 (Ruling 352)' to docs/proof/fr082-warm-water/brief-t5-runs.md; step 2 and the pass rule untouched. Arithmetic checked: f = 1.0515, R3 prediction 0.972. derive and check-docs pass.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "the R1-R4 brief carries Ruling 352's amendment before R3 starts",
+      "done_when": "amendment committed, check-docs green, clean status",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-17T14:02:39Z",
+      "duration_seconds": 102.0,
+      "git": {
+        "sha": "1e3695cba63eff392d1f9844a11f174dda922395",
+        "short": "1e3695cba",
         "branch": "w2/m1-fr082",
         "pushed": null
       }
