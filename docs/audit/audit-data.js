@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "cfd-workbench",
-  "generated": "2026-12-17T20:14:41Z",
+  "generated": "2026-12-17T20:16:27Z",
   "audit": [
     {
       "actor": null,

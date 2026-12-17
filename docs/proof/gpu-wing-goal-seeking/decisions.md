@@ -1,29 +1,30 @@
 ---
 id: proof-gpu-wing-goal-seeking-decisions
-title: "Local Owner Rulings - Multi-Section 3D Wing Strategy and CLI Goal-Seeking (D-W1..D-W6)"
+title: "Local x64-gpu Proposal Decisions - Multi-Section 3D Wing Strategy and CLI Goal-Seeking (D-W1..D-W6)"
 type: decision-note
-status: accepted
+status: proposed
 owner: "@carbon-foil-owner"
-phase: specification — local Owner rulings (x64-gpu)
-tags: [decisions, rulings, owner, carbon, hydrofoil, multi-section, optimization, coordination]
+phase: specification — local x64-gpu proposals (pending arm64 main ruling per Ruling 354)
+tags: [decisions, proposals, owner, carbon, hydrofoil, multi-section, optimization, coordination]
 links:
   - { to: proposal-ai-multi-section-wing-goal-seeking, rel: refines }
   - { to: coordination-second-machine-gpu, rel: depends-on }
+  - { to: rulings, rel: relates-to }
 review-by: "2027-06-17"
 summary: >-
-  Binding local x64-gpu Owner rulings D-W1 through D-W6 issued by Carbon for Option C (Hybrid
-  Knowledge-Grounded AI Strategist + Physics-Gated Multi-Fidelity Optimizer), resolving Q1-Q5,
-  establishing FR-145..159 / COPY-1450..1499 / GPU-WING-* ID allocations, and enforcing the
-  cross-machine ARM64 Wave-2 path boundary.
+  Local x64-gpu design proposals D-W1 through D-W6 issued by Carbon for Option C (Hybrid
+  Knowledge-Grounded AI Strategist + Physics-Gated Multi-Fidelity Optimizer), resolving Q1-Q5
+  locally for x64-gpu prototyping while preserving arm64's exclusive authority to number rulings
+  for main per Ruling 354 DR-2.
 ---
 
-# Local Owner Rulings — Multi-Section 3D Wing Strategy & CLI Goal-Seeking (`D-W1`–`D-W6`)
+# Local `x64-gpu` Proposal Decisions — Multi-Section 3D Wing Strategy & CLI Goal-Seeking (`D-W1`–`D-W6`)
 
 - **Date:** 2026-12-17
-- **Local Owner (`x64-gpu`):** Carbon (`@carbon-foil-owner`, `gemini-4-carbon-high`)
-- **Coordinator (`x64-gpu`):** Neon (`@neon-foil-coord`, `gemini-4-neon-high`, authorized for autonomous execution through `/specify` → `/define-architecture` → `/prepare-for-coordination` → `/execute-with-coordination`)
+- **Local `x64-gpu` Seat:** Carbon (`@carbon-foil-owner`, `gemini-4-carbon-high`)
+- **Coordinator (`x64-gpu`):** Neon (`@neon-foil-coord`, `gemini-4-neon-high`)
 - **Selected Direction:** **Option C** (*Hybrid Knowledge-Grounded AI Strategist + Physics-Gated Multi-Fidelity Optimizer*) per [`docs/proposals/ai-multi-section-wing-goal-seeking.md`](../../proposals/ai-multi-section-wing-goal-seeking.md).
-- **Authority Scope:** Binding local `x64-gpu` Owner rulings under [`docs/coordination/second-machine-gpu.md`](../../coordination/second-machine-gpu.md); global project ruling numbers in `docs/notes/rulings.md` remain exclusively reserved for the `arm64` coordinator.
+- **Authority Scope (Ruling 354 `DR-2`):** These entries are **local `x64-gpu` proposals** guiding off-`main` exploration and prototyping under [`docs/coordination/second-machine-gpu.md`](../../coordination/second-machine-gpu.md). Per **Ruling 354**, Carbon is not an Owner of record for `main`; nothing here binds `main` until ruled and numbered by the `arm64` coordinator in `docs/notes/rulings.md`.
 
 ---
 

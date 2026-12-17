@@ -2121,6 +2121,38 @@ window.DOCS_INDEX = {
       "sourceSha256": "e424d91f78f6acbc1cf3e845b6af6dc9760746b3f2881982c289e92d14f2d4e8"
     },
     {
+      "id": "decision-surface-limit-250",
+      "path": "docs/notes/decision-surface-limit-250.md",
+      "title": "Decision note - raise Docs Explorer SURFACE_LIMIT from 100 to 250 (repo-local deviation)",
+      "type": "decision-note",
+      "status": "accepted",
+      "owner": "@neon-foil-coord",
+      "phase": "documentation governance — Ruling 354 recorded deviation",
+      "reviewBy": "2027-06-17",
+      "reviewSuggested": [],
+      "summary": "Records the repo-local deviation in docs/ai-forward-pack/scripts/docs-graph.py raising SURFACE_LIMIT from 100 to 250 per Ruling 354 so required proposal, spec, architecture, and ruling HTML companion views can live under docs/ and survive /updatepack three-way merges.",
+      "tags": [
+        "decision-note",
+        "docs-explorer",
+        "docs-graph",
+        "surface-limit",
+        "updatepack",
+        "deviation"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-ai-multi-section-wing-goal-seeking",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "9f50f6ca5de890e6902554aa5f80b5b3179b209dec557264dc8e9552fd23b928"
+    },
+    {
       "id": "kernel-spike-occt-loft",
       "path": "docs/notes/kernel-spike-occt-loft.md",
       "title": "Kernel spike — OCCT ThruSections loft against the owned evaluator (A4.12 exit evidence)",
@@ -2890,17 +2922,17 @@ window.DOCS_INDEX = {
     {
       "id": "proof-gpu-wing-goal-seeking-decisions",
       "path": "docs/proof/gpu-wing-goal-seeking/decisions.md",
-      "title": "Local Owner Rulings - Multi-Section 3D Wing Strategy and CLI Goal-Seeking (D-W1..D-W6)",
+      "title": "Local x64-gpu Proposal Decisions - Multi-Section 3D Wing Strategy and CLI Goal-Seeking (D-W1..D-W6)",
       "type": "decision-note",
-      "status": "accepted",
+      "status": "proposed",
       "owner": "@carbon-foil-owner",
-      "phase": "specification — local Owner rulings (x64-gpu)",
+      "phase": "specification — local x64-gpu proposals (pending arm64 main ruling per Ruling 354)",
       "reviewBy": "2027-06-17",
       "reviewSuggested": [],
-      "summary": "Binding local x64-gpu Owner rulings D-W1 through D-W6 issued by Carbon for Option C (Hybrid Knowledge-Grounded AI Strategist + Physics-Gated Multi-Fidelity Optimizer), resolving Q1-Q5, establishing FR-145..159 / COPY-1450..1499 / GPU-WING-* ID allocations, and enforcing the cross-machine ARM64 Wave-2 path boundary.",
+      "summary": "Local x64-gpu design proposals D-W1 through D-W6 issued by Carbon for Option C (Hybrid Knowledge-Grounded AI Strategist + Physics-Gated Multi-Fidelity Optimizer), resolving Q1-Q5 locally for x64-gpu prototyping while preserving arm64's exclusive authority to number rulings for main per Ruling 354 DR-2.",
       "tags": [
         "decisions",
-        "rulings",
+        "proposals",
         "owner",
         "carbon",
         "hydrofoil",
@@ -2916,10 +2948,14 @@ window.DOCS_INDEX = {
         {
           "to": "coordination-second-machine-gpu",
           "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "relates-to"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c53eee670edd962e817b09cdbe63936e0b7d294c9fc521d815af4f7b02e46f1f"
+      "sourceSha256": "b1beda6940bfdfe447b87236d9e822d65ab55957f4420e1e72a06debdf518b58"
     },
     {
       "id": "proof-gpu-wing-goal-seeking-seams",
@@ -12333,7 +12369,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f6cef2b7b7bc225563cc8b648e01174aad17c831e1247bc97ca4662531eb3cd2"
+      "sourceSha256": "02766666aee982d2376b2db25e17a1ddc03bdab86d642a3dce76a1330c93a885"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -14610,6 +14646,44 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "1c252f7bdf6f23611b9bb8b802fd5f8cd35c2f44710374da53b8c4b2ba5be401"
+    },
+    {
+      "id": "coordination-continuation-2026-12-17",
+      "path": "docs/coordination/continuation-2026-12-17.md",
+      "title": "Continuation plan - the CLI and solver end-to-end wave, paused 2026-12-17 for travel",
+      "type": "plan",
+      "status": "active",
+      "owner": "@claude-e2e-coordinator",
+      "phase": "",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Where the CLI and solver end-to-end wave stopped on 2026-12-17, when the laptop was shut down for travel. It lists what is on main and what is still queued: R3 and R4, the Ruling 351 10 deg run, the live five-speed sweep, item 26 and the close-out. It also gives the checks to run before the first solve after the restart.",
+      "tags": [
+        "coordination",
+        "continuation",
+        "cfd",
+        "studio"
+      ],
+      "links": [
+        {
+          "to": "coordination-cli-solver-e2e",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-r351-10deg-pass-rule",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-live-sweep-pass-rule",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8e9d4866b4a8adee98fe90233767ef2e48288bcf319b2d1f4eb9c002ff07144c"
     },
     {
       "id": "coordination-contract-b-core",
@@ -20902,6 +20976,35 @@ window.DOCS_INDEX = {
       "sourceSha256": "1c5fb18d7b7b0f9f2acb5b22e6a7a413d1d133b98929c270c8fb333b53dd7bae"
     },
     {
+      "id": "proof-live-sweep-pass-rule",
+      "path": "docs/proof/sweep/live-sweep-pass-rule.md",
+      "title": "W2-S step 1 live proof (five-speed sweep with a restart): pass rule, registered before the run",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "implement",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Pre-registered pass rule for the live five-speed sweep of the example wing (8, 12, 15, 18, 25 kn at 3 deg, salt 15 C) with a kill during case 3 and a resume; per-case gate, y+ and label, a derived speed curve, the disk check and retention.",
+      "tags": [
+        "cfd",
+        "proof",
+        "pre-registration"
+      ],
+      "links": [
+        {
+          "to": "proof-item25-sweep",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "1d69414718ecdad5409ec94cc0653ea23e51df04b4d880b1a7d14e85d07f5e57"
+    },
+    {
       "id": "proof-m12b-b0-red-runs",
       "path": "docs/proof/m12b-b0-red-runs.md",
       "title": "M1.2b B0 red run of the named checks",
@@ -22300,6 +22403,35 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "7e8bfa0b61d5818537eb683bdd6992fc5cd616225dbf51458ac1b3872999f070"
+    },
+    {
+      "id": "proof-r351-10deg-pass-rule",
+      "path": "docs/proof/fr084-angles/r351-10deg-pass-rule.md",
+      "title": "Ruling 351 proof run (25 kn, 10 deg, salt 15 C, standard cell): pass rule, registered before the run",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "implement",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Pre-registered pass rule for the Ruling 351 run: gate passed with y+ p95 at most 1 and max at most 2, and Converged; predicted p95 1.01 (0.96 to 1.01). A fail feeds the Owner's decision on the angle term above 6 deg.",
+      "tags": [
+        "cfd",
+        "proof",
+        "pre-registration"
+      ],
+      "links": [
+        {
+          "to": "proof-fr084-angles",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "0af6c79b3a971200b680b9376c089e6375a9cef5d5242f1d11d2f4627528438b"
     },
     {
       "id": "proof-rcd-red-first",
@@ -31965,5 +32097,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "b12c5746ef2ca0c6468b66cbeab5d51a1d2a68114d1aec7de14205c9ae591ca6"
+  "graphSha256": "9a7858ca068b0eb084c82d99cf75a53b05831b808798da6665890dc4c18e8278"
 };
