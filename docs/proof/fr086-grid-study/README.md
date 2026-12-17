@@ -19,7 +19,7 @@ summary: >-
 # Grid uncertainty of the current wing case (FR-086)
 
 **Status.** Pre-registered on 2026-12-15, before any of its runs. The rules below are not changed after a result is seen.
-Done on 2026-12-17: all three levels pass; Cd +/- 3.2 % at p = 2 (6.8 % at p = 1), Cl not quantified (see Result).
+Done on 2026-12-17: all three levels pass. Cd +/- 6.8 % at assumed order 1 (3.2 % at assumed order 2), and under the run's own creep estimate (`DriftToCome`) Cd would not be quantified either; Cl not quantified (see Result).
 
 FR-074 (`docs/proof/fr057-structured-wing`) gave Cd +/- 3.7 % for the old case, whose non-orthogonal correction was capped. The
 full correction lowers Cd by 0.85 % at 7 m/s, twice that study's medium-to-fine step (`docs/proof/fr077-speed-range`), so the
@@ -145,12 +145,9 @@ r32 1.161.
 | U on the fine mesh, p = 2, Fs 3 | | +/- 3.2 % |
 | U on the fine mesh, p = 1, Fs 3 | | +/- 6.8 % |
 | Extrapolated value (p = 2) | | 0.0130833 |
-| Asymptotic check GCI32 / (r^p GCI21) | | 1.37 |
+| Asymptotic check GCI32 / (r^p GCI21), p = 2 (p = 1) | | 1.37 (1.58) |
 
-**Cd on the fine mesh is 0.0132233 with a grid uncertainty of +/- 3.2 % at p = 2 (6.8 % if first order governs).** The observed
-order 4.16 is above the formal order, so it is not credited, as the rule says. The asymptotic check gives 1.37 where 1 is
-expected, so the grids are not shown to be in the asymptotic range, and the band is not a guaranteed bound. FR-074 gave 3.7 %
-and 7.9 % on the capped case; this case's bands are a little narrower, and its fine Cd lies inside FR-074's band.
+**Cd on the fine mesh is 0.0132233, +/- 6.8 % at assumed order 1 (+/- 3.2 % at assumed order 2), safety factor 3; under the run's own creep estimate it would not be quantified (see below).** The observed order 4.16 is above the formal order, so it is not credited, as the rule says. The asymptotic check is 1.37 at order 2 and 1.58 at order 1, where 1 is expected, so the grids are not shown to be in the asymptotic range, and neither band is a bound of known coverage. FR-074 gave 3.7 % and 7.9 % on the capped case, a different case, so the two are not a consistency check.
 
 **Cl is not quantified.** Its three values lie within 1.1e-5 (0.006 %), a spread and not an uncertainty: the medium-to-fine change,
 3e-6, is smaller than each level's iterative noise, so the grids cannot be told apart for Cl at these bands.
@@ -160,9 +157,10 @@ tail through three window means. The run's own creep estimate (the table above; 
 times the larger of that tail now and one window ago. On that measure the fine level's Cd creep, 1.0e-5, is more than
 0.1 x |e21| (4.63e-6), and Cd would be "not quantified: iterative noise" as well. The rule is not changed after the result. The
 difference is reported as part of the result, and narrower bands would be needed to quantify Cd under the stricter measure.
+That creep is up to 22 % of e21: it moves the order-1 figure between 5.4 and 8.3 % and the observed order between 3.2 and 6.2.
 
-Tip band (outer 5 % of span, a diagnostic and never a label): tip Cl is divergent; tip Cd gives +/- 0.41 % at p = 2 (0.89 % at
-p = 1), asymptotic check 1.72.
+Tip band (outer 5 % of span, a diagnostic and never a label): tip Cl is divergent; tip Cd gives +/- 0.41 % at assumed p = 2 (0.89 % at
+p = 1), asymptotic check 1.72, with no iterative-noise test (`gci.py` applies it to Cl and Cd only).
 
 Reproduce: `bash docs/proof/fr084-angles/run-cases.sh <out> g100 g115 g13225` with `CFDW_CLI_ROOT` at a Release build of
 7b8f4d62, then `py -3.15 docs/proof/fr057-structured-wing/gci.py <out>/g13225 <out>/g115 <out>/g100` (Windows paths).
