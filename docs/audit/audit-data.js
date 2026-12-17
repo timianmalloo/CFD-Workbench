@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-17T20:40:09Z",
+  "generated": "2026-12-17T20:42:49Z",
   "audit": [
     {
       "actor": null,
@@ -54615,6 +54615,33 @@ window.AUDIT_DATA = {
       "tags": [],
       "tier": "T1",
       "tool": null
+    },
+    {
+      "id": "al-01MA2VWGZXTJF0QX0EFXMEY04T",
+      "shortname": "join-gpu-foil-proposal",
+      "datetime": "2026-12-17T20:42:48Z",
+      "session": "claude-e2e-coordinator",
+      "prompt": "the join of gpu/foil-design-optimization-proposal into main",
+      "summary": "x64 foil-design proposal joined under Ruling 354 DR-2 as proposed documents only: knowledge corpus, proposal, spec FR-145..152, architecture, ADR-0018 status proposed, coordination plan; Carbon's decisions are proposals; SURFACE_LIMIT 100->250 docs-graph.py deviation recorded; two malformed xmsg read marks (stray id field) repaired at the join recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Admit x64's foil-design proposal to main as proposed documents",
+      "done_when": "conductor-join passes, main pushed, CI green before 15:15 PST",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-17T20:41:26Z",
+      "duration_seconds": 82.0
     }
   ],
   "changes": [
