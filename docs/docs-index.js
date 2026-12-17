@@ -192,7 +192,7 @@ window.DOCS_INDEX = {
     "spatialNodes": 500,
     "spatialEdges": 1000,
     "visibleLabels": 150,
-    "surfaces": 100
+    "surfaces": 250
   },
   "artifacts": [
     {
@@ -9582,7 +9582,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "774db758933e371ff7fb2dd8c97e5fb1d0372d6c2af2c2a769d6ccac38c7b7a6"
+      "sourceSha256": "7602ca003ca5999b71a66e72ef455f97df9764c56edde7a062a0d5c4f809193e"
     },
     {
       "id": "proposal-cli-centric-cfd-experience",
@@ -30936,6 +30936,14 @@ window.DOCS_INDEX = {
       "artifactId": "spec-ai-guided-design-notebook"
     },
     {
+      "id": "surface-proposals-ai-multi-section-wing-goal-seeking",
+      "path": "docs/proposals/ai-multi-section-wing-goal-seeking.html",
+      "title": "Ai Multi Section Wing Goal Seeking",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-ai-multi-section-wing-goal-seeking"
+    },
+    {
       "id": "surface-mockups-setup-seeding",
       "path": "docs/mockups/setup-seeding.html",
       "title": "Area 1 — Setup & Goal State (Interactive Review Mockup)",
@@ -31077,6 +31085,13 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "mockup-guided-ai-assistant"
+    },
+    {
+      "id": "surface-proposals-ai-multi-section-wing-goal-seeking-interactive",
+      "path": "docs/proposals/ai-multi-section-wing-goal-seeking-interactive.html",
+      "title": "CFD-Workbench — Multi-Section 3D Wing Optimization & CLI Goal-Seeking (Interactive Proposal Explorer)",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact."
     },
     {
       "id": "surface-specs-cfd-workbench-v1",
@@ -31598,5 +31613,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "6f06b35cf31742be6aa47e1d80d6cc9681f7d5fc983a9111ba0505f7838723c9"
+  "graphSha256": "4e928d7532f133054018f050092d2c7691c45f440ab6138f83ecebdcb9d69032"
 };
