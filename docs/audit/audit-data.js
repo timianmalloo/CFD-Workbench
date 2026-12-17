@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "cfd-workbench",
-  "generated": "2026-12-17T19:32:21Z",
+  "generated": "2026-12-17T20:14:41Z",
   "audit": [
     {
       "actor": null,
@@ -53533,6 +53533,30 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-17T19:32:21Z",
       "duration_seconds": 0.0
+    },
+    {
+      "id": "al-01MA2T90YZF3X314X6J3ZGVWHB",
+      "shortname": "join-t1-core-brief",
+      "datetime": "2026-12-17T20:14:41Z",
+      "session": "conductor",
+      "prompt": "Join T1-core-brief (gpu/wing-opt-core 5766234c) into gpu/foil-design-optimization-proposal",
+      "summary": "Merged T1-core-brief (e44149aa): 0 conflict markers, check-docs PASS, Analysis 548/548 PASS, Cli 92/92 PASS, Python 31/31 PASS, all Core WingDesign/Catalog/GuidedInventory PASS (only pre-existing 150%-DPI Desktop & Dev-Mode-off junction checks red on x64 host; zero arm64 forbidden paths touched).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/gpu-wing-goal-seeking.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Join Phase-1 Core walking skeleton and wing brief CLI into gpu/foil-design-optimization-proposal",
+      "done_when": "T1 merged cleanly with zero regressions and verified arm64 path fence",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-17T20:01:37Z",
+      "duration_seconds": 784.0
     }
   ],
   "changes": [
