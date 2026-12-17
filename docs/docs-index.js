@@ -19876,7 +19876,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "701311e7b37949603a7569a435856c7ef1e44cc7d4f274972c881feba9da5515"
+      "sourceSha256": "6bb35a50ce1342cee57f8e568c784612c13585df13765439091c7d2675f95060"
     },
     {
       "id": "proof-fr084-angles",
@@ -31217,5 +31217,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "6469e76896f6c6e982dd7c59653e9758a739bb84cf5d0d8ea008952c34d18ecc"
+  "graphSha256": "3e1078b3b7828fa18acca4ffe3e73c2bf56375f56f0b0f85f2a2244e03b51f42"
 };

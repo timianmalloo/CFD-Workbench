@@ -103,6 +103,57 @@ received), and the console refuses it:
 Then pass any Windows path the program needs through `cygpath -w`, since it is no longer converted. This was seen on 2026-12-15,
 on main 6b815ba6.
 
+## Runs on the 1.15 um cell
+
+FR-082's fallback target (`brief-t5-runs.md`, Ruling 350 C): 25 knots in **salt water at 25 C**, 1.37239e7 per metre, on the thinner
+first cell that `FirstLayerHeightFor` gives at this point (1.15 um, `design-thinner-cell.md`). Each run is above Ruling 342's limit,
+so it ran with `--beyond-checked-limit`, and its record carries the note "Run beyond the checked limit: no run this fast for the mesh
+in this water has passed its wall check. Read the result as a test of the limit, not as a checked result." The pass rule is the
+brief's, written before the runs: the mesh gate passes, including y+ p95 at most 1 and max at most 2, and the run is labelled
+Converged, at 2000 iterations and the default bands, with no rerun under a relaxed gate.
+
+Run by T5 from branch `w2/m1-fr082` at 86b9d343, the command line built Release once before the first solve with nothing solving:
+`CFDW_LEASE_DIR=... CFDW_LEASE_OWNER=t5-fr082 bash docs/proof/fr082-warm-water/run-thinner.sh <out> f1 f2`. Values are read from
+each run record by `docs/proof/fr084-angles/summary.py`, and y+ by region by `docs/proof/fr077-speed-range/y-plus.py`.
+
+| | f1 (R1): example, 3 deg | f2 (R2): tapered, 3 deg | Limit |
+|---|---|---|---|
+| Run | 8444f0fa | fbf7c494 | |
+| Mesh gate | passed | passed | |
+| y+ p95, by wall area | 0.929 | 0.908 | 1 |
+| y+ max, by region | 1.826 at the tip's corner; rest of the cap 1.673, rest of the wing 1.394 | 1.885 at the tip's corner; rest of the cap 1.732, rest of the wing 1.277 | 2 |
+| Non-orthogonality, skewness | 68.95, 3.66 | 67.63, 3.90 | 70, 4 |
+| Cells | 6 277 509 | 6 745 794 | |
+| First layer, median height | 2.30 um | 2.30 um | |
+| Converged, residuals | largest initial residual ratio 3.36e-6 ("residuals <= 3.4e-06") | largest initial residual ratio 3.50e-6 ("residuals <= 3.5e-06") | |
+| Converged, force bands | half-band Cl 3.2e-5 (cap 1e-3), Cd 2.2e-6 (cap 2e-4); creep still to come Cl 5.0e-4, Cd 1.7e-5, under the caps | half-band Cl 2.8e-5 (cap 1e-3), Cd 1.4e-6 (cap 2e-4); creep still to come Cl 2.7e-4, Cd 1.0e-5, under the caps | |
+| Converged, stop | iteration 951, under the limit | iteration 1002, under the limit | 2000 |
+| Label | Converged: residuals <= 3.4e-06 · outputs complete · grid uncertainty not quantified (single mesh) | Converged: residuals <= 3.5e-06 · outputs complete · grid uncertainty not quantified (single mesh) | |
+| Cl, window mean | 0.193155 | 0.185913 | |
+| Cd, window mean | 0.0120105 | 0.0119313 | |
+| Pass rule | met | met | |
+| Time | 2 h 34 min, 06:20 to 08:54 PST on 2026-12-17, mesh and flow sample included (record: 2.25 h) | 3 h 14 min, 08:54 to 12:08 PST on 2026-12-17, mesh and flow sample included (record: 2.87 h) | |
+| Out folder (not committed) | `.tmp-cfd/fr082-runs/f1` | `.tmp-cfd/fr082-runs/f2` | |
+
+**R1 against the 1.25 um cell.** Run def899b6, the same point on the 1.25 um cell, read p95 1.005 and max 1.884 and failed its gate.
+On 1.15 um, p95 falls to 0.929 (-7.6 %) and max to 1.826. Cl moves from 0.193132 to 0.193155 and Cd from 0.0119948 to 0.0120105,
+both under the run's own creep still to come; the Cd step between the cells is not measured as a grid effect (below).
+
+**R1 and R2 both pass the written rule.** R2's tightest margins are y+ max 1.885 against 2 (5.7 %) and skewness 3.90 against
+4 (2.4 %). No 1.25 um run of the tapered wing at this point exists, so R2 has no cell-to-cell comparison.
+
+R3 and R4 not run yet: deferred to the continuation plan `docs/coordination/continuation-2026-12-17.md` (laptop shut down for
+travel); the Ruling 342 limit does not move until they pass.
+
+**The one wing the survey lost (Ruling 349, 350 C (i)).** Of 32 random wings, one failed the mesh gate at 1.15 um: w04 (root 124.1,
+tip 73.2, sweep 66.8, dihedral -2.6, t/c 0.094), on non-orthogonality 70.56 in the core near the nose pole, 73 mm past the tip.
+When a wing fails the thinner cell, the run stops at the mesh step and the gate names the failed limit; as for every mesh-gate
+failure (FR-083), no solve starts and no result is shown (Inferred, design section 7: no run here failed at the mesh step, so this
+is not checked against one).
+
+**Not claimed.** No grid study for the 1.15 um cell, and the Cd step from 1.25 to 1.15 um is not measured as a grid effect. Any move
+of the Ruling 342 limit goes back to the Owner with these results (Ruling 350 C (i)).
+
 ## What this does not show
 
 - **The console path.** The Studio console's run of this point (T2b's live proof) waits for the runs-folder fix and runs again then.
