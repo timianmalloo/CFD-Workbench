@@ -986,6 +986,66 @@ window.DOCS_INDEX = {
       "sourceSha256": "53c5539a61cc78e58d7054d307c04288fec0f04e9194b61bc10ee16fce2674aa"
     },
     {
+      "id": "adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking",
+      "path": "docs/adr/0018-hybrid-multi-section-wing-strategy-and-goal-seeking.md",
+      "title": "ADR-0018: Hybrid Multi-Section 3D Wing Strategy, Derived Section Capability Envelopes, and Immutable Goal-Seek Reports",
+      "type": "adr",
+      "status": "proposed",
+      "owner": "@neon-foil-coord",
+      "phase": "architecture — /define-architecture (Option C Hybrid; local Owner Carbon)",
+      "reviewBy": "2027-06-17",
+      "reviewSuggested": [],
+      "summary": "Settles the durable data representation and modular boundaries for Option C multi-section 3D wing goal-seeking: Section Capability Envelopes are deterministic derived caches rebuildable from CatalogGenerators + NeuralFoilPolarSource + PanelMethod (DM7/DM11), DesignPrincipleRulebook is an immutable versioned Core dimension table, WingGoalSeekReport is an immutable fact document referencing FoilDSL 4.3 revisions by Blake3 identity (preserving ADR-0002 single geometric authority), and all runtime physics runs pure-managed in-process on Windows x64 and ARM64.",
+      "tags": [
+        "adr",
+        "hydrofoil",
+        "multi-section",
+        "optimization",
+        "ddd",
+        "persistence",
+        "foildsl",
+        "loa",
+        "catalog",
+        "cli"
+      ],
+      "links": [
+        {
+          "to": "architecture-ai-multi-section-wing-goal-seeking",
+          "rel": "documents"
+        },
+        {
+          "to": "spec-ai-multi-section-wing-goal-seeking",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-gpu-wing-goal-seeking-decisions",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-wing-goal-seeking-seams",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-foildsl-authority",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0008-section-library",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0015-studio-primary-shell-and-durable-envelope",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0017-tier1-coupled-composite-beam-stiffness-sizing",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "1960955cda7f9f26cc59f19b961e9795e8ad1eafa80f93f4de83dd26e8ef56cd"
+    },
+    {
       "id": "adr-application-project-contract",
       "path": "docs/adr/0004-application-project-contract.md",
       "title": "Native-v1 immutable receipts and bounded admission",
@@ -1136,6 +1196,71 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "92398ca5bc964c8c8eb81ff70ee0f089720e2943c5f07e9da764a6934112255c"
+    },
+    {
+      "id": "architecture-ai-multi-section-wing-goal-seeking",
+      "path": "docs/architecture/ai-multi-section-wing-goal-seeking.md",
+      "title": "Architecture — Hybrid Knowledge-Grounded Multi-Section 3D Wing Strategy and CLI Goal-Seeking",
+      "type": "architecture",
+      "status": "draft",
+      "owner": "@neon-foil-coord",
+      "phase": "architecture — /define-architecture (Option C Hybrid)",
+      "reviewBy": "2027-06-17",
+      "reviewSuggested": [],
+      "summary": "Top-level architecture for Option C (Hybrid Knowledge-Grounded Multi-Section 3D Wing Strategy & CLI Goal-Seeking): pure-managed in-process .NET 10 modular slice (Core.WingDesign, Analysis.WingDesign, Cli WingGoalSeekVerb) under LOA Archetype C, with derived Section Capability Envelopes (DM7/DM11), AssistantService-gated optional BYOK enrichment, cross-archetype absolute DragN Pareto ranking, and vertical delivery phasing behind the arm64 Studio UI seam.",
+      "tags": [
+        "architecture",
+        "hydrofoil",
+        "multi-section",
+        "optimization",
+        "loa",
+        "ddd",
+        "foildsl",
+        "cli",
+        "studio"
+      ],
+      "links": [
+        {
+          "to": "spec-ai-multi-section-wing-goal-seeking",
+          "rel": "implements"
+        },
+        {
+          "to": "adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking",
+          "rel": "depends-on"
+        },
+        {
+          "to": "architecture-application",
+          "rel": "refines"
+        },
+        {
+          "to": "architecture-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-foildsl-authority",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0017-tier1-coupled-composite-beam-stiffness-sizing",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-wing-goal-seeking-decisions",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-wing-goal-seeking-seams",
+          "rel": "documents"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "2. Component Architecture & Composition Contract",
+          "mermaid": "flowchart LR\n    subgraph CLI[\"CfdWorkbench.Cli (Bounded File I/O)\"]\n        Verb[\"WingGoalSeekVerb\\nwing brief | strategize | goal-seek | explain\"]\n        IO[\"UserFile.OpenRead (<=4 MiB)\\nSanitized Slug Writer\"]\n    end\n\n    subgraph CORE[\"CfdWorkbench.Core (Zero-I/O STORE-SUBSET)\"]\n        Cat[\"Catalog + CatalogGenerators\\n(+3 clean-room cfdw-cst/1)\"]\n        Rules[\"DesignPrincipleRulebook\\n(20 K3D-* rules + confidence)\"]\n        Brief[\"WingBriefCompiler\\n(ITTC 15C q, sigma, CL, Re)\"]\n        Seeder[\"MultiSectionRecipeSeeder\\n(3/4-station FoilDSL 4.3, arch, TE/spar check)\"]\n        Stiff[\"StiffnessSizingEngine (Reused ADR-0017)\"]\n        Lint[\"Lab01CopyLint + FoilSource + Geometry.Assess\"]\n    end\n\n    subgraph ANALYSIS[\"CfdWorkbench.Analysis (Solvers & Orchestration)\"]\n        Env[\"CatalogEnvelopeEvaluator\\n(Derived Cache: NeuralFoil + PanelMethod)\"]\n        Strat[\"OfflineWingStrategist (T1)\\n+ ByokWingStrategist (T2 via AssistantService)\"]\n        T1[\"Tier1StationScreener\\n(Multi-Ncrit {2,4} + alpha 0..6 -Cp_min)\"]\n        T2[\"MultiFidelityGoalSeeker\\n(OptimizationEngine + Proxies + ExploitationGuard)\"]\n    end\n\n    subgraph SEAM[\"SEAM-WING-01 (arm64 Wave-2 Fenced)\"]\n        Studio[\"Desktop Studio UI (Deferred)\\nBinds WingGoalSeekReport DTO\"]\n    end\n\n    Verb --> IO\n    Verb --> Brief\n    Verb --> Strat\n    Verb --> T2\n    Strat --> Rules\n    Strat --> Env\n    Strat --> Seeder\n    Strat --> Lint\n    Env --> Cat\n    Seeder --> Cat\n    Seeder --> Lint\n    T2 --> T1\n    T2 --> Stiff\n    T2 -. \"DTO contract\" .-> Studio"
+        }
+      ],
+      "sourceSha256": "c336f65398f5910c7a10630823427fe5945528d5201eff2861e2a86fa8b45370"
     },
     {
       "id": "architecture-application",
@@ -2761,6 +2886,77 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "a3d56319c1586363d641a8f76f8e57dbc4bd7b9f6e42e3b0ae82669111de29a0"
+    },
+    {
+      "id": "proof-gpu-wing-goal-seeking-decisions",
+      "path": "docs/proof/gpu-wing-goal-seeking/decisions.md",
+      "title": "Local Owner Rulings - Multi-Section 3D Wing Strategy and CLI Goal-Seeking (D-W1..D-W6)",
+      "type": "decision-note",
+      "status": "accepted",
+      "owner": "@carbon-foil-owner",
+      "phase": "specification — local Owner rulings (x64-gpu)",
+      "reviewBy": "2027-06-17",
+      "reviewSuggested": [],
+      "summary": "Binding local x64-gpu Owner rulings D-W1 through D-W6 issued by Carbon for Option C (Hybrid Knowledge-Grounded AI Strategist + Physics-Gated Multi-Fidelity Optimizer), resolving Q1-Q5, establishing FR-145..159 / COPY-1450..1499 / GPU-WING-* ID allocations, and enforcing the cross-machine ARM64 Wave-2 path boundary.",
+      "tags": [
+        "decisions",
+        "rulings",
+        "owner",
+        "carbon",
+        "hydrofoil",
+        "multi-section",
+        "optimization",
+        "coordination"
+      ],
+      "links": [
+        {
+          "to": "proposal-ai-multi-section-wing-goal-seeking",
+          "rel": "refines"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "c53eee670edd962e817b09cdbe63936e0b7d294c9fc521d815af4f7b02e46f1f"
+    },
+    {
+      "id": "proof-gpu-wing-goal-seeking-seams",
+      "path": "docs/proof/gpu-wing-goal-seeking/seams.md",
+      "title": "Cross-Machine Seams - Multi-Section 3D Wing Strategy and CLI Goal-Seeking",
+      "type": "decision-note",
+      "status": "proposed",
+      "owner": "@neon-foil-coord",
+      "phase": "specification — cross-machine seam contract (x64-gpu -> arm64)",
+      "reviewBy": "2027-06-17",
+      "reviewSuggested": [],
+      "summary": "Records the explicit cross-machine seam requests between x64-gpu (gpu/foil-design-optimization-proposal) and arm64 (Wave 2 Studio / CfdRun / rulings.md), ensuring zero edits to arm64-owned files while defining the exact WingGoalSeekReport DTO and /wing slash-command binding contract for Part C Studio UI.",
+      "tags": [
+        "seams",
+        "coordination",
+        "arm64",
+        "x64",
+        "studio",
+        "hydrofoil",
+        "wing-goal-seeking"
+      ],
+      "links": [
+        {
+          "to": "spec-ai-multi-section-wing-goal-seeking",
+          "rel": "documents"
+        },
+        {
+          "to": "proof-gpu-wing-goal-seeking-decisions",
+          "rel": "depends-on"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "bb1851e76e922da419c5564deeb3c6163b231633c788b21eccc7a71578a4f041"
     },
     {
       "id": "property-grid-rulings",
@@ -29327,6 +29523,89 @@ window.DOCS_INDEX = {
       "sourceSha256": "67b60e3f66c58ac4d8dddd38361ec238fe45fb8b6a711b1dcea061008caa8085"
     },
     {
+      "id": "spec-ai-multi-section-wing-goal-seeking",
+      "path": "docs/specs/ai-multi-section-wing-goal-seeking.md",
+      "title": "Spec: Hybrid Knowledge-Grounded Multi-Section 3D Wing Strategy and CLI Goal-Seeking",
+      "type": "spec",
+      "status": "draft",
+      "owner": "@neon-foil-coord",
+      "phase": "specification — /specify (Parts A, B, C; Option C Hybrid)",
+      "reviewBy": "2027-06-17",
+      "reviewSuggested": [],
+      "summary": "Three-layer product specification (Part A Functional + Conceptual Domain Model + LOA Archetype, Part B Composable CLI/Studio UX Flows and IA, Part C IndustrialCliStudio UI Surface & Technical UI Criteria behind the ARM64 Studio seam) for Option C: hybrid knowledge-grounded multi-section 3D hydrofoil strategy synthesis and deterministic multi-fidelity CLI goal-seeking on Windows x64 and ARM64.",
+      "tags": [
+        "spec",
+        "hydrofoil",
+        "multi-section",
+        "optimization",
+        "ai-workflows",
+        "cli",
+        "studio",
+        "goal-seeking",
+        "foildsl",
+        "knowledge-corpus"
+      ],
+      "links": [
+        {
+          "to": "proposal-ai-multi-section-wing-goal-seeking",
+          "rel": "refines"
+        },
+        {
+          "to": "proof-gpu-wing-goal-seeking-decisions",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-wing-goal-seeking-seams",
+          "rel": "documents"
+        },
+        {
+          "to": "kb-hydrofoil-3d-wing-optimization",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hydrofoil-3d-wing-principles",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hydrofoil-3d-wing-sources",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "refines"
+        },
+        {
+          "to": "spec-foildsl",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "refines"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "er",
+          "title": "A5. Conceptual Domain Model (`DM1`–`DM4`, `DM7`, `DM14`, `DM18` — Domain Terms Only)",
+          "mermaid": "erDiagram\n    DESIGN_BRIEF ||--o{ OPERATING_TARGET : specifies\n    DESIGN_BRIEF ||--o{ GOAL_SEEK_RUN : drives\n    DESIGN_PRINCIPLE }o--o{ WING_ARCHETYPE_PROPOSAL : justifies\n    SECTION_CAPABILITY_ENVELOPE }o--o{ SPAN_STATION_ASSIGNMENT : constrains\n    GOAL_SEEK_RUN ||--|{ WING_ARCHETYPE_PROPOSAL : evaluates\n    WING_ARCHETYPE_PROPOSAL ||--|{ SPAN_STATION_ASSIGNMENT : defines\n    WING_ARCHETYPE_PROPOSAL }o--|| AUTHORING_REVISION : references_by_id\n    GOAL_SEEK_RUN ||--|{ TIER1_STATION_SCREEN : records\n    GOAL_SEEK_RUN ||--|{ TIER2_CANDIDATE_EVAL : ranks\n    TIER2_CANDIDATE_EVAL ||--|| TIER2_PROXY_SET : carries\n    TIER2_CANDIDATE_EVAL ||--|| EXPLOITATION_GUARD_REPORT : audited_by"
+        },
+        {
+          "kind": "flowchart",
+          "title": "B2. User Flows (Happy, Offline Default, Explicit BYOK, Refusal & Recovery Paths)",
+          "mermaid": "flowchart TD\n    Start[\"Designer enters riding brief (CLI flags or Studio /wing brief)\"] --> Brief[\"wing brief: Compute ITTC 15 C envelope (q, sigma, CL_req, Re)\"]\n    Brief --> BriefOk{\"Valid load, depth > 0, ascending speeds?\"}\n    BriefOk -- No --> BriefErr[\"Exit 2: WING-BRIEF-INVALID + failing field & range\"]\n    BriefErr --> Start\n    BriefOk -- Yes --> ReCheck{\"Any station Re outside [5e4, 1e6]?\"}\n    ReCheck -- Yes --> ReWarn[\"Emit explicit Re-bracket advisory warning\"]\n    ReCheck -- No --> Mode{\"Explicit --byok flag supplied?\"}\n    ReWarn --> Mode\n    Mode -- \"No (Default 100% Offline, AI-01)\" --> OffStrat[\"OfflineWingStrategist (DesignPrincipleRulebook + CatalogEnvelopes)\"]\n    Mode -- \"Yes\" --> Consent{\"--confirm-payload-sha256 matches AI-04 preview?\"}\n    Consent -- No --> Preview[\"Print redacted AI-04 preview + PayloadSha256 (0 network calls)\"]\n    Preview --> Start\n    Consent -- Yes --> Byok[\"AssistantService ExecuteAsync (AI-06, PromptRedactor, StrictJson, Lab01)\"]\n    Byok --> ByokOk{\"Valid Gen-only & LAB-01 clean?\"}\n    ByokOk -- No --> Fallback[\"Reject BYOK (typed code) + disclose offline fallback\"]\n    Fallback --> OffStrat\n    ByokOk -- Yes --> Seed[\"MultiSectionRecipeSeeder -> 2-4 geometry-checked FoilDSL 4.3 wings\"]\n    OffStrat --> Seed\n    Seed --> T1[\"Tier 1: Multi-Ncrit {2,4} spanwise Re screen + alpha 0..6 deg air-dam (no silent swaps)\"]\n    T1 --> T2[\"Tier 2: VLM + strip + optional StiffnessSizing + roll/bank/Cm0 proxies + exploitation guards\"]\n    T2 --> Cancel{\"Ctrl+C / CancellationToken?\"}\n    Cancel -- Yes --> Exit130[\"Exit 130: DOC-CANCELLED (zero corrupt files)\"]\n    Cancel -- No --> AnyFeas{\"At least 1 feasible candidate?\"}\n    AnyFeas -- No --> AllInf[\"Emit all-infeasible report + exact refusal codes & corrective flags\"]\n    AnyFeas -- Yes --> Rank[\"Rank Pareto front by absolute DragN (+ trim), V_crit, proxies -> Tier2UnverifiedFor3dRans\"]\n    Rank --> IoCheck{\"Write --out / --out-dir via sanitized slug?\"}\n    IoCheck -- \"I/O or path error\" --> Exit5[\"Exit 5: DOC-IO / path traversal refused\"]\n    IoCheck -- OK --> Explain[\"wing explain report.json -> inspect rules, Ncrit range, 3D RANS next step\"]"
+        }
+      ],
+      "sourceSha256": "284ebf8691b693de4203dd11549fae99f999a670750bf8e53341854f0a9e2ac7"
+    },
+    {
       "id": "spec-amendment-guided-solver-setup",
       "path": "docs/specs/amendments/guided-solver-setup.md",
       "title": "Spec amendment proposal: guided solver setup (UX layer and AI assistance) — OpenFOAM on macOS, OpenFOAM and SU2 on Windows",
@@ -30944,6 +31223,14 @@ window.DOCS_INDEX = {
       "artifactId": "proposal-ai-multi-section-wing-goal-seeking"
     },
     {
+      "id": "surface-specs-ai-multi-section-wing-goal-seeking",
+      "path": "docs/specs/ai-multi-section-wing-goal-seeking.html",
+      "title": "Ai Multi Section Wing Goal Seeking",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "spec-ai-multi-section-wing-goal-seeking"
+    },
+    {
       "id": "surface-mockups-setup-seeding",
       "path": "docs/mockups/setup-seeding.html",
       "title": "Area 1 — Setup & Goal State (Interactive Review Mockup)",
@@ -31613,5 +31900,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "4e928d7532f133054018f050092d2c7691c45f440ab6138f83ecebdcb9d69032"
+  "graphSha256": "c2a953a4dfd344e18971ee0a9f79907fc0e4aed94a122186cc57853d8af24532"
 };

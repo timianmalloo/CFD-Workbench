@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
-  "project": "CFD-Workbench",
-  "generated": "2026-12-17T16:13:01Z",
+  "project": "cfd-workbench",
+  "generated": "2026-12-17T19:21:09Z",
   "audit": [
     {
       "actor": null,
@@ -53461,6 +53461,30 @@ window.AUDIT_DATA = {
       "done_when": "Exploratory Markdown + rebased HTML view committed, Carbon PASS WITH CHANGES resolved, check-docs and verify gates green, pushed on gpu/foil-design-optimization-proposal",
       "tier": "T2",
       "fan_out": 1
+    },
+    {
+      "id": "al-01MA2Q70HWN0D8RB686JTNMZ0V",
+      "shortname": "specify-ai-multi-section-wing-goal-seeking",
+      "datetime": "2026-12-17T19:21:09Z",
+      "session": "neon-foil-coord",
+      "prompt": "/specify based on the proposal - i want the hybrid approach - have the owner make the calls on the questions: go with what you would have chosen as recommendation",
+      "summary": "Produced 3-layer spec docs/specs/ai-multi-section-wing-goal-seeking.md (+ HTML), Carbon Owner rulings D-W1..D-W6 (decisions.md), cross-machine seams SEAM-WING-01..02 (seams.md), and arm64 xmsg note; cleared Carbon Adversary Gate (Round 2 PASS WITH CHANGES).",
+      "kind": "skill",
+      "skill": "specify",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/specs/ai-multi-section-wing-goal-seeking.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Specify Option C hybrid multi-section 3D wing strategy and CLI goal-seeking behind deterministic physics gates and arm64 Studio seam",
+      "done_when": "3-layer spec + Owner rulings D-W1..D-W6 + seams.md pass Carbon Adversary Gate and docs-graph validate",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-17T18:59:17Z",
+      "duration_seconds": 1312.0
     }
   ],
   "changes": [
@@ -54531,6 +54555,30 @@ window.AUDIT_DATA = {
       "git": {
         "before": "9d6147be0f2a21d9b72c2d2f575e257982185e3a",
         "after": "9d6147be0f2a21d9b72c2d2f575e257982185e3a",
+        "branch": "gpu/foil-design-optimization-proposal",
+        "pushed": true,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01MA2Q70SR7YZMV8JWB3ZX24ZP",
+      "datetime": "2026-12-17T19:21:09Z",
+      "session": null,
+      "kind": "spec",
+      "skill": "specify",
+      "title": "Option C Hybrid Multi-Section 3D Wing Strategy & CLI Goal-Seeking Specification (FR-145..152)",
+      "prompt": "C:/Program Files/Git/specify based on the proposal - hybrid approach with Carbon Owner D-W1..D-W6 rulings",
+      "summary": "Specified clean-room 3-section catalog expansion, 20-rule K3D-* rulebook, 3/4-station FoilDSL 4.3 seeder, composable offline-first wing CLI, Tier-1/Tier-2 multi-fidelity goal-seeker, and SEAM-WING-01 Studio UI contract.",
+      "rationale": "Operator selected Option C hybrid; Carbon Owner resolved Q1-Q5 via D-W1..D-W6 and cleared 7 Round-1 adversary findings in Round 2.",
+      "artifacts": [
+        "docs/specs/ai-multi-section-wing-goal-seeking.md",
+        "docs/proof/gpu-wing-goal-seeking/decisions.md",
+        "docs/proof/gpu-wing-goal-seeking/seams.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "642e1485b6dd2d3e6c39e9d04c201e275ec4b8a2",
+        "after": "642e1485b6dd2d3e6c39e9d04c201e275ec4b8a2",
         "branch": "gpu/foil-design-optimization-proposal",
         "pushed": true,
         "commits": []
