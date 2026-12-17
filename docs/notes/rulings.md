@@ -2719,3 +2719,39 @@ time is spent for nothing. C gathers the same evidence when it matters.
   not by itself set a new limit.
 
 - request: DR-352 (R3 and R4 after the Ruling 343 run's gate fail) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-17
+
+### Ruling 353 — Grid studies: FR-086 stands as pre-registered; the run's own creep estimate is the standard from now on (owner seat)
+
+Owner seat (fable-e2e-owner). The FR-086 figures are the coordinator's reading of run 72db79ae's record and README e8ffba8a. The Owner
+did not open them.
+
+**Option B is adopted. A and C are refused.**
+- A keeps two definitions of one quantity. The proof script and the product would go on disagreeing by a factor of 3 by construction.
+- C spends about 13 h of machine time on a number no product surface shows. The app attaches no grid uncertainty to a wing run.
+
+**FR-086**
+- It stands under the rule written before its runs. That rule is not changed after the result.
+- The row reports Cd 0.0132233 with 3.2 % at assumed order 2 and 6.8 % at order 1, and Cl as not quantified.
+- The same sentence carries the sensitivity: under the run's own creep estimate, Cd would not be quantified either. It is not left
+  to a footnote.
+- The row states the scope: one wing, one point (7 m/s, 3°, standard first cell). The thin and thinner cells have no grid study.
+- The CFD lens reads the README before the backlog row closes. Its narrow veto covers how the number is worded.
+
+**From the next study on**
+- The noise measure is the run's own creep estimate, `CfdRunStateMachine.DriftToCome`.
+- The proof script takes that value from the run's record. It does not compute a second one.
+- A study sets its Cd and Cl bands before its runs, so that the creep can be at most a tenth of the expected difference between
+  meshes. If that is not reachable in the run length, the study says "not quantified" and does not loosen the measure.
+- This applies to any grid note W2-M writes for a changed first cell.
+
+**Which figure anything else quotes**
+- Where a rule or copy needs one grid-uncertainty number for Cd, it uses 6.8 %, the order 1 figure, with its scope. The observed
+  order was not credited and the asymptotic check is 1.37, so the order 2 figure is the less defensible one. The CFD lens may change
+  this choice. Provisional.
+- The sweeps proposal's "a 3D gain below 4 % reads too close to call" is not changed by this ruling. It concerns the difference
+  between two similar wings, which is still unmeasured. Item 26's pass rule, which comes to the Owner, must say which number it uses
+  and why.
+
+**Queue.** Unchanged. R1 to R4 proceed under Ruling 352.
+
+- request: DR-353 (noise measure for grid studies) · ruled by: fable-e2e-owner (claude-fable-5-2) · at: 2026-12-17
