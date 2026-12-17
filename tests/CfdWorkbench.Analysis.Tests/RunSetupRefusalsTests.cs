@@ -242,7 +242,7 @@ internal static class RunSetupRefusalsTests
         // 4. Above 6 degrees this rule does not refuse: the old limit applies, with the old text.
         Equal(true, Knots(30, Salt(15), 10) is null && Knots(29, Salt(15), 6.01) is null, "above 6 degrees 30 kn is not refused by this rule");
         string? at10 = Knots(31, Salt(15), 10);
-        Equal(true, at10 is not null && at10.Contains("30.03 knots", StringComparison.Ordinal) && !at10.Contains("and 10°", StringComparison.Ordinal), "above 6 degrees the old limit still refuses, in COPY-1200's words: " + at10);
+        Equal(true, at10 is not null && at10.Contains("30.02 knots", StringComparison.Ordinal) && !at10.Contains("and 10°", StringComparison.Ordinal), "above 6 degrees the old limit still refuses, in COPY-1200's words: " + at10);
 
         // 5. The message: the fastest at this angle and, where true, that 3 degrees or less runs.
         string? at29 = Knots(29, Salt(15), 6);

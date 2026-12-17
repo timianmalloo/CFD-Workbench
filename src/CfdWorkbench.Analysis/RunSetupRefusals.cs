@@ -102,7 +102,7 @@ public static class RunSetupRefusals
         double fastest = Math.Floor(FastestMps(water, alphaDeg) * unit.PerMetrePerSecond * 100) / 100;
         string inWater = WaterText(water);
         string asked = string.Create(CultureInfo.InvariantCulture, $"{speedMps * unit.PerMetrePerSecond:0.##} {unit.Name}");
-        if (alphaDeg <= FullLimitAlphaDeg)
+        if (alphaDeg is <= FullLimitAlphaDeg or > StudioSolvePlan.MaxMeasuredThinCellAlphaDeg)
             return string.Create(CultureInfo.InvariantCulture,
                 $"The water is too warm for the mesh at {asked}: in {inWater} the fastest speed that runs is {fastest:0.00} {unit.Name}. Choose that speed or slower."); // COPY-1200
         string message = string.Create(CultureInfo.InvariantCulture,
