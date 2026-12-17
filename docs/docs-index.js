@@ -9526,6 +9526,65 @@ window.DOCS_INDEX = {
       "sourceSha256": "286b6ea631ec4a6549d9c78757c34390a484f8e079f11e5c3c6e95f3cf3a939c"
     },
     {
+      "id": "proposal-ai-multi-section-wing-goal-seeking",
+      "path": "docs/proposals/ai-multi-section-wing-goal-seeking.md",
+      "title": "Proposal: Knowledge-Grounded AI Multi-Section 3D Wing Strategy and CLI Goal-Seeking",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@neon-foil-proposal",
+      "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
+      "reviewBy": "2027-06-17",
+      "reviewSuggested": [],
+      "summary": "Exploratory proposal (not an accepted specification) for how CFD-Workbench's AI and CLI-like Studio experience use a structured hydrofoil design knowledge corpus to synthesize and goal-seek optimized multi-section 3D wings (spanwise foil triples, planform/AR/taper/sweep, dihedral/anhedral/gull arch, and geometric/aerodynamic twist) from designer intent behind deterministic multi-fidelity physics gates.",
+      "tags": [
+        "proposal",
+        "hydrofoil",
+        "multi-section",
+        "optimization",
+        "ai-workflows",
+        "cli-shell",
+        "studio",
+        "goal-seeking",
+        "knowledge-corpus"
+      ],
+      "links": [
+        {
+          "to": "kb-hydrofoil-3d-wing-optimization",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hydrofoil-3d-wing-principles",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hydrofoil-3d-wing-sources",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-cli-centric-cfd-experience",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-solve-sweeps-and-optimization",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-gpu-accelerated-simulation",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-foildsl",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "84f8ab623f13e65133a782f112b8e7aea8079d3b6567078d2a8411470931eed8"
+    },
+    {
       "id": "proposal-cli-centric-cfd-experience",
       "path": "docs/proposals/cli-centric-cfd-experience.md",
       "title": "Proposal: Streamlined CLI-Centric, Spec- and Proof-Driven CFD Experience",
@@ -13637,6 +13696,147 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "4acb7f9ec51e6cf3148d47c1c40e3f2a39218b5362b646d233e0f47f12610f67"
+    },
+    {
+      "id": "kb-hydrofoil-3d-wing-optimization",
+      "path": "docs/knowledge/hydrofoil-3d-wing-optimization/index.md",
+      "title": "Knowledge base: multi-section 3D hydrofoil wing synthesis, geometry strategy, and AI goal-seeking",
+      "type": "knowledge",
+      "status": "draft",
+      "owner": "@neon-foil-proposal",
+      "phase": "knowledge",
+      "reviewBy": "2027-06-17",
+      "reviewSuggested": [],
+      "summary": "Extends CFD-Workbench's hydrofoil knowledge base with coupled 3D multi-section wing synthesis principles: spanwise root/mid/tip section blending across Reynolds regimes, planform/AR/taper/sweep trade-offs (elliptical vs Prandtl bell spanload), dihedral/anhedral/gull-wing roll-yaw and breach mechanics, geometric vs aerodynamic washout, and how an AI-assisted CLI goal-seeker must pair structured domain priors with deterministic multi-fidelity physics.",
+      "tags": [
+        "hydrofoil",
+        "multi-section",
+        "planform",
+        "dihedral",
+        "anhedral",
+        "twist",
+        "washout",
+        "optimization",
+        "ai-workflows",
+        "cavitation",
+        "reynolds"
+      ],
+      "links": [
+        {
+          "to": "kb-hydrofoil-workbench",
+          "rel": "refines"
+        },
+        {
+          "to": "kb-hw-foil-section-catalog",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-optimization-strategies",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-integration-and-ai-workflows",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-structures-materials-and-manufacturing",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-ai-multi-section-wing-goal-seeking",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "59be494ca9d3ab300ae4569e74e3877cf301733f8cdb4d97f21630829a9cfe19"
+    },
+    {
+      "id": "kb-hydrofoil-3d-wing-principles",
+      "path": "docs/knowledge/hydrofoil-3d-wing-optimization/principles-and-physics.md",
+      "title": "Core principles and coupled physics for multi-section 3D hydrofoil wings",
+      "type": "knowledge",
+      "status": "draft",
+      "owner": "@neon-foil-proposal",
+      "phase": "knowledge",
+      "reviewBy": "2027-06-17",
+      "reviewSuggested": [],
+      "summary": "Codifies actionable, confidence-labeled hydrofoil engineering principles across five coupled design axes: multi-section spanwise foil selection and blending, planform/AR/taper/sweep, dihedral/anhedral/gull arch, geometric vs aerodynamic twist, and discipline-level design priors for AI goal-seeking.",
+      "tags": [
+        "hydrofoil",
+        "physics",
+        "multi-section",
+        "planform",
+        "dihedral",
+        "anhedral",
+        "twist",
+        "cavitation",
+        "reynolds",
+        "stiffness"
+      ],
+      "links": [
+        {
+          "to": "kb-hydrofoil-3d-wing-optimization",
+          "rel": "refines"
+        },
+        {
+          "to": "kb-hw-foil-section-catalog",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-optimization-strategies",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-structures-materials-and-manufacturing",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e2893c64764148ec97b4f2750c1ff638d124a3058fb9449a9e89739202ddc7ff"
+    },
+    {
+      "id": "kb-hydrofoil-3d-wing-sources",
+      "path": "docs/knowledge/hydrofoil-3d-wing-optimization/sources-and-gaps.md",
+      "title": "Sources, disconfirming evidence, and open gaps for 3D hydrofoil wing optimization",
+      "type": "knowledge",
+      "status": "draft",
+      "owner": "@neon-foil-proposal",
+      "phase": "knowledge",
+      "reviewBy": "2027-06-17",
+      "reviewSuggested": [],
+      "summary": "Records authoritative primary sources, adversarial disconfirming evidence against naive multi-section blending or LLM-driven wing synthesis, and open repository/research gaps (including the inaccessible private Gemini reference document).",
+      "tags": [
+        "hydrofoil",
+        "sources",
+        "disconfirmation",
+        "risk",
+        "optimization",
+        "multi-section"
+      ],
+      "links": [
+        {
+          "to": "kb-hydrofoil-3d-wing-optimization",
+          "rel": "refines"
+        },
+        {
+          "to": "kb-hydrofoil-3d-wing-principles",
+          "rel": "relates-to"
+        },
+        {
+          "to": "kb-hw-foil-section-catalog",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-optimization-strategies",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-hw-integration-and-ai-workflows",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "333e3547147298f47616d9fd05914de5e000e31c0404b6d64985efb47f64ef09"
     },
     {
       "id": "kb-hydrofoil-workbench",
@@ -30603,7 +30803,7 @@ window.DOCS_INDEX = {
     {
       "id": "surface-audit-index",
       "path": "docs/audit/index.html",
-      "title": "CFD-Workbench — Audit & Change Log",
+      "title": "cfd-workbench — Audit & Change Log",
       "kind": "audit",
       "description": "Browse the committed audit and change timeline.",
       "artifactId": "audit-log"
@@ -31398,5 +31598,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "930ed20ed9ba314de7e503ac9b8f5f2244f5bb832e6356ee3e4af5ed878e659f"
+  "graphSha256": "be068b68302899c11fc63fa783be523003c597bf7d3161230650f6732eb79939"
 };

@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-17T14:19:00Z",
+  "generated": "2026-12-17T16:13:01Z",
   "audit": [
     {
       "actor": null,
@@ -53415,6 +53415,52 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-17T14:17:26Z",
       "duration_seconds": 94.0
+    },
+    {
+      "id": "al-01MA2CEF6FY2XH102SJQ6YF736",
+      "shortname": "collectknowledge-hydrofoil-3d-wing-optimization",
+      "datetime": "2026-12-17T16:12:59Z",
+      "session": "neon-foil-proposal",
+      "prompt": "Build corpus of research, principles, and reconciled Gemini hydrofoil reference for multi-section 3D wing synthesis (foil profiles, outline/AR/taper/sweep, dihedral/anhedral/gull arch, twist/washout)",
+      "summary": "Built 3-file knowledge base docs/knowledge/hydrofoil-3d-wing-optimization/ reconciling primary literature (Drela, Garg, Prandtl/Bowers, Day, Aguiar Ferreira, Martins/Ning), verified repo code (RecipeSeeder, OptimizationEngine, catalog.tsv, FoilDSL 4.3), and user's 9-page foil-gemini.pdf (bubble ramps, Cm0 trim unloading, Ncrit 2 vs 9 fragility, 14-22 kn ventilation air dams, 10-family matrix, 3-zone lofting, 0.4-0.6 mm anti-hum TE, COMMIT-02 licensing)",
+      "kind": "skill",
+      "skill": "collectknowledge",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/knowledge/hydrofoil-3d-wing-optimization/index.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Establish sourced 3D multi-section hydrofoil optimization corpus",
+      "done_when": "Corpus indexed, confidence-labeled, disconfirmed, Carbon-reviewed, and check-docs green",
+      "tier": "T2",
+      "fan_out": 1,
+      "started_at": "2026-12-17T16:04:27Z",
+      "duration_seconds": 512.0
+    },
+    {
+      "id": "al-01MA2CEFJT5A3BW8GPXVYGHJDJ",
+      "shortname": "proposal-ai-multi-section-wing-goal-seeking",
+      "datetime": "2026-12-17T16:12:59Z",
+      "session": "neon-foil-proposal",
+      "prompt": "Create exploratory proposal for knowledge-grounded AI multi-section 3D wing strategy and Studio CLI goal-seeking",
+      "summary": "Exploratory proposal comparing 3 approaches (LLM+RAG only, pure black-box opt, recommended Hybrid Knowledge-Guided Archetypes + Multi-Fidelity Goal-Seeker) with Studio CLI workflow, Carbon Adversary tightenings applied, and foil-gemini.pdf reconciled",
+      "kind": "skill",
+      "skill": "create-proposal",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proposals/ai-multi-section-wing-goal-seeking.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Propose how CFD-Workbench AI + Studio CLI use the hydrofoil knowledge corpus to goal-seek multi-section 3D wings",
+      "done_when": "Exploratory Markdown + rebased HTML view committed, Carbon PASS WITH CHANGES resolved, check-docs and verify gates green, pushed on gpu/foil-design-optimization-proposal",
+      "tier": "T2",
+      "fan_out": 1
     }
   ],
   "changes": [
@@ -54464,6 +54510,28 @@ window.AUDIT_DATA = {
         "before": "617ce992",
         "after": "617ce9928d81b97b122f2ebe817488b90f151550",
         "branch": "studio/v2-cli-centric",
+        "pushed": true,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01MA2CEFD1AG1E3X00YBB0KFV9",
+      "datetime": "2026-12-17T16:12:59Z",
+      "session": null,
+      "kind": "knowledge",
+      "skill": "collectknowledge",
+      "title": "Multi-section 3D hydrofoil wing synthesis and optimization knowledge base",
+      "prompt": "Build corpus of research and core principles for 3D hydrofoil wing search, selection, and optimization",
+      "summary": "Codifies K3D-SEC/PLAN/ARCH/TWIST/MFG rules, 10-family foil comparison with COMMIT-02 licensing posture, 3-zone lofting envelope, discipline priors, and disconfirming counter-evidence",
+      "rationale": "RecipeSeeder.cs currently seeds a single naca-4412 profile and scalar arch/twist; structured domain principles enable principled multi-section candidate synthesis and deterministic multi-fidelity goal-seeking",
+      "artifacts": [
+        "docs/knowledge/hydrofoil-3d-wing-optimization/index.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "9d6147be0f2a21d9b72c2d2f575e257982185e3a",
+        "after": "9d6147be0f2a21d9b72c2d2f575e257982185e3a",
+        "branch": "gpu/foil-design-optimization-proposal",
         "pushed": true,
         "commits": []
       }
