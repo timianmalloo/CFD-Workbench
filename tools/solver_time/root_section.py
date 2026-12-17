@@ -14,6 +14,13 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
 from . import campaign, cases, machine, metrics, runner, windows
 
 KEY = "e6fe402c75538b22554da129d50ace3917d3676f53d66b3608d064790a927c70"

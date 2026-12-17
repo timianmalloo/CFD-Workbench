@@ -34,17 +34,26 @@ def lease(folder):
 
 
 def group_alive(pgid):
+    killpg = getattr(os, "killpg", None)
+    if killpg is None:
+        return False
     try:
-        os.killpg(pgid, 0)
+        killpg(pgid, 0)
         return True
     except ProcessLookupError:
         return False
 
 
 def stop_group(child):
-    for sig in (signal.SIGTERM, signal.SIGKILL):
+    killpg = getattr(os, "killpg", None)
+    sigkill = getattr(signal, "SIGKILL", None)
+    if killpg is None or sigkill is None:
+        child.kill()
+        child.wait(timeout=2)
+        return
+    for sig in (signal.SIGTERM, sigkill):
         try:
-            os.killpg(child.pid, sig)
+            killpg(child.pid, sig)
         except ProcessLookupError:
             break
         deadline = time.monotonic() + 3
@@ -127,7 +136,8 @@ def close_profile(session, root, env):
     """The profiler spawns a separate session. Closing only the launcher would leave its agent."""
     def present():
         state = subprocess.check_output([str(machine.NSYS), "sessions", "list"], cwd=root, env=env,
-                                        timeout=15, stderr=subprocess.STDOUT, text=True)
+                                        timeout=15, stderr=subprocess.STDOUT, text=True,
+                                        encoding="utf-8", errors="replace")
         if "STATE" not in state:
             raise RuntimeError("Cannot verify capture session state")
         return session in state.split()

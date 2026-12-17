@@ -6,9 +6,17 @@ import json
 import math
 import os
 import signal
+import sys
 import time
 from pathlib import Path
 from statistics import fmean
+
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
 
 from . import campaign, cases, machine, metrics, runner
 
@@ -182,7 +190,9 @@ def main():
         raise KeyboardInterrupt
 
     signal.signal(signal.SIGTERM, stop)
-    signal.signal(signal.SIGHUP, stop)
+    sighup = getattr(signal, "SIGHUP", None)
+    if sighup is not None:
+        signal.signal(sighup, stop)
     with runner.lease(args.lease_dir):
         root.mkdir(mode=0o700, parents=True)
         campaign.publish(root / "machine.json", machine.probe())
