@@ -19,7 +19,7 @@ summary: >-
 # Grid uncertainty of the current wing case (FR-086)
 
 **Status.** Pre-registered on 2026-12-15, before any of its runs. The rules below are not changed after a result is seen.
-The results section is added when the runs end.
+Done on 2026-12-17: all three levels pass; Cd +/- 3.2 % at p = 2 (6.8 % at p = 1), Cl not quantified (see Result).
 
 FR-074 (`docs/proof/fr057-structured-wing`) gave Cd +/- 3.7 % for the old case, whose non-orthogonal correction was capped. The
 full correction lowers Cd by 0.85 % at 7 m/s, twice that study's medium-to-fine step (`docs/proof/fr077-speed-range`), so the
@@ -34,7 +34,7 @@ old error bar does not carry over. This study repeats FR-074's method on the cur
 | Water | salt, 15 C (the command line's fixed water); speed over viscosity 5.9e6 per metre, so the standard first cell (1.4 um centre) |
 | Mesh, scheme | structured mesh revision 4; emitter revision 3, `corrected` (full non-orthogonal correction) |
 | Stop rule | FR-075's: window mean, half-band and drift still to come, stop tolerance 0.025 of the band cap |
-| Code | branch `e2e/t5-cfd-validation` at baedd6b8, unchanged through the study. A mesher change voids the study. |
+| Code | main 7b8f4d62, built Release in a checkout of its own and run by `run-cases.sh` with `CFDW_CLI_ROOT` set to it. The case code (structured mesher, case emitter, case models, stop rule and criterion, gate thresholds) is unchanged from baedd6b8, by `git diff baedd6b8..7b8f4d62` (re-registered 2026-12-16, before any run; see below). A mesher change during the study voids it. |
 
 ## Levels
 
@@ -87,6 +87,85 @@ Measured on FR-074's capped case (same machine, 16 ranks, same bands and iterati
 scheme line does not change the cost of an iteration; the iteration counts may differ). Upper bound per level, at the
 4000-iteration limit: 4.2 h, 6.9 h and 12.1 h, 23 h in all. The solve's own time limit is 24 h (`StructuredCase.SolveTimeout`).
 The fine level holds the machine for one stretch of 8 to 12 h, far beyond the 2 h of a product run.
+The pipeline on 7b8f4d62 adds a flow-field sample after each solve: about 11 min at 4.8 M cells (measured, run 124e7361), and
+perhaps 25 to 30 min at 11.6 M (Inferred), so about 1 h more over the three levels.
+
+**Re-registration (2026-12-16, before any FR-086 run).** The study first pinned branch `e2e/t5-cfd-validation` at baedd6b8. With
+the coordinator's agreement it runs on main 7b8f4d62 instead, the final pipeline of this wave. Only the Code row above and this
+budget note changed; the point, the levels, the bands, the pass rule, the order treatment and the 0.1 noise threshold are word for
+word as committed in 5f891b91. The diff from baedd6b8 to 7b8f4d62 leaves the mesher, the emitter, the case models, the stop rule and
+the gate thresholds unchanged. It adds a label for the y+ p95 basis, a 16-core refusal, the setup refusals for speed and runs folder
+(Rulings 342, 344), a test-only process guard, run-folder retention (not applied to a named `--runs` folder), the flow-field sample,
+and the OpenFOAM setting that admits a space in a path (FR-112).
+
+## Results, level by level
+
+Each level is added as it ends, read from its run record by `docs/proof/fr084-angles/summary.py` and
+`docs/proof/fr077-speed-range/y-plus.py`. The GCI follows when all three have run.
+
+| | Coarse, r = 1 | Medium, r = 1.15 | Fine, r = 1.3225 | Limit |
+|---|---|---|---|---|
+| Run | dce87dfa | 50d53208 | 72db79ae | |
+| Code | main 7b8f4d62 | main 7b8f4d62 | main 7b8f4d62 | |
+| Cells | 4 826 688 | 7 545 598 | 11 586 863 | |
+| Mesh gate | passed | passed | passed | |
+| y+ p95, max | 0.513, 1.130 | 0.447, 1.055 | 0.388, 0.992 | 1, 2 |
+| Non-orthogonality, skewness | 64.9, 3.44 | 64.5, 3.54 | 65.5, 3.43 | 70, 4 |
+| Stop iteration | 1951 | 2349 | 2875 | 4000 |
+| Label | Converged: residuals <= 4.6e-06 · outputs complete · grid uncertainty not quantified (single mesh) | Converged: residuals <= 4.5e-06 · outputs complete · grid uncertainty not quantified (single mesh) | Converged: residuals <= 3.4e-06 · outputs complete · grid uncertainty not quantified (single mesh) | |
+| Cl, window mean | 0.191118 | 0.191110 | 0.191107 | |
+| Cd, window mean | 0.0133582 | 0.0132696 | 0.0132233 | |
+| Creep still to come (the run's own estimate): Cl, Cd | 2.4e-5, 6.4e-6 | 2.7e-5, 7.6e-6 | 3.6e-5, 1.0e-5 | |
+| Pass rule | met (gate passed, Converged) | met (gate passed, Converged) | met (gate passed, Converged) | |
+| Time | 2 h 13 min, 16:02 to 18:16 PST on 2026-12-16 (upper value) | 3 h 46 min, 19:17 to 23:03 PST on 2026-12-16 (upper value) | 7 h 8 min, 23:05 on 2026-12-16 to 06:12 PST on 2026-12-17 (upper value) | |
+
+Beside the coarse level: FR-074's capped coarse level (804cfd8e, same cell count) read Cl 0.190967 and Cd 0.0134723, so the full
+correction is 0.85 % lower in Cd here, as FR-077 found at default bands. Run 5de4c923, this case at the default bands, stopped at
+901 with Cl 0.191044 and Cd 0.0133458: solved on to 1951, Cl rose 7.4e-5 and Cd 1.24e-5 (0.09 %).
+
+Beside the medium level: from coarse to medium, Cd falls 8.86e-5 (0.66 %) and Cl falls 8e-6, which is less than either run's own
+creep still to come. FR-074's capped medium level (20faa3ff) read Cl 0.191034 and Cd 0.0133681; Cd is 0.74 % lower here. The medium
+level started at 19:17, after the run waited behind another session's lease on the solver computer.
+
+Beside the fine level: FR-074's capped fine level (37750b66, 11.6 M cells, 8.41 h) read Cl 0.191066 and Cd 0.0133140; Cd is 0.68 %
+lower here. The three levels took 13 h 7 min of machine time in all, against 14.5 h expected.
+
+## Result: the GCI
+
+All three levels meet the pass rule. `gci.py <fine> <medium> <coarse>`, unchanged from FR-074, on runs 72db79ae, 50d53208 and
+dce87dfa (it exits 1 because Cl is not quantified, as its docstring states). Measured ratios from the cell counts: r21 1.154,
+r32 1.161.
+
+| | Cl | Cd |
+|---|---|---|
+| Fine, medium, coarse | 0.191107, 0.191110, 0.191118 | 0.0132233, 0.0132696, 0.0133582 |
+| Largest iterative noise (`gci.py`), 0.1 x \|e21\| | 9.17e-6, 3e-7 | 2.65e-6, 4.63e-6 |
+| Status | not quantified: iterative noise | quantified, monotone (R = 0.52) |
+| Observed order p | not computed | 4.16, so not credited (p >= 2.1) |
+| U on the fine mesh, p = 2, Fs 3 | | +/- 3.2 % |
+| U on the fine mesh, p = 1, Fs 3 | | +/- 6.8 % |
+| Extrapolated value (p = 2) | | 0.0130833 |
+| Asymptotic check GCI32 / (r^p GCI21) | | 1.37 |
+
+**Cd on the fine mesh is 0.0132233 with a grid uncertainty of +/- 3.2 % at p = 2 (6.8 % if first order governs).** The observed
+order 4.16 is above the formal order, so it is not credited, as the rule says. The asymptotic check gives 1.37 where 1 is
+expected, so the grids are not shown to be in the asymptotic range, and the band is not a guaranteed bound. FR-074 gave 3.7 %
+and 7.9 % on the capped case; this case's bands are a little narrower, and its fine Cd lies inside FR-074's band.
+
+**Cl is not quantified.** Its three values lie within 1.1e-5 (0.006 %), a spread and not an uncertainty: the medium-to-fine change,
+3e-6, is smaller than each level's iterative noise, so the grids cannot be told apart for Cl at these bands.
+
+**The noise measure matters for Cd.** The rule uses `gci.py`'s noise: the larger of the last window's half-band and one geometric
+tail through three window means. The run's own creep estimate (the table above; `CfdRunStateMachine.DriftToCome`) is stricter: 3
+times the larger of that tail now and one window ago. On that measure the fine level's Cd creep, 1.0e-5, is more than
+0.1 x |e21| (4.63e-6), and Cd would be "not quantified: iterative noise" as well. The rule is not changed after the result. The
+difference is reported as part of the result, and narrower bands would be needed to quantify Cd under the stricter measure.
+
+Tip band (outer 5 % of span, a diagnostic and never a label): tip Cl is divergent; tip Cd gives +/- 0.41 % at p = 2 (0.89 % at
+p = 1), asymptotic check 1.72.
+
+Reproduce: `bash docs/proof/fr084-angles/run-cases.sh <out> g100 g115 g13225` with `CFDW_CLI_ROOT` at a Release build of
+7b8f4d62, then `py -3.15 docs/proof/fr057-structured-wing/gci.py <out>/g13225 <out>/g115 <out>/g100` (Windows paths).
 
 ## Not covered
 
